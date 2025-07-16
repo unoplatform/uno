@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Content;
+using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Core;
 using Windows.Foundation;
 
@@ -9,6 +10,8 @@ namespace Microsoft.UI.Xaml;
 
 public sealed partial class XamlRoot
 {
+	private ApplicationBarService m_applicationBarService;
+
 	internal VisualTree VisualTree { get; set; }
 
 	/// <summary>
@@ -68,4 +71,19 @@ public sealed partial class XamlRoot
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	internal static XamlRoot? GetImplementationForElement(DependencyObject element, bool createIfNotExist = true) =>
 		GetForElement(element, createIfNotExist);
+
+	internal ApplicationBarService GetApplicationBarService()
+	{
+		if (m_applicationBarService is null)
+		{
+			var applicationBarService = new ApplicationBarService();
+			applicationBarService.SetXamlRoot(this);
+		}
+		else
+		{
+			return m_applicationBarService;
+		}
+	}
+
+	private ApplicationBarService TryGetApplicationBarService() => m_applicationBarService;
 }
