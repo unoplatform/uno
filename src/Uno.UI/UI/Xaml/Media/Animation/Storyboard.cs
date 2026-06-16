@@ -300,31 +300,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 			if (HasFiniteExpiration(this))
 			{
-				EnsureKeyFrameThemeResources(this);
 				SkipToFill();
 			}
 			else
 			{
 				Stop();
-			}
-		}
-
-		// Like Begin, resolve the key frames for their target's theme before applying the end values. SkipToFill
-		// can't do it: it also refills the storyboard during a theme walk, when the key frames already hold the new theme.
-		private static void EnsureKeyFrameThemeResources(Storyboard storyboard)
-		{
-			var children = storyboard.Children;
-			for (var i = 0; i < children.Count; i++)
-			{
-				switch (children[i])
-				{
-					case ObjectAnimationUsingKeyFrames objectAnimation:
-						objectAnimation.EnsureKeyFrameThemeResources();
-						break;
-					case Storyboard child:
-						EnsureKeyFrameThemeResources(child);
-						break;
-				}
 			}
 		}
 

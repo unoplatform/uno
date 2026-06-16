@@ -1133,8 +1133,7 @@ public partial class DependencyObject
 				// dictionary onto the _themeResources entry: a ThemeResource bound on a non-FrameworkElement
 				// owner (a storyboard key-frame, a VisualState Setter) keeps its parse-time pin — the stock
 				// control dictionary that declared the template, which also defines the key — so the
-				// pinned-dictionary-only ThemeResourceReference.RefreshValue path (invoked by
-				// ObjectAnimationUsingKeyFrames.EnsureKeyFrameThemeResources on every storyboard begin)
+				// pinned-dictionary-only ThemeResourceReference.RefreshValue path (invoked by a theme walk)
 				// otherwise keeps resolving the stock value and shadows the app-level override, leaving a checked
 				// CheckBox blank until a pointer-over repaints it. Restores the #23388 re-pin dropped by #23416.
 				var resolvedForOwningApp = ResourceResolver.TryOwningApplicationRetrieval(binding.ResourceKey, binding.ParseContext, ActualInstance, out var value, out var providingDict);
