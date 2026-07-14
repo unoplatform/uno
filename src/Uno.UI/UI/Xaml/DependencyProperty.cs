@@ -162,14 +162,7 @@ namespace Microsoft.UI.Xaml
 			Type propertyType,
 			Type ownerType,
 			PropertyMetadata typeMetadata)
-		{
-			typeMetadata = FixMetadataIfNeeded(propertyType, typeMetadata);
-			LogNullValueTypeDefault(name, propertyType, ownerType, typeMetadata);
-
-			var newProperty = new DependencyProperty(name, propertyType, ownerType, typeMetadata, attached: false);
-
-			return RegisterProperty(ownerType, name, propertyType, newProperty);
-		}
+			=> RegisterProperty(ownerType, name, propertyType, typeMetadata, attached: false);
 
 		private static PropertyMetadata FixMetadataIfNeeded(Type propertyType, PropertyMetadata metadata)
 		{
@@ -275,14 +268,7 @@ namespace Microsoft.UI.Xaml
 			Type propertyType,
 			Type ownerType,
 			PropertyMetadata defaultMetadata)
-		{
-			defaultMetadata = FixMetadataIfNeeded(propertyType, defaultMetadata);
-			LogNullValueTypeDefault(name, propertyType, ownerType, defaultMetadata);
-
-			var newProperty = new DependencyProperty(name, propertyType, ownerType, defaultMetadata, attached: true);
-
-			return RegisterProperty(ownerType, name, propertyType, newProperty);
-		}
+			=> RegisterProperty(ownerType, name, propertyType, defaultMetadata, attached: true);
 
 		/// <summary>
 		/// Registers a attachable dependency property on the specified <paramref name="ownerType"/>.
@@ -486,17 +472,24 @@ namespace Microsoft.UI.Xaml
 			Type ownerType,
 			string name,
 			Type propertyType,
-			DependencyProperty newProperty)
+			PropertyMetadata typeMetadata,
+			bool attached)
 		{
 			// WinUI does not de-duplicate registrations (MetadataAPI::RegisterDependencyProperty creates a fresh
 			// DP each time) and apps rely on it, so an exact duplicate returns the already-registered property
 			// instead of throwing. A different propertyType or attached-ness is still a genuine conflict.
+			// Checked before the property is created, so a duplicate neither allocates nor burns a unique id.
 			if (_registry.TryGetValue(ownerType, name, out var existingProperty) &&
 				existingProperty!.Type == propertyType &&
-				existingProperty.IsAttached == newProperty.IsAttached)
+				existingProperty.IsAttached == attached)
 			{
 				return existingProperty;
 			}
+
+			typeMetadata = FixMetadataIfNeeded(propertyType, typeMetadata);
+			LogNullValueTypeDefault(name, propertyType, ownerType, typeMetadata);
+
+			var newProperty = new DependencyProperty(name, propertyType, ownerType, typeMetadata, attached);
 
 			ResetGetPropertyCache(ownerType, name);
 
