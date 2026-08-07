@@ -55,16 +55,26 @@ export NSZombieEnabled=YES
 ## symbolized AppKit/Foundation frames and the faulting address, so collect it when the app dies.
 CRASH_REPORTS_MARKER=$(mktemp)
 
+export UITEST_DIAGNOSTICS_DIR=$BUILD_SOURCESDIRECTORY/build/uitests-diagnostics
+export UNO_WATCHDOG_HARD_TIMEOUT_SECONDS=${UNO_WATCHDOG_HARD_TIMEOUT_SECONDS:-3300}
+mkdir -p "$UITEST_DIAGNOSTICS_DIR"
+APP_LOG=$UITEST_DIAGNOSTICS_DIR/runtime-tests-console.log
+
+bash "$BUILD_SOURCESDIRECTORY/build/test-scripts/stall-watchdog.sh" "$APP_LOG" "$UITEST_DIAGNOSTICS_DIR" "SamplesApp.*--runtime-tests" &
+WATCHDOG_PID=$!
+
 set +e
 # A NativeAOT publish is a native executable; the JIT build runs through the dotnet host.
 if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
 	# Pipeline artifacts don't keep the executable bit.
 	chmod +x ./SamplesApp
-	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE
+	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE 2>&1 | tee "$APP_LOG"
 else
-	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE 2>&1 | tee "$APP_LOG"
 fi
 APP_EXIT_CODE=$?
+kill $WATCHDOG_PID 2>/dev/null
+wait $WATCHDOG_PID 2>/dev/null
 set -e
 
 if [ $APP_EXIT_CODE -ne 0 ]; then

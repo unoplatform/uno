@@ -74,6 +74,7 @@ namespace Uno.UI.Samples.Tests
 		private List<TestCaseResult> _testCases = new();
 		private TestRun _currentRun;
 		private long _scrollableHeightCallbackToken;
+		private TestRunStallMonitor _stallMonitor;
 
 		// On WinUI/UWP dependency properties cannot be accessed outside of
 		// UI thread. This field caches the current value so it can be accessed
@@ -734,6 +735,11 @@ namespace Uno.UI.Samples.Tests
 				StartTime = DateTimeOffset.UtcNow
 			};
 
+			// Resolved here rather than inside the probe: the monitor calls it from its own
+			// thread, and resolving the dispatcher touches the visual tree.
+			var dispatcher = TestServices.WindowHelper.RootElementDispatcher;
+			_stallMonitor = TestRunStallMonitor.TryStart(() => dispatcher.RunAsync(() => { }));
+
 			try
 			{
 				// Also reached without the Run button (automation, VM.RunRuntimeTests).
@@ -771,6 +777,8 @@ namespace Uno.UI.Samples.Tests
 			}
 			finally
 			{
+				Interlocked.Exchange(ref _stallMonitor, null)?.Dispose();
+
 #if __ANDROID__
 				await TryExitFullScreenModeAsync();
 #endif
@@ -971,6 +979,7 @@ namespace Uno.UI.Samples.Tests
 
 					_currentRun.Run++;
 					Interlocked.Increment(ref _progressCount);
+					_stallMonitor?.SetCurrentTest(fullTestName);
 
 					// We await this to make sure the UI is updated before running the test.
 					// This will help developers to identify faulty tests when the app is crashing.
