@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using Windows.Foundation;
 using Windows.UI.Core;
 
 namespace Windows.UI.Input.Preview.Injection;
@@ -28,4 +29,10 @@ internal interface IInputInjectorTarget
 	/// A closed window keeps its last activation state, so <see cref="IsActive"/> alone is not enough.
 	/// </summary>
 	bool IsVisible { get; }
+
+	/// <summary>
+	/// Gets the bounds, in the same coordinate space as injected <see cref="PointerEventArgs"/> positions,
+	/// used to resolve <see cref="InjectedInputMouseOptions.Absolute"/> normalized coordinates.
+	/// </summary>
+	Size GetInjectionBounds();
 }

@@ -511,7 +511,7 @@ public partial class InputInjector
 
 			// Pick up modifiers held by injected keyboard input, so Ctrl+Click can be composed
 			// from InjectKeyboardInput and InjectMouseInput.
-			var args = info.ToEventArgs(_mouse!, GetTrackedModifiers());
+			var args = info.ToEventArgs(_mouse!, GetTrackedModifiers(), _target.GetInjectionBounds());
 			_mouse!.Update(args);
 
 			DispatchPointerUpdated(args);
@@ -528,7 +528,7 @@ public partial class InputInjector
 				_mouse.StartNewSequence();
 			}
 
-			var args = info.ToEventArgs(_mouse!, GetTrackedModifiers());
+			var args = info.ToEventArgs(_mouse!, GetTrackedModifiers(), _target.GetInjectionBounds());
 			_mouse!.Update(args);
 
 			DispatchPointerUpdated(args);
@@ -541,7 +541,7 @@ public partial class InputInjector
 	{
 		foreach (var (info, modifiers) in input)
 		{
-			var args = info.ToEventArgs(_mouse!, modifiers);
+			var args = info.ToEventArgs(_mouse!, modifiers, _target.GetInjectionBounds());
 			_mouse!.Update(args);
 
 			DispatchPointerUpdated(args);
@@ -558,7 +558,7 @@ public partial class InputInjector
 				_mouse.StartNewSequence();
 			}
 
-			var args = info.ToEventArgs(_mouse!, modifiers);
+			var args = info.ToEventArgs(_mouse!, modifiers, _target.GetInjectionBounds());
 			_mouse!.Update(args);
 
 			DispatchPointerUpdated(args);
