@@ -52,9 +52,9 @@ public partial class MenuBarItem : Control
 
 	// Uno specific: WinUI propagates Enter/Leave to the Items through EnterSparseProperties. Items is not a
 	// DependencyObject here, so the keyboard accelerators of the items are entered explicitly.
-	internal override void EnterImpl(Uno.UI.Xaml.EnterParams @params)
+	internal override void EnterImpl(DependencyObject namescopeOwner, Uno.UI.Xaml.EnterParams @params)
 	{
-		base.EnterImpl(@params);
+		base.EnterImpl(namescopeOwner, @params);
 
 		var items = Items;
 		if (items is not null)
@@ -63,15 +63,15 @@ public partial class MenuBarItem : Control
 			var kaParams = new Uno.UI.Xaml.EnterParams { IsForKeyboardAccelerator = true, IsLive = false, VisualTree = visualTree, Depth = 0 };
 			foreach (var item in items)
 			{
-				item.Enter(kaParams);
+				item.EnterTree(null, kaParams);
 			}
 		}
 	}
 
 	// Uno specific: see EnterImpl.
-	internal override void LeaveImpl(Uno.UI.Xaml.LeaveParams @params)
+	internal override void LeaveImpl(DependencyObject namescopeOwner, Uno.UI.Xaml.LeaveParams @params)
 	{
-		base.LeaveImpl(@params);
+		base.LeaveImpl(namescopeOwner, @params);
 
 		var items = Items;
 		if (items is not null)
@@ -80,7 +80,7 @@ public partial class MenuBarItem : Control
 			var kaParams = new Uno.UI.Xaml.LeaveParams { IsForKeyboardAccelerator = true, IsLive = false, VisualTree = visualTree };
 			foreach (var item in items)
 			{
-				item.Leave(kaParams);
+				item.LeaveTree(null, kaParams);
 			}
 		}
 	}

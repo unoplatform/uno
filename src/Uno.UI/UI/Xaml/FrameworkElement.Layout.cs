@@ -1029,7 +1029,7 @@ namespace Microsoft.UI.Xaml
 #endif
 		}
 
-		internal override void EnterImpl(EnterParams @params)
+		internal override void EnterImpl(DependencyObject? namescopeOwner, EnterParams @params)
 		{
 			var core = this.GetContext();
 
@@ -1048,7 +1048,7 @@ namespace Microsoft.UI.Xaml
 			//    }
 			//}
 
-			base.EnterImpl(@params);
+			base.EnterImpl(namescopeOwner, @params);
 
 			if (@params.IsLive)
 			{
@@ -1111,7 +1111,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		// UNO TODO: Not yet ported
-		internal override void LeaveImpl(LeaveParams @params)
+		internal override void LeaveImpl(DependencyObject? namescopeOwner, LeaveParams @params)
 		{
 			if (@params.IsLive)
 			{
@@ -1129,12 +1129,12 @@ namespace Microsoft.UI.Xaml
 				{
 					if (resource is FrameworkElement resourceAsUIElement)
 					{
-						resourceAsUIElement.LeaveImpl(@params);
+						resourceAsUIElement.LeaveImpl(namescopeOwner, @params);
 					}
 				}
 			}
 
-			base.LeaveImpl(@params);
+			base.LeaveImpl(namescopeOwner, @params);
 
 			ReconfigureViewportPropagation(isLeavingTree: true);
 		}
