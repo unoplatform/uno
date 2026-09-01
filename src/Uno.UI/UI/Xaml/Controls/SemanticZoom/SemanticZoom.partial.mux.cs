@@ -2276,14 +2276,14 @@ partial class SemanticZoom
 	}
 
 	// Called when the element enters the tree.
-	private protected override void EnterImpl(
+	private protected override void EnterManagedPeerImpl(
 		bool isLive
 		//bool skipNameRegistration,
 		//bool coercedIsEnabled,
 		//bool useLayoutRounding
 		)
 	{
-		base.EnterImpl(isLive);
+		base.EnterManagedPeerImpl(isLive);
 
 		// During CUIElement::LeaveImpl we clear the skip focus subtree.
 		// The code below ensures that upon entering back into scope the
