@@ -40,7 +40,7 @@ partial class InputManager
 			// the drag layer must be entered explicitly, or the drag visual is never loaded and its image never shows.
 			if (!_dragRoot.IsActiveInVisualTree)
 			{
-				_dragRoot.Enter(new EnterParams(isLive: true), 0);
+				_dragRoot.Enter(new EnterParams(isLive: true) { Depth = 0 });
 			}
 		}
 
