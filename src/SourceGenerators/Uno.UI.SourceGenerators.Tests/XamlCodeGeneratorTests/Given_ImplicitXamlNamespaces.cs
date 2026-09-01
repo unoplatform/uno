@@ -98,7 +98,7 @@ public class Given_ImplicitXamlNamespaces
 				.WithArguments("The type 'SharedControl' was found in multiple global XAML namespaces: 'TestRepro.NsA', 'TestRepro.NsB'. Use an explicit xmlns prefix to disambiguate."),
 			DiagnosticResult.CompilerError("CS0246")
 				// Path.Join, not hardcoded '\': the generated document path uses the host separator.
-				.WithSpan(Path.Join("Uno.UI.SourceGenerators", "Uno.UI.SourceGenerators.XamlGenerator.XamlCodeGenerator", "MainPage_6223b07b3d418584d0a26d35f5e25e2c.cs"), 46, 9, 46, 22)
+				.WithSpan(Path.Join("Uno.UI.SourceGenerators", "Uno.UI.SourceGenerators.XamlGenerator.XamlCodeGenerator", "MainPage_6223b07b3d418584d0a26d35f5e25e2c.cs"), 47, 9, 47, 22)
 				.WithArguments("SharedControl"),
 		]);
 
