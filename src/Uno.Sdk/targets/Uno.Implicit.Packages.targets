@@ -49,6 +49,7 @@
 				PackageReferences="@(PackageReference)"
 				PackageVersions="@(PackageVersion)"
 				MauiVersion="$(MauiVersion)"
+				UnoVersion="$(UnoVersion)"
 				UnoExtensionsVersion="$(UnoExtensionsVersion)"
 				UnoMauiVersion="$(UnoMauiVersion)"
 				UnoRetargetVersion="$(UnoRetargetVersion)"
