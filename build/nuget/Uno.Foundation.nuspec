@@ -14,8 +14,20 @@
 		<description>Foundation types for Uno Platform (Windows.Foundation and related APIs), shared by the UI framework and the WinRT APIs.</description>
 		<copyright>Copyright (C) 2015-$year$ Uno Platform Inc. - all rights reserved</copyright>
 		<repository type="git" url="https://github.com/unoplatform/uno.git" branch="$branch$" commit="$commitid$" />
+
+		<!-- The package has no dependencies, but every lib folder still needs a group so consumers resolve an exact match. -->
+		<dependencies>
+			<group targetFramework="net10.0" />
+			<group targetFramework="net10.0-android30.0" />
+			<group targetFramework="net10.0-ios26.0" />
+			<group targetFramework="net10.0-tvos26.0" />
+			<group targetFramework="net11.0" />
+			<group targetFramework="net11.0-android36.0" />
+			<group targetFramework="net11.0-ios27.2" />
+			<group targetFramework="net11.0-tvos27.2" />
+		</dependencies>
 	</metadata>
-	
+
 	<files>
 		<!-- Icon File -->
 		<file src="..\..\src\Common\uno.png" target="/" />
