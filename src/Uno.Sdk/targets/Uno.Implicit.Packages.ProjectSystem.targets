@@ -88,6 +88,10 @@
 		<_UnoProjectSystemPackageReference Include="Uno.Themes.WinUI.Markup" ProjectSystem="true" Condition="$(UnoFeatures.Contains(';csharpmarkup;'))" />
 	</ItemGroup>
 
+	<ItemGroup Condition="$(UnoFeatures.Contains(';fluenttheme;'))">
+		<_UnoProjectSystemPackageReference Include="Uno.Fluent.WinUI" ProjectSystem="true" />
+	</ItemGroup>
+
 	<ItemGroup Condition="$(UnoFeatures.Contains(';dsp;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Dsp.Tasks" ProjectSystem="true" />
 	</ItemGroup>
