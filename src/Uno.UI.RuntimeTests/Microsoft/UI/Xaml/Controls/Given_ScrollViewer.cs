@@ -1412,7 +1412,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				async Task ScrollAndAssert(VirtualKey key, double expectedHorizontal, double expectedVertical)
 				{
-					sv.ScrollInDirection(key);
+					sv.ScrollInDirection(key, animate: false);
 					await WindowHelper.WaitForIdle();
 					sv.HorizontalOffset.Should().BeApproximately(expectedHorizontal, 1, $"{key} was pressed");
 					sv.VerticalOffset.Should().BeApproximately(expectedVertical, 1, $"{key} was pressed");
