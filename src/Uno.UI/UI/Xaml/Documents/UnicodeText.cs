@@ -2767,9 +2767,22 @@ internal readonly partial struct UnicodeText : IParsedText
 	/// Whether a font that could take this codepoint is still loading: the listener is then invalidated when it loads,
 	/// and the result may change.
 	/// </param>
-	private static FontDetails? GetFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
+	private static FontDetails? GetFallbackFont(
+		int codepoint,
+		float fontSize,
+		FontWeight fontWeight,
+		FontStretch fontStretch,
+		FontStyle fontStyle,
+		IFontCacheUpdateListener fontListener,
+		out bool fontPending,
+		bool preferFallbackService = false)
 	{
 		fontPending = false;
+		if (preferFallbackService && TryGetProviderFallbackFont(codepoint, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out fontPending) is { } preferredFallback)
+		{
+			return preferredFallback;
+		}
+
 		var symbolsFontTask = FontDetailsCache.GetFont(FeatureConfiguration.Font.SymbolsFont, fontSize, fontWeight, fontStretch, fontStyle);
 		if (symbolsFontTask.loadedTask.IsCompleted)
 		{
@@ -2799,9 +2812,22 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 		}
 
-		// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
-		// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
-		// re-invalidates the text once it arrives.
+		if (preferFallbackService)
+		{
+			return null;
+		}
+
+		var providerFallback = TryGetProviderFallbackFont(codepoint, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var providerPending);
+		fontPending |= providerPending;
+		return providerFallback;
+	}
+
+	// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
+	// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
+	// re-invalidates the text once it arrives.
+	private static FontDetails? TryGetProviderFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
+	{
+		fontPending = false;
 		var fallbackFontTask = FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle);
 		if (fallbackFontTask.IsCompleted)
 		{
@@ -2824,6 +2850,27 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		return null;
+	}
+
+	// Every emoji range starts at or above U+00A9, so plain ASCII labels skip the range lookups.
+	private const char FirstEmojiCandidate = (char)0xA9;
+
+	private static bool ContainsEmojiCandidate(string text)
+	{
+		for (var i = 0; i < text.Length; i += char.IsSurrogate(text, i) ? 2 : 1)
+		{
+			if (text[i] < FirstEmojiCandidate)
+			{
+				continue;
+			}
+
+			if (NotoFontFallbackService.IsEmojiCodepoint(char.ConvertToUtf32(text, i)))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	// A lone surrogate shows up when an inline boundary splits a pair or a pair arrives one code unit at a time
