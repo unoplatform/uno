@@ -1200,8 +1200,7 @@ internal readonly partial struct UnicodeText : IParsedText
 	/// </summary>
 	internal bool TryReuseForSize(Size availableSize, out UnicodeText layout)
 	{
-		if (IsInReuseRange((float)availableSize.Width, _minWidth, _maxWidthExclusive)
-			&& IsInReuseRange(availableSize.Height, _minHeight, _maxHeightExclusive))
+		if (IsSizeValidFor(availableSize))
 		{
 			layout = new UnicodeText(this, availableSize);
 			return true;
@@ -1210,6 +1209,14 @@ internal readonly partial struct UnicodeText : IParsedText
 		layout = default;
 		return false;
 	}
+
+	/// <summary>
+	/// Whether laying the same text out in <paramref name="availableSize"/> would give the same lines and size, though they
+	/// may be positioned differently.
+	/// </summary>
+	internal bool IsSizeValidFor(Size availableSize)
+		=> IsInReuseRange((float)availableSize.Width, _minWidth, _maxWidthExclusive)
+			&& IsInReuseRange(availableSize.Height, _minHeight, _maxHeightExclusive);
 
 	// No upper bound when no comparison overflowed: an infinite size then compares the same.
 	private static bool IsInReuseRange(double value, double min, double maxExclusive)
