@@ -668,8 +668,10 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <returns>False when the text has to be laid out again.</returns>
 		internal bool TryUpdateForegrounds()
 		{
+			// A pending measure lays the text out again anyway, from inlines that may no longer match the runs.
 			// The marker of an ending paragraph paints with the foreground the layout was made with.
-			if (CustomTextLayout is null
+			if (!IsMeasureDirty
+				&& CustomTextLayout is null
 				&& EndingParagraphLayout is not { MarkerText.Length: > 0 }
 				&& ParsedText is UnicodeText parsed)
 			{
