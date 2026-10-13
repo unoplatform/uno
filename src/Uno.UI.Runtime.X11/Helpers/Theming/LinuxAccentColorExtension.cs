@@ -4,7 +4,7 @@ using Tmds.DBus.Protocol;
 using Uno.Foundation.Logging;
 using Uno.Helpers.Theming;
 using Uno.UI.Dispatching;
-using Uno.UI.Runtime.X11.DBus;
+using Uno.UI.Runtime.Linux.DBus;
 using Windows.UI;
 
 namespace Uno.UI.Runtime.X11;
