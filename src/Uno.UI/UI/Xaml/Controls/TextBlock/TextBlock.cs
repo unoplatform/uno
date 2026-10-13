@@ -645,7 +645,11 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				OnForegroundChangedPartial();
-				InvalidateTextBlock();
+
+				if (!TryUpdateForegrounds())
+				{
+					InvalidateTextBlock();
+				}
 			}
 			catch (Exception e)
 			{
@@ -657,6 +661,25 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		partial void OnForegroundChangedPartial();
+
+		/// <summary>
+		/// Repaints the laid-out text with the current foregrounds, as a brush does not change the layout.
+		/// </summary>
+		/// <returns>False when the text has to be laid out again.</returns>
+		internal bool TryUpdateForegrounds()
+		{
+			// The marker of an ending paragraph paints with the foreground the layout was made with.
+			if (CustomTextLayout is null
+				&& EndingParagraphLayout is not { MarkerText.Length: > 0 }
+				&& ParsedText is UnicodeText parsed)
+			{
+				parsed.UpdateForegrounds(Inlines.TraversedTree.leafTree, withContainers: false);
+				Visual.Compositor.InvalidateRender(Visual);
+				return true;
+			}
+
+			return false;
+		}
 
 		#endregion
 
