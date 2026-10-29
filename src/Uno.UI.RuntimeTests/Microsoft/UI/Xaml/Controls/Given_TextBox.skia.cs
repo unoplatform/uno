@@ -3857,7 +3857,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)] // WASM clipboard APIs are async (Contains() is always true after Clear()); tvOS has no clipboard
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS has no clipboard
 		public async Task When_CanPasteClipboardContent_Changes_Without_Peer_Then_No_Peer_Is_Created()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -3896,7 +3896,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)] // WASM clipboard APIs are async (Contains() is always true after Clear()); tvOS has no clipboard
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS has no clipboard
 		public async Task When_CanPasteClipboardContent_Changes_With_Peer_Then_Peer_Is_Invalidated()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -10345,7 +10345,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			try
 			{
-				if (!Uno.Foundation.Extensibility.ApiExtensibility.IsRegistered<Uno.ApplicationModel.DataTransfer.IClipboardExtension>())
+				if (!ClipboardHelper.IsAvailable)
 				{
 					Assert.Inconclusive("Clipboard is not available on this platform.");
 				}
