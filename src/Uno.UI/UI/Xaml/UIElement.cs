@@ -1610,6 +1610,12 @@ namespace Microsoft.UI.Xaml
 			// as for the element a content property presents, it moves.
 			child.RemoveFromParentElement();
 
+			if (Media.Animation.Transition.HasActiveTransition(child, Media.Animation.TransitionTrigger.Unload))
+			{
+				// Finishes the unload, which takes the child's visual out of the parent rendering it.
+				Media.Animation.Transition.CancelTransitions(child);
+			}
+
 			child.SetParent(this);
 
 			// (Moving the child out of this element may have left the index past the end.)
@@ -1758,8 +1764,8 @@ namespace Microsoft.UI.Xaml
 			_children.RemoveAt(index);
 			TrackStubChild(child, -1);
 			UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
-			UnloadElement(child);
-			InnerRemoveChild(child, index);
+			var isUnloading = UnloadElement(child);
+			InnerRemoveChild(child, index, keepVisual: isUnloading);
 
 			// Force a new measure of this element
 			InvalidateMeasure();
@@ -1805,10 +1811,15 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <param name="index">The index the child had among the children, or -1 if unknown.</param>
-		private void InnerRemoveChild(UIElement child, int index = -1)
+		private void InnerRemoveChild(UIElement child, int index = -1, bool keepVisual = false)
 		{
 			child.SetParent(null);
-			if (Visual is { } visual)
+			if (keepVisual)
+			{
+				// Still rendered while its unload transition runs, see UnloadElement.
+				child.GetLayoutTransitionStorage()!.m_unloadingParentVisual = Visual;
+			}
+			else if (Visual is { } visual)
 			{
 				// A child's visual sits at its index among the children, unless other visuals were inserted below them
 				// (counted by the difference of the counts) or between them: the search covers that.
