@@ -1758,6 +1758,7 @@ namespace Microsoft.UI.Xaml
 			_children.RemoveAt(index);
 			TrackStubChild(child, -1);
 			UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
+			UnloadElement(child);
 			InnerRemoveChild(child, index);
 
 			// Force a new measure of this element
