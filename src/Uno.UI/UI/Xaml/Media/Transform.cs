@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -45,6 +45,9 @@ namespace Microsoft.UI.Xaml.Media
 				_changedHandlers ??= new(),
 				handler,
 				(h, s, e) => (h as EventHandler)?.Invoke(s, (EventArgs)e!));
+
+		/// <summary>The objects listening to <see cref="Changed"/>: the users of this transform.</summary>
+		internal Delegate[] GetChangedListeners() => Changed?.GetInvocationList() ?? Array.Empty<Delegate>();
 
 		protected void NotifyChanged()
 		{
