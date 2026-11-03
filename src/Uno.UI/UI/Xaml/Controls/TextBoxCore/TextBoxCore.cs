@@ -1142,8 +1142,8 @@ internal sealed partial class TextBoxCore
 
 		if (MaxLength > 0)
 		{
-			var clipboardRangeToBePasted = Math.Max(0, Math.Min(clipboardText.Length, MaxLength - (text.Length - selectionLength)));
-			adjustedClipboardText = clipboardText[..clipboardRangeToBePasted];
+			// A surrogate pair that doesn't fit is left out whole, as on WinUI: half of one isn't text.
+			adjustedClipboardText = TextUnitNavigation.TruncateToUtf16Limit(clipboardText, MaxLength - (text.Length - selectionLength));
 		}
 
 		var currentText = string.Concat(text.AsSpan(0, selectionStart), adjustedClipboardText, text.AsSpan(selectionStart + selectionLength));
