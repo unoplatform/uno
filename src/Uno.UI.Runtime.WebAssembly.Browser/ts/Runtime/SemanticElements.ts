@@ -843,15 +843,11 @@ namespace Uno.UI.Runtime {
 			BrowserInvisibleTextBoxViewExtension.attachTextInputKeyHandlers(element, multiline);
 
 			element.addEventListener('paste', (event: ClipboardEvent) => {
-				const source = event.clipboardData?.getData('text') ?? '';
 				if (WebAssemblyThreading.isThreadingEnabled()) {
-					BrowserInvisibleTextBoxViewExtension.onNativePasteAsync(source);
+					BrowserInvisibleTextBoxViewExtension.onNativePasteAsync(BrowserInvisibleTextBoxViewExtension.getClipboardText(event));
 				} else {
-					const sourceLimit = BrowserInvisibleTextBoxViewExtension.getNativePasteSourceLimit();
-					BrowserInvisibleTextBoxViewExtension.onNativePaste(
-						source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
+					BrowserInvisibleTextBoxViewExtension.onNativePaste(BrowserInvisibleTextBoxViewExtension.getPastedText(event));
 				}
-				event.preventDefault();
 			});
 
 			// Input event handler for text changes (T050)

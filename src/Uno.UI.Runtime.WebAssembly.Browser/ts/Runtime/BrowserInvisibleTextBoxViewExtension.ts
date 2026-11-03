@@ -77,19 +77,46 @@
 			return BrowserInvisibleTextBoxViewExtension._exports.GetNativePasteSourceLimit();
 		}
 
-		public static onNativePaste(source: string): void {
+		public static onNativePaste(source: string | null): void {
 			BrowserInvisibleTextBoxViewExtension.initialize();
 			BrowserInvisibleTextBoxViewExtension._exports.OnNativePaste(source);
 		}
 
-		public static onNativePasteAsync(source: string): void {
+		public static onNativePasteAsync(source: string | null): void {
 			BrowserInvisibleTextBoxViewExtension.initialize();
 			BrowserInvisibleTextBoxViewExtension.enqueue(async () => {
 				const sourceLimit = await BrowserInvisibleTextBoxViewExtension._exports.GetNativePasteSourceLimitAsync();
 
 				await BrowserInvisibleTextBoxViewExtension._exports.OnNativePasteAsync(
-					source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
+					source !== null && source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
 			});
+		}
+
+		/**
+		 * Stops the browser's own paste and returns the pasted text, cut to the source limit, or null when the clipboard has
+		 * no text (an image, for instance).
+		 */
+		public static getPastedText(ev: ClipboardEvent): string | null {
+			const source = BrowserInvisibleTextBoxViewExtension.getClipboardText(ev);
+			if (source === null) {
+				return null;
+			}
+
+			const sourceLimit = BrowserInvisibleTextBoxViewExtension.getNativePasteSourceLimit();
+			return source.length > sourceLimit ? source.substring(0, sourceLimit) : source;
+		}
+
+		/**
+		 * Stops the browser's own paste and returns the pasted text, or null when the clipboard has no text. With threading,
+		 * onNativePasteAsync cuts it to the source limit.
+		 */
+		public static getClipboardText(ev: ClipboardEvent): string | null {
+			ev.preventDefault();
+			if (!ev.clipboardData?.types.includes("text/plain")) {
+				return null;
+			}
+
+			return ev.clipboardData.getData("text/plain");
 		}
 
 		public static initialize() {
@@ -301,11 +328,7 @@
 			};
 
 			if (WebAssemblyThreading.isThreadingEnabled()) {
-				input.onpaste = ev => {
-					ev.preventDefault();
-
-					BrowserInvisibleTextBoxViewExtension.onNativePasteAsync(ev.clipboardData.getData("text"));
-				};
+				input.onpaste = ev => BrowserInvisibleTextBoxViewExtension.onNativePasteAsync(BrowserInvisibleTextBoxViewExtension.getClipboardText(ev));
 
 				input.addEventListener("blur", (ev: FocusEvent) => {
 					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification
@@ -327,13 +350,7 @@
 					}
 				});
 			} else {
-				input.onpaste = ev => {
-					const source = ev.clipboardData.getData("text");
-					const sourceLimit = BrowserInvisibleTextBoxViewExtension._exports.GetNativePasteSourceLimit();
-					BrowserInvisibleTextBoxViewExtension._exports.OnNativePaste(
-						source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
-					ev.preventDefault();
-				};
+				input.onpaste = ev => BrowserInvisibleTextBoxViewExtension.onNativePaste(BrowserInvisibleTextBoxViewExtension.getPastedText(ev));
 
 				// C# drives focus one-way (StartEntry/EndEntry call focus()/blur()), so a blur the
 				// browser initiates on its own — e.g. tapping outside, or the touch-synthesized
