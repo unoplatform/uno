@@ -144,14 +144,16 @@ public class Given_TextBox_TextCopies
 		}
 		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(Expected(entry, "a" + inserted + "b", acceptsReturn), sut.Text);
+		Assert.AreEqual(Expected(entry, "a", inserted, "b", acceptsReturn), sut.Text);
 		WindowHelper.WindowContent = null;
 	}
 
 	// The rule the text box applies: with AcceptsReturn every line ending becomes \r (a typed \r\n is two keys, so two),
-	// without it only the first line is kept; a typed line ending without AcceptsReturn isn't inserted at all.
-	private static string Expected(TextEntry entry, string text, bool acceptsReturn)
+	// without it only the first line is kept, except that a paste keeps the text after the caret; a typed line ending
+	// without AcceptsReturn isn't inserted at all.
+	private static string Expected(TextEntry entry, string before, string inserted, string after, bool acceptsReturn)
 	{
+		var text = before + inserted + after;
 		if (entry == TextEntry.CharacterReceived)
 		{
 			// Control characters, line endings among them, don't enter through CharacterReceived.
@@ -166,6 +168,13 @@ public class Given_TextBox_TextCopies
 		if (entry == TextEntry.Typing)
 		{
 			return text.Replace("\r", "").Replace("\n", "");
+		}
+
+		if (entry is TextEntry.Paste or TextEntry.UndoRedo)
+		{
+			// The pasted text's first line goes in, as on WinUI.
+			var pastedEnd = inserted.IndexOfAny(['\r', '\n']);
+			return before + (pastedEnd < 0 ? inserted : inserted[..pastedEnd]) + after;
 		}
 
 		var end = text.IndexOfAny(['\r', '\n']);
