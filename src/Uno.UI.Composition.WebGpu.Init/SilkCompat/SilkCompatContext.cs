@@ -99,5 +99,6 @@ internal static partial class Xlate
 		{
 			AddUploads(table);
 		}
+		AddDeviceLossGuards(table);
 	}
 }
