@@ -16,12 +16,13 @@ using Uno.UI.DataBinding;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
 using Uno.Foundation.Logging;
+using DirectUI;
 
 namespace Microsoft.UI.Xaml.Controls.Primitives
 {
 	partial class Selector
 	{
-		private protected override bool ShouldItemsControlManageChildren => !(ItemsPanelRoot is IVirtualizingPanel);
+		private protected override bool ShouldItemsControlManageChildren => ItemsPanelRoot is not (IVirtualizingPanel or ICustomGeneratorItemsHost);
 
 		partial void RefreshPartial()
 		{
