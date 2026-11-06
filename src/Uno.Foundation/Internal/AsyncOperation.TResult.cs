@@ -14,6 +14,7 @@ internal class AsyncOperation<TResult> : IAsyncOperation<TResult>, IAsyncOperati
 	private readonly CancellationTokenSource _cts = new CancellationTokenSource();
 	private AsyncOperationCompletedHandler<TResult>? _onCompleted;
 	private AsyncStatus _status;
+	private TResult? _result;
 
 	public AsyncOperation(FuncAsync<AsyncOperation<TResult>, TResult> taskBuilder)
 	{
@@ -58,17 +59,17 @@ internal class AsyncOperation<TResult> : IAsyncOperation<TResult>, IAsyncOperati
 	public void Close()
 		=> _cts.Cancel();
 
+	// A Completed handler runs before Task completes, so Task.Result would deadlock there.
 	public TResult GetResults()
-		=> Task.Result;
+		=> Status == AsyncStatus.Completed ? _result! : Task.Result;
 
 	private async Task<TResult> BuildTaskAsync(FuncAsync<AsyncOperation<TResult>, TResult> taskBuilder)
 	{
 		Status = AsyncStatus.Started;
 
-		TResult result;
 		try
 		{
-			result = await taskBuilder(_cts.Token, this);
+			_result = await taskBuilder(_cts.Token, this);
 		}
 		catch (OperationCanceledException)
 		{
@@ -84,6 +85,6 @@ internal class AsyncOperation<TResult> : IAsyncOperation<TResult>, IAsyncOperati
 
 		// Outside the try: an exception thrown by a Completed handler must not raise it again as Error.
 		Status = AsyncStatus.Completed;
-		return result;
+		return _result;
 	}
 }
