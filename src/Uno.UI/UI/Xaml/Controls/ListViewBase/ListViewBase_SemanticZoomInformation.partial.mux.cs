@@ -1,37 +1,34 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference ListViewBase_Partial_SemanticZoomInformation.cpp
+
+// MUX Reference ListViewBase_Partial_SemanticZoomInformation.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
+
 
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using DirectUI;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.Foundation.Collections;
-using static Microsoft.UI.Xaml.Controls._Tracing;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-partial class ListViewBase
+// TODO Uno: SemanticZoom is not implemented, so the bodies below stay in place but do not compile.
+public partial class ListViewBase
 {
 	// Prepare the view for a zoom transition.
-	private void InitializeViewChangeImpl()
+	public void InitializeViewChange()
 	{
+#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 		SemanticZoom? spSemanticZoomOwner;
 
 		// block scrollbars from showing during sezo operation
 		if (m_tpScrollViewer is not null)
 		{
-#if !HAS_UNO
-			// TODO Uno: ScrollViewer has no BlockIndicatorsFromShowing.
 			m_tpScrollViewer.BlockIndicatorsFromShowing();
-#else
-			// TODO Uno specific: Block the indicators of the ScrollViewer's scroll bars directly, which is what
-			// BlockIndicatorsFromShowing does besides going to the NoIndicator state.
-			m_tpScrollViewer.ElementHorizontalScrollBar?.BlockIndicatorFromShowing();
-			m_tpScrollViewer.ElementVerticalScrollBar?.BlockIndicatorFromShowing();
-#endif
 		}
 
 		// need to precalculate the focusstate our item is going to be in
@@ -54,36 +51,34 @@ partial class ListViewBase
 					FocusState.Pointer;
 			}
 		}
+#endif
 	}
 
 	// Cleanup the view after a zoom transition.
-	private void CompleteViewChangeImpl()
+	public void CompleteViewChange()
 	{
+#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 		// unblock scrollbars from showing during sezo operation
 		if (m_tpScrollViewer is not null)
 		{
-#if !HAS_UNO
-			// TODO Uno: ScrollViewer has no ResetBlockIndicatorsFromShowing.
 			m_tpScrollViewer.ResetBlockIndicatorsFromShowing();
-#else
-			// TODO Uno specific: Unblock the indicators of the ScrollViewer's scroll bars directly (see InitializeViewChangeImpl).
-			m_tpScrollViewer.ElementHorizontalScrollBar?.ResetBlockIndicatorFromShowing();
-			m_tpScrollViewer.ElementVerticalScrollBar?.ResetBlockIndicatorFromShowing();
-#endif
 		}
+#endif
 	}
 
 	// Forces content to scroll until the coordinate space of the SemanticZoomLocation is
 	// visible.
-	private void MakeVisibleImpl(
+	public void MakeVisible(
 		SemanticZoomLocation pItem)
 	{
+#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 		object? spItem;
 		SemanticZoomLocation spSemanticLocation = pItem;
 		bool isJumpListEnabled = false;
 		bool isZoomedInView = false;
 
-		SemanticZoom? spSemanticZoomOwner = SemanticZoomOwner;
+		SemanticZoom? spSemanticZoomOwner;
+		spSemanticZoomOwner = SemanticZoomOwner;
 		if (spSemanticZoomOwner is not null)
 		{
 			isJumpListEnabled = true;
@@ -122,14 +117,7 @@ partial class ListViewBase
 					}
 
 					// whether spItem is a group or an actual item, this should work
-#if !HAS_UNO
-					ScrollIntoView(spItem, alignment);
-#else
-					// TODO Uno specific: Uno's ScrollIntoView ignores group keys (Uno does not realize group headers), so the first
-					// item of the group stands in for the group (see GetGroupHeaderStandInIndex).
-					int groupHeaderStandInIndex = foundGroup ? GetGroupHeaderStandInIndex(groupItemIndex) : -1;
-					ScrollIntoView(groupHeaderStandInIndex >= 0 ? spItems[groupHeaderStandInIndex] : spItem, alignment);
-#endif
+					ScrollIntoViewWithAlignment(spItem, alignment);
 					UpdateLayout(); // need to flush layout to get the container into view
 
 					// let's get the position relative to the root
@@ -137,30 +125,20 @@ partial class ListViewBase
 
 					if (foundGroup)
 					{
-#if !HAS_UNO
-						// TODO Uno: Uno does not realize group header containers (no HeaderFromIndexImpl).
-						spContainer = HeaderFromIndexImpl(groupItemIndex);
-#else
-						// TODO Uno specific: The container of the group's first item stands in for the group header container.
-						if (groupHeaderStandInIndex >= 0)
-						{
-							spContainer = ContainerFromIndex(groupHeaderStandInIndex);
-						}
-#endif
+						spContainer = HeaderFromIndex((int)groupItemIndex);
 					}
 					else
 					{
 						// fallback to expecting just a regular item
 						bool found = false;
-						int index = 0;
+						uint index = 0;
 
 						// Get the index of the corresponding item
-						index = spItems.IndexOf(spItem);
-						found = index >= 0;
+						found = spItems.IndexOf(spItem, out index);
 
 						if (found)
 						{
-							spContainer = ContainerFromIndex(index);
+							spContainer = ContainerFromIndex((int)index);
 						}
 					}
 
@@ -240,53 +218,30 @@ partial class ListViewBase
 								// the remainer will be done using a rendertransform on the view by the sezo
 
 								// limit to the left: a container can be placed flush against the left of the viewport
-								amountToScroll = (float)Math.Max(amountToScroll, (shouldScrollHorizontally ? -1 * destinationContainerLocation.X : -1 * destinationContainerLocation.Y));
+								amountToScroll = (float)DoubleUtil.Max(amountToScroll, (shouldScrollHorizontally ? -1 * destinationContainerLocation.X : -1 * destinationContainerLocation.Y));
 
 								// limit to the right: a container can be placed against the right of the viewport,taking into account its width or height so it is fully visible.
-								amountToScroll = (float)Math.Min(amountToScroll,
-																	(shouldScrollHorizontally ?
-																	viewportWidth - destinationContainerLocation.X - width :
-																	viewportHeight - destinationContainerLocation.Y - height));
+								amountToScroll = (float)DoubleUtil.Min(amountToScroll,
+																			(shouldScrollHorizontally ?
+																			viewportWidth - destinationContainerLocation.X - width :
+																			viewportHeight - destinationContainerLocation.Y - height));
 								if (shouldScrollHorizontally)
 								{
-#if !HAS_UNO
-									// TODO Uno: ScrollViewer has no GetPixelHorizontalOffset; its offsets are already in pixels.
 									originalOffset = m_tpScrollViewer.GetPixelHorizontalOffset();
-#else
-									originalOffset = m_tpScrollViewer.HorizontalOffset;
-#endif
 								}
 								else
 								{
-#if !HAS_UNO
-									// TODO Uno: ScrollViewer has no GetPixelVerticalOffset; its offsets are already in pixels.
 									originalOffset = m_tpScrollViewer.GetPixelVerticalOffset();
-#else
-									originalOffset = m_tpScrollViewer.VerticalOffset;
-#endif
 								}
 
 								// Note that ScrollByPixelDelta uses the 2nd argument for non-logical scrolling scenarios (say, with StackPanels), while
 								// it uses the 3d argument for logical scrolling scenarios.
 								// Both the 2nd and 3rd arguments need to be expressed in pixels.
-#if !HAS_UNO
-								// TODO Uno: ScrollViewer has no ScrollByPixelDelta.
 								m_tpScrollViewer.ScrollByPixelDelta(
 									shouldScrollHorizontally,
 									originalOffset - amountToScroll,
 									-1 * amountToScroll,
 									false /*isDManipInput*/);
-#else
-								// TODO Uno specific: Uno's ScrollViewer never scrolls logically, so the 2nd argument (the new pixel offset) applies.
-								if (shouldScrollHorizontally)
-								{
-									m_tpScrollViewer.ScrollToHorizontalOffset(originalOffset - amountToScroll);
-								}
-								else
-								{
-									m_tpScrollViewer.ScrollToVerticalOffset(originalOffset - amountToScroll);
-								}
-#endif
 
 								// setup for next iteration
 								if (shouldScrollHorizontally)
@@ -336,15 +291,7 @@ partial class ListViewBase
 						spPanel = ItemsPanelRoot;
 						if (spPanel is not null)
 						{
-#if !HAS_UNO
-							ScrollIntoView(scrollToItem, m_deferredAlignment);
-#else
-							// TODO Uno specific: Uno's ScrollIntoView ignores group keys, so the first item of the group stands in
-							// for the group (see GetGroupHeaderStandInIndex).
-							GetGroupItemIndex(scrollToItem, out var deferredGroupIndex, out var deferredFoundGroup);
-							var deferredStandInIndex = deferredFoundGroup ? GetGroupHeaderStandInIndex(deferredGroupIndex) : -1;
-							ScrollIntoView(deferredStandInIndex >= 0 ? Items[deferredStandInIndex] : scrollToItem, m_deferredAlignment);
-#endif
+							ScrollIntoViewWithAlignment(scrollToItem, m_deferredAlignment);
 						}
 					}
 				},
@@ -352,6 +299,7 @@ partial class ListViewBase
 				DeferPoint.ItemsHostAvailable);
 			}
 		}
+#endif
 	}
 
 	// When this ListViewBase is the active view and we're changing to the other
@@ -363,18 +311,19 @@ partial class ListViewBase
 	//
 	//  in the first case we can use the focused element
 	//  in the second case we need to find out what the closest element is to the center point
-	private void StartViewChangeFromImpl(
+	public void StartViewChangeFrom(
 		SemanticZoomLocation pSource,
 		SemanticZoomLocation pDestination)
 	{
-		object? spItem = null;
-		bool isGrouping = false;
-		int sourceIndex = -1;
-		// the container that represents our source.
-		DependencyObject? spContainer = null;
-
+#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 		try
 		{
+			object? spItem = null;
+			bool isGrouping = false;
+			int sourceIndex = -1;
+			// the container that represents our source.
+			DependencyObject? spContainer = null;
+
 			if (pSource is not null)
 			{
 				spItem = pSource.Item;
@@ -392,24 +341,14 @@ partial class ListViewBase
 					if (validZoomPoint)
 					{
 						// scenario 2: the user has zoomed with DM or used ctrl-mousewheel and that is why we are doing this viewchange
-						Panel? spItemsHost;
-#if !HAS_UNO
+						Panel spItemsHost;
 						IItemLookupPanel? spItemsHostAsItemLookupPanel;
-#else
-						// TODO Uno specific: StackPanel is the only Uno panel that implements the IItemLookupPanel lookup (GetClosestElementInfo).
-						StackPanel? spItemsHostAsItemLookupPanel;
-#endif
 						spItemsHost = ItemsPanelRoot;
 						if (spItemsHost is null)
 						{
-							// IFCCHECK(spItemsHost): fails the whole view change, as SemanticZoom::ChangeViews calls this through IFC.
 							throw new InvalidOperationException();
 						}
-#if !HAS_UNO
 						spItemsHostAsItemLookupPanel = spItemsHost as IItemLookupPanel;
-#else
-						spItemsHostAsItemLookupPanel = spItemsHost as StackPanel;
-#endif
 
 						Point zoomPointToFirstPanel = zoomPoint;
 						GeneralTransform spTransformFromLVBtoPanel;
@@ -420,54 +359,59 @@ partial class ListViewBase
 						if (spItemsHostAsItemLookupPanel is not null)
 						{
 							bool isViewGrouping = false;
-							(int m_childIndex, bool m_childIsHeader) elementInfo = (-1, false);
+							ElementInfo elementInfo = new(-1, false);
 
-							spItemsHostAsItemLookupPanel.GetClosestElementInfo(zoomPointToFirstPanel, out elementInfo);
+							elementInfo = spItemsHostAsItemLookupPanel.GetClosestElementInfo(zoomPointToFirstPanel);
 							sourceIndex = elementInfo.m_childIndex;
 
 							isViewGrouping = IsGrouping;
 							if (elementInfo.m_childIsHeader)
 							{
-								MUX_ASSERT(isViewGrouping);
+								global::System.Diagnostics.Debug.Assert(isViewGrouping);
 
 								// fallback to the group. The sourceindex still points to the view property
 								// instead of an actual item.
 
-								var spCollectionView = GetItems() as ICollectionView;
+								ICollectionView? spCollectionView;
+								spCollectionView = CollectionView;
 								if (spCollectionView is not null)
 								{
-									var spGroups = spCollectionView.CollectionGroups;
+									IObservableVector<object>? spGroups;
+									spGroups = spCollectionView.CollectionGroups;
 									if (spGroups is not null)
 									{
-										spItem = spGroups[sourceIndex];
+										IList<object> spGroupsAsVector;
+										spGroupsAsVector = spGroups;
+										spItem = spGroupsAsVector[sourceIndex];
 									}
 								}
 							}
 
 							if (isViewGrouping)
 							{
-#if !HAS_UNO
-								// TODO Uno: Uno does not generate GroupItems (nor their nested ItemsControls) for grouped data; its panels lay out
-								// the flattened items like the modern panels do, so only the modern panel branch below applies.
-								if (spItemsHost is not IModernCollectionBasePanel)
+								if (spItemsHost is not ModernCollectionBasePanel)
 								{
 									// so we now have an index that points to a group. That is not what we need, we want
 									// to figure out which item was zoomed at.
 									// we will have to look at this group, find the itemscontrol over there, find the panel
 									// and then get a better index.
 									// NOTE: this will change as we get a different grouping panel
-									GroupItem? spGroupItem = null;
+									GroupItem? spGroupItem;
 
-									spContainer = HeaderFromIndexImpl(sourceIndex);
+									spContainer = HeaderFromIndex(sourceIndex);
 									if (spContainer is not null)
 									{
 										spGroupItem = spContainer as GroupItem;
+									}
+									else
+									{
+										spGroupItem = null;
 									}
 
 									if (spGroupItem is not null)
 									{
 										ItemsControl? spItemsControl;
-										(int m_childIndex, bool m_childIsHeader) innerElementInfo = (-1, false);
+										ElementInfo innerElementInfo = new(-1, false);
 										spItemsControl = spGroupItem.GetTemplatedItemsControl();
 										if (spItemsControl is not null)
 										{
@@ -487,21 +431,24 @@ partial class ListViewBase
 												spItemsHostAsItemLookupPanel = spItemsHost as IItemLookupPanel;
 												if (spItemsHostAsItemLookupPanel is not null)
 												{
-													spItemsHostAsItemLookupPanel.GetClosestElementInfo(zoomPointToNestedPanel, out innerElementInfo);
+													innerElementInfo = spItemsHostAsItemLookupPanel.GetClosestElementInfo(zoomPointToNestedPanel);
 												}
 												else
 												{
 													// fallback to a naive and slow (full iteration) implementation of all the
 													// arranged children
-													innerElementInfo.m_childIndex = PanelGetClosestIndexSlow(spItemsHost, zoomPointToNestedPanel);
+													Point p = new(zoomPointToNestedPanel.X, zoomPointToNestedPanel.Y);
+													innerElementInfo.m_childIndex = CoreImports.CPanel_PanelGetClosestIndexSlow(spItemsHost, p);
 												}
 
 												// nice, now we have a sourceindex that belongs to another itemscontrol
 												// what we need is an index into our original itemscollection.
 												// Grouping does not support virtualization.
-												ItemCollection? spInnerItems;
+												IObservableVector<object> spObservableItems;
+												IList<object>? spInnerItems;
 												bool found = false;
-												spInnerItems = spItemsControl.Items;
+												spObservableItems = spItemsControl.Items;
+												spInnerItems = spObservableItems as IList<object>;
 
 												if (spInnerItems is not null)
 												{
@@ -515,14 +462,14 @@ partial class ListViewBase
 													// so i'm not afraid here.
 													if (innerElementInfo.m_childIndex >= 0 && innerElementInfo.m_childIndex < (int)innerItemsCount)
 													{
-														ItemCollection spItems = Items;
+														ItemCollection spItems;
+														spItems = Items;
 
 														// use inner information
 														spItem = spInnerItems[innerElementInfo.m_childIndex];
-														i = (uint)spItems.IndexOf(spItem);
-														found = (int)i >= 0;
+														found = spItems.IndexOf(spItem, out i);
 														// assign the actual sourceIndex as it is within the outer collection
-														sourceIndex = (int)i;
+														sourceIndex = (int)(uint)i;
 														// clear out the container since we should try and find a new container
 														spContainer = null;
 													}
@@ -530,7 +477,11 @@ partial class ListViewBase
 													{
 														// fallback to the group. The sourceindex still points to the view property
 														// instead of an actual item.
-														var spView = ItemContainerGenerator.View;
+														ItemContainerGenerator spGenerator;
+														IList<object>? spView;
+
+														spGenerator = ItemContainerGenerator;
+														spView = spGenerator.View;
 
 														if (spView is not null)
 														{
@@ -543,14 +494,10 @@ partial class ListViewBase
 									}
 								}
 								else
-#endif
 								{
 									if (elementInfo.m_childIsHeader)
 									{
-#if !HAS_UNO
-										// TODO Uno: Uno does not realize group header containers (no HeaderFromIndexImpl).
-										spContainer = HeaderFromIndexImpl(sourceIndex);
-#endif
+										spContainer = HeaderFromIndex(sourceIndex);
 									}
 									else
 									{
@@ -563,19 +510,8 @@ partial class ListViewBase
 						{
 							// fallback to a naieve and slow (full iteration) implementation of all the
 							// arranged children
-							sourceIndex = PanelGetClosestIndexSlow(spItemsHost, zoomPoint);
-#if HAS_UNO
-							// TODO Uno specific: The children of Uno's virtualizing panels are the realized containers, in no particular
-							// order, so map the closest child to the index of its item.
-							if (sourceIndex >= 0 && spItemsHost.Children[sourceIndex] is { } closestChild)
-							{
-								var closestChildItemIndex = IndexFromContainer(closestChild);
-								if (closestChildItemIndex >= 0)
-								{
-									sourceIndex = closestChildItemIndex;
-								}
-							}
-#endif
+							Point p = new(zoomPoint.X, zoomPoint.Y);
+							sourceIndex = CoreImports.CPanel_PanelGetClosestIndexSlow(spItemsHost, p);
 						}
 					}
 					else
@@ -583,7 +519,8 @@ partial class ListViewBase
 						bool isZoomedInView = false;
 
 						// Let's check if we are in a jump list situation
-						SemanticZoom? spSemanticZoomOwner = SemanticZoomOwner;
+						SemanticZoom? spSemanticZoomOwner;
+						spSemanticZoomOwner = SemanticZoomOwner;
 						if (spSemanticZoomOwner is not null)
 						{
 							jumpListAlignmentBehavior = true;
@@ -597,7 +534,7 @@ partial class ListViewBase
 								if (spSemanticZoomOwner.GetIsCancellingJumpList())
 								{
 									// Cancel: don't set a destination item
-									return; // goto Cleanup
+									return;
 								}
 							}
 						}
@@ -611,18 +548,12 @@ partial class ListViewBase
 							{
 								// If a group has requested the change, let's take it as reference
 								int groupIndex = -1;
-								DependencyObject? spDO;
-								spDO = m_tpSZRequestingItem as DependencyObject;
-#if !HAS_UNO
-								// TODO Uno: Uno has no group header mapping (IndexFromHeaderImpl).
-								groupIndex = IndexFromHeaderImpl(spDO, false /*excludeHiddenEmptyGroups*/);
-#else
-								// TODO Uno specific: Find the index of the requesting header's group from the header's content.
-								groupIndex = IndexFromHeaderStandIn(spDO);
-#endif
+								DependencyObject spDO;
+								spDO = (DependencyObject)m_tpSZRequestingItem;
+								groupIndex = IndexFromHeader(spDO, false /*excludeHiddenEmptyGroups*/);
 								if (groupIndex >= 0)
 								{
-									startIndex = (uint)groupIndex;
+									startIndex = (uint)(int)groupIndex;
 								}
 								bottomAlignment = true;
 							}
@@ -638,7 +569,7 @@ partial class ListViewBase
 							// scenario 1: the user has selected an item and that is why we are doing this viewchange
 
 							// this is only valid if we are in the zoomedout view (which will never have grouping)
-							sourceIndex = (GetFocusedIndex() >= 0) ? GetFocusedIndex() : GetLastFocusedIndex();
+							sourceIndex = (GetFocusedIndex() >= 0) ? GetFocusedIndex() : (int)GetLastFocusedIndex();
 						}
 					}
 
@@ -752,7 +683,7 @@ partial class ListViewBase
 								if (spDestinationGroup is null)
 								{
 									// have to dig a little bit deeper
-									GetGroupFromItem((uint)sourceIndex, out spDestinationGroup);
+									GetGroupFromItem((uint)sourceIndex, out spDestinationGroup, out _, out _, out _);
 								}
 
 								// use the group to set the destination item
@@ -790,9 +721,9 @@ partial class ListViewBase
 		}
 		finally
 		{
-			// Cleanup:
 			m_tpSZRequestingItem = null;
 		}
+#endif
 	}
 
 	// Determines whether or not a SemanticZoom associated with this ListViewBase has
@@ -813,13 +744,14 @@ partial class ListViewBase
 			}
 			else
 			{
+#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 				// Otherwise, get the ZoomedInView and see if it supports grouping
-				SemanticZoom? spSemanticZoomOwner;
+				SemanticZoom spSemanticZoomOwner;
 				ISemanticZoomInformation? spJumpContent;
 				ItemsControl? spItems;
 
-				spSemanticZoomOwner = SemanticZoomOwner;
-				spJumpContent = spSemanticZoomOwner?.ZoomedInView;
+				spSemanticZoomOwner = SemanticZoomOwner!;
+				spJumpContent = spSemanticZoomOwner.ZoomedInView;
 				if (spJumpContent is not null)
 				{
 					spItems = spJumpContent as ItemsControl;
@@ -828,6 +760,7 @@ partial class ListViewBase
 						pCanGroup = spItems.IsGrouping;
 					}
 				}
+#endif
 			}
 
 			return pCanGroup;
@@ -836,31 +769,34 @@ partial class ListViewBase
 
 	// When this ListViewBase is the inactive view and we're changing to it,
 	// optionally provide the source and destination items.
-	private void StartViewChangeToImpl(
+	public void StartViewChangeTo(
 		SemanticZoomLocation source,
-		SemanticZoomLocation destination) =>
+		SemanticZoomLocation destination)
+	{
 		m_disableScrollingPlaceholders = true;
+	}
 
 	// Complete the change to the other view when this ListViewBase was
 	// the active view.
-	private void CompleteViewChangeFromImpl(
+	public void CompleteViewChangeFrom(
 		SemanticZoomLocation source,
 		SemanticZoomLocation destination)
 	{
 	}
 
 	// Complete the change to make this ListViewBase the active view.
-	private void CompleteViewChangeToImpl(
+	public void CompleteViewChangeTo(
 		SemanticZoomLocation source,
 		SemanticZoomLocation destination)
 	{
-		object? spItem;
-		bool hasFocus = false;
-		SemanticZoom? spSemanticZoomOwner;
-		bool shouldTakeFocus = true;
-
 		try
 		{
+#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
+			object? spItem;
+			bool hasFocus = false;
+			SemanticZoom? spSemanticZoomOwner;
+			bool shouldTakeFocus = true;
+
 			spSemanticZoomOwner = SemanticZoomOwner;
 			if (spSemanticZoomOwner is not null)
 			{
@@ -877,20 +813,18 @@ partial class ListViewBase
 					ItemCollection spItems;
 
 					bool found = false;
-					int index = 0;
+					uint index = 0;
 
 					// Get the index of the corresponding item
 					spItems = Items;
-					index = spItems.IndexOf(spItem);
-					found = index >= 0;
+					found = spItems.IndexOf(spItem, out index);
 
 					if (found)
 					{
-						SetFocusedItem(index,
+						SetFocusedItem((int)index,
 										   /*shouldScrollIntoView*/ false,
 										   /*forceFocus*/ true,
-										   m_semanticZoomCompletedFocusState,
-										   /*animateIfBringIntoView*/ false);
+										   m_semanticZoomCompletedFocusState);
 					}
 					else
 					{
@@ -910,10 +844,10 @@ partial class ListViewBase
 								int delta = 0;
 								int firstSelectableElementIndex = -1;
 
-								GetGroupCount(out groupCount);
+								groupCount = GetGroupCount();
 								while (((int)groupIndex + delta) < groupCount && !found)
 								{
-									FindFirstSelectableItemInGroup((uint)((int)groupIndex + delta), true /* from beginning*/,
+									FindFirstSelectableItemInGroup(groupIndex + (uint)delta, true /* from beginning*/,
 																   -1/* start index */, out firstSelectableElementIndex, out found);
 									delta++;
 								}
@@ -924,7 +858,7 @@ partial class ListViewBase
 									delta = -1;
 									while (((int)groupIndex + delta) >= 0 && !found)
 									{
-										FindFirstSelectableItemInGroup((uint)((int)groupIndex + delta), true /* from beginning*/,
+										FindFirstSelectableItemInGroup(groupIndex + (uint)delta, true /* from beginning*/,
 																	   -1/* start index */, out firstSelectableElementIndex, out found);
 										delta--;
 									}
@@ -935,8 +869,7 @@ partial class ListViewBase
 									SetFocusedItem(firstSelectableElementIndex,
 													   /*shouldScrollIntoView*/ false,
 													   /*forceFocus*/ true,
-													   m_semanticZoomCompletedFocusState,
-													   /*animateIfBringIntoView*/ false);
+													   m_semanticZoomCompletedFocusState);
 								}
 							}
 						}
@@ -946,11 +879,10 @@ partial class ListViewBase
 				hasFocus = HasFocus();
 				if (!hasFocus)
 				{
-					SetFocusedItem(GetLastFocusedIndex(),
-									   /*shouldScrollIntoView*/ true,
-									   /*forceFocus*/ true,
-									   m_semanticZoomCompletedFocusState,
-									   /*animateIfBringIntoView*/ false);
+					SetFocusedItem((int)GetLastFocusedIndex(),
+										   /*shouldScrollIntoView*/ true,
+										   /*forceFocus*/ true,
+										   m_semanticZoomCompletedFocusState);
 
 					hasFocus = HasFocus();
 					if (!hasFocus)
@@ -961,10 +893,10 @@ partial class ListViewBase
 					}
 				}
 			}
+#endif
 		}
 		finally
 		{
-			// Cleanup:
 			m_disableScrollingPlaceholders = false;
 		}
 	}
@@ -978,24 +910,32 @@ partial class ListViewBase
 		pItemIndex = -1;
 		ppItem = null;
 
-		var spCollectionView = GetItems() as ICollectionView;
+#if !HAS_UNO // TODO Uno: ItemsControl has no CollectionView.
+		ICollectionView? spCollectionView;
+		spCollectionView = CollectionView;
 		if (spCollectionView is not null)
 		{
-			var spGroups = spCollectionView.CollectionGroups;
+			IObservableVector<object>? spGroups;
+			spGroups = spCollectionView.CollectionGroups;
 			if (spGroups is not null)
 			{
 				uint itemIndex = 0;
 				uint size = 0;
-				size = (uint)spGroups.Count;
+				IList<object> spGroupsAsVector;
+				spGroupsAsVector = spGroups;
+				size = (uint)spGroupsAsVector.Count;
 				for (uint groupIndex = 0; groupIndex < size; ++groupIndex)
 				{
-					object? spCurrent;
+					object spCurrent;
 					ICollectionViewGroup spCurrentGroup;
+					IObservableVector<object> spCurrentGroupItems;
+					IList<object> spCurrentGroupItemsAsV;
 					uint groupSize = 0;
 
-					spCurrent = spGroups[(int)groupIndex];
+					spCurrent = spGroupsAsVector[(int)groupIndex];
 					spCurrentGroup = (ICollectionViewGroup)spCurrent;
-					var spCurrentGroupItemsAsV = spCurrentGroup.GroupItems;
+					spCurrentGroupItems = spCurrentGroup.GroupItems;
+					spCurrentGroupItemsAsV = spCurrentGroupItems;
 					groupSize = (uint)spCurrentGroupItemsAsV.Count;
 
 					if (groupSize > 0)
@@ -1015,232 +955,7 @@ partial class ListViewBase
 				}
 			}
 		}
-	}
-
-#if HAS_UNO
-	// TODO Uno specific: Uno equivalents of helpers that WinUI's ItemsControl, its panels and its group header mapping
-	// provide, and which master does not have.
-
-	// MUX Reference ItemsControl_Partial.cpp (ItemsControl::GetGroupItemIndex), tag winui3/release/2.7.2, commit 1b5b1a0cc
-	// Helper to find out GroupItemIndex from GroupItem
-	// Uno panels have no ItemContainerGenerator view, so only the modern panel branch (the collection view groups) applies.
-	private void GetGroupItemIndex(
-		object? groupItem,
-		out uint pGroupItemIndex,
-		out bool pFound)
-	{
-		IObservableVector<object>? spView = null;
-		bool isGrouping = false;
-
-		pFound = false;
-		pGroupItemIndex = 0;
-
-		// If groupItem is nullptr, return found= false
-		if (groupItem is null)
-		{
-			return;
-		}
-
-		isGrouping = IsGrouping;
-		if (isGrouping)
-		{
-			// If we have a modern panel, there are no nested ItemsControls, so we can get our collection view directly
-			var spCollectionView = GetItems() as ICollectionView;
-			if (spCollectionView is not null)
-			{
-				spView = spCollectionView.CollectionGroups;
-			}
-
-			if (spView is not null)
-			{
-				// Go through all CollectionViewGroups, get Group from it and check whether it is given group or not
-				uint numGroups = 0;
-				numGroups = (uint)spView.Count;
-				for (uint index = 0; index < numGroups; ++index)
-				{
-					var spGroup = spView[(int)index] as ICollectionViewGroup;
-					var spGroupData = spGroup?.Group;
-
-					bool areEqual = false;
-					areEqual = Equals(spGroupData, groupItem);
-					if (areEqual)
-					{
-						pFound = true;
-						pGroupItemIndex = index;
-						break;
-					}
-				}
-			}
-		}
-	}
-
-	// MUX Reference ItemsControl_Partial.cpp (ItemsControl::GetGroupFromItem), tag winui3/release/2.7.2, commit 1b5b1a0cc
-	// Get the ICollectionViewGroup associated with an item.
-	// Uno does not generate GroupItems, so the visual tree short cut does not apply and the groups are walked directly.
-	private void GetGroupFromItem(
-		uint itemIndex,
-		out ICollectionViewGroup? ppGroup)
-	{
-		ppGroup = null;
-
-		// If we can't find the group using the visual tree (i.e., it hasn't been
-		// realized yet), or we need to get the item's index within the group,
-		// we'll just walk each of the groups checking their count to
-		// see where the given item index belongs.
-		var collectionView = GetItems() as ICollectionView;
-		var collectionGroups = collectionView?.CollectionGroups;
-		if (collectionGroups is null)
-		{
-			return;
-		}
-
-		uint i = 0;
-		uint size = 0;
-		uint total = 0;
-
-		// Walk through each of the groups to determine if it
-		// contains the current item in which case we'll use it as
-		// the destination
-		size = (uint)collectionGroups.Count;
-
-		for (i = 0; i < size; i++)
-		{
-			var currentGroup = (ICollectionViewGroup)collectionGroups[(int)i];
-			uint groupSize = (uint)currentGroup.GroupItems.Count;
-
-			total += groupSize;
-			if (itemIndex < total)
-			{
-				ppGroup = currentGroup;
-				break;
-			}
-		}
-	}
-
-	// MUX Reference panel.cpp (CPanel::PanelGetClosestIndexSlow), tag winui3/release/2.7.2, commit 1b5b1a0cc
-	private static int PanelGetClosestIndexSlow(
-		Panel panel,
-		Point location)
-	{
-		float shortestDistance = float.MaxValue;
-		uint index = uint.MaxValue;
-		uint cKids = 0;
-		int pReturnValue;
-
-		// naive implementation that knows nothing about internals, but just looks at where a
-		// child has been arranged. It will cost N.
-		// it does not involve transforms.
-
-		// the algorithm is simply to find the closest point on the bounding rect of the item
-		// to the passed in point.
-		// 1. see if there is a straight line on x-axis
-		// 2. see if there is a straight line on y-axis
-		// both: we can short-circuit the algorithm since we are within the item.
-		//       (currently I do not care about multiple items taking up the same space).
-		// single: that is the shortest distance
-		// none  : find the closest edge and calculate the distance
-
-		pReturnValue = -1;
-
-		var pCollection = panel.Children;
-		if (pCollection is not null)
-		{
-			// only do this if we have children
-			cKids = (uint)pCollection.Count;
-
-			for (uint i = 0; i < cKids; i++)
-			{
-				float x1 = 0.0f;
-				float y1 = 0.0f;
-				float x2 = 0.0f;
-				float y2 = 0.0f;
-				float distance = float.MaxValue;
-
-				var pChild = pCollection[(int)i];
-
-				x1 = pChild.ActualOffset.X;
-				y1 = pChild.ActualOffset.Y;
-				x2 = x1 + (float)pChild.ActualSize.X;
-				y2 = y1 + (float)pChild.ActualSize.Y;
-
-				// short circuit - point is located within boundaries
-				if (x1 <= location.X && location.X <= x2 &&
-					y1 <= location.Y && location.Y <= y2)
-				{
-					// we have found a great point
-					distance = 0.0f;
-				}
-				else
-				{
-					// straight line up/down from point would intersect the x-axis of the bounds
-					if (x1 <= location.X && location.X <= x2)
-					{
-						// so the shortest distance would be the distance in the y direction
-						distance = Math.Abs((float)location.Y - y1);
-						distance = Math.Min(Math.Abs((float)location.Y - y2), distance);
-					}
-					else if (y1 <= location.Y && location.Y <= y2)
-					{
-						// so the shortest distance would be the distance in the x direction
-						distance = Math.Abs((float)location.X - x1);
-						distance = Math.Min(Math.Abs((float)location.X - x2), distance);
-					}
-					else if ((Math.Abs((float)location.X - x1) < shortestDistance || Math.Abs((float)location.X - x2) < shortestDistance) &&
-							  (Math.Abs((float)location.Y - y1) < shortestDistance || Math.Abs((float)location.Y - y2) < shortestDistance))
-					{
-						// need to find the point on the bounds that is closest and then
-						// calculate the distance.
-
-						// the if-condition above makes sure we only undertake this calculation if we have a chance of being smaller
-
-						float a = Math.Min(Math.Abs((float)location.X - x1), Math.Abs((float)location.X - x2));
-						float b = Math.Min(Math.Abs((float)location.Y - y1), Math.Abs((float)location.Y - y2));
-						distance = MathF.Sqrt(a * a + b * b);
-					}
-				}
-
-				// update
-				if (distance < shortestDistance)
-				{
-					shortestDistance = distance;
-					index = i;
-					if (distance == 0.0f)
-					{
-						break;
-					}
-				}
-			}
-		}
-
-		// set the returnvalue if we found something
-		if (index <= cKids)
-		{
-			pReturnValue = (int)index;
-		}
-
-		return pReturnValue;
-	}
-
-	// Uno does not realize group header containers, so the first item of a group stands in for its header
-	// (ScrollIntoView target and container). Returns the index of that item in Items, or -1 for an empty or invalid group.
-	private int GetGroupHeaderStandInIndex(uint groupIndex)
-	{
-		GetGroupInformation(groupIndex, out var groupStartIndex, out var groupSize, out var isValid);
-		return isValid && groupSize > 0 ? (int)groupStartIndex : -1;
-	}
-
-	// Uno has no group header mapping (IndexFromHeaderImpl), so the group index of a header is found from its content,
-	// which is the group (or its ICollectionViewGroup).
-	private int IndexFromHeaderStandIn(DependencyObject? header)
-	{
-		var content = (header as ContentControl)?.Content;
-		if (content is ICollectionViewGroup collectionViewGroup)
-		{
-			content = collectionViewGroup.Group;
-		}
-
-		GetGroupItemIndex(content, out var groupIndex, out var found);
-		return found ? (int)groupIndex : -1;
-	}
 #endif
+	}
 }
+
