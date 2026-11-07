@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -1812,6 +1812,13 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				// we'll just ignore all keyboard input while an animation is occurring
 				// since DM will send out completed events if we don't.
+				return;
+			}
+
+			if (FocusHelper.IsGamepadNavigationDirection(args.OriginalKey) ||
+				FocusHelper.IsGamepadPageNavigationDirection(args.OriginalKey))
+			{
+				args.Handled = ProcessGamepadNavigation(key, args.OriginalKey);
 				return;
 			}
 
