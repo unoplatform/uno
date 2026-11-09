@@ -291,6 +291,8 @@ public partial class TreeView : Control
 			}
 #else
 			// Uno specific (#15214): WinUI drops a SelectedItem it cannot select yet, Uno keeps it pending.
+			// TODO Uno: Deviates from WinUI, probably temporary. With {Binding}, WinUI doesn't select from a preset
+			// SelectedItem or model IsSelected on load (#15214). Compare compiled x:Bind on WinUI, then align.
 			PendingSelectedItem = null;
 			// Checking if new value is different to the currently internally selected item
 			if (args.NewValue != selected)
