@@ -70,6 +70,19 @@ The `Uno.Sdk` moves Uno Themes to 9.1 and Uno Toolkit to 11.1 with this release.
 - [Uno Themes 9.1](xref:Uno.Themes.Migration#upgrading-to-uno-themes-v91): some C# Markup resource helpers changed their `ThemeResourceKey<T>` type.
 - [Uno Toolkit 11.1](xref:Toolkit.Migration#upgrading-to-uno-toolkit-111): the obsolete `SystemThemeHelper` members and the Material v2 `MaterialNavigationBarHeight` resource are removed, and the default styles of `Chip`, `ChipGroup`, `TabBar` and `NavigationBar` are redesigned.
 
+### More items are realized outside the viewport
+
+`ItemsStackPanel` and `ItemsWrapGrid` now default to a `CacheLength` of 4.0, as on WinUI, instead of
+1.0, and `FeatureConfiguration.ListViewBase.DefaultCacheLength` no longer has an effect. Set
+`CacheLength` on the panel in the `ItemsPanel` template to realize fewer items.
+
+### Item container transitions play
+
+The default `ListView` and `GridView` styles set `ItemContainerTransitions`, and they now run as on
+WinUI: added items fade in, removed items fade out, and their neighbors slide. A removed item's
+container stays in the panel until its animation ends. Set `ItemContainerTransitions` to an empty
+`TransitionCollection` to turn them off.
+
 ## Uno Platform 7.0
 
 Uno Platform 7.0 is the Skia-unification major release: Skia is the rendering engine on every
