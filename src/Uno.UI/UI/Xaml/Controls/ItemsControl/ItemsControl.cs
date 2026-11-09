@@ -80,6 +80,14 @@ namespace Microsoft.UI.Xaml.Controls
 			InitializePartial();
 
 			_items.VectorChanged += HandleItemsVectorChanged;
+			GroupStyle.VectorChanged += OnGroupStyleChanged;
+		}
+
+		// MUX Reference ItemsControl_Partial.cpp, OnGroupStyleChanged: RefreshContainers.
+		private void OnGroupStyleChanged(IObservableVector<GroupStyle> sender, IVectorChangedEventArgs e)
+		{
+			Refresh();
+			UpdateItems(null);
 		}
 
 		private protected virtual void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
