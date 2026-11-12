@@ -750,6 +750,73 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				return Template;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Items_Indexer_Set_Then_Container_Updated(bool useListView)
+		{
+			var SUT = useListView ? new ListView() : new ItemsControl();
+			SUT.Items.Add("a");
+			SUT.Items.Add("b");
+			SUT.Items.Add("c");
+
+			var changes = new List<string>();
+			SUT.Items.VectorChanged += (_, e) => changes.Add($"{e.CollectionChange}@{e.Index}");
+#if HAS_UNO
+			var untypedChanges = new List<string>();
+			var replacedItems = new List<string>();
+			((Windows.Foundation.Collections.IObservableVector)SUT.Items).UntypedVectorChanged += (_, e) =>
+			{
+				untypedChanges.Add($"{e.CollectionChange}@{e.Index}");
+
+				// The automation peer prunes the replaced item's peer from these.
+				var args = Uno.Extensions.NotifyCollectionChangedEventArgsExtensions.ToNotifyCollectionChangedEventArgs(e);
+				replacedItems.Add($"{args.OldItems?[0]}->{args.NewItems?[0]}");
+			};
+#endif
+
+			object ContentAt(int index) => SUT.ContainerFromIndex(index) switch
+			{
+				ContentControl control => control.Content,
+				ContentPresenter presenter => presenter.Content,
+				var other => other,
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(2) is not null, timeoutMS: 5000, message: "Expected the containers to be realized.");
+
+				var first = SUT.ContainerFromIndex(0);
+				var last = SUT.ContainerFromIndex(2);
+
+				SUT.Items[1] = "x";
+				await WindowHelper.WaitForIdle();
+
+				CollectionAssert.AreEqual(new[] { "ItemChanged@1" }, changes);
+#if HAS_UNO
+				CollectionAssert.AreEqual(new[] { "ItemChanged@1" }, untypedChanges);
+				CollectionAssert.AreEqual(new[] { "b->x" }, replacedItems);
+#endif
+				CollectionAssert.AreEqual(new object[] { "a", "x", "c" }, SUT.Items.ToArray());
+
+				// WinUI's ListView fills the replaced container on a later layout pass.
+				await WindowHelper.WaitFor(() => Equals(ContentAt(1), "x"), timeoutMS: 5000, message: "Expected the container at 1 to show the new item.");
+				Assert.AreEqual(1, SUT.IndexFromContainer(SUT.ContainerFromItem("x")));
+				Assert.IsNull(SUT.ContainerFromItem("b"));
+
+				// Only the replaced item's container changes.
+				Assert.AreSame(first, SUT.ContainerFromIndex(0));
+				Assert.AreSame(last, SUT.ContainerFromIndex(2));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl

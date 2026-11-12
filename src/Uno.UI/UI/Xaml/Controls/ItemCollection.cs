@@ -151,7 +151,9 @@ namespace Microsoft.UI.Xaml.Controls
 			set
 			{
 				ThrowIfItemsSourceSet();
+				var oldItem = _inner[index];
 				_inner[index] = value;
+				(VectorChanged, _untypedVectorChanged).TryRaiseChanged(this, index, oldItem, value);
 			}
 		}
 
