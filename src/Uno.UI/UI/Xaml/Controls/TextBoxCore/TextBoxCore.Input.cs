@@ -69,6 +69,9 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	private bool _currentlyTyping;
 	private bool _suppressCurrentlyTyping;
 	private bool _isApplyingNativeInput;
+
+	internal bool IsApplyingNativeInput => _isApplyingNativeInput;
+
 	private SelectionDetails _selectionWhenTypingStarted;
 	private string _textWhenTypingStarted;
 	// Whether the open typing run has changed the text; a run whose keys were all refused or cancelled is no undo step.
@@ -134,21 +137,28 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		var textChangesBefore = _textChangeCount;
 		var textBefore = Text;
+		var (selectionStartBefore, selectionLengthBefore) = (SelectionStart, SelectionLength);
+		bool refused;
 		_isApplyingNativeInput = true;
 		try
 		{
 			// Pending so the text change itself lands the caret here instead of passing through 0.
 			SetPendingSelection(selectionStart, selectionLength);
-
-			// The native caret belongs to the native text, so a refused edit keeps the TextBox's own selection.
-			if (TextBoxView.UpdateTextFromNative(text))
-			{
-				SelectInternal(selectionStart, selectionLength);
-			}
-			else
+			TextBoxView.UpdateTextFromNative(text);
+			refused = Text == textBefore && text != textBefore;
+			if (refused)
 			{
 				// The next text change mustn't land on the refused edit's caret.
 				_pendingSelection = null;
+
+				// Back where the edit started right away: the next key the browser applies lands at the input's caret. The
+				// input got the TextBox's text back, which moved its caret, so it gets the selection even when unchanged.
+				SelectInternal(selectionStartBefore, selectionLengthBefore);
+				TextBoxView.Select(SelectionStart, SelectionLength);
+			}
+			else
+			{
+				SelectInternal(selectionStart, selectionLength);
 			}
 		}
 		finally
@@ -156,7 +166,6 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			_isApplyingNativeInput = false;
 		}
 
-		var refused = Text == textBefore && text != textBefore;
 		OnPlatformTextSynced(refused);
 		// A TextChanging handler that changed the text and put it back (a filter, a length limit) is no rejection.
 		return !refused || _textChangeCount != textChangesBefore;
@@ -164,11 +173,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	// The platform's input field already applied this edit. It is typing, undoable like a key the TextBox handles, and a
 	// read-only TextBox refuses it (TextBoxView then puts its text back in the field).
-	string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength, out bool applied)
+	string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength)
 	{
 		if (IsReadOnly)
 		{
-			applied = false;
 			return Text;
 		}
 
@@ -179,7 +187,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		_clearHistoryOnTextChanged = false;
 		try
 		{
-			var text = ProcessTextInput(newText, out applied);
+			var text = ProcessTextInput(newText);
 			if (startsTypingRun && text == textBefore)
 			{
 				// A refused edit (MaxLength, BeforeTextChanging) isn't typing: its run would record an undo step that
