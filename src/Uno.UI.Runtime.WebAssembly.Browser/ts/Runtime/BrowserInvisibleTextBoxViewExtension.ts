@@ -483,16 +483,17 @@
 		}
 
 		private static syncTextFromInput(input: HTMLInputElement | HTMLTextAreaElement) {
-			// The value the input had at the previous sync or write tells an edit from the same text reported again.
-			const previousValue = BrowserInvisibleTextBoxViewExtension.syncedValue;
+			// Whether the value changed since the previous sync or write tells an edit from the same text reported again. Both
+			// are the input's own value, so their line breaks are written the same way.
+			const textChanged = input.value !== BrowserInvisibleTextBoxViewExtension.syncedValue;
 			BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
 			const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
 			if (WebAssemblyThreading.isThreadingEnabled()) {
 				const value = input.value;
 				const generation = BrowserInvisibleTextBoxViewExtension.pushGeneration;
-				BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChangedAsync(value, start, length, generation, previousValue));
+				BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChangedAsync(value, start, length, generation, textChanged));
 			} else {
-				BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, start, length, previousValue);
+				BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, start, length, textChanged);
 			}
 		}
 
