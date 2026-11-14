@@ -87,8 +87,9 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		}
 	}
 
+	/// <param name="previousText">The input's text at the previous sync or write, or null when unknown.</param>
 	[JSExport]
-	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength) => RunSyncingFromNative(() =>
+	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength, string? previousText) => RunSyncingFromNative(() =>
 	{
 		var xamlRoot = WebAssemblyWindowWrapper.Instance.XamlRoot;
 		// We are expecting this to be called only when the TextBox is focused, as it's the result of an interaction with the native HTML input.
@@ -98,10 +99,13 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				// A multi-line TextBox's textarea breaks lines with \n where the TextBox uses \r: a text differing only
 				// by them is not an edit of the TextBox's own, which it would echo back and revert the caret for.
 				var nativeText = text.Replace('\n', '\r');
-				// A refusal past MaxLength keeps being reconciled when the composition ends: a conversion can bring the
-				// composition back within it (にほん to 日本).
-				if (!core.ApplyNativeInput(nativeText, selectionStart, selectionLength)
-					&& !(core.MaxLength > 0 && nativeText.Length > core.MaxLength)
+				var textBefore = core.Text;
+				core.ApplyNativeInput(nativeText, selectionStart, selectionLength);
+
+				// The TextBox refused the edit, or kept text of another length (MaxLength, a length limit): its text goes back to
+				// the input at once, which ends the composition, so the keyboard builds its next keystrokes and suggestions on
+				// the text the TextBox kept.
+				if (ImeSessionCoordinator.MustReturnTextToNative(core.Text, textBefore, nativeText, previousText)
 					&& WasmImeTextBoxExtension.EndRefusedComposition())
 				{
 					// The input got the TextBox's text back, without its caret.
@@ -109,13 +113,20 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				}
 				break;
 			case RichEditBox richEditBox:
+				// The same for a document that refused the edit or kept less of it (its text limit).
+				var documentBefore = richEditBox.GetPlainTextContent();
 				richEditBox.UpdateTextFromNative(text, selectionStart, selectionLength);
+				if (ImeSessionCoordinator.MustReturnTextToNative(richEditBox.GetPlainTextContent(), documentBefore, text, previousText)
+					&& WasmImeTextBoxExtension.EndRefusedComposition())
+				{
+					richEditBox.SelectNative();
+				}
 				break;
 		}
 	});
 
 	[JSExport]
-	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int generation)
+	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int generation, string? previousText)
 	{
 		// Queued by the browser thread: if the TextBox has written to the input since, the input's state is what counts.
 		var state = NativeMethods.GetSelectionState();
@@ -124,9 +135,11 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			text = NativeMethods.GetValue();
 			selectionStart = state[1];
 			selectionLength = state[2];
+			// The input's text before that state isn't known.
+			previousText = null;
 		}
 
-		OnInputTextChanged(text, selectionStart, selectionLength);
+		OnInputTextChanged(text, selectionStart, selectionLength, previousText);
 
 		return Task.CompletedTask;
 	}
