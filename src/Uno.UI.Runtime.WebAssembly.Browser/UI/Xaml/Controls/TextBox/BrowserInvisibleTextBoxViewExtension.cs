@@ -87,9 +87,9 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		}
 	}
 
-	/// <param name="previousText">The input's text at the previous sync or write, or null when unknown.</param>
+	/// <param name="textChanged">Whether the input's text differs from the one at the previous sync or write.</param>
 	[JSExport]
-	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength, string? previousText) => RunSyncingFromNative(() =>
+	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength, bool textChanged) => RunSyncingFromNative(() =>
 	{
 		var xamlRoot = WebAssemblyWindowWrapper.Instance.XamlRoot;
 		// We are expecting this to be called only when the TextBox is focused, as it's the result of an interaction with the native HTML input.
@@ -105,7 +105,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				// The TextBox refused the edit, or kept text of another length (MaxLength, a length limit): its text goes back to
 				// the input at once, which ends the composition, so the keyboard builds its next keystrokes and suggestions on
 				// the text the TextBox kept.
-				if (ImeSessionCoordinator.MustReturnTextToNative(core.Text, textBefore, nativeText, previousText)
+				if (ImeSessionCoordinator.MustReturnTextToNative(core.Text, textBefore, nativeText, textChanged)
 					&& WasmImeTextBoxExtension.EndRefusedComposition())
 				{
 					// The input got the TextBox's text back, without its caret.
@@ -116,7 +116,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 				// The same for a document that refused the edit or kept less of it (its text limit).
 				var documentBefore = richEditBox.GetPlainTextContent();
 				richEditBox.UpdateTextFromNative(text, selectionStart, selectionLength);
-				if (ImeSessionCoordinator.MustReturnTextToNative(richEditBox.GetPlainTextContent(), documentBefore, text, previousText)
+				if (ImeSessionCoordinator.MustReturnTextToNative(richEditBox.GetPlainTextContent(), documentBefore, text, textChanged)
 					&& WasmImeTextBoxExtension.EndRefusedComposition())
 				{
 					richEditBox.SelectNative();
@@ -126,7 +126,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	});
 
 	[JSExport]
-	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int generation, string? previousText)
+	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int generation, bool textChanged)
 	{
 		// Queued by the browser thread: if the TextBox has written to the input since, the input's state is what counts.
 		var state = NativeMethods.GetSelectionState();
@@ -135,11 +135,11 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			text = NativeMethods.GetValue();
 			selectionStart = state[1];
 			selectionLength = state[2];
-			// The input's text before that state isn't known.
-			previousText = null;
+			// Whether that state's text changed isn't known.
+			textChanged = true;
 		}
 
-		OnInputTextChanged(text, selectionStart, selectionLength, previousText);
+		OnInputTextChanged(text, selectionStart, selectionLength, textChanged);
 
 		return Task.CompletedTask;
 	}
