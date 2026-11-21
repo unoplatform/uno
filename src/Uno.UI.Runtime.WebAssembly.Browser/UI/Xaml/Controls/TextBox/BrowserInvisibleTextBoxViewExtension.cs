@@ -220,8 +220,10 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	{
 		// Queued by the browser thread. If the TextBox wrote to the input since (text or selection), this
 		// notification is stale: drop it, the write raises its own selectionchange with the final caret.
+		// Also drop it while the TextBox keeps its caret because a composition's text differs from its own: the
+		// browser thread couldn't know that yet when it queued this.
 		var state = NativeMethods.GetSelectionState();
-		if (state.Length > 0 && state[0] != generation)
+		if (state.Length > 0 && (state[0] != generation || state[3] != 0))
 		{
 			return Task.CompletedTask;
 		}

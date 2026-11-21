@@ -112,6 +112,10 @@
 							return;
 						}
 
+						if (BrowserInvisibleTextBoxViewExtension.keepsTextBoxCaret()) {
+							return;
+						}
+
 						const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
 						if (WebAssemblyThreading.isThreadingEnabled()) {
 							// Runs later on the UI thread; carries the write count so a notification older than a TextBox write is dropped.
@@ -147,8 +151,14 @@
 			return [start, length];
 		}
 
-		// [pushGeneration, start, length] of the focused input (the hidden one, or the semantic one under
-		// accessibility), or empty. The UI thread applies the input's notifications later than the browser
+		// While the TextBox keeps other text than the composition's (MaxLength), the input's selection doesn't index
+		// the TextBox's text: the TextBox keeps its caret until the composition ends and is reconciled.
+		private static keepsTextBoxCaret(): boolean {
+			return BrowserInvisibleTextBoxViewExtension.isCompositionReported && BrowserInvisibleTextBoxViewExtension.pendingText !== null;
+		}
+
+		// [pushGeneration, start, length, keepsTextBoxCaret] of the focused input (the hidden one, or the semantic one
+		// under accessibility), or empty. The UI thread applies the input's notifications later than the browser
 		// sends them, and may have written to the input in between.
 		public static getSelectionState(): number[] {
 			const input = BrowserInvisibleTextBoxViewExtension.focusedInput();
@@ -156,7 +166,7 @@
 				return [];
 			}
 			const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
-			return [BrowserInvisibleTextBoxViewExtension.pushGeneration, start, length];
+			return [BrowserInvisibleTextBoxViewExtension.pushGeneration, start, length, BrowserInvisibleTextBoxViewExtension.keepsTextBoxCaret() ? 1 : 0];
 		}
 
 		private static focusedInput(): HTMLInputElement | HTMLTextAreaElement | null {
