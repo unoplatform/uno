@@ -112,6 +112,12 @@
 							return;
 						}
 
+						// While the TextBox keeps other text than the composition's (MaxLength), the input's selection doesn't index
+						// the TextBox's text: the TextBox keeps its caret until the composition ends and is reconciled.
+						if (BrowserInvisibleTextBoxViewExtension.isCompositionReported && BrowserInvisibleTextBoxViewExtension.pendingText !== null) {
+							return;
+						}
+
 						const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
 						if (WebAssemblyThreading.isThreadingEnabled()) {
 							// Runs later on the UI thread; carries the write count so a notification older than a TextBox write is dropped.
