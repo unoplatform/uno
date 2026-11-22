@@ -14,7 +14,6 @@ using Android.Widget;
 using AndroidX.Activity;
 using AndroidX.Core.Graphics;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using Uno.Foundation.Logging;
 using Uno.Helpers.Theming;
 using Uno.UI;
@@ -645,13 +644,8 @@ namespace Uno.UI.Runtime.Android
 		protected override void OnPause()
 		{
 			_resumed = false;
+			// The base deactivates the window, and PopupRoot dismisses the light dismiss popups for that.
 			base.OnPause();
-
-			// TODO Uno: When we support multi-window, this should close popups for the appropriate XamlRoot #8341.
-			foreach (var contentRoot in WinUICoreServices.Instance.ContentRootCoordinator.ContentRoots)
-			{
-				VisualTreeHelper.CloseLightDismissPopups(contentRoot.XamlRoot);
-			}
 
 			DismissKeyboard();
 		}
