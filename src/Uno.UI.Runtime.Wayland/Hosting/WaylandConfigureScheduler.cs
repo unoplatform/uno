@@ -167,9 +167,15 @@ internal sealed class WaylandConfigureScheduler(Action<Action> postToUI, Action<
 		{
 			return false;
 		}
-		// Preparation can attach a synchronized CSD buffer before the content buffer is submitted.
+		// Preparation can attach a synchronized CSD buffer before the content buffer is submitted, and can commit decoration
+		// state still at the presented geometry. The ack follows it, so only the commit carrying this frame takes it; a
+		// failed preparation leaves it unsent rather than riding on whichever commit comes next.
+		if (!prepare(configuration))
+		{
+			return false;
+		}
 		Acknowledge(configuration, acknowledge);
-		return prepare(configuration);
+		return true;
 	}
 
 	// Sequence numbers follow receipt order, independent of uint serial wraparound and local scale changes.
