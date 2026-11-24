@@ -9,6 +9,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Private.Infrastructure;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.Graphics;
 
 namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Windowing;
@@ -288,6 +289,47 @@ public class Given_AppWindow
 			Assert.AreEqual(OverlappedPresenterState.Maximized, presenter.State);
 			// A nonzero maximized configure overrides the floating size requested before mapping.
 			Assert.AreNotEqual(requestedSize, appWindow.Size);
+		}
+		finally
+		{
+			newWindow.Close();
+		}
+	}
+
+	// A title change redraws the client-side title bar, which then waits for the next commit of the window. A maximize
+	// configure arriving meanwhile must not be acknowledged by the commit that flushes that title bar at the old size:
+	// a compositor that enforces the maximized geometry (Weston) disconnects the app.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	public async Task When_Title_Changes_Then_Maximize_And_Restore()
+	{
+		AssertSizingSupport();
+
+		var newWindow = new Window { Content = new Grid() };
+		var appWindow = newWindow.AppWindow;
+		try
+		{
+			await ActivateAndWaitForBounds(newWindow, () => { });
+			var presenter = (OverlappedPresenter)appWindow.Presenter;
+			var xamlRoot = ((FrameworkElement)newWindow.Content).XamlRoot;
+			var restoredSize = xamlRoot.Size;
+			for (var i = 0; i < 5; i++)
+			{
+				appWindow.Title = $"{nameof(When_Title_Changes_Then_Maximize_And_Restore)} {i} maximized";
+				presenter.Maximize();
+				await WaitWithTimeout(TestServices.WindowHelper.WaitFor(
+					() => presenter.State == OverlappedPresenterState.Maximized && xamlRoot.Size != restoredSize,
+					timeoutMS: 5000, message: $"Maximized ({i})"));
+				// The configure is only acknowledged when a frame at the new size is presented.
+				await UITestHelper.WaitForRender(frameCount: 2, timeoutMS: 5000);
+
+				appWindow.Title = $"{nameof(When_Title_Changes_Then_Maximize_And_Restore)} {i} restored";
+				presenter.Restore();
+				await WaitWithTimeout(TestServices.WindowHelper.WaitFor(
+					() => presenter.State == OverlappedPresenterState.Restored && xamlRoot.Size == restoredSize,
+					timeoutMS: 5000, message: $"Restored ({i})"));
+				await UITestHelper.WaitForRender(frameCount: 2, timeoutMS: 5000);
+			}
 		}
 		finally
 		{
