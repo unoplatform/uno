@@ -31,6 +31,9 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 	// Keys consumed by a dead-key or Compose sequence, which raise no key events.
 	private readonly HashSet<libinput_key> _consumedKeys = new();
 	private readonly Dictionary<libinput_key, (VirtualKey VirtualKey, string? ComposedText)> _repeatable = new();
+	// The virtual key each held key reported on press, so its release reports the same one: a remapped key (Caps Lock
+	// as Control) maps differently through the keysym than through the evdev code.
+	private readonly Dictionary<libinput_key, VirtualKey> _pressedVirtualKeys = new();
 	private readonly IXamlRootHost? _host;
 
 	public FrameBufferKeyboardInputSource(IXamlRootHost host, FramebufferHostBuilder.XKBKeymapParams keymapParams)
@@ -116,6 +119,7 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 					_repeat.Start(code);
 				}
 			}
+			_pressedVirtualKeys[key] = virtualKey;
 			modifiers = GetCurrentModifiersState();
 		}
 
@@ -177,7 +181,8 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 		VirtualKeyModifiers modifiers;
 		lock (_gate)
 		{
-			virtualKey = _repeatable.Remove(key, out var pressed) ? pressed.VirtualKey : ConvertToVirtualKey(key);
+			_repeatable.Remove(key);
+			virtualKey = _pressedVirtualKeys.Remove(key, out var pressed) ? pressed : ConvertToVirtualKey(key);
 			if (_repeat.Key == (uint)key)
 			{
 				_repeat.Stop();
