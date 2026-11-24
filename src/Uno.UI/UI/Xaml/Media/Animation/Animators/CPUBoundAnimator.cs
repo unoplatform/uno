@@ -71,7 +71,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		/// <summary>
 		/// Whether the animation reaches its final value and ends on time even when no frame comes. Off for animations
-		/// that repeat, which would otherwise keep replaying without frames.
+		/// that repeat forever, which would otherwise keep replaying without frames.
 		/// </summary>
 		internal bool EndsWithoutFrames { get; set; } = true;
 
