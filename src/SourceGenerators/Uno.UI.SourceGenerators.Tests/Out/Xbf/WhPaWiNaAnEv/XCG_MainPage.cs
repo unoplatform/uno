@@ -52,7 +52,7 @@ namespace TestRepro
 				{
 					var __p1 = (global::Microsoft.UI.Xaml.Controls.Button)target;
 					this.Action = __p1;
-					__p1.Click += this.OnClick;
+					__p1.Click += new __XbfHandler_OnClick_0((this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference).Invoke;
 				}
 				break;
 				case 2:
@@ -69,6 +69,11 @@ namespace TestRepro
 		object global::Uno.UI.Xaml.Xbf.IXbfComponentConnector.CreateObject(int objectId)
 		{
 			return null;
+		}
+		private sealed class __XbfHandler_OnClick_0(global::Uno.UI.DataBinding.ManagedWeakReference target)
+		{
+			public void Invoke(object sender, global::Microsoft.UI.Xaml.RoutedEventArgs e)
+				=> (target.Target as global::TestRepro.MainPage)?.OnClick(sender, e);
 		}
 
 		private readonly global::Microsoft.UI.Xaml.Data.ElementNameSubject _ActionSubject = new global::Microsoft.UI.Xaml.Data.ElementNameSubject(isRuntimeBound: false, name: "Action");

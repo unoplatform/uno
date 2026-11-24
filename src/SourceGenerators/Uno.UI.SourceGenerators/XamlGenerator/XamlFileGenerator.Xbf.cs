@@ -79,9 +79,15 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			public int Id;
 			public string Type = "";
 			public List<string> Statements = new();
+			public List<string> HandlerTypes = new();
 		}
 
 		private Dictionary<XamlObjectDefinition, XbfConnection> _xbfConnections = new(XbfReferenceComparer.Instance);
+
+		/// <summary>
+		/// The classes event handlers are subscribed through, by name: one per handler method and delegate type.
+		/// </summary>
+		private Dictionary<string, string> _xbfWeakHandlers = new();
 		private List<BackingFieldDefinition> _xbfBackingFields = new();
 
 		/// <summary>
@@ -283,6 +289,46 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 				writer.AppendLineIndented("return null;");
 			}
+
+			var usedHandlers = new HashSet<string>(_xbfConnections.Values.SelectMany(c => c.HandlerTypes));
+			foreach (var handler in _xbfWeakHandlers.Where(h => usedHandlers.Contains(h.Key)).OrderBy(h => h.Key, StringComparer.Ordinal))
+			{
+				writer.AppendMultiLineIndented(handler.Value);
+			}
+		}
+
+		/// <summary>
+		/// Gets the class a handler of the x:Class is subscribed through. It refers to the instance weakly, as the
+		/// C# generation does: an element that outlives its page must not keep the page alive.
+		/// </summary>
+		private string XbfGetWeakHandler(IEventSymbol eventSymbol, string handler)
+		{
+			if (eventSymbol.Type is not INamedTypeSymbol { DelegateInvokeMethod: { } invoke })
+			{
+				throw XbfNotSupported($"event of type {eventSymbol.Type}");
+			}
+
+			var signature = invoke.Parameters.Select(p => $"{p.Type.GetFullyQualifiedTypeIncludingGlobal()} {p.Name}").JoinBy(", ");
+			var existing = _xbfWeakHandlers.Keys.Count(k => k.StartsWith($"__XbfHandler_{handler}_", StringComparison.Ordinal));
+
+			foreach (var known in _xbfWeakHandlers)
+			{
+				if (known.Key.StartsWith($"__XbfHandler_{handler}_", StringComparison.Ordinal) && known.Value.Contains($"Invoke({signature})"))
+				{
+					return known.Key;
+				}
+			}
+
+			var name = $"__XbfHandler_{handler}_{existing.ToString(CultureInfo.InvariantCulture)}";
+			_xbfWeakHandlers[name] = $$"""
+				private sealed class {{name}}(global::Uno.UI.DataBinding.ManagedWeakReference target)
+				{
+					public void Invoke({{signature}})
+						=> (target.Target as {{_xClassName}})?.{{handler}}({{invoke.Parameters.Select(p => p.Name).JoinBy(", ")}});
+				}
+				""";
+
+			return name;
 		}
 
 		/// <summary>
@@ -1753,7 +1799,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 								}
 
 								// WinUI connects the handlers the same way, from the Connect method of the class.
-								XbfConnect(nodes, objectDefinition, objectDefinitionType, $"__p1.{eventSymbol.Name} += this.{handler};");
+								var handlerType = XbfGetWeakHandler(eventSymbol, handler);
+								XbfConnect(nodes, objectDefinition, objectDefinitionType, $"__p1.{eventSymbol.Name} += new {handlerType}((this as global::Uno.UI.DataBinding.IWeakReferenceProvider).WeakReference).Invoke;");
+								_xbfConnections[objectDefinition].HandlerTypes.Add(handlerType);
 							}
 							else
 							{
