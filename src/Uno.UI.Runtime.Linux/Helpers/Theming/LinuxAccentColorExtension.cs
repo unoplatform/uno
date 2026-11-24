@@ -7,7 +7,7 @@ using Uno.UI.Dispatching;
 using Uno.UI.Runtime.Linux.DBus;
 using Windows.UI;
 
-namespace Uno.UI.Runtime.X11;
+namespace Uno.UI.Runtime.Linux;
 
 // https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
 
