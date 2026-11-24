@@ -37,6 +37,9 @@ internal static unsafe partial class XkbNative
 	[LibraryImport(Library, EntryPoint = "xkb_state_mod_name_is_active", StringMarshalling = StringMarshalling.Utf8)] internal static partial int StateModNameIsActive(nint state, string name, uint components);
 	[LibraryImport(Library, EntryPoint = "xkb_state_key_get_one_sym")] internal static partial uint StateKeyGetOneSym(nint state, uint key);
 	[LibraryImport(Library, EntryPoint = "xkb_state_key_get_utf32")] internal static partial uint StateKeyGetUtf32(nint state, uint key);
+	[LibraryImport(Library, EntryPoint = "xkb_state_key_get_layout")] internal static partial uint StateKeyGetLayout(nint state, uint key);
+	[LibraryImport(Library, EntryPoint = "xkb_keymap_num_levels_for_key")] internal static partial uint KeymapNumLevelsForKey(nint keymap, uint key, uint layout);
+	[LibraryImport(Library, EntryPoint = "xkb_keymap_key_get_syms_by_level")] internal static partial int KeymapKeyGetSymsByLevel(nint keymap, uint key, uint layout, uint level, uint** symsOut);
 
 	[LibraryImport(Library, EntryPoint = "xkb_compose_table_new_from_locale", StringMarshalling = StringMarshalling.Utf8)] internal static partial nint ComposeTableNewFromLocale(nint context, string locale, uint flags);
 	[LibraryImport(Library, EntryPoint = "xkb_compose_table_unref")] internal static partial void ComposeTableUnref(nint table);

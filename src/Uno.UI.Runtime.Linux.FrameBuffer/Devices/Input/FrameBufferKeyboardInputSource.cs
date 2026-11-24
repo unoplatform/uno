@@ -96,8 +96,9 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 				var code = (uint)key;
 				var keysym = xkb.GetKeysym(code);
 				var keyText = xkb.GetUtf32(code);
+				var mapped = xkb.GetVirtualKey(code);
 				xkb.UpdateKey(code, down: true);
-				if (LinuxKeyMap.FromKeysym(keysym) is not VirtualKey.None and var mapped)
+				if (mapped is not VirtualKey.None)
 				{
 					virtualKey = mapped;
 				}
@@ -162,7 +163,7 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 				return;
 			}
 			// Translate with the modifiers held now, not at press time.
-			virtualKey = LinuxKeyMap.FromKeysym(xkb.GetKeysym(code)) is not VirtualKey.None and var mapped ? mapped : repeated.VirtualKey;
+			virtualKey = xkb.GetVirtualKey(code) is not VirtualKey.None and var mapped ? mapped : repeated.VirtualKey;
 			text = repeated.ComposedText ?? ToText(xkb.GetUtf32(code));
 			modifiers = GetCurrentModifiersState();
 		}

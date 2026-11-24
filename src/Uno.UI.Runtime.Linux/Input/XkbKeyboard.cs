@@ -103,7 +103,39 @@ internal sealed unsafe class XkbKeyboard : IDisposable
 
 	internal uint GetKeysym(uint key) => XkbNative.StateKeyGetOneSym(_state, key + EvdevOffset);
 
-	internal VirtualKey GetVirtualKey(uint key) => LinuxKeyMap.FromKeysym(GetKeysym(key));
+	/// <summary>
+	/// The key's virtual key: from its current keysym, else from its other levels in the active layout. Shift+1 gives
+	/// "exclam" and the French digit row gives "ampersand" or "eacute" unshifted, none of which is a virtual key, while
+	/// Windows reports the digit for both.
+	/// </summary>
+	internal VirtualKey GetVirtualKey(uint key)
+	{
+		if (LinuxKeyMap.FromKeysym(GetKeysym(key)) is not VirtualKey.None and var current)
+		{
+			return current;
+		}
+
+		var code = key + EvdevOffset;
+		var layout = XkbNative.StateKeyGetLayout(_state, code);
+		if (layout == uint.MaxValue) // XKB_LAYOUT_INVALID: the key is not in the keymap
+		{
+			return VirtualKey.None;
+		}
+		var levels = XkbNative.KeymapNumLevelsForKey(_keymap, code, layout);
+		for (var level = 0u; level < levels; level++)
+		{
+			uint* syms;
+			var count = XkbNative.KeymapKeyGetSymsByLevel(_keymap, code, layout, level, &syms);
+			for (var i = 0; i < count; i++)
+			{
+				if (LinuxKeyMap.FromKeysym(syms[i]) is not VirtualKey.None and var mapped)
+				{
+					return mapped;
+				}
+			}
+		}
+		return VirtualKey.None;
+	}
 
 	/// <summary>The key's text as a UTF-32 code point, or zero.</summary>
 	internal uint GetUtf32(uint key) => XkbNative.StateKeyGetUtf32(_state, key + EvdevOffset);

@@ -148,7 +148,7 @@ internal sealed class WaylandKeyboardInputSource : IUnoKeyboardInputSource, IDis
 				return;
 			}
 			var sym = xkb.GetKeysym(key);
-			var vk = LinuxKeyMap.FromKeysym(sym);
+			var vk = xkb.GetVirtualKey(key);
 			var keyText = xkb.GetUtf32(key);
 			// Like keys taken by an input method, keys consumed by a dead-key or Compose sequence raise no key events.
 			var fed = xkb.Compose(sym, keyText, out var completeText);
