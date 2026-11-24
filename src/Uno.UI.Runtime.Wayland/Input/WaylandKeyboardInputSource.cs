@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
+using Uno.Foundation.Logging;
 using Uno.UI.Hosting;
 using Uno.UI.Runtime.Linux;
 using Uno.UI.Runtime.Linux.Input;
@@ -59,7 +60,19 @@ internal sealed class WaylandKeyboardInputSource : IUnoKeyboardInputSource, IDis
 			ClearKeymap();
 			return;
 		}
-		SetKeymap(WaylandXkb.ReadKeymap(fd, size));
+		try
+		{
+			SetKeymap(WaylandXkb.ReadKeymap(fd, size));
+		}
+		catch (Exception e)
+		{
+			// Thrown from the event dispatch, this would end the connection: keys arrive without a layout instead.
+			if (this.Log().IsEnabled(LogLevel.Warning))
+			{
+				this.Log().Warn($"The compositor's keymap could not be loaded ({e.Message}); keys are reported without their layout.");
+			}
+			ClearKeymap();
+		}
 	}
 
 	private void SetKeymap(string text)
