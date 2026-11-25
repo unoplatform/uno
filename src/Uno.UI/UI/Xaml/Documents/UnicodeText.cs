@@ -367,6 +367,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		// shaping has just opened one, otherwise it is opened again here.
 		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
+		// Null when ICU reads _text itself; otherwise the index in ICU's text of each index in _text (see ParagraphBiDi.Create).
+		var textToBidi = fresh is not null ? freshBiDi.TextToBidi : reusedShapingBiDi.TextToBidi;
 
 		ParagraphBidiResolvedForTests?.Invoke(_text.Length);
 
@@ -884,12 +886,16 @@ internal readonly partial struct UnicodeText : IParsedText
 			var lineRtl = line.paragraphLayout?.RightToLeft ?? _rtl;
 			var ellipsisCluster = line.hasEllipsis ? line.clusterLast : null;
 			var limit = line.hasEllipsis ? line.clusterLast.Value.start : line.clusterLast.Value.end;
+			// In ICU's copy, the line ends right after its last character: an embedding character that follows may
+			// belong to the next paragraph, and ubidi_setLine rejects a line that crosses one.
+			var bidiLineStart = ToBidiIndex(textToBidi, line.start);
+			var bidiLineLimit = limit > line.start ? ToBidiIndex(textToBidi, limit - 1) + 1 : bidiLineStart;
 			var lineBidi = ICU.GetMethod<ICU.ubidi_open>()();
-			ICU.GetMethod<ICU.ubidi_setLine>()(bidi, line.start, limit, lineBidi, out var setLineErrorCode);
+			ICU.GetMethod<ICU.ubidi_setLine>()(bidi, bidiLineStart, bidiLineLimit, lineBidi, out var setLineErrorCode);
 			ICU.CheckErrorCode<ICU.ubidi_setLine>(setLineErrorCode);
 			using var lineBidiDisposable = new DisposableStruct<IntPtr>(static bidi => ICU.GetMethod<ICU.ubidi_close>()(bidi), lineBidi);
 
-			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(_text.Length);
+			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(bidiLineLimit - bidiLineStart);
 			using var logicalToVisualMapDisposable = new DisposableStruct<int[]>(static logicalToVisualMap => ArrayPool<int>.Shared.Return(logicalToVisualMap), logicalToVisualMap);
 
 			fixed (int* logicalToVisualMapPtr = logicalToVisualMap)
@@ -900,14 +906,14 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			var levels = ICU.GetMethod<ICU.ubidi_getLevels>()(lineBidi, out var getLevelsErrorCode);
 			ICU.CheckErrorCode<ICU.ubidi_getLevels>(getLevelsErrorCode);
-			var levelsSpan = new Span<byte>(levels.ToPointer(), limit - line.start);
+			var levelsSpan = new Span<byte>(levels.ToPointer(), bidiLineLimit - bidiLineStart);
 
 			var clusterBeforeBegin = line.clusterStart.Previous;
 
 			var nodes = new List<LinkedListNode<Cluster>>();
 			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
 			{
-				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[clusterNode.Value.start - line.start] % 2 == 1 };
+				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[ToBidiIndex(textToBidi, clusterNode.Value.start) - bidiLineStart] % 2 == 1 };
 				var next = clusterNode.Next;
 				nodes.Add(clusterNode);
 				clusterBreaks.Remove(clusterNode);
@@ -920,7 +926,9 @@ internal readonly partial struct UnicodeText : IParsedText
 				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = lineRtl ? 0 : nodes.Count };
 			}
 
-			nodes.Sort((node1, node2) => logicalToVisualMap[node1.Value.start - line.start].CompareTo(logicalToVisualMap[node2.Value.start - line.start]));
+			var lineTextToBidi = textToBidi; // captured instead of textToBidi, which would put a closure on every layout
+			nodes.Sort((node1, node2) => logicalToVisualMap[ToBidiIndex(lineTextToBidi, node1.Value.start) - bidiLineStart]
+				.CompareTo(logicalToVisualMap[ToBidiIndex(lineTextToBidi, node2.Value.start) - bidiLineStart]));
 
 			for (var index = 0; index < nodes.Count; index++)
 			{
@@ -1145,6 +1153,15 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		return (possibleTrimPoints, lineBreakOpportunitiesLookupStart);
+	}
+
+	private static int ToBidiIndex(int[]? textToBidi, int index) => textToBidi is null ? index : textToBidi[index];
+
+	// The number of characters of the text before an index in ICU's copy of it.
+	private static int ToTextIndex(int[] textToBidi, int textLength, int bidiIndex)
+	{
+		var index = Array.BinarySearch(textToBidi, 0, textLength + 1, bidiIndex);
+		return index >= 0 ? index : ~index;
 	}
 
 	// Walks the intersection of run, script, bidi and font breaks without materializing a list of shaping runs.
