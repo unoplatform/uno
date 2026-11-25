@@ -399,6 +399,8 @@ internal readonly partial struct UnicodeText
 					}
 				}
 
+				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
+
 				var clusterBreaks = new LinkedList<Cluster>();
 				foreach (var shapingRun in new ShapingRunEnumerator(runBreaks, scriptBreaks, bidiBreaks, fontBreaks))
 				{
@@ -653,7 +655,13 @@ internal readonly partial struct UnicodeText
 			try
 			{
 				var length = text.Length;
-				if (anyRunDiffersOrIsMarked)
+				var firstInformationSeparator = text.AsSpan().IndexOfAnyInRange('\u001C', '\u001E');
+				if (!anyRunDiffersOrIsMarked && firstInformationSeparator >= 0)
+				{
+					bidiText = ArrayPool<char>.Shared.Rent(text.Length);
+					text.CopyTo(0, bidiText, 0, text.Length);
+				}
+				else if (anyRunDiffersOrIsMarked)
 				{
 					const char LRE = '\u202A', RLE = '\u202B', PDF = '\u202C', LRM = '\u200E', RLM = '\u200F';
 					textToBidi = ArrayPool<int>.Shared.Rent(text.Length + 1);
@@ -701,6 +709,11 @@ internal readonly partial struct UnicodeText
 					textToBidi[text.Length] = length;
 				}
 
+				if (firstInformationSeparator >= 0)
+				{
+					ReplaceInformationSeparators(bidiText!.AsSpan(0, length));
+				}
+
 				// ICU reads the text through the pointer setPara stores until the bidi is closed, so it stays pinned until then.
 				textPin = GCHandle.Alloc(bidiText ?? (object)text, GCHandleType.Pinned);
 				var bidi = ICU.GetMethod<ICU.ubidi_open>()();
@@ -719,8 +732,23 @@ internal readonly partial struct UnicodeText
 				throw;
 			}
 
-			// The characters of bidi class B.
-			static bool IsParagraphSeparator(char c) => c is '\n' or '\r' or (>= '\u001C' and <= '\u001E') or '\u0085' or '\u2029';
+			// The characters that end an ICU paragraph: those of bidi class B, except U+001C-U+001E (see ReplaceInformationSeparators).
+			static bool IsParagraphSeparator(char c) => c is '\n' or '\r' or '\u0085' or '\u2029';
+		}
+
+		// ICU starts a new paragraph at every character of bidi class B, and ubidi_setLine rejects a line that crosses
+		// one. U+001C-U+001E are of that class but end no line, here or on WinUI, which keeps the paragraph's direction
+		// past them, but resets each to the paragraph's level, splitting the embedding around it. ICU reads them as
+		// U+001F, a segment separator (class S), which does the same, so every ICU paragraph ends at a hard line break.
+		private static void ReplaceInformationSeparators(Span<char> text)
+		{
+			for (var i = 0; i < text.Length; i++)
+			{
+				if (text[i] is >= '\u001C' and <= '\u001E')
+				{
+					text[i] = '\u001F';
+				}
+			}
 		}
 
 		public void Dispose()
