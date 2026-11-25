@@ -1100,7 +1100,7 @@ public class Given_TextBlock_ShapingCache
 
 	private static TextBlock GetDisplayBlock(RichEditBox editor)
 	{
-		var block = editor.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement")?.Content as TextBlock;
+		var block = editor.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement")?.Content as TextBlock;
 		Assert.IsNotNull(block);
 		return block;
 	}
