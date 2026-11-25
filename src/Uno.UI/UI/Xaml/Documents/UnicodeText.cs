@@ -40,6 +40,11 @@ internal readonly partial struct UnicodeText : IParsedText
 	private const int UBIDI_LTR = 0;
 	private const int UBIDI_RTL = 1;
 	private const string HorizontalEllipsis = "\u2026";
+
+	// Runs right after the paragraph BiDi pass, while ICU still points into the buffers it was given for the
+	// line reordering below. Tests use it to disturb the managed heap and the shared array pool in that window.
+	internal static Action<int>? ParagraphBidiResolvedForTests;
+
 	// Unicode rules P2-P3: the first strong character sets the paragraph level, otherwise the flow direction does.
 	internal static bool IsRightToLeftParagraph(string text, FlowDirection flowDirection)
 	{
@@ -362,6 +367,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		// shaping has just opened one, otherwise it is opened again here.
 		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
+
+		ParagraphBidiResolvedForTests?.Invoke(_text.Length);
 
 		_glyphs = shaped.Glyphs;
 		// Line breaking changes the clusters (tab widths, line indices, bidi order, ellipsis), so each layout has its own.
