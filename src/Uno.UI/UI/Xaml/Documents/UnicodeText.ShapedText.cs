@@ -123,7 +123,7 @@ internal readonly partial struct UnicodeText
 				return previous;
 			}
 
-			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, out fresh);
+			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, inlineContainers: null, resumeIndex: 0, out fresh);
 		}
 
 		/// <summary>Shapes text that won't be reused (the inlines may be streamed).</summary>
@@ -132,8 +132,10 @@ internal readonly partial struct UnicodeText
 			FlowDirection flowDirection,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
+			int resumeIndex,
 			out FreshShaping? fresh)
-			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, out fresh);
+			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
@@ -187,12 +189,16 @@ internal readonly partial struct UnicodeText
 		}
 
 		/// <param name="reusableInlineCount">The number of inlines, to keep what was read from them; -1 not to.</param>
+		/// <param name="inlineContainers">Measures each InlineUIContainer, held as a placeholder; null to skip them.</param>
+		/// <param name="resumeIndex">An InlineUIContainer before it was laid out by a previous layout, and isn't measured.</param>
 		private static ShapedText Create(
 			IEnumerable<Inline> inlines,
 			int reusableInlineCount,
 			FlowDirection flowDirection,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
+			int resumeIndex,
 			out FreshShaping? fresh)
 		{
 			fresh = null;
@@ -228,6 +234,14 @@ internal readonly partial struct UnicodeText
 				var inlineText = state.Text;
 				if (string.IsNullOrEmpty(inlineText))
 				{
+					// An InlineUIContainer has no text, so it is checked here, off the path every run of text takes.
+					if (inlineContainers is not null && inline is InlineUIContainer container)
+					{
+						singleInlineText = ++nonEmptyInlines == 1 ? ObjectReplacementCharacter : null;
+						allAscii = false;
+						allRunsLtr &= flowDirection is FlowDirection.LeftToRight;
+						inlineObjects = AppendInlineContainer(container, inlineContainers, resumeIndex, flowDirection, stringBuilder, inlineObjects, scriptBreaks, fontBreaks, runBreaks);
+					}
 					continue;
 				}
 
