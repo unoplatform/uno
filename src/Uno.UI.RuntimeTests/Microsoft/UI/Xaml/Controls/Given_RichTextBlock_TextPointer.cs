@@ -92,7 +92,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsNotNull(far, "right-edge hit should resolve");
 
 				// Hit-testing must not mirror the x coordinate for an LTR paragraph
-				// (SkiaTextLine.AlignmentFollowsReadingOrder).
+				// (UnicodeTextLine.AlignmentFollowsReadingOrder).
 				Assert.IsTrue(far!.Offset > near!.Offset,
 					$"Offset at the right edge ({far.Offset}) should exceed the offset at the left edge ({near.Offset})");
 			}
@@ -115,7 +115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var start = SUT.ContentStart;
 				Assert.IsNotNull(start, "ContentStart should be non-null on populated content");
 
-				// Exercises ParagraphNode.TextRangeToTextBounds -> SkiaTextLine.GetTextBounds.
+				// Exercises ParagraphNode.TextRangeToTextBounds -> UnicodeTextLine.GetTextBounds.
 				var rect = start!.GetCharacterRect(LogicalDirection.Forward);
 
 				Assert.IsTrue(rect.Height > 0, $"Character rect should have a positive height (was {rect.Height})");

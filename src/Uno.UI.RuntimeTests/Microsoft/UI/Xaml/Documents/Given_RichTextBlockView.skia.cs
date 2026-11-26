@@ -85,7 +85,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			return block;
 		}
 
-		// Selection hit-testing routes tap/click through SkiaTextLine caret / bounds members. Before
+		// Selection hit-testing routes tap/click through UnicodeTextLine caret / bounds members. Before
 		// the Stage-6 bridge these threw NotSupportedException, crashing on the very first click.
 		[TestMethod]
 		public async Task When_HitTest_And_Bounds_Do_Not_Throw()
@@ -104,17 +104,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 
 				var (_, page, view) = MeasureArrange(SUT, SUT.ActualWidth);
 
-				// PixelPositionToTextPosition -> ParagraphNode -> SkiaTextLine.GetCharacterHitFromDistance.
+				// PixelPositionToTextPosition -> ParagraphNode -> UnicodeTextLine.GetCharacterHitFromDistance.
 				var container = view.PixelPositionToTextPosition(new Point(10, 5), false, out _);
 
-				// TextPositionToPixelPosition -> SkiaTextLine.GetTextBounds.
+				// TextPositionToPixelPosition -> UnicodeTextLine.GetTextBounds.
 				view.TextPositionToPixelPosition(
 					container,
 					TextGravity.LineForwardCharacterForward,
 					out _, out _, out _, out _, out var lineHeight, out _, out _);
 				Assert.IsTrue(lineHeight > 0, "Caret line height should be positive after hit-testing");
 
-				// TextRangeToTextBounds -> SkiaTextLine.GetTextBounds over a range.
+				// TextRangeToTextBounds -> UnicodeTextLine.GetTextBounds over a range.
 				uint start = view.GetContentStartPosition();
 				uint end = start + view.GetContentLength();
 				var bounds = view.TextRangeToTextBounds(start, end);
