@@ -1,3 +1,6 @@
+#if HAS_UNO
+using System.Linq;
+#endif
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -248,28 +251,65 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[DataRow(TextTrimming.CharacterEllipsis)]
-		[DataRow(TextTrimming.WordEllipsis)]
-		public async Task When_Container_Overflows_Trimmed_Line(TextTrimming trimming)
+		[PlatformSensitive]
+		[DataRow("end", TextTrimming.CharacterEllipsis)]
+		[DataRow("end", TextTrimming.WordEllipsis)]
+		[DataRow("middle", TextTrimming.CharacterEllipsis)]
+		[DataRow("middle", TextTrimming.WordEllipsis)]
+		[DataRow("first", TextTrimming.CharacterEllipsis)]
+		[DataRow("first", TextTrimming.WordEllipsis)]
+		public async Task When_Container_Overflows_Trimmed_Line(string shape, TextTrimming trimming)
 		{
-			// LsTextLine::Collapse always collapses, and an object that overflows stays on the collapsed line.
-			var child = CreateChild(200, 20);
-			var SUT = CreateSUT(child);
-			SUT.Width = 100;
+			// WinUI cuts before an object the line overflows at: "ab" + object (+ "cd") shows "ab…". An object first on its
+			// line stays, clipped at the edge, with no ellipsis in the block.
+			var black = new SolidColorBrush(Colors.Black);
+			var reference = new RichTextBlock { FontSize = 20, Foreground = black };
+			reference.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "ab\u2026" } } });
+			var (_, referenceBitmap) = await TextInkHelper.Show(reference);
+			var expected = TextInkHelper.DrawnX(referenceBitmap, Colors.Black);
+
+			var child = CreateChild(90, 14);
+			var SUT = shape switch
+			{
+				"end" => CreateSUT(child, "ab ", ""),
+				"middle" => CreateSUT(child, "ab", "cd"),
+				_ => CreateSUT(child, "", "cd"),
+			};
+			SUT.Width = 60;
+			SUT.Foreground = black;
 			SUT.TextWrapping = TextWrapping.NoWrap;
 			SUT.TextTrimming = trimming;
 
-			await UITestHelper.Load(SUT);
+			try
+			{
+				var (host, bitmap) = await TextInkHelper.Show(SUT);
+				Assert.IsTrue(SUT.IsTextTrimmed);
+				var text = TextInkHelper.InkX(bitmap, Colors.Black, bottom: (int)SUT.ActualHeight);
+				if (shape == "first")
+				{
+					Assert.IsTrue(text.IsEmpty || text.Min >= 60, $"Nothing of the text is drawn in the block, but its ink is at {text}");
+					var red = TextInkHelper.DrawnX(bitmap, Colors.Red);
+					Assert.AreEqual(0, red.Min, 1, "The object stays at the start of the line");
+					return;
+				}
 
-			Assert.IsTrue(SUT.IsTextTrimmed);
+				// On WinUI the object covers the top of "ab", so only the last dot of the ellipsis is compared.
+				Assert.IsFalse(text.IsEmpty, "\"ab\" should be drawn");
+				Assert.AreEqual(expected.Max, text.Max, 1, $"\"ab…\" ends at {expected.Max}, the text drawn at {text}");
 
-			var offset = child.TransformToVisual(SUT).TransformPoint(new Point(0, 0));
-			Assert.IsTrue(offset.Y < SUT.ActualHeight / 2, $"Expected the child to stay on the trimmed line, but Y was {offset.Y} (ActualHeight {SUT.ActualHeight}).");
-
-#if __SKIA__
-			var paragraphNode = SUT.GetPageNode()?.GetFirstChild() as Microsoft.UI.Xaml.Documents.BlockLayout.ParagraphNode;
-			Assert.IsNotNull(paragraphNode?.GetParsedText()?.RenderLines[0].CollapsingSymbol, "The overflowing line should be collapsed with an ellipsis");
+#if HAS_UNO
+				// WinUI still draws the object, over the text at the block's corner (microsoft/microsoft-ui-xaml#10627).
+				Assert.IsTrue(TextInkHelper.InkX(bitmap, Colors.Red).IsEmpty, "The object cut away isn't drawn");
+				var childOrigin = child.TransformToVisual(null).TransformPoint(new Point(5, 5));
+				Assert.IsFalse(VisualTreeHelper.FindElementsInHostCoordinates(childOrigin, host).Contains(child), "The object cut away isn't hit");
+				var textPoint = SUT.TransformToVisual(null).TransformPoint(new Point(5, SUT.ActualHeight / 2));
+				Assert.IsFalse(VisualTreeHelper.FindElementsInHostCoordinates(textPoint, host).Contains(child), "The object cut away isn't hit over the text");
 #endif
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
 		}
 	}
 }
