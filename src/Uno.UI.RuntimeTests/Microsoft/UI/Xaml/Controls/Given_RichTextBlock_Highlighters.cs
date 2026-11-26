@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System;
+using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -254,11 +255,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await UITestHelper.Load(SUT);
 				var screenshot = await UITestHelper.ScreenShot(SUT);
 
-				var topHalf = new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height / 2);
-				var bottomHalf = new System.Drawing.Rectangle(0, screenshot.Height / 2, screenshot.Width, screenshot.Height / 2);
+				// The rows above the second paragraph's line hold no highlight; the row its top falls in may, as a fill
+				// covers every pixel row it touches. The line box need not be a whole number of pixels.
+				var secondTop = para2.ContentStart!.GetCharacterRect(LogicalDirection.Forward).Top;
+				var firstRowBelow = (int)Math.Ceiling(secondTop);
+				var firstParagraph = new System.Drawing.Rectangle(0, 0, screenshot.Width, (int)Math.Floor(secondTop));
+				var secondParagraph = new System.Drawing.Rectangle(0, firstRowBelow, screenshot.Width, screenshot.Height - firstRowBelow);
 
-				ImageAssert.HasColorInRectangle(screenshot, bottomHalf, Colors.Red, tolerance: 5);
-				ImageAssert.DoesNotHaveColorInRectangle(screenshot, topHalf, Colors.Red, tolerance: 5);
+				ImageAssert.HasColorInRectangle(screenshot, secondParagraph, Colors.Red, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, firstParagraph, Colors.Red, tolerance: 5);
 			}
 			finally
 			{
