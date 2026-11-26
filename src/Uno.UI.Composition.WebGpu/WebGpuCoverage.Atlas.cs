@@ -117,8 +117,13 @@ internal sealed unsafe partial class WebGpuCoverage
 		// baked it must not release the region out from under the others.
 		if (owned is not null)
 		{
-			_d.Atlas.Retain(slot);
-			(owned.AtlasSlots ??= new()).Add(slot);
+			// Once per bag, not per occurrence: a glyph repeated through a long text is one reference, not thousands.
+			if (slot.LastBag != owned.Id)
+			{
+				slot.LastBag = owned.Id;
+				_d.Atlas.Retain(slot);
+				(owned.AtlasSlots ??= new()).Add(slot);
+			}
 		}
 		// An entry baked through the big-fill route is a cached mask, not an atlas quad, whatever its size: it was baked
 		// at the transform's axis lengths and its quad rotates it, so the replay guards must compare its scale.
