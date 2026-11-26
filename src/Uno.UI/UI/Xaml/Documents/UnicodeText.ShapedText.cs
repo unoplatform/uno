@@ -397,6 +397,7 @@ internal readonly partial struct UnicodeText
 							alignmentFromText = (level is UBIDI_RTL) != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left;
 						}
 					}
+					SortInTextOrder(bidiBreaks);
 				}
 
 				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
