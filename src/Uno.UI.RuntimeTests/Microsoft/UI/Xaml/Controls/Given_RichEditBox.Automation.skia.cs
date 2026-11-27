@@ -572,6 +572,580 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[DataRow(false, DisplayName = "No automation client listening")]
+	[DataRow(true, DisplayName = "An automation client listening")]
+	public async Task When_Edited_Then_Spelling_Suggestions_Are_Computed_Only_When_Read(bool listening)
+	{
+		var service = new CountingSpellCheckingService();
+		UnicodeText.SpellCheckingServiceOverrideForTesting = service;
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		AutomationPeer.TestAutomationPeerListener = new TextEditAutomationListener { IsListening = listening };
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "typo one typo two typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+
+			for (var i = 0; i < 3; i++)
+			{
+				sut.Document.Selection.SetRange(8, 8);
+				sut.Document.Selection.SetText(TextSetOptions.None, "x");
+				await WindowHelper.WaitForIdle();
+			}
+
+			var annotations = (IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!;
+			Assert.HasCount(3, annotations);
+			Assert.AreEqual(0, service.SuggestionCalls, "Edits and annotation queries compute no suggestions.");
+
+			Assert.AreEqual("type, typo-fix", annotations[1].AutomationPeer!.GetHelpText());
+			Assert.AreEqual("type, typo-fix", annotations[1].AutomationPeer!.GetHelpText());
+			Assert.AreEqual(1, service.SuggestionCalls, "Reading a help text computes that word's suggestions, once.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Text_Before_A_Flagged_Word_Changes_Then_Its_Annotation_Is_Kept()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			var textProvider2 = (ITextProvider2)textProvider;
+			IRawElementProviderSimple[] Annotations() => (IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!;
+			var before = Annotations().Single().AutomationPeer;
+			listener.Events.Clear();
+
+			// Two edits before the word: the second one's refresh sees the layout of the first.
+			for (var i = 0; i < 2; i++)
+			{
+				sut.Document.Selection.SetRange(0, 0);
+				sut.Document.Selection.SetText(TextSetOptions.None, "x");
+				await WindowHelper.WaitForIdle();
+			}
+
+			var after = Annotations().Single();
+			Assert.AreSame(before, after.AutomationPeer, "The moved word keeps its annotation.");
+			Assert.AreEqual("typo", textProvider2.RangeFromAnnotation(after)!.GetText(-1));
+			Assert.IsFalse(listener.Events.Contains(AutomationEvents.StructureChanged), "No flagged word appeared or went away.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Flagged_Word_Corrected_Without_A_Listener_Then_Its_Annotation_Is_Gone()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		AutomationPeer.TestAutomationPeerListener = new TextEditAutomationListener { IsListening = false };
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			IRawElementProviderSimple[] Annotations() => (IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!;
+			Assert.HasCount(1, Annotations());
+
+			sut.Document.Selection.SetRange(4, 8);
+			sut.Document.Selection.SetText(TextSetOptions.None, "type");
+			await WindowHelper.WaitForIdle();
+
+			Assert.HasCount(0, Annotations(), "A client asking after the edit sees the current text.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow("fix first", false, "1,2")]
+	[DataRow("fix middle", false, "0,2")]
+	[DataRow("fix last", false, "0,1")]
+	[DataRow("delete first", false, "1,2")]
+	[DataRow("insert before", false, "N,0,1,2")]
+	[DataRow("paste over two", false, "2")]
+	[DataRow("undo a fix", false, "N,1,2")]
+	[DataRow("enter in the middle", false, "N,N,N")]
+	[DataRow("fix first", true, "1,2")]
+	[DataRow("insert before", true, "N,0,1,2")]
+	[DataRow("paste over two", true, "2")]
+	public async Task When_Edited_Then_Each_Spelling_Error_Keeps_Its_Own_Annotation(string edit, bool listening, string expected)
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		AutomationPeer.TestAutomationPeerListener = new TextEditAutomationListener { IsListening = listening };
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			// Three identical misspellings, at 0, 7 and 14.
+			sut.Document.SetText(TextSetOptions.None, "typo a typo b typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			AutomationPeer[] Annotations() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Select(a => a.AutomationPeer!).ToArray();
+			var before = Annotations();
+			Assert.HasCount(3, before);
+
+			void Replace(int start, int end, string text)
+			{
+				sut.Document.Selection.SetRange(start, end);
+				sut.Document.Selection.SetText(TextSetOptions.None, text);
+			}
+
+			switch (edit)
+			{
+				case "fix first": Replace(0, 4, "type"); break;
+				case "fix middle": Replace(7, 11, "type"); break;
+				case "fix last": Replace(14, 18, "type"); break;
+				case "delete first": Replace(0, 5, ""); break;
+				case "insert before": Replace(0, 0, "typo "); break;
+				case "paste over two": Replace(0, 11, "x"); break;
+				// A paragraph break re-renders, and so drops the peers of, the whole paragraph.
+				case "enter in the middle": Replace(6, 6, "\r"); break;
+				case "undo a fix":
+					Replace(0, 4, "type");
+					await WindowHelper.WaitForIdle();
+					Annotations();
+					sut.Document.Undo();
+					break;
+			}
+			await WindowHelper.WaitForIdle();
+
+			var after = Annotations();
+			var tokens = expected.Split(',');
+			Assert.HasCount(tokens.Length, after, $"{edit}: the annotations after the edit");
+			for (var i = 0; i < tokens.Length; i++)
+			{
+				if (tokens[i] == "N")
+				{
+					CollectionAssert.DoesNotContain(before, after[i], $"{edit}: annotation {i} is a new one");
+				}
+				else
+				{
+					Assert.AreSame(before[int.Parse(tokens[i], System.Globalization.CultureInfo.InvariantCulture)], after[i], $"{edit}: annotation {i} is the word's own");
+				}
+			}
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow("fix first", "1,2")]
+	[DataRow("fix middle", "0,2")]
+	[DataRow("delete first", "1,2")]
+	[DataRow("insert before", "0,1,2")]
+	[DataRow("paste over two", "2")]
+	public async Task When_Queried_Right_After_An_Edit_Then_No_Dropped_Peer_Is_Handed_Out(string edit, string expected)
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		AutomationPeer.TestAutomationPeerListener = new TextEditAutomationListener { IsListening = false };
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "typo a typo b typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			AutomationPeer[] Annotations() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Select(a => a.AutomationPeer!).ToArray();
+			AutomationPeer[] SpellingChildren() => peer.GetChildren()!.OfType<RichEditBoxSpellingErrorAutomationPeer>().ToArray<AutomationPeer>();
+			var before = Annotations();
+			Assert.HasCount(3, before);
+
+			var (start, end, text) = edit switch
+			{
+				"fix first" => (0, 4, "type"),
+				"fix middle" => (7, 11, "type"),
+				"delete first" => (0, 5, ""),
+				"insert before" => (0, 0, "typo "),
+				_ => (0, 11, "x"),
+			};
+			sut.Document.Selection.SetRange(start, end);
+			sut.Document.Selection.SetText(TextSetOptions.None, text);
+
+			// No layout in between: what a client reacting to the text change gets.
+			var expectedPeers = expected.Split(',').Select(i => before[int.Parse(i, System.Globalization.CultureInfo.InvariantCulture)]).ToArray();
+			CollectionAssert.AreEqual(expectedPeers, Annotations(), $"{edit}: the annotations right after the edit");
+			CollectionAssert.AreEqual(expectedPeers, SpellingChildren(), $"{edit}: the children right after the edit");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "Edit, then the draw")]
+	[DataRow(true, DisplayName = "Edit, a layout and a query, then the draw")]
+	public async Task When_A_Flagged_Word_Appears_Then_StructureChanged_Is_Raised_Once(bool queryBeforeDraw)
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			int AnnotationCount() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Length;
+			Assert.AreEqual(1, AnnotationCount());
+			listener.Events.Clear();
+
+			sut.Document.Selection.SetRange(8, 8);
+			sut.Document.Selection.SetText(TextSetOptions.None, " typo");
+			if (queryBeforeDraw)
+			{
+				// The refresh this query makes from the new layout must not use the change up.
+				sut.UpdateLayout();
+				Assert.AreEqual(2, AnnotationCount());
+			}
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(2, AnnotationCount());
+			Assert.AreEqual(1, listener.Events.Count(e => e == AutomationEvents.StructureChanged), "One StructureChanged for the new flagged word.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Box_Is_Not_Drawn_Then_StructureChanged_Is_Still_Raised()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			// A parent with Opacity 0 isn't drawn, nor is anything under it; it is still laid out.
+			WindowHelper.WindowContent = new Grid { Opacity = 0, Children = { sut } };
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			int AnnotationCount() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Length;
+			Assert.AreEqual(1, AnnotationCount());
+			listener.Events.Clear();
+
+			// An edit by code (or by a UI Automation client): the box is laid out but never drawn.
+			sut.Document.Selection.SetRange(8, 8);
+			sut.Document.Selection.SetText(TextSetOptions.None, " typo");
+			await WindowHelper.WaitForIdle();
+			await global::Uno.UI.RuntimeTests.Helpers.UITestHelper.WaitForRender(2);
+
+			Assert.AreEqual(1, listener.Events.Count(e => e == AutomationEvents.StructureChanged), "One StructureChanged for the new flagged word.");
+			Assert.AreEqual(2, AnnotationCount());
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Template_Is_Applied_Again_Between_An_Edit_And_Its_Draw_Then_Peers_Still_Follow()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			int AnnotationCount() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Length;
+			Assert.AreEqual(1, AnnotationCount());
+			var oldBlock = ((IImeSessionHost)sut).TextBoxView!.DisplayBlock;
+			listener.Events.Clear();
+
+			sut.Document.Selection.SetRange(8, 8);
+			sut.Document.Selection.SetText(TextSetOptions.None, " typo");
+			var template = sut.Template;
+			sut.Template = null;
+			sut.Template = template;
+			await WindowHelper.WaitForIdle();
+			Assert.AreNotSame(oldBlock, ((IImeSessionHost)sut).TextBoxView!.DisplayBlock, "The template made a new display block.");
+
+			Assert.AreEqual(2, AnnotationCount(), "The new block's layout is read.");
+			Assert.IsTrue(listener.Events.Contains(AutomationEvents.StructureChanged), "The change is raised once the new block is laid out.");
+
+			listener.Events.Clear();
+			sut.Document.Selection.SetRange(13, 13);
+			sut.Document.Selection.SetText(TextSetOptions.None, " typo");
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(3, AnnotationCount(), "A later edit is followed.");
+			Assert.IsTrue(listener.Events.Contains(AutomationEvents.StructureChanged), "A later edit still raises it.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Spell_Check_Is_Toggled_Then_StructureChanged_Is_Raised()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			int AnnotationCount() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Length;
+			Assert.AreEqual(1, AnnotationCount());
+			listener.Events.Clear();
+
+			// No edit to lay out: the change mustn't wait for a layout pass that may not come.
+			sut.IsSpellCheckEnabled = false;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, listener.Events.Count(e => e == AutomationEvents.StructureChanged), "One StructureChanged when spell check is turned off.");
+			Assert.AreEqual(0, AnnotationCount());
+
+			listener.Events.Clear();
+			sut.IsSpellCheckEnabled = true;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, listener.Events.Count(e => e == AutomationEvents.StructureChanged), "One StructureChanged when spell check is turned on.");
+			Assert.AreEqual(1, AnnotationCount());
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Box_Leaves_The_Tree_Before_An_Edit_Is_Laid_Out_Then_StructureChanged_Is_Raised_When_It_Is_Back()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Document.SetText(TextSetOptions.None, "abc typo");
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+			int AnnotationCount() => ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Length;
+			Assert.AreEqual(1, AnnotationCount());
+			listener.Events.Clear();
+
+			sut.Document.Selection.SetRange(8, 8);
+			sut.Document.Selection.SetText(TextSetOptions.None, " typo");
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, listener.Events.Count(e => e == AutomationEvents.StructureChanged), "One StructureChanged once the edit is laid out.");
+			Assert.AreEqual(2, AnnotationCount());
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "No edit waiting")]
+	[DataRow(true, DisplayName = "An edit waiting for its layout")]
+	public async Task When_Box_Is_Dropped_Before_An_Edit_Is_Laid_Out_Then_It_Is_Collected(bool edit)
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		var listener = new TextEditAutomationListener { IsListening = true };
+		AutomationPeer.TestAutomationPeerListener = listener;
+		try
+		{
+			var references = await EditThenDropRichEditBox(edit);
+			// The test listener keeps the peers it was notified about.
+			listener.PropertyChanges.Clear();
+			await global::Uno.UI.RuntimeTests.Helpers.LeakTestHelper.CollectAsync(references);
+			Assert.AreEqual(
+				"",
+				string.Join(", ", references.Where(r => r.IsAlive).Select(r => r.Target?.GetType().Name)),
+				"The box, its peer and its display block are collected.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	private static async Task<List<WeakReference>> EditThenDropRichEditBox(bool edit)
+	{
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		WindowHelper.WindowContent = sut;
+		await WindowHelper.WaitForLoaded(sut);
+		sut.Document.SetText(TextSetOptions.None, "abc typo");
+		await WindowHelper.WaitForIdle();
+		var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+		_ = ((ITextProvider)peer.GetPattern(PatternInterface.Text)!).DocumentRange!.GetAttributeValue(
+			(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute);
+
+		if (edit)
+		{
+			sut.Document.Selection.SetRange(8, 8);
+			sut.Document.Selection.SetText(TextSetOptions.None, " typo");
+		}
+		WindowHelper.WindowContent = new Button();
+		var references = new List<WeakReference>
+		{
+			new(sut),
+			new(peer),
+			new(((IImeSessionHost)sut).TextBoxView!.DisplayBlock),
+		};
+		await WindowHelper.WaitForIdle();
+		return references;
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Reads Uno's display block and its layout
+	public async Task When_Flagged_Words_Are_Typed_With_A_Listener_Then_No_Old_Layout_Is_Kept()
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var previous = AutomationPeer.TestAutomationPeerListener;
+		AutomationPeer.TestAutomationPeerListener = new TextEditAutomationListener { IsListening = true };
+		var sut = new RichEditBox { Width = 320, Height = 120 };
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			// ~20,000 characters: one layout of it is several megabytes.
+			sut.Document.SetText(TextSetOptions.None, string.Join("\r", Enumerable.Repeat("lorem ipsum dolor sit amet consectetur", 500)));
+			await WindowHelper.WaitForIdle();
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var textProvider = (ITextProvider)peer.GetPattern(PatternInterface.Text)!;
+
+			var displayBlock = ((IImeSessionHost)sut).TextBoxView!.DisplayBlock;
+			var annotations = 0;
+			async Task TypeFlaggedWord()
+			{
+				sut.Document.Selection.SetRange(0, 0);
+				sut.Document.Selection.SetText(TextSetOptions.None, "typo ");
+				await WindowHelper.WaitForIdle();
+				// A client reads the annotations, so a peer exists for every flagged word, none of them read.
+				annotations = ((IRawElementProviderSimple[])textProvider.DocumentRange!.GetAttributeValue((int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!).Length;
+			}
+
+			await TypeFlaggedWord();
+			// Each keystroke's layout, while its new peer exists; one more keystroke makes none of them the current one.
+			var layouts = new List<WeakReference>();
+			const int Tracked = 12;
+			for (var i = 0; i < Tracked; i++)
+			{
+				await TypeFlaggedWord();
+				// The layout is a struct, boxed in ParsedText: what a holder would keep alive is what it references.
+				layouts.Add(new WeakReference(typeof(UnicodeText).GetField("_lines", global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.Instance)!.GetValue(displayBlock.ParsedText)));
+			}
+			await TypeFlaggedWord();
+
+			// The peers under test exist: one per flagged word.
+			Assert.AreEqual(2 + Tracked, annotations, "Annotations after the last keystroke.");
+			await global::Uno.UI.RuntimeTests.Helpers.LeakTestHelper.CollectAsync(layouts, until: () => layouts.Count(l => l.IsAlive) <= 2);
+			var alive = layouts.Count(l => l.IsAlive);
+			Console.WriteLine($"{alive} of {Tracked} old layouts still alive.");
+			// The peers hold no layout: allow one or two kept by the runtime (a conservative stack scan), not one per peer.
+			Assert.IsLessThanOrEqualTo(2, alive, $"{alive} of {Tracked} old layouts are still alive.");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = previous;
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Automation_Spelling_Annotations_Are_Exposed()
 	{
 		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
@@ -925,6 +1499,26 @@ public partial class Given_RichEditBox
 			string displayString,
 			string activityId)
 		{
+		}
+	}
+
+	private sealed class CountingSpellCheckingService : ISpellCheckingService
+	{
+		private readonly DeterministicSpellCheckingService _inner = new();
+
+		internal int SuggestionCalls { get; private set; }
+
+		public List<(int correctionStart, int correctionEnd)?> SpellCheck(List<int> wordBoundaries, string text)
+			=> _inner.SpellCheck(wordBoundaries, text);
+
+		public (int replaceIndexStart, int replaceIndexEnd, List<string> suggestions)? GetSpellCheckSuggestions(
+			string text,
+			List<int> wordBoundaries,
+			int correctionStart,
+			int correctionEnd)
+		{
+			SuggestionCalls++;
+			return _inner.GetSpellCheckSuggestions(text, wordBoundaries, correctionStart, correctionEnd);
 		}
 	}
 
