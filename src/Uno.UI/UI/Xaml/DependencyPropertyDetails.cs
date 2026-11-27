@@ -320,6 +320,9 @@ namespace Microsoft.UI.Xaml
 
 		internal bool CanRaisePropertyChanged => _callbackManager is not null;
 
+		// Unlike CanRaisePropertyChanged, false again once the last callback is removed.
+		internal bool HasPropertyChangedCallbacks => _callbackManager is { HasCallbacks: true };
+
 		internal void RaisePropertyChangedNoNullCheck(DependencyObject actualInstanceAlias, DependencyPropertyChangedEventArgs eventArgs)
 			=> _callbackManager!.RaisePropertyChanged(actualInstanceAlias, eventArgs);
 

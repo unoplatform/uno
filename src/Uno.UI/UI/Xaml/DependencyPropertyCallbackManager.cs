@@ -57,6 +57,8 @@ namespace Microsoft.UI.Xaml
 			return new CallbackDisposable(this, _callbacks.AddLast(callback));
 		}
 
+		public bool HasCallbacks => _callbacks.Count > 0;
+
 		public void RaisePropertyChanged(DependencyObject actualInstanceAlias, DependencyPropertyChangedEventArgs eventArgs)
 		{
 			EnsureCallbacksShadow();
