@@ -2080,6 +2080,90 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return layers;
 	}
 
+	/// <summary>
+	/// What a draw of the visual lines [<paramref name="firstLine"/>, <paramref name="endLine"/>) paints, in the text's
+	/// coordinates: a box that holds it, and the layers it has something for. The box is the lines' boxes with the pixel
+	/// their fills reach past them, united with their glyphs' ink, estimated per glyph from the metrics of its font
+	/// (fallback fonts included) at its shaped position, so stacked marks moved by the shaper are inside: widened by a
+	/// quarter of the font size up and down and by a full font size sideways, for ink past the metrics (italics, list
+	/// markers). Fills and glyphs are always reported: selections and highlights can come. Unlike
+	/// <see cref="GetContentLayers"/>, the flags of a whole layout, it visits every glyph of the lines.
+	/// </summary>
+	internal (Rect bounds, TextDrawLayers layers) GetLinesContent(int firstLine, int endLine)
+	{
+		float top = float.MaxValue, bottom = float.MinValue, left = 0, right = 0;
+		var layers = TextDrawLayers.Fills | TextDrawLayers.Glyphs;
+		var allLines = CollectionsMarshal.AsSpan(_lines);
+		for (var lineIndex = firstLine; lineIndex < endLine; lineIndex++)
+		{
+			var box = GetVisualLine(lineIndex).Bounds;
+			(top, bottom) = (Math.Min(top, (float)box.Top), Math.Max(bottom, (float)box.Bottom + 1));
+			(left, right) = (Math.Min(left, (float)box.Left), Math.Max(right, (float)box.Right + 1));
+			if (lineIndex < allLines.Length
+				? allLines[lineIndex].isFirstLineOfParagraph && allLines[lineIndex].paragraphLayout is { MarkerText.Length: > 0 }
+				: _endingNewLineLineHeight is not null && _endingParagraphLayout is { MarkerText.Length: > 0 })
+			{
+				layers |= TextDrawLayers.Top;
+			}
+		}
+
+		var cachedLineIndex = -1;
+		float baseline = 0, alignmentOffset = 0;
+		var clusterIndex = GetFirstClusterOfLine(Math.Min(firstLine, allLines.Length));
+		var end = GetFirstClusterOfLine(Math.Min(endLine, allLines.Length));
+		var runBreaks = CollectionsMarshal.AsSpan(_runBreaks);
+		var xy = CollectionsMarshal.AsSpan(_xyTable);
+		var runBreakIndex = clusterIndex < end ? SeekRunBreak(_clustersInLogicalOrder[clusterIndex].ValueRef.start, out _) : 0;
+		ReadOnlySpan<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> lineWidths = default;
+		for (; clusterIndex < end; clusterIndex++)
+		{
+			ref readonly var cluster = ref _clustersInLogicalOrder[clusterIndex].ValueRef;
+			var lineIndex = cluster.lineIndex;
+			if (lineIndex != cachedLineIndex)
+			{
+				ref readonly var line = ref allLines[lineIndex];
+				(cachedLineIndex, baseline, alignmentOffset) = (lineIndex, GetLineContentTop(lineIndex) + line.baselineOffset, GetAlignmentOffsetForLine(line));
+				lineWidths = CollectionsMarshal.AsSpan(xy[lineIndex].prefixSummedWidths);
+			}
+			while (runBreakIndex < runBreaks.Length - 1 && runBreaks[runBreakIndex].end <= cluster.start)
+			{
+				runBreakIndex++;
+			}
+
+			ref readonly var run = ref runBreaks[runBreakIndex];
+			if (run.decorations != TextDecorations.None
+				|| run.underlineType is { } underline && underline is not global::Microsoft.UI.Text.UnderlineType.None and not global::Microsoft.UI.Text.UnderlineType.Undefined)
+			{
+				layers |= TextDrawLayers.Decorations;
+			}
+			if (cluster.containsTab || GetInlineObject(cluster, _inlineObjects) is not null)
+			{
+				layers |= TextDrawLayers.Top;
+			}
+
+			var font = cluster.fontDetails;
+			var x = alignmentOffset + (cluster.indexInLine == 0 ? 0 : lineWidths[cluster.indexInLine - 1].sumUntilAfterCluster);
+			var glyphBaseline = baseline - GetRunBaselineOffset(cluster, runBreaks);
+			float minY = 0, maxY = 0, minX = 0, maxX = cluster.width;
+			for (var glyphNode = cluster.glyphStart; ; glyphNode = glyphNode.Next!)
+			{
+				ref readonly var glyph = ref glyphNode.ValueRef;
+				(minY, maxY) = (Math.Min(minY, glyph.YOffset), Math.Max(maxY, glyph.YOffset));
+				(minX, maxX) = (Math.Min(minX, glyph.XOffset), Math.Max(maxX, glyph.XOffset + glyph.XAdvance));
+				if (cluster.glyphLast == glyphNode)
+				{
+					break;
+				}
+			}
+			// The glyph's y as the draw places it (y + YOffset): keep both in step.
+			(left, right) = (Math.Min(left, x + minX - font.FontSize), Math.Max(right, x + maxX + font.FontSize));
+			top = Math.Min(top, glyphBaseline + minY + font.FontHandle.Ascent - font.FontSize / 4);
+			bottom = Math.Max(bottom, glyphBaseline + maxY + font.FontHandle.Descent + font.FontSize / 4);
+		}
+
+		return (top > bottom ? default : new Rect(new Point(left, top), new Point(right, bottom)), layers);
+	}
+
 	private static uint PackColor(Color color) => (uint)color.A << 24 | (uint)color.R << 16 | (uint)color.G << 8 | color.B;
 
 	private static Color UnpackColor(uint color) => Color.FromArgb((byte)(color >> 24), (byte)(color >> 16), (byte)(color >> 8), (byte)color);
@@ -2376,6 +2460,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				{
 					ref readonly var glyph = ref glyphNode.ValueRef;
 					glyphs.Add(glyph.GlyphId);
+					// GetLinesContent bounds a band's ink with the same y (+ YOffset): keep both in step.
 					positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
 					positionAcc.X += glyph.XAdvance;
 					if (cv.glyphLast == glyphNode)
