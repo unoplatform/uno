@@ -95,6 +95,7 @@ namespace Microsoft.UI.Xaml.Controls
 				_textBoxView.AttachSpellCheckSquiggles(_contentElement);
 
 				RenderDocument();
+				(FrameworkElementAutomationPeer.FromElement(this) as RichEditBoxAutomationPeer)?.OnDisplayBlockReplaced();
 			}
 		}
 
