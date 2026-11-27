@@ -2,8 +2,11 @@
 #nullable enable
 
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
@@ -71,6 +74,141 @@ public class Given_UnicodeText
 		await TestServices.WindowHelper.WaitForIdle();
 
 		Assert.AreEqual(Escape(text), Escape(textBox.Text));
+	}
+
+	[TestMethod]
+	[DataRow(0x2066)] // LEFT-TO-RIGHT ISOLATE
+	[DataRow(0x2067)] // RIGHT-TO-LEFT ISOLATE
+	[DataRow(0x2068)] // FIRST STRONG ISOLATE
+	[DataRow(0x2069)] // POP DIRECTIONAL ISOLATE
+	[DataRow(0x2060)] // WORD JOINER
+	public async Task When_Default_Ignorable_Missing_From_Font_Keeps_The_Font(int codepoint)
+	{
+		// A control the font lacks draws nothing, so it stays in the text's font. Sent to font fallback, it splits the
+		// shaping run, and a fallback font without a blank glyph for it (Apple's LastResort) draws a box.
+		var textBlock = new TextBlock { Text = $"ab{char.ConvertFromUtf32(codepoint)}cd", FontSize = 24 };
+		await UITestHelper.Load(textBlock, x => x.IsLoaded);
+
+		// A fallback font loads asynchronously and lays the text out again once it has: give it that chance.
+		await Task.Delay(500);
+		textBlock.InvalidateMeasure();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var fonts = ClusterFonts(textBlock);
+		Assert.AreEqual(fonts[1], fonts[2], $"U+{codepoint:X4} should stay in the font of the text before it");
+	}
+
+	[TestMethod]
+	[DataRow(0x115F)] // HANGUL CHOSEONG FILLER
+	[DataRow(0x1160)] // HANGUL JUNGSEONG FILLER
+	[DataRow(0x3164)] // HANGUL FILLER
+	[DataRow(0xFFA0)] // HALFWIDTH HANGUL FILLER
+	[DataRow(0x180B)] // MONGOLIAN FREE VARIATION SELECTOR ONE
+	[DataRow(0x180E)] // MONGOLIAN VOWEL SEPARATOR
+	[DataRow(0x180F)] // MONGOLIAN FREE VARIATION SELECTOR FOUR
+	[DataRow(0x1BCA0)] // SHORTHAND FORMAT LETTER OVERLAP
+	[DataRow(0x1BCA3)] // SHORTHAND FORMAT UP STEP
+	public async Task When_Default_Ignorable_That_Fonts_Draw_Is_Missing_From_Font_Falls_Back(int codepoint)
+	{
+		// Unicode calls these default-ignorable, but fonts draw them (the Hangul fillers as spacing glyphs, the Mongolian
+		// selectors in a Mongolian font). Kept in a font that lacks them, they would draw its missing-glyph box or nothing
+		// where master drew the fallback font's glyph: they go to font fallback.
+		var textBlock = new TextBlock { Text = $"ab{char.ConvertFromUtf32(codepoint)}cd", FontSize = 24 };
+		await UITestHelper.Load(textBlock, x => x.IsLoaded);
+		await Task.Delay(500);
+		textBlock.InvalidateMeasure();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		var fonts = ClusterFonts(textBlock);
+		if (((FontDetails)fonts[1]!).FontHandle.ContainsGlyph(codepoint))
+		{
+			Assert.Inconclusive($"The text's font has U+{codepoint:X4}");
+		}
+
+		var fallback = SkiaSharp.SKFontManager.Default.MatchCharacter(codepoint);
+		if (fallback is null)
+		{
+			Assert.Inconclusive($"No font on this system has U+{codepoint:X4}");
+		}
+
+		Assert.AreNotEqual(fonts[1], fonts[2], $"U+{codepoint:X4} should take a font that has it ({fallback.FamilyName})");
+	}
+
+	[TestMethod]
+	[DataRow(0x00AD)]
+	[DataRow(0x034F)]
+	[DataRow(0x061C)]
+	[DataRow(0x17B4)]
+	[DataRow(0x200B)]
+	[DataRow(0x200F)]
+	[DataRow(0x202A)]
+	[DataRow(0x202E)]
+	[DataRow(0x2060)]
+	[DataRow(0x206F)]
+	[DataRow(0xFE00)]
+	[DataRow(0xFE0F)]
+	[DataRow(0xFEFF)]
+	[DataRow(0xFFF0)]
+	[DataRow(0x1D173)]
+	[DataRow(0x1D17A)]
+	[DataRow(0xE0001)]
+	[DataRow(0xE007F)]
+	[DataRow(0xE0100)]
+	[DataRow(0xE0FFF)]
+	public async Task When_Default_Ignorable_Draws_Nothing(int codepoint)
+	{
+		// Every character the text's font keeps because HarfBuzz hides it (both ends of each range): it adds no width
+		// between two letters and draws no ink, in whatever font.
+		var text = char.ConvertFromUtf32(codepoint);
+		var panel = new StackPanel { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) };
+		var ab = new TextBlock { Text = "ab", FontSize = 24, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black), HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left };
+		var between = new TextBlock { Text = $"a{text}b", FontSize = 24, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black), HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left };
+		var alone = new TextBlock { Text = $" {text} ", FontSize = 24, Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black), HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left };
+		panel.Children.Add(ab);
+		panel.Children.Add(between);
+		panel.Children.Add(alone);
+		await UITestHelper.Load(panel, x => x.IsLoaded);
+		await Task.Delay(500);
+		between.InvalidateMeasure();
+		alone.InvalidateMeasure();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(ab.ActualWidth, between.ActualWidth, 0.5, $"U+{codepoint:X4} should add no width");
+		var shot = await UITestHelper.ScreenShot(panel);
+		var top = (int)alone.TransformToVisual(panel).TransformPoint(default).Y;
+		var inked = 0;
+		for (var y = top; y < shot.Height; y++)
+		{
+			for (var x = 0; x < (int)alone.ActualWidth && x < shot.Width; x++)
+			{
+				var color = shot.GetPixel(x, y);
+				inked += color.R + color.G + color.B < 600 ? 1 : 0;
+			}
+		}
+
+		Assert.AreEqual(0, inked, $"U+{codepoint:X4} should draw nothing");
+	}
+
+	// Each code unit's font, from the clusters of the TextBlock's layout.
+	private static object?[] ClusterFonts(TextBlock textBlock)
+	{
+		var text = (UnicodeText)textBlock.ParsedText;
+		var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+		var clusters = (System.Collections.IEnumerable)typeof(UnicodeText).GetField("_clustersInLogicalOrder", flags)!.GetValue(text)!;
+		var fonts = new object?[textBlock.Text.Length];
+		foreach (var node in clusters)
+		{
+			var cluster = node.GetType().GetProperty("Value")!.GetValue(node)!;
+			var start = (int)cluster.GetType().GetProperty("start")!.GetValue(cluster)!;
+			var end = (int)cluster.GetType().GetProperty("end")!.GetValue(cluster)!;
+			var font = cluster.GetType().GetProperty("fontDetails")!.GetValue(cluster);
+			for (var i = start; i < end; i++)
+			{
+				fonts[i] = font;
+			}
+		}
+
+		return fonts;
 	}
 
 	[TestMethod]
