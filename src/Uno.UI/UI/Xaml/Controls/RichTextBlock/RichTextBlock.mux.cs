@@ -33,7 +33,7 @@ using Uno.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	partial class RichTextBlock : UnicodeText.IFontCacheUpdateListener
+	partial class RichTextBlock : UnicodeText.IFontCacheUpdateListener, ISelectedTextSource
 	{
 		internal const float CaretThickness = 1;
 
@@ -488,9 +488,14 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void OnSelectionChanged()
 		{
 			InvalidateInlineAndRequireRepaint();
-			SelectedText = GetSelectedText(Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
+			SelectedTextCache.OnSelectionChanged(this, SelectedTextProperty);
 			RaiseSelectionChanged();
 		}
+
+		bool ISelectedTextSource.HasSelection => Selection.start != Selection.end;
+
+		string ISelectedTextSource.BuildSelectedText()
+			=> GetSelectedText(Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
 
 		// The flat Selection counts a LineBreak as one character (RichTextBlockView.GetCharacterIndex), while the
 		// container text spells it, like every paragraph end, as CRLF.
