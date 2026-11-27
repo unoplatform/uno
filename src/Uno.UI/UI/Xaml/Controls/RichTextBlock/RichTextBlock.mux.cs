@@ -590,6 +590,17 @@ namespace Microsoft.UI.Xaml.Controls
 			return view.GetCharacterIndex((int)position);
 		}
 
+		// Called by a link hit-test that resolves a text position, in this element or an overflow column. The callers
+		// skip the hit-test for content without links, so that never reaches it.
+		private static Action? _hyperlinkHitTestForTesting;
+
+		internal static IDisposable SetHyperlinkHitTestForTesting(Action onHitTest)
+		{
+			var previous = _hyperlinkHitTestForTesting;
+			_hyperlinkHitTestForTesting = onHitTest;
+			return Disposable.Create(() => _hyperlinkHitTestForTesting = previous);
+		}
+
 		// CRichTextBlock::HitTestLink: the link that contains the text position at the point.
 		private Hyperlink? HitTestLink(Point point)
 			=> _pTextView is { } view && _pageNode is { } page
@@ -603,6 +614,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return null;
 			}
 
+			_hyperlinkHitTestForTesting?.Invoke();
 			var position = view.PixelPositionToTextPosition(point, false, out var gravity);
 			var textPosition = new Microsoft.UI.Xaml.Controls.Text.Core.PlainTextPosition(container, position, gravity);
 			if (!textPosition.GetLogicalParent(out var parent))
