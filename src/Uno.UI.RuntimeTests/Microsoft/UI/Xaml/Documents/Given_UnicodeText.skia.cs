@@ -235,5 +235,25 @@ public class Given_UnicodeText
 
 		Assert.AreEqual(Escape(Emoji), Escape(textBox.Text));
 	}
+
+	[TestMethod]
+	[DataRow(0xF6D9)] // Adobe Symbol's private-use characters, which fontconfig matches to URW's Type 1 symbol font
+	[DataRow(0xF8E8)]
+	public async Task When_Fallback_Font_Has_No_Tables_The_Character_Still_Draws(int codepoint)
+	{
+		// A font without sfnt tables (Type 1, bitmap) can't be shaped: fallback skips it, and the character takes another
+		// font's glyph or the missing-glyph box, which both take width. It must neither throw nor vanish (no width).
+		var ab = new TextBlock { Text = "ab", FontSize = 24, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left };
+		var between = new TextBlock { Text = $"a{char.ConvertFromUtf32(codepoint)}b", FontSize = 24, HorizontalAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Left };
+		var panel = new StackPanel();
+		panel.Children.Add(ab);
+		panel.Children.Add(between);
+		await UITestHelper.Load(panel, x => x.IsLoaded);
+		await Task.Delay(500);
+		between.InvalidateMeasure();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.IsTrue(between.ActualWidth > ab.ActualWidth + 1, $"U+{codepoint:X4} should take a glyph's width ({between.ActualWidth} against {ab.ActualWidth})");
+	}
 }
 #endif
