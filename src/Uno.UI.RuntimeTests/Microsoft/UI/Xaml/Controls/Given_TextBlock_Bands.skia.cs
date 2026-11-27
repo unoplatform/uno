@@ -861,6 +861,180 @@ public class Given_TextBlock_Bands
 	}
 
 	[TestMethod]
+	public async Task When_Selection_Change_Records_Only_Its_Bands()
+	{
+		var textBlock = new TextBlock { Text = LinesOfText(2000), IsTextSelectionEnabled = true, VerticalAlignment = VerticalAlignment.Top };
+		var (bands, records, at) = await LoadWithRecords(textBlock);
+
+		await ExpectRecords(textBlock, records, () => textBlock.Selection = new(at(40), at(45)), (1, Fills), (1, Glyphs));
+		// Extended into band 2: the newly selected characters are in bands 1 and 2.
+		await ExpectRecords(textBlock, records, () => textBlock.Selection = new(at(40), at(70)), (1, Fills), (1, Glyphs), (2, Fills), (2, Glyphs));
+		// Shrunk at the start, within band 1.
+		await ExpectRecords(textBlock, records, () => textBlock.Selection = new(at(50), at(70)), (1, Fills), (1, Glyphs));
+		await ExpectRecords(textBlock, records, () => textBlock.Selection = new(at(50), at(50)), (1, Fills), (1, Glyphs), (2, Fills), (2, Glyphs));
+		await ExpectRecords(textBlock, records, () => textBlock.Selection = new(at(10), at(10)));
+	}
+
+	[TestMethod]
+	public async Task When_Caret_Moves_Records_Only_Its_Top_Bands()
+	{
+		var textBlock = new TextBlock { Text = LinesOfText(2000), VerticalAlignment = VerticalAlignment.Top };
+		var (bands, records, at) = await LoadWithRecords(textBlock);
+		var brush = textBlock.Visual.Compositor.CreateColorBrush(Colors.Red);
+
+		await ExpectRecords(textBlock, records, () => textBlock.RenderCaret = (at(10), brush), (0, Top));
+		await ExpectRecords(textBlock, records, () => textBlock.RenderCaret = (at(70), brush), (0, Top), (2, Top));
+		await ExpectRecords(textBlock, records, () => textBlock.RenderCaret = null, (2, Top));
+	}
+
+	[TestMethod]
+	public async Task When_Highlighter_Changes_Record_Only_Its_Bands()
+	{
+		var textBlock = new TextBlock { Text = LinesOfText(2000), VerticalAlignment = VerticalAlignment.Top };
+		var (bands, records, at) = await LoadWithRecords(textBlock);
+		var highlighter = new TextHighlighter { Background = new SolidColorBrush(Colors.Yellow) };
+
+		await ExpectRecords(textBlock, records, () => textBlock.TextHighlighters.Add(highlighter));
+		await ExpectRecords(textBlock, records, () => highlighter.Ranges.Add(new TextRange { StartIndex = at(40), Length = 3 }), (1, Fills), (1, Glyphs));
+		await ExpectRecords(textBlock, records, () => highlighter.Ranges.Add(new TextRange { StartIndex = at(70), Length = 3 }), (2, Fills), (2, Glyphs));
+		await ExpectRecords(textBlock, records, () => highlighter.Ranges.RemoveAt(0), (1, Fills), (1, Glyphs));
+		await ExpectRecords(textBlock, records, () => highlighter.Background = new SolidColorBrush(Colors.Orange), (2, Fills), (2, Glyphs));
+		// Cleared, the old ranges aren't known: every band's fills and glyphs.
+		await ExpectRecords(textBlock, records, () => highlighter.Ranges.Clear(), (0, Fills), (0, Glyphs), (1, Fills), (1, Glyphs), (2, Fills), (2, Glyphs));
+		await ExpectRecords(textBlock, records, () => textBlock.TextHighlighters.Remove(highlighter));
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Scoped_Changes_Render_As_One_Recording(bool highContrast)
+	{
+		// After each change that records only some bands' layers, the bands still draw what one recording of the whole text
+		// draws: nothing stale is left. Under high contrast a highlight background also changes its glyphs' color.
+		var originalAdjustment = Application.Current.HighContrastAdjustment;
+		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
+		try
+		{
+			if (highContrast)
+			{
+				Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = true;
+				Application.Current.HighContrastAdjustment = ApplicationHighContrastAdjustment.Auto;
+			}
+
+			var textBlock = CreateCase("BlockLineHeight11");
+			await UITestHelper.Load(new ScrollViewer { Width = 420, Height = 400, Content = textBlock });
+			await WaitForFonts(textBlock);
+			textBlock.RenderSelection = true;
+			Assert.IsGreaterThan(0, textBlock.BandCountForTesting);
+			var parsed = textBlock.ParsedText;
+			int At(int line) => parsed.GetVisualLine(line).Start;
+			var boundary = parsed.GetVisualLine(32).Bounds.Top + textBlock.Padding.Top;
+			var window = new Windows.Foundation.Rect(0, boundary - 50, textBlock.ActualWidth, 100);
+			var padding = textBlock.Padding;
+			var oneRecording = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
+			{
+				session.Session.Translate((float)padding.Left, (float)padding.Top);
+				textBlock.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
+			});
+			oneRecording.Size = new Vector2((float)textBlock.ActualWidth, (float)textBlock.ActualHeight);
+			var highlighter = new TextHighlighter { Background = new SolidColorBrush(Colors.Yellow) };
+			var brush = textBlock.Visual.Compositor.CreateColorBrush(Colors.Red);
+
+			var changes = new (string name, Action change)[]
+			{
+				("selection across the boundary", () => textBlock.Selection = new(At(30) + 2, At(34))),
+				("selection shrunk", () => textBlock.Selection = new(At(32) + 1, At(34))),
+				("selection highlight color", () => textBlock.SelectionHighlightColor = new SolidColorBrush(Colors.Purple)),
+				("highlighter added", () => textBlock.TextHighlighters.Add(highlighter)),
+				("background-only range", () => highlighter.Ranges.Add(new TextRange { StartIndex = At(31), Length = At(33) - At(31) })),
+				("range removed", () => highlighter.Ranges.RemoveAt(0)),
+				("range again", () => highlighter.Ranges.Add(new TextRange { StartIndex = At(31) + 1, Length = 8 })),
+				("highlighter background", () => highlighter.Background = new SolidColorBrush(Colors.LightBlue)),
+				("highlighter foreground", () => highlighter.Foreground = new SolidColorBrush(Colors.DarkRed)),
+				("caret", () => textBlock.RenderCaret = (At(32), brush)),
+				("caret moved", () => textBlock.RenderCaret = (At(31) + 1, brush)),
+				("ranges cleared", () => highlighter.Ranges.Clear()),
+				("selection cleared", () => textBlock.Selection = new(0, 0)),
+			};
+			foreach (var (name, change) in changes)
+			{
+				change();
+				await WindowHelper.WaitForIdle();
+				var (banded, expected) = await RenderPair(textBlock, oneRecording, window, 1);
+				Assert.AreEqual(0, CountDifferences(banded, expected), $"Pixels that differ after: {name}.");
+			}
+		}
+		finally
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = originalHighContrast;
+			Application.Current.HighContrastAdjustment = originalAdjustment;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Selection_Jumps_Far_Invalidates_In_Constant_Time()
+	{
+		// Select-all, and a selection that jumps from the top to the end, invalidate what they cover without a call per
+		// band in between.
+		var text = new StringBuilder();
+		while (text.Length < 200_000)
+		{
+			text.Append("lorem ipsum dolor sit amet ").Append(text.Length).Append('\n');
+		}
+		var textBlock = new TextBlock { Text = text.ToString(), IsTextSelectionEnabled = true, VerticalAlignment = VerticalAlignment.Top };
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+		textBlock.RenderSelection = true;
+		var bands = TextBandHost.Find(textBlock.Visual) ?? throw new AssertFailedException("The text is banded.");
+		Assert.IsGreaterThan(100, bands.Count);
+		var length = textBlock.Text.Length;
+
+		int InvalidationsOf(Action change)
+		{
+			var before = bands.BandInvalidationsForTesting;
+			change();
+			return bands.BandInvalidationsForTesting - before;
+		}
+
+		Assert.AreEqual(0, InvalidationsOf(() => textBlock.Selection = new TextBlock.Range(0, length)), "Select-all: the layers' generations.");
+		Assert.AreEqual(0, InvalidationsOf(() => textBlock.Selection = new TextBlock.Range(0, 0)), "Cleared.");
+		Assert.IsLessThanOrEqualTo(4, InvalidationsOf(() => textBlock.Selection = new TextBlock.Range(10, 40)), "A selection at the top.");
+		Assert.IsLessThanOrEqualTo(8, InvalidationsOf(() => textBlock.Selection = new TextBlock.Range(length - 40, length - 10)), "Jumped to the end: the old and the new selection's bands.");
+		await WindowHelper.WaitForIdle();
+	}
+
+	private const TextDrawLayers Fills = TextDrawLayers.Fills;
+	private const TextDrawLayers Glyphs = TextDrawLayers.Glyphs;
+	private const TextDrawLayers Top = TextDrawLayers.Top;
+
+	// Bands 0 to 2 are visible, band 3 isn't: the viewport ends halfway between their first lines.
+	private static async Task<(TextBandHost bands, List<(int band, TextDrawLayers layer)> records, Func<int, int> at)> LoadWithRecords(TextBlock textBlock)
+	{
+		textBlock.FontSize = 6;
+		var scrollViewer = new ScrollViewer { Width = 300, Height = 100, Content = textBlock };
+		await UITestHelper.Load(scrollViewer);
+		var parsed = textBlock.ParsedText;
+		scrollViewer.Height = (parsed.GetVisualLine(64).Bounds.Top + parsed.GetVisualLine(96).Bounds.Top) / 2;
+		textBlock.RenderSelection = true;
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(scrollViewer.Height, scrollViewer.ActualHeight, 0.5, "The viewport fits the window.");
+		var bands = TextBandHost.Find(textBlock.Visual) ?? throw new AssertFailedException("The text is banded.");
+		var records = new List<(int band, TextDrawLayers layer)>();
+		bands.RecordsForTesting = records;
+		return (bands, records, line => parsed.GetVisualLine(line).Start);
+	}
+
+	private static async Task ExpectRecords(TextBlock textBlock, List<(int band, TextDrawLayers layer)> records, Action change, params (int band, TextDrawLayers layer)[] expected)
+	{
+		records.Clear();
+		change();
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+		CollectionAssert.AreEquivalent(expected, records, $"Recorded: {string.Join(", ", records)}.");
+	}
+
+	[TestMethod]
 	public async Task When_Band_Draw_Seeks_In_Log_Time()
 	{
 		// A 200,000-character text with a run break every few words and a highlighter range every few lines. Drawing its
