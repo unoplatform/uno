@@ -29,6 +29,10 @@ internal sealed class TextBandHost
 
 	private const int LinesPerBand = UnicodeText.LinesPerChunk;
 
+	// A change that spans more bands than this advances the layers' generations instead: only the visible bands record
+	// either way, and one generation costs the same however many bands it covers.
+	private const int MaxBandsInvalidatedOneByOne = 8;
+
 	private static readonly TextDrawLayers[] _layerOrder = [TextDrawLayers.Fills, TextDrawLayers.Decorations, TextDrawLayers.Glyphs, TextDrawLayers.Top];
 
 	private readonly TextVisual _visual;
@@ -76,8 +80,14 @@ internal sealed class TextBandHost
 
 	internal int Count => _offsets.Length;
 
+	/// <summary>The selection the bands last drew, to invalidate only the bands a new selection changes.</summary>
+	internal TextBlock.Range DrawnSelection { get; set; }
+
 	// Every band drawn, for tests.
 	internal List<(int band, TextDrawLayers layer)>? RecordsForTesting { get; set; }
+
+	// The band visuals invalidated one by one, for tests.
+	internal int BandInvalidationsForTesting { get; private set; }
 
 	// The band visuals the text visual has.
 	internal int VisualCount
@@ -124,6 +134,7 @@ internal sealed class TextBandHost
 				_target = visual.CompositionTarget,
 				_caretBand = -1,
 				_width = width,
+				DrawnSelection = owner.Selection,
 			};
 			host.SetGeometry(owner, parsedText, padding);
 			// The text visual records itself again, empty.
@@ -391,7 +402,7 @@ internal sealed class TextBandHost
 	/// <summary>The bands holding the characters [<paramref name="start"/>, <paramref name="end"/>) record these layers again.</summary>
 	internal void InvalidateRange(int start, int end, TextDrawLayers layers)
 	{
-		if (_parsedText is not { } text || Count == 0)
+		if (_parsedText is not { } text || Count == 0 || layers == 0 || start == end)
 		{
 			return;
 		}
@@ -399,7 +410,61 @@ internal sealed class TextBandHost
 		(start, end) = (Math.Min(start, end), Math.Max(start, end));
 		var first = text.GetLineAt(start).lineIndex / LinesPerBand;
 		var last = text.GetLineAt(Math.Max(start, end - 1)).lineIndex / LinesPerBand;
+		if (last - first + 1 > MaxBandsInvalidatedOneByOne)
+		{
+			InvalidateLayers(layers);
+			return;
+		}
 		InvalidateBands(first, last, layers);
+	}
+
+	/// <summary>The bands of the old and new selected characters that differ record these layers again.</summary>
+	internal void InvalidateSelectionChange(TextBlock.Range drawn, TextBlock.Range selection, TextDrawLayers layers)
+	{
+		var (start0, end0) = (Math.Min(drawn.start, drawn.end), Math.Max(drawn.start, drawn.end));
+		var (start1, end1) = (Math.Min(selection.start, selection.end), Math.Max(selection.start, selection.end));
+		if (start0 == end0 || start1 == end1 || end0 <= start1 || end1 <= start0)
+		{
+			// Appeared, went, stayed empty, or moved to characters it didn't cover: each selection's own bands, rather than
+			// every band between them.
+			InvalidateRange(start0, end0, layers);
+			InvalidateRange(start1, end1, layers);
+			return;
+		}
+
+		// Overlapping: the characters between the old and new starts, and between the old and new ends.
+		if (start0 != start1)
+		{
+			InvalidateRange(start0, start1, layers);
+		}
+		if (end0 != end1)
+		{
+			InvalidateRange(end0, end1, layers);
+		}
+	}
+
+	/// <summary>The bands of these ranges (<see cref="TextRange"/>s) record these layers again.</summary>
+	internal void InvalidateRanges(global::System.Collections.IEnumerable? ranges, TextDrawLayers layers)
+	{
+		if (ranges is null)
+		{
+			return;
+		}
+
+		var count = 0;
+		foreach (var item in ranges)
+		{
+			if (item is TextRange range && range.Length > 0)
+			{
+				// Past a range per band, one generation for all of them is cheaper.
+				if (++count > Count)
+				{
+					InvalidateLayers(layers);
+					return;
+				}
+				InvalidateRange(range.StartIndex, range.StartIndex + range.Length, layers);
+			}
+		}
 	}
 
 	/// <summary>The band holding the line of the character <paramref name="index"/> records these layers again.</summary>
@@ -423,6 +488,7 @@ internal sealed class TextBandHost
 					if (_bands[layer][band] is { } visual)
 					{
 						visual.InvalidatePaint();
+						BandInvalidationsForTesting++;
 					}
 				}
 			}
