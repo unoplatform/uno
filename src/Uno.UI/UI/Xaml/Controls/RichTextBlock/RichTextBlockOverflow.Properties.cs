@@ -147,12 +147,8 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (IsTextTrimmed != value)
 			{
+				RaiseIsTextTrimmedChangedEvent();
 				IsTextTrimmed = value;
-
-				if (_isTextTrimmedChanged is not null)
-				{
-					NativeDispatcher.Main.Enqueue(() => _isTextTrimmedChanged?.Invoke(this, new IsTextTrimmedChangedEventArgs()));
-				}
 			}
 		}
 #pragma warning restore IDE0051

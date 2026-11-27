@@ -513,21 +513,12 @@ namespace Microsoft.UI.Xaml.Controls
 				nameof(IsTextTrimmed),
 				typeof(bool),
 				typeof(RichTextBlock),
-				new FrameworkPropertyMetadata(BoolBoxes.False, propertyChangedCallback: (s, e) => ((RichTextBlock)s).OnIsTextTrimmedChanged()));
+				new FrameworkPropertyMetadata(BoolBoxes.False));
 
 		public bool IsTextTrimmed
 		{
 			get => (bool)GetValue(IsTextTrimmedProperty);
 			private set => SetValue(IsTextTrimmedProperty, value);
-		}
-
-		private void OnIsTextTrimmedChanged()
-		{
-			// WinUI queues this event, so handlers run after the layout pass that changed the value (#26187).
-			if (_isTextTrimmedChanged is not null)
-			{
-				NativeDispatcher.Main.Enqueue(() => _isTextTrimmedChanged?.Invoke(this, new()));
-			}
 		}
 
 		#endregion
