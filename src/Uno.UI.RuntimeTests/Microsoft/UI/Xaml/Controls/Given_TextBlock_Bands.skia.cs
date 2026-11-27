@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
@@ -97,6 +98,768 @@ public class Given_TextBlock_Bands
 		Assert.AreEqual(6, CountGlyphRuns(textBlock), "The highlighted color has glyphs in two chunks.");
 	}
 
+	private const string Latin = "The quick brown fox jumps over the lazy dog";
+	private const string Thai = "สวัสดีครับ นี่คือข้อความภาษาไทยที่ยาวพอ";
+	private const string Devanagari = "नमस्ते दुनिया यह एक हिंदी वाक्य है जो लंबा है";
+	private const string Arabic = "مرحبا بالعالم هذا نص عربي طويل بما يكفي";
+
+	[TestMethod]
+	[DataRow("Default")]
+	[DataRow("Wrapped")]
+	[DataRow("BlockLineHeight16")]
+	[DataRow("BlockLineHeight11")]
+	[DataRow("HighContrastBlockLineHeight14")]
+	[DataRow("Thai")]
+	[DataRow("DevanagariLineHeight22")]
+	[DataRow("DevanagariBlockLineHeight18")]
+	[DataRow("DecorationsOverDescenders")]
+	[DataRow("Hyperlinks")]
+	[DataRow("RightToLeft")]
+	[DataRow("BidiLineAcrossBoundary")]
+	[DataRow("CaretOnLastLineOfBand")]
+	[DataRow("CaretOnFirstLineOfBand")]
+	public async Task When_Banded_Text_Renders_As_One_Recording(string kind)
+	{
+		// Around the first band boundary (line 32), with a selection and two highlighters across it: the text's bands draw
+		// exactly what one recording of the whole text draws, at 100%, 125% and 150%.
+		var originalAdjustment = Application.Current.HighContrastAdjustment;
+		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
+		try
+		{
+			if (kind.StartsWith("HighContrast", StringComparison.Ordinal))
+			{
+				Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = true;
+				Application.Current.HighContrastAdjustment = ApplicationHighContrastAdjustment.Auto;
+			}
+
+			var textBlock = CreateCase(kind);
+			await UITestHelper.Load(new ScrollViewer { Width = 420, Height = 400, Content = textBlock });
+			await WaitForFonts(textBlock);
+			textBlock.RenderSelection = true;
+			var parsed = (UnicodeText)textBlock.ParsedText;
+			Assert.IsGreaterThanOrEqualTo(TextBandHost.BandFromLines, parsed.VisualLineCount);
+			Assert.IsGreaterThan(0, textBlock.BandCountForTesting, "The text is banded.");
+
+			// A selection and two highlighters from line 30 to line 34.
+			var start = parsed.GetVisualLine(30).Start + 2;
+			var end = parsed.GetVisualLine(34).Start + 3;
+			textBlock.Selection = new TextBlock.Range(start, end);
+			textBlock.TextHighlighters.Add(new TextHighlighter
+			{
+				Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x80, 0, 0x80, 0xFF)),
+				Ranges = { new TextRange { StartIndex = start - 1, Length = end - start - 3 } },
+			});
+			textBlock.TextHighlighters.Add(new TextHighlighter
+			{
+				Foreground = new SolidColorBrush(Colors.DarkGreen),
+				Background = new SolidColorBrush(Colors.Yellow),
+				Ranges = { new TextRange { StartIndex = parsed.GetVisualLine(31).Start + 4, Length = 12 } },
+			});
+			if (kind.StartsWith("Caret", StringComparison.Ordinal))
+			{
+				var line = parsed.GetVisualLine(kind == "CaretOnLastLineOfBand" ? 31 : 32);
+				var index = kind == "CaretOnLastLineOfBand" ? line.Start + line.Length - 1 : line.Start;
+				textBlock.RenderCaret = (index, textBlock.Visual.Compositor.CreateColorBrush(Colors.Red));
+			}
+			await WindowHelper.WaitForIdle();
+
+			var boundary = parsed.GetVisualLine(32).Bounds.Top + textBlock.Padding.Top;
+			var window = new Windows.Foundation.Rect(0, Math.Max(0, boundary - 50), textBlock.ActualWidth, 100);
+			var padding = textBlock.Padding;
+			var oneRecording = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
+			{
+				session.Session.Translate((float)padding.Left, (float)padding.Top);
+				textBlock.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
+			});
+			oneRecording.Size = new Vector2((float)textBlock.ActualWidth, (float)textBlock.ActualHeight);
+
+			foreach (var scale in new[] { 1f, 1.25f, 1.5f })
+			{
+				var (banded, expected) = await RenderPair(textBlock, oneRecording, window, scale);
+				// Two empty renders would be equal too.
+				Assert.IsGreaterThan(expected.Length / 4 / 20, CountDifferences(expected, new byte[expected.Length]), "The text is drawn.");
+				Assert.AreEqual(0, CountDifferences(banded, expected), $"Pixels that differ at {scale:P0}.");
+			}
+		}
+		finally
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = originalHighContrast;
+			Application.Current.HighContrastAdjustment = originalAdjustment;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Arrange_Without_New_Layout_Records_Nothing()
+	{
+		// An arrange that brings no new layout moves the bands with the text visual: nothing records. A new layout does.
+		// Each case first checks that the text really was arranged again, and all of them are checked before the test fails.
+		var textBlock = new TextBlock { Text = LinesOfText(2000), FontSize = 6, Width = 260, VerticalAlignment = VerticalAlignment.Top };
+		var spacer = new Border { Height = 10, Width = 10 };
+		var scrollViewer = new ScrollViewer { Content = new StackPanel { Children = { spacer, textBlock } } };
+		var outer = new Grid { Width = 300, Height = 260, Children = { scrollViewer } };
+		await UITestHelper.Load(outer);
+		var bands = TextBandHost.Find(textBlock.Visual) ?? throw new AssertFailedException("The text is banded.");
+		// The bands a scroll of 20 px brings in record once, before the counting starts.
+		scrollViewer.ChangeView(null, 20, null, disableAnimation: true);
+		await UITestHelper.WaitForRender(2);
+		scrollViewer.ChangeView(null, 0, null, disableAnimation: true);
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+		var records = new List<(int band, TextDrawLayers layer)>();
+		bands.RecordsForTesting = records;
+		var failures = new List<string>();
+
+		// A changed layout slot means the text's arrange ran (an arrange skips only when its rect and state are unchanged).
+		async Task ExpectNothing(string what, Action change, bool movesTheSlot)
+		{
+			records.Clear();
+			var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(textBlock);
+			change();
+			outer.UpdateLayout();
+			await UITestHelper.WaitForRender(2);
+			await WindowHelper.WaitForIdle();
+			if (movesTheSlot && Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(textBlock) == slot)
+			{
+				failures.Add($"{what}: the text wasn't arranged again");
+			}
+			if (records.Count != 0)
+			{
+				failures.Add($"{what}: records {string.Join(", ", records)}");
+			}
+		}
+
+		await ExpectNothing("an InvalidateArrange", textBlock.InvalidateArrange, movesTheSlot: false);
+		await ExpectNothing("a sibling above growing", () => spacer.Height = 20, movesTheSlot: true);
+		// No ancestor resize: one that reaches the text gives it a new available size, and a measure lays the text out again.
+		Assert.AreEqual(0, failures.Count, string.Join("; ", failures));
+
+		// A new width lays the text out again: the visible bands record again.
+		records.Clear();
+		textBlock.Width = 240;
+		outer.UpdateLayout();
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+		Assert.Contains((0, TextDrawLayers.Glyphs), records, $"Records after a new layout: {string.Join(", ", records)}.");
+	}
+
+	[TestMethod]
+	[DataRow("SelectionAbove", false, false)]
+	[DataRow("SelectionAbove", true, false)]
+	// Controls: the translucent fills above are flushed at the line change, so the selection below comes after them
+	// in both draws.
+	[DataRow("HighlightAbove", false, false)]
+	[DataRow("HighlightAbove", true, false)]
+	// Regression guards: under high contrast the selection is drawn at once and the backplate is flushed before any
+	// highlighted text, so nothing is left pending across the line break for these two to catch.
+	[DataRow("SelectionAbove", false, true)]
+	[DataRow("HighlightAbove", true, true)]
+	public async Task When_Fills_Meet_At_A_Band_Boundary(string order, bool rightToLeft, bool highContrast)
+	{
+		// An opaque selection and a translucent highlighter on either side of the first band boundary: the fills of
+		// neighbouring lines share a pixel row, and a band draws them in the order one recording does.
+		var originalAdjustment = Application.Current.HighContrastAdjustment;
+		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
+		try
+		{
+			if (highContrast)
+			{
+				Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = true;
+				Application.Current.HighContrastAdjustment = ApplicationHighContrastAdjustment.Auto;
+			}
+
+			var textBlock = CreateCase(rightToLeft ? "RightToLeft" : "Default");
+			await UITestHelper.Load(new ScrollViewer { Width = 420, Height = 400, Content = textBlock });
+			await WaitForFonts(textBlock);
+			textBlock.RenderSelection = true;
+			var parsed = textBlock.ParsedText;
+			var (line31, line32) = (parsed.GetVisualLine(31), parsed.GetVisualLine(32));
+			// Whole lines, so the two fills meet in the shared row whichever side each line starts on.
+			var above = (start: line31.Start, end: line32.Start);
+			var below = (start: line32.Start, end: line32.Start + line32.Length);
+			var (selection, highlight) = order == "SelectionAbove" ? (above, below) : (below, above);
+			textBlock.Selection = new TextBlock.Range(selection.start, selection.end);
+			textBlock.TextHighlighters.Add(new TextHighlighter
+			{
+				Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x80, 0xFF, 0, 0)),
+				Ranges = { new TextRange { StartIndex = highlight.start, Length = highlight.end - highlight.start } },
+			});
+			await WindowHelper.WaitForIdle();
+
+			var boundary = line32.Bounds.Top + textBlock.Padding.Top;
+			var window = new Windows.Foundation.Rect(0, boundary - 30, textBlock.ActualWidth, 60);
+			var oneRecording = CreateOneRecording(textBlock);
+			foreach (var scale in new[] { 1f, 1.5f })
+			{
+				var (banded, expected) = await RenderPair(textBlock, oneRecording, window, scale);
+				Assert.AreEqual(0, CountDifferences(banded, expected), $"Pixels that differ at {scale:P0}.");
+			}
+		}
+		finally
+		{
+			Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride = originalHighContrast;
+			Application.Current.HighContrastAdjustment = originalAdjustment;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow("MarksAbove")]
+	[DataRow("MarksBelow")]
+	[DataRow("EmojiAtTightLineHeight")]
+	public async Task When_Ink_Past_Its_Line_Box_Is_Not_Culled(string kind)
+	{
+		// A band's box is what the walk culls and damages against. Ink that leaves its line box (a stack of marks moved by
+		// the shaper, an emoji taller than a tight line) must not go missing where its band is culled and the ink is in
+		// view. The marks are one-sided stacks on the lines on both sides of the boundary (31 in band 0, 32 in band 1), and
+		// both bands' facing edges are checked, so the box must follow the ink whichever way the shaper's offsets move
+		// it: a box that applied the offsets with the opposite sign to the draw's would miss it.
+		var text = new StringBuilder();
+		for (var line = 0; line < 140; line++)
+		{
+			text.Append(line == 0 ? "" : "\n").Append("x ");
+			if (line is 31 or 32)
+			{
+				text.Append(kind switch
+				{
+					"MarksAbove" => "x" + new string('\u0301', 40),
+					"MarksBelow" => "x" + new string('\u0316', 40),
+					_ => "\U0001F600\U0001F680",
+				});
+			}
+		}
+		var textBlock = new TextBlock { Text = text.ToString(), FontSize = 20, VerticalAlignment = VerticalAlignment.Top };
+		if (kind == "EmojiAtTightLineHeight")
+		{
+			(textBlock.LineStackingStrategy, textBlock.LineHeight) = (LineStackingStrategy.BlockLineHeight, 8);
+		}
+		var scrollViewer = new ScrollViewer { Width = 200, Height = 100, Content = textBlock, Background = new SolidColorBrush(Colors.White), VerticalAlignment = VerticalAlignment.Top };
+		await UITestHelper.Load(new Grid { Width = 200, Height = 1000, VerticalAlignment = VerticalAlignment.Top, Children = { scrollViewer } });
+		Assert.IsGreaterThan(0, textBlock.BandCountForTesting);
+		var glyphs = textBlock.Visual.Children.OfType<TextBandVisual>().ToArray();
+		var (band0, band1) = (glyphs[textBlock.BandCountForTesting], glyphs[textBlock.BandCountForTesting + 1]);
+		var step = kind == "EmojiAtTightLineHeight" ? 20 : 30;
+
+		async Task<RawBitmap> Shot(double viewportOffset, double viewportHeight)
+		{
+			scrollViewer.Height = viewportHeight;
+			await UITestHelper.WaitForRender(2);
+			scrollViewer.ChangeView(null, viewportOffset, null, disableAnimation: true);
+			await UITestHelper.WaitForRender(2);
+			await WindowHelper.WaitForIdle();
+			return await UITestHelper.ScreenShot(scrollViewer);
+		}
+
+		// The viewport ends just above band 1's box (band 1 culled), or starts just below band 0's (band 0 culled); the
+		// reference shows the same rows with that band in view.
+		async Task<int> Missing(bool belowBand0)
+		{
+			var (offset, height) = belowBand0
+				? (Math.Ceiling(band0.Offset.Y + band0.Size.Y) + 1, 60.0)
+				: (0.0, Math.Floor(band1.Offset.Y) - 1);
+			var culled = await Shot(offset, height);
+			var shown = belowBand0 ? await Shot(offset - step, height + step) : await Shot(0, height + step);
+			var shift = belowBand0 ? step : 0;
+			var differing = 0;
+			for (var y = 0; y < culled.Height - 1; y++)
+			{
+				for (var x = 0; x < culled.Width; x++)
+				{
+					differing += culled.GetPixel(x, y) != shown.GetPixel(x, y + shift) ? 1 : 0;
+				}
+			}
+			return differing;
+		}
+
+		var (atBand1, atBand0) = (await Missing(belowBand0: false), await Missing(belowBand0: true));
+		Assert.AreEqual((0, 0), (atBand1, atBand0), "Pixels of a culled band's ink missing from the viewport: (above band 1, below band 0).");
+	}
+
+	[TestMethod]
+	public async Task When_Band_Draw_Marks_Only_Its_Highlights()
+	{
+		// A band's draw marks the highlight ranges that meet its lines, and what it allocates doesn't grow with the ranges
+		// elsewhere in the text.
+		async Task<(int marked, long bytes)> DrawBand1(int rangesElsewhere)
+		{
+			var textBlock = new TextBlock { Text = LinesOfText(400), VerticalAlignment = VerticalAlignment.Top };
+			await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+			var parsed = textBlock.ParsedText;
+			// A selection on band 1 too: its highlighter is kept, not made again for each draw.
+			textBlock.RenderSelection = true;
+			textBlock.Selection = new TextBlock.Range(parsed.GetVisualLine(41).Start, parsed.GetVisualLine(42).Start + 2);
+			var highlighter = new TextHighlighter { Background = new SolidColorBrush(Colors.Yellow) };
+			for (var line = 40; line < 45; line++)
+			{
+				highlighter.Ranges.Add(new TextRange { StartIndex = parsed.GetVisualLine(line).Start, Length = 3 });
+			}
+			for (var i = 0; i < rangesElsewhere; i++)
+			{
+				highlighter.Ranges.Add(new TextRange { StartIndex = parsed.GetVisualLine(100 + i % 280).Start + i % 4, Length = 1 });
+			}
+			textBlock.TextHighlighters.Add(highlighter);
+			await WindowHelper.WaitForIdle();
+
+			var bands = TextBandHost.Find(textBlock.Visual)!;
+			var highlighters = new List<TextHighlighter>();
+			TextHighlighter? selection = null, firstSelection = null;
+			var sameSelection = true;
+			var band = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
+			{
+				textBlock.CollectHighlighters(highlighters, ref selection);
+				firstSelection ??= selection;
+				sameSelection &= selection is not null && ReferenceEquals(firstSelection, selection);
+				textBlock.DrawText(session, 32, 32, TextDrawLayers.Fills | TextDrawLayers.Glyphs, highlighters);
+			});
+			band.Size = new Vector2(300, 300);
+			var renderer = textBlock.Visual.CompositionTarget!.Renderer!;
+			long bytes = 0;
+			for (var i = 0; i < 4; i++)
+			{
+				band.Compositor.InvalidateRender(band);
+				var before = GC.GetAllocatedBytesForCurrentThread();
+				using (renderer.RenderOffscreen(300, 300, session => band.RenderRootVisual(session, offsetOverride: Vector2.Zero)))
+				{
+				}
+				bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+			}
+			var marked = UnicodeText.LastRangeDrawMarkedRangesForTesting;
+			WindowHelper.WindowContent = null;
+			Assert.IsTrue(sameSelection, "A band's draws share one selection highlighter.");
+			return (marked, bytes);
+		}
+
+		var few = await DrawBand1(10);
+		var many = await DrawBand1(3000);
+		// The 5 ranges on band 1's lines and the selection's.
+		Assert.AreEqual(6, few.marked, "Ranges marked by band 1's draw.");
+		Assert.AreEqual(6, many.marked, "Ranges marked by band 1's draw, with 3,000 more elsewhere.");
+		Assert.IsLessThanOrEqualTo(few.bytes + 256, many.bytes, $"Bytes of band 1's draw: {few.bytes} with 10 ranges elsewhere, {many.bytes} with 3,000.");
+	}
+
+	[TestMethod]
+	[DataRow("Wrapped")]
+	[DataRow("NoWrapWiderThanTheControl")]
+	[DataRow("RightToLeft")]
+	public async Task When_Band_Box_Spans_The_Control_And_Its_Ink(string kind)
+	{
+		// A band's box (what culling and damage use) is never narrower than the control, since bands only split the text
+		// vertically, and it reaches past the control where the lines do: nothing one recording would draw is culled or
+		// left out of the damage by a band. Whole bands of one-letter lines among long ones, whose lines end well inside the control.
+		var text = new StringBuilder();
+		for (var line = 0; line < 200; line++)
+		{
+			text.Append(line == 0 ? "" : "\n").Append(line / 64 % 2 == 0 ? "x" : "The quick brown fox jumps over the lazy dog " + line);
+		}
+		var textBlock = new TextBlock
+		{
+			Text = text.ToString(),
+			Width = 160,
+			Padding = new Thickness(6, 3, 4, 2),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			TextWrapping = kind == "NoWrapWiderThanTheControl" ? TextWrapping.NoWrap : TextWrapping.Wrap,
+			FlowDirection = kind == "RightToLeft" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+		};
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+		var parsed = textBlock.ParsedText;
+		var bands = textBlock.Visual.Children.OfType<TextBandVisual>().Take(textBlock.BandCountForTesting).ToArray();
+		Assert.IsGreaterThan(1, bands.Length, "The text is banded.");
+		var reachesPastTheControl = false;
+		for (var band = 0; band < bands.Length; band++)
+		{
+			var (left, right) = (bands[band].Offset.X, bands[band].Offset.X + bands[band].Size.X);
+			Assert.IsLessThanOrEqualTo(0f, left, $"Band {band}'s box starts at {left}.");
+			Assert.IsGreaterThanOrEqualTo((float)textBlock.ActualWidth, right, $"Band {band}'s box ends at {right}, the control at {textBlock.ActualWidth}.");
+			for (var line = band * 32; line < Math.Min(parsed.VisualLineCount, band * 32 + 32); line++)
+			{
+				var box = parsed.GetVisualLine(line).Bounds;
+				var (inkLeft, inkRight) = ((float)(textBlock.Padding.Left + box.Left), (float)(textBlock.Padding.Left + box.Right));
+				Assert.IsLessThanOrEqualTo(inkLeft, left, $"Band {band}'s box starts at {left}, line {line} at {inkLeft}.");
+				Assert.IsGreaterThanOrEqualTo(inkRight, right, $"Band {band}'s box ends at {right}, line {line} at {inkRight}.");
+				reachesPastTheControl |= inkRight > textBlock.ActualWidth;
+			}
+		}
+		if (kind == "NoWrapWiderThanTheControl")
+		{
+			Assert.IsTrue(reachesPastTheControl, "Lines past the control's width.");
+		}
+		WindowHelper.WindowContent = null;
+	}
+
+	[TestMethod]
+	public async Task When_NoWrap_Text_Scrolled_Sideways_Renders_As_One_Recording()
+	{
+		// A text wider than its viewport, scrolled sideways, with short and long lines on both sides of a band boundary:
+		// the bands draw what one recording draws in the scrolled window.
+		var text = new StringBuilder();
+		for (var line = 0; line < 200; line++)
+		{
+			text.Append(line == 0 ? "" : "\n").Append(line % 3 == 0 ? "short " + line : "The quick brown fox jumps over the lazy dog, line " + line);
+		}
+		var textBlock = new TextBlock { Text = text.ToString(), TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Top };
+		var scrollViewer = new ScrollViewer
+		{
+			Width = 200,
+			Height = 300,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			HorizontalScrollMode = ScrollMode.Enabled,
+			Content = textBlock,
+		};
+		await UITestHelper.Load(scrollViewer);
+		await WaitForFonts(textBlock);
+		textBlock.RenderSelection = true;
+		var parsed = textBlock.ParsedText;
+		textBlock.Selection = new TextBlock.Range(parsed.GetVisualLine(30).Start + 20, parsed.GetVisualLine(34).Start + 30);
+		Assert.IsGreaterThan(0, textBlock.BandCountForTesting, "The text is banded.");
+		scrollViewer.ChangeView(150, null, null, disableAnimation: true);
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+
+		var boundary = parsed.GetVisualLine(32).Bounds.Top + textBlock.Padding.Top;
+		var window = new Windows.Foundation.Rect(150, boundary - 60, 200, 120);
+		var oneRecording = CreateOneRecording(textBlock);
+		foreach (var scale in new[] { 1f, 1.5f })
+		{
+			var (banded, expected) = await RenderPair(textBlock, oneRecording, window, scale);
+			Assert.IsGreaterThan(expected.Length / 4 / 50, CountDifferences(expected, new byte[expected.Length]), "The text is drawn.");
+			Assert.AreEqual(0, CountDifferences(banded, expected), $"Pixels that differ at {scale:P0}.");
+		}
+		WindowHelper.WindowContent = null;
+	}
+
+	[TestMethod]
+	public async Task When_Layers_Without_Content_Have_No_Visual()
+	{
+		// Plain text has fill and glyph visuals; a band with an underline gets a decoration visual, the caret's band a
+		// top layer.
+		var textBlock = new TextBlock { VerticalAlignment = VerticalAlignment.Top };
+		for (var line = 0; line < 200; line++)
+		{
+			textBlock.Inlines.Add(new Run { Text = $"Line {line}", TextDecorations = line == 100 ? Windows.UI.Text.TextDecorations.Underline : Windows.UI.Text.TextDecorations.None });
+			textBlock.Inlines.Add(new LineBreak());
+		}
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+		var bands = textBlock.BandCountForTesting;
+		Assert.AreEqual(2 * bands + 1, textBlock.BandVisualCountForTesting, "Fills and glyphs, and band 3's decorations.");
+
+		textBlock.RenderCaret = (textBlock.ParsedText.GetVisualLine(170).Start, textBlock.Visual.Compositor.CreateColorBrush(Colors.Red));
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(2 * bands + 2, textBlock.BandVisualCountForTesting, "And band 5's top layer, for the caret.");
+		Assert.AreEqual(textBlock.Visual.Children.Count, textBlock.BandVisualCountForTesting);
+	}
+
+	private static PaintVisual CreateOneRecording(TextBlock textBlock)
+	{
+		var padding = textBlock.Padding;
+		var oneRecording = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
+		{
+			session.Session.Translate((float)padding.Left, (float)padding.Top);
+			textBlock.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
+		});
+		oneRecording.Size = new Vector2((float)textBlock.ActualWidth, (float)textBlock.ActualHeight);
+		return oneRecording;
+	}
+
+	private static TextBlock CreateCase(string kind)
+	{
+		var textBlock = new TextBlock
+		{
+			FontSize = 15,
+			Padding = new Thickness(3, 5, 2, 4),
+			IsTextSelectionEnabled = true,
+			VerticalAlignment = VerticalAlignment.Top,
+			TextWrapping = kind is "Wrapped" or "BidiLineAcrossBoundary" ? TextWrapping.Wrap : TextWrapping.NoWrap,
+		};
+		switch (kind)
+		{
+			case "BlockLineHeight16":
+			case "BlockLineHeight11":
+			case "HighContrastBlockLineHeight14":
+			case "DevanagariBlockLineHeight18":
+			case "DecorationsOverDescenders":
+			case "Hyperlinks":
+				textBlock.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+				textBlock.LineHeight = kind switch { "BlockLineHeight16" => 16, "HighContrastBlockLineHeight14" => 14, "DevanagariBlockLineHeight18" => 18, _ => 11 };
+				break;
+			case "DevanagariLineHeight22":
+				textBlock.LineHeight = 22;
+				break;
+			case "RightToLeft":
+				textBlock.FlowDirection = FlowDirection.RightToLeft;
+				break;
+		}
+
+		var text = kind switch
+		{
+			"Thai" => Thai,
+			"DevanagariLineHeight22" or "DevanagariBlockLineHeight18" => Devanagari,
+			"RightToLeft" => Arabic,
+			_ => Latin,
+		};
+		for (var line = 0; line < 160; line++)
+		{
+			if (kind is "Wrapped" or "BidiLineAcrossBoundary")
+			{
+				// Paragraphs that wrap over several lines; the bidi ones mix both directions on every line.
+				var paragraph = kind == "Wrapped" ? $"{line} {Latin} {Latin} {Latin}" : $"{line} {Latin} {Arabic} {Latin} {Arabic}";
+				textBlock.Inlines.Add(new Run { Text = paragraph });
+				textBlock.Inlines.Add(new LineBreak());
+				continue;
+			}
+
+			if (kind is "DecorationsOverDescenders" or "Hyperlinks")
+			{
+				var words = $"{line} gjpqy {text}".Split(' ');
+				for (var word = 0; word < words.Length; word++)
+				{
+					var content = (word == 0 ? "" : " ") + words[word];
+					if (word % 5 == 1)
+					{
+						if (kind == "Hyperlinks")
+						{
+							textBlock.Inlines.Add(new Hyperlink { Inlines = { new Run { Text = content } } });
+						}
+						else
+						{
+							textBlock.Inlines.Add(new Run { Text = content, TextDecorations = Windows.UI.Text.TextDecorations.Underline | Windows.UI.Text.TextDecorations.Strikethrough });
+						}
+					}
+					else
+					{
+						textBlock.Inlines.Add(new Run { Text = content });
+					}
+				}
+				textBlock.Inlines.Add(new LineBreak());
+				continue;
+			}
+
+			textBlock.Inlines.Add(new Run { Text = $"{line} {text}" });
+			textBlock.Inlines.Add(new LineBreak());
+		}
+		return textBlock;
+	}
+
+	// Renders the visual alone, offscreen, the window of its coordinates scaled to the target.
+	// Renders the banded text and one recording of it. A layout that changes between the two (a fallback font arriving
+	// late) would compare two layouts: the pair is rendered once more, and a second change fails as such.
+	private static async Task<(byte[] banded, byte[] expected)> RenderPair(TextBlock textBlock, Visual oneRecording, Windows.Foundation.Rect window, float scale)
+	{
+		for (var attempt = 0; ; attempt++)
+		{
+			var (version, parsed) = (textBlock.TextLayoutVersion, textBlock.ParsedText);
+			var banded = await Render(textBlock.Visual, textBlock.Visual, window, scale);
+			var expected = await Render(textBlock.Visual, oneRecording, window, scale);
+			if (version == textBlock.TextLayoutVersion && ReferenceEquals(parsed, textBlock.ParsedText))
+			{
+				return (banded, expected);
+			}
+			if (attempt > 0)
+			{
+				Assert.Fail("The text was laid out again between its two renders, twice (fonts still arriving): the pixels would compare two layouts.");
+			}
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	private static async Task<byte[]> Render(Visual inTree, Visual visual, Windows.Foundation.Rect window, float scale)
+	{
+		if (visual is PaintVisual)
+		{
+			visual.Compositor.InvalidateRender(visual);
+		}
+		var renderer = inTree.CompositionTarget!.Renderer!;
+		var (width, height) = ((int)Math.Ceiling(window.Width * scale), (int)Math.Ceiling(window.Height * scale));
+		using var texture = renderer.RenderOffscreen(width, height, session =>
+		{
+			session.Clear(Colors.Transparent);
+			session.Scale(scale, scale);
+			session.Translate(-(float)window.X, -(float)window.Y);
+			visual.RenderRootVisual(session, offsetOverride: Vector2.Zero);
+		});
+		var image = await renderer.SnapshotAsync(texture);
+		var pixels = new byte[width * height * 4];
+		image.CopyPixels(pixels);
+		(image as IDisposable)?.Dispose();
+		return pixels;
+	}
+
+	private static int CountDifferences(byte[] actual, byte[] expected)
+	{
+		Assert.AreEqual(expected.Length, actual.Length);
+		// WebGPU batches glyphs of one color across atlas pages in its own order, and where two glyphs' coverage overlaps an
+		// 8-bit target can come out one level apart between two recordings that batch differently.
+		var tolerance = RuntimeTestsBackendHelper.CurrentBackend == RuntimeTestBackends.WebGpu ? 1 : 0;
+		var differences = 0;
+		for (var i = 0; i < actual.Length; i += 4)
+		{
+			if (Math.Abs(actual[i] - expected[i]) > tolerance
+				|| Math.Abs(actual[i + 1] - expected[i + 1]) > tolerance
+				|| Math.Abs(actual[i + 2] - expected[i + 2]) > tolerance
+				|| Math.Abs(actual[i + 3] - expected[i + 3]) > tolerance)
+			{
+				differences++;
+			}
+		}
+		return differences;
+	}
+
+	// The fallback fonts the text needs have arrived and the text is laid out with them, so two renders compare one layout.
+	private static async Task WaitForFonts(TextBlock textBlock)
+	{
+		var width = textBlock.ActualWidth - textBlock.Padding.Left - textBlock.Padding.Right;
+		await Windows_UI_Xaml_Documents.Given_UnicodeTextOptions.WaitForFonts(new Inline[] { new Run { Text = textBlock.Text, FontSize = textBlock.FontSize } }, width, textBlock.FlowDirection);
+		textBlock.InvalidateMeasure();
+		await WindowHelper.WaitForIdle();
+	}
+
+	private static string LinesOfText(int count)
+	{
+		var text = new StringBuilder();
+		for (var line = 0; line < count; line++)
+		{
+			text.Append(line == 0 ? "" : "\n").Append("Line ").Append(line);
+		}
+		return text.ToString();
+	}
+
+	[TestMethod]
+	public async Task When_Threshold_Hysteresis()
+	{
+		// Banded from 128 visual lines; back to one recording only below 96.
+		var textBlock = new TextBlock { VerticalAlignment = VerticalAlignment.Top };
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+
+		async Task Expect(int lines, bool banded)
+		{
+			textBlock.Text = LinesOfText(lines);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(lines, textBlock.ParsedText.VisualLineCount);
+			Assert.AreEqual(banded ? (lines + 31) / 32 : 0, textBlock.BandCountForTesting, $"Bands at {lines} lines.");
+			Assert.AreEqual(banded ? 2 * textBlock.BandCountForTesting : 0, textBlock.Visual.Children.Count, $"Band visuals (fills and glyphs) at {lines} lines.");
+			Assert.AreEqual(banded, textBlock.Visual.SubtreeFollowsContentGeneration(), $"Ancestors kept from collapsing at {lines} lines.");
+		}
+
+		await Expect(127, false);
+		await Expect(128, true);
+		await Expect(2000, true);
+		await Expect(96, true);
+		await Expect(95, false);
+		await Expect(127, false);
+		await Expect(128, true);
+
+		// Back to one recording, the text visual draws the text again.
+		await Expect(95, false);
+		var screenshot = await UITestHelper.ScreenShot(textBlock);
+		ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height), Colors.Black, tolerance: 60);
+	}
+
+	[TestMethod]
+	public async Task When_Recycled_Between_Long_And_Short_Text_Nothing_Accumulates()
+	{
+		var textBlock = new TextBlock { VerticalAlignment = VerticalAlignment.Top };
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+		var (longText, shortText) = (LinesOfText(2000), LinesOfText(10));
+		var released = new List<WeakReference>();
+		for (var i = 0; i < 50; i++)
+		{
+			textBlock.Text = longText;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(63, textBlock.BandCountForTesting);
+			foreach (var visual in textBlock.Visual.Children)
+			{
+				released.Add(new WeakReference(visual));
+			}
+
+			textBlock.Text = shortText;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(0, textBlock.Visual.Children.Count, "No band visual is left.");
+		}
+
+		// Nothing holds on to the band visuals of the 50 long texts.
+		await UITestHelper.WaitForRender(2);
+		for (var i = 0; i < 3; i++)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
+		Assert.AreEqual(0, released.Count(r => r.IsAlive), $"Band visuals still alive, of {released.Count}.");
+	}
+
+	[TestMethod]
+	public async Task When_Band_Count_Change_Is_Incremental()
+	{
+		var textBlock = new TextBlock { Text = LinesOfText(200), VerticalAlignment = VerticalAlignment.Top };
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+		Assert.AreEqual(7, textBlock.BandCountForTesting);
+		var before = textBlock.Visual.Children.ToArray();
+
+		// Plain text: the fills and the glyphs of every band.
+		void AssertKept(int count)
+		{
+			var children = textBlock.Visual.Children.ToArray();
+			Assert.AreEqual(2 * count, children.Length);
+			for (var layer = 0; layer < 2; layer++)
+			{
+				for (var band = 0; band < Math.Min(7, count); band++)
+				{
+					Assert.AreSame(before[layer * 7 + band], children[layer * count + band], $"Band {band} of layer {layer} kept, in place.");
+				}
+			}
+		}
+
+		textBlock.Text = LinesOfText(300);
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(10, textBlock.BandCountForTesting);
+		AssertKept(10);
+
+		textBlock.Text = LinesOfText(150);
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(5, textBlock.BandCountForTesting);
+		AssertKept(5);
+	}
+
+	[TestMethod]
+	public async Task When_DrawingFinished_Once_Per_Frame()
+	{
+		var textBlock = new TextBlock { Text = LinesOfText(400), VerticalAlignment = VerticalAlignment.Top };
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 900, Content = textBlock });
+		Assert.AreEqual(13, textBlock.BandCountForTesting);
+		var count = 0;
+		textBlock.DrawingFinished += (_, _) => count++;
+
+		// Every visible band records all four layers in one frame.
+		textBlock.Foreground = new SolidColorBrush(Colors.DarkBlue);
+		await UITestHelper.WaitForRender(2);
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(1, count, "Once, after the frame.");
+
+		await UITestHelper.WaitForRender(5);
+		Assert.AreEqual(1, count, "Not when nothing recorded.");
+	}
+
+	[TestMethod]
+	public async Task When_Ancestor_Never_Collapses_Banded_Subtree()
+	{
+		var textBlock = new TextBlock { Text = LinesOfText(2000), VerticalAlignment = VerticalAlignment.Top };
+		var panel = new StackPanel();
+		for (var i = 0; i < 75; i++)
+		{
+			panel.Children.Add(new Border { Width = 20, Height = 2, Background = new SolidColorBrush(Colors.Gray) });
+		}
+		panel.Children.Add(textBlock);
+		await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = panel });
+		Assert.AreEqual(63, textBlock.BandCountForTesting);
+
+		// Past the frames after which an unchanged subtree of 100 visuals or more is recorded into one picture.
+		await UITestHelper.WaitForRender(Visual.PictureCollapsingOptimizationFrameThreshold + 20, timeoutMS: 10000);
+
+		for (Visual? visual = textBlock.Visual; visual is not null; visual = visual.Parent)
+		{
+			Assert.IsFalse(visual.HasCollapsedChildrenForTesting, $"{visual.Comment ?? visual.GetType().Name} replays its children as one picture.");
+		}
+	}
+
 	[TestMethod]
 	public async Task When_Band_Draw_Seeks_In_Log_Time()
 	{
@@ -161,7 +924,7 @@ public class Given_TextBlock_Bands
 		var lines = new List<UnicodeText.LineDraw>();
 		for (var line = firstLine; line < Math.Min(parsed.VisualLineCount, firstLine + lineCount); line++)
 		{
-			lines.Add(parsed.GetLineDraw(line));
+			lines.Add(parsed.GetLineDrawAt(line, 0));
 		}
 		var buffers = UnicodeText.RentDrawBuffers();
 		try
