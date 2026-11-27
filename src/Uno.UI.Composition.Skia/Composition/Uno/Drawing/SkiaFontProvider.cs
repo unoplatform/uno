@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using SkiaSharp;
+using Uno.Foundation.Logging;
 using Windows.UI.Text;
 
 namespace Uno.UI.Composition.Drawing;
@@ -41,6 +42,9 @@ internal sealed class SkiaFontProvider : IFontProvider
 	// shaping (e.g. Arabic joining).
 	private readonly Dictionary<(string Family, int Weight, FontStretch Stretch, FontStyle Style, float Size), IFont> _matchedFamilyCache = new();
 	private readonly object _matchCharacterGate = new();
+	// Codepoints whose installed match is a face without sfnt tables: later lookups go straight to the shared fallback.
+	private readonly HashSet<int> _tableLessMatches = new();
+	private readonly HashSet<string> _loggedTableLessFamilies = new();
 	// Typefaces don't depend on the size, so a new FontSize only costs an SKFont. A miss is cached too: the
 	// "still loading" path probes a family that isn't installed once per size.
 	private readonly Dictionary<(string Family, int Weight, FontStretch Stretch, FontStyle Style), SkiaFontFace?> _familyFaces = new();
@@ -113,7 +117,9 @@ internal sealed class SkiaFontProvider : IFontProvider
 			? SKTypeface.FromData(skData, 0)
 			: SelectFaceByFamily(skData, familyNameHint);
 
-		return typeface is null ? null : new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+		return typeface is null || !SkiaFontFace.HasFontTables(typeface)
+			? null
+			: new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
 	}
 
 	public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
@@ -136,7 +142,10 @@ internal sealed class SkiaFontProvider : IFontProvider
 				var typeface = FamilyExists(familyName)
 					? SKTypeface.FromFamilyName(familyName, weight.ToSkiaWeight(), stretch.ToSkiaWidth(), style.ToSkiaSlant())
 					: null;
-				face = typeface is null || typeface.IsEmpty ? null : new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
+				// A face without sfnt tables (a Type 1 file of the family, as fontconfig may pick) can't be shaped either.
+				face = typeface is null || typeface.IsEmpty || !SkiaFontFace.HasFontTables(typeface)
+					? null
+					: new SkiaFontFace(ApplyVariableFontAxes(typeface, weight, stretch, style));
 				_familyFaces[key] = face;
 			}
 
@@ -178,7 +187,29 @@ internal sealed class SkiaFontProvider : IFontProvider
 			}
 		}
 
-		var typeface = SKFontManager.Default.MatchCharacter(codepoint);
+		bool tableLess;
+		lock (_matchCharacterGate)
+		{
+			tableLess = _tableLessMatches.Contains(codepoint);
+		}
+
+		var typeface = tableLess ? null : SKFontManager.Default.MatchCharacter(codepoint);
+		if (typeface is not null && !SkiaFontFace.HasFontTables(typeface))
+		{
+			// A face without sfnt tables (a Type 1 or bitmap font, which fontconfig matches on Linux) can't be shaped:
+			// HarfBuzz reads every table from it. Look further, as for a character no installed font covers.
+			lock (_matchCharacterGate)
+			{
+				_tableLessMatches.Add(codepoint);
+				if (_loggedTableLessFamilies.Add(typeface.FamilyName) && this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().Debug($"Font fallback skips '{typeface.FamilyName}' (first for U+{codepoint:X4}): it has no sfnt tables to shape with.");
+				}
+			}
+
+			typeface = null;
+		}
+
 		if (typeface is null)
 		{
 			// Not among the installed fonts — hand off to the shared platform fallback (browser Noto / Android system).
