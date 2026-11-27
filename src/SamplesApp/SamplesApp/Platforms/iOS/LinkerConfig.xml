@@ -22,6 +22,8 @@
     </type>
     <type fullname="UIKit.UITextField">
       <property name="InputView" />
+      <!-- Given_PasswordBox (NativeTextInputHelper); the runtime only sets it. -->
+      <property name="TextContentType" />
     </type>
     <type fullname="UIKit.UITextView">
       <property name="InputView" />
