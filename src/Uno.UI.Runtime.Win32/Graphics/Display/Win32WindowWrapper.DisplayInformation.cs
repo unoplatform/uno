@@ -19,14 +19,24 @@ internal partial class Win32WindowWrapper : IDisplayInformationExtension
 		DisplayOrientations CurrentOrientation,
 		uint ScreenHeightInRawPixels,
 		uint ScreenWidthInRawPixels,
-		uint LogicalDpi)
+		uint WindowDpi,
+		float LogicalDpi)
 	{
 		public static DisplayInfo Default => new DisplayInfo(
 			DisplayOrientations.Landscape,
 			0,
 			0,
+			96,
 			1);
 	}
+
+	/// <summary>
+	/// The window's real DPI as a scale, for what Windows measures in physical pixels (frame, caption, icons).
+	/// It only differs from <see cref="NativeWindowWrapperBase.RasterizationScale"/> under <c>UNO_DISPLAY_SCALE_OVERRIDE</c>.
+	/// </summary>
+	private float WindowDpiScale => Win32DisplayScale.Override is null
+		? RasterizationScale
+		: _displayInfo.WindowDpi / Win32DisplayScale.BaseDpi;
 
 	public void SetDisplayInformation(DisplayInformation displayInformation)
 	{
@@ -47,7 +57,7 @@ internal partial class Win32WindowWrapper : IDisplayInformationExtension
 		var dpiChanged = oldInfo.LogicalDpi != _displayInfo.LogicalDpi;
 		if (dpiChanged)
 		{
-			StageRasterizationScale((float)_displayInfo.LogicalDpi / PInvoke.USER_DEFAULT_SCREEN_DPI);
+			StageRasterizationScale(_displayInfo.LogicalDpi / PInvoke.USER_DEFAULT_SCREEN_DPI);
 		}
 
 		if (_refreshRate != oldRefreshRate
@@ -118,7 +128,7 @@ internal partial class Win32WindowWrapper : IDisplayInformationExtension
 			dpi = 96;
 		}
 
-		return (new DisplayInfo(orientation, height, width, dpi), devMode.dmDisplayFrequency);
+		return (new DisplayInfo(orientation, height, width, dpi, Win32DisplayScale.GetLogicalDpi(dpi, Win32DisplayScale.Override)), devMode.dmDisplayFrequency);
 	}
 
 	public DisplayOrientations CurrentOrientation => _displayInfo.CurrentOrientation;
@@ -126,6 +136,6 @@ internal partial class Win32WindowWrapper : IDisplayInformationExtension
 	public uint ScreenWidthInRawPixels => _displayInfo.ScreenWidthInRawPixels;
 	public float LogicalDpi => _displayInfo.LogicalDpi;
 	public double RawPixelsPerViewPixel => _displayInfo.LogicalDpi * 1.0 / DisplayInformation.BaseDpi;
-	public ResolutionScale ResolutionScale => (ResolutionScale)(RawPixelsPerViewPixel * 100);
+	public ResolutionScale ResolutionScale => (ResolutionScale)Win32DisplayScale.GetResolutionScalePercent(Win32DisplayScale.Override, RawPixelsPerViewPixel);
 	public double? DiagonalSizeInInches => null;
 }
