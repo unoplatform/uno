@@ -1890,7 +1890,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (_renderSelection != value)
 				{
 					_renderSelection = value;
-					InvalidateInlineAndRequireRepaint();
+					InvalidateSelectionHighlight();
 				}
 			}
 		}
@@ -1902,6 +1902,22 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (_caretPaint != value)
 				{
+					if (TextBandHost.Find(Visual) is { } bands)
+					{
+						// The caret is in the top layer of its line's band.
+						if (_caretPaint is { } old)
+						{
+							bands.InvalidateIndex(old.index, TextDrawLayers.Top);
+						}
+						_caretPaint = value;
+						bands.SetCaret(value?.index);
+						if (value is { } caret)
+						{
+							bands.InvalidateIndex(caret.index, TextDrawLayers.Top);
+						}
+						return;
+					}
+
 					_caretPaint = value;
 					InvalidateInlineAndRequireRepaint();
 				}
@@ -2066,7 +2082,7 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void OnTextWrappingChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineHeightChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineStackingStrategyChangedPartial() => InvalidateInlineAndRequireRepaint();
-		partial void OnSelectionHighlightColorChangedPartial(SolidColorBrush brush) => InvalidateInlineAndRequireRepaint();
+		partial void OnSelectionHighlightColorChangedPartial(SolidColorBrush brush) => InvalidateSelectionHighlight();
 
 		private void OnTextHighlightersChanged(object? sender, NotifyCollectionChangedEventArgs e)
 		{
@@ -2089,9 +2105,9 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					if (item is TextHighlighter highlighter)
 					{
-						var backgroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, OnTextHighlighterPropertyChanged);
-						var foregroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, OnTextHighlighterPropertyChanged);
-						NotifyCollectionChangedEventHandler onCollectionChanged = (_, _) => InvalidateInlineAndRequireRepaint();
+						var backgroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => OnTextHighlighterPropertyChanged(highlighter));
+						var foregroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => OnTextHighlighterPropertyChanged(highlighter));
+						NotifyCollectionChangedEventHandler onCollectionChanged = (_, e) => OnTextHighlighterRangesChanged(e);
 						var rangesDisposable = Disposable.Create(() => ((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged -= onCollectionChanged);
 						((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged += onCollectionChanged;
 						var disposable = new CompositeDisposable();
@@ -2103,12 +2119,99 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			InvalidateInlineAndRequireRepaint();
+			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
+			{
+				InvalidateHighlighterBands(bands, e.OldItems);
+				InvalidateHighlighterBands(bands, e.NewItems);
+			}
+			else
+			{
+				InvalidateHighlights();
+			}
+
+			static void InvalidateHighlighterBands(TextBandHost bands, IList? highlighters)
+			{
+				foreach (var item in highlighters ?? Array.Empty<object>())
+				{
+					if (item is TextHighlighter highlighter)
+					{
+						bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
+					}
+				}
+			}
 		}
 
-		private void OnTextHighlighterPropertyChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
+		// A highlight changes its characters' fills and their glyphs' color: a highlighter without a foreground takes the
+		// theme's, and under high contrast any highlight background makes the glyphs the selection foreground.
+		private const TextDrawLayers HighlightLayers = TextDrawLayers.Fills | TextDrawLayers.Glyphs;
+
+		private void OnTextHighlighterRangesChanged(NotifyCollectionChangedEventArgs e)
 		{
-			InvalidateInlineAndRequireRepaint();
+			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
+			{
+				bands.InvalidateRanges(e.OldItems, HighlightLayers);
+				bands.InvalidateRanges(e.NewItems, HighlightLayers);
+			}
+			else
+			{
+				// Cleared: the old ranges are gone with the event.
+				InvalidateHighlights();
+			}
+		}
+
+		private void OnTextHighlighterPropertyChanged(TextHighlighter highlighter)
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		private void InvalidateHighlights()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateLayers(HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		// The selection is drawn, or not, or in another color: the bands of the selected characters.
+		private void InvalidateSelectionHighlight()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateRange(Selection.start, Selection.end, HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		// A banded text records again only the bands of the characters whose selected state changed.
+		private void InvalidateSelection()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				var drawn = bands.DrawnSelection;
+				bands.DrawnSelection = Selection;
+				if (_renderSelection)
+				{
+					bands.InvalidateSelectionChange(drawn, Selection, HighlightLayers);
+				}
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
 		}
 
 		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
@@ -2118,7 +2221,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void OnSelectionChanged()
 		{
-			InvalidateInlineAndRequireRepaint();
+			InvalidateSelection();
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
