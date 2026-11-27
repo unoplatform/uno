@@ -282,9 +282,10 @@ internal readonly partial struct UnicodeText
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
 						// marks) stays in the run's fallback font: a font change mid-word splits the shaping run and breaks
 						// joining. A letter of its own script still gets the fallback for that script.
-						if (newScript is UScriptCommon or UScriptInherited
-							&& currentFontDetails != state.FontInfo
-							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint))
+						if (IsDefaultIgnorable(codepoint)
+							|| (newScript is UScriptCommon or UScriptInherited
+								&& currentFontDetails != state.FontInfo
+								&& currentFontDetails.FontHandle.ContainsGlyph(codepoint)))
 						{
 							newFontDetails = currentFontDetails;
 						}
