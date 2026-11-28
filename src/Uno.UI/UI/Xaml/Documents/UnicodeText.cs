@@ -733,7 +733,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		var terminalBlockHeight = (endingParagraphLayout?.SpaceBefore ?? 0)
 			+ terminalEffectiveHeight
 			+ (endingParagraphLayout?.SpaceAfter ?? 0);
-		float totalHeight = 0;
+		double totalHeight = 0;
 		int nextTrimPointLookupStart = 0;
 		var endedEarly = false;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
@@ -1018,7 +1018,9 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		_xyTable = new List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>(lines.Count);
-		float prefixSummedHeight = 0;
+		// Summed in double and stored rounded once: a float running sum rounds at every line and drifts by pixels over
+		// thousands of lines (5.9 px after 6,300 lines of a 14 px font).
+		double prefixSummedHeight = 0;
 		for (var lineIdx = 0; lineIdx < lines.Count; lineIdx++)
 		{
 			var line = lines[lineIdx];
@@ -1040,7 +1042,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				prefixSummedWidths.Add((sumUntilAfterCluster, node));
 			}
 
-			_xyTable.Add((prefixSummedHeight, prefixSummedWidths, line));
+			_xyTable.Add(((float)prefixSummedHeight, prefixSummedWidths, line));
 		}
 
 		_lines = lines;
@@ -1051,10 +1053,10 @@ internal readonly partial struct UnicodeText : IParsedText
 		_defaultFontDetails = defaultFontDetails;
 		_textAlignment = textAlignment!.Value;
 		_corrections = isSpellCheckEnabled ? SpellCheckingService?.SpellCheck(WordBoundaries, _text) : null;
-		// Use _xyTable's final prefixSummedHeight which includes paragraph spacing
-		var finalHeight = _xyTable.Count > 0 ? _xyTable[^1].prefixSummedHeight : 0;
+		// The exact sum, which includes paragraph spacing
+		var finalHeight = prefixSummedHeight;
 		_endingLineContentTop = hasEndingParagraphLine
-			? finalHeight + (endingParagraphLayout?.SpaceBefore ?? 0)
+			? (float)(finalHeight + (endingParagraphLayout?.SpaceBefore ?? 0))
 			: 0;
 		if (hasEndingParagraphLine)
 		{
