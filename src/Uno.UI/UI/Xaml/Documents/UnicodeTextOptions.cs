@@ -46,4 +46,10 @@ internal readonly record struct UnicodeTextOptions
 	/// character, as before.
 	/// </summary>
 	public Func<InlineUIContainer, InlineObjectInfo?>? InlineContainers { get; init; }
+
+	/// <summary>
+	/// The base direction of the text this layout is a part of (the direction of that text's first paragraph), in place of
+	/// the one detected from this layout's own text. Null detects it.
+	/// </summary>
+	public bool? BaseRightToLeft { get; init; }
 }
