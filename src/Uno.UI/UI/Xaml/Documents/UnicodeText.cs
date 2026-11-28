@@ -1599,7 +1599,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		var wordBoundaries = WordBoundaries;
-		var wordIndex = GetWordIndex(wordBoundaries, _clustersInLogicalOrder[clusterIndex].Value.start, out var steps);
+		var wordIndex = GetWordIndex(wordBoundaries, _clustersInLogicalOrder[clusterIndex].ValueRef.start, out var steps);
 		// One step per cluster, added once rather than per cluster: the counter is thread-static.
 		_spellCheckSquiggleSteps += steps + (clustersEnd - clusterIndex);
 		// A word's clusters are consecutive in logical order, and its lines only move forward, so only the spans of the
@@ -1609,9 +1609,14 @@ internal readonly partial struct UnicodeText : IParsedText
 		var (spansWord, spansLine) = (-1, -1);
 		var cachedLineIndex = -1;
 		float lineTop = 0, alignmentOffset = 0;
+		// By reference, as in DrawLines: Mono's AOT copies a struct read through a getter or an indexer.
+		var runBreaks = CollectionsMarshal.AsSpan(_runBreaks);
+		var allLines = CollectionsMarshal.AsSpan(_lines);
+		var xy = CollectionsMarshal.AsSpan(_xyTable);
+		ReadOnlySpan<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> lineWidths = default;
 		for (; clusterIndex < clustersEnd; clusterIndex++)
 		{
-			var cluster = _clustersInLogicalOrder[clusterIndex].Value;
+			ref readonly var cluster = ref _clustersInLogicalOrder[clusterIndex].ValueRef;
 			while (wordBoundaries[wordIndex] <= cluster.start)
 			{
 				wordIndex++;
@@ -1619,7 +1624,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			if (wordIndex >= corrections.Count
 				|| corrections[wordIndex] is not { } correction
-				|| GetRunHidden(cluster, _runBreaks))
+				|| GetRunHidden(cluster, runBreaks))
 			{
 				continue;
 			}
@@ -1631,10 +1636,11 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 
 			var lineIndex = cluster.lineIndex;
-			var line = _lines[lineIndex];
+			ref readonly var line = ref allLines[lineIndex];
 			if (lineIndex != cachedLineIndex)
 			{
 				(cachedLineIndex, lineTop, alignmentOffset) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
+				lineWidths = CollectionsMarshal.AsSpan(xy[lineIndex].prefixSummedWidths);
 			}
 
 			// One continuous wave per word, line and font size, widened cluster by cluster: a zigzag per cluster would
@@ -1644,7 +1650,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			// descenders. That is below the line box; the owning TextBox draws the squiggles in a layer clipped to its
 			// padding box rather than to the text.
 			var midY = lineTop + line.baselineOffset + cluster.fontDetails.FontHandle.Descent + SpellCheckSquiggleStrokes.AmplitudeScale * scale + scale / 2;
-			var left = (cluster.indexInLine == 0 ? 0 : _xyTable[lineIndex].prefixSummedWidths[cluster.indexInLine - 1].sumUntilAfterCluster) + alignmentOffset;
+			var left = (cluster.indexInLine == 0 ? 0 : lineWidths[cluster.indexInLine - 1].sumUntilAfterCluster) + alignmentOffset;
 			if (wordIndex != spansWord || lineIndex != spansLine)
 			{
 				(spansWord, spansLine, spanCount) = (wordIndex, lineIndex, 0);
@@ -1968,6 +1974,11 @@ internal readonly partial struct UnicodeText : IParsedText
 		var lineClustersEnd = lines is null ? _clustersInLogicalOrder.Count : 0;
 		LineDraw lineDraw = default;
 		LineDraw? endingLineDraw = null;
+		var runBreaksSpan = CollectionsMarshal.AsSpan(_runBreaks);
+		var linesSpan = CollectionsMarshal.AsSpan(_lines);
+		var xySpan = CollectionsMarshal.AsSpan(_xyTable);
+		ReadOnlySpan<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> lineWidths = default;
+		var highlighterSpan = CollectionsMarshal.AsSpan(highlighterSlices);
 		for (var clusterIndex = 0; ; clusterIndex++)
 		{
 			while (lines is not null && clusterIndex >= lineClustersEnd && ++lineDrawIndex < lines.Count)
@@ -1995,28 +2006,33 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 
 			var cluster = _clustersInLogicalOrder[clusterIndex];
-			while (highlighterSlices[highlighterIndex].End <= cluster.Value.start)
+			// By reference: the JIT inlines a struct getter but may still copy the struct to the stack; Mono's AOT calls the
+			// getter, which copies the whole struct into a return buffer with a GC write barrier over its references.
+			ref readonly var cv = ref cluster.ValueRef;
+			while (highlighterSpan[highlighterIndex].End <= cv.start)
 			{
 				highlighterIndex++;
 			}
 
-			var highlighter = highlighterSlices[highlighterIndex];
+			// The segment's brushes, read once: a local function can't use a ref local.
+			var (highlightBackground, highlightForeground) = highlighterSpan[highlighterIndex].Value;
 
-			while (_runBreaks[runBreakIndex].end <= cluster.Value.start)
+			while (runBreaksSpan[runBreakIndex].end <= cv.start)
 			{
 				runBreakIndex++;
 			}
 
-			var lineIndex = cluster.Value.lineIndex;
-			var line = _lines[lineIndex];
+			var lineIndex = cv.lineIndex;
+			ref readonly var line = ref linesSpan[lineIndex];
 			if (lineIndex != cachedLineIndex)
 			{
 				(cachedLineIndex, cachedLineTop, cachedLineAlignment) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
+				lineWidths = CollectionsMarshal.AsSpan(xySpan[lineIndex].prefixSummedWidths);
 			}
 			var y = cachedLineTop;
-			var unalignedX = cluster.Value.indexInLine == 0
+			var unalignedX = cv.indexInLine == 0
 				? 0
-				: _xyTable[lineIndex].prefixSummedWidths[cluster.Value.indexInLine - 1].sumUntilAfterCluster;
+				: lineWidths[cv.indexInLine - 1].sumUntilAfterCluster;
 			// The x of the line's left edge, and the band its fills and caret cover.
 			float alignmentOffset, bandTop, bandHeight;
 			if (lines is null)
@@ -2029,13 +2045,13 @@ internal readonly partial struct UnicodeText : IParsedText
 				(alignmentOffset, bandTop, bandHeight) = (cachedLineAlignment + lineDraw.Translation.X, lineDraw.BandTop, lineDraw.BandHeight);
 			}
 			var positionAcc = new Vector2(unalignedX + alignmentOffset, y + line.baselineOffset);
-			var fontDetails = cluster.Value.fontDetails;
-			var clusterHidden = GetRunHidden(cluster.Value, _runBreaks);
-			var clusterBaselineOffset = GetRunBaselineOffset(cluster.Value, _runBreaks);
-			var shouldRenderCluster = !clusterHidden && !cluster.Value.containsTab
-				&& (!cluster.Value.containsOnlyWhitespace || FeatureConfiguration.TextBlock.RenderWhiteSpace);
+			var fontDetails = cv.fontDetails;
+			var clusterHidden = GetRunHidden(cv, runBreaksSpan);
+			var clusterBaselineOffset = GetRunBaselineOffset(cv, runBreaksSpan);
+			var shouldRenderCluster = !clusterHidden && !cv.containsTab
+				&& (!cv.containsOnlyWhitespace || FeatureConfiguration.TextBlock.RenderWhiteSpace);
 
-			if (!clusterHidden && GetInlineObject(cluster.Value, _inlineObjects) is { } inlineObject)
+			if (!clusterHidden && GetInlineObject(cv, _inlineObjects) is { } inlineObject)
 			{
 				if (inlineObject.Image is { } image)
 				{
@@ -2052,8 +2068,8 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 			else if (shouldRenderCluster)
 			{
-				var color = GetForegroundColor(_runBreaks[runBreakIndex].foreground);
-				var key = (PackColor(color), GetRunOutline(cluster.Value, _runBreaks));
+				var color = GetForegroundColor(runBreaksSpan[runBreakIndex].foreground);
+				var key = (PackColor(color), GetRunOutline(cv, runBreaksSpan));
 				if (lastBatch is not { } batch
 					|| lastBatchKey.color != key.Item1
 					|| lastBatchKey.outline != key.Item2
@@ -2073,14 +2089,14 @@ internal readonly partial struct UnicodeText : IParsedText
 				var glyphs = batch.Glyphs;
 				var positions = batch.Positions;
 
-				var characterSpacing = GetClusterCharacterSpacing(cluster.Value, _runBreaks, _text);
-				for (var glyphNode = cluster.Value.glyphStart; ; glyphNode = glyphNode.Next!)
+				var characterSpacing = GetClusterCharacterSpacing(cv, runBreaksSpan, _text);
+				for (var glyphNode = cv.glyphStart; ; glyphNode = glyphNode.Next!)
 				{
-					var glyph = glyphNode.Value;
+					ref readonly var glyph = ref glyphNode.ValueRef;
 					glyphs.Add(glyph.GlyphId);
 					positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
 					positionAcc.X += glyph.XAdvance;
-					if (cluster.Value.glyphLast == glyphNode)
+					if (cv.glyphLast == glyphNode)
 					{
 						positionAcc.X += characterSpacing;
 						break;
@@ -2088,16 +2104,16 @@ internal readonly partial struct UnicodeText : IParsedText
 				}
 			}
 			else if (!clusterHidden
-				&& cluster.Value.containsTab
-				&& GetTabLeader(cluster.Value) is var tabLeader
+				&& cv.containsTab
+				&& GetTabLeader(cv) is var tabLeader
 				&& tabLeader != global::Microsoft.UI.Text.TabLeader.Spaces
-				&& cluster.Value.width > 0)
+				&& cv.width > 0)
 			{
 				(tabLeaders ??= new()).Add((
 					unalignedX + alignmentOffset,
-					unalignedX + alignmentOffset + cluster.Value.width,
+					unalignedX + alignmentOffset + cv.width,
 					positionAcc.Y,
-					GetForegroundColor(_runBreaks[runBreakIndex].foreground),
+					GetForegroundColor(runBreaksSpan[runBreakIndex].foreground),
 					fontDetails,
 					tabLeader));
 			}
@@ -2105,20 +2121,20 @@ internal readonly partial struct UnicodeText : IParsedText
 			Color GetForegroundColor(Brush? runForeground)
 				=> foregroundOverride ?? (useHighContrastAdjustment
 					? WithOpacity(
-						highlighter.Value.background is not null
+						highlightBackground is not null
 							? highContrastSelectionForeground
 							: highContrastForeground,
 						effectiveOpacity)
 					: BrushToColor(
-						highlighter.Value.foreground is { } h ? h : runForeground,
+						highlightForeground is { } h ? h : runForeground,
 						effectiveOpacity));
 
 			// Floor every edge and +1 the trailing edges so adjacent background
 			// rects always overlap by 1 px, preventing antialiased-edge seams.
 			var backgroundRect = new Rect(
 				new Point(MathF.Floor(unalignedX + alignmentOffset), MathF.Floor(bandTop)),
-				new Point(MathF.Floor(unalignedX + alignmentOffset + cluster.Value.width) + 1, MathF.Floor(bandTop + bandHeight) + 1));
-			if (!clusterHidden && !useHighContrastAdjustment && _runBreaks[runBreakIndex].background is { } characterBackground)
+				new Point(MathF.Floor(unalignedX + alignmentOffset + cv.width) + 1, MathF.Floor(bandTop + bandHeight) + 1));
+			if (!clusterHidden && !useHighContrastAdjustment && runBreaksSpan[runBreakIndex].background is { } characterBackground)
 			{
 				FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
 				session.Session.DrawRect(backgroundRect, WithOpacity(characterBackground, effectiveOpacity));
@@ -2126,7 +2142,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			if (useHighContrastAdjustment
 				&& !suppressBackplate
 				&& shouldRenderCluster
-				&& highlighter.Value.background is null)
+				&& highlightBackground is null)
 			{
 				if (pendingHighContrastBackplate is { } pending
 					&& CanMergeHighContrastBackplates(pending, backgroundRect))
@@ -2146,7 +2162,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				FlushHighContrastBackplate(session.Session, ref pendingHighContrastBackplate, highContrastBackplateColor);
 			}
 
-			if (!clusterHidden && highlighter.Value.background is { } selectionBackground)
+			if (!clusterHidden && highlightBackground is { } selectionBackground)
 			{
 				if (useHighContrastAdjustment)
 				{
@@ -2179,30 +2195,30 @@ internal readonly partial struct UnicodeText : IParsedText
 			if (!clusterHidden && compositionRange is var (compStart, compLen) && compLen > 0)
 			{
 				var compEnd = compStart + compLen;
-				if (cluster.Value.start < compEnd && cluster.Value.end > compStart)
+				if (cv.start < compEnd && cv.end > compStart)
 				{
 					// Place the underline just below the baseline
 					var underlineY = y + line.baselineOffset + fontDetails.FontSize / 6.0f;
 					var underlineLeftX = unalignedX + alignmentOffset;
-					var underlineRightX = underlineLeftX + cluster.Value.width;
+					var underlineRightX = underlineLeftX + cv.width;
 					var foreColor = useHighContrastAdjustment
 						? WithOpacity(
-							highlighter.Value.background is not null
+							highlightBackground is not null
 								? highContrastSelectionForeground
 								: highContrastForeground,
 							effectiveOpacity)
-						: BrushToColor(_runBreaks[runBreakIndex].foreground, effectiveOpacity);
+						: BrushToColor(runBreaksSpan[runBreakIndex].foreground, effectiveOpacity);
 					compositionUnderlines.Add((underlineLeftX, underlineRightX, underlineY, foreColor));
 				}
 			}
 
-			var runDecorations = _runBreaks[runBreakIndex].decorations;
-			var underline = _runBreaks[runBreakIndex].underlineType
+			var runDecorations = runBreaksSpan[runBreakIndex].decorations;
+			var underline = runBreaksSpan[runBreakIndex].underlineType
 				?? ((runDecorations & TextDecorations.Underline) != 0
 					? global::Microsoft.UI.Text.UnderlineType.Single
 					: global::Microsoft.UI.Text.UnderlineType.None);
 			var hasUnderline = underline is not global::Microsoft.UI.Text.UnderlineType.None and not global::Microsoft.UI.Text.UnderlineType.Undefined
-				&& (underline != global::Microsoft.UI.Text.UnderlineType.Words || !cluster.Value.containsOnlyWhitespace);
+				&& (underline != global::Microsoft.UI.Text.UnderlineType.Words || !cv.containsOnlyWhitespace);
 			if (!clusterHidden && (runDecorations != TextDecorations.None || hasUnderline))
 			{
 				// Underline/strikethrough are filled rects whose top edge sits at baseline + the font's
@@ -2216,7 +2232,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				// visible content extent (widthWithoutTrailingSpaces, the same width the alignment uses).
 				// Trailing whitespace is on the right for LTR and on the left for RTL.
 				// TOM decorations retain the rich edit story's trailing whitespace instead of TextBlock's collapsed tail.
-				var decorationWidth = _runBreaks[runBreakIndex].underlineType.HasValue
+				var decorationWidth = runBreaksSpan[runBreakIndex].underlineType.HasValue
 					? line.width
 					: line.widthWithoutTrailingSpaces;
 				float contentLeftX, contentRightX;
@@ -2232,7 +2248,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				}
 
 				var decorationLeftX = Math.Max(unalignedX + alignmentOffset, contentLeftX);
-				var decorationRightX = Math.Min(unalignedX + alignmentOffset + cluster.Value.width, contentRightX);
+				var decorationRightX = Math.Min(unalignedX + alignmentOffset + cv.width, contentRightX);
 
 				if (decorationRightX > decorationLeftX)
 				{
@@ -2243,7 +2259,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					// a TextHighlighter foreground, since WinUI keeps the run brush on the decoration line.
 					var decorationColor = foregroundOverride ?? (useHighContrastAdjustment
 						? WithOpacity(highContrastForeground, effectiveOpacity)
-						: BrushToColor(_runBreaks[runBreakIndex].foreground, effectiveOpacity));
+						: BrushToColor(runBreaksSpan[runBreakIndex].foreground, effectiveOpacity));
 					var decorationMetrics = fontDetails.FontHandle;
 					var fallbackThickness = Math.Max(1f, fontDetails.FontSize * FallbackDecorationThicknessRatio);
 
@@ -2284,17 +2300,17 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			if (caret is var (caretIndex, _, caretThickness))
 			{
-				if (caretIndex >= cluster.Value.start && caretIndex < cluster.Value.end)
+				if (caretIndex >= cv.start && caretIndex < cv.end)
 				{
-					caretRect = cluster.Value.rtl
-						? new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX - caretThickness, bandTop), new Point(cluster.Value.width + alignmentOffset + unalignedX, bandTop + bandHeight))
+					caretRect = cv.rtl
+						? new Rect(new Point(cv.width + alignmentOffset + unalignedX - caretThickness, bandTop), new Point(cv.width + alignmentOffset + unalignedX, bandTop + bandHeight))
 						: new Rect(new Point(alignmentOffset + unalignedX, bandTop), new Point(alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
 				}
-				else if (_endingNewLineLineHeight is null && caretIndex >= cluster.Value.start && clusterIndex == _clustersInLogicalOrder.Count - 1)
+				else if (_endingNewLineLineHeight is null && caretIndex >= cv.start && clusterIndex == _clustersInLogicalOrder.Count - 1)
 				{
-					caretRect = cluster.Value.rtl
+					caretRect = cv.rtl
 						? new Rect(new Point(alignmentOffset + unalignedX - caretThickness, bandTop), new Point(alignmentOffset + unalignedX, bandTop + bandHeight))
-						: new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX, bandTop), new Point(cluster.Value.width + alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
+						: new Rect(new Point(cv.width + alignmentOffset + unalignedX, bandTop), new Point(cv.width + alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
 				}
 			}
 		}
@@ -2384,6 +2400,8 @@ internal readonly partial struct UnicodeText : IParsedText
 	{
 		var runBreakIndex = 0;
 		var previousLineStart = -1;
+		var runBreaks = CollectionsMarshal.AsSpan(_runBreaks);
+		var allLines = CollectionsMarshal.AsSpan(_lines);
 		for (var i = 0; i < (lines?.Count ?? _lines.Count + 1); i++)
 		{
 			var lineIndex = lines?[i].Line ?? i;
@@ -2406,7 +2424,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				continue;
 			}
 
-			var line = _lines[lineIndex];
+			ref readonly var line = ref allLines[lineIndex];
 			if (!line.isFirstLineOfParagraph
 				|| line.paragraphLayout is not { MarkerText.Length: > 0 } layout)
 			{
@@ -2420,12 +2438,12 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 
 			previousLineStart = line.start;
-			while (runBreakIndex < _runBreaks.Count - 1 && _runBreaks[runBreakIndex].end <= line.start)
+			while (runBreakIndex < runBreaks.Length - 1 && runBreaks[runBreakIndex].end <= line.start)
 			{
 				runBreakIndex++;
 			}
 
-			var font = line.clusterStart.Value.fontDetails.FontHandle;
+			var font = line.clusterStart.ValueRef.fontDetails.FontHandle;
 			DrawParagraphMarker(
 				session,
 				layout,
@@ -2433,7 +2451,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				(float)_availableSize.Width,
 				dx,
 				GetLineContentTop(lineIndex) + line.baselineOffset + dy,
-				_runBreaks[runBreakIndex].foreground,
+				runBreaks[runBreakIndex].foreground,
 				foregroundOverride);
 		}
 	}
@@ -2445,7 +2463,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		while (low < high)
 		{
 			var middle = (low + high) / 2;
-			if (_clustersInLogicalOrder[middle].Value.lineIndex < lineIndex)
+			if (_clustersInLogicalOrder[middle].ValueRef.lineIndex < lineIndex)
 			{
 				low = middle + 1;
 			}
@@ -3267,16 +3285,25 @@ internal readonly partial struct UnicodeText : IParsedText
 	}
 
 	private float GetAlignmentOffsetForLine(Line? line)
+		=> line is { } value
+			? GetAlignmentOffsetForLine(in value)
+			: GetAlignmentOffset(0, 0, null, null, firstLine: true);
+
+	// The draw loop's overload: reading fields through a Line? copies the whole struct per read under Mono's AOT.
+	private float GetAlignmentOffsetForLine(in Line line)
+		=> GetAlignmentOffset(line.width, line.widthWithoutTrailingSpaces, line.textAlignment, line.paragraphLayout, line.isFirstLineOfParagraph);
+
+	// lineAlignment and lineParagraphLayout are the line's own (null for the ending line).
+	private float GetAlignmentOffset(float lineWidth, float lineWidthWithoutTrailingSpaces, TextAlignment? lineAlignment, ParagraphLayoutInfo? lineParagraphLayout, bool firstLine)
 	{
-		var (lineWidth, lineWidthWithoutTrailingSpaces) = line is null ? (0, 0) : (line.Value.width, line.Value.widthWithoutTrailingSpaces);
 		var totalWidth = (float)_availableSize.Width;
-		var textAlignment = ToPhysicalAlignment(line?.textAlignment ?? _endingParagraphAlignment ?? _textAlignment);
+		var textAlignment = ToPhysicalAlignment(lineAlignment ?? _endingParagraphAlignment ?? _textAlignment);
+		var rightToLeft = lineParagraphLayout?.RightToLeft ?? _endingParagraphLayout?.RightToLeft ?? _rtl;
 
 		// Paragraph indent adjustments: left indent shifts the content area right,
 		// right indent narrows the content area from the right. First-line indent
 		// adds to (or subtracts from) the left indent on the paragraph's first visual line.
-		var pl = line?.paragraphLayout ?? _endingParagraphLayout;
-		var firstLine = line?.isFirstLineOfParagraph ?? true;
+		var pl = lineParagraphLayout ?? _endingParagraphLayout;
 		var leftIndent = GetParagraphLeftInset(pl, firstLine);
 		var rightIndent = GetParagraphRightInset(pl, firstLine);
 		if (!float.IsFinite(totalWidth))
@@ -3291,17 +3318,17 @@ internal readonly partial struct UnicodeText : IParsedText
 			TextAlignment.Center when alignmentWidth <= contentWidth => leftIndent + (contentWidth - alignmentWidth) / 2,
 			TextAlignment.Right when alignmentWidth <= contentWidth => leftIndent + contentWidth - alignmentWidth,
 			// An unstretched justified line (the last one) starts where its own text starts, whatever the FlowDirection.
-			TextAlignment.Justify when alignmentWidth <= contentWidth && IsLineRightToLeft(line) => leftIndent + contentWidth - alignmentWidth,
+			TextAlignment.Justify when alignmentWidth <= contentWidth && rightToLeft => leftIndent + contentWidth - alignmentWidth,
 			_ => leftIndent,
 		};
 
 		// Logical trailing whitespace is visually on the left for RTL lines. When it is excluded from
 		// alignment, offset the full glyph run so the visible extent—not the whitespace—hits the target.
-		var visualTrailingOffset = !_alignmentIncludesTrailingWhitespace && IsLineRightToLeft(line)
+		var visualTrailingOffset = !_alignmentIncludesTrailingWhitespace && rightToLeft
 			? lineWidth - lineWidthWithoutTrailingSpaces
 			: 0;
 		var alignmentOffset = alignedStart - visualTrailingOffset;
-		return IsLineRightToLeft(line)
+		return rightToLeft
 			? Math.Min(alignmentOffset, totalWidth - lineWidth)
 			: Math.Max(alignmentOffset, 0);
 	}
@@ -3365,17 +3392,17 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	private float GetLineContentTop(int lineIndex)
 	{
-		var line = _lines[lineIndex];
-		return _xyTable[lineIndex].prefixSummedHeight - line.lineHeight - GetLineSpaceAfter(line);
+		ref readonly var line = ref CollectionsMarshal.AsSpan(_lines)[lineIndex];
+		return CollectionsMarshal.AsSpan(_xyTable)[lineIndex].prefixSummedHeight - line.lineHeight - GetLineSpaceAfter(line);
 	}
 
-	private static float GetLineBlockHeight(Line line)
+	private static float GetLineBlockHeight(in Line line)
 		=> GetLineSpaceBefore(line) + line.lineHeight + GetLineSpaceAfter(line);
 
-	private static float GetLineSpaceBefore(Line line)
+	private static float GetLineSpaceBefore(in Line line)
 		=> line is { isFirstLineOfParagraph: true, paragraphLayout: { } layout } ? layout.SpaceBefore : 0;
 
-	private static float GetLineSpaceAfter(Line line)
+	private static float GetLineSpaceAfter(in Line line)
 		=> line is { isLastLineOfParagraph: true, paragraphLayout: { } layout } ? layout.SpaceAfter : 0;
 
 	// ICU UScriptCode values.
@@ -3481,14 +3508,7 @@ internal readonly partial struct UnicodeText : IParsedText
 	}
 
 	private static float GetClusterCharacterSpacing(in Cluster cluster, List<RunBreak> runBreaks, string text)
-		=> cluster.runIndex < 0
-			? 0
-			: GetEffectiveCharacterSpacing(
-				CollectionsMarshal.AsSpan(runBreaks)[cluster.runIndex].characterSpacing,
-				GetGlyphAdvance(cluster.glyphStart, cluster.glyphLast),
-				cluster.containsTab,
-				text,
-				cluster.start);
+		=> GetClusterCharacterSpacing(cluster, CollectionsMarshal.AsSpan(runBreaks), text);
 
 	// Mirrors lineservicescallbacks.cpp LineServicesGetRunCharacterWidths: zero-advance glyphs and diacritics (not "spaceable") get no
 	// spacing, and spacing never takes an advance below zero.
@@ -3514,14 +3534,30 @@ internal readonly partial struct UnicodeText : IParsedText
 		=> index < text.Length
 			&& CharUnicodeInfo.GetUnicodeCategory(text, index) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
+	private static bool GetRunHidden(in Cluster cluster, ReadOnlySpan<RunBreak> runBreaks)
+		=> cluster.runIndex >= 0 && runBreaks[cluster.runIndex].hidden;
+
+	private static float GetRunBaselineOffset(in Cluster cluster, ReadOnlySpan<RunBreak> runBreaks)
+		=> cluster.runIndex < 0 ? 0 : runBreaks[cluster.runIndex].baselineOffset;
+
+	private static bool GetRunOutline(in Cluster cluster, ReadOnlySpan<RunBreak> runBreaks)
+		=> cluster.runIndex >= 0 && runBreaks[cluster.runIndex].outline;
+
+	private static float GetClusterCharacterSpacing(in Cluster cluster, ReadOnlySpan<RunBreak> runBreaks, string text)
+		=> cluster.runIndex < 0
+			? 0
+			: GetEffectiveCharacterSpacing(
+				runBreaks[cluster.runIndex].characterSpacing,
+				GetGlyphAdvance(cluster.glyphStart, cluster.glyphLast),
+				cluster.containsTab,
+				text,
+				cluster.start);
+
 	private static bool GetRunHidden(in Cluster cluster, List<RunBreak> runBreaks)
-		=> cluster.runIndex >= 0 && CollectionsMarshal.AsSpan(runBreaks)[cluster.runIndex].hidden;
+		=> GetRunHidden(cluster, CollectionsMarshal.AsSpan(runBreaks));
 
 	private static float GetRunBaselineOffset(in Cluster cluster, List<RunBreak> runBreaks)
-		=> cluster.runIndex < 0 ? 0 : CollectionsMarshal.AsSpan(runBreaks)[cluster.runIndex].baselineOffset;
-
-	private static bool GetRunOutline(in Cluster cluster, List<RunBreak> runBreaks)
-		=> cluster.runIndex >= 0 && CollectionsMarshal.AsSpan(runBreaks)[cluster.runIndex].outline;
+		=> GetRunBaselineOffset(cluster, CollectionsMarshal.AsSpan(runBreaks));
 
 	// An inline object occupies a single U+FFFC cluster.
 	private static InlineObjectInfo? GetInlineObject(in Cluster cluster, Dictionary<int, InlineObjectInfo>? inlineObjects)
