@@ -184,7 +184,7 @@ internal sealed class RichTextBlockView : ITextView
 		// If the page has no break and the position is the last position on the page, it corresponds to the end of
 		// the text container. In this case the view is considered to contain it. For pixel position, treat it as though it
 		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == (GetContentStartPosition() + GetContentLength()) &&
+		if (iTextPosition == GetContentEndPosition() &&
 			m_pPageNode.GetBreak() == null &&
 			!gravity.HasFlag(TextGravity.CharacterBackward))
 		{
@@ -241,7 +241,7 @@ internal sealed class RichTextBlockView : ITextView
 		// If the page has no break and the position is the last position on the page, it corresponds to the end of
 		// the text container. In this case the view is considered to contain it. For GetUIScope, treat it as though it
 		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == (GetContentStartPosition() + GetContentLength()) &&
+		if (iTextPosition == GetContentEndPosition() &&
 			m_pPageNode.GetBreak() == null &&
 			!gravity.HasFlag(TextGravity.CharacterBackward))
 		{
@@ -286,7 +286,7 @@ internal sealed class RichTextBlockView : ITextView
 		// If the page has no break and the position is the last position on the page, it corresponds to the end of
 		// the text container. In this case the view is considered to contain it. For Contains, treat it as though it
 		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == (GetContentStartPosition() + GetContentLength()) &&
+		if (iTextPosition == GetContentEndPosition() &&
 			m_pPageNode.GetBreak() == null &&
 			!gravity.HasFlag(TextGravity.CharacterBackward))
 		{
@@ -315,9 +315,11 @@ internal sealed class RichTextBlockView : ITextView
 	// Uno bridge: WinUI's page node reports these in container space; Uno's reports flat positions.
 	public uint GetContentStartPosition() => NodeToContainerPosition(m_pPageNode.GetStartPosition(), isPageBoundary: true);
 
-	public uint GetContentLength()
-		=> NodeToContainerPosition(m_pPageNode.GetStartPosition() + m_pPageNode.GetContentLength(), isPageBoundary: true)
-			- GetContentStartPosition();
+	public uint GetContentLength() => GetContentEndPosition() - GetContentStartPosition();
+
+	// The content's end in container positions: one walk, where the start plus the length would take three.
+	private uint GetContentEndPosition()
+		=> NodeToContainerPosition(m_pPageNode.GetStartPosition() + m_pPageNode.GetContentLength(), isPageBoundary: true);
 
 	public int GetAdjustedPosition(int charIndex)
 	{
@@ -328,9 +330,9 @@ internal sealed class RichTextBlockView : ITextView
 
 		// Save the starting and ending positions of the specific RTB or RTBO currently being highlighted.
 		// NOTE (Uno R3): WinUI uses m_pPageNode->GetContentLength() here; Uno reads the view's
-		// GetContentLength, which converts the page node's length to container positions.
+		// content end, which converts the page node's end to container positions.
 		int blockStartPosition = (int)GetContentStartPosition();
-		int blockEndPosition = blockStartPosition + (int)GetContentLength();
+		int blockEndPosition = (int)GetContentEndPosition();
 
 		// Correct out of bound indexes to valid ones
 		if (charIndex < 0)
@@ -340,9 +342,10 @@ internal sealed class RichTextBlockView : ITextView
 		else if (owningRichTextBlock is not null)
 		{
 			bool previousBlock = false;
-			foreach (var block in owningRichTextBlock.Blocks)
+			var blocks = owningRichTextBlock.Blocks;
+			for (var index = 0; index < blocks.Count; index++)
 			{
-				if (block is not Paragraph paragraph)
+				if (blocks[index] is not Paragraph paragraph)
 				{
 					continue;
 				}
@@ -397,9 +400,10 @@ internal sealed class RichTextBlockView : ITextView
 		else if (owningRichTextBlock is not null)
 		{
 			bool previousBlock = false;
-			foreach (var block in owningRichTextBlock.Blocks)
+			var blocks = owningRichTextBlock.Blocks;
+			for (var index = 0; index < blocks.Count; index++)
 			{
-				if (block is not Paragraph paragraph)
+				if (blocks[index] is not Paragraph paragraph)
 				{
 					continue;
 				}
@@ -478,9 +482,10 @@ internal sealed class RichTextBlockView : ITextView
 		int remaining = (int)position;
 		int nodePosition = 0;
 		bool previousBlock = false;
-		foreach (var block in owner.Blocks)
+		var blocks = owner.Blocks;
+		for (var index = 0; index < blocks.Count; index++)
 		{
-			if (block is not Paragraph paragraph)
+			if (blocks[index] is not Paragraph paragraph)
 			{
 				continue;
 			}
