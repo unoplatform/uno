@@ -145,6 +145,74 @@ public class Given_TextBlock_EmojiFallback
 		}
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Emoji_Font_Used_At_Several_Sizes_Then_Its_File_Is_Loaded_Once()
+	{
+		var provider = new CountingProvider(FontProvider.Current);
+		foreach (var size in new[] { 13.5f, 17.5f, 29.5f, 41.5f })
+		{
+			var font = await FontFallback.MatchCharacterAsync(provider, 0x1F600, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, size);
+			Assert.IsNotNull(font, $"No emoji font at {size}.");
+			Assert.IsTrue(font.ContainsGlyph(0x1F600));
+		}
+
+		Assert.AreEqual(1, provider.LoadFontFileCalls, "Each size should be built from the one loaded file, not load the font's bytes again.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Emoji_Font_Fetched_Then_Its_Bytes_Are_Read_Once()
+	{
+		var before = GC.GetAllocatedBytesForCurrentThread();
+		using var stream = await NotoFontFallbackService.FetchEmojiFontStream(CancellationToken.None);
+		var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+		Assert.IsNotNull(stream);
+		Assert.IsTrue(((MemoryStream)stream).TryGetBuffer(out var buffer), "The fallback service should get the array itself, not a copy.");
+		Assert.AreEqual(EmojiFallbackData.FontLength, buffer.Array!.Length);
+		// The array, plus one transient copy that the browser's SHA-256 makes of its input; not a capped buffer grown or copied again.
+		Assert.IsLessThan(EmojiFallbackData.FontLength * 9L / 4, allocated, $"Fetching the {EmojiFallbackData.FontLength}-byte font allocated {allocated} bytes.");
+	}
+
+	[TestMethod]
+	[DataRow(0, DisplayName = "empty")]
+	[DataRow(-1, DisplayName = "one byte short")]
+	[DataRow(1, DisplayName = "one byte long")]
+	[DataRow(2, DisplayName = "right length, wrong bytes")]
+	public async Task When_Emoji_Font_Is_Not_The_Pinned_File_Then_It_Is_Rejected(int variant)
+	{
+		var length = variant switch
+		{
+			0 => 0,
+			-1 => EmojiFallbackData.FontLength - 1,
+			1 => EmojiFallbackData.FontLength + 1,
+			_ => EmojiFallbackData.FontLength,
+		};
+
+		await Assert.ThrowsExactlyAsync<InvalidDataException>(() => NotoFontFallbackService.ReadEmojiFont(new MemoryStream(new byte[length]), "test", CancellationToken.None));
+	}
+
+	[TestMethod]
+	public async Task When_Emoji_Font_Fails_To_Load_Then_It_Is_Fetched_Once()
+	{
+		var attempts = 0;
+		var coverage = new[] { new FontFallbackCoverageRange(0x1F600, 0x1F650, [EmojiFallbackData.FontFamily]) };
+		var SUT = new CoverageTableFontFallbackService(coverage, (_, _, _, _, _) =>
+		{
+			attempts++;
+			throw new InvalidDataException("integrity");
+		});
+
+		for (var i = 0; i < 5; i++)
+		{
+			Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x1F600 + i));
+			Assert.IsNull(await SUT.GetFontStreamForFontFamily(EmojiFallbackData.FontFamily, new FontWeight(400), FontStretch.Normal, FontStyle.Normal));
+		}
+
+		Assert.AreEqual(1, attempts);
+	}
+
 	private static async Task<Microsoft.UI.Xaml.Documents.TextFormatting.FontDetails> GetEmojiFont(float fontSize)
 	{
 		var details = await Microsoft.UI.Xaml.Documents.TextFormatting.FontDetailsCache.GetFontForCodepoint(
@@ -177,4 +245,29 @@ public class Given_TextBlock_EmojiFallback
 		return count;
 	}
 
+	private sealed class CountingProvider(IFontProvider inner) : IFontProvider
+	{
+		public int LoadFontFileCalls { get; private set; }
+
+		public IFontFile LoadFontFile(Stream stream)
+		{
+			LoadFontFileCalls++;
+			return inner.LoadFontFile(stream);
+		}
+
+		public IFont? CreateFont(byte[] data, string? familyNameHint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
+
+		public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.MatchFamily(familyName, weight, stretch, style, fontSize);
+
+		public ValueTask<IFont?> MatchFamilyAsync(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.MatchFamilyAsync(familyName, weight, stretch, style, fontSize);
+
+		public ValueTask<IFont?> MatchCharacterAsync(int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
+
+		public IFont GetDefaultFont(FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.GetDefaultFont(weight, stretch, style, fontSize);
+	}
 }

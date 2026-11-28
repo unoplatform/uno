@@ -125,6 +125,31 @@ namespace Uno.Helpers
 			}
 		}
 
+		/// <summary>
+		/// Opens a uri like <see cref="ToStream"/>, except that an http or https response is read as it arrives rather than
+		/// buffered whole first, and an unsuccessful one throws.
+		/// </summary>
+		public static async Task<Stream> OpenReadAsync(Uri uri, CancellationToken ct)
+		{
+			if (!uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && !uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+			{
+				return await ToStream(uri, ct);
+			}
+
+			_httpClient ??= new HttpClient();
+			var request = new HttpRequestMessage(HttpMethod.Get, uri);
+			// In the browser, the body is otherwise copied whole into one managed array before the first read.
+			request.Options.Set(new HttpRequestOptionsKey<bool>("WebAssemblyEnableStreamingResponse"), true);
+			var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+			if (!response.IsSuccessStatusCode)
+			{
+				response.Dispose();
+				throw new HttpRequestException($"{uri} answered {(int)response.StatusCode} {response.ReasonPhrase}.", null, response.StatusCode);
+			}
+
+			return await response.Content.ReadAsStreamAsync(ct);
+		}
+
 		private static async Task<Stream> OpenStreamFromUriAsync(Uri uri, CancellationToken ct)
 		{
 			if (uri.IsFile)
