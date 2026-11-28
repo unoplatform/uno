@@ -1688,7 +1688,20 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
 			}
-			ParsedText = ParseText(availableSizeWithoutPadding, out var desiredSize);
+			// Unwrapped, untrimmed text breaks into the same lines and has the same size at any width, which only places the
+			// lines (alignment, right-to-left). An unbounded measure, as a horizontally scrolling viewer gives, lays it out at the
+			// width it was last laid out at, the arrange's, so the arrange keeps it instead of laying the text out again.
+			var layoutSize = availableSizeWithoutPadding;
+			if (double.IsPositiveInfinity(layoutSize.Width)
+				&& TextWrapping == TextWrapping.NoWrap
+				&& TextTrimming == TextTrimming.None
+				&& _lastParsedTextCreationValues.availableSize.Width is var lastWidth
+				&& double.IsFinite(lastWidth))
+			{
+				layoutSize.Width = lastWidth;
+			}
+
+			ParsedText = ParseText(layoutSize, out var desiredSize);
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
 			_textLayoutVersion++;
 
