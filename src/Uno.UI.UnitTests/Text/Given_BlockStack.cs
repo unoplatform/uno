@@ -389,5 +389,24 @@ namespace Uno.UI.Tests.Text
 
 			Assert.ThrowsExactly<InvalidOperationException>(() => stack.Layout(100, "key", null, _listener, out _));
 		}
+
+		[TestMethod]
+		[DataRow(0, 0, 1)]
+		[DataRow(255, 255, 1)]
+		[DataRow(256, 256, 1)]
+		[DataRow(257, 260, 0)]
+		[DataRow(511, 513, 3)]
+		[DataRow(767, 767, 1)]
+		[DataRow(1000, 1023, 5)]
+		public void When_Edit_Found_At_Chunk_Edges_Then_Range_Is_Exact(int start, int oldEnd, int inserted)
+		{
+			var old = new string('a', 512) + new string('b', 512);
+			var newText = old[..start] + new string('z', inserted) + old[oldEnd..];
+			var (s, o, n) = TextBoxBlockFeed.FindEdit(old, newText);
+
+			Assert.AreEqual(newText, old[..s] + newText[s..n] + old[o..], "the range reproduces the edit");
+			// Inside a run of equal characters the position is ambiguous; the size never is.
+			Assert.AreEqual((oldEnd - start, inserted), (o - s, n - s), $"({s}, {o}, {n})");
+		}
 	}
 }
