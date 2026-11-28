@@ -1082,15 +1082,14 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	/// <summary>The same layout at another available size (see <see cref="TryReuseForSize"/>).</summary>
 	/// <remarks>
-	/// Shares everything with <paramref name="layout"/> except the spell-check squiggles, which drawing computes at the
-	/// available size. Nothing else depends on it: the word boundaries come from the text, and drawing, hit-testing, the
-	/// caret and the selection compute their alignment offset from <see cref="_availableSize"/> when they run.
+	/// Shares everything with <paramref name="layout"/>. Nothing depends on the size: the word boundaries come from the
+	/// text, and drawing, hit-testing, the caret, the selection and the spell-check squiggles compute their alignment offset
+	/// from <see cref="_availableSize"/> when they run.
 	/// </remarks>
 	private UnicodeText(in UnicodeText layout, Size availableSize)
 	{
 		this = layout;
 		_availableSize = availableSize;
-		_spellCheckSquiggles = new();
 	}
 
 	/// <summary>
@@ -1560,110 +1559,143 @@ internal readonly partial struct UnicodeText : IParsedText
 			_ => null,
 		};
 
-	// Wave metrics in units of fontSize / 12: half-period and half-height of the zigzag.
-	private const float SpellCheckSquigglyStepScale = 3;
-	private const float SpellCheckSquigglyAmplitudeScale = 1;
+	// The most font sizes one word's squiggles are merged over on one line; past these, the last one is widened.
+	private const int MaxSpansPerLine = 8;
 
-	// One misspelled word's wave on one line, in the text's own coordinates.
-	private readonly record struct SpellCheckSquiggle(float Left, float Right, float MidY, float Scale);
+	[ThreadStatic]
+	private static long _spellCheckSquiggleSteps;
 
-	private readonly global::System.Runtime.CompilerServices.StrongBox<List<SpellCheckSquiggle>?> _spellCheckSquiggles = new();
+	/// <summary>The steps <see cref="AddSpellCheckSquiggles"/> has taken on this thread, for tests of its cost.</summary>
+	internal static long SpellCheckSquiggleSteps => _spellCheckSquiggleSteps;
 
-	// Shared by the draws without squiggles; never written.
-	private static readonly List<SpellCheckSquiggle> _noSquiggles = new();
+	/// <summary>Whether this layout has any misspelled word.</summary>
+	public bool HasSpellCheckSquiggles => _corrections is { } corrections && corrections.Exists(static c => c is not null);
 
-	// A long wave is drawn as repeats of one chunk this many periods wide: one small shape a backend can cache and
-	// cull per chunk, rather than a path as long as the word (a 100K-character word made one of 18M edges).
-	private const int SpellCheckSquiggleChunkPeriods = 40;
-
-	public void DrawSpellCheckSquiggles(IDrawingSession session, Color color)
+	/// <summary>
+	/// Adds the spell-check squiggles of the lines from <paramref name="firstLine"/> on, at most
+	/// <paramref name="lineCount"/> of them, to <paramref name="squiggles"/>, in the text's own coordinates: one wave per
+	/// misspelled word and line, and per font size within it. They come from the layout alone, and the cost is that of
+	/// the lines asked for.
+	/// </summary>
+	public void AddSpellCheckSquiggles(List<SpellCheckSquiggle> squiggles, int firstLine, int lineCount)
 	{
-		foreach (var squiggle in _spellCheckSquiggles.Value ?? [])
+		if (_corrections is not { } corrections)
 		{
-			var chunkWidth = 2 * SpellCheckSquigglyStepScale * squiggle.Scale * SpellCheckSquiggleChunkPeriods;
-			if (squiggle.Right - squiggle.Left <= 2 * chunkWidth)
+			return;
+		}
+
+		firstLine = Math.Max(0, firstLine);
+		var endLine = (int)Math.Min(_lines.Count, (long)firstLine + lineCount);
+		if (firstLine >= endLine)
+		{
+			return;
+		}
+
+		var clusterIndex = GetFirstClusterOfLine(firstLine);
+		var clustersEnd = GetFirstClusterOfLine(endLine);
+		if (clusterIndex >= clustersEnd)
+		{
+			return;
+		}
+
+		var wordBoundaries = WordBoundaries;
+		var wordIndex = GetWordIndex(wordBoundaries, _clustersInLogicalOrder[clusterIndex].Value.start, out var steps);
+		// One step per cluster, added once rather than per cluster: the counter is thread-static.
+		_spellCheckSquiggleSteps += steps + (clustersEnd - clusterIndex);
+		// A word's clusters are consecutive in logical order, and its lines only move forward, so only the spans of the
+		// current word on the current line are tracked: one per font size.
+		Span<(float scale, int index)> spans = stackalloc (float, int)[MaxSpansPerLine];
+		var spanCount = 0;
+		var (spansWord, spansLine) = (-1, -1);
+		var cachedLineIndex = -1;
+		float lineTop = 0, alignmentOffset = 0;
+		for (; clusterIndex < clustersEnd; clusterIndex++)
+		{
+			var cluster = _clustersInLogicalOrder[clusterIndex].Value;
+			while (wordBoundaries[wordIndex] <= cluster.start)
 			{
-				DrawSpellCheckSquiggle(session, color, squiggle, squiggle.Left, squiggle.Right, fromMidline: true);
+				wordIndex++;
+			}
+
+			if (wordIndex >= corrections.Count
+				|| corrections[wordIndex] is not { } correction
+				|| GetRunHidden(cluster, _runBreaks))
+			{
 				continue;
 			}
 
-			// Every chunk after the first starts and ends on the same crest, so they share one geometry and meet
-			// where the single path would have passed; their round caps overlap into its round join.
-			var x = squiggle.Left + chunkWidth;
-			DrawSpellCheckSquiggle(session, color, squiggle, squiggle.Left, x, fromMidline: true);
-			var count = (int)((squiggle.Right - x) / chunkWidth);
-			using (var chunk = BuildSpellCheckSquiggleStroke(squiggle, 0, chunkWidth, fromMidline: false))
+			var correctionIndexBase = wordIndex == 0 ? 0 : wordBoundaries[wordIndex - 1];
+			if (correctionIndexBase + correction.correctionStart > cluster.start || correctionIndexBase + correction.correctionEnd < cluster.end)
 			{
-				var instances = global::System.Buffers.ArrayPool<PathInstance>.Shared.Rent(count);
-				for (var i = 0; i < count; i++)
+				continue;
+			}
+
+			var lineIndex = cluster.lineIndex;
+			var line = _lines[lineIndex];
+			if (lineIndex != cachedLineIndex)
+			{
+				(cachedLineIndex, lineTop, alignmentOffset) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
+			}
+
+			// One continuous wave per word, line and font size, widened cluster by cluster: a zigzag per cluster would
+			// restart the wave phase at every cluster boundary, which renders as an irregular scribble.
+			var scale = cluster.fontDetails.FontSize / 12.0f;
+			// The wave's top edge (midline - amplitude - half the stroke) sits on the font's descent, so it clears the
+			// descenders. That is below the line box; the owning TextBox draws the squiggles in a layer clipped to its
+			// padding box rather than to the text.
+			var midY = lineTop + line.baselineOffset + cluster.fontDetails.FontHandle.Descent + SpellCheckSquiggleStrokes.AmplitudeScale * scale + scale / 2;
+			var left = (cluster.indexInLine == 0 ? 0 : _xyTable[lineIndex].prefixSummedWidths[cluster.indexInLine - 1].sumUntilAfterCluster) + alignmentOffset;
+			if (wordIndex != spansWord || lineIndex != spansLine)
+			{
+				(spansWord, spansLine, spanCount) = (wordIndex, lineIndex, 0);
+			}
+
+			var index = -1;
+			for (var i = 0; i < spanCount; i++)
+			{
+				if (spans[i].scale == scale)
 				{
-					instances[i] = new PathInstance(chunk, new Vector2(x + i * chunkWidth, 0));
+					index = spans[i].index;
+					break;
 				}
-
-				session.DrawPaths(instances.AsSpan(0, count), color);
-				global::System.Buffers.ArrayPool<PathInstance>.Shared.Return(instances, clearArray: true);
 			}
 
-			x += count * chunkWidth;
-
-			if (x < squiggle.Right)
+			if (index < 0 && spanCount == MaxSpansPerLine)
 			{
-				DrawSpellCheckSquiggle(session, color, squiggle, x, squiggle.Right, fromMidline: false);
+				index = spans[spanCount - 1].index;
+			}
+
+			if (index >= 0)
+			{
+				squiggles[index] = squiggles[index].Extend(left, cluster.width, midY);
+			}
+			else
+			{
+				spans[spanCount++] = (scale, squiggles.Count);
+				squiggles.Add(new SpellCheckSquiggle(left, cluster.width, midY, scale));
 			}
 		}
 	}
 
-	private static void DrawSpellCheckSquiggle(IDrawingSession session, Color color, SpellCheckSquiggle squiggle, float left, float right, bool fromMidline)
+	// The index of the word holding the character at textIndex.
+	private static int GetWordIndex(List<int> wordBoundaries, int textIndex, out int steps)
 	{
-		using var stroke = BuildSpellCheckSquiggleStroke(squiggle, left, right, fromMidline);
-		session.DrawPath(stroke, color);
-	}
-
-	private static IGeometry BuildSpellCheckSquiggleStroke(SpellCheckSquiggle squiggle, float left, float right, bool fromMidline)
-	{
-		using var path = BuildSpellCheckSquigglyPath(squiggle.MidY, left, right, squiggle.Scale, fromMidline);
-		// Widened here rather than handed to StrokePath, which implies flat caps: the wave has round joins and caps.
-		return path.GetStrokeFillGeometry(new StrokeStyle
+		steps = 0;
+		var (low, high) = (0, wordBoundaries.Count);
+		while (low < high)
 		{
-			Thickness = squiggle.Scale,
-			StartCap = StrokeCap.Round,
-			EndCap = StrokeCap.Round,
-			LineJoin = StrokeJoin.Round,
-		});
-	}
-
-	/// <summary>
-	/// Builds a single continuous spell-check zigzag from <paramref name="left"/> to <paramref name="right"/>.
-	/// The wave phase is anchored at the left edge and the trailing partial half-wave is truncated by
-	/// interpolation instead of snapping back to the midline, so the wave stays regular no matter where it ends.
-	/// <paramref name="fromMidline"/> false starts on the lower crest instead, where the wave is after any whole
-	/// number of periods.
-	/// </summary>
-	private static IGeometry BuildSpellCheckSquigglyPath(float midY, float left, float right, float scale, bool fromMidline = true)
-	{
-		var step = SpellCheckSquigglyStepScale * scale;
-		var amplitude = SpellCheckSquigglyAmplitudeScale * scale;
-
-		var path = GeometryFactory.Current.CreatePathBuilder();
-		var x = left;
-		var lastY = fromMidline ? midY : midY + amplitude;
-		path.MoveTo(new Vector2(x, lastY));
-		var up = true;
-		while (x + step < right)
-		{
-			x += step;
-			lastY = midY + (up ? -amplitude : amplitude);
-			path.LineTo(new Vector2(x, lastY));
-			up = !up;
+			steps++;
+			var middle = (low + high) / 2;
+			if (wordBoundaries[middle] <= textIndex)
+			{
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle;
+			}
 		}
-
-		if (x < right)
-		{
-			var targetY = midY + (up ? -amplitude : amplitude);
-			path.LineTo(new Vector2(right, lastY + (targetY - lastY) * ((right - x) / step)));
-		}
-
-		return path.Build();
+		return low;
 	}
 
 	// firstLine/lineCount exist for paragraphs broken across a page break. TextBlock never pages, so
@@ -1755,7 +1787,6 @@ internal readonly partial struct UnicodeText : IParsedText
 		public readonly Dictionary<(uint color, bool outline), Dictionary<IFont, GlyphBatch>> Glyphs = new();
 		public readonly List<TextDecorationDrawInfo> TextDecorations = new();
 		public readonly List<(float x1, float x2, float top, float thickness, Color color)> TextDecorationLines = new();
-		public readonly Dictionary<(int wordIndex, int lineIndex, float scale), (float left, float right, float y)> SpellCheckUnderlines = new();
 		public readonly List<(float x1, float x2, float y, Color color)> CompositionUnderlines = new();
 		private readonly Stack<Dictionary<IFont, GlyphBatch>> _freeFontMaps = new();
 		private readonly Stack<GlyphBatch> _freeBatches = new();
@@ -1808,11 +1839,6 @@ internal readonly partial struct UnicodeText : IParsedText
 			Reset(TextDecorations, trim);
 			Reset(TextDecorationLines, trim);
 			Reset(CompositionUnderlines, trim);
-			SpellCheckUnderlines.Clear();
-			if (trim && SpellCheckUnderlines.EnsureCapacity(0) > MaxKeptCapacity)
-			{
-				SpellCheckUnderlines.TrimExcess();
-			}
 		}
 
 		// The buffers keep the capacity of an ordinary page of text, about 16K glyphs (32 KB of ids and 128 KB of
@@ -1918,7 +1944,6 @@ internal readonly partial struct UnicodeText : IParsedText
 		var colorAndOutlineToFontToGlyphs = buffers.Glyphs;
 		var textDecorations = buffers.TextDecorations;
 		List<(float x1, float x2, float baseline, Color color, FontDetails font, global::Microsoft.UI.Text.TabLeader leader)>? tabLeaders = null;
-		var spellCheckUnderlines = buffers.SpellCheckUnderlines;
 		var compositionUnderlines = buffers.CompositionUnderlines;
 		List<(IImage image, object key, Rect destination)>? inlineObjectImages = null;
 		var textDecorationLines = buffers.TextDecorationLines;
@@ -1926,7 +1951,6 @@ internal readonly partial struct UnicodeText : IParsedText
 		Rect? caretRect = default;
 
 		var runBreakIndex = 0;
-		var wordBoundariesIndex = 0;
 		var highlighterSlices = highlighterSlicer.GetSegments();
 		var highlighterIndex = 0;
 		Rect? pendingHighContrastBackplate = null;
@@ -1960,7 +1984,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				// previous one ended, and a line that starts at or before the previous one's start scans from the beginning.
 				if (clusterIndex <= previousLineStart)
 				{
-					(highlighterIndex, runBreakIndex, wordBoundariesIndex) = (0, 0, 0);
+					(highlighterIndex, runBreakIndex) = (0, 0);
 				}
 
 				previousLineStart = clusterIndex;
@@ -1981,15 +2005,6 @@ internal readonly partial struct UnicodeText : IParsedText
 			while (_runBreaks[runBreakIndex].end <= cluster.Value.start)
 			{
 				runBreakIndex++;
-			}
-
-			// Word boundaries only place spell-check squiggles; computing them runs ICU word breaking on the first draw.
-			if (_corrections is not null)
-			{
-				while (WordBoundaries[wordBoundariesIndex] <= cluster.Value.start)
-				{
-					wordBoundariesIndex++;
-				}
 			}
 
 			var lineIndex = cluster.Value.lineIndex;
@@ -2158,31 +2173,6 @@ internal readonly partial struct UnicodeText : IParsedText
 				{
 					FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
 					selectionBackground.TryPaint(session.Session, effectiveOpacity, backgroundRect);
-				}
-			}
-
-			if (!clusterHidden && _corrections?[wordBoundariesIndex] is { } correction)
-			{
-				var correctionIndexBase = wordBoundariesIndex == 0 ? 0 : WordBoundaries[wordBoundariesIndex - 1];
-				if (correctionIndexBase + correction.correctionStart <= cluster.Value.start && correctionIndexBase + correction.correctionEnd >= cluster.Value.end)
-				{
-					// Only widen this word's underline span here; one continuous squiggly per word is
-					// built and drawn after the cluster loop. Building a small zigzag per cluster
-					// restarts the wave phase and snaps back to the midline at every cluster boundary,
-					// which renders as an irregular scribble. A word wrapped across lines (or switching
-					// fonts via fallback) gets one wave per (line, font) span.
-					var scale = fontDetails.FontSize / 12.0f;
-					// The wave's top edge (midline - amplitude - half the stroke) sits on the font's descent, so it
-					// clears the descenders. That is below the line box; the owning TextBox draws the squiggles in a
-					// layer clipped to its padding box rather than to the text (see SpellCheckSquiggles).
-					var amplitude = SpellCheckSquigglyAmplitudeScale * scale;
-					var underlineY = y + line.baselineOffset + fontDetails.FontHandle.Descent + amplitude + scale / 2;
-					var underlineLeftX = unalignedX + alignmentOffset;
-					var underlineRightX = underlineLeftX + cluster.Value.width;
-					spellCheckUnderlines[(wordBoundariesIndex, lineIndex, scale)] =
-						spellCheckUnderlines.TryGetValue((wordBoundariesIndex, lineIndex, scale), out var span)
-							? (Math.Min(span.left, underlineLeftX), Math.Max(span.right, underlineRightX), underlineY)
-							: (underlineLeftX, underlineRightX, underlineY);
 				}
 			}
 
@@ -2364,13 +2354,6 @@ internal readonly partial struct UnicodeText : IParsedText
 				GlyphRunRenderer.DrawImage(drawingSession, image, key, destination, effectiveOpacity);
 			}
 		}
-
-		List<SpellCheckSquiggle>? squiggles = null;
-		foreach (var ((_, _, scale), (left, right, midY)) in spellCheckUnderlines)
-		{
-			(squiggles ??= new(spellCheckUnderlines.Count)).Add(new SpellCheckSquiggle(left, right, midY, scale));
-		}
-		_spellCheckSquiggles.Value = squiggles ?? _noSquiggles;
 
 		foreach (var (x1, x2, underlineY, color) in compositionUnderlines)
 		{
