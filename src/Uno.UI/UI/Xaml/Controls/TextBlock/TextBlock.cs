@@ -46,7 +46,7 @@ using Microsoft.UI.Xaml.Internal;
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, IScrollContentOffsetObserver
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
@@ -1513,6 +1513,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					_parsedText = value;
 					Visual.Compositor.InvalidateRender(Visual);
+					OwningTextBox?.OnDisplayBlockParsedTextChanged();
 				}
 			}
 		}
@@ -1624,6 +1625,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <see cref="PasswordBox"/> as well — the engine drives selection and caret for both.
 		/// </summary>
 		internal ITextBoxViewHost? OwningTextBox { get; init; }
+
+		void IScrollContentOffsetObserver.OnScrollOffsetApplied() => OwningTextBox?.OnDisplayBlockScrolled();
 
 		private bool _isSpellCheckEnabled;
 
