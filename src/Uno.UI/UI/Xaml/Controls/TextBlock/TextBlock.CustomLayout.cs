@@ -16,7 +16,7 @@ partial class TextBlock
 			if (!ReferenceEquals(_customTextLayout, value))
 			{
 				_customTextLayout = value;
-				InvalidateMeasure();
+				InvalidateTextLayout();
 			}
 		}
 	}

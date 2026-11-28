@@ -164,7 +164,7 @@ internal readonly partial struct UnicodeText
 			return _lineOpportunityBreaks;
 		}
 
-		private bool Matches(Inline[] inlines, FlowDirection flowDirection)
+		internal bool Matches(Inline[] inlines, FlowDirection flowDirection)
 		{
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
