@@ -8,8 +8,6 @@ using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.UI.Xaml.Media;
-using Uno.UI.Composition.Drawing;
-using Windows.UI;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -228,14 +226,31 @@ partial class RichEditBox
 			}
 		}
 
-		public void DrawSpellCheckSquiggles(IDrawingSession session, Color color)
+		public bool HasSpellCheckSquiggles => Array.Exists(_paragraphs, static p => p.ParsedText.HasSpellCheckSquiggles);
+
+		public void AddSpellCheckSquiggles(List<SpellCheckSquiggle> squiggles, int firstLine, int lineCount)
 		{
+			var endLine = (long)firstLine + lineCount;
 			foreach (var paragraph in _paragraphs)
 			{
-				session.Save();
-				session.Translate(0, (float)paragraph.Top);
-				paragraph.ParsedText.DrawSpellCheckSquiggles(session, color);
-				session.Restore();
+				var paragraphLines = paragraph.ParsedText.VisualLineCount;
+				if (paragraph.FirstLineIndex + paragraphLines <= firstLine)
+				{
+					continue;
+				}
+
+				if (paragraph.FirstLineIndex >= endLine)
+				{
+					break;
+				}
+
+				var first = squiggles.Count;
+				var localFirst = Math.Max(0, firstLine - paragraph.FirstLineIndex);
+				paragraph.ParsedText.AddSpellCheckSquiggles(squiggles, localFirst, (int)Math.Min(paragraphLines, endLine - paragraph.FirstLineIndex) - localFirst);
+				for (var i = first; i < squiggles.Count; i++)
+				{
+					squiggles[i] = squiggles[i] with { MidY = squiggles[i].MidY + (float)paragraph.Top };
+				}
 			}
 		}
 

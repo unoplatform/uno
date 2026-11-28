@@ -70,5 +70,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		/// <summary>Forces an immediate layout pass on the host.</summary>
 		void UpdateLayout();
+
+		/// <summary>Called when a new parse replaces the <see cref="TextBoxView.DisplayBlock"/>'s parsed text.</summary>
+		void OnDisplayBlockParsedTextChanged();
+
+		/// <summary>Called when the scroll presenter moves the <see cref="TextBoxView.DisplayBlock"/>.</summary>
+		void OnDisplayBlockScrolled();
 	}
 }

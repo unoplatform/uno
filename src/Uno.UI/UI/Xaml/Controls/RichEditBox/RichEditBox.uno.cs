@@ -394,6 +394,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		ContentControl? ITextBoxViewHost.ContentElement => _contentElement;
 
+		void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+		void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
+
 		FontFamily ITextBoxViewHost.FontFamily => _document?.IsMathMode == true
 			? new FontFamily(global::Microsoft.UI.Text.RichEditTextDocument.MathRenderingFontFamilyName)
 			: FontFamily;

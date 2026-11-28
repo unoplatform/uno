@@ -76,8 +76,8 @@ public partial class Given_UnicodeTextOptions
 	public async Task When_DrawLines_Offsets_Every_Element(bool highContrast)
 	{
 		// Every element the engine places per line: glyphs, underline and strikethrough, character background, tab
-		// leader, highlight and selection fills, high-contrast backplates, spell-check squiggles, the composition
-		// underline, an inline image, list markers, and the caret on the ending line. Each line drawn at its own offset
+		// leader, highlight and selection fills, high-contrast backplates, the composition underline,
+		// an inline image, list markers, and the caret on the ending line. Each line drawn at its own offset
 		// must look exactly like that line drawn alone at the layout's position under a translated session.
 		var originalAdjustment = Application.Current.HighContrastAdjustment;
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;
@@ -146,7 +146,6 @@ public partial class Given_UnicodeTextOptions
 			var offsetLines = await Render(host, (in Visual.PaintingSession session) =>
 			{
 				layout.DrawLines(host, session, lines, caret, highlighters, compositionRange, false, null);
-				layout.DrawSpellCheckSquiggles(session.Session, Colors.Red);
 			});
 			var linesAlone = await Render(host, (in Visual.PaintingSession session) =>
 			{
@@ -155,14 +154,12 @@ public partial class Given_UnicodeTextOptions
 					session.Session.Save();
 					session.Session.Translate(offsets[i].X, offsets[i].Y);
 					layout.DrawLines(host, session, [layout.GetLineDraw(i)], caret, highlighters, compositionRange, false, null);
-					layout.DrawSpellCheckSquiggles(session.Session, Colors.Red);
 					session.Session.Restore();
 				}
 			});
 			var inPlace = await Render(host, (in Visual.PaintingSession session) =>
 			{
 				layout.DrawLines(host, session, null, caret, highlighters, compositionRange, false, null);
-				layout.DrawSpellCheckSquiggles(session.Session, Colors.Red);
 			});
 
 			await ImageAssert.AreNotEqualAsync(offsetLines, inPlace);
