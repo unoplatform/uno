@@ -1087,9 +1087,23 @@ internal readonly partial struct UnicodeText : IParsedText
 	/// Whether laying the same text out in <paramref name="availableSize"/> would give this exact result, because the
 	/// dimensions that differ from the size this was parsed with are not ones the layout depends on.
 	/// </summary>
-	internal bool IsLayoutValidFor(Size availableSize)
+	internal bool IsLayoutValidFor(Size availableSize) => IsLayoutExactFor(availableSize);
+
+	/// <summary>
+	/// Whether a new layout in <paramref name="availableSize"/> would be exactly this one: the dimensions that differ are
+	/// not ones the layout used. Measure relies on it; <see cref="IsLayoutValidFor"/> is arrange's, which may allow for
+	/// the rounding of arrange sizes.
+	/// </summary>
+	internal bool IsLayoutExactFor(Size availableSize)
 		=> (!_layoutUsesAvailableWidth || availableSize.Width == _availableSize.Width)
 		&& (!_layoutUsesAvailableHeight || availableSize.Height == _availableSize.Height);
+
+	internal bool HasInlineObjects => _inlineObjects is not null;
+
+	// Whether this layout kept its shaping and the inlines still read as they did for it, by the shaping's own comparison: it
+	// sees what changes without invalidating the block (a Run's rich formatting, the UI culture, the symbols font).
+	internal bool IsShapingCurrentFor(Inline[] inlines, FlowDirection flowDirection)
+		=> _shapedText is { } shaped && shaped.Matches(inlines, flowDirection);
 
 	// Printable ASCII (plus tab) has no mandatory line breaks and needs no ICU break analysis for NoWrap text.
 	private static bool IsAsciiWithoutLineBreaks(string text)
