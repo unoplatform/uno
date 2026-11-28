@@ -227,6 +227,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			else
 			{
+				UpdateBlockStack(text);
 				DisplayBlock.Text = text;
 			}
 
