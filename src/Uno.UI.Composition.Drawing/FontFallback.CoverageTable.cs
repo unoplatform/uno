@@ -47,6 +47,13 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		"Noto Music",
 	};
 
+	// Added after the others, so they only serve what no other family covers, or what a family that failed to load covered:
+	// text that one of the others drew keeps its font.
+	private static readonly HashSet<string> _lastResortFamilies = new(StringComparer.Ordinal)
+	{
+		"Noto Sans Symbols 2",
+	};
+
 	/// <summary>
 	/// Creates a new fallback service backed by the given coverage table and font-stream provider.
 	/// </summary>
@@ -176,13 +183,19 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	}
 
 	/// <summary>
-	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load. For a letter or
-	/// mark, script fonts come first and symbol fonts last.
+	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load, and the last-resort ones
+	/// while another remains. For a letter or mark, script fonts come first and symbol fonts last.
 	/// </summary>
 	private IEnumerable<string> GetCandidateFamilies(int codepoint, bool isText)
 	{
 		var families = GetFamiliesForCodepoint(codepoint, _coverageTable)
-			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null);
+			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null)
+			.ToList();
+		if (families.Any(family => !_lastResortFamilies.Contains(family)))
+		{
+			families.RemoveAll(_lastResortFamilies.Contains);
+		}
+
 		return isText ? families.OrderBy(_symbolFamilies.Contains) : families;
 	}
 
