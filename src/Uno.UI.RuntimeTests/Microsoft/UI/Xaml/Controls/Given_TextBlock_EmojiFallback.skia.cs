@@ -213,6 +213,61 @@ public class Given_TextBlock_EmojiFallback
 		Assert.AreEqual(1, attempts);
 	}
 
+	private const string TextFamily = "Noto Sans Symbols 2";
+
+	private static NotoFontFallbackService.EmojiAwareFallbackService CreateEmojiAware(bool textLoads, bool emojiLoads, List<string> fetched)
+	{
+		// U+2764 defaults to text, U+231A to emoji; the text font covers both, like Noto Sans Symbols 2.
+		var text = new CoverageTableFontFallbackService([new(0x231A, 0x231B, [TextFamily]), new(0x2764, 0x2765, [TextFamily])], Provider(textLoads, fetched));
+		var emoji = new CoverageTableFontFallbackService([new(0x231A, 0x231B, [EmojiFallbackData.FontFamily]), new(0x2764, 0x2765, [EmojiFallbackData.FontFamily])], Provider(emojiLoads, fetched));
+		return new NotoFontFallbackService.EmojiAwareFallbackService(text, emoji);
+
+		static Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> Provider(bool loads, List<string> fetched)
+			=> (family, _, _, _, _) =>
+			{
+				fetched.Add(family);
+				return loads ? Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 })) : throw new InvalidDataException(family);
+			};
+	}
+
+	[TestMethod]
+	[DataRow(true, true, 0x2764, TextFamily, DisplayName = "text default, both load")]
+	[DataRow(false, true, 0x2764, EmojiFallbackData.FontFamily, DisplayName = "text default, text font fails")]
+	[DataRow(true, true, 0x231A, EmojiFallbackData.FontFamily, DisplayName = "emoji default, both load")]
+	[DataRow(true, false, 0x231A, TextFamily, DisplayName = "emoji default, emoji font fails")]
+	public async Task When_A_Fallback_Font_Fails_Then_The_Other_Draws_It(bool textLoads, bool emojiLoads, int codepoint, string expected)
+	{
+		var SUT = CreateEmojiAware(textLoads, emojiLoads, []);
+		Assert.AreEqual(expected, await SUT.GetFontFamilyForCodepoint(codepoint));
+	}
+
+	[TestMethod]
+	public async Task When_Last_Resort_Font_Loaded_Then_Others_Keep_What_They_Covered()
+	{
+		var fetched = new List<string>();
+		var SUT = new CoverageTableFontFallbackService(
+			[new(0x25B6, 0x25B7, ["Noto Sans Math", TextFamily]), new(0x2764, 0x2765, [TextFamily])],
+			(family, _, _, _, _) =>
+			{
+				fetched.Add(family);
+				return Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 }));
+			});
+
+		Assert.AreEqual(TextFamily, await SUT.GetFontFamilyForCodepoint(0x2764));
+		Assert.AreEqual("Noto Sans Math", await SUT.GetFontFamilyForCodepoint(0x25B6), "A symbol another font covers shouldn't move to the font added last.");
+		CollectionAssert.AreEqual(new[] { TextFamily, "Noto Sans Math" }, fetched);
+	}
+
+	[TestMethod]
+	public async Task When_Font_Fails_Then_Last_Resort_Font_Covers_Its_Codepoints()
+	{
+		var SUT = new CoverageTableFontFallbackService(
+			[new(0x25B6, 0x25B7, ["Noto Sans Math", TextFamily])],
+			(family, _, _, _, _) => family == TextFamily ? Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 })) : throw new InvalidDataException(family));
+
+		Assert.AreEqual(TextFamily, await SUT.GetFontFamilyForCodepoint(0x25B6));
+	}
+
 	private static async Task<Microsoft.UI.Xaml.Documents.TextFormatting.FontDetails> GetEmojiFont(float fontSize)
 	{
 		var details = await Microsoft.UI.Xaml.Documents.TextFormatting.FontDetailsCache.GetFontForCodepoint(
