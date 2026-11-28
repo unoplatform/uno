@@ -61,6 +61,8 @@ internal sealed class TextBoxTouchLoupe
 	// Test hook: whether the loupe is actually painted.
 	internal bool IsShowing => _popup?.IsOpen is true;
 
+	internal TextBlock TextForTesting => _text;
+
 	/// <summary>Shows the loupe magnifying <paramref name="source"/> around <paramref name="localCaret"/>.</summary>
 	/// <param name="source">The text surface being edited. Its text and font are copied.</param>
 	/// <param name="localCaret">The caret, in <paramref name="source"/>'s coordinates.</param>
