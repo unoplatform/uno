@@ -367,6 +367,84 @@ public partial class Given_UnicodeTextOptions
 	}
 
 	[TestMethod]
+	public async Task When_DrawLines_Colours_Each_Run_With_Its_Own_Brush()
+	{
+		// The draw loop converts a brush to a colour once for a stretch of clusters that share it. Each run must still
+		// be drawn in its own brush: one brush after another and back to the first instance, a highlighter's foreground
+		// over a run, an outlined run, a right-to-left run; a hidden run draws nothing. A brush whose colour changes between
+		// two draws is drawn in its new colour.
+		var host = new Border { Width = 1100, Height = 120 };
+		try
+		{
+			await UITestHelper.Load(host);
+
+			var red = new SolidColorBrush(Colors.Red);
+			Run P(string text, Brush brush, FlowDirection? flowDirection = null)
+			{
+				var run = R(text, flowDirection);
+				run.FontSize = 48;
+				run.Foreground = brush;
+				return run;
+			}
+			var outlined = P("MMM ", new SolidColorBrush(Colors.Purple));
+			outlined.RichEditOutline = true;
+			var hidden = P("MMM ", new SolidColorBrush(Colors.Magenta));
+			hidden.IsHidden = true;
+			var inlines = new Inline[]
+			{
+				P("MMM ", red),
+				P("MMM ", new SolidColorBrush(Colors.Blue)),
+				P("MMM ", red),
+				P("MMM ", new SolidColorBrush(Colors.Green)),
+				hidden,
+				outlined,
+				P("MMM", new SolidColorBrush(Colors.Brown), FlowDirection.RightToLeft),
+			};
+			await WaitForFonts(inlines, 1100);
+			var layout = Layout(inlines, 1100);
+			Assert.AreEqual(1, layout.LineCount, "One line.");
+			var highlighters = new[] { new TextHighlighter { Foreground = new SolidColorBrush(Colors.Orange), Ranges = { new TextRange { StartIndex = 12, Length = 4 } } } };
+
+			var bitmap = await Render(host, (in Visual.PaintingSession session) =>
+				layout.DrawLines(host, session, null, null, highlighters, null, false, null));
+
+			var info = layout.GetLineInfo(0);
+			var clusters = layout.GetLineForTests(0).Clusters;
+			System.Drawing.Rectangle Box(int start, int end)
+			{
+				var inRun = clusters.Where(c => c.Start >= start && c.End <= end && c.Width > 0).ToArray();
+				Assert.IsTrue(inRun.Length > 0, $"Clusters for [{start}, {end})");
+				var left = inRun.Min(c => c.X);
+				var right = inRun.Max(c => c.X + c.Width);
+				return new System.Drawing.Rectangle((int)left, (int)info.Top, (int)Math.Ceiling(right - left), (int)Math.Ceiling(info.Height));
+			}
+
+			ImageAssert.HasColorInRectangle(bitmap, Box(0, 3), Colors.Red, tolerance: 10);
+			ImageAssert.HasColorInRectangle(bitmap, Box(4, 7), Colors.Blue, tolerance: 10);
+			ImageAssert.HasColorInRectangle(bitmap, Box(8, 11), Colors.Red, tolerance: 10);
+			ImageAssert.DoesNotHaveColorInRectangle(bitmap, Box(8, 11), Colors.Blue, tolerance: 10);
+			ImageAssert.HasColorInRectangle(bitmap, Box(12, 15), Colors.Orange, tolerance: 10);
+			ImageAssert.DoesNotHaveColorInRectangle(bitmap, Box(12, 15), Colors.Green, tolerance: 10);
+			ImageAssert.HasColorInRectangle(bitmap, Box(20, 23), Colors.Purple, tolerance: 10);
+			ImageAssert.HasColorInRectangle(bitmap, Box(24, 27), Colors.Brown, tolerance: 10);
+			ImageAssert.DoesNotHaveColorInRectangle(bitmap, new System.Drawing.Rectangle(0, 0, bitmap.Width, bitmap.Height), Colors.Magenta, tolerance: 10);
+
+			// The same brush with another colour: the next draw takes the new one.
+			red.Color = Colors.Teal;
+			var redrawn = await Render(host, (in Visual.PaintingSession session) =>
+				layout.DrawLines(host, session, null, null, highlighters, null, false, null));
+			ImageAssert.HasColorInRectangle(redrawn, Box(0, 3), Colors.Teal, tolerance: 10);
+			ImageAssert.DoesNotHaveColorInRectangle(redrawn, Box(0, 3), Colors.Red, tolerance: 10);
+			ImageAssert.HasColorInRectangle(redrawn, Box(8, 11), Colors.Teal, tolerance: 10);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	[TestMethod]
 	public async Task When_DrawLines_Identity_Matches_Draw()
 	{
 		// A TextBlock's own layout, drawn by Draw and by DrawLines with every line at the layout's position.
