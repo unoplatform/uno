@@ -1580,6 +1580,12 @@ namespace Microsoft.UI.Xaml
 
 			var currentParent = child.GetParent() as UIElement;
 
+			// Already ours, or set as ours by a caller (UIElementCollection.Insert) while still listed by another parent.
+			if (currentParent == this && child.Visual.Parent is not null)
+			{
+				(_parentsWithDuplicateChildren ??= new()).AddOrUpdate(this, _duplicateChildrenMarker);
+			}
+
 			// Remove child from current parent, if any
 			if (currentParent != this && currentParent != null)
 			{
@@ -1672,19 +1678,63 @@ namespace Microsoft.UI.Xaml
 
 		internal bool RemoveChild(UIElement child)
 		{
-			if (_children.Remove(child))
+			var index = IndexOfChild(child);
+			if (index < 0)
 			{
-				TrackStubChild(child, -1);
-				UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
-				InnerRemoveChild(child);
-
-				// Force a new measure of this element
-				InvalidateMeasure();
-
-				return true;
+				return false;
 			}
 
-			return false;
+			RemoveChildAtCore(index);
+			return true;
+		}
+
+		/// <summary>
+		/// Removes <paramref name="child"/>, expected at <paramref name="index"/>: without searching for it when it is there.
+		/// </summary>
+		internal void RemoveChildAt(int index, UIElement child)
+		{
+			// Otherwise, as when the child may also be listed before this index, the entry a removal by reference finds.
+			if (!MayHaveDuplicateChildren && (uint)index < (uint)_children.Count && ReferenceEquals(_children[index], child))
+			{
+				RemoveChildAtCore(index);
+			}
+			else
+			{
+				RemoveChild(child);
+			}
+		}
+
+		// Children are mostly removed at either end (a list recycling its containers, a stack of popups, a content swap).
+		private int IndexOfChild(UIElement child)
+		{
+			var children = _children;
+			var last = children.Count - 1;
+			if (last >= 0 && !MayHaveDuplicateChildren)
+			{
+				if (ReferenceEquals(children[0], child))
+				{
+					return 0;
+				}
+
+				if (ReferenceEquals(children[last], child))
+				{
+					return last;
+				}
+			}
+
+			return children.IndexOf(child);
+		}
+
+		private void RemoveChildAtCore(int index)
+		{
+			var child = _children[index];
+			_children.RemoveAt(index);
+			TrackStubChild(child, -1);
+			UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
+			InnerRemoveChild(child, index);
+
+			// Force a new measure of this element
+			InvalidateMeasure();
 		}
 
 		internal UIElement ReplaceChild(int index, UIElement child)
@@ -1693,7 +1743,7 @@ namespace Microsoft.UI.Xaml
 
 			if (!ReferenceEquals(child, previous))
 			{
-				RemoveChild(previous);
+				RemoveChildAt(index, previous);
 				AddChild(child, index);
 			}
 
@@ -1715,6 +1765,7 @@ namespace Microsoft.UI.Xaml
 
 			_children.Clear();
 			_elementStubChildrenCount = 0;
+			_parentsWithDuplicateChildren?.Remove(this);
 			InvalidateMeasure();
 		}
 
@@ -1726,12 +1777,22 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		private void InnerRemoveChild(UIElement child)
+		/// <param name="index">The index the child had among the children, or -1 if unknown.</param>
+		private void InnerRemoveChild(UIElement child, int index = -1)
 		{
 			child.SetParent(null);
-			if (Visual != null)
+			if (Visual is { } visual)
 			{
-				Visual.Children.Remove(child.Visual);
+				// A child's visual sits at its index among the children, unless other visuals were inserted below them
+				// (counted by the difference of the counts) or between them: the search covers that.
+				var visuals = visual.Children;
+				if (index < 0
+					|| MayHaveDuplicateChildren
+					|| !(visuals.RemoveIfAt(child.Visual, index)
+						|| visuals.RemoveIfAt(child.Visual, index + visuals.Count - _children.Count - 1)))
+				{
+					visuals.Remove(child.Visual);
+				}
 			}
 			OnChildRemoved(child);
 		}
