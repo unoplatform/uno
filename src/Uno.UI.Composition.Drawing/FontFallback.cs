@@ -141,6 +141,20 @@ public static class FontFallback
 		return null;
 	}
 
+	/// <summary>
+	/// Like <see cref="MatchCharacterAsync"/>, for a codepoint that U+FE0E asks to draw as text: a text font that covers it,
+	/// or <c>null</c> when none does (the caller then takes the emoji font). Only the browser's fallback tells them apart.
+	/// </summary>
+	internal static async ValueTask<IFont?> MatchTextPresentationAsync(IFontProvider provider, int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		if (!OperatingSystem.IsBrowser() || (_noto ??= NotoFontFallbackService.Instance) is not NotoFontFallbackService.EmojiAwareFallbackService noto)
+		{
+			return null;
+		}
+
+		return await MatchFamily(provider, noto, await noto.GetTextFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+	}
+
 	private static async ValueTask<IFont?> MatchFamily(IFontProvider provider, IFontFallbackService noto, string? family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 	{
 		if (family is null)
