@@ -614,18 +614,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null);
 
 			SUT.ItemContainerStyle = CreateContentPresenterOpacityStyle(0.5);
-			await WindowHelper.WaitForIdle();
-
-			var c0 = (ContentPresenter)SUT.ContainerFromIndex(0);
-			var c1 = (ContentPresenter)SUT.ContainerFromIndex(1);
-			Assert.AreEqual(0.5, c0.Opacity);
-			Assert.AreEqual(0.5, c1.Opacity);
+			await AssertContainersOpacity(SUT, 0.5);
 
 			SUT.ItemContainerStyle = null;
-			await WindowHelper.WaitForIdle();
-
-			Assert.AreEqual(1.0, c0.Opacity);
-			Assert.AreEqual(1.0, c1.Opacity);
+			await AssertContainersOpacity(SUT, 1.0);
 		}
 
 		[TestMethod]
@@ -639,23 +631,52 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null);
 
 			SUT.ItemContainerStyleSelector = new TestStyleSelector { Style = CreateContentPresenterOpacityStyle(0.5) };
-			await WindowHelper.WaitForIdle();
+			await AssertContainersOpacity(SUT, 0.5);
+		}
 
-			Assert.AreEqual(0.5, ((ContentPresenter)SUT.ContainerFromIndex(0)).Opacity);
-			Assert.AreEqual(0.5, ((ContentPresenter)SUT.ContainerFromIndex(1)).Opacity);
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26423")]
+		public async Task When_ItemContainerStyleSelector_Set_While_ItemContainerStyle_Set()
+		{
+			var SUT = new ItemsControl { ItemsSource = new[] { "a", "b" } };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null);
+
+			SUT.ItemContainerStyle = CreateContentPresenterOpacityStyle(0.5);
+			await AssertContainersOpacity(SUT, 0.5);
+
+			// The selector is ignored while ItemContainerStyle is set.
+			SUT.ItemContainerStyleSelector = new TestStyleSelector { Style = CreateContentPresenterOpacityStyle(0.25) };
+			await AssertContainersOpacity(SUT, 0.5);
+
+			// Clearing ItemContainerStyle lets the selector take over.
+			SUT.ItemContainerStyle = null;
+			await AssertContainersOpacity(SUT, 0.25);
+		}
+
+		private static async Task AssertContainersOpacity(ItemsControl itemsControl, double expected)
+		{
+			// WinUI regenerates the containers when the style changes, so query them again after the next layout pass.
+			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => itemsControl.ContainerFromIndex(0) is not null && itemsControl.ContainerFromIndex(1) is not null);
+
+			Assert.AreEqual(expected, ((ContentPresenter)itemsControl.ContainerFromIndex(0)).Opacity);
+			Assert.AreEqual(expected, ((ContentPresenter)itemsControl.ContainerFromIndex(1)).Opacity);
 		}
 
 		private static Style CreateContentPresenterOpacityStyle(double opacity)
 			=> (Style)XamlReader.Load(
 				"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContentPresenter'>" +
 				$"<Setter Property='Opacity' Value='{opacity.ToString(System.Globalization.CultureInfo.InvariantCulture)}'/></Style>");
-	}
 
-	internal class TestStyleSelector : StyleSelector
-	{
-		public Style Style { get; set; }
+		private class TestStyleSelector : StyleSelector
+		{
+			public Style Style { get; set; }
 
-		protected override Style SelectStyleCore(object item, DependencyObject container) => Style;
+			protected override Style SelectStyleCore(object item, DependencyObject container) => Style;
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl
