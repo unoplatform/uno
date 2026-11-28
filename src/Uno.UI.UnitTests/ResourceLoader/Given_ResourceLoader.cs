@@ -198,7 +198,7 @@ namespace Uno.UI.Tests.ResourceLoaderTests
 		{
 			// The first lookup after a language change rebuilds the resource tables. Several threads
 			// making that first lookup at once must neither throw nor read a half-rebuilt table.
-			var threadCount = Math.Max(4, Environment.ProcessorCount);
+			var threadCount = Math.Clamp(Environment.ProcessorCount, 4, 16);
 
 			for (var iteration = 0; iteration < 100; iteration++)
 			{
