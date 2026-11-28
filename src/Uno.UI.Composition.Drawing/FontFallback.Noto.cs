@@ -108,37 +108,7 @@ internal static class NotoFontFallbackService
 		}
 		else if (fontFamily == EmojiFallbackData.FontFamily)
 		{
-			using var source = await AppDataUriEvaluator.ToStream(new Uri(EmojiFallbackData.FontUrl), ct);
-			// Read into one exactly-bounded buffer: a growing MemoryStream plus ToArray would peak at several
-			// times the font size, which on WASM permanently grows the heap.
-			var bytes = new byte[6 * 1024 * 1024];
-			var length = 0;
-			while (true)
-			{
-				if (length == bytes.Length)
-				{
-					if (await source.ReadAsync(new byte[1], ct) != 0)
-					{
-						throw new InvalidDataException("The emoji fallback font exceeds its maximum permitted size.");
-					}
-					break;
-				}
-
-				var read = await source.ReadAsync(bytes.AsMemory(length), ct);
-				if (read == 0)
-				{
-					break;
-				}
-				length += read;
-			}
-
-			var hash = Convert.ToHexStringLower(SHA256.HashData(bytes.AsSpan(0, length)));
-			if (!string.Equals(hash, EmojiFallbackData.FontSha256, StringComparison.Ordinal))
-			{
-				throw new InvalidDataException("The emoji fallback font failed integrity validation.");
-			}
-
-			return new MemoryStream(bytes, 0, length, writable: false);
+			return await FetchEmojiFontStream(ct);
 		}
 
 		if (!FallbackFontMaps.FontWeightsToRawUrls.TryGetValue(fontFamily, out var variants))
@@ -148,6 +118,29 @@ internal static class NotoFontFallbackService
 
 		var uri = new Uri(variants["Regular"]);
 		return await AppDataUriEvaluator.ToStream(uri, ct);
+	}
+
+	// The font is pinned by its hash, so its length is known too: its bytes go into one array of that size, and a response of
+	// any other length fails like a changed byte. The fallback service logs the failure once and doesn't fetch it again.
+	internal static async Task<Stream?> FetchEmojiFontStream(CancellationToken ct)
+	{
+		using var source = await AppDataUriEvaluator.OpenReadAsync(new Uri(EmojiFallbackData.FontUrl), ct);
+		return await ReadEmojiFont(source, EmojiFallbackData.FontUrl, ct);
+	}
+
+	internal static async Task<Stream> ReadEmojiFont(Stream source, string origin, CancellationToken ct)
+	{
+		var bytes = new byte[EmojiFallbackData.FontLength];
+		var length = await source.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
+		if (length != bytes.Length
+			|| await source.ReadAsync(new byte[1], ct) != 0
+			|| !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), EmojiFallbackData.FontSha256, StringComparison.Ordinal))
+		{
+			throw new InvalidDataException($"The emoji font from {origin} isn't the expected file (SHA-256 {EmojiFallbackData.FontSha256}).");
+		}
+
+		// Exposed, so that the fallback service keeps this array rather than copying it.
+		return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
 	}
 
 	private sealed class EmojiAwareFallbackService : IFontFallbackService

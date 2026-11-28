@@ -31,7 +31,10 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	private readonly IReadOnlyList<FontFallbackCoverageRange> _coverageTable;
 	private readonly Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> _fontStreamProvider;
 	private readonly HashSet<int> _missingCodepoints = new();
+	// A family's bytes, or null when it failed to load. Empty once they were handed out: the caller keeps them in the file it
+	// loads, so the service keeps them only weakly from then on (see GetFontStreamForFontFamily).
 	private readonly Dictionary<string, byte[]?> _fetchedFonts = new();
+	private readonly Dictionary<string, WeakReference<byte[]>> _handedOutFonts = new();
 	private readonly Dictionary<int, Task<string?>> _familyForCodepoint = new();
 	private Task? _fetchTask;
 
@@ -83,20 +86,43 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	public async Task<Stream?> GetFontStreamForFontFamily(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style)
 	{
 		NativeDispatcher.CheckThreadAccess();
-		if (_fetchedFonts.TryGetValue(fontFamily, out var bytes))
+		if (!_fetchedFonts.ContainsKey(fontFamily))
 		{
-			return bytes is null ? null : new MemoryStream(bytes, writable: false);
+			if (_fetchTask is null)
+			{
+				return null;
+			}
+
+			await _fetchTask;
 		}
 
-		if (_fetchTask is null)
+		if (!_fetchedFonts.TryGetValue(fontFamily, out var bytes) || bytes is null)
 		{
 			return null;
 		}
 
-		await _fetchTask;
-		return _fetchedFonts.TryGetValue(fontFamily, out bytes) && bytes is not null
-			? new MemoryStream(bytes, writable: false)
-			: null;
+		if (bytes.Length > 0)
+		{
+			_fetchedFonts[fontFamily] = [];
+			_handedOutFonts[fontFamily] = new WeakReference<byte[]>(bytes);
+			return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+		}
+
+		// Asked again after the first caller let go of them (another font provider): fetch them again.
+		if (_handedOutFonts.TryGetValue(fontFamily, out var handedOut) && handedOut.TryGetTarget(out bytes))
+		{
+			return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+		}
+
+		try
+		{
+			return await _fontStreamProvider(fontFamily, weight, stretch, style, CancellationToken.None);
+		}
+		catch (Exception e)
+		{
+			this.LogError()?.Error($"Font stream provider failed for {fontFamily}", e);
+			return null;
+		}
 	}
 
 	private async Task<string?> GetFontFamilyForCodepointInternal(int codepoint)
