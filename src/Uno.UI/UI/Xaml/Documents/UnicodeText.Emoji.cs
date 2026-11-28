@@ -1,0 +1,79 @@
+#nullable enable
+
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
+using Uno.UI.Composition.Drawing;
+
+namespace Microsoft.UI.Xaml.Documents;
+
+internal readonly partial struct UnicodeText
+{
+	private const int VariationSelector15 = 0xFE0E; // text presentation
+	private const int VariationSelector16 = 0xFE0F; // emoji presentation
+
+	// Any emoji-presentation codepoint resolves the emoji font: asking for the sequence's base instead would get a text
+	// font for the bases that default to text (U+2764 HEAVY BLACK HEART), which U+FE0F asks to draw as emoji.
+	private const int EmojiFontProbe = 0x1F600;
+
+	// Every codepoint that starts emoji fallback is at or above U+00A9, but for the keycap bases (# * 0-9).
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static bool MayStartEmoji(int codepoint)
+		=> codepoint >= 0xA9 || codepoint is '#' or '*' or (>= '0' and <= '9');
+
+	/// <summary>
+	/// The length of the extended grapheme cluster at <paramref name="index"/> when it is an emoji sequence the browser's
+	/// fallback draws whole, with the font for it in <paramref name="clusterFont"/> (null until that font has loaded), or 0
+	/// when the cluster takes the per-codepoint path, as it also does when the font it needs can't load. A cluster is drawn
+	/// as a colour emoji when one of its codepoints defaults to emoji presentation (Emoji_Presentation=Yes) or U+FE0F asks for
+	/// it, and with a text font that has its base when U+FE0E asks for text. A lone emoji-presentation codepoint the text's
+	/// own font has stays in it, as with DirectWrite. <paramref name="fontPending"/> tells whether that font is still loading.
+	/// </summary>
+	private static int GetEmojiClusterLength(Inline inline, string text, int index, int codepoint, IFontCacheUpdateListener fontListener, out FontDetails? clusterFont, out bool fontPending)
+	{
+		clusterFont = null;
+		fontPending = false;
+		var hasEmoji = false;
+		var defaultsToEmoji = false;
+		var asksForEmoji = false;
+		var asksForText = false;
+		var codepoints = 0;
+		var length = StringInfo.GetNextTextElementLength(text, index);
+		for (int i = index, codepointLength; i < index + length; i += codepointLength)
+		{
+			var current = ReadCodepoint(text, i, out codepointLength);
+			codepoints++;
+			asksForEmoji |= current == VariationSelector16;
+			asksForText |= current == VariationSelector15;
+			if (NotoFontFallbackService.IsEmojiCodepoint(current))
+			{
+				hasEmoji = true;
+				defaultsToEmoji |= NotoFontFallbackService.IsDefaultEmojiPresentation(current);
+			}
+		}
+
+		if (!hasEmoji || inline.FontInfo.FontHandle.ContainsGlyph(codepoint) && (codepoints == 1 || asksForText))
+		{
+			return 0;
+		}
+
+		var fontSize = (float)inline.FontSize;
+		if (asksForText)
+		{
+			// A text font that has the base, or else the per-codepoint path, which takes the emoji font rather than none.
+			var textFont = FontDetailsCache.GetTextPresentationFontForCodepoint(codepoint, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
+			clusterFont = TryGetLoadedFont(textFont, ~codepoint, fontListener, out fontPending);
+			return clusterFont is not null || fontPending ? length : 0;
+		}
+
+		if (!(asksForEmoji || defaultsToEmoji))
+		{
+			return 0;
+		}
+
+		// Without the emoji font (it failed to load), the per-codepoint path still draws what a text font has.
+		var emojiFont = FontDetailsCache.GetFontForCodepoint(EmojiFontProbe, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
+		clusterFont = TryGetLoadedFont(emojiFont, EmojiFontProbe, fontListener, out fontPending);
+		return clusterFont is not null || fontPending ? length : 0;
+	}
+}

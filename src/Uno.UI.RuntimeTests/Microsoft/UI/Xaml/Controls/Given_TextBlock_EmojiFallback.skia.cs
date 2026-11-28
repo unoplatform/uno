@@ -242,6 +242,14 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
+	public async Task When_Text_Presentation_Asked_Then_Text_Font_Even_For_Emoji_Default()
+	{
+		var SUT = CreateEmojiAware(textLoads: true, emojiLoads: true, []);
+		Assert.AreEqual(TextFamily, await SUT.GetTextFontFamilyForCodepoint(0x231A));
+		Assert.IsNull(await SUT.GetTextFontFamilyForCodepoint(0x1F600));
+	}
+
+	[TestMethod]
 	public async Task When_Last_Resort_Font_Loaded_Then_Others_Keep_What_They_Covered()
 	{
 		var fetched = new List<string>();

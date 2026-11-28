@@ -297,17 +297,28 @@ internal static class FontDetailsCache
 		}
 	}
 
+	// The provider resolves the codepoint through the installed fonts first, then its platform fallback (e.g. the
+	// browser's on-demand Noto fetch). An installed match completes synchronously, so the caller's IsCompleted
+	// fast-path keeps working; only a fetch defers.
 	public static Task<FontDetails?> GetFontForCodepoint(
 		int codepoint,
 		float fontSize,
 		FontWeight weight,
 		FontStretch stretch,
 		FontStyle style)
+		=> ToFontDetails(FontProvider.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize), fontSize);
+
+	/// <summary>A text font for a codepoint that U+FE0E asks to draw as text, or <c>null</c> when only the emoji font has it.</summary>
+	public static Task<FontDetails?> GetTextPresentationFontForCodepoint(
+		int codepoint,
+		float fontSize,
+		FontWeight weight,
+		FontStretch stretch,
+		FontStyle style)
+		=> ToFontDetails(FontFallback.MatchTextPresentationAsync(FontProvider, codepoint, weight, stretch, style, fontSize), fontSize);
+
+	private static Task<FontDetails?> ToFontDetails(ValueTask<IFont?> match, float fontSize)
 	{
-		// The provider resolves the codepoint through the installed fonts first, then its platform fallback (e.g. the
-		// browser's on-demand Noto fetch). An installed match completes synchronously, so the caller's IsCompleted
-		// fast-path keeps working; only a fetch defers.
-		var match = FontProvider.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
 		if (match.IsCompletedSuccessfully)
 		{
 			var font = match.Result;
