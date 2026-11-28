@@ -507,7 +507,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		// take a negative size (arranged with a Padding larger than the final size), which is laid out again.
 		float minWidth = 0, maxWidthExclusive = float.PositiveInfinity;
 		double minHeight = 0, maxHeightExclusive = double.PositiveInfinity;
-		var lines = new List<Line>();
+		// Sized from the hard line breaks, a lower bound: a short text never pays for lines it doesn't have.
+		var lines = new List<Line>(Math.Max(1, shaped.HardLineBreaks + (_text[^1] is '\r' or '\n' ? 0 : 1)));
 		{ // line breaking
 			float lineWidth = 0;
 			float lineWidthWithoutTrailingSpaces = 0;
@@ -973,8 +974,10 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		float maxLineWidth = 0;
 		Dictionary<(IFont font, string text), MarkerShape>? markerShapes = null;
-		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>();
-		_clustersInLogicalOrder = new();
+		// One entry per cluster: sized exactly, unless trimming or MaxLines dropped clusters (then they'd over-reserve).
+		var clusterCapacity = textTrimming is TextTrimming.None && maxLines == 0 ? clusterBreaks.Count : 0;
+		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>(clusterCapacity);
+		_clustersInLogicalOrder = new(clusterCapacity);
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -1026,6 +1029,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			maxLineWidth = Math.Max(maxLineWidth, endingWidth);
 		}
 
+		List<LinkedListNode<Cluster>>? lineNodes = null;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -1069,7 +1073,8 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			var clusterBeforeBegin = line.clusterStart.Previous;
 
-			var nodes = new List<LinkedListNode<Cluster>>();
+			var nodes = lineNodes ??= new List<LinkedListNode<Cluster>>();
+			nodes.Clear();
 			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
 			{
 				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[ToBidiIndex(textToBidi, clusterNode.Value.start) - bidiLineStart] % 2 == 1 };
