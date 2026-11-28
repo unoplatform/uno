@@ -539,6 +539,7 @@ static class FontWhitelist
 		"Noto Sans",
 		"Noto Music",
 		"Noto Sans Symbols",
+		"Noto Sans Symbols 2",
 		"Noto Sans Adlam",
 		"Noto Sans Anatolian Hieroglyphs",
 		"Noto Sans Arabic",
