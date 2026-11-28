@@ -347,3 +347,5 @@ var host = UnoPlatformHostBuilder.Create()
 ```
 
 A custom provider that should never fall back returns `null` from `MatchCharacterAsync` (without calling `FontFallback`), and returns the result of `MatchFamily` from `MatchFamilyAsync`.
+
+Call `FontFallback.MatchCharacterAsync` from within the provider's own call, not from a callback queued on the dispatcher, and don't cache its results per character: the same character can be asked for as text and as emoji.

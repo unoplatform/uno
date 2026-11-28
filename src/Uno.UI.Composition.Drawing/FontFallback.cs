@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Text;
 using Uno.Foundation.Logging;
@@ -31,6 +32,10 @@ public static class FontFallback
 	// One loaded file per family: each size and style is built from it, rather than loading the family's bytes again.
 	private static readonly Dictionary<(IFontProvider, string), Task<IFontFile?>> _files = new();
 	private static readonly object _fetchedGate = new();
+	// What the lookup in progress wants beyond the codepoint. It goes through the registered provider like every other lookup
+	// (one that is created with fallback off, or that never calls this class, fetches nothing), whose public methods can't carry
+	// it, so the provider's call back into this class reads it here.
+	private static readonly AsyncLocal<FallbackRequest> _request = new();
 	private static (string path, IFont probe)[]? _androidSystemFonts;
 	private static readonly object _androidGate = new();
 
@@ -81,7 +86,10 @@ public static class FontFallback
 		if (OperatingSystem.IsBrowser())
 		{
 			var noto = _noto ??= NotoFontFallbackService.Instance;
-			return await MatchFamily(provider, noto, await noto.GetFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+			var family = _request.Value is FallbackRequest.TextPresentation && noto is NotoFontFallbackService.EmojiAwareFallbackService emojiAware
+				? await emojiAware.GetTextFontFamilyForCodepoint(codepoint)
+				: await noto.GetFontFamilyForCodepoint(codepoint);
+			return await MatchFamily(provider, noto, family, weight, stretch, style, fontSize);
 		}
 
 		if (OperatingSystem.IsAndroid())
@@ -139,6 +147,28 @@ public static class FontFallback
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// What <paramref name="provider"/> matches for a codepoint that U+FE0E asks to draw as text: from the browser's fallback, a
+	/// text font that covers it, else the emoji font. <c>null</c> on other platforms, whose fallback doesn't tell them apart.
+	/// </summary>
+	internal static async ValueTask<IFont?> MatchTextPresentationAsync(IFontProvider provider, int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		if (!OperatingSystem.IsBrowser())
+		{
+			return null;
+		}
+
+		// Set for this call only: an async method's change to it ends with the method.
+		_request.Value = FallbackRequest.TextPresentation;
+		return await provider.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
+	}
+
+	private enum FallbackRequest
+	{
+		None,
+		TextPresentation,
 	}
 
 	private static async ValueTask<IFont?> MatchFamily(IFontProvider provider, IFontFallbackService noto, string? family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
