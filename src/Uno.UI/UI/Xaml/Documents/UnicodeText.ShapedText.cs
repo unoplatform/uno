@@ -45,6 +45,8 @@ internal readonly partial struct UnicodeText
 		internal readonly List<(int end, TextAlignment alignment)>? ParagraphAlignments;
 		internal readonly List<(int end, ParagraphLayoutInfo layout)>? ParagraphLayouts;
 		internal readonly bool HasBaselineOffsets;
+		// The hard line breaks, a lower bound of the line count that sizes a layout's line list.
+		internal readonly int HardLineBreaks;
 		// ASCII in a left-to-right paragraph of left-to-right runs: a single left-to-right bidi run, without ICU.
 		internal readonly bool TrivialLtr;
 		internal readonly bool Rtl;
@@ -72,6 +74,7 @@ internal readonly partial struct UnicodeText
 			List<(int end, TextAlignment alignment)>? paragraphAlignments,
 			List<(int end, ParagraphLayoutInfo layout)>? paragraphLayouts,
 			bool hasBaselineOffsets,
+			int hardLineBreaks,
 			bool trivialLtr,
 			bool rtl,
 			List<(int end, FlowDirection direction)> bidiBreaks,
@@ -91,6 +94,7 @@ internal readonly partial struct UnicodeText
 			ParagraphAlignments = paragraphAlignments;
 			ParagraphLayouts = paragraphLayouts;
 			HasBaselineOffsets = hasBaselineOffsets;
+			HardLineBreaks = hardLineBreaks;
 			TrivialLtr = trivialLtr;
 			Rtl = rtl;
 			BidiBreaks = bidiBreaks;
@@ -205,7 +209,11 @@ internal readonly partial struct UnicodeText
 			var cultureName = CultureInfo.CurrentUICulture.Name;
 			var symbolsFont = FeatureConfiguration.Font.SymbolsFont;
 			var inlineStates = reusableInlineCount >= 0 ? new InlineState[reusableInlineCount] : null;
-			var stringBuilder = new StringBuilder();
+			// Only a text of several inlines is built: a single run's text is used as is, so it is never copied.
+			StringBuilder? stringBuilder = null;
+			string? pendingText = null;
+			var textLength = 0;
+			var hardLineBreaks = 0;
 			var hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
 			var runBreaks = new List<RunBreak>();
 			var scriptBreaks = new List<int>();
@@ -240,14 +248,35 @@ internal readonly partial struct UnicodeText
 						singleInlineText = ++nonEmptyInlines == 1 ? ObjectReplacementCharacter : null;
 						allAscii = false;
 						allRunsLtr &= flowDirection is FlowDirection.LeftToRight;
+						stringBuilder ??= new StringBuilder();
+						if (pendingText is not null)
+						{
+							stringBuilder.Append(pendingText);
+							pendingText = null;
+						}
 						inlineObjects = AppendInlineContainer(container, inlineContainers, resumeIndex, flowDirection, stringBuilder, inlineObjects, scriptBreaks, fontBreaks, runBreaks);
+						textLength = stringBuilder.Length;
 					}
 					continue;
 				}
 
 				singleInlineText = ++nonEmptyInlines == 1 ? inlineText : null;
-				var inlineStart = stringBuilder.Length;
-				stringBuilder.Append(inlineText);
+				var inlineStart = textLength;
+				if (stringBuilder is null && pendingText is null)
+				{
+					pendingText = inlineText;
+				}
+				else
+				{
+					stringBuilder ??= new StringBuilder(textLength + inlineText.Length);
+					if (pendingText is not null)
+					{
+						stringBuilder.Append(pendingText);
+						pendingText = null;
+					}
+					stringBuilder.Append(inlineText);
+				}
+				textLength += inlineText.Length;
 				if (state.InlineObject is { } inlineObject)
 				{
 					(inlineObjects ??= new())[inlineStart] = inlineObject;
@@ -274,6 +303,10 @@ internal readonly partial struct UnicodeText
 					if (codepoint < 0x80)
 					{
 						newScript = char.IsAsciiLetter((char)codepoint) ? 25 : 0;
+						if (codepoint == '\r' || codepoint == '\n' && (i == 0 || inlineText[i - 1] != '\r'))
+						{
+							hardLineBreaks++;
+						}
 					}
 					else
 					{
@@ -343,14 +376,14 @@ internal readonly partial struct UnicodeText
 				}
 			}
 
-			var text = singleInlineText ?? stringBuilder.ToString();
+			var text = singleInlineText ?? stringBuilder?.ToString() ?? "";
 			var bidiBreaks = new List<(int end, FlowDirection direction)>();
 			var glyphs = new LinkedList<Glyph>();
 			var trivialLtr = allAscii && allRunsLtr && flowDirection is FlowDirection.LeftToRight && paragraphLayouts is null;
 			if (text.Length == 0)
 			{
 				return new ShapedText(
-					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, [], text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
+					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, [], text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets, hardLineBreaks,
 					trivialLtr, flowDirection is FlowDirection.RightToLeft, bidiBreaks, TextAlignment.Left, glyphs);
 			}
 
@@ -519,7 +552,7 @@ internal readonly partial struct UnicodeText
 				fresh = new FreshShaping(paragraphBiDi, clusterBreaks);
 				handedOver = true;
 				return new ShapedText(
-					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
+					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets, hardLineBreaks,
 					trivialLtr, rtl, bidiBreaks, alignmentFromText ?? (rtl != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left), glyphs);
 			}
 			finally
