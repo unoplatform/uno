@@ -274,6 +274,12 @@ The default font provider handles fallback automatically, per platform, with no 
 
 The method is asynchronous because acquiring a fallback font can require I/O (the WebAssembly Noto fetch). An already-available font resolves synchronously; only an on-demand fetch defers, and the text is re-rendered once it arrives.
 
+#### Emoji on WebAssembly
+
+On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji on a page downloads it (about 5 MB) from `raw.githubusercontent.com`. Until it arrives, emoji show as missing-glyph boxes. If it can't be downloaded (offline, or a content security policy that blocks that host), they stay that way, except for symbols that a monochrome Noto font also covers.
+
+Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
+
 ### Disabling fallback
 
 To render text only from the fonts your app asks for, register the built-in provider with fallback turned off:
