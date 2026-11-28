@@ -143,7 +143,8 @@ internal static class NotoFontFallbackService
 		return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
 	}
 
-	private sealed class EmojiAwareFallbackService : IFontFallbackService
+	// Never blank: a codepoint takes the emoji font when no text font has it, and a text font when the emoji font can't load.
+	internal sealed class EmojiAwareFallbackService : IFontFallbackService
 	{
 		private readonly IFontFallbackService _textService;
 		private readonly IFontFallbackService _emojiService;
