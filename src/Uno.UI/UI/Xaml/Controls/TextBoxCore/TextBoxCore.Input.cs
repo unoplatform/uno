@@ -356,7 +356,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		TrySetCurrentlyTyping(false);
 
 		var oldText = Text;
-		var newText = oldText.Remove(replaceStart, replaceEnd - replaceStart).Insert(replaceStart, suggestion);
+		var newText = string.Concat(oldText.AsSpan(0, replaceStart), suggestion, oldText.AsSpan(replaceEnd));
 
 		CommitAction(new ReplaceAction(oldText, newText, replaceStart + suggestion.Length));
 
@@ -1241,7 +1241,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var text = Text;
 		var start = Math.Min(selectionStart, selectionStart + selectionLength);
 		var end = Math.Max(selectionStart, selectionStart + selectionLength);
-		text = text[..start] + e.Character + text[end..];
+		var character = e.Character;
+		text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in character), text.AsSpan(end));
 
 		_suppressCurrentlyTyping = true;
 		_clearHistoryOnTextChanged = false;
@@ -1415,7 +1416,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 						key = '\r';
 					}
 
-					text = text[..start] + key + text[end..];
+					text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in key), text.AsSpan(end));
 					selectionStart = start + 1;
 					selectionLength = 0;
 					break;
@@ -1609,9 +1610,16 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	private string RemoveLF(string baseString)
 	{
+		// It only rewrites \n and \r\n, both of which contain a \n: without one, the text is returned as is.
+		var firstLineFeed = baseString.IndexOf('\n');
+		if (firstLineFeed < 0)
+		{
+			return baseString;
+		}
 
-		var builder = new StringBuilder();
-		for (int i = 0; i < baseString.Length; i++)
+		var builder = new StringBuilder(baseString.Length);
+		builder.Append(baseString, 0, Math.Max(0, firstLineFeed - 1));
+		for (int i = Math.Max(0, firstLineFeed - 1); i < baseString.Length; i++)
 		{
 			var c = baseString[i];
 			if (c == '\n')
