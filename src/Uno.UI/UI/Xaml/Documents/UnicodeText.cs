@@ -1975,6 +1975,18 @@ internal readonly partial struct UnicodeText : IParsedText
 		LineDraw lineDraw = default;
 		LineDraw? endingLineDraw = null;
 		var runBreaksSpan = CollectionsMarshal.AsSpan(_runBreaks);
+		// Consecutive clusters share their brush: convert it once (a brush can't change during the draw).
+		Brush? memoBrush = null;
+		var memoOpacity = float.NaN;
+		Color memoColor = default;
+		Color CachedBrushToColor(Brush? brush, float opacity)
+		{
+			if (!ReferenceEquals(brush, memoBrush) || opacity != memoOpacity)
+			{
+				(memoBrush, memoOpacity, memoColor) = (brush, opacity, BrushToColor(brush, opacity));
+			}
+			return memoColor;
+		}
 		var linesSpan = CollectionsMarshal.AsSpan(_lines);
 		var xySpan = CollectionsMarshal.AsSpan(_xyTable);
 		ReadOnlySpan<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> lineWidths = default;
@@ -2125,7 +2137,7 @@ internal readonly partial struct UnicodeText : IParsedText
 							? highContrastSelectionForeground
 							: highContrastForeground,
 						effectiveOpacity)
-					: BrushToColor(
+					: CachedBrushToColor(
 						highlightForeground is { } h ? h : runForeground,
 						effectiveOpacity));
 
@@ -2207,7 +2219,7 @@ internal readonly partial struct UnicodeText : IParsedText
 								? highContrastSelectionForeground
 								: highContrastForeground,
 							effectiveOpacity)
-						: BrushToColor(runBreaksSpan[runBreakIndex].foreground, effectiveOpacity);
+						: CachedBrushToColor(runBreaksSpan[runBreakIndex].foreground, effectiveOpacity);
 					compositionUnderlines.Add((underlineLeftX, underlineRightX, underlineY, foreColor));
 				}
 			}
@@ -2259,7 +2271,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					// a TextHighlighter foreground, since WinUI keeps the run brush on the decoration line.
 					var decorationColor = foregroundOverride ?? (useHighContrastAdjustment
 						? WithOpacity(highContrastForeground, effectiveOpacity)
-						: BrushToColor(runBreaksSpan[runBreakIndex].foreground, effectiveOpacity));
+						: CachedBrushToColor(runBreaksSpan[runBreakIndex].foreground, effectiveOpacity));
 					var decorationMetrics = fontDetails.FontHandle;
 					var fallbackThickness = Math.Max(1f, fontDetails.FontSize * FallbackDecorationThicknessRatio);
 
