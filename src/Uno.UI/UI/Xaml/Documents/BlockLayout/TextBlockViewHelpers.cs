@@ -10,6 +10,8 @@ namespace Microsoft.UI.Xaml.Documents.BlockLayout;
 
 // Static helpers shared by the text views (RichTextBlockView / TextBlockView) for
 // mapping embedded elements to text positions.
+// They loop over the inline collections by index: a foreach would box the collection's enumerator, once per paragraph
+// a position walk passes.
 internal static class TextBlockViewHelpers
 {
 	// TextBlocks and RichTextBlocks contain several hidden characters. These constants
@@ -26,8 +28,9 @@ internal static class TextBlockViewHelpers
 		ref int charCount,
 		ref int adjustedPosition)
 	{
-		foreach (var inl in inlines)
+		for (var index = 0; index < inlines.Count; index++)
 		{
+			var inl = inlines[index];
 			inl.GetPositionCount(out var curInlineLengthUnsigned);
 			int curInlineLength = (int)curInlineLengthUnsigned;
 
@@ -103,8 +106,9 @@ internal static class TextBlockViewHelpers
 		ref int charCount,
 		ref int position)
 	{
-		foreach (var inl in inlines)
+		for (var index = 0; index < inlines.Count; index++)
 		{
+			var inl = inlines[index];
 			inl.GetPositionCount(out var curInlineLengthUnsigned);
 			int curInlineLength = (int)curInlineLengthUnsigned;
 
@@ -169,8 +173,9 @@ internal static class TextBlockViewHelpers
 	// positionOfIUC) when the InlineUIContainer is found.
 	public static bool FindIUCPositionInInlines(InlineCollection inlines, InlineUIContainer iuc, ref uint positionOfIUC)
 	{
-		foreach (var inl in inlines)
+		for (var index = 0; index < inlines.Count; index++)
 		{
+			var inl = inlines[index];
 			inl.GetPositionCount(out var curInlineLength);
 
 			// Count positions in Runs, LineBreaks (inlines that can't be nested)

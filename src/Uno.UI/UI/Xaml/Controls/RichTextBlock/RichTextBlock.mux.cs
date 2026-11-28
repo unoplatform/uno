@@ -535,19 +535,27 @@ namespace Microsoft.UI.Xaml.Controls
 						AppendText("\r\n", 1);
 						break;
 					case Span span:
-						foreach (var child in span.Inlines)
+						var children = span.Inlines;
+						for (var index = 0; index < children.Count; index++)
 						{
-							AppendInline(child);
+							AppendInline(children[index]);
 						}
 						break;
 				}
 			}
 
-			foreach (var paragraph in Blocks.OfType<Paragraph>())
+			var blocks = Blocks;
+			for (var blockIndex = 0; blockIndex < blocks.Count; blockIndex++)
 			{
-				foreach (var inline in paragraph.Inlines)
+				if (blocks[blockIndex] is not Paragraph paragraph)
 				{
-					AppendInline(inline);
+					continue;
+				}
+
+				var inlines = paragraph.Inlines;
+				for (var index = 0; index < inlines.Count; index++)
+				{
+					AppendInline(inlines[index]);
 				}
 
 				AppendText("\r\n", 2);
