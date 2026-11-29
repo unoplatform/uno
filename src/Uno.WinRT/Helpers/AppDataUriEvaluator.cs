@@ -147,7 +147,46 @@ namespace Uno.Helpers
 				throw new HttpRequestException($"{uri} answered {(int)response.StatusCode} {response.ReasonPhrase}.", null, response.StatusCode);
 			}
 
-			return await response.Content.ReadAsStreamAsync(ct);
+			return new ResponseStream(response, await response.Content.ReadAsStreamAsync(ct));
+		}
+
+		// Disposes the response with its content stream.
+		private sealed class ResponseStream(HttpResponseMessage response, Stream content) : Stream
+		{
+			public override bool CanRead => true;
+			public override bool CanSeek => false;
+			public override bool CanWrite => false;
+			public override long Length => throw new NotSupportedException();
+			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+			public override int Read(byte[] buffer, int offset, int count) => content.Read(buffer, offset, count);
+
+			public override int Read(Span<byte> buffer) => content.Read(buffer);
+
+			public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => content.ReadAsync(buffer, offset, count, ct);
+
+			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => content.ReadAsync(buffer, ct);
+
+			public override void Flush()
+			{
+			}
+
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+			public override void SetLength(long value) => throw new NotSupportedException();
+
+			public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+			protected override void Dispose(bool disposing)
+			{
+				if (disposing)
+				{
+					content.Dispose();
+					response.Dispose();
+				}
+
+				base.Dispose(disposing);
+			}
 		}
 
 		private static async Task<Stream> OpenStreamFromUriAsync(Uri uri, CancellationToken ct)

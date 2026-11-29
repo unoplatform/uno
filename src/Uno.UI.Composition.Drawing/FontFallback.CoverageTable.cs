@@ -35,6 +35,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	// loads, so the service keeps them only weakly from then on (see GetFontStreamForFontFamily).
 	private readonly Dictionary<string, byte[]?> _fetchedFonts = new();
 	private readonly Dictionary<string, WeakReference<byte[]>> _handedOutFonts = new();
+	private readonly Dictionary<string, Task<byte[]?>> _refetches = new();
 	private readonly Dictionary<int, Task<string?>> _familyForCodepoint = new();
 	private Task? _fetchTask;
 
@@ -115,21 +116,42 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
 		}
 
-		// Asked again after the first caller let go of them (another font provider): fetch them again.
-		if (_handedOutFonts.TryGetValue(fontFamily, out var handedOut) && handedOut.TryGetTarget(out bytes))
+		// Asked again after the first caller let go of them (another font provider): fetch them again, once for all who ask.
+		if (!_handedOutFonts.TryGetValue(fontFamily, out var handedOut) || !handedOut.TryGetTarget(out bytes))
 		{
-			return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+			if (!_refetches.TryGetValue(fontFamily, out var refetch))
+			{
+				_refetches[fontFamily] = refetch = Refetch(fontFamily, weight, stretch, style);
+			}
+
+			bytes = await refetch;
 		}
 
+		return bytes is null ? null : new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+	}
+
+	private async Task<byte[]?> Refetch(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		byte[]? bytes = null;
 		try
 		{
-			return await _fontStreamProvider(fontFamily, weight, stretch, style, CancellationToken.None);
+			using var stream = await _fontStreamProvider(fontFamily, weight, stretch, style, CancellationToken.None);
+			bytes = stream is null ? null : await ReadAllBytesAsync(stream);
 		}
 		catch (Exception e)
 		{
 			this.LogError()?.Error($"Font stream provider failed for {fontFamily}", e);
-			return null;
 		}
+
+		await NativeDispatcher.Main.EnqueueAsync(() =>
+		{
+			_refetches.Remove(fontFamily);
+			if (bytes is not null)
+			{
+				_handedOutFonts[fontFamily] = new WeakReference<byte[]>(bytes);
+			}
+		});
+		return bytes;
 	}
 
 	private async Task<string?> GetFontFamilyForCodepointInternal(int codepoint)
