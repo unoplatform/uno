@@ -287,6 +287,80 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			}
 		}
 
+		// Through a chain of overflows the linked view asks each element's view in turn; the answers, and each
+		// overflow's content bounds, equal the reference.
+		[TestMethod]
+		[Timeout(600_000)]
+		public async Task When_Overflowing_Then_Lookups_Equal_The_Reference()
+		{
+			for (var seed = 200; seed < 206; seed++)
+			{
+				var SUT = Generate(seed, out _, out _);
+				var probe = Generate(seed, out _, out _);
+				await UITestHelper.Load(probe, x => x.IsLoaded);
+				var height = Math.Max(20, Math.Ceiling(probe.ActualHeight / 4));
+				WindowHelper.WindowContent = null;
+
+				SUT.Height = height;
+				var panel = new StackPanel();
+				panel.Children.Add(SUT);
+				var overflows = new List<RichTextBlockOverflow>();
+				for (var i = 0; i < 4; i++)
+				{
+					var overflow = new RichTextBlockOverflow { Width = 300, Height = i == 3 ? double.NaN : height };
+					if (i == 0)
+					{
+						SUT.OverflowContentTarget = overflow;
+					}
+					else
+					{
+						overflows[i - 1].OverflowContentTarget = overflow;
+					}
+					overflows.Add(overflow);
+					panel.Children.Add(overflow);
+				}
+				await UITestHelper.Load(panel, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+
+				var views = new List<RichTextBlockView> { SUT._pTextView! };
+				foreach (var overflow in overflows)
+				{
+					if (overflow.GetSingleElementTextView() is { } view)
+					{
+						views.Add(view);
+					}
+				}
+				var references = views.ConvertAll(view => new Reference(SUT, (PageNode)PageNodeField.GetValue(view)!));
+				var linked = SUT.GetTextView()!;
+				var name = $"seed {seed}, {views.Count} views";
+
+				foreach (var overflow in overflows)
+				{
+					Assert.AreEqual(overflow.GetContentStartPosition() + overflow.GetContentLength(), overflow.GetContentEndPosition(), $"[{name}] an overflow's content end");
+				}
+
+				var end = (int)(views[0].GetContentStartPosition() + linked.GetContentLength());
+				for (var position = 0; position <= end + 3; position++)
+				{
+					var p = (uint)position;
+					foreach (var gravity in new[] { TextGravity.LineForwardCharacterForward, TextGravity.LineForwardCharacterBackward })
+					{
+						var contains = references.Exists(r => r.ContainsPosition(p, gravity));
+						Assert.AreEqual(contains, linked.ContainsPosition(p, gravity), $"[{name}] ContainsPosition({position}, {gravity})");
+						var holder = references.Find(r => r.ContainsPosition(p, gravity));
+						Assert.AreSame(holder?.GetUIScopeForPosition(p, gravity), linked.GetUIScopeForPosition(p, gravity), $"[{name}] GetUIScopeForPosition({position}, {gravity})");
+						var insertionHolder = references.Find(r => r.ContainsPosition(p, TextGravity.LineForwardCharacterForward));
+						var atInsertion = insertionHolder?.IsAtInsertionPosition(p) ?? false;
+						Assert.AreEqual(atInsertion, linked.IsAtInsertionPosition(p), $"[{name}] IsAtInsertionPosition({position})");
+						Assert.AreEqual(contains && atInsertion, linked.IsContainedInsertionPosition(p, gravity), $"[{name}] IsContainedInsertionPosition({position}, {gravity})");
+					}
+				}
+
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
 		// A lookup at the end of 2,000 paragraphs visits the inlines of the last paragraph only.
 		[TestMethod]
 		public async Task When_Looking_Up_The_End_Then_Only_The_Last_Paragraph_Is_Visited()

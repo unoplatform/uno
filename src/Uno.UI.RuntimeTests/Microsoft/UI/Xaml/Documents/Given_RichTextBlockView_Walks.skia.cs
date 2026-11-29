@@ -223,6 +223,65 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			}
 		}
 
+		// A drag step in the last of 20 elements: each overflow is told of the selection change and maps its page's
+		// bounds, once each.
+		[TestMethod]
+		[Timeout(120_000)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		public async Task When_Drag_In_Last_Of_Many_Overflows_Then_Walks_Are_Few()
+		{
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			var SUT = CreateLong(400);
+			SUT.Height = 600;
+			var panel = new StackPanel();
+			panel.Children.Add(SUT);
+			RichTextBlockOverflow? previous = null;
+			for (var i = 0; i < 19; i++)
+			{
+				var overflow = new RichTextBlockOverflow { Width = 400, Height = i == 18 ? double.NaN : 600 };
+				if (previous is null)
+				{
+					SUT.OverflowContentTarget = overflow;
+				}
+				else
+				{
+					previous.OverflowContentTarget = overflow;
+				}
+				previous = overflow;
+				panel.Children.Add(overflow);
+			}
+			var host = new ScrollViewer { Height = 300, Content = panel };
+			await UITestHelper.Load(host);
+			var last = previous!;
+			host.ChangeView(null, last.TransformToVisual(panel).TransformPoint(default).Y, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(last.ActualHeight > 300, "Precondition: the last overflow holds text");
+
+			var bounds = host.GetAbsoluteBounds();
+			Point At(int k) => new(bounds.X + 20 + (k % 30) * 8, bounds.Y + 150 + (k % 4) * 3);
+			mouse.MoveTo(At(0), steps: 1);
+			mouse.Press();
+			for (var k = 1; k < 5; k++)
+			{
+				mouse.MoveTo(At(k), steps: 1);
+			}
+			await WindowHelper.WaitForIdle();
+
+			var before = RichTextBlockView.Walks;
+			for (var k = 5; k < 15; k++)
+			{
+				mouse.MoveTo(At(k), steps: 1);
+			}
+			var perStep = (RichTextBlockView.Walks - before) / 10.0;
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(SUT.Selection.start != SUT.Selection.end, "Precondition: the drag selects");
+			Assert.IsTrue(perStep <= 30, $"A drag step in the last of 20 elements walks {perStep} times");
+		}
+
 		// The walks read the position counts their collections cache: a run's changed text, at any depth, is seen.
 		[TestMethod]
 		public async Task When_Run_Text_Changes_Then_Positions_Follow()
