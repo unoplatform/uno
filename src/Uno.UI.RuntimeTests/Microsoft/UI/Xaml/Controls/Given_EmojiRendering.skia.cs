@@ -137,6 +137,48 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	[DataRow("\u00E9\U0001F3FD", "\u00E9", "\U0001F3FD", DisplayName = "accented letter, then a skin tone modifier")]
+	[DataRow("\u0416\U0001F3FD", "\u0416", "\U0001F3FD", DisplayName = "Cyrillic letter, then a skin tone modifier")]
+	[DataRow("1\U0001F3FD", "1", "\U0001F3FD", DisplayName = "digit, then a skin tone modifier")]
+	[DataRow("a\uFE0F", "a", "\uFE0F", DisplayName = "letter, then U+FE0F")]
+	[DataRow("1\uFE0F", "1", "\uFE0F", DisplayName = "digit, then U+FE0F without U+20E3")]
+	[DataRow("a\u200D\U0001F600", "a\u200D", "\U0001F600", DisplayName = "letter joined by U+200D to an emoji")]
+	public async Task When_Sequence_Base_Is_Not_Emoji_Then_It_Stays_In_The_Text_Font(string text, string first, string second)
+	{
+		// Laid out apart, the two parts are as wide as together; a letter drawn as the emoji font's missing glyph is wider.
+		await LoadEmojiFont();
+		var whole = new TextBlock { Text = text, FontSize = FontSize };
+		var parts = new[] { new TextBlock { Text = first, FontSize = FontSize }, new TextBlock { Text = second, FontSize = FontSize } };
+		try
+		{
+			await UITestHelper.Load(new StackPanel { Children = { whole, parts[0], parts[1] } });
+			await UITestHelper.WaitFor(
+				() => Math.Abs(whole.ActualWidth - parts[0].ActualWidth - parts[1].ActualWidth) < 1.5,
+				RenderTimeoutMs,
+				$"'{Describe(text)}' is {whole.ActualWidth} wide, its parts {parts[0].ActualWidth} + {parts[1].ActualWidth}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow("\U0001F600\u2194", "\U0001F600", DisplayName = "grinning face, then left right arrow")]
+	[DataRow("\u2764\uFE0F\u2764", "\u2764\uFE0F", DisplayName = "red heart, then heart")]
+	[DataRow("\u2764\u2764\uFE0F", "\u2764\uFE0F", DisplayName = "heart, then red heart")]
+	[DataRow("\u2705\u2714", "\u2705", DisplayName = "check mark button, then check mark")]
+	public async Task When_Text_Default_Symbol_Follows_Emoji_Then_It_Stays_Monochrome(string text, string emoji)
+	{
+		// The pair has no more colour than the emoji alone: the symbol is drawn as text, as it is after a space.
+		await LoadEmojiFont();
+		var alone = await WaitForColorPixels(Host.TextBlock, emoji, expectColor: true);
+		var pair = await WaitForColorPixels(Host.TextBlock, text, expectColor: true);
+		Assert.IsGreaterThan(ColorPixelThreshold, alone);
+		Assert.IsLessThan(alone * 13 / 10, pair, $"'{Describe(text)}' has {pair} colour pixels, '{Describe(emoji)}' alone {alone}.");
+	}
+
+	[TestMethod]
 	public async Task When_FontFamily_Names_The_Emoji_Font_Then_Emoji_Render_In_Color()
 	{
 		// Naming the family must not keep it from loading as the fallback later in the session.
@@ -146,6 +188,24 @@ public class Given_EmojiRendering
 
 		await LoadEmojiFont();
 		Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(Host.TextBlock, "\U0001F600", expectColor: true));
+	}
+
+	[TestMethod]
+	public async Task When_Text_Has_No_Emoji_Then_No_Sequence_Is_Scanned()
+	{
+		// A long non-Latin text, and numbers, cost one table lookup per character, not a grapheme cluster scan.
+		var text = string.Concat(Enumerable.Repeat("\u0416\u0438\u0437\u043D\u044C \u4E2D\u6587 2024 ", 1000));
+		var before = UnicodeText.EmojiClusterScansForTests;
+		var textBlock = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 400 };
+		try
+		{
+			await UITestHelper.Load(textBlock);
+			Assert.AreEqual(before, UnicodeText.EmojiClusterScansForTests, "No emoji, so no sequence should be scanned.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
 	}
 
 	[TestMethod]
