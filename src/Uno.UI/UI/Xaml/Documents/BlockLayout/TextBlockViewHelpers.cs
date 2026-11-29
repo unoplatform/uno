@@ -11,7 +11,8 @@ namespace Microsoft.UI.Xaml.Documents.BlockLayout;
 // Static helpers shared by the text views (RichTextBlockView / TextBlockView) for
 // mapping embedded elements to text positions.
 // They loop over the inline collections by index: a foreach would box the collection's enumerator, once per paragraph
-// a position walk passes.
+// a position walk passes. An inline's position count is read from its collection's cache: a run's own count reads its
+// Text through the property store, the larger part of what visiting an inline costs.
 internal static class TextBlockViewHelpers
 {
 	// TextBlocks and RichTextBlocks contain several hidden characters. These constants
@@ -31,8 +32,7 @@ internal static class TextBlockViewHelpers
 		for (var index = 0; index < inlines.Count; index++)
 		{
 			var inl = inlines[index];
-			inl.GetPositionCount(out var curInlineLengthUnsigned);
-			int curInlineLength = (int)curInlineLengthUnsigned;
+			int curInlineLength = (int)inlines.GetPositionCountAt(index);
 
 			// Look at Runs, LineBreaks (inlines that can't be nested)
 			// to see if the position is contained in them
@@ -109,8 +109,7 @@ internal static class TextBlockViewHelpers
 		for (var index = 0; index < inlines.Count; index++)
 		{
 			var inl = inlines[index];
-			inl.GetPositionCount(out var curInlineLengthUnsigned);
-			int curInlineLength = (int)curInlineLengthUnsigned;
+			int curInlineLength = (int)inlines.GetPositionCountAt(index);
 
 			// Look at Runs, LineBreaks (inlines that can't be nested)
 			// to see if the character index is contained in them
@@ -176,7 +175,7 @@ internal static class TextBlockViewHelpers
 		for (var index = 0; index < inlines.Count; index++)
 		{
 			var inl = inlines[index];
-			inl.GetPositionCount(out var curInlineLength);
+			var curInlineLength = inlines.GetPositionCountAt(index);
 
 			// Count positions in Runs, LineBreaks (inlines that can't be nested)
 			if (inl is Run or LineBreak)
