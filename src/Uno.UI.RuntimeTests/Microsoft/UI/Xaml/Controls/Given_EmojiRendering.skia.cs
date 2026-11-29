@@ -540,6 +540,53 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	public async Task When_Page_Of_Mixed_Text_Laid_Out_Then_Exactly_These_Fallback_Families_Are_Fetched()
+	{
+		// A guard for the fallback's choices: what a page of everyday text makes the browser download, by family name (Noto Sans Math
+		// for the check mark and arrows, Noto Sans Symbols 2 for bare symbols no other font has, never Noto Sans CJK). The
+		// requests are recorded, not downloaded: every family gets the emoji font's bytes, a font that loads, so this checks only which
+		// families were asked for (bytes that don't load would send the fallback on to the next family).
+		var bytes = await GetEmojiFontBytes();
+		var fetched = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			fetched.Add(family);
+			await Task.Yield();
+			return new MemoryStream(bytes, writable: false);
+		}));
+		try
+		{
+			var page = new StackPanel
+			{
+				Children =
+				{
+					new TextBlock { Text = "Plain text 0123456789, no emoji at all." },
+					new TextBlock { Text = "\u2713 \u2192 \u2191 \u2193 \u2022 \u2026 \u2014 \u00A9" },
+					new TextBlock { Text = "\U0001F44D 3 \U0001F604 2 \u2764\uFE0F 1 \U0001F468\u200D\U0001F469\u200D\U0001F467" },
+					new TextBlock { Text = "\u2764 \u270F" },
+					new Button { Content = "\U0001F5D1\uFE0F Delete" },
+				},
+			};
+			await UITestHelper.Load(page);
+			for (var i = 0; i < 10; i++)
+			{
+				await Task.Delay(100);
+				await WindowHelper.WaitForIdle();
+			}
+
+			CollectionAssert.AreEquivalent(
+				new[] { EmojiFallbackData.FontFamily, "Noto Sans Math", "Noto Sans Symbols 2" },
+				fetched,
+				string.Join(", ", fetched));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	[TestMethod]
 	[DataRow(SurrogateSample.LoneHighAtEnd)]
 	[DataRow(SurrogateSample.LoneLowAtStart)]
 	[DataRow(SurrogateSample.PairSplitAcrossRuns)]

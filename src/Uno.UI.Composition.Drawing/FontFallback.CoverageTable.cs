@@ -51,12 +51,13 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		"Noto Music",
 	};
 
-	// Added after the others, so they only serve what no other family covers, or what a family that failed to load covered:
-	// text that one of the others drew keeps its font.
-	private static readonly HashSet<string> _lastResortFamilies = new(StringComparer.Ordinal)
-	{
-		"Noto Sans Symbols 2",
-	};
+	// Noto Sans Symbols 2 was added after the others: it only serves what no other family covers, or what one that failed to
+	// load covered, so text that one of the others drew keeps its font.
+	private const string LastResortFamily = "Noto Sans Symbols 2";
+
+	// Noto Sans CJK is 16 MB: it is fetched only for what no smaller font covers (ideographs, kana, hangul), never for a
+	// symbol or an arrow that a small font has. Once loaded, it serves what it covers like any other.
+	private const string LargeFamily = "Noto Sans CJK";
 
 	/// <summary>
 	/// Creates a new fallback service backed by the given coverage table and font-stream provider.
@@ -271,17 +272,23 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	private bool IsLoaded(string family) => _fetchedFonts.TryGetValue(family, out var bytes) && bytes is not null;
 
 	/// <summary>
-	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load, and the last-resort ones
-	/// while another remains. For a letter or mark, script fonts come first and symbol fonts last.
+	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load, Noto Sans CJK while it
+	/// isn't loaded and a smaller family covers the codepoint, and Noto Sans Symbols 2 while another family does. For a letter
+	/// or mark, script fonts come first and symbol fonts last.
 	/// </summary>
 	private IEnumerable<string> GetCandidateFamilies(int codepoint, bool isText)
 	{
 		var families = GetFamiliesForCodepoint(codepoint, _coverageTable)
 			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null)
 			.ToList();
-		if (families.Any(family => !_lastResortFamilies.Contains(family)))
+		if (!IsLoaded(LargeFamily) && families.Any(family => family != LargeFamily))
 		{
-			families.RemoveAll(_lastResortFamilies.Contains);
+			families.Remove(LargeFamily);
+		}
+
+		if (families.Any(family => family != LastResortFamily))
+		{
+			families.Remove(LastResortFamily);
 		}
 
 		return isText ? families.OrderBy(_symbolFamilies.Contains) : families;
@@ -316,7 +323,8 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	{
 		NativeDispatcher.CheckThreadAccess();
 
-		var missingCodepoints = _missingCodepoints.ToList();
+		// A codepoint asked for while the previous fetch ran may be covered by what it loaded: it needs nothing more.
+		var missingCodepoints = _missingCodepoints.Where(codepoint => FindFetchedFamilyForCodepoint(codepoint) is null).ToList();
 		_missingCodepoints.Clear();
 
 		var families = _requestedFamilies.Where(family => !_fetchedFonts.ContainsKey(family)).ToList();
