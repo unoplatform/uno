@@ -63,28 +63,45 @@ When you specify `FontFamily="ms-appx:///path/to/myfont.ttf`:
 
 You can see an example manifest file from `Uno.Fonts.OpenSans` NuGet package on [uno.fonts GitHub repository](https://github.com/unoplatform/uno.fonts/blob/cbb838712a299f9da4b424b9b5152cacccb15466/nuget/OpenSans/Uno.Fonts.OpenSans/Fonts/OpenSans.ttf.manifest).
 
-## Fonts preloading on WebAssembly
+## Preloading fonts
 
-On Wasm platform, fonts files are loaded by the browser and can take some time to load, resulting in performance degradation and potential flickering when the font is actually available for rendering. In order to prevent this, it is possible to instruct the browser to preload the font before the rendering:
+A font that a `FontFamily` names is loaded the first time text uses it, and that text is laid out again once it has loaded. To have it ready for the first page instead, preload it once the host is built, for example at the start of `OnLaunched`:
 
 ```csharp
-// Preloading of font families on Wasm. Add this before the Application.Start() in the Program.cs
+using Microsoft.UI.Text;
+using Windows.UI.Text;
 
-public static void Main(string[] args)
+protected override async void OnLaunched(LaunchActivatedEventArgs args)
 {
-    // Add this in your application to preload a font.
-    // You can add more than one, but preloading too many fonts could hurt the user experience.
-    // IMPORTANT: The string parameter should be exactly the same string (including casing)
-    //            used as FontFamily in the application.
-    Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("ms-appx:///[MyApp]/Assets/Fonts/yourfont01.ttf#ApplicationFont01");
-    Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("https://fonts.cdnfonts.com/s/71084/antikythera.woff#Antikythera");
+    // The string must be exactly the one used as FontFamily in the app, including casing.
+    await Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync(
+        "ms-appx:///Assets/Fonts/yourfont01.ttf#ApplicationFont01",
+        FontWeights.Normal,
+        FontStretch.Normal,
+        FontStyle.Normal);
 
-    // Preloads a font which has been specified as a CSS font, either with a data uri or a remote resource.
-    Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("Roboto");
-
-    Microsoft.UI.Xaml.Application.Start(_ => _app = new App());
+    // ... create and activate the main window
 }
 ```
+
+Called before the host is built (in `Program.cs`, before `Build()`), `PreloadAsync` returns `false` and logs a warning, because no font provider is registered yet. Preload only the fonts the first page needs: an awaited preload delays that page until the font has loaded.
+
+### Preloading the emoji font on WebAssembly
+
+In the browser, emoji and the scripts the app's fonts lack are drawn with Noto fonts that are downloaded when text first needs them (see [Font fallback for unsupported codepoints](#font-fallback-for-unsupported-codepoints)). Until a font arrives, the text that needs it is drawn without it. To download the emoji font before the first emoji appears, preload it by its family name:
+
+```csharp
+using Microsoft.UI.Text;
+using Windows.UI.Text;
+
+// Downloads Noto Color Emoji (about 5 MB). Completes with false if it can't be downloaded, for example offline;
+// the font isn't requested again in that session (reload to retry).
+_ = Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("Noto Color Emoji", FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+```
+
+Call it in `OnLaunched` without awaiting it to start the download as early as possible, or await it, for example behind a splash screen, to have the font before the first page; the emoji font's download gives up after 30 seconds without data. One preload covers every weight and style: emoji look the same in bold or italic.
+
+Any fallback family can be preloaded the same way, for example `Noto Sans Arabic`; `Noto Sans CJK` is about 16 MB. Spell the name exactly as the fallback does, including casing. Only a preload downloads a family by name: a `FontFamily` in XAML that names a fallback family doesn't download it. A `FontFamily` resolved after the font has been downloaded uses it; one resolved before keeps the default font, so preload a family that you name in XAML. On other platforms the fallback fonts are the system's, and `PreloadAsync` behaves as for any other family.
 
 Uno Platform for WebAssembly also supports remote fonts directly from the XAML, but it is exclusively supported on WebAssembly:
 
@@ -262,7 +279,7 @@ Second, you can use it in XAML in this way:
 
 When the Skia rendering pipeline is asked to render a codepoint that the active font family cannot draw (for example, a CJK ideograph in a Latin-only font, or an emoji in `Segoe UI`), Uno Platform falls back to a font that does cover that codepoint. This is part of the font provider, exposed by `IFontProvider.MatchCharacterAsync`.
 
-A `FontFamily` that names a font the platform doesn't have installed goes through the provider too, via `IFontProvider.MatchFamilyAsync`. On WebAssembly, the built-in provider uses it to download a named [Noto](https://fonts.google.com/noto) family (for example `FontFamily="Noto Sans JP"`).
+A `FontFamily` that names a font the platform doesn't have installed goes through the provider too, via `IFontProvider.MatchFamilyAsync`. On WebAssembly, the built-in provider resolves a named fallback family (for example `FontFamily="Noto Sans Arabic"`) once it has been downloaded, by a preload or by text that needed it.
 
 ### Built-in fallback
 
@@ -276,7 +293,7 @@ The method is asynchronous because acquiring a fallback font can require I/O (th
 
 #### Emoji on WebAssembly
 
-On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB, the `Noto-COLRv1.ttf` file of [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) at a pinned commit) from `raw.githubusercontent.com`, and the file is used only if its SHA-256 matches. That host lets the browser cache the file for 5 minutes and then revalidate it by its `ETag`, so a later start usually costs a conditional request rather than a new download, as long as the browser kept it. Until it arrives, emoji show as missing-glyph boxes; if it can't be downloaded (offline, or a content security policy that blocks that host), they stay that way, except for symbols that a monochrome Noto font also covers. Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
+On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB, the `Noto-COLRv1.ttf` file of [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) at a pinned commit) from `raw.githubusercontent.com`, and the file is used only if its SHA-256 matches. That host lets the browser cache the file for 5 minutes and then revalidate it by its `ETag`, so a later start usually costs a conditional request rather than a new download, as long as the browser kept it. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji); if it can't be downloaded (offline, or a content security policy that blocks that host), they show as missing-glyph boxes, except for symbols that a monochrome Noto font also covers. Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
 
 ### Disabling fallback
 

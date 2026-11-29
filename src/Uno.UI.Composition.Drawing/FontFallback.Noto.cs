@@ -199,6 +199,9 @@ internal static class NotoFontFallbackService
 		/// <summary>A text font for a codepoint that U+FE0E asks to draw as text, or <c>null</c> when none has it.</summary>
 		public Task<string?> GetTextFontFamilyForCodepoint(int codepoint) => _textService.GetFontFamilyForCodepoint(codepoint);
 
+		public Task<bool?> FetchFontFamily(string fontFamily)
+			=> fontFamily == EmojiFallbackData.FontFamily ? _emojiService.FetchFontFamily(fontFamily) : _textService.FetchFontFamily(fontFamily);
+
 		public Task<Stream?> GetFontStreamForFontFamily(
 			string fontFamily,
 			FontWeight weight,
