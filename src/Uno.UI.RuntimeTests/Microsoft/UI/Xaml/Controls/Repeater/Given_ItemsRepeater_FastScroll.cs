@@ -558,6 +558,62 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26406")]
+	public async Task When_ItemsAboveViewportAreRemoved_Then_ExtentShrinksAndScrollOffsetReanchors()
+	{
+		var source = new ObservableCollection<string>(Enumerable.Range(0, 100).Select(i => $"I{i}"));
+		var template = (DataTemplate)XamlReader.Load(
+			"""
+			<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+				<Border Height="40"><TextBlock Text="{Binding}" /></Border>
+			</DataTemplate>
+			""");
+		var repeater = new ItemsRepeater
+		{
+			ItemsSource = source,
+			Layout = new StackLayout { Spacing = 4 },
+			ItemTemplate = template,
+		};
+		var scroller = new ScrollViewer
+		{
+			Width = 300,
+			Height = 300,
+			Content = repeater,
+		};
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = scroller;
+			await TestServices.WindowHelper.WaitForIdle();
+			await TestServices.WindowHelper.WaitForLoaded(repeater);
+
+			scroller.ChangeView(null, 2000, null, disableAnimation: true);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			scroller.VerticalOffset.Should().BeApproximately(2000, OffsetTolerance);
+			scroller.ExtentHeight.Should().BeApproximately(4396, OffsetTolerance);
+
+			for (var i = 0; i < 20; i++)
+			{
+				source.RemoveAt(0);
+			}
+
+			repeater.UpdateLayout();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			scroller.ExtentHeight.Should().BeApproximately(3516, OffsetTolerance,
+				"removing twenty 44-pixel items must shrink the extent by 880 pixels");
+			repeater.ActualHeight.Should().BeApproximately(3516, OffsetTolerance);
+			scroller.VerticalOffset.Should().BeApproximately(1120, OffsetTolerance,
+				"the item anchored at the viewport top must remain visually stable after the extent shrinks");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_OrientationChanges_Then_ExtentOriginUsesNewConfiguration()
 	{
