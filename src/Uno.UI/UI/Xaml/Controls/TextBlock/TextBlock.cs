@@ -1623,6 +1623,9 @@ namespace Microsoft.UI.Xaml.Controls
 			set => SetValue(SelectionFlyoutProperty, value);
 		}
 
+		// Lays text out as a TextBox does (without the font's line gap), for a copy of a TextBox's text.
+		internal bool ExcludeLineGap { get; init; }
+
 		/// <summary>
 		/// The text-input engine this block renders for, when it is a control's display block rather than a
 		/// standalone <see cref="TextBlock"/>. Typed as the engine, not the control, so it is set for a
@@ -1747,6 +1750,7 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
+					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 

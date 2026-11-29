@@ -36,7 +36,8 @@ internal sealed class TextBoxTouchLoupe
 
 	public TextBoxTouchLoupe()
 	{
-		_text = new TextBlock { RenderTransform = _textTransform };
+		// A copy of the TextBox's text, so it is laid out the TextBox's way.
+		_text = new TextBlock { RenderTransform = _textTransform, ExcludeLineGap = true };
 		_caret = new Rectangle { Width = 1.5 };
 		_content = new Canvas
 		{

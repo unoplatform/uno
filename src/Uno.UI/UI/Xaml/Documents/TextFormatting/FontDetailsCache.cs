@@ -276,7 +276,7 @@ internal static class FontDetailsCache
 		if (match.IsCompletedSuccessfully)
 		{
 			var font = match.Result;
-			return Task.FromResult(font is null ? null : FontDetails.Create(font, fontSize));
+			return Task.FromResult(font is null ? null : FontDetails.CreateFallback(font, fontSize));
 		}
 
 		return Awaited(match, fontSize);
@@ -294,7 +294,7 @@ internal static class FontDetailsCache
 				return null;
 			}
 
-			return font is null ? null : FontDetails.Create(font, fontSize);
+			return font is null ? null : FontDetails.CreateFallback(font, fontSize);
 		}
 	}
 }
