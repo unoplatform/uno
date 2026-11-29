@@ -72,6 +72,17 @@ partial class InlineCollection
 		pcPositions = m_cCollectionPositions;
 	}
 
+	// The position count of the inline at index, from the cache.
+	internal uint GetPositionCountAt(int index)
+	{
+		if (m_pPositionCounts == null)
+		{
+			CachePositionCounts();
+		}
+
+		return m_pPositionCounts![index];
+	}
+
 	//------------------------------------------------------------------------
 	//
 	//  Method:   CInlineCollection::GetRun
