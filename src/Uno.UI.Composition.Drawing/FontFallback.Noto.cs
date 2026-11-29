@@ -122,10 +122,19 @@ internal static class NotoFontFallbackService
 
 	// The font is pinned by its hash, so its length is known too: its bytes go into one array of that size, and a response of
 	// any other length fails like a changed byte. The fallback service logs the failure once and doesn't fetch it again.
-	internal static async Task<Stream?> FetchEmojiFontStream(CancellationToken ct)
+	internal static Task<Stream?> FetchEmojiFontStream(CancellationToken ct)
+		=> FetchEmojiFontStream(AppDataUriEvaluator.OpenReadAsync, EmojiFontTimeout, ct);
+
+	// A download that stalls fails like a wrong file, instead of leaving the emoji, and the text waiting for them, pending for
+	// the rest of the session. Generous: a slow connection still gets there.
+	private static readonly TimeSpan EmojiFontTimeout = TimeSpan.FromMinutes(2);
+
+	internal static async Task<Stream?> FetchEmojiFontStream(Func<Uri, CancellationToken, Task<Stream>> open, TimeSpan timeout, CancellationToken ct)
 	{
-		using var source = await AppDataUriEvaluator.OpenReadAsync(new Uri(EmojiFallbackData.FontUrl), ct);
-		return await ReadEmojiFont(source, EmojiFallbackData.FontUrl, ct);
+		using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		cts.CancelAfter(timeout);
+		using var source = await open(new Uri(EmojiFallbackData.FontUrl), cts.Token);
+		return await ReadEmojiFont(source, EmojiFallbackData.FontUrl, cts.Token);
 	}
 
 	internal static async Task<Stream> ReadEmojiFont(Stream source, string origin, CancellationToken ct)

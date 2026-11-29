@@ -229,6 +229,56 @@ public class Given_TextBlock_EmojiFallback
 		Assert.IsNotNull(await FontFallback.MatchFamilyAsync(provider, family, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 16), "Fetched now, so it resolves by name too.");
 	}
 
+	[TestMethod]
+	public async Task When_Emoji_Font_Download_Stalls_Then_It_Fails_Once()
+	{
+		var attempts = 0;
+		var SUT = new CoverageTableFontFallbackService(
+			[new(0x1F600, 0x1F650, [EmojiFallbackData.FontFamily])],
+			(_, _, _, _, ct) =>
+			{
+				attempts++;
+				return NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(new StalledStream()), TimeSpan.FromMilliseconds(200), ct);
+			});
+
+		for (var i = 0; i < 3; i++)
+		{
+			var lookup = SUT.GetFontFamilyForCodepoint(0x1F600 + i);
+			Assert.AreSame(lookup, await Task.WhenAny(lookup, Task.Delay(10000)), "The stalled download should time out.");
+			Assert.IsNull(await lookup);
+		}
+
+		Assert.AreEqual(1, attempts);
+	}
+
+	// A response whose body never arrives.
+	private sealed class StalledStream : Stream
+	{
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => throw new NotSupportedException();
+		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		{
+			await Task.Delay(Timeout.Infinite, ct);
+			return 0;
+		}
+
+		public override void Flush()
+		{
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+	}
+
 	private const string TextFamily = "Noto Sans Symbols 2";
 
 	private static NotoFontFallbackService.EmojiAwareFallbackService CreateEmojiAware(bool textLoads, bool emojiLoads, List<string> fetched)
