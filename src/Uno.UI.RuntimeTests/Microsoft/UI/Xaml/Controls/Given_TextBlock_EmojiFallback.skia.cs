@@ -213,6 +213,22 @@ public class Given_TextBlock_EmojiFallback
 		Assert.AreEqual(1, attempts);
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Fallback_Family_Named_Before_It_Is_Fetched_Then_It_Still_Loads()
+	{
+		// Noto Sans Tifinagh: a fallback family nothing else here needs, so it hasn't been fetched yet.
+		const string family = "Noto Sans Tifinagh";
+		const int yab = 0x2D31;
+		var provider = new CountingProvider(FontProvider.Current);
+		Assert.IsNull(await FontFallback.MatchFamilyAsync(provider, family, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 16), "Not fetched yet.");
+
+		var font = await FontFallback.MatchCharacterAsync(provider, yab, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 16);
+		Assert.IsNotNull(font, "Naming the family first must not keep it from loading as a fallback.");
+		Assert.IsTrue(font.ContainsGlyph(yab));
+		Assert.IsNotNull(await FontFallback.MatchFamilyAsync(provider, family, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 16), "Fetched now, so it resolves by name too.");
+	}
+
 	private const string TextFamily = "Noto Sans Symbols 2";
 
 	private static NotoFontFallbackService.EmojiAwareFallbackService CreateEmojiAware(bool textLoads, bool emojiLoads, List<string> fetched)
