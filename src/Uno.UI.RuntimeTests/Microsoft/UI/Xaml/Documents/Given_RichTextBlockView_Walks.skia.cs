@@ -153,6 +153,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			Assert.IsTrue(perMove[1] < perMove[0] + 2_000, $"A drag step over 2,500 paragraphs allocates {perMove[1]} bytes, over 250 {perMove[0]}");
 		}
 
+		// The walks read the position counts their collections cache: a run's changed text, at any depth, is seen.
+		[TestMethod]
+		public async Task When_Run_Text_Changes_Then_Positions_Follow()
+		{
+			var nested = new Run { Text = "ab" };
+			var italic = new Italic();
+			italic.Inlines.Add(nested);
+			var bold = new Bold();
+			bold.Inlines.Add(italic);
+			var top = new Run { Text = "cd" };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(bold);
+			paragraph.Inlines.Add(top);
+			var SUT = new RichTextBlock { Width = 300 };
+			SUT.Blocks.Add(Plain("first"));
+			SUT.Blocks.Add(paragraph);
+			await UITestHelper.Load(SUT);
+
+			foreach (var (run, text) in new[] { (nested, "abcdef"), (top, "c"), (nested, ""), (top, "cdefgh") })
+			{
+				run.Text = text;
+				await WindowHelper.WaitForIdle();
+				var view = SUT._pTextView!;
+				var end = (int)(view.GetContentStartPosition() + view.GetContentLength());
+				var chars = "first".Length + 2 + nested.Text.Length + top.Text.Length;
+				Assert.AreEqual(chars, view.GetCharacterIndex(end), $"After setting \"{text}\": the character index of the end");
+				Assert.AreEqual(end, view.GetAdjustedPosition(chars), $"After setting \"{text}\": the position of the last character index");
+			}
+		}
+
 		// Shapes the walks treat specially: empty paragraphs, a paragraph of only an InlineUIContainer or only line
 		// breaks, nested spans, at the start and at the end. Positions map to character indexes in order, and back.
 		[TestMethod]
