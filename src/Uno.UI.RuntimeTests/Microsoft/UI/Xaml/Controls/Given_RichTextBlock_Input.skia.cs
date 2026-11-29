@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
@@ -892,7 +893,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Timeout(120_000)]
 		public async Task When_Rtl_Selection_Flyout_Near_Selection()
 		{
-			// A touch release over a selection opens the selection flyout at the release point, on the mirrored target.
+			// WinUI's TextSelectionManager shows the selection flyout at the release point, in the owner's own coordinates (mirrored
+			// in right-to-left), and leaves the rest to the flyout's placement. So the flyout lands where the same flyout shown at
+			// that point on the RichTextBlock lands, whichever side the placement puts it on.
 			var SUT = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = FlowDirection.RightToLeft, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red) };
 			var paragraph = new Paragraph();
 			paragraph.Inlines.Add(new Run { Text = "Hello world" });
@@ -922,17 +925,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				Assert.IsTrue(flyout.IsOpen, "The selection flyout should open after a touch release over the selection");
-				var presenter = (FrameworkElement)((FrameworkElement)flyout.Content).Parent;
-				var presenterBounds = (presenter ?? (FrameworkElement)flyout.Content).GetAbsoluteBounds();
-				Assert.IsTrue(
-					Math.Abs((presenterBounds.Left + presenterBounds.Right) / 2 - touch.X) < 60,
-					$"The flyout ({presenterBounds}) should open near the touch ({touch}), not on the mirrored side");
+				var selectionFlyoutBounds = GetFlyoutPresenterBounds(flyout);
+				flyout.Hide();
+				await WindowHelper.WaitForIdle();
+
+				var touchInSUT = SUT.TransformToVisual(null).Inverse.TransformPoint(touch);
+				flyout.ShowAt(SUT, new FlyoutShowOptions { Position = touchInSUT, ShowMode = FlyoutShowMode.Transient });
+				await WindowHelper.WaitForIdle();
+				var expected = GetFlyoutPresenterBounds(flyout);
+
+				Assert.AreEqual(expected.Left, selectionFlyoutBounds.Left, 1, $"The selection flyout ({selectionFlyoutBounds}) should open at the touch ({touch}), as a flyout shown there does ({expected})");
+				Assert.AreEqual(expected.Right, selectionFlyoutBounds.Right, 1, $"The selection flyout ({selectionFlyoutBounds}) should open at the touch ({touch}), as a flyout shown there does ({expected})");
 			}
 			finally
 			{
 				flyout.Hide();
 				WindowHelper.WindowContent = null;
 			}
+		}
+
+		private static Rect GetFlyoutPresenterBounds(Flyout flyout)
+		{
+			var content = (FrameworkElement)flyout.Content;
+			return ((content.Parent as FrameworkElement) ?? content).GetAbsoluteBounds();
 		}
 
 		[TestMethod]
