@@ -17,6 +17,10 @@ partial class InlineCollection
 	private uint[]? m_pPositionCounts;
 	private uint m_cCollectionPositions;
 
+	// Uno: the characters of all nested inlines, as the position walks count them (a run its text, a line break one,
+	// an InlineUIContainer none), cached and dropped with the position counts.
+	private uint m_cCollectionCharacters;
+
 	//-----------------------------------------------------------------------
 	//
 	//  Method:   CInlineCollection::CachePositionCounts
@@ -30,6 +34,7 @@ partial class InlineCollection
 		MUX_ASSERT(m_pPositionCounts == null);
 
 		m_cCollectionPositions = 0;  // Initialize for no inlines present at all
+		m_cCollectionCharacters = 0;
 
 		if (Count > 0)
 		{
@@ -40,8 +45,16 @@ partial class InlineCollection
 
 			for (uint i = 0; i < cInlines; i++)
 			{
-				this[(int)i].GetPositionCount(out m_pPositionCounts[i]);
+				var inline = this[(int)i];
+				inline.GetPositionCount(out m_pPositionCounts[i]);
 				m_cCollectionPositions += m_pPositionCounts[i];
+				m_cCollectionCharacters += inline switch
+				{
+					Run => m_pPositionCounts[i] - 2,
+					LineBreak => 1,
+					Span span => span.Inlines.GetCharacterCount(),
+					_ => 0,
+				};
 			}
 		}
 	}
@@ -52,6 +65,7 @@ partial class InlineCollection
 	{
 		m_pPositionCounts = null;
 		m_cCollectionPositions = 0;
+		m_cCollectionCharacters = 0;
 	}
 
 	//------------------------------------------------------------------------
@@ -70,6 +84,17 @@ partial class InlineCollection
 		}
 
 		pcPositions = m_cCollectionPositions;
+	}
+
+	// The characters of all nested inlines, from the cache.
+	internal uint GetCharacterCount()
+	{
+		if (m_pPositionCounts == null)
+		{
+			CachePositionCounts();
+		}
+
+		return m_cCollectionCharacters;
 	}
 
 	// The position count of the inline at index, from the cache.

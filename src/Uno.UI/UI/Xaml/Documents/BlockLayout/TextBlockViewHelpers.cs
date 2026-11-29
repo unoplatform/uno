@@ -21,6 +21,10 @@ internal static class TextBlockViewHelpers
 	public const int PlaceHolderOpenSpan = 1;
 	public const int PlaceHolderCloseSpan = 1;
 
+	// The inlines of the collections the position walks have walked into, for tests: counted per collection, so as to
+	// cost nothing per inline.
+	internal static long InlinesVisited { get; private set; }
+
 	// Takes a number of visible characters (charCount) and translates it to the actual
 	// character position (adjusted for hidden positions) in the block.
 	// Returns true if adjustment is complete, returns false if there is more to do.
@@ -29,6 +33,16 @@ internal static class TextBlockViewHelpers
 		ref int charCount,
 		ref int adjustedPosition)
 	{
+		// Uno: a count past every character of the collection passes it whole, as the loop below would.
+		var characters = (int)inlines.GetCharacterCount();
+		if (charCount > characters)
+		{
+			charCount -= characters;
+			adjustedPosition += GetInnerPositionCount(inlines);
+			return false;
+		}
+
+		InlinesVisited += inlines.Count;
 		for (var index = 0; index < inlines.Count; index++)
 		{
 			var inl = inlines[index];
@@ -106,6 +120,16 @@ internal static class TextBlockViewHelpers
 		ref int charCount,
 		ref int position)
 	{
+		// Uno: a position past every position of the collection passes it whole, as the loop below would.
+		var positions = GetInnerPositionCount(inlines);
+		if (position > positions)
+		{
+			position -= positions;
+			charCount += (int)inlines.GetCharacterCount();
+			return false;
+		}
+
+		InlinesVisited += inlines.Count;
 		for (var index = 0; index < inlines.Count; index++)
 		{
 			var inl = inlines[index];
@@ -166,6 +190,18 @@ internal static class TextBlockViewHelpers
 		}
 
 		return false;
+	}
+
+	// The positions of the collection's inlines, without the two the collection reserves for its ends.
+	private static int GetInnerPositionCount(InlineCollection inlines)
+	{
+		if (inlines.Count == 0)
+		{
+			return 0;
+		}
+
+		inlines.GetPositionCount(out var positions);
+		return (int)positions - PlaceHolderPositionsForInlines;
 	}
 
 	// Walks the inline collection accumulating the text offset and returns true (updating
