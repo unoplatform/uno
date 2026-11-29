@@ -74,6 +74,10 @@ partial class RichEditBox
 
 		internal ParagraphListMarkerState GetFinalListState() => _finalListState.Clone();
 
+		// Math consumes the document's render invalidations without synchronizing the cache, so the cache is dropped and the
+		// next rich layout rebuilds it whole rather than applying one partial change to the paragraphs from before math.
+		internal void InvalidateParagraphs() => _paragraphs.Clear();
+
 		internal void Synchronize(
 			RichEditTextDocument document,
 			IndexedRunCollection<FormatRun> runs,
@@ -635,6 +639,29 @@ partial class RichEditBox
 			}
 
 			return runs;
+		}
+
+		// The specs' styles as runs for the math layout (what it reads of a run: its text, fonts and foreground), copied
+		// from the projection.
+		internal Inline[] ProjectStyleRuns(TextBlock block, IEnumerable<RenderFragmentSpec> specs, Brush? defaultForeground)
+		{
+			var runs = new List<Inline>();
+			foreach (var spec in specs)
+			{
+				ConfigureRun(block, spec, defaultForeground);
+				runs.Add(new Run
+				{
+					Text = _run.Text,
+					FontFamily = _run.FontFamily,
+					FontSize = _run.FontSize,
+					FontWeight = _run.FontWeight,
+					FontStyle = _run.FontStyle,
+					FontStretch = _run.FontStretch,
+					Foreground = _run.Foreground,
+				});
+			}
+
+			return runs.ToArray();
 		}
 
 		private void ConfigureRun(TextBlock block, RenderFragmentSpec spec, Brush? defaultForeground)
