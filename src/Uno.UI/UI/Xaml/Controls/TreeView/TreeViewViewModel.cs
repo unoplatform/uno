@@ -15,7 +15,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 {
 	private readonly SelectedTreeNodeVector m_selectedNodes;
 	private readonly SelectedItemsVector m_selectedItems;
-	private readonly Dictionary<object, TreeViewNode> m_itemToNodeMap;
 
 	private TreeViewNode m_originNode;
 	private TreeViewList m_TreeViewList;
@@ -39,8 +38,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 		var selectedItems = new SelectedItemsVector();
 		selectedItems.SetViewModel(this);
 		m_selectedItems = selectedItems;
-
-		m_itemToNodeMap = new Dictionary<object, TreeViewNode>();
 	}
 
 	~TreeViewViewModel()
@@ -706,9 +703,9 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
-		if (m_itemToNodeMap.TryGetValue(item, out var result))
+		if (m_TreeView is { } treeView)
 		{
-			return result;
+			return treeView.GetAssociatedNode(item);
 		}
 
 		return null;
@@ -748,11 +745,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 					if (IsContentMode)
 					{
-						// Uno-specific: a Reset (e.g. ItemsSource collection Clear) removes the nodes but
-						// left their item -> node mappings behind, retaining every cleared item (and, when
-						// items come from a collectible AssemblyLoadContext, pinning that ALC) for the
-						// TreeView's lifetime. Drop mappings whose node is no longer attached to the origin.
-						PruneDetachedNodesFromItemMap();
+						PruneDetachedSelectedNodes();
 					}
 
 					break;
@@ -767,11 +760,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 			case (CollectionChange.ItemInserted):
 				{
 					var targetNode = sender.Children[index];
-
-					if (IsContentMode)
-					{
-						m_itemToNodeMap[targetNode.Content] = targetNode;
-					}
 
 					var parentNode = targetNode.Parent;
 					int nextNodeIndex = GetNextIndexInFlatTree(parentNode);
@@ -809,10 +797,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 					{
 						var removedNode = GetRemovedChildTreeViewNodeByIndex(removingNodeParent, index);
 						RemoveNodeAndDescendantsFromView(removedNode);
-						if (IsContentMode)
-						{
-							m_itemToNodeMap.Remove(removedNode.Content);
-						}
 					}
 
 					break;
@@ -836,11 +820,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 						RemoveNodeAndDescendantsFromView(removedNode);
 						Insert(removedNodeIndex, targetNode);
 
-						if (IsContentMode)
-						{
-							m_itemToNodeMap.Remove(removedNode.Content);
-							m_itemToNodeMap.Add(targetNode.Content, targetNode);
-						}
 					}
 
 					break;
@@ -849,31 +828,11 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 	}
 
 	/// <summary>
-	/// Uno-specific: removes <see cref="m_itemToNodeMap"/> entries whose node is no longer attached to
-	/// the origin node. The WinUI-derived collection-change handling only removes mappings on
-	/// <c>ItemRemoved</c> with an expanded parent; a <c>Reset</c> (collection Clear) or a removal under a
-	/// collapsed parent leaks the mapping — and with it the item — for the TreeView's lifetime.
+	/// Uno-specific: removes selected nodes that are no longer attached to the origin node.
 	/// </summary>
-	private void PruneDetachedNodesFromItemMap()
+	private void PruneDetachedSelectedNodes()
 	{
-		List<object> keysToRemove = null;
-		foreach (var pair in m_itemToNodeMap)
-		{
-			if (IsDetachedFromOrigin(pair.Value))
-			{
-				(keysToRemove ??= new List<object>()).Add(pair.Key);
-			}
-		}
-
-		if (keysToRemove is not null)
-		{
-			foreach (var key in keysToRemove)
-			{
-				m_itemToNodeMap.Remove(key);
-			}
-		}
-
-		// The selection vectors are a second retention path with the same defect: a selected node
+		// The selection vectors are a retention path: a selected node
 		// removed via Reset stays in m_selectedNodes / m_selectedItems indefinitely, keeping the node
 		// and its item alive. Prune detached selected nodes the same way the ItemRemoved/Reset cases
 		// above do — via SelectedTreeNodeVector.RemoveAtCore, which keeps m_selectedItems in sync and

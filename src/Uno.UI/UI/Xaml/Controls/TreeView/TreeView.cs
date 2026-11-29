@@ -79,6 +79,32 @@ public partial class TreeView : Control
 	public DependencyObject ContainerFromNode(TreeViewNode node) =>
 		ListControl?.ContainerFromNode(node);
 
+	internal TreeViewNode GetAssociatedNode(object item)
+	{
+		return GetAssociatedNodeImpl(item, m_rootNode);
+	}
+
+	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node)
+	{
+		if (node.Content is { } content)
+		{
+			if (content == item)
+			{
+				return node;
+			}
+		}
+
+		foreach (var childNode in node.Children)
+		{
+			if (GetAssociatedNodeImpl(item, childNode) is { } result)
+			{
+				return result;
+			}
+		}
+
+		return null;
+	}
+
 	/// <summary>
 	/// Gets or sets the node that is selected in the tree.
 	/// </summary>
