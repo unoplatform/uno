@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
 using System.Threading.Tasks;
@@ -94,6 +95,99 @@ public class Given_TextBlock_Bands
 		await WindowHelper.WaitForIdle();
 
 		Assert.AreEqual(6, CountGlyphRuns(textBlock), "The highlighted color has glyphs in two chunks.");
+	}
+
+	[TestMethod]
+	public async Task When_Band_Draw_Seeks_In_Log_Time()
+	{
+		// A 200,000-character text with a run break every few words and a highlighter range every few lines. Drawing its
+		// last chunk alone finds where the chunk starts in the run and highlight lists by binary search, and marks only
+		// the ranges on its lines.
+		var textBlock = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Top };
+		var bold = false;
+		var length = 0;
+		while (length < 200_000)
+		{
+			var text = "alpha beta gamma delta\n";
+			textBlock.Inlines.Add(new Run { Text = text, FontWeight = (bold = !bold) ? FontWeights.Bold : FontWeights.Normal });
+			length += text.Length;
+		}
+		var highlighter = new TextHighlighter { Background = new SolidColorBrush(Colors.Yellow) };
+		for (var start = 0; start < length; start += 150)
+		{
+			highlighter.Ranges.Add(new TextRange { StartIndex = start, Length = 20 });
+		}
+		textBlock.TextHighlighters.Add(highlighter);
+		try
+		{
+			await UITestHelper.Load(new ScrollViewer { Width = 300, Height = 300, Content = textBlock });
+
+			var parsed = (UnicodeText)textBlock.ParsedText;
+			var lines = parsed.VisualLineCount;
+			Assert.IsGreaterThan(5000, lines);
+			var firstLine = (lines - 1) / UnicodeText.LinesPerChunk * UnicodeText.LinesPerChunk;
+
+			UnicodeText.LastDrawSeekForTesting = null;
+			var visual = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
+				DrawLineRange(parsed, textBlock, session, textBlock.TextHighlighters, firstLine, UnicodeText.LinesPerChunk, TextDrawLayers.All));
+			visual.Size = new Vector2(300, 300);
+			var renderer = textBlock.Visual.CompositionTarget!.Renderer!;
+			using (renderer.RenderOffscreen(300, 300, session => visual.RenderRootVisual(session, offsetOverride: Vector2.Zero)))
+			{
+			}
+
+			var seek = UnicodeText.LastDrawSeekForTesting ?? throw new AssertFailedException("The range draw didn't seek.");
+			static int Bound(int count) => (int)Math.Ceiling(Math.Log2(count)) + 2;
+			Assert.IsGreaterThan(parsed.RunBreakCountForTesting / 2, seek.runBreak, "The seek landed at the chunk.");
+			Assert.IsLessThanOrEqualTo(Bound(parsed.RunBreakCountForTesting), seek.runBreakVisits, "Run breaks read.");
+			Assert.IsLessThanOrEqualTo(Bound(2 * highlighter.Ranges.Count + 2), seek.highlighterVisits, "Highlight slices read.");
+			var chunkStart = parsed.GetVisualLine(firstLine).Start;
+			var inChunk = 0;
+			foreach (var range in highlighter.Ranges)
+			{
+				inChunk += range.StartIndex + range.Length > chunkStart ? 1 : 0;
+			}
+			Assert.AreEqual(inChunk, UnicodeText.LastRangeDrawMarkedRangesForTesting, "Ranges marked: only the chunk's.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Draws the lines [firstLine, firstLine + lineCount) of a text where it draws them, as a band of the text does.
+	internal static void DrawLineRange(UnicodeText parsed, UIElement owner, in Visual.PaintingSession session, IEnumerable<TextHighlighter> highlighters, int firstLine, int lineCount, TextDrawLayers layers)
+	{
+		var lines = new List<UnicodeText.LineDraw>();
+		for (var line = firstLine; line < Math.Min(parsed.VisualLineCount, firstLine + lineCount); line++)
+		{
+			lines.Add(parsed.GetLineDraw(line));
+		}
+		var buffers = UnicodeText.RentDrawBuffers();
+		try
+		{
+			parsed.DrawLayers(owner, session, lines, 0, null, highlighters, null, layers, pageLine: 0, highlightOffset: 0, buffers);
+			UnicodeText.FlushGlyphs(session.Session, buffers);
+		}
+		finally
+		{
+			UnicodeText.ReturnDrawBuffers(buffers);
+		}
+	}
+
+	private delegate void PaintHandler(in Visual.PaintingSession session);
+
+	private sealed class PaintVisual : ContainerVisual
+	{
+		private readonly PaintHandler _paint;
+
+		public PaintVisual(Compositor compositor, PaintHandler paint) : base(compositor) => _paint = paint;
+
+		internal override void Paint(in PaintingSession session) => _paint(session);
+
+		internal override bool CanPaint() => true;
+
+		internal override bool PaintsWithinOwnSize => true;
 	}
 
 	// Records the text's visual again and counts the glyph runs it drew.
