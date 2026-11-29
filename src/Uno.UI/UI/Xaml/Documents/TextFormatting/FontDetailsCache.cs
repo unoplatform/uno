@@ -297,6 +297,16 @@ internal static class FontDetailsCache
 		}
 	}
 
+	/// <summary>Forgets the fonts resolved so far, so a test's fallback service is asked again. For tests.</summary>
+	internal static void ClearForTests()
+	{
+		lock (_fontCacheGate)
+		{
+			_fonts.Clear();
+			_previousFonts.Clear();
+		}
+	}
+
 	// The provider resolves the codepoint through the installed fonts first, then its platform fallback (e.g. the
 	// browser's on-demand Noto fetch). An installed match completes synchronously, so the caller's IsCompleted
 	// fast-path keeps working; only a fetch defers.

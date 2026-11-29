@@ -25,9 +25,10 @@ public static partial class FontFamilyHelper
 		FontStyle style) => InternalFontFamilyHelper.PreloadAsync(family, weight, stretch, style);
 
 	/// <summary>
-	/// Pre-loads a font to minimize loading time and prevent potential text re-layouts.
+	/// Pre-loads a font to minimize loading time and prevent potential text re-layouts. In the browser, a fallback family named
+	/// exactly as the fallback names it, such as "Noto Color Emoji", is downloaded now rather than when text first needs it.
 	/// </summary>
-	/// <returns>True if the font loaded successfully, otherwise false.</returns>
+	/// <returns>True if the font loaded successfully, otherwise false (for a fallback family: when it couldn't be downloaded).</returns>
 	public static Task<bool> PreloadAsync(
 		string familyName,
 		FontWeight weight,
