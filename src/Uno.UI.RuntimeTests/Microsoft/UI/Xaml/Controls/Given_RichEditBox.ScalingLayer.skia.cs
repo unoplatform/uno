@@ -106,14 +106,10 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
-			Assert.IsGreaterThan(0, editor.BoundedRichLayoutCreateCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
+			Assert.IsGreaterThan(0, editor.RichLayoutCreateCount);
 			Assert.IsGreaterThan(0, block.ParsedText.GetRectForIndex(editor.Document.TextLength - 1).Height);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 		}
 		finally
 		{
@@ -172,13 +168,9 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
 			Assert.IsGreaterThanOrEqualTo(runCount, editor.Document.CharacterRunCount);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 			Assert.IsTrue(editor.Document.AreRenderProfilesValid());
 
 			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(editor);
@@ -231,21 +223,18 @@ public partial class Given_RichEditBox
 			Assert.AreEqual(19_950, editor.Document.Selection.StartPosition);
 			Assert.AreEqual(19_951, editor.Document.Selection.EndPosition);
 
-			var layoutCreates = editor.BoundedRichLayoutCreateCount;
-			var runVisits = editor.BoundedRichLayoutRunVisitCount;
-			var fragmentCreations = editor.RenderFragmentCreationCount;
+			var layoutCreates = editor.RichLayoutCreateCount;
+			var runVisits = editor.RichLayoutRunVisitCount;
 			editor.Document.ResetTextBufferDiagnosticsForTesting();
 			editor.Document.GetRange(11_000, 11_001).Text = "Z";
 			SetBackground(editor.Document, 11_000, Microsoft.UI.Colors.Yellow);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(fragmentCreations, editor.RenderFragmentCreationCount);
-			Assert.IsLessThanOrEqualTo(4, editor.BoundedRichLayoutCreateCount - layoutCreates);
+			Assert.IsLessThanOrEqualTo(4, editor.RichLayoutCreateCount - layoutCreates);
 			Assert.IsLessThanOrEqualTo(
 				runCount * 4L + 64,
-				editor.BoundedRichLayoutRunVisitCount - runVisits);
+				editor.RichLayoutRunVisitCount - runVisits);
 			if (OperatingSystem.IsMacOS() || OperatingSystem.IsBrowser())
 			{
 				// Native accessibility bridges request the complete value after a RichEditBox state change.
@@ -255,7 +244,6 @@ public partial class Given_RichEditBox
 			{
 				Assert.AreEqual(0, editor.Document.TextBufferFullMaterializationCount);
 			}
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 			Assert.AreEqual("Z", editor.Document.GetTextInRange(11_000, 11_001));
 		}
 		finally
@@ -454,11 +442,8 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForIdle();
 
 			var block = GetDisplayBlock(editor);
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.HasCount(0, block.Inlines);
-			Assert.AreEqual(1, editor.BoundedRichLayoutRetainedInlineCount);
-			Assert.IsLessThanOrEqualTo(128, editor.BoundedRichLayoutRetainedResourceCount);
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
+			Assert.IsLessThanOrEqualTo(128, editor.RichLayoutRetainedResourceCount);
 			Assert.IsGreaterThanOrEqualTo(
 				runCount - randomizedFormatCount * 2,
 				document.CharacterRunCount);
@@ -525,8 +510,8 @@ public partial class Given_RichEditBox
 
 			document.ClearUndoRedoHistory();
 			document.ResetTextBufferDiagnosticsForTesting();
-			var layoutCreates = editor.BoundedRichLayoutCreateCount;
-			var runVisits = editor.BoundedRichLayoutRunVisitCount;
+			var layoutCreates = editor.RichLayoutCreateCount;
+			var runVisits = editor.RichLayoutRunVisitCount;
 			document.BatchDisplayUpdates();
 			try
 			{
@@ -571,18 +556,16 @@ public partial class Given_RichEditBox
 				3,
 				document.TextBufferFullMaterializationCount,
 				"Grouped history may materialize one snapshot for the edit, undo, and redo transitions.");
-			Assert.AreEqual(0, editor.RenderFragmentCreationCount);
-			Assert.IsLessThanOrEqualTo(12, editor.BoundedRichLayoutCreateCount - layoutCreates);
+			Assert.IsLessThanOrEqualTo(12, editor.RichLayoutCreateCount - layoutCreates);
 			Assert.IsLessThanOrEqualTo(
 				runCount * 12L + 1024,
-				editor.BoundedRichLayoutRunVisitCount - runVisits);
+				editor.RichLayoutRunVisitCount - runVisits);
 			Assert.IsTrue(document.CharacterRunIndexTreeHeight <= 96);
 			Assert.IsTrue(document.ParagraphRunIndexTreeHeight <= 96);
 			Assert.IsTrue(document.AreTextBufferInvariantsValid());
 			Assert.IsTrue(document.AreRunIndexesValid());
 			Assert.IsTrue(document.AreRangeEditLogInvariantsValid());
 			Assert.IsTrue(document.AreRenderProfilesValid());
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 
 			var randomizedOrder = markers.ToArray();
 			Shuffle(randomizedOrder, random);
@@ -609,7 +592,6 @@ public partial class Given_RichEditBox
 			Assert.IsTrue(document.AreRunIndexesValid());
 			Assert.IsTrue(document.AreRangeEditLogInvariantsValid());
 			Assert.IsTrue(document.AreRenderProfilesValid());
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
 		}
 		finally
 		{

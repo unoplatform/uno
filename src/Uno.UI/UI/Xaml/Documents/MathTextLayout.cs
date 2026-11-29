@@ -26,10 +26,10 @@ internal sealed class MathTextLayoutSource : ICustomTextLayout
 	}
 
 	/// <summary>
-	/// The styles of the document's text, as runs in text order (their text, fonts and foreground): the editor's fragment
-	/// specs projected as the rich layout projects them.
+	/// The styles of the document's text, in text order (each range's length, fonts and foreground): the editor's fragment
+	/// specs projected as the rich layout projects them. The display block holds no inlines for math.
 	/// </summary>
-	internal Inline[]? StyleRuns { get; set; }
+	internal MathRunStyle[]? StyleRuns { get; set; }
 
 	public IParsedText Create(
 		Size availableSize,
@@ -42,7 +42,7 @@ internal sealed class MathTextLayoutSource : ICustomTextLayout
 		=> new MathParsedText(
 			_document,
 			availableSize,
-			StyleRuns ?? inlines,
+			StyleRuns ?? [],
 			defaultFontDetails,
 			fontListener,
 			defaultForeground,
@@ -67,7 +67,7 @@ internal sealed class MathParsedText : IParsedText
 	internal MathParsedText(
 		MathDocument document,
 		Size availableSize,
-		Inline[] inlines,
+		MathRunStyle[] styles,
 		FontDetails defaultFontDetails,
 		UnicodeText.IFontCacheUpdateListener fontListener,
 		Brush? defaultForeground,
@@ -75,7 +75,7 @@ internal sealed class MathParsedText : IParsedText
 		out Size size)
 	{
 		_document = document;
-		var resolver = new InlineStyleResolver(inlines, defaultFontDetails, defaultForeground);
+		var resolver = new InlineStyleResolver(styles, defaultFontDetails, defaultForeground);
 		Metrics = MathFontMetrics.Create(defaultFontDetails);
 		var builder = new BoxBuilder(document, resolver, fontListener, defaultForeground, Metrics, defaultFontDetails.FontHandle);
 		var root = builder.Build(document.Root, 1);
@@ -2005,31 +2005,29 @@ internal sealed class MathParsedText : IParsedText
 
 	private sealed class InlineStyleResolver
 	{
-		private readonly List<(int End, Run Run)> _runs = new();
-		private readonly Run _fallback;
+		private readonly List<(int End, MathRunStyle Style)> _runs = new();
+		private readonly MathRunStyle _fallback;
 
-		internal InlineStyleResolver(Inline[] inlines, FontDetails defaultFontDetails, Brush? defaultForeground)
+		internal InlineStyleResolver(MathRunStyle[] styles, FontDetails defaultFontDetails, Brush? defaultForeground)
 		{
 			var end = 0;
-			foreach (var inline in inlines)
+			foreach (var style in styles)
 			{
-				var text = inline.GetText();
-				end += text.Length;
-				if (inline is Run run)
-				{
-					_runs.Add((end, run));
-				}
+				end += style.Length;
+				_runs.Add((end, style));
 			}
 
-			_fallback = new Run
-			{
-				FontFamily = new FontFamily(defaultFontDetails.FontHandle.FamilyName),
-				FontSize = defaultFontDetails.FontSize,
-				Foreground = defaultForeground,
-			};
+			_fallback = new MathRunStyle(
+				0,
+				new FontFamily(defaultFontDetails.FontHandle.FamilyName),
+				defaultFontDetails.FontSize,
+				FontWeights.Normal,
+				global::Windows.UI.Text.FontStyle.Normal,
+				global::Windows.UI.Text.FontStretch.Normal,
+				defaultForeground);
 		}
 
-		internal float DefaultFontSize => (float)(_runs.FirstOrDefault().Run?.FontSize ?? _fallback.FontSize);
+		internal float DefaultFontSize => (float)(_runs.Count > 0 ? _runs[0].Style.FontSize : _fallback.FontSize);
 
 		internal Brush? GetBrush(int position) => GetRun(position).Foreground;
 
@@ -2050,17 +2048,27 @@ internal sealed class MathParsedText : IParsedText
 			};
 		}
 
-		private Run GetRun(int position)
+		private MathRunStyle GetRun(int position)
 		{
-			foreach (var (end, run) in _runs)
+			foreach (var (end, style) in _runs)
 			{
 				if (position < end)
 				{
-					return run;
+					return style;
 				}
 			}
 
-			return _runs.Count > 0 ? _runs[^1].Run : _fallback;
+			return _runs.Count > 0 ? _runs[^1].Style : _fallback;
 		}
 	}
 }
+
+/// <summary>The style of a range of a math document's text, as the editor's rich layout projects it.</summary>
+internal readonly record struct MathRunStyle(
+	int Length,
+	FontFamily FontFamily,
+	double FontSize,
+	global::Windows.UI.Text.FontWeight FontWeight,
+	global::Windows.UI.Text.FontStyle FontStyle,
+	global::Windows.UI.Text.FontStretch FontStretch,
+	Brush? Foreground);

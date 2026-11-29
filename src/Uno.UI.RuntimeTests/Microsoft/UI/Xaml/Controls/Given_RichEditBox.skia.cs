@@ -2442,7 +2442,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var displayBlock = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement")?.Content as TextBlock;
 				Assert.IsNotNull(displayBlock);
-				Assert.IsTrue(SUT.UsesBoundedRichLayout);
 				Assert.HasCount(0, displayBlock.Inlines);
 				Assert.AreEqual(8200, SUT.Document.TextLength);
 				Assert.IsGreaterThan(0, displayBlock.ParsedText.GetRectForIndex(SUT.Document.TextLength - 1).Height);

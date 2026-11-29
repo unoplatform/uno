@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
@@ -34,7 +35,6 @@ partial class RichEditBox
 		private long _characterFormatVersion = -1;
 		private long _paragraphFormatVersion = -1;
 		private int _fragmentCount;
-		private int _paragraphLayoutRebuildCount;
 		// The document's layout: blocks of whole paragraphs, laid out from the paragraph cache's fragment specs, of which only
 		// the ones an edit touched are laid out again. Created at the first layout of a non-empty cache.
 		private BlockStack? _stack;
@@ -53,15 +53,11 @@ partial class RichEditBox
 			_fontCacheListener = new RichTextFontCacheListener(this);
 		}
 
-		internal int RetainedInlineCount => 1;
-
 		internal int RetainedResourceCount => (_brushes?.Count ?? 0) + (_fontFamilies?.Count ?? 0);
 
 		internal int CachedParagraphCount => _paragraphs.Count;
 
 		internal int FragmentCount => _fragmentCount;
-
-		internal int ParagraphLayoutRebuildCount => _paragraphLayoutRebuildCount;
 
 		internal BlockStack? Stack => _stack;
 
@@ -140,7 +136,7 @@ partial class RichEditBox
 				return ParsedText.Empty;
 			}
 
-			_owner._boundedRichLayoutCreateCount++;
+			_owner._richLayoutCreateCount++;
 			_fontCacheListener.Inner = fontListener;
 			_run.FontListener = _fontCacheListener;
 
@@ -310,7 +306,6 @@ partial class RichEditBox
 			{
 				var source = _source;
 				var block = source._layoutBlock!;
-				source._paragraphLayoutRebuildCount++;
 				return new UnicodeText(
 					new Size(request.Width, double.PositiveInfinity),
 					source.EnumerateBlockRuns(block, start, start + length, source._layoutForeground),
@@ -347,7 +342,7 @@ partial class RichEditBox
 				foreach (var spec in _paragraphs[i].Specs)
 				{
 					ConfigureRun(block, spec, defaultForeground);
-					_owner._boundedRichLayoutRunVisitCount++;
+					_owner._richLayoutRunVisitCount++;
 					yield return _run;
 				}
 			}
@@ -366,20 +361,7 @@ partial class RichEditBox
 				document.HasVisualParagraphFormatting))
 			{
 				ConfigureRun(block, spec, defaultForeground);
-				_owner._boundedRichLayoutRunVisitCount++;
-				yield return _run;
-			}
-		}
-
-		private IEnumerable<Inline> EnumerateRuns(
-			TextBlock block,
-			IReadOnlyList<RenderFragmentSpec> specs,
-			Brush? defaultForeground)
-		{
-			foreach (var spec in specs)
-			{
-				ConfigureRun(block, spec, defaultForeground);
-				_owner._boundedRichLayoutRunVisitCount++;
+				_owner._richLayoutRunVisitCount++;
 				yield return _run;
 			}
 		}
@@ -405,7 +387,7 @@ partial class RichEditBox
 			_fragmentCount = 0;
 			foreach (var paragraph in _paragraphs)
 			{
-				_fragmentCount += paragraph.Specs.Count;
+				_fragmentCount += paragraph.Specs.Length;
 			}
 			_stack?.Reset(_paragraphs[^1].End);
 		}
@@ -461,7 +443,7 @@ partial class RichEditBox
 			var removedFragmentCount = 0;
 			for (var i = first; i <= last; i++)
 			{
-				removedFragmentCount += _paragraphs[i].Specs.Count;
+				removedFragmentCount += _paragraphs[i].Specs.Length;
 			}
 			_paragraphs.RemoveRange(first, last - first + 1);
 			_paragraphs.InsertRange(first, replacement);
@@ -477,7 +459,7 @@ partial class RichEditBox
 			var addedFragmentCount = 0;
 			foreach (var paragraph in replacement)
 			{
-				addedFragmentCount += paragraph.Specs.Count;
+				addedFragmentCount += paragraph.Specs.Length;
 			}
 			_fragmentCount += addedFragmentCount - removedFragmentCount;
 
@@ -506,7 +488,7 @@ partial class RichEditBox
 			var paragraphs = new List<RichParagraphLayoutCacheEntry>();
 			if (document.TextLength == 0)
 			{
-				paragraphs.Add(new RichParagraphLayoutCacheEntry(0, 0, [], listState.Clone()));
+				paragraphs.Add(new RichParagraphLayoutCacheEntry(0, 0, [], SnapshotListState(listState)));
 				finalListState = listState.Clone();
 				return paragraphs;
 			}
@@ -521,8 +503,8 @@ partial class RichEditBox
 					break;
 				}
 
-				var listStateBefore = listState.Clone();
-				var specs = new List<RenderFragmentSpec>(_owner.EnumerateRenderFragmentSpecs(
+				var listStateBefore = SnapshotListState(listState);
+				var specs = _owner.EnumerateRenderFragmentSpecs(
 					document,
 					runs,
 					paragraphRuns,
@@ -530,7 +512,7 @@ partial class RichEditBox
 					paragraphEnd,
 					renderParagraphAlignments,
 					renderParagraphLayouts,
-					listState));
+					listState).ToArray();
 				paragraphs.Add(new RichParagraphLayoutCacheEntry(
 					position,
 					paragraphEnd - position,
@@ -542,6 +524,12 @@ partial class RichEditBox
 			finalListState = listState.Clone();
 			return paragraphs;
 		}
+
+		private static readonly ParagraphListMarkerState _noListState = new();
+
+		// The state a paragraph starts from, kept immutable: outside a list it is the shared empty state.
+		private static ParagraphListMarkerState SnapshotListState(ParagraphListMarkerState state)
+			=> !state.PreviousWasList && state.PreviousLevel == 0 && state.Counters.Count == 0 ? _noListState : state.Clone();
 
 		private int FindParagraphIndex(int position)
 		{
@@ -594,14 +582,6 @@ partial class RichEditBox
 			_paragraphFormatVersion = document.ParagraphFormatVersion;
 		}
 
-		private void InvalidateFontLayouts()
-		{
-			foreach (var paragraph in _paragraphs)
-			{
-				paragraph.InvalidateLayouts();
-			}
-		}
-
 		// Test hook: the runs the stack lays the document out with, one per fragment in text order, each a copy of what
 		// ConfigureRun projects (the reusable run itself changes with every fragment).
 		internal List<Run> GetRenderedRunsForTesting(TextBlock block)
@@ -644,27 +624,18 @@ partial class RichEditBox
 			return runs;
 		}
 
-		// The specs' styles as runs for the math layout (what it reads of a run: its text, fonts and foreground), copied
-		// from the projection.
-		internal Inline[] ProjectStyleRuns(TextBlock block, IEnumerable<RenderFragmentSpec> specs, Brush? defaultForeground)
+		// The specs' styles for the math layout (each range's length, fonts and foreground), copied from the projection as
+		// values, so a math keystroke allocates no Run per fragment.
+		internal MathRunStyle[] ProjectStyleRuns(TextBlock block, IEnumerable<RenderFragmentSpec> specs, Brush? defaultForeground)
 		{
-			var runs = new List<Inline>();
+			var styles = new List<MathRunStyle>();
 			foreach (var spec in specs)
 			{
 				ConfigureRun(block, spec, defaultForeground);
-				runs.Add(new Run
-				{
-					Text = _run.Text,
-					FontFamily = _run.FontFamily,
-					FontSize = _run.FontSize,
-					FontWeight = _run.FontWeight,
-					FontStyle = _run.FontStyle,
-					FontStretch = _run.FontStretch,
-					Foreground = _run.Foreground,
-				});
+				styles.Add(new MathRunStyle(_run.Text.Length, _run.FontFamily, _run.FontSize, _run.FontWeight, _run.FontStyle, _run.FontStretch, _run.Foreground));
 			}
 
-			return runs.ToArray();
+			return styles.ToArray();
 		}
 
 		private void ConfigureRun(TextBlock block, RenderFragmentSpec spec, Brush? defaultForeground)
@@ -816,7 +787,6 @@ partial class RichEditBox
 					return;
 				}
 
-				_owner.InvalidateFontLayouts();
 				Inner?.Invalidate();
 			}
 		}
