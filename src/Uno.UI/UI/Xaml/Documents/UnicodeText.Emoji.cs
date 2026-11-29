@@ -11,15 +11,28 @@ internal readonly partial struct UnicodeText
 {
 	private const int VariationSelector15 = 0xFE0E; // text presentation
 	private const int VariationSelector16 = 0xFE0F; // emoji presentation
+	private const int CombiningEnclosingKeycap = 0x20E3;
 
 	// Any emoji-presentation codepoint resolves the emoji font: asking for the sequence's base instead would get a text
 	// font for the bases that default to text (U+2764 HEAVY BLACK HEART), which U+FE0F asks to draw as emoji.
 	private const int EmojiFontProbe = 0x1F600;
 
-	// Every codepoint that starts emoji fallback is at or above U+00A9, but for the keycap bases (# * 0-9).
+	// Only an emoji base starts an emoji sequence: an emoji codepoint, or a keycap base (# * 0-9) that U+FE0F or U+20E3
+	// follows. Every emoji codepoint is at or above U+00A9, so ASCII text costs one comparison per character.
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	private static bool MayStartEmoji(int codepoint)
-		=> codepoint >= 0xA9 || codepoint is '#' or '*' or (>= '0' and <= '9');
+	private static bool StartsEmojiSequence(string text, int index, int codepoint, int codepointLength)
+		=> codepoint >= 0xA9
+			? NotoFontFallbackService.IsEmojiCodepoint(codepoint)
+			: codepoint is '#' or '*' or (>= '0' and <= '9')
+				&& index + codepointLength < text.Length
+				&& text[index + codepointLength] is (char)VariationSelector16 or (char)CombiningEnclosingKeycap;
+
+	private static bool IsTextDefaultEmojiInEmojiFont(int codepoint, FontDetails font)
+		=> NotoFontFallbackService.IsEmojiCodepoint(codepoint)
+			&& string.Equals(font.FontHandle.FamilyName, EmojiFallbackData.FontFamily, global::System.StringComparison.Ordinal);
+
+	/// <summary>The number of clusters <see cref="GetEmojiClusterLength"/> has scanned, for tests.</summary>
+	internal static int EmojiClusterScansForTests { get; private set; }
 
 	/// <summary>
 	/// The length of the extended grapheme cluster at <paramref name="index"/> when it is an emoji sequence the browser's
@@ -31,6 +44,7 @@ internal readonly partial struct UnicodeText
 	/// </summary>
 	private static int GetEmojiClusterLength(Inline inline, string text, int index, int codepoint, IFontCacheUpdateListener fontListener, out FontDetails? clusterFont, out bool fontPending)
 	{
+		EmojiClusterScansForTests++;
 		clusterFont = null;
 		fontPending = false;
 		var hasEmoji = false;
