@@ -137,6 +137,18 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	public async Task When_FontFamily_Names_The_Emoji_Font_Then_Emoji_Render_In_Color()
+	{
+		// Naming the family must not keep it from loading as the fallback later in the session.
+		var named = new TextBlock { Text = "abc", FontFamily = new FontFamily(EmojiFallbackData.FontFamily), FontSize = FontSize };
+		await UITestHelper.Load(named);
+		WindowHelper.WindowContent = null;
+
+		await LoadEmojiFont();
+		Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(Host.TextBlock, "\U0001F600", expectColor: true));
+	}
+
+	[TestMethod]
 	[DataRow(SurrogateSample.LoneHighAtEnd)]
 	[DataRow(SurrogateSample.LoneLowAtStart)]
 	[DataRow(SurrogateSample.PairSplitAcrossRuns)]
