@@ -49,4 +49,8 @@ internal interface ITextView
 	FrameworkElement? GetUIScopeForPosition(uint iTextPosition, TextGravity eGravity);
 
 	bool ContainsPosition(uint iTextPosition, TextGravity gravity);
+
+	// Uno: ContainsPosition, then IsAtInsertionPosition if it does, in one call, so a view can map the position once.
+	bool IsContainedInsertionPosition(uint iTextPosition, TextGravity gravity)
+		=> ContainsPosition(iTextPosition, gravity) && IsAtInsertionPosition(iTextPosition);
 }
