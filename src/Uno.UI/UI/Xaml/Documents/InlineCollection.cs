@@ -44,6 +44,21 @@ namespace Microsoft.UI.Xaml.Documents
 		{
 			InvalidateTraversedTree();
 
+			// Every enclosing collection flattens this one's inlines into its own tree.
+			var owner = _collection.GetParent();
+			while (owner is Span span)
+			{
+				owner = span.GetParent();
+				var enclosing = owner switch
+				{
+					Span parentSpan => parentSpan.Inlines,
+					Paragraph paragraph => paragraph.Inlines,
+					TextBlock textBlock => textBlock.Inlines,
+					_ => null,
+				};
+				enclosing?.InvalidateTraversedTree();
+			}
+
 			switch (_collection.GetParent())
 			{
 				case TextBlock textBlock:
