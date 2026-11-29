@@ -107,6 +107,8 @@ namespace Microsoft.UI.Xaml.Controls
 		// Test hook: the block stack that lays the document out (null for math, or before the first layout).
 		internal Documents.BlockStack? BlockStackForTesting => _richTextLayoutSource?.Stack;
 
+		internal Documents.IBlockFeed? CreateBlockFeedForTesting() => _richTextLayoutSource?.CreateFeedForTesting();
+
 		internal int BoundedRichLayoutCreateCount => _boundedRichLayoutCreateCount;
 
 		internal long BoundedRichLayoutRunVisitCount => _boundedRichLayoutRunVisitCount;

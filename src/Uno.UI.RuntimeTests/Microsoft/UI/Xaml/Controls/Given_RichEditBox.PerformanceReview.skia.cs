@@ -175,6 +175,8 @@ public partial class Given_RichEditBox
 	[RunsOnUIThread]
 	public async Task When_Fragment_Heavy_Story_Is_Replaced_By_A_Short_One_Then_Its_Stack_Is_Released()
 	{
+		// A document shorter than a block of the default length is laid out whole.
+		using var _ = Given_TextBox.BlockLength(1024);
 		const int paragraphCount = 2_000;
 		const int runsPerParagraph = 6;
 		var editor = new RichEditBox
