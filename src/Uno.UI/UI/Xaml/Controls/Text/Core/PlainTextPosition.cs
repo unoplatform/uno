@@ -264,12 +264,8 @@ internal struct PlainTextPosition
 		ITextView? pTextView = GetTextView();
 		if (pTextView != null)
 		{
-			bool contains = pTextView.ContainsPosition(m_offset, m_gravity);
-
-			if (contains)
-			{
-				pIsAtInsertionPosition = pTextView.IsAtInsertionPosition(m_offset);
-			}
+			// Uno: one call where ContainsPosition, then IsAtInsertionPosition, would each map the position.
+			pIsAtInsertionPosition = pTextView.IsContainedInsertionPosition(m_offset, m_gravity);
 		}
 
 		return true;
