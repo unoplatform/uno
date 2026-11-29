@@ -19,6 +19,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 [RunsOnUIThread]
 public class Given_TextBlock_EmojiFallback
 {
+	[TestCleanup]
+	public void ForgetFailures() => FallbackReachability.IsHostFailing = false;
+
 	[TestMethod]
 	public void When_Emoji_Fallback_Is_Triggered_By_Bases_Not_Sequence_Controls()
 	{
@@ -193,7 +196,7 @@ public class Given_TextBlock_EmojiFallback
 	[TestMethod]
 	public async Task When_Body_Ends_Before_The_Length_It_Gives_Then_The_Download_Stopped()
 	{
-		// A download cut short, not a different file.
+		// A download cut short, not a different file: it is tried again after a pause, not marked failed.
 		await Assert.ThrowsExactlyAsync<IOException>(() => NotoFontFallbackService.ReadFontBytes(new ChunkedStream(new byte[300_000], announced: true, length: 400_000), CancellationToken.None));
 	}
 
@@ -227,8 +230,8 @@ public class Given_TextBlock_EmojiFallback
 					: new MemoryStream(new byte[1000], writable: false);
 			}
 
-			return await global::Uno.Helpers.AppDataUriEvaluator.ToStream(new Uri(FallbackFontMaps.FontWeightsToRawUrls[family]["Regular"]), ct);
-		}));
+			return await NotoFontFallbackService.FetchTextFontStream(new Uri(FallbackFontMaps.FontWeightsToRawUrls[family]["Regular"]), global::Uno.Helpers.AppDataUriEvaluator.OpenReadAsync, TimeSpan.FromSeconds(30), ct);
+		}, new FallbackReachability()));
 		try
 		{
 			var provider = new CountingProvider(FontProvider.Current);
@@ -281,15 +284,21 @@ public class Given_TextBlock_EmojiFallback
 	public async Task When_Emoji_Response_Is_Not_A_Font_Then_It_Fails_Once_Where_It_Is_Loaded()
 	{
 		// Used as it arrives, as a text font is: bytes that aren't a font fail to load, logged once, and aren't asked for again.
+		// The host answered, so the failure count starts over.
+		var now = TimeSpan.FromHours(1);
+		var reachability = new FallbackReachability(() => now);
 		var requests = new List<string>();
 		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
 		{
 			requests.Add(family);
 			await Task.Yield();
 			return new MemoryStream(new byte[1000], writable: false);
-		}));
+		}, reachability));
 		try
 		{
+			reachability.ReportFailure("Noto Sans", new System.Net.Http.HttpRequestException("TypeError: Failed to fetch"));
+			now += TimeSpan.FromSeconds(30);
+
 			var provider = new CountingProvider(FontProvider.Current);
 			for (var i = 0; i < 3; i++)
 			{
@@ -298,6 +307,12 @@ public class Given_TextBlock_EmojiFallback
 
 			Assert.AreEqual(1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
 			Assert.AreEqual(1, provider.LoadFontFileCalls, "The bytes are loaded once, and the failure kept.");
+
+			reachability.ReportFailure("Noto Sans", new System.Net.Http.HttpRequestException("TypeError: Failed to fetch"));
+			Assert.IsTrue(reachability.CanRequest, "An answer: one failure is a dropped request.");
+			reachability.ReportFailure("Noto Sans", new System.Net.Http.HttpRequestException("TypeError: Failed to fetch"));
+			now += TimeSpan.FromSeconds(30);
+			Assert.IsTrue(reachability.CanRequest, "The next one pauses for 30 seconds, as the first one does.");
 		}
 		finally
 		{
@@ -306,7 +321,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	public async Task When_Emoji_Font_Fails_To_Load_Then_It_Is_Fetched_Once()
+	public async Task When_Emoji_Font_Fails_To_Load_Then_It_Is_Tried_Again_Once_And_Paused()
 	{
 		var attempts = 0;
 		var coverage = new[] { new FontFallbackCoverageRange(0x1F600, 0x1F650, [EmojiFallbackData.FontFamily]) };
@@ -322,7 +337,7 @@ public class Given_TextBlock_EmojiFallback
 			Assert.IsNull(await SUT.GetFontStreamForFontFamily(EmojiFallbackData.FontFamily, new FontWeight(400), FontStretch.Normal, FontStyle.Normal));
 		}
 
-		Assert.AreEqual(1, attempts);
+		Assert.AreEqual(2, attempts, "The first failure is made again at once; the second pauses downloads.");
 	}
 
 	[TestMethod]
@@ -342,7 +357,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	public async Task When_Emoji_Font_Download_Stalls_Then_It_Fails_Once()
+	public async Task When_Emoji_Font_Download_Stalls_Then_It_Is_Tried_Again_Once_And_Paused()
 	{
 		var attempts = 0;
 		var SUT = new CoverageTableFontFallbackService(
@@ -360,7 +375,7 @@ public class Given_TextBlock_EmojiFallback
 			Assert.IsNull(await lookup);
 		}
 
-		Assert.AreEqual(1, attempts);
+		Assert.AreEqual(2, attempts, "The first failure is made again at once; the second pauses downloads.");
 	}
 
 	[TestMethod]
@@ -496,7 +511,8 @@ public class Given_TextBlock_EmojiFallback
 	{
 		var SUT = new CoverageTableFontFallbackService(
 			[new(0x25B6, 0x25B7, ["Noto Sans Math", TextFamily])],
-			(family, _, _, _, _) => family == TextFamily ? Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 })) : throw new InvalidDataException(family));
+			// Noto Sans Math answers with an error: that file is missing, and the walk goes on to the last resort.
+			(family, _, _, _, _) => family == TextFamily ? Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 })) : throw new System.Net.Http.HttpRequestException(family, null, System.Net.HttpStatusCode.NotFound));
 
 		Assert.AreEqual(TextFamily, await SUT.GetFontFamilyForCodepoint(0x25B6));
 	}

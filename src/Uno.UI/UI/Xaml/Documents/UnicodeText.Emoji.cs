@@ -57,7 +57,7 @@ internal readonly partial struct UnicodeText
 	/// as a colour emoji when one of its codepoints defaults to emoji presentation (Emoji_Presentation=Yes) or U+FE0F asks for
 	/// it, and with a text font that has its base when U+FE0E asks for text. A lone emoji-presentation codepoint the text's
 	/// own font has stays in it, as with DirectWrite, and so does a whole sequence that the text's own font draws in colour.
-	/// <paramref name="fontPending"/> tells whether that font is still loading.
+	/// <paramref name="fontPending"/> tells whether that font is still loading, or may come once its host answers.
 	/// </summary>
 	private static int GetEmojiClusterLength(Inline inline, string text, int index, int codepoint, IFontCacheUpdateListener fontListener, out FontDetails? clusterFont, out bool fontPending)
 	{
@@ -102,7 +102,7 @@ internal readonly partial struct UnicodeText
 			// A text font that has the base, or else the per-codepoint path, which takes the emoji font rather than none.
 			var textFont = FontDetailsCache.GetTextPresentationFontForCodepoint(codepoint, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
 			clusterFont = TryGetLoadedFont(textFont, ~codepoint, fontListener, out fontPending);
-			return clusterFont is not null || fontPending ? length : 0;
+			return LengthInFont(length, clusterFont, fontListener, ref fontPending);
 		}
 
 		if (!(asksForEmoji || defaultsToEmoji))
@@ -113,6 +113,18 @@ internal readonly partial struct UnicodeText
 		// Without the emoji font (it failed to load), the per-codepoint path still draws what a text font has.
 		var emojiFont = FontDetailsCache.GetFontForCodepoint(EmojiFontProbe, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
 		clusterFont = TryGetLoadedFont(emojiFont, EmojiFontProbe, fontListener, out fontPending);
-		return clusterFont is not null || fontPending ? length : 0;
+		return LengthInFont(length, clusterFont, fontListener, ref fontPending);
+	}
+
+	// Without the font, the per-codepoint path takes a stand-in, kept unless the font may still come.
+	private static int LengthInFont(int length, FontDetails? clusterFont, IFontCacheUpdateListener fontListener, ref bool fontPending)
+	{
+		if (clusterFont is null && !fontPending)
+		{
+			fontPending = WaitForFallbackHost(fontListener);
+			return 0;
+		}
+
+		return length;
 	}
 }

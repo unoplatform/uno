@@ -36,7 +36,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		[DataRow("2713;2192,2191,2193", "Noto Sans Math", DisplayName = "check mark, then arrows")]
 		[DataRow("2713,2192,2191,2193,2764,270F", "Noto Sans Math|Noto Sans Symbols 2", DisplayName = "then bare heart and pencil")]
 		[DataRow("2764,270F,2713,2192,2191,2193", "Noto Sans Symbols 2|Noto Sans Math", DisplayName = "bare heart and pencil first")]
-		[DataRow("200D;2713,2192,2191,2193,25BE", "Noto Sans|Noto Sans Math", DisplayName = "a ZWJ first, as before emoji sequences")]
+		[DataRow("200D;2713,2192,2191,2193,25BE", "Noto Sans Math", DisplayName = "a ZWJ first, which draws nothing and fetches nothing")]
 		[DataRow("25B2", "Noto Sans Math", DisplayName = "up triangle")]
 		[DataRow("26A0", "Noto Sans Symbols 2", DisplayName = "warning sign")]
 		[DataRow("4E2D;2713", "Noto Sans CJK", DisplayName = "an ideograph first, then the check mark it also covers")]
@@ -134,6 +134,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 				var before = families.Where(family => family != "Noto Sans Symbols 2").ToList();
 				for (var codepoint = start; codepoint < end; codepoint++)
 				{
+					// These draw nothing and never start a fetch (Given_EmojiRendering covers them).
+					if (CodepointRanges.Contains(DefaultIgnorableData.Ranges, codepoint))
+					{
+						continue;
+					}
+
 					var isText = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(codepoint) is System.Globalization.UnicodeCategory.UppercaseLetter
 						or System.Globalization.UnicodeCategory.LowercaseLetter or System.Globalization.UnicodeCategory.TitlecaseLetter
 						or System.Globalization.UnicodeCategory.ModifierLetter or System.Globalization.UnicodeCategory.OtherLetter

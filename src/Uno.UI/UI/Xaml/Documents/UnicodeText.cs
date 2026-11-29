@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Windows.Foundation;
@@ -2888,7 +2889,46 @@ internal readonly partial struct UnicodeText : IParsedText
 	// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
 	// re-invalidates the text once it arrives.
 	private static FontDetails? TryGetProviderFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
-		=> TryGetLoadedFont(FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle), codepoint, fontListener, out fontPending);
+	{
+		var font = TryGetLoadedFont(FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle), codepoint, fontListener, out fontPending);
+		if (font is null && !fontPending && !CodepointRanges.Contains(DefaultIgnorableData.Ranges, codepoint))
+		{
+			fontPending = WaitForFallbackHost(fontListener);
+		}
+
+		return font;
+	}
+
+	// The texts drawn without a fallback font while its host is failing, held weakly: laid out again, once, when it answers.
+	private static readonly ConditionalWeakTable<IFontCacheUpdateListener, object?> _listenersWithoutFont = CreateListenersWithoutFont();
+
+	private static ConditionalWeakTable<IFontCacheUpdateListener, object?> CreateListenersWithoutFont()
+	{
+		// Queued: the answer's font is stored after the event.
+		FallbackReachability.Recovered += static (_, _) => NativeDispatcher.Main.Enqueue(static () =>
+		{
+			var listeners = _listenersWithoutFont.Select(static entry => entry.Key).ToArray();
+			_listenersWithoutFont.Clear();
+			foreach (var listener in listeners)
+			{
+				listener.Invalidate();
+			}
+		});
+
+		return new();
+	}
+
+	// Whether a text that found no font may get one once the fonts' host answers.
+	private static bool WaitForFallbackHost(IFontCacheUpdateListener fontListener)
+	{
+		if (FallbackReachability.IsHostFailing)
+		{
+			_listenersWithoutFont.TryAdd(fontListener, null);
+			return true;
+		}
+
+		return false;
+	}
 
 	// The font when it has loaded; otherwise null, and the listener is invalidated once it arrives. listenerKey groups the
 	// listeners waiting for the same font.

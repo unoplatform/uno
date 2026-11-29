@@ -212,7 +212,7 @@ internal readonly partial struct UnicodeText
 			List<(int end, TextAlignment alignment)>? paragraphAlignments = null;
 			List<(int end, ParagraphLayoutInfo layout)>? paragraphLayouts = null;
 			var hasBaselineOffsets = false;
-			// Shaping that took a stand-in for a font still loading is redone once that font loads.
+			// Shaping that took a stand-in for a font that may still come isn't kept: the next layout asks again.
 			var fontPending = false;
 			var findEmoji = OperatingSystem.IsBrowser();
 
@@ -266,8 +266,8 @@ internal readonly partial struct UnicodeText
 					{
 						codepointLength = emojiLength;
 						allAscii = false;
-						fontPending |= clusterFontPending;
 					}
+					fontPending |= clusterFontPending;
 
 					// ASCII shortcut: the whole ASCII range is Latin letters (USCRIPT_LATIN=25) or Script=Common (0),
 					// so the per-character ICU P/Invoke — a dominant cost of re-laying-out short labels — is skippable.

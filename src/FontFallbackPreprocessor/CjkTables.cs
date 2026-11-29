@@ -77,7 +77,7 @@ static partial class CjkTables
 		return 0;
 	}
 
-	private static IEnumerable<(int Start, int End, string Value)> ReadRanges(string data)
+	internal static IEnumerable<(int Start, int End, string Value)> ReadRanges(string data)
 	{
 		foreach (var rawLine in data.Split('\n'))
 		{
