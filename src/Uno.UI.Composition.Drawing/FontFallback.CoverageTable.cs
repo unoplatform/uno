@@ -52,9 +52,14 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	// load covered, so text that one of the others drew keeps its font.
 	private const string LastResortFamily = "Noto Sans Symbols 2";
 
-	// Noto Sans CJK is 16 MB: it is fetched only for what no smaller font covers (ideographs, kana, hangul), never for a
-	// symbol or an arrow that a small font has. Once loaded, it serves what it covers like any other.
+	// Noto Sans CJK is 16 MB. While it isn't loaded, it is passed over for a codepoint outside CJK text (the CJK scripts and
+	// blocks, see CjkFallbackData) that a general-purpose font covers, so a symbol or an arrow doesn't download it; CJK text,
+	// its punctuation included, keeps it rather than another script's font. Once loaded, it serves what it covers.
 	private const string LargeFamily = "Noto Sans CJK";
+
+	// The fonts that cover everyday symbols and punctuation (arrows, check marks, bullets, geometric shapes, stars) besides CJK.
+	private static bool IsGeneralFamily(string family)
+		=> family is "Noto Sans" or "Noto Sans Math" or "Noto Sans Symbols" or "Noto Sans Symbols 2" or "Noto Music";
 
 	/// <summary>
 	/// Creates a new fallback service backed by the given coverage table and font-stream provider.
@@ -209,15 +214,15 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 
 	/// <summary>
 	/// The families that cover <paramref name="codepoint"/>, leaving out the ones that failed to load, Noto Sans CJK while it
-	/// isn't loaded and a smaller family covers the codepoint, and Noto Sans Symbols 2 while another family does. For a letter
-	/// or mark, script fonts come first and symbol fonts last.
+	/// isn't loaded and a general-purpose family covers a codepoint outside CJK text, and Noto Sans Symbols 2 while another
+	/// family does. For a letter or mark, script fonts come first and symbol fonts last.
 	/// </summary>
 	private IEnumerable<string> GetCandidateFamilies(int codepoint, bool isText)
 	{
 		var families = GetFamiliesForCodepoint(codepoint, _coverageTable)
 			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null)
 			.ToList();
-		if (!IsLoaded(LargeFamily) && families.Any(family => family != LargeFamily))
+		if (!IsLoaded(LargeFamily) && !CodepointRanges.Contains(CjkFallbackData.Ranges, codepoint) && families.Any(IsGeneralFamily))
 		{
 			families.Remove(LargeFamily);
 		}
