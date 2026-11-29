@@ -81,14 +81,18 @@ public partial class TreeView : Control
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
-		return GetAssociatedNodeImpl(item, m_rootNode);
+		return GetAssociatedNodeImpl(item, m_rootNode, matchByReference: true)
+			?? GetAssociatedNodeImpl(item, m_rootNode, matchByReference: false);
 	}
 
-	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node)
+	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node, bool matchByReference)
 	{
 		if (node.Content is { } content)
 		{
-			if (object.Equals(content, item))
+			var matches = matchByReference
+				? ReferenceEquals(content, item)
+				: object.Equals(content, item);
+			if (matches)
 			{
 				return node;
 			}
@@ -96,7 +100,7 @@ public partial class TreeView : Control
 
 		foreach (var childNode in node.Children)
 		{
-			if (GetAssociatedNodeImpl(item, childNode) is { } result)
+			if (GetAssociatedNodeImpl(item, childNode, matchByReference) is { } result)
 			{
 				return result;
 			}
