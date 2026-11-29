@@ -172,6 +172,7 @@ namespace Uno.UI.Tests.Buffers
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26554")]
 		public void When_Created_Does_Not_Allocate_Empty_Bucket_Tables()
 		{
 			var before = GC.GetAllocatedBytesForCurrentThread();
