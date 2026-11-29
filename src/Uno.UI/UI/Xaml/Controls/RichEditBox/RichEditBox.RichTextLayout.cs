@@ -65,6 +65,9 @@ partial class RichEditBox
 
 		internal BlockStack? Stack => _stack;
 
+		// Test hook: a feed over the current paragraphs, as the stack's own reads them.
+		internal IBlockFeed CreateFeedForTesting() => new RichEditBlockFeed(this);
+
 		internal long ShapingOperationCount => _shapingCache?.ShapeOperationCount ?? 0;
 
 		// Shaped runs kept for laying a block out again (a key change lays out every block): only for a document longer than
