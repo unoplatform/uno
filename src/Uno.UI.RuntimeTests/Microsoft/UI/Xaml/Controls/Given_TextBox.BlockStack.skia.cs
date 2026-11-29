@@ -906,7 +906,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 					var block = box.TextBoxView!.DisplayBlock;
 					var recorder = new DrawRecorder { Recording = false };
-					var visual = new CallbackVisual(block.Visual.Compositor, (in Visual.PaintingSession session) => block.Draw(in session));
+					// All of the text, as one recording: a long display block otherwise draws through its bands.
+					var visual = new CallbackVisual(block.Visual.Compositor, (in Visual.PaintingSession session) => block.DrawText(session, 0, int.MaxValue, TextDrawLayers.All));
 					visual.Size = new Vector2(1000, 10_000_000);
 					var bytes = long.MaxValue;
 					for (var round = 0; round < 3; round++)
