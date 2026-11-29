@@ -259,7 +259,7 @@ internal readonly partial struct UnicodeText
 					// the rest stays with it in one font (the emoji font, or a text font for U+FE0E), so it shapes as one glyph.
 					FontDetails? clusterFont = null;
 					var clusterFontPending = false;
-					var emojiLength = findEmoji && MayStartEmoji(codepoint)
+					var emojiLength = findEmoji && StartsEmojiSequence(inlineText, i, codepoint, codepointLength)
 						? GetEmojiClusterLength(inline, inlineText, i, codepoint, fontListener, out clusterFont, out clusterFontPending)
 						: 0;
 					if (emojiLength > 0)
@@ -301,10 +301,12 @@ internal readonly partial struct UnicodeText
 					{
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
 						// marks) stays in the run's fallback font: a font change mid-word splits the shaping run and breaks
-						// joining. A letter of its own script still gets the fallback for that script.
+						// joining. A letter of its own script still gets the fallback for that script, and an emoji that
+						// defaults to text doesn't stay in the emoji font after an emoji (it would draw in colour).
 						if (newScript is UScriptCommon or UScriptInherited
 							&& currentFontDetails != state.FontInfo
-							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint))
+							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint)
+							&& !(findEmoji && IsTextDefaultEmojiInEmojiFont(codepoint, currentFontDetails)))
 						{
 							newFontDetails = currentFontDetails;
 						}
