@@ -33,6 +33,9 @@ internal sealed class RichTextBlockView : ITextView
 	// char-index space. The container<->flat conversion adjusts charCount by this between paragraphs.
 	internal const int InterParagraphSeparatorLength = 2;
 
+	// The position walks the views have made, for tests.
+	internal static long Walks { get; private set; }
+
 	// Uno adaptation: the view is constructed directly with the PageNode (and owning
 	// element). WinUI reaches the owner via m_pPageNode->GetPageOwner(); the Uno
 	// PageNode exposes the same accessor, so GetUIScopeForPosition delegates to it.
@@ -126,12 +129,19 @@ internal sealed class RichTextBlockView : ITextView
 
 	public bool IsAtInsertionPosition(uint iTextPosition)
 	{
+		var mapping = default(NodeMapping);
+		return IsAtInsertionPosition(iTextPosition, ref mapping);
+	}
+
+	// Uno: with a mapping of the position to the node space that the caller shares.
+	internal bool IsAtInsertionPosition(uint iTextPosition, ref NodeMapping mapping)
+	{
 		// Other RichTextBlockView APIs adjust for gravity to match the page node. IsAtInsertionPosition does not because
 		// if it's not within the page's content it's OK to return false and also because there's no concept of Insertion
 		// for RichTextBlock.
 		if (!m_pPageNode.IsMeasureDirty() &&
 			!m_pPageNode.IsArrangeDirty() &&
-			TransformPositionToPage(iTextPosition, out var pageLocalPosition))
+			TransformPositionToPage(iTextPosition, out var pageLocalPosition, ref mapping))
 		{
 			return m_pPageNode.IsAtInsertionPosition(pageLocalPosition);
 		}
@@ -172,6 +182,7 @@ internal sealed class RichTextBlockView : ITextView
 		var bounds = new List<TextBounds>();
 		uint pageLocalPosition;
 		TextGravity gravity = eGravity;
+		var mapping = default(NodeMapping);
 
 		pixelOffset = 0;
 		characterTop = 0;
@@ -184,9 +195,7 @@ internal sealed class RichTextBlockView : ITextView
 		// If the page has no break and the position is the last position on the page, it corresponds to the end of
 		// the text container. In this case the view is considered to contain it. For pixel position, treat it as though it
 		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == GetContentEndPosition() &&
-			m_pPageNode.GetBreak() == null &&
-			!gravity.HasFlag(TextGravity.CharacterBackward))
+		if (IsUnbrokenContentEnd(iTextPosition, gravity, ref mapping))
 		{
 			gravity = TextGravity.LineForwardCharacterBackward;
 		}
@@ -204,7 +213,7 @@ internal sealed class RichTextBlockView : ITextView
 		if (!m_pPageNode.IsMeasureDirty() &&
 			!m_pPageNode.IsArrangeDirty())
 		{
-			if (TransformPositionToPage(startOffset, out pageLocalPosition))
+			if (TransformPositionToPage(startOffset, out pageLocalPosition, ref mapping))
 			{
 				m_pPageNode.GetTextBounds(
 					pageLocalPosition,
@@ -237,13 +246,12 @@ internal sealed class RichTextBlockView : ITextView
 		uint pageLocalPosition;
 		uint startOffset;
 		TextGravity gravity = eGravity;
+		var mapping = default(NodeMapping);
 
 		// If the page has no break and the position is the last position on the page, it corresponds to the end of
 		// the text container. In this case the view is considered to contain it. For GetUIScope, treat it as though it
 		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == GetContentEndPosition() &&
-			m_pPageNode.GetBreak() == null &&
-			!gravity.HasFlag(TextGravity.CharacterBackward))
+		if (IsUnbrokenContentEnd(iTextPosition, gravity, ref mapping))
 		{
 			gravity = TextGravity.LineForwardCharacterBackward;
 		}
@@ -261,7 +269,7 @@ internal sealed class RichTextBlockView : ITextView
 		if (!m_pPageNode.IsMeasureDirty() &&
 			!m_pPageNode.IsArrangeDirty())
 		{
-			if (TransformPositionToPage(startOffset, out pageLocalPosition))
+			if (TransformPositionToPage(startOffset, out pageLocalPosition, ref mapping))
 			{
 				return m_pPageNode.GetPageOwner();
 			}
@@ -279,6 +287,20 @@ internal sealed class RichTextBlockView : ITextView
 
 	public bool ContainsPosition(uint iTextPosition, TextGravity gravity)
 	{
+		var mapping = default(NodeMapping);
+		return ContainsPosition(iTextPosition, gravity, ref mapping);
+	}
+
+	// Uno: ContainsPosition, then IsAtInsertionPosition if it does, mapping the position once.
+	public bool IsContainedInsertionPosition(uint iTextPosition, TextGravity gravity)
+	{
+		var mapping = default(NodeMapping);
+		return ContainsPosition(iTextPosition, gravity, ref mapping) && IsAtInsertionPosition(iTextPosition, ref mapping);
+	}
+
+	// Uno: with a mapping of the position to the node space that the caller shares.
+	internal bool ContainsPosition(uint iTextPosition, TextGravity gravity, ref NodeMapping mapping)
+	{
 		uint pageLocalPosition;
 		uint position;
 		bool contains = false;
@@ -286,9 +308,7 @@ internal sealed class RichTextBlockView : ITextView
 		// If the page has no break and the position is the last position on the page, it corresponds to the end of
 		// the text container. In this case the view is considered to contain it. For Contains, treat it as though it
 		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == GetContentEndPosition() &&
-			m_pPageNode.GetBreak() == null &&
-			!gravity.HasFlag(TextGravity.CharacterBackward))
+		if (IsUnbrokenContentEnd(iTextPosition, gravity, ref mapping))
 		{
 			gravity = TextGravity.LineForwardCharacterBackward;
 		}
@@ -306,7 +326,7 @@ internal sealed class RichTextBlockView : ITextView
 		if (!m_pPageNode.IsMeasureDirty() &&
 			!m_pPageNode.IsArrangeDirty())
 		{
-			contains = TransformPositionToPage(position, out pageLocalPosition);
+			contains = TransformPositionToPage(position, out pageLocalPosition, ref mapping);
 		}
 
 		return contains;
@@ -318,11 +338,21 @@ internal sealed class RichTextBlockView : ITextView
 	public uint GetContentLength() => GetContentEndPosition() - GetContentStartPosition();
 
 	// The content's end in container positions: one walk, where the start plus the length would take three.
-	private uint GetContentEndPosition()
+	internal uint GetContentEndPosition()
 		=> NodeToContainerPosition(m_pPageNode.GetStartPosition() + m_pPageNode.GetContentLength(), isPageBoundary: true);
+
+	// Whether, on a page without a break, a position with forward gravity is the content's end. Uno: the end maps to
+	// the page's end node, or to the node before it when the content ends in a line break, so only a position that
+	// maps to one of those two needs the end mapped to compare.
+	private bool IsUnbrokenContentEnd(uint iTextPosition, TextGravity gravity, ref NodeMapping mapping)
+		=> m_pPageNode.GetBreak() == null
+		&& !gravity.HasFlag(TextGravity.CharacterBackward)
+		&& mapping.Map(this, iTextPosition) + 1 >= m_pPageNode.GetStartPosition() + m_pPageNode.GetContentLength()
+		&& iTextPosition == GetContentEndPosition();
 
 	public int GetAdjustedPosition(int charIndex)
 	{
+		Walks++;
 		int charCount = charIndex;
 		int adjustedPosition = 0;
 
@@ -387,6 +417,7 @@ internal sealed class RichTextBlockView : ITextView
 
 	public int GetCharacterIndex(int position)
 	{
+		Walks++;
 		int adjustedPosition = position;
 		int charIndex = 0;
 
@@ -444,10 +475,10 @@ internal sealed class RichTextBlockView : ITextView
 	// is only called for a position on the page, so it will always succeed.
 	// Uno bridge: WinUI's CPageNode measures in container space, so it offsets the incoming
 	// position directly. Uno's node measures flat positions, so convert first.
-	private bool TransformPositionToPage(uint position, out uint pPosition)
+	private bool TransformPositionToPage(uint position, out uint pPosition, ref NodeMapping mapping)
 	{
 		uint pageLocalPosition;
-		uint flatPosition = ContainerToNodePosition(position);
+		uint flatPosition = mapping.Map(this, position);
 		uint pageStart = m_pPageNode.GetStartPosition();
 
 		if (flatPosition >= pageStart)
@@ -470,10 +501,32 @@ internal sealed class RichTextBlockView : ITextView
 		return (position + pageStart);
 	}
 
+	// Uno: a container position mapped to the node space, kept by a caller that would map it again. The mapping is the
+	// owner's, the same through every view of a RichTextBlock and its overflows.
+	internal struct NodeMapping
+	{
+		private uint _position;
+		private uint _node;
+		private bool _mapped;
+
+		internal uint Map(RichTextBlockView view, uint position)
+		{
+			if (!_mapped || _position != position)
+			{
+				_node = view.ContainerToNodePosition(position);
+				_position = position;
+				_mapped = true;
+			}
+
+			return _node;
+		}
+	}
+
 	// Uno bridge: container offset -> flat node position. The GetCharacterIndex walk without the Uno-only "\r\n"
 	// between paragraphs, which the node space doesn't have; an empty paragraph still formats one position.
 	private uint ContainerToNodePosition(uint position)
 	{
+		Walks++;
 		if (GetOwningRichTextBlock() is not { } owner)
 		{
 			return position;
@@ -513,6 +566,7 @@ internal sealed class RichTextBlockView : ITextView
 	// previous paragraph's end, and any other hit to the next paragraph's first character.
 	private uint NodeToContainerPosition(uint nodePosition, bool isPageBoundary, bool trailing = false)
 	{
+		Walks++;
 		if (GetOwningRichTextBlock() is not { } owner)
 		{
 			return nodePosition;
