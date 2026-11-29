@@ -24,6 +24,18 @@ namespace Uno.UI.Composition.Drawing;
 public static class FontFallback
 {
 	private static IFontFallbackService? _noto;
+
+	/// <summary>Replaces the browser's fallback (null restores it), forgetting the fonts loaded so far. For tests.</summary>
+	internal static void SetFallbackServiceForTests(IFontFallbackService? service)
+	{
+		lock (_fetchedGate)
+		{
+			_noto = service;
+			_fetched.Clear();
+			_files.Clear();
+			_pendingStreams.Clear();
+		}
+	}
 	// One IFont per resolved family+style: text segmentation breaks wherever the font instance changes, so
 	// minting a new one per codepoint would split a fallback run into single-character segments and lose the
 	// shaping across them (joining scripts render disconnected).
