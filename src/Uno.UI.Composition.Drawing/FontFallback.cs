@@ -30,6 +30,8 @@ public static class FontFallback
 	private static readonly Dictionary<(IFontProvider, string, FontWeight, FontStretch, FontStyle, float), IFont?> _fetched = new();
 	// One loaded file per family: each size and style is built from it, rather than loading the family's bytes again.
 	private static readonly Dictionary<(IFontProvider, string), IFontFile?> _files = new();
+	// The request for a family's bytes while it runs, so callers for other sizes wait for it rather than ask again.
+	private static readonly Dictionary<(IFontProvider, string), Task<Stream?>> _pendingStreams = new();
 	private static readonly object _fetchedGate = new();
 	private static (string path, IFont probe)[]? _androidSystemFonts;
 	private static readonly object _androidGate = new();
@@ -182,15 +184,34 @@ public static class FontFallback
 			}
 		}
 
+		Task<Stream?> pending;
+		lock (_fetchedGate)
+		{
+			if (!_pendingStreams.TryGetValue((provider, family), out pending!))
+			{
+				_pendingStreams[(provider, family)] = pending = fallback.GetFontStreamForFontFamily(family, weight, stretch, style);
+			}
+		}
+
 		Stream? stream;
 		try
 		{
-			stream = await fallback.GetFontStreamForFontFamily(family, weight, stretch, style);
+			stream = await pending;
 		}
 		catch (Exception e)
 		{
 			typeof(FontFallback).LogError()?.Error($"Failed to get the fallback font {family}", e);
 			return (false, null);
+		}
+		finally
+		{
+			lock (_fetchedGate)
+			{
+				if (_pendingStreams.TryGetValue((provider, family), out var current) && current == pending)
+				{
+					_pendingStreams.Remove((provider, family));
+				}
+			}
 		}
 
 		if (stream is null)
