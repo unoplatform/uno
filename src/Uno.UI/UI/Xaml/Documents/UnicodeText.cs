@@ -1836,6 +1836,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		public readonly List<GlyphRunEntry> Runs = new();
 		private bool _runsOutOfOrder;
 		public int LastGlyphRunCount;
+		// For tests: where the last seek landed and what it read, and the ranges the last draw of some lines marked.
+		public (int highlighter, int highlighterVisits, int runBreak, int runBreakVisits)? LastSeek;
+		public int LastMarkedRanges;
 
 		public Dictionary<IFont, GlyphBatch> RentFontMap() => _freeFontMaps.Count > 0 ? _freeFontMaps.Pop() : new();
 
@@ -1985,6 +1988,23 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	// The number of glyph runs of the last flush on this thread.
 	internal static int LastDrawGlyphRunCountForTesting => _drawBuffers?.LastGlyphRunCount ?? 0;
 
+	// Where the last seek of a draw on this thread landed in each list, and how many entries it read there.
+	internal static (int highlighter, int highlighterVisits, int runBreak, int runBreakVisits)? LastDrawSeekForTesting
+	{
+		get => _drawBuffers?.LastSeek;
+		set
+		{
+			if (_drawBuffers is { } buffers)
+			{
+				buffers.LastSeek = value;
+			}
+		}
+	}
+
+	internal int RunBreakCountForTesting => _runBreaks.Count;
+
+	// The highlight ranges the last draw of some lines on this thread marked.
+	internal static int LastRangeDrawMarkedRangesForTesting => _drawBuffers?.LastMarkedRanges ?? 0;
 
 	/// <summary>
 	/// Draws the layers <paramref name="layers"/> of the given lines into <paramref name="buffers"/>, which the layouts of
@@ -2123,10 +2143,15 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		SolidColorBrush? defaultHighlighterForeground = null;
 		SolidColorBrush? defaultHighlighterBackground = null;
 		var defaultHighlighterBrushesResolved = false;
+		// A draw of some lines marks only the ranges that meet them, so its cost doesn't grow with the highlights elsewhere
+		// in the text (a band of a long text). The decorations don't read the highlights.
+		var (spanStart, spanEnd) = lines is null ? (0, int.MaxValue) : GetLinesSpan(lines);
+		var markedRanges = 0;
+		var readsHighlights = drawFills || drawGlyphs || drawTop;
 		// Read by index where the highlighters are a list, and with their ranges moved into this layout's indices.
 		var highlighterList = highlighters as IReadOnlyList<TextHighlighter>;
-		using var highlighterEnumerator = highlighterList is null ? highlighters.GetEnumerator() : null;
-		for (var h = 0; ; h++)
+		using var highlighterEnumerator = highlighterList is null && readsHighlights ? highlighters.GetEnumerator() : null;
+		for (var h = 0; readsHighlights; h++)
 		{
 			TextHighlighter highlighter;
 			if (highlighterList is not null)
@@ -2153,8 +2178,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				var range = ranges[r];
 				var start = (long)range.StartIndex - highlightOffset;
 				var end = start + range.Length;
-				if (range.Length != 0 && start < _text.Length && end > 0 && _text.Length > 0)
+				if (range.Length != 0 && start < _text.Length && end > 0 && _text.Length > 0 && start < spanEnd && end > spanStart)
 				{
+					markedRanges++;
 					// Like WinUI, an unset brush takes the theme's TextControlHighlighter{Foreground,Background}.
 					if (!defaultHighlighterBrushesResolved && (highlighter.Background is null || highlighter.Foreground is null))
 					{
@@ -2169,6 +2195,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							highlighter.Foreground ?? defaultHighlighterForeground ?? _blackBrush));
 				}
 			}
+		}
+
+		if (lines is not null && readsHighlights)
+		{
+			buffers.LastMarkedRanges = markedRanges;
 		}
 
 		var colorAndOutlineToFontToGlyphs = buffers.Glyphs;
@@ -2194,7 +2225,6 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		CompositionBrush? pendingSelectionBrush = null;
 		// With explicit lines, the clusters of one line after another, each line at its own place.
 		var lineDrawIndex = -1;
-		var previousLineStart = -1;
 		var previousLine = -1;
 		var lineClustersEnd = lines is null ? _clustersInLogicalOrder.Count : 0;
 		LineDraw lineDraw = default;
@@ -2228,17 +2258,17 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				}
 
 				// A line after the one drawn before starts where that one ended.
-				var firstCluster = previousLine >= 0 && lineDraw.Line == previousLine + 1 ? lineClustersEnd : GetFirstClusterOfLine(lineDraw.Line);
+				var continues = previousLine >= 0 && lineDraw.Line == previousLine + 1;
+				var firstCluster = continues ? lineClustersEnd : GetFirstClusterOfLine(lineDraw.Line);
 				(clusterIndex, lineClustersEnd) = (firstCluster, GetFirstClusterOfLine(lineDraw.Line + 1));
 				previousLine = lineDraw.Line;
 				// The lines may come in any order. The indices only move forward, so lines in order continue where the
-				// previous one ended, and a line that starts at or before the previous one's start scans from the beginning.
-				if (clusterIndex <= previousLineStart)
+				// previous one ended, and any other line (the first one included) finds its start by binary search: a draw
+				// of the lines at the end of a long text doesn't walk the runs and highlights before them.
+				if (!continues && clusterIndex < lineClustersEnd)
 				{
-					(highlighterIndex, runBreakIndex) = (0, 0);
+					(highlighterIndex, runBreakIndex) = SeekDrawIndices(_clustersInLogicalOrder[clusterIndex].ValueRef.start, highlighterSpan, buffers);
 				}
-
-				previousLineStart = clusterIndex;
 			}
 			if (clusterIndex >= lineClustersEnd)
 			{
@@ -2662,10 +2692,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				continue;
 			}
 
-			// As in DrawLines: lines in order continue the scan, and a line at or before the previous one starts it again.
-			if (line.start <= previousLineStart)
+			// As in DrawLines: lines in order continue the scan, and the first line or one at or before the previous one finds
+			// its run by binary search.
+			if (previousLineStart < 0 || line.start <= previousLineStart)
 			{
-				runBreakIndex = 0;
+				runBreakIndex = SeekRunBreak(line.start, out _);
 			}
 
 			previousLineStart = line.start;
@@ -2695,6 +2726,85 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		{
 			var middle = (low + high) / 2;
 			if (_clustersInLogicalOrder[middle].ValueRef.lineIndex < lineIndex)
+			{
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle;
+			}
+		}
+		return low;
+	}
+
+	// The characters [start, end) of the given lines.
+	private (int start, int end) GetLinesSpan(IReadOnlyList<LineDraw> lines)
+	{
+		var (first, last) = (int.MaxValue, -1);
+		if (lines is List<LineDraw> list)
+		{
+			// A band's lines: read through a span, by reference, as the rest of the draw reads its lists.
+			var draws = CollectionsMarshal.AsSpan(list);
+			for (var i = 0; i < draws.Length; i++)
+			{
+				ref readonly var draw = ref draws[i];
+				(first, last) = (Math.Min(first, draw.Line), Math.Max(last, draw.Line));
+			}
+		}
+		else
+		{
+			for (var i = 0; i < lines.Count; i++)
+			{
+				var line = lines[i].Line;
+				(first, last) = (Math.Min(first, line), Math.Max(last, line));
+			}
+		}
+
+		// Lines start in the order of their indices, so the first and last lines bound the characters of all of them.
+		var allLines = CollectionsMarshal.AsSpan(_lines);
+		return last < 0
+			? (0, 0)
+			: (first < allLines.Length ? allLines[first].start : _text.Length, last + 1 < allLines.Length ? allLines[last + 1].start : _text.Length);
+	}
+
+	// Where a draw that starts at the character at `position` starts in the highlight segments and the run breaks the
+	// cluster loop walks: the first entry whose end is after it. Both are sorted by their ends.
+	private (int highlighter, int runBreak) SeekDrawIndices(
+		int position,
+		ReadOnlySpan<RangeSlicer<(CompositionBrush? background, Brush foreground)>.Segment> highlighterSlices,
+		DrawBuffers buffers)
+	{
+		var (low, high, visits) = (0, highlighterSlices.Length - 1, 0);
+		while (low < high)
+		{
+			var middle = (low + high) / 2;
+			visits++;
+			if (highlighterSlices[middle].End <= position)
+			{
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle;
+			}
+		}
+
+		var runBreak = SeekRunBreak(position, out var runBreakVisits);
+		buffers.LastSeek = (low, visits, runBreak, runBreakVisits);
+		return (low, runBreak);
+	}
+
+	// The first run break whose end is after `position`.
+	private int SeekRunBreak(int position, out int visits)
+	{
+		var runBreaks = CollectionsMarshal.AsSpan(_runBreaks);
+		var (low, high) = (0, runBreaks.Length - 1);
+		visits = 0;
+		while (low < high)
+		{
+			var middle = (low + high) / 2;
+			visits++;
+			if (runBreaks[middle].end <= position)
 			{
 				low = middle + 1;
 			}
