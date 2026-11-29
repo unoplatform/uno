@@ -1183,7 +1183,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[GitHubWorkItem("https://github.com/unoplatform/uno.hotdesign/issues/4327")]
 		public async Task When_Bound_To_TextBox_Text()
 		{
-			var textblock = new TextBlock { Foreground = new SolidColorBrush(Colors.Red) };
+			// A TextBox draws its text at the top of its line box; a rounded TextBlock at the bottom of its rounded-up box
+			// (CTextBlock::GetContentRenderingOffset). Without layout rounding a TextBlock draws at the top too.
+			var textblock = new TextBlock { Foreground = new SolidColorBrush(Colors.Red), UseLayoutRounding = false };
 			var textbox = new TextBox { Text = "0", Foreground = new SolidColorBrush(Colors.Red) };
 
 			textblock.SetBinding(TextBlock.TextProperty,
@@ -1204,7 +1206,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await UITestHelper.WaitForIdle();
 				var tb1 = await UITestHelper.ScreenShot(textbox.FindFirstChild<TextBlock>());
 				var tb2 = await UITestHelper.ScreenShot(textblock);
-				for (int y = 0; y < 20; y++)
+				for (int y = 0; y < Math.Min(20, Math.Min(tb1.Height, tb2.Height)); y++)
 				{
 					for (int x = 0; x < 20; x++)
 					{
