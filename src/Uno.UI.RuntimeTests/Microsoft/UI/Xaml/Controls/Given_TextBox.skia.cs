@@ -11417,7 +11417,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsFalse(SUT.IsComposing, "an app-assigned Text must cancel the composition");
 		}
 
-		private class FakeImeTextBoxExtension : IImeTextBoxExtension
+		internal class FakeImeTextBoxExtension : IImeTextBoxExtension
 		{
 			public bool IsComposing { get; private set; }
 			public bool EndImeSessionCalled { get; set; }

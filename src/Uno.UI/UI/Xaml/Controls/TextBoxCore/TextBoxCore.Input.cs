@@ -875,7 +875,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			{
 				displayBlock.RenderCaret = null;
 			}
-			((IBlock)TextBoxView.DisplayBlock).Invalidate(false);
+			// A banded display block's Selection and RenderCaret setters record again only their bands.
+			if (TextBandHost.Find(TextBoxView.DisplayBlock.Visual) is null)
+			{
+				((IBlock)TextBoxView.DisplayBlock).Invalidate(false);
+			}
 
 			var currentSelection = (SelectionStart, SelectionLength, IsBackwardSelection);
 			if (currentSelection != _lastNotifiedSelection)
