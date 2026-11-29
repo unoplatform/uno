@@ -2220,7 +2220,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
-			SelectedText = Text[start..end];
+			SelectedText = OwningTextBox is { DisplayBlockHoldsNoText: true } ? string.Empty : Text[start..end];
 
 			if (start == end)
 			{

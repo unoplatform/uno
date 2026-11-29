@@ -5061,7 +5061,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			for (var i = 0; i < count; i++)
 			{
 				var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
-				if (child is TextBlock { Text: "hi" } tb)
+				// The display block, the editor's content element's content: it holds no text of its own.
+				if (child is ScrollViewer { Name: "ContentElement", Content: TextBlock tb })
 				{
 					return tb;
 				}

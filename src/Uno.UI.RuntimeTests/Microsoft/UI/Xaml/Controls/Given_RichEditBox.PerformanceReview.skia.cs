@@ -45,15 +45,13 @@ public partial class Given_RichEditBox
 			editor.Document.Selection.SetRange(length / 2, length / 2);
 			await WindowHelper.WaitForIdle();
 
-			var block = GetDisplayBlock(editor);
-			var first = block.Inlines[0];
-			var last = block.Inlines[^1];
-			var fragmentCreations = editor.RenderFragmentCreationCount;
-			var fullDiffs = editor.RenderFullDiffCount;
 			editor.Document.ResetTextBufferDiagnosticsForTesting();
 
-			RaiseKey(editor, VirtualKey.None, unicodeKey: 'Z');
-			await WindowHelper.WaitForIdle();
+			var laidOut = await BlocksLaidOut(async () =>
+			{
+				RaiseKey(editor, VirtualKey.None, unicodeKey: 'Z');
+				await WindowHelper.WaitForIdle();
+			});
 
 			Assert.AreEqual(length + 1, editor.Document.TextLength);
 			Assert.AreEqual("aZa", editor.Document.GetTextInRange(length / 2 - 1, length / 2 + 2));
@@ -65,11 +63,7 @@ public partial class Given_RichEditBox
 			{
 				Assert.AreEqual(0, editor.Document.TextBufferFullMaterializationCount);
 			}
-			Assert.AreEqual(fullDiffs, editor.RenderFullDiffCount);
-			Assert.IsTrue(editor.RenderFragmentCreationCount - fragmentCreations <= 4);
-			Assert.AreSame(first, block.Inlines[0]);
-			Assert.AreSame(last, block.Inlines[^1]);
-			Assert.IsTrue(editor.AreRenderedFragmentsValid());
+			Assert.AreEqual(1, laidOut, "the keystroke's block, once");
 		}
 		finally
 		{
@@ -154,22 +148,20 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
-			var fullDiffs = editor.RenderFullDiffCount;
-			var paragraphRebuilds = editor.BoundedRichLayoutParagraphRebuildCount;
-			var runVisits = editor.BoundedRichLayoutRunVisitCount;
 			var editPosition = (runsPerParagraph + 1) * (paragraphCount / 2) + runsPerParagraph / 2;
+			var runVisits = editor.BoundedRichLayoutRunVisitCount;
 
-			editor.Document.GetRange(editPosition, editPosition + 1).Text = "X";
-			await WindowHelper.WaitForIdle();
+			var laidOut = await BlocksLaidOut(async () =>
+			{
+				editor.Document.GetRange(editPosition, editPosition + 1).Text = "X";
+				await WindowHelper.WaitForIdle();
+			});
 
-			Assert.AreEqual(fullDiffs, editor.RenderFullDiffCount);
 			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
-			Assert.IsLessThanOrEqualTo(
-				2,
-				editor.BoundedRichLayoutParagraphRebuildCount - paragraphRebuilds);
-			Assert.IsLessThanOrEqualTo(20, editor.BoundedRichLayoutRunVisitCount - runVisits);
+			Assert.AreEqual(1, laidOut, $"blocks laid out of {editor.BlockStackForTesting!.Table.Count}");
+			// One block's runs (a block holds about 1,024 characters: some 90 of these paragraphs), not the document's 10,000.
+			Assert.IsLessThanOrEqualTo(2_000, editor.BoundedRichLayoutRunVisitCount - runVisits, "runs visited for the edit");
 			Assert.AreEqual(MarkerType.Arabic, editor.Document.GetRange(0, 0).ParagraphFormat.ListType);
 			Assert.AreEqual("xXx", editor.Document.GetTextInRange(editPosition - 1, editPosition + 2));
 		}
@@ -181,44 +173,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	// Crossing the character threshold requires shaping a single 2 MiB paragraph, whose cluster graph
-	// exceeds the 32-bit browser heap. When_Bounded_Layout_Ends_Fragment_Heavy_Story_Is_Released covers
-	// the same release contract on WebAssembly through the fragment threshold.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
-	// The 2 MiB line is one glyph run whose vertices exceed WebGPU's 256 MB buffer limit, which aborts the process.
-	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
-	public async Task When_Bounded_Layout_Ends_Large_Story_Is_Released()
-	{
-		var editor = new RichEditBox
-		{
-			Width = 480,
-			Height = 120,
-			TextWrapping = TextWrapping.NoWrap,
-		};
-		try
-		{
-			editor.Document.SetText(TextSetOptions.None, new string('x', 2 * 1024 * 1024 + 1));
-			WindowHelper.WindowContent = editor;
-			await WindowHelper.WaitForLoaded(editor);
-			await WindowHelper.WaitForIdle();
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
-			Assert.AreNotEqual(0, editor.BoundedRichLayoutCachedParagraphCount);
-
-			editor.Document.SetText(TextSetOptions.None, "small");
-			await WindowHelper.WaitForIdle();
-
-			Assert.IsFalse(editor.UsesBoundedRichLayout);
-			Assert.AreEqual(0, editor.BoundedRichLayoutCachedParagraphCount);
-		}
-		finally
-		{
-			WindowHelper.WindowContent = null;
-		}
-	}
-
-	[TestMethod]
-	[RunsOnUIThread]
-	public async Task When_Bounded_Layout_Ends_Fragment_Heavy_Story_Is_Released()
+	public async Task When_Fragment_Heavy_Story_Is_Replaced_By_A_Short_One_Then_Its_Stack_Is_Released()
 	{
 		const int paragraphCount = 2_000;
 		const int runsPerParagraph = 6;
@@ -245,15 +200,15 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(editor.UsesBoundedRichLayout);
 			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.IsGreaterThan(1, editor.BlockStackForTesting!.Table.Count);
 
 			editor.Document.SetText(TextSetOptions.None, "small");
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsFalse(editor.UsesBoundedRichLayout);
-			Assert.AreEqual(0, editor.BoundedRichLayoutCachedParagraphCount);
-			Assert.AreEqual("small", editor.Document.GetTextInRange(0, editor.Document.TextLength));
+			Assert.AreEqual(1, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.IsNull(editor.BlockStackForTesting, "a document shorter than a block is laid out whole");
+			Assert.AreEqual("small", editor.GetRenderedTextForTesting());
 		}
 		finally
 		{

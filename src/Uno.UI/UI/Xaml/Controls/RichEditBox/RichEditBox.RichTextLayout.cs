@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
@@ -21,12 +22,12 @@ partial class RichEditBox
 		private const int MaxCachedResources = 64;
 		private readonly RichEditBox _owner;
 		private readonly ReusableRichLayoutRun _run = new();
-		private readonly Dictionary<global::Windows.UI.Color, SolidColorBrush> _brushes = new();
-		private readonly Dictionary<string, FontFamily> _fontFamilies = new(StringComparer.Ordinal);
+		// Created when first needed: a short plain document needs none of them, and costs what it did on inlines.
+		private Dictionary<global::Windows.UI.Color, SolidColorBrush>? _brushes;
+		private Dictionary<string, FontFamily>? _fontFamilies;
 		private readonly List<RichParagraphLayoutCacheEntry> _paragraphs = new();
-		private readonly UnicodeText.ShapingCache _shapingCache = new();
+		private UnicodeText.ShapingCache? _shapingCache;
 		private readonly RichTextFontCacheListener _fontCacheListener;
-		private RichTextParsedText? _parsedText;
 		private ParagraphListMarkerState _finalListState = new();
 		private bool _hadListFormatting;
 		private long _textVersion = -1;
@@ -34,6 +35,17 @@ partial class RichEditBox
 		private long _paragraphFormatVersion = -1;
 		private int _fragmentCount;
 		private int _paragraphLayoutRebuildCount;
+		// The document's layout: blocks of whole paragraphs, laid out from the paragraph cache's fragment specs, of which only
+		// the ones an edit touched are laid out again. Created at the first layout of a non-empty cache.
+		private BlockStack? _stack;
+		private StackKey? _stackKey;
+		private (double FontScale, bool IgnoreTextScaleFactor)? _runTextScale;
+		// The key as the stack takes it (an object), boxed once per change rather than once per layout.
+		private object? _boxedStackKey;
+		// The inputs of the layout running now, which the feed's block layouts read.
+		private TextBlock? _layoutBlock;
+		private FontDetails? _layoutFontDetails;
+		private Brush? _layoutForeground;
 
 		internal RichTextLayoutSource(RichEditBox owner)
 		{
@@ -43,7 +55,7 @@ partial class RichEditBox
 
 		internal int RetainedInlineCount => 1;
 
-		internal int RetainedResourceCount => _brushes.Count + _fontFamilies.Count;
+		internal int RetainedResourceCount => (_brushes?.Count ?? 0) + (_fontFamilies?.Count ?? 0);
 
 		internal int CachedParagraphCount => _paragraphs.Count;
 
@@ -51,7 +63,14 @@ partial class RichEditBox
 
 		internal int ParagraphLayoutRebuildCount => _paragraphLayoutRebuildCount;
 
-		internal long ShapingOperationCount => _shapingCache.ShapeOperationCount;
+		internal BlockStack? Stack => _stack;
+
+		internal long ShapingOperationCount => _shapingCache?.ShapeOperationCount ?? 0;
+
+		// Shaped runs kept for laying a block out again (a key change lays out every block): only for a document longer than
+		// one block. A shorter one is a single block, which an edit lays out whole anyway.
+		private UnicodeText.ShapingCache? BlockShapingCache
+			=> _paragraphs.Count > 0 && _paragraphs[^1].End > BlockStack.MinBlockLength ? _shapingCache ??= new() : null;
 
 		internal ParagraphListMarkerState GetFinalListState() => _finalListState.Clone();
 
@@ -117,6 +136,15 @@ partial class RichEditBox
 			_owner._boundedRichLayoutCreateCount++;
 			_fontCacheListener.Inner = fontListener;
 			_run.FontListener = _fontCacheListener;
+
+			// The reusable run sits in no TextBlock.Inlines, so a system text-scale change, which resets the font of every
+			// inline in the tree, never reaches it: it resets here, for every path, whole or in blocks.
+			var textScale = (CoreServices.Instance.FontScale, Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
+			if (_runTextScale != textScale)
+			{
+				_run.InvalidateTextScaleFontInfo();
+				_runTextScale = textScale;
+			}
 			if (_paragraphs.Count == 0)
 			{
 				return new UnicodeText(
@@ -141,10 +169,9 @@ partial class RichEditBox
 					block.AlignmentIncludesTrailingWhitespace,
 					block.IgnoreTrailingCharacterSpacing,
 					out size,
-					_shapingCache);
+					shapingCache: _shapingCache ??= new());
 			}
 
-			var paragraphAvailableSize = new Size(availableSize.Width, double.PositiveInfinity);
 			var layoutKey = new RichParagraphLayoutKey(
 				availableSize.Width,
 				block.FontFamily.Source,
@@ -170,22 +197,16 @@ partial class RichEditBox
 				defaultForeground,
 				block.AlignmentIncludesTrailingWhitespace,
 				block.IgnoreTrailingCharacterSpacing);
-			var layoutChanged = false;
-			for (var paragraphIndex = 0; paragraphIndex < _paragraphs.Count; paragraphIndex++)
+			if (_paragraphs[^1].End <= BlockStack.MinBlockLength)
 			{
-				var paragraph = _paragraphs[paragraphIndex];
-				if (paragraph.TrySelectLayout(layoutKey, out var selectionChanged))
-				{
-					layoutChanged |= selectionChanged;
-					continue;
-				}
-
-				var suppressEndingNewLineLine = paragraphIndex < _paragraphs.Count - 1;
-				var parsedText = new UnicodeText(
-					paragraphAvailableSize,
-					EnumerateRuns(block, paragraph.Specs, defaultForeground),
+				// A document no longer than one block is laid out whole, without a stack, as a TextBox's one line is: the
+				// common short document costs what it did. The stack takes over once the document outgrows a block.
+				(_stack, _stackKey, _boxedStackKey) = (null, null, null);
+				return new UnicodeText(
+					availableSize,
+					EnumerateBlockRuns(block, 0, _paragraphs[^1].End, defaultForeground),
 					defaultFontDetails,
-					maxLines: 0,
+					block.MaxLines,
 					(float)block.LineHeight,
 					block.LineStackingStrategy,
 					block.TextLineBounds,
@@ -194,7 +215,7 @@ partial class RichEditBox
 					block.TextWrapping,
 					block.TextTrimming,
 					block.IsSpellCheckEnabled,
-					_fontCacheListener,
+					fontListener,
 					includeTrailingWhitespaceInMeasurement: true,
 					block.DefaultTabStop,
 					block.EndingParagraphLayout,
@@ -202,20 +223,127 @@ partial class RichEditBox
 					defaultForeground,
 					block.AlignmentIncludesTrailingWhitespace,
 					block.IgnoreTrailingCharacterSpacing,
-					out var paragraphSize,
-					_shapingCache,
-					suppressEndingNewLineLine);
-				paragraph.StoreLayout(layoutKey, parsedText, paragraphSize);
-				_paragraphLayoutRebuildCount++;
-				layoutChanged = true;
+					out size);
 			}
 
-			if (layoutChanged || _parsedText is null)
+			if (_stack is null)
 			{
-				_parsedText = new RichTextParsedText(_paragraphs);
+				_stack = new BlockStack(new RichEditBlockFeed(this));
+				_stack.Reset(_paragraphs[^1].End);
 			}
-			size = _parsedText.Size;
-			return _parsedText;
+
+			var key = new StackKey(
+				layoutKey,
+				_stack.FontGeneration,
+				UnicodeText.CurrentSpellCheckingService,
+				CoreServices.Instance.FontScale,
+				Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor,
+				CultureInfo.CurrentUICulture.Name);
+			if (_stackKey != key)
+			{
+				_stackKey = key;
+				_boxedStackKey = key;
+			}
+
+			(_layoutBlock, _layoutFontDetails, _layoutForeground) = (block, defaultFontDetails, defaultForeground);
+			try
+			{
+				return _stack.Layout(availableSize.Width, _boxedStackKey!, textAlignment, fontListener, out size);
+			}
+			finally
+			{
+				(_layoutBlock, _layoutFontDetails, _layoutForeground) = (null, null, null);
+			}
+		}
+
+		// Every input of a block's layout: the display block's (as before), the font generation (a fallback font that loaded),
+		// and the ambient inputs a Run and UnicodeText read from statics: the spell-checking service, the system text scale, its
+		// opt-out, and the UI language (the ICU line-break locale).
+		private readonly record struct StackKey(
+			RichParagraphLayoutKey Layout,
+			int FontGeneration,
+			object? SpellCheckingService,
+			double TextScale,
+			bool IgnoreTextScaleFactor,
+			string UICulture);
+
+		/// <summary>
+		/// The paragraph cache as the stack's feed: a block's text is the fragment specs of its paragraphs, projected through
+		/// <see cref="ConfigureRun"/>.
+		/// </summary>
+		/// <remarks>
+		/// The feed contract (<see cref="IBlockFeed"/>) holds because the cache reports a change to the stack only after it has
+		/// shifted (<see cref="RebuildAffectedParagraphs"/>), and the stack reads the feed only from its layout.
+		/// </remarks>
+		private sealed class RichEditBlockFeed : IBlockFeed
+		{
+			private readonly RichTextLayoutSource _source;
+
+			internal RichEditBlockFeed(RichTextLayoutSource source) => _source = source;
+
+			public int NextParagraphEnd(int index)
+			{
+				var paragraphs = _source._paragraphs;
+				var end = paragraphs[^1].End;
+				if (index >= end)
+				{
+					return end;
+				}
+
+				var i = _source.FindParagraphIndex(Math.Max(0, index));
+				while (i < paragraphs.Count && paragraphs[i].End <= index)
+				{
+					i++;
+				}
+
+				return i < paragraphs.Count ? paragraphs[i].End : end;
+			}
+
+			public IParsedText LayOutBlock(int start, int length, in BlockLayoutRequest request, out Size size)
+			{
+				var source = _source;
+				var block = source._layoutBlock!;
+				source._paragraphLayoutRebuildCount++;
+				return new UnicodeText(
+					new Size(request.Width, double.PositiveInfinity),
+					source.EnumerateBlockRuns(block, start, start + length, source._layoutForeground),
+					source._layoutFontDetails!,
+					maxLines: 0,
+					(float)block.LineHeight,
+					block.LineStackingStrategy,
+					block.TextLineBounds,
+					block.FlowDirection,
+					request.Alignment,
+					block.TextWrapping,
+					block.TextTrimming,
+					block.IsSpellCheckEnabled,
+					request.FontListener,
+					includeTrailingWhitespaceInMeasurement: true,
+					block.DefaultTabStop,
+					block.EndingParagraphLayout,
+					block.EndingParagraphAlignment,
+					source._layoutForeground,
+					block.AlignmentIncludesTrailingWhitespace,
+					block.IgnoreTrailingCharacterSpacing,
+					out size,
+					shapingCache: source.BlockShapingCache,
+					suppressEndingNewLineLine: !request.IsLast,
+					options: new UnicodeTextOptions { BaseRightToLeft = request.BaseRightToLeft });
+			}
+		}
+
+		// The runs of the paragraphs in [start, end), which a block holds whole.
+		private IEnumerable<Inline> EnumerateBlockRuns(TextBlock block, int start, int end, Brush? defaultForeground)
+		{
+			for (var i = FindParagraphIndex(start); i < _paragraphs.Count && _paragraphs[i].Start < end; i++)
+			{
+				foreach (var spec in _paragraphs[i].Specs)
+				{
+					ConfigureRun(block, spec, defaultForeground);
+					_owner._boundedRichLayoutRunVisitCount++;
+					yield return _run;
+				}
+			}
 		}
 
 		private IEnumerable<Inline> EnumerateRuns(TextBlock block, Brush? defaultForeground)
@@ -272,7 +400,7 @@ partial class RichEditBox
 			{
 				_fragmentCount += paragraph.Specs.Count;
 			}
-			_parsedText = null;
+			_stack?.Reset(_paragraphs[^1].End);
 		}
 
 		private void RebuildAffectedParagraphs(
@@ -335,13 +463,16 @@ partial class RichEditBox
 				_paragraphs[i].Start += textLengthDelta;
 			}
 
+			// The cache now holds the new text: the paragraphs from the first rebuilt one to the last are the edit's range,
+			// which the stack applies at its next layout (an edit queued before the shift would read stale paragraphs).
+			_stack?.Replace(Math.Min(oldReplaceStart, newReplaceStart), oldReplaceEnd, oldReplaceEnd + textLengthDelta);
+
 			var addedFragmentCount = 0;
 			foreach (var paragraph in replacement)
 			{
 				addedFragmentCount += paragraph.Specs.Count;
 			}
 			_fragmentCount += addedFragmentCount - removedFragmentCount;
-			_parsedText = null;
 
 			if (!AreParagraphsContiguous(document.TextLength))
 			{
@@ -462,7 +593,48 @@ partial class RichEditBox
 			{
 				paragraph.InvalidateLayouts();
 			}
-			_parsedText = null;
+		}
+
+		// Test hook: the runs the stack lays the document out with, one per fragment in text order, each a copy of what
+		// ConfigureRun projects (the reusable run itself changes with every fragment).
+		internal List<Run> GetRenderedRunsForTesting(TextBlock block)
+		{
+			var runs = new List<Run>();
+			foreach (var paragraph in _paragraphs)
+			{
+				foreach (var spec in paragraph.Specs)
+				{
+					ConfigureRun(block, spec, block.Foreground);
+					runs.Add(new Run
+					{
+						Text = _run.Text,
+						IsTextScaleFactorEnabled = _run.IsTextScaleFactorEnabled,
+						CharacterBackground = _run.CharacterBackground,
+						IsHidden = _run.IsHidden,
+						RichEditKerningThreshold = _run.RichEditKerningThreshold,
+						RichEditLanguageTag = _run.RichEditLanguageTag,
+						RichEditTextScript = _run.RichEditTextScript,
+						RichEditSmallCaps = _run.RichEditSmallCaps,
+						RichEditOutline = _run.RichEditOutline,
+						InlineObject = _run.InlineObject,
+						FontWeight = _run.FontWeight,
+						FontStyle = _run.FontStyle,
+						FontStretch = _run.FontStretch,
+						RichEditUnderlineType = _run.RichEditUnderlineType,
+						TextDecorations = _run.TextDecorations,
+						Foreground = _run.Foreground,
+						FontSize = _run.FontSize,
+						RichEditBaselineOffset = _run.RichEditBaselineOffset,
+						CharacterSpacing = _run.CharacterSpacing,
+						FontFamily = _run.FontFamily,
+						ParagraphAlignment = _run.ParagraphAlignment,
+						ParagraphLayout = _run.ParagraphLayout,
+						FlowDirection = _run.FlowDirection,
+					});
+				}
+			}
+
+			return runs;
 		}
 
 		private void ConfigureRun(TextBlock block, RenderFragmentSpec spec, Brush? defaultForeground)
@@ -559,6 +731,7 @@ partial class RichEditBox
 
 		private SolidColorBrush GetBrush(global::Windows.UI.Color color)
 		{
+			_brushes ??= new();
 			if (!_brushes.TryGetValue(color, out var brush))
 			{
 				brush = new SolidColorBrush(color);
@@ -572,6 +745,7 @@ partial class RichEditBox
 
 		private FontFamily GetFontFamily(string name)
 		{
+			_fontFamilies ??= new(StringComparer.Ordinal);
 			if (!_fontFamilies.TryGetValue(name, out var family))
 			{
 				family = new FontFamily(name);
@@ -604,6 +778,14 @@ partial class RichEditBox
 
 			public void Invalidate()
 			{
+				if (_owner._stack is { } stack)
+				{
+					// The next layout lays every block out again (the font generation is in the key); the stack tells the
+					// display block.
+					stack.Invalidate();
+					return;
+				}
+
 				_owner.InvalidateFontLayouts();
 				Inner?.Invalidate();
 			}
