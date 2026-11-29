@@ -773,6 +773,28 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		public async Task When_SelectedItem_Value_Type_With_ItemsSource_Before_Load()
+		{
+			var treeView = new TreeView { Width = 300, Height = 400, ItemsSource = new[] { 1, 2, 3 } };
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				treeView.SelectedItem = 2;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(2, treeView.SelectedNode?.Content);
+				Assert.AreEqual(1, treeView.SelectedNodes.Count);
+				Assert.AreEqual(1, treeView.SelectedItems.Count);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO
 		[TestMethod]
 		[RequiresFullWindow]

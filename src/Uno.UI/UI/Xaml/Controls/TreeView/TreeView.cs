@@ -88,7 +88,7 @@ public partial class TreeView : Control
 	{
 		if (node.Content is { } content)
 		{
-			if (content == item)
+			if (object.Equals(content, item))
 			{
 				return node;
 			}
