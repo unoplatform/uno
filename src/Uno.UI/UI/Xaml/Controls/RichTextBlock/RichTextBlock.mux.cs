@@ -269,18 +269,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// The length of the paragraph's text, summed over its leaf inlines rather than concatenated: painting and position
-		// mapping ask for it per paragraph.
-		internal static int GetParagraphTextLength(Paragraph paragraph)
-		{
-			var length = 0;
-			foreach (var inline in paragraph.Inlines.TraversedTree.leafTree)
-			{
-				length += inline.GetText().Length;
-			}
-
-			return length;
-		}
+		// The length of the paragraph's text, which its inlines cache: painting and position mapping ask for it per
+		// paragraph.
+		internal static int GetParagraphTextLength(Paragraph paragraph) => (int)paragraph.Inlines.GetCharacterCount();
 
 		private FontDetails GetDefaultFontDetails()
 		{
@@ -531,6 +522,14 @@ namespace Microsoft.UI.Xaml.Controls
 						break;
 					case Span span:
 						var children = span.Inlines;
+						var characters = (int)children.GetCharacterCount();
+						if (flatIndex + characters <= start)
+						{
+							// All before the selection.
+							flatIndex += characters;
+							break;
+						}
+
 						for (var index = 0; index < children.Count; index++)
 						{
 							AppendInline(children[index]);
@@ -540,7 +539,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var blocks = Blocks;
-			for (var blockIndex = 0; blockIndex < blocks.Count; blockIndex++)
+			for (var blockIndex = 0; blockIndex < blocks.Count && flatIndex < end; blockIndex++)
 			{
 				if (blocks[blockIndex] is not Paragraph paragraph)
 				{
@@ -548,6 +547,14 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 
 				var inlines = paragraph.Inlines;
+				var paragraphLength = (int)inlines.GetCharacterCount() + 2;
+				if (flatIndex + paragraphLength <= start)
+				{
+					// All before the selection, its separator included.
+					flatIndex += paragraphLength;
+					continue;
+				}
+
 				for (var index = 0; index < inlines.Count; index++)
 				{
 					AppendInline(inlines[index]);
