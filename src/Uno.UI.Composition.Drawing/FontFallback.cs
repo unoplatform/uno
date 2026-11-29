@@ -60,9 +60,36 @@ public static class FontFallback
 	/// </summary>
 	public static async ValueTask<IFont?> MatchFamilyAsync(IFontProvider provider, string family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 	{
-		return OperatingSystem.IsBrowser()
-			? await MatchFamily(provider, _noto ??= NotoFontFallbackService.Instance, family, weight, stretch, style, fontSize)
-			: null;
+		if (!OperatingSystem.IsBrowser())
+		{
+			return null;
+		}
+
+		var noto = _noto ??= NotoFontFallbackService.Instance;
+		if (_request.Value is FallbackRequest.Preload)
+		{
+			await noto.FetchFontFamily(family);
+		}
+
+		return await MatchFamily(provider, noto, family, weight, stretch, style, fontSize);
+	}
+
+	/// <summary>
+	/// In the browser, downloads a fallback family by name ahead of the text that needs it (a preload), if
+	/// <paramref name="provider"/> uses the fallback: <c>true</c> once the provider has the family, <c>false</c> if it doesn't.
+	/// <c>null</c> where the family isn't one the fallback downloads: another platform, or a name the fallback doesn't know (it
+	/// is matched exactly). Naming a family in a FontFamily doesn't download it.
+	/// </summary>
+	internal static async Task<bool?> PreloadFamilyAsync(IFontProvider provider, string family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		if (!OperatingSystem.IsBrowser() || !(_noto ??= NotoFontFallbackService.Instance).KnowsFontFamily(family))
+		{
+			return null;
+		}
+
+		// Set for this call only, as in MatchTextPresentationAsync.
+		_request.Value = FallbackRequest.Preload;
+		return await provider.MatchFamilyAsync(family, weight, stretch, style, fontSize) is not null;
 	}
 
 	/// <summary>
@@ -158,6 +185,7 @@ public static class FontFallback
 	{
 		None,
 		TextPresentation,
+		Preload,
 	}
 
 	private static async ValueTask<IFont?> MatchFamily(IFontProvider provider, IFontFallbackService noto, string? family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)

@@ -225,6 +225,12 @@ internal static class NotoFontFallbackService
 		public async Task<string?> GetTextFontFamilyForCodepoint(int codepoint)
 			=> await _textService.GetFontFamilyForCodepoint(codepoint) ?? await _emojiService.GetFontFamilyForCodepoint(codepoint);
 
+		public bool KnowsFontFamily(string fontFamily)
+			=> _emojiService.KnowsFontFamily(fontFamily) || _textService.KnowsFontFamily(fontFamily);
+
+		public Task<bool?> FetchFontFamily(string fontFamily)
+			=> fontFamily == EmojiFallbackData.FontFamily ? _emojiService.FetchFontFamily(fontFamily) : _textService.FetchFontFamily(fontFamily);
+
 		public Task<Stream?> GetFontStreamForFontFamily(
 			string fontFamily,
 			FontWeight weight,

@@ -1,7 +1,10 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +12,8 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.Composition.Drawing;
+using Uno.UI.Composition.Managed;
+using Uno.UI.Composition.Skia;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.UI.Text;
 using static Private.Infrastructure.TestServices;
@@ -191,6 +196,357 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	[DataRow(EmojiFallbackData.FontFamily)]
+	[DataRow("Noto Sans Arabic")]
+	public async Task When_FontFamily_Names_A_Fallback_Family_Then_It_Is_Not_Downloaded(string family)
+	{
+		// Only a preload downloads a fallback family by name; a FontFamily that names one uses it only once it has been downloaded.
+		var requests = UseFallbackService();
+		try
+		{
+			await UITestHelper.Load(new TextBlock { Text = "abc", FontFamily = new FontFamily(family), FontSize = FontSize });
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public void When_Math_Font_Probed_Then_Nothing_Is_Downloaded()
+	{
+		// RichEditBox's math content probes Noto Sans Math among other names and keeps only an installed one.
+		var requests = UseFallbackService();
+		try
+		{
+			var probe = typeof(Microsoft.UI.Text.RichEditTextDocument).GetMethod("ResolveMathRenderingFontFamilyName", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+			Assert.IsNotNull(probe);
+			probe.Invoke(null, null);
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Emoji_Font_Preloaded_Then_The_First_Emoji_Asks_For_No_Font()
+	{
+		var requests = await UseFallbackService(emojiLoads: true);
+		try
+		{
+			Assert.IsTrue(await Preload(EmojiFallbackData.FontFamily));
+			CollectionAssert.AreEqual(new[] { EmojiFallbackData.FontFamily }, requests);
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(Host.TextBlock, "\U0001F600", expectColor: true));
+			CollectionAssert.AreEqual(new[] { EmojiFallbackData.FontFamily }, requests, "The emoji found the preloaded font.");
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "one after the other")]
+	[DataRow(true, DisplayName = "at the same time")]
+	public async Task When_Emoji_Font_Preloaded_Twice_Then_It_Is_Asked_For_Once(bool together)
+	{
+		var requests = await UseFallbackService(emojiLoads: true);
+		try
+		{
+			if (together)
+			{
+				var results = await Task.WhenAll(Preload(EmojiFallbackData.FontFamily), Preload(EmojiFallbackData.FontFamily));
+				Assert.IsTrue(results.All(loaded => loaded));
+			}
+			else
+			{
+				Assert.IsTrue(await Preload(EmojiFallbackData.FontFamily));
+				// A cache that forgot the first preload still finds the font loaded.
+				FontDetailsCache.ClearForTests();
+				Assert.IsTrue(await Preload(EmojiFallbackData.FontFamily));
+			}
+
+			CollectionAssert.AreEqual(new[] { EmojiFallbackData.FontFamily }, requests);
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(true, DisplayName = "preload first")]
+	[DataRow(false, DisplayName = "emoji first")]
+	public async Task When_Emoji_Font_Preloaded_While_An_Emoji_Is_Laid_Out_Then_It_Is_Asked_For_Once(bool preloadFirst)
+	{
+		var requests = await UseFallbackService(emojiLoads: true);
+		try
+		{
+			Task<bool> preload;
+			Task<FontDetails?> emoji;
+			if (preloadFirst)
+			{
+				preload = Preload(EmojiFallbackData.FontFamily);
+				emoji = FontDetailsCache.GetFontForCodepoint(0x1F600, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+			}
+			else
+			{
+				emoji = FontDetailsCache.GetFontForCodepoint(0x1F600, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+				preload = Preload(EmojiFallbackData.FontFamily);
+			}
+
+			Assert.IsTrue(await preload);
+			Assert.IsNotNull(await emoji);
+			CollectionAssert.AreEqual(new[] { EmojiFallbackData.FontFamily }, requests);
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Fallback_Is_Swapped_While_Two_Sizes_Wait_For_One_Download_Then_The_Emoji_Font_Still_Loads()
+	{
+		// Each test swaps the fallback at its start, which can fall between two sizes resuming from one download: the second
+		// must not read bytes the first has already let go of, and no later lookup may keep the failure.
+		var bytes = await GetEmojiFontBytes();
+		TaskCompletionSource? gate = null;
+		var first = NotoFontFallbackService.Create(async (_, _, _, _, _) =>
+		{
+			if (gate is { } wait)
+			{
+				await wait.Task;
+			}
+
+			return new MemoryStream((byte[])bytes.Clone(), 0, bytes.Length, writable: false, publiclyVisible: true);
+		});
+		var next = NotoFontFallbackService.Create((_, _, _, _, _) => Task.FromResult<Stream?>(new MemoryStream(bytes, writable: false)));
+		static Task<FontDetails?> Emoji(float size) => FontDetailsCache.GetFontForCodepoint(0x1F600, size, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+		FontFallback.SetFallbackServiceForTests(first);
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			// Fonts from an earlier download are collected, so both sizes below wait for a new one.
+			Assert.IsNotNull(await Emoji(20f));
+			for (var i = 0; i < 5; i++)
+			{
+				await Task.Delay(50);
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+			}
+
+			gate = new();
+			FontFallback.SetFallbackServiceForTests(first);
+			FontDetailsCache.ClearForTests();
+
+			async Task FirstSizeThenSwap()
+			{
+				await Emoji(21f);
+				FontFallback.SetFallbackServiceForTests(next);
+				FontDetailsCache.ClearForTests();
+			}
+
+			var firstSize = FirstSizeThenSwap();
+			var secondSize = Emoji(22f);
+			gate.SetResult();
+			await firstSize;
+			var onNext = await Emoji(23f);
+			await secondSize;
+			var onNextLater = await Emoji(24f);
+			FontFallback.SetFallbackServiceForTests(first);
+			FontDetailsCache.ClearForTests();
+			var onFirstAgain = await Emoji(25f);
+
+			Assert.IsNotNull(onNext, "The next fallback should load the font.");
+			Assert.IsNotNull(onNextLater, "The next fallback should still load the font after the second size resumed.");
+			Assert.IsNotNull(onFirstAgain, "The first fallback should load the font again.");
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Emoji_Font_Preload_Fails_Then_It_Reports_False_And_Is_Not_Asked_For_Again()
+	{
+		var requests = await UseFallbackService(emojiLoads: false);
+		try
+		{
+			Assert.IsFalse(await Preload(EmojiFallbackData.FontFamily));
+			Assert.IsFalse(await Preload(EmojiFallbackData.FontFamily));
+
+			// An emoji then falls back as without a preload: the emoji font isn't asked for again.
+			await FontDetailsCache.GetFontForCodepoint(0x1F600, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+			Assert.AreEqual(1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Preloaded_Before_A_Font_Provider_Is_Registered_Then_It_Reports_False()
+	{
+		// As in Program.cs before the host is built: no provider yet, so the call says so rather than throw or wait.
+		var registered = FontProvider.Current;
+		Task<bool> preload;
+		try
+		{
+			FontProvider.Current = null!;
+			preload = Preload(EmojiFallbackData.FontFamily);
+		}
+		finally
+		{
+			FontProvider.Current = registered;
+		}
+
+		Assert.IsTrue(preload.IsCompleted);
+		Assert.IsFalse(await preload);
+	}
+
+	[TestMethod]
+	[DataRow("\u2615\uFE0E", DisplayName = "hot beverage + FE0E")]
+	[DataRow("\u2764\uFE0F", DisplayName = "heart + FE0F")]
+	[DataRow("\U0001F44D\U0001F3FD", DisplayName = "thumbs up, medium skin tone")]
+	[DataRow("\u2713 \u4E2D", DisplayName = "check mark and ideograph")]
+	public async Task When_Provider_Has_Fallback_Off_Then_Text_Asks_For_No_Font(string text)
+	{
+		var requests = await UseFallbackService(emojiLoads: true);
+		var registered = FontProvider.Current;
+		FontProvider.Current = SkiaBackend.CreateFontProvider(enableFallback: false);
+		try
+		{
+			await UITestHelper.Load(new TextBlock { Text = text, FontSize = FontSize });
+			await Settle();
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+		}
+		finally
+		{
+			FontProvider.Current = registered;
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "Skia font provider")]
+	[DataRow(true, DisplayName = "managed font provider")]
+	public async Task When_Provider_Has_Fallback_Off_Then_No_Lookup_Or_Preload_Asks_For_A_Font(bool managed)
+	{
+		var requests = await UseFallbackService(emojiLoads: true);
+		var registered = FontProvider.Current;
+		FontProvider.Current = managed ? ManagedBackend.CreateFontProvider(enableFallback: false) : SkiaBackend.CreateFontProvider(enableFallback: false);
+		try
+		{
+			Assert.IsNull(await FontDetailsCache.GetFontForCodepoint(0x1F600, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal));
+			Assert.IsNull(await FontDetailsCache.GetTextPresentationFontForCodepoint(0x2615, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal));
+			Assert.IsFalse(await Preload(EmojiFallbackData.FontFamily), "The family isn't available to the app.");
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+		}
+		finally
+		{
+			FontProvider.Current = registered;
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_App_Provider_Has_Its_Own_Fallback_Then_It_Decides_For_U_FE0E_Too()
+	{
+		var requests = await UseFallbackService(emojiLoads: true);
+		var registered = FontProvider.Current;
+		var own = registered.GetDefaultFont(new FontWeight(400), FontStretch.Normal, FontStyle.Normal, (float)FontSize);
+		var provider = new AppFontProvider(registered) { MatchCharacter = codepoint => codepoint == 0x2615 ? new(own) : default };
+		FontProvider.Current = provider;
+		try
+		{
+			var font = await FontDetailsCache.GetTextPresentationFontForCodepoint(0x2615, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+			Assert.AreSame(own, font?.FontHandle);
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+		}
+		finally
+		{
+			FontProvider.Current = registered;
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_App_Provider_Wraps_The_Built_In_One_Then_U_FE0E_And_Preload_Still_Use_The_Fallback()
+	{
+		// The wrapper the custom fonts article shows.
+		var requests = await UseFallbackService(emojiLoads: true);
+		var registered = FontProvider.Current;
+		FontProvider.Current = new AppFontProvider(registered);
+		try
+		{
+			// No text family loads here, so the text fonts are asked for first and the emoji font last.
+			var font = await FontDetailsCache.GetTextPresentationFontForCodepoint(0x2615, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+			Assert.AreEqual(EmojiFallbackData.FontFamily, font?.FontHandle.FamilyName);
+			Assert.IsGreaterThan(1, requests.Count, string.Join(", ", requests));
+			Assert.AreEqual(EmojiFallbackData.FontFamily, requests[^1], string.Join(", ", requests));
+
+			requests = await UseFallbackService(emojiLoads: true);
+			Assert.IsTrue(await Preload(EmojiFallbackData.FontFamily));
+			CollectionAssert.AreEqual(new[] { EmojiFallbackData.FontFamily }, requests);
+		}
+		finally
+		{
+			FontProvider.Current = registered;
+			RestoreFallbackService();
+		}
+	}
+
+	private sealed class AppFontProvider(IFontProvider inner) : IFontProvider
+	{
+		public Func<int, ValueTask<IFont?>>? MatchCharacter { get; init; }
+
+		public IFontFile LoadFontFile(Stream stream) => inner.LoadFontFile(stream);
+
+		public IFont? CreateFont(byte[] data, string? familyNameHint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
+
+		public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.MatchFamily(familyName, weight, stretch, style, fontSize);
+
+		public ValueTask<IFont?> MatchFamilyAsync(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.MatchFamilyAsync(familyName, weight, stretch, style, fontSize);
+
+		public async ValueTask<IFont?> MatchCharacterAsync(int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+		{
+			// An app's provider can look elsewhere first, so the call to the built-in fallback resumes later.
+			await Task.Yield();
+			return await (MatchCharacter is { } match ? match(codepoint) : FontFallback.MatchCharacterAsync(this, codepoint, weight, stretch, style, fontSize));
+		}
+
+		public IFont GetDefaultFont(FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+			=> inner.GetDefaultFont(weight, stretch, style, fontSize);
+	}
+
+	[TestMethod]
+	public async Task When_Unknown_Family_Preloaded_Then_Nothing_Is_Asked_For()
+	{
+		var requests = UseFallbackService();
+		try
+		{
+			// A name the fallback doesn't know preloads as any other name would.
+			await Preload("No Such Family");
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Text_Has_No_Emoji_Then_No_Sequence_Is_Scanned()
 	{
 		// A long non-Latin text, and numbers, cost one table lookup per character, not a grapheme cluster scan.
@@ -248,6 +604,50 @@ public class Given_EmojiRendering
 		{
 			WindowHelper.WindowContent = null;
 		}
+	}
+
+	private static Task<bool> Preload(string family)
+		=> global::Microsoft.UI.Xaml.FontFamilyHelper.PreloadAsync(family, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+
+	// The browser's fallback with a recorded source: the emoji font's real bytes (or none, as if offline), and nothing for
+	// the text families. Returns the families asked for, in order.
+	private static List<string> UseFallbackService() => UseFallbackService(null);
+
+	private static async Task<List<string>> UseFallbackService(bool emojiLoads)
+		=> UseFallbackService(emojiLoads ? await GetEmojiFontBytes() : null);
+
+	private static List<string> UseFallbackService(byte[]? bytes)
+	{
+		var requests = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			requests.Add(family);
+			await Task.Yield();
+			return family == EmojiFallbackData.FontFamily && bytes is not null ? new MemoryStream(bytes, writable: false) : null;
+		}));
+		FontDetailsCache.ClearForTests();
+		return requests;
+	}
+
+	private static void RestoreFallbackService()
+	{
+		WindowHelper.WindowContent = null;
+		FontFallback.SetFallbackServiceForTests(null);
+		FontDetailsCache.ClearForTests();
+	}
+
+	private static byte[]? _emojiFontBytes;
+
+	// The pinned font's bytes, downloaded once, to stand in for a fetch the test records.
+	internal static async Task<byte[]> GetEmojiFontBytes()
+	{
+		if (_emojiFontBytes is null)
+		{
+			using var stream = (MemoryStream)(await NotoFontFallbackService.FetchEmojiFontStream(global::Uno.Helpers.AppDataUriEvaluator.OpenReadAsync, TimeSpan.FromMinutes(2), CancellationToken.None))!;
+			_emojiFontBytes = stream.ToArray();
+		}
+
+		return _emojiFontBytes;
 	}
 
 	// The first emoji fetches the font; once it is there, text that uses it renders within a few frames.
