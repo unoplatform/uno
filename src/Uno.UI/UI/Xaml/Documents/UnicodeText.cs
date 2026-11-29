@@ -333,7 +333,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			_defaultFontDetails = defaultFontDetails;
 			_rtl = flowDirection is FlowDirection.RightToLeft;
 			_textAlignment = textAlignment ?? TextAlignment.Left;
-			var (naturalHeight, naturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, false, true);
+			var (naturalHeight, naturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, true, true);
 			_endingNewLineLineHeight = endingParagraphLayout is null
 				? naturalHeight
 				: ApplyLineSpacingRule(naturalHeight, endingParagraphLayout);
@@ -639,7 +639,8 @@ internal readonly partial struct UnicodeText : IParsedText
 
 						if (currentClusterBreak.Value.end == _text.Length && currentLineEnd != -1)
 						{
-							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine ?? defaultFontDetails, lines.Count == 0, true);
+							// A text that ends in a line break is followed by the empty line laid out below, which is the last.
+							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine ?? defaultFontDetails, lines.Count == 0, suppressEndingNewLineLine || !IsLineBreak(_text, _text.Length));
 							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
 						}
 					}
@@ -789,6 +790,10 @@ internal readonly partial struct UnicodeText : IParsedText
 			if (isEarlyLastLine)
 			{
 				lines = lines[..(lineIndex + 1)];
+				if (lineStackingStrategy is LineStackingStrategy.BaselineToBaseline && lineHeight > 0)
+				{
+					lines[^1] = TrimLastShownBaselineToBaselineLine(lines[^1], textLineBounds, lineHeight);
+				}
 				endedEarly = true;
 				break;
 			}
@@ -3170,39 +3175,56 @@ internal readonly partial struct UnicodeText : IParsedText
 			_ => baselineOffset - (inlineObject.Ascent > 0 ? inlineObject.Ascent : inlineObject.Height),
 		};
 
+	// CTextBlock::GetLineStackingOffset counts every line of the text, so when MaxLines or the height cuts it, the last
+	// line shown loses BaselineToBaseline's bottom trim too, even when it is also the first.
+	private Line TrimLastShownBaselineToBaselineLine(Line line, TextLineBounds textLineBounds, float lineHeight)
+	{
+		FontDetails? font = null;
+		for (var node = line.clusterStart; ; node = node.Next!)
+		{
+			if (font is null || font.GetLineHeight(_includeLineGap) < node.Value.fontDetails.GetLineHeight(_includeLineGap))
+			{
+				font = node.Value.fontDetails;
+			}
+
+			if (node == line.clusterLast)
+			{
+				break;
+			}
+		}
+
+		var (fontBaseline, fontLineSpacing) = font.GetTextLineBoundsMetrics(textLineBounds, _includeLineGap);
+		var topTrim = fontLineSpacing > 0 ? lineHeight * fontBaseline / fontLineSpacing - fontBaseline : 0;
+		var bottomTrim = lineHeight - fontLineSpacing - topTrim;
+		return line with { lineHeight = line.lineHeight - bottomTrim };
+	}
+
 	// This method assumes that the FontDetails with the biggest LineHeight is also the one with the biggest ascent.
 	// If that assumption is wrong, we will need an additional lazy parameter for the latter.
 	private (float lineHeight, float baselineOffset) GetLineHeightAndBaselineOffset(TextLineBounds textLineBounds, LineStackingStrategy lineStackingStrategy, float lineHeight, FontDetails fontDetailsWithMaxHeightInLine, bool isFirstLine, bool isLastLine)
 	{
 		// The font's baseline/descent are constrained by TextLineBounds before they drive line stacking.
 		var (fontBaseline, fontLineSpacing) = fontDetailsWithMaxHeightInLine.GetTextLineBoundsMetrics(textLineBounds, _includeLineGap);
-		var fontDescent = fontLineSpacing - fontBaseline;
 
 		if (lineStackingStrategy is LineStackingStrategy.MaxHeight || !(lineHeight > 0))
 		{
 			return (Math.Max(lineHeight, fontLineSpacing), fontBaseline);
 		}
-		else if (lineStackingStrategy is LineStackingStrategy.BaselineToBaseline)
+
+		// CTextBlock::GetLineHeight: a LineHeight line keeps the font's baseline-to-line-spacing ratio.
+		var blockBaseline = fontLineSpacing > 0 ? lineHeight * fontBaseline / fontLineSpacing : 0;
+		if (lineStackingStrategy is LineStackingStrategy.BaselineToBaseline)
 		{
-			if (isFirstLine)
-			{
-				return (Math.Min(fontLineSpacing, Math.Max(fontBaseline, lineHeight)), fontBaseline);
-			}
-			else
-			{
-				if (isLastLine)
-				{
-					return (lineHeight + fontDescent, lineHeight);
-				}
-				else
-				{
-					return (lineHeight, lineHeight);
-				}
-			}
+			// CTextBlock::GetLineStackingOffset: lines are LineHeight apart, but the first line's top is trimmed so its
+			// baseline sits at the font's own, and the last line's bottom by the rest of the difference.
+			var topTrim = blockBaseline - fontBaseline;
+			var bottomTrim = lineHeight - fontLineSpacing - topTrim;
+			var height = lineHeight - (isFirstLine ? topTrim : 0) - (isLastLine && !isFirstLine ? bottomTrim : 0);
+			return (height, isFirstLine ? fontBaseline : blockBaseline);
 		}
 		else if (lineStackingStrategy is LineStackingStrategy.BlockLineHeight)
 		{
-			return (lineHeight, lineHeight - fontDescent);
+			return (lineHeight, blockBaseline);
 		}
 		else
 		{
