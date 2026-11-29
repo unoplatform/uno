@@ -211,10 +211,12 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
-	public async Task When_Page_Of_Mixed_Text_Laid_Out_Then_Exactly_These_Fallback_Families_Are_Fetched()
+	[DataRow(false, DisplayName = "without CJK text")]
+	[DataRow(true, DisplayName = "with CJK text, punctuation first")]
+	public async Task When_Page_Of_Mixed_Text_Laid_Out_Then_Exactly_These_Fallback_Families_Are_Fetched(bool withCjk)
 	{
 		// A guard for the fallback's choices: what a page of everyday text makes the browser download, by family name (Noto Sans
-		// for the punctuation the default font lacks, Noto Sans Math for the check mark and arrows, never Noto Sans CJK). The
+		// for the punctuation the default font lacks, Noto Sans Math for the check mark and arrows, Noto Sans CJK only for CJK text). The
 		// bytes are recorded, not downloaded (they don't load as fonts, so this checks only which families were asked for).
 		var fetched = new List<string>();
 		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
@@ -236,6 +238,13 @@ public class Given_EmojiRendering
 					new Button { Content = "\U0001F5D1\uFE0F Delete" },
 				},
 			};
+			if (withCjk)
+			{
+				// An ideographic space and brackets first, then ideographs: all of it takes Noto Sans CJK.
+				page.Children.Add(new TextBlock { Text = "\u3000\u300C\u4F60\u597D\uFF0C\u4E16\u754C\uFF01\u300D\u3010\u91CD\u8981\u3011" });
+				page.Children.Add(new TextBlock { Text = "\u4FA1\u683C \u2192 100\u5186" });
+			}
+
 			await UITestHelper.Load(page);
 			for (var i = 0; i < 10; i++)
 			{
@@ -243,8 +252,14 @@ public class Given_EmojiRendering
 				await WindowHelper.WaitForIdle();
 			}
 
+			var expected = new List<string> { EmojiFallbackData.FontFamily, "Noto Sans", "Noto Sans Math", "Noto Sans Symbols 2" };
+			if (withCjk)
+			{
+				expected.Add("Noto Sans CJK");
+			}
+
 			CollectionAssert.AreEquivalent(
-				new[] { EmojiFallbackData.FontFamily, "Noto Sans", "Noto Sans Math", "Noto Sans Symbols 2" },
+				expected,
 				fetched,
 				string.Join(", ", fetched));
 		}
