@@ -44,11 +44,13 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	private readonly Dictionary<int, Task<string?>> _familyForCodepoint = new();
 	private Task? _fetchTask;
 
+	private const string MathFamily = "Noto Sans Math";
+
 	// These carry some letters only as symbol bases (Noto Sans Math has the basic Arabic letters for its Arabic math
 	// alphabet, without joining forms), so for a letter or mark a script font that covers it comes first.
 	private static readonly HashSet<string> _symbolFamilies = new(StringComparer.Ordinal)
 	{
-		"Noto Sans Math",
+		MathFamily,
 		"Noto Sans Symbols",
 		"Noto Music",
 	};
@@ -57,9 +59,19 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	// load covered, so text that one of the others drew keeps its font.
 	private const string LastResortFamily = "Noto Sans Symbols 2";
 
-	// Noto Sans CJK is 16 MB: only what no smaller font covers (ideographs, kana, hangul) asks for it, never a symbol or an
-	// arrow that a small font has. Once asked for, it serves symbols like any other.
+	// Noto Sans CJK is 16 MB: a codepoint outside CJK text (the CJK scripts and blocks, see CjkFallbackData) doesn't ask for it
+	// if a general-purpose font covers it, so a symbol or an arrow doesn't download it, and takes it only if it was asked for
+	// first. CJK text, its punctuation included, always takes it, rather than another script's font.
 	private const string LargeFamily = "Noto Sans CJK";
+
+	// The fonts that cover everyday symbols and punctuation (arrows, check marks, bullets, geometric shapes, stars) besides CJK.
+	private static bool IsGeneralFamily(string family)
+		=> family is "Noto Sans" or MathFamily or "Noto Sans Symbols" or "Noto Sans Symbols 2" or "Noto Music";
+
+	// Enclosed Alphanumerics, Box Drawing and Block Elements: characters meant to be used together, box and block ones to join.
+	// Noto Sans Math has a few of each, the other fonts that have any have all of them, so Math is left out here: a frame or a
+	// row of numbers is drawn with one font.
+	private static bool IsInBlockMathCoversInPart(int codepoint) => codepoint is >= 0x2460 and <= 0x259F;
 
 	/// <summary>
 	/// Creates a new fallback service backed by the given coverage table and font-stream provider.
@@ -228,13 +240,23 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 
 	/// <summary>
 	/// The family to draw <paramref name="codepoint"/> with, loaded or not, or <c>null</c> once every family that covers it
-	/// failed to load. A letter or mark takes the first script font that covers it. Anything else takes the covering family
-	/// that was asked for first, and only when there is none the first one that covers it, Noto Sans CJK left out if it can be.
+	/// failed to load. CJK text takes Noto Sans CJK, and a letter or mark the first script font that covers it. Anything else
+	/// takes the covering family that was asked for first, and only when there is none the first one worth a download.
 	/// </summary>
 	private string? ChooseFamily(int codepoint)
 	{
 		var families = GetFamiliesForCodepoint(codepoint, _coverageTable).Where(family => !HasFailed(family)).ToList();
-		var worthAsking = families.Any(family => family != LargeFamily)
+		if (families.Contains(LargeFamily) && CodepointRanges.Contains(CjkFallbackData.Ranges, codepoint))
+		{
+			return LargeFamily;
+		}
+
+		if (IsInBlockMathCoversInPart(codepoint) && families.Any(family => family != MathFamily))
+		{
+			families.Remove(MathFamily);
+		}
+
+		var worthAsking = families.Any(IsGeneralFamily)
 			? families.Where(family => family != LargeFamily).ToList()
 			: families;
 		if (worthAsking.Any(family => family != LastResortFamily))

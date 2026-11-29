@@ -36,21 +36,25 @@ static class AppHost
 		outputOption.AddAlias("-o");
 
 		var emojiOutputOption = new Option<FileInfo?>("--emoji-output", () => null, "Generate the browser's emoji fallback tables (FontFallback.Emoji.cs) to the specified path instead.");
+		var cjkOutputOption = new Option<FileInfo?>("--cjk-output", () => null, "Generate the CJK codepoint table (FontFallback.Cjk.cs) to the specified path instead.");
 
 		var rootCommand = new RootCommand("Inspects notofonts GitHub fonts to determine supported Unicode ranges.")
 		{
 			summaryOption,
 			outputOption,
-			emojiOutputOption
+			emojiOutputOption,
+			cjkOutputOption
 		};
 
-		rootCommand.SetHandler(async (summaryOnly, outputFile, emojiOutputFile) =>
+		rootCommand.SetHandler(async (summaryOnly, outputFile, emojiOutputFile, cjkOutputFile) =>
 		{
 			var exitCode = emojiOutputFile is not null
-				? await RunEmojiAsync(emojiOutputFile)
-				: await RunApplicationAsync(summaryOnly, outputFile);
+				? await RunGeneratorAsync(emojiOutputFile, EmojiTables.GenerateAsync)
+				: cjkOutputFile is not null
+					? await RunGeneratorAsync(cjkOutputFile, CjkTables.GenerateAsync)
+					: await RunApplicationAsync(summaryOnly, outputFile);
 			Environment.ExitCode = exitCode;
-		}, summaryOption, outputOption, emojiOutputOption);
+		}, summaryOption, outputOption, emojiOutputOption, cjkOutputOption);
 
 		return await rootCommand.InvokeAsync(args);
 	}
@@ -156,12 +160,12 @@ static class AppHost
 		}
 	}
 
-	private static async Task<int> RunEmojiAsync(FileInfo outputFile)
+	private static async Task<int> RunGeneratorAsync(FileInfo outputFile, Func<TextWriter, Task<int>> generate)
 	{
 		var writer = CreateOutputWriter(outputFile, out var fileWriter);
 		await using (fileWriter)
 		{
-			return await EmojiTables.GenerateAsync(writer);
+			return await generate(writer);
 		}
 	}
 
