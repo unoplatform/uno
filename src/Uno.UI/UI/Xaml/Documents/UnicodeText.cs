@@ -1836,6 +1836,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		public readonly List<GlyphRunEntry> Runs = new();
 		private bool _runsOutOfOrder;
 		public int LastGlyphRunCount;
+		// A line's translucent selection and highlighter fills, drawn when the line ends.
+		public readonly List<(Rect rect, CompositionBrush brush)> LineFills = new();
 		// For tests: where the last seek landed and what it read, and the ranges the last draw of some lines marked.
 		public (int highlighter, int highlighterVisits, int runBreak, int runBreakVisits)? LastSeek;
 		public int LastMarkedRanges;
@@ -1890,6 +1892,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			Reset(TextDecorations, trim);
 			Reset(TextDecorationLines, trim);
 			Reset(CompositionUnderlines, trim);
+			Reset(LineFills, trim);
 			Highlighters.Clear();
 		}
 
@@ -2296,6 +2299,14 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			ref readonly var line = ref linesSpan[lineIndex];
 			if (lineIndex != cachedLineIndex)
 			{
+				if (drawFills)
+				{
+					// A line's fills are all drawn before the next line's, as at the end of a draw: a draw of some lines then
+					// draws them in the order a draw of every line does.
+					FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
+					FlushLineFills(session.Session, buffers.LineFills, effectiveOpacity);
+					FlushHighContrastBackplate(session.Session, ref pendingHighContrastBackplate, highContrastBackplateColor);
+				}
 				(cachedLineIndex, cachedLineTop, cachedLineAlignment) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
 				lineWidths = CollectionsMarshal.AsSpan(xySpan[lineIndex].prefixSummedWidths);
 			}
@@ -2409,6 +2420,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			if (drawFills && !clusterHidden && !useHighContrastAdjustment && runBreaksSpan[runBreakIndex].background is { } characterBackground)
 			{
 				FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
+				FlushLineFills(session.Session, buffers.LineFills, effectiveOpacity);
 				session.Session.DrawRect(backgroundRect, WithOpacity(characterBackground, effectiveOpacity));
 			}
 			if (drawFills
@@ -2457,6 +2469,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
 						(pendingSelection, pendingSelectionBrush) = (backgroundRect, selectionBackground);
 					}
+				}
+				else if (selectionBackground is CompositionColorBrush)
+				{
+					// Translucent: the clusters' rectangles overlap by a pixel, which would draw darker seams between them.
+					buffers.LineFills.Add((backgroundRect, selectionBackground));
 				}
 				else
 				{
@@ -2593,6 +2610,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		if (drawFills)
 		{
 			FlushSelection(drawingSession, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
+			FlushLineFills(drawingSession, buffers.LineFills, effectiveOpacity);
 			FlushHighContrastBackplate(drawingSession, ref pendingHighContrastBackplate, highContrastBackplateColor);
 		}
 
@@ -3143,6 +3161,40 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		&& Math.Abs(current.Bottom - next.Bottom) <= 1f
 		&& next.Left <= current.Right + 1
 		&& next.Right >= current.Left - 1;
+
+	// Draws a line's translucent fills in visual order, one rectangle per run of touching fills of one brush, so bidi
+	// runs merge too. Fills of different lines still overlap by their extra pixel.
+	private static void FlushLineFills(IDrawingSession drawingSession, List<(Rect rect, CompositionBrush brush)> fills, float opacity)
+	{
+		if (fills.Count == 0)
+		{
+			return;
+		}
+
+		var span = CollectionsMarshal.AsSpan(fills);
+		if (span.Length > 1)
+		{
+			span.Sort(static (a, b) => a.rect.Left.CompareTo(b.rect.Left));
+		}
+
+		var (pending, pendingBrush) = span[0];
+		for (var i = 1; i < span.Length; i++)
+		{
+			ref readonly var fill = ref span[i];
+			if (ReferenceEquals(fill.brush, pendingBrush) && fill.rect.Top == pending.Top && fill.rect.Bottom == pending.Bottom && fill.rect.Left <= pending.Right)
+			{
+				pending = new Rect(new Point(pending.Left, pending.Top), new Point(Math.Max(pending.Right, fill.rect.Right), pending.Bottom));
+			}
+			else
+			{
+				pendingBrush.TryPaint(drawingSession, opacity, pending);
+				(pending, pendingBrush) = fill;
+			}
+		}
+
+		pendingBrush.TryPaint(drawingSession, opacity, pending);
+		fills.Clear();
+	}
 
 	private static void FlushSelection(IDrawingSession drawingSession, ref Rect? pendingSelection, CompositionBrush? brush, float opacity)
 	{
