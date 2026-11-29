@@ -134,7 +134,7 @@ partial class RichTextBlockOverflow
 
 	// CRichTextBlockOverflow::HitTestLink, through this column's own view.
 	private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
-		=> _pTextView is { } view && _pPageNode is { } page && _pMaster is { } master
+		=> _pTextView is { } view && _pPageNode is { } page && _pMaster is { } master && master.GetHyperlinks().Count > 0
 			? RichTextBlock.HitTestLink(view, page, master.Blocks.GetTextContainer(), e.GetCurrentPoint(this).Position)
 			: null;
 }
