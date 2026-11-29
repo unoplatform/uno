@@ -35,6 +35,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Text;
@@ -47,20 +48,33 @@ internal static class NotoFontFallbackService
 	public static IFontFallbackService Instance { get; } = Create(FetchNotoFontStream);
 
 	/// <summary>The browser's fallback, with the given source for the fonts' bytes (tests record what is fetched).</summary>
-	internal static IFontFallbackService Create(Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> fontStreamProvider)
+	internal static IFontFallbackService Create(Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> fontStreamProvider, FallbackReachability? reachability = null)
 	{
+		// The text and emoji fonts come from the same host: one can't be reached, neither can the other.
+		reachability ??= new FallbackReachability(fileName: FileNameOf);
 		var coverage = FallbackFontMaps.CodepointsToFontFamilies
 			.Select(t => new FontFallbackCoverageRange(t.start, t.end, t.fonts))
 			.ToList();
 
-		var textService = new CoverageTableFontFallbackService(coverage, fontStreamProvider);
+		var textService = new CoverageTableFontFallbackService(coverage, fontStreamProvider, reachability);
 		var emojiCoverage = new List<FontFallbackCoverageRange>(EmojiFallbackData.Coverage.Length / 2);
 		for (var i = 0; i < EmojiFallbackData.Coverage.Length; i += 2)
 		{
 			emojiCoverage.Add(new FontFallbackCoverageRange(EmojiFallbackData.Coverage[i], EmojiFallbackData.Coverage[i + 1], [EmojiFallbackData.FontFamily]));
 		}
-		var emojiService = new CoverageTableFontFallbackService(emojiCoverage, fontStreamProvider);
+		var emojiService = new CoverageTableFontFallbackService(emojiCoverage, fontStreamProvider, reachability);
 		return new EmojiAwareFallbackService(textService, emojiService);
+	}
+
+	/// <summary>The file a family is downloaded from, for the log.</summary>
+	internal static string FileNameOf(string family)
+	{
+		var url = family == EmojiFallbackData.FontFamily
+			? EmojiFallbackData.FontUrl
+			: FallbackFontMaps.FontWeightsToRawUrls.TryGetValue(family == "Noto Sans CJK" ? SelectCjkVariantForCurrentCulture() : family, out var variants)
+				? variants["Regular"]
+				: null;
+		return url is null ? family : Path.GetFileName(new Uri(url).AbsolutePath);
 	}
 
 	/// <summary>Whether <paramref name="codepoint"/> starts emoji fallback (see <see cref="EmojiFallbackData.Coverage"/>).</summary>
@@ -91,8 +105,26 @@ internal static class NotoFontFallbackService
 			return null;
 		}
 
-		var uri = new Uri(variants["Regular"]);
-		return await AppDataUriEvaluator.ToStream(uri, ct);
+		return await FetchTextFontStream(new Uri(variants["Regular"]), AppDataUriEvaluator.OpenReadAsync, FontStallTimeout, ct);
+	}
+
+	// An error status throws with that status, so the fallback moves on to the next family. Any other failure (no response, a
+	// stall, a body that stops) means the file didn't come back, which pauses fallback downloads. Like the emoji font, a text
+	// font may take as long as it needs while bytes keep arriving: Noto Sans CJK is 16 MB.
+	internal static async Task<Stream?> FetchTextFontStream(Uri uri, Func<Uri, CancellationToken, Task<Stream>> open, TimeSpan stallTimeout, CancellationToken ct)
+	{
+		using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		stall.CancelAfter(stallTimeout);
+		using var source = await open(uri, stall.Token);
+		using var progress = new ProgressStream(source, () => stall.CancelAfter(stallTimeout));
+		try
+		{
+			return await ReadFontBytes(progress, stall.Token);
+		}
+		catch (HttpRequestException e)
+		{
+			throw new IOException($"The download of {uri} stopped ({e.Message}).", e);
+		}
 	}
 
 	/// <summary>
@@ -156,12 +188,12 @@ internal static class NotoFontFallbackService
 
 	// Used as it arrives, like the text fonts: a complete response that isn't a font fails where the font is loaded, once.
 	internal static Task<Stream?> FetchEmojiFontStream(CancellationToken ct)
-		=> FetchEmojiFontStream(AppDataUriEvaluator.OpenReadAsync, EmojiFontStallTimeout, ct);
+		=> FetchEmojiFontStream(AppDataUriEvaluator.OpenReadAsync, FontStallTimeout, ct);
 
-	// A download that stops sending fails like a wrong file, instead of leaving the emoji, and the text waiting for them,
-	// pending for the rest of the session. It is the time without a byte that counts, not the total: a slow connection that
-	// keeps sending still gets there, and no live connection goes 30 seconds without one.
-	private static readonly TimeSpan EmojiFontStallTimeout = TimeSpan.FromSeconds(30);
+	// A download that stops sending fails rather than leaving the text waiting for it. It is the time without a byte that
+	// counts, not the total: a slow connection that keeps sending still gets there, and no live connection goes 30 seconds
+	// without one.
+	private static readonly TimeSpan FontStallTimeout = TimeSpan.FromSeconds(30);
 
 	internal static async Task<Stream?> FetchEmojiFontStream(Func<Uri, CancellationToken, Task<Stream>> open, TimeSpan stallTimeout, CancellationToken ct)
 	{
@@ -169,7 +201,15 @@ internal static class NotoFontFallbackService
 		stall.CancelAfter(stallTimeout);
 		using var source = await open(new Uri(EmojiFallbackData.FontUrl), stall.Token);
 		using var progress = new ProgressStream(source, () => stall.CancelAfter(stallTimeout));
-		return await ReadFontBytes(progress, stall.Token);
+		try
+		{
+			return await ReadFontBytes(progress, stall.Token);
+		}
+		catch (HttpRequestException e)
+		{
+			// The download stopped on the way.
+			throw new IOException($"The download of {EmojiFallbackData.FontUrl} stopped ({e.Message}).", e);
+		}
 	}
 
 	// Calls back on every read that returns bytes.
