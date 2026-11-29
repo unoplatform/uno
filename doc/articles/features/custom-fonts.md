@@ -293,7 +293,7 @@ The method is asynchronous because acquiring a fallback font can require I/O (th
 
 #### Emoji on WebAssembly
 
-On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB) from `raw.githubusercontent.com`, and the browser's cache usually saves the download on later starts. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji). If it can't be downloaded (offline, or a content security policy that blocks that host), they show as missing-glyph boxes, except for symbols that a monochrome Noto font also covers.
+On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB) from `raw.githubusercontent.com`, and the browser's cache usually saves the download on later starts. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji). If it can't be downloaded (offline, or a content security policy that blocks that host), they are left out of the drawing (an empty space, no box), except for symbols that a monochrome Noto font also covers.
 
 Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
 
