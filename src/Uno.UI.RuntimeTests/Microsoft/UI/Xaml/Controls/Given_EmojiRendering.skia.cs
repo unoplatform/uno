@@ -1,6 +1,8 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -205,6 +207,51 @@ public class Given_EmojiRendering
 		finally
 		{
 			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Page_Of_Mixed_Text_Laid_Out_Then_Exactly_These_Fallback_Families_Are_Fetched()
+	{
+		// A guard for the fallback's choices: what a page of everyday text makes the browser download, by family name (Noto Sans
+		// for the punctuation the default font lacks, Noto Sans Math for the check mark and arrows, never Noto Sans CJK). The
+		// bytes are recorded, not downloaded (they don't load as fonts, so this checks only which families were asked for).
+		var fetched = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			fetched.Add(family);
+			await Task.Yield();
+			return new MemoryStream(new byte[] { 1 });
+		}));
+		try
+		{
+			var page = new StackPanel
+			{
+				Children =
+				{
+					new TextBlock { Text = "Plain text 0123456789, no emoji at all." },
+					new TextBlock { Text = "\u2713 \u2192 \u2191 \u2193 \u2022 \u2026 \u2014 \u00A9" },
+					new TextBlock { Text = "\U0001F44D 3 \U0001F604 2 \u2764\uFE0F 1 \U0001F468\u200D\U0001F469\u200D\U0001F467" },
+					new TextBlock { Text = "\u2764 \u270F" },
+					new Button { Content = "\U0001F5D1\uFE0F Delete" },
+				},
+			};
+			await UITestHelper.Load(page);
+			for (var i = 0; i < 10; i++)
+			{
+				await Task.Delay(100);
+				await WindowHelper.WaitForIdle();
+			}
+
+			CollectionAssert.AreEquivalent(
+				new[] { EmojiFallbackData.FontFamily, "Noto Sans", "Noto Sans Math", "Noto Sans Symbols 2" },
+				fetched,
+				string.Join(", ", fetched));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			FontFallback.SetFallbackServiceForTests(null);
 		}
 	}
 
