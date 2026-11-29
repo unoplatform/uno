@@ -1688,6 +1688,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
 			_textLayoutVersion++;
 
+			_textHeight = desiredSize.Height;
 			desiredSize = desiredSize.Add(padding);
 
 			_layoutRoundingHeightAdjustment = 0;
@@ -1698,7 +1699,9 @@ namespace Microsoft.UI.Xaml.Controls
 				var plateauScale = RootScale.GetRasterizationScaleForElement(this);
 				Size pageNodeSize = desiredSize;
 				desiredSize.Width = ((int)Math.Ceiling(pageNodeSize.Width * plateauScale)) / plateauScale;
-				desiredSize.Height = ((int)Math.Ceiling(pageNodeSize.Height * plateauScale)) / plateauScale;
+				// WinUI's TextBox, PasswordBox and RichEditBox are RichEdit, which rounds the text's height to the nearest
+				// pixel instead.
+				desiredSize.Height = RoundTextHeight(pageNodeSize.Height, plateauScale, toNearest: OwningTextBox is not null);
 
 				// LsTextLine is not aware of layoutround and uses baseline height to place the rendered text.
 				// However, because the height of the *block is potentionally layoutround-ed up, we should adjust the
@@ -1818,10 +1821,26 @@ namespace Microsoft.UI.Xaml.Controls
 			HideGrippers();
 		}
 
+		// The height of the text alone, as last measured, before padding and layout rounding.
+		private double _textHeight;
+
+		// A text height rounded to physical pixels at the given scale: up, as a TextBlock does, or to the nearest pixel, as
+		// RichEdit does for a TextBox's text.
+		internal static double RoundTextHeight(double height, double scale, bool toNearest)
+			=> toNearest
+				? Math.Round(height * scale, MidpointRounding.AwayFromZero) / scale
+				: ((int)Math.Ceiling(height * scale)) / scale;
+
 		protected override Size ArrangeOverride(Size finalSize)
 		{
 			var padding = Padding;
 			var availableSizeWithoutPadding = finalSize.Subtract(padding);
+			if (OwningTextBox is not null && availableSizeWithoutPadding.Height < _textHeight)
+			{
+				// A TextBox's text height is rounded to the nearest pixel, so its display block can be arranged shorter than
+				// its text, and RichEdit never drops a line for lack of height: lay it out in at least its measured height.
+				availableSizeWithoutPadding.Height = Math.Max(_textHeight, _lastParsedTextCreationValues.availableSize.Height);
+			}
 
 			// There's no reason to re-parse the text if the available size hasn't changed since the last measure/arrange.
 			// Note that MeasureOverride doesn't have these checks. If something in the text block has changed that would
