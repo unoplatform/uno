@@ -277,12 +277,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("nowrap")]
 		[DataRow("nowrap center")]
 		[DataRow("nowrap rtl")]
+		[DataRow("detect")]
+		[DataRow("detect rtl")]
 		public async Task When_Aligned_Or_Right_To_Left_Then_Layout_Equals_Whole_Text(string layout)
 		{
 			using var _ = BlockLength(64);
 			try
 			{
-				await AssertEqualToWholeThroughEdits(layout, BlockStackText(layout.Contains("rtl") ? "mixed" : "wrapped", 3000), Configure(layout));
+				await AssertEqualToWholeThroughEdits(layout, BlockStackText(layout.Contains("rtl") || layout.Contains("detect") ? "mixed" : "wrapped", 3000), Configure(layout));
 			}
 			finally
 			{
@@ -290,11 +292,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
-		// "right", "center", "justify", "rtl" (flow) and "nowrap", space-separated.
+		// "right", "center", "justify", "detect" (from the content), "rtl" (flow) and "nowrap", space-separated.
 		private static Action<TextBox> Configure(string layout) => box =>
 		{
 			var words = layout.Split(' ');
-			box.TextAlignment = words.Contains("right") ? TextAlignment.Right : words.Contains("center") ? TextAlignment.Center : words.Contains("justify") ? TextAlignment.Justify : TextAlignment.Left;
+			box.TextAlignment = words.Contains("right") ? TextAlignment.Right : words.Contains("center") ? TextAlignment.Center : words.Contains("justify") ? TextAlignment.Justify : words.Contains("detect") ? TextAlignment.DetectFromContent : TextAlignment.Left;
 			box.FlowDirection = words.Contains("rtl") ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 			box.TextWrapping = words.Contains("nowrap") ? TextWrapping.NoWrap : TextWrapping.Wrap;
 		};
