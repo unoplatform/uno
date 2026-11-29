@@ -140,6 +140,13 @@ internal sealed class BlockStack : UnicodeText.IFontCacheUpdateListener
 		}
 
 		_inLayout = true;
+		// An alignment detected from the content is detected once, from block 0, as one layout of the whole text detects
+		// it: every later block takes block 0's.
+		if (alignment is TextAlignment.DetectFromContent)
+		{
+			alignment = null;
+		}
+
 		var observer = _layoutObserverForTesting;
 		var bytesBefore = observer is null ? 0 : GC.GetAllocatedBytesForCurrentThread();
 		var blocksLaidOut = 0;
