@@ -45,21 +45,22 @@ namespace Uno.UI.Composition.Drawing;
 
 internal static class NotoFontFallbackService
 {
-	public static IFontFallbackService Instance { get; } = CreateInstance();
+	public static IFontFallbackService Instance { get; } = Create(FetchNotoFontStream);
 
-	private static IFontFallbackService CreateInstance()
+	/// <summary>The browser's fallback, with the given source for the fonts' bytes (tests record what is fetched).</summary>
+	internal static IFontFallbackService Create(Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> fontStreamProvider)
 	{
 		var coverage = FallbackFontMaps.CodepointsToFontFamilies
 			.Select(t => new FontFallbackCoverageRange(t.start, t.end, t.fonts))
 			.ToList();
 
-		var textService = new CoverageTableFontFallbackService(coverage, FetchNotoFontStream);
+		var textService = new CoverageTableFontFallbackService(coverage, fontStreamProvider);
 		var emojiCoverage = new List<FontFallbackCoverageRange>(EmojiFallbackData.Coverage.Length / 2);
 		for (var i = 0; i < EmojiFallbackData.Coverage.Length; i += 2)
 		{
 			emojiCoverage.Add(new FontFallbackCoverageRange(EmojiFallbackData.Coverage[i], EmojiFallbackData.Coverage[i + 1], [EmojiFallbackData.FontFamily]));
 		}
-		var emojiService = new CoverageTableFontFallbackService(emojiCoverage, FetchNotoFontStream);
+		var emojiService = new CoverageTableFontFallbackService(emojiCoverage, fontStreamProvider);
 		return new EmojiAwareFallbackService(textService, emojiService);
 	}
 
