@@ -59,14 +59,21 @@ internal sealed class LinkedRichTextBlockView : ITextView
 
 	public bool IsAtInsertionPosition(uint iTextPosition)
 	{
+		var mapping = default(RichTextBlockView.NodeMapping);
+		return IsAtInsertionPosition(iTextPosition, ref mapping);
+	}
+
+	// Uno: the views share one mapping of the position: it is the master's, the same in each.
+	private bool IsAtInsertionPosition(uint iTextPosition, ref RichTextBlockView.NodeMapping mapping)
+	{
 		RichTextBlockView? pView = m_pMaster.GetSingleElementTextView();
 		RichTextBlockOverflow? pOverflow = m_pMaster.GetNext() as RichTextBlockOverflow;
 
 		while (pView is not null)
 		{
-			if (pView.ContainsPosition(iTextPosition, TextGravity.LineForwardCharacterForward))
+			if (pView.ContainsPosition(iTextPosition, TextGravity.LineForwardCharacterForward, ref mapping))
 			{
-				return pView.IsAtInsertionPosition(iTextPosition);
+				return pView.IsAtInsertionPosition(iTextPosition, ref mapping);
 			}
 
 			if (pOverflow is not null)
@@ -151,10 +158,11 @@ internal sealed class LinkedRichTextBlockView : ITextView
 	{
 		RichTextBlockView? pView = m_pMaster.GetSingleElementTextView();
 		RichTextBlockOverflow? pOverflow = m_pMaster.GetNext() as RichTextBlockOverflow;
+		var mapping = default(RichTextBlockView.NodeMapping); // Uno: shared by the views
 
 		while (pView is not null)
 		{
-			if (pView.ContainsPosition(iTextPosition, eGravity))
+			if (pView.ContainsPosition(iTextPosition, eGravity, ref mapping))
 			{
 				return pView.GetUIScopeForPosition(iTextPosition, eGravity);
 			}
@@ -216,12 +224,26 @@ internal sealed class LinkedRichTextBlockView : ITextView
 
 	public bool ContainsPosition(uint iTextPosition, TextGravity gravity)
 	{
+		var mapping = default(RichTextBlockView.NodeMapping);
+		return ContainsPosition(iTextPosition, gravity, ref mapping);
+	}
+
+	// Uno: ContainsPosition, then IsAtInsertionPosition if it does, mapping the position once for every view.
+	public bool IsContainedInsertionPosition(uint iTextPosition, TextGravity gravity)
+	{
+		var mapping = default(RichTextBlockView.NodeMapping);
+		return ContainsPosition(iTextPosition, gravity, ref mapping) && IsAtInsertionPosition(iTextPosition, ref mapping);
+	}
+
+	// Uno: the views share one mapping of the position: it is the master's, the same in each.
+	private bool ContainsPosition(uint iTextPosition, TextGravity gravity, ref RichTextBlockView.NodeMapping mapping)
+	{
 		RichTextBlockView? pView = m_pMaster.GetSingleElementTextView();
 		RichTextBlockOverflow? pOverflow = m_pMaster.GetNext() as RichTextBlockOverflow;
 
 		while (pView is not null)
 		{
-			if (pView.ContainsPosition(iTextPosition, gravity))
+			if (pView.ContainsPosition(iTextPosition, gravity, ref mapping))
 			{
 				return true;
 			}
