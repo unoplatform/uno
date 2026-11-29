@@ -123,18 +123,56 @@ internal static class NotoFontFallbackService
 	// The font is pinned by its hash, so its length is known too: its bytes go into one array of that size, and a response of
 	// any other length fails like a changed byte. The fallback service logs the failure once and doesn't fetch it again.
 	internal static Task<Stream?> FetchEmojiFontStream(CancellationToken ct)
-		=> FetchEmojiFontStream(AppDataUriEvaluator.OpenReadAsync, EmojiFontTimeout, ct);
+		=> FetchEmojiFontStream(AppDataUriEvaluator.OpenReadAsync, EmojiFontStallTimeout, ct);
 
-	// A download that stalls fails like a wrong file, instead of leaving the emoji, and the text waiting for them, pending for
-	// the rest of the session. Generous: a slow connection still gets there.
-	private static readonly TimeSpan EmojiFontTimeout = TimeSpan.FromMinutes(2);
+	// A download that stops sending fails like a wrong file, instead of leaving the emoji, and the text waiting for them,
+	// pending for the rest of the session. It is the time without a byte that counts, not the total: a slow connection that
+	// keeps sending still gets there, and no live connection goes 30 seconds without one.
+	private static readonly TimeSpan EmojiFontStallTimeout = TimeSpan.FromSeconds(30);
 
-	internal static async Task<Stream?> FetchEmojiFontStream(Func<Uri, CancellationToken, Task<Stream>> open, TimeSpan timeout, CancellationToken ct)
+	internal static async Task<Stream?> FetchEmojiFontStream(Func<Uri, CancellationToken, Task<Stream>> open, TimeSpan stallTimeout, CancellationToken ct)
 	{
-		using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-		cts.CancelAfter(timeout);
-		using var source = await open(new Uri(EmojiFallbackData.FontUrl), cts.Token);
-		return await ReadEmojiFont(source, EmojiFallbackData.FontUrl, cts.Token);
+		using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		stall.CancelAfter(stallTimeout);
+		using var source = await open(new Uri(EmojiFallbackData.FontUrl), stall.Token);
+		using var progress = new ProgressStream(source, () => stall.CancelAfter(stallTimeout));
+		return await ReadEmojiFont(progress, EmojiFallbackData.FontUrl, stall.Token);
+	}
+
+	// Calls back on every read that returns bytes.
+	private sealed class ProgressStream(Stream inner, Action onProgress) : Stream
+	{
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => throw new NotSupportedException();
+		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+		public override int Read(byte[] buffer, int offset, int count) => Progress(inner.Read(buffer, offset, count));
+
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => Progress(await inner.ReadAsync(buffer, ct));
+
+		public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => Progress(await inner.ReadAsync(buffer.AsMemory(offset, count), ct));
+
+		public override void Flush()
+		{
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+		private int Progress(int read)
+		{
+			if (read > 0)
+			{
+				onProgress();
+			}
+
+			return read;
+		}
 	}
 
 	internal static async Task<Stream> ReadEmojiFont(Stream source, string origin, CancellationToken ct)

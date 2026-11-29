@@ -147,7 +147,15 @@ namespace Uno.Helpers
 				throw new HttpRequestException($"{uri} answered {(int)response.StatusCode} {response.ReasonPhrase}.", null, response.StatusCode);
 			}
 
-			return new ResponseStream(response, await response.Content.ReadAsStreamAsync(ct));
+			try
+			{
+				return new ResponseStream(response, await response.Content.ReadAsStreamAsync(ct));
+			}
+			catch
+			{
+				response.Dispose();
+				throw;
+			}
 		}
 
 		// Disposes the response with its content stream.
