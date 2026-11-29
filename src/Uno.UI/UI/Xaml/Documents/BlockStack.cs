@@ -379,6 +379,27 @@ internal sealed class StackBlock
 	internal TextDrawLayers ContentLayers
 		=> _contentLayers != 0 ? _contentLayers : _contentLayers = (Layout is UnicodeText text ? text.GetContentLayers() : TextDrawLayers.All) | TextDrawLayers.Glyphs;
 
+	/// <summary>
+	/// What the block's line <paramref name="line"/> paints, in the block's coordinates (see
+	/// <see cref="UnicodeText.GetLinesContent"/>): computed once per layout, so the bands of an edited text read the lines of
+	/// the blocks it didn't lay out again from here.
+	/// </summary>
+	internal (Rect bounds, TextDrawLayers layers) GetLineContent(int line)
+	{
+		var lines = _lineContent ??= new (Rect, TextDrawLayers)[LineCount];
+		ref var content = ref lines[line];
+		if (content.layers == 0)
+		{
+			content = Layout is UnicodeText text
+				? text.GetLinesContent(line, line + 1)
+				: (new Rect(0, 0, Size.Width, Size.Height), TextDrawLayers.All);
+		}
+
+		return content;
+	}
+
+	private (Rect bounds, TextDrawLayers layers)[]? _lineContent;
+
 	/// <summary>The block's squiggles, in its own coordinates: collected once per layout, so an edit collects only the blocks it laid out.</summary>
 	internal List<SpellCheckSquiggle> Squiggles
 	{

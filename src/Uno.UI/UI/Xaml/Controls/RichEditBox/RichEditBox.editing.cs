@@ -1369,10 +1369,14 @@ namespace Microsoft.UI.Xaml.Controls
 				displayBlock.RenderCaret = null;
 			}
 
-			((IBlock)displayBlock).Invalidate(false);
+			// A banded display block's Selection and RenderCaret setters record again only their bands.
+			if (TextBandHost.Find(displayBlock.Visual) is null)
+			{
+				((IBlock)displayBlock).Invalidate(false);
 
-			var visual = displayBlock.Visual;
-			visual.Compositor.InvalidateRender(visual);
+				var visual = displayBlock.Visual;
+				visual.Compositor.InvalidateRender(visual);
+			}
 		}
 
 		/// <summary>

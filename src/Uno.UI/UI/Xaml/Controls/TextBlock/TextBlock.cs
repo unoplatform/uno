@@ -161,6 +161,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void InvalidateInlines(bool updateText) => InvalidateInlines(updateText, knownText: null);
 
+		/// <summary>The owning editor's IME composition changed: its underline is drawn again, banded or not.</summary>
+		internal void InvalidateComposition()
+		{
+			InvalidateInlines(false);
+			TextBandHost.Find(Visual)?.UpdateComposition(this);
+		}
+
 		internal void InvalidateInlines(
 			string knownText,
 			IReadOnlyList<Inline> removed,
@@ -1544,9 +1551,13 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (!ReferenceEquals(_parsedText, value))
 				{
-					var drawsTheSame = DrawsTheSame(_parsedText, value);
+					var previous = _parsedText;
+					var drawsTheSame = DrawsTheSame(previous, value);
 					_parsedText = value;
-					if (!drawsTheSame)
+					// A banded block stack's next view: the arrange that follows records again only the bands of the lines it
+					// changed (TextBandHost.Update), not every band.
+					if (!drawsTheSame
+						&& (value is not BlockStackParsedText || previous is not BlockStackParsedText || TextBandHost.Find(Visual) is null))
 					{
 						InvalidateInlineAndRequireRepaint();
 					}
@@ -2051,6 +2062,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (firstLine == 0 && lineCount == int.MaxValue && layers == TextDrawLayers.All)
 			{
 				ParsedText.Draw(this, session, caret, highligherters, compositionRange);
+			}
+			else if (ParsedText is BlockStackParsedText stack)
+			{
+				stack.Draw(this, session, caret, highligherters, compositionRange, firstLine, lineCount, layers);
 			}
 			else
 			{

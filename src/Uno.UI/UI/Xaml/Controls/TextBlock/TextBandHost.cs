@@ -57,6 +57,10 @@ internal sealed class TextBandHost
 	// never narrower than the text visual (bands only split the text vertically), so culling and damage by a band lose
 	// nothing that one recording would draw inside the control, and it reaches further where the ink does.
 	private global::Windows.Foundation.Rect[] _ink = [];
+	// Per band of a block stack, whether its ink is exact or still the margin a band gets until it first draws; and the
+	// bands that drew for the first time in this frame, whose boxes are set to their ink after it.
+	private bool[] _exact = [];
+	private readonly List<int> _firstDrawn = new();
 	private double _width;
 	// The band whose top layer draws the caret, -1 for none.
 	private int _caretBand = -1;
@@ -89,6 +93,12 @@ internal sealed class TextBandHost
 	// The band visuals invalidated one by one, for tests.
 	internal int BandInvalidationsForTesting { get; private set; }
 
+	// What the last geometry update did, for tests: the bands whose content it computed again, and the bands it made stale.
+	internal (int computed, int firstStale, int lastStale) LastUpdateForTesting { get; private set; }
+
+	// The bands whose ink is exact rather than pending, for tests.
+	internal int ExactBandsForTesting => Array.FindAll(_exact, exact => exact).Length;
+
 	// The band visuals the text visual has.
 	internal int VisualCount
 	{
@@ -120,8 +130,14 @@ internal sealed class TextBandHost
 	internal static bool Update(TextBlock owner, TextVisual visual, IParsedText parsedText, Thickness padding, double width)
 	{
 		var host = Find(visual);
-		// Long text only, so below the threshold nothing is allocated. The editors' display blocks keep one recording.
-		var lines = owner.OwningTextBox is null && parsedText is UnicodeText text ? text.VisualLineCount : 0;
+		// Long text only, so below the threshold nothing is allocated. An editor's display block bands through its block
+		// stack; one laid out whole (a single paragraph, a password box) keeps one recording.
+		var lines = parsedText switch
+		{
+			UnicodeText text when owner.OwningTextBox is null => text.VisualLineCount,
+			BlockStackParsedText stack => stack.VisualLineCount,
+			_ => 0,
+		};
 		if (host is null)
 		{
 			if (lines < BandFromLines)
@@ -152,7 +168,13 @@ internal sealed class TextBandHost
 		host._target = visual.CompositionTarget;
 		// The owner keeps the parsed text it was given until a new layout replaces it, so the same reference is the same
 		// layout: a parsed text doesn't change after it is made.
-		if (!ReferenceEquals(parsedText, host._parsedText) || padding != host._padding)
+		if (padding == host._padding && parsedText is BlockStackParsedText next && host._parsedText is BlockStackParsedText current && !ReferenceEquals(next, current))
+		{
+			// An edit of a block stack: only the bands of the lines it changed.
+			host._width = width;
+			host.UpdateGeometry(owner, current, next);
+		}
+		else if (!ReferenceEquals(parsedText, host._parsedText) || padding != host._padding)
 		{
 			host._width = width;
 			host.SetGeometry(owner, parsedText, padding);
@@ -170,8 +192,7 @@ internal sealed class TextBandHost
 	private void SetGeometry(TextBlock owner, IParsedText parsedText, Thickness padding)
 	{
 		(_parsedText, _padding) = (parsedText, padding);
-		var text = (UnicodeText)parsedText;
-		var lines = text.VisualLineCount;
+		var lines = parsedText.VisualLineCount;
 		var count = (lines + LinesPerBand - 1) / LinesPerBand;
 		if (_offsets.Length != count)
 		{
@@ -179,19 +200,131 @@ internal sealed class TextBandHost
 			Array.Resize(ref _sizes, count);
 			Array.Resize(ref _content, count);
 			Array.Resize(ref _ink, count);
+			Array.Resize(ref _exact, count);
 		}
 
+		_firstDrawn.Clear();
 		for (var band = 0; band < count; band++)
 		{
 			var first = band * LinesPerBand;
-			(_ink[band], _content[band]) = text.GetLinesContent(first, Math.Min(lines, first + LinesPerBand));
+			var end = Math.Min(lines, first + LinesPerBand);
+			// A block stack's bands get their ink when they first draw, so a first layout doesn't walk every glyph of the text.
+			_exact[band] = parsedText is not BlockStackParsedText;
+			(_ink[band], _content[band]) = parsedText is BlockStackParsedText stack
+				? GetPendingContent(stack, first, end)
+				: GetLinesContent(parsedText, first, end);
 		}
 		SetBoxes();
 		_caretBand = owner.RenderCaret is { } caret ? BandOf(caret.index) : -1;
+		_compositionBands = GetCompositionBands(owner);
 
 		SetVisuals(count);
 		InvalidateLayers(TextDrawLayers.All);
+		LastUpdateForTesting = (count, 0, count - 1);
 	}
+
+	private static (global::Windows.Foundation.Rect bounds, TextDrawLayers layers) GetLinesContent(IParsedText text, int firstLine, int endLine)
+		=> text is BlockStackParsedText stack ? stack.GetLinesContent(firstLine, endLine) : ((UnicodeText)text).GetLinesContent(firstLine, endLine);
+
+	// A band that hasn't drawn yet: its lines and half its height around them on every side, which holds any ink its
+	// glyphs reach, and every layer. Two line lookups, not a walk over its glyphs.
+	private (global::Windows.Foundation.Rect bounds, TextDrawLayers layers) GetPendingContent(BlockStackParsedText text, int firstLine, int endLine)
+	{
+		var top = text.GetVisualLine(firstLine).Bounds.Top;
+		var bottom = text.GetVisualLine(endLine - 1).Bounds.Bottom;
+		var margin = Math.Max(1, (bottom - top) / 2);
+		var width = Math.Max(_width, text.Table.Size.Width);
+		return (new global::Windows.Foundation.Rect(-margin, top - margin, width + 2 * margin, bottom - top + 2 * margin), TextDrawLayers.All);
+	}
+
+	/// <summary>
+	/// The geometry of a new view of the same block stack. The blocks the two tables share at their start, unchanged and in
+	/// place, keep their bands; so do those they share at their end when they didn't move. The bands between (and, when the
+	/// lines below moved, every band from the first of them on) get their content again from the blocks' cached lines and
+	/// are made stale, which records the visible ones in the next frame and the others when they next become visible.
+	/// </summary>
+	private void UpdateGeometry(TextBlock owner, BlockStackParsedText current, BlockStackParsedText next)
+	{
+		var (before, after) = (current.Table, next.Table);
+		_parsedText = next;
+		var common = Math.Min(before.Count, after.Count);
+		var prefix = 0;
+		while (prefix < common
+			&& ReferenceEquals(before.Entries[prefix].Block, after.Entries[prefix].Block)
+			&& before.Entries[prefix].FirstLine == after.Entries[prefix].FirstLine
+			&& before.Entries[prefix].Top == after.Entries[prefix].Top)
+		{
+			prefix++;
+		}
+
+		var suffix = 0;
+		while (suffix < common - prefix && ReferenceEquals(before.Entries[before.Count - 1 - suffix].Block, after.Entries[after.Count - 1 - suffix].Block))
+		{
+			suffix++;
+		}
+
+		var lines = after.LineCount;
+		var count = (lines + LinesPerBand - 1) / LinesPerBand;
+		if (_offsets.Length != count)
+		{
+			Array.Resize(ref _offsets, count);
+			Array.Resize(ref _sizes, count);
+			Array.Resize(ref _content, count);
+			Array.Resize(ref _ink, count);
+			Array.Resize(ref _exact, count);
+		}
+
+		// The page lines [changeStart, changeEnd) were laid out again; the lines below moved unless the blocks after them are
+		// where they were.
+		var changeStart = prefix < after.Count ? after.Entries[prefix].FirstLine : lines;
+		var changeEnd = suffix > 0 ? after.Entries[after.Count - suffix].FirstLine : lines;
+		var moved = suffix == 0
+			|| before.Entries[before.Count - suffix].FirstLine != after.Entries[after.Count - suffix].FirstLine
+			|| before.Entries[before.Count - suffix].Top != after.Entries[after.Count - suffix].Top;
+		var firstBand = Math.Min(changeStart / LinesPerBand, count);
+		var lastBand = moved ? count - 1 : Math.Min(Math.Max(changeEnd - 1, changeStart) / LinesPerBand, count - 1);
+		for (var band = firstBand; band <= lastBand; band++)
+		{
+			// A band that has drawn keeps exact ink (from the blocks' cached lines); one that hasn't stays pending.
+			var first = band * LinesPerBand;
+			var end = Math.Min(lines, first + LinesPerBand);
+			(_ink[band], _content[band]) = _exact[band] ? next.GetLinesContent(first, end) : GetPendingContent(next, first, end);
+		}
+
+		SetBoxes();
+		_caretBand = owner.RenderCaret is { } caret ? BandOf(caret.index) : -1;
+		_compositionBands = GetCompositionBands(owner);
+		SetVisuals(count);
+		LastUpdateForTesting = (Math.Max(0, lastBand - firstBand + 1), firstBand, lastBand);
+		if (lastBand >= firstBand)
+		{
+			InvalidateFrom(firstBand, lastBand);
+		}
+	}
+
+	// The bands first to last (inclusive) of every layer record again: one by one when they are few, else every band from
+	// the first to the end in O(1) (more than needed, never less), the ones above keeping their recordings.
+	private void InvalidateFrom(int first, int last)
+	{
+		if (last - first + 1 <= MaxBandsInvalidatedOneByOne)
+		{
+			InvalidateBands(first, last, TextDrawLayers.All);
+			return;
+		}
+
+		foreach (var generation in _generations)
+		{
+			generation.Advance(first);
+		}
+	}
+
+	// The bands an editor's IME composition covers, whose top layer draws its underline.
+	private (int first, int last) _compositionBands = (-1, -1);
+
+	private (int first, int last) GetCompositionBands(TextBlock owner)
+		=> owner.OwningTextBox is { IsComposing: true, CompositionUnderlineLength: > 0 } box
+			? (BandOf(box.CompositionUnderlineStart), BandOf(box.CompositionUnderlineStart + box.CompositionUnderlineLength))
+			: (-1, -1);
 
 	// Each band's box: its ink, and across at least the width the text is arranged at, in whole pixels.
 	private void SetBoxes()
@@ -221,7 +354,8 @@ internal sealed class TextBandHost
 		}
 	}
 
-	private TextDrawLayers WantedLayers(int band) => _content[band] | (band == _caretBand ? TextDrawLayers.Top : 0);
+	private TextDrawLayers WantedLayers(int band)
+		=> _content[band] | (band == _caretBand || band >= _compositionBands.first && band <= _compositionBands.last ? TextDrawLayers.Top : 0);
 
 	// Makes the visuals match what the bands have, layer by layer and band by band, which is the children's order: a change
 	// of length or content touches only the visuals it adds or removes.
@@ -309,13 +443,19 @@ internal sealed class TextBandHost
 	/// <summary>The caret moved to <paramref name="index"/> (null: hidden): its band gets a top layer if it has none.</summary>
 	internal void SetCaret(int? index)
 	{
-		if (index is not { } caret || BandOf(caret) is not (>= 0 and var band) || _bands[3][band] is not null)
+		if (index is not { } caret || BandOf(caret) is not (>= 0 and var band))
 		{
 			return;
 		}
 
-		// Kept until the next layout, rather than added and removed with every blink.
+		// Kept until the next layout, rather than added and removed with every blink. Set even when the band has a top
+		// layer already: a band that hasn't drawn has one, and keeps it after its first frame only as the caret's band.
 		_caretBand = band;
+		if (_bands[3][band] is not null)
+		{
+			return;
+		}
+
 		Visual? previous = null;
 		for (var b = band - 1; b >= 0 && previous is null; b--)
 		{
@@ -329,6 +469,29 @@ internal sealed class TextBandHost
 			}
 		}
 		Create(3, band, previous);
+	}
+
+	/// <summary>
+	/// The owner's IME composition changed without a new layout (a commit that leaves the text as it was, an update that
+	/// only moves the resolved part): the bands of the old and new underline record their top layer again.
+	/// </summary>
+	internal void UpdateComposition(TextBlock owner)
+	{
+		var (old, next) = (_compositionBands, GetCompositionBands(owner));
+		_compositionBands = next;
+		if (next != old)
+		{
+			// A band of the new underline may have no top layer yet, and one of the old may no longer need its own.
+			SetVisuals(Count);
+		}
+		if (old.first >= 0)
+		{
+			InvalidateBands(old.first, old.last, TextDrawLayers.Top);
+		}
+		if (next.first >= 0)
+		{
+			InvalidateBands(next.first, next.last, TextDrawLayers.Top);
+		}
 	}
 
 	// Back to one recording: the bands, their recordings, their lists and the frame subscription go with the host.
@@ -359,6 +522,8 @@ internal sealed class TextBandHost
 		_offsets = [];
 		_sizes = [];
 		_content = [];
+		_exact = [];
+		_firstDrawn.Clear();
 		_parsedText = null;
 		_highlighters.Clear();
 		UnsubscribeFromFrameRendered();
@@ -498,6 +663,15 @@ internal sealed class TextBandHost
 			return;
 		}
 
+		if (!_exact[band] && _parsedText is BlockStackParsedText stack)
+		{
+			// Drawn where its pending box put it; the box becomes its ink after the frame (OnFrameRendered).
+			var first = band * LinesPerBand;
+			(_ink[band], _content[band]) = stack.GetLinesContent(first, Math.Min(stack.VisualLineCount, first + LinesPerBand));
+			_exact[band] = true;
+			_firstDrawn.Add(band);
+		}
+
 		var offset = _offsets[band];
 		session.Session.Save();
 		session.Session.Translate((float)_padding.Left - offset.X, (float)_padding.Top - offset.Y);
@@ -519,6 +693,20 @@ internal sealed class TextBandHost
 	private void OnFrameRendered()
 	{
 		UnsubscribeFromFrameRendered();
+		if (_firstDrawn.Count > 0)
+		{
+			// The bands that drew for the first time take their ink's box and layers, and record once more there.
+			SetBoxes();
+			SetVisuals(Count);
+			foreach (var band in _firstDrawn)
+			{
+				if (band < Count)
+				{
+					InvalidateBands(band, band, TextDrawLayers.All);
+				}
+			}
+			_firstDrawn.Clear();
+		}
 		_visual.TextOwner?.RaiseDrawingFinished();
 	}
 
@@ -547,6 +735,9 @@ internal sealed class TextBandVisual : ContentGenerationVisual
 	}
 
 	internal TextBandHost Host { get; }
+
+	// A band from an edit's band on goes stale with one advance of its layer's generation.
+	internal override int GenerationOrder => _band;
 
 	internal override void Paint(in PaintingSession session) => Host.Draw(in session, _band, _layer);
 
