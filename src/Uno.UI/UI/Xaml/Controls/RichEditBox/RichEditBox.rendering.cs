@@ -217,21 +217,24 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			else
 			{
-				if (_usesBoundedRichLayout)
+				// Math takes its styles from the fragment specs, projected as the rich layout projects them: the display
+				// block holds no inlines for it either.
+				if (block.Inlines.Count > 0)
 				{
-					_richTextLayoutSource = null;
+					block.Inlines.Clear();
 				}
+
+				_renderedFragments.Clear();
+				_renderPositionDeltas.Clear();
 				_usesBoundedRichLayout = false;
-				_ = RenderRuns(
+				var projector = _richTextLayoutSource ??= new RichTextLayoutSource(this);
+				projector.InvalidateParagraphs();
+				((MathTextLayoutSource)mathLayout!).StyleRuns = projector.ProjectStyleRuns(
 					block,
-					document,
-					textLength,
-					runs,
-					paragraphRuns,
-					renderParagraphAlignments,
-					renderParagraphLayouts,
-					hasListFormatting,
-					renderInvalidation);
+					EnumerateRenderFragmentSpecs(document, runs, paragraphRuns, 0, textLength, renderParagraphAlignments, renderParagraphLayouts),
+					block.Foreground);
+				_renderedTextLength = textLength;
+				block.InvalidateMeasure();
 			}
 
 			if (!_isComposing
