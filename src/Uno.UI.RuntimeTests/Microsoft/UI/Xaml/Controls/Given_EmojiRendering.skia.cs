@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -364,6 +366,587 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	[DataRow(false, DisplayName = "no emoji font")]
+	[DataRow(true, DisplayName = "the emoji font loads")]
+	public async Task When_Host_Unreachable_Then_One_Request_Says_So(bool emojiFontLoads)
+	{
+		// Offline, or a content security policy that blocks the host: every request fails before reaching it. One failure
+		// says the host is out of reach; the families after it aren't tried (they were 74 for this kind of page). The emoji
+		// font and the Arabic text's font are asked for in the same layout pass, before either has failed.
+		var bytes = emojiFontLoads ? await GetEmojiFontBytes() : null;
+		var requests = new List<string>();
+		var failuresBefore = FallbackReachability.LoggedForTests;
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			await Task.Yield();
+			return family == EmojiFallbackData.FontFamily && bytes is not null
+				? new MemoryStream(bytes, writable: false)
+				: throw Offline();
+		}, new FallbackReachability()));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			await UITestHelper.Load(new StackPanel
+			{
+				Children =
+				{
+					new TextBlock { Text = "\U0001F468\u200D\U0001F469\u200D\U0001F467 \U0001F1E8\U0001F1E6 1\uFE0F\u20E3 \U0001F44D\U0001F3FD \u2764\uFE0F" },
+					new TextBlock { Text = "\u0645\u0631\u062D\u0628\u0627 \u2713 \u2605 \u25B6 \u05E9\u05DC\u05D5\u05DD" },
+				},
+			});
+			for (var i = 0; i < 10; i++)
+			{
+				await Task.Delay(100);
+				await WindowHelper.WaitForIdle();
+			}
+
+			AssertUnderRequestCap();
+			var textRequests = requests.Where(family => family != EmojiFallbackData.FontFamily).ToList();
+			Assert.AreEqual(1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+			Assert.AreEqual(1, textRequests.Count, string.Join(", ", requests));
+			Assert.AreEqual(1, FallbackReachability.LoggedForTests - failuresBefore, "One warning, for the host.");
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(0x200D, DisplayName = "U+200D zero width joiner")]
+	[DataRow(0x200C, DisplayName = "U+200C zero width non-joiner")]
+	[DataRow(0xFE0F, DisplayName = "U+FE0F variation selector 16")]
+	[DataRow(0xE0041, DisplayName = "U+E0041 tag latin capital letter A")]
+	[DataRow(0x2060, DisplayName = "U+2060 word joiner")]
+	[DataRow(0x00AD, DisplayName = "U+00AD soft hyphen")]
+	[DataRow(0x180B, DisplayName = "U+180B Mongolian free variation selector one")]
+	public async Task When_Character_Draws_Nothing_Then_No_Font_Is_Requested(int codepoint)
+	{
+		var requests = new List<string>();
+		var SUT = new CoverageTableFontFallbackService(Coverage, Recorder(requests, _ => new MemoryStream(new byte[] { 1 })));
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(codepoint));
+		Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+	}
+
+	[TestMethod]
+	public async Task When_One_Font_Is_Missing_Then_The_Next_Family_Is_Tried()
+	{
+		// A 404 says that one file isn't there, not that the host is out of reach: the walk to the next family stays. The
+		// text fonts' download throws with the status, as AppDataUriEvaluator.OpenReadAsync does.
+		var requests = new List<string>();
+		var reachability = new FallbackReachability();
+		var SUT = new CoverageTableFontFallbackService(
+			Coverage,
+			async (family, _, _, _, ct) =>
+			{
+				await Record(requests, family);
+				return await NotoFontFallbackService.FetchTextFontStream(new Uri("https://fonts.example/" + Uri.EscapeDataString(family)), (_, _) => requests.Count == 1
+					? throw new HttpRequestException("Response status code does not indicate success: 404 (Not Found).", null, HttpStatusCode.NotFound)
+					: Task.FromResult<Stream>(new MemoryStream(new byte[] { 1 })), TimeSpan.FromSeconds(10), ct);
+			},
+			reachability);
+
+		var family = await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(2, requests.Count, string.Join(", ", requests));
+		Assert.AreEqual(requests[1], family);
+		Assert.IsTrue(reachability.CanRequest, "An answer, not a failure to get the file.");
+	}
+
+	[TestMethod]
+	public async Task When_Download_Stops_Then_Downloads_Pause_And_The_Family_Is_Asked_Again_Later()
+	{
+		// A download that stops (here, after its first bytes) didn't return the file: the walk stops, and the family isn't
+		// marked failed: after the pause, it is asked for again.
+		var now = Start;
+		var requests = new List<string>();
+		var reachability = new FallbackReachability(() => now, NeverEnds);
+		var SUT = new CoverageTableFontFallbackService(
+			Coverage,
+			async (family, _, _, _, ct) =>
+			{
+				await Record(requests, family);
+				return await NotoFontFallbackService.FetchTextFontStream(new Uri("https://fonts.example/" + Uri.EscapeDataString(family)), (_, _) => Task.FromResult<Stream>(requests.Count == 1
+					? new TricklingThenStalledStream()
+					: new MemoryStream(new byte[] { 1 })), TimeSpan.FromMilliseconds(300), ct);
+			},
+			reachability);
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.IsFalse(reachability.CanRequest);
+		Assert.AreEqual(1, requests.Count, "The walk stops at the failure. " + string.Join(", ", requests));
+
+		now += TimeSpan.FromSeconds(30);
+		Assert.IsNotNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(2, requests.Count, string.Join(", ", requests));
+		Assert.AreEqual(requests[0], requests[1], "The same family, asked for again.");
+	}
+
+	[TestMethod]
+	public async Task When_A_Text_Font_Downloads_Slowly_Then_It_Arrives()
+	{
+		// Only a stall fails a download, not its total time: 12 bytes, one every 100 ms, against a 300 ms stall timeout.
+		var stream = await NotoFontFallbackService.FetchTextFontStream(
+			new Uri("https://fonts.example/NotoSansCJK.otf"),
+			(_, _) => Task.FromResult<Stream>(new SlowStream(12, TimeSpan.FromMilliseconds(100))),
+			TimeSpan.FromMilliseconds(300),
+			CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+		Assert.AreEqual(12, stream!.Length);
+	}
+
+	[TestMethod]
+	[DataRow("short", DisplayName = "the body ends early")]
+	[DataRow("wrong", DisplayName = "a complete body that isn't the font")]
+	public async Task When_Emoji_Font_Response_Is_Short_Or_Wrong_Then_Only_A_Short_One_Pauses(string body)
+	{
+		// A body that ends early is a download that stopped: downloads pause, and the font is asked for again after the pause.
+		// A complete response that isn't the font is the host's answer: no pause, logged once, and not asked for again.
+		var bytes = (byte[])(await GetEmojiFontBytes()).Clone();
+		if (body == "short")
+		{
+			bytes = bytes[..(bytes.Length / 2)];
+		}
+		else
+		{
+			bytes[1000] ^= 0xFF;
+		}
+
+		var now = Start;
+		var requests = new List<string>();
+		var loggedBefore = FallbackReachability.LoggedForTests;
+		var reachability = new FallbackReachability(() => now, NeverEnds);
+		var SUT = NotoFontFallbackService.Create(async (family, _, _, _, ct) =>
+		{
+			await Record(requests, family);
+			return family == EmojiFallbackData.FontFamily
+				? await NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(new MemoryStream(bytes, writable: false)), TimeSpan.FromSeconds(10), ct)
+				: null;
+		}, reachability);
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x1F600).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(body == "wrong", reachability.CanRequest, "Only a body that ends early pauses downloads.");
+
+		now += TimeSpan.FromSeconds(30);
+		await SUT.GetFontFamilyForCodepoint(0x1F603).WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(body == "short" ? 2 : 1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+		Assert.AreEqual(1, FallbackReachability.LoggedForTests - loggedBefore, "Logged once.");
+	}
+
+	[TestMethod]
+	public async Task When_Downloads_Are_Paused_Then_A_Lookup_Resolves_At_Once()
+	{
+		var now = Start;
+		var requests = new List<string>();
+		var SUT = new CoverageTableFontFallbackService(Coverage, Recorder(requests, _ => throw Offline()), new FallbackReachability(() => now, NeverEnds));
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		var lookup = SUT.GetFontFamilyForCodepoint(0x2713);
+		Assert.IsTrue(lookup.IsCompleted, "Nothing waits.");
+		Assert.IsNull(await lookup);
+		Assert.AreEqual(1, requests.Count, string.Join(", ", requests));
+	}
+
+	[TestMethod]
+	public async Task When_Downloads_Are_Paused_Then_A_Text_Default_Emoji_Takes_The_Loaded_Emoji_Font()
+	{
+		// U+2764 asks a text font first: while downloads are paused that resolves at once, and the loaded emoji font draws it.
+		var bytes = await GetEmojiFontBytes();
+		var requests = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			await Task.Yield();
+			return family == EmojiFallbackData.FontFamily ? new MemoryStream(bytes, writable: false) : throw Offline();
+		}, new FallbackReachability(delay: NeverEnds)));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			await LoadEmojiFont();
+			await UITestHelper.Load(new TextBlock { Text = "\u0645\u0631\u062D\u0628\u0627" });
+			await Settle();
+			WindowHelper.WindowContent = null;
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(Host.TextBlock, "\u2764", expectColor: true));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Downloads_Resume_Then_Text_Drawn_Meanwhile_Is_Laid_Out_Again()
+	{
+		// The first emoji's request fails; after the pause, another emoji's request succeeds, and the first text, which the
+		// test doesn't touch again, is laid out again and shows its emoji.
+		var bytes = await GetEmojiFontBytes();
+		var now = Start;
+		var reachable = false;
+		var requests = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			await Task.Yield();
+			return family == EmojiFallbackData.FontFamily && reachable ? new MemoryStream(bytes, writable: false) : throw Offline();
+		}, new FallbackReachability(() => now, NeverEnds)));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			var first = new TextBlock { Text = "\U0001F600", FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			var panel = new StackPanel { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { first } };
+			await UITestHelper.Load(panel);
+			await Settle();
+			Assert.AreEqual(0, CountColorPixels(await UITestHelper.ScreenShot(first)), "Drawn without the emoji while unreachable.");
+
+			reachable = true;
+			now += TimeSpan.FromSeconds(30);
+			panel.Children.Add(new TextBlock { Text = "\U0001F603", FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) });
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(first), string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_A_Pause_Ends_Then_Text_Drawn_During_It_Is_Laid_Out_Again()
+	{
+		// A page that lays out nothing new still gets its emoji back: one wait, armed for the pause's end, lays the waiting texts
+		// out again, and their lookups make the request.
+		var bytes = await GetEmojiFontBytes();
+		var now = Start;
+		var reachable = false;
+		var delays = new FakeDelays();
+		var requests = new List<string>();
+		UnicodeText.ClearPausedFallbackListenersForTests();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			await Task.Yield();
+			return family == EmojiFallbackData.FontFamily && reachable ? new MemoryStream(bytes, writable: false) : throw Offline();
+		}, new FallbackReachability(() => now, delays.Delay)));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			var first = new TextBlock { Text = "\U0001F600", FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			var second = new TextBlock { Text = "\U0001F603", FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			await UITestHelper.Load(new StackPanel { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { first, second } });
+			await Settle();
+			Assert.AreEqual(0, CountColorPixels(await UITestHelper.ScreenShot(first)), "Drawn without the emoji while unreachable.");
+			Assert.AreEqual(1, delays.Armed.Count, "One wait, for both texts.");
+			Assert.AreEqual(TimeSpan.FromSeconds(30), delays.Armed[0].Wait);
+
+			var asked = requests.Count;
+			reachable = true;
+			now += TimeSpan.FromSeconds(30);
+			delays.Armed[0].Done.SetResult();
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(first), string.Join(", ", requests));
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(second), string.Join(", ", requests));
+			Assert.AreEqual(1, requests.Skip(asked).Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+			Assert.AreEqual(1, delays.Armed.Count, "Nothing more is armed once the font is there.");
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public void When_No_Text_Waits_Then_No_Wait_Is_Armed()
+	{
+		UnicodeText.ClearPausedFallbackListenersForTests();
+		var delays = new FakeDelays();
+		var reachability = new FallbackReachability(() => Start, delays.Delay);
+		try
+		{
+			reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+			Assert.AreEqual(0, delays.Armed.Count, "No text waits, so nothing is armed.");
+
+			var first = new CountingListener();
+			var second = new CountingListener();
+			UnicodeText.ListenForFallbackDownloads(first);
+			UnicodeText.ListenForFallbackDownloads(second);
+			Assert.AreEqual(1, delays.Armed.Count, "One wait, armed when the first text starts waiting.");
+			Assert.AreEqual(TimeSpan.FromSeconds(30), delays.Armed[0].Wait);
+			GC.KeepAlive(first);
+			GC.KeepAlive(second);
+		}
+		finally
+		{
+			UnicodeText.ClearPausedFallbackListenersForTests();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Requests_Keep_Failing_Then_The_Pause_Grows_To_Five_Minutes_And_Requests_Go_On()
+	{
+		// The pauses run 30 seconds, then 1, 2 and 4 minutes, then 5 minutes each time, with no stop. One warning; an answer
+		// starts the count over.
+		var now = Start;
+		var reachable = false;
+		var requests = new List<string>();
+		var loggedBefore = FallbackReachability.LoggedForTests;
+		var reachability = new FallbackReachability(() => now, NeverEnds);
+		var SUT = new CoverageTableFontFallbackService(
+			Coverage,
+			Recorder(requests, _ => reachable ? new MemoryStream(new byte[] { 1 }) : throw Offline()),
+			reachability);
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		foreach (var minutes in new[] { 0.5, 1, 2, 4, 5, 5, 5, 5 })
+		{
+			var asked = requests.Count;
+			now += TimeSpan.FromMinutes(minutes) - TimeSpan.FromSeconds(1);
+			Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+			Assert.AreEqual(asked, requests.Count, $"Still paused, a second before {minutes} minutes.");
+
+			now += TimeSpan.FromSeconds(1);
+			Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+			Assert.AreEqual(asked + 1, requests.Count, $"Asked again after {minutes} minutes.");
+		}
+
+		Assert.AreEqual(1, FallbackReachability.LoggedForTests - loggedBefore, "One warning; the rest at debug level.");
+
+		reachable = true;
+		now += TimeSpan.FromMinutes(5);
+		Assert.IsNotNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+
+		reachable = false;
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x05D0).WaitAsync(TimeSpan.FromSeconds(10)));
+		now += TimeSpan.FromSeconds(30);
+		Assert.IsTrue(reachability.CanRequest, "The answer started the count over: the first pause again.");
+	}
+
+	[TestMethod]
+	public async Task When_Requests_Fail_Together_Then_They_Count_As_One_Failure()
+	{
+		// The emoji font and a text font asked for in the same layout pass fail together: one failure, so the first pause.
+		var now = Start;
+		var requests = new List<string>();
+		var bothAsked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var reachability = new FallbackReachability(() => now, NeverEnds);
+		var SUT = NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			if (requests.Count == 2)
+			{
+				bothAsked.TrySetResult();
+			}
+
+			await bothAsked.Task;
+			throw Offline();
+		}, reachability);
+
+		await Task.WhenAll(SUT.GetFontFamilyForCodepoint(0x1F600), SUT.GetFontFamilyForCodepoint(0x0627)).WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(2, requests.Count, string.Join(", ", requests));
+		Assert.IsFalse(reachability.CanRequest);
+
+		now += TimeSpan.FromSeconds(30);
+		Assert.IsTrue(reachability.CanRequest, "One failure: the 30-second pause.");
+	}
+
+	[TestMethod]
+	public async Task When_The_Content_Security_Policy_Blocks_The_Host_Then_Only_A_Preload_Asks_Until_One_Succeeds()
+	{
+		var now = Start;
+		var reachable = false;
+		var delays = new FakeDelays();
+		var requests = new List<string>();
+		var loggedBefore = FallbackReachability.LoggedForTests;
+		var reachability = new FallbackReachability(() => now, delays.Delay, isFallbackHost: static host => host == "fonts.example");
+		var SUT = new CoverageTableFontFallbackService(
+			Coverage,
+			Recorder(requests, _ => reachable ? new MemoryStream(new byte[] { 1 }) : throw Offline()),
+			reachability);
+		var waiting = new CountingListener();
+		UnicodeText.ClearPausedFallbackListenersForTests();
+		try
+		{
+			reachability.OnPolicyViolation("https://elsewhere.example/font.ttf", "connect-src", "enforce");
+			Assert.IsTrue(reachability.CanRequest, "Another host's violation isn't about the fonts.");
+
+			reachability.OnPolicyViolation("https://fonts.example/NotoSans.ttf", "connect-src", "enforce");
+			reachability.OnPolicyViolation("https://fonts.example/NotoSansArabic.ttf", "connect-src", "enforce");
+			UnicodeText.ListenForFallbackDownloads(waiting);
+
+			var lookup = SUT.GetFontFamilyForCodepoint(0x0627);
+			Assert.IsTrue(lookup.IsCompleted, "Nothing waits.");
+			Assert.IsNull(await lookup);
+
+			now += TimeSpan.FromHours(1);
+			reachability.OnBrowserOnline();
+			Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+			Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+
+			Assert.IsFalse(await SUT.FetchFontFamily("Noto Sans Math"), "A preload still tries.");
+			Assert.AreEqual(1, requests.Count, string.Join(", ", requests));
+			Assert.IsFalse(reachability.CanRequest, "Only a preload that succeeds lifts the stop.");
+			Assert.AreEqual(0, delays.Armed.Count, "No wait is armed while the policy blocks the host.");
+			Assert.AreEqual(1, FallbackReachability.LoggedForTests - loggedBefore, "One line, for the policy.");
+
+			reachable = true;
+			Assert.IsTrue(await SUT.FetchFontFamily("Noto Sans Math"));
+			Assert.IsTrue(reachability.CanRequest);
+			Assert.IsNotNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+			GC.KeepAlive(waiting);
+		}
+		finally
+		{
+			UnicodeText.ClearPausedFallbackListenersForTests();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_The_Page_Reports_A_Policy_Violation_Before_Any_Failure_Then_Requests_Stop()
+	{
+		// The browser reports a blocked request before the request fails, so the fallback listens from the start: the first
+		// violation, raised here as the browser raises it, stops requests.
+		var requests = new List<string>();
+		var reachability = new FallbackReachability(delay: NeverEnds, isFallbackHost: static host => host == "fonts.example");
+		var SUT = new CoverageTableFontFallbackService(Coverage, Recorder(requests, _ => throw Offline()), reachability);
+
+		global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
+			"(function(){ globalThis.dispatchEvent(new SecurityPolicyViolationEvent('securitypolicyviolation', { blockedURI: 'https://fonts.example/NotoSans.ttf', violatedDirective: 'connect-src', effectiveDirective: 'connect-src', originalPolicy: 'connect-src self', disposition: 'enforce', statusCode: 200 })); return 'ok'; })()");
+
+		Assert.IsFalse(reachability.CanRequest, "The page's first violation stops requests.");
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+	}
+
+	[TestMethod]
+	[DataRow("report", "connect-src", DisplayName = "a report-only policy")]
+	[DataRow("enforce", "img-src", DisplayName = "a policy on images")]
+	public async Task When_The_Page_Reports_A_Violation_That_Blocks_No_Font_Request_Then_Nothing_Stops(string disposition, string directive)
+	{
+		// A report-only policy raises the event while the request goes through, and another directive isn't about fetching:
+		// nothing stops and nothing is logged, and a failure afterwards pauses and recovers as usual.
+		var now = Start;
+		var reachable = false;
+		var requests = new List<string>();
+		var loggedBefore = FallbackReachability.LoggedForTests;
+		var reachability = new FallbackReachability(() => now, NeverEnds, isFallbackHost: static host => host == "fonts.example");
+		var SUT = new CoverageTableFontFallbackService(
+			Coverage,
+			Recorder(requests, _ => reachable ? new MemoryStream(new byte[] { 1 }) : throw Offline()),
+			reachability);
+
+		global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
+			"(function(){ globalThis.dispatchEvent(new SecurityPolicyViolationEvent('securitypolicyviolation', { blockedURI: 'https://fonts.example/NotoSans.ttf', violatedDirective: '" + directive + "', effectiveDirective: '" + directive + "', originalPolicy: '" + directive + " self', disposition: '" + disposition + "', statusCode: 200 })); return 'ok'; })()");
+
+		Assert.IsTrue(reachability.CanRequest, "Nothing stops.");
+		Assert.AreEqual(0, FallbackReachability.LoggedForTests - loggedBefore, "Nothing is logged.");
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.IsFalse(reachability.CanRequest, "A failure pauses.");
+
+		reachable = true;
+		reachability.OnBrowserOnline();
+		Assert.IsTrue(reachability.CanRequest, "The online event ends the pause.");
+		Assert.IsNotNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+	}
+
+	[TestMethod]
+	public void When_A_Failure_Moves_The_Pause_End_Then_The_Wait_Follows_It()
+	{
+		// A preload that fails during a pause makes it longer: the wait armed for the old end is replaced, so the texts aren't
+		// laid out while requests are still paused.
+		UnicodeText.ClearPausedFallbackListenersForTests();
+		var delays = new FakeDelays();
+		var reachability = new FallbackReachability(() => Start, delays.Delay);
+		var waiting = new CountingListener();
+		try
+		{
+			UnicodeText.ListenForFallbackDownloads(waiting);
+			reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+			Assert.AreEqual(1, delays.Armed.Count);
+			Assert.AreEqual(TimeSpan.FromSeconds(30), delays.Armed[0].Wait);
+
+			reachability.ReportFailure("Noto Sans Math", Offline(), reachability.Epoch);
+			Assert.AreEqual(2, delays.Armed.Count);
+			Assert.IsTrue(delays.Armed[0].Done.Task.IsCanceled, "The wait for the old end is cancelled.");
+			Assert.AreEqual(TimeSpan.FromMinutes(1), delays.Armed[1].Wait);
+			GC.KeepAlive(waiting);
+		}
+		finally
+		{
+			UnicodeText.ClearPausedFallbackListenersForTests();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Downloads_Are_Paused_Then_Nothing_Is_Kept_For_A_Lookup()
+	{
+		// A text laid out while downloads are paused leaves no pending task and no font listener behind; only a weak entry.
+		var now = Start;
+		var requests = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			await Task.Yield();
+			throw Offline();
+		}, new FallbackReachability(() => now, NeverEnds)));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			await UITestHelper.Load(new TextBlock { Text = "\u0627" });
+			await Settle();
+			var listeners = UnicodeText.CodepointListenersForTests;
+
+			await UITestHelper.Load(new TextBlock { Text = "\u2713 \u0E01 \u05D0" });
+			await Settle();
+			Assert.AreEqual(listeners, UnicodeText.CodepointListenersForTests);
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Downloads_Resume_Then_Each_Waiting_Text_Is_Laid_Out_Again_Once_And_A_Dropped_One_Is_Collected()
+	{
+		var kept = new CountingListener();
+		UnicodeText.ListenForFallbackDownloads(kept);
+		UnicodeText.ListenForFallbackDownloads(kept);
+		var dropped = RegisterDroppedListener();
+
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
+		Assert.IsFalse(dropped.TryGetTarget(out _), "The table holds texts weakly.");
+
+		var reachability = new FallbackReachability(delay: NeverEnds);
+		reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+		reachability.ReportAnswered();
+		await Settle();
+		reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+		reachability.ReportAnswered();
+		await Settle();
+
+		Assert.AreEqual(1, kept.Invalidations, "Once, when downloads resumed; the table is cleared when it fires.");
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	private static WeakReference<CountingListener> RegisterDroppedListener()
+	{
+		var listener = new CountingListener();
+		UnicodeText.ListenForFallbackDownloads(listener);
+		return new WeakReference<CountingListener>(listener);
+	}
+
+	private sealed class CountingListener : UnicodeText.IFontCacheUpdateListener
+	{
+		public int Invalidations { get; private set; }
+
+		public void Invalidate() => Invalidations++;
+	}
+
+	[TestMethod]
 	public async Task When_Text_Has_No_Emoji_Then_No_Sequence_Is_Scanned()
 	{
 		// A long non-Latin text, and numbers, cost one table lookup per character, not a grapheme cluster scan.
@@ -386,13 +969,13 @@ public class Given_EmojiRendering
 	[DataRow(true, DisplayName = "with CJK text, punctuation first")]
 	public async Task When_Page_Of_Mixed_Text_Laid_Out_Then_Exactly_These_Fallback_Families_Are_Fetched(bool withCjk)
 	{
-		// A guard for the fallback's choices: what a page of everyday text makes the browser download, by family name (Noto Sans
-		// for the punctuation the default font lacks, Noto Sans Math for the check mark and arrows, Noto Sans CJK only for CJK text). The
+		// A guard for the fallback's choices: what a page of everyday text makes the browser download, by family name (Noto Sans Math
+		// for the check mark and arrows, Noto Sans Symbols 2 for bare symbols no other font has, Noto Sans CJK only for CJK text). The
 		// bytes are recorded, not downloaded (they don't load as fonts, so this checks only which families were asked for).
 		var fetched = new List<string>();
 		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
 		{
-			fetched.Add(family);
+			await Record(fetched, family);
 			await Task.Yield();
 			return new MemoryStream(new byte[] { 1 });
 		}));
@@ -423,7 +1006,7 @@ public class Given_EmojiRendering
 				await WindowHelper.WaitForIdle();
 			}
 
-			var expected = new List<string> { EmojiFallbackData.FontFamily, "Noto Sans", "Noto Sans Math", "Noto Sans Symbols 2" };
+			var expected = new List<string> { EmojiFallbackData.FontFamily, "Noto Sans Math", "Noto Sans Symbols 2" };
 			if (withCjk)
 			{
 				expected.Add("Noto Sans CJK");
@@ -483,6 +1066,165 @@ public class Given_EmojiRendering
 		}
 	}
 
+	// A response whose first bytes arrive, then nothing more.
+	private sealed class TricklingThenStalledStream : Stream
+	{
+		private bool _sent;
+
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => throw new NotSupportedException();
+		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		{
+			if (!_sent)
+			{
+				_sent = true;
+				buffer.Span[0] = 1;
+				return 1;
+			}
+
+			await Task.Delay(Timeout.Infinite, ct);
+			return 0;
+		}
+
+		public override void Flush()
+		{
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+	}
+
+	private static async Task Settle()
+	{
+		for (var i = 0; i < 5; i++)
+		{
+			await Task.Delay(20);
+			await WindowHelper.WaitForIdle();
+		}
+
+		AssertUnderRequestCap();
+	}
+
+	private static readonly TimeSpan Start = TimeSpan.FromHours(1);
+
+	private static HttpRequestException Offline() => new("TypeError: Failed to fetch");
+
+	// A wait for a pause's end that only a reset ends.
+	private static Task NeverEnds(TimeSpan wait, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct);
+
+	// Past this many font requests, a test's fallback has lost its pause: the request never completes, and the test fails
+	// rather than hanging.
+	private const int RequestCap = 50;
+	private static bool _overRequestCap;
+
+	[TestInitialize]
+	public void ResetRequestCap() => _overRequestCap = false;
+
+	private static Task Record(List<string> requests, string family)
+	{
+		requests.Add(family);
+		if (requests.Count <= RequestCap)
+		{
+			return Task.CompletedTask;
+		}
+
+		_overRequestCap = true;
+		return Task.Delay(Timeout.Infinite);
+	}
+
+	private static void AssertUnderRequestCap()
+	{
+		if (_overRequestCap)
+		{
+			_overRequestCap = false;
+			Assert.Fail($"More than {RequestCap} font requests: the fallback asked in a loop.");
+		}
+	}
+
+	// Colour pixels in an element already on screen, once they show up (5 seconds at most).
+	private static async Task<int> WaitForColorPixels(FrameworkElement element)
+	{
+		var colorPixels = 0;
+		for (var i = 0; i < 50 && colorPixels <= ColorPixelThreshold; i++)
+		{
+			await Task.Delay(100);
+			colorPixels = CountColorPixels(await UITestHelper.ScreenShot(element));
+		}
+
+		return colorPixels;
+	}
+
+	// The waits for a pause's end, which the test ends.
+	private sealed class FakeDelays
+	{
+		public List<(TimeSpan Wait, TaskCompletionSource Done)> Armed { get; } = new();
+
+		public Task Delay(TimeSpan wait, CancellationToken ct)
+		{
+			var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			ct.Register(() => done.TrySetCanceled(ct));
+			Armed.Add((wait, done));
+			return done.Task;
+		}
+	}
+
+	// Sends one byte per interval, and never stalls.
+	private sealed class SlowStream(int length, TimeSpan interval) : Stream
+	{
+		private int _sent;
+
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => throw new NotSupportedException();
+		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		{
+			if (_sent == length)
+			{
+				return 0;
+			}
+
+			await Task.Delay(interval, ct);
+			buffer.Span[0] = 1;
+			_sent++;
+			return 1;
+		}
+
+		public override void Flush()
+		{
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+	}
+
+	private static readonly List<FontFallbackCoverageRange> Coverage = FallbackFontMaps.CodepointsToFontFamilies.Select(row => new FontFallbackCoverageRange(row.start, row.end, row.fonts)).ToList();
+
+	// A font source that records the families asked for and answers with what the test gives.
+	private static Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> Recorder(List<string> requests, Func<string, Stream?> answer)
+		=> async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			await Task.Yield();
+			return answer(family);
+		};
+
 	private static Task<bool> Preload(string family)
 		=> global::Microsoft.UI.Xaml.FontFamilyHelper.PreloadAsync(family, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
 
@@ -498,7 +1240,7 @@ public class Given_EmojiRendering
 		var requests = new List<string>();
 		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
 		{
-			requests.Add(family);
+			await Record(requests, family);
 			await Task.Yield();
 			return family == EmojiFallbackData.FontFamily && bytes is not null ? new MemoryStream(bytes, writable: false) : null;
 		}));
@@ -511,6 +1253,7 @@ public class Given_EmojiRendering
 		WindowHelper.WindowContent = null;
 		FontFallback.SetFallbackServiceForTests(null);
 		FontDetailsCache.ClearForTests();
+		AssertUnderRequestCap();
 	}
 
 	private static byte[]? _emojiFontBytes;
