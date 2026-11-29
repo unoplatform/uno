@@ -365,6 +365,66 @@ public class Given_TextBox_Bands
 	}
 
 	[TestMethod]
+	public async Task When_Spell_Checked_Then_Squiggles_Record_In_Bands()
+	{
+		// The squiggles record in bands of 32 lines too: a keystroke records the squiggles of the bands in view only, and
+		// the bands together draw every squiggle of the text once, those across a band edge included.
+		var previous = UnicodeText.SpellCheckingServiceOverrideForTesting;
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new Given_TextBox.LetterLSpellChecker();
+		using var blocks = Given_TextBox.BlockLength(64);
+		try
+		{
+			var box = new TextBox { Width = 420, Height = 700, FontSize = 4, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, IsSpellCheckEnabled = true, Text = Lines(40000) };
+			await UITestHelper.Load(box);
+			var view = box.TextBoxView!;
+			var text = view.DisplayBlock.ParsedText;
+			Assert.IsGreaterThan(10, view.SquiggleBandCountForTesting, "The squiggles are banded.");
+			var all = new List<SpellCheckSquiggle>();
+			text.AddSpellCheckSquiggles(all, 0, int.MaxValue);
+			Assert.IsGreaterThan(100, all.Count, "The text has squiggles.");
+
+			var recorded = new Dictionary<int, int>();
+			using var observer = TextBoxView.ObserveSquiggleBandRecordsForTesting((v, firstLine, count) =>
+			{
+				if (ReferenceEquals(v, view))
+				{
+					recorded[firstLine] = count;
+				}
+			});
+
+			box.Focus(FocusState.Programmatic);
+			box.Select(text.GetVisualLine(40).Start + 3, 0);
+			await UITestHelper.WaitForRender(3);
+			recorded.Clear();
+			await KeyboardHelper.InputText("x", box);
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(3);
+			var keystroke = recorded.Values.Sum();
+			Assert.IsTrue(recorded.Count is >= 1 and <= 6, $"A keystroke records the squiggle bands in view: lines {string.Join(", ", recorded.Keys.OrderBy(k => k))}.");
+			Assert.IsLessThan(all.Count / 4, keystroke, $"A keystroke records {keystroke} of the text's {all.Count} squiggles.");
+
+			// Scrolled through from top to bottom, every band the keystroke left stale records as it comes into view: with the
+			// bands in view, each band once, and together they draw each squiggle of the new text once.
+			text = view.DisplayBlock.ParsedText;
+			all.Clear();
+			text.AddSpellCheckSquiggles(all, 0, int.MaxValue);
+			var scroller = box.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement")!;
+			for (var y = 0d; y <= scroller.ScrollableHeight + scroller.ViewportHeight; y += scroller.ViewportHeight / 2)
+			{
+				scroller.ChangeView(null, y, null, disableAnimation: true);
+				await UITestHelper.WaitForRender(2);
+			}
+			Assert.AreEqual(view.SquiggleBandCountForTesting, recorded.Count, "Every squiggle band recorded.");
+			Assert.AreEqual(all.Count, recorded.Values.Sum(), "The bands draw the text's squiggles once each.");
+		}
+		finally
+		{
+			UnicodeText.SpellCheckingServiceOverrideForTesting = previous;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Edited_Then_Only_The_Bands_It_Changed_Record()
 	{
 		// What an edit, a caret move and a selection step record in the next frames, with bands 0 to 3 in view.
