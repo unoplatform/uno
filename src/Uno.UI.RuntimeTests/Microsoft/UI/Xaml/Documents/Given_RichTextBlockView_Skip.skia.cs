@@ -8,6 +8,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Text.Core;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.BlockLayout;
+using Microsoft.UI.Xaml.Documents.RichTextServices;
+using Windows.Foundation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
@@ -118,7 +120,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 				Assert.AreEqual(reference.GetCharacterIndex(position), view.GetCharacterIndex(position), $"[{name}] GetCharacterIndex({position})");
 				if (position >= 0)
 				{
-					Assert.AreEqual(reference.ContainerToNode((uint)position), C2N((uint)position), $"[{name}] ContainerToNode({position})");
+					var p = (uint)position;
+					Assert.AreEqual(reference.ContainerToNode(p), C2N(p), $"[{name}] ContainerToNode({position})");
+					Assert.AreEqual(reference.IsAtInsertionPosition(p), view.IsAtInsertionPosition(p), $"[{name}] IsAtInsertionPosition({position})");
+					foreach (var gravity in new[] { TextGravity.LineForwardCharacterForward, TextGravity.LineForwardCharacterBackward })
+					{
+						Assert.AreEqual(reference.ContainsPosition(p, gravity), view.ContainsPosition(p, gravity), $"[{name}] ContainsPosition({position}, {gravity})");
+						Assert.AreEqual(reference.ContainsPosition(p, gravity) && reference.IsAtInsertionPosition(p), view.IsContainedInsertionPosition(p, gravity), $"[{name}] IsContainedInsertionPosition({position}, {gravity})");
+						Assert.AreSame(reference.GetUIScopeForPosition(p, gravity), view.GetUIScopeForPosition(p, gravity), $"[{name}] GetUIScopeForPosition({position}, {gravity})");
+						var expected = reference.TextPositionToPixelPosition(p, gravity);
+						view.TextPositionToPixelPosition(p, gravity, out var pixelOffset, out _, out _, out var lineTop, out var lineHeight, out _, out _);
+						Assert.AreEqual(expected, (pixelOffset, lineTop, lineHeight), $"[{name}] TextPositionToPixelPosition({position}, {gravity})");
+					}
+				}
+			}
+
+			// The public path to the same pixel positions: a TextPointer's character rectangle, at the content's ends and at
+			// a sample of offsets.
+			var pointers = new List<TextPointer> { rtb.ContentStart!, rtb.ContentEnd! };
+			for (var offset = 0; offset <= end; offset += Math.Max(1, end / 8))
+			{
+				if (rtb.ContentStart!.GetPositionAtOffset(offset, LogicalDirection.Forward) is { } pointer)
+				{
+					pointers.Add(pointer);
+				}
+			}
+			foreach (var pointer in pointers)
+			{
+				foreach (var (direction, gravity) in new[] { (LogicalDirection.Forward, TextGravity.LineForwardCharacterForward), (LogicalDirection.Backward, TextGravity.LineForwardCharacterBackward) })
+				{
+					var p = (uint)pointer.Offset;
+					var expected = default(Rect);
+					if (reference.ContainsPosition(p, gravity))
+					{
+						var (x, y, height) = reference.TextPositionToPixelPosition(p, gravity);
+						expected = new Rect(x, y, 0, height);
+					}
+					Assert.AreEqual(expected, pointer.GetCharacterRect(direction), $"[{name}] GetCharacterRect at {pointer.Offset}, {direction}");
 				}
 			}
 
@@ -144,6 +182,54 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 				{
 					Assert.AreEqual(reference.GetSelectedText(start, stop), (string)SelectedText.Invoke(rtb, new object[] { start, stop })!, $"[{name}] GetSelectedText({start}, {stop})");
 				}
+			}
+		}
+
+		// Content that ends in a line break: the content's end then maps to the node before the page's end.
+		[TestMethod]
+		public async Task When_Content_Ends_In_A_Line_Break_Then_Lookups_Equal_The_Reference()
+		{
+			var shapes = new Func<Paragraph[]>[]
+			{
+				() => new[] { Make(new Run { Text = "a" }, new LineBreak()) },
+				() => new[] { Make(new Run { Text = "ab" }), Make(new LineBreak()) },
+				() => new[] { Make(new Run { Text = "a" }, new LineBreak(), new LineBreak()) },
+				() => new[] { Make(new Run { Text = "a" }, new LineBreak(), new InlineUIContainer { Child = new Border { Width = 6, Height = 6 } }) },
+				() => new[] { Make(new Run { Text = "a" }, Nest(new Run { Text = "b" }, new LineBreak())) },
+				() => new[] { Make(new LineBreak()) },
+			};
+
+			static Paragraph Make(params Inline[] inlines)
+			{
+				var paragraph = new Paragraph();
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+				return paragraph;
+			}
+
+			static Span Nest(params Inline[] inlines)
+			{
+				var bold = new Bold();
+				foreach (var inline in inlines)
+				{
+					bold.Inlines.Add(inline);
+				}
+				return bold;
+			}
+
+			for (var i = 0; i < shapes.Length; i++)
+			{
+				var SUT = new RichTextBlock { Width = 300 };
+				foreach (var paragraph in shapes[i]())
+				{
+					SUT.Blocks.Add(paragraph);
+				}
+				await UITestHelper.Load(SUT, x => x.IsLoaded);
+				AssertSameAsReference(SUT, $"shape {i}", allRanges: true);
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
 			}
 		}
 
@@ -404,6 +490,59 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 					}
 				}
 				return false;
+			}
+
+			private bool TransformPositionToPage(uint position, out uint local)
+			{
+				var node = ContainerToNode(position);
+				var start = _page.GetStartPosition();
+				if (node >= start && node - start < _page.GetContentLength())
+				{
+					local = node - start;
+					return true;
+				}
+				local = 0;
+				return false;
+			}
+
+			private TextGravity AtTheEnd(uint position, TextGravity gravity)
+				=> position == ContentEnd() && _page.GetBreak() == null && !gravity.HasFlag(TextGravity.CharacterBackward)
+					? TextGravity.LineForwardCharacterBackward
+					: gravity;
+
+			private static uint Before(uint position, TextGravity gravity)
+				=> gravity.HasFlag(TextGravity.CharacterBackward) && position > 0 ? position - 1 : position;
+
+			private bool IsLaidOut => !_page.IsMeasureDirty() && !_page.IsArrangeDirty();
+
+			public bool ContainsPosition(uint position, TextGravity gravity)
+				=> IsLaidOut && TransformPositionToPage(Before(position, AtTheEnd(position, gravity)), out _);
+
+			public bool IsAtInsertionPosition(uint position)
+				=> IsLaidOut && TransformPositionToPage(position, out var local) && _page.IsAtInsertionPosition(local);
+
+			public FrameworkElement? GetUIScopeForPosition(uint position, TextGravity gravity)
+				=> IsLaidOut && TransformPositionToPage(Before(position, AtTheEnd(position, gravity)), out _) ? _page.GetPageOwner() : null;
+
+			public (float pixelOffset, float lineTop, float lineHeight) TextPositionToPixelPosition(uint position, TextGravity eGravity)
+			{
+				var gravity = AtTheEnd(position, eGravity);
+				var bounds = new List<TextBounds>();
+				if (IsLaidOut && TransformPositionToPage(Before(position, gravity), out var local))
+				{
+					_page.GetTextBounds(local, 1, bounds);
+					if (bounds.Count > 0)
+					{
+						var x = (float)bounds[0].Rect.X;
+						var backward = gravity.HasFlag(TextGravity.CharacterBackward);
+						if ((backward && bounds[0].FlowDirection == _page.GetFlowDirection()) || (!backward && bounds[0].FlowDirection != _page.GetFlowDirection()))
+						{
+							x += (float)bounds[0].Rect.Width;
+						}
+						return (x, (float)bounds[0].Rect.Y, (float)bounds[0].Rect.Height);
+					}
+				}
+				return (0, 0, 0);
 			}
 
 			public int ContentEnd() => (int)NodeToContainer(_page.GetStartPosition() + _page.GetContentLength(), true);

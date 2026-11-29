@@ -153,6 +153,76 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			Assert.IsTrue(perMove[1] < perMove[0] + 2_000, $"A drag step over 2,500 paragraphs allocates {perMove[1]} bytes, over 250 {perMove[0]}");
 		}
 
+		// The position walks one pointer gesture makes, in a RichTextBlock with links and in one without.
+		[TestMethod]
+		[Timeout(120_000)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		public async Task When_Pointer_Gestures_Then_Walks_Are_Few()
+		{
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			foreach (var withLinks in new[] { false, true })
+			{
+				var SUT = withLinks ? CreateLong(200) : new RichTextBlock { Width = 400, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+				if (!withLinks)
+				{
+					for (var i = 0; i < 200; i++)
+					{
+						SUT.Blocks.Add(Plain($"Paragraph {i} lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod"));
+					}
+				}
+				var host = new ScrollViewer { Height = 300, Content = SUT };
+				await UITestHelper.Load(host);
+				host.ChangeView(null, host.ScrollableHeight / 2, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+
+				var bounds = host.GetAbsoluteBounds();
+				var k = 0;
+				Point At() { k++; return new(bounds.X + 20 + (k % 30) * 8, bounds.Y + 150 + (k % 4) * 3); }
+				long Count(Action gesture)
+				{
+					var before = RichTextBlockView.Walks;
+					gesture();
+					return RichTextBlockView.Walks - before;
+				}
+
+				mouse.MoveTo(At(), steps: 1);
+				await WindowHelper.WaitForIdle();
+				var hover = Count(() => mouse.MoveTo(At(), steps: 1));
+				await WindowHelper.WaitForIdle();
+
+				// The injected clock moves 1 ms an event: move it past the multi-tap time, so this is a single click.
+				mouse.MoveTo(At(), steps: 1, stepOffsetInMilliseconds: 2000);
+				await WindowHelper.WaitForIdle();
+				var click = Count(() =>
+				{
+					mouse.Press();
+					mouse.Release();
+				});
+				await WindowHelper.WaitForIdle();
+
+				mouse.MoveTo(At(), steps: 1, stepOffsetInMilliseconds: 2000);
+				mouse.Press();
+				for (var i = 0; i < 3; i++)
+				{
+					mouse.MoveTo(At(), steps: 1);
+				}
+				await WindowHelper.WaitForIdle();
+				var drag = Count(() => mouse.MoveTo(At(), steps: 1));
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(SUT.Selection.start != SUT.Selection.end, "Precondition: the drag selects");
+
+				var name = withLinks ? "with links" : "without links";
+				Assert.IsTrue(hover <= (withLinks ? 1 : 0), $"A hover move {name} walks {hover} times");
+				Assert.IsTrue(click <= (withLinks ? 7 : 4), $"A click {name} walks {click} times");
+				Assert.IsTrue(drag <= (withLinks ? 6 : 5), $"A drag step {name} walks {drag} times");
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
 		// The walks read the position counts their collections cache: a run's changed text, at any depth, is seen.
 		[TestMethod]
 		public async Task When_Run_Text_Changes_Then_Positions_Follow()
