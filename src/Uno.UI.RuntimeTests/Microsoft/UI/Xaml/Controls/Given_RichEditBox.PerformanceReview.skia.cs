@@ -148,9 +148,9 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.AreEqual(paragraphCount, editor.RichLayoutCachedParagraphCount);
 			var editPosition = (runsPerParagraph + 1) * (paragraphCount / 2) + runsPerParagraph / 2;
-			var runVisits = editor.BoundedRichLayoutRunVisitCount;
+			var runVisits = editor.RichLayoutRunVisitCount;
 
 			var laidOut = await BlocksLaidOut(async () =>
 			{
@@ -158,10 +158,10 @@ public partial class Given_RichEditBox
 				await WindowHelper.WaitForIdle();
 			});
 
-			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.AreEqual(paragraphCount, editor.RichLayoutCachedParagraphCount);
 			Assert.AreEqual(1, laidOut, $"blocks laid out of {editor.BlockStackForTesting!.Table.Count}");
 			// One block's runs (a block holds about 1,024 characters: some 90 of these paragraphs), not the document's 10,000.
-			Assert.IsLessThanOrEqualTo(2_000, editor.BoundedRichLayoutRunVisitCount - runVisits, "runs visited for the edit");
+			Assert.IsLessThanOrEqualTo(2_000, editor.RichLayoutRunVisitCount - runVisits, "runs visited for the edit");
 			Assert.AreEqual(MarkerType.Arabic, editor.Document.GetRange(0, 0).ParagraphFormat.ListType);
 			Assert.AreEqual("xXx", editor.Document.GetTextInRange(editPosition - 1, editPosition + 2));
 		}
@@ -202,13 +202,13 @@ public partial class Given_RichEditBox
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(paragraphCount, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.AreEqual(paragraphCount, editor.RichLayoutCachedParagraphCount);
 			Assert.IsGreaterThan(1, editor.BlockStackForTesting!.Table.Count);
 
 			editor.Document.SetText(TextSetOptions.None, "small");
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(1, editor.BoundedRichLayoutCachedParagraphCount);
+			Assert.AreEqual(1, editor.RichLayoutCachedParagraphCount);
 			Assert.IsNull(editor.BlockStackForTesting, "a document shorter than a block is laid out whole");
 			Assert.AreEqual("small", editor.GetRenderedTextForTesting());
 		}
