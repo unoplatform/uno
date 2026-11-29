@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Windows.Foundation;
@@ -2809,7 +2810,72 @@ internal readonly partial struct UnicodeText : IParsedText
 	// Noto). A synchronously-resolved font is returned immediately; a deferred one registers a listener that
 	// re-invalidates the text once it arrives.
 	private static FontDetails? TryGetProviderFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
-		=> TryGetLoadedFont(FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle), codepoint, fontListener, out fontPending);
+	{
+		var pausedLookups = FallbackReachability.PausedLookups;
+		var font = TryGetLoadedFont(FontDetailsCache.GetFontForCodepoint(codepoint, fontSize, fontWeight, fontStretch, fontStyle), codepoint, fontListener, out fontPending);
+		if (font is null && !fontPending && FallbackReachability.PausedLookups != pausedLookups)
+		{
+			// The text is laid out again when downloads resume, and may then get a font.
+			ListenForFallbackDownloads(fontListener);
+			fontPending = true;
+		}
+
+		return font;
+	}
+
+	// Texts whose fallback font lookup came back empty because fallback downloads were paused, held weakly: they are laid out
+	// again, once, when the pause ends or downloads resume. Entries are at most the live texts that asked during a pause.
+	private static readonly ConditionalWeakTable<IFontCacheUpdateListener, object> _pausedFallbackListenerSet = new();
+	private static readonly List<WeakReference<IFontCacheUpdateListener>> _pausedFallbackListeners = CreatePausedFallbackListeners();
+	private static int _prunePausedFallbackListenersAt = 64;
+
+	private static List<WeakReference<IFontCacheUpdateListener>> CreatePausedFallbackListeners()
+	{
+		FallbackReachability.HasWaitingTexts = static () => _pausedFallbackListeners.Count > 0;
+		FallbackReachability.Recovered += static (_, _) => NativeDispatcher.Main.Enqueue(static () =>
+		{
+			var listeners = _pausedFallbackListeners.ToArray();
+			_pausedFallbackListeners.Clear();
+			_pausedFallbackListenerSet.Clear();
+			foreach (var listener in listeners)
+			{
+				if (listener.TryGetTarget(out var target))
+				{
+					target.Invalidate();
+				}
+			}
+		});
+
+		return new();
+	}
+
+	/// <summary>The listeners waiting for a pending fallback font. For tests.</summary>
+	internal static int CodepointListenersForTests => _codepointToListeners.Values.Sum(static listeners => listeners.Count);
+
+	/// <summary>Forgets the texts waiting for fallback downloads to resume. For tests.</summary>
+	internal static void ClearPausedFallbackListenersForTests()
+	{
+		_pausedFallbackListeners.Clear();
+		_pausedFallbackListenerSet.Clear();
+	}
+
+	internal static void ListenForFallbackDownloads(IFontCacheUpdateListener fontListener)
+	{
+		if (_pausedFallbackListenerSet.TryGetValue(fontListener, out _))
+		{
+			return;
+		}
+
+		_pausedFallbackListenerSet.Add(fontListener, fontListener);
+		_pausedFallbackListeners.Add(new WeakReference<IFontCacheUpdateListener>(fontListener));
+		if (_pausedFallbackListeners.Count >= _prunePausedFallbackListenersAt)
+		{
+			_pausedFallbackListeners.RemoveAll(static listener => !listener.TryGetTarget(out _));
+			_prunePausedFallbackListenersAt = Math.Max(64, _pausedFallbackListeners.Count * 2);
+		}
+
+		FallbackReachability.ArmPauseEnds();
+	}
 
 	// The font when it has loaded; otherwise null, and the listener is invalidated once it arrives. listenerKey groups the
 	// listeners waiting for the same font.

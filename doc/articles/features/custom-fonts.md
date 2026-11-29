@@ -94,12 +94,12 @@ In the browser, emoji and the scripts the app's fonts lack are drawn with Noto f
 using Microsoft.UI.Text;
 using Windows.UI.Text;
 
-// Downloads Noto Color Emoji (about 5 MB). Completes with false if it can't be downloaded, for example offline;
-// the font isn't requested again in that session (reload to retry).
+// Downloads Noto Color Emoji (about 5 MB). Completes with false if it can't be loaded. A file that answers with an error,
+// or isn't the pinned one, isn't requested again in that session; after a download that didn't complete, another preload tries again.
 _ = Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("Noto Color Emoji", FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 ```
 
-Call it in `OnLaunched` without awaiting it to start the download as early as possible, or await it, for example behind a splash screen, to have the font before the first page; the emoji font's download gives up after 30 seconds without data. One preload covers every weight and style: emoji look the same in bold or italic.
+Call it in `OnLaunched` without awaiting it to start the download as early as possible, or await it, for example behind a splash screen, to have the font before the first page; a fallback font's download gives up after 30 seconds without data, however long it takes while data arrives. One preload covers every weight and style: emoji look the same in bold or italic.
 
 Any fallback family can be preloaded the same way, for example `Noto Sans Arabic`; `Noto Sans CJK` is about 16 MB. Spell the name exactly as the fallback does, including casing. Only a preload downloads a family by name: a `FontFamily` in XAML that names a fallback family doesn't download it. A `FontFamily` resolved after the font has been downloaded uses it; one resolved before keeps the default font, so preload a family that you name in XAML. On other platforms the fallback fonts are the system's, and `PreloadAsync` behaves as for any other family.
 
@@ -293,7 +293,14 @@ The method is asynchronous because acquiring a fallback font can require I/O (th
 
 #### Emoji on WebAssembly
 
-On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB, the `Noto-COLRv1.ttf` file of [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) at a pinned commit) from `raw.githubusercontent.com`, and the file is used only if its SHA-256 matches. That host lets the browser cache the file for 5 minutes and then revalidate it by its `ETag`, so a later start usually costs a conditional request rather than a new download, as long as the browser kept it. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji); if it can't be downloaded (offline, or a content security policy that blocks that host), they are left out of the drawing (an empty space, no box), except for symbols that a monochrome Noto font also covers. Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
+On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB, the `Noto-COLRv1.ttf` file of [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) at a pinned commit) from `raw.githubusercontent.com`, and the file is used only if its SHA-256 matches. That host lets the browser cache the file for 5 minutes and then revalidate it by its `ETag`, so a later start usually costs a conditional request rather than a new download, as long as the browser kept it. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji); if it can't be downloaded (offline, or a content security policy that blocks that host), they are left out of the drawing (an empty space, no box). The other fallback fonts come from the same host, so the text that needs them is missing too. Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
+
+When the host can't be reached, fallback downloads pause, with a warning in the log:
+
+- **What pauses them:** a request that doesn't get its file back: no response, or a body that stops or sends nothing for 30 seconds. An error status, such as a 404, is an answer about that one file instead: that family isn't requested again in the app session, and the next family is tried.
+- **How long:** 30 seconds, then 1, 2 and 4 minutes after further failures in a row, then 5 minutes each time. Requests that fail together count once. During a pause, text that needs a fallback font is drawn without it, and nothing is requested except a preload.
+- **What brings the fonts back:** when a pause ends, the text drawn without its font during it is laid out again, and its request either gets the font, without a reload, or starts the next pause. Any answer from the host, a preload that succeeds, or the browser's `online` event ends a pause at once.
+- **A content security policy that blocks the host** (an enforced one, not a report-only one) stops fallback downloads for the page, with a warning that names the host and the policy's directive. Only a preload still tries, and only a preload that succeeds lifts the stop. This relies on the browser's `securitypolicyviolation` event, confirmed in Chrome on the page's main thread, and in other browsers by their documentation. With WebAssembly threads, a request made from a worker reports its violation in that worker, so only the five-minute pauses bound the requests there. To draw these characters, allow the host in the policy's `connect-src`.
 
 ### Disabling fallback
 
