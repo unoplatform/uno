@@ -53,7 +53,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// and Hebrew lines, tabs and a final line break. spaces: lines ending in spaces. empty: runs of empty paragraphs.
 		// long: one paragraph, and a short one after it. symbols: paragraphs that start with a symbol from a fallback font
 		// (after a CJK paragraph, whose font a symbol could carry on), an emoji, and a combining mark.
-		private static string BlockStackText(string kind, int length)
+		internal static string BlockStackText(string kind, int length)
 		{
 			if (kind == "long")
 			{
@@ -97,7 +97,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			return kind == "mixed" ? text + "\r" : text;
 		}
 
-		private static IDisposable BlockLength(int length)
+		internal static IDisposable BlockLength(int length)
 		{
 			var previous = BlockStack.MinBlockLength;
 			BlockStack.MinBlockLength = length;
@@ -123,10 +123,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private static string R(Rect r) => FormattableString.Invariant($"{r.X:R},{r.Y:R},{r.Width:R},{r.Height:R}");
 
 		// Every geometry query the editors make, over a sample of indices, every line and points on each line.
-		private static List<string> LayoutSnapshot(TextBox box)
+		private static List<string> LayoutSnapshot(TextBox box) => LayoutSnapshot(box.TextBoxView!.DisplayBlock, box.Text);
+
+		internal static List<string> LayoutSnapshot(TextBlock block, string text)
 		{
-			var block = box.TextBoxView!.DisplayBlock;
-			var text = box.Text;
 			var layout = block.ParsedText;
 			var values = new List<string>
 			{
@@ -186,15 +186,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// sum of the blocks above added to the block's own float tops) and a whole layout's (its double sum rounded to a float
 		// once) then round apart, by far less than a thousandth of a pixel; drawn coordinates are printed to a thousandth,
 		// so one can print a step apart.
-		private static double LayoutTolerance => OperatingSystem.IsBrowser() ? 0.001 : 0;
+		internal static double LayoutTolerance => OperatingSystem.IsBrowser() ? 0.001 : 0;
 
-		private static double DrawTolerance => OperatingSystem.IsBrowser() ? 0.0015 : 0;
+		internal static double DrawTolerance => OperatingSystem.IsBrowser() ? 0.0015 : 0;
 
 		// Indices, counts and flags must be equal, and numbers within the tolerance.
 		[System.Text.RegularExpressions.GeneratedRegex(@"-?\d+(\.\d+)?(E[-+]?\d+)?")]
 		private static partial System.Text.RegularExpressions.Regex Number();
 
-		private static bool SameUpToRounding(string whole, string stack, double tolerance)
+		internal static bool SameUpToRounding(string whole, string stack, double tolerance)
 		{
 			if (whole == stack)
 			{
@@ -221,14 +221,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			return true;
 		}
 
-		private static void AssertSameLayout(string label, List<string> whole, List<string> stack)
+		internal static void AssertSameLayout(string label, List<string> whole, List<string> stack, double? tolerance = null)
 		{
 			var differences = new List<string>();
 			for (var i = 0; i < Math.Max(whole.Count, stack.Count); i++)
 			{
 				var w = i < whole.Count ? whole[i] : "<none>";
 				var s = i < stack.Count ? stack[i] : "<none>";
-				if (!SameUpToRounding(w, s, LayoutTolerance))
+				if (!SameUpToRounding(w, s, tolerance ?? LayoutTolerance))
 				{
 					differences.Add($"whole [{w}]\n  stack [{s}]");
 				}
@@ -428,7 +428,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			public Matrix4x4 TotalMatrix => _m;
 			public object? NativeSurface => null;
-			public IDrawingFactory Factory => throw new NotSupportedException();
+			// The window's own factory: an inline image is drawn from the texture the window's frames use.
+			public IDrawingFactory Factory => WindowHelper.XamlRoot!.VisualTree.RootElement!.Visual.CompositionTarget!.Renderer!;
 			public void SetMatrix(in Matrix4x4 matrix) => _m = matrix;
 			public void Concat(in Matrix4x4 matrix) => _m = matrix * _m;
 			public void Translate(float dx, float dy) => _m = Matrix4x4.CreateTranslation(dx, dy, 0) * _m;
@@ -473,8 +474,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void DrawShadow(IGeometry silhouette, Color color, float sigmaX, float sigmaY, bool additive) { }
 			public void StrokePath(IGeometry geometry, Color color, float strokeWidth, StrokeJoin join = StrokeJoin.Miter) { if (Recording) { Add("path", $"{Box(geometry.Bounds)} {color}"); } }
 			public void DrawLine(Vector2 p0, Vector2 p1, Color color, float strokeWidth) { if (!Recording) { return; } var a = P(p0.X, p0.Y); var b = P(p1.X, p1.Y); Add("line", $"{F(a.X)},{F(a.Y)} {F(b.X)},{F(b.Y)} {color}"); }
-			public void DrawImage(ITexture texture, float x, float y, float opacity = 1f) { if (Recording) { Add("image", ""); } }
-			public void DrawImage(ITexture texture, float x, float y, IColorFilter colorFilter) { if (Recording) { Add("image", ""); } }
+			public void DrawImage(ITexture texture, float x, float y, float opacity = 1f) { if (Recording) { var a = P(x, y); var b = P(x + texture.PixelWidth, y + texture.PixelHeight); Add("image", $"{F(a.X)},{F(a.Y)} {F(b.X)},{F(b.Y)} {F(opacity)}"); } }
+			public void DrawImage(ITexture texture, float x, float y, IColorFilter colorFilter) { if (Recording) { var a = P(x, y); var b = P(x + texture.PixelWidth, y + texture.PixelHeight); Add("image", $"{F(a.X)},{F(a.Y)} {F(b.X)},{F(b.Y)} filtered"); } }
 			public void DrawImageTiled(ITexture texture, in Rect destination, EdgeExtend extendX, EdgeExtend extendY, float opacity = 1f) { if (Recording) { Add("image", ""); } }
 			public void DrawImageNineSlice(ITexture texture, in Rect centerSlice, in Rect destination, bool centerHollow) { if (Recording) { Add("image", ""); } }
 			public void DrawEffectBackdrop(IEffectFilter filter, float opacity) { }
@@ -497,7 +498,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		// Flags every word that starts with 'l': one entry per word, the misspelling's range inside the word.
-		private sealed class LetterLSpellChecker : ISpellCheckingService
+		internal sealed class LetterLSpellChecker : ISpellCheckingService
 		{
 			public List<(int correctionStart, int correctionEnd)?> SpellCheck(List<int> wordBoundaries, string text)
 			{
@@ -519,7 +520,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				=> (correctionStart, correctionEnd, new List<string> { "suggestion" });
 		}
 
-		private static (List<string> entries, List<string> kinds, int glyphRuns) RecordDraw(TextBlock block, int? caret, (int start, int length)? selection, (int start, int length)? composition, bool squiggles)
+		internal static (List<string> entries, List<string> kinds, int glyphRuns) RecordDraw(TextBlock block, int? caret, (int start, int length)? selection, (int start, int length)? composition, bool squiggles)
 		{
 			var recorder = new DrawRecorder();
 			var highlighters = new List<TextHighlighter>();
