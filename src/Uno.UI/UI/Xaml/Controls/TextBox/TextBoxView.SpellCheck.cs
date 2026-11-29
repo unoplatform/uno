@@ -20,6 +20,17 @@ internal partial class TextBoxView
 	private ContentControl? _squiggleHost;
 
 	private static Action<TextBoxView>? _squigglesRecordedForTesting;
+	private static Action<TextBoxView, int, int>? _squiggleBandRecordedForTesting;
+
+	/// <summary>Calls <paramref name="onRecorded"/> with the view, the band's first line and its squiggle count each time a band of squiggles records.</summary>
+	internal static IDisposable ObserveSquiggleBandRecordsForTesting(Action<TextBoxView, int, int> onRecorded)
+	{
+		_squiggleBandRecordedForTesting = onRecorded;
+		return Uno.Disposables.Disposable.Create(() => _squiggleBandRecordedForTesting = null);
+	}
+
+	/// <summary>The squiggle layer's bands, for tests (0 without a layer).</summary>
+	internal int SquiggleBandCountForTesting => _squiggleVisual?.BandCount ?? 0;
 
 	/// <summary>Calls <paramref name="onRecorded"/> with the view each time a text box records its squiggles.</summary>
 	internal static IDisposable ObserveSquiggleRecordsForTesting(Action<TextBoxView> onRecorded)
@@ -140,29 +151,89 @@ internal partial class TextBoxView
 
 	private sealed class SpellCheckSquiggleVisual : ContainerVisual
 	{
+		// The squiggles are recorded in bands of this many lines, as the text's own bands are: the walk culls the bands out of
+		// view, and an edit makes them all stale in O(1), so only the bands in view record again.
+		private const int LinesPerBand = UnicodeText.LinesPerChunk;
+
 		private readonly ContainerVisual _placement;
-		private readonly SquiggleLinesVisual _lines;
+		private readonly ContentGeneration _generation;
+		private readonly TextBoxView _owner;
+		private readonly List<SquiggleLinesVisual> _bands = new();
 
 		public SpellCheckSquiggleVisual(Compositor compositor, TextBoxView owner) : base(compositor)
 		{
 			Clip = compositor.CreateInsetClip(0, 0, 0, 0);
-			// The recordings of line ranges, all placed by one transform. One covers every line.
+			// The recordings of line ranges, all placed by one transform.
 			_placement = compositor.CreateContainerVisual();
-			_lines = new SquiggleLinesVisual(compositor, owner, this, firstLine: 0, lineCount: int.MaxValue);
-			_placement.Children.InsertAtTop(_lines);
+			_generation = new ContentGeneration(_placement);
+			_owner = owner;
 			Children.InsertAtTop(_placement);
+			SetBands();
 		}
 
-		public SpellCheckSquiggleStrokes Strokes { get; } = new();
+		// Band 0's strokes: every stroke of a text of up to one band of lines.
+		public SpellCheckSquiggleStrokes Strokes => _bands[0].Strokes;
 
 		public Matrix4x4 Placement => _placement.TransformMatrix * Matrix4x4.CreateTranslation(_placement.Offset);
 
-		public void InvalidateSquiggles() => _lines.Invalidate();
+		/// <summary>The squiggle bands, for tests.</summary>
+		public int BandCount => _bands.Count;
+
+		public void InvalidateSquiggles()
+		{
+			SetBands();
+			_generation.Advance();
+		}
 
 		public void ReleaseRecording()
 		{
-			_lines.Invalidate();
-			Strokes.Clear();
+			foreach (var band in _bands)
+			{
+				band.Invalidate();
+				band.Strokes.Clear();
+			}
+		}
+
+		// One band per LinesPerBand lines of the text (one at least), each the box of its lines and the squiggles below them.
+		private void SetBands()
+		{
+			var text = _owner.DisplayBlock.ParsedText;
+			var lines = Math.Max(1, text.VisualLineCount);
+			var count = (lines + LinesPerBand - 1) / LinesPerBand;
+			while (_bands.Count > count)
+			{
+				var last = _bands[^1];
+				last.Invalidate();
+				last.Strokes.Clear();
+				_placement.Children.Remove(last);
+				_bands.RemoveAt(_bands.Count - 1);
+			}
+
+			while (_bands.Count < count)
+			{
+				var band = new SquiggleLinesVisual(Compositor, _generation, _owner, _bands.Count * LinesPerBand, LinesPerBand);
+				_placement.Children.InsertAtTop(band);
+				_bands.Add(band);
+			}
+
+			for (var b = 0; b < count; b++)
+			{
+				var (top, bottom) = count == 1 || text.VisualLineCount == 0
+					? (0f, OneBandBottom)
+					: Bounds(text, b * LinesPerBand, Math.Min(lines, (b + 1) * LinesPerBand));
+				_bands[b].Place(top, bottom);
+			}
+		}
+
+		// A text of one band: every line it can have, without asking the layout.
+		private const float OneBandBottom = 1_000_000;
+
+		// Squiggles sit below the line box, below the descenders, less than a line further down.
+		private static (float top, float bottom) Bounds(IParsedText text, int firstLine, int endLine)
+		{
+			var first = text.GetVisualLine(firstLine).Bounds;
+			var last = text.GetVisualLine(endLine - 1).Bounds;
+			return ((float)Math.Floor(first.Top), (float)Math.Ceiling(last.Bottom + last.Height));
 		}
 
 		// A translation (a scroll) is an offset, which keeps the recordings; the rest goes in the transform matrix.
@@ -177,28 +248,47 @@ internal partial class TextBoxView
 		}
 	}
 
-	// One recording of the squiggles of a range of lines, in the text's own coordinates, computed from its layout.
-	private sealed class SquiggleLinesVisual : Visual
+	// One recording of the squiggles of a band of lines, in the text's own coordinates, computed from its layout.
+	private sealed class SquiggleLinesVisual : ContentGenerationVisual
 	{
+		// Sideways the band's box is the text's own coordinates, unshifted (a shift would cost the positions precision), and
+		// wider than any line.
+		private const float Width = 1_000_000;
+
 		private readonly WeakReference<TextBoxView> _owner;
-		private readonly SpellCheckSquiggleVisual _layer;
 		private readonly int _firstLine;
 		private readonly int _lineCount;
 		private readonly List<SpellCheckSquiggle> _squiggles = new();
 		private IParsedText? _squigglesText;
 
-		public SquiggleLinesVisual(Compositor compositor, TextBoxView owner, SpellCheckSquiggleVisual layer, int firstLine, int lineCount) : base(compositor)
+		public SquiggleLinesVisual(Compositor compositor, ContentGeneration generation, TextBoxView owner, int firstLine, int lineCount) : base(compositor, generation)
 		{
 			_owner = new WeakReference<TextBoxView>(owner);
-			_layer = layer;
 			(_firstLine, _lineCount) = (firstLine, lineCount);
+		}
+
+		public SpellCheckSquiggleStrokes Strokes { get; } = new();
+
+		// The band's box, which the walk culls against.
+		public void Place(float top, float bottom)
+		{
+			var offset = new Vector3(0, top, 0);
+			var size = new Vector2(Width, Math.Max(1, bottom - top));
+			if (Offset != offset)
+			{
+				Offset = offset;
+			}
+			if (Size != size)
+			{
+				Size = size;
+			}
 		}
 
 		public void Invalidate()
 		{
 			_squigglesText = null;
 			_squiggles.Clear();
-			Compositor.InvalidateRender(this);
+			InvalidatePaint();
 		}
 
 		internal override void Paint(in PaintingSession session)
@@ -218,18 +308,24 @@ internal partial class TextBoxView
 				_squigglesText = text;
 			}
 
+			_squiggleBandRecordedForTesting?.Invoke(view, _firstLine, _squiggles.Count);
 			if (_squiggles.Count > 0)
 			{
 				var red = Colors.Red;
 				var color = Color.FromArgb((byte)(red.A * Math.Clamp(session.Opacity, 0f, 1f)), red.R, red.G, red.B);
-				_layer.Strokes.Draw(session.Session, color, _squiggles);
+				session.Session.Save();
+				session.Session.Translate(0, -Offset.Y);
+				Strokes.Draw(session.Session, color, _squiggles);
+				session.Session.Restore();
 			}
 			else
 			{
-				_layer.Strokes.Clear();
+				Strokes.Clear();
 			}
 		}
 
 		internal override bool CanPaint() => true;
+
+		internal override bool PaintsWithinOwnSize => true;
 	}
 }

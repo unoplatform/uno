@@ -532,11 +532,12 @@ public partial class Given_TextBox
 	[TestMethod]
 	public async Task When_Squiggle_Strokes_Bounded()
 	{
-		SpellCheckSquiggleStrokes.MaxCount = 1024;
+		SpellCheckSquiggleStrokes.MaxCount = 32;
 		try
 		{
-			// 6,000 words of 3 to 18 random letters: over 3,000 distinct widths, more than the cache keeps (its cap lowered to
-			// 1,024 here), as in a text in a language the dictionary doesn't know.
+			// 6,000 words of 3 to 18 random letters: over 3,000 distinct widths, as in a text in a language the dictionary
+			// doesn't know. The squiggles record in bands of 32 lines, each with its cache: the first band's words have more
+			// widths than its cache keeps (its cap lowered to 32 here).
 			var random = new Random(42);
 			var text = new StringBuilder();
 			for (var i = 0; i < 6000; i++)
@@ -563,7 +564,7 @@ public partial class Given_TextBox
 			var box = CreateSquiggleBox(text.ToString(), multiline: true);
 			await LoadSquiggleRoot(box);
 			var strokes = box.Core.TextBoxView.SquiggleStrokes!;
-			Assert.IsTrue(strokes.BuildCount > SpellCheckSquiggleStrokes.MaxCount + 1500, $"{strokes.BuildCount} strokes built");
+			Assert.IsTrue(strokes.BuildCount > SpellCheckSquiggleStrokes.MaxCount + 20, $"{strokes.BuildCount} strokes built");
 			Assert.AreEqual(SpellCheckSquiggleStrokes.MaxCount, strokes.Count, "the cache keeps at most its cap");
 
 			// A keystroke that keeps every word: the strokes that fit are reused, and the cache is scanned a bounded number
