@@ -12,53 +12,23 @@ using Windows.UI.Text;
 namespace Microsoft.UI.Xaml.Controls
 {
 	// Projects the RichEditBox Text Object Model's character-format run model onto the shared
-	// DisplayBlock (a TextBlock). Documents with a bounded fragment count use retained XAML inlines
-	// and incremental splices. Larger documents stream the same indexed runs through a custom layout
-	// with one reusable Run, preserving rich semantics without retaining unbounded XAML objects.
+	// DisplayBlock (a TextBlock): every document but math streams its indexed runs through a custom
+	// layout, the block stack, with one reusable Run, and math takes the same runs as its styles. The
+	// DisplayBlock retains no XAML inlines.
 	partial class RichEditBox
 	{
 		private const double DipsPerPoint = 96d / 72d;
-		private const int MaxRetainedInlineFragments = 8192;
-		private const int MaxRetainedInlineTextLength = 2 * 1024 * 1024;
 		private const double ScriptFontScale = 0.65;
 		private const double SuperscriptOffsetEm = 0.35;
 		private const double SubscriptOffsetEm = -0.15;
-		private const int MaxRenderPositionDeltas = 128;
 		private const int MaxRenderFragmentTextLength = 4096;
-		private bool _lastRenderWasRich;
-		private bool _usesBoundedRichLayout;
-		private readonly List<RenderedFragment> _renderedFragments = new();
-		private readonly List<RenderPositionDelta> _renderPositionDeltas = new();
 		private TextBlock? _renderedFragmentOwner;
 		private RichTextLayoutSource? _richTextLayoutSource;
 		private FontFamily? _mathFontFamily;
 		private int _renderedTextLength;
 		private long _renderedTextVersion = -1;
-		private long _renderedCharacterFormatVersion = -1;
-		private long _renderedParagraphFormatVersion = -1;
-		private int _renderFragmentCreationCount;
-		private int _renderFragmentSpecificationCount;
-		private int _renderSpliceCount;
-		private int _renderFullDiffCount;
-		private int _boundedRichLayoutCreateCount;
-		private long _boundedRichLayoutRunVisitCount;
-		private long _renderPositionGeneration;
-		private long _renderPositionBaseGeneration;
-
-		private sealed class RenderedFragment
-		{
-			internal required int Start;
-			internal required int Length;
-			internal required string SourceText;
-			internal required CharacterFormatState CharacterFormat;
-			internal required ParagraphFormatState ParagraphFormat;
-			internal required ParagraphLayoutInfo? ParagraphLayout;
-			internal required global::Microsoft.UI.Xaml.TextAlignment? ParagraphAlignment;
-			internal required FlowDirection FlowDirection;
-			internal required Inline Inline;
-			internal required Run Run;
-			internal required long PositionGeneration;
-		}
+		private int _richLayoutCreateCount;
+		private long _richLayoutRunVisitCount;
 
 		private readonly record struct RenderFragmentSpec(
 			int Start,
@@ -69,22 +39,6 @@ namespace Microsoft.UI.Xaml.Controls
 			ParagraphLayoutInfo? ParagraphLayout,
 			global::Microsoft.UI.Xaml.TextAlignment? ParagraphAlignment,
 			FlowDirection FlowDirection);
-
-		private readonly record struct RenderPositionDelta(
-			int OldStart,
-			int OldEnd,
-			int NewStart,
-			int TextLengthDelta);
-
-		internal int RenderFragmentCreationCount => _renderFragmentCreationCount;
-
-		internal int RenderFragmentSpecificationCount => _renderFragmentSpecificationCount;
-
-		internal int RenderSpliceCount => _renderSpliceCount;
-
-		internal int RenderFullDiffCount => _renderFullDiffCount;
-
-		internal bool UsesBoundedRichLayout => _usesBoundedRichLayout;
 
 		// Test hooks: what the display block shows, as runs (copies of the projection, with every property it sets) and as
 		// text. The display block holds no inlines and no text of its own: its layout reads the document.
@@ -109,19 +63,15 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal Documents.IBlockFeed? CreateBlockFeedForTesting() => _richTextLayoutSource?.CreateFeedForTesting();
 
-		internal int BoundedRichLayoutCreateCount => _boundedRichLayoutCreateCount;
+		internal int RichLayoutCreateCount => _richLayoutCreateCount;
 
-		internal long BoundedRichLayoutRunVisitCount => _boundedRichLayoutRunVisitCount;
+		internal long RichLayoutRunVisitCount => _richLayoutRunVisitCount;
 
-		internal int BoundedRichLayoutRetainedInlineCount => _richTextLayoutSource?.RetainedInlineCount ?? 0;
+		internal int RichLayoutRetainedResourceCount => _richTextLayoutSource?.RetainedResourceCount ?? 0;
 
-		internal int BoundedRichLayoutRetainedResourceCount => _richTextLayoutSource?.RetainedResourceCount ?? 0;
+		internal int RichLayoutCachedParagraphCount => _richTextLayoutSource?.CachedParagraphCount ?? 0;
 
-		internal int BoundedRichLayoutCachedParagraphCount => _richTextLayoutSource?.CachedParagraphCount ?? 0;
-
-		internal int BoundedRichLayoutParagraphRebuildCount => _richTextLayoutSource?.ParagraphLayoutRebuildCount ?? 0;
-
-		internal long BoundedRichLayoutShapingOperationCount => _richTextLayoutSource?.ShapingOperationCount ?? 0;
+		internal long RichLayoutShapingOperationCount => _richTextLayoutSource?.ShapingOperationCount ?? 0;
 
 		// Uno-specific: a *uniform* paragraph alignment resolved from the TOM paragraph model and
 		// projected onto this RichEditBox's own DisplayBlock. Null when no uniform, non-default alignment
@@ -150,20 +100,15 @@ namespace Microsoft.UI.Xaml.Controls
 			var block = _textBoxView.DisplayBlock;
 			if (!ReferenceEquals(_renderedFragmentOwner, block))
 			{
+				// A new display block (a new template) shows nothing yet.
 				_renderedFragmentOwner = block;
-				_renderedFragments.Clear();
-				_renderPositionDeltas.Clear();
-				_renderPositionBaseGeneration = _renderPositionGeneration;
 				_renderedTextLength = 0;
-				_lastRenderWasRich = false;
-				_usesBoundedRichLayout = false;
 			}
 			var mathLayout = GetMathLayout(document.StructuredMath);
 			// Every document but math is laid out per block, whatever its size: the stack lays out only the blocks an edit
 			// touched, so a small document costs what a large one's edit does.
-			var useBoundedRichLayout = mathLayout is null;
 			RichTextLayoutSource? richTextLayoutSource = null;
-			if (useBoundedRichLayout)
+			if (mathLayout is null)
 			{
 				richTextLayoutSource = _richTextLayoutSource ??= new RichTextLayoutSource(this);
 				richTextLayoutSource.Synchronize(
@@ -175,9 +120,7 @@ namespace Microsoft.UI.Xaml.Controls
 					hasListFormatting,
 					renderInvalidation);
 			}
-			block.CustomTextLayout = useBoundedRichLayout
-				? richTextLayoutSource!
-				: mathLayout;
+			block.CustomTextLayout = mathLayout ?? richTextLayoutSource!;
 			block.FontFamily = document.IsMathMode
 				? _mathFontFamily ??= new FontFamily(global::Microsoft.UI.Text.RichEditTextDocument.MathRenderingFontFamilyName)
 				: FontFamily;
@@ -204,31 +147,14 @@ namespace Microsoft.UI.Xaml.Controls
 				&& TryMapParagraphAlignment(terminalParagraph.Alignment, out var terminalAlignment)
 					? terminalAlignment
 					: null;
-			if (useBoundedRichLayout)
+			if (mathLayout is null)
 			{
-				if (!_usesBoundedRichLayout)
-				{
-					block.Inlines.Clear();
-				}
-				_renderedFragments.Clear();
-				_renderPositionDeltas.Clear();
-				_renderPositionBaseGeneration = _renderPositionGeneration;
 				_renderedTextLength = textLength;
-				_usesBoundedRichLayout = true;
 				block.InvalidateMeasure();
 			}
 			else
 			{
-				// Math takes its styles from the fragment specs, projected as the rich layout projects them: the display
-				// block holds no inlines for it either.
-				if (block.Inlines.Count > 0)
-				{
-					block.Inlines.Clear();
-				}
-
-				_renderedFragments.Clear();
-				_renderPositionDeltas.Clear();
-				_usesBoundedRichLayout = false;
+				// Math takes its styles from the fragment specs, projected as the rich layout projects them.
 				var projector = _richTextLayoutSource ??= new RichTextLayoutSource(this);
 				projector.InvalidateParagraphs();
 				((MathTextLayoutSource)mathLayout!).StyleRuns = projector.ProjectStyleRuns(
@@ -256,11 +182,8 @@ namespace Microsoft.UI.Xaml.Controls
 					extension.SetText(document.PlainText);
 				}
 			}
-			_lastRenderWasRich = true;
 
 			_renderedTextVersion = document.TextVersion;
-			_renderedCharacterFormatVersion = document.CharacterFormatVersion;
-			_renderedParagraphFormatVersion = document.ParagraphFormatVersion;
 			ApplyParagraphAlignment();
 		}
 
@@ -312,194 +235,6 @@ namespace Microsoft.UI.Xaml.Controls
 					return false;
 			}
 		}
-
-		private bool RenderRuns(
-			TextBlock block,
-			global::Microsoft.UI.Text.RichEditTextDocument document,
-			int textLength,
-			IndexedRunCollection<FormatRun> runs,
-			IndexedRunCollection<ParagraphRun> paragraphRuns,
-			bool renderParagraphAlignments,
-			bool renderParagraphLayouts,
-			bool hasListFormatting,
-			global::Microsoft.UI.Text.RichEditTextDocument.RenderInvalidation? invalidation)
-		{
-			var inlines = block.Inlines;
-			var requiresFullDiff = !_lastRenderWasRich
-				|| _renderedFragments.Count == 0
-				|| invalidation is { Full: true }
-				|| hasListFormatting && invalidation is { ParagraphSemanticsChanged: true }
-				|| invalidation is null
-					&& (_renderedTextVersion != document.TextVersion
-						|| _renderedCharacterFormatVersion != document.CharacterFormatVersion
-						|| _renderedParagraphFormatVersion != document.ParagraphFormatVersion);
-			if (!requiresFullDiff
-				&& invalidation is null
-				&& _renderedTextVersion == document.TextVersion
-				&& _renderedCharacterFormatVersion == document.CharacterFormatVersion
-				&& _renderedParagraphFormatVersion == document.ParagraphFormatVersion)
-			{
-				return true;
-			}
-
-			var oldFirst = 0;
-			var oldLast = _renderedFragments.Count;
-			var newStart = 0;
-			var newEnd = textLength;
-			if (!requiresFullDiff && invalidation is { } localInvalidation)
-			{
-				FindAffectedFragmentRange(localInvalidation.OldStart, localInvalidation.OldEnd, out oldFirst, out oldLast);
-				oldFirst = Math.Max(0, oldFirst - 1);
-				oldLast = Math.Min(_renderedFragments.Count, oldLast + 1);
-				var oldSliceStart = GetRenderedFragmentStart(_renderedFragments[oldFirst]);
-				var oldSliceEnd = GetRenderedFragmentEnd(_renderedFragments[oldLast - 1]);
-				var textLengthDelta = textLength - _renderedTextLength;
-				newStart = MapOldRenderPosition(oldSliceStart, localInvalidation, textLengthDelta, mapEnd: false);
-				newEnd = MapOldRenderPosition(oldSliceEnd, localInvalidation, textLengthDelta, mapEnd: true);
-				newStart = Math.Clamp(newStart, 0, textLength);
-				newEnd = Math.Clamp(newEnd, newStart, textLength);
-			}
-			else
-			{
-				_renderFullDiffCount++;
-			}
-
-			var specs = BuildRenderFragmentSpecs(
-				document,
-				runs,
-				paragraphRuns,
-				newStart,
-				newEnd,
-				renderParagraphAlignments,
-				renderParagraphLayouts);
-			var resultingCount = _renderedFragments.Count - (oldLast - oldFirst) + specs.Count;
-			if (resultingCount > MaxRetainedInlineFragments)
-			{
-				return false;
-			}
-
-			var textLengthChange = textLength - _renderedTextLength;
-			if (!requiresFullDiff && invalidation is { } positionInvalidation && textLengthChange != 0)
-			{
-				_renderPositionDeltas.Add(new RenderPositionDelta(
-					positionInvalidation.OldStart,
-					positionInvalidation.OldEnd,
-					positionInvalidation.NewStart,
-					textLengthChange));
-				_renderPositionGeneration++;
-			}
-
-			var commonPrefix = 0;
-			var oldCount = oldLast - oldFirst;
-			while (commonPrefix < oldCount
-				&& commonPrefix < specs.Count
-				&& RenderFragmentMatches(_renderedFragments[oldFirst + commonPrefix], specs[commonPrefix]))
-			{
-				UpdateRenderedFragment(_renderedFragments[oldFirst + commonPrefix], specs[commonPrefix]);
-				commonPrefix++;
-			}
-
-			var commonSuffix = 0;
-			while (commonSuffix < oldCount - commonPrefix
-				&& commonSuffix < specs.Count - commonPrefix
-				&& RenderFragmentMatches(
-					_renderedFragments[oldLast - commonSuffix - 1],
-					specs[specs.Count - commonSuffix - 1]))
-			{
-				UpdateRenderedFragment(
-					_renderedFragments[oldLast - commonSuffix - 1],
-					specs[specs.Count - commonSuffix - 1]);
-				commonSuffix++;
-			}
-
-			var removeIndex = oldFirst + commonPrefix;
-			var removeCount = oldCount - commonPrefix - commonSuffix;
-			var insertCount = specs.Count - commonPrefix - commonSuffix;
-			var insertedFragments = new List<RenderedFragment>(insertCount);
-			var insertedInlines = new List<Inline>(insertCount);
-			for (var i = 0; i < insertCount; i++)
-			{
-				var fragment = CreateRenderedFragment(specs[commonPrefix + i], block.FontSize);
-				insertedFragments.Add(fragment);
-				insertedInlines.Add(fragment.Inline);
-			}
-
-			var updateKnownText = document.TextVersion != _renderedTextVersion;
-			var knownText = updateKnownText
-				? GetUpdatedDisplayText(block.Text, document, invalidation, requiresFullDiff)
-				: null;
-			if (_renderedFragments.Count == 0)
-			{
-				inlines.ReplaceRange(0, inlines.Count, insertedInlines, knownText, updateKnownText);
-				_renderedFragments.AddRange(insertedFragments);
-				_renderSpliceCount++;
-			}
-			else if (removeCount != 0 || insertCount != 0)
-			{
-				inlines.ReplaceRange(removeIndex, removeCount, insertedInlines, knownText, updateKnownText);
-				if (removeCount != 0)
-				{
-					_renderedFragments.RemoveRange(removeIndex, removeCount);
-				}
-				if (insertCount != 0)
-				{
-					_renderedFragments.InsertRange(removeIndex, insertedFragments);
-				}
-				_renderSpliceCount++;
-			}
-
-			if (requiresFullDiff)
-			{
-				_renderPositionDeltas.Clear();
-				_renderPositionBaseGeneration = _renderPositionGeneration;
-			}
-			else if (_renderPositionDeltas.Count >= MaxRenderPositionDeltas)
-			{
-				CompactRenderPositions();
-			}
-			_renderedTextLength = textLength;
-			return true;
-		}
-
-		private string GetUpdatedDisplayText(
-			string currentText,
-			global::Microsoft.UI.Text.RichEditTextDocument document,
-			global::Microsoft.UI.Text.RichEditTextDocument.RenderInvalidation? invalidation,
-			bool requiresFullDiff)
-		{
-			if (requiresFullDiff
-				|| invalidation is not { Full: false } textInvalidation
-				|| currentText.Length != _renderedTextLength
-				|| textInvalidation.OldStart < 0
-				|| textInvalidation.OldEnd < textInvalidation.OldStart
-				|| textInvalidation.OldEnd > currentText.Length)
-			{
-				return document.PlainText;
-			}
-
-			var replacement = document.GetTextInRange(textInvalidation.NewStart, textInvalidation.NewEnd);
-			return string.Concat(
-				currentText.AsSpan(0, textInvalidation.OldStart),
-				replacement.AsSpan(),
-				currentText.AsSpan(textInvalidation.OldEnd));
-		}
-
-		private List<RenderFragmentSpec> BuildRenderFragmentSpecs(
-			global::Microsoft.UI.Text.RichEditTextDocument document,
-			IndexedRunCollection<FormatRun> runs,
-			IndexedRunCollection<ParagraphRun> paragraphRuns,
-			int start,
-			int end,
-			bool renderParagraphAlignments,
-			bool renderParagraphLayouts)
-			=> new(EnumerateRenderFragmentSpecs(
-				document,
-				runs,
-				paragraphRuns,
-				start,
-				end,
-				renderParagraphAlignments,
-				renderParagraphLayouts));
 
 		private IEnumerable<RenderFragmentSpec> EnumerateRenderFragmentSpecs(
 			global::Microsoft.UI.Text.RichEditTextDocument document,
@@ -582,7 +317,6 @@ namespace Microsoft.UI.Xaml.Controls
 					renderParagraphLayouts ? paragraphLayout : null,
 					paragraphAlignment,
 					flowDirection);
-				_renderFragmentSpecificationCount++;
 
 				position += length;
 				if (position >= characterRunEnd)
@@ -595,79 +329,6 @@ namespace Microsoft.UI.Xaml.Controls
 					paragraphLayout = null;
 				}
 			}
-		}
-
-		private int CountRenderFragments(
-			global::Microsoft.UI.Text.RichEditTextDocument document,
-			IndexedRunCollection<FormatRun> runs,
-			IndexedRunCollection<ParagraphRun> paragraphRuns,
-			int start,
-			int end,
-			bool renderParagraphLayouts,
-			int stopAfter)
-		{
-			if (start >= end)
-			{
-				return 0;
-			}
-
-			var count = 0;
-			var position = start;
-			var characterRuns = runs.GetCursor(document.FindCharacterRunIndexForRender(position));
-			var paragraphRunsCursor = paragraphRuns.GetCursor(document.FindParagraphRunIndexForRender(position));
-			var paragraphEnd = 0;
-			while (position < end && characterRuns.IsValid && paragraphRunsCursor.IsValid)
-			{
-				var characterRun = characterRuns.Current;
-				var paragraphRun = paragraphRunsCursor.Current;
-				var hasList = renderParagraphLayouts
-					&& paragraphRun.Format.ListType is not global::Microsoft.UI.Text.MarkerType.None
-						and not global::Microsoft.UI.Text.MarkerType.Undefined;
-				if (hasList && position >= paragraphEnd)
-				{
-					paragraphEnd = document.GetParagraphEndForRender(position);
-				}
-
-				var characterRunEnd = characterRuns.End;
-				var paragraphRunEnd = paragraphRunsCursor.End;
-				var length = GetRenderFragmentLength(
-					document,
-					position,
-					end,
-					characterRunEnd,
-					paragraphRunEnd,
-					hasList && paragraphRun.Format.ListLevelIndex > 0 ? paragraphEnd : end,
-					characterRun.Format.InlineImage is not null);
-				if (length <= 0)
-				{
-					if (position >= characterRunEnd)
-					{
-						characterRuns.MoveNext();
-					}
-					if (position >= paragraphRunEnd)
-					{
-						paragraphRunsCursor.MoveNext();
-					}
-					continue;
-				}
-
-				count++;
-				if (count > stopAfter)
-				{
-					return count;
-				}
-				position += length;
-				if (position >= characterRunEnd)
-				{
-					characterRuns.MoveNext();
-				}
-				if (position >= paragraphRunEnd)
-				{
-					paragraphRunsCursor.MoveNext();
-				}
-			}
-
-			return count;
 		}
 
 		private static int GetRenderFragmentLength(
@@ -708,158 +369,6 @@ namespace Microsoft.UI.Xaml.Controls
 				length = Math.Min(length, 1);
 			}
 			return length;
-		}
-
-		private RenderedFragment CreateRenderedFragment(RenderFragmentSpec spec, double inheritedFontSize)
-		{
-			var run = CreateRun(spec.SourceText, spec.CharacterFormat, inheritedFontSize);
-			run.ParagraphAlignment = spec.ParagraphAlignment;
-			run.ParagraphLayout = spec.ParagraphLayout;
-			run.FlowDirection = spec.FlowDirection;
-
-			Inline inline;
-			if (spec.CharacterFormat.Link is not null)
-			{
-				var hyperlink = new Hyperlink();
-				hyperlink.Inlines.Add(run);
-				inline = hyperlink;
-			}
-			else
-			{
-				inline = run;
-			}
-
-			_renderFragmentCreationCount++;
-			return new RenderedFragment
-			{
-				Start = spec.Start,
-				Length = spec.Length,
-				SourceText = spec.SourceText,
-				CharacterFormat = spec.CharacterFormat,
-				ParagraphFormat = spec.ParagraphFormat,
-				ParagraphLayout = spec.ParagraphLayout,
-				ParagraphAlignment = spec.ParagraphAlignment,
-				FlowDirection = spec.FlowDirection,
-				Inline = inline,
-				Run = run,
-				PositionGeneration = _renderPositionGeneration,
-			};
-		}
-
-		private static bool RenderFragmentMatches(RenderedFragment fragment, RenderFragmentSpec spec)
-			=> string.Equals(fragment.SourceText, spec.SourceText, StringComparison.Ordinal)
-				&& (fragment.CharacterFormat.InlineImage is null && spec.CharacterFormat.InlineImage is null
-					? fragment.CharacterFormat.Equals(spec.CharacterFormat)
-					: ReferenceEquals(fragment.CharacterFormat, spec.CharacterFormat))
-				&& fragment.ParagraphFormat.Equals(spec.ParagraphFormat)
-				&& fragment.ParagraphAlignment == spec.ParagraphAlignment
-				&& fragment.FlowDirection == spec.FlowDirection
-				&& ParagraphLayoutsEqual(fragment.ParagraphLayout, spec.ParagraphLayout);
-
-		private void UpdateRenderedFragment(RenderedFragment fragment, RenderFragmentSpec spec)
-		{
-			fragment.Start = spec.Start;
-			fragment.Length = spec.Length;
-			fragment.SourceText = spec.SourceText;
-			fragment.CharacterFormat = spec.CharacterFormat;
-			fragment.ParagraphFormat = spec.ParagraphFormat;
-			fragment.ParagraphAlignment = spec.ParagraphAlignment;
-			fragment.FlowDirection = spec.FlowDirection;
-			fragment.PositionGeneration = _renderPositionGeneration;
-		}
-
-		private void FindAffectedFragmentRange(int start, int end, out int first, out int last)
-		{
-			first = 0;
-			last = _renderedFragments.Count;
-			if (_renderedFragments.Count == 0)
-			{
-				return;
-			}
-
-			var low = 0;
-			var high = _renderedFragments.Count;
-			while (low < high)
-			{
-				var middle = low + ((high - low) / 2);
-				var fragment = _renderedFragments[middle];
-				if (GetRenderedFragmentEnd(fragment) <= start)
-				{
-					low = middle + 1;
-				}
-				else
-				{
-					high = middle;
-				}
-			}
-			first = Math.Min(low, _renderedFragments.Count - 1);
-
-			if (start == end)
-			{
-				last = first + 1;
-				return;
-			}
-
-			low = first;
-			high = _renderedFragments.Count;
-			while (low < high)
-			{
-				var middle = low + ((high - low) / 2);
-				if (GetRenderedFragmentStart(_renderedFragments[middle]) < end)
-				{
-					low = middle + 1;
-				}
-				else
-				{
-					high = middle;
-				}
-			}
-			last = Math.Max(first + 1, low);
-		}
-
-		private int GetRenderedFragmentStart(RenderedFragment fragment)
-		{
-			if (fragment.PositionGeneration == _renderPositionGeneration)
-			{
-				return fragment.Start;
-			}
-			if (fragment.PositionGeneration < _renderPositionBaseGeneration)
-			{
-				throw new InvalidOperationException("The rendered fragment position generation is no longer available.");
-			}
-
-			var firstDelta = checked((int)(fragment.PositionGeneration - _renderPositionBaseGeneration));
-			for (var i = firstDelta; i < _renderPositionDeltas.Count; i++)
-			{
-				var delta = _renderPositionDeltas[i];
-				if (fragment.Start <= delta.OldStart)
-				{
-					continue;
-				}
-				if (fragment.Start >= delta.OldEnd)
-				{
-					fragment.Start += delta.TextLengthDelta;
-				}
-				else
-				{
-					fragment.Start = delta.NewStart;
-				}
-			}
-			fragment.PositionGeneration = _renderPositionGeneration;
-			return fragment.Start;
-		}
-
-		private int GetRenderedFragmentEnd(RenderedFragment fragment)
-			=> GetRenderedFragmentStart(fragment) + fragment.Length;
-
-		private void CompactRenderPositions()
-		{
-			foreach (var fragment in _renderedFragments)
-			{
-				_ = GetRenderedFragmentStart(fragment);
-			}
-			_renderPositionDeltas.Clear();
-			_renderPositionBaseGeneration = _renderPositionGeneration;
 		}
 
 		private static int MapOldRenderPosition(
@@ -1152,98 +661,6 @@ namespace Microsoft.UI.Xaml.Controls
 			return builder.ToString();
 		}
 
-		private static Run CreateRun(string text, CharacterFormatState format, double inheritedFontSize)
-		{
-			var run = new Run
-			{
-				Text = format.AllCaps ? ToUpperPreservingUtf16Length(text, format.LanguageTag) : text,
-				RichEditKerningThreshold = format.Kerning,
-				RichEditLanguageTag = string.IsNullOrEmpty(format.LanguageTag) ? null : format.LanguageTag,
-				RichEditTextScript = format.TextScript,
-				RichEditSmallCaps = format.SmallCaps && !format.AllCaps,
-				RichEditOutline = format.Outline,
-				OwnerSetsFlowDirection = true,
-			};
-			run.CharacterBackground = format.Background;
-			run.IsHidden = format.Hidden;
-			if (format.InlineImage is { } inlineImage)
-			{
-				run.InlineObject = new InlineObjectInfo(
-					inlineImage.GetDecodedImage(),
-					inlineImage.TextureKey,
-					inlineImage.Width,
-					inlineImage.Height,
-					inlineImage.Ascent,
-					inlineImage.VerticalAlignment);
-			}
-
-			if (format.HasFontWeight)
-			{
-				run.FontWeight = new global::Windows.UI.Text.FontWeight((ushort)Math.Clamp(format.Weight, 0, 999));
-			}
-
-			if (format.HasFontStyle)
-			{
-				run.FontStyle = format.GetEffectiveFontStyle(global::Windows.UI.Text.FontStyle.Normal);
-			}
-
-			if (format.HasFontStretch)
-			{
-				run.FontStretch = format.FontStretch;
-			}
-
-			var decorations = global::Windows.UI.Text.TextDecorations.None;
-			if (format.Underline is not global::Microsoft.UI.Text.UnderlineType.None and not global::Microsoft.UI.Text.UnderlineType.Undefined)
-			{
-				decorations |= global::Windows.UI.Text.TextDecorations.Underline;
-				run.RichEditUnderlineType = format.Underline;
-			}
-
-			if (format.Strikethrough)
-			{
-				decorations |= global::Windows.UI.Text.TextDecorations.Strikethrough;
-			}
-
-			if (decorations != global::Windows.UI.Text.TextDecorations.None)
-			{
-				run.TextDecorations = decorations;
-			}
-
-			if (format.Foreground is { } color)
-			{
-				run.Foreground = new SolidColorBrush(color);
-			}
-
-			if (format.Size > 0)
-			{
-				run.FontSize = format.Size * DipsPerPoint;
-			}
-
-			var sourceFontSize = format.Size > 0 ? format.Size * DipsPerPoint : inheritedFontSize;
-			run.RichEditBaselineOffset = format.Position * (float)DipsPerPoint;
-			if (format.Superscript || format.Subscript)
-			{
-				run.FontSize = sourceFontSize * ScriptFontScale;
-				run.RichEditBaselineOffset += (float)(sourceFontSize * (format.Superscript ? SuperscriptOffsetEm : SubscriptOffsetEm));
-			}
-
-			if (format.Spacing != 0)
-			{
-				var fontSizeInPoints = format.Size > 0 ? format.Size : (float)(inheritedFontSize / DipsPerPoint);
-				if (fontSizeInPoints > 0)
-				{
-					run.CharacterSpacing = (int)Math.Round(format.Spacing / fontSizeInPoints * 1000, MidpointRounding.AwayFromZero);
-				}
-			}
-
-			if (!string.IsNullOrEmpty(format.Name))
-			{
-				run.FontFamily = new FontFamily(format.Name);
-			}
-
-			return run;
-		}
-
 		private static string ToUpperPreservingUtf16Length(string text, string languageTag)
 		{
 			CultureInfo culture;
@@ -1290,49 +707,5 @@ namespace Microsoft.UI.Xaml.Controls
 			return transformed is null ? text : new string(transformed);
 		}
 
-		internal bool AreRenderedFragmentsValid()
-		{
-			if (_renderPositionBaseGeneration + _renderPositionDeltas.Count != _renderPositionGeneration)
-			{
-				return false;
-			}
-			if (!_lastRenderWasRich)
-			{
-				return _renderedFragments.Count == 0;
-			}
-			if (_textBoxView?.DisplayBlock is not { } block)
-			{
-				return false;
-			}
-			if (_usesBoundedRichLayout)
-			{
-				return _renderedFragments.Count == 0
-					&& ReferenceEquals(block.CustomTextLayout, _richTextLayoutSource)
-					&& block.Inlines.Count == 0;
-			}
-			if (block.Inlines.Count != _renderedFragments.Count)
-			{
-				return false;
-			}
-
-			var position = 0;
-			for (var i = 0; i < _renderedFragments.Count; i++)
-			{
-				var fragment = _renderedFragments[i];
-				if (GetRenderedFragmentStart(fragment) != position
-					|| fragment.Length != fragment.SourceText.Length
-					|| !ReferenceEquals(fragment.Inline, block.Inlines[i])
-					|| !string.Equals(
-						GetPlainTextSlice(position, fragment.Length),
-						fragment.SourceText,
-						StringComparison.Ordinal))
-				{
-					return false;
-				}
-				position += fragment.Length;
-			}
-
-			return position == GetPlainTextLength();
-		}
 	}
 }
