@@ -138,7 +138,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				var block = GetDisplayBlock(editor);
-				var run = block.Inlines.OfType<Run>().First();
+				var run = editor.GetRenderedRunsForTesting().First();
 				Assert.IsNotNull(run.ParagraphLayout);
 				Assert.HasCount(1, run.ParagraphLayout.Tabs);
 				var tab = run.ParagraphLayout.Tabs[0];
