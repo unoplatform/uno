@@ -61,6 +61,14 @@ public static class FontFallback
 	}
 
 	/// <summary>
+	/// In the browser, downloads a fallback family by name ahead of the text that needs it (a preload): <c>true</c> once it is
+	/// loaded, <c>false</c> if it couldn't be. <c>null</c> where the family isn't one the fallback downloads: another platform,
+	/// or a name the fallback doesn't know (it is matched exactly). Naming a family in a FontFamily doesn't download it.
+	/// </summary>
+	internal static async Task<bool?> PreloadFamilyAsync(string family)
+		=> OperatingSystem.IsBrowser() ? await (_noto ??= NotoFontFallbackService.Instance).FetchFontFamily(family) : null;
+
+	/// <summary>
 	/// Resolves a font that can render <paramref name="codepoint"/> via the platform fallback, or <c>null</c>. Callers
 	/// try their own installed-font lookup first and only reach here on a miss. Completes synchronously except for the
 	/// browser's on-demand Noto fetch.
