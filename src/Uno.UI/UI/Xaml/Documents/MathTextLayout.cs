@@ -25,6 +25,12 @@ internal sealed class MathTextLayoutSource : ICustomTextLayout
 		_document = document;
 	}
 
+	/// <summary>
+	/// The styles of the document's text, as runs in text order (their text, fonts and foreground): the editor's fragment
+	/// specs projected as the rich layout projects them.
+	/// </summary>
+	internal Inline[]? StyleRuns { get; set; }
+
 	public IParsedText Create(
 		Size availableSize,
 		Inline[] inlines,
@@ -36,7 +42,7 @@ internal sealed class MathTextLayoutSource : ICustomTextLayout
 		=> new MathParsedText(
 			_document,
 			availableSize,
-			inlines,
+			StyleRuns ?? inlines,
 			defaultFontDetails,
 			fontListener,
 			defaultForeground,
