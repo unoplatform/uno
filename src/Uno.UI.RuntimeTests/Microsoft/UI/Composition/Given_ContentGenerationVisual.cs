@@ -125,6 +125,66 @@ public class Given_ContentGenerationVisual
 		AssertPaints([visible, follower], 2, 2);
 	}
 
+	[TestMethod]
+	public void When_Generation_Advances_From_An_Order_Then_Only_The_Followers_From_It_Record()
+	{
+		var compositor = TestServices.WindowHelper.XamlRoot.Compositor;
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(100, 100);
+		var generation = new ContentGeneration(root);
+		var bands = new[] { new CountingVisual(compositor, generation, 0, 0), new CountingVisual(compositor, generation, 20, 1), new CountingVisual(compositor, generation, 40, 2), new CountingVisual(compositor, generation, 60, 3) };
+		foreach (var band in bands)
+		{
+			root.Children.InsertAtTop(band);
+		}
+
+		Render(root);
+		AssertPaints(bands, 1, 1, 1, 1);
+
+		generation.Advance(2);
+		Render(root);
+		AssertPaints(bands, 1, 1, 2, 2);
+
+		// Several advances between two paints: each visual records once if any of them reached its order.
+		generation.Advance(3);
+		generation.Advance(1);
+		Render(root);
+		AssertPaints(bands, 1, 2, 3, 3);
+
+		// The generation remembers 63 advances: none is lost, and none makes stale more than its orders.
+		for (var i = 0; i < 63; i++)
+		{
+			generation.Advance(3);
+		}
+		Render(root);
+		AssertPaints(bands, 1, 2, 3, 4);
+
+		generation.Advance(0);
+		for (var i = 0; i < 62; i++)
+		{
+			generation.Advance(3);
+		}
+		Render(root);
+		AssertPaints(bands, 2, 3, 4, 5);
+
+		// Past them, every visual that missed them records again: more than needed, never less.
+		for (var i = 0; i < 64; i++)
+		{
+			generation.Advance(3);
+		}
+		Render(root);
+		AssertPaints(bands, 3, 4, 5, 6);
+
+		// A visual's order is its own: one removed and one added in its place leave the others' orders as they were.
+		root.Children.Remove(bands[1]);
+		var replacement = new CountingVisual(compositor, generation, 20, 1);
+		root.Children.InsertAbove(replacement, bands[0]);
+		Render(root);
+		generation.Advance(2);
+		Render(root);
+		AssertPaints([bands[0], replacement, bands[2], bands[3]], 3, 1, 6, 7);
+	}
+
 	private static void AssertPaints(CountingVisual[] visuals, params int[] expected)
 	{
 		for (var i = 0; i < visuals.Length; i++)
@@ -158,11 +218,16 @@ public class Given_ContentGenerationVisual
 
 	private sealed class CountingVisual : ContentGenerationVisual
 	{
-		public CountingVisual(Compositor compositor, ContentGeneration generation, float y) : base(compositor, generation)
+		private readonly int _order;
+
+		public CountingVisual(Compositor compositor, ContentGeneration generation, float y, int order = 0) : base(compositor, generation)
 		{
+			_order = order;
 			Size = new Vector2(100, 10);
 			Offset = new Vector3(0, y, 0);
 		}
+
+		internal override int GenerationOrder => _order;
 
 		public int PaintCount { get; private set; }
 
