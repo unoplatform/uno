@@ -731,6 +731,48 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			Assert.AreEqual(1, listControl.SelectedIndex);
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26386")]
+		public async Task When_SelectedItem_Set_With_ItemsSource_Before_Load()
+		{
+			var source = new ObservableCollection<string>(new[] { "x", "y", "z" });
+			var treeView = new TreeView { Width = 300, Height = 400, ItemsSource = source };
+			var selectionChanges = new List<(object[] Added, object[] Removed)>();
+			void OnSelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs e) =>
+				selectionChanges.Add((e.AddedItems.ToArray(), e.RemovedItems.ToArray()));
+			treeView.SelectionChanged += OnSelectionChanged;
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				treeView.SelectedItem = "y";
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("y", treeView.SelectedNode?.Content);
+				Assert.AreEqual(1, treeView.SelectedNodes.Count);
+				Assert.AreEqual(1, treeView.SelectedItems.Count);
+				Assert.AreEqual(1, selectionChanges.Count);
+				CollectionAssert.AreEqual(new object[] { "y" }, selectionChanges[0].Added);
+				CollectionAssert.AreEqual(Array.Empty<object>(), selectionChanges[0].Removed);
+
+				source.Remove("y");
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsNull(treeView.SelectedItem);
+				Assert.AreEqual(0, treeView.SelectedNodes.Count);
+				Assert.AreEqual(0, treeView.SelectedItems.Count);
+				Assert.AreEqual(2, selectionChanges.Count);
+				CollectionAssert.AreEqual(Array.Empty<object>(), selectionChanges[1].Added);
+				CollectionAssert.AreEqual(new object[] { "y" }, selectionChanges[1].Removed);
+			}
+			finally
+			{
+				treeView.SelectionChanged -= OnSelectionChanged;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO
 		[TestMethod]
 		[RequiresFullWindow]
