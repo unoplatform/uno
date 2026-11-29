@@ -86,6 +86,27 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal bool UsesBoundedRichLayout => _usesBoundedRichLayout;
 
+		// Test hooks: what the display block shows, as runs (copies of the projection, with every property it sets) and as
+		// text. The display block holds no inlines and no text of its own: its layout reads the document.
+		internal IReadOnlyList<Run> GetRenderedRunsForTesting()
+			=> _textBoxView?.DisplayBlock is { CustomTextLayout: RichTextLayoutSource source } block
+				? source.GetRenderedRunsForTesting(block)
+				: Array.Empty<Run>();
+
+		internal string GetRenderedTextForTesting()
+		{
+			var text = new StringBuilder();
+			foreach (var run in GetRenderedRunsForTesting())
+			{
+				text.Append(run.Text);
+			}
+
+			return text.ToString();
+		}
+
+		// Test hook: the block stack that lays the document out (null for math, or before the first layout).
+		internal Documents.BlockStack? BlockStackForTesting => _richTextLayoutSource?.Stack;
+
 		internal int BoundedRichLayoutCreateCount => _boundedRichLayoutCreateCount;
 
 		internal long BoundedRichLayoutRunVisitCount => _boundedRichLayoutRunVisitCount;
@@ -136,17 +157,9 @@ namespace Microsoft.UI.Xaml.Controls
 				_usesBoundedRichLayout = false;
 			}
 			var mathLayout = GetMathLayout(document.StructuredMath);
-			var useBoundedRichLayout = mathLayout is null
-				&& (_usesBoundedRichLayout && renderInvalidation is not { Full: true }
-					|| textLength > MaxRetainedInlineTextLength
-					|| CountRenderFragments(
-						document,
-						runs,
-						paragraphRuns,
-						0,
-						textLength,
-						renderParagraphLayouts,
-						MaxRetainedInlineFragments) > MaxRetainedInlineFragments);
+			// Every document but math is laid out per block, whatever its size: the stack lays out only the blocks an edit
+			// touched, so a small document costs what a large one's edit does.
+			var useBoundedRichLayout = mathLayout is null;
 			RichTextLayoutSource? richTextLayoutSource = null;
 			if (useBoundedRichLayout)
 			{
