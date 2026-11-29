@@ -645,6 +645,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				// The blocks' glyphs join the page's runs: one run per font, color and chunk of page lines, as in one layout.
 				Assert.AreEqual(whole.glyphRuns, stack.glyphRuns, "glyph runs");
+
+				// And in the same order, which shows where glyphs overlap: chunk by chunk, each chunk's colors and fonts in the
+				// order they first come (a selection's foreground is a second color; right to left reorders nothing).
+				var wholeGlyphs = whole.entries.Where(e => e.StartsWith("glyph ", StringComparison.Ordinal)).ToList();
+				var stackGlyphs = stack.entries.Where(e => e.StartsWith("glyph ", StringComparison.Ordinal)).ToList();
+				Assert.AreEqual(wholeGlyphs.Count, stackGlyphs.Count, "glyphs");
+				var firstDifference = Enumerable.Range(0, wholeGlyphs.Count).FirstOrDefault(i => !SameUpToRounding(wholeGlyphs[i], stackGlyphs[i], DrawTolerance), -1);
+				Assert.AreEqual(-1, firstDifference, firstDifference < 0 ? "" : $"glyph {firstDifference}: whole {wholeGlyphs[firstDifference]}; stack {stackGlyphs[firstDifference]}");
+				var parsed = wholeBox.TextBoxView!.DisplayBlock.ParsedText;
+				var lineTops = Enumerable.Range(0, parsed.VisualLineCount).Select(i => parsed.GetVisualLine(i).Bounds.Top).ToList();
+				int ChunkOf(string glyph)
+				{
+					var y = double.Parse(glyph.Split(' ')[2].Split(',')[1], CultureInfo.InvariantCulture);
+					var line = lineTops.FindLastIndex(top => top <= y);
+					return Math.Max(0, line) / UnicodeText.LinesPerChunk;
+				}
+				var chunks = wholeGlyphs.Select(ChunkOf).ToList();
+				Assert.IsGreaterThan(0, chunks.Max(), "the text spans several chunks");
+				var back = Enumerable.Range(1, chunks.Count - 1).FirstOrDefault(i => chunks[i] < chunks[i - 1], -1);
+				Assert.AreEqual(-1, back, back < 0 ? "" : $"glyph {back} goes back from chunk {chunks[back - 1]} to chunk {chunks[back]}: {wholeGlyphs[back]}");
 			}
 			finally
 			{

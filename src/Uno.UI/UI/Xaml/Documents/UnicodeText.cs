@@ -1778,9 +1778,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		public int LastLine = -1;
 		public int RunChunk = -1;
 		public float FontSize;
+		public uint Color;
+		public bool Outline;
+		public IFont? Font;
 
 		// Called before the glyphs of a cluster on that page line are added.
-		public void OnLine(int pageLine)
+		public void OnLine(int pageLine, DrawBuffers buffers)
 		{
 			if (pageLine == LastLine)
 			{
@@ -1792,6 +1795,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			{
 				RunStarts.Add(Glyphs.Count);
 				RunChunk = chunk;
+				buffers.AddRun(chunk, this, RunStarts.Count - 1);
 			}
 
 			LastLine = pageLine;
@@ -1803,8 +1807,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			DrawBuffers.Reset(Positions, trim);
 			DrawBuffers.Reset(RunStarts, trim);
 			LastLine = RunChunk = -1;
+			Font = null;
 		}
 	}
+
+	// A glyph run of a batch, with the page chunk it is drawn in and the order its color and font first came in.
+	internal readonly record struct GlyphRunEntry(int Chunk, int Sequence, GlyphBatch Batch, int Run);
 
 	// The working collections of a draw. Painting runs on every invalidation, often once per paragraph, so the UI thread
 	// reuses one set instead of allocating it per call; a nested draw gets its own. The layouts of one recording (the
@@ -1823,13 +1831,37 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		private readonly Stack<GlyphBatch> _freeBatches = new();
 		public bool InUse;
 
+		// The runs of the glyphs gathered so far, drawn chunk by chunk and, within a chunk, in the order their colors and
+		// fonts first came: a chunk then draws the same whichever lines a recording holds (a band of a long text, or all).
+		public readonly List<GlyphRunEntry> Runs = new();
+		private bool _runsOutOfOrder;
+		public int LastGlyphRunCount;
+
 		public Dictionary<IFont, GlyphBatch> RentFontMap() => _freeFontMaps.Count > 0 ? _freeFontMaps.Pop() : new();
 
-		public GlyphBatch RentBatch(float fontSize)
+		public GlyphBatch RentBatch(FontDetails fontDetails, uint color, bool outline)
 		{
 			var batch = _freeBatches.Count > 0 ? _freeBatches.Pop() : new GlyphBatch();
-			batch.FontSize = fontSize;
+			(batch.FontSize, batch.Font, batch.Color, batch.Outline) = (fontDetails.FontSize, fontDetails.FontHandle, color, outline);
 			return batch;
+		}
+
+		public void AddRun(int chunk, GlyphBatch batch, int run)
+		{
+			// Layouts drawn out of page order (or lines given out of order) add a chunk before one already added.
+			_runsOutOfOrder |= Runs.Count > 0 && chunk < Runs[^1].Chunk;
+			Runs.Add(new GlyphRunEntry(chunk, Runs.Count, batch, run));
+		}
+
+		public ReadOnlySpan<GlyphRunEntry> GetRunsInDrawOrder()
+		{
+			var runs = CollectionsMarshal.AsSpan(Runs);
+			if (_runsOutOfOrder)
+			{
+				runs.Sort(static (a, b) => a.Chunk != b.Chunk ? a.Chunk.CompareTo(b.Chunk) : a.Sequence.CompareTo(b.Sequence));
+			}
+
+			return runs;
 		}
 
 		// The glyphs the recording gathered so far, over all its flushes.
@@ -1875,6 +1907,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			}
 
 			Glyphs.Clear();
+			Runs.Clear();
+			_runsOutOfOrder = false;
 		}
 
 		// The buffers keep the capacity of an ordinary page of text, about 16K glyphs (32 KB of ids and 128 KB of
@@ -1914,38 +1948,43 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		buffers.InUse = false;
 	}
 
-	/// <summary>Draws the glyphs gathered so far, one run per font, color and page chunk, and empties the batches.</summary>
+	/// <summary>
+	/// Draws the glyphs gathered so far, one run per font, color and page chunk, chunk by chunk and within a chunk in the
+	/// order the colors and fonts first came, and empties the batches.
+	/// </summary>
 	internal static void FlushGlyphs(IDrawingSession drawingSession, DrawBuffers buffers)
 	{
 		// Outline glyphs are assembled into a path (drawn neutrally); color glyphs (emoji) become images.
-		foreach (var ((color, outline), fontToGlyphs) in buffers.Glyphs)
+		var runs = buffers.GetRunsInDrawOrder();
+		for (var i = 0; i < runs.Length; i++)
 		{
-			var paintColor = UnpackColor(color);
-			foreach (var (font, batch) in fontToGlyphs)
-			{
-				var allGlyphs = CollectionsMarshal.AsSpan(batch.Glyphs);
-				var allPositions = CollectionsMarshal.AsSpan(batch.Positions);
-				for (var run = 0; run < batch.RunStarts.Count; run++)
-				{
-					var start = batch.RunStarts[run];
-					var end = run + 1 < batch.RunStarts.Count ? batch.RunStarts[run + 1] : allGlyphs.Length;
-					var glyphSpan = allGlyphs[start..end];
-					var positionSpan = allPositions[start..end];
+			ref readonly var entry = ref runs[i];
+			var batch = entry.Batch;
+			var allGlyphs = CollectionsMarshal.AsSpan(batch.Glyphs);
+			var allPositions = CollectionsMarshal.AsSpan(batch.Positions);
+			var runStarts = CollectionsMarshal.AsSpan(batch.RunStarts);
+			var start = runStarts[entry.Run];
+			var end = entry.Run + 1 < runStarts.Length ? runStarts[entry.Run + 1] : allGlyphs.Length;
+			var glyphSpan = allGlyphs[start..end];
+			var positionSpan = allPositions[start..end];
 
-					if (outline)
-					{
-						drawingSession.StrokeGlyphRun(font, glyphSpan, positionSpan, 0, paintColor, Math.Max(1, batch.FontSize / 24));
-					}
-					else
-					{
-						drawingSession.DrawGlyphRun(font, glyphSpan, positionSpan, 0, paintColor);
-					}
-				}
+			if (batch.Outline)
+			{
+				drawingSession.StrokeGlyphRun(batch.Font!, glyphSpan, positionSpan, 0, UnpackColor(batch.Color), Math.Max(1, batch.FontSize / 24));
+			}
+			else
+			{
+				drawingSession.DrawGlyphRun(batch.Font!, glyphSpan, positionSpan, 0, UnpackColor(batch.Color));
 			}
 		}
 
+		buffers.LastGlyphRunCount = runs.Length;
 		buffers.ClearGlyphs();
 	}
+
+	// The number of glyph runs of the last flush on this thread.
+	internal static int LastDrawGlyphRunCountForTesting => _drawBuffers?.LastGlyphRunCount ?? 0;
+
 
 	/// <summary>
 	/// Draws the layers <paramref name="layers"/> of the given lines into <paramref name="buffers"/>, which the layouts of
@@ -2283,11 +2322,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 					}
 					if (!fontToGlyphs.TryGetValue(fontDetails.FontHandle, out batch))
 					{
-						fontToGlyphs[fontDetails.FontHandle] = batch = buffers.RentBatch(fontDetails.FontSize);
+						fontToGlyphs[fontDetails.FontHandle] = batch = buffers.RentBatch(fontDetails, key.Item1, key.Item2);
 					}
 					(lastBatch, lastBatchKey) = (batch, (key.Item1, key.Item2, fontDetails.FontHandle));
 				}
-				batch.OnLine(pageLine + lineIndex);
+				batch.OnLine(pageLine + lineIndex, buffers);
 				var glyphs = batch.Glyphs;
 				var positions = batch.Positions;
 
