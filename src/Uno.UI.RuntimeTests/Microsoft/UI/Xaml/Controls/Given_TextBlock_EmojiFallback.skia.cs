@@ -251,6 +251,54 @@ public class Given_TextBlock_EmojiFallback
 		Assert.AreEqual(1, attempts);
 	}
 
+	[TestMethod]
+	public async Task When_Emoji_Font_Download_Is_Slow_But_Progressing_Then_It_Is_Not_Timed_Out()
+	{
+		// 30 chunks, 50 ms apart: 1.5 s in all, far past the 200 ms the test allows between two bytes. The bytes aren't the font,
+		// so the fetch ends on the integrity check, not on the timeout.
+		var fetch = NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(new TricklingStream(chunks: 30, delayMs: 50)), TimeSpan.FromMilliseconds(200), CancellationToken.None);
+
+		await Assert.ThrowsExactlyAsync<InvalidDataException>(() => fetch);
+	}
+
+	// A response whose body arrives slowly, a chunk at a time.
+	private sealed class TricklingStream(int chunks, int delayMs) : Stream
+	{
+		private int _sent;
+
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => throw new NotSupportedException();
+		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		{
+			if (_sent == chunks)
+			{
+				return 0;
+			}
+
+			await Task.Delay(delayMs, ct);
+			_sent++;
+			var length = Math.Min(1000, buffer.Length);
+			buffer.Span[..length].Fill(1);
+			return length;
+		}
+
+		public override void Flush()
+		{
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+	}
+
 	// A response whose body never arrives.
 	private sealed class StalledStream : Stream
 	{

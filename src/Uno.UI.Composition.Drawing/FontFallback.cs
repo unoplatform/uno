@@ -30,6 +30,8 @@ public static class FontFallback
 	private static readonly Dictionary<(IFontProvider, string, FontWeight, FontStretch, FontStyle, float), IFont?> _fetched = new();
 	// One loaded file per family: each size and style is built from it, rather than loading the family's bytes again.
 	private static readonly Dictionary<(IFontProvider, string), IFontFile?> _files = new();
+	// The family's file while its bytes are requested and loaded, so callers for other sizes wait for it rather than ask again.
+	private static readonly Dictionary<(IFontProvider, string), Task<(bool Loaded, IFontFile? File)>> _pendingFiles = new();
 	private static readonly object _fetchedGate = new();
 	private static (string path, IFont probe)[]? _androidSystemFonts;
 	private static readonly object _androidGate = new();
@@ -182,6 +184,34 @@ public static class FontFallback
 			}
 		}
 
+		Task<(bool Loaded, IFontFile? File)> pending;
+		lock (_fetchedGate)
+		{
+			if (!_pendingFiles.TryGetValue((provider, family), out pending!))
+			{
+				_pendingFiles[(provider, family)] = pending = LoadFontFile(provider, fallback, family, weight, stretch, style);
+			}
+		}
+
+		try
+		{
+			return await pending;
+		}
+		finally
+		{
+			lock (_fetchedGate)
+			{
+				if (_pendingFiles.TryGetValue((provider, family), out var current) && current == pending)
+				{
+					_pendingFiles.Remove((provider, family));
+				}
+			}
+		}
+	}
+
+	// Only this reads the stream: a caller resuming later must not find it disposed by the first one.
+	private static async Task<(bool Loaded, IFontFile? File)> LoadFontFile(IFontProvider provider, IFontFallbackService fallback, string family, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
 		Stream? stream;
 		try
 		{
@@ -189,7 +219,7 @@ public static class FontFallback
 		}
 		catch (Exception e)
 		{
-			typeof(FontFallback).LogError()?.Error($"Failed to get the fallback font {family}", e);
+			typeof(FontFallback).LogError()?.Error($"Failed to get the fallback font {family}: {e.GetType().Name}: {e.Message}", e);
 			return (false, null);
 		}
 
@@ -210,7 +240,7 @@ public static class FontFallback
 					}
 					catch (Exception e)
 					{
-						typeof(FontFallback).LogError()?.Error($"Failed to load the fallback font {family}", e);
+						typeof(FontFallback).LogError()?.Error($"Failed to load the fallback font {family}: {e.GetType().Name}: {e.Message}", e);
 					}
 
 					_files[(provider, family)] = file;
