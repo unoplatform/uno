@@ -44,6 +44,28 @@ public class Given_AdditionalContentRoots
 	}
 
 	[TestMethod]
+	public void When_TheRootsAreNull_Then_SettingThemFails()
+	{
+		Assert.ThrowsExactly<ArgumentNullException>(() => WinRTFeatureConfiguration.Package.AdditionalContentRoots = null!);
+		Assert.ThrowsExactly<ArgumentNullException>(() => WinRTFeatureConfiguration.Package.AdditionalContentRoots = [null!]);
+	}
+
+	[TestMethod]
+	public void When_ARootIsRelative_Then_SettingThemFails()
+		=> Assert.ThrowsExactly<ArgumentException>(() => WinRTFeatureConfiguration.Package.AdditionalContentRoots = ["relative-folder"]);
+
+	[TestMethod]
+	public void When_TheListIsChangedAfterItWasSet_Then_TheRootsDoNotChange()
+	{
+		var roots = new System.Collections.Generic.List<string> { _root };
+		WinRTFeatureConfiguration.Package.AdditionalContentRoots = roots;
+
+		roots.Clear();
+
+		CollectionAssert.AreEqual(new[] { _root }, WinRTFeatureConfiguration.Package.AdditionalContentRoots.ToArray());
+	}
+
+	[TestMethod]
 	public async Task When_FileIsOnlyInAnAdditionalRoot_Then_ApplicationUriFindsIt()
 	{
 		var path = WriteAdditional("only-there.txt", "additional");
@@ -126,6 +148,30 @@ public class Given_AdditionalContentRoots
 		var resolved = await PlatformImageHelpers.GetScaledPath(Uri("shared.png"), ResolutionScale.Scale100Percent);
 
 		Assert.AreEqual(installed, Path.GetFullPath(resolved));
+	}
+
+	[TestMethod]
+	public async Task When_TheInstallFolderHasAScaledFileAndARootHasThePlainOne_Then_TheInstallFolderWins()
+	{
+		WriteAdditional("icon.png", "additional");
+		var installedScaled = WriteInstalled("icon.scale-100.png", "installed");
+
+		var resolved = await PlatformImageHelpers.GetScaledPath(Uri("icon.png"), ResolutionScale.Scale100Percent);
+
+		Assert.AreEqual(installedScaled, Path.GetFullPath(resolved));
+	}
+
+	[TestMethod]
+	public void When_ImageArrivesAfterBitmapImageFirstAskedForIt_Then_ItIsFound()
+	{
+		var rawPath = $"/{_folder}/arrives.png";
+		var missing = Microsoft.UI.Xaml.Media.Imaging.BitmapImage.GetScaledPath(rawPath, ResolutionScale.Scale100Percent);
+		var arrived = WriteAdditional("arrives.png", "100");
+
+		var resolved = Microsoft.UI.Xaml.Media.Imaging.BitmapImage.GetScaledPath(rawPath, ResolutionScale.Scale100Percent);
+
+		Assert.AreEqual(Path.Combine(_installed, "arrives.png"), Path.GetFullPath(missing));
+		Assert.AreEqual(arrived, Path.GetFullPath(resolved));
 	}
 
 	[TestMethod]
