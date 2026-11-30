@@ -250,6 +250,8 @@ public class Given_TextBlock_TextScaling
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[DynamicDependency("ScheduleFontScaleRefresh", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
+	[UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The Android runtime is only present on the platform this test runs on.")]
 	public async Task When_FontScaleRefresh_Has_No_DecorView()
 	{
 		var scheduleFontScaleRefresh = GetApplicationActivityType().GetMethod(
