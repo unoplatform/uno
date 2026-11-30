@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -27,8 +28,8 @@ public class Given_AdditionalContentRoots
 	public void Initialize()
 	{
 		// A folder name of its own per test: resolved image paths are cached for the life of the process.
-		_folder = "content-roots-" + Guid.NewGuid().ToString("N");
-		_root = Path.Combine(Path.GetTempPath(), "uno-additional-root-" + Guid.NewGuid().ToString("N"));
+		_folder = "content-roots-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
+		_root = Path.Combine(Path.GetTempPath(), "uno-additional-root-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
 		_installed = Path.Combine(Package.Current.InstalledPath, _folder);
 		Directory.CreateDirectory(Path.Combine(_root, _folder));
 		Directory.CreateDirectory(_installed);
