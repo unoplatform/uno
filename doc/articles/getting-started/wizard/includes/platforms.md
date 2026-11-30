@@ -41,5 +41,5 @@ When Android is selected, these options add support for more Android form factor
 On the command line, these options use their full names and take `true`:
 
 ```dotnetcli
-dotnet new unoapp --includeAndroidTV true --includeAndroidAuto true --includeAndroidWear true -platforms android
+dotnet new unoapp -platforms android --includeAndroidTV true --includeAndroidAuto true --includeAndroidWear true
 ```
