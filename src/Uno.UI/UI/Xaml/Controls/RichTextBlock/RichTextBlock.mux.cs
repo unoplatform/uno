@@ -90,6 +90,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnUnloaded();
 			_forceFocusedForContextFlyout = false;
+			TextBandHost.Find(Visual)?.DiscardRecordings();
 		}
 
 		// CRichTextBlock::EnterImpl
@@ -195,16 +196,20 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			Visual.Compositor.InvalidateRender(Visual);
 
+			var drawn = false;
 			if (_pageNode is not null && !_pageNode.IsMeasureDirty())
 			{
 				_pageNode.Arrange(finalSize);
 
 				// CRichTextBlock renders the page node after arranging it; the lines it records are painted by the visual.
+				drawn = !_pageNode.IsDrawBypassed();
 				_pageNode.Draw(false);
 			}
 
 			var result = base.ArrangeOverride(finalSize);
 			UpdateIsTextTrimmed();
+			// A long page is recorded in bands, laid out here, outside the render walk.
+			RichTextPageLines.UpdateBands(this, Visual, _pageNode, this, drawn, result.Width);
 			return result;
 		}
 
@@ -312,7 +317,12 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		internal void Draw(in Visual.PaintingSession session)
-			=> RichTextPagePainter.Paint(this, _pageNode, this, session);
+		{
+			if (TextBandHost.Find(Visual) is null) // else its bands draw the page
+			{
+				RichTextPagePainter.Paint(this, _pageNode, this, session);
+			}
+		}
 
 		// Whether painting needs the paragraph highlights: text highlighters or a visible selection.
 		internal bool HasParagraphHighlights => TextHighlighters.Count > 0 || (_renderSelection && Selection.start != Selection.end);
@@ -441,6 +451,80 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InvalidateSelectionRender();
 			RichTextBlockOverflow.InvalidateAllOverflowRender(_pOverflowTarget);
+			if (_selectionBandsInvalidated)
+			{
+				// The repaint of a selection change, whose bands SetSelectionInternal invalidated.
+				_selectionBandsInvalidated = false;
+			}
+			else
+			{
+				InvalidatePageBands(TextDrawLayers.All);
+			}
+		}
+
+		// A highlight changes its characters' fills and their glyphs' color (a highlighter without a foreground takes the
+		// theme's, and under high contrast a highlight background makes the glyphs the selection foreground).
+		private const TextDrawLayers HighlightLayers = TextDrawLayers.Fills | TextDrawLayers.Glyphs;
+
+		// Set by SetSelectionInternal once it invalidated the bands of the characters whose selected state changed, for the
+		// repaint OnSelectionChanged asks next.
+		private bool _selectionBandsInvalidated;
+
+		// The bands of this element's page and its overflows' pages: every band of these layers records again when next
+		// visible, in O(1) per page. A page drawn as one recording is repainted by the callers' InvalidateRender.
+		private void InvalidatePageBands(TextDrawLayers layers)
+		{
+			TextBandHost.Find(Visual)?.InvalidateLayers(layers);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				TextBandHost.Find(overflow.Visual)?.InvalidateLayers(layers);
+			}
+		}
+
+		// The bands of the characters [start, end) on every banded page.
+		private void InvalidatePageBands(int start, int end, TextDrawLayers layers)
+		{
+			TextBandHost.Find(Visual)?.InvalidateRange(start, end, layers);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				TextBandHost.Find(overflow.Visual)?.InvalidateRange(start, end, layers);
+			}
+		}
+
+		/// <summary>
+		/// The selection went from <paramref name="drawn"/> to <paramref name="selection"/>: a banded page records again only
+		/// the bands of the characters whose selected state changed. False when no page is banded.
+		/// </summary>
+		internal bool InvalidateSelectionBands(Range drawn, Range selection)
+		{
+			if (!GetPagesBanded().any)
+			{
+				return false;
+			}
+
+			if (_renderSelection)
+			{
+				var (from, to) = (new TextBlock.Range(drawn.start, drawn.end), new TextBlock.Range(selection.start, selection.end));
+				TextBandHost.Find(Visual)?.InvalidateSelectionChange(from, to, HighlightLayers);
+				for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+				{
+					TextBandHost.Find(overflow.Visual)?.InvalidateSelectionChange(from, to, HighlightLayers);
+				}
+			}
+			return true;
+		}
+
+		// Whether any page of this element's content (its own, its overflows') is banded, and whether all are.
+		private (bool any, bool all) GetPagesBanded()
+		{
+			var banded = TextBandHost.Find(Visual) is not null;
+			var (any, all) = (banded, banded);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				banded = TextBandHost.Find(overflow.Visual) is not null;
+				(any, all) = (any || banded, all && banded);
+			}
+			return (any, all);
 		}
 
 		// CRichTextBlock::InvalidateSelectionRender
@@ -463,11 +547,65 @@ namespace Microsoft.UI.Xaml.Controls
 		// Bumped when a brush in the content changes; the cached layouts take the new brushes when they next draw.
 		internal int ForegroundVersion { get; private set; }
 
-		// A run's brush changed: repaint, without laying the content out again.
-		internal void InvalidateForeground()
+		// A run's brush changed: repaint, without laying the content out again. A banded page records again only the bands of
+		// the block's lines (a hyperlink under the pointer), the others keeping their recordings, whose brushes didn't change.
+		internal void InvalidateForeground(Block? block = null)
 		{
 			ForegroundVersion++;
+			if (block is not null && InvalidateBlockBands(block))
+			{
+				return;
+			}
+
 			InvalidateInlineAndRequireRepaint();
+		}
+
+		// The index of the block a foreground change came from last: a change that reaches many blocks comes in block order.
+		private int _lastForegroundBlock;
+
+		private bool InvalidateBlockBands(Block block)
+		{
+			var (any, all) = GetPagesBanded();
+			if (!any)
+			{
+				return false;
+			}
+
+			var blocks = Blocks;
+			var index = _lastForegroundBlock;
+			if (index >= blocks.Count || !ReferenceEquals(blocks[index], block))
+			{
+				index = index + 1 < blocks.Count && ReferenceEquals(blocks[index + 1], block) ? index + 1 : blocks.IndexOf(block);
+			}
+			if (index < 0)
+			{
+				return false;
+			}
+
+			_lastForegroundBlock = index;
+			InvalidateBlockLines(Visual, index);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				InvalidateBlockLines(overflow.Visual, index);
+			}
+
+			if (!all)
+			{
+				// A page drawn as one recording records again.
+				InvalidateSelectionRender();
+				RichTextBlockOverflow.InvalidateAllOverflowRender(_pOverflowTarget);
+			}
+			return true;
+
+			// The block's lines on a banded page, if it has any there: their glyphs and decorations take its brushes.
+			static void InvalidateBlockLines(ContainerVisual visual, int blockIndex)
+			{
+				if (TextBandHost.Find(visual) is { Page: { } lines } bands
+					&& blockIndex - (int)lines.Page.GetFirstChildIndex() is var child && child >= 0 && child < lines.ChildCount)
+				{
+					bands.InvalidateLines(lines.GetFirstLine(child), lines.GetFirstLine(child + 1), TextDrawLayers.Decorations | TextDrawLayers.Glyphs | TextDrawLayers.Top);
+				}
+			}
 		}
 
 		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
@@ -784,7 +922,46 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			InvalidateInlineAndRequireRepaint();
+			if (e.Action is NotifyCollectionChangedAction.Reset || !GetPagesBanded().all)
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+			else
+			{
+				// The bands of the highlighters that came and went.
+				InvalidateHighlighterBands(e.OldItems);
+				InvalidateHighlighterBands(e.NewItems);
+			}
+
+			void InvalidateHighlighterBands(global::System.Collections.IList? highlighters)
+			{
+				foreach (var item in highlighters ?? Array.Empty<object>())
+				{
+					if (item is TextHighlighter highlighter)
+					{
+						InvalidateRangeBands(highlighter.Ranges);
+					}
+				}
+			}
+		}
+
+		// A highlighter's ranges changed (or its brushes, for all of them): only their bands, when every page is banded.
+		private void InvalidateRangeBands(global::System.Collections.IEnumerable? ranges, NotifyCollectionChangedAction action = NotifyCollectionChangedAction.Replace)
+		{
+			if (action is NotifyCollectionChangedAction.Reset || !GetPagesBanded().all)
+			{
+				// Cleared: the old ranges are gone with the event.
+				InvalidateInlineAndRequireRepaint();
+				return;
+			}
+
+			foreach (var item in ranges ?? Array.Empty<object>())
+			{
+				if (item is TextRange range && range.Length > 0)
+				{
+					InvalidatePageBands(range.StartIndex, range.StartIndex + range.Length, HighlightLayers);
+				}
+			}
 		}
 
 		private void TrackTextHighlighter(TextHighlighter highlighter)
@@ -795,9 +972,16 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var composite = new CompositeDisposable();
-			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => InvalidateInlineAndRequireRepaint()));
-			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => InvalidateInlineAndRequireRepaint()));
-			NotifyCollectionChangedEventHandler onCollectionChanged = (_, _) => InvalidateInlineAndRequireRepaint();
+			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => InvalidateRangeBands(highlighter.Ranges)));
+			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => InvalidateRangeBands(highlighter.Ranges)));
+			NotifyCollectionChangedEventHandler onCollectionChanged = (_, e) =>
+			{
+				InvalidateRangeBands(e.OldItems, e.Action);
+				if (e.Action is not NotifyCollectionChangedAction.Reset)
+				{
+					InvalidateRangeBands(e.NewItems, e.Action);
+				}
+			};
 			((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged += onCollectionChanged;
 			composite.Add(Disposable.Create(() => ((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged -= onCollectionChanged));
 			_textHighlighterDisposables.Add(highlighter, composite);

@@ -9,7 +9,8 @@ using Microsoft.UI.Xaml.Documents;
 namespace Microsoft.UI.Xaml.Controls;
 
 /// <summary>
-/// The bands of a long <see cref="TextBlock"/>: one band per 32-line chunk of its text (<see cref="UnicodeText.LinesPerChunk"/>),
+/// The bands of a long <see cref="TextBlock"/>, or of a long page of a <see cref="RichTextBlock"/> or
+/// <see cref="RichTextBlockOverflow"/> (<see cref="RichTextPageLines"/>): one band per 32-line chunk of its text (<see cref="UnicodeText.LinesPerChunk"/>),
 /// each drawn by child visuals of the text's visual, one per <see cref="TextDrawLayers"/> layer it has something for. The
 /// render walk culls them one by one and a change re-records only the bands it touches, so a repaint costs what is
 /// visible and what changed, not the whole text. The layers stack as one recording draws: every band's fills, then every
@@ -35,7 +36,7 @@ internal sealed class TextBandHost
 
 	private static readonly TextDrawLayers[] _layerOrder = [TextDrawLayers.Fills, TextDrawLayers.Decorations, TextDrawLayers.Glyphs, TextDrawLayers.Top];
 
-	private readonly TextVisual _visual;
+	private readonly ContainerVisual _visual;
 	// One generation and one list per layer, in _layerOrder. A band's visual of a layer is null while the band has nothing
 	// for that layer (plain text has no decorations and no top layer), so the walk doesn't visit empty visuals.
 	private readonly ContentGeneration[] _generations;
@@ -47,6 +48,8 @@ internal sealed class TextBandHost
 	// The geometry's inputs: the parsed text the owner holds (its identity changes with every new layout) and the padding.
 	private IParsedText? _parsedText;
 	private Thickness _padding;
+	// For a page of a RichTextBlock or its overflow, instead of a parsed text: its lines by paragraph.
+	private RichTextPageLines? _page;
 	// Per band: where its visuals are, in the text visual's coordinates (whole pixels, so that the offset and the
 	// counter-translation cancel exactly and a band draws its lines where one recording does), their size, and the layers
 	// the layout has something for.
@@ -69,7 +72,7 @@ internal sealed class TextBandHost
 	private readonly List<UnicodeText.LineDraw> _lineDraws = new();
 	private TextHighlighter? _selectionHighlighter;
 
-	private TextBandHost(TextVisual visual)
+	private TextBandHost(ContainerVisual visual)
 	{
 		_visual = visual;
 		_generations = new ContentGeneration[_layerOrder.Length];
@@ -83,6 +86,9 @@ internal sealed class TextBandHost
 	}
 
 	internal int Count => _offsets.Length;
+
+	/// <summary>The lines of the page this host bands, or null for a <see cref="TextBlock"/>.</summary>
+	internal RichTextPageLines? Page => _page;
 
 	/// <summary>The selection the bands last drew, to invalidate only the bands a new selection changes.</summary>
 	internal TextBlock.Range DrawnSelection { get; set; }
@@ -152,7 +158,7 @@ internal sealed class TextBandHost
 				_width = width,
 				DrawnSelection = owner.Selection,
 			};
-			host.SetGeometry(owner, parsedText, padding);
+			host.SetGeometry(owner, parsedText, null, padding);
 			// The text visual records itself again, empty.
 			visual.Compositor.InvalidateRender(visual);
 			return true;
@@ -177,7 +183,7 @@ internal sealed class TextBandHost
 		else if (!ReferenceEquals(parsedText, host._parsedText) || padding != host._padding)
 		{
 			host._width = width;
-			host.SetGeometry(owner, parsedText, padding);
+			host.SetGeometry(owner, parsedText, null, padding);
 		}
 		else if (width != host._width)
 		{
@@ -189,10 +195,33 @@ internal sealed class TextBandHost
 		return true;
 	}
 
-	private void SetGeometry(TextBlock owner, IParsedText parsedText, Thickness padding)
+	/// <summary>
+	/// Bands a page of a <see cref="RichTextBlock"/> or <see cref="RichTextBlockOverflow"/> as laid out and drawn after its
+	/// arrange (<see cref="RichTextPageLines.UpdateBands"/>), or gives its bands the page's new lines: every band records
+	/// again when next visible. The page's own offsets place its lines, so the bands have no padding.
+	/// </summary>
+	internal static void UpdatePage(ContainerVisual visual, RichTextPageLines page, double width)
 	{
-		(_parsedText, _padding) = (parsedText, padding);
-		var lines = parsedText.VisualLineCount;
+		var host = Find(visual);
+		if (host is null)
+		{
+			host = new TextBandHost(visual) { _caretBand = -1 };
+			// The element's visual records itself again, empty.
+			visual.Compositor.InvalidateRender(visual);
+		}
+
+		host._target = visual.CompositionTarget;
+		host._width = width;
+		host.SetGeometry(null, null, page, default);
+	}
+
+	/// <summary>Whether a page's bands are of its current lines at this width: an arrange that drew nothing changes nothing.</summary>
+	internal bool IsPageGeometryCurrent(double width) => _page is not null && width == _width;
+
+	private void SetGeometry(TextBlock? owner, IParsedText? parsedText, RichTextPageLines? page, Thickness padding)
+	{
+		(_parsedText, _page, _padding) = (parsedText, page, padding);
+		var lines = page?.LineCount ?? parsedText!.VisualLineCount;
 		var count = (lines + LinesPerBand - 1) / LinesPerBand;
 		if (_offsets.Length != count)
 		{
@@ -208,15 +237,18 @@ internal sealed class TextBandHost
 		{
 			var first = band * LinesPerBand;
 			var end = Math.Min(lines, first + LinesPerBand);
-			// A block stack's bands get their ink when they first draw, so a first layout doesn't walk every glyph of the text.
-			_exact[band] = parsedText is not BlockStackParsedText;
-			(_ink[band], _content[band]) = parsedText is BlockStackParsedText stack
-				? GetPendingContent(stack, first, end)
-				: GetLinesContent(parsedText, first, end);
+			// A block stack's bands and a page's get their ink when they first draw, so a first layout doesn't walk every glyph
+			// of the text.
+			_exact[band] = parsedText is not BlockStackParsedText && page is null;
+			(_ink[band], _content[band]) = page is not null
+				? (page.GetPendingBox(first, end, _width), RichTextPageLines.BandLayers(TextDrawLayers.All))
+				: parsedText is BlockStackParsedText stack
+					? GetPendingContent(stack, first, end)
+					: GetLinesContent(parsedText!, first, end);
 		}
 		SetBoxes();
-		_caretBand = owner.RenderCaret is { } caret ? BandOf(caret.index) : -1;
-		_compositionBands = GetCompositionBands(owner);
+		_caretBand = owner?.RenderCaret is { } caret ? BandOf(caret.index) : -1;
+		_compositionBands = owner is null ? (-1, -1) : GetCompositionBands(owner);
 
 		SetVisuals(count);
 		InvalidateLayers(TextDrawLayers.All);
@@ -495,7 +527,7 @@ internal sealed class TextBandHost
 	}
 
 	// Back to one recording: the bands, their recordings, their lists and the frame subscription go with the host.
-	private void Release()
+	internal void Release()
 	{
 		var children = _visual.Children;
 		var all = children.Count == VisualCount;
@@ -525,6 +557,7 @@ internal sealed class TextBandHost
 		_exact = [];
 		_firstDrawn.Clear();
 		_parsedText = null;
+		_page = null;
 		_highlighters.Clear();
 		UnsubscribeFromFrameRendered();
 	}
@@ -562,14 +595,30 @@ internal sealed class TextBandHost
 	/// <summary>The bands holding the characters [<paramref name="start"/>, <paramref name="end"/>) record these layers again.</summary>
 	internal void InvalidateRange(int start, int end, TextDrawLayers layers)
 	{
-		if (_parsedText is not { } text || Count == 0 || layers == 0 || start == end)
+		if (Count == 0 || layers == 0 || start == end)
 		{
 			return;
 		}
 
 		(start, end) = (Math.Min(start, end), Math.Max(start, end));
-		var first = text.GetLineAt(start).lineIndex / LinesPerBand;
-		var last = text.GetLineAt(Math.Max(start, end - 1)).lineIndex / LinesPerBand;
+		int first, last;
+		if (_page is { } page)
+		{
+			if (!page.TryGetLines(start, end, out var firstLine, out var lastLine))
+			{
+				return; // on another page
+			}
+			(first, last) = (firstLine / LinesPerBand, lastLine / LinesPerBand);
+		}
+		else if (_parsedText is { } text)
+		{
+			first = text.GetLineAt(start).lineIndex / LinesPerBand;
+			last = text.GetLineAt(Math.Max(start, end - 1)).lineIndex / LinesPerBand;
+		}
+		else
+		{
+			return;
+		}
 		if (last - first + 1 > MaxBandsInvalidatedOneByOne)
 		{
 			InvalidateLayers(layers);
@@ -636,6 +685,15 @@ internal sealed class TextBandHost
 		}
 	}
 
+	/// <summary>The bands holding the page lines [<paramref name="firstLine"/>, <paramref name="endLine"/>) record these layers again.</summary>
+	internal void InvalidateLines(int firstLine, int endLine, TextDrawLayers layers)
+	{
+		if (Count > 0 && endLine > firstLine)
+		{
+			InvalidateBands(firstLine / LinesPerBand, (endLine - 1) / LinesPerBand, layers);
+		}
+	}
+
 	private void InvalidateBands(int first, int last, TextDrawLayers layers)
 	{
 		(first, last) = (Math.Clamp(first, 0, Count - 1), Math.Clamp(last, 0, Count - 1));
@@ -658,16 +716,19 @@ internal sealed class TextBandHost
 
 	internal void Draw(in Visual.PaintingSession session, int band, TextDrawLayers layer)
 	{
-		if (_visual.TextOwner is not { } owner || band >= Count)
+		var owner = (_visual as TextVisual)?.TextOwner;
+		if (band >= Count || (owner is null && _page is null))
 		{
 			return;
 		}
 
-		if (!_exact[band] && _parsedText is BlockStackParsedText stack)
+		if (!_exact[band] && (_page is not null || _parsedText is BlockStackParsedText))
 		{
 			// Drawn where its pending box put it; the box becomes its ink after the frame (OnFrameRendered).
 			var first = band * LinesPerBand;
-			(_ink[band], _content[band]) = stack.GetLinesContent(first, Math.Min(stack.VisualLineCount, first + LinesPerBand));
+			(_ink[band], _content[band]) = _page is { } lines
+				? lines.GetLinesContent(first, Math.Min(lines.LineCount, first + LinesPerBand))
+				: ((BlockStackParsedText)_parsedText!).GetLinesContent(first, Math.Min(_parsedText!.VisualLineCount, first + LinesPerBand));
 			_exact[band] = true;
 			_firstDrawn.Add(band);
 		}
@@ -675,10 +736,17 @@ internal sealed class TextBandHost
 		var offset = _offsets[band];
 		session.Session.Save();
 		session.Session.Translate((float)_padding.Left - offset.X, (float)_padding.Top - offset.Y);
-		owner.CollectHighlighters(_highlighters, ref _selectionHighlighter);
-		// The caret goes with its band's top layer, which is over every band's fills, decorations and glyphs.
-		var layers = layer == TextDrawLayers.Top ? TextDrawLayers.Top | TextDrawLayers.Caret : layer;
-		owner.DrawText(session, band * LinesPerBand, LinesPerBand, layers, _highlighters, _lineDraws);
+		if (_page is { } page)
+		{
+			page.Paint(session, band * LinesPerBand, LinesPerBand, layer);
+		}
+		else
+		{
+			owner!.CollectHighlighters(_highlighters, ref _selectionHighlighter);
+			// The caret goes with its band's top layer, which is over every band's fills, decorations and glyphs.
+			var layers = layer == TextDrawLayers.Top ? TextDrawLayers.Top | TextDrawLayers.Caret : layer;
+			owner.DrawText(session, band * LinesPerBand, LinesPerBand, layers, _highlighters, _lineDraws);
+		}
 		session.Session.Restore();
 		RecordsForTesting?.Add((band, layer));
 
@@ -707,7 +775,7 @@ internal sealed class TextBandHost
 			}
 			_firstDrawn.Clear();
 		}
-		_visual.TextOwner?.RaiseDrawingFinished();
+		(_visual as TextVisual)?.TextOwner?.RaiseDrawingFinished();
 	}
 
 	private void UnsubscribeFromFrameRendered()
