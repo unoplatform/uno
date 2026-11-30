@@ -209,7 +209,13 @@ On Skia targets that read the app's content from the file system, such as Skia D
 Uno.WinRTFeatureConfiguration.Package.AdditionalContentRoots = [contentFolder];
 ```
 
-The install folder is searched first, then each of these folders in order. This applies to images, including their scaled variants, to `StorageFile.GetFileFromApplicationUriAsync` and to `RandomAccessStreamReference.CreateFromUri`. The folders can gain files later: an image that is not found is looked for again the next time. A font that was requested before its file was there is not looked for again. Default: no additional folder.
+- The install folder is searched first, then each of these folders in order, so a file the app ships always wins.
+- It applies to images, including their scaled variants, to font manifests, to `StorageFile.GetFileFromApplicationUriAsync` and to `RandomAccessStreamReference.CreateFromUri`.
+- Each folder must be a fully qualified path. Name only folders that just the app's user can write to: a file found in one is used as the app's own content.
+- The folders can gain files later: an image that is not found is looked for again the next time. A font that was requested before its file was there is not looked for again.
+- A path resolved while no folder was named is kept for the life of the process.
+- When a file is in none of the folders, a `Debug` line from `Windows.ApplicationModel.Package` lists the folders searched.
+- It has no effect on other targets. Default: no additional folder.
 
 ## Android Settings
 
