@@ -2153,14 +2153,15 @@ partial class ListViewBase
 	{
 		// Get the panel's logical orientation
 		// We need this to know the orientation of the folder's regions
-		// TODO Uno: GetPanelOrientations does not exist, ItemsStackPanel and WrapPanel don't implement IOrientedPanel yet.
-		return ItemsPanelRoot switch
+#if HAS_UNO // TODO Uno: Uno's WrapPanel is not an IOrientedPanel.
+		if (ItemsPanelRoot is WrapPanel wrapPanel)
 		{
-			ItemsStackPanel itemsStackPanel => itemsStackPanel.Orientation,
-			ItemsWrapGrid itemsWrapGrid => itemsWrapGrid.Orientation,
-			WrapPanel wrapPanel => wrapPanel.Orientation,
-			_ => GetItemsHostOrientations().LogicalOrientation,
-		};
+			return wrapPanel.Orientation;
+		}
+#endif
+
+		GetPanelOrientations(ItemsPanelRoot, out _, out var panelOrientation);
+		return panelOrientation;
 	}
 
 	internal void SetDragOverItem(
