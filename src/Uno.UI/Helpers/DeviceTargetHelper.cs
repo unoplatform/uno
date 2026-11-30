@@ -46,6 +46,14 @@ internal static class DeviceTargetHelper
 		UsesAppleKeyboardLayout ? VirtualKeyModifiers.Windows : VirtualKeyModifiers.Control;
 
 	/// <summary>
+	/// Gets whether <paramref name="modifiers"/> trigger an editing shortcut such as Undo, Copy or Paste. Outside Apple
+	/// layouts AltGr is reported as Ctrl+Alt and types a character, so, as in WinUI, Alt cancels the shortcut.
+	/// </summary>
+	internal static bool IsCommandShortcut(VirtualKeyModifiers modifiers) =>
+		modifiers.HasFlag(PlatformCommandModifier)
+		&& (UsesAppleKeyboardLayout || !modifiers.HasFlag(VirtualKeyModifiers.Menu));
+
+	/// <summary>
 	/// The mobile OS hosting the browser, for features that must follow the host device's interaction
 	/// conventions: on WebAssembly the OS APIs only ever report "browser", never the underlying device.
 	/// </summary>
