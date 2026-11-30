@@ -34,7 +34,7 @@ public partial class ListViewBaseTests
 {
 	public partial class MyTemplateSelector : DataTemplateSelector
 	{
-		private List<DataTemplate> _templates= new List<DataTemplate>();
+		private List<DataTemplate> _templates = new List<DataTemplate>();
 		public List<DataTemplate> Templates
 		{
 			get
