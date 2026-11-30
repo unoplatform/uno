@@ -237,17 +237,20 @@ public partial class Given_DependencyPropertyDetailsCollection
 	{
 		Border SUT = new();
 
+		var dataContext = new object();
+		SUT.DataContext = dataContext;
+
+		var collection = GetCollection(SUT);
+		var cached = collection.DataContextPropertyDetails;
+
+		// Grow the table after DataContext is cached, so the cached details must survive the rehash.
 		foreach (var attached in _attachedProperties)
 		{
 			SUT.SetValue(attached, 1);
 		}
 
-		var dataContext = new object();
-		SUT.DataContext = dataContext;
-
-		var collection = GetCollection(SUT);
-
 		Assert.AreSame(dataContext, SUT.DataContext);
+		Assert.AreSame(cached, collection.DataContextPropertyDetails);
 		Assert.AreSame(collection.FindPropertyDetails(FrameworkElement.DataContextProperty), collection.DataContextPropertyDetails);
 	}
 
@@ -304,16 +307,8 @@ public partial class Given_DependencyPropertyDetailsCollection
 		return DependencyProperty.GetProperty(typeof(PaddedObject), $"Pad{index}")!;
 	}
 
-	private static object?[] GetEntries(DependencyObject o)
-	{
-		var properties = typeof(DependencyObject)
-			.GetField("_properties", BindingFlags.Instance | BindingFlags.NonPublic)!
-			.GetValue(o)!;
-
-		return (object?[])properties.GetType()
-			.GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!
-			.GetValue(properties)!;
-	}
+	private static DependencyPropertyDetails?[] GetEntries(DependencyObject o)
+		=> GetCollection(o).GetAllDetails();
 }
 
 public partial class PaddedObject : DependencyObject
