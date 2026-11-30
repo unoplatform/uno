@@ -20,6 +20,8 @@ internal sealed class VertBuf
 {
 	public float[] A = new float[4096];
 	public int Count;
+	/// <summary>The most floats held at once since the buffer was rented, never more than the array's length.</summary>
+	public int HighWater;
 
 	public void Clear() => Count = 0;
 
@@ -27,13 +29,17 @@ internal sealed class VertBuf
 	public Span<float> Grow(int n)
 	{
 		int need = Count + n;
-		if (need > A.Length)
+		if (need > HighWater)
 		{
-			int cap = A.Length;
-			while (cap < need) { cap <<= 1; }
-			var bigger = new float[cap];
-			Array.Copy(A, bigger, Count);
-			A = bigger;
+			HighWater = need;
+			if (need > A.Length)
+			{
+				int cap = A.Length;
+				while (cap < need) { cap <<= 1; }
+				var bigger = new float[cap];
+				Array.Copy(A, bigger, Count);
+				A = bigger;
+			}
 		}
 		int at = Count;
 		Count = need;
