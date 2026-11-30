@@ -34,11 +34,22 @@ internal static class RuntimeTestsBackendHelper
 
 	/// <summary>Whether the WebGPU library in use is Dawn rather than wgpu-native.</summary>
 	public static bool IsWebGpuDawn
-		=> AppDomain.CurrentDomain.GetAssemblies()
-			.FirstOrDefault(a => a.GetName().Name == "Uno.UI.Composition.WebGpu.Init")
-			?.GetType("Uno.UI.Composition.WebGpu.SilkCompat.WebGpuLoader")
-			?.GetProperty("IsDawn", BindingFlags.Static | BindingFlags.NonPublic)
-			?.GetValue(null) is true;
+	{
+		get
+		{
+			if (AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Uno.UI.Composition.WebGpu.Init") is not { } init)
+			{
+				return false;
+			}
+
+			// Read by name: a rename must fail the test, not silently report wgpu-native.
+			var isDawn = init.GetType("Uno.UI.Composition.WebGpu.SilkCompat.WebGpuLoader")
+				?.GetProperty("IsDawn", BindingFlags.Static | BindingFlags.NonPublic)
+				?? throw new InvalidOperationException("WebGpuLoader.IsDawn was not found in Uno.UI.Composition.WebGpu.Init; update this lookup.");
+
+			return isDawn.GetValue(null) is true;
+		}
+	}
 
 	// The negotiated factory, not the environment variable that asked for it: a backend that fails to initialize
 	// falls back, and a test conditioned on WebGPU must follow what actually rendered.
