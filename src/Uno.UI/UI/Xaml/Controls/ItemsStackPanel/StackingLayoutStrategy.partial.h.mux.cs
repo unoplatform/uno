@@ -13,12 +13,6 @@ internal partial class StackingLayoutStrategy : ILayoutStrategy
 	public void SetVirtualizationDirection(Orientation direction) { _layoutStrategyImpl.VirtualizationDirection = direction; }
 	public void SetGroupPadding(Thickness padding) { _layoutStrategyImpl.GroupPadding = padding; }
 
-	public Thickness GroupPadding
-	{
-		get => _layoutStrategyImpl.GroupPadding;
-		set => _layoutStrategyImpl.GroupPadding = value;
-	}
-
 	// Used to estimate tracked element reposition during items source updates.
 	public float GetAverageHeaderSize() { return _layoutStrategyImpl.GetAverageHeaderSize(); }
 	public float GetAverageContainerSize() { return _layoutStrategyImpl.GetAverageContainerSize(); }

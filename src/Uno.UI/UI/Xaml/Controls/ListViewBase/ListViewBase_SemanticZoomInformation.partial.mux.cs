@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
+using Windows.Foundation.Collections;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -910,9 +911,8 @@ public partial class ListViewBase
 		pItemIndex = -1;
 		ppItem = null;
 
-#if !HAS_UNO // TODO Uno: ItemsControl has no CollectionView.
 		ICollectionView? spCollectionView;
-		spCollectionView = CollectionView;
+		spCollectionView = ((IGeneratorHost)this).CollectionView;
 		if (spCollectionView is not null)
 		{
 			IObservableVector<object>? spGroups;
@@ -955,7 +955,6 @@ public partial class ListViewBase
 				}
 			}
 		}
-#endif
 	}
 }
 
