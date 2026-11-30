@@ -1827,6 +1827,18 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal ICollectionViewGroup GetGroupAt(int section) => CollectionGroups[section] as ICollectionViewGroup;
 
+		private protected override void OnTemplateChanged(DependencyPropertyChangedEventArgs e)
+		{
+			// MUX Reference ItemsControl.cpp (core), CItemsControl::OnPropertyChanged, Control_Template:
+			// release the old presenter's header and footer so that the new template's presenter can host them.
+			if (e.OldValue != e.NewValue && ItemsPresenter is not null)
+			{
+				ItemsPresenter.Dispose(ItemsPresenter);
+			}
+
+			base.OnTemplateChanged(e);
+		}
+
 		/// <summary>
 		/// Sets the ItemsPresenter that should be used by ItemsControl.
 		/// </summary>

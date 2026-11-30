@@ -398,7 +398,8 @@ public partial class ItemsPresenter
 				spModernPanel.SetOriginFromItemsPresenter(panelOrigin);
 			}
 
-#if !HAS_UNO // TODO Uno: ScrollContentPresenter does not make the ItemsPresenter its scroll owner
+#if !HAS_UNO // TODO Uno: ScrollContentPresenter does not make the ItemsPresenter its scroll owner, so a non-modern
+			// panel gets the available size rather than the corrected one, which differs only when scrolling is disabled.
 			hasScrollOwner = m_ScrollData.ScrollOwner is not null;
 #endif
 
@@ -519,7 +520,7 @@ public partial class ItemsPresenter
 		return returnValue;
 	}
 
-#if !HAS_UNO // TODO Uno: the panel is set through SetItemsPanel, not by applying a template
+#if !HAS_UNO // TODO Uno: NOT PORTED - Uno has always accepted these panel and control pairs; throwing now would break apps.
 	// This method enforces which Panel can be inside which control
 	protected override void OnApplyTemplate()
 	{
@@ -1527,7 +1528,7 @@ public partial class ItemsPresenter
 
 	private static bool IsScrollInfoPanel(UIElement? spPanel)
 	{
-#if !HAS_UNO // TODO Uno: panels do not implement IScrollInfo
+#if !HAS_UNO // TODO Uno: panels do not implement IScrollInfo, so VirtualizingStackPanel shows the footer here.
 		return spPanel is IScrollInfo;
 #else
 		return false;

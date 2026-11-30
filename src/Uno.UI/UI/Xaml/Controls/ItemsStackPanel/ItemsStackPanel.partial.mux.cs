@@ -215,6 +215,7 @@ public partial class ItemsStackPanel
 	// Physical Orientation override
 	Orientation IOrientedPanel.PhysicalOrientation => ((IOrientedPanel)this).LogicalOrientation;
 
-	internal override Orientation? PhysicalOrientation => Orientation;
+	// Uno: Panel.PhysicalOrientation stands in for IOrientedPanel::get_PhysicalOrientation.
+	internal override Orientation? PhysicalOrientation => ((IOrientedPanel)this).PhysicalOrientation;
 }
 

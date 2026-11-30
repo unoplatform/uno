@@ -136,12 +136,12 @@ public abstract partial class ModernCollectionBasePanel
 			if (orientation == Orientation.Horizontal)
 			{
 				// Raise the event
-				HorizontalSnapPointsChanged?.Invoke(this, null!);
+				HorizontalSnapPointsChanged?.Invoke(this, EventArgs.Empty);
 			}
 			else
 			{
 				// Raise the event
-				VerticalSnapPointsChanged?.Invoke(this, null!);
+				VerticalSnapPointsChanged?.Invoke(this, EventArgs.Empty);
 			}
 		}
 	}

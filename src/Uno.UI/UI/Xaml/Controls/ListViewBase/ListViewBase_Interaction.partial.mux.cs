@@ -565,6 +565,7 @@ partial class ListViewBase
 	// Handles when a key is pressed down on the ListViewBase.
 	protected override void OnKeyDown(KeyRoutedEventArgs e)
 	{
+		// TODO Uno: GetKeyboardModifiers reads the modifiers of the event being handled, see ListViewBase.uno.cs.
 		using var modifiersScope = SetCurrentInputModifiers(e.KeyboardModifiers);
 
 #if !HAS_UNO // LVB_DEBUG

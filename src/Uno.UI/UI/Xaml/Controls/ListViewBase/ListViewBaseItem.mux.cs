@@ -280,8 +280,7 @@ partial class ListViewBaseItem
 					// When that checkbox is pressed the phone PointerDown Tilt animation
 					// must only apply to it. We determine using the RoutedEvent's OriginalSource
 					// if the PointerPressed event occurred from within the Checkbox templatepart here.
-					// TODO Uno: IsOverCheckbox (phone-only template part) not ported.
-					bool isOverCheckbox = false;
+					bool isOverCheckbox = IsOverCheckbox(e);
 
 					if (isOverCheckbox)
 					{
@@ -1174,6 +1173,7 @@ partial class ListViewBaseItem
 		{
 			// get the released key
 			var originalKey = e.OriginalKey;
+			// Uno: the event's modifiers, which ListViewBase.GetKeyboardModifiers also returns while handling a key.
 			var modifiers = e.KeyboardModifiers;
 
 			switch (originalKey)
@@ -1665,5 +1665,28 @@ partial class ListViewBaseItem
 		}
 	}
 
-	// TODO Uno: IsInBottomHalfForExternalReorder (LBI:2746-2783) - external reorder not ported.
+	// Determines whether the pointer event came from within the checkbox template part.
+	private bool IsOverCheckbox(PointerRoutedEventArgs pArgs)
+	{
+		if (m_tpCheckboxContainer is not null)
+		{
+			var spCurrentItem = pArgs.OriginalSource as UIElement;
+			while (spCurrentItem is not null)
+			{
+				if (spCurrentItem == m_tpCheckboxContainer)
+				{
+					return true;
+				}
+
+				if (spCurrentItem == m_tpContentContainer)
+				{
+					break;
+				}
+
+				spCurrentItem = Media.VisualTreeHelper.GetParent(spCurrentItem) as UIElement;
+			}
+		}
+
+		return false;
+	}
 }
