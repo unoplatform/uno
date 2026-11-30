@@ -154,6 +154,10 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 	/// <summary>A buffer for this frame only.</summary>
 	public Buffer* Rent(int byteSize, BufferUsage usage)
 	{
+		if (TooLarge(byteSize))
+		{
+			return null;
+		}
 		lock (_gate)
 		{
 			var e = Take(byteSize, usage);
@@ -165,6 +169,10 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 	/// <summary>A buffer kept until <see cref="Return"/>.</summary>
 	public Buffer* RentHeld(int byteSize, BufferUsage usage)
 	{
+		if (TooLarge(byteSize))
+		{
+			return null;
+		}
 		lock (_gate)
 		{
 			var e = Take(byteSize, usage);
@@ -183,6 +191,26 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 			Push(e);
 			return true;
 		}
+	}
+
+	// WebGPU's default maxBufferSize, which the device is created with. A larger buffer fails validation and wgpu-native
+	// aborts the process at the submit, so it is refused instead and its draws skipped. Settable for tests.
+	internal static long MaxBufferBytes = 256L << 20;
+	private static bool _tooLargeLogged;
+
+	private static bool TooLarge(int byteSize)
+	{
+		// The raw size first: SizeClass overflows past 1 GiB.
+		if (byteSize <= MaxBufferBytes && SizeClass(byteSize) <= MaxBufferBytes)
+		{
+			return false;
+		}
+		if (!_tooLargeLogged)
+		{
+			_tooLargeLogged = true;
+			System.Console.WriteLine($"[webgpu] a {byteSize}-byte buffer is past the {MaxBufferBytes}-byte limit: its draws are skipped");
+		}
+		return true;
 	}
 
 	// Powers of two up to 64 KB; above, four classes per doubling, so a held buffer (kept for a recording's lifetime)

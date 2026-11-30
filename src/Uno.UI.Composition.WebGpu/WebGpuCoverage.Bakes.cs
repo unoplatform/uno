@@ -129,6 +129,10 @@ internal sealed unsafe partial class WebGpuCoverage
 			var extBytes = ext.Length * sizeof(float);
 			var edgeBuf = _d.BufferPool.Rent(edgeBytes, BufferUsage.Storage | BufferUsage.CopyDst);
 			var extBuf = _d.BufferPool.Rent(extBytes, BufferUsage.Storage | BufferUsage.CopyDst);
+			if (edgeBuf == null || extBuf == null)
+			{
+				continue;
+			}
 			var sizeBuf = _d.BufferPool.Rent(16, BufferUsage.Uniform | BufferUsage.CopyDst);
 			fixed (float* p = edges) { Api.QueueWriteBuffer(_d.Q, edgeBuf, 0, p, (nuint)edgeBytes); }
 			fixed (float* p = ext) { Api.QueueWriteBuffer(_d.Q, extBuf, 0, p, (nuint)extBytes); }
