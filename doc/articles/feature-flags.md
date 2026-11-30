@@ -215,7 +215,7 @@ Uno.WinRTFeatureConfiguration.Package.AdditionalContentRoots = [contentFolder];
 - The folders can gain files later: an image that is not found is looked for again the next time. A font that was requested before its file was there is not looked for again.
 - A path resolved while no folder was named is kept for the life of the process.
 - When a file is in none of the folders, a `Debug` line from `Windows.ApplicationModel.Package` lists the folders searched.
-- It has no effect on other targets. Default: no additional folder.
+- It is meant for Skia Desktop. On Skia for Android and iOS only images are looked up in these folders; on other targets it has no effect. Default: no additional folder.
 
 ## Android Settings
 

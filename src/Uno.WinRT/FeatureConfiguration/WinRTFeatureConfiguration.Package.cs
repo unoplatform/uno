@@ -14,8 +14,9 @@ partial class WinRTFeatureConfiguration
 
 		/// <summary>
 		/// Folders searched, in order, for a file of an <c>ms-appx:///</c> URI that the app's install folder does not
-		/// have. Each folder must be a fully qualified path. Only on Skia targets that read the app's content from
-		/// the file system, such as Skia Desktop; no effect on other targets.
+		/// have. Each folder must be a fully qualified path. Meant for Skia Desktop, which reads the app's content from
+		/// the file system. On Skia for Android and iOS only images are looked up in these folders; on other targets
+		/// it has no effect.
 		/// </summary>
 		/// <remarks>
 		/// <para>
