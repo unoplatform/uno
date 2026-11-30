@@ -78,7 +78,7 @@ public static class FontFallback
 		if (OperatingSystem.IsBrowser())
 		{
 			var noto = _noto ??= NotoFontFallbackService.Instance;
-			return await MatchResolvedFamily(provider, noto, () => noto.GetFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+			return await MatchResolvedFamily(provider, noto, codepoint, () => noto.GetFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
 		}
 
 		if (OperatingSystem.IsAndroid())
@@ -149,12 +149,35 @@ public static class FontFallback
 			return null;
 		}
 
-		return await MatchResolvedFamily(provider, noto, () => noto.GetTextFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+		return await MatchResolvedFamily(provider, noto, codepoint, () => noto.GetTextFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
 	}
 
+	/// <summary>
+	/// In the browser, the emoji font for <paramref name="codepoint"/> of an emoji sequence, whatever its default presentation:
+	/// an app's packaged emoji copy that lacks it is replaced by the download, as for <see cref="MatchCharacterAsync"/>. A keycap
+	/// base or a flag's tag character, which the emoji font maps but its coverage table leaves out, finds the font through U+1F600.
+	/// </summary>
+	internal static async ValueTask<IFont?> MatchEmojiFontAsync(IFontProvider provider, int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		if (!OperatingSystem.IsBrowser() || (_noto ??= NotoFontFallbackService.Instance) is not NotoFontFallbackService.EmojiAwareFallbackService noto)
+		{
+			return null;
+		}
+
+		var lookup = NotoFontFallbackService.IsEmojiCodepoint(codepoint) ? codepoint : 0x1F600;
+		return await MatchResolvedFamily(provider, noto, codepoint, () => noto.GetEmojiFontFamilyForCodepoint(lookup), weight, stretch, style, fontSize, ignorablesCount: true);
+	}
+
+	/// <summary>Whether the browser's emoji font is the app's packaged copy, which may lack some emoji (a subset).</summary>
+	internal static bool IsEmojiFontPackagedCopy => _noto?.IsPackagedCopy(EmojiFallbackData.FontFamily) == true;
+
 	// A family whose bytes didn't load as a font counts as one that failed to download: the next family that covers the
-	// codepoint is used, as after an error status, rather than drawing nothing.
-	private static async ValueTask<IFont?> MatchResolvedFamily(IFontProvider provider, IFontFallbackService noto, Func<Task<string?>> resolve, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	// codepoint is used, as after an error status, rather than drawing nothing. A packaged copy that lacks a codepoint that
+	// draws something (a subset) is replaced by the download once it has arrived and loads as a font, even one without that
+	// codepoint (the text fonts' files can change after the table was made); until then the codepoint isn't available now.
+	// Only packaged copies are checked, so a downloaded font costs one set lookup here. The tag characters of a subdivision flag
+	// are default-ignorable but drawn by the emoji font's ligature, so the emoji sequence path counts them.
+	private static async ValueTask<IFont?> MatchResolvedFamily(IFontProvider provider, IFontFallbackService noto, int codepoint, Func<Task<string?>> resolve, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize, bool ignorablesCount = false)
 	{
 		var family = await resolve();
 		var font = await MatchFamily(provider, noto, family, weight, stretch, style, fontSize);
@@ -166,8 +189,49 @@ public static class FontFallback
 				font = await MatchFamily(provider, noto, next, weight, stretch, style, fontSize);
 			}
 		}
+		else if (font is not null && family is not null && noto.IsPackagedCopy(family) && !font.ContainsGlyph(codepoint) && (ignorablesCount || !CodepointRanges.Contains(DefaultIgnorableData.Ranges, codepoint)))
+		{
+			if (!await noto.ReplacePackagedCopy(family, bytes => LoadsAsFont(provider, bytes), ForgetReplacedFamily))
+			{
+				return null;
+			}
+
+			font = await MatchFamily(provider, noto, family, weight, stretch, style, fontSize);
+		}
 
 		return font;
+	}
+
+	// Whether downloaded bytes are a font (not a proxy's page), before they replace a copy that works for what it has.
+	private static bool LoadsAsFont(IFontProvider provider, byte[] bytes)
+	{
+		try
+		{
+			using var file = provider.LoadFontFile(new MemoryStream(bytes, writable: false));
+			return file.CreateFont(null, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 16f) is not null;
+		}
+		catch
+		{
+			return false;
+		}
+	}
+
+	// Drops the fonts built from a packaged copy that the download replaced, so the next lookup loads the download. Fonts in use
+	// by text laid out earlier aren't disposed, and stay until it is laid out again.
+	private static void ForgetReplacedFamily(string family)
+	{
+		lock (_fetchedGate)
+		{
+			foreach (var key in _fetched.Keys.Where(key => key.Item2 == family).ToList())
+			{
+				_fetched.Remove(key);
+			}
+
+			foreach (var key in _files.Keys.Where(key => key.Item2 == family).ToList())
+			{
+				_files.Remove(key);
+			}
+		}
 	}
 
 	// The family's bytes were there but gave no font (the file didn't load, or has no face): MatchFamily keeps null for it.

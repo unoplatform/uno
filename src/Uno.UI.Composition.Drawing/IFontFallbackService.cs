@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Windows.UI.Text;
@@ -29,4 +30,16 @@ internal interface IFontFallbackService
 	/// codepoints that resolved to it look for another family.
 	/// </summary>
 	void MarkFailedToLoad(string fontFamily);
+
+	/// <summary>Whether the family's loaded bytes are the app's packaged copy.</summary>
+	bool IsPackagedCopy(string fontFamily);
+
+	/// <summary>
+	/// Downloads a family whose packaged copy lacks a character the family covers (a subset), to use in its place: <c>true</c>
+	/// once the download is the family's bytes. Until then the copy stays, for the characters it has. While downloads are paused
+	/// nothing is requested and the character isn't available now; after an error status, or bytes that
+	/// <paramref name="isUsable"/> refuses, the copy is kept for the session. <paramref name="replaced"/> is called in the
+	/// same dispatcher turn as the swap.
+	/// </summary>
+	Task<bool> ReplacePackagedCopy(string fontFamily, Func<byte[], bool> isUsable, Action<string> replaced);
 }

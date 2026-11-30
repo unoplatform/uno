@@ -802,7 +802,7 @@ public class Given_EmojiRendering
 			Assert.AreEqual(asked + 1, requests.Count, $"Asked again after {minutes} minutes.");
 		}
 
-		Assert.AreEqual(1, FallbackReachability.LoggedForTests - loggedBefore, "One warning; the rest at debug level.");
+		Assert.AreEqual(2, FallbackReachability.LoggedForTests - loggedBefore, "One warning, and once the files not fetched; the rest at debug level.");
 
 		reachable = true;
 		now += TimeSpan.FromMinutes(5);
@@ -1076,6 +1076,568 @@ public class Given_EmojiRendering
 		public int Invalidations { get; private set; }
 
 		public void Invalidate() => Invalidations++;
+	}
+
+	// The source for the fallback with packaged files and downloads recorded: the given files are "packaged", every uri opened
+	// is recorded, and a packaged file answers with its own bytes.
+	private sealed class PackagedSource(Func<string, bool> packaged, Func<Uri, Stream> answer)
+	{
+		public List<string> Opened { get; } = new();
+		public HashSet<string> NotPackagedAnyMore { get; } = new();
+
+		private int _asks;
+
+		// A lookup that asked again in a loop fails here rather than hanging the test.
+		public Task<bool> IsPackaged(string file)
+			=> ++_asks > 1000
+				? throw new InvalidOperationException("The packaged files were asked about in a loop.")
+				: Task.FromResult(packaged(file) && !NotPackagedAnyMore.Contains(file));
+
+		public Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> Provider
+			=> NotoFontFallbackService.CreateFontStreamProvider(IsPackaged, async (uri, _) =>
+			{
+				await Record(Opened, uri.ToString());
+				return answer(uri);
+			}, file => NotPackagedAnyMore.Add(file));
+
+		public void SetPackaged(string file, bool packaged)
+		{
+			if (packaged)
+			{
+				NotPackagedAnyMore.Remove(file);
+			}
+			else
+			{
+				NotPackagedAnyMore.Add(file);
+			}
+		}
+
+		public int Remote => Opened.Count(uri => uri.StartsWith("https:", StringComparison.Ordinal));
+	}
+
+	// Nillambari stands in for an app's subsetted NotoSansArabic-Regular.ttf: it has U+0627 ALEF and not U+0620 KASHMIRI YEH,
+	// which the table gives Noto Sans Arabic alone.
+	private const string SubsetArabicUri = "ms-appx:///Assets/Fonts/Nillambari-K7y1W.ttf";
+	private const string FullArabicUri = "ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf";
+	private const int Alef = 0x0627;
+	private const int KashmiriYeh = 0x0620;
+
+	private static async Task<byte[]> ReadAppFile(string uri)
+	{
+		using var stream = await global::Uno.Helpers.AppDataUriEvaluator.OpenReadAsync(new Uri(uri), CancellationToken.None);
+		using var copy = new MemoryStream();
+		await stream.CopyToAsync(copy);
+		return copy.ToArray();
+	}
+
+	private static async Task<IFont?> MatchCharacter(int codepoint)
+		=> await FontFallback.MatchCharacterAsync(FontProvider.Current, codepoint, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 20).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "the download arrives")]
+	[DataRow(true, DisplayName = "the download answers 404")]
+	public async Task When_Packaged_Copy_Lacks_A_Character_Then_The_Download_Replaces_It(bool notFound)
+	{
+		// The copy draws what it has without a download; the first character it lacks downloads the family's file, which then draws
+		// every character of the family. A 404 keeps the copy for what it has, and isn't asked again.
+		var subset = await ReadAppFile(SubsetArabicUri);
+		var full = await ReadAppFile(FullArabicUri);
+		var arabicFile = NotoFontFallbackService.FileNameOf("Noto Sans Arabic");
+		var source = new PackagedSource(file => file == arabicFile, uri => uri.Scheme == "ms-appx"
+			? new MemoryStream(subset)
+			: notFound ? throw new HttpRequestException("Not found", null, HttpStatusCode.NotFound) : new MemoryStream(full));
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		try
+		{
+			var alef = await MatchCharacter(Alef);
+			Assert.IsNotNull(alef);
+			Assert.IsTrue(alef.ContainsGlyph(Alef));
+			Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+
+			var yeh = await MatchCharacter(KashmiriYeh);
+			Assert.AreEqual(1, source.Remote, string.Join(", ", source.Opened));
+			if (notFound)
+			{
+				Assert.IsNull(yeh, "Not drawn with a font that lacks it.");
+				Assert.AreSame(alef, await MatchCharacter(Alef), "The copy stays for what it has.");
+				Assert.IsNull(await MatchCharacter(KashmiriYeh));
+			}
+			else
+			{
+				Assert.IsNotNull(yeh);
+				Assert.IsTrue(yeh.ContainsGlyph(KashmiriYeh));
+				Assert.AreSame(yeh, await MatchCharacter(Alef), "The download draws the characters the copy drew too.");
+				Assert.IsNotNull(await MatchCharacter(0x063B));
+
+				// U+0640 TATWEEL: the table lists Noto Sans Adlam first; the replaced family keeps the copy's place before it.
+				var tatweel = await MatchCharacter(0x0640);
+				Assert.IsNotNull(tatweel);
+				Assert.IsTrue(tatweel.ContainsGlyph(0x0640));
+			}
+
+			Assert.AreEqual(1, source.Remote, "Downloaded once: " + string.Join(", ", source.Opened));
+		}
+		finally
+		{
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("paused", DisplayName = "downloads paused")]
+	[DataRow("policy", DisplayName = "a policy blocks the host")]
+	public async Task When_Packaged_Copy_Lacks_A_Character_While_Downloads_Are_Paused_Then_It_Draws_What_It_Has(string network)
+	{
+		// Nothing is requested: the copy draws what it has, and the character it lacks isn't available now, so its text is laid out
+		// again when downloads resume, and the warning about the pause names the file. Once they resume, the download replaces it.
+		var now = Start;
+		var subset = await ReadAppFile(SubsetArabicUri);
+		var full = await ReadAppFile(FullArabicUri);
+		var arabicFile = NotoFontFallbackService.FileNameOf("Noto Sans Arabic");
+		var source = new PackagedSource(file => file == arabicFile, uri => new MemoryStream(uri.Scheme == "ms-appx" ? subset : full));
+		var reachability = new FallbackReachability(() => now, NeverEnds, fileName: NotoFontFallbackService.FileNameOf, isFallbackHost: NotoFontFallbackService.IsFallbackHost);
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, reachability, source.IsPackaged, source.SetPackaged));
+		try
+		{
+			if (network == "paused")
+			{
+				reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+			}
+			else
+			{
+				reachability.OnPolicyViolation("https://raw.githubusercontent.com/notofonts/NotoSans-Regular.ttf", "connect-src", "enforce");
+			}
+
+			var alef = await MatchCharacter(Alef);
+			Assert.IsNotNull(alef);
+			var pausedLookups = FallbackReachability.PausedLookups;
+			Assert.IsNull(await MatchCharacter(KashmiriYeh));
+			Assert.AreNotEqual(pausedLookups, FallbackReachability.PausedLookups, "Not available now.");
+			Assert.AreSame(alef, await MatchCharacter(Alef), "The copy stays for what it has.");
+			Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+
+			if (network == "paused")
+			{
+				now += TimeSpan.FromSeconds(30);
+				reachability.ReportFailure("Noto Sans Hebrew", Offline(), reachability.Epoch);
+				StringAssert.Contains(FallbackReachability.LastLogForTests, arabicFile, "The files not fetched meanwhile.");
+
+				now += TimeSpan.FromMinutes(1);
+				var yeh = await MatchCharacter(KashmiriYeh);
+				Assert.IsNotNull(yeh);
+				Assert.IsTrue(yeh.ContainsGlyph(KashmiriYeh));
+				Assert.AreEqual(1, source.Remote, string.Join(", ", source.Opened));
+			}
+		}
+		finally
+		{
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Packaged_Copy_Is_Complete_Then_Nothing_Is_Downloaded()
+	{
+		var full = await ReadAppFile(FullArabicUri);
+		var arabicFile = NotoFontFallbackService.FileNameOf("Noto Sans Arabic");
+		var source = new PackagedSource(file => file == arabicFile, _ => new MemoryStream(full));
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		try
+		{
+			foreach (var codepoint in new[] { Alef, KashmiriYeh, 0x063B, 0x06F0 })
+			{
+				var font = await MatchCharacter(codepoint);
+				Assert.IsNotNull(font, $"U+{codepoint:X4}");
+				Assert.IsTrue(font.ContainsGlyph(codepoint), $"U+{codepoint:X4}");
+			}
+
+			Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+		}
+		finally
+		{
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("\U0001F355", DisplayName = "U+1F355 pizza, missing")]
+	[DataRow("\U0001F44D\U0001F3FD", DisplayName = "U+1F44D thumbs up with a skin tone, the skin tone missing")]
+	[DataRow("\U0001F1FA\U0001F1E6", DisplayName = "the flag of Ukraine, U+1F1E6 missing")]
+	[DataRow("\u2764\uFE0F", DisplayName = "U+2764 heavy black heart with U+FE0F, missing")]
+	[DataRow("#\uFE0F\u20E3", DisplayName = "keycap #, the # missing")]
+	[DataRow("\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F", DisplayName = "the flag of England, the tags missing")]
+	public async Task When_Packaged_Emoji_Font_Lacks_A_Codepoint_Of_The_Sequence_Then_The_Download_Draws_It(string text)
+	{
+		// The copy has U+1F600 (which U+2764 U+FE0F looks the emoji font up by), U+1F44D, U+1F1FA, U+1F1F8, U+20E3 and U+1F3F4,
+		// drawn as a monochrome "A".
+		// A sequence with a codepoint it lacks, whether the base or not, replaces it with the download and is drawn in colour.
+		// The text fonts are Roboto, which has none of these, so a text font taking U+2764 would draw it without colour.
+		var subset = await ReadAppFile("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/EmojiSubset.ttf");
+		var textFont = await ReadAppFile("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf");
+		var full = await GetEmojiFontBytes();
+		var emojiFile = NotoFontFallbackService.FileNameOf(EmojiFallbackData.FontFamily);
+		var source = new PackagedSource(file => file == emojiFile, uri => new MemoryStream(uri.Scheme == "ms-appx"
+			? subset
+			: uri.AbsolutePath.EndsWith("/" + emojiFile, StringComparison.Ordinal) ? full : textFont));
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			await LoadEmojiFont();
+			Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(Host.TextBlock, text, expectColor: true), string.Join(", ", source.Opened));
+			Assert.AreEqual(1, source.Opened.Count(uri => uri.StartsWith("https:", StringComparison.Ordinal) && uri.EndsWith("/" + emojiFile, StringComparison.Ordinal)), string.Join(", ", source.Opened));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Packaged_Emoji_Subset_Lacks_U1F600_Then_It_Draws_The_Emoji_It_Has()
+	{
+		// The copy has only U+1F44D: it draws it without a download, though the emoji font is otherwise looked up by U+1F600.
+		var subset = await ReadAppFile("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/EmojiSubsetWithout1F600.ttf");
+		var full = await GetEmojiFontBytes();
+		var emojiFile = NotoFontFallbackService.FileNameOf(EmojiFallbackData.FontFamily);
+		var source = new PackagedSource(file => file == emojiFile, uri => new MemoryStream(uri.Scheme == "ms-appx" ? subset : full));
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			var thumbsUp = await FontDetailsCache.GetFontForCodepoint(0x1F44D, (float)FontSize, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+			Assert.IsNotNull(thumbsUp);
+
+			var ink = 0;
+			var colorPixels = await Render(Host.TextBlock, "\U0001F44D", async element =>
+			{
+				for (var i = 0; i < 30 && ink <= ColorPixelThreshold; i++)
+				{
+					await WindowHelper.WaitForIdle();
+					ink = CountInkPixels(await UITestHelper.ScreenShot(element));
+				}
+			});
+			Assert.IsGreaterThan(ColorPixelThreshold, ink, "Drawn.");
+			Assert.IsLessThanOrEqualTo(ColorPixelThreshold, colorPixels, "Drawn by the monochrome copy.");
+			Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Packaged_Emoji_Font_Is_Complete_Then_A_Tag_It_Lacks_Downloads_Nothing()
+	{
+		// The pinned file maps only the tags a subdivision flag uses (0-9, a-z, the cancel tag): another tag after an emoji, as in
+		// pasted text, is one cluster with it, and mustn't make an app that ships the complete file download it again.
+		var full = await GetEmojiFontBytes();
+		var emojiFile = NotoFontFallbackService.FileNameOf(EmojiFallbackData.FontFamily);
+		var source = new PackagedSource(file => file == emojiFile, _ => new MemoryStream(full));
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		FontDetailsCache.ClearForTests();
+		try
+		{
+			await LoadEmojiFont();
+			Assert.IsTrue(FontFallback.IsEmojiFontPackagedCopy);
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(Host.TextBlock, "\U0001F600\U000E0041", expectColor: true));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Download_Of_A_Packaged_Copy_Is_Not_A_Font_Then_The_Copy_Stays()
+	{
+		// A proxy or captive portal answering 200 with a page: the copy keeps drawing what it has, with one warning, and the download
+		// isn't asked for again.
+		var subset = await ReadAppFile(SubsetArabicUri);
+		var arabicFile = NotoFontFallbackService.FileNameOf("Noto Sans Arabic");
+		var page = System.Text.Encoding.UTF8.GetBytes("<!DOCTYPE html><html><body>Sign in to continue</body></html>");
+		var source = new PackagedSource(file => file == arabicFile, uri => new MemoryStream(uri.Scheme == "ms-appx" ? subset : page));
+		var loggedBefore = FallbackReachability.LoggedForTests;
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		try
+		{
+			var alef = await MatchCharacter(Alef);
+			Assert.IsNotNull(alef);
+
+			Assert.IsNull(await MatchCharacter(KashmiriYeh));
+			Assert.AreSame(alef, await MatchCharacter(Alef), "The copy stays for what it has.");
+			Assert.IsNull(await MatchCharacter(KashmiriYeh));
+			Assert.AreEqual(1, source.Remote, string.Join(", ", source.Opened));
+			Assert.AreEqual(1, FallbackReachability.LoggedForTests - loggedBefore, "One warning.");
+		}
+		finally
+		{
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Download_Of_A_Packaged_Copy_Lacks_The_Character_Then_It_Still_Replaces_The_Copy()
+	{
+		// The text fonts' files can change after the table was made: a download that dropped the character that asked for it still
+		// draws the family's other characters, and the character is missing as from any downloaded font, with no second request.
+		var subset = await ReadAppFile(SubsetArabicUri);
+		var download = await ReadAppFile("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/ArabicWithoutKashmiriYeh.ttf");
+		var arabicFile = NotoFontFallbackService.FileNameOf("Noto Sans Arabic");
+		var source = new PackagedSource(file => file == arabicFile, uri => new MemoryStream(uri.Scheme == "ms-appx" ? subset : download));
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged, source.SetPackaged));
+		try
+		{
+			var alef = await MatchCharacter(Alef);
+			Assert.IsNotNull(alef);
+			Assert.IsFalse(alef.ContainsGlyph(0x063B), "The copy lacks U+063B.");
+
+			var yeh = await MatchCharacter(KashmiriYeh);
+			Assert.AreEqual(1, source.Remote, string.Join(", ", source.Opened));
+			Assert.IsNotNull(yeh, "The download, though it lacks the character.");
+			Assert.IsFalse(yeh.ContainsGlyph(KashmiriYeh));
+
+			var keheh = await MatchCharacter(0x063B);
+			Assert.IsNotNull(keheh);
+			Assert.IsTrue(keheh.ContainsGlyph(0x063B), "The download replaced the copy.");
+			Assert.AreSame(keheh, await MatchCharacter(Alef));
+			await MatchCharacter(KashmiriYeh);
+			Assert.AreEqual(1, source.Remote, "Downloaded once: " + string.Join(", ", source.Opened));
+		}
+		finally
+		{
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	[TestMethod]
+	[DataRow(0x2713, "Noto Sans Math", DisplayName = "a text font")]
+	[DataRow(0x1F600, EmojiFallbackData.FontFamily, DisplayName = "the emoji font")]
+	public async Task When_Font_File_Is_Packaged_Then_It_Is_Used_As_It_Is_Instead_Of_The_Download(int codepoint, string family)
+	{
+		var file = NotoFontFallbackService.FileNameOf(family);
+		var packagedBytes = new byte[] { 7, 7, 7 };
+		var loggedBefore = FallbackReachability.LoggedForTests;
+		var source = new PackagedSource(name => name == file, uri => uri.Scheme == "ms-appx" ? new MemoryStream(packagedBytes) : new MemoryStream(new byte[] { 1 }));
+		var SUT = NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged);
+
+		Assert.AreEqual(family, await SUT.GetFontFamilyForCodepoint(codepoint).WaitAsync(TimeSpan.FromSeconds(10)));
+		using var stream = await SUT.GetFontStreamForFontFamily(family, new FontWeight(400), FontStretch.Normal, FontStyle.Normal);
+		CollectionAssert.AreEqual(new[] { "ms-appx:///" + NotoFontFallbackService.PackagedFontFolder + file }, source.Opened);
+		CollectionAssert.AreEqual(packagedBytes, ((MemoryStream)stream!).ToArray(), "Other bytes than the download's: used as they are.");
+		Assert.AreEqual(loggedBefore, FallbackReachability.LoggedForTests, "Nothing logged about a packaged file's content.");
+	}
+
+	[TestMethod]
+	public async Task When_Font_File_Is_Not_Packaged_Then_It_Is_Downloaded()
+	{
+		var source = new PackagedSource(_ => false, _ => new MemoryStream(new byte[] { 1 }));
+		var SUT = NotoFontFallbackService.Create(source.Provider, new FallbackReachability(), source.IsPackaged);
+
+		Assert.AreEqual("Noto Sans Math", await SUT.GetFontFamilyForCodepoint(0x2713).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(1, source.Remote, string.Join(", ", source.Opened));
+		Assert.IsTrue(source.Opened[0].EndsWith("/" + NotoFontFallbackService.FileNameOf("Noto Sans Math"), StringComparison.Ordinal));
+	}
+
+	[TestMethod]
+	public async Task When_Host_Is_Unreachable_Then_Packaged_Files_Still_Draw_And_The_Missing_One_Is_Named()
+	{
+		// Arabic isn't packaged: its download fails, and the warning names its file. Math and the emoji font are: they are read
+		// during the pause, and no other download is tried.
+		var now = Start;
+		var packaged = new[] { NotoFontFallbackService.FileNameOf("Noto Sans Math"), NotoFontFallbackService.FileNameOf(EmojiFallbackData.FontFamily) };
+		var source = new PackagedSource(packaged.Contains, uri => uri.Scheme == "ms-appx" ? new MemoryStream(new byte[] { 1 }) : throw Offline());
+		var reachability = new FallbackReachability(() => now, NeverEnds, fileName: NotoFontFallbackService.FileNameOf);
+		var SUT = NotoFontFallbackService.Create(source.Provider, reachability, source.IsPackaged);
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		StringAssert.Contains(FallbackReachability.LastLogForTests, NotoFontFallbackService.PackagedFontFolder + NotoFontFallbackService.FileNameOf("Noto Sans Arabic"), "The warning names the file to ship.");
+		Assert.IsFalse(reachability.CanRequest);
+
+		Assert.AreEqual("Noto Sans Math", await SUT.GetFontFamilyForCodepoint(0x2713).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(EmojiFallbackData.FontFamily, await SUT.GetFontFamilyForCodepoint(0x1F600).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(1, source.Remote, string.Join(", ", source.Opened));
+		Assert.IsFalse(reachability.CanRequest, "A packaged file says nothing about the host.");
+	}
+
+	[TestMethod]
+	public async Task When_Host_Is_Unreachable_And_Every_File_Is_Packaged_Then_Nothing_Is_Requested_Remotely()
+	{
+		var source = new PackagedSource(_ => true, uri => uri.Scheme == "ms-appx" ? new MemoryStream(new byte[] { 1 }) : throw Offline());
+		var reachability = new FallbackReachability(() => Start, NeverEnds);
+		var SUT = NotoFontFallbackService.Create(source.Provider, reachability, source.IsPackaged);
+
+		Assert.AreEqual("Noto Sans Arabic", await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual("Noto Sans Math", await SUT.GetFontFamilyForCodepoint(0x2713).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(EmojiFallbackData.FontFamily, await SUT.GetFontFamilyForCodepoint(0x1F600).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+		Assert.IsTrue(reachability.CanRequest, "Nothing failed.");
+	}
+
+	[TestMethod]
+	[DataRow(0x061F, "Noto Sans Arabic", "paused", DisplayName = "U+061F, Arabic packaged, downloads paused")]
+	[DataRow(0x061F, "Noto Sans Arabic", "policy", DisplayName = "U+061F, Arabic packaged, a policy blocks the host")]
+	[DataRow(0x061F, "Noto Sans Arabic", "online", DisplayName = "U+061F, Arabic packaged, online")]
+	[DataRow(0x0964, "Noto Sans Devanagari", "paused", DisplayName = "U+0964, Devanagari packaged, downloads paused")]
+	[DataRow(0x0964, "Noto Sans Devanagari", "policy", DisplayName = "U+0964, Devanagari packaged, a policy blocks the host")]
+	[DataRow(0x0964, "Noto Sans Devanagari", "online", DisplayName = "U+0964, Devanagari packaged, online")]
+	[DataRow(0x2713, "Noto Sans Symbols 2", "paused", DisplayName = "U+2713, Symbols 2 packaged, downloads paused")]
+	[DataRow(0x2713, "Noto Sans Symbols 2", "online", DisplayName = "U+2713, Symbols 2 packaged, online")]
+	[DataRow(0x2190, "Noto Sans CJK", "paused", DisplayName = "U+2190, the CJK file packaged, downloads paused")]
+	[DataRow(0x2190, "Noto Sans CJK", "online", DisplayName = "U+2190, the CJK file packaged, online")]
+	[DataRow(0x4F60, "Noto Sans CJK", "paused", DisplayName = "U+4F60, the CJK file packaged, downloads paused")]
+	[DataRow(0x4F60, "Noto Sans CJK", "online", DisplayName = "U+4F60, the CJK file packaged, online")]
+	public async Task When_A_Packaged_Family_Covers_A_Character_Then_It_Is_Chosen_Before_Any_Download(int codepoint, string packagedFamily, string network)
+	{
+		// The table lists another family first for these (Adlam, Bengali, Math), or filters it out until it is known to be packaged
+		// (Symbols 2, CJK). A packaged family that covers the character comes first, online too, even as the first character the
+		// service sees; while the host is out of reach the lookup ends at once (a loop would trip the source's call cap).
+		var packagedFile = NotoFontFallbackService.FileNameOf(packagedFamily);
+		var source = new PackagedSource(file => file == packagedFile, uri => uri.Scheme == "ms-appx" || network == "online" ? new MemoryStream(new byte[] { 1 }) : throw Offline());
+		var reachability = new FallbackReachability(() => Start, NeverEnds, isFallbackHost: NotoFontFallbackService.IsFallbackHost);
+		var SUT = NotoFontFallbackService.Create(source.Provider, reachability, source.IsPackaged);
+		if (network == "paused")
+		{
+			reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+		}
+		else if (network == "policy")
+		{
+			reachability.OnPolicyViolation("https://raw.githubusercontent.com/notofonts/NotoSans-Regular.ttf", "connect-src", "enforce");
+		}
+
+		Assert.AreEqual(packagedFamily, await SUT.GetFontFamilyForCodepoint(codepoint).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(0, source.Remote, string.Join(", ", source.Opened));
+	}
+
+	[TestMethod]
+	public async Task When_A_Lookup_Pass_Can_Fetch_Nothing_Then_The_Lookup_Ends()
+	{
+		// Whatever the selection does, a pass that fetches nothing ends the lookup as "not available": here every family answers
+		// "packaged" when the lookup asks and "needs the host" when the fetch does, which would otherwise ask again for ever.
+		var asks = new Dictionary<string, int>();
+		var requests = new List<string>();
+		var reachability = new FallbackReachability(() => Start, NeverEnds);
+		reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+		var SUT = new CoverageTableFontFallbackService(
+			Coverage,
+			Recorder(requests, _ => new MemoryStream(new byte[] { 1 })),
+			reachability,
+			family =>
+			{
+				asks[family] = asks.GetValueOrDefault(family) + 1;
+				if (asks.Values.Sum() > 1000)
+				{
+					throw new InvalidOperationException("The lookup asked again in a loop.");
+				}
+
+				return Task.FromResult(asks[family] % 2 == 0);
+			});
+
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		Assert.AreEqual(0, requests.Count, string.Join(", ", requests));
+	}
+
+	[TestMethod]
+	public async Task When_The_App_Ships_A_Fallback_Font_Then_The_Real_Asset_List_Finds_It()
+	{
+		// No fakes: SamplesApp ships Assets/Fonts/NotoSansArabic-Regular.ttf, and not Noto Sans Math.
+		Assert.AreEqual("NotoSansArabic-Regular.ttf", NotoFontFallbackService.FileNameOf("Noto Sans Arabic"));
+		Assert.IsTrue(await NotoFontFallbackService.IsPackagedAsync(NotoFontFallbackService.FileNameOf("Noto Sans Arabic")).WaitAsync(TimeSpan.FromSeconds(30)));
+		Assert.IsFalse(await NotoFontFallbackService.IsPackagedAsync(NotoFontFallbackService.FileNameOf("Noto Sans Math")).WaitAsync(TimeSpan.FromSeconds(30)));
+	}
+
+	[TestMethod]
+	public void When_Downloads_Stay_Paused_Then_The_Files_Not_Fetched_Are_Named_Once()
+	{
+		// The first failure names its file; the next one names, once, the files not fetched meanwhile: the first five and a count.
+		var now = Start;
+		var reachability = new FallbackReachability(() => now, NeverEnds, fileName: static family => family + ".ttf");
+		var loggedBefore = FallbackReachability.LoggedForTests;
+
+		reachability.ReportFailure("A", Offline(), reachability.Epoch);
+		StringAssert.Contains(FallbackReachability.LastLogForTests, NotoFontFallbackService.PackagedFontFolder + "A.ttf");
+		foreach (var family in new[] { "B", "C", "B", "D", "E", "F", "G", "G", "F", "G" })
+		{
+			reachability.NoteNotFetched(family);
+		}
+
+		now += TimeSpan.FromSeconds(30);
+		reachability.ReportFailure("H", Offline(), reachability.Epoch);
+		Assert.AreEqual($"Not fetched while fallback font downloads were paused: B.ttf, C.ttf, D.ttf, E.ttf, F.ttf and 2 more. To draw the text that needs them without the network, ship these files under {NotoFontFallbackService.PackagedFontFolder}.", FallbackReachability.LastLogForTests);
+
+		now += TimeSpan.FromMinutes(1);
+		reachability.ReportFailure("I", Offline(), reachability.Epoch);
+		Assert.AreEqual(2, FallbackReachability.LoggedForTests - loggedBefore, "Once per outage.");
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "the download fails too")]
+	[DataRow(true, DisplayName = "the download succeeds")]
+	public async Task When_Packaged_File_Fails_To_Load_Then_It_Is_Downloaded_Once(bool downloadSucceeds)
+	{
+		// The packaged copy isn't read again, and the family goes the remote way under the same pauses: no loop. A download that
+		// succeeds, whatever was tried before it, clears the pause, and the next character that needs a font fetches it.
+		var now = Start;
+		var emojiFile = NotoFontFallbackService.FileNameOf(EmojiFallbackData.FontFamily);
+		var hostBack = false;
+		var source = new PackagedSource(file => file == emojiFile, uri =>
+		{
+			if (uri.Scheme == "ms-appx")
+			{
+				throw new IOException("Unreadable.");
+			}
+
+			hostBack |= uri.ToString().EndsWith(emojiFile, StringComparison.Ordinal) && downloadSucceeds;
+			return hostBack ? new MemoryStream(new byte[] { 1 }) : throw Offline();
+		});
+		var reachability = new FallbackReachability(() => now, NeverEnds);
+		var SUT = NotoFontFallbackService.Create(source.Provider, reachability, source.IsPackaged);
+
+		// A text font fails first: downloads are paused; then, after the pause, the first emoji.
+		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)));
+		now += TimeSpan.FromSeconds(30);
+		var emoji = await SUT.GetFontFamilyForCodepoint(0x1F600).WaitAsync(TimeSpan.FromSeconds(10));
+		for (var i = 0; i < 3; i++)
+		{
+			await SUT.GetFontFamilyForCodepoint(0x1F601 + i).WaitAsync(TimeSpan.FromSeconds(10));
+		}
+
+		Assert.AreEqual(1, source.Opened.Count(uri => uri.StartsWith("ms-appx:", StringComparison.Ordinal)), string.Join(", ", source.Opened));
+		Assert.AreEqual(1, source.Opened.Count(uri => uri.StartsWith("https:", StringComparison.Ordinal) && uri.EndsWith(emojiFile, StringComparison.Ordinal)), string.Join(", ", source.Opened));
+		Assert.AreEqual(downloadSucceeds, emoji is not null);
+		Assert.AreEqual(downloadSucceeds, reachability.CanRequest, "A remote answer clears the pause; a packaged failure doesn't touch it.");
+		if (downloadSucceeds)
+		{
+			Assert.IsNotNull(await SUT.GetFontFamilyForCodepoint(0x0627).WaitAsync(TimeSpan.FromSeconds(10)), "The next missing character fetches.");
+		}
+	}
+
+	[TestMethod]
+	[DataRow("fails", DisplayName = "the asset list fails")]
+	[DataRow("slow", DisplayName = "the asset list outlasts its time")]
+	public async Task When_Asset_List_Lookup_Fails_Then_The_File_Counts_As_Not_Packaged(string how)
+	{
+		var packaged = await NotoFontFallbackService.IsPackaged(
+			async _ =>
+			{
+				if (how == "fails")
+				{
+					throw new InvalidOperationException("The asset list couldn't be read.");
+				}
+
+				await Task.Delay(1500);
+				return true;
+			},
+			"NotoSansMath-Regular.ttf",
+			TimeSpan.FromMilliseconds(300));
+
+		Assert.IsFalse(packaged);
 	}
 
 	[TestMethod]
@@ -1489,6 +2051,25 @@ public class Given_EmojiRendering
 			WindowHelper.WindowContent = null;
 			await WindowHelper.WaitForIdle();
 		}
+	}
+
+	// Pixels of the blue text, or of anything else drawn darker than the white background.
+	private static int CountInkPixels(RawBitmap bitmap)
+	{
+		var count = 0;
+		for (var y = 0; y < bitmap.Height; y++)
+		{
+			for (var x = 0; x < bitmap.Width; x++)
+			{
+				var pixel = bitmap.GetPixel(x, y);
+				if (pixel.A > 200 && pixel.R < 128)
+				{
+					count++;
+				}
+			}
+		}
+
+		return count;
 	}
 
 	private static int CountColorPixels(RawBitmap bitmap)

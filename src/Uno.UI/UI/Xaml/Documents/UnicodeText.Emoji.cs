@@ -14,7 +14,9 @@ internal readonly partial struct UnicodeText
 	private const int CombiningEnclosingKeycap = 0x20E3;
 
 	// Any emoji-presentation codepoint resolves the emoji font: asking for the sequence's base instead would get a text
-	// font for the bases that default to text (U+2764 HEAVY BLACK HEART), which U+FE0F asks to draw as emoji.
+	// font for the bases that default to text (U+2764 HEAVY BLACK HEART), which U+FE0F asks to draw as emoji. A sequence's
+	// own emoji-presentation codepoint is asked for first, so that a packaged subset is judged by what the text draws; this
+	// one only for a sequence without one.
 	private const int EmojiFontProbe = 0x1F600;
 
 	// Only an emoji base starts an emoji sequence: an emoji codepoint, or a keycap base (# * 0-9) that U+FE0F or U+20E3
@@ -68,6 +70,7 @@ internal readonly partial struct UnicodeText
 		var defaultsToEmoji = false;
 		var asksForEmoji = false;
 		var asksForText = false;
+		var emojiFontKey = EmojiFontProbe;
 		var codepoints = 0;
 		var length = StringInfo.GetNextTextElementLength(text, index);
 		for (int i = index, codepointLength; i < index + length; i += codepointLength)
@@ -79,7 +82,11 @@ internal readonly partial struct UnicodeText
 			if (NotoFontFallbackService.IsEmojiCodepoint(current))
 			{
 				hasEmoji = true;
-				defaultsToEmoji |= NotoFontFallbackService.IsDefaultEmojiPresentation(current);
+				if (!defaultsToEmoji && NotoFontFallbackService.IsDefaultEmojiPresentation(current))
+				{
+					defaultsToEmoji = true;
+					emojiFontKey = current;
+				}
 			}
 		}
 
@@ -110,9 +117,46 @@ internal readonly partial struct UnicodeText
 			return 0;
 		}
 
-		// Without the emoji font (it failed to load), the per-codepoint path still draws what a text font has.
-		var emojiFont = FontDetailsCache.GetFontForCodepoint(EmojiFontProbe, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
-		clusterFont = TryGetLoadedFont(emojiFont, EmojiFontProbe, fontListener, out fontPending);
+		// Without the emoji font (it failed to load), a text font that has the sequence's first emoji-presentation codepoint takes
+		// the whole sequence, or else the per-codepoint path draws what text fonts have.
+		var emojiFont = FontDetailsCache.GetFontForCodepoint(emojiFontKey, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
+		clusterFont = TryGetLoadedFont(emojiFont, emojiFontKey, fontListener, out fontPending);
+		if (clusterFont is not null && FontFallback.IsEmojiFontPackagedCopy && FindMissingEmojiCodepoint(clusterFont.FontHandle, text, index, length) is { } missing)
+		{
+			// An app's packaged emoji font may be a subset: an emoji codepoint of the sequence it lacks (a skin tone, a regional
+			// indicator, a text-default base such as U+2764) replaces it with the download. Until it arrives the sequence stays in
+			// the text's font, as for any pending emoji font; if it can't be had, the per-codepoint path draws what the copy has,
+			// and the text is laid out again when downloads resume.
+			var pausedLookups = FallbackReachability.PausedLookups;
+			var replacement = FontDetailsCache.GetEmojiFontForCodepoint(missing, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
+			clusterFont = TryGetLoadedFont(replacement, EmojiReplacementListenerKey + missing, fontListener, out fontPending);
+			if (clusterFont is null && !fontPending && FallbackReachability.PausedLookups != pausedLookups)
+			{
+				ListenForFallbackDownloads(fontListener);
+			}
+		}
+
 		return clusterFont is not null || fontPending ? length : 0;
+	}
+
+	// Listener keys for an emoji font replacement, apart from the codepoints' own (and from ~codepoint for text presentation).
+	private const int EmojiReplacementListenerKey = 0x110000;
+
+	// The first codepoint of the sequence the font lacks, among those the pinned emoji font maps, so that a complete copy is
+	// never replaced: an emoji codepoint, a keycap base or a tag character a subdivision flag uses (0-9, a-z, the cancel tag).
+	// Joiners and variation selectors aren't looked up.
+	private static int? FindMissingEmojiCodepoint(IFont font, string text, int index, int length)
+	{
+		for (int i = index, codepointLength; i < index + length; i += codepointLength)
+		{
+			var current = ReadCodepoint(text, i, out codepointLength);
+			if ((NotoFontFallbackService.IsEmojiCodepoint(current) || current is '#' or '*' or (>= '0' and <= '9') or (>= 0xE0030 and <= 0xE0039) or (>= 0xE0061 and <= 0xE007A) or 0xE007F)
+				&& !font.ContainsGlyph(current))
+			{
+				return current;
+			}
+		}
+
+		return null;
 	}
 }

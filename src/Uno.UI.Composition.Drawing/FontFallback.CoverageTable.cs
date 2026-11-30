@@ -84,14 +84,78 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	/// <param name="reachability">
 	/// Whether the fonts' host can be reached, shared with the other services that download from it; a new one by default.
 	/// </param>
+	/// <param name="needsHost">
+	/// Whether a family's bytes come from that host (a packaged copy doesn't): only those are paused, and only their answers
+	/// count. Every family by default.
+	/// </param>
+	/// <param name="setPackaged">
+	/// Makes <paramref name="needsHost"/> and <paramref name="fontStreamProvider"/> treat a family as packaged or not: a packaged
+	/// copy that lacks a character its family covers is downloaded in its place.
+	/// </param>
 	public CoverageTableFontFallbackService(
 		IReadOnlyList<FontFallbackCoverageRange> coverageTable,
 		Func<string, FontWeight, FontStretch, FontStyle, CancellationToken, Task<Stream?>> fontStreamProvider,
-		FallbackReachability? reachability = null)
+		FallbackReachability? reachability = null,
+		Func<string, Task<bool>>? needsHost = null,
+		Action<string, bool>? setPackaged = null)
 	{
 		_coverageTable = coverageTable ?? throw new ArgumentNullException(nameof(coverageTable));
 		_fontStreamProvider = fontStreamProvider ?? throw new ArgumentNullException(nameof(fontStreamProvider));
 		_reachability = reachability ?? new FallbackReachability();
+		_needsHost = needsHost ?? (static _ => Task.FromResult(true));
+		_setPackaged = setPackaged ?? (static (_, _) => { });
+	}
+
+	private readonly Func<string, Task<bool>> _needsHost;
+	private readonly Action<string, bool> _setPackaged;
+
+	// The families whose bytes don't come from the host (the app ships them), as far as asked: among a codepoint's candidates
+	// they come first, online too, so a page looks the same with or without the network. A copy that lacks a character its
+	// family covers (a subset) gives way to the download, once that has arrived (see ReplacePackagedCopy).
+	private readonly HashSet<string> _packagedFamilies = new(StringComparer.Ordinal);
+
+	// The families whose loaded bytes are the app's packaged copy.
+	private readonly HashSet<string> _packagedCopies = new(StringComparer.Ordinal);
+
+	// The download that replaces a packaged copy lacking a character: true once it has, false after an error status (the copy
+	// stays for the session). One that didn't return the file is forgotten, so it is tried again once downloads resume.
+	private readonly Dictionary<string, Task<bool>> _replacements = new(StringComparer.Ordinal);
+
+	// Outcomes recorded so far: a lookup pass that records none ends rather than asking again.
+	private int _outcomes;
+
+	// The codepoint whose lookup just ended as "not available now", which isn't kept.
+	private int _notAvailableNow = -1;
+
+	private async Task<bool> NeedsHost(string family)
+	{
+		var needsHost = await _needsHost(family);
+		if (needsHost)
+		{
+			// A family whose packaged copy the download replaces keeps the copy's place among the candidates.
+			if (!_replacements.ContainsKey(family))
+			{
+				_packagedFamilies.Remove(family);
+			}
+		}
+		else
+		{
+			_packagedFamilies.Add(family);
+		}
+
+		return needsHost;
+	}
+
+	// Whether all of them need the host; every one is asked, so the candidates' order knows which are packaged.
+	private async Task<bool> AllNeedHost(IEnumerable<string> families)
+	{
+		var all = true;
+		foreach (var family in families)
+		{
+			all &= await NeedsHost(family);
+		}
+
+		return all;
 	}
 
 	public Task<string?> GetFontFamilyForCodepoint(int codepoint)
@@ -103,11 +167,13 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			if (!_familyForCodepoint.TryGetValue(codepoint, out var task))
 			{
 				task = GetFontFamilyForCodepointInternal(codepoint);
-				// Nothing found because the host can't be reached isn't an answer to keep: the network may come back.
-				if (!task.IsCompleted || task.Result is not null || _reachability.CanRequest)
+				// Nothing found because the host can't be reached, or because nothing could be fetched, isn't an answer to keep.
+				if (!task.IsCompleted || task.Result is not null || (_reachability.CanRequest && _notAvailableNow != codepoint))
 				{
 					_familyForCodepoint[codepoint] = task;
 				}
+
+				_notAvailableNow = -1;
 			}
 
 			return task;
@@ -163,6 +229,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 
 		_fetchedFonts[fontFamily] = null;
 		_handedOutFonts.Remove(fontFamily);
+		_packagedCopies.Remove(fontFamily);
 		lock (_familyForCodepoint)
 		{
 			foreach (var (codepoint, task) in _familyForCodepoint.ToArray())
@@ -173,6 +240,106 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 				}
 			}
 		}
+	}
+
+	public bool IsPackagedCopy(string fontFamily) => _packagedCopies.Contains(fontFamily);
+
+	public Task<bool> ReplacePackagedCopy(string fontFamily, Func<byte[], bool> isUsable, Action<string> replaced)
+	{
+		NativeDispatcher.CheckThreadAccess();
+		if (_replacements.TryGetValue(fontFamily, out var replacement))
+		{
+			return replacement;
+		}
+
+		if (!_packagedCopies.Contains(fontFamily))
+		{
+			return Task.FromResult(false);
+		}
+
+		// Downloads are paused: the copy stays, and the character isn't available now, as for a family that can't be fetched.
+		if (!_reachability.CanRequest)
+		{
+			_reachability.NoteNotFetched(fontFamily);
+			FallbackReachability.PausedLookups++;
+			return Task.FromResult(false);
+		}
+
+		return _replacements[fontFamily] = DownloadInPlaceOfPackagedCopy(fontFamily, isUsable, replaced);
+	}
+
+	// The copy stays in use until a download that is usable is there: if it can't be had (offline, a content security policy),
+	// or isn't a font (a proxy's page), the characters the copy has are still drawn.
+	private async Task<bool> DownloadInPlaceOfPackagedCopy(string fontFamily, Func<byte[], bool> isUsable, Action<string> onReplaced)
+	{
+		_setPackaged(fontFamily, false);
+		var epoch = _reachability.Epoch;
+		byte[]? bytes = null;
+		Exception? error = null;
+		try
+		{
+			using var stream = await _fontStreamProvider(fontFamily, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, CancellationToken.None);
+			bytes = stream is null ? null : await ReadAllBytesAsync(stream);
+		}
+		catch (Exception e)
+		{
+			error = e;
+		}
+
+		var usable = false;
+		if (bytes is not null)
+		{
+			try
+			{
+				usable = isUsable(bytes);
+			}
+			catch (Exception e)
+			{
+				error = e;
+			}
+		}
+
+		var replaced = false;
+		await NativeDispatcher.Main.EnqueueAsync(() =>
+		{
+			if (usable)
+			{
+				_reachability.ReportAnswered();
+				_fetchedFonts[fontFamily] = bytes;
+				_handedOutFonts.Remove(fontFamily);
+				_packagedCopies.Remove(fontFamily);
+
+				// In the same turn as the swap, so no lookup in between gets the copy's fonts for a character they lack.
+				onReplaced(fontFamily);
+				replaced = true;
+				return;
+			}
+
+			_setPackaged(fontFamily, true);
+			if (bytes is not null)
+			{
+				FallbackReachability.LoggedForTests++;
+				this.LogWarn()?.Warn($"The download of {fontFamily} isn't a font; the packaged copy is kept for the characters it has.", error);
+				return;
+			}
+
+			if (error is not null && FallbackReachability.DidNotReturnFile(error))
+			{
+				_reachability.ReportFailure(fontFamily, error, epoch);
+				_replacements.Remove(fontFamily);
+				return;
+			}
+
+			if (error is HttpRequestException { StatusCode: not null })
+			{
+				_reachability.ReportAnswered();
+			}
+
+			FallbackReachability.LoggedForTests++;
+			this.LogWarn()?.Warn($"The packaged copy of {fontFamily} lacks characters its family covers, and downloading the full file failed; the copy is kept for the characters it has.", error);
+		});
+
+		return replaced;
 	}
 
 	private HashSet<string> KnownFamilies => _knownFamilies ??= _coverageTable.SelectMany(range => range.Families).ToHashSet(StringComparer.Ordinal);
@@ -206,7 +373,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		if (!_handedOutFonts.TryGetValue(fontFamily, out var handedOut) || !handedOut.TryGetTarget(out bytes))
 		{
 			// A request like any other: none while downloads are paused (the caller asks again later).
-			if (!_refetches.ContainsKey(fontFamily) && !_reachability.CanRequest)
+			if (!_refetches.ContainsKey(fontFamily) && !_reachability.CanRequest && await NeedsHost(fontFamily))
 			{
 				return null;
 			}
@@ -256,7 +423,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			return FindFetchedFamilyForCodepoint(codepoint);
 		}
 
-		// Each fetch records an outcome for at least one untried candidate of this codepoint, so this ends.
+		// Each pass records an outcome for at least one untried candidate, or ends the lookup, so this ends.
 		while (true)
 		{
 			var family = FindFetchedFamilyForCodepoint(codepoint);
@@ -265,18 +432,19 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 				return family;
 			}
 
-			// Downloads are paused: not available now, as for a family that failed, but nothing is kept, so a later lookup asks again.
-			if (!_reachability.CanRequest)
-			{
-				lock (_familyForCodepoint)
-				{
-					_familyForCodepoint.Remove(codepoint);
-				}
+			// Every family the table lists is asked about first, so a packaged one is known before any is filtered out (the CJK
+			// and last-resort families are, unless packaged).
+			await AllNeedHost(GetFamiliesForCodepoint(codepoint, _coverageTable));
 
-				FallbackReachability.PausedLookups++;
-				return null;
+			// Downloads are paused: not available now, as for a family that failed, but nothing is kept, so a later lookup asks again.
+			var allNeedHost = await AllNeedHost(GetUntriedFamilies(codepoint).ToList());
+			if (!_reachability.CanRequest && allNeedHost)
+			{
+				_reachability.NoteNotFetched(GetUntriedFamilies(codepoint).First());
+				return NotAvailableNow(codepoint);
 			}
 
+			var outcomes = _outcomes;
 			_missingCodepoints.Add(codepoint);
 			if (_fetchTask is null)
 			{
@@ -291,7 +459,25 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			{
 				await _fetchTask;
 			}
+
+			// Nothing could be fetched (downloads paused since): not available now, rather than asking again at once.
+			if (_outcomes == outcomes)
+			{
+				return NotAvailableNow(codepoint);
+			}
 		}
+	}
+
+	private string? NotAvailableNow(int codepoint)
+	{
+		_notAvailableNow = codepoint;
+		lock (_familyForCodepoint)
+		{
+			_familyForCodepoint.Remove(codepoint);
+		}
+
+		FallbackReachability.PausedLookups++;
+		return null;
 	}
 
 	private string? FindFetchedFamilyForCodepoint(int codepoint)
@@ -326,17 +512,29 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		var families = GetFamiliesForCodepoint(codepoint, _coverageTable)
 			.Where(family => !_fetchedFonts.TryGetValue(family, out var bytes) || bytes is not null)
 			.ToList();
-		if (!IsLoaded(LargeFamily) && !CodepointRanges.Contains(CjkFallbackData.Ranges, codepoint) && families.Any(IsGeneralFamily))
+
+		// For a symbol or punctuation, a packaged CJK or last-resort family gives way only to another packaged family; for a letter
+		// or mark, as when it isn't packaged, to any.
+		bool GivesWay(string special, Func<string, bool> other)
+			=> isText || !_packagedFamilies.Contains(special)
+				? families.Any(other)
+				: families.Any(family => other(family) && _packagedFamilies.Contains(family));
+
+		if (!IsLoaded(LargeFamily) && !CodepointRanges.Contains(CjkFallbackData.Ranges, codepoint) && GivesWay(LargeFamily, IsGeneralFamily))
 		{
 			families.Remove(LargeFamily);
 		}
 
-		if (families.Any(family => family != LastResortFamily))
+		if (GivesWay(LastResortFamily, static family => family != LastResortFamily))
 		{
 			families.Remove(LastResortFamily);
 		}
 
-		return isText ? families.OrderBy(_symbolFamilies.Contains) : families;
+		// Packaged families first; for a letter or mark, a script font still comes before a symbol font (Noto Sans Math has
+		// Arabic letters without their joining forms).
+		return isText
+			? families.OrderBy(_symbolFamilies.Contains).ThenBy(family => !_packagedFamilies.Contains(family))
+			: families.OrderBy(family => !_packagedFamilies.Contains(family));
 	}
 
 	/// <summary>
@@ -378,8 +576,10 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		foreach (var family in families)
 		{
 			// The other families are on the same host: while downloads are paused, only what a preload asked for is tried.
-			if (!requested.Contains(family) && !_reachability.CanRequest)
+			var usesHost = await NeedsHost(family);
+			if (usesHost && !requested.Contains(family) && !_reachability.CanRequest)
 			{
+				_reachability.NoteNotFetched(family);
 				continue;
 			}
 
@@ -419,6 +619,16 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			// mutations to the UI thread so _fetchedFonts (and other UI-thread state) stays coherent.
 			await NativeDispatcher.Main.EnqueueAsync(() =>
 			{
+				_outcomes++;
+
+				// A packaged copy that failed to load: not used again, and the family goes the remote way next. Nothing about the host.
+				if (streamError is PackagedFontException packagedError)
+				{
+					FallbackReachability.LoggedForTests++;
+					this.LogWarn()?.Warn(packagedError.Message, packagedError.InnerException);
+					return;
+				}
+
 				// The file didn't come back: the other families are on the same host, so the walk stops, and this one isn't
 				// marked failed.
 				if ((streamError ?? readError) is { } notReturned && FallbackReachability.DidNotReturnFile(notReturned))
@@ -432,7 +642,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 				if ((streamError ?? readError) is { } error)
 				{
 					// An error status for this one file still says the host answered.
-					if (error is HttpRequestException { StatusCode: not null })
+					if (usesHost && error is HttpRequestException { StatusCode: not null })
 					{
 						_reachability.ReportAnswered();
 					}
@@ -443,12 +653,17 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 					return;
 				}
 
-				if (bytes is not null)
+				// A packaged copy says nothing about the host.
+				if (bytes is not null && usesHost)
 				{
 					_reachability.ReportAnswered();
 				}
 
 				_fetchedFonts[family] = bytes;
+				if (bytes is not null && !usesHost)
+				{
+					_packagedCopies.Add(family);
+				}
 			});
 		}
 
@@ -512,7 +727,13 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		var map = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
 		foreach (var codepoint in requested)
 		{
-			var families = GetUntriedFamilies(codepoint);
+			// A codepoint that a packaged family covers takes one of those, even where a download would cover more of the batch.
+			var families = GetUntriedFamilies(codepoint).ToList();
+			if (families.Any(_packagedFamilies.Contains))
+			{
+				families = families.Where(_packagedFamilies.Contains).ToList();
+			}
+
 			foreach (var family in families)
 			{
 				if (!map.TryGetValue(family, out var covered))
@@ -573,3 +794,6 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		return (bestFamily, bestCoverage);
 	}
 }
+
+/// <summary>A packaged copy of a font failed to load: the font is downloaded instead, and the copy isn't read again.</summary>
+internal sealed class PackagedFontException(string message, Exception inner) : Exception(message, inner);

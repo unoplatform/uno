@@ -32,12 +32,19 @@ internal sealed partial class FallbackReachability
 	private bool _blockedByPolicy;
 	private CancellationTokenSource? _pauseEnd;
 	private TimeSpan _pauseEndAt;
+	// The files not fetched while downloads are paused, for the log: the first few, and how many.
+	private readonly List<string> _notFetched = new();
+	private readonly HashSet<string> _notFetchedFiles = new(StringComparer.Ordinal);
+	private bool _notFetchedLogged;
 	private static bool _listening;
 	// Every instance hears the one set of browser listeners.
 	private static readonly List<WeakReference<FallbackReachability>> _instances = new();
 
 	/// <summary>Log lines written about failed font downloads, by every service. For tests.</summary>
 	internal static int LoggedForTests { get; set; }
+
+	/// <summary>The last warning or information line about the downloads. For tests.</summary>
+	internal static string? LastLogForTests;
 
 	/// <summary>Lookups that found nothing because downloads were paused, so far: a text that saw it change asks again later.</summary>
 	internal static int PausedLookups { get; set; }
@@ -108,17 +115,36 @@ internal sealed partial class FallbackReachability
 		if (_failures++ == 0)
 		{
 			LoggedForTests++;
-			typeof(FallbackReachability).LogWarn()?.Warn(
-				$"Couldn't download the fallback font {file} ({error.Message}). Fallback font downloads are paused, and text that needs one (emoji, other scripts, symbols) is drawn without it; it is tried again in {FirstPause.TotalSeconds:0} seconds, then less often, and at once when the browser is back online.");
+			LastLogForTests = $"Couldn't download the fallback font {file} ({error.Message}). Fallback font downloads are paused, and text that needs one (emoji, other scripts, symbols) is drawn without it; it is tried again in {FirstPause.TotalSeconds:0} seconds, then less often, and at once when the browser is back online. To draw it without the network, ship {file} as {NotoFontFallbackService.PackagedFontFolder}{file}.";
+			typeof(FallbackReachability).LogWarn()?.Warn(LastLogForTests);
 		}
 		else
 		{
+			NoteNotFetched(family);
 			typeof(FallbackReachability).LogDebug()?.Debug($"Couldn't download the fallback font {file} ({error.Message}), {_failures} times in a row.");
+			if (!_notFetchedLogged)
+			{
+				// Once per outage, the next failure names what wasn't fetched meanwhile: what an app would ship to draw it offline.
+				_notFetchedLogged = true;
+				LoggedForTests++;
+				LastLogForTests = $"Not fetched while fallback font downloads were paused: {string.Join(", ", _notFetched)}{(_notFetchedFiles.Count > _notFetched.Count ? $" and {_notFetchedFiles.Count - _notFetched.Count} more" : "")}. To draw the text that needs them without the network, ship these files under {NotoFontFallbackService.PackagedFontFolder}.";
+				typeof(FallbackReachability).LogWarn()?.Warn(LastLogForTests);
+			}
 		}
 
 		var pause = TimeSpan.FromTicks(Math.Min(FirstPause.Ticks << Math.Min(_failures - 1, 10), LongestPause.Ticks));
 		_pausedUntil = _now() + pause;
 		ArmPauseEnd();
+	}
+
+	/// <summary>Records a family that wasn't fetched because downloads are paused, for the log.</summary>
+	public void NoteNotFetched(string family)
+	{
+		var file = _fileName(family);
+		if (_notFetchedFiles.Add(file) && _notFetched.Count < 5)
+		{
+			_notFetched.Add(file);
+		}
 	}
 
 	/// <summary>Records a request that the host answered: a file, or an error for one file.</summary>
@@ -157,8 +183,8 @@ internal sealed partial class FallbackReachability
 		_blockedByPolicy = true;
 		CancelPauseEnd();
 		LoggedForTests++;
-		typeof(FallbackReachability).LogWarn()?.Warn(
-			$"The page's content security policy ({directive}) blocks {blocked.Host}: fallback fonts aren't downloaded on this page, and text that needs one (emoji, other scripts, symbols) is drawn without it. Allow {blocked.Host} in the policy's connect-src to draw it.");
+		LastLogForTests = $"The page's content security policy ({directive}) blocks {blocked.Host}: fallback fonts aren't downloaded on this page, and text that needs one (emoji, other scripts, symbols) is drawn without it. Allow {blocked.Host} in the policy's connect-src, or ship the fonts under {NotoFontFallbackService.PackagedFontFolder}, to draw it.";
+		typeof(FallbackReachability).LogWarn()?.Warn(LastLogForTests);
 	}
 
 	/// <summary>Arms the one wait for the pause's end, when a text is waiting for a font; the text layer calls it when one starts to.</summary>
@@ -228,6 +254,9 @@ internal sealed partial class FallbackReachability
 	private void Reset(string reason)
 	{
 		_failures = 0;
+		_notFetched.Clear();
+		_notFetchedFiles.Clear();
+		_notFetchedLogged = false;
 		_pausedUntil = default;
 		_blockedByPolicy = false;
 		CancelPauseEnd();

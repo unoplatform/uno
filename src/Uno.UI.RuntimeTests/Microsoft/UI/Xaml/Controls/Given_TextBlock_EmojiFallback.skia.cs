@@ -448,6 +448,23 @@ public class Given_TextBlock_EmojiFallback
 		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Packaged_File_Opened_For_Reading_Then_It_Streams_Over_Http()
+	{
+		var uri = new Uri("ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf");
+		var file = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(uri);
+		var expected = (long)(await file.GetBasicPropertiesAsync()).Size;
+
+		using var stream = await global::Uno.Helpers.AppDataUriEvaluator.OpenReadAsync(uri, CancellationToken.None);
+		using var copy = new MemoryStream();
+		await stream.CopyToAsync(copy);
+
+		// Not a copy of the file in the local file system, which keeps the whole file in memory for the session.
+		Assert.IsNotInstanceOfType<FileStream>(stream);
+		Assert.AreEqual(expected, copy.Length);
+	}
+
 	private const string TextFamily = "Noto Sans Symbols 2";
 
 	private static NotoFontFallbackService.EmojiAwareFallbackService CreateEmojiAware(bool textLoads, bool emojiLoads, List<string> fetched)
