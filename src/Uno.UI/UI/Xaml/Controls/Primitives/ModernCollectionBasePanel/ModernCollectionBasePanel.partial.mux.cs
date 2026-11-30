@@ -483,6 +483,7 @@ public abstract partial class ModernCollectionBasePanel
 			{
 				// If we are in the middle of a group change,
 				// we should stop right now instead of failing later
+				// Uno: WinUI fails fast (IFCFAILFAST); a throw keeps the process alive.
 				throw new InvalidOperationException();
 			}
 
@@ -2193,7 +2194,8 @@ public abstract partial class ModernCollectionBasePanel
 					lastCacheIndex = dataIndex;
 				}
 
-				// TODO Uno: gated on the storage so that a panel without transitions skips this.
+				// TODO Uno: gated on the storage so that a panel without transitions skips this. Uno has no
+				// LayoutStorage offset, so the previous arranged rect comes from LayoutSlotWithMarginsAndAlignments.
 				if (!insideVisibleWindow && spCurrentElement.m_pLayoutTransitionStorage is not null)
 				{
 					// We don't play transitions only if the container isn't in the visible window

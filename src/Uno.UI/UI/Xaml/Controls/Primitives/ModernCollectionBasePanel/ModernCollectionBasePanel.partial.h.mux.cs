@@ -514,6 +514,9 @@ public abstract partial class ModernCollectionBasePanel :
 			internal void UpdateIndex(int index) => m_index = index;
 			internal void UpdateElement(WeakReference<UIElement>? wrElement) => m_wrElement = wrElement;
 
+			// TODO Uno specific: WinUI's PinnedElementInfo is a value type, so assigning one copies it.
+			internal PinnedElementInfo Copy() => (PinnedElementInfo)MemberwiseClone();
+
 			private int m_index = -1;
 			private WeakReference<UIElement>? m_wrElement;
 		}

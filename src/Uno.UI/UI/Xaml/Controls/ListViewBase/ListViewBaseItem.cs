@@ -29,6 +29,7 @@ public abstract partial class ListViewBaseItem : SelectorItem
 	{
 	}
 
+	// Uno: item drags go through UIElement's drag and drop instead of WinUI's core DragDrop service.
 	internal bool IsListViewDragSource { get; set; }
 
 	private protected override void OnDragStarting(DragStartingEventArgs args)

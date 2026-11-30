@@ -874,6 +874,9 @@ public abstract partial class ModernCollectionBasePanel
 		var pTarget = element;
 
 		// Ignore newly realized elements.
+		// TODO Uno: m_enteredTreeCounter lives on the transition storage and IsFirstArrangeDone stands in for
+		// HasLayoutStorage, so elements without transitions are skipped; LayoutSlotWithMarginsAndAlignments
+		// replaces the LayoutStorage offset and size, which Uno does not keep.
 		if (pTarget.m_pLayoutTransitionStorage is { } transitionStorage &&
 			transitionStorage.m_enteredTreeCounter != 0 &&
 			pTarget.IsFirstArrangeDone)
