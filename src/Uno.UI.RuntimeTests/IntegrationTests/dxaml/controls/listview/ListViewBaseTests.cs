@@ -925,12 +925,12 @@ public partial class ListViewBaseTests
 			commonState = GetCommonStates(itemContainerToStartDrag as ListViewItem);
 		});
 
-		var startDraghandler = new Action<object, PointerRoutedEventArgs >((s, e) =>
+		var startDraghandler = new Action<object, PointerRoutedEventArgs>((s, e) =>
 		{
 			pointerCaptureLostEvent.Set();
 		});
 
-		var stateChangedhandler = new Action<object, VisualStateChangedEventArgs>( (s, e) =>
+		var stateChangedhandler = new Action<object, VisualStateChangedEventArgs>((s, e) =>
 		{
 			Log.Comment("Target State Changed: {0}->{1}", e.OldState.Name, e.NewState.Name);
 			isCommonVisualStateNormal = e.NewState.Name == "Normal";

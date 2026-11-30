@@ -126,7 +126,7 @@ public partial class ListViewBaseTests
 		await EstimationCorrectionAfterScrollIntoViewGrouped(true);
 	}
 
-	public async Task EstimationCorrectionAfterScrollIntoViewGrouped(bool scrollToHeader)
+	private async Task EstimationCorrectionAfterScrollIntoViewGrouped(bool scrollToHeader)
 	{
 		ListView lv = null;
 		CollectionViewSource cvs = null;
