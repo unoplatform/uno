@@ -313,49 +313,49 @@ partial class ListViewBase
 			// case xaml_controls::ListViewSelectionMode_None:
 			//     break;
 			case ListViewSelectionMode.Single:
-			{
-				MakeSingleSelection(pItem);
-				pIsHandled = true;
-				break;
-			}
-			case ListViewSelectionMode.Multiple:
-			{
-				var modifiers = GetKeyboardModifiers();
-
-				if ((modifiers & VirtualKeyModifiers.Shift) != 0)
-				{
-					// Create a range selection from the current anchor to the
-					// current item, keeping all items outside this change as is.
-					MakeRangeSelection(pItem, /*clearOldSelection*/ false);
-					pIsHandled = true;
-				}
-				else
-				{
-					// Add or remove the current item to the selection depending on
-					// whether it was already selected or not.
-					MakeToggleSelection(pItem);
-					pIsHandled = true;
-				}
-				break;
-			}
-			case ListViewSelectionMode.Extended:
-			{
-				var modifiers = GetKeyboardModifiers();
-				if ((modifiers & VirtualKeyModifiers.Shift) != 0)
-				{
-					// Create a range selection from the current anchor to the
-					// current item, unselecting all items outside of this range.
-					MakeRangeSelection(pItem, /*clearOldSelection*/ true);
-					pIsHandled = true;
-				}
-				else
 				{
 					MakeSingleSelection(pItem);
 					pIsHandled = true;
+					break;
 				}
+			case ListViewSelectionMode.Multiple:
+				{
+					var modifiers = GetKeyboardModifiers();
 
-				break;
-			}
+					if ((modifiers & VirtualKeyModifiers.Shift) != 0)
+					{
+						// Create a range selection from the current anchor to the
+						// current item, keeping all items outside this change as is.
+						MakeRangeSelection(pItem, /*clearOldSelection*/ false);
+						pIsHandled = true;
+					}
+					else
+					{
+						// Add or remove the current item to the selection depending on
+						// whether it was already selected or not.
+						MakeToggleSelection(pItem);
+						pIsHandled = true;
+					}
+					break;
+				}
+			case ListViewSelectionMode.Extended:
+				{
+					var modifiers = GetKeyboardModifiers();
+					if ((modifiers & VirtualKeyModifiers.Shift) != 0)
+					{
+						// Create a range selection from the current anchor to the
+						// current item, unselecting all items outside of this range.
+						MakeRangeSelection(pItem, /*clearOldSelection*/ true);
+						pIsHandled = true;
+					}
+					else
+					{
+						MakeSingleSelection(pItem);
+						pIsHandled = true;
+					}
+
+					break;
+				}
 		}
 
 		return pIsHandled;
@@ -378,50 +378,50 @@ partial class ListViewBase
 			// case xaml_controls::ListViewSelectionMode_None:
 			//     break;
 			case ListViewSelectionMode.Single:
-			{
-				MakeToggleSelection(pItem);
-				pIsHandled = true;
-				break;
-			}
+				{
+					MakeToggleSelection(pItem);
+					pIsHandled = true;
+					break;
+				}
 			case ListViewSelectionMode.Multiple:
-			{
-				var modifiers = GetKeyboardModifiers();
+				{
+					var modifiers = GetKeyboardModifiers();
 
-				if ((modifiers & VirtualKeyModifiers.Shift) != 0)
-				{
-					// Multiple selection will now support Ctrl+Shift+Click to create a
-					// range selection from the current anchor to the current item,
-					// leaving all previously selected items selected.
-					MakeRangeSelection(pItem, /*clearOldSelection*/ false);
-					pIsHandled = true;
+					if ((modifiers & VirtualKeyModifiers.Shift) != 0)
+					{
+						// Multiple selection will now support Ctrl+Shift+Click to create a
+						// range selection from the current anchor to the current item,
+						// leaving all previously selected items selected.
+						MakeRangeSelection(pItem, /*clearOldSelection*/ false);
+						pIsHandled = true;
+					}
+					else
+					{
+						MakeToggleSelection(pItem);
+						pIsHandled = true;
+					}
+					break;
 				}
-				else
-				{
-					MakeToggleSelection(pItem);
-					pIsHandled = true;
-				}
-				break;
-			}
 			case ListViewSelectionMode.Extended:
-			{
-				var modifiers = GetKeyboardModifiers();
-				if ((modifiers & VirtualKeyModifiers.Shift) != 0)
 				{
-					// Extended selection supports Ctrl+Shift+Click to create a
-					// range selection from the current anchor to the current item,
-					// leaving all previously selected items selected.
-					MakeRangeSelection(pItem, /*clearOldSelection*/ false);
-					pIsHandled = true;
+					var modifiers = GetKeyboardModifiers();
+					if ((modifiers & VirtualKeyModifiers.Shift) != 0)
+					{
+						// Extended selection supports Ctrl+Shift+Click to create a
+						// range selection from the current anchor to the current item,
+						// leaving all previously selected items selected.
+						MakeRangeSelection(pItem, /*clearOldSelection*/ false);
+						pIsHandled = true;
+					}
+					else
+					{
+						// Toggle the selection of the current item (effectively adding
+						// or removing it to the current selection)
+						MakeToggleSelection(pItem);
+						pIsHandled = true;
+					}
+					break;
 				}
-				else
-				{
-					// Toggle the selection of the current item (effectively adding
-					// or removing it to the current selection)
-					MakeToggleSelection(pItem);
-					pIsHandled = true;
-				}
-				break;
-			}
 		}
 
 		return pIsHandled;
@@ -640,43 +640,43 @@ partial class ListViewBase
 			// the interaction processing split between ListView and ListViewBaseItem is
 			// symmetrical for keyboard and pointer input?
 			case VirtualKey.Enter:
-			{
-				spOriginalSource = e.OriginalSource;
-
-				if (spOriginalSource is not null && IsListViewBaseItem(spOriginalSource))
-				{
-					// Enter is considered a primary input gesture
-					isHandled = OnItemPrimaryInteractionGesture((ListViewBaseItem)spOriginalSource, true);
-				}
-				break;
-			}
-
-			case VirtualKey.Space:
-			{
-				// Ignore Alt+Space key presses which bring up the current window's context menu.
-				modifiers = GetKeyboardModifiers();
-
-				if ((modifiers & VirtualKeyModifiers.Menu) == 0)
 				{
 					spOriginalSource = e.OriginalSource;
 
 					if (spOriginalSource is not null && IsListViewBaseItem(spOriginalSource))
 					{
-						var shouldInvokeSecondary = (modifiers & VirtualKeyModifiers.Control) != 0;
+						// Enter is considered a primary input gesture
+						isHandled = OnItemPrimaryInteractionGesture((ListViewBaseItem)spOriginalSource, true);
+					}
+					break;
+				}
 
-						if (shouldInvokeSecondary)
+			case VirtualKey.Space:
+				{
+					// Ignore Alt+Space key presses which bring up the current window's context menu.
+					modifiers = GetKeyboardModifiers();
+
+					if ((modifiers & VirtualKeyModifiers.Menu) == 0)
+					{
+						spOriginalSource = e.OriginalSource;
+
+						if (spOriginalSource is not null && IsListViewBaseItem(spOriginalSource))
 						{
-							// Space is considered a secondary input gesture
-							isHandled = OnItemSecondaryInteractionGesture((ListViewBaseItem)spOriginalSource, true /* isKeyboardInput */);
-						}
-						else
-						{
-							isHandled = OnItemPrimaryInteractionGesture((ListViewBaseItem)spOriginalSource, true /* isKeyboardInput */);
+							var shouldInvokeSecondary = (modifiers & VirtualKeyModifiers.Control) != 0;
+
+							if (shouldInvokeSecondary)
+							{
+								// Space is considered a secondary input gesture
+								isHandled = OnItemSecondaryInteractionGesture((ListViewBaseItem)spOriginalSource, true /* isKeyboardInput */);
+							}
+							else
+							{
+								isHandled = OnItemPrimaryInteractionGesture((ListViewBaseItem)spOriginalSource, true /* isKeyboardInput */);
+							}
 						}
 					}
+					break;
 				}
-				break;
-			}
 
 			case VirtualKey.GamepadDPadUp:
 			case VirtualKey.GamepadLeftThumbstickUp:
@@ -714,13 +714,13 @@ partial class ListViewBase
 			case VirtualKey.Up:
 			case VirtualKey.Right:
 			case VirtualKey.Down:
-			{
-				var canNavigate = CanPerformKeyboardNavigation(key);
-
-				if (!canNavigate)
 				{
-					break;
-				}
+					var canNavigate = CanPerformKeyboardNavigation(key);
+
+					if (!canNavigate)
+					{
+						break;
+					}
 
 #if !HAS_UNO
 				// TODO Uno: RuntimeEnabledFeature.EnableAnimatedListViewBaseScrolling has no equivalent.
@@ -730,111 +730,111 @@ partial class ListViewBase
 				animateIfBringIntoView = animateIfBringIntoView || runtimeEnabledFeatureDetector->IsFeatureEnabled(RuntimeEnabledFeature::EnableAnimatedListViewBaseScrolling);
 #endif
 #endif
-				if (animateIfBringIntoView && m_tpScrollViewer is not null && m_tpScrollViewer.IsInManipulation)
-				{
-					m_tpScrollViewer.StopInertialManipulation();
-				}
-
-				{
-					// Map gamepad trigger/shoulder keys to page navigation
-					if (key == VirtualKey.GamepadLeftTrigger || key == VirtualKey.GamepadLeftShoulder)
+					if (animateIfBringIntoView && m_tpScrollViewer is not null && m_tpScrollViewer.IsInManipulation)
 					{
-						key = VirtualKey.PageUp;
+						m_tpScrollViewer.StopInertialManipulation();
 					}
 
-					if (key == VirtualKey.GamepadRightTrigger || key == VirtualKey.GamepadRightShoulder)
 					{
-						key = VirtualKey.PageDown;
-					}
-
-					OnKeyboardNavigation(key, originalKey, animateIfBringIntoView, out newFocusedIndex, out newFocusedType);
-
-					// perform 2D page navigation if we are using a modern panel and we got a paging key (trigger/bumper)
-					var spItemsPanel = ItemsPanelRoot;
-					if (spItemsPanel is ModernCollectionBasePanel spItemsHostPanelModernCollection &&
-						FocusHelper.IsGamepadPageNavigationDirection(originalKey))
-					{
-						// if we are doing gamepad paging, the above call to OnKeyboardNavigation ensures that the
-						// next page is realized, now we can let 2D focus figure out the candidate for us.
-						// pad the viewport by the amount the header is sticky.
-						verticalViewportPadding = spItemsHostPanelModernCollection.GetVerticalViewportPadding();
-
-						// update layout is required here because the modern panel has already scrolled by a page
-						// to realize the content and set its window back to original but not run layout yet.
-						UpdateLayout();
-						gamepadDirection = FocusHelper.GetPageNavigationDirection(originalKey);
-						animateIfBringIntoView = true;
-						newFocusedIndex = -1;
-						newFocusedType = Controls.ElementType.ItemContainer;
-						is2DPageNavigation = true;
-					}
-				}
-				break;
-			}
-			case VirtualKey.A:
-			{
-				// Select all items on Ctrl+A
-				if (mode != ListViewSelectionMode.Single &&
-					mode != ListViewSelectionMode.None)
-				{
-					modifiers = GetKeyboardModifiers();
-					if (modifiers == VirtualKeyModifiers.Control)
-					{
-						var itemCount = Items.Size;
-
-						if (itemCount != 0)
+						// Map gamepad trigger/shoulder keys to page navigation
+						if (key == VirtualKey.GamepadLeftTrigger || key == VirtualKey.GamepadLeftShoulder)
 						{
-							uint itemCountSelected = 0;
+							key = VirtualKey.PageUp;
+						}
 
-							// call the Selector::GetDataSourceAsSelectionInfo
-							var spDataSourceAsSelectionInfo = GetDataSourceAsSelectionInfo();
+						if (key == VirtualKey.GamepadRightTrigger || key == VirtualKey.GamepadRightShoulder)
+						{
+							key = VirtualKey.PageDown;
+						}
 
-							// if the DataSource implemented SelectionInfo, we get the selected ranges and merge them if needed
-							// in the end, if all items were selected, we should end up with one range with its lenght being the itemcount
-							if (spDataSourceAsSelectionInfo is not null)
-							{
-								var spSelectedRanges = spDataSourceAsSelectionInfo.GetSelectedRanges();
+						OnKeyboardNavigation(key, originalKey, animateIfBringIntoView, out newFocusedIndex, out newFocusedType);
 
-								var selectedRangesCount = (uint)spSelectedRanges.Count;
+						// perform 2D page navigation if we are using a modern panel and we got a paging key (trigger/bumper)
+						var spItemsPanel = ItemsPanelRoot;
+						if (spItemsPanel is ModernCollectionBasePanel spItemsHostPanelModernCollection &&
+							FocusHelper.IsGamepadPageNavigationDirection(originalKey))
+						{
+							// if we are doing gamepad paging, the above call to OnKeyboardNavigation ensures that the
+							// next page is realized, now we can let 2D focus figure out the candidate for us.
+							// pad the viewport by the amount the header is sticky.
+							verticalViewportPadding = spItemsHostPanelModernCollection.GetVerticalViewportPadding();
 
-								if (selectedRangesCount > 0)
-								{
-									List<ItemIndexRangeHelper.Range> addedRanges = new();
-									ItemIndexRangeHelper.RangeSelection rangeSelection = new();
-
-									for (var i = 0; i < selectedRangesCount; ++i)
-									{
-										var spRange = spSelectedRanges[i];
-
-										rangeSelection.SelectRange(spRange.FirstIndex, spRange.Length, ref addedRanges);
-									}
-
-									if (rangeSelection.Count == 1)
-									{
-										itemCountSelected = rangeSelection[0].Length;
-									}
-								}
-							}
-							else
-							{
-								itemCountSelected = (uint)SelectedItems.Count;
-							}
-
-							if (itemCount == itemCountSelected)
-							{
-								DeselectAll();
-							}
-							else
-							{
-								SelectAll();
-							}
-							isHandled = true;
+							// update layout is required here because the modern panel has already scrolled by a page
+							// to realize the content and set its window back to original but not run layout yet.
+							UpdateLayout();
+							gamepadDirection = FocusHelper.GetPageNavigationDirection(originalKey);
+							animateIfBringIntoView = true;
+							newFocusedIndex = -1;
+							newFocusedType = Controls.ElementType.ItemContainer;
+							is2DPageNavigation = true;
 						}
 					}
+					break;
 				}
-				break;
-			}
-			// TODO: Support Ctrl+C, Ctrl+X, Ctrl+Z
+			case VirtualKey.A:
+				{
+					// Select all items on Ctrl+A
+					if (mode != ListViewSelectionMode.Single &&
+						mode != ListViewSelectionMode.None)
+					{
+						modifiers = GetKeyboardModifiers();
+						if (modifiers == VirtualKeyModifiers.Control)
+						{
+							var itemCount = Items.Size;
+
+							if (itemCount != 0)
+							{
+								uint itemCountSelected = 0;
+
+								// call the Selector::GetDataSourceAsSelectionInfo
+								var spDataSourceAsSelectionInfo = GetDataSourceAsSelectionInfo();
+
+								// if the DataSource implemented SelectionInfo, we get the selected ranges and merge them if needed
+								// in the end, if all items were selected, we should end up with one range with its lenght being the itemcount
+								if (spDataSourceAsSelectionInfo is not null)
+								{
+									var spSelectedRanges = spDataSourceAsSelectionInfo.GetSelectedRanges();
+
+									var selectedRangesCount = (uint)spSelectedRanges.Count;
+
+									if (selectedRangesCount > 0)
+									{
+										List<ItemIndexRangeHelper.Range> addedRanges = new();
+										ItemIndexRangeHelper.RangeSelection rangeSelection = new();
+
+										for (var i = 0; i < selectedRangesCount; ++i)
+										{
+											var spRange = spSelectedRanges[i];
+
+											rangeSelection.SelectRange(spRange.FirstIndex, spRange.Length, ref addedRanges);
+										}
+
+										if (rangeSelection.Count == 1)
+										{
+											itemCountSelected = rangeSelection[0].Length;
+										}
+									}
+								}
+								else
+								{
+									itemCountSelected = (uint)SelectedItems.Count;
+								}
+
+								if (itemCount == itemCountSelected)
+								{
+									DeselectAll();
+								}
+								else
+								{
+									SelectAll();
+								}
+								isHandled = true;
+							}
+						}
+					}
+					break;
+				}
+				// TODO: Support Ctrl+C, Ctrl+X, Ctrl+Z
 		}
 
 		// If it was a game pad navigation key, use auto focus to figure out the next focused index
@@ -2033,29 +2033,29 @@ partial class ListViewBase
 		switch (action)
 		{
 			case KeyNavigationAction.Right:
-			{
-				pPoint.X = (float)sourceWidth;
-				pPoint.Y = (float)(sourceHeight / 2.0f);
-				break;
-			}
+				{
+					pPoint.X = (float)sourceWidth;
+					pPoint.Y = (float)(sourceHeight / 2.0f);
+					break;
+				}
 			case KeyNavigationAction.Left:
-			{
-				pPoint.X = 0;
-				pPoint.Y = (float)(sourceHeight / 2.0f);
-				break;
-			}
+				{
+					pPoint.X = 0;
+					pPoint.Y = (float)(sourceHeight / 2.0f);
+					break;
+				}
 			case KeyNavigationAction.Down:
-			{
-				pPoint.X = (float)(sourceWidth / 2.0f);
-				pPoint.Y = (float)sourceHeight;
-				break;
-			}
+				{
+					pPoint.X = (float)(sourceWidth / 2.0f);
+					pPoint.Y = (float)sourceHeight;
+					break;
+				}
 			case KeyNavigationAction.Up:
-			{
-				pPoint.X = (float)(sourceWidth / 2.0f);
-				pPoint.Y = 0;
-				break;
-			}
+				{
+					pPoint.X = (float)(sourceWidth / 2.0f);
+					pPoint.Y = 0;
+					break;
+				}
 		}
 
 		return pPoint;

@@ -59,25 +59,25 @@ partial class ListViewBase
 			switch (newMode)
 			{
 				case ListViewSelectionMode.None:
-				{
-					// Clear any selection when we're switching to None
-					selectedIndex = SelectedIndex;
-					if (selectedIndex >= 0)
 					{
-						ClearSelection();
+						// Clear any selection when we're switching to None
+						selectedIndex = SelectedIndex;
+						if (selectedIndex >= 0)
+						{
+							ClearSelection();
+						}
+						break;
 					}
-					break;
-				}
 				case ListViewSelectionMode.Single:
-				{
-					// Restrict selection to a single item when we're changing to Single
-					selectedIndex = SelectedIndex;
-					if (selectedIndex >= 0)
 					{
-						MakeSingleSelection((uint)selectedIndex, false /*animateIfBringIntoView*/, null);
+						// Restrict selection to a single item when we're changing to Single
+						selectedIndex = SelectedIndex;
+						if (selectedIndex >= 0)
+						{
+							MakeSingleSelection((uint)selectedIndex, false /*animateIfBringIntoView*/, null);
+						}
+						break;
 					}
-					break;
-				}
 			}
 
 			// Update the CollectionView synchronization state now that the
@@ -162,7 +162,7 @@ partial class ListViewBase
 		uint index = 0;
 		var shouldConsiderDragItemIndexForCancelDrag = false;
 		var allowCancelDrag = !m_isInItemReorderAfterDrop;  // Default to always cancel drag, unless we're currently in the middle
-		                                                    // of reordering items after a drop.
+															// of reordering items after a drop.
 
 		base.OnItemsChanged(pArgs);
 
@@ -170,68 +170,68 @@ partial class ListViewBase
 		switch (action)
 		{
 			case CollectionChange.Reset:
-			{
-				// Clear the anchor index if the entire collection was cleared
-				ReleaseAnchorIndex();
-				break;
-			}
+				{
+					// Clear the anchor index if the entire collection was cleared
+					ReleaseAnchorIndex();
+					break;
+				}
 			case CollectionChange.ItemInserted:
-			{
-				// If an item was inserted before the anchored item, move the anchor
-				// index forward an element
-				if (m_pAnchorIndex.HasValue)
+				{
+					// If an item was inserted before the anchored item, move the anchor
+					// index forward an element
+					if (m_pAnchorIndex.HasValue)
+					{
+						index = pArgs.Index;
+
+						if (index <= m_pAnchorIndex.Value)
+						{
+							m_pAnchorIndex++;
+						}
+					}
+
+					// Insertion is not a problem for an ongoing drag - we'll never
+					// lose our currently dragged item.
+					allowCancelDrag = false;
+					break;
+				}
+			case CollectionChange.ItemRemoved:
 				{
 					index = pArgs.Index;
 
-					if (index <= m_pAnchorIndex.Value)
+					if (m_pAnchorIndex.HasValue)
 					{
-						m_pAnchorIndex++;
+						if (index == m_pAnchorIndex.Value)
+						{
+							// If the anchored item was removed, clear the index
+							ReleaseAnchorIndex();
+						}
+						else if (index < m_pAnchorIndex.Value)
+						{
+							// If the removed item was before the anchored item, move the
+							// anchor index back an element
+							m_pAnchorIndex--;
+						}
 					}
+
+					shouldConsiderDragItemIndexForCancelDrag = true;
+					break;
 				}
-
-				// Insertion is not a problem for an ongoing drag - we'll never
-				// lose our currently dragged item.
-				allowCancelDrag = false;
-				break;
-			}
-			case CollectionChange.ItemRemoved:
-			{
-				index = pArgs.Index;
-
-				if (m_pAnchorIndex.HasValue)
-				{
-					if (index == m_pAnchorIndex.Value)
-					{
-						// If the anchored item was removed, clear the index
-						ReleaseAnchorIndex();
-					}
-					else if (index < m_pAnchorIndex.Value)
-					{
-						// If the removed item was before the anchored item, move the
-						// anchor index back an element
-						m_pAnchorIndex--;
-					}
-				}
-
-				shouldConsiderDragItemIndexForCancelDrag = true;
-				break;
-			}
 			case CollectionChange.ItemChanged:
-			{
-				index = pArgs.Index;
-
-				if (m_pAnchorIndex.HasValue)
 				{
-					// If the anchored item was swapped out, clear the anchor index
-					if (index == m_pAnchorIndex.Value)
-					{
-						ReleaseAnchorIndex();
-					}
-				}
+					index = pArgs.Index;
 
-				shouldConsiderDragItemIndexForCancelDrag = true;
-				break;
-			}
+					if (m_pAnchorIndex.HasValue)
+					{
+						// If the anchored item was swapped out, clear the anchor index
+						if (index == m_pAnchorIndex.Value)
+						{
+							ReleaseAnchorIndex();
+						}
+					}
+
+					shouldConsiderDragItemIndexForCancelDrag = true;
+					break;
+				}
 		}
 
 		if (allowCancelDrag)

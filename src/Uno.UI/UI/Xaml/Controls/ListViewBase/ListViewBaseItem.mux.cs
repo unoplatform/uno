@@ -938,7 +938,7 @@ partial class ListViewBaseItem
 
 		if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(this) is DirectUI.IChildTransitionContextProvider spContextProviderPanel)
 		{
-			pReturnValue =spContextProviderPanel.GetChildTransitionContext(this, layoutTickId);
+			pReturnValue = spContextProviderPanel.GetChildTransitionContext(this, layoutTickId);
 			handled = true;
 		}
 
