@@ -146,7 +146,7 @@ public partial class Block : TextElement
 	{
 		if (GetContainingFrameworkElement() is RichTextBlock richTextBlock)
 		{
-			richTextBlock.InvalidateForeground();
+			richTextBlock.InvalidateForeground(this);
 		}
 	}
 
