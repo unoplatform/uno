@@ -135,8 +135,8 @@ public class Given_FontIcon
 
 		await UITestHelper.Load(host);
 
-		var scaleTransform = fontIcon.RenderTransform as ScaleTransform;
-		Assert.IsNotNull(scaleTransform);
+		Assert.IsInstanceOfType<ScaleTransform>(fontIcon.RenderTransform);
+		var scaleTransform = (ScaleTransform)fontIcon.RenderTransform;
 		Assert.AreEqual(-1.0, scaleTransform.ScaleX);
 
 		host.FlowDirection = FlowDirection.LeftToRight;

@@ -12,9 +12,9 @@ namespace MUXControlsTestApp
 {
 	partial class MockIAnimatedIconSource2 : IAnimatedVisualSource2
 	{
-		Dictionary<string, double> markers = new Dictionary<string, double>();
+		readonly Dictionary<string, double> markers = new Dictionary<string, double>();
 
-		IAnimatedVisualSource2 visual = new Controls_02_Hamburger();
+		readonly IAnimatedVisualSource2 visual = new Controls_02_Hamburger();
 		public MockIAnimatedIconSource2()
 		{
 			markers.Add("aTob_Start", 0.12345);
