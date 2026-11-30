@@ -8,6 +8,8 @@ namespace Microsoft.UI.Xaml.Automation.Peers;
 /// <summary>
 /// Exposes ListViewItem data items to Microsoft UI Automation.
 /// </summary>
+// TODO Uno: WinUI derives from ListViewBaseItemDataAutomationPeer, whose Realize always scrolls the item into view;
+// Uno's ItemAutomationPeer.Realize only does so when the item has no container.
 public partial class ListViewItemDataAutomationPeer : SelectorItemAutomationPeer, IScrollItemProvider
 {
 	public ListViewItemDataAutomationPeer(object item, ListViewBaseAutomationPeer parent) : base(item, parent)
@@ -44,6 +46,7 @@ public partial class ListViewItemDataAutomationPeer : SelectorItemAutomationPeer
 		}
 
 		// bring into view
+		// TODO Uno: WinUI's internal BringIntoView also forces the rect into view and does not skip during a manipulation.
 		var container = GetContainer() as UIElement;
 		if (container is not null)
 		{
@@ -54,16 +57,5 @@ public partial class ListViewItemDataAutomationPeer : SelectorItemAutomationPeer
 				TargetRect = new global::Windows.Foundation.Rect(0, 0, size.Width, size.Height),
 			});
 		}
-	}
-
-	private new UIElement GetContainer()
-	{
-		var itemsControlPeer = ItemsControlAutomationPeer;
-		if (itemsControlPeer?.Owner is ItemsControl itemsControl)
-		{
-			return itemsControl.ContainerFromItem(Item) as UIElement;
-		}
-
-		return null;
 	}
 }

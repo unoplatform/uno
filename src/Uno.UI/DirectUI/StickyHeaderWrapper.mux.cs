@@ -15,6 +15,7 @@ namespace DirectUI;
 
 internal sealed partial class StickyHeaderWrapper
 {
+	// TODO Uno: lifts the header above the items, which WinUI's layout transition element does.
 	private const int StickyHeaderZIndex = 1;
 
 	internal StickyHeaderWrapper(Rect desiredBounds, double groupBottom, double panelOffset, double pannableExtent)
@@ -52,7 +53,9 @@ internal sealed partial class StickyHeaderWrapper
 			if (spTargetElement is not null)
 			{
 				spTargetElement.RenderTransform = null;
+#if HAS_UNO // TODO Uno: undoes the z-order Initialize gives the header.
 				spTargetElement.ClearValue(Canvas.ZIndexProperty);
+#endif
 #if !HAS_UNO // TODO Uno: no layout transition element.
 				pNativeTarget = spTargetElement.GetHandle();
 #endif

@@ -64,6 +64,8 @@ public partial class ItemsPresenter : FrameworkElement, IScrollSnapPointsInfo
 			typeof(ItemsPresenter),
 			new FrameworkPropertyMetadata(default(Thickness), FrameworkPropertyMetadataOptions.AffectsMeasure));
 
+	// TODO Uno: WinUI registers the presenter in CItemsPresenter::ApplyTemplate, before the first measure,
+	// and the first presenter wins. Here it registers once loaded, and the last loaded presenter wins.
 	private protected override void OnLoaded()
 	{
 		base.OnLoaded();
