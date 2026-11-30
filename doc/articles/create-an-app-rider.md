@@ -204,9 +204,9 @@ If you see an **"Invalid Codesign Key"** dialog when running, click **Set Codesi
 
 ### [**WinUI/WinAppSDK**](#tab/winui)
 
-Select the **MyUnoApp (WinAppSDK Unpackaged)** debug profile, then click the green arrow or the debug button.
+Select the **MyUnoApp (WinAppSDK Packaged)** debug profile, then click the green arrow or the debug button.
 
-This profile starts the app without a package, so the project needs `<WindowsPackageType>None</WindowsPackageType>`, as described in [Un-packaged application support](xref:Uno.Features.WinAppSDK#un-packaged-application-support). Without it, the app fails at startup.
+The **MyUnoApp (WinAppSDK Unpackaged)** profile starts the app without a package, so the project needs `<WindowsPackageType>None</WindowsPackageType>`, as described in [Un-packaged application support](xref:Uno.Features.WinAppSDK#un-packaged-application-support). Without it, the app fails at startup.
 
 ![A view of the Rider taskbar for WinAppSDK](Assets/quick-start/run-winappsdk-rider.png)
 
