@@ -158,13 +158,13 @@ namespace Uno.Helpers
 			}
 		}
 
-		// Disposes the response with its content stream.
+		// Disposes the response with its content stream. Its length is the response's, when the response gives one.
 		private sealed class ResponseStream(HttpResponseMessage response, Stream content) : Stream
 		{
 			public override bool CanRead => true;
 			public override bool CanSeek => false;
 			public override bool CanWrite => false;
-			public override long Length => throw new NotSupportedException();
+			public override long Length => response.Content.Headers.ContentLength ?? throw new NotSupportedException();
 			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
 			public override int Read(byte[] buffer, int offset, int count) => content.Read(buffer, offset, count);

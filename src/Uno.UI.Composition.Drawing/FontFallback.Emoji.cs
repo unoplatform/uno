@@ -11,8 +11,6 @@ internal static class EmojiFallbackData
 {
 	public const string FontFamily = "Noto Color Emoji";
 	public const string FontUrl = "https://raw.githubusercontent.com/googlefonts/noto-emoji/8998f5dd683424a73e2314a8c1f1e359c19e8742/fonts/Noto-COLRv1.ttf";
-	public const string FontSha256 = "0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2";
-	public const int FontLength = 4991984;
 	public const string UnicodeVersion = "17.0.0";
 
 	// Codepoints that start emoji fallback, as [start, end) pairs: Emoji=Yes and in the font, without the ASCII keycap bases,
