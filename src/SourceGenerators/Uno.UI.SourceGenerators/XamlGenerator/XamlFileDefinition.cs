@@ -43,6 +43,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				// IntermediateOutputPath may contain "..", while the AdditionalText path is already normalized.
 				var root = Path.GetFullPath(intermediateDirectory!).Replace('\\', '/').TrimEnd('/') + "/";
 				var normalizedPath = filePath.Replace('\\', '/');
+				// Ignore case: MSBuild paths on Windows can differ in casing between callers.
 				if (normalizedPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
 				{
 					return "obj:" + normalizedPath.Substring(root.Length);

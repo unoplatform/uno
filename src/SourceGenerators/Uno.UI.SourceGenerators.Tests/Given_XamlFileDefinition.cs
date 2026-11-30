@@ -9,6 +9,7 @@ public class Given_XamlFileDefinition
 	private static readonly string CheckoutA = Path.Join(Path.GetTempPath(), "checkout-a");
 	private static readonly string CheckoutB = Path.Join(Path.GetTempPath(), "checkout-b");
 
+	// targetFilePath doesn't affect UniqueID
 	private static XamlFileDefinition Create(string file, string link, string? intermediateDirectory = null)
 		=> new(file, link, "theme/Styles.xaml", "<ResourceDictionary />", ImmutableArray<byte>.Empty, intermediateDirectory);
 
@@ -49,6 +50,8 @@ public class Given_XamlFileDefinition
 		var a = Create(fileA, fileA);
 		var b = Create(fileB, fileB);
 
+		// Documented limitation: with an absolute link and no intermediate directory,
+		// the hash falls back to the absolute file path and is not stable across checkouts.
 		a.UniqueID.Should().NotBe(b.UniqueID);
 	}
 
