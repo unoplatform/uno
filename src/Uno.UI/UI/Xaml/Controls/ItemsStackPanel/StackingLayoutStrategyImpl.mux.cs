@@ -985,46 +985,46 @@ internal partial class StackingLayoutStrategyImpl
 		switch (relativeReferencePosition)
 		{
 			case RelativePosition.Before:
-			{
-				// Take into account a potential inline header
-				virtualizedReferencePoint += headerAdjustment;
+				{
+					// Take into account a potential inline header
+					virtualizedReferencePoint += headerAdjustment;
 
-				// Gather information about the distance to traverse
-				float nearWindowEdge = PointFromRectInVirtualizingDirection(window);
-				float distance = nearWindowEdge - virtualizedReferencePoint;
-				if (distance > 0)
-				{
-					itemDelta = (int)Math.Floor(distance / averageContainerSize);
+					// Gather information about the distance to traverse
+					float nearWindowEdge = PointFromRectInVirtualizingDirection(window);
+					float distance = nearWindowEdge - virtualizedReferencePoint;
+					if (distance > 0)
+					{
+						itemDelta = (int)Math.Floor(distance / averageContainerSize);
+					}
+					else
+					{
+						itemDelta = 0;
+					}
+					break;
 				}
-				else
-				{
-					itemDelta = 0;
-				}
-				break;
-			}
 
 			case RelativePosition.After:
-			{
-				// Gather information about the distance to traverse
-				float nearWindowEdge = PointFromRectInVirtualizingDirection(window) + SizeFromRectInVirtualizingDirection(window);
-				float distance = nearWindowEdge - virtualizedReferencePoint;
-				if (distance < 0 && !referenceIsHeader)
 				{
-					itemDelta = (int)Math.Floor(distance / averageContainerSize);
+					// Gather information about the distance to traverse
+					float nearWindowEdge = PointFromRectInVirtualizingDirection(window) + SizeFromRectInVirtualizingDirection(window);
+					float distance = nearWindowEdge - virtualizedReferencePoint;
+					if (distance < 0 && !referenceIsHeader)
+					{
+						itemDelta = (int)Math.Floor(distance / averageContainerSize);
+					}
+					else
+					{
+						// In case we're going backwards from a header, just pick the first item in the group.
+						itemDelta = 0;
+					}
+					break;
 				}
-				else
-				{
-					// In case we're going backwards from a header, just pick the first item in the group.
-					itemDelta = 0;
-				}
-				break;
-			}
 
 			default:
-			{
-				itemDelta = 0;
-				break;
-			}
+				{
+					itemDelta = 0;
+					break;
+				}
 		}
 
 		// Get the target index, bounds-check it, and calculate the distance moved
