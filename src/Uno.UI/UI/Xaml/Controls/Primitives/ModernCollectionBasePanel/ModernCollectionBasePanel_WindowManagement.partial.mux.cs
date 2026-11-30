@@ -2119,7 +2119,8 @@ public abstract partial class ModernCollectionBasePanel
 	// such as key navigation or ScrollIntoView, and then generate the appropriate anchors for the new view
 	private void DetermineWindowAndAnchors()
 	{
-		Rect newVisibleWindow = new Rect(-1.0f, -1.0f, -1.0f, -1.0f);
+		// Uno: initialized field by field, as the Rect constructor can reject negative sizes.
+		Rect newVisibleWindow = new Rect { X = -1.0f, Y = -1.0f, Width = -1.0f, Height = -1.0f };
 		if (m_windowState.m_command is not null)
 		{
 			// Copy over the command on the stack in case it gets

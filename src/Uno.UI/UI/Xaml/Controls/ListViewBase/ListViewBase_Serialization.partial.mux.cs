@@ -228,9 +228,10 @@ public partial class ListViewBase
 		spDataWriter.WriteInt32((int)serializationData.elementType);
 		spDataWriter.WriteDouble(serializationData.viewportOffset);
 
-		serializationKeyCodeUnitCount = spDataWriter.MeasureString(serializationData.serializationKey!);
+		// Uno: a null HSTRING is the empty string; DataWriter rejects null.
+		serializationKeyCodeUnitCount = spDataWriter.MeasureString(serializationData.serializationKey ?? string.Empty);
 		spDataWriter.WriteUInt32(serializationKeyCodeUnitCount);
-		serializationKeyCodeUnitCountWritten = spDataWriter.WriteString(serializationData.serializationKey!);
+		serializationKeyCodeUnitCountWritten = spDataWriter.WriteString(serializationData.serializationKey ?? string.Empty);
 
 		global::System.Diagnostics.Debug.Assert(serializationKeyCodeUnitCount == serializationKeyCodeUnitCountWritten);
 

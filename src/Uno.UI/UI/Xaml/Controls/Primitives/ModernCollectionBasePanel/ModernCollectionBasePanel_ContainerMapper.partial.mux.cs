@@ -75,7 +75,7 @@ public abstract partial class ModernCollectionBasePanel
 			bool found = false;
 			uint newItemIndex = 0;
 
-			PinnedElementInfo focusedContainerInfo = m_focusedContainer;
+			PinnedElementInfo focusedContainerInfo = m_focusedContainer.Copy();
 			var focusedContainer = m_focusedContainer.GetElement();
 			// temporary, so that the pinned containers do not also include m_focusedContainer when we ask for 'isPinned'
 			m_focusedContainer = new();
@@ -149,7 +149,7 @@ public abstract partial class ModernCollectionBasePanel
 							// It's present in the new data source.
 							// Make sure we also update m_focusedContainer if
 							// this pinned container is also focused.
-							m_focusedContainer = info;
+							m_focusedContainer = info.Copy();
 						}
 
 						++iter;
@@ -941,7 +941,7 @@ public abstract partial class ModernCollectionBasePanel
 					DependencyObject? spSuggested = spIHost.SuggestContainerForContainerFromItemLookup();
 					if (spSuggested is UIElement suggestedElement)
 					{
-						itemMatch = Equals(GetItemFromElement(suggestedElement), dataItem);
+						itemMatch = PropertyValue.AreEqualImpl(GetItemFromElement(suggestedElement), dataItem);
 
 						if (itemMatch)
 						{
@@ -955,7 +955,7 @@ public abstract partial class ModernCollectionBasePanel
 			if (!itemMatch && m_preparationHoldingArea.Valid() &&
 				type == m_preparationHoldingArea.m_type)
 			{
-				itemMatch = Equals(GetItemFromElement(m_preparationHoldingArea.m_element!), dataItem);
+				itemMatch = PropertyValue.AreEqualImpl(GetItemFromElement(m_preparationHoldingArea.m_element!), dataItem);
 				if (itemMatch)
 				{
 					returnValue = m_preparationHoldingArea.m_element;
@@ -971,7 +971,7 @@ public abstract partial class ModernCollectionBasePanel
 					UIElement? spCandidateElement = ResolveWeakElement(weakRef);
 					if (spCandidateElement is not null)
 					{
-						bool areEqual = Equals(GetItemFromElement(spCandidateElement), dataItem);
+						bool areEqual = PropertyValue.AreEqualImpl(GetItemFromElement(spCandidateElement), dataItem);
 						if (areEqual)
 						{
 							foundElement = spCandidateElement;
@@ -992,7 +992,7 @@ public abstract partial class ModernCollectionBasePanel
 						UIElement? element = pinnedElement.GetElement();
 						if (element is not null)
 						{
-							bool areEqual = Equals(GetItemFromElement(element), dataItem);
+							bool areEqual = PropertyValue.AreEqualImpl(GetItemFromElement(element), dataItem);
 							return areEqual;
 						}
 						else
@@ -1012,7 +1012,7 @@ public abstract partial class ModernCollectionBasePanel
 							UIElement? element = m_focusedContainer.GetElement();
 							if (element is not null)
 							{
-								bool areEqual = Equals(GetItemFromElement(element), dataItem);
+								bool areEqual = PropertyValue.AreEqualImpl(GetItemFromElement(element), dataItem);
 								if (areEqual)
 								{
 									returnValue = element;

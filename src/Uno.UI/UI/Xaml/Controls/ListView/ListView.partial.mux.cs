@@ -45,6 +45,7 @@ public partial class ListView
 	{
 		ListViewItem spItem;
 
+		// Uno: also flagged here for container paths that bypass IGeneratorHost.
 		spItem = new ListViewItem() { IsGeneratedContainer = true };
 
 		return spItem;
@@ -54,6 +55,7 @@ public partial class ListView
 	{
 		ListViewHeaderItem spContainer;
 
+		// Uno: also flagged here for container paths that bypass IGeneratorHost.
 		spContainer = new ListViewHeaderItem() { IsGeneratedContainer = true };
 
 		return spContainer;

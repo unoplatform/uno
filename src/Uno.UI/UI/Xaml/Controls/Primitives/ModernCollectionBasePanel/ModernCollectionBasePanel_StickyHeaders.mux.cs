@@ -692,7 +692,11 @@ public abstract partial class ModernCollectionBasePanel
 				double groupHeaderHeight = pWrapper.GetDesiredBounds().Height;
 				double groupInnerHeight = groupBottomY - groupTopY - groupHeaderHeight;
 
+#if HAS_UNO // TODO Uno: the same offset the header curve follows, see GetStickyCurveOffset.
+				visibleTopY = GetStickyCurveOffset();
+#else
 				visibleTopY = spScrollViewer.VerticalOffset;
+#endif
 
 				for (int i = 0; i < cOffsets; i++)
 				{

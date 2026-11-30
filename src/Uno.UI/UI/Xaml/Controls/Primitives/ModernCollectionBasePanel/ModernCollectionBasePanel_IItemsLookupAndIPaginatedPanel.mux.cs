@@ -13,6 +13,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives;
 public abstract partial class ModernCollectionBasePanel
 {
 	// Get the last visible item index if not grouping, and get the last visible group index if we are grouping
+	// Uno: takes the ScrollViewer instead of IScrollInfo, which Uno does not have; the zoom comes from ZoomFactor.
 	internal int GetLastItemIndexInViewport(ScrollViewer scrollViewer)
 	{
 		int returnValue = -1;
