@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference ListViewBaseItem_Partial.h, ListViewBaseItem_Partial.cpp (constants), tag winui3/release/2.5.1
+// MUX Reference ListViewBaseItem_Partial.h, ListViewBaseItem_Partial.cpp (constants)
 
 #nullable enable
 
