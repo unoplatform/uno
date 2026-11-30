@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Collections.Specialized;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls;
@@ -22,12 +23,13 @@ partial class StackLayout
 	/// shrinking estimate drags the scroll offset backward mid-gesture (uno#23041, uno#23042).
 	///
 	/// So we keep the origin we last reported, and let MajorSize grow to cover the realized range
-	/// instead. Two cases release it: the first item being realized, where the natural origin is 0
+	/// instead. Several cases release it: the first item being realized, where the natural origin is 0
 	/// and holding a stale one would offset the whole list, and realized items sitting above the held
 	/// origin, which happens when scrolling back up puts items at negative algorithm coordinates --
-	/// holding then would leave them above the repeater's frame, unreachable. Changing Orientation or
-	/// Spacing bumps <see cref="_extentOriginVersion"/>, so an origin held for the old configuration
-	/// is dropped as well.
+	/// holding then would leave them above the repeater's frame, unreachable. An items change before
+	/// the realized range (or when nothing is realized) releases it as well, because the origin no
+	/// longer describes the mutated content. Changing Orientation or Spacing bumps
+	/// <see cref="_extentOriginVersion"/>, so an origin held for the old configuration is dropped as well.
 	///
 	/// Remove once Uno's ScrollViewer honours the pending viewport shift.
 	/// </remarks>
@@ -55,6 +57,23 @@ partial class StackLayout
 	internal uint ExtentOriginVersion => _extentOriginVersion;
 
 	private void InvalidateExtentOrigin() => _extentOriginVersion++;
+
+	private static bool ShouldResetExtentOriginForItemsChange(
+		FlowLayoutAlgorithm flowAlgorithm,
+		NotifyCollectionChangedEventArgs args)
+	{
+		var firstRealizedDataIndex = flowAlgorithm.FirstRealizedDataIndex;
+		if (flowAlgorithm.RealizedElementCount == 0 || firstRealizedDataIndex < 0)
+		{
+			return true;
+		}
+
+		return IsChangeIndexBeforeRealizedRange(args.OldStartingIndex, firstRealizedDataIndex)
+			|| IsChangeIndexBeforeRealizedRange(args.NewStartingIndex, firstRealizedDataIndex);
+	}
+
+	private static bool IsChangeIndexBeforeRealizedRange(int changeIndex, int firstRealizedDataIndex)
+		=> changeIndex >= 0 && changeIndex < firstRealizedDataIndex;
 
 	private ScrollOrientation _scrollOrientation;
 
