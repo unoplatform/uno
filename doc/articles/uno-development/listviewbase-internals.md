@@ -54,7 +54,7 @@ The parts of MCBP live in `Primitives/ModernCollectionBasePanel/`, one file per 
 1. On measure, MCBP computes the window it wants to realize from the viewport. Items in that window get a container, which is taken from the recycle queue when possible, prepared through `IGeneratorHost` and measured.
 2. Containers leaving the window go to the recycle queue. They stay children of the panel, arranged out of view, so don't count `Panel.Children` to know what's realized: check `VirtualizationInformation.IsRealized`.
 3. `ListViewBase` defers the clear of a recycled container, because a prepare usually follows right away and then the clear isn't needed.
-4. `ListViewBase` runs on the `BuildTreeService`: it sets the content of the containers in phases and raises `ContainerContentChanging`. MCBP then extends the realized range over the cache buffers, a few containers per pass. With the default `CacheLength` of 4, the window is 5 viewports in total.
+4. `ListViewBase` runs on the `BuildTreeService`: it sets the content of the containers in phases and raises `ContainerContentChanging`. MCBP then extends the realized range over the cache buffers, a few containers per pass. With the default `CacheLength` of 4, the window is 5 times the size of the viewport.
 5. The panel returns an estimate of its size from the realized elements and the layout strategy. As on WinUI, it changes while items get realized if they vary in size.
 
 ## Elements which stay realized
