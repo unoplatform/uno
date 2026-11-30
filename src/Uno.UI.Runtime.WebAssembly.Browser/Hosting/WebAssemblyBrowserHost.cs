@@ -90,7 +90,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 			ApiExtensibility.Register(typeof(IDragDropExtension), _ => BrowserDragDropExtension.Instance);
 			ApiExtensibility.Register<XamlRoot>(typeof(INativeOpenGLWrapper), xamlRoot => new WasmNativeOpenGLWrapper(xamlRoot));
 
-			await CoreApplicationNative.InitializeExports();
+			await CoreApplicationNative.InitializeExportsAsync();
 
 			await WebAssemblyWindowWrapper.Initialize();
 
