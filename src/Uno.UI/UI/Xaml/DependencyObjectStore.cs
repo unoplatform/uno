@@ -798,7 +798,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		private static void TryClearBinding(object? value, DependencyPropertyDetails propertyDetails)
+		private void TryClearBinding(object? value, DependencyPropertyDetails propertyDetails)
 		{
 			if (object.ReferenceEquals(value, DependencyProperty.UnsetValue))
 			{
@@ -807,7 +807,7 @@ namespace Microsoft.UI.Xaml
 
 				if (!hasTemplatedParentBinding)
 				{
-					propertyDetails.ClearBinding();
+					_properties.ClearBinding(propertyDetails);
 				}
 			}
 		}
