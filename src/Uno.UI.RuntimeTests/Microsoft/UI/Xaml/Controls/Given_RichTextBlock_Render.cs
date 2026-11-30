@@ -531,5 +531,114 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow("fill")]
+		[DataRow("strikethrough")]
+		[DataRow("underline")]
+		public async Task When_Paragraphs_Overlap_Then_Each_Layer_Draws_In_WinUI_Order(string layer)
+		{
+			// A tight line height makes the red descenders of the paragraph above reach into the lines of the black paragraph
+			// below. WinUI draws the selection and the highlights over the whole page first, then each paragraph's lines
+			// (underline, strikethrough), glyphs and images, paragraph by paragraph. So the fill of the paragraph below is under
+			// the descenders above, and its decorations are over them.
+			var (aboveSize, belowSize) = layer == "underline" ? (100, 10) : (40, 40);
+			var text = new RichTextBlock
+			{
+				Width = 320,
+				FontSize = belowSize,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				LineHeight = 16,
+				VerticalAlignment = VerticalAlignment.Top,
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+				SelectionHighlightColor = new SolidColorBrush(Microsoft.UI.Colors.Blue),
+			};
+			var above = new Paragraph();
+			above.Inlines.Add(new Run { Text = layer == "underline" ? "gjpq" : "gjpqy gjpq", FontSize = aboveSize });
+			var below = new Paragraph();
+			below.Inlines.Add(new Run
+			{
+				Text = layer == "underline" ? new string('x', 40) : "xxxxxxxxxxxxxx",
+				FontSize = belowSize,
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black),
+				TextDecorations = layer switch
+				{
+					"strikethrough" => Windows.UI.Text.TextDecorations.Strikethrough,
+					"underline" => Windows.UI.Text.TextDecorations.Underline,
+					_ => Windows.UI.Text.TextDecorations.None,
+				},
+			});
+			text.Blocks.Add(above);
+			text.Blocks.Add(below);
+			var host = new Border { Width = 340, Height = 120, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Child = text };
+
+			try
+			{
+				WindowHelper.WindowContent = host;
+				await WindowHelper.WaitForLoaded(host);
+				if (layer == "fill")
+				{
+					text.Focus(FocusState.Programmatic);
+					text.Select(below.ContentStart!, below.ContentEnd!);
+				}
+				await WindowHelper.WaitForIdle();
+
+				var shot = await UITestHelper.ScreenShot(host);
+				bool IsRed(Windows.UI.Color pixel) => pixel.R > 200 && pixel.G < 60 && pixel.B < 60;
+				bool IsBlue(Windows.UI.Color pixel) => pixel.B > 200 && pixel.R < 60 && pixel.G < 60;
+				// A decoration's line is thin: any pixel that isn't white or red is its ink.
+				bool IsDecoration(Windows.UI.Color pixel) => pixel.R < 220 && pixel.G < 220 && pixel.B < 220 && !IsRed(pixel);
+
+				// The rows the layer covers from end to end (the selection's fill, or the decoration's line, red included where
+				// the descenders are over it), and the red inside them.
+				var (rows, red, redNearby) = (0, 0, 0);
+				for (var y = 1; y < shot.Height - 1; y++)
+				{
+					var (left, right, covered) = (-1, -1, 0);
+					for (var x = 0; x < shot.Width; x++)
+					{
+						var pixel = shot.GetPixel(x, y);
+						var isLayer = layer == "fill" ? IsBlue(pixel) : IsDecoration(pixel);
+						if (isLayer)
+						{
+							(left, right) = (left < 0 ? x : left, x);
+						}
+					}
+					for (var x = Math.Max(0, left); x <= right; x++)
+					{
+						var pixel = shot.GetPixel(x, y);
+						covered += (layer == "fill" ? IsBlue(pixel) : IsDecoration(pixel)) || IsRed(pixel) ? 1 : 0;
+					}
+					// A decoration's row is all its color (or red over it); a fill's row also has the selected glyphs.
+					if (right - left < 100 || (layer != "fill" && covered < (right - left + 1) * 9 / 10))
+					{
+						continue;
+					}
+
+					rows++;
+					for (var x = left; x <= right; x++)
+					{
+						red += IsRed(shot.GetPixel(x, y)) ? 1 : 0;
+						redNearby += IsRed(shot.GetPixel(x, y - 1)) || IsRed(shot.GetPixel(x, y + 1)) ? 1 : 0;
+					}
+				}
+
+				Assert.IsGreaterThan(0, rows, $"The {layer} of the paragraph below is drawn across its text.");
+				if (layer == "fill")
+				{
+					Assert.IsGreaterThan(0, red, $"The descenders of the paragraph above draw over the fill ({rows} rows).");
+				}
+				else
+				{
+					Assert.IsGreaterThan(0, redNearby, $"The descenders of the paragraph above reach the {layer} ({rows} rows).");
+					Assert.AreEqual(0, red, $"The {layer} of the paragraph below draws over the descenders above ({rows} rows).");
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 }

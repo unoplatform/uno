@@ -60,6 +60,7 @@ internal sealed class UnicodeParagraphLayout
 
 	// The source's ForegroundVersion this layout's brushes are from.
 	private int _foregroundVersion;
+	private TextDrawLayers _contentLayers;
 
 	// The length of each inline's text when this layout was made: the engine's runs follow the inlines that had text.
 	private readonly int[] _textLengths;
@@ -118,6 +119,10 @@ internal sealed class UnicodeParagraphLayout
 
 	/// <summary>The layout this one trims, or itself.</summary>
 	public UnicodeParagraphLayout Base => _base ?? this;
+
+	/// <summary>The layers its text has something to draw in, apart from a selection and highlights: read by every paint.</summary>
+	public TextDrawLayers ContentLayers
+		=> _contentLayers != 0 ? _contentLayers : _contentLayers = Text.GetContentLayers() | TextDrawLayers.Glyphs;
 
 	public TextTrimming Trimming { get; }
 
@@ -255,6 +260,7 @@ internal sealed class UnicodeParagraphLayout
 
 		_foregroundVersion = version;
 		Text.UpdateForegrounds(_inlines, withContainers: _containers.Length > 0);
+		_contentLayers = 0;
 		return true;
 	}
 
