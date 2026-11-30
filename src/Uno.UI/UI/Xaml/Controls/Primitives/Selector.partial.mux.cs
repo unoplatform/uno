@@ -4,6 +4,7 @@
 // MUX Reference Selector_Partial.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
 
 #nullable enable
+#pragma warning disable IDE0051 // Ported 1:1; some callers are not ported yet.
 
 using System;
 using System.Collections.Generic;
