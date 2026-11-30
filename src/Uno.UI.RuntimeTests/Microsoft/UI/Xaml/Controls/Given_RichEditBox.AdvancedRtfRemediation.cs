@@ -271,6 +271,59 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.ThrowsExactly<ArgumentException>(() => document.SetText(TextSetOptions.FormatRtf, rtf));
 		}
 
+		[TestMethod]
+		public void When_Control_Word_Is_Followed_By_Non_Ascii_Text_The_Word_Ends()
+		{
+			// RTF control words and parameters are ASCII only: "\bä" is \b followed by the text "ä".
+			var document = new RichEditBox().Document;
+
+			document.SetText(TextSetOptions.FormatRtf, "{\\rtf1 a\\b\u00e4 c}");
+			GetTextWithoutFinalEop(document, out var bold);
+			Assert.AreEqual("a\u00e4 c", bold);
+			Assert.AreEqual(FormatEffect.On, document.GetRange(1, 2).CharacterFormat.Bold);
+
+			document.SetText(TextSetOptions.FormatRtf, "{\\rtf1 a\\fs\u0663 c}");
+			GetTextWithoutFinalEop(document, out var digit);
+			Assert.AreEqual("a\u0663 c", digit);
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		public void When_Unsafe_Destination_Is_Followed_By_Non_Ascii_Text_It_Is_Not_Preserved()
+		{
+			var document = new RichEditBox().Document;
+
+			document.SetText(TextSetOptions.FormatRtf, "{\\rtf1\\ansi{\\header {\\object\u00e4\\objemb{\\*\\objdata\u00e4 0105}}}Body}");
+			document.GetText(TextGetOptions.FormatRtf, out var exported);
+
+			Assert.IsFalse(exported.Contains(@"\object", StringComparison.Ordinal));
+			Assert.IsFalse(exported.Contains(@"\objdata", StringComparison.Ordinal));
+			GetTextWithoutFinalEop(document, out var text);
+			Assert.AreEqual("Body", text);
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[DataRow(@"docs/page", true)]
+		[DataRow(@"docs/page?ref=1#part", true)]
+		[DataRow(@"../payload.hta", false)]
+		[DataRow(@"docs/../../payload.hta", false)]
+		[DataRow(@"%2e%2e/payload.hta", false)]
+		[DataRow(@".. /payload.hta", false)]
+		[DataRow(@"docs\\..\\payload.hta", false)]
+		[DataRow(@"/root/payload.hta", false)]
+		public void When_Relative_Hyperlink_Is_Exported_Only_Forward_Paths_Are_Kept(string target, bool kept)
+		{
+			var document = new RichEditBox().Document;
+			document.SetText(TextSetOptions.FormatRtf, @"{\rtf1{\field{\*\fldinst HYPERLINK """ + target + @"""}{\fldrslt link}}}");
+			Assert.IsFalse(string.IsNullOrEmpty(document.GetRange(0, 1).Link), "The link must be imported for the export check to be meaningful.");
+
+			document.GetText(TextGetOptions.FormatRtf, out var exported);
+
+			Assert.AreEqual(kept, exported.Contains("HYPERLINK", StringComparison.Ordinal));
+			Assert.Contains("link", exported);
+		}
+
 		private static int Count(string value, string token)
 		{
 			var count = 0;

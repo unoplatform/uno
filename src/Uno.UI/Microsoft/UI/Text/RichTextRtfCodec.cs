@@ -204,7 +204,7 @@ namespace Microsoft.UI.Text
 				{
 					var entry = preservedEntries[preservedIndex++];
 					builder.Append(entry.Rtf);
-					if (entry.Rtf.Length > 0 && char.IsLetterOrDigit(entry.Rtf[^1]))
+					if (entry.Rtf.Length > 0 && char.IsAsciiLetterOrDigit(entry.Rtf[^1]))
 					{
 						builder.Append(' ');
 					}
@@ -1258,10 +1258,29 @@ namespace Microsoft.UI.Text
 				return absolute.Scheme is "http" or "https" or "mailto";
 			}
 
-			return !target.StartsWith('/')
-				&& !target.StartsWith('\\')
-				&& !target.Contains(':')
+			// Relative targets resolve against wherever the exported RTF is opened, so only forward-relative paths
+			// are kept. Readers may percent-decode the target first.
+			var decoded = Uri.UnescapeDataString(target);
+			return !decoded.StartsWith('/')
+				&& !decoded.Contains('\\')
+				&& !decoded.Contains(':')
+				&& !ClimbsOutOfDocumentFolder(decoded)
 				&& Uri.TryCreate(target, UriKind.Relative, out _);
+
+			static bool ClimbsOutOfDocumentFolder(string path)
+			{
+				var pathEnd = path.IndexOfAny(['?', '#']);
+				foreach (var segment in (pathEnd < 0 ? path : path[..pathEnd]).Split('/'))
+				{
+					// Windows trims trailing spaces and dots from path segments, so a segment like ".. " climbs out too.
+					if (segment.Trim(' ').Length >= 2 && segment.Trim('.', ' ').Length == 0)
+					{
+						return true;
+					}
+				}
+
+				return false;
+			}
 		}
 
 		private static void AppendQuotedInstruction(BoundedRtfBuilder builder, string value)
@@ -1516,13 +1535,13 @@ namespace Microsoft.UI.Text
 						i = Math.Min(entry.Length - 1, i + 2);
 						continue;
 					}
-					if (!char.IsLetter(entry[i]))
+					if (!char.IsAsciiLetter(entry[i]))
 					{
 						continue;
 					}
 
 					var wordStart = i;
-					while (i + 1 < entry.Length && char.IsLetter(entry[i + 1]))
+					while (i + 1 < entry.Length && char.IsAsciiLetter(entry[i + 1]))
 					{
 						i++;
 					}
@@ -1533,7 +1552,7 @@ namespace Microsoft.UI.Text
 						i++;
 					}
 					var numberStart = i + 1;
-					while (i + 1 < entry.Length && char.IsDigit(entry[i + 1]))
+					while (i + 1 < entry.Length && char.IsAsciiDigit(entry[i + 1]))
 					{
 						i++;
 					}
@@ -1637,7 +1656,7 @@ namespace Microsoft.UI.Text
 					workBudget.RecordControl();
 					var position = i;
 					var parsed = TryReadControlWord(rtf, ref position, out var word, out var hasParameter, out var value);
-					if (!parsed && i + 1 < rtf.Length && char.IsLetter(rtf[i + 1]))
+					if (!parsed && i + 1 < rtf.Length && char.IsAsciiLetter(rtf[i + 1]))
 					{
 						throw new ArgumentException("The RTF control parameter is invalid.", nameof(rtf));
 					}
@@ -1683,13 +1702,13 @@ namespace Microsoft.UI.Text
 			word = default;
 			hasParameter = false;
 			parameter = 0;
-			if (position >= rtf.Length || rtf[position] != '\\' || position + 1 >= rtf.Length || !char.IsLetter(rtf[position + 1]))
+			if (position >= rtf.Length || rtf[position] != '\\' || position + 1 >= rtf.Length || !char.IsAsciiLetter(rtf[position + 1]))
 			{
 				return false;
 			}
 
 			var start = ++position;
-			while (position < rtf.Length && char.IsLetter(rtf[position]))
+			while (position < rtf.Length && char.IsAsciiLetter(rtf[position]))
 			{
 				position++;
 			}
@@ -1700,7 +1719,7 @@ namespace Microsoft.UI.Text
 				position++;
 			}
 			var numberStart = position;
-			while (position < rtf.Length && char.IsDigit(rtf[position]))
+			while (position < rtf.Length && char.IsAsciiDigit(rtf[position]))
 			{
 				position++;
 			}
@@ -1757,7 +1776,7 @@ namespace Microsoft.UI.Text
 					position = controlPosition - 1;
 				}
 			}
-			else if (char.IsLetter(rtf[position + 1]))
+			else if (char.IsAsciiLetter(rtf[position + 1]))
 			{
 				throw new ArgumentException("The RTF control parameter is invalid.", nameof(rtf));
 			}
@@ -3013,7 +3032,7 @@ namespace Microsoft.UI.Text
 				return;
 			}
 
-			if (!char.IsLetter(symbol))
+			if (!char.IsAsciiLetter(symbol))
 			{
 				FlushDecoder(stack[stack.Count - 1], output, budget);
 				if (symbol == '*')
@@ -3040,7 +3059,7 @@ namespace Microsoft.UI.Text
 			}
 
 			var wordStart = index;
-			while (index + 1 < rtf.Length && char.IsLetter(rtf[index + 1]))
+			while (index + 1 < rtf.Length && char.IsAsciiLetter(rtf[index + 1]))
 			{
 				index++;
 			}
@@ -3051,7 +3070,7 @@ namespace Microsoft.UI.Text
 				index++;
 			}
 			var numberStart = index + 1;
-			while (index + 1 < rtf.Length && char.IsDigit(rtf[index + 1]))
+			while (index + 1 < rtf.Length && char.IsAsciiDigit(rtf[index + 1]))
 			{
 				index++;
 			}
