@@ -170,36 +170,148 @@ public class Given_TextBlock_EmojiFallback
 
 		Assert.IsNotNull(stream);
 		Assert.IsTrue(((MemoryStream)stream).TryGetBuffer(out var buffer), "The fallback service should get the array itself, not a copy.");
-		Assert.AreEqual(EmojiFallbackData.FontLength, buffer.Array!.Length);
-		// The array, plus one transient copy that the browser's SHA-256 makes of its input; not a capped buffer grown or copied again.
-		Assert.IsLessThan(EmojiFallbackData.FontLength * 9L / 4, allocated, $"Fetching the {EmojiFallbackData.FontLength}-byte font allocated {allocated} bytes.");
+		Assert.AreEqual(buffer.Count, buffer.Array!.Length, "One array of the font's size.");
+		// The array, read at the size the response announces: not a buffer grown or copied again.
+		Assert.IsLessThan(buffer.Count * 5L / 4, allocated, $"Fetching the {buffer.Count}-byte font allocated {allocated} bytes.");
 	}
 
 	[TestMethod]
-	[DataRow(0, DisplayName = "empty")]
-	[DataRow(-1, DisplayName = "one byte short")]
-	[DataRow(1, DisplayName = "one byte long")]
-	[DataRow(2, DisplayName = "right length, wrong bytes")]
-	public async Task When_Emoji_Font_Is_Short_Or_Not_The_Pinned_File_Then_It_Is_Rejected(int variant)
+	[DataRow(true, DisplayName = "the response gives its length")]
+	[DataRow(false, DisplayName = "the response gives no length")]
+	public async Task When_Font_Is_Read_Then_One_Array_Of_Its_Size_Is_Kept(bool announced)
 	{
-		// A body that ends early is a download that stopped (tried again later); a complete one that isn't the pinned file is
-		// the wrong file (not asked for again).
-		var length = variant switch
-		{
-			0 => 0,
-			-1 => EmojiFallbackData.FontLength - 1,
-			1 => EmojiFallbackData.FontLength + 1,
-			_ => EmojiFallbackData.FontLength,
-		};
+		var font = new byte[300_000];
+		new Random(1).NextBytes(font);
 
-		var read = NotoFontFallbackService.ReadEmojiFont(new MemoryStream(new byte[length]), "test", CancellationToken.None);
-		if (variant <= 0)
+		using var stream = await NotoFontFallbackService.ReadFontBytes(new ChunkedStream(font, announced), CancellationToken.None);
+
+		Assert.IsTrue(((MemoryStream)stream).TryGetBuffer(out var buffer));
+		Assert.AreEqual(font.Length, buffer.Array!.Length, "Exactly the font's size, trimmed once when the length wasn't known.");
+		CollectionAssert.AreEqual(font, buffer.Array);
+	}
+
+	[TestMethod]
+	public async Task When_Body_Ends_Before_The_Length_It_Gives_Then_The_Download_Stopped()
+	{
+		// A download cut short, not a different file: it is tried again after a pause, not marked failed.
+		await Assert.ThrowsExactlyAsync<IOException>(() => NotoFontFallbackService.ReadFontBytes(new ChunkedStream(new byte[300_000], announced: true, length: 400_000), CancellationToken.None));
+	}
+
+	[TestMethod]
+	public async Task When_Length_Is_Far_Past_Any_Font_Then_It_Is_Not_Allocated_Up_Front()
+	{
+		// A header can claim anything: 2 GB announced for a 300 KB body is a download that stopped, read without allocating 2 GB.
+		var before = GC.GetAllocatedBytesForCurrentThread();
+		await Assert.ThrowsExactlyAsync<IOException>(() => NotoFontFallbackService.ReadFontBytes(new ChunkedStream(new byte[300_000], announced: true, length: 2_000_000_000), CancellationToken.None));
+		Assert.IsLessThan(64L * 1024 * 1024, GC.GetAllocatedBytesForCurrentThread() - before);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[DataRow("not a font", DisplayName = "the response isn't a font")]
+	[DataRow("404", DisplayName = "an error status")]
+	public async Task When_Emoji_Font_Fails_Then_A_Symbol_That_A_Text_Font_Has_Is_Drawn_With_It(string how)
+	{
+		// U+26A1 is drawn in colour by the emoji font, and a text font has it too. When the emoji font can't be used, whether
+		// the host answered with an error status or with bytes that aren't a font, the text font draws it.
+		const int highVoltage = 0x26A1;
+		var requests = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, ct) =>
 		{
-			await Assert.ThrowsExactlyAsync<IOException>(() => read);
+			requests.Add(family);
+			if (family == EmojiFallbackData.FontFamily)
+			{
+				await Task.Yield();
+				return how == "404"
+					? throw new System.Net.Http.HttpRequestException("Not found", null, System.Net.HttpStatusCode.NotFound)
+					: new MemoryStream(new byte[1000], writable: false);
+			}
+
+			return await NotoFontFallbackService.FetchTextFontStream(new Uri(FallbackFontMaps.FontWeightsToRawUrls[family]["Regular"]), global::Uno.Helpers.AppDataUriEvaluator.OpenReadAsync, TimeSpan.FromSeconds(30), ct);
+		}, new FallbackReachability()));
+		try
+		{
+			var provider = new CountingProvider(FontProvider.Current);
+			var font = await FontFallback.MatchCharacterAsync(provider, highVoltage, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 20);
+
+			Assert.IsNotNull(font, string.Join(", ", requests));
+			Assert.IsTrue(font.ContainsGlyph(highVoltage));
+			Assert.AreEqual(1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
 		}
-		else
+		finally
 		{
-			await Assert.ThrowsExactlyAsync<InvalidDataException>(() => read);
+			FontFallback.SetFallbackServiceForTests(null);
+		}
+	}
+
+	// A response that arrives in chunks, with or without its length (by default, the content's).
+	private sealed class ChunkedStream(byte[] content, bool announced, long? length = null) : Stream
+	{
+		private int _position;
+
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => announced ? length ?? content.Length : throw new NotSupportedException();
+		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+		public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		{
+			var count = Math.Min(Math.Min(buffer.Length, 7_000), content.Length - _position);
+			content.AsSpan(_position, count).CopyTo(buffer.Span);
+			_position += count;
+			return ValueTask.FromResult(count);
+		}
+
+		public override void Flush()
+		{
+		}
+
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+		public override void SetLength(long value) => throw new NotSupportedException();
+
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Emoji_Response_Is_Not_A_Font_Then_It_Fails_Once_Where_It_Is_Loaded()
+	{
+		// Used as it arrives, as a text font is: bytes that aren't a font fail to load, logged once, and aren't asked for again.
+		// The host answered, so the failure count starts over.
+		var now = TimeSpan.FromHours(1);
+		var reachability = new FallbackReachability(() => now, static (_, ct) => Task.Delay(Timeout.Infinite, ct));
+		var requests = new List<string>();
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			requests.Add(family);
+			await Task.Yield();
+			return new MemoryStream(new byte[1000], writable: false);
+		}, reachability));
+		try
+		{
+			reachability.ReportFailure("Noto Sans", new System.Net.Http.HttpRequestException("TypeError: Failed to fetch"), reachability.Epoch);
+			now += TimeSpan.FromSeconds(30);
+
+			var provider = new CountingProvider(FontProvider.Current);
+			for (var i = 0; i < 3; i++)
+			{
+				Assert.IsNull(await FontFallback.MatchCharacterAsync(provider, 0x1F600 + i, new FontWeight(400), FontStretch.Normal, FontStyle.Normal, 20));
+			}
+
+			Assert.AreEqual(1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+			Assert.AreEqual(1, provider.LoadFontFileCalls, "The bytes are loaded once, and the failure kept.");
+
+			reachability.ReportFailure("Noto Sans", new System.Net.Http.HttpRequestException("TypeError: Failed to fetch"), reachability.Epoch);
+			now += TimeSpan.FromSeconds(30);
+			Assert.IsTrue(reachability.CanRequest, "An answer: the next failure pauses for 30 seconds, as the first one does.");
+		}
+		finally
+		{
+			FontFallback.SetFallbackServiceForTests(null);
 		}
 	}
 
@@ -211,7 +323,7 @@ public class Given_TextBlock_EmojiFallback
 		var SUT = new CoverageTableFontFallbackService(coverage, (_, _, _, _, _) =>
 		{
 			attempts++;
-			throw new InvalidDataException("integrity");
+			throw new IOException("The download stopped.");
 		});
 
 		for (var i = 0; i < 5; i++)
@@ -264,11 +376,10 @@ public class Given_TextBlock_EmojiFallback
 	[TestMethod]
 	public async Task When_Emoji_Font_Download_Is_Slow_But_Progressing_Then_It_Is_Not_Timed_Out()
 	{
-		// 30 chunks, 50 ms apart: 1.5 s in all, far past the 200 ms the test allows between two bytes. The bytes are fewer than
-		// the font's, so the fetch ends on the length check, not on the timeout.
-		var fetch = NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(new TricklingStream(chunks: 30, delayMs: 50)), TimeSpan.FromMilliseconds(200), CancellationToken.None);
+		// 30 chunks, 50 ms apart: 1.5 s in all, far past the 200 ms the test allows between two bytes.
+		using var stream = await NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(new TricklingStream(chunks: 30, delayMs: 50)), TimeSpan.FromMilliseconds(200), CancellationToken.None);
 
-		await Assert.ThrowsExactlyAsync<IOException>(() => fetch);
+		Assert.AreEqual(30_000, stream!.Length, "Every chunk arrived.");
 	}
 
 	// A response whose body arrives slowly, a chunk at a time.
@@ -350,7 +461,7 @@ public class Given_TextBlock_EmojiFallback
 			=> (family, _, _, _, _) =>
 			{
 				fetched.Add(family);
-				return loads ? Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 })) : throw new InvalidDataException(family);
+				return loads ? Task.FromResult<Stream?>(new MemoryStream(new byte[] { 1 })) : throw new System.Net.Http.HttpRequestException(family, null, System.Net.HttpStatusCode.NotFound);
 			};
 	}
 

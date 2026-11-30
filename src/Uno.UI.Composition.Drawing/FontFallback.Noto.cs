@@ -36,7 +36,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.UI.Text;
@@ -129,23 +128,76 @@ internal static class NotoFontFallbackService
 		stall.CancelAfter(stallTimeout);
 		using var source = await open(uri, stall.Token);
 		using var progress = new ProgressStream(source, () => stall.CancelAfter(stallTimeout));
-		var bytes = new MemoryStream();
 		try
 		{
-			await progress.CopyToAsync(bytes, stall.Token);
+			return await ReadFontBytes(progress, stall.Token);
 		}
 		catch (HttpRequestException e)
 		{
 			throw new IOException($"The download of {uri} stopped ({e.Message}).", e);
 		}
-
-		bytes.Position = 0;
-		return bytes;
 	}
 
-	// The font is pinned by its hash, so its length is known too: its bytes go into one array of that size. A shorter body is a
-	// download that stopped; a complete response of another length or hash is the wrong file, which the fallback logs once and
-	// doesn't fetch again.
+	/// <summary>
+	/// A font's bytes in one array of their size, exposed so that the fallback service keeps that array rather than copying
+	/// it: read into an array of the response's length when it gives one, else grown as the bytes arrive and trimmed once. A body
+	/// shorter than the length the response gives is a download that stopped.
+	/// </summary>
+	internal static async Task<Stream> ReadFontBytes(Stream source, CancellationToken ct)
+	{
+		// A length is allocated up front only up to this: the largest fallback font is about 16 MB, and a header can claim anything.
+		const int MaxUpFrontBytes = 64 * 1024 * 1024;
+
+		long? announced;
+		try
+		{
+			announced = source.Length;
+		}
+		catch (NotSupportedException)
+		{
+			announced = null;
+		}
+
+		var bytes = new byte[announced is > 0 and <= MaxUpFrontBytes ? (int)announced : 64 * 1024];
+		var length = 0;
+		while (true)
+		{
+			if (length == bytes.Length)
+			{
+				// Full: only grow when there is more to come.
+				var next = new byte[1];
+				if (await source.ReadAsync(next, ct) == 0)
+				{
+					break;
+				}
+
+				Array.Resize(ref bytes, bytes.Length * 2);
+				bytes[length++] = next[0];
+			}
+
+			var read = await source.ReadAsync(bytes.AsMemory(length), ct);
+			if (read == 0)
+			{
+				break;
+			}
+
+			length += read;
+		}
+
+		if (announced is { } expected && length < expected)
+		{
+			throw new IOException($"The download stopped after {length} of {expected} bytes.");
+		}
+
+		if (length != bytes.Length)
+		{
+			Array.Resize(ref bytes, length);
+		}
+
+		return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
+	}
+
+	// Used as it arrives, like the text fonts: a complete response that isn't a font fails where the font is loaded, once.
 	internal static Task<Stream?> FetchEmojiFontStream(CancellationToken ct)
 		=> FetchEmojiFontStream(AppDataUriEvaluator.OpenReadAsync, FontStallTimeout, ct);
 
@@ -162,7 +214,7 @@ internal static class NotoFontFallbackService
 		using var progress = new ProgressStream(source, () => stall.CancelAfter(stallTimeout));
 		try
 		{
-			return await ReadEmojiFont(progress, EmojiFallbackData.FontUrl, stall.Token);
+			return await ReadFontBytes(progress, stall.Token);
 		}
 		catch (HttpRequestException e)
 		{
@@ -177,7 +229,7 @@ internal static class NotoFontFallbackService
 		public override bool CanRead => true;
 		public override bool CanSeek => false;
 		public override bool CanWrite => false;
-		public override long Length => throw new NotSupportedException();
+		public override long Length => inner.Length;
 		public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
 		public override int Read(byte[] buffer, int offset, int count) => Progress(inner.Read(buffer, offset, count));
@@ -205,25 +257,6 @@ internal static class NotoFontFallbackService
 
 			return read;
 		}
-	}
-
-	internal static async Task<Stream> ReadEmojiFont(Stream source, string origin, CancellationToken ct)
-	{
-		var bytes = new byte[EmojiFallbackData.FontLength];
-		var length = await source.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
-		if (length != bytes.Length)
-		{
-			throw new IOException($"The download of the emoji font from {origin} stopped after {length} of {bytes.Length} bytes.");
-		}
-
-		if (await source.ReadAsync(new byte[1], ct) != 0
-			|| !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), EmojiFallbackData.FontSha256, StringComparison.Ordinal))
-		{
-			throw new InvalidDataException($"The emoji font from {origin} isn't the expected file (SHA-256 {EmojiFallbackData.FontSha256}).");
-		}
-
-		// Exposed, so that the fallback service keeps this array rather than copying it.
-		return new MemoryStream(bytes, 0, bytes.Length, writable: false, publiclyVisible: true);
 	}
 
 	// Never blank: a codepoint takes the emoji font when no text font has it, and a text font when the emoji font can't load.
@@ -261,6 +294,18 @@ internal static class NotoFontFallbackService
 
 		public Task<bool?> FetchFontFamily(string fontFamily)
 			=> fontFamily == EmojiFallbackData.FontFamily ? _emojiService.FetchFontFamily(fontFamily) : _textService.FetchFontFamily(fontFamily);
+
+		public void MarkFailedToLoad(string fontFamily)
+		{
+			if (fontFamily == EmojiFallbackData.FontFamily)
+			{
+				_emojiService.MarkFailedToLoad(fontFamily);
+			}
+			else
+			{
+				_textService.MarkFailedToLoad(fontFamily);
+			}
+		}
 
 		public Task<Stream?> GetFontStreamForFontFamily(
 			string fontFamily,

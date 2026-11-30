@@ -497,41 +497,39 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
-	[DataRow("short", DisplayName = "the body ends early")]
-	[DataRow("wrong", DisplayName = "a complete body that isn't the font")]
-	public async Task When_Emoji_Font_Response_Is_Short_Or_Wrong_Then_Only_A_Short_One_Pauses(string body)
+	[DataRow("short", DisplayName = "the body ends before the length it gives")]
+	[DataRow("not a font", DisplayName = "a complete body that isn't a font")]
+	public async Task When_Emoji_Font_Response_Is_Short_Or_Not_A_Font_Then_Only_A_Short_One_Pauses(string body)
 	{
-		// A body that ends early is a download that stopped: downloads pause, and the font is asked for again after the pause.
-		// A complete response that isn't the font is the host's answer: no pause, logged once, and not asked for again.
-		var bytes = (byte[])(await GetEmojiFontBytes()).Clone();
-		if (body == "short")
-		{
-			bytes = bytes[..(bytes.Length / 2)];
-		}
-		else
-		{
-			bytes[1000] ^= 0xFF;
-		}
-
+		// A body that ends before its length is a download that stopped: downloads pause, and the font is asked for again after
+		// the pause. A complete response that isn't a font is the host's answer: no pause, and it isn't asked for again (it fails
+		// where it is loaded).
+		var bytes = await GetEmojiFontBytes();
 		var now = Start;
 		var requests = new List<string>();
-		var loggedBefore = FallbackReachability.LoggedForTests;
 		var reachability = new FallbackReachability(() => now, NeverEnds);
 		var SUT = NotoFontFallbackService.Create(async (family, _, _, _, ct) =>
 		{
 			await Record(requests, family);
 			return family == EmojiFallbackData.FontFamily
-				? await NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(new MemoryStream(bytes, writable: false)), TimeSpan.FromSeconds(10), ct)
+				? await NotoFontFallbackService.FetchEmojiFontStream((_, _) => Task.FromResult<Stream>(body == "short"
+					? new AnnouncedStream(bytes[..(bytes.Length / 2)], bytes.Length)
+					: new MemoryStream(new byte[1000], writable: false)), TimeSpan.FromSeconds(10), ct)
 				: null;
 		}, reachability);
 
-		Assert.IsNull(await SUT.GetFontFamilyForCodepoint(0x1F600).WaitAsync(TimeSpan.FromSeconds(10)));
-		Assert.AreEqual(body == "wrong", reachability.CanRequest, "Only a body that ends early pauses downloads.");
+		await SUT.GetFontFamilyForCodepoint(0x1F600).WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.AreEqual(body != "short", reachability.CanRequest, "Only a body that ends early pauses downloads.");
 
 		now += TimeSpan.FromSeconds(30);
 		await SUT.GetFontFamilyForCodepoint(0x1F603).WaitAsync(TimeSpan.FromSeconds(10));
 		Assert.AreEqual(body == "short" ? 2 : 1, requests.Count(family => family == EmojiFallbackData.FontFamily), string.Join(", ", requests));
-		Assert.AreEqual(1, FallbackReachability.LoggedForTests - loggedBefore, "Logged once.");
+	}
+
+	// A response whose length says more than its body holds.
+	private sealed class AnnouncedStream(byte[] content, long length) : MemoryStream(content, writable: false)
+	{
+		public override long Length => length;
 	}
 
 	[TestMethod]
@@ -971,13 +969,15 @@ public class Given_EmojiRendering
 	{
 		// A guard for the fallback's choices: what a page of everyday text makes the browser download, by family name (Noto Sans Math
 		// for the check mark and arrows, Noto Sans Symbols 2 for bare symbols no other font has, Noto Sans CJK only for CJK text). The
-		// bytes are recorded, not downloaded (they don't load as fonts, so this checks only which families were asked for).
+		// requests are recorded, not downloaded: every family gets the emoji font's bytes, a font that loads, so this checks only which
+		// families were asked for (bytes that don't load would send the fallback on to the next family).
+		var bytes = await GetEmojiFontBytes();
 		var fetched = new List<string>();
 		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
 		{
 			await Record(fetched, family);
 			await Task.Yield();
-			return new MemoryStream(new byte[] { 1 });
+			return new MemoryStream(bytes, writable: false);
 		}));
 		try
 		{

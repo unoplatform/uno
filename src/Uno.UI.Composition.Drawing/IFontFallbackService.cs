@@ -23,4 +23,10 @@ internal interface IFontFallbackService
 	/// family this fallback doesn't know.
 	/// </summary>
 	Task<bool?> FetchFontFamily(string fontFamily);
+
+	/// <summary>
+	/// Records that a family's bytes didn't load as a font: it is treated as a family that failed to download, and the
+	/// codepoints that resolved to it look for another family.
+	/// </summary>
+	void MarkFailedToLoad(string fontFamily);
 }

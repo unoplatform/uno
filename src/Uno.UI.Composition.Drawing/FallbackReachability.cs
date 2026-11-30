@@ -83,10 +83,10 @@ internal sealed partial class FallbackReachability
 
 	/// <summary>
 	/// Whether a failure means the request didn't return the file: no response, a timeout, a body that stopped. An HTTP error
-	/// status, or a file that isn't the expected one, is an answer about that one file instead.
+	/// status is an answer about that one file instead.
 	/// </summary>
 	public static bool DidNotReturnFile(Exception error)
-		=> error is not (HttpRequestException { StatusCode: not null } or System.IO.InvalidDataException);
+		=> error is not HttpRequestException { StatusCode: not null };
 
 	/// <summary>
 	/// Records a request that didn't return the file, and pauses requests. It counts only if no other failure was recorded since
