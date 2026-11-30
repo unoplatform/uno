@@ -6,7 +6,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives;
 
 public abstract partial class ModernCollectionBasePanel
 {
-	// MUX Reference panel.cpp (CPanel::GetTransitionsForChildElementNoAddRef), tag winui3/release/2.5.1, commit ba3a8d59e6d
+	// MUX Reference panel.cpp (CPanel::GetTransitionsForChildElementNoAddRef)
 	internal override TransitionCollection? GetTransitionsForChildElementNoAddRef(UIElement pChild)
 		=> ChildrenTransitions ?? (m_cacheManager.IsItemsHostRegistered() ? (m_cacheManager.GetItemsHost() as ItemsControl)?.ItemContainerTransitions : null);
 

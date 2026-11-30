@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference: dxaml\test\managed\enterprise\Moco\ListViewBaseTests.cs, commit bac7a9c33ff
+// MUX Reference: dxaml\test\managed\enterprise\Moco\ListViewBaseTests.cs
 //
 // Input and tree-walking helpers used by ListViewBaseTests. WinUI gets them from its managed test
 // infrastructure (TestServices.InputHelper, TestServicesExtensions, FrameworkElement.FindNameInSubtree).

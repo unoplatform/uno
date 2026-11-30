@@ -1,7 +1,7 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference LiveReorderHelper.h, microsoft-ui-xaml main branch (dxaml/xcp/components/livereorderhelper, not in tag winui3/release/2.5.1), commit bac7a9c33ff
+// MUX Reference dxaml/xcp/components/livereorderhelper/inc/LiveReorderHelper.h
 
 
 #nullable enable

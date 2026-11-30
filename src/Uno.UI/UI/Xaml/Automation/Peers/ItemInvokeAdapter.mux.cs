@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference ItemInvokeAdapter_Partial.cpp, commit 8463f45
+// MUX Reference ItemInvokeAdapter_Partial.cpp
 
 #nullable enable
 
