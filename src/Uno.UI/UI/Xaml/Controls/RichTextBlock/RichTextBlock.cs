@@ -75,8 +75,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (_selection != value)
 			{
+				var drawn = _selection;
 				_selection = value;
+				// A banded page records again only the bands of the characters whose selected state changed.
+				_selectionBandsInvalidated = InvalidateSelectionBands(drawn, value);
 				OnSelectionChanged();
+				_selectionBandsInvalidated = false;
 			}
 		}
 
