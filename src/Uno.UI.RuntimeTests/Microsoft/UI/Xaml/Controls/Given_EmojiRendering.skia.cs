@@ -142,6 +142,100 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	[DataRow("\U0001F44D\U0001F3FD", DisplayName = "thumbs up, medium skin tone")]
+	[DataRow("\U0001F468\u200D\U0001F469\u200D\U0001F467", DisplayName = "family ZWJ sequence")]
+	[DataRow("\U0001F1E8\U0001F1E6", DisplayName = "flag")]
+	public async Task When_App_Font_Is_A_Colour_Emoji_Font_Then_A_Sequence_Stays_In_It_And_Nothing_Is_Downloaded(string sequence)
+	{
+		// The app's own copy of Noto Color Emoji, named in FontFamily: the sequence is drawn whole from it, in colour, and the
+		// fallback's emoji font isn't asked for.
+		var requests = UseFallbackService();
+		var (family, folder) = await WriteLocalFont("Noto-COLRv1.ttf", await GetEmojiFontBytes());
+		try
+		{
+			Assert.IsTrue(await Preload(family), "The app's font loads.");
+			var single = new TextBlock { Text = "\U0001F600", FontFamily = new FontFamily(family), FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			var whole = new TextBlock { Text = sequence, FontFamily = new FontFamily(family), FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			await UITestHelper.Load(new StackPanel { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { single, whole } });
+			await UITestHelper.WaitFor(
+				() => single.ActualWidth > 0 && whole.ActualWidth < single.ActualWidth * 1.5,
+				RenderTimeoutMs,
+				$"'{Describe(sequence)}' is {whole.ActualWidth} wide, one emoji {single.ActualWidth}.");
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(whole));
+			Assert.AreEqual(0, requests.Count(requested => requested == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+			await folder.DeleteAsync(Windows.Storage.StorageDeleteOption.PermanentDelete);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_App_Colour_Font_Lacks_A_Codepoint_Of_The_Sequence_Then_The_Whole_Sequence_Takes_The_Emoji_Font()
+	{
+		// U+20DD COMBINING ENCLOSING CIRCLE joins U+1F600 in one cluster, and Noto Color Emoji doesn't map it: the app's copy can't
+		// draw the sequence, so it goes whole to the fallback's emoji font, not split with U+20DD sent to a text font.
+		var requests = await UseFallbackService(emojiLoads: true);
+		var (family, folder) = await WriteLocalFont("Noto-COLRv1.ttf", await GetEmojiFontBytes());
+		try
+		{
+			Assert.IsTrue(await Preload(family), "The app's font loads.");
+			var text = new TextBlock { Text = "\U0001F600\u20DD", FontFamily = new FontFamily(family), FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			await UITestHelper.Load(new StackPanel { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { text } });
+			for (var i = 0; i < 50 && !requests.Contains(EmojiFallbackData.FontFamily); i++)
+			{
+				await Task.Delay(100);
+			}
+
+			await Settle();
+			Assert.AreEqual(1, requests.Count(requested => requested == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+			Assert.AreEqual(0, requests.Count(requested => requested != EmojiFallbackData.FontFamily), "Not split: " + string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+			await folder.DeleteAsync(Windows.Storage.StorageDeleteOption.PermanentDelete);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_App_Font_Has_A_Symbol_In_Monochrome_Then_U_FE0F_Still_Takes_The_Colour_Emoji_Font()
+	{
+		// Noto Sans Symbols 2 has U+2764 in monochrome: with U+FE0F, the heart is drawn in colour by the emoji font.
+		await UseFallbackService(emojiLoads: true);
+		using var symbols = (MemoryStream)(await NotoFontFallbackService.FetchTextFontStream(
+			new Uri(FallbackFontMaps.FontWeightsToRawUrls["Noto Sans Symbols 2"]["Regular"]),
+			global::Uno.Helpers.AppDataUriEvaluator.OpenReadAsync,
+			TimeSpan.FromSeconds(30),
+			CancellationToken.None))!;
+		var (family, folder) = await WriteLocalFont("NotoSansSymbols2-Regular.ttf", symbols.ToArray());
+		try
+		{
+			Assert.IsTrue(await Preload(family), "The app's font loads.");
+			var heart = new TextBlock { Text = "\u2764\uFE0F", FontFamily = new FontFamily(family), FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			await UITestHelper.Load(new StackPanel { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { heart } });
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(heart));
+		}
+		finally
+		{
+			RestoreFallbackService();
+			await folder.DeleteAsync(Windows.Storage.StorageDeleteOption.PermanentDelete);
+		}
+	}
+
+	// A font the app reads from its local folder, as FontFamily names it.
+	private static async Task<(string Family, Windows.Storage.StorageFolder Folder)> WriteLocalFont(string fileName, byte[] bytes)
+	{
+		var folder = await Windows.Storage.ApplicationData.Current.LocalFolder.CreateFolderAsync($"EmojiFontTest_{Guid.NewGuid():N}");
+		var file = await folder.CreateFileAsync(fileName);
+		await Windows.Storage.FileIO.WriteBytesAsync(file, bytes);
+		return ($"ms-appdata:///local/{folder.Name}/{fileName}", folder);
+	}
+
+	[TestMethod]
 	[DataRow("\u00E9\U0001F3FD", "\u00E9", "\U0001F3FD", DisplayName = "accented letter, then a skin tone modifier")]
 	[DataRow("\u0416\U0001F3FD", "\u0416", "\U0001F3FD", DisplayName = "Cyrillic letter, then a skin tone modifier")]
 	[DataRow("1\U0001F3FD", "1", "\U0001F3FD", DisplayName = "digit, then a skin tone modifier")]
