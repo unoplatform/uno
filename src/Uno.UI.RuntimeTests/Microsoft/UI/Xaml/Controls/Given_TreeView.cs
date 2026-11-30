@@ -621,7 +621,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 
 					Assert.IsNotNull(checkBox, $"[{step}] {node.Content} has no selection check box");
 					Assert.AreEqual(expected, checkBox.IsChecked, $"[{step}] {node.Content} check box");
-					Assert.AreEqual(node.Depth * 16, container.TreeViewItemTemplateSettings.Indentation.Left, $"[{step}] {node.Content} indentation");
+					Assert.AreEqual(node.Depth * 16.0, container.TreeViewItemTemplateSettings.Indentation.Left, $"[{step}] {node.Content} indentation");
 				}
 
 				Assert.IsTrue(realized > 0, $"[{step}] no container is realized");
