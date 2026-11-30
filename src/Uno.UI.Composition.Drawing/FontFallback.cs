@@ -78,7 +78,7 @@ public static class FontFallback
 		if (OperatingSystem.IsBrowser())
 		{
 			var noto = _noto ??= NotoFontFallbackService.Instance;
-			return await MatchFamily(provider, noto, await noto.GetFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+			return await MatchResolvedFamily(provider, noto, () => noto.GetFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
 		}
 
 		if (OperatingSystem.IsAndroid())
@@ -149,7 +149,34 @@ public static class FontFallback
 			return null;
 		}
 
-		return await MatchFamily(provider, noto, await noto.GetTextFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+		return await MatchResolvedFamily(provider, noto, () => noto.GetTextFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+	}
+
+	// A family whose bytes didn't load as a font counts as one that failed to download: the next family that covers the
+	// codepoint is used, as after an error status, rather than drawing nothing.
+	private static async ValueTask<IFont?> MatchResolvedFamily(IFontProvider provider, IFontFallbackService noto, Func<Task<string?>> resolve, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		var family = await resolve();
+		var font = await MatchFamily(provider, noto, family, weight, stretch, style, fontSize);
+		if (font is null && family is not null && FailedToLoad(provider, family, weight, stretch, style, fontSize))
+		{
+			noto.MarkFailedToLoad(family);
+			if (await resolve() is { } next && next != family)
+			{
+				font = await MatchFamily(provider, noto, next, weight, stretch, style, fontSize);
+			}
+		}
+
+		return font;
+	}
+
+	// The family's bytes were there but gave no font (the file didn't load, or has no face): MatchFamily keeps null for it.
+	private static bool FailedToLoad(IFontProvider provider, string family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		lock (_fetchedGate)
+		{
+			return _fetched.TryGetValue((provider, family, weight, stretch, style, fontSize), out var font) && font is null;
+		}
 	}
 
 	private static async ValueTask<IFont?> MatchFamily(IFontProvider provider, IFontFallbackService noto, string? family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)

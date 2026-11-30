@@ -1,14 +1,11 @@
-using System.Security.Cryptography;
-
 /// <summary>
-/// Generates FontFallback.Emoji.cs: the browser's colour emoji font (a pinned Noto Color Emoji build, checked by its
-/// SHA-256) and the Unicode emoji data its tables come from. Pinned, so that it changes only when this file does.
+/// Generates FontFallback.Emoji.cs: the browser's colour emoji font (a pinned Noto Color Emoji build) and the Unicode emoji
+/// data its tables come from. Pinned, so that it changes only when this file does.
 /// </summary>
 static class EmojiTables
 {
 	// Noto Color Emoji v2.051 (Unicode 17 emoji), the COLRv1 build.
 	private const string FontUrl = "https://raw.githubusercontent.com/googlefonts/noto-emoji/8998f5dd683424a73e2314a8c1f1e359c19e8742/fonts/Noto-COLRv1.ttf";
-	private const string FontSha256 = "0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2";
 	private const string UnicodeVersion = "17.0.0";
 
 	private const int CombiningEnclosingKeycap = 0x20E3;
@@ -17,12 +14,6 @@ static class EmojiTables
 	{
 		using var http = new HttpClient();
 		var font = await http.GetByteArrayAsync(FontUrl);
-		var hash = Convert.ToHexStringLower(SHA256.HashData(font));
-		if (hash != FontSha256)
-		{
-			Console.Error.WriteLine($"The emoji font's SHA-256 is {hash}, not {FontSha256}.");
-			return 1;
-		}
 
 		var fontPath = Path.GetTempFileName();
 		List<int> cmap;
@@ -67,8 +58,6 @@ static class EmojiTables
 		writer.WriteLine("{");
 		writer.WriteLine("\tpublic const string FontFamily = \"Noto Color Emoji\";");
 		writer.WriteLine($"\tpublic const string FontUrl = \"{FontUrl}\";");
-		writer.WriteLine($"\tpublic const string FontSha256 = \"{FontSha256}\";");
-		writer.WriteLine($"\tpublic const int FontLength = {font.Length};");
 		writer.WriteLine($"\tpublic const string UnicodeVersion = \"{UnicodeVersion}\";");
 		writer.WriteLine();
 		writer.WriteLine("\t// Codepoints that start emoji fallback, as [start, end) pairs: Emoji=Yes and in the font, without the ASCII keycap bases,");

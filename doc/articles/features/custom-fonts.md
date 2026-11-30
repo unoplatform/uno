@@ -95,7 +95,7 @@ using Microsoft.UI.Text;
 using Windows.UI.Text;
 
 // Downloads Noto Color Emoji (about 5 MB). Completes with false if it can't be loaded. A file that answers with an error,
-// or isn't the pinned one, isn't requested again in that session; after a download that didn't complete, another preload tries again.
+// or isn't a font, isn't requested again in that session; after a download that didn't complete, another preload tries again.
 _ = Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("Noto Color Emoji", FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 ```
 
@@ -293,7 +293,7 @@ The method is asynchronous because acquiring a fallback font can require I/O (th
 
 #### Emoji on WebAssembly
 
-On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB, the `Noto-COLRv1.ttf` file of [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) at a pinned commit) from `raw.githubusercontent.com`, and the file is used only if its SHA-256 matches. That host lets the browser cache the file for 5 minutes and then revalidate it by its `ETag`, so a later start usually costs a conditional request rather than a new download, as long as the browser kept it. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji); if it can't be downloaded (offline, or a content security policy that blocks that host), they are left out of the drawing (an empty space, no box). The other fallback fonts come from the same host, so the text that needs them is missing too. Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
+On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji in the app session downloads it (about 5 MB, the `Noto-COLRv1.ttf` file of [googlefonts/noto-emoji](https://github.com/googlefonts/noto-emoji) at a pinned commit) from `raw.githubusercontent.com`, and uses it as it arrives, as it does the other fallback fonts. That host lets the browser cache the file for 5 minutes and then revalidate it by its `ETag`, so a later start usually costs a conditional request rather than a new download, as long as the browser kept it. Until it arrives, emoji aren't drawn ([preload it](#preloading-the-emoji-font-on-webassembly) to have it before the first emoji); if it can't be downloaded (offline, or a content security policy that blocks that host), they are left out of the drawing (an empty space, no box). The other fallback fonts come from the same host, so the text that needs them is missing too. Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
 
 When the host can't be reached, fallback downloads pause, with a warning in the log:
 

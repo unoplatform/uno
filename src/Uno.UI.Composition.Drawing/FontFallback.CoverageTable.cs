@@ -153,6 +153,28 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		return IsLoaded(fontFamily);
 	}
 
+	public void MarkFailedToLoad(string fontFamily)
+	{
+		NativeDispatcher.CheckThreadAccess();
+		if (!_fetchedFonts.ContainsKey(fontFamily))
+		{
+			return;
+		}
+
+		_fetchedFonts[fontFamily] = null;
+		_handedOutFonts.Remove(fontFamily);
+		lock (_familyForCodepoint)
+		{
+			foreach (var (codepoint, task) in _familyForCodepoint.ToArray())
+			{
+				if (task.IsCompletedSuccessfully && task.Result == fontFamily)
+				{
+					_familyForCodepoint.Remove(codepoint);
+				}
+			}
+		}
+	}
+
 	private HashSet<string> KnownFamilies => _knownFamilies ??= _coverageTable.SelectMany(range => range.Families).ToHashSet(StringComparer.Ordinal);
 
 	public async Task<Stream?> GetFontStreamForFontFamily(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style)
@@ -409,8 +431,8 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 				_notReturned.Remove(family);
 				if ((streamError ?? readError) is { } error)
 				{
-					// An error status, or a file that isn't the expected one, still says the host answered.
-					if (error is HttpRequestException { StatusCode: not null } or InvalidDataException)
+					// An error status for this one file still says the host answered.
+					if (error is HttpRequestException { StatusCode: not null })
 					{
 						_reachability.ReportAnswered();
 					}
