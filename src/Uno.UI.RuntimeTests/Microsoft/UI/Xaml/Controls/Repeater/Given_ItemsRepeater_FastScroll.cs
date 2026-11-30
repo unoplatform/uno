@@ -614,6 +614,53 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_ItemsAppendedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
+	{
+		var sut = CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
+		try
+		{
+			await LoadAsync(sut);
+			await ScrollInStepsAsync(sut, 2400);
+
+			var before = EnumerateRepeaterChildren(sut.Repeater)
+				.Where(child => child.DataContext is ItemModel && child.ActualHeight > 0 && child.ActualOffset.Y > -1000)
+				.Select(child =>
+				{
+					var item = (ItemModel)child.DataContext;
+					return (item.Id, Y: child.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y);
+				})
+				.ToArray();
+			before.Should().NotBeEmpty("scrolling to the middle of the list must leave realized items to observe");
+
+			var nextId = sut.Source.Count;
+			for (var i = 0; i < 20; i++)
+			{
+				sut.Source.Add(new ItemModel(nextId + i, i % 4 == 0 ? 180 : 48, ColorForIndex(nextId + i)));
+			}
+
+			sut.Repeater.UpdateLayout();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			foreach (var beforeItem in before)
+			{
+				var element = EnumerateRepeaterChildren(sut.Repeater)
+					.FirstOrDefault(child => child.DataContext is ItemModel item && item.Id == beforeItem.Id);
+				element.Should().NotBeNull($"item {beforeItem.Id} must remain realized after appending past the end");
+
+				var afterY = element!.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y;
+				afterY.Should().BeApproximately(beforeItem.Y, OffsetTolerance,
+					$"appending past the end must not release the held extent origin and move realized item {beforeItem.Id}");
+			}
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_OrientationChanges_Then_ExtentOriginUsesNewConfiguration()
 	{
