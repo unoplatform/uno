@@ -48,6 +48,7 @@ internal class IncrementalLoadAsyncCompleteHandler
 		if (m_spChainedAsyncOperation is not null)
 		{
 			// TODO Uno: GetResults throws on a canceled or failed operation, which would escape the Completed handler.
+			// WinUI aborts there without completing; here the canceled or failed status is forwarded instead.
 			LoadMoreItemsResult result = default;
 			if (status == AsyncStatus.Completed)
 			{

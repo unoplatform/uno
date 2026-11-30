@@ -21,6 +21,8 @@ public partial class GroupItemAutomationPeer : FrameworkElementAutomationPeer
 	protected override AutomationControlType GetAutomationControlTypeCore()
 		=> AutomationControlType.Group;
 
+	// TODO Uno: NOT PORTED - GetChildrenCore and get_ParentItemsControlAutomationPeer. Item peers must come from
+	// ItemsControlAutomationPeer's realized-peer cache (GetOrCreateRealizedItemPeer), which this loop would bypass.
 	//protected override IList<AutomationPeer> GetChildrenCore()
 	//{
 	//	HRESULT hr = S_OK;

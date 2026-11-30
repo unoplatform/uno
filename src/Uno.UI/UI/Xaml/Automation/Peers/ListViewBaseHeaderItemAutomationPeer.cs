@@ -8,6 +8,7 @@ using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Automation.Peers;
@@ -24,8 +25,8 @@ public partial class ListViewBaseHeaderItemAutomationPeer : FrameworkElementAuto
 	protected override AutomationControlType GetAutomationControlTypeCore()
 		=> AutomationControlType.Group;
 
-	// TODO Uno: GetChildrenCore and GetPatternCore (ListViewBaseHeaderItemAutomationPeer_Partial.cpp) are not ported;
-	// they need ItemsControlAutomationPeer's children cache accessors and the invoke adapter hookup.
+	// TODO Uno: NOT PORTED - GetChildrenCore needs ItemsControlAutomationPeer's private item peer cache accessors,
+	// and GetPatternCore's Invoke support needs SemanticZoom view switching (CanChangeViews is not implemented).
 
 	protected override Rect GetBoundingRectangleCore()
 		=> ((ListViewBaseHeaderItem)Owner).GetGroupBounds();
@@ -52,7 +53,25 @@ public partial class ListViewBaseHeaderItemAutomationPeer : FrameworkElementAuto
 		return returnValue;
 	}
 
-	// TODO Uno: GetSizeOfSetCore needs ModernCollectionBasePanel.GetTotalGroupCountImpl, which is not exposed on the panel yet.
+	protected override int GetSizeOfSetCore()
+	{
+		// First retrieve any valid value being directly set on the container, that value will get precedence.
+		int returnValue = base.GetSizeOfSetCore();
+
+		// if it still is default value, calculate it ourselves.
+		if (returnValue == -1)
+		{
+			var spItemsControlAutomationPeer = GetParentItemsControlAutomationPeer();
+
+			if (spItemsControlAutomationPeer?.Owner is ItemsControl spItemsControl
+				&& spItemsControl.ItemsPanelRoot is ModernCollectionBasePanel spModernPanel)
+			{
+				returnValue = spModernPanel.GetTotalGroupCount();
+			}
+		}
+
+		return returnValue;
+	}
 
 	protected override int GetLevelCore()
 	{
@@ -76,13 +95,6 @@ public partial class ListViewBaseHeaderItemAutomationPeer : FrameworkElementAuto
 			return null;
 		}
 
-		var parentControl = ItemsControl.ItemsControlFromItemContainer(header);
-		if (parentControl is FrameworkElement element)
-		{
-			return FrameworkElementAutomationPeer.FromElement(element) as ItemsControlAutomationPeer
-				?? FrameworkElementAutomationPeer.CreatePeerForElement(element) as ItemsControlAutomationPeer;
-		}
-
-		return null;
+		return ItemsControl.ItemsControlFromItemContainer(header)?.GetOrCreateAutomationPeer() as ItemsControlAutomationPeer;
 	}
 }
