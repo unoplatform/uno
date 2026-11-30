@@ -22,8 +22,7 @@ namespace Uno.UI.Tests
 	{
 		private const int Sources = 4;
 
-		// An empty pool: a reference returned to a full pool (MaxReferences) isn't disposed, and the IsDisposed asserts
-		// below would fail for that reason alone.
+		// An empty pool, so the handle-count asserts start from a known size.
 		[TestInitialize]
 		public void Initialize() => WeakReferencePool.ClearCache();
 
@@ -672,6 +671,33 @@ namespace Uno.UI.Tests
 
 			GC.KeepAlive(owner);
 			GC.KeepAlive(target);
+		}
+
+		[TestMethod]
+		public void When_Pool_Is_Full_Then_Returned_Reference_Is_Still_Disposed()
+		{
+			var maxReferences = WeakReferencePool.MaxReferences;
+			WeakReferencePool.MaxReferences = 0;
+
+			try
+			{
+				var owner = new object();
+				var target = new object();
+				var reference = WeakReferencePool.RentWeakReference(owner, target);
+
+				WeakReferencePool.ReturnWeakReference(owner, reference);
+
+				Assert.IsTrue(reference.IsDisposed);
+				Assert.IsNull(reference.TargetOrNull);
+				Assert.AreEqual(0, WeakReferencePool.PooledReferences, "Nothing is pooled past MaxReferences");
+
+				GC.KeepAlive(owner);
+				GC.KeepAlive(target);
+			}
+			finally
+			{
+				WeakReferencePool.MaxReferences = maxReferences;
+			}
 		}
 
 		[TestMethod]
