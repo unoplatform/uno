@@ -313,51 +313,51 @@ public abstract partial class ModernCollectionBasePanel
 				// an element (group or item) was inserted before the tracked element.
 				// we only need to update our index in this case.
 				case CollectionChange.ItemInserted:
-				{
-					++m_viewportBehavior.index;
-					break;
-				}
+					{
+						++m_viewportBehavior.index;
+						break;
+					}
 				// an element (group or item) was removed.
 				// if it was removed before the tracked element, we only need to update the index.
 				// if the tracked element was removed, we need to pick a new one.
 				// by convention, it's the realized element after.
 				case CollectionChange.ItemRemoved:
-				{
-					if (index == m_viewportBehavior.index)
 					{
-						ElementType oldType = m_viewportBehavior.type;
-						ElectNewTrackedElement();
+						if (index == m_viewportBehavior.index)
+						{
+							ElementType oldType = m_viewportBehavior.type;
+							ElectNewTrackedElement();
 
-						// -1 to account for the old tracked element that hasn't been removed yet.
-						if (m_viewportBehavior.isTracking &&
-							m_viewportBehavior.type == oldType &&
-							GetItemsUpdatingScrollMode() == ItemsUpdatingScrollMode.KeepItemsInView)
+							// -1 to account for the old tracked element that hasn't been removed yet.
+							if (m_viewportBehavior.isTracking &&
+								m_viewportBehavior.type == oldType &&
+								GetItemsUpdatingScrollMode() == ItemsUpdatingScrollMode.KeepItemsInView)
+							{
+								--m_viewportBehavior.index;
+							}
+						}
+						else
 						{
 							--m_viewportBehavior.index;
 						}
+						break;
 					}
-					else
-					{
-						--m_viewportBehavior.index;
-					}
-					break;
-				}
 				// if the first group in the valid range is replaced by a non-empty group and we are tracking
 				// the group header of the old group, we should not be tracking the group header of the new group
 				// because the latter is going to be a floating header and we can't generate forward from a floating header.
 				case CollectionChange.ItemChanged:
-				{
-					if (isGroupChange && index == m_viewportBehavior.index && index == m_containerManager.GetGroupIndexFromValidIndex(0))
 					{
-						int itemCountInGroup = 0;
-						GetGroupInformationFromGroupIndex(index, out _ /* pStartItemIndex */, out itemCountInGroup);
-						if (itemCountInGroup > 0)
+						if (isGroupChange && index == m_viewportBehavior.index && index == m_containerManager.GetGroupIndexFromValidIndex(0))
 						{
-							ElectNewTrackedElement();
+							int itemCountInGroup = 0;
+							GetGroupInformationFromGroupIndex(index, out _ /* pStartItemIndex */, out itemCountInGroup);
+							if (itemCountInGroup > 0)
+							{
+								ElectNewTrackedElement();
+							}
 						}
+						break;
 					}
-					break;
-				}
 			}
 		}
 
@@ -383,65 +383,65 @@ public abstract partial class ModernCollectionBasePanel
 					{
 						case CollectionChange.ItemInserted:
 						case CollectionChange.ItemRemoved:
-						{
-							if (isGroupChange)
 							{
-								// First, only account for the header itself when it's inline.
-								GroupHeaderStrategy headerStrategy = GroupHeaderStrategy.None;
-
-								headerStrategy = GetGroupHeaderStrategy();
-
-								if (headerStrategy == GroupHeaderStrategy.Inline)
+								if (isGroupChange)
 								{
-									// A group header was inserted before the tracked element.
-									// Attempt to access an average header size in the virtualized direction.
-									estimatedElementBoundsShift = GetAverageHeaderSize();
+									// First, only account for the header itself when it's inline.
+									GroupHeaderStrategy headerStrategy = GroupHeaderStrategy.None;
+
+									headerStrategy = GetGroupHeaderStrategy();
+
+									if (headerStrategy == GroupHeaderStrategy.Inline)
+									{
+										// A group header was inserted before the tracked element.
+										// Attempt to access an average header size in the virtualized direction.
+										estimatedElementBoundsShift = GetAverageHeaderSize();
+									}
+									// Else headers that are placed in Parallel and have no effect on the tracked element's position.
 								}
-								// Else headers that are placed in Parallel and have no effect on the tracked element's position.
-							}
-							else
-							{
-								// A container was inserted before the tracked element.
-								// Attempt to access an average container size in the virtualized direction.
-								estimatedElementBoundsShift = GetAverageContainerSize();
-							}
+								else
+								{
+									// A container was inserted before the tracked element.
+									// Attempt to access an average container size in the virtualized direction.
+									estimatedElementBoundsShift = GetAverageContainerSize();
+								}
 
-							// When estimatedElementBoundsShift >= 0.0f, use that successfully accessed average size as the estimated shift...
-							if (estimatedElementBoundsShift < 0.0f)
-							{
-								// ...else fall back to using the tracked element's size.
-								estimatedElementBoundsShift = SizeFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds);
+								// When estimatedElementBoundsShift >= 0.0f, use that successfully accessed average size as the estimated shift...
+								if (estimatedElementBoundsShift < 0.0f)
+								{
+									// ...else fall back to using the tracked element's size.
+									estimatedElementBoundsShift = SizeFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds);
+								}
+
+								if (isGroupChange)
+								{
+									// Second, take the GroupPadding into account irrespective of the GroupHeaderStrategy value.
+									double groupPadding = 0.0;
+
+									groupPadding = GroupPaddingSizeInVirtualizingDirection();
+
+									estimatedElementBoundsShift += (float)groupPadding;
+								}
+								break;
 							}
-
-							if (isGroupChange)
-							{
-								// Second, take the GroupPadding into account irrespective of the GroupHeaderStrategy value.
-								double groupPadding = 0.0;
-
-								groupPadding = GroupPaddingSizeInVirtualizingDirection();
-
-								estimatedElementBoundsShift += (float)groupPadding;
-							}
-							break;
-						}
 					}
 
 					switch (action)
 					{
 						case CollectionChange.ItemInserted:
-						{
-							// When an item was inserted before the tracked element, its estimated bounds are increased.
-							SetPointFromRectInVirtualizingDirection(ref m_viewportBehavior.elementBounds, PointFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds) + estimatedElementBoundsShift);
-							break;
-						}
+							{
+								// When an item was inserted before the tracked element, its estimated bounds are increased.
+								SetPointFromRectInVirtualizingDirection(ref m_viewportBehavior.elementBounds, PointFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds) + estimatedElementBoundsShift);
+								break;
+							}
 
 						case CollectionChange.ItemRemoved:
-						{
-							// When an item was inserted before the tracked element, its estimated bounds are decreased.
-							SetPointFromRectInVirtualizingDirection(ref m_viewportBehavior.elementBounds, PointFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds) - estimatedElementBoundsShift);
-							SetPointFromRectInVirtualizingDirection(ref m_viewportBehavior.elementBounds, Math.Max(PointFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds), 0.0f));
-							break;
-						}
+							{
+								// When an item was inserted before the tracked element, its estimated bounds are decreased.
+								SetPointFromRectInVirtualizingDirection(ref m_viewportBehavior.elementBounds, PointFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds) - estimatedElementBoundsShift);
+								SetPointFromRectInVirtualizingDirection(ref m_viewportBehavior.elementBounds, Math.Max(PointFromRectInVirtualizingDirection(m_viewportBehavior.elementBounds), 0.0f));
+								break;
+							}
 					}
 				}
 			}

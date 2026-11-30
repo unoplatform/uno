@@ -7,6 +7,7 @@
 //#define IUSM_DEBUG
 
 #nullable enable
+#pragma warning disable IDE0051 // Ported 1:1; some callers are not ported yet.
 
 using System;
 using System.Collections.Generic;
