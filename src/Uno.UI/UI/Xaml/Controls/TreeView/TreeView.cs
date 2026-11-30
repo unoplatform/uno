@@ -81,6 +81,7 @@ public partial class TreeView : Control
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
+		// Uno-specific: fall back to Equals, since separately boxed value types never match by reference.
 		return GetAssociatedNodeImpl(item, m_rootNode, matchByReference: true)
 			?? GetAssociatedNodeImpl(item, m_rootNode, matchByReference: false);
 	}
