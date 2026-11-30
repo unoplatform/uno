@@ -14,7 +14,7 @@ Both presets include the following platforms: Android, iOS, Desktop, and Wasm.
     dotnet new unoapp -preset blank
     ```
 
-    The *Blank* preset can be augmented by clicking `Customize` in the Visual Studio Wizard, or by specifying additional command line parameters to the `dotnet new` command. For example, this command will create a *Blank* application with the Uno.Toolkit.
+    The *Blank* preset can be customized by clicking `Customize` in the Visual Studio Wizard, or by specifying additional command line parameters to the `dotnet new` command. For example, this command will create a *Blank* application with the Uno.Toolkit.
 
     ```dotnetcli
     dotnet new unoapp -preset blank -toolkit
@@ -32,7 +32,7 @@ Both presets include the following platforms: Android, iOS, Desktop, and Wasm.
     dotnet new unoapp -preset recommended
     ```
 
-    The *Recommended* preset can be augmented by clicking `Customize` in the Visual Studio Wizard, or by specifying additional command line parameters to the `dotnet new` command. For example, this command will create a *Recommended* application without the Uno.Toolkit.
+    The *Recommended* preset can be customized by clicking `Customize` in the Visual Studio Wizard, or by specifying additional command line parameters to the `dotnet new` command. For example, this command will create a *Recommended* application without the Uno.Toolkit.
 
     ```dotnetcli
     dotnet new unoapp -preset recommended -toolkit false
