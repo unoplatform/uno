@@ -57,14 +57,7 @@ internal class ObservableVector<T> : IObservableVector<T>, IObservableVector, IL
 
 		if (startNextSearchAt >= _list.Count)
 		{
-			if (_list.Count == 0)
-			{
-				startNextSearchAt = 0;
-			}
-			else
-			{
-				startNextSearchAt = _list.Count - 1;
-			}
+			startNextSearchAt = _list.Count == 0 ? 0 : _list.Count - 1;
 		}
 
 		var it = _list.IndexOf(value, startNextSearchAt);
@@ -78,17 +71,10 @@ internal class ObservableVector<T> : IObservableVector<T>, IObservableVector, IL
 		if (found)
 		{
 			index = it;
-			if (index > 0)
-			{
-				// Next time we search start near this index. We assume that the remove is being processed from the end
-				// of the vector towards index 0, so the next item being removed is probably at "index - 1". Start the
-				// next search there.
-				startNextSearchAt = index - 1;
-			}
-			else
-			{
-				startNextSearchAt = index;
-			}
+			// Next time we search start near this index. We assume that the remove is being processed from the end
+			// of the vector towards index 0, so the next item being removed is probably at "index - 1". Start the
+			// next search there.
+			startNextSearchAt = index > 0 ? index - 1 : index;
 			return true;
 		}
 

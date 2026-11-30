@@ -482,14 +482,11 @@ public partial class TreeView : Control
 
 	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node)
 	{
-		if (node.Content is { } content)
+		// Uno specific: WinUI compares identities. A boxed value or a string is not the same instance in .NET,
+		// so items are compared with Equals.
+		if (node.Content is { } content && Equals(content, item))
 		{
-			// Uno specific: WinUI compares identities. A boxed value or a string is not the same instance in .NET,
-			// so items are compared with Equals.
-			if (Equals(content, item))
-			{
-				return node;
-			}
+			return node;
 		}
 
 		foreach (var childNode in node.Children)
