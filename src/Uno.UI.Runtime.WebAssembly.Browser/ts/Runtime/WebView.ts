@@ -160,7 +160,8 @@ namespace Microsoft.UI.Xaml.Controls {
 			const isMultithreaded = (<any>globalThis).Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled();
 
 			if (isMultithreaded) {
-				WebView.unoExports.DispatchLoadEventAsync(iframe.id, url);
+				WebView.unoExports.DispatchLoadEventAsync(iframe.id, url)
+					.catch(() => console.warn("[WebView] Couldn't dispatch the load event"));
 			} else {
 				WebView.unoExports.DispatchLoadEvent(iframe.id, url);
 			}
@@ -188,7 +189,8 @@ namespace Microsoft.UI.Xaml.Controls {
 										if (!handled) {
 											(iframe.contentWindow as any).__unoOriginalOpen.call(this, url, target, features);
 										}
-									});
+									})
+									.catch(() => console.warn("[WebView] Couldn't dispatch NewWindowRequested"));
 							} else {
 								const handled = unoExports.DispatchNewWindowRequested(
 									iframe.id,
@@ -225,7 +227,8 @@ namespace Microsoft.UI.Xaml.Controls {
 										if (!handled) {
 											(iframe.contentWindow as any).__unoOriginalOpen.call(iframe.contentWindow, targetUrl, '_blank');
 										}
-									});
+									})
+									.catch(() => console.warn("[WebView] Couldn't dispatch NewWindowRequested"));
 
 								return;
 							}
