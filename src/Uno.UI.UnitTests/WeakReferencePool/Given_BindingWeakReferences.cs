@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -394,6 +396,67 @@ namespace Uno.UI.Tests
 			// What a theme change does to a binding with a {ThemeResource} FallbackValue or TargetNullValue.
 			expression.Reapply();
 			Assert.AreEqual("local", sut.Tag, "After Reapply");
+		}
+
+		[TestMethod]
+		public void When_Binding_Cleared_Without_DataContext_Then_Local_Value_Survives_Resume_And_Reapply()
+		{
+			var sut = new Border();
+
+			sut.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath("A"), FallbackValue = "fallback" });
+			var expression = sut.GetBindingExpression(FrameworkElement.TagProperty);
+
+			sut.ClearValue(FrameworkElement.TagProperty);
+			sut.Tag = "local";
+
+			sut.SuspendBindings();
+			sut.ResumeBindings();
+			Assert.AreEqual("local", sut.Tag, "After Resume");
+
+			expression.Reapply();
+			Assert.AreEqual("local", sut.Tag, "After Reapply");
+		}
+
+		[TestMethod]
+		public void When_Bindings_Replaced_Without_DataContext_Then_Resume_Writes_Nothing()
+		{
+			var sut = new Border();
+
+			sut.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath("A"), FallbackValue = "fb1" });
+			sut.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath("A"), FallbackValue = "fb2" });
+
+			var writes = new List<object>();
+			sut.RegisterPropertyChangedCallback(FrameworkElement.TagProperty, (s, e) => writes.Add(s.GetValue(e)));
+
+			sut.SuspendBindings();
+			sut.ResumeBindings();
+
+			Assert.AreEqual(0, writes.Count, "Tag writes during Resume: " + string.Join(",", writes));
+			Assert.AreEqual("fb2", sut.Tag);
+		}
+
+		[TestMethod]
+		public void When_Binding_Replaced_Or_Cleared_Then_Disposed_Expressions_Leave_The_Store()
+		{
+			var sut = new Border();
+
+			for (var i = 0; i < 100; i++)
+			{
+				sut.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath("A") });
+			}
+
+			Assert.AreEqual(1, StoredBindingCount(sut), "After 100 SetBinding calls");
+
+			sut.ClearValue(FrameworkElement.TagProperty);
+			Assert.AreEqual(0, StoredBindingCount(sut), "After ClearValue");
+		}
+
+		private static int StoredBindingCount(DependencyObject owner)
+		{
+			var store = ((IDependencyObjectStoreProvider)owner).Store;
+			var properties = typeof(DependencyObjectStore).GetField("_properties", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(store);
+			var bindings = properties.GetType().GetField("_bindings", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(properties);
+			return ((System.Collections.IEnumerable)bindings).Cast<object>().Count();
 		}
 
 		[TestMethod]
