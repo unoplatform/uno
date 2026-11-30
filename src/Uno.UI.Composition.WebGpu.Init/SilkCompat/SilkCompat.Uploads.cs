@@ -31,6 +31,13 @@ internal static unsafe partial class Xlate
 	// Submits an oversized arena may go below a quarter full before it shrinks back.
 	private const int ShrinkAfterSubmits = 120;
 
+	// The most one staging buffer holds: far below the device's 256 MB buffer limit, which a frame's writes can pass.
+	// Settable for tests.
+	internal static int MaxBatchedUploadBytes = 16 << 20;
+
+	// The largest staging buffer a flush has created, for tests.
+	internal static long LargestStagingBytes;
+
 	private static readonly ConcurrentDictionary<nint, nint> _queueDevice = new();
 	private static readonly ConcurrentDictionary<nint, PendingUploads> _uploads = new();
 	// The references the renderer holds on each queue: batching for a queue ends with the last one, not the first.
@@ -103,7 +110,7 @@ internal static unsafe partial class Xlate
 		}
 		// The arena needs the queue's device to flush, and copies move whole 4-byte words: anything else, and any
 		// large write, keeps the native call (and its validation at the call).
-		if ((size & 3) != 0 || size >= DirectWriteBytes || !_queueDevice.TryGetValue(queue, out var device))
+		if ((size & 3) != 0 || size >= DirectWriteBytes || size > (nuint)MaxBatchedUploadBytes || !_queueDevice.TryGetValue(queue, out var device))
 		{
 			WriteDirect(queue, buffer, offset, data, size);
 			return;
@@ -112,6 +119,11 @@ internal static unsafe partial class Xlate
 		lock (p)
 		{
 			var n = (int)size;
+			if (p.Used > 0 && (long)p.Used + n > MaxBatchedUploadBytes)
+			{
+				// Submitted now, ahead of this write, so the order the writes land in is kept.
+				SubmitPendingLocked(queue, device, p);
+			}
 			var at = p.Used;
 			if (at + n > p.Data.Length)
 			{
@@ -193,6 +205,10 @@ internal static unsafe partial class Xlate
 			return 0;
 		}
 		var size = (ulong)p.Used;
+		if ((long)size > LargestStagingBytes)
+		{
+			LargestStagingBytes = (long)size;
+		}
 		var bd = new WGPUBufferDescriptor { Usage = WGPUBufferUsage.CopySrc | WGPUBufferUsage.CopyDst, Size = size };
 		var staging = WGPU.wgpuDeviceCreateBuffer(device, &bd);
 		if (staging == 0)

@@ -4,6 +4,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 #if HAS_UNO && __SKIA__
 using System;
 using System.Numerics;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -142,12 +143,118 @@ public class Given_DrawingBackend_Allocations
 	[TestMethod]
 	public async Task When_Content_Spans_Chunks_And_Atlas_Pages_Then_Every_Item_Is_Drawn()
 	{
+		var (wrongGlyphs, wrongRects) = await DrawChunkedScene(await LoadFactory());
+
+		Assert.AreEqual(0, wrongGlyphs, $"{wrongGlyphs} of {ChunkedGlyphs} glyphs were drawn wrong.");
+		Assert.AreEqual(0, wrongRects, $"{wrongRects} of {ChunkedRects} rects were drawn wrong.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // the browser's queue writes aren't batched
+	public async Task When_A_Submit_Writes_More_Than_The_Upload_Cap_Then_It_Is_Staged_In_Parts()
+	{
 		var factory = await LoadFactory();
+
+		// The desktop batches a submit's queue writes under 1 MB into one staging buffer, so a recording's vertex chunks
+		// (each just under 1 MB) are batched. Past the device's buffer limit that buffer is invalid and wgpu aborts the
+		// process at the submit: the batch is staged in parts of at most a cap. At a 1 MB cap, a scene of several vertex
+		// chunks needs several parts, and every item is drawn right only if they all land, in order.
+		var uploads = Type.GetType("Uno.UI.Composition.WebGpu.SilkCompat.Xlate, Uno.UI.Composition.WebGpu.Init", throwOnError: true)!;
+		var cap = uploads.GetField("MaxBatchedUploadBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var largest = uploads.GetField("LargestStagingBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var savedCap = (int)cap.GetValue(null)!;
+		var savedLargest = (long)largest.GetValue(null)!;
+		const int Cap = 1 << 20;
+		cap.SetValue(null, Cap);
+		largest.SetValue(null, 0L);
+		try
+		{
+			var (wrongGlyphs, wrongRects) = await DrawChunkedScene(factory);
+
+			var staged = (long)largest.GetValue(null)!;
+			Assert.AreEqual(0, wrongGlyphs, $"{wrongGlyphs} of {ChunkedGlyphs} glyphs were drawn wrong.");
+			Assert.AreEqual(0, wrongRects, $"{wrongRects} of {ChunkedRects} rects were drawn wrong.");
+			Assert.IsTrue(staged > 0, "No write was staged: the uploads were not batched.");
+			Assert.IsTrue(staged <= Cap, $"A staging buffer of {staged} B was made; at most {Cap} B expected.");
+		}
+		finally
+		{
+			cap.SetValue(null, savedCap);
+			largest.SetValue(null, savedLargest);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_A_Recorded_Op_Is_Past_The_Buffer_Limit_Then_It_Alone_Is_Skipped()
+	{
+		var factory = await LoadFactory();
+
+		// A buffer past the device's limit is refused rather than created invalid. With the limit lowered to 512 KB, a
+		// recorded stroke of 200 polylines (about 1.5 MB of vertices) is refused; the per-frame fill and rects drawn
+		// around it share the pass's buffers, which the refused op must not draw from.
+		var pool = Type.GetType("Uno.UI.Composition.WebGpu.WebGpuBufferPool, Uno.UI.Composition.WebGpu", throwOnError: true)!;
+		var limit = pool.GetField("MaxBufferBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var savedLimit = (long)limit.GetValue(null)!;
+		using var stroke = RecordStroke(factory, Zigzags(200), 255, 4f);
+		var triangle = GeometryFactory.Current.CreatePathBuilder();
+		triangle.MoveTo(new Vector2(600, 200));
+		triangle.LineTo(new Vector2(640, 200));
+		triangle.LineTo(new Vector2(600, 240));
+		triangle.Close();
+		var fill = triangle.Build();
+		// The pool's once-per-process log flag, cleared so that this refusal sets it: proof the stroke was refused, not
+		// left out for another reason.
+		var logged = pool.GetField("_tooLargeLogged", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var savedLogged = (bool)logged.GetValue(null)!;
+		logged.SetValue(null, false);
+		ITexture texture;
+		bool refused;
+		limit.SetValue(null, 512L * 1024);
+		try
+		{
+			texture = factory.RenderOffscreen(Width, Height, session =>
+			{
+				session.DrawRect(new Rect(0, 0, Width, Height), Colors.White);
+				session.DrawPath(fill, Colors.Magenta);
+				session.DrawRect(new Rect(600, 10, 40, 40), Colors.Blue);
+				stroke.Replay(session);
+				session.DrawRect(new Rect(600, 100, 40, 40), Colors.Lime);
+			});
+		}
+		finally
+		{
+			// Restored before the await, during which the window's own frames are built.
+			limit.SetValue(null, savedLimit);
+			refused = (bool)logged.GetValue(null)!;
+			logged.SetValue(null, savedLogged || refused);
+		}
+
+		using (texture)
+		{
+			using var image = await factory.SnapshotAsync(texture);
+			var pixels = new byte[Width * Height * 4];
+			image.CopyPixels(pixels);
+
+			Assert.IsTrue(refused, "No buffer was refused.");
+			Assert.IsTrue(Near(pixels, Width, 610, 215, Colors.Magenta), "The fill drawn before the refused stroke is missing.");
+			Assert.IsTrue(Near(pixels, Width, 620, 30, Colors.Blue), "The rect drawn before the refused stroke is missing.");
+			Assert.IsTrue(Near(pixels, Width, 620, 120, Colors.Lime), "The rect drawn after the refused stroke is missing.");
+			// On the stroke's first segment (its 4 px pen covers the pixel), and on the background between polylines.
+			Assert.IsTrue(Near(pixels, Width, 36, 11, Colors.White), "The refused stroke drew something.");
+			Assert.IsTrue(Near(pixels, Width, 36, 20, Colors.White), "Something was drawn between the stroke's polylines.");
+		}
+	}
+
+	private const int ChunkedGlyphs = 12_000, ChunkedRects = 2_000;
+
+	// Glyphs over three atlas pages and three vertex chunks, then rects past one op and one chunk: how many are drawn wrong.
+	private static async Task<(int wrongGlyphs, int wrongRects)> DrawChunkedScene(IDrawingFactory factory)
+	{
 
 		// 12,000 glyphs of 12 x 12 pixels, each three by three cells with one cell left empty, at whole pixels. Each
 		// differs from the others in its last edge by a small fraction, so each is an atlas entry of its own: about
 		// 210 texels, so the glyphs need three pages, and 48 floats a quad, so their vertices need three chunks.
-		const int Glyphs = 12_000, Columns = 100, Pitch = 14;
+		const int Glyphs = ChunkedGlyphs, Columns = 100, Pitch = 14;
 		var glyphs = new PathInstance[Glyphs];
 		for (var i = 0; i < Glyphs; i++)
 		{
@@ -173,7 +280,7 @@ public class Given_DrawingBackend_Allocations
 		});
 
 		// 2,000 rects in five colours: past the 1,985 rects one op takes, and past one chunk.
-		const int Rects = 2_000, RectColumns = 50, RectPitch = 10;
+		const int Rects = ChunkedRects, RectColumns = 50, RectPitch = 10;
 		var palette = new[] { Colors.Red, Colors.Lime, Colors.Blue, Colors.Magenta, Colors.Cyan };
 		var rectWidth = RectColumns * RectPitch;
 		var rectHeight = (Rects / RectColumns) * RectPitch;
@@ -186,8 +293,7 @@ public class Given_DrawingBackend_Allocations
 		var wrongRects = await CountWrong(factory, recorder.Finish(), rectWidth, rectHeight, Rects,
 			(pixels, i) => !Near(pixels, rectWidth, (i % RectColumns) * RectPitch + 5, (i / RectColumns) * RectPitch + 5, palette[i % palette.Length]));
 
-		Assert.AreEqual(0, wrongGlyphs, $"{wrongGlyphs} of {Glyphs} glyphs were drawn wrong.");
-		Assert.AreEqual(0, wrongRects, $"{wrongRects} of {Rects} rects were drawn wrong.");
+		return (wrongGlyphs, wrongRects);
 	}
 
 	private static async Task<int> CountWrong(IDrawingFactory factory, IRenderRecord record, int width, int height, int count, Func<byte[], int, bool> isWrong)
@@ -322,6 +428,28 @@ public class Given_DrawingBackend_Allocations
 	{
 		using var record = Record(factory, glyphs);
 		Render(factory, record);
+	}
+
+	// Polylines of 40 points, 20 px apart, the first at y = 10: one fan of about 240 vertices a polyline when stroked.
+	private static IGeometry Zigzags(int count)
+	{
+		var builder = GeometryFactory.Current.CreatePathBuilder();
+		for (var i = 0; i < count; i++)
+		{
+			builder.MoveTo(new Vector2(20, 10 + 20 * i));
+			for (var k = 1; k <= 40; k++)
+			{
+				builder.LineTo(new Vector2(20 + 11 * k, 10 + 20 * i + (k % 2 == 0 ? 0 : 3)));
+			}
+		}
+		return builder.Build();
+	}
+
+	private static IRenderRecord RecordStroke(IDrawingFactory factory, IGeometry geometry, byte red, float thickness)
+	{
+		var recorder = factory.CreateRecording();
+		recorder.StrokePath(geometry, Windows.UI.Color.FromArgb(255, red, 0, 0), thickness);
+		return recorder.Finish();
 	}
 
 	private static IRenderRecord RecordFills(IDrawingFactory factory, int count, int phase, Windows.UI.Color color)

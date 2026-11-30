@@ -723,7 +723,10 @@ internal sealed unsafe partial class WebGpuFrame
 	{
 		var size = data.Length * sizeof(float);
 		var buf = _d.BufferPool.Rent(size, BufferUsage.Vertex | BufferUsage.CopyDst);
-		fixed (float* p = data) { Api.QueueWriteBuffer(_d.Q, buf, 0, p, (nuint)size); }
+		if (buf != null)
+		{
+			fixed (float* p = data) { Api.QueueWriteBuffer(_d.Q, buf, 0, p, (nuint)size); }
+		}
 		return buf;
 	}
 
@@ -732,7 +735,10 @@ internal sealed unsafe partial class WebGpuFrame
 	{
 		var size = data.Count * sizeof(float);
 		var buf = _d.BufferPool.Rent(size, BufferUsage.Vertex | BufferUsage.CopyDst);
-		fixed (float* p = data.A) { Api.QueueWriteBuffer(_d.Q, buf, 0, p, (nuint)size); }
+		if (buf != null)
+		{
+			fixed (float* p = data.A) { Api.QueueWriteBuffer(_d.Q, buf, 0, p, (nuint)size); }
+		}
 		return buf;
 	}
 
@@ -773,8 +779,12 @@ internal sealed unsafe partial class WebGpuFrame
 		var arena = owned.Arena;
 		var size = arena.Count * sizeof(float);
 		var buffer = _d.BufferPool.RentHeld(size, BufferUsage.Vertex | BufferUsage.CopyDst);
-		fixed (float* p = arena.A) { Api.QueueWriteBuffer(_d.Q, buffer, 0, p, (nuint)size); }
-		owned.Buffers.Add((nint)buffer);
+		if (buffer != null)
+		{
+			fixed (float* p = arena.A) { Api.QueueWriteBuffer(_d.Q, buffer, 0, p, (nuint)size); }
+			owned.Buffers.Add((nint)buffer);
+		}
+		// A refused chunk keeps its index; its ops are given nothing to draw when they are realized.
 		(owned.ArenaChunks ??= new()).Add((nint)buffer);
 		arena.Clear();
 	}
@@ -800,6 +810,8 @@ internal sealed unsafe partial class WebGpuFrame
 			var op = ops[i];
 			op.Verts = chunks![chunk];
 			op.FirstVertex = first;
+			// A refused chunk: no buffer, so nothing to draw (a 0 would otherwise read the pass's shared buffer).
+			if (op.Verts == 0) { op.Count = 0; }
 			ops[i] = op;
 		}
 	}
@@ -1466,7 +1478,7 @@ internal sealed unsafe partial class WebGpuFrame
 				// so on a partial repaint it covers the dirty rect rather than the surface.
 				int px = 0, py = 0, pw = (int)(b.BasisW / ps), ph = (int)(b.BasisH / ps);
 				var boundedPrepass = _bound.X > float.MinValue;
-				if (!boundedPrepass || TryScissor(_bound, out px, out py, out pw, out ph))
+				if (pv != null && (!boundedPrepass || TryScissor(_bound, out px, out py, out pw, out ph)))
 				{
 					pst.Enc.Pipe(_d.DepthPrepassPipe);
 					pst.Enc.Bg(0, b.PassBg);
