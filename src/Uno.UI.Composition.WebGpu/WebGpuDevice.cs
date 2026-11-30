@@ -168,6 +168,15 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	private const int MaxPooledOps = 16 * 1024;
 	private const int MaxPooledVerts = 1024 * 1024;
 
+	// A scratch vertex buffer past MaxPooledVerts, kept while large fills keep coming (a path rebuilt every frame would
+	// otherwise regrow it every frame), and released a second after the last one: a one-off fill or an idle app keeps
+	// nothing.
+	private VertBuf _bigScratch;
+	private long _lastBigFill, _bigScratchKept;
+	private System.Threading.Timer _bigScratchTimer;
+	// One second; settable for tests.
+	internal static long BigScratchIdleTicks = System.Diagnostics.Stopwatch.Frequency;
+
 	internal List<DrawOp> RentOps()
 	{
 		lock (_opsPool)
@@ -202,7 +211,77 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		}
 		verts ??= new VertBuf();
 		verts.Clear();
+		verts.HighWater = 0;
 		return verts;
+	}
+
+	/// <summary>A frame's scratch vertex buffer: the large one if a frame kept it, else one from the pool.</summary>
+	internal VertBuf RentScratch()
+	{
+		lock (_vertsPool)
+		{
+			if (_bigScratch is { } big)
+			{
+				_bigScratch = null;
+				big.Clear();
+				big.HighWater = 0;
+				return big;
+			}
+		}
+		return RentVerts();
+	}
+
+	/// <summary>Hands back a frame's scratch vertex buffer: past the pool's limit it is kept for the next frame.</summary>
+	internal void ReturnScratch(VertBuf verts)
+	{
+		if (verts.A.Length <= MaxPooledVerts)
+		{
+			ReturnVerts(verts);
+			return;
+		}
+
+		verts.Clear();
+		var now = System.Diagnostics.Stopwatch.GetTimestamp();
+		lock (_vertsPool)
+		{
+			bool keep;
+			if (verts.HighWater > MaxPooledVerts)
+			{
+				// A second large fill within the idle time; never an array the device couldn't take as a buffer.
+				keep = now - _lastBigFill < BigScratchIdleTicks && verts.A.Length * (long)sizeof(float) <= WebGpuBufferPool.MaxBufferBytes;
+				_lastBigFill = now;
+				if (keep)
+				{
+					_bigScratchKept = now;
+					(_bigScratchTimer ??= new System.Threading.Timer(static d => ((WebGpuDevice)d).ReleaseIdleScratch(), this, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite))
+						.Change(1000, System.Threading.Timeout.Infinite);
+				}
+			}
+			else
+			{
+				// The kept buffer, lent to a frame that didn't need it: kept for what remains of its time.
+				keep = _bigScratchKept != 0 && now - _bigScratchKept < BigScratchIdleTicks;
+			}
+			if (keep && (_bigScratch is null || _bigScratch.A.Length < verts.A.Length))
+			{
+				_bigScratch = verts;
+			}
+		}
+	}
+
+	private void ReleaseIdleScratch()
+	{
+		lock (_vertsPool)
+		{
+			var left = BigScratchIdleTicks - (System.Diagnostics.Stopwatch.GetTimestamp() - _bigScratchKept);
+			if (left > 0 && _bigScratch is not null)
+			{
+				_bigScratchTimer?.Change(Math.Max(1, (int)(left * 1000 / System.Diagnostics.Stopwatch.Frequency)), System.Threading.Timeout.Infinite);
+				return;
+			}
+			_bigScratch = null;
+			_bigScratchKept = 0;
+		}
 	}
 
 	internal void ReturnVerts(VertBuf verts)
@@ -797,6 +876,12 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	// this device allocated into its own pools so a closed window doesn't leak its full-window textures.
 	public void Dispose()
 	{
+		lock (_vertsPool)
+		{
+			_bigScratchTimer?.Dispose();
+			_bigScratchTimer = null;
+			_bigScratch = null;
+		}
 		Pool?.Dispose();
 		Atlas?.Dispose();
 		BufferPool?.Dispose();
