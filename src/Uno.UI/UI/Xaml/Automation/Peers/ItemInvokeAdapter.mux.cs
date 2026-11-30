@@ -28,7 +28,7 @@ internal sealed class ItemInvokeAdapter : IInvokeProvider
 	{
 		if (_automationPeerWeakRef.TryGetTarget(out var automationPeer) &&
 			automationPeer.Owner is ListViewBaseItem listViewBaseItem &&
-			ItemsControl.ItemsControlFromItemContainer(listViewBaseItem) is ListViewBase parentListViewBase)
+			listViewBaseItem.GetParentListView() is { } parentListViewBase)
 		{
 			// Notify that UIAutomation has invoked action on ListViewBaseItem
 			parentListViewBase.AutomationItemClick(listViewBaseItem);

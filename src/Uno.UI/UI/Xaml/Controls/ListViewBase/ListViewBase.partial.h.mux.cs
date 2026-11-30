@@ -302,6 +302,7 @@ public partial class ListViewBase : Selector, ITreeBuilder, IBackButtonListener,
 	// flag indicating that an item or group header was focused before. If this is false
 	// that means that items/group headers never got focus so far.
 	private bool m_wasItemOrGroupHeaderFocused;
+	// TODO Uno: see OnScrollHostOffsetsChanged.
 	private bool m_isIncrementalLoadCheckPending;
 
 	private bool m_focusableElementForModernPanelReentrancyGuard;
@@ -502,7 +503,7 @@ public partial class ListViewBase : Selector, ITreeBuilder, IBackButtonListener,
 	}
 
 	public static DependencyProperty IsSwipeEnabledProperty { get; } =
-		DependencyProperty.Register(nameof(IsSwipeEnabled), typeof(bool), typeof(ListViewBase), new FrameworkPropertyMetadata(BoolBoxes.False));
+		DependencyProperty.Register(nameof(IsSwipeEnabled), typeof(bool), typeof(ListViewBase), new FrameworkPropertyMetadata(BoolBoxes.True));
 
 	public bool IsZoomedInView
 	{
@@ -511,7 +512,7 @@ public partial class ListViewBase : Selector, ITreeBuilder, IBackButtonListener,
 	}
 
 	public static DependencyProperty IsZoomedInViewProperty { get; } =
-		DependencyProperty.Register(nameof(IsZoomedInView), typeof(bool), typeof(ListViewBase), new FrameworkPropertyMetadata(BoolBoxes.False));
+		DependencyProperty.Register(nameof(IsZoomedInView), typeof(bool), typeof(ListViewBase), new FrameworkPropertyMetadata(BoolBoxes.True));
 
 	public ListViewReorderMode ReorderMode
 	{
@@ -538,7 +539,6 @@ public partial class ListViewBase : Selector, ITreeBuilder, IBackButtonListener,
 		set => SetValue(ShowsScrollingPlaceholdersProperty, value);
 	}
 
-	// TODO Uno: the default is not in the source drop. True matches the constructor's m_showsScrollingPlaceholdersLocal.
 	public static DependencyProperty ShowsScrollingPlaceholdersProperty { get; } =
 		DependencyProperty.Register(nameof(ShowsScrollingPlaceholders), typeof(bool), typeof(ListViewBase), new FrameworkPropertyMetadata(BoolBoxes.True));
 

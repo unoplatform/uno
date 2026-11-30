@@ -32,7 +32,8 @@ public partial class ItemsWrapGrid : ModernCollectionBasePanel, IOrientedPanel
 	// TODO Uno: there is no portalling transition base on Uno, so nothing reads this yet.
 	internal bool IsPortallingSupported() => true;
 
-	internal override Orientation? PhysicalOrientation => Orientation;
+	// Uno: Panel.PhysicalOrientation stands in for IOrientedPanel::get_PhysicalOrientation.
+	internal override Orientation? PhysicalOrientation => ((IOrientedPanel)this).PhysicalOrientation;
 
 	public int FirstCacheIndex => FirstCacheIndexBase;
 	public int FirstVisibleIndex => FirstVisibleIndexBase;

@@ -167,7 +167,7 @@ public abstract partial class ModernCollectionBasePanel
 		}
 		else
 		{
-#if HAS_UNO
+#if HAS_UNO // TODO Uno: an item that comes back while its container fades out reuses that container; see ReclaimUnloadingContainerForItem.
 			ReclaimUnloadingContainerForItem(spItem);
 #endif
 
@@ -396,7 +396,7 @@ public abstract partial class ModernCollectionBasePanel
 			// Temporarily hold it so that lookups will work during during preparation.
 			m_containerManager.HoldForPrepare(spContainer, ElementType.ItemContainer, indexInItemCollection);
 
-#if HAS_UNO
+#if HAS_UNO // TODO Uno: ItemsControl.IndexFromContainer reads the index from this property.
 			spContainer.SetValue(ItemsControl.IndexForItemContainerProperty, Uno.UI.Helpers.Boxes.Boxer.Box(indexInItemCollection));
 #endif
 			spIHost.PrepareItemContainer(spContainer, spItem);
@@ -1409,6 +1409,7 @@ public abstract partial class ModernCollectionBasePanel
 
 							spPayload.InitializePayload(this);
 
+							// Uno: the payload goes through the setter instead of the DeferredUnlinkingPayload property.
 							CoreImports.UIElement_SetDeferUnlinkContainer(spOldContainer, spPayload);
 							m_unloadingElements.Add(spOldContainer);
 						}

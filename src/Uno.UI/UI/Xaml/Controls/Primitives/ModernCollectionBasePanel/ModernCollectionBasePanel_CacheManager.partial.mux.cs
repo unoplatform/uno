@@ -645,7 +645,7 @@ public abstract partial class ModernCollectionBasePanel
 
 				spHostAsDO = m_owner;
 
-				spFocused = m_owner.XamlRoot is { } xamlRoot ? Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(xamlRoot) as DependencyObject : null;
+				spFocused = Uno.UI.Extensions.DependencyObjectExtensions.GetFocusedElement(m_owner);
 				if (spFocused is null)
 				{
 					// No focused element

@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls;
@@ -16,6 +17,9 @@ public partial class ListViewPersistenceHelper
 		ListViewBase listViewBase,
 		ListViewItemToKeyHandler itemToKeyHandler)
 	{
+		ArgumentNullException.ThrowIfNull(listViewBase);
+		ArgumentNullException.ThrowIfNull(itemToKeyHandler);
+
 		string returnValue;
 
 		returnValue = listViewBase.GetRelativeScrollPosition(
@@ -29,6 +33,11 @@ public partial class ListViewPersistenceHelper
 		string relativeScrollPosition,
 		ListViewKeyToItemHandler keyToItemHandler)
 	{
+		ArgumentNullException.ThrowIfNull(listViewBase);
+		// A null HSTRING is the empty string, which WinUI rejects too.
+		ArgumentException.ThrowIfNullOrEmpty(relativeScrollPosition);
+		ArgumentNullException.ThrowIfNull(keyToItemHandler);
+
 		IAsyncAction returnValue;
 
 		returnValue = listViewBase.SetRelativeScrollPositionAsync(

@@ -73,6 +73,9 @@ namespace Uno.WinAppSDKSyncGenerator
 			BaseXamlNamespace + ".Controls.Primitives.GridViewItemPresenter",
 			BaseXamlNamespace + ".Controls.Primitives.ListViewItemTemplateSettings",
 			BaseXamlNamespace + ".Controls.Primitives.GridViewItemTemplateSettings",
+			// Same for the hidden public abstract ListViewBaseItemAutomationPeer.
+			BaseXamlNamespace + ".Automation.Peers.ListViewItemAutomationPeer",
+			BaseXamlNamespace + ".Automation.Peers.GridViewItemAutomationPeer",
 			// Uno hosts CarouselPanel on ModernCollectionBasePanel; it has no OrientedVirtualizingPanel-based port.
 			BaseXamlNamespace + ".Controls.Primitives.CarouselPanel",
 			// Uno hosts ItemsStackPanel and ItemsWrapGrid on ModernCollectionBasePanel, the same as CarouselPanel.
