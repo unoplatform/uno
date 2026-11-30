@@ -31,6 +31,22 @@ internal readonly partial struct UnicodeText
 		=> NotoFontFallbackService.IsEmojiCodepoint(codepoint)
 			&& string.Equals(font.FontHandle.FamilyName, EmojiFallbackData.FontFamily, global::System.StringComparison.Ordinal);
 
+	// Variation selectors only choose a presentation: an emoji font needn't map them (Noto Color Emoji doesn't). It maps the
+	// rest of a sequence, U+200D and the tag characters included.
+	private static bool HasEveryCodepoint(IFont font, string text, int index, int length)
+	{
+		for (int i = index, codepointLength; i < index + length; i += codepointLength)
+		{
+			var current = ReadCodepoint(text, i, out codepointLength);
+			if (current is not (>= 0xFE00 and <= 0xFE0F) && !font.ContainsGlyph(current))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	/// <summary>The number of clusters <see cref="GetEmojiClusterLength"/> has scanned, for tests.</summary>
 	internal static int EmojiClusterScansForTests { get; private set; }
 
@@ -40,7 +56,8 @@ internal readonly partial struct UnicodeText
 	/// when the cluster takes the per-codepoint path, as it also does when the font it needs can't load. A cluster is drawn
 	/// as a colour emoji when one of its codepoints defaults to emoji presentation (Emoji_Presentation=Yes) or U+FE0F asks for
 	/// it, and with a text font that has its base when U+FE0E asks for text. A lone emoji-presentation codepoint the text's
-	/// own font has stays in it, as with DirectWrite. <paramref name="fontPending"/> tells whether that font is still loading.
+	/// own font has stays in it, as with DirectWrite, and so does a whole sequence that the text's own font draws in colour.
+	/// <paramref name="fontPending"/> tells whether that font is still loading.
 	/// </summary>
 	private static int GetEmojiClusterLength(Inline inline, string text, int index, int codepoint, IFontCacheUpdateListener fontListener, out FontDetails? clusterFont, out bool fontPending)
 	{
@@ -66,9 +83,17 @@ internal readonly partial struct UnicodeText
 			}
 		}
 
-		if (!hasEmoji || inline.FontInfo.FontHandle.ContainsGlyph(codepoint) && (codepoints == 1 || asksForText))
+		var ownFont = inline.FontInfo.FontHandle;
+		if (!hasEmoji || ownFont.ContainsGlyph(codepoint) && (codepoints == 1 || asksForText))
 		{
 			return 0;
+		}
+
+		// The app's own emoji font (a colour font that has every codepoint of the sequence) draws it whole: nothing is fetched.
+		// A monochrome font that has the base, such as a text font with U+2764, still takes the emoji font for U+FE0F.
+		if (!asksForText && ownFont.HasColorGlyphs && HasEveryCodepoint(ownFont, text, index, length))
+		{
+			return length;
 		}
 
 		var fontSize = (float)inline.FontSize;
