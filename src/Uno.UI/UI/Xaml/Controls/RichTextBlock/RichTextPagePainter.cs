@@ -36,6 +36,19 @@ internal static class RichTextPagePainter
 	private static readonly ConditionalWeakTable<FrameworkElement, StrongBox<(bool Mirrored, Size Size, Vector3 Offset)>> _mirrorChecks = new();
 #endif
 
+	/// <summary>
+	/// A paragraph's ink: its decorations, glyphs and top items, drawn paragraph by paragraph over the fills of the whole page.
+	/// </summary>
+	internal const TextDrawLayers InkLayers = TextDrawLayers.Decorations | TextDrawLayers.Glyphs | TextDrawLayers.Top;
+
+	// A run of lines of one layout: a paragraph's lines on the page (a collapsed line comes from a trimmed twin of the
+	// paragraph's layout).
+	private readonly record struct Segment(UnicodeParagraphLayout Layout, int FirstDraw, int EndDraw, int PageLine, IReadOnlyList<TextHighlighter> Highlighters);
+
+	private static readonly List<Segment> _segments = new();
+	private static readonly LineDrawSlice _slice = new();
+
+	/// <summary>Paints the page.</summary>
 	public static void Paint(FrameworkElement owner, PageNode? page, RichTextBlock master, in Visual.PaintingSession session)
 	{
 		if (page is null || page.IsMeasureDirty() || page.IsArrangeDirty())
@@ -49,68 +62,121 @@ internal static class RichTextPagePainter
 
 		var drawingSession = session.Session;
 		mirror.PushCounterMirror(drawingSession);
+		var buffers = UnicodeText.RentDrawBuffers();
 		try
 		{
-			var lineDraws = _lineDraws;
-			var paintHighlights = master.HasParagraphHighlights;
-			var blockIndex = (int)page.GetFirstChildIndex();
-			var paragraphStart = paintHighlights ? GetParagraphStart(master, blockIndex) : 0;
+			CollectSegments(page, master, mirror);
 
-			// The children's offsets in the page, as BlockNode.TransformOffsetToRoot gives them, summed as they come
-			// rather than asked per line, which walks the children before each one.
-			var pageOffset = page.GetContentRenderingOffset();
-			var childTop = 0.0;
-
-			for (var child = page.GetFirstChild(); child is not null; child = child.GetNext(), blockIndex++)
+			// WinUI draws the highlights, the selection and the high-contrast backplate over the whole page first, then the page's
+			// paragraphs one by one, each its lines' decorations, then its glyphs, then its images (CRichTextBlock::HWRenderContent,
+			// ContainerDrawingContext::HWRenderContent, D2DTextDrawingContext::HWRender). So every fill is under every paragraph's
+			// ink, and a paragraph's ink is over the paragraphs above it.
+			var highContrast = owner.UseHighContrastAdjustment();
+			for (var i = 0; i < _segments.Count; i++)
 			{
-				var paragraph = child is ParagraphNode paragraphNode ? paragraphNode.GetParagraph() : null;
-				var paragraphLength = paintHighlights && paragraph is not null ? RichTextBlock.GetParagraphTextLength(paragraph) : 0;
-				var contentOffset = child.GetContentRenderingOffset();
-				var nodeOrigin = new Point(pageOffset.X + contentOffset.X, pageOffset.Y + childTop + contentOffset.Y);
-				Debug.Assert(Math.Abs(nodeOrigin.X - child.TransformOffsetToRoot(default).X) + Math.Abs(nodeOrigin.Y - child.TransformOffsetToRoot(default).Y) < 0.01, "A page's children are stacked in order.");
-				childTop += child.GetRenderSize().Height;
-
-				if (child is ParagraphNode node
-					&& node.GetDrawingContext() is ParagraphDrawingContext drawingContext
-					&& drawingContext.GetTextDrawingContext().Lines is { Count: > 0 } records)
+				var segment = _segments[i];
+				if (highContrast || (segment.Layout.ContentLayers & TextDrawLayers.Fills) != 0 || segment.Highlighters.Count > 0)
 				{
-					var highlighters = paintHighlights
-						? master.GetParagraphHighlighters(paragraphStart, paragraphLength, records[0].Line.Layout.Base)
-						: _noHighlighters;
+					Draw(owner, session, segment, TextDrawLayers.Fills, buffers);
+				}
+			}
 
-					// One call per layout: a collapsed line comes from a trimmed twin of the paragraph's layout.
-					for (var first = 0; first < records.Count;)
+			// Each paragraph's glyphs are drawn before the next paragraph's ink (in runs per font and color), so a paragraph's
+			// decorations and glyphs are over the paragraph above's, whatever their colors.
+			for (var i = 0; i < _segments.Count; i++)
+			{
+				var segment = _segments[i];
+				var layers = (segment.Layout.ContentLayers | TextDrawLayers.Glyphs) & InkLayers;
+				if ((layers & (TextDrawLayers.Decorations | TextDrawLayers.Glyphs)) != 0)
+				{
+					Draw(owner, session, segment, layers & (TextDrawLayers.Decorations | TextDrawLayers.Glyphs), buffers);
+					if ((layers & TextDrawLayers.Glyphs) != 0)
 					{
-						var layout = records[first].Line.Layout;
-						if (!layout.UpdateForegrounds(master.ForegroundVersion))
-						{
-							// Its text changed before the layout pass that remakes it: lay it out again.
-							master.InvalidateContent();
-						}
-						lineDraws.Clear();
-						var next = first;
-						for (; next < records.Count && ReferenceEquals(records[next].Line.Layout, layout); next++)
-						{
-							lineDraws.Add(GetLineDraw(nodeOrigin, records[next], mirror));
-						}
-
-						layout.Text.DrawLines(owner, session, lineDraws, caret: null, highlighters, compositionRange: null, suppressBackplate: false, foregroundOverride: null);
-						first = next;
+						UnicodeText.FlushGlyphs(drawingSession, buffers);
 					}
 				}
-
-				paragraphStart += paragraphLength + RichTextBlockView.InterParagraphSeparatorLength;
+				if ((layers & TextDrawLayers.Top) != 0)
+				{
+					Draw(owner, session, segment, TextDrawLayers.Top, buffers);
+				}
 			}
 		}
 		finally
 		{
+			UnicodeText.ReturnDrawBuffers(buffers);
+			_segments.Clear();
 			_lineDraws.Clear();
+			_slice.Set(_lineDraws, 0, 0);
 			drawingSession.Restore();
 		}
 	}
 
+	private static void Draw(FrameworkElement owner, in Visual.PaintingSession session, in Segment segment, TextDrawLayers layers, UnicodeText.DrawBuffers buffers)
+	{
+		_slice.Set(_lineDraws, segment.FirstDraw, segment.EndDraw - segment.FirstDraw);
+		segment.Layout.Text.DrawLayers(owner, session, _slice, 0, caret: null, segment.Highlighters, compositionRange: null, layers, segment.PageLine, highlightOffset: 0, buffers);
+	}
+
+	// The page's lines, paragraph by paragraph, with each paragraph's highlights read once for both passes.
+	private static void CollectSegments(PageNode page, RichTextBlock master, TextFlowMirror mirror)
+	{
+		var paintHighlights = master.HasParagraphHighlights;
+
+		// The children's offsets in the page, as BlockNode.TransformOffsetToRoot gives them, summed as they come rather than
+		// asked per line, which walks the children before each one.
+		var pageOffset = page.GetContentRenderingOffset();
+		var childLine = 0;
+		var childTop = 0.0;
+		var paragraphStart = paintHighlights ? GetParagraphStart(master, (int)page.GetFirstChildIndex()) : 0;
+		for (var child = page.GetFirstChild(); child is not null; child = child.GetNext())
+		{
+			var paragraph = child is ParagraphNode paragraphNode ? paragraphNode.GetParagraph() : null;
+			var paragraphLength = paintHighlights && paragraph is not null ? RichTextBlock.GetParagraphTextLength(paragraph) : 0;
+			var contentOffset = child.GetContentRenderingOffset();
+			var nodeOrigin = new Point(pageOffset.X + contentOffset.X, pageOffset.Y + childTop + contentOffset.Y);
+			Debug.Assert(Math.Abs(nodeOrigin.X - child.TransformOffsetToRoot(default).X) + Math.Abs(nodeOrigin.Y - child.TransformOffsetToRoot(default).Y) < 0.01, "A page's children are stacked in order.");
+			childTop += child.GetRenderSize().Height;
+
+			if (GetRecords(child) is { Count: > 0 } records)
+			{
+				var highlighters = paintHighlights
+					? master.GetParagraphHighlighters(paragraphStart, paragraphLength, records[0].Line.Layout.Base)
+					: _noHighlighters;
+
+				var (first, end) = (0, records.Count);
+				while (first < end)
+				{
+					var layout = records[first].Line.Layout;
+					if (!layout.UpdateForegrounds(master.ForegroundVersion))
+					{
+						// Its text changed before the layout pass that remakes it: lay it out again.
+						master.InvalidateContent();
+					}
+					var firstDraw = _lineDraws.Count;
+					var next = first;
+					for (; next < end && ReferenceEquals(records[next].Line.Layout, layout); next++)
+					{
+						_lineDraws.Add(GetLineDraw(nodeOrigin, records[next], mirror));
+					}
+
+					// The page line of the layout's line 0, so its glyphs join the page's chunks.
+					_segments.Add(new Segment(layout, firstDraw, _lineDraws.Count, childLine + first - records[first].Line.EngineLine, highlighters));
+					first = next;
+				}
+
+				childLine += records.Count;
+			}
+
+			paragraphStart += paragraphLength + RichTextBlockView.InterParagraphSeparatorLength;
+		}
+	}
+
+	/// <summary>The lines a child of a page recorded when the page was drawn: one per line of the child on the page.</summary>
+	internal static IReadOnlyList<RecordedTextDrawingContext.LineRecord>? GetRecords(BlockNode child)
+		=> child is ParagraphNode node && node.GetDrawingContext() is ParagraphDrawingContext context ? context.GetTextDrawingContext().Lines : null;
+
 	// The line's flow box [x, x + width] in the page lands at its mirror; the engine draws the line's ink from x0.
-	private static UnicodeText.LineDraw GetLineDraw(Point nodeOrigin, in RecordedTextDrawingContext.LineRecord record, TextFlowMirror mirror)
+	internal static UnicodeText.LineDraw GetLineDraw(Point nodeOrigin, in RecordedTextDrawingContext.LineRecord record, TextFlowMirror mirror)
 	{
 		var info = record.Line.Info;
 		var origin = new Point(nodeOrigin.X + record.Origin.X, nodeOrigin.Y + record.Origin.Y);
@@ -125,7 +191,7 @@ internal static class RichTextPagePainter
 	}
 
 	// The flat index of a block's first character: each paragraph before it, then its "\r\n".
-	private static int GetParagraphStart(RichTextBlock master, int blockIndex)
+	internal static int GetParagraphStart(RichTextBlock master, int blockIndex)
 	{
 		var start = 0;
 		var blocks = master.Blocks;
@@ -186,5 +252,28 @@ internal static class RichTextPagePainter
 			_mirrorMismatchLogged = true;
 		}
 #endif
+	}
+
+	// A run of a list of line draws, without copying it.
+	private sealed class LineDrawSlice : IReadOnlyList<UnicodeText.LineDraw>
+	{
+		private List<UnicodeText.LineDraw> _draws = new();
+		private int _first;
+
+		public int Count { get; private set; }
+
+		public void Set(List<UnicodeText.LineDraw> draws, int first, int count) => (_draws, _first, Count) = (draws, first, count);
+
+		public UnicodeText.LineDraw this[int index] => _draws[_first + index];
+
+		public IEnumerator<UnicodeText.LineDraw> GetEnumerator()
+		{
+			for (var i = 0; i < Count; i++)
+			{
+				yield return this[i];
+			}
+		}
+
+		global::System.Collections.IEnumerator global::System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 	}
 }
