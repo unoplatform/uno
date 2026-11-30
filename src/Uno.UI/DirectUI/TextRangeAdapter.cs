@@ -1083,6 +1083,47 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		}
 #endif
 
+		return _start == _end || count == 0 || unit == TextUnit.Page
+			? MoveInsertionPoint(unit, count)
+			: MoveSpan(unit, count);
+	}
+
+	// ITextRangeProvider::Move on a non-empty range: collapse to the start of its unit, move by whole units,
+	// then span one unit there. A move that would leave no unit to span is not made, and a range that
+	// can't move at all stays unchanged.
+	private int MoveSpan(TextUnit unit, int count)
+	{
+		var originalStart = _start;
+		var originalEnd = _end;
+
+		_end = _start;
+		ExpandToEnclosingUnit(unit);
+		_end = _start;
+
+		var moved = MoveInsertionPoint(unit, count);
+		if (moved != 0
+			&& MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1) == 0
+			&& moved > 0)
+		{
+			// Moved past the last unit: step back onto it.
+			moved += MoveInsertionPoint(unit, -1);
+			if (moved != 0)
+			{
+				MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1);
+			}
+		}
+
+		if (moved == 0)
+		{
+			_start = originalStart;
+			_end = originalEnd;
+		}
+
+		return moved;
+	}
+
+	private int MoveInsertionPoint(TextUnit unit, int count)
+	{
 		if (TryGetRichEditRange(out var range) && TryMapTextUnit(unit, out var rangeUnit))
 		{
 			var startBefore = range.StartPosition;

@@ -414,6 +414,54 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+	public async Task When_Automation_Range_Moves_It_Spans_The_Next_Unit()
+	{
+		// Port of WinUI's RichEditBoxAutomationIntegrationTests::TextRangeMove.
+		var sut = new RichEditBox { Width = 400, Height = 200, FontSize = 30 };
+		try
+		{
+			sut.Document.SetText(TextSetOptions.None, "01 23\r 456 7 \r8 9");
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await WindowHelper.WaitForIdle();
+
+			var textProvider = FrameworkElementAutomationPeer.CreatePeerForElement(sut).GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider);
+			var range = textProvider.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			Assert.AreEqual(1, range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1));
+			Assert.AreEqual("0", range.GetText(-1));
+
+			void Move(TextUnit unit, int count, int expectedMoved, string expectedText)
+			{
+				Assert.AreEqual(expectedMoved, range.Move(unit, count), $"Move({unit}, {count})");
+				Assert.AreEqual(expectedText, range.GetText(-1), $"Move({unit}, {count})");
+			}
+
+			Move(TextUnit.Character, 1, 1, "1");
+			Move(TextUnit.Word, 1, 1, "23");
+			Move(TextUnit.Word, 1, 1, "\r");
+			Move(TextUnit.Line, 1, 1, " 456 7 \r");
+			Move(TextUnit.Line, 1, 1, "8 9");
+			Move(TextUnit.Word, 1, 1, "9");
+			// No unit follows, so the range stays where it is.
+			Move(TextUnit.Word, 1, 0, "9");
+			Move(TextUnit.Character, 1, 0, "9");
+			Move(TextUnit.Character, -2, -2, "8");
+			Move(TextUnit.Word, -3, -3, "456 ");
+			Move(TextUnit.Line, -1, -1, "01 23\r");
+			Move(TextUnit.Word, -1, 0, "01 23\r");
+			Move(TextUnit.Character, -1, 0, "01 23\r");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
 	public async Task When_Automation_Ranges_Are_Retained_They_Rebase_With_The_Document()
 	{
 		const string firstLinkText = "first-link";

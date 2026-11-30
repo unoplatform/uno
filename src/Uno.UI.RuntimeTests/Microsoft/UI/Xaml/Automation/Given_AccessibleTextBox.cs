@@ -1024,6 +1024,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			var range = textProvider!.DocumentRange;
 			var moved = range.Move(TextUnit.Word, 1);
 			Assert.AreEqual(1, moved, "Moving by one word must report one unit moved.");
+			StringAssert.Contains(range.GetText(-1), "beta", "Moving a non-empty range must span the word it moved to.");
 
 			range.ExpandToEnclosingUnit(TextUnit.Word);
 			var word = range.GetText(-1);
