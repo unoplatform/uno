@@ -60,8 +60,8 @@ internal static class RichTextPagePainter
 
 	/// <summary>
 	/// Paints the layers <paramref name="drawn"/> of the page lines [<paramref name="firstLine"/>, <paramref name="firstLine"/>
-	/// + <paramref name="lineCount"/>), as the paint of the whole page paints them there. With <paramref name="lines"/>, the
-	/// first paragraph is found by binary search rather than walked to.
+	/// + <paramref name="lineCount"/>), as the paint of the whole page paints them there. With <paramref name="lines"/> (a
+	/// banded page), the first paragraph is found by binary search rather than walked to.
 	/// </summary>
 	public static void Paint(FrameworkElement owner, PageNode? page, RichTextBlock master, in Visual.PaintingSession session, RichTextPageLines? lines, int firstLine, int lineCount, TextDrawLayers drawn)
 	{
@@ -133,7 +133,8 @@ internal static class RichTextPagePainter
 	}
 
 	// The lines of the page lines [firstLine, endLine), paragraph by paragraph, with each paragraph's highlights read once
-	// for both passes.
+	// for both passes. A paragraph's lines are cut where a 32-line chunk of the page starts, so that the band holding each
+	// part draws its ink as the whole page does.
 	private static void CollectSegments(PageNode page, RichTextBlock master, RichTextPageLines? lines, int firstLine, int endLine, TextFlowMirror mirror, bool readsHighlights)
 	{
 		var paintHighlights = readsHighlights && master.HasParagraphHighlights;
@@ -189,7 +190,7 @@ internal static class RichTextPagePainter
 						}
 						var firstDraw = _lineDraws.Count;
 						var next = first;
-						for (; next < end && ReferenceEquals(records[next].Line.Layout, layout); next++)
+						for (; next < end && ReferenceEquals(records[next].Line.Layout, layout) && (next == first || (childLine + next) % UnicodeText.LinesPerChunk != 0); next++)
 						{
 							_lineDraws.Add(GetLineDraw(nodeOrigin, records[next], mirror));
 						}
