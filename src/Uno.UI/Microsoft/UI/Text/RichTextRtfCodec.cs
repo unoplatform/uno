@@ -393,7 +393,11 @@ namespace Microsoft.UI.Text
 						SkipControl(rtf, ref i);
 						break;
 					case '{':
-						depth++;
+						// Reject over-deep input before closing its open groups below copies it.
+						if (++depth >= MaxGroupDepth)
+						{
+							throw new ArgumentException("The RTF group nesting is too deep.", nameof(rtf));
+						}
 						break;
 					case '}':
 						if (--depth < 0)
