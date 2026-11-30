@@ -7,7 +7,7 @@
 //      strategy that is separately defined. We do this for testability
 //      and flexibility in layering.
 
-// MUX Reference ItemsWrapGrid_Partial.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
+// MUX Reference ItemsWrapGrid_Partial.cpp
 
 
 #nullable enable
