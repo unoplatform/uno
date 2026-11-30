@@ -113,11 +113,7 @@ internal partial class StackingLayoutStrategy : ILayoutStrategy
 
 	#region Estimation and virtualization related methods.
 
-	public Orientation VirtualizationDirection
-	{
-		get => _layoutStrategyImpl.VirtualizationDirection;
-		set => _layoutStrategyImpl.VirtualizationDirection = value;
-	}
+	public Orientation VirtualizationDirection => _layoutStrategyImpl.VirtualizationDirection;
 
 	public void EstimateElementIndex(
 		ElementType elementType,
