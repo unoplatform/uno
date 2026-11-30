@@ -119,8 +119,10 @@ internal static partial class SemanticElementFactory
 			}
 		}
 
-		// Apply aria-description from HelpText for VoiceOver secondary context
-		if (created && !string.IsNullOrEmpty(attributes.Description))
+		// Apply aria-description (FullDescription, else HelpText) for VoiceOver secondary context. A column header
+		// whose help text is its sort direction already reports it as aria-sort, so it is not announced twice.
+		if (created && !string.IsNullOrEmpty(attributes.Description)
+			&& !(elementType == SemanticElementType.ColumnHeader && IsSortOnlyDescription(peer)))
 		{
 			NativeMethods.UpdateAriaDescription(handle, attributes.Description);
 		}
@@ -988,6 +990,7 @@ internal static partial class SemanticElementFactory
 			colCount,
 			multiSelectable,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackGrid(peer, handle, rowCount, colCount);
 		return true;
 	}
 
@@ -1110,6 +1113,7 @@ internal static partial class SemanticElementFactory
 			colIndex,
 			sort,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackColumnHeader(peer, handle, sort);
 		return true;
 	}
 
@@ -1128,26 +1132,47 @@ internal static partial class SemanticElementFactory
 	}
 
 	/// <summary>
-	/// Resolves a column header's sort direction for aria-sort. UIA has no sort pattern and the
-	/// Community Toolkit DataGrid column-header peer does not expose sort state, so this reads the
-	/// generic ItemStatus channel ("ascending"/"descending") which an app — or an enhanced peer —
-	/// can populate. Returns null when no sort is advertised, so the JS omits aria-sort entirely.
+	/// Resolves a column header's sort direction for aria-sort. UIA has no sort pattern: an app (or an
+	/// enhanced peer) can report it through ItemStatus ("ascending"/"descending"), and the Community
+	/// Toolkit DataGrid column-header peer reports its column's SortDirection as the help text
+	/// "Ascending"/"Descending". Returns null when no sort is advertised, so the JS omits aria-sort.
 	/// </summary>
-	private static string? GetSortDirection(AutomationPeer peer)
+	/// <remarks>
+	/// The help text match relies on the Toolkit peer's literal, non-localized strings, and is only applied to
+	/// column-header nodes.
+	/// </remarks>
+	internal static string? GetSortDirection(AutomationPeer peer)
 	{
 		var status = peer.GetItemStatus();
-		if (string.IsNullOrEmpty(status))
+		if (!string.IsNullOrEmpty(status))
 		{
-			return null;
+			var normalized = status.ToLowerInvariant();
+			if (normalized.Contains("ascend"))
+			{
+				return "ascending";
+			}
+
+			if (normalized.Contains("descend"))
+			{
+				return "descending";
+			}
 		}
 
-		var normalized = status.ToLowerInvariant();
-		if (normalized.Contains("ascend"))
+		return GetSortFromHelpText(peer.GetHelpText());
+	}
+
+	// The description falls back to HelpText only without a FullDescription; an explicit one is always kept.
+	internal static bool IsSortOnlyDescription(AutomationPeer peer)
+		=> string.IsNullOrEmpty(peer.GetFullDescription()) && GetSortFromHelpText(peer.GetHelpText()) is not null;
+
+	internal static string? GetSortFromHelpText(string? helpText)
+	{
+		if (string.Equals(helpText, "Ascending", StringComparison.OrdinalIgnoreCase))
 		{
 			return "ascending";
 		}
 
-		if (normalized.Contains("descend"))
+		if (string.Equals(helpText, "Descending", StringComparison.OrdinalIgnoreCase))
 		{
 			return "descending";
 		}

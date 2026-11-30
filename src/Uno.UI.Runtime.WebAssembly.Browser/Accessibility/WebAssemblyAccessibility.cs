@@ -203,6 +203,28 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private readonly Dictionary<IntPtr, RelationshipState> _relationshipPeers = new();
 	private bool _relationshipRefreshQueued;
 
+	/// <summary>
+	/// Grid and column-header nodes whose aria-rowcount/aria-colcount and aria-sort are read from
+	/// their peers. A grid's peer (e.g. the Community Toolkit DataGrid's) raises no event when its
+	/// item count, columns or sort change, so these are re-read after the tree under it changes.
+	/// </summary>
+	private readonly Dictionary<IntPtr, GridState> _grids = new();
+	private readonly Dictionary<IntPtr, ColumnHeaderState> _columnHeaders = new();
+	private bool _gridRefreshQueued;
+
+	private sealed class GridState(AutomationPeer peer, int rowCount, int columnCount)
+	{
+		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
+		public int RowCount { get; set; } = rowCount;
+		public int ColumnCount { get; set; } = columnCount;
+	}
+
+	private sealed class ColumnHeaderState(AutomationPeer peer, string? sort)
+	{
+		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
+		public string? Sort { get; set; } = sort;
+	}
+
 	private sealed class RelationshipState
 	{
 		public RelationshipState(AutomationPeer peer) => Peer = new WeakReference<AutomationPeer>(peer);
@@ -484,6 +506,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (--_onChildAddedDepth == 0)
 			{
 				QueueRelationshipRefresh();
+				if (IsInTrackedGrid(parent))
+				{
+					QueueGridRefresh();
+				}
 			}
 		}
 	}
@@ -515,7 +541,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			// Only remove from DOM if this element was actually in the semantic tree
 			var childHandle = child.Visual.Handle;
+			// Checked before the removal below so a removed grid still refreshes.
+			var refreshGrids = _grids.ContainsKey(childHandle) || IsInTrackedGrid(parent);
 			_relationshipPeers.Remove(childHandle);
+			_grids.Remove(childHandle);
+			_columnHeaders.Remove(childHandle);
 			if (_semanticParentMap.TryGetValue(childHandle, out var semanticParent))
 			{
 				if (this.Log().IsEnabled(LogLevel.Trace))
@@ -528,6 +558,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				_genericPathHandles.Remove(childHandle);
 			}
 			QueueRelationshipRefresh();
+			if (refreshGrids)
+			{
+				QueueGridRefresh();
+			}
 		}
 		catch (Exception ex)
 		{
@@ -1217,6 +1251,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		@this._relationshipPeers.Clear();
 		@this._reAddsAfterComposition.Clear();
 		@this._relationshipRefreshQueued = false;
+		@this._grids.Clear();
+		@this._columnHeaders.Clear();
+		@this._gridRefreshQueued = false;
 		@this._onChildAddedDepth = 0;
 		@this._rootElementHandle = IntPtr.Zero;
 		@this._focusSearchRoot = null;
@@ -1874,6 +1911,97 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				_relationshipPeers.Remove(handle);
 			}
+		}
+	}
+
+	internal void TrackGrid(AutomationPeer peer, IntPtr handle, int rowCount, int columnCount)
+		=> _grids[handle] = new GridState(peer, rowCount, columnCount);
+
+	internal void TrackColumnHeader(AutomationPeer peer, IntPtr handle, string? sort)
+		=> _columnHeaders[handle] = new ColumnHeaderState(peer, sort);
+
+	private void QueueGridRefresh()
+	{
+		if (!_isAccessibilityEnabled || IsDisposed || _gridRefreshQueued || (_grids.Count == 0 && _columnHeaders.Count == 0))
+		{
+			return;
+		}
+
+		_gridRefreshQueued = true;
+		NativeDispatcher.Main.Enqueue(RefreshGrids, NativeDispatcherPriority.Normal);
+	}
+
+	private void RefreshGrids()
+	{
+		_gridRefreshQueued = false;
+		if (!_isAccessibilityEnabled || IsDisposed)
+		{
+			return;
+		}
+
+		foreach (var (handle, state) in _grids.ToArray())
+		{
+			if (!HasSemanticElement(handle) || !state.Peer.TryGetTarget(out var peer))
+			{
+				_grids.Remove(handle);
+				continue;
+			}
+
+			if (peer.GetPattern(PatternInterface.Grid) is IGridProvider grid)
+			{
+				var rowCount = grid.RowCount;
+				var columnCount = grid.ColumnCount;
+				if (rowCount != state.RowCount || columnCount != state.ColumnCount)
+				{
+					state.RowCount = rowCount;
+					state.ColumnCount = columnCount;
+					NativeMethods.UpdateGridCounts(handle, rowCount, columnCount);
+				}
+			}
+		}
+
+		foreach (var handle in _columnHeaders.Keys.ToArray())
+		{
+			UpdateColumnHeaderSort(handle);
+		}
+	}
+
+	private bool IsInTrackedGrid(UIElement element)
+	{
+		if (_grids.Count == 0)
+		{
+			return false;
+		}
+
+		for (var current = element; current is not null; current = current.GetParent() as UIElement)
+		{
+			if (_grids.ContainsKey(current.Visual.Handle))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private void UpdateColumnHeaderSort(IntPtr handle)
+	{
+		if (!_columnHeaders.TryGetValue(handle, out var state))
+		{
+			return;
+		}
+
+		if (!HasSemanticElement(handle) || !state.Peer.TryGetTarget(out var peer))
+		{
+			_columnHeaders.Remove(handle);
+			return;
+		}
+
+		var sort = SemanticElementFactory.GetSortDirection(peer);
+		if (sort != state.Sort)
+		{
+			state.Sort = sort;
+			NativeMethods.UpdateAriaSort(handle, sort ?? string.Empty);
 		}
 	}
 
@@ -2790,6 +2918,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			// LabeledBy element that has left the tree, and would drop the restored aria-label.
 			OnAutomationNameChanged(element, peer, AriaMapper.ResolveLabel(peer) ?? (string)newValue);
 
+			// A grid that rebinds its rows in place (e.g. after a sort) raises no structural change,
+			// but its cells' names change, so re-read the grid's counts and sort state.
+			if (IsInTrackedGrid(element))
+			{
+				QueueGridRefresh();
+			}
+
 			// When the accessible name changes on a live region element, trigger
 			// the announcement. In WinUI3, the OS UIA framework monitors content
 			// changes on live regions automatically. We replicate that here.
@@ -2810,7 +2945,16 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				this.Log().Trace($"[A11y] PROP CHANGE: HelpText handle={element.Visual.Handle} element={element.GetType().Name} new='{newValue}'");
 			}
-			NativeMethods.UpdateAriaDescription(element.Visual.Handle, (string)newValue);
+			var handle = element.Visual.Handle;
+			// HelpText is only the aria-description fallback: an explicit FullDescription takes precedence (AriaMapper).
+			var fullDescription = peer.GetFullDescription();
+			var description = !string.IsNullOrEmpty(fullDescription)
+				? fullDescription
+				: _columnHeaders.ContainsKey(handle) && SemanticElementFactory.GetSortFromHelpText(newValue as string) is not null
+					? string.Empty
+					: newValue as string ?? string.Empty;
+			NativeMethods.UpdateAriaDescription(handle, description);
+			UpdateColumnHeaderSort(handle);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.LandmarkTypeProperty &&
 			TryGetPeerOwner(peer, out element))
@@ -3059,6 +3203,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			// newValue is the attached value for a DP change but the peer value for InvalidatePeer: read one source.
 			var itemStatus = SemanticElementFactory.GetItemStatus(element, element.GetOrCreateAutomationPeer());
 			NativeMethods.UpdateAriaBusy(element.Visual.Handle, SemanticElementFactory.IsBusyStatus(itemStatus));
+			UpdateColumnHeaderSort(element.Visual.Handle);
 		}
 	}
 
@@ -3453,9 +3598,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		var handle = element.Visual.Handle;
 		var isSemantic = index >= 0 && IsSemanticElement(element);
-		if (region.TryGetRealizedIndex(handle, out var realizedIndex) && (!isSemantic || realizedIndex != index))
+		var isRealized = region.TryGetRealizedIndex(handle, out var realizedIndex);
+		if (isRealized && (!isSemantic || realizedIndex != index))
 		{
 			region.RemoveRealizedItem(handle, realizedIndex);
+		}
+		else if (!isRealized && !isSemantic && _semanticParentMap.ContainsKey(handle) && element.GetParent() is UIElement parent)
+		{
+			// A container added to the panel before it was prepared got its node from the tree walk, not the region.
+			OnChildRemoved(parent, element);
 		}
 
 		if (isSemantic)
@@ -3479,6 +3630,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		_scrollPortZoomFactors.Clear();
 		_genericPathHandles.Clear();
 		_relationshipPeers.Clear();
+		_grids.Clear();
+		_columnHeaders.Clear();
 		// The rebuild reads every element's current state, which supersedes re-adds waiting on a composition.
 		_reAddsAfterComposition.Clear();
 
@@ -3699,6 +3852,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.moveSemanticElementBefore")]
 		internal static partial void MoveSemanticElementBefore(IntPtr handle, IntPtr anchorHandle);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridCounts")]
+		internal static partial void UpdateGridCounts(IntPtr handle, int rowCount, int columnCount);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateAriaSort")]
+		internal static partial void UpdateAriaSort(IntPtr handle, string sort);
 
 		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.isSemanticElementFocused")]
 		internal static partial bool IsSemanticElementFocused(IntPtr handle);
