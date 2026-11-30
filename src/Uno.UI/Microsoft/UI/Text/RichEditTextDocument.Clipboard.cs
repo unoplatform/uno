@@ -59,7 +59,8 @@ namespace Microsoft.UI.Text
 			}
 
 			var dataPackage = new DataPackage();
-			dataPackage.SetText(text);
+			// Like WinUI, the plain-text representation uses CRLF for paragraph marks and line breaks.
+			dataPackage.SetText(GetTextInRange(start, end, global::Microsoft.UI.Text.TextGetOptions.UseCrlf));
 			if (_owner.ClipboardCopyFormat != global::Microsoft.UI.Xaml.Controls.RichEditClipboardFormat.PlainText
 				&& CanPossiblyEncodeRtf(start, end))
 			{
