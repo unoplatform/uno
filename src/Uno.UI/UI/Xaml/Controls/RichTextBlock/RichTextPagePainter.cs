@@ -41,15 +41,29 @@ internal static class RichTextPagePainter
 	/// </summary>
 	internal const TextDrawLayers InkLayers = TextDrawLayers.Decorations | TextDrawLayers.Glyphs | TextDrawLayers.Top;
 
-	// A run of lines of one layout: a paragraph's lines on the page (a collapsed line comes from a trimmed twin of the
-	// paragraph's layout).
+	// A run of lines of one layout: a paragraph's lines on the page, or the part of them a band draws (a collapsed line
+	// comes from a trimmed twin of the paragraph's layout).
 	private readonly record struct Segment(UnicodeParagraphLayout Layout, int FirstDraw, int EndDraw, int PageLine, IReadOnlyList<TextHighlighter> Highlighters);
 
 	private static readonly List<Segment> _segments = new();
 	private static readonly LineDrawSlice _slice = new();
 
-	/// <summary>Paints the page.</summary>
+	// The blocks GetParagraphStart walked, for tests.
+	internal static int BlocksWalkedForTesting { get; set; }
+
+	// The page's children the last paint visited, for tests.
+	internal static int ChildrenVisitedForTesting { get; set; }
+
+	/// <summary>Paints the whole page, every layer.</summary>
 	public static void Paint(FrameworkElement owner, PageNode? page, RichTextBlock master, in Visual.PaintingSession session)
+		=> Paint(owner, page, master, session, lines: null, 0, int.MaxValue, TextDrawLayers.All);
+
+	/// <summary>
+	/// Paints the layers <paramref name="drawn"/> of the page lines [<paramref name="firstLine"/>, <paramref name="firstLine"/>
+	/// + <paramref name="lineCount"/>), as the paint of the whole page paints them there. With <paramref name="lines"/>, the
+	/// first paragraph is found by binary search rather than walked to.
+	/// </summary>
+	public static void Paint(FrameworkElement owner, PageNode? page, RichTextBlock master, in Visual.PaintingSession session, RichTextPageLines? lines, int firstLine, int lineCount, TextDrawLayers drawn)
 	{
 		if (page is null || page.IsMeasureDirty() || page.IsArrangeDirty())
 		{
@@ -65,14 +79,15 @@ internal static class RichTextPagePainter
 		var buffers = UnicodeText.RentDrawBuffers();
 		try
 		{
-			CollectSegments(page, master, mirror);
+			var endLine = (int)Math.Min((long)Math.Max(0, firstLine) + Math.Max(0, lineCount), int.MaxValue);
+			CollectSegments(page, master, lines, Math.Max(0, firstLine), endLine, mirror, (drawn & (TextDrawLayers.Fills | TextDrawLayers.Glyphs | TextDrawLayers.Top)) != 0);
 
 			// WinUI draws the highlights, the selection and the high-contrast backplate over the whole page first, then the page's
 			// paragraphs one by one, each its lines' decorations, then its glyphs, then its images (CRichTextBlock::HWRenderContent,
 			// ContainerDrawingContext::HWRenderContent, D2DTextDrawingContext::HWRender). So every fill is under every paragraph's
 			// ink, and a paragraph's ink is over the paragraphs above it.
 			var highContrast = owner.UseHighContrastAdjustment();
-			for (var i = 0; i < _segments.Count; i++)
+			for (var i = 0; (drawn & TextDrawLayers.Fills) != 0 && i < _segments.Count; i++)
 			{
 				var segment = _segments[i];
 				if (highContrast || (segment.Layout.ContentLayers & TextDrawLayers.Fills) != 0 || segment.Highlighters.Count > 0)
@@ -83,10 +98,10 @@ internal static class RichTextPagePainter
 
 			// Each paragraph's glyphs are drawn before the next paragraph's ink (in runs per font and color), so a paragraph's
 			// decorations and glyphs are over the paragraph above's, whatever their colors.
-			for (var i = 0; i < _segments.Count; i++)
+			for (var i = 0; (drawn & InkLayers) != 0 && i < _segments.Count; i++)
 			{
 				var segment = _segments[i];
-				var layers = (segment.Layout.ContentLayers | TextDrawLayers.Glyphs) & InkLayers;
+				var layers = drawn & (segment.Layout.ContentLayers | TextDrawLayers.Glyphs) & InkLayers;
 				if ((layers & (TextDrawLayers.Decorations | TextDrawLayers.Glyphs)) != 0)
 				{
 					Draw(owner, session, segment, layers & (TextDrawLayers.Decorations | TextDrawLayers.Glyphs), buffers);
@@ -117,19 +132,35 @@ internal static class RichTextPagePainter
 		segment.Layout.Text.DrawLayers(owner, session, _slice, 0, caret: null, segment.Highlighters, compositionRange: null, layers, segment.PageLine, highlightOffset: 0, buffers);
 	}
 
-	// The page's lines, paragraph by paragraph, with each paragraph's highlights read once for both passes.
-	private static void CollectSegments(PageNode page, RichTextBlock master, TextFlowMirror mirror)
+	// The lines of the page lines [firstLine, endLine), paragraph by paragraph, with each paragraph's highlights read once
+	// for both passes.
+	private static void CollectSegments(PageNode page, RichTextBlock master, RichTextPageLines? lines, int firstLine, int endLine, TextFlowMirror mirror, bool readsHighlights)
 	{
-		var paintHighlights = master.HasParagraphHighlights;
+		var paintHighlights = readsHighlights && master.HasParagraphHighlights;
 
 		// The children's offsets in the page, as BlockNode.TransformOffsetToRoot gives them, summed as they come rather than
 		// asked per line, which walks the children before each one.
 		var pageOffset = page.GetContentRenderingOffset();
-		var childLine = 0;
-		var childTop = 0.0;
-		var paragraphStart = paintHighlights ? GetParagraphStart(master, (int)page.GetFirstChildIndex()) : 0;
-		for (var child = page.GetFirstChild(); child is not null; child = child.GetNext())
+		BlockNode? child;
+		double childTop;
+		int childLine;
+		int paragraphStart;
+		if (lines is not null)
 		{
+			var index = lines.FindChild(firstLine);
+			(child, childTop, childLine) = (lines.GetChild(index), lines.GetTop(index), lines.GetFirstLine(index));
+			paragraphStart = paintHighlights ? lines.GetFlatStart(index) : 0;
+		}
+		else
+		{
+			(child, childTop, childLine) = (page.GetFirstChild(), 0, 0);
+			paragraphStart = paintHighlights ? GetParagraphStart(master, (int)page.GetFirstChildIndex()) : 0;
+		}
+
+		var visited = 0;
+		for (; child is not null && childLine < endLine; child = child.GetNext())
+		{
+			visited++;
 			var paragraph = child is ParagraphNode paragraphNode ? paragraphNode.GetParagraph() : null;
 			var paragraphLength = paintHighlights && paragraph is not null ? RichTextBlock.GetParagraphTextLength(paragraph) : 0;
 			var contentOffset = child.GetContentRenderingOffset();
@@ -139,29 +170,34 @@ internal static class RichTextPagePainter
 
 			if (GetRecords(child) is { Count: > 0 } records)
 			{
-				var highlighters = paintHighlights
-					? master.GetParagraphHighlighters(paragraphStart, paragraphLength, records[0].Line.Layout.Base)
-					: _noHighlighters;
-
-				var (first, end) = (0, records.Count);
-				while (first < end)
+				// This paragraph's share of the lines.
+				var first = Math.Max(0, firstLine - childLine);
+				var end = (int)Math.Min(records.Count, (long)endLine - childLine);
+				if (first < end)
 				{
-					var layout = records[first].Line.Layout;
-					if (!layout.UpdateForegrounds(master.ForegroundVersion))
-					{
-						// Its text changed before the layout pass that remakes it: lay it out again.
-						master.InvalidateContent();
-					}
-					var firstDraw = _lineDraws.Count;
-					var next = first;
-					for (; next < end && ReferenceEquals(records[next].Line.Layout, layout); next++)
-					{
-						_lineDraws.Add(GetLineDraw(nodeOrigin, records[next], mirror));
-					}
+					var highlighters = paintHighlights
+						? master.GetParagraphHighlighters(paragraphStart, paragraphLength, records[0].Line.Layout.Base)
+						: _noHighlighters;
 
-					// The page line of the layout's line 0, so its glyphs join the page's chunks.
-					_segments.Add(new Segment(layout, firstDraw, _lineDraws.Count, childLine + first - records[first].Line.EngineLine, highlighters));
-					first = next;
+					while (first < end)
+					{
+						var layout = records[first].Line.Layout;
+						if (!layout.UpdateForegrounds(master.ForegroundVersion))
+						{
+							// Its text changed before the layout pass that remakes it: lay it out again.
+							master.InvalidateContent();
+						}
+						var firstDraw = _lineDraws.Count;
+						var next = first;
+						for (; next < end && ReferenceEquals(records[next].Line.Layout, layout); next++)
+						{
+							_lineDraws.Add(GetLineDraw(nodeOrigin, records[next], mirror));
+						}
+
+						// The page line of the layout's line 0, so its glyphs join the page's chunks.
+						_segments.Add(new Segment(layout, firstDraw, _lineDraws.Count, childLine + first - records[first].Line.EngineLine, highlighters));
+						first = next;
+					}
 				}
 
 				childLine += records.Count;
@@ -169,6 +205,8 @@ internal static class RichTextPagePainter
 
 			paragraphStart += paragraphLength + RichTextBlockView.InterParagraphSeparatorLength;
 		}
+
+		ChildrenVisitedForTesting = visited;
 	}
 
 	/// <summary>The lines a child of a page recorded when the page was drawn: one per line of the child on the page.</summary>
@@ -197,6 +235,7 @@ internal static class RichTextPagePainter
 		var blocks = master.Blocks;
 		for (var i = 0; i < blockIndex && i < blocks.Count; i++)
 		{
+			BlocksWalkedForTesting++;
 			if (blocks[i] is Paragraph paragraph)
 			{
 				start += RichTextBlock.GetParagraphTextLength(paragraph);
