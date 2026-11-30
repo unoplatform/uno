@@ -42,9 +42,9 @@ To build your app from the CLI on macOS:
 
 The output `.ipa` file will be in the `publish` folder.
 
-### App size on .NET 11
+### App size
 
-On `net11.0-ios`, Release builds run on CoreCLR and precompile every method that survives trimming into one composite ReadyToRun image, so anything the trimmer keeps costs app size twice. To keep that image small, Uno.Sdk trims these on iOS and tvOS Release builds:
+On `net11.0-ios`, Release builds run on CoreCLR and precompile every method that survives trimming into one composite ReadyToRun image, so anything the trimmer keeps costs app size twice. To keep that image small, Uno.Sdk trims these on iOS and tvOS Release builds (the settings apply to every target framework, but the size savings are measured on `net11.0-ios`):
 
 - Binding to `ExpandoObject` and `DynamicObject` sources, which keeps `System.Linq.Expressions` alive. If your app binds to dynamic objects (for example with `Elmish.Uno` or the `FromJson` markup extension), opt back in:
 
