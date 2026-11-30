@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using Uno.Foundation.Logging;
 
@@ -27,9 +28,16 @@ internal sealed class FallbackReachability
 	// True at the start too: with no answer yet, nothing would lay out again the text that a dropped first request left blank.
 	private bool _hasAnswered = true;
 	private TimeSpan _pausedUntil;
+	// The files not fetched while downloads are paused, for the log: the first few, and how many.
+	private readonly List<string> _notFetched = new();
+	private readonly HashSet<string> _notFetchedFiles = new(StringComparer.Ordinal);
+	private bool _notFetchedLogged;
 
 	/// <summary>Log lines written about failed font downloads, by every service. For tests.</summary>
 	internal static int LoggedForTests { get; set; }
+
+	/// <summary>The last warning about the downloads. For tests.</summary>
+	internal static string? LastLogForTests;
 
 	/// <summary>Raised when the host answers after a failure: a text drawn without a fallback font may get it now.</summary>
 	internal static event EventHandler? Recovered;
@@ -65,6 +73,7 @@ internal sealed class FallbackReachability
 		var file = _fileName(family);
 		if (!CanRequest)
 		{
+			NoteNotFetched(family);
 			typeof(FallbackReachability).LogDebug()?.Debug($"Couldn't download the fallback font {file} ({error.Message}) while downloads are paused or stopped.");
 			return;
 		}
@@ -83,23 +92,46 @@ internal sealed class FallbackReachability
 		if (_failures == 1)
 		{
 			LoggedForTests++;
-			typeof(FallbackReachability).LogWarn()?.Warn(
-				$"Couldn't download the fallback font {file} ({error.Message}). Fallback font downloads are paused, and text that needs one (emoji, other scripts, symbols) is drawn without it; the download is tried again when text needs it, after {FirstPause.TotalSeconds:0} seconds, then less often.");
-		}
-		else if (_failures == MaxFailures)
-		{
-			LoggedForTests++;
-			typeof(FallbackReachability).LogWarn()?.Warn(
-				$"Couldn't download the fallback font {file} ({error.Message}), {_failures + 1} times in a row: fallback font downloads have stopped. Reload the page to try again.");
+			LastLogForTests = $"Couldn't download the fallback font {file} ({error.Message}). Fallback font downloads are paused, and text that needs one (emoji, other scripts, symbols) is drawn without it; the download is tried again when text needs it, after {FirstPause.TotalSeconds:0} seconds, then less often. To draw it without the network, ship {file} as {NotoFontFallbackService.PackagedFontFolder}{file}.";
+			typeof(FallbackReachability).LogWarn()?.Warn(LastLogForTests);
 		}
 		else
 		{
+			NoteNotFetched(family);
 			typeof(FallbackReachability).LogDebug()?.Debug($"Couldn't download the fallback font {file} ({error.Message}), {_failures + 1} times in a row.");
+			if (!_notFetchedLogged)
+			{
+				// Once per outage, the next failure names what wasn't fetched meanwhile: what an app would ship to draw it offline.
+				_notFetchedLogged = true;
+				LoggedForTests++;
+				LastLogForTests = $"Not fetched while fallback font downloads were paused: {NotFetched()}. To draw the text that needs them without the network, ship these files under {NotoFontFallbackService.PackagedFontFolder}.";
+				typeof(FallbackReachability).LogWarn()?.Warn(LastLogForTests);
+			}
+
+			if (_failures == MaxFailures)
+			{
+				LoggedForTests++;
+				LastLogForTests = $"Couldn't download the fallback font {file} ({error.Message}), {_failures + 1} times in a row: fallback font downloads have stopped. Reload the page to try again. To draw that text without the host, ship these files under {NotoFontFallbackService.PackagedFontFolder}: {NotFetched()}.";
+				typeof(FallbackReachability).LogWarn()?.Warn(LastLogForTests);
+			}
 		}
 
 		var pause = TimeSpan.FromTicks(Math.Min(FirstPause.Ticks << (_failures - 1), LongestPause.Ticks));
 		_pausedUntil = _now() + pause;
 	}
+
+	/// <summary>Records a family that wasn't fetched because downloads are paused, for the log.</summary>
+	public void NoteNotFetched(string family)
+	{
+		var file = _fileName(family);
+		if (_notFetchedFiles.Add(file) && _notFetched.Count < 5)
+		{
+			_notFetched.Add(file);
+		}
+	}
+
+	private string NotFetched()
+		=> string.Join(", ", _notFetched) + (_notFetchedFiles.Count > _notFetched.Count ? $" and {_notFetchedFiles.Count - _notFetched.Count} more" : "");
 
 	/// <summary>Records a request that the host answered: a file, or an error for one file.</summary>
 	public void ReportAnswered()
@@ -108,6 +140,9 @@ internal sealed class FallbackReachability
 		if (_failures > 0)
 		{
 			_failures = 0;
+			_notFetched.Clear();
+			_notFetchedFiles.Clear();
+			_notFetchedLogged = false;
 			_pausedUntil = default;
 			typeof(FallbackReachability).LogInfo()?.Info("Fallback font downloads resumed: their host answered.");
 		}

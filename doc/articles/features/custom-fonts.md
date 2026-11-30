@@ -298,7 +298,13 @@ Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U
 
 When the host can't be reached, text that needs a fallback font is drawn without it and a warning is logged. The download is tried again when text that needs the font is next laid out, a few times at growing intervals; after that, reload the page to try again. Once the host answers, text already on screen gets its font too.
 
-A content security policy that blocks the host also leaves that text without its font, with a warning. To draw these characters, allow `raw.githubusercontent.com` in the policy's `connect-src`.
+A content security policy that blocks the host also leaves that text without its font, with a warning. To draw these characters, allow `raw.githubusercontent.com` in the policy's `connect-src`, or ship the fonts with the app, as below.
+
+To serve the fallback fonts from your app's own origin instead (for an app that must work offline, or whose content security policy doesn't allow `raw.githubusercontent.com`), add the font files, unchanged, to the app project's `Assets/Fonts/` folder, each with the file name its URL ends with. The fallback downloads one file per family, its Regular weight: for emoji, [`Noto-COLRv1.ttf` at googlefonts/noto-emoji commit `8998f5d`](https://raw.githubusercontent.com/googlefonts/noto-emoji/8998f5dd683424a73e2314a8c1f1e359c19e8742/fonts/Noto-COLRv1.ttf); for the text fonts, the Regular files of [notofonts](https://github.com/notofonts/notofonts.github.io) and [noto-cjk](https://github.com/notofonts/noto-cjk) that the app's text needs. To see which files those are, run the app once with the network on and look at the font requests in the browser's developer tools.
+
+- A packaged font is used before any download, online too, so a page looks the same with and without the network.
+- Ship complete, current files. A file that lacks a character its family should cover (a subset, or an older version) is replaced by the download the first time such a character is needed, and that download fails offline or under a blocking policy.
+- The files must be in the app project: fonts in a class library are served under the library's name and aren't found.
 
 ### Disabling fallback
 
