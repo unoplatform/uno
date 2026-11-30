@@ -6,7 +6,7 @@ and, for iOS/tvOS, the changed lines.
 .DESCRIPTION
 This script inspects the diff between the PR head and its target branch to figure out which
 optional test stages or lanes (template tests, the screenshot comparison, WebGPU, WebAssembly
-threads, iOS runtime-test groups 1-3 and tvOS) should execute. It sets Azure DevOps variables (both
+threads, the iOS runtime-test groups after group 0, and tvOS) should execute. It sets Azure DevOps variables (both
 standard and task output) for each scope so subsequent stages can conditionally run.
 
 When the script cannot determine scope (e.g., non-PR build or git fetch failure) it enables
@@ -43,7 +43,7 @@ $scopeVariables = [ordered]@{
 #                           the build inputs of its SamplesApp publish (Directory.Build/Packages
 #                           files, the net11 SDK pin, and .vsts-ci.yml and the uno-check install
 #                           template for uno-check updates).
-#   UIKitTestsRequired    - "Run the full Apple lanes": iOS Skia runtime-test groups 1-3 (every PR
+#   UIKitTestsRequired    - "Run the full Apple lanes": the iOS Skia runtime-test groups other than 0 (every PR
 #                           builds the iOS app and runs group 0) and the tvOS stage, all on
 #                           per-minute Mac agents. Set by iOS/tvOS paths (including PascalCase names
 #                           like iOSResourceConverter), the Apple toolchain and the files that gate
@@ -141,7 +141,7 @@ if (-not $changedFiles) {
     if (-not $scopeVariables['UIKitTestsRequired']) {
         # Nothing changed, so the extra iOS groups have nothing to test; tag the build like any other group-0-only run.
         Write-Host "##vso[build.addbuildtag]ios-group0-only"
-        Write-Host "The PR diff is empty: Tests - iOS runs only its app build and Skia group 0 on this PR (build tag ios-group0-only)."
+        Write-Host "The PR diff is empty: Tests - iOS skips its Skia runtime-test groups other than 0 on this PR (build tag ios-group0-only)."
     }
     Publish-TestScopes -Values $scopeVariables
     return
@@ -210,9 +210,9 @@ if (-not $scopeVariables['UIKitTestsRequired']) {
     # Skipped groups look like any other skipped job, and GitHub shows the same green check, so tag the build.
     Write-Host "##vso[build.addbuildtag]ios-group0-only"
     if ($labelsRead) {
-        Write-Host "No iOS/tvOS paths, changed lines or '$uikitLabel' label: Tests - iOS runs only its app build and Skia group 0 on this PR (build tag ios-group0-only). To run every group, add the label and comment '/azp run' on the PR (rerunning failed jobs reuses this result)."
+        Write-Host "No iOS/tvOS paths, changed lines or '$uikitLabel' label: Tests - iOS skips its Skia runtime-test groups other than 0 on this PR (build tag ios-group0-only). To run every group, add the label and comment '/azp run' on the PR (rerunning failed jobs reuses this result)."
     } else {
-        Write-Host "No iOS/tvOS paths or changed lines, and the PR's labels couldn't be read: Tests - iOS runs only its app build and Skia group 0 on this PR (build tag ios-group0-only). If the PR has the '$uikitLabel' label, comment '/azp run' or push again to try again; the read can fail again while GitHub's anonymous rate limit is hit."
+        Write-Host "No iOS/tvOS paths or changed lines, and the PR's labels couldn't be read: Tests - iOS skips its Skia runtime-test groups other than 0 on this PR (build tag ios-group0-only). If the PR has the '$uikitLabel' label, comment '/azp run' or push again to try again; the read can fail again while GitHub's anonymous rate limit is hit."
     }
 }
 

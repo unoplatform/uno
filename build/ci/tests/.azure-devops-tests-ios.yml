@@ -14,7 +14,8 @@ parameters:
   condition: ''
   # When set, replaces `condition` for every group but key '0', so a lane can run one group on every
   # build and the rest only when needed. It replaces rather than adds: include the lane's own gate if
-  # you set both.
+  # you set both. It needs one job per group: a `strategy.matrix` has a single condition, so moving
+  # the groups to a matrix would drop this split.
   extraGroupsCondition: ''
 
   # Runtime Test Groups
