@@ -1,4 +1,4 @@
-// MUX Reference GridViewItemDataAutomationPeer_Partial.cpp, tag winui3/release/1.8.4
+// MUX Reference GridViewItemDataAutomationPeer_Partial.cpp
 
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
