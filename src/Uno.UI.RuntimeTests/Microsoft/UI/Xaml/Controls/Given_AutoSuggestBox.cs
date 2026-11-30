@@ -1408,9 +1408,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			// When popup is open, interior corners should be squared off
 			// The flyout might open up or down, so we check for either configuration
+			static bool IsZero(double value) => Math.Abs(value) < 0.0001;
+
 			var textBoxCornerRadius = textBox.CornerRadius;
-			var isOpenDown = textBoxCornerRadius.BottomLeft == 0 && textBoxCornerRadius.BottomRight == 0;
-			var isOpenUp = textBoxCornerRadius.TopLeft == 0 && textBoxCornerRadius.TopRight == 0;
+			var isOpenDown = IsZero(textBoxCornerRadius.BottomLeft) && IsZero(textBoxCornerRadius.BottomRight);
+			var isOpenUp = IsZero(textBoxCornerRadius.TopLeft) && IsZero(textBoxCornerRadius.TopRight);
 
 			Assert.IsTrue(isOpenDown || isOpenUp,
 				$"TextBox corner radius should have squared interior corners. Actual: TL={textBoxCornerRadius.TopLeft}, TR={textBoxCornerRadius.TopRight}, BL={textBoxCornerRadius.BottomLeft}, BR={textBoxCornerRadius.BottomRight}");
@@ -1427,12 +1429,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				// Popup corners opposite to textbox should be squared
 				if (isOpenDown)
 				{
-					Assert.IsTrue(popupCornerRadius.TopLeft == 0 && popupCornerRadius.TopRight == 0,
+					Assert.IsTrue(IsZero(popupCornerRadius.TopLeft) && IsZero(popupCornerRadius.TopRight),
 						$"Popup border should have squared top corners when opening down. Actual: TL={popupCornerRadius.TopLeft}, TR={popupCornerRadius.TopRight}");
 				}
 				else
 				{
-					Assert.IsTrue(popupCornerRadius.BottomLeft == 0 && popupCornerRadius.BottomRight == 0,
+					Assert.IsTrue(IsZero(popupCornerRadius.BottomLeft) && IsZero(popupCornerRadius.BottomRight),
 						$"Popup border should have squared bottom corners when opening up. Actual: BL={popupCornerRadius.BottomLeft}, BR={popupCornerRadius.BottomRight}");
 				}
 			}
