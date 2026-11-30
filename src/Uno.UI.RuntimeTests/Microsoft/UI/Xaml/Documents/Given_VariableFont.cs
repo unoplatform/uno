@@ -7,6 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 #if __SKIA__
 using Microsoft.UI.Text;
+using SkiaSharp;
 using Uno.UI.Composition.Drawing;
 using Windows.UI.Text;
 #endif
@@ -35,12 +36,22 @@ public class Given_VariableFont
 
 		var run = font.Shape(Text, TextDirection.LeftToRight);
 
+		// FreeType hints advances to whole pixels, which HarfBuzz rightly doesn't; compare against the unhinted instance.
+		var native = ((SkiaFont)font).NativeFont;
+		using SKFont unhinted = new(native.Typeface, native.Size)
+		{
+			Hinting = SKFontHinting.None,
+			LinearMetrics = true,
+			Subpixel = true,
+		};
+
 		var shapedWidth = 0f;
 		var instanceWidth = 0f;
 		for (var i = 0; i < run.Count; i++)
 		{
 			shapedWidth += run.Advances[i];
-			instanceWidth += font.GetGlyphAdvance(run.Glyphs[i]);
+			Span<ushort> glyph = [run.Glyphs[i]];
+			instanceWidth += unhinted.MeasureText(glyph, null);
 		}
 
 		Assert.AreEqual(instanceWidth, shapedWidth, 1f, $"Shaped width {shapedWidth} doesn't match the wght={weight} instance width {instanceWidth}.");
