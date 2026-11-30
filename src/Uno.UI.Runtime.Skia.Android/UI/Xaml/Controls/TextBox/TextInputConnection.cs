@@ -190,6 +190,8 @@ class TextInputConnection : BaseInputConnection
 
 			if (ActiveTextBox is not null)
 			{
+				// Pending so the text change itself lands the caret here instead of passing through 0.
+				ActiveTextBox.SetPendingSelection(selectionStart, selectionEnd - selectionStart);
 				ActiveTextBox.ProcessTextInput(_editable?.ToString() ?? string.Empty);
 				ActiveTextBox.Select(selectionStart, selectionEnd - selectionStart);
 			}
