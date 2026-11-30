@@ -540,7 +540,7 @@ public partial class ListViewBaseTests
 				  </ListView.ItemTemplate>
 			   </ListView>");
 
-			if(hookToContainerContentChangingEvent)
+			if (hookToContainerContentChangingEvent)
 			{
 				lv.ContainerContentChanging += (sender, args) =>
 				{
@@ -846,7 +846,7 @@ public partial class ListViewBaseTests
 		await TestServices.WindowHelper.WaitForIdle();
 		UIExecutor.Execute(() =>
 		{
-			var focusedItem  =  (Button)FocusManager.GetFocusedElement(TestServices.WindowHelper.WindowContent.XamlRoot);
+			var focusedItem = (Button)FocusManager.GetFocusedElement(TestServices.WindowHelper.WindowContent.XamlRoot);
 			Verify.AreEqual("Item", focusedItem.Content.ToString());
 
 			// Delete the focused Item
@@ -866,7 +866,7 @@ public partial class ListViewBaseTests
 		// Validate that tabbing from before button, goes into the gridview and sets focus on the new first item
 		UIExecutor.Execute(() =>
 		{
-			var focusedItem  =  (Button)FocusManager.GetFocusedElement(TestServices.WindowHelper.WindowContent.XamlRoot);
+			var focusedItem = (Button)FocusManager.GetFocusedElement(TestServices.WindowHelper.WindowContent.XamlRoot);
 			Verify.AreEqual("Item1", focusedItem.Content.ToString());
 		});
 	}
