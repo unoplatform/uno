@@ -416,15 +416,10 @@ namespace Uno.UI.DataBinding
 					// Free to reuse: OnDataContextChanged disposed the previous subscription first.
 					var valueHandler = valueHandlers[i] ?? new PropertyChangedValueHandler(this);
 					valueHandler.PreviousValue = null;
-					valueHandler.IsActive = true;
 
 					var handlerDisposable = handler.Register(dataContextStorage, PropertyName, valueHandler);
 
-					if (handlerDisposable is null)
-					{
-						valueHandler.IsActive = false;
-					}
-					else
+					if (handlerDisposable is not null)
 					{
 						if (FeatureConfiguration.Binding.IgnoreINPCSameReferences)
 						{
@@ -446,8 +441,7 @@ namespace Uno.UI.DataBinding
 						{
 							var previousValue = valueHandler.PreviousValue;
 
-							// The handler outlives the subscription: ignore late callbacks and don't keep the last value alive.
-							valueHandler.IsActive = false;
+							// The handler outlives the subscription: don't keep the last value alive.
 							valueHandler.PreviousValue = null;
 							handlerDisposable.Dispose();
 							OnPropertyChanged(previousValue, DependencyProperty.UnsetValue, shouldRaiseValueChanged: false);
@@ -542,20 +536,13 @@ namespace Uno.UI.DataBinding
 
 				public object? PreviousValue { get; set; }
 
-				// False between subscriptions: a callback already dispatched by a disposed registration is ignored.
-				public bool IsActive { get; set; }
-
-				// Lazy: only the INotifyPropertyChanged registration needs it.
+				// Lazy: only the INotifyPropertyChanged registration needs it. Self references are never returned to the pool,
+				// so it is rented once per handler and freed by its finalizer.
 				public ManagedWeakReference WeakReference
 					=> _self ??= WeakReferencePool.RentSelfWeakReference(this);
 
 				public void NewValue()
 				{
-					if (!IsActive)
-					{
-						return;
-					}
-
 					var newValue = _owner.GetSourceValue();
 
 					_owner.OnPropertyChanged(PreviousValue, newValue, shouldRaiseValueChanged: true);
