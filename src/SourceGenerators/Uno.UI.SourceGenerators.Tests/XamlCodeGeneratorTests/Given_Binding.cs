@@ -1000,6 +1000,47 @@ public class Given_Binding
 	}
 
 	[TestMethod]
+	public async Task When_TemplateBinding_In_Template_Without_TargetType_Uses_General_Path()
+	{
+		var xamlFiles = new[]
+		{
+			new XamlFile("MainPage.xaml",
+				"""
+				<Page
+					x:Class="TestRepro.MainPage"
+					xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+					<Page.Resources>
+						<Style x:Key="ControlStyle" TargetType="Control">
+							<Setter Property="Template">
+								<Setter.Value>
+									<ControlTemplate>
+										<Grid Tag="{TemplateBinding TabIndex}" />
+									</ControlTemplate>
+								</Setter.Value>
+							</Setter>
+						</Style>
+					</Page.Resources>
+				</Page>
+				"""),
+		};
+
+		var test = new Verify.Test(xamlFiles)
+		{
+			TestState = { Sources = { _emptyCodeBehind } },
+			TestBehaviors = TestBehaviors.SkipGeneratedSourcesCheck,
+			GeneratedSourcesVerifier = generatedSources =>
+			{
+				var generated = generatedSources.Single(source => source.Key.Contains("MainPage_", StringComparison.Ordinal)).Value;
+
+				Assert.IsFalse(generated.Contains("SetTemplateBinding", StringComparison.Ordinal));
+			},
+		};
+
+		await test.RunAsync();
+	}
+
+	[TestMethod]
 	public async Task When_Static_XBind_Property_In_DataTemplate_Without_DataType()
 	{
 		var xamlFiles = new[]
