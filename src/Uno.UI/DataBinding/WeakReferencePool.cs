@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using Uno.Foundation.Logging;
 
 namespace Uno.UI.DataBinding
 {
@@ -105,7 +104,7 @@ namespace Uno.UI.DataBinding
 				lock (_gate)
 				{
 					// Checked again under the lock: a concurrent return of the same reference may have won.
-					if (!managedWeakReference.IsDisposed && _weakReferencePool.Count < MaxReferences)
+					if (!managedWeakReference.IsDisposed)
 					{
 						var targetHandle = managedWeakReference.GetUnsafeTargetHandle();
 
@@ -113,7 +112,8 @@ namespace Uno.UI.DataBinding
 						// We're not release it if it's the case.
 						var ownerHandle = owner is IWeakReferenceProvider ? null : managedWeakReference.GetUnsafeOwnerHandle();
 
-						// Disposed before the handles can be rented again, so a concurrent reader sees it as disposed.
+						// Always disposed, even when the pool is full, and before the handles can be rented again:
+						// a reader racing the return sees it as disposed.
 						managedWeakReference.Dispose();
 
 						ReturnUnsafeWeakReference(targetHandle);
@@ -125,7 +125,7 @@ namespace Uno.UI.DataBinding
 
 		private static void ReturnUnsafeWeakReference(ManagedGCHandle handle)
 		{
-			if (handle != null)
+			if (handle != null && _weakReferencePool.Count < MaxReferences)
 			{
 				_weakReferencePool.Push(handle);
 			}
