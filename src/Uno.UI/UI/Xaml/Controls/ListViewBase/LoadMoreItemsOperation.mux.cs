@@ -1,7 +1,7 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference incrementalloading.h, incrementalloading.cpp, tag winui3/release/2.5.1, commit ba3a8d59e6d
+// MUX Reference incrementalloading.h, incrementalloading.cpp
 
 //  Abstract:
 //      Provides the async operation implementation required for ListViewBase's
