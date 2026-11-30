@@ -40,4 +40,21 @@ public class Given_X11ConfigureThrottle
 
 		Assert.AreEqual(TimeSpan.FromMilliseconds(1), result);
 	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26161")]
+	public void When_EventsArriveAtZeroFiveAndSeventeen_Then_ConfigureCallbacksAreFrameSpaced()
+	{
+		const double firstConfigureTime = 0;
+		const double secondEventTime = 5;
+		const double thirdEventTime = 17;
+
+		var secondDelay = X11ConfigureThrottle.GetRemainingFrameInterval(FrameIntervalMs, secondEventTime - firstConfigureTime);
+		var secondConfigureTime = secondEventTime + secondDelay.TotalMilliseconds;
+		var thirdDelay = X11ConfigureThrottle.GetRemainingFrameInterval(FrameIntervalMs, thirdEventTime - secondConfigureTime);
+		var thirdConfigureTime = thirdEventTime + thirdDelay.TotalMilliseconds;
+
+		Assert.AreEqual(FrameIntervalMs, secondConfigureTime - firstConfigureTime, Tolerance);
+		Assert.AreEqual(FrameIntervalMs, thirdConfigureTime - secondConfigureTime, Tolerance);
+	}
 }

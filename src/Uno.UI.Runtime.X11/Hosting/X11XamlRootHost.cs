@@ -115,6 +115,7 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 		{
 			_configureTimer.Stop();
 			_configureScheduled = 0;
+			Interlocked.Exchange(ref _lastConfigureTime, _stopwatch.ElapsedMilliseconds);
 			_configureCallback();
 		};
 
@@ -779,13 +780,14 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 		if (Interlocked.Exchange(ref _configureScheduled, 1) == 0)
 		{
 			var now = _stopwatch.ElapsedMilliseconds;
-			var delta = now - Interlocked.Exchange(ref _lastConfigureTime, now);
+			var delta = now - Interlocked.Read(ref _lastConfigureTime);
 			var frameIntervalMs = 1000.0 / X11ApplicationHost.RenderFrameRate;
 			if (delta > frameIntervalMs)
 			{
 				QueueAction(this, () =>
 				{
 					_configureScheduled = 0;
+					Interlocked.Exchange(ref _lastConfigureTime, _stopwatch.ElapsedMilliseconds);
 					_configureCallback();
 				});
 			}
