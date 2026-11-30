@@ -64,6 +64,8 @@ namespace Uno.UI
 
 		private static void AdjustStartedCount(int delta) => Interlocked.Add(ref _startedCount, delta);
 
+		private static bool AnyActivityStarted => Volatile.Read(ref _startedCount) > 0;
+
 		private long _lastActivation;
 		private bool _isStarted;
 
@@ -369,7 +371,7 @@ namespace Uno.UI
 
 			// The app goes to the background with its last visible activity, not with each window.
 			// A configuration-driven re-creation starts its replacement right away.
-			if (Volatile.Read(ref _startedCount) == 0 && !IsChangingConfigurations)
+			if (!AnyActivityStarted && !IsChangingConfigurations)
 			{
 				Microsoft.UI.Xaml.Application.Current?.RaiseEnteredBackground(() => Microsoft.UI.Xaml.Application.Current?.RaiseSuspending());
 			}
