@@ -297,6 +297,8 @@ On WebAssembly, emoji are drawn in color with Noto Color Emoji. The first emoji 
 
 Symbols that default to text presentation, such as U+2764 HEAVY BLACK HEART or U+26A0 WARNING SIGN, stay monochrome unless U+FE0F follows them, and U+FE0E asks for the monochrome form of an emoji where a text font has one.
 
+If your app names its own emoji font in `FontFamily`, the emoji that font has are drawn from it, and Noto Color Emoji isn't downloaded for them. With a monochrome emoji font, U+FE0F still asks for color, and takes Noto Color Emoji.
+
 ### Disabling fallback
 
 To render text only from the fonts your app asks for, register the built-in provider with fallback turned off:
