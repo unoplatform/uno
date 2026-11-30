@@ -152,7 +152,7 @@ public partial class ListViewBaseTests
 		await ValidateHeaderArrangBounds(false /*useListView*/);
 	}
 
-	public async Task ValidateHeaderArrangBounds(bool useListView)
+	private async Task ValidateHeaderArrangBounds(bool useListView)
 	{
 		Microsoft.UI.Xaml.Controls.ListViewBase list = null;
 		UnoAutoResetEvent listLoaded = new(false);
