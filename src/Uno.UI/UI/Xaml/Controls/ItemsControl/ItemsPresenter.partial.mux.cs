@@ -495,7 +495,7 @@ public partial class ItemsPresenter
 				headerRect.X != m_lastHeaderArrangeRect.X || headerRect.Width != m_lastHeaderArrangeRect.Width ||
 				footerRect.X != m_lastFooterArrangeRect.X || footerRect.Width != m_lastFooterArrangeRect.Width ||
 				panelRect.X != m_lastPanelArrangeRect.X || panelRect.Width != m_lastPanelArrangeRect.Width :
-			/* isVertical */
+				/* isVertical */
 				headerRect.Y != m_lastHeaderArrangeRect.Y || headerRect.Height != m_lastHeaderArrangeRect.Height ||
 				footerRect.Y != m_lastFooterArrangeRect.Y || footerRect.Height != m_lastFooterArrangeRect.Height ||
 				panelRect.Y != m_lastPanelArrangeRect.Y || panelRect.Height != m_lastPanelArrangeRect.Height;
@@ -1105,75 +1105,75 @@ public partial class ItemsPresenter
 		switch (index)
 		{
 			case PanelSentinelIndex: // panel
-			{
-				var panelSize = GetPanelSize();
+				{
+					var panelSize = GetPanelSize();
 
-				if (isHorizontal)
-				{
-					size = panelSize.Width;
+					if (isHorizontal)
+					{
+						size = panelSize.Width;
+					}
+					else
+					{
+						size = panelSize.Height;
+					}
 				}
-				else
-				{
-					size = panelSize.Height;
-				}
-			}
-			break;
+				break;
 			case FooterSentinelIndex: // footer
-			{
-				var footerSize = GetFooterSize();
-
-				if (isHorizontal)
 				{
-					size = footerSize.Width;
-				}
-				else
-				{
-					size = footerSize.Height;
-				}
+					var footerSize = GetFooterSize();
 
-				break;
-			}
+					if (isHorizontal)
+					{
+						size = footerSize.Width;
+					}
+					else
+					{
+						size = footerSize.Height;
+					}
+
+					break;
+				}
 			case TrailingPaddingSentinelIndex: // Trailing padding
-			{
-				if (isHorizontal)
 				{
-					size = padding.Right;
-				}
-				else
-				{
-					size = padding.Bottom;
-				}
+					if (isHorizontal)
+					{
+						size = padding.Right;
+					}
+					else
+					{
+						size = padding.Bottom;
+					}
 
-				break;
-			}
+					break;
+				}
 			case LeadingPaddingSentinelIndex: // Leading padding
-			{
-				if (isHorizontal)
 				{
-					size = padding.Left;
-				}
-				else
-				{
-					size = padding.Top;
-				}
+					if (isHorizontal)
+					{
+						size = padding.Left;
+					}
+					else
+					{
+						size = padding.Top;
+					}
 
-				break;
-			}
+					break;
+				}
 			case HeaderSentinelIndex: // header
-			{
-				var headerSize = GetHeaderSize();
-
-				if (isHorizontal)
 				{
-					size = headerSize.Width;
-				}
-				else
-				{
-					size = headerSize.Height;
-				}
+					var headerSize = GetHeaderSize();
 
-				break;
-			}
+					if (isHorizontal)
+					{
+						size = headerSize.Width;
+					}
+					else
+					{
+						size = headerSize.Height;
+					}
+
+					break;
+				}
 		}
 
 		return size;
