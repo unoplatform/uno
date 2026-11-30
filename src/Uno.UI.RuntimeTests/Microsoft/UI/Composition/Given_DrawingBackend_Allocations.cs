@@ -58,6 +58,11 @@ public class Given_DrawingBackend_Allocations
 	// glyph, so only noise of a few objects may differ.
 	private const long MaxReplayGrowth = 1024;
 
+	// A fill drawn as one large fan stages its vertices in the frame's scratch buffer, then uploads them. A rebuild of a
+	// recording made of one such fill reuses the scratch and uploads the vertices from it: what it allocates is the op,
+	// not the vertices again (two 32 MB arrays for the stroke below, one to stage it and one to pack it).
+	private const long MaxLargeFanRebuildBytes = 4L * 1024 * 1024;
+
 	// Fill content unique to this process and to each recording, retries included: the arena shares the geometry of
 	// identical fill-only recordings, and content an earlier test recorded would leave nothing to build.
 	private static readonly Windows.UI.Color _fillColor = Windows.UI.Color.FromArgb(255, (byte)Random.Shared.Next(256), (byte)Random.Shared.Next(256), (byte)Random.Shared.Next(256));
@@ -134,6 +139,67 @@ public class Given_DrawingBackend_Allocations
 
 		var perCharacter = (large - small) / 18_000.0;
 		Assert.IsTrue(perCharacter <= MaxTextBytesPerCharacter, $"A repaint after a selection change allocates {perCharacter:0.0} bytes per character ({small} B at 2,000 characters, {large} B at 20,000); at most {MaxTextBytesPerCharacter} expected.");
+	}
+
+	[TestMethod]
+	public async Task When_Large_Fan_ReRecorded_Then_Its_Vertices_Are_Not_Allocated_Again()
+	{
+		var factory = await LoadFactory();
+		// 2,500 polylines of 40 points, one stroke: one fan of about 600,000 vertices. Recorded outside the measure, in
+		// a new colour each time, so no earlier build can be shared and each render rebuilds the fan.
+		var zigzags = Zigzags(2_500);
+		// The scratch is kept while large fills come less than a second apart: widened, so a slow machine's iterations
+		// still count as consecutive.
+		var device = Type.GetType("Uno.UI.Composition.WebGpu.WebGpuDevice, Uno.UI.Composition.WebGpu", throwOnError: true)!;
+		var idle = device.GetField("BigScratchIdleTicks", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var savedIdle = (long)idle.GetValue(null)!;
+		idle.SetValue(null, 60 * System.Diagnostics.Stopwatch.Frequency);
+		long bytes;
+		try
+		{
+			bytes = await MinBytes(() => RecordStroke(factory, zigzags, (byte)(++_fillPhase), 1.5f), record => Render(factory, record));
+		}
+		finally
+		{
+			idle.SetValue(null, savedIdle);
+		}
+
+		Assert.IsTrue(bytes <= MaxLargeFanRebuildBytes, $"Rebuilding a stroke of 2,500 polylines allocates {bytes} B; at most {MaxLargeFanRebuildBytes} B expected.");
+	}
+
+	[TestMethod]
+	public async Task When_An_Op_Is_Larger_Than_A_Chunk_Then_It_And_The_Ops_Around_It_Are_Drawn()
+	{
+		var factory = await LoadFactory();
+
+		// The stroke of 2,500 polylines is one op past an arena chunk, uploaded in a chunk of its own between the rects
+		// packed before and after it: each has to be drawn from its own chunk and offset. It is replayed a second time
+		// moved up so that its last polyline lands at y = 20, between the first replay's first two: its tail is checked too.
+		var recorder = factory.CreateRecording();
+		recorder.DrawRect(new Rect(0, 0, Width, Height), Colors.White);
+		recorder.DrawRect(new Rect(600, 10, 40, 40), Colors.Blue);
+		recorder.StrokePath(Zigzags(2_500), Colors.Red, 4f);
+		recorder.DrawRect(new Rect(600, 100, 40, 40), Colors.Lime);
+		using var record = recorder.Finish();
+		using var texture = factory.RenderOffscreen(Width, Height, session =>
+		{
+			record.Replay(session);
+			session.Save();
+			session.Translate(0, -20 * 2_499 + 10);
+			record.Replay(session);
+			session.Restore();
+		});
+		using var image = await factory.SnapshotAsync(texture);
+		var pixels = new byte[Width * Height * 4];
+		image.CopyPixels(pixels);
+
+		Assert.IsTrue(Near(pixels, Width, 620, 30, Colors.Blue), "The rect packed before the stroke is wrong.");
+		// On the first polyline's second segment, inside the 4 px pen; then the last polyline's, from the second replay;
+		// then the background below it.
+		Assert.IsTrue(Near(pixels, Width, 36, 11, Colors.Red), "The stroke's head is not drawn.");
+		Assert.IsTrue(Near(pixels, Width, 36, 21, Colors.Red), "The stroke's tail is not drawn.");
+		Assert.IsTrue(Near(pixels, Width, 36, 26, Colors.White), "The stroke is drawn out of place.");
+		Assert.IsTrue(Near(pixels, Width, 620, 120, Colors.Lime), "The rect packed after the stroke is wrong.");
 	}
 
 	// Content large enough to cross what a build splits it into: glyphs past several 1 MB vertex chunks and spread

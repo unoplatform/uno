@@ -105,7 +105,7 @@ internal sealed unsafe partial class WebGpuFrame
 		{
 			if (_scratchBuf is not null)
 			{
-				_d.ReturnVerts(_scratchBuf);
+				_d.ReturnScratch(_scratchBuf);
 				_scratchBuf = null;
 			}
 			Coverage.ReturnPooled();
@@ -600,7 +600,7 @@ internal sealed unsafe partial class WebGpuFrame
 	// Reused so the per-frame op build does not allocate a list and an array per primitive. Rented from the device on
 	// first use and handed back when the frame ends, so its array is not reallocated every frame.
 	private VertBuf _scratchBuf;
-	private VertBuf Scratch => _scratchBuf ??= _d.RentVerts();
+	private VertBuf Scratch => _scratchBuf ??= _d.RentScratch();
 
 	// A recording's op staged before it is packed into the bag's arena, which copies it.
 	private VertBuf ClearedScratch()
@@ -762,6 +762,17 @@ internal sealed unsafe partial class WebGpuFrame
 	private nint PackVerts(OwnedResources owned, ReadOnlySpan<float> data, int stride)
 	{
 		var arena = owned.Arena ??= _d.RentVerts();
+		var ranges = owned.PackedVertexRanges ??= new List<(int Chunk, uint First)>();
+		// An op larger than a chunk goes up in a chunk of its own, straight from where it was staged: copied into the
+		// arena, it would grow the arena's array to its size on every rebuild.
+		if (data.Length > ArenaChunkFloats)
+		{
+			if (arena.Count > 0) { FlushArena(owned); }
+			UploadChunk(owned, data);
+			ranges.Add((owned.ArenaChunks.Count - 1, 0));
+			return -ranges.Count;
+		}
+
 		// A full chunk is uploaded now and its staging reused: the queue copies the data on the write.
 		if (arena.Count > 0 && arena.Count + stride + data.Length > ArenaChunkFloats) { FlushArena(owned); }
 
@@ -769,24 +780,27 @@ internal sealed unsafe partial class WebGpuFrame
 		if (misaligned != 0) { arena.Grow(stride - misaligned).Clear(); }
 		var first = arena.Count / stride;
 		data.CopyTo(arena.Grow(data.Length));
-		var ranges = owned.PackedVertexRanges ??= new List<(int Chunk, uint First)>();
 		ranges.Add((owned.ArenaChunks?.Count ?? 0, (uint)first));
 		return -ranges.Count;
 	}
 
 	private void FlushArena(OwnedResources owned)
 	{
-		var arena = owned.Arena;
-		var size = arena.Count * sizeof(float);
+		UploadChunk(owned, owned.Arena.Span);
+		owned.Arena.Clear();
+	}
+
+	private void UploadChunk(OwnedResources owned, ReadOnlySpan<float> data)
+	{
+		var size = data.Length * sizeof(float);
 		var buffer = _d.BufferPool.RentHeld(size, BufferUsage.Vertex | BufferUsage.CopyDst);
 		if (buffer != null)
 		{
-			fixed (float* p = arena.A) { Api.QueueWriteBuffer(_d.Q, buffer, 0, p, (nuint)size); }
+			fixed (float* p = data) { Api.QueueWriteBuffer(_d.Q, buffer, 0, p, (nuint)size); }
 			owned.Buffers.Add((nint)buffer);
 		}
 		// A refused chunk keeps its index; its ops are given nothing to draw when they are realized.
 		(owned.ArenaChunks ??= new()).Add((nint)buffer);
-		arena.Clear();
 	}
 
 	/// <summary>Uploads a finished bag's last arena chunk and points every op at the chunk it landed in.</summary>
