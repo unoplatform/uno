@@ -292,20 +292,25 @@ interface Window {
 }
 declare namespace Windows.Media {
     class SpeechRecognizer {
-        private static dispatchResult;
-        private static dispatchHypothesis;
-        private static dispatchStatus;
-        private static dispatchError;
         private static instanceMap;
+        private static dispatchers;
         private managedId;
+        private culture;
         private recognition;
+        private completed;
+        private disposed;
         private constructor();
         static initialize(managedId: string, culture: string): void;
         static recognize(managedId: string): boolean;
         static removeInstance(managedId: string): void;
+        private startAsync;
+        private tryEnableOnDeviceRecognition;
         private onResult;
         private onSpeechStart;
+        private onNoMatch;
         private onError;
+        private onEnd;
+        private static getExports;
     }
 }
 declare namespace Windows.Networking.Connectivity {
@@ -598,12 +603,22 @@ declare namespace Windows.System.Display {
 }
 declare namespace Windows.System {
     class Launcher {
+        private static readonly fileUrlLifetimeMs;
         /**
         * Load the specified URL into a new tab or window
         * @param url URL to load
         * @returns "True" or "False", depending on whether a new window could be opened or not
         */
         static open(url: string): string;
+        /**
+        * Opens file content in a new tab, so the browser displays it (PDF, images, text, media)
+        * or downloads it. Falls back to a plain download when the new tab is blocked.
+        * @param content File content
+        * @param contentType MIME type of the content
+        * @param fileName Name used when the file is downloaded
+        * @returns "True" once the file has been handed to the browser
+        */
+        static openFile(content: ArrayLike<number>, contentType: string, fileName: string): string;
     }
 }
 declare class BatteryManager {
