@@ -90,6 +90,7 @@ public partial class GridView : ListViewBase
 	{
 		GridViewItem spItem;
 
+		// Uno: also flagged here for container paths that bypass IGeneratorHost.
 		spItem = new GridViewItem() { IsGeneratedContainer = true };
 
 		return spItem;
@@ -101,6 +102,7 @@ public partial class GridView : ListViewBase
 	{
 		GridViewHeaderItem spContainer;
 
+		// Uno: also flagged here for container paths that bypass IGeneratorHost.
 		spContainer = new GridViewHeaderItem() { IsGeneratedContainer = true };
 
 		return spContainer;
