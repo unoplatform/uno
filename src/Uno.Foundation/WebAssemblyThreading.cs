@@ -1,18 +1,20 @@
-﻿using System.Runtime.InteropServices.JavaScript;
+﻿using System;
+using System.Runtime.InteropServices.JavaScript;
 
 namespace Uno.Foundation;
 
 public static partial class WebAssemblyThreading
 {
-	public static void Initialize()
+	static WebAssemblyThreading()
 	{
-		var window = NativeMethods.GetWindowObject();
-
-		IsThreadingEnabled = NativeMethods.IsThreadingEnabled();
-		WindowObject = window;
+		if (OperatingSystem.IsBrowser())
+		{
+			IsThreadingEnabled = NativeMethods.IsThreadingEnabled();
+			WindowObject = NativeMethods.GetWindowObject();
+		}
 	}
 
-	public static bool IsThreadingEnabled { get; private set; }
+	public static bool IsThreadingEnabled { get; }
 
 	/// <summary>
 	/// Passing the Window object as an argument to a JSImport routes the call to the Main browser thread.
@@ -20,7 +22,7 @@ public static partial class WebAssemblyThreading
 	/// Use this for JSImports calls inside JSWebWorker.
 	/// See: JSProxyContext.SealJSImportCapturing().
 	/// </summary>
-	public static JSObject WindowObject { get; private set; }
+	public static JSObject WindowObject { get; }
 
 	internal static partial class NativeMethods
 	{
