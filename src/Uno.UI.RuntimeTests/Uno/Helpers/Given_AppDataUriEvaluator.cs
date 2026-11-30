@@ -226,6 +226,32 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_Helpers
 		{
 			Assert.IsFalse(ApiInformation.IsMethodPresent("Microsoft.UI.Composition.Compositor, Uno.UI.Composition", "IDontExist"));
 		}
+
+		[TestMethod]
+		[DataRow("ms-appx:///Assets/Fonts/x.ttf", "https://app.example/package_1/Assets/Fonts/x.ttf")]
+		[DataRow("ms-appx:///Assets/a%23b%3Fc.ttf", "https://app.example/package_1/Assets/a%23b%3Fc.ttf", DisplayName = "escaped # and ? stay in the path")]
+		[DataRow("ms-appx:///Assets/a%20b.ttf", "https://app.example/package_1/Assets/a%20b.ttf")]
+		[DataRow("ms-appx:///", null, DisplayName = "no path")]
+		[DataRow("ms-appx:///Assets/./x.ttf", null)]
+		[DataRow("ms-appx:///Assets/%2E%2E/%2E%2E/x.ttf", null, DisplayName = "escaped dot segments")]
+		[DataRow("ms-appx:///Assets%2F..%2F..%2Fx.ttf", null, DisplayName = "escaped separators")]
+		[DataRow("ms-appx:///Assets%5C..%5Cx.ttf", null, DisplayName = "escaped backslashes")]
+		[DataRow("ms-appx:///Assets\\..\\x.ttf", null, DisplayName = "a dot segment between backslashes")]
+		[DataRow("ms-appx:///https://other.example/x.ttf", null, DisplayName = "another origin")]
+		[DataRow("ms-appx:///javascript:alert(1)", null, DisplayName = "another scheme")]
+		public void When_Package_Asset_Mapped_Then_It_Stays_In_The_Package_Folder(string uri, string expected)
+		{
+			var mapped = AppDataUriEvaluator.MapPackageAsset(new Uri(uri), new Uri("https://app.example/package_1/"));
+
+			Assert.AreEqual(expected, mapped?.AbsoluteUri);
+		}
+
+		[TestMethod]
+		public void When_Package_Root_Has_No_Trailing_Slash_Then_Nothing_Is_Mapped()
+		{
+			// The root is a folder; without its slash every path would resolve next to it, so the ms-appx route is kept.
+			Assert.IsNull(AppDataUriEvaluator.MapPackageAsset(new Uri("ms-appx:///Assets/Fonts/x.ttf"), new Uri("https://app.example/package_1")));
+		}
 	}
 }
 #endif

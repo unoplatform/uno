@@ -327,6 +327,15 @@ internal static class FontDetailsCache
 		FontStyle style)
 		=> ToFontDetails(FontFallback.MatchTextPresentationAsync(FontProvider, codepoint, weight, stretch, style, fontSize), fontSize);
 
+	/// <summary>The emoji font for a codepoint of an emoji sequence, replacing an app's packaged copy that lacks it.</summary>
+	public static Task<FontDetails?> GetEmojiFontForCodepoint(
+		int codepoint,
+		float fontSize,
+		FontWeight weight,
+		FontStretch stretch,
+		FontStyle style)
+		=> ToFontDetails(FontFallback.MatchEmojiFontAsync(FontProvider, codepoint, weight, stretch, style, fontSize), fontSize);
+
 	private static Task<FontDetails?> ToFontDetails(ValueTask<IFont?> match, float fontSize)
 	{
 		if (match.IsCompletedSuccessfully)
