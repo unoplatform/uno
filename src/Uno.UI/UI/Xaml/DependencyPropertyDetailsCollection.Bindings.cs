@@ -90,7 +90,7 @@ namespace Microsoft.UI.Xaml
 		{
 			foreach (var binding in _bindings.Data)
 			{
-				if (binding.IsTemplateBinding)
+				if (binding.TemplateBindingSourceProperty is not null)
 				{
 					binding.ApplyTemplateBindingParent();
 				}
@@ -213,6 +213,11 @@ namespace Microsoft.UI.Xaml
 		{
 			if (GetPropertyDetails(targetProperty) is DependencyPropertyDetails details)
 			{
+				if (details.GetBinding() is { } previousBinding)
+				{
+					_bindings = _bindings.Remove(previousBinding);
+				}
+
 				details.ClearBinding();
 
 				var bindingExpression = new BindingExpression(

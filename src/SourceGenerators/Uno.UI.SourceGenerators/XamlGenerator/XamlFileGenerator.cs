@@ -5828,7 +5828,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				}
 			}
 
-			return CurrentStyleTargetType;
+			return null;
 		}
 
 		private string BuildDependencyProperty(string property, IXamlLocation location)
