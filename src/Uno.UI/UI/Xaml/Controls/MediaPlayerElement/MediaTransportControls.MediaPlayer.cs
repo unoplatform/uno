@@ -75,6 +75,15 @@ namespace Microsoft.UI.Xaml.Controls
 			//IFC_RETURN(spBreakPlaybackSession->add_DownloadProgressChanged(
 			//IFC_RETURN(MediaPlayerExtension_AddIsLoopingEnabledChanged(
 
+			// MediaTransportControls::InitializeVisualStateFromMPE: the player may have changed state before these handlers
+			// were added, such as when it started playing on load, so the cached states are read from it again.
+			var currentState = _mediaPlayer.PlaybackSession.PlaybackState;
+			m_sourceLoaded = currentState
+				is not MediaPlaybackState.None
+				and not MediaPlaybackState.Opening;
+			m_isPlaying = currentState is MediaPlaybackState.Buffering or MediaPlaybackState.Playing;
+			m_isBuffering = currentState == MediaPlaybackState.Buffering;
+
 			if (updateAllVisualAndPropertyStates)
 			{
 				UpdateVisualState();
