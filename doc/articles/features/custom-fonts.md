@@ -86,6 +86,8 @@ protected override async void OnLaunched(LaunchActivatedEventArgs args)
 
 Called before the host is built (in `Program.cs`, before `Build()`), `PreloadAsync` returns `false` and logs a warning, because no font provider is registered yet. Preload only the fonts the first page needs: an awaited preload delays that page until the font has loaded.
 
+`PreloadAsync` returns `true` only when the font asked for has loaded. It returns `false` for a file that is missing or isn't a font, and for a family name the platform doesn't have; text that uses that `FontFamily` is then drawn with the default text font. Use the result to catch a wrong path or family name. The default text font family (`FeatureConfiguration.Font.DefaultTextFontFamily`) is the exception: it counts as loaded when the platform's default font stands in for it, as it does for `Segoe UI` outside Windows. Generic names such as `sans-serif` and aliases such as `Helvetica` are families on some platforms and not on others: on Windows and in the browser they report `false` and are drawn with the default text font.
+
 ### Preloading the emoji font on WebAssembly
 
 In the browser, emoji and the scripts the app's fonts lack are drawn with Noto fonts that are downloaded when text first needs them (see [Font fallback for unsupported codepoints](#font-fallback-for-unsupported-codepoints)). Until a font arrives, the text that needs it is drawn without it. To download the emoji font before the first emoji appears, preload it by its family name:
