@@ -201,6 +201,23 @@ internal sealed class UnicodeParagraphLayout
 			null);
 	}
 
+	// TextStore::DetermineParagraphTextReadingOrder reads one direction for the whole paragraph, from its first strong
+	// character, even past a LineBreak, where the engine would detect each line's own. Null when the text has no line
+	// break, where the engine detects the same.
+	private FlowDirection? DetectParagraphDirection()
+	{
+		foreach (var inline in _inlines)
+		{
+			if (UnicodeText.HasParagraphSeparator(inline.GetText()))
+			{
+				var text = string.Concat(Array.ConvertAll(_inlines, static i => i.GetText()));
+				return UnicodeText.GetContentDirection(text, LayoutKey.FlowDirection);
+			}
+		}
+
+		return null;
+	}
+
 	private UnicodeText Build(int? forcedEllipsisLine)
 	{
 		var options = new UnicodeTextOptions
@@ -210,7 +227,7 @@ internal sealed class UnicodeParagraphLayout
 			ForcedEllipsisLine = forcedEllipsisLine,
 			InlineContainers = _containers.Length == 0 ? null : GetInlineObjectInfo,
 			// TextStore::Initialize: the paragraph reads in the flow direction unless TextReadingOrder is DetectFromContent.
-			ParagraphDirection = LayoutKey.DetectReadingOrder ? null : LayoutKey.FlowDirection,
+			ParagraphDirection = LayoutKey.DetectReadingOrder ? DetectParagraphDirection() : LayoutKey.FlowDirection,
 		};
 
 		return new UnicodeText(
