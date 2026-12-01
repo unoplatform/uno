@@ -106,7 +106,6 @@ namespace Uno.UI.DataBinding
 		{
 			var target = _targetHandle?.Target;
 
-#if NET10_0_OR_GREATER
 			if (_runsOnMono)
 			{
 				Interlocked.MemoryBarrier();
@@ -115,14 +114,10 @@ namespace Uno.UI.DataBinding
 			{
 				Volatile.ReadBarrier();
 			}
-#else
-			Interlocked.MemoryBarrier();
-#endif
 
 			return _disposed ? null : target;
 		}
 
-#if NET10_0_OR_GREATER
 		// Volatile.ReadBarrier's managed body calls itself and only CoreCLR replaces it: Mono overflows the stack.
 		// These OSes run on Mono, so they take the full fence. An Android head on CoreCLR takes it too (correct, slower).
 		private static readonly bool _runsOnMono =
@@ -132,7 +127,6 @@ namespace Uno.UI.DataBinding
 			|| OperatingSystem.IsIOS()
 			|| OperatingSystem.IsTvOS()
 			|| OperatingSystem.IsMacCatalyst();
-#endif
 
 		/// <summary>
 		/// Provides the inner <see cref="WeakReference"/> to the owner
