@@ -295,16 +295,11 @@ internal sealed class TextBandHost
 		return visual;
 	}
 
+	// The setters ignore an unchanged value: an unmoved band keeps its recording.
 	private void Place(TextBandVisual visual, int band)
 	{
-		if (visual.Offset != _offsets[band])
-		{
-			visual.Offset = _offsets[band];
-		}
-		if (visual.Size != _sizes[band])
-		{
-			visual.Size = _sizes[band];
-		}
+		visual.Offset = _offsets[band];
+		visual.Size = _sizes[band];
 	}
 
 	// The band of the line of the character at index.
