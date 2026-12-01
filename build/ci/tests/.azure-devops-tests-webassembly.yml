@@ -46,12 +46,12 @@ jobs:
 
   strategy:
     matrix:
-      # Pull requests into master run the subset in build/ci/tests/pr-platform-runtime-tests.txt, in one group.
+      # Pull requests run the subset in build/ci/tests/pr-platform-runtime-tests.txt, in one group.
       ${{ each group in parameters.testGroups }}:
-        ${{ if or(not(and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master'), ne(variables['UNO_FULL_RUNTIME_TESTS'], 'true'))), eq(group, 0)) }}:
+        ${{ if or(ne(variables['Build.Reason'], 'PullRequest'), eq(group, 0)) }}:
           'Runtime Tests ${{ group }}':
             UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-            ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master'), ne(variables['UNO_FULL_RUNTIME_TESTS'], 'true')) }}:
+            ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
               UITEST_RUNTIME_TEST_GROUP_COUNT: 1
             ${{ else }}:
               UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}

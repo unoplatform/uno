@@ -1,10 +1,8 @@
 #!/bin/bash
-# Prints the base64 runtime-test filter a platform lane uses on a pull request into master, or nothing when
-# the full suite should run. Set UNO_FULL_RUNTIME_TESTS=true at queue time to run everything.
+# Prints the base64 runtime-test filter a platform lane uses on a pull request, or nothing when the full
+# suite should run. Keep the condition in step with the templates, which run a single group on pull requests.
 
-if [ "$BUILD_REASON" != "PullRequest" ] \
-	|| [ "${SYSTEM_PULLREQUEST_TARGETBRANCH#refs/heads/}" != "master" ] \
-	|| [ "$UNO_FULL_RUNTIME_TESTS" = "true" ]; then
+if [ "$BUILD_REASON" != "PullRequest" ]; then
 	exit 0
 fi
 

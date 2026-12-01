@@ -1,4 +1,4 @@
-# Runtime tests the Android and WebAssembly lanes still run on pull requests into master, in one group.
+# Runtime tests the Android and WebAssembly lanes still run on pull requests, in one group.
 # Each line is a case-insensitive substring of Namespace.Class.Method, the same matching as
 # UITEST_RUNTIME_TESTS_FILTER. Everything else runs on these platforms on every master build, and on every
 # PR on the desktop lanes (Linux, Windows, macOS).
