@@ -133,7 +133,8 @@ public class GridViewIntegrationTests : BaseDxamlTestClass
 		{
 			LOG_OUTPUT("ScrollViewer view is (x, y, z) = (%f, %f, %f).", scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset, scrollViewer.ZoomFactor);
 			LOG_OUTPUT("GridView SelectedIndex is %d.", gridView.SelectedIndex);
-			VERIFY_ARE_EQUAL(scrollViewer.HorizontalOffset, 268.0);
+			// The animated scroll can end a few float ulps off the target.
+			VERIFY_ARE_VERY_CLOSE(scrollViewer.HorizontalOffset, 268.0, 0.001);
 			VERIFY_ARE_EQUAL(scrollViewer.VerticalOffset, 0.0);
 			VERIFY_ARE_EQUAL(scrollViewer.ZoomFactor, 1.0f);
 			VERIFY_ARE_EQUAL(gridView.SelectedIndex, 6);
@@ -154,7 +155,8 @@ public class GridViewIntegrationTests : BaseDxamlTestClass
 		{
 			LOG_OUTPUT("ScrollViewer view is (x, y, z) = (%f, %f, %f).", scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset, scrollViewer.ZoomFactor);
 			LOG_OUTPUT("GridView SelectedIndex is %d.", gridView.SelectedIndex);
-			VERIFY_ARE_EQUAL(scrollViewer.HorizontalOffset, 116.0);
+			// The animated scroll can end a few float ulps off the target.
+			VERIFY_ARE_VERY_CLOSE(scrollViewer.HorizontalOffset, 116.0, 0.001);
 			VERIFY_ARE_EQUAL(scrollViewer.VerticalOffset, 0.0);
 			VERIFY_ARE_EQUAL(scrollViewer.ZoomFactor, 1.0f);
 			VERIFY_ARE_EQUAL(gridView.SelectedIndex, 0);
