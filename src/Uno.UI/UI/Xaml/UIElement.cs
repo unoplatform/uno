@@ -1667,6 +1667,25 @@ namespace Microsoft.UI.Xaml
 				_children.Insert(newIndex, view);
 			}
 
+			// Drawing follows the visual list, so it has to follow the move too: below the next child this visual lists,
+			// or at the top. A child listed twice, or whose visual another parent took, is skipped.
+			var visual = view.Visual;
+			if (visual.Parent == Visual)
+			{
+				Visual next = null;
+				for (var i = newIndex + 1; i < _children.Count; i++)
+				{
+					var candidate = _children[i].Visual;
+					if (candidate != visual && candidate.Parent == Visual)
+					{
+						next = candidate;
+						break;
+					}
+				}
+
+				Visual.Children.Move(visual, next);
+			}
+
 			InvalidateMeasure();
 		}
 
