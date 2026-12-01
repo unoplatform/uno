@@ -515,7 +515,12 @@ namespace Microsoft.UI.Xaml.Controls
 					return _compositionLength;
 				}
 
-				RunWithDeferredSelectionSync(() => insertedLength = Document.ReplaceRange(startIndex, endIndex, newText));
+				var paragraphDirection = GetInputParagraphDirection(startIndex, endIndex, newText);
+				RunWithDeferredSelectionSync(() =>
+				{
+					SetParagraphDirection(startIndex, paragraphDirection);
+					insertedLength = Document.ReplaceRange(startIndex, endIndex, newText);
+				});
 				replaced = true;
 				return insertedLength;
 			}
