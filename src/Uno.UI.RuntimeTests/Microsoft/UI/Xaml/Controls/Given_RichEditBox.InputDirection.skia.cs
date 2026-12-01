@@ -267,4 +267,29 @@ public partial class Given_RichEditBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// WinUI reads the numeric input scopes as an en-US keyboard (TextBoxBase.cpp, before UpdateKeyboardLCID): focus with a
+	// right-to-left keyboard leaves an empty paragraph left to right.
+	[TestMethod]
+	public async Task When_Numeric_InputScope_Reads_As_Left_To_Right_Keyboard()
+	{
+		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(true);
+		try
+		{
+			var scope = new Microsoft.UI.Xaml.Input.InputScope();
+			scope.Names.Add(new Microsoft.UI.Xaml.Input.InputScopeName(Microsoft.UI.Xaml.Input.InputScopeNameValue.Digits));
+			var sut = new RichEditBox { Width = 300, FontSize = 20, IsSpellCheckEnabled = false, InputScope = scope };
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			await TypeAsync(sut, "12");
+
+			Assert.AreEqual(LeftToRightParagraph, ParagraphAt(sut, 0));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
