@@ -1573,5 +1573,162 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		#endregion
+
+		#region Gestures in an overflow
+
+		// CRichTextBlockOverflow::OnTapped and OnDoubleTapped hand the gesture to the master's selection manager, with
+		// the overflow as the sender and its own view, as the pointer events already are.
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Word_In_Overflow_Is_Touch_Tapped()
+		{
+			var (master, overflows, root) = CreateLineBreakChain();
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the word is in the first overflow");
+
+				var bounds = overflows[0].GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var finger = injector.GetFinger();
+				finger.Press(new Point(bounds.X + 20, bounds.Y + 10));
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Wonderful", master.SelectedText.TrimEnd(), $"A touch tap should select the word under it (was '{master.SelectedText}')");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(0)]
+		[DataRow(1)]
+		public async Task When_Word_In_Overflow_Is_Double_Clicked(int overflowIndex)
+		{
+			var (master, overflows, root) = CreateLineBreakChain(withMiddleLine: overflowIndex == 1);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(overflowIndex == 0 ? master.HasOverflowContent : overflows[0].HasOverflowContent, "Precondition: the word is in the target overflow");
+
+				var bounds = overflows[overflowIndex].GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.X + 20, bounds.Y + 10));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Wonderful", master.SelectedText.TrimEnd(), $"A double-click should select the word under it (was '{master.SelectedText}')");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Click_In_Overflow_Clears_Selection()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			AddParagraph(master, "Wonderful sunny");
+
+			try
+			{
+				await UITestHelper.Load(root);
+				master.SelectAll();
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(string.IsNullOrEmpty(master.SelectedText), "Precondition: everything is selected");
+
+				await ClickAt(overflow, 20, 10);
+
+				Assert.AreEqual("", master.SelectedText, "A click in the overflow should leave a caret, not a selection");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Drag_From_Overflow_Into_Master_And_Back()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			AddParagraph(master, "Wonderful sunny");
+
+			try
+			{
+				await UITestHelper.Load(root);
+
+				var masterBounds = master.GetAbsoluteBounds();
+				var bounds = overflow.GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.X + 150, bounds.Y + 10));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				await WindowHelper.WaitForIdle();
+
+				// The overflow holds the capture, and maps a point above it through its own view, as WinUI does.
+				mouse.MoveTo(new Point(masterBounds.X + 4, masterBounds.Y + masterBounds.Height / 2));
+				await WindowHelper.WaitForIdle();
+				var whileOverMaster = master.SelectedText;
+
+				mouse.MoveTo(new Point(bounds.X + 60, bounds.Y + 10));
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(string.IsNullOrEmpty(whileOverMaster), "Dragging toward the master should extend the selection");
+				Assert.IsFalse(string.IsNullOrEmpty(master.SelectedText), "Dragging back should keep a selection from the press");
+				Assert.IsTrue(whileOverMaster.Length > master.SelectedText.Length, $"Dragging back should shrink the selection ('{whileOverMaster}' then '{master.SelectedText}')");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// One paragraph, one line per element: the word stays in the first paragraph, so the selected text doesn't
+		// depend on how positions map across paragraph ends.
+		private static (RichTextBlock Master, RichTextBlockOverflow[] Overflows, StackPanel Root) CreateLineBreakChain(bool withMiddleLine = false)
+		{
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "First" });
+			paragraph.Inlines.Add(new LineBreak());
+			if (withMiddleLine)
+			{
+				paragraph.Inlines.Add(new Run { Text = "Middle" });
+				paragraph.Inlines.Add(new LineBreak());
+			}
+			paragraph.Inlines.Add(new Run { Text = "Wonderful sunny" });
+			master.Blocks.Add(paragraph);
+
+			var first = new RichTextBlockOverflow { Width = 200, Height = 60, MaxLines = 1 };
+			var second = new RichTextBlockOverflow { Width = 200, Height = 60 };
+			master.OverflowContentTarget = first;
+			first.OverflowContentTarget = second;
+
+			var root = new StackPanel();
+			root.Children.Add(master);
+			root.Children.Add(first);
+			root.Children.Add(second);
+			return (master, new[] { first, second }, root);
+		}
+
+		#endregion
 	}
 }
