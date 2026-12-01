@@ -594,6 +594,13 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			or VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown
 			or VirtualKey.Insert or VirtualKey.Delete or VirtualKey.Help or VirtualKey.Clear;
 
+	// What OnRawKeyDown returns to the native side (UNOWindow.m, sendEvent:).
+	private const int KeyDownNotHandled = 0;
+	private const int KeyDownHandled = 1;
+	// A PasswordBox types without an input method session, so the native side has no command to decide an unhandled
+	// key with, and would answer every such key with the error sound.
+	private const int KeyDownNotHandledInTextInput = 2;
+
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int OnRawKeyDown(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode)
 	{
@@ -617,11 +624,18 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			var keyDown = window?.KeyDown;
 			if (keyDown is null)
 			{
-				return 0;
+				return KeyDownNotHandled;
 			}
+			// Taken before the handlers run: one that moves focus on Return (a sign-in form) leaves the key unhandled.
+			var inPasswordBox = FocusManager.GetFocusedElement(window!._xamlRoot) is Microsoft.UI.Xaml.Controls.PasswordBox;
 			var args = CreateArgs(key, mods, scanCode, unicode);
 			keyDown.Invoke(window!, args);
-			return args.Handled ? 1 : 0;
+			if (args.Handled || args.ContextRequestHandled)
+			{
+				return KeyDownHandled;
+			}
+
+			return inPasswordBox ? KeyDownNotHandledInTextInput : KeyDownNotHandled;
 		}
 		catch (Exception e)
 		{

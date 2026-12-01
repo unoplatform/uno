@@ -440,6 +440,10 @@ ime_get_caret_rect_callback_fn_ptr uno_get_ime_get_caret_rect_callback(void);
 
 @property (nonatomic) BOOL imeActive;
 @property (nonatomic, readonly) BOOL keyEventHandledByIME;
+@property (nonatomic, readonly) BOOL keyEventIsUnboundCommand;
+
+- (void)interpretKeyBindings:(NSEvent *)event;
+- (void)keyDownNotHandled:(NSEvent *)event;
 
 - (NSDragOperation)draggingEntered:(id<NSDraggingInfo>)sender;
 - (NSDragOperation)draggingUpdated:(id<NSDraggingInfo>)sender;
