@@ -38,7 +38,6 @@ partial class TeachingTip
 	private readonly SerialDisposable m_contentSizeChangedRevoker = new();
 	private readonly SerialDisposable m_effectiveViewportChangedRevoker = new();
 	private readonly SerialDisposable m_targetEffectiveViewportChangedRevoker = new();
-	private readonly SerialDisposable m_targetLayoutUpdatedRevoker = new();
 	private readonly SerialDisposable m_targetLoadedRevoker = new();
 	private readonly SerialDisposable m_popupOpenedRevoker = new();
 	private readonly SerialDisposable m_popupClosedRevoker = new();
@@ -50,8 +49,8 @@ partial class TeachingTip
 	private readonly SerialDisposable m_TargetUnloadedRevoker = new();
 
 
-	float TopLeftCornerRadius() => (float)GetTeachingTipCornerRadius().TopLeft;
-	float TopRightCornerRadius() => (float)GetTeachingTipCornerRadius().TopRight;
+	double TopLeftCornerRadius() => GetTeachingTipCornerRadius().TopLeft;
+	double TopRightCornerRadius() => GetTeachingTipCornerRadius().TopRight;
 
 	private Border m_container;
 
@@ -89,10 +88,10 @@ partial class TeachingTip
 	private TeachingTipPlacementMode m_currentEffectiveTailPlacementMode = TeachingTipPlacementMode.Auto;
 	private TeachingTipHeroContentPlacementMode m_currentHeroContentEffectivePlacementMode = TeachingTipHeroContentPlacementMode.Auto;
 
-	private Rect m_currentBoundsInCoreWindowSpace = Rect.Empty;
-	private Rect m_currentTargetBoundsInCoreWindowSpace = Rect.Empty;
+	private Rect m_currentBoundsInCoreWindowSpace = new Rect(0, 0, 0, 0);
+	private Rect m_currentTargetBoundsInCoreWindowSpace = new Rect(0, 0, 0, 0);
 
-	private Size m_currentXamlRootSize = Size.Empty;
+	private Size m_currentXamlRootSize = new Size(0, 0);
 
 	private bool m_ignoreNextIsOpenChanged;
 	private bool m_isTemplateApplied;
@@ -104,9 +103,9 @@ partial class TeachingTip
 	private bool m_hasF6BeenInvoked;
 
 	private bool m_useTestWindowBounds;
-	private Rect m_testWindowBoundsInCoreWindowSpace = Rect.Empty;
+	private Rect m_testWindowBoundsInCoreWindowSpace = new Rect(0, 0, 0, 0);
 	private bool m_useTestScreenBounds;
-	private Rect m_testScreenBoundsInCoreWindowSpace = Rect.Empty;
+	private Rect m_testScreenBoundsInCoreWindowSpace = new Rect(0, 0, 0, 0);
 
 	// Uno specific: Shadows are not working correctly here, so we keep this field false for now.
 	// They are enabled in WinUI. #15751
@@ -150,44 +149,44 @@ partial class TeachingTip
 
 	// These values are shifted by one because this is the 1px highlight that sits adjacent to the tip border.
 	private Thickness BottomPlacementTopRightHighlightMargin(double width, double height) =>
-		new((width / 2) + (TailShortSideLength() - 1.0f), 0, (TopRightCornerRadius() - 1.0f), 0);
+		new((width / 2) + (TailShortSideLength() - 1.0), 0, (TopRightCornerRadius() - 1.0), 0);
 
 	private Thickness BottomRightPlacementTopRightHighlightMargin(double width, double height) =>
-		new(MinimumTipEdgeToTailEdgeMargin() + TailLongSideLength() - 1.0f, 0, (TopRightCornerRadius() - 1.0f), 0);
+		new(MinimumTipEdgeToTailEdgeMargin() + TailLongSideLength() - 1.0, 0, (TopRightCornerRadius() - 1.0), 0);
 
 	private Thickness BottomLeftPlacementTopRightHighlightMargin(double width, double height) =>
-		new(width - (MinimumTipEdgeToTailEdgeMargin() + 1.0f), 0, (TopRightCornerRadius() - 1.0f), 0);
+		new(width - (MinimumTipEdgeToTailEdgeMargin() + 1.0), 0, (TopRightCornerRadius() - 1.0), 0);
 
 	static private Thickness OtherPlacementTopRightHighlightMargin(double width, double height) =>
 		new(0, 0, 0, 0);
 
 	private Thickness BottomPlacementTopLeftHighlightMargin(double width, double height) =>
-		new((TopLeftCornerRadius() - 1.0f), 0, (width / 2) + (TailShortSideLength() - 1.0f), 0);
+		new((TopLeftCornerRadius() - 1.0), 0, (width / 2) + (TailShortSideLength() - 1.0), 0);
 
 	private Thickness BottomRightPlacementTopLeftHighlightMargin(double width, double height) =>
-		new((TopLeftCornerRadius() - 1.0f), 0, width - (MinimumTipEdgeToTailEdgeMargin() + 1.0f), 0);
+		new((TopLeftCornerRadius() - 1.0), 0, width - (MinimumTipEdgeToTailEdgeMargin() + 1.0), 0);
 
 	private Thickness BottomLeftPlacementTopLeftHighlightMargin(double width, double height) =>
-		new((TopLeftCornerRadius() - 1.0f), 0, MinimumTipEdgeToTailEdgeMargin() + TailLongSideLength() - 1.0f, 0);
+		new((TopLeftCornerRadius() - 1.0), 0, MinimumTipEdgeToTailEdgeMargin() + TailLongSideLength() - 1.0, 0);
 
 	private Thickness TopEdgePlacementTopLeftHighlightMargin(double width, double height) =>
-		new((TopLeftCornerRadius() - 1.0f), 1, (TopRightCornerRadius() - 1.0f), 0);
+		new((TopLeftCornerRadius() - 1.0), 1, (TopRightCornerRadius() - 1.0), 0);
 
 	// Shifted by one since the tail edge's border is not accounted for automatically.
 	private Thickness LeftEdgePlacementTopLeftHighlightMargin(double width, double height) =>
-		new((TopLeftCornerRadius() - 1.0f), 1, (TopRightCornerRadius() - 2.0f), 0);
+		new((TopLeftCornerRadius() - 1.0), 1, (TopRightCornerRadius() - 2.0), 0);
 
 	private Thickness RightEdgePlacementTopLeftHighlightMargin(double width, double height) =>
-		new((TopLeftCornerRadius() - 2.0f), 1, (TopRightCornerRadius() - 1.0f), 0);
+		new((TopLeftCornerRadius() - 2.0), 1, (TopRightCornerRadius() - 1.0), 0);
 
 	static private double UntargetedTipFarPlacementOffset(float farWindowCoordinateInCoreWindowSpace, double tipSize, double offset) =>
 		farWindowCoordinateInCoreWindowSpace - (tipSize + s_untargetedTipWindowEdgeMargin + offset);
 
 	static private double UntargetedTipCenterPlacementOffset(float nearWindowCoordinateInCoreWindowSpace, float farWindowCoordinateInCoreWindowSpace, double tipSize, double nearOffset, double farOffset) =>
-		((nearWindowCoordinateInCoreWindowSpace + farWindowCoordinateInCoreWindowSpace) / 2) - (tipSize / 2) + nearOffset - farOffset;
+		(((double)nearWindowCoordinateInCoreWindowSpace + (double)farWindowCoordinateInCoreWindowSpace) / 2) - (tipSize / 2) + nearOffset - farOffset;
 
 	static private double UntargetedTipNearPlacementOffset(float nearWindowCoordinateInCoreWindowSpace, double offset) =>
-		s_untargetedTipWindowEdgeMargin + nearWindowCoordinateInCoreWindowSpace + offset;
+		(double)s_untargetedTipWindowEdgeMargin + nearWindowCoordinateInCoreWindowSpace + offset;
 
 	private const string s_scaleTargetName = "Scale";
 	private const string s_translationTargetName = "Translation";
