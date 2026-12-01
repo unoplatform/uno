@@ -210,7 +210,7 @@ public partial class RichEditBoxAutomationPeer
 
 	private void RaiseStructureChangedIfChanged()
 	{
-		var changed = RefreshAccessibilityPeers() | _structureChangePending;
+		var changed = RefreshAccessibilityPeers() || _structureChangePending;
 		_structureChangePending = false;
 		if (changed && ListenerExistsHelper(AutomationEvents.StructureChanged))
 		{
