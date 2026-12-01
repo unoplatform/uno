@@ -45,8 +45,8 @@ internal class RangeSlicer<TValue>
 	}
 
 	// Marking builds the new segments in a scratch list and merges them back, so a reused slicer allocates nothing.
-	private List<Segment> _segments = new();
-	private List<Segment> _scratch = new();
+	private readonly List<Segment> _segments = new();
+	private readonly List<Segment> _scratch = new();
 	private long _initialStart;
 	private long _initialEnd;
 
@@ -146,7 +146,10 @@ internal class RangeSlicer<TValue>
 	private static void MergeSegments(List<Segment> segments, List<Segment> merged)
 	{
 		merged.Clear();
-		if (segments.Count == 0) return;
+		if (segments.Count == 0)
+		{
+			return;
+		}
 
 		var current = segments[0];
 
