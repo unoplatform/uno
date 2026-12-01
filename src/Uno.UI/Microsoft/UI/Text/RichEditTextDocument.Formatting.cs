@@ -1032,6 +1032,41 @@ namespace Microsoft.UI.Text
 		private void ApplyDefaultCharacterFormat(UnoTextCharacterFormat format)
 			=> ApplyCharacterFormatToState(_defaultCharacterFormat, format);
 
+		/// <summary>
+		/// Writes the owner's <c>CharacterSpacing</c>, in points, over the default format, the insertion-point format and
+		/// every character, outside undo history: RichEdit's default character format, which WinUI updates with
+		/// <c>CFM_SPACING</c> when the inherited spacing changes (<c>CTextBoxView::PullInheritedTextFormatting</c>).
+		/// </summary>
+		internal void ApplyOwnerCharacterSpacing(float points)
+		{
+			_defaultCharacterFormat.Spacing = points;
+			if (_pendingCaretFormat is { } pending)
+			{
+				pending.Spacing = points;
+			}
+
+			SyncRunsToLength(_textBuffer.Length);
+			var changed = false;
+			foreach (var run in _runs)
+			{
+				if (run.Format.Spacing != points)
+				{
+					changed = true;
+					break;
+				}
+			}
+
+			if (!changed)
+			{
+				return;
+			}
+
+			ApplyFormatOverRange(0, _textBuffer.Length, state => state.Spacing = points);
+			_characterFormatVersion++;
+			RecordRenderInvalidation(0, _textBuffer.Length, 0, _textBuffer.Length, paragraphSemanticsChanged: false, full: true);
+			RequestRender(isContentChanging: false);
+		}
+
 		private static global::Microsoft.UI.Text.FormatEffect Effect(bool value)
 			=> value ? global::Microsoft.UI.Text.FormatEffect.On : global::Microsoft.UI.Text.FormatEffect.Off;
 
