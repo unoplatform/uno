@@ -848,7 +848,10 @@ internal readonly partial struct UnicodeText
 						}
 						hasControls |= rightToLeft && text[i] is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 						textToBidi[i] = length;
-						bidiText[length++] = text[i];
+						// RichEdit leaves a wrapped line's trailing space beside its text, where UAX #9 L1 would move it to the
+						// line's far end: ICU reads the spaces of a right-to-left paragraph as another neutral (class ON), which
+						// resolves as a space does but which L1 leaves where it is.
+						bidiText[length++] = rightToLeft && i < contentEnd && text[i] == ' ' ? '\u00B7' : text[i];
 					}
 					if (rightToLeft && contentEnd == next)
 					{
