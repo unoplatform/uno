@@ -44,10 +44,16 @@ namespace Microsoft.UI.Xaml.Data
 			get => _explicitSourceStore?.TargetOrNull;
 			set
 			{
+				if (value is null)
+				{
+					// Nothing to reference: renting would still take a handle for the owner.
+					_explicitSourceStore = null;
+					return;
+				}
+
 				// ElementName bindings set the same element again on every Loaded: keep the reference rather than
 				// renting a new one each time (the replaced one isn't returned, since a path may still hold it).
-				if (value is not null
-					&& _explicitSourceStore is { IsDisposed: false } current
+				if (_explicitSourceStore is { IsDisposed: false } current
 					&& ReferenceEquals(current.TargetOrNull, value))
 				{
 					return;
@@ -396,6 +402,11 @@ namespace Microsoft.UI.Xaml.Data
 				{
 					void applySource()
 					{
+						if (_disposed)
+						{
+							return;
+						}
+
 						ExplicitSource = elementNameSubject.ElementInstance;
 						ApplyExplicitSource();
 					}
@@ -487,6 +498,11 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				void applySource()
 				{
+					if (_disposed)
+					{
+						return;
+					}
+
 					ExplicitSource = sourceSubject.ElementInstance;
 					ApplyExplicitSource();
 				}
