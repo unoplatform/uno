@@ -87,6 +87,12 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (_selection != value)
 				{
+					if (_selection == default)
+					{
+						// A selection is reset by the next text change, which Text can't defer any more.
+						ApplyPendingText();
+					}
+
 					_selection = value;
 					OnSelectionChanged();
 				}
@@ -184,6 +190,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (updateText)
 			{
+				var deferText = false;
 				if (knownText is not null)
 				{
 					_inlinesText = knownText;
@@ -192,13 +199,23 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					_inlinesText = run.Text;
 				}
+				else if (!_skipInlinesChangedTextSetter && CanDeferText())
+				{
+					// Building the whole text on each change made adding N inlines cost N copies of it. Nothing can see
+					// the change, so the text is built when anything next looks Text up (GetPendingValue).
+					DeferText();
+					deferText = true;
+				}
 				else
 				{
-					_inlinesText = string.Concat(Inlines.Select(InlineExtensions.GetText));
+					_inlinesText = BuildInlinesText();
 				}
 
-				if (!_skipInlinesChangedTextSetter)
+				if (!_skipInlinesChangedTextSetter && !deferText)
 				{
+					// An observer that came without looking Text up (an automation client) gets the change from the last
+					// value anything read, as no one saw the deferred ones.
+					ClearPendingValue(TextProperty);
 					Text = _inlinesText;
 				}
 
