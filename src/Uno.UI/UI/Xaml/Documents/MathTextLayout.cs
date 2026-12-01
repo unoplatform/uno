@@ -974,7 +974,8 @@ internal sealed class MathParsedText : IParsedText
 				alignmentIncludesTrailingWhitespace: false,
 				ignoreTrailingCharacterSpacing: false,
 				out var size,
-				includeLineGap: false);
+				includeLineGap: false,
+				lineFollowsDrawnFonts: true);
 			var baseline = (float)layout.GetBaselineForIndex(0);
 			return new GlyphBox(
 				owner,
