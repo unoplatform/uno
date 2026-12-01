@@ -153,8 +153,27 @@ public partial class Given_RichEditBox
 		_ => throw new ArgumentOutOfRangeException(nameof(kind)),
 	};
 
+	// Flags the paragraphs that start with Hebrew or Arabic, as the "mixed" document's right-to-left ones do.
+	private static void FlagRightToLeftParagraphs(RichEditBox editor)
+	{
+		var document = editor.Document;
+		document.GetText(TextGetOptions.None, out var text);
+		for (var start = 0; start < text.Length;)
+		{
+			var end = text.IndexOf('\r', start);
+			end = end < 0 ? text.Length : end;
+			if (end > start && text[start] is >= (char)0x0590 and <= (char)0x06FF)
+			{
+				document.GetRange(start, start).ParagraphFormat.RightToLeft = FormatEffect.On;
+			}
+			start = end + 1;
+		}
+	}
+
 	// The stack's layout of a document, fresh and after edits (typing, a line break in, one out, a format across a
-	// block edge, an alignment change), equals a whole layout's: every geometry query and every draw record.
+	// block edge, an alignment change, a paragraph flagged right to left past the first block and the first paragraph's
+	// flag toggled), equals a whole layout's: every geometry query and every draw record. In the right-to-left document,
+	// the Hebrew and Arabic paragraphs are flagged.
 	[TestMethod]
 	[DataRow("plain", 1, 2600)]
 	[DataRow("plain", 1024, 2600)]
@@ -185,6 +204,12 @@ public partial class Given_RichEditBox
 						message: $"the {images} images are drawn");
 				}
 
+				if (kind == "right to left")
+				{
+					FlagRightToLeftParagraphs(editor);
+					await WindowHelper.WaitForIdle();
+				}
+
 				var values = new List<string>();
 				var edge = entries[1].Start;
 				values.AddRange(RebLayoutSnapshot(editor).Select(v => "fresh " + v));
@@ -203,6 +228,8 @@ public partial class Given_RichEditBox
 
 				document.GetRange(Math.Max(0, edge - 5), edge + 10).CharacterFormat.Bold = FormatEffect.On;
 				document.GetRange(document.TextLength / 3, document.TextLength / 3).ParagraphFormat.Alignment = ParagraphAlignment.Right;
+				document.GetRange(document.TextLength * 2 / 3, document.TextLength * 2 / 3).ParagraphFormat.RightToLeft = FormatEffect.On;
+				document.GetRange(0, 0).ParagraphFormat.RightToLeft = FormatEffect.Toggle;
 				await WindowHelper.WaitForIdle();
 
 				values.AddRange(RebLayoutSnapshot(editor).Select(v => "edited " + v));
@@ -629,7 +656,8 @@ public partial class Given_RichEditBox
 		}
 	}
 
-	// Hebrew typed at the start changes the first block's base direction, which every later block takes.
+	// Hebrew typed at the start of a Latin paragraph doesn't change its direction (only its flag does), and every block is
+	// still laid out as a whole layout lays it out.
 	[TestMethod]
 	[DataRow(true, true)]
 	[DataRow(false, true)]
@@ -655,6 +683,46 @@ public partial class Given_RichEditBox
 
 				return RebLayoutSnapshot(editor);
 			});
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Flipping one paragraph's right-to-left flag lays its block out again, and no other block, once the document has a
+	// flagged paragraph (the first one anywhere changes every block's key).
+	[TestMethod]
+	public async Task When_A_Paragraph_Flag_Flips_Then_Only_Its_Block_Is_Laid_Out()
+	{
+		try
+		{
+			using (Given_TextBox.BlockLength(256))
+			{
+				var editor = await LoadBlockEditor(Given_TextBox.BlockStackText("mixed", 6000), e => e.FlowDirection = FlowDirection.RightToLeft);
+				FlagRightToLeftParagraphs(editor);
+				await WindowHelper.WaitForIdle();
+				var stack = editor.BlockStackForTesting;
+				Assert.IsNotNull(stack);
+				Assert.IsGreaterThan(4, stack.Table.Count, "the document is several blocks");
+				// A paragraph well inside block 2: a format change also rebuilds the paragraph on each side of it, and the rebuilt
+				// range starts a character before the first, so two paragraphs of the block come before it and one after.
+				var block = stack.Table.Entries[2];
+				editor.Document.GetText(TextGetOptions.None, out var text);
+				var target = text.IndexOf('\r', text.IndexOf('\r', block.Start) + 1) + 1;
+				Assert.IsTrue(text.IndexOf('\r', text.IndexOf('\r', target) + 1) < block.End - 1, "block 2 holds four paragraphs");
+
+				var before = stack.Table.Entries.Take(stack.Table.Count).Select(e => e.Block).ToArray();
+				var blocksLaidOut = 0;
+				using (BlockStack.ObserveLayoutsForTesting((s, report) => blocksLaidOut += ReferenceEquals(s, stack) ? report.BlocksLaidOut : 0))
+				{
+					editor.Document.GetRange(target, target).ParagraphFormat.RightToLeft = FormatEffect.Toggle;
+					await WindowHelper.WaitForIdle();
+				}
+
+				var replaced = Enumerable.Range(0, stack.Table.Count).Where(i => i >= before.Length || !ReferenceEquals(before[i], stack.Table.Entries[i].Block)).ToArray();
+				Assert.AreEqual(1, blocksLaidOut, $"only the block of the flipped paragraph is laid out again; blocks replaced: {string.Join(", ", replaced)}");
+			}
 		}
 		finally
 		{

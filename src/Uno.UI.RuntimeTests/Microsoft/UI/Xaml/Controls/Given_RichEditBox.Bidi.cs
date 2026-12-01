@@ -554,11 +554,21 @@ public partial class Given_RichEditBox
 			var text = latin + "\r" + HebrewWord1 + " " + (char)0x2067 + "abc" + (char)0x2069;
 			sut.Document.SetText(TextSetOptions.None, text);
 			sut.Document.GetRange(0, latin.Length).CharacterFormat.ForegroundColor = Colors.Red;
+			var hebrewStart = latin.Length + 1;
+			sut.Document.GetRange(hebrewStart, hebrewStart + HebrewWord1.Length).CharacterFormat.ForegroundColor = FirstWordColor;
+			sut.Document.GetRange(hebrewStart + HebrewWord1.Length + 2, text.Length - 1).CharacterFormat.ForegroundColor = Colors.Blue;
 			SetRightToLeft(sut, 0, text.Length);
 
-			var ink = Letters(await Capture(host), Colors.Red);
+			var bitmap = await Capture(host);
+			var ink = Letters(bitmap, Colors.Red);
 
 			Assert.IsTrue(DotsOnTheRight(ink), $"The dots should stay right of the letters: ink {ink.Ink}, letters {ink.Letters}.");
+
+			// The isolate's own paragraph is right to left: its Hebrew word starts the line on the right, the isolated Latin
+			// to its left.
+			var hebrewInk = DrawnX(bitmap, FirstWordColor);
+			var isolated = DrawnX(bitmap, Colors.Blue);
+			Assert.IsTrue(hebrewInk.Max > 240 && isolated.Max < hebrewInk.Min, $"The Hebrew word ({hebrewInk}) should be on the right, the isolate ({isolated}) left of it.");
 		}
 		finally
 		{
@@ -619,6 +629,31 @@ public partial class Given_RichEditBox
 			sut.Document.GetRange(secondLine - 1, secondLine - 1).GetRect(PointOptions.ClientCoordinates, out var beforeSpace, out _);
 
 			Assert.IsTrue(beforeSpace.X > 250, $"The caret before the first line's trailing space should be right of its last word: {beforeSpace}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Undo restores a paragraph's flag and alignment, as a word processor's undo does. WinUI's Document.Undo leaves the
+	// flag on (measured), so this is Uno's own behavior.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Undo_After_RightToLeft_Restores_Alignment()
+	{
+		try
+		{
+			var (_, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			sut.Document.SetText(TextSetOptions.None, "Hello");
+			sut.Document.GetRange(0, 0).ParagraphFormat.RightToLeft = FormatEffect.On;
+			Assert.AreEqual(ParagraphAlignment.Right, sut.Document.GetRange(0, 0).ParagraphFormat.Alignment);
+
+			sut.Document.Undo();
+
+			var format = sut.Document.GetRange(0, 0).ParagraphFormat;
+			Assert.AreEqual(FormatEffect.Off, format.RightToLeft);
+			Assert.AreEqual(ParagraphAlignment.Left, format.Alignment);
 		}
 		finally
 		{
