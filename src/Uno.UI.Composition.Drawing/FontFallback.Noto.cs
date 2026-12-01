@@ -234,9 +234,9 @@ internal static class NotoFontFallbackService
 
 		public override int Read(byte[] buffer, int offset, int count) => Progress(inner.Read(buffer, offset, count));
 
-		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => Progress(await inner.ReadAsync(buffer, ct));
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => Progress(await inner.ReadAsync(buffer, cancellationToken));
 
-		public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => Progress(await inner.ReadAsync(buffer.AsMemory(offset, count), ct));
+		public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Progress(await inner.ReadAsync(buffer.AsMemory(offset, count), cancellationToken));
 
 		public override void Flush()
 		{

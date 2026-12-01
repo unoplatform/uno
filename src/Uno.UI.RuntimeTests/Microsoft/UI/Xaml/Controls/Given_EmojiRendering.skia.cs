@@ -971,6 +971,41 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	public async Task When_A_Pending_Wait_Is_Replaced_Then_The_New_One_Ends_The_Pause()
+	{
+		// The replaced wait's token source is cancelled and disposed while a system delay holds its token: that delay ends
+		// cancelled, and the wait that replaced it still lays the text out again when it ends.
+		UnicodeText.ClearPausedFallbackListenersForTests();
+		var waits = new List<Task>();
+		var endSecond = new TaskCompletionSource();
+		var reachability = new FallbackReachability(() => Start, (_, ct) =>
+		{
+			var wait = waits.Count == 0 ? Task.Delay(Timeout.Infinite, ct) : endSecond.Task.WaitAsync(ct);
+			waits.Add(wait);
+			return wait;
+		});
+		var waiting = new CountingListener();
+		try
+		{
+			UnicodeText.ListenForFallbackDownloads(waiting);
+			reachability.ReportFailure("Noto Sans", Offline(), reachability.Epoch);
+			reachability.ReportFailure("Noto Sans Math", Offline(), reachability.Epoch);
+			Assert.AreEqual(2, waits.Count);
+			Assert.IsTrue(waits[0].IsCanceled, "The replaced delay ends cancelled.");
+			Assert.AreEqual(0, waiting.Invalidations);
+
+			endSecond.SetResult();
+			await WindowHelper.WaitFor(() => waiting.Invalidations > 0);
+			Assert.AreEqual(1, waiting.Invalidations);
+			GC.KeepAlive(waiting);
+		}
+		finally
+		{
+			UnicodeText.ClearPausedFallbackListenersForTests();
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Downloads_Are_Paused_Then_Nothing_Is_Kept_For_A_Lookup()
 	{
 		// A text laid out while downloads are paused leaves no pending task and no font listener behind; only a weak entry.
@@ -1173,7 +1208,7 @@ public class Given_EmojiRendering
 
 		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 		{
 			if (!_sent)
 			{
@@ -1182,7 +1217,7 @@ public class Given_EmojiRendering
 				return 1;
 			}
 
-			await Task.Delay(Timeout.Infinite, ct);
+			await Task.Delay(Timeout.Infinite, cancellationToken);
 			return 0;
 		}
 
@@ -1284,14 +1319,14 @@ public class Given_EmojiRendering
 
 		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 		{
 			if (_sent == length)
 			{
 				return 0;
 			}
 
-			await Task.Delay(interval, ct);
+			await Task.Delay(interval, cancellationToken);
 			buffer.Span[0] = 1;
 			_sent++;
 			return 1;
