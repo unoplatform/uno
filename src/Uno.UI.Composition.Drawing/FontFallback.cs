@@ -69,6 +69,24 @@ public static class FontFallback
 		=> OperatingSystem.IsBrowser() ? await (_noto ??= NotoFontFallbackService.Instance).FetchFontFamily(family) : null;
 
 	/// <summary>
+	/// In the browser, whether the fallback downloads this family by name and hasn't fetched it: a FontFamily naming it finds
+	/// nothing until then, since naming a family doesn't download it. A family whose download failed isn't to download.
+	/// </summary>
+	internal static bool IsFamilyToDownload(string family)
+		=> OperatingSystem.IsBrowser() && (_noto ??= NotoFontFallbackService.Instance).IsToFetch(family);
+
+	/// <summary>The download running for the family (a preload, or text that needs it), or null when none is.</summary>
+	internal static Task? GetFamilyDownload(string family)
+		=> OperatingSystem.IsBrowser() ? (_noto ??= NotoFontFallbackService.Instance).GetFetch(family) : null;
+
+	/// <summary>
+	/// <c>true</c> once the fallback has downloaded the family, <c>false</c> if its download failed, <c>null</c> otherwise (not
+	/// downloaded yet, or not a family the fallback downloads).
+	/// </summary>
+	internal static bool? GetFamilyDownloadResult(string family)
+		=> OperatingSystem.IsBrowser() ? (_noto ??= NotoFontFallbackService.Instance).GetFetchResult(family) : null;
+
+	/// <summary>
 	/// Resolves a font that can render <paramref name="codepoint"/> via the platform fallback, or <c>null</c>. Callers
 	/// try their own installed-font lookup first and only reach here on a miss. Completes synchronously except for the
 	/// browser's on-demand Noto fetch.

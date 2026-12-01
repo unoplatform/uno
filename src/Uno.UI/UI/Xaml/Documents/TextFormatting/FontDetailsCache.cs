@@ -2,11 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI;
+using Microsoft.UI.Xaml.Media;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Xaml.Media;
 using Windows.Storage;
@@ -42,6 +44,11 @@ internal static class FontDetailsCache
 	private static Dictionary<FontEntry, CachedFont> _fonts = new();
 	private static Dictionary<FontEntry, CachedFont> _previousFonts = new();
 	private static readonly object _fontCacheGate = new();
+
+	// The families of FontFamily lists, each resolved on its own: null when it doesn't resolve, so that the next family
+	// is tried instead of the default font standing in. Same bounds as _fonts.
+	private static Dictionary<FontEntry, Task<FontDetails?>> _listedFonts = new();
+	private static Dictionary<FontEntry, Task<FontDetails?>> _previousListedFonts = new();
 
 	// Loaded URI font files, keyed by the manifest-resolved uri (which is the source uri when there is no
 	// manifest). An IFont bakes the size, so a new size of an already-loaded file must resolve synchronously —
@@ -183,9 +190,49 @@ internal static class FontDetailsCache
 				: null);
 	}
 
+	// A FontFamily list draws with its first family that resolves, as WinUI's composite font family takes its line metrics and
+	// missing glyph from its first lookup (CCompositeFontFamily::DetermineDefaultLineMetrics, LookupNominalFontFace). A family
+	// still loading holds the later ones back, as a single font that is loading does.
+	private static Task<IFont?> GetFamilyFont(string name, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+		=> FontFamily.ParseFamilyList(name) switch
+		{
+			null => GetFontInternal(name, weight, stretch, style, fontSize),
+			[var single] => GetFontInternal(single, weight, stretch, style, fontSize),
+			var families => GetFirstListedFont(families, weight, stretch, style, fontSize),
+		};
+
+	private static async Task<IFont?> GetFirstListedFont(string[] families, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		foreach (var family in families)
+		{
+			// A fallback family not downloaded yet is passed over, and no miss is kept for it; a download already running for it
+			// is waited for, as a font file that is loading is.
+			if (FontFallback.IsFamilyToDownload(family))
+			{
+				if (FontFallback.GetFamilyDownload(family) is not { } download)
+				{
+					continue;
+				}
+
+				await download;
+				if (FontFallback.GetFamilyDownloadResult(family) is not true)
+				{
+					continue;
+				}
+			}
+
+			if (await GetListedFont(family, fontSize, weight, stretch, style) is { } font)
+			{
+				return font.FontHandle;
+			}
+		}
+
+		return null;
+	}
+
 	private static CachedFont CreateFont(FontEntry key, FontWeight weight, FontStretch stretch, FontStyle style)
 	{
-		var fontTask = GetFontInternal(key.Name, weight, stretch, style, key.FontSize);
+		var fontTask = GetFamilyFont(key.Name, weight, stretch, style, key.FontSize);
 
 		var canChange = !fontTask.IsCompleted; // don't read from task.IsCompleted again, it could've changed
 		var font = !canChange ? fontTask.Result : null;
@@ -338,7 +385,142 @@ internal static class FontDetailsCache
 		{
 			_fonts.Clear();
 			_previousFonts.Clear();
+			_listedFonts.Clear();
+			_previousListedFonts.Clear();
 		}
+	}
+
+	/// <summary>
+	/// One family of a FontFamily list, resolved as it would be on its own, or null when it doesn't resolve (a family the
+	/// platform doesn't have, a font file that didn't load).
+	/// </summary>
+	public static Task<FontDetails?> GetListedFont(string family, float fontSize, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		var key = new FontEntry(family, weight.Weight, stretch, style, fontSize);
+
+		lock (_fontCacheGate)
+		{
+			if (_listedFonts.TryGetValue(key, out var font))
+			{
+				return font;
+			}
+
+			if (!_previousListedFonts.Remove(key, out font))
+			{
+				font = ResolveListedFont(key, weight, stretch, style);
+			}
+
+			if (_listedFonts.Count >= MaxFontsPerGeneration)
+			{
+				_previousListedFonts = _listedFonts;
+				_listedFonts = new();
+			}
+
+			_listedFonts[key] = font;
+			return font;
+		}
+	}
+
+	private static async Task<FontDetails?> ResolveListedFont(FontEntry key, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		try
+		{
+			// Null for a family the platform doesn't have: WinUI skips a family it can't find.
+			return await GetFontInternal(key.Name, weight, stretch, style, key.FontSize) is { } font
+				? FontDetails.Create(font, key.FontSize)
+				: null;
+		}
+		catch (Exception e)
+		{
+			typeof(FontDetailsCache).LogError()?.Error($"Failed to load {key}", e);
+			return null;
+		}
+	}
+
+	/// <summary>
+	/// The first of a FontFamily list's families that has a glyph for every codepoint of <paramref name="characters"/> (one
+	/// codepoint, or a cluster), as WinUI's composite font family maps characters to its families, in order, before the
+	/// system fallback (CCompositeFontFamily::CreateNew). Null when none has them, or when a family before the one that has
+	/// them is still loading. <paramref name="pending"/> then names a family to lay the text out again for.
+	/// </summary>
+	public static FontDetails? GetListedFont(
+		string[] families,
+		ReadOnlySpan<char> characters,
+		float fontSize,
+		FontWeight weight,
+		FontStretch stretch,
+		FontStyle style,
+		out (string family, Task font)? pending)
+	{
+		pending = null;
+		foreach (var family in families)
+		{
+			var font = GetLoadedListedFont(family, fontSize, weight, stretch, style, ref pending, out var holdsBack);
+			if (holdsBack)
+			{
+				return null;
+			}
+
+			if (font is not null && HasEveryCodepoint(font.FontHandle, characters))
+			{
+				return font;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// One family of a list, for the text being laid out: its font, or null while it is loading or when it can't be found. A
+	/// family still loading holds the later ones back (<paramref name="holdsBack"/>), as a single font that is loading does,
+	/// and is set as <paramref name="pending"/>. A fallback family not downloaded yet is passed over, with no miss kept for
+	/// it; while a download for it runs, that download is set as <paramref name="pending"/> unless another family already is.
+	/// </summary>
+	public static FontDetails? GetLoadedListedFont(
+		string family,
+		float fontSize,
+		FontWeight weight,
+		FontStretch stretch,
+		FontStyle style,
+		ref (string family, Task font)? pending,
+		out bool holdsBack)
+	{
+		holdsBack = false;
+		if (FontFallback.IsFamilyToDownload(family))
+		{
+			if (pending is null && FontFallback.GetFamilyDownload(family) is { } download)
+			{
+				pending = (family, download);
+			}
+
+			return null;
+		}
+
+		var font = GetListedFont(family, fontSize, weight, stretch, style);
+		if (!font.IsCompleted)
+		{
+			pending = (family, font);
+			holdsBack = true;
+			return null;
+		}
+
+		return font.Result;
+	}
+
+	internal static bool HasEveryCodepoint(IFont font, ReadOnlySpan<char> characters)
+	{
+		while (!characters.IsEmpty)
+		{
+			Rune.DecodeFromUtf16(characters, out var rune, out var length);
+			if (!font.ContainsGlyph(rune.Value))
+			{
+				return false;
+			}
+
+			characters = characters[length..];
+		}
+
+		return true;
 	}
 
 	// The provider resolves the codepoint through the installed fonts first, then its platform fallback (e.g. the

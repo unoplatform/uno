@@ -14,11 +14,9 @@ namespace Microsoft.UI.Xaml.Media
 			Source = familyName;
 			Init(familyName);
 
-			// A workaround before font fallback is supported. Issue: https://github.com/unoplatform/uno/issues/10148 
-			if (familyName.Contains("Segoe Fluent Icons", StringComparison.InvariantCultureIgnoreCase) ||
-				familyName.Contains("Segoe UI Symbol", StringComparison.InvariantCultureIgnoreCase) ||
-				familyName.Contains("Segoe MDL2 Assets", StringComparison.InvariantCultureIgnoreCase) ||
-				familyName.Equals("Symbols", StringComparison.InvariantCultureIgnoreCase))
+			// A list keeps its value as written, as on WinUI; its families are resolved one by one.
+			ListedFamilies = ParseFamilyList(familyName) is { Length: > 1 } families ? families : null;
+			if (ListedFamilies is null && IsSymbolsFontAlias(familyName))
 			{
 				Source = FeatureConfiguration.Font.SymbolsFont;
 			}

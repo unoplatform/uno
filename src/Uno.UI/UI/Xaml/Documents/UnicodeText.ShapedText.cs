@@ -249,6 +249,8 @@ internal readonly partial struct UnicodeText
 				}
 
 				var currentFontDetails = state.FontInfo;
+				var listedFamilies = state.ListedFamilies;
+				fontPending |= listedFamilies is not null && HasListedFamilyToDownload(listedFamilies);
 				int currentScript = 0;
 				for (int i = 0, codepointLength; i < inlineText.Length; i += codepointLength)
 				{
@@ -262,11 +264,24 @@ internal readonly partial struct UnicodeText
 					var emojiLength = findEmoji && StartsEmojiSequence(inlineText, i, codepoint, codepointLength)
 						? GetEmojiClusterLength(inline, inlineText, i, codepoint, fontListener, out clusterFont, out clusterFontPending)
 						: 0;
+					fontPending |= clusterFontPending;
 					if (emojiLength > 0)
 					{
 						codepointLength = emojiLength;
 						allAscii = false;
-						fontPending |= clusterFontPending;
+					}
+
+					// A base and its marks stay in one family of a FontFamily list when one has them all, as CSS font matching does
+					// (WinUI splits such a cluster): split across fonts, a mark shapes apart from its base.
+					FontDetails? listedClusterFont = null;
+					if (listedFamilies is not null && emojiLength == 0)
+					{
+						var listedLength = GetListedClusterLength(inline, listedFamilies, inlineText, i, codepointLength, fontListener, out listedClusterFont, out var listedClusterPending);
+						fontPending |= listedClusterPending;
+						if (listedLength > 0)
+						{
+							codepointLength = listedLength;
+						}
 					}
 
 					// ASCII shortcut: the whole ASCII range is Latin letters (USCRIPT_LATIN=25) or Script=Common (0),
@@ -297,6 +312,10 @@ internal readonly partial struct UnicodeText
 						// Until its font has loaded, the sequence stays whole in the text's font.
 						newFontDetails = clusterFont ?? state.FontInfo;
 					}
+					else if (listedClusterFont is not null)
+					{
+						newFontDetails = listedClusterFont;
+					}
 					else if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
 					{
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
@@ -312,8 +331,17 @@ internal readonly partial struct UnicodeText
 						}
 						else
 						{
-							newFontDetails = GetFallbackFont(codepoint, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, out var pending) ?? state.FontInfo;
-							fontPending |= pending;
+							var listedFont = GetListedFont(inline, listedFamilies, inlineText.AsSpan(i, codepointLength), fontListener, out var listedPending);
+							fontPending |= listedPending;
+							if (listedFont is not null)
+							{
+								newFontDetails = listedFont;
+							}
+							else
+							{
+								newFontDetails = GetFallbackFont(codepoint, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, out var pending) ?? state.FontInfo;
+								fontPending |= pending;
+							}
 						}
 					}
 					else
@@ -543,7 +571,9 @@ internal readonly partial struct UnicodeText
 		InlineObjectInfo? InlineObject,
 		TextAlignment? ParagraphAlignment,
 		ParagraphLayoutInfo? ParagraphLayout,
-		Hyperlink? Hyperlink)
+		Hyperlink? Hyperlink,
+		// A FontFamily list's families, read with FontInfo: a list can change after its first family.
+		string[]? ListedFamilies)
 	{
 		// The brush is compared by reference, as the property system does: SolidColorBrush.Equals compares colors, and the
 		// layout draws with the brush it keeps, so an equal brush would leave the old one drawing.
@@ -563,7 +593,11 @@ internal readonly partial struct UnicodeText
 			&& ReferenceEquals(InlineObject, other.InlineObject)
 			&& ParagraphAlignment == other.ParagraphAlignment
 			&& ReferenceEquals(ParagraphLayout, other.ParagraphLayout)
-			&& ReferenceEquals(Hyperlink, other.Hyperlink);
+			&& ReferenceEquals(Hyperlink, other.Hyperlink)
+			&& ListedFamiliesEqual(ListedFamilies, other.ListedFamilies);
+
+		private static bool ListedFamiliesEqual(string[]? a, string[]? b)
+			=> ReferenceEquals(a, b) || (a is not null && b is not null && a.AsSpan().SequenceEqual(b));
 
 		public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Inline), Text, FontInfo);
 
@@ -598,7 +632,8 @@ internal readonly partial struct UnicodeText
 				run?.InlineObject,
 				run?.ParagraphAlignment,
 				run?.ParagraphLayout,
-				TryGetHyperLink(inline));
+				TryGetHyperLink(inline),
+				inline.ListedFamilies);
 		}
 	}
 
