@@ -36,6 +36,7 @@ internal readonly partial struct UnicodeText
 		private readonly Cluster[]? _clusters;
 		private List<int>? _lineOpportunityBreaks;
 		private List<int>? _singleLineBreaks;
+		private (TextLineBounds textLineBounds, bool includeLineGap, LineExtent[] extents)? _runLineExtents;
 		private bool? _isAsciiWithoutLineBreaks;
 
 		internal readonly string Text;
@@ -113,27 +114,29 @@ internal readonly partial struct UnicodeText
 			ShapedText? previous,
 			Inline[] inlines,
 			FlowDirection flowDirection,
+			bool lineFollowsDrawnFonts,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			out FreshShaping? fresh)
 		{
-			if (previous is not null && previous.Matches(inlines, flowDirection))
+			if (previous is not null && previous.Matches(inlines, flowDirection, lineFollowsDrawnFonts))
 			{
 				fresh = null;
 				return previous;
 			}
 
-			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, out fresh);
+			return Create(inlines, inlines.Length, flowDirection, lineFollowsDrawnFonts, fontListener, shapingCache, out fresh);
 		}
 
 		/// <summary>Shapes text that won't be reused (the inlines may be streamed).</summary>
 		internal static ShapedText CreateOnce(
 			IEnumerable<Inline> inlines,
 			FlowDirection flowDirection,
+			bool lineFollowsDrawnFonts,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			out FreshShaping? fresh)
-			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, out fresh);
+			=> Create(inlines, reusableInlineCount: -1, flowDirection, lineFollowsDrawnFonts, fontListener, shapingCache, out fresh);
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
@@ -164,7 +167,25 @@ internal readonly partial struct UnicodeText
 			return _lineOpportunityBreaks;
 		}
 
-		private bool Matches(Inline[] inlines, FlowDirection flowDirection)
+		/// <summary>The line extent each run asks for, from its line metrics font, as a layout with these settings measures it.</summary>
+		internal LineExtent[] GetRunLineExtents(TextLineBounds textLineBounds, bool includeLineGap)
+		{
+			if (_runLineExtents is { } last && last.textLineBounds == textLineBounds && last.includeLineGap == includeLineGap)
+			{
+				return last.extents;
+			}
+
+			var extents = new LineExtent[RunBreaks.Count];
+			for (var i = 0; i < extents.Length; i++)
+			{
+				extents[i] = LineExtent.Of(RunBreaks[i].lineMetricsFont, textLineBounds, includeLineGap);
+			}
+
+			_runLineExtents = (textLineBounds, includeLineGap, extents);
+			return extents;
+		}
+
+		private bool Matches(Inline[] inlines, FlowDirection flowDirection, bool lineFollowsDrawnFonts)
 		{
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
@@ -177,7 +198,7 @@ internal readonly partial struct UnicodeText
 
 			for (var i = 0; i < inlines.Length; i++)
 			{
-				if (InlineState.Read(inlines[i], flowDirection) != _inlineStates[i])
+				if (InlineState.Read(inlines[i], flowDirection, lineFollowsDrawnFonts) != _inlineStates[i])
 				{
 					return false;
 				}
@@ -191,6 +212,7 @@ internal readonly partial struct UnicodeText
 			IEnumerable<Inline> inlines,
 			int reusableInlineCount,
 			FlowDirection flowDirection,
+			bool lineFollowsDrawnFonts,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			out FreshShaping? fresh)
@@ -218,7 +240,7 @@ internal readonly partial struct UnicodeText
 			var inlineIndex = 0;
 			foreach (var inline in inlines)
 			{
-				var state = InlineState.Read(inline, flowDirection);
+				var state = InlineState.Read(inline, flowDirection, lineFollowsDrawnFonts);
 				if (inlineStates is not null)
 				{
 					inlineStates[inlineIndex] = state;
@@ -314,6 +336,7 @@ internal readonly partial struct UnicodeText
 				hasBaselineOffsets |= state.Rich?.BaselineOffset is not (null or 0);
 				runBreaks.Add(new RunBreak(
 					inlineStart + inlineText.Length,
+					state.LineMetricsFont,
 					state.Foreground,
 					state.Direction,
 					state.Decorations,
@@ -509,6 +532,7 @@ internal readonly partial struct UnicodeText
 		Inline Inline,
 		string? Text,
 		FontDetails FontInfo,
+		FontDetails LineMetricsFont,
 		double FontSize,
 		FontWeight FontWeight,
 		FontStretch FontStretch,
@@ -529,6 +553,7 @@ internal readonly partial struct UnicodeText
 			=> ReferenceEquals(Inline, other.Inline)
 			&& string.Equals(Text, other.Text, StringComparison.Ordinal)
 			&& Equals(FontInfo, other.FontInfo)
+			&& Equals(LineMetricsFont, other.LineMetricsFont)
 			&& FontSize.Equals(other.FontSize)
 			&& FontWeight.Equals(other.FontWeight)
 			&& FontStretch == other.FontStretch
@@ -545,13 +570,14 @@ internal readonly partial struct UnicodeText
 
 		public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Inline), Text, FontInfo);
 
-		internal static InlineState Read(Inline inline, FlowDirection flowDirection)
+		internal static InlineState Read(Inline inline, FlowDirection flowDirection, bool lineFollowsDrawnFonts)
 		{
 			var run = inline as Run;
 			return new(
 				inline,
 				inline.GetText(),
 				inline.FontInfo,
+				lineFollowsDrawnFonts ? inline.FontInfo : inline.LineMetricsFontInfo,
 				inline.FontSize,
 				inline.FontWeight,
 				inline.FontStretch,

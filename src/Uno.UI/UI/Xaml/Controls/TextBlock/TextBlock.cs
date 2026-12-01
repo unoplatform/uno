@@ -1621,6 +1621,32 @@ namespace Microsoft.UI.Xaml.Controls
 		// Lays text out as a TextBox does (without the font's line gap), for a copy of a TextBox's text.
 		internal bool ExcludeLineGap { get; init; }
 
+		// WinUI's TextBox, PasswordBox and RichEditBox lay text out with RichEdit, whose lines follow the font that draws
+		// each character in a RichEditBox and in a single-line TextBox or PasswordBox, and the declared font in a TextBox
+		// that wraps or accepts returns (measured on WinUI).
+		internal bool LineFollowsDrawnFonts => _lineFollowsDrawnFontsOverride ?? OwningTextBox?.Owner switch
+		{
+			RichEditBox or PasswordBox => true,
+			TextBox { AcceptsReturn: false } => TextWrapping is TextWrapping.NoWrap,
+			_ => false,
+		};
+
+		private bool? _lineFollowsDrawnFontsOverride;
+
+		// For a copy of a TextBox's text (the touch loupe), which must lay its lines out as the copied block does.
+		internal bool? LineFollowsDrawnFontsOverride
+		{
+			get => _lineFollowsDrawnFontsOverride;
+			set
+			{
+				if (_lineFollowsDrawnFontsOverride != value)
+				{
+					_lineFollowsDrawnFontsOverride = value;
+					InvalidateTextBlock();
+				}
+			}
+		}
+
 		/// <summary>
 		/// The text-input engine this block renders for, when it is a control's display block rather than a
 		/// standalone <see cref="TextBlock"/>. Typed as the engine, not the control, so it is set for a
@@ -1711,6 +1737,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private IParsedText ParseText(Size availableSizeWithoutPadding, out Size size)
 		{
 			var isTextBoxOwned = OwningTextBox is not null;
+			var lineFollowsDrawnFonts = LineFollowsDrawnFonts;
 			var adjustedTextAlignment = GetAdjustedTextAlignment();
 			var inlines = Inlines.TraversedTree.leafTree;
 			var defaultFontDetails = GetDefaultFontDetails();
@@ -1746,6 +1773,8 @@ namespace Microsoft.UI.Xaml.Controls
 					IgnoreTrailingCharacterSpacing,
 					out size,
 					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
+					defaultLineMetricsFont: lineFollowsDrawnFonts ? null : GetDefaultFontDetails(FontWeights.Normal, FontStretch.Normal, FontStyle.Normal),
+					lineFollowsDrawnFonts: lineFollowsDrawnFonts,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 
@@ -1922,10 +1951,12 @@ namespace Microsoft.UI.Xaml.Controls
 		/// font line height.
 		/// </summary>
 		/// <returns>Computed line height</returns>
-		private FontDetails GetDefaultFontDetails()
+		private FontDetails GetDefaultFontDetails() => GetDefaultFontDetails(FontWeight, FontStretch, FontStyle);
+
+		private FontDetails GetDefaultFontDetails(FontWeight weight, FontStretch stretch, FontStyle style)
 		{
 			var scaledSize = Uno.UI.Xaml.Core.TextScaleHelper.GetScaledFontSize(FontSize, Uno.UI.Xaml.Core.CoreServices.Instance.FontScale, IsTextScaleFactorEnabled && !Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
-			var (details, task) = FontDetailsCache.GetFont(FontFamily?.Source, (float)scaledSize, FontWeight, FontStretch, FontStyle);
+			var (details, task) = FontDetailsCache.GetFont(FontFamily?.Source, (float)scaledSize, weight, stretch, style);
 			if (task.IsCompletedSuccessfully)
 			{
 				return task.Result;
