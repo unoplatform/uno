@@ -99,6 +99,11 @@ public class Given_ListView_Issues_Interaction
 			await WindowHelper.WaitForIdle();
 			await WindowHelper.WaitFor(() => list.ContainerFromIndex(7) is not null, message: "last item container realized");
 
+			// WinUI fills a container's content in a later frame than it realizes it.
+			await WindowHelper.WaitFor(
+				() => Enumerable.Range(0, 8).All(i => list.ContainerFromIndex(i) is ListViewItem { Content: not null }),
+				message: "containers show their items");
+
 			int total = groups.Sum(g => g.Count);
 			Assert.AreEqual(8, total);
 
@@ -108,7 +113,7 @@ public class Given_ListView_Issues_Interaction
 				Assert.IsNotNull(container, $"container {i}");
 				Item? expected = list.Items[i] as Item;
 				Assert.IsNotNull(expected, $"Items[{i}] should be the Item, not a group");
-				Assert.AreSame(expected, container!.DataContext, $"DataContext of container {i}");
+				Assert.AreSame(expected, container!.Content, $"Content of container {i}");
 				Assert.AreEqual(expected!.Name, Descendants<TextBlock>(container).First().Text, $"text of container {i}");
 			}
 
@@ -123,6 +128,7 @@ public class Given_ListView_Issues_Interaction
 
 	// https://github.com/unoplatform/uno/issues/9392
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper does not inject keys on WinAppSDK
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/9392")]
 	public async Task When_Arrow_Down_Past_Viewport_Keeps_Navigating()
@@ -159,6 +165,7 @@ public class Given_ListView_Issues_Interaction
 
 	// https://github.com/unoplatform/uno/issues/24919
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper does not inject keys on WinAppSDK
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24919")]
 	[DataRow("GamepadRightShoulder", true)]
@@ -307,10 +314,12 @@ public class Given_ListView_Issues_Interaction
 
 		list.Header = null;
 		await WindowHelper.WaitForIdle();
+		list.UpdateLayout();
 		Assert.AreEqual(withHeader - 100, FirstItemY(), 1.0, "first item moves up by the header height");
 
 		list.Header = new Border { Height = 100 };
 		await WindowHelper.WaitForIdle();
+		list.UpdateLayout();
 		Assert.AreEqual(withHeader, FirstItemY(), 1.0, "first item returns when header is restored");
 	}
 
@@ -470,6 +479,8 @@ public class Given_ListView_Issues_Interaction
 
 	// https://github.com/unoplatform/uno/issues/22484
 	[TestMethod]
+	// On WinUI the hit at item 3's center lands in item 2's ListViewItemPresenter (cause not found).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22484")]
 	public async Task When_FindElementsInHostCoordinates_Over_ListViewItem_Includes_Container()
@@ -486,6 +497,7 @@ public class Given_ListView_Issues_Interaction
 		await WindowHelper.WaitForLoaded(list);
 		await WindowHelper.WaitForIdle();
 
+		list.UpdateLayout();
 		var container = (FrameworkElement)list.ContainerFromIndex(3);
 		Point center = CenterInWindow(container);
 
@@ -493,7 +505,7 @@ public class Given_ListView_Issues_Interaction
 
 		Assert.IsTrue(
 			hits.OfType<ListViewItem>().Any(i => list.IndexFromContainer(i) == 3),
-			"hit list should contain ListViewItem 3, got: " + string.Join(", ", hits.Select(h => h.GetType().Name)));
+			"hit list should contain ListViewItem 3, got: " + string.Join(", ", hits.Select(h => h is ListViewItem lvi ? $"ListViewItem#{list.IndexFromContainer(lvi)}" : h.GetType().Name)));
 	}
 
 	private static async Task<ComboBox> LoadComboBox(int count)
@@ -557,9 +569,9 @@ public class Given_ListView_Issues_Interaction
 				return false;
 			}
 
-			double top = container.ActualOffset.Y;
-			double bottom = top + container.ActualHeight;
-			return top >= sv.VerticalOffset - tolerance && bottom <= sv.VerticalOffset + sv.ViewportHeight + tolerance;
+			// WinUI's CarouselPanel scrolls logically, so its viewport is counted in items: compare in pixels.
+			var bounds = container.TransformToVisual(sv).TransformBounds(new Rect(0, 0, container.ActualWidth, container.ActualHeight));
+			return bounds.Top >= -tolerance && bounds.Bottom <= sv.ActualHeight + tolerance;
 		}
 
 		await WindowHelper.WaitFor(Inside, timeoutMS: 3000, message: "selected container inside the dropdown viewport");

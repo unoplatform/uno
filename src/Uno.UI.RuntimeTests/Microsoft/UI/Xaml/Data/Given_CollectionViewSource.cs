@@ -87,6 +87,7 @@ public class Given_CollectionViewSource
 
 		cvs.Source = new List<string> { "a", "b", "c" };
 		await WindowHelper.WaitForIdle();
+		itemsControl.UpdateLayout();
 
 		Assert.AreEqual(3, itemsControl.Items.Count);
 		Assert.IsNotNull(itemsControl.ContainerFromIndex(2));
