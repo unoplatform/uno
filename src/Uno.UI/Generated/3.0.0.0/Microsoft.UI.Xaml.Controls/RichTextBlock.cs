@@ -47,14 +47,7 @@ public partial class RichTextBlock : global::Microsoft.UI.Xaml.FrameworkElement
 	// Skipping already declared property TextDecorationsProperty
 	// Skipping already declared property TextIndentProperty
 	// Skipping already declared property TextLineBoundsProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty TextReadingOrderProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(TextReadingOrder), typeof(global::Microsoft.UI.Xaml.TextReadingOrder),
-		typeof(global::Microsoft.UI.Xaml.Controls.RichTextBlock),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.TextReadingOrder)));
-#endif
+	// Skipping already declared property TextReadingOrderProperty
 	// Skipping already declared property TextTrimmingProperty
 	// Skipping already declared property TextWrappingProperty
 	// Skipping already declared property BaselineOffset
@@ -116,20 +109,7 @@ public partial class RichTextBlock : global::Microsoft.UI.Xaml.FrameworkElement
 	// Skipping already declared property TextHighlighters
 	// Skipping already declared property TextIndent
 	// Skipping already declared property TextLineBounds
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.TextReadingOrder TextReadingOrder
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.TextReadingOrder)this.GetValue(TextReadingOrderProperty);
-		}
-		set
-		{
-			this.SetValue(TextReadingOrderProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property TextReadingOrder
 	// Skipping already declared property TextTrimming
 	// Skipping already declared property TextWrapping
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.RichTextBlock.RichTextBlock()
