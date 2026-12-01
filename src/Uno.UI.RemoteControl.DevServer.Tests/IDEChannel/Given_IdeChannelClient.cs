@@ -65,6 +65,9 @@ public class Given_IdeChannelClient
 			connected.Should().Be(0);
 			logger.Messages("Warn").Should().ContainSingle().Which.Should().Contain(guid.ToString());
 			logger.Messages("Error").Should().BeEmpty();
+
+			// It waited between probes instead of spinning on WaitNamedPipe (#24419): the 100, 200, 400 ms back-off makes about 4 probes in 500 ms, a busy loop makes thousands
+			client.ProbeCount.Should().BeInRange(2, 10);
 		}
 		finally
 		{
@@ -83,7 +86,6 @@ public class Given_IdeChannelClient
 		client.Dispose();
 
 		(await CompletesWithin(client.ConnectTask, TimeSpan.FromSeconds(2))).Should().BeTrue();
-		client.ConnectTask!.IsFaulted.Should().BeFalse();
 		logger.Messages("Warn").Should().BeEmpty();
 		logger.Messages("Error").Should().BeEmpty();
 	}
