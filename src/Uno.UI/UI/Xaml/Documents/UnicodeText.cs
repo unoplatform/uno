@@ -52,6 +52,44 @@ internal readonly partial struct UnicodeText : IParsedText
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
 	}
 
+	// The direction TextAlignment.DetectFromContent aligns to, from the first strong character: digits and neutrals don't
+	// count (see ContentAlignmentRule).
+	private static bool IsContentRightToLeft(string text, FlowDirection flowDirection, ContentAlignmentRule rule)
+	{
+		if (rule is ContentAlignmentRule.FirstParagraph)
+		{
+			// Only the first paragraph counts: read up to its separator, not the whole text.
+			var end = text.AsSpan().IndexOfAny(BidiParagraphSeparators);
+			return IsRightToLeftParagraph(end < 0 ? text : text[..end], flowDirection);
+		}
+
+		if (text.AsSpan().IndexOfAny(BidiParagraphSeparators) >= 0)
+		{
+			text = string.Create(text.Length, text, static (span, source) =>
+			{
+				source.AsSpan().CopyTo(span);
+				for (var i = 0; i < span.Length; i++)
+				{
+					if (BidiParagraphSeparators.Contains(span[i]))
+					{
+						span[i] = ' ';
+					}
+				}
+			});
+		}
+
+		var fallback = rule switch
+		{
+			ContentAlignmentRule.TextBox => FlowDirection.LeftToRight,
+			ContentAlignmentRule.TextBoxRightToLeft => FlowDirection.RightToLeft,
+			_ => flowDirection,
+		};
+		return IsRightToLeftParagraph(text, fallback);
+	}
+
+	// Bidi class B: the characters where ICU would start a new paragraph and detect its direction again.
+	private static readonly global::System.Buffers.SearchValues<char> BidiParagraphSeparators = global::System.Buffers.SearchValues.Create("\n\r\u001C\u001D\u001E\u0085\u2029");
+
 	// Fallbacks for fonts that don't publish underline/strikeout metrics, as a fraction of the em
 	// size so they track the font size. They approximate what real fonts publish (measured on
 	// Segoe UI/Arial/Times New Roman/Consolas: ~0.05 em thickness, ~0.1 em under and ~0.25 em over
@@ -234,6 +272,8 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly Brush? _defaultForeground;
 	private readonly bool _alignmentIncludesTrailingWhitespace;
 	private readonly bool _rtl;
+	// The content's direction TextAlignment.DetectFromContent aligned to; null when the alignment wasn't detected.
+	private readonly bool? _contentRightToLeft;
 	// The element's FlowDirection, as opposed to _rtl, the base direction detected from the text.
 	private readonly bool _flowRightToLeft;
 	private readonly List<(int start, int end, Hyperlink hyperlink)> _hyperlinkRanges;
@@ -273,6 +313,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		TextLineBounds textLineBounds,
 		FlowDirection flowDirection, // the caller must not be mirrored for it (see UIElement.GetFlowDirectionTransform)
 		TextAlignment? textAlignment, // relative to flowDirection; null to determine from text.
+		ContentAlignmentRule contentAlignmentRule, // how a null textAlignment is determined
 		TextWrapping textWrapping,
 		TextTrimming textTrimming,
 		bool isSpellCheckEnabled,
@@ -327,6 +368,12 @@ internal readonly partial struct UnicodeText : IParsedText
 			_lines = [];
 			_defaultFontDetails = defaultFontDetails;
 			_rtl = flowDirection is FlowDirection.RightToLeft;
+			if (textAlignment is null && contentAlignmentRule is ContentAlignmentRule.TextBox or ContentAlignmentRule.TextBoxRightToLeft)
+			{
+				// A TextBox without text keeps the direction it had (see ContentAlignmentRule.TextBox).
+				_contentRightToLeft = contentAlignmentRule is ContentAlignmentRule.TextBoxRightToLeft;
+				textAlignment = _contentRightToLeft != _flowRightToLeft ? TextAlignment.Right : TextAlignment.Left;
+			}
 			_textAlignment = textAlignment ?? TextAlignment.Left;
 			var (naturalHeight, naturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, false, true);
 			_endingNewLineLineHeight = endingParagraphLayout is null
@@ -357,7 +404,25 @@ internal readonly partial struct UnicodeText : IParsedText
 		_bidiBreaks = shaped.BidiBreaks;
 		var trivialLtr = shaped.TrivialLtr;
 		_rtl = shaped.Rtl;
-		textAlignment ??= shaped.AlignmentFromText;
+		if (textAlignment is null)
+		{
+			if (trivialLtr && contentAlignmentRule is not ContentAlignmentRule.TextBoxRightToLeft)
+			{
+				_contentRightToLeft = false;
+				textAlignment = TextAlignment.Left;
+			}
+			else if (!trivialLtr && contentAlignmentRule is ContentAlignmentRule.FirstRun)
+			{
+				textAlignment = shaped.AlignmentFromText;
+			}
+			else
+			{
+				// The content's start edge, expressed relative to the element's flow direction. ASCII without a letter keeps
+				// a right-to-left TextBox's direction.
+				_contentRightToLeft = shaped.GetContentRightToLeft(contentAlignmentRule);
+				textAlignment = _contentRightToLeft.Value != _flowRightToLeft ? TextAlignment.Right : TextAlignment.Left;
+			}
+		}
 		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
 		// shaping has just opened one, otherwise it is opened again here.
 		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
@@ -2604,6 +2669,9 @@ internal readonly partial struct UnicodeText : IParsedText
 	}
 
 	public bool IsBaseDirectionRightToLeft => _rtl;
+
+	/// <summary>The content's direction <see cref="TextAlignment.DetectFromContent"/> aligned to, null when not detected.</summary>
+	internal bool? ContentRightToLeft => _contentRightToLeft;
 
 	// The alignment the layout used, relative to the FlowDirection it was laid out with (Left = start):
 	// a default-aligned TextBox gets one from its content's direction.
