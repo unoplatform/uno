@@ -3346,6 +3346,7 @@ namespace Microsoft.UI.Text
 					state.PendingTabAlignment = global::Microsoft.UI.Text.TabAlignment.Left;
 					state.PendingTabLeader = global::Microsoft.UI.Text.TabLeader.Spaces;
 					state.CurrentListOverride = null;
+					state.AlignmentExplicit = false;
 					break;
 				case "caps": state.Character.AllCaps = !hasParameter || parameter != 0; break;
 				case "b":
@@ -3427,10 +3428,10 @@ namespace Microsoft.UI.Text
 				case "kerning" when hasParameter: state.Character.Kerning = Math.Clamp(parameter / 2f, 0, 4096); break;
 				case "up" when hasParameter: state.Character.Position = Math.Clamp(parameter / 2f, 0, 4096); break;
 				case "dn" when hasParameter: state.Character.Position = -Math.Clamp(parameter / 2f, 0, 4096); break;
-				case "ql": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Left; break;
-				case "qc": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Center; break;
-				case "qr": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Right; break;
-				case "qj": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Justify; break;
+				case "ql": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Left; state.AlignmentExplicit = true; break;
+				case "qc": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Center; state.AlignmentExplicit = true; break;
+				case "qr": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Right; state.AlignmentExplicit = true; break;
+				case "qj": state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Justify; state.AlignmentExplicit = true; break;
 				case "fi" when hasParameter: state.Paragraph.FirstLineIndent = Math.Clamp(parameter / 20f, -MaxParagraphMetric, MaxParagraphMetric); break;
 				case "li" when hasParameter: state.Paragraph.LeftIndent = Math.Clamp(parameter / 20f, -MaxParagraphMetric, MaxParagraphMetric); break;
 				case "ri" when hasParameter: state.Paragraph.RightIndent = Math.Clamp(parameter / 20f, -MaxParagraphMetric, MaxParagraphMetric); break;
@@ -3461,7 +3462,14 @@ namespace Microsoft.UI.Text
 					state.PendingTabAlignment = global::Microsoft.UI.Text.TabAlignment.Left;
 					state.PendingTabLeader = global::Microsoft.UI.Text.TabLeader.Spaces;
 					break;
-				case "rtlpar": state.Paragraph.RightToLeft = true; break;
+				case "rtlpar":
+					state.Paragraph.RightToLeft = true;
+					// RichEdit right-aligns an \rtlpar paragraph that names no alignment (measured on WinUI).
+					if (!state.AlignmentExplicit)
+					{
+						state.Paragraph.Alignment = global::Microsoft.UI.Text.ParagraphAlignment.Right;
+					}
+					break;
 				case "ltrpar": state.Paragraph.RightToLeft = false; break;
 				case "keep": state.Paragraph.KeepTogether = !hasParameter || parameter != 0; break;
 				case "keepn": state.Paragraph.KeepWithNext = !hasParameter || parameter != 0; break;
@@ -4578,6 +4586,8 @@ namespace Microsoft.UI.Text
 			public global::Microsoft.UI.Text.TabAlignment PendingTabAlignment = global::Microsoft.UI.Text.TabAlignment.Left;
 			public global::Microsoft.UI.Text.TabLeader PendingTabLeader = global::Microsoft.UI.Text.TabLeader.Spaces;
 			public int? CurrentListOverride;
+			// Whether a \q control word set the paragraph's alignment since its \pard.
+			public bool AlignmentExplicit;
 
 			public bool DecoderHasPendingBytes => DecoderPendingByteCount != 0;
 
@@ -4613,6 +4623,7 @@ namespace Microsoft.UI.Text
 					Decoder = GetRtfEncoding(CodePage).GetDecoder(),
 					LineSpacingTwips = LineSpacingTwips,
 					LineSpacingMultiple = LineSpacingMultiple,
+					AlignmentExplicit = AlignmentExplicit,
 					PendingTabAlignment = PendingTabAlignment,
 					PendingTabLeader = PendingTabLeader,
 					CurrentListOverride = CurrentListOverride,
