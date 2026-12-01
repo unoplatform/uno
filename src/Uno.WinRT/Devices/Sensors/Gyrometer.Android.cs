@@ -92,7 +92,7 @@ namespace Windows.Devices.Sensors
 
 			void ISensorEventListener.OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Values is not { } values)
+				if (e is null || SensorHelpers.CopyValues(e) is not { } values)
 				{
 					return;
 				}
