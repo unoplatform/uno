@@ -587,7 +587,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var position = view.PixelPositionToTextPosition(point, false, out _);
-			return view.GetCharacterIndex((int)position);
+			return view.GetFlatCharacterIndex((int)position);
 		}
 
 		// CRichTextBlock::HitTestLink: the link that contains the text position at the point.
