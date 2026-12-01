@@ -661,6 +661,12 @@ namespace Microsoft.UI.Xaml.Controls
 		public partial FontStretch FontStretch { get; set; }
 		#endregion
 
+		#region CharacterSpacing
+
+		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnCharacterSpacingChanged), DefaultValue = 0, Options = FrameworkPropertyMetadataOptions.Inherits)]
+		public partial int CharacterSpacing { get; set; }
+		#endregion
+
 		#region Padding DependencyProperty
 
 		public Thickness Padding
@@ -883,6 +889,10 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		partial void OnFontStretchChangedPartial(FontStretch oldValue, FontStretch newValue);
+
+		private protected virtual void OnCharacterSpacingChanged(int oldValue, int newValue)
+		{
+		}
 
 		protected virtual void OnPaddingChanged(Thickness oldValue, Thickness newValue)
 		{

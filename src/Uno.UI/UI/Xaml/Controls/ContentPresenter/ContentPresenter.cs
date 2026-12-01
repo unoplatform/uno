@@ -210,6 +210,13 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	#endregion
 
+	#region CharacterSpacing
+
+	[GeneratedDependencyProperty(DefaultValue = 0, Options = FrameworkPropertyMetadataOptions.Inherits)]
+	public partial int CharacterSpacing { get; set; }
+
+	#endregion
+
 	#region FontWeight
 
 	public FontWeight FontWeight
