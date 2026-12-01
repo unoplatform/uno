@@ -23,6 +23,7 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 {
 	private const string HostTypeName = "Uno.UI.Runtime.WebAssembly.Browser.WebAssemblyBrowserHost, Uno.UI.Runtime.WebAssembly.Browser";
 	private const string LoaderId = "startup-failure-test-loader";
+	private const string Bootstrapper = "globalThis.Uno.WebAssembly.Bootstrap.Bootstrapper";
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
@@ -36,9 +37,8 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 		Assert.AreEqual("This application failed to start.", InvokeBrowserJs($"document.querySelector('#{LoaderId} .uno-startup-failure p')?.textContent ?? 'no notice'"));
 		Assert.AreEqual("error", InvokeBrowserJs($"document.getElementById('{LoaderId}').getAttribute('loading-alert') ?? 'none'"));
 		// The exception's text is for a Debug build only: a Release app's users don't get stack traces.
-		var isDebugBuild = string.Equals(Environment.GetEnvironmentVariable("UNO_BOOTSTRAP_DEBUGGER_ENABLED"), "True", StringComparison.OrdinalIgnoreCase);
 		var details = InvokeBrowserJs($"document.querySelector('#{LoaderId} .uno-startup-failure pre')?.textContent ?? 'no details'");
-		if (isDebugBuild)
+		if (IsDebugBuild)
 		{
 			StringAssert.Contains(details, "Start-up failure for a test");
 		}
@@ -64,6 +64,32 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 		Assert.AreEqual("none", InvokeBrowserJs($"document.getElementById('{LoaderId}').getAttribute('loading-alert') ?? 'none'"));
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Bootstrapper_Has_Its_Own_Failure_Screen()
+	{
+		using var _ = new SplashScreenState(isRemoved: false);
+		InvokeBrowserJs($"(() => {{ globalThis.__unoTestFailures = []; {Bootstrapper}.showFailure = d => globalThis.__unoTestFailures.push(String(d)); return 'ok'; }})()");
+
+		await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => RunLoop(CreateFailingHost()));
+
+		// The bootstrapper's screen is the only one: no second message, no second announcement.
+		Assert.AreEqual("1", InvokeBrowserJs("String(globalThis.__unoTestFailures.length)"));
+		Assert.AreEqual("0", InvokeBrowserJs("String(document.getElementsByClassName('uno-startup-failure').length)"));
+		var details = InvokeBrowserJs("globalThis.__unoTestFailures[0]");
+		if (IsDebugBuild)
+		{
+			StringAssert.Contains(details, "Start-up failure for a test");
+		}
+		else
+		{
+			Assert.AreEqual("undefined", details);
+		}
+	}
+
+	private static bool IsDebugBuild
+		=> string.Equals(Environment.GetEnvironmentVariable("UNO_BOOTSTRAP_DEBUGGER_ENABLED"), "True", StringComparison.OrdinalIgnoreCase);
+
 	private static Type GetHostType() => Type.GetType(HostTypeName, throwOnError: true)!;
 
 	private static object CreateFailingHost()
@@ -75,7 +101,8 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 		=> (Task)GetHostType().GetMethod("RunLoop", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(host, null)!;
 
 	/// <summary>
-	/// Puts a stand-in loading screen in the page and sets whether the host thinks it has removed it; undoes both.
+	/// Puts a stand-in loading screen in the page, sets whether the host thinks it has removed it, and hides the
+	/// bootstrapper's own loader entry points, which act on its real (long gone) loader; undoes all of it.
 	/// </summary>
 	private sealed class SplashScreenState : IDisposable
 	{
@@ -86,7 +113,9 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 		{
 			InvokeBrowserJs(
 				$"(() => {{ const l = document.createElement('div'); l.id = '{LoaderId}'; l.className = 'uno-loader uno-persistent-loader';" +
-				$" l.appendChild(document.createElement('progress')); document.body.appendChild(l); return 'ok'; }})()");
+				$" l.appendChild(document.createElement('progress')); document.body.appendChild(l);" +
+				$" const b = {Bootstrapper}; globalThis.__unoTestSaved = {{ dismissLoader: Object.getOwnPropertyDescriptor(b, 'dismissLoader'), showFailure: Object.getOwnPropertyDescriptor(b, 'showFailure') }};" +
+				$" b.dismissLoader = undefined; b.showFailure = undefined; return 'ok'; }})()");
 
 			// Missing on a build without the start-up failure notice, where the launch must still be run.
 			_isRemovedField = GetHostType().GetField("_isSplashScreenRemoved", BindingFlags.NonPublic | BindingFlags.Static);
@@ -99,7 +128,10 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 			_isRemovedField?.SetValue(null, _wasRemoved);
 			InvokeBrowserJs(
 				$"(() => {{ document.getElementById('{LoaderId}')?.remove();" +
-				" for (const n of [...document.getElementsByClassName('uno-startup-failure')]) n.remove(); return 'ok'; })()");
+				" for (const n of [...document.getElementsByClassName('uno-startup-failure')]) n.remove();" +
+				$" const b = {Bootstrapper}, s = globalThis.__unoTestSaved;" +
+				" for (const name of ['dismissLoader', 'showFailure']) { delete b[name]; if (s[name]) Object.defineProperty(b, name, s[name]); }" +
+				" delete globalThis.__unoTestSaved; delete globalThis.__unoTestFailures; return 'ok'; })()");
 		}
 	}
 }
