@@ -400,7 +400,6 @@ public class Given_TextBlock_Bands
 			textBlock.TextHighlighters.Add(highlighter);
 			await WindowHelper.WaitForIdle();
 
-			var bands = TextBandHost.Find(textBlock.Visual)!;
 			var highlighters = new List<TextHighlighter>();
 			TextHighlighter? selection = null, firstSelection = null;
 			var sameSelection = true;
@@ -879,7 +878,7 @@ public class Given_TextBlock_Bands
 	public async Task When_Caret_Moves_Records_Only_Its_Top_Bands()
 	{
 		var textBlock = new TextBlock { Text = LinesOfText(2000), VerticalAlignment = VerticalAlignment.Top };
-		var (bands, records, at) = await LoadWithRecords(textBlock);
+		var (_, records, at) = await LoadWithRecords(textBlock);
 		var brush = textBlock.Visual.Compositor.CreateColorBrush(Colors.Red);
 
 		await ExpectRecords(textBlock, records, () => textBlock.RenderCaret = (at(10), brush), (0, Top));
