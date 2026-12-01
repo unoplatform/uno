@@ -75,6 +75,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	internal bool IsApplyingNativeInput => _isApplyingNativeInput;
 
+	// Set while a key typed into the TextBox itself changes its text: the platform's input field can take that change as an
+	// edit of the text it holds rather than the whole text.
+	private bool _isApplyingKeystroke;
+
+	internal bool IsApplyingKeystroke => _isApplyingKeystroke;
+
 	private SelectionDetails _selectionWhenTypingStarted;
 	private string _textWhenTypingStarted;
 	// Whether the open typing run has changed the text; a run whose keys were all refused or cancelled is no undo step.
@@ -1286,7 +1292,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in character), text.AsSpan(end));
 
 		_pendingSelection = (start + 1, 0);
-		ProcessTextInputKeepingHistory(text);
+		ProcessKeystroke(text);
 	}
 
 	private void OnKeyDownSkia(KeyRoutedEventArgs args)
@@ -1478,7 +1484,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		var record = _pendingHistoryRecord;
 		_pendingHistoryRecord = null;
-		ProcessTextInputKeepingHistory(text, record);
+		ProcessKeystroke(text, record);
 
 		// don't change the caret offset when moving up and down
 		if (args.Key is VirtualKey.Up or VirtualKey.Down)
@@ -1486,6 +1492,20 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			// this condition is accurate in the case of hitting Down on the last line
 			// or up on the first line. On WinUI, the caret offset won't change.
 			_caretXOffset = caretXOffset;
+		}
+	}
+
+	private void ProcessKeystroke(string text, HistoryRecord? record = null)
+	{
+		var wasApplyingKeystroke = _isApplyingKeystroke;
+		_isApplyingKeystroke = true;
+		try
+		{
+			ProcessTextInputKeepingHistory(text, record);
+		}
+		finally
+		{
+			_isApplyingKeystroke = wasApplyingKeystroke;
 		}
 	}
 
