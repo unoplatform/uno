@@ -62,6 +62,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
 	}
 
+
 	// Fallbacks for fonts that don't publish underline/strikeout metrics, as a fraction of the em
 	// size so they track the font size. They approximate what real fonts publish (measured on
 	// Segoe UI/Arial/Times New Roman/Consolas: ~0.05 em thickness, ~0.1 em under and ~0.25 em over

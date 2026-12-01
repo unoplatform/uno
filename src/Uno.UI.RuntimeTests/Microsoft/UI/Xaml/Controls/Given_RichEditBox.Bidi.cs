@@ -493,4 +493,27 @@ public partial class Given_RichEditBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Other_Rtl_Paragraph_Holds_An_Isolate()
+	{
+		// A bidi isolate in one flagged paragraph leaves the other flagged paragraphs as RichEdit resolves them.
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			const string latin = "Hello world......";
+			var text = latin + "\r" + HebrewWord1 + " " + (char)0x2067 + "abc" + (char)0x2069;
+			sut.Document.SetText(TextSetOptions.None, text);
+			sut.Document.GetRange(0, latin.Length).CharacterFormat.ForegroundColor = Colors.Red;
+			SetRightToLeft(sut, 0, text.Length);
+
+			var ink = Letters(await Capture(host), Colors.Red);
+
+			Assert.IsTrue(DotsOnTheRight(ink), $"The dots should stay right of the letters: ink {ink.Ink}, letters {ink.Letters}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
