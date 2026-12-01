@@ -462,8 +462,8 @@ public class Given_ListViewBaseItem
 		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available");
 		using var mouse = injector.GetMouse();
 
-		// ListViewBaseItem::IsOutsideDragRectangle: more than SM_CXDRAG (4 px at 100%) x 2.
-		var scale = list.XamlRoot!.RasterizationScale;
+		// ListViewBaseItem::IsOutsideDragRectangle: more than SM_CXDRAG (4 px at 100%) x 2. Only Windows scales it with the DPI.
+		var scale = OperatingSystem.IsWindows() ? list.XamlRoot!.RasterizationScale : 1.0;
 		var from = Center(item);
 		mouse.Press(from);
 		await WindowHelper.WaitForIdle();

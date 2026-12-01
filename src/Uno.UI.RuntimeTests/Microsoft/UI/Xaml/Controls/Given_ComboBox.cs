@@ -368,7 +368,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.AreEqual(arrangeCount, MeasureCountCarouselPanel.ArrangeCount, "Arrange should settle");
 
 				// 4 on Skia desktop: first pass, recycle on a disconnected window, two cache-growth steps.
-				const int MaxAllowedCount = 5;
+				// The growth steps are time-budgeted, so a slower runtime (WASM) takes one more.
+				const int MaxAllowedCount = 6;
 				NumberAssert.Less(measureCount, MaxAllowedCount);
 				NumberAssert.Less(arrangeCount, MaxAllowedCount);
 			}
