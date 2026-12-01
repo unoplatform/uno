@@ -333,7 +333,9 @@ namespace Microsoft.UI.Xaml.Controls
 			var text = GetPlainTextContent();
 			var oldText = text;
 			var historyKind = global::Microsoft.UI.Text.TextHistoryKind.None;
-			var rtl = _textBoxView.DisplayBlock.ParsedText.IsBaseDirectionRightToLeft;
+			// Left and Right swap in a right-to-left paragraph: the caret's own, not the document's first.
+			var rtl = args.Key is VirtualKey.Left or VirtualKey.Right
+				&& Document.GetRange(Math.Clamp(selectionStart + selectionLength, 0, text.Length), Math.Clamp(selectionStart + selectionLength, 0, text.Length)).ParagraphFormat.RightToLeft == global::Microsoft.UI.Text.FormatEffect.On;
 
 			switch (args.Key)
 			{
