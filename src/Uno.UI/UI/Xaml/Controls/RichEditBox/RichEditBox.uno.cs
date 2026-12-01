@@ -34,6 +34,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _isPointerOver;
 		private FocusState _imeFocusOrigin;
 		private bool _pendingUpdateScrolling;
+		private bool _pendingCharacterSpacing;
 		private int? _pendingScrollingTargetIndex;
 		private int? _bringIntoViewTargetIndex;
 		private ScrollViewer? _imeScrollViewer;
@@ -355,6 +356,34 @@ namespace Microsoft.UI.Xaml.Controls
 			DispatchUpdateScrolling();
 		}
 
+		private protected override void OnCharacterSpacingChanged(int oldValue, int newValue)
+		{
+			base.OnCharacterSpacingChanged(oldValue, newValue);
+
+			// WinUI hands inherited changes to RichEdit from a dispatcher callback, with the font size of that moment
+			// (CTextBoxView::MarkInheritedPropertyDirty, then OnInheritedPropertyChanged).
+			if (_pendingCharacterSpacing)
+			{
+				return;
+			}
+
+			_pendingCharacterSpacing = true;
+			if (!DispatcherQueue.TryEnqueue(ApplyCharacterSpacing))
+			{
+				ApplyCharacterSpacing();
+			}
+		}
+
+		private void ApplyCharacterSpacing()
+		{
+			_pendingCharacterSpacing = false;
+
+			// As CTextBoxView::UpdateDefaultCharFormat: 1/1000 em to pixels, then to whole twips, truncated.
+			var pixels = CharacterSpacing / 1000f * (float)FontSize;
+			var twips = (short)(pixels * 72 / 96 * 20);
+			GetDocument().ApplyOwnerCharacterSpacing(twips / 20f);
+		}
+
 		protected override void OnFontWeightChanged(FontWeight oldValue, FontWeight newValue)
 		{
 			base.OnFontWeightChanged(oldValue, newValue);
@@ -412,6 +441,9 @@ namespace Microsoft.UI.Xaml.Controls
 		global::Windows.UI.Text.FontStretch ITextBoxViewHost.FontStretch => FontStretch;
 
 		global::Windows.UI.Text.FontWeight ITextBoxViewHost.FontWeight => FontWeight;
+
+		// The document carries the control's spacing (see OnCharacterSpacingChanged); every run sets its own.
+		int ITextBoxViewHost.CharacterSpacing => 0;
 
 		FlowDirection ITextBoxViewHost.FlowDirection => FlowDirection;
 
