@@ -282,8 +282,15 @@ namespace Microsoft.UI.Text
 				value.Size = (ulong)bytes.Length;
 				value.Seek(originalPosition);
 			}
-			catch (Exception error) when (!IsFatalException(error))
+			// Not an exception filter: on WebAssembly AOT, a filter corrupts a static method's first argument
+			// (dotnet/runtime#136780). Keep this until every runtime Uno supports has the fix (not 10.0, not 11.0.0).
+			catch (Exception error)
 			{
+				if (IsFatalException(error))
+				{
+					throw;
+				}
+
 				var recoveryErrors = new List<Exception>();
 				if (mutationStarted)
 				{
