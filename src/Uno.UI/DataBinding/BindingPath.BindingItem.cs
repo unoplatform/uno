@@ -400,7 +400,7 @@ namespace Uno.UI.DataBinding
 					_valueHandlers = valueHandlers;
 				}
 
-				// Captured once: GetSourceValue below runs user code, which may dispose this item (and clear the field).
+				// Captured once: handler.Register below runs user code, which may dispose this item (and clear the field).
 				var dataContextStorage = _dataContextWeakStorage;
 
 				for (var i = 0; i < _propertyChangedHandlers.Count; i++)
