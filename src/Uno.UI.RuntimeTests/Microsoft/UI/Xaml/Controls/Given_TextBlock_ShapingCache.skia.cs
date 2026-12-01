@@ -376,37 +376,6 @@ public class Given_TextBlock_ShapingCache
 		}
 	}
 
-	[TestMethod]
-	public async Task When_Shaping_Cache_Is_Disabled_Nothing_Is_Kept()
-	{
-		TextBlock Create(double width) => new() { Text = Sentence, TextWrapping = TextWrapping.Wrap, Width = width };
-		var SUT = Create(300);
-		var panel = new StackPanel { Children = { SUT } };
-		var original = FeatureConfiguration.TextBlock.EnableShapingCache;
-		try
-		{
-			FeatureConfiguration.TextBlock.EnableShapingCache = true;
-			WindowHelper.WindowContent = panel;
-			await WindowHelper.WaitForLoaded(SUT);
-			await WindowHelper.WaitForIdle();
-			Assert.IsNotNull(SUT.CachedShapedText);
-
-			FeatureConfiguration.TextBlock.EnableShapingCache = false;
-			SUT.Width = 200;
-			var fresh = Create(200);
-			panel.Children.Add(fresh);
-			panel.UpdateLayout();
-
-			Assert.IsNull(SUT.CachedShapedText);
-			AssertSameCharacterRects(fresh, SUT, "with the cache off");
-		}
-		finally
-		{
-			FeatureConfiguration.TextBlock.EnableShapingCache = original;
-			WindowHelper.WindowContent = null;
-		}
-	}
-
 	// The layout made from a reused shaping result, after a sequence of width changes, must equal a fresh layout at that width.
 	[TestMethod]
 	[DataRow(Sentence, TextWrapping.Wrap, TextTrimming.None, 0, FlowDirection.LeftToRight, DisplayName = "Wrap")]
@@ -816,23 +785,6 @@ public class Given_TextBlock_ShapingCache
 		finally
 		{
 			WindowHelper.WindowContent = null;
-		}
-	}
-
-	[TestMethod]
-	public async Task When_Arrange_Layout_Reuse_Is_Disabled_Arrange_Lays_Out_Again()
-	{
-		var original = FeatureConfiguration.TextBlock.EnableArrangeLayoutReuse;
-		try
-		{
-			FeatureConfiguration.TextBlock.EnableArrangeLayoutReuse = false;
-			await ArrangeAndCompareWithFresh(
-				() => new TextBlock { Text = Sentence, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
-				new Size(300, double.PositiveInfinity), double.NaN, double.NaN, expectReuse: false);
-		}
-		finally
-		{
-			FeatureConfiguration.TextBlock.EnableArrangeLayoutReuse = original;
 		}
 	}
 

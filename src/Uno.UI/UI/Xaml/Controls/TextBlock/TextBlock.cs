@@ -1715,10 +1715,6 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var isTextBoxOwned = OwningTextBox is not null;
 			var adjustedTextAlignment = GetAdjustedTextAlignment();
-			if (!FeatureConfiguration.TextBlock.EnableShapingCache)
-			{
-				DropShapedText();
-			}
 			var inlines = Inlines.TraversedTree.leafTree;
 			var defaultFontDetails = GetDefaultFontDetails();
 			IParsedText ret = CustomTextLayout is { } customLayout
@@ -1752,7 +1748,7 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
-					shapedText: FeatureConfiguration.TextBlock.EnableShapingCache ? _shapedText ??= new() : null);
+					shapedText: _shapedText ??= new());
 
 			if (isTextBoxOwned)
 			{
@@ -1839,8 +1835,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			else if (sizeChanged)
 			{
-				if (FeatureConfiguration.TextBlock.EnableArrangeLayoutReuse
-					&& CustomTextLayout is null
+				if (CustomTextLayout is null
 					&& ParsedText is UnicodeText measured
 					&& measured.TryReuseForSize(availableSizeWithoutPadding, out var reused))
 				{
