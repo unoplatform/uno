@@ -104,7 +104,33 @@ public class Given_ListView_Virtualization
 		WindowHelper.WindowContent = list;
 		await WindowHelper.WaitForLoaded(list);
 		await WindowHelper.WaitForIdle();
+		await Settle(list);
 		return list;
+	}
+
+	// Waits until the offsets and the visible range stop moving. WinUI corrects an estimated offset over several
+	// layout passes, which its WaitForIdle doesn't wait for (nor flush layout).
+	private static async Task Settle(ListViewBase list)
+	{
+		var sv = GetScrollViewer(list);
+		(double, double, int, int) Snapshot()
+		{
+			list.UpdateLayout();
+			var (first, last, _, _) = Indices(list);
+			return (sv.HorizontalOffset, sv.VerticalOffset, first, last);
+		}
+
+		var previous = Snapshot();
+		for (int i = 0, stable = 0; i < 100 && stable < 4; i++)
+		{
+			await WindowHelper.WaitForIdle();
+#if !HAS_UNO
+			await Task.Delay(30);
+#endif
+			var now = Snapshot();
+			stable = now == previous ? stable + 1 : 0;
+			previous = now;
+		}
 	}
 
 	private static ScrollViewer GetScrollViewer(ListViewBase list) => list.FindVisualChildByType<ScrollViewer>();
@@ -147,7 +173,7 @@ public class Given_ListView_Virtualization
 		var sv = GetScrollViewer(list);
 		sv.ChangeView(horizontal ? offset : null, horizontal ? null : offset, null, true);
 		await WindowHelper.WaitFor(() => Math.Abs(Offset(sv, horizontal) - offset) < Tolerance, timeoutMS: 3000, message: $"Scroll to {offset}");
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
 	}
 
 	// The cache grows over several idle ticks, so wait until the indices stop moving.
@@ -176,8 +202,7 @@ public class Given_ListView_Virtualization
 		}
 
 		await WindowHelper.WaitFor(() => list.ContainerFromIndex(index) is not null, timeoutMS: 3000, message: $"Container {index} realized");
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
 	}
 
 	// Every container in the visible range must show the item the source holds at that index.
@@ -637,14 +662,18 @@ public class Given_ListView_Virtualization
 			"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><Border Height='{Binding Height}'><TextBlock Text='{Binding Label}' /></Border></DataTemplate>");
 		await Load(list);
 
+		// The estimated extent changes while scrolling, so an offset isn't always reached exactly.
+		var sv = GetScrollViewer(list);
 		for (int i = 1; i <= 40; i++)
 		{
-			await ScrollTo(list, i * 150);
+			sv.ChangeView(null, i * 150, null, true);
+			await Settle(list);
 		}
 
 		for (int i = 39; i >= 0; i--)
 		{
-			await ScrollTo(list, i * 150);
+			sv.ChangeView(null, i * 150, null, true);
+			await Settle(list);
 		}
 
 		// ModernCollectionBasePanel.CorrectForEstimationErrors keeps item 0 at the origin.
@@ -673,7 +702,7 @@ public class Given_ListView_Virtualization
 		}
 
 		await WindowHelper.WaitFor(() => Equals(ContentAt(list, 25), "Item 20"), timeoutMS: 3000, message: "Item 20 moved to index 25");
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
 
 		var container = (FrameworkElement)list.ContainerFromIndex(25);
 		Assert.AreEqual(0, ExtentPosition(list, container, false) - sv.VerticalOffset, Tolerance);
@@ -828,8 +857,7 @@ public class Given_ListView_Virtualization
 			await WindowHelper.WaitFor(() => Equals(ContentAt(list, to), moved), timeoutMS: 3000, message: "Moved item shows at its new index");
 		}
 
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
 
 		AssertRealizedMatchesSource(list, items);
 		Assert.AreEqual(extent, sv.ExtentHeight, Tolerance, "A move must not change the extent");
@@ -897,9 +925,14 @@ public class Given_ListView_Virtualization
 		list.ItemsSource = null;
 		await WindowHelper.WaitFor(() => list.ContainerFromIndex(0) is null, timeoutMS: 3000, message: "Containers removed");
 		await WindowHelper.WaitForIdle();
+		list.UpdateLayout();
 
-		Assert.AreEqual(0, ((Panel)list.ItemsPanelRoot).Children.Count);
-		Assert.AreEqual(-1, Indices(list).FirstVisible);
+		// WinUI can drop the panel altogether once there are no items.
+		if (list.ItemsPanelRoot is Panel panel)
+		{
+			Assert.AreEqual(0, panel.Children.Count);
+			Assert.AreEqual(-1, Indices(list).FirstVisible);
+		}
 	}
 
 	#endregion

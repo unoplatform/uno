@@ -58,7 +58,12 @@ public class Given_ModernCollectionBasePanel
 		await WindowHelper.WaitForIdle();
 
 		list.ScrollIntoView("Item 999");
-		await WindowHelper.WaitForIdle();
+		// WinUI's WaitForIdle doesn't flush layout, and it brings the item in over several passes.
+		await WindowHelper.WaitFor(() =>
+		{
+			list.UpdateLayout();
+			return GetPanel(list).LastVisibleIndex == 999;
+		}, timeoutMS: 3000, message: "Item 999 is the last visible");
 
 		var panel = GetPanel(list);
 		Assert.AreEqual(999, panel.LastVisibleIndex);
@@ -77,6 +82,7 @@ public class Given_ModernCollectionBasePanel
 
 		items.Insert(0, "New");
 		await WindowHelper.WaitForIdle();
+		list.UpdateLayout();
 
 		Assert.AreEqual("New", list.ItemFromContainer(list.ContainerFromIndex(0)));
 		Assert.AreEqual("Item 0", list.ItemFromContainer(list.ContainerFromIndex(1)));
