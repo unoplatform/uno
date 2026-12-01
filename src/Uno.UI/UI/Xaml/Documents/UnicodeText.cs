@@ -4003,12 +4003,50 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private static float GetClusterCharacterSpacing(in Cluster cluster, List<RunBreak> runBreaks, string text)
 		=> GetClusterCharacterSpacing(cluster, CollectionsMarshal.AsSpan(runBreaks), text);
 
-	// Mirrors lineservicescallbacks.cpp LineServicesGetRunCharacterWidths: zero-advance glyphs and diacritics (not "spaceable") get no
-	// spacing, and spacing never takes an advance below zero.
+	// Mirrors lineservicescallbacks.cpp LineServicesGetRunCharacterWidths: zero-advance glyphs, diacritics and the letters
+	// of connected scripts (not "spaceable") get no spacing, and spacing never takes an advance below zero.
 	private static float GetEffectiveCharacterSpacing(float characterSpacing, float advance, bool containsTab, string text, int start)
-		=> characterSpacing == 0 || containsTab || advance <= 0 || IsCombiningMark(text, start)
+		=> characterSpacing == 0 || containsTab || advance <= 0 || IsCombiningMark(text, start) || IsConnectedScript(text, start)
 			? 0
 			: Math.Max(characterSpacing, -advance);
+
+	// The scripts whose letters connect, which a gap would cut apart. DirectWrite justifies them otherwise and gives them no
+	// spacing (DWriteTextAnalyzer::GetCharacterSpaceability), so WinUI's TextBlock and RichTextBlock leave them unspaced.
+	// Measured there: Arabic, Syriac, N'Ko, Mongolian, Mandaic, Adlam, Hanifi Rohingya and Phags-pa (cursive), and
+	// Devanagari, Bengali and Gurmukhi (a headline joins their letters); their digits are spaced. The other cursive
+	// scripts here are Unicode's joining ones, not measured.
+	private static bool IsConnectedScript(string text, int start)
+	{
+		if (start >= text.Length || text[start] < 0x0600)
+		{
+			return false;
+		}
+
+		var codepoint = char.IsHighSurrogate(text[start]) && start + 1 < text.Length && char.IsLowSurrogate(text[start + 1])
+			? char.ConvertToUtf32(text[start], text[start + 1])
+			: text[start];
+		return codepoint switch
+		{
+			_ when CharUnicodeInfo.GetUnicodeCategory(codepoint) == UnicodeCategory.DecimalDigitNumber => false, // digits are spaced
+			>= 0x0600 and <= 0x077F => true, // Arabic, Syriac, Arabic Supplement
+			>= 0x07C0 and <= 0x07FF => true, // N'Ko
+			>= 0x0840 and <= 0x08FF => true, // Mandaic, Syriac Supplement, Arabic Extended-B and -A
+			>= 0x0900 and <= 0x0A7F => true, // Devanagari, Bengali, Gurmukhi
+			>= 0x1800 and <= 0x18AF => true, // Mongolian
+			>= 0xA840 and <= 0xA87F => true, // Phags-pa
+			>= 0xA8E0 and <= 0xA8FF => true, // Devanagari Extended
+			>= 0xFB50 and <= 0xFDFF => true, // Arabic Presentation Forms-A
+			>= 0xFE70 and <= 0xFEFE => true, // Arabic Presentation Forms-B
+			>= 0x10AC0 and <= 0x10AFF => true, // Manichaean
+			>= 0x10B80 and <= 0x10BAF => true, // Psalter Pahlavi
+			>= 0x10D00 and <= 0x10D3F => true, // Hanifi Rohingya
+			>= 0x10EC0 and <= 0x10EFF => true, // Arabic Extended-C
+			>= 0x10F30 and <= 0x10FDF => true, // Sogdian, Old Uyghur, Chorasmian
+			>= 0x11660 and <= 0x1167F => true, // Mongolian Supplement
+			>= 0x1E900 and <= 0x1E95F => true, // Adlam
+			_ => false,
+		};
+	}
 
 	private static float GetGlyphAdvance(LinkedListNode<Glyph> glyphStart, LinkedListNode<Glyph> glyphLast)
 	{
