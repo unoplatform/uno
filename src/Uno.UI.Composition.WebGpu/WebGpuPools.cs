@@ -196,7 +196,7 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 
 	// WebGPU's default maxBufferSize, which the device is created with. A larger buffer fails validation and wgpu-native
 	// aborts the process at the submit, so it is refused instead and its draws skipped. Settable for tests.
-	internal static long MaxBufferBytes = 256L << 20;
+	internal static long MaxBufferBytes { get; set; } = 256L << 20;
 	private static bool _tooLargeLogged;
 
 	private static bool TooLarge(int byteSize)
