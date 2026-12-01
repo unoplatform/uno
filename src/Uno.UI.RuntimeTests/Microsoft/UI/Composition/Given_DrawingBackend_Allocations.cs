@@ -151,7 +151,7 @@ public class Given_DrawingBackend_Allocations
 		// The scratch is kept while large fills come less than a second apart: widened, so a slow machine's iterations
 		// still count as consecutive.
 		var device = Type.GetType("Uno.UI.Composition.WebGpu.WebGpuDevice, Uno.UI.Composition.WebGpu", throwOnError: true)!;
-		var idle = device.GetField("BigScratchIdleTicks", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var idle = device.GetProperty("BigScratchIdleTicks", BindingFlags.NonPublic | BindingFlags.Static)!;
 		var savedIdle = (long)idle.GetValue(null)!;
 		idle.SetValue(null, 60 * System.Diagnostics.Stopwatch.Frequency);
 		long bytes;

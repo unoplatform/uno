@@ -175,7 +175,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	private long _lastBigFill, _bigScratchKept;
 	private System.Threading.Timer _bigScratchTimer;
 	// One second; settable for tests.
-	internal static long BigScratchIdleTicks = System.Diagnostics.Stopwatch.Frequency;
+	internal static long BigScratchIdleTicks { get; set; } = System.Diagnostics.Stopwatch.Frequency;
 
 	internal List<DrawOp> RentOps()
 	{
