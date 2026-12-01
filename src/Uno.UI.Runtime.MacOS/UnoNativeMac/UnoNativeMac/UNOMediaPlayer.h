@@ -22,6 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) BOOL isVideo;
 
 -(void) setNotifications;
+/// Observes the status, duration and buffering of the player's current item, and stops observing the previous one.
+-(void) observeItem:(nullable AVPlayerItem*)item;
 
 @end
 
