@@ -117,29 +117,31 @@ internal readonly partial struct UnicodeText
 			ShapedText? previous,
 			Inline[] inlines,
 			FlowDirection flowDirection,
+			bool ignoreCharacterSpacing,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			out FreshShaping? fresh)
 		{
-			if (previous is not null && previous.Matches(inlines, flowDirection))
+			if (previous is not null && previous.Matches(inlines, flowDirection, ignoreCharacterSpacing))
 			{
 				fresh = null;
 				return previous;
 			}
 
-			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, inlineContainers: null, resumeIndex: 0, out fresh);
+			return Create(inlines, inlines.Length, flowDirection, ignoreCharacterSpacing, fontListener, shapingCache, inlineContainers: null, resumeIndex: 0, out fresh);
 		}
 
 		/// <summary>Shapes text that won't be reused (the inlines may be streamed).</summary>
 		internal static ShapedText CreateOnce(
 			IEnumerable<Inline> inlines,
 			FlowDirection flowDirection,
+			bool ignoreCharacterSpacing,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
 			int resumeIndex,
 			out FreshShaping? fresh)
-			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
+			=> Create(inlines, reusableInlineCount: -1, flowDirection, ignoreCharacterSpacing, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
@@ -170,7 +172,7 @@ internal readonly partial struct UnicodeText
 			return _lineOpportunityBreaks;
 		}
 
-		private bool Matches(Inline[] inlines, FlowDirection flowDirection)
+		private bool Matches(Inline[] inlines, FlowDirection flowDirection, bool ignoreCharacterSpacing)
 		{
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
@@ -183,7 +185,7 @@ internal readonly partial struct UnicodeText
 
 			for (var i = 0; i < inlines.Length; i++)
 			{
-				if (InlineState.Read(inlines[i], flowDirection) != _inlineStates[i])
+				if (InlineState.Read(inlines[i], flowDirection, ignoreCharacterSpacing) != _inlineStates[i])
 				{
 					return false;
 				}
@@ -199,6 +201,7 @@ internal readonly partial struct UnicodeText
 			IEnumerable<Inline> inlines,
 			int reusableInlineCount,
 			FlowDirection flowDirection,
+			bool ignoreCharacterSpacing,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
@@ -232,7 +235,7 @@ internal readonly partial struct UnicodeText
 			var inlineIndex = 0;
 			foreach (var inline in inlines)
 			{
-				var state = InlineState.Read(inline, flowDirection);
+				var state = InlineState.Read(inline, flowDirection, ignoreCharacterSpacing);
 				if (inlineStates is not null)
 				{
 					inlineStates[inlineIndex] = state;
@@ -608,7 +611,8 @@ internal readonly partial struct UnicodeText
 
 		public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Inline), Text, FontInfo);
 
-		internal static InlineState Read(Inline inline, FlowDirection flowDirection)
+		/// <param name="ignoreCharacterSpacing">Whether the layout draws no character spacing (a plain-text TextBlock's inherited one).</param>
+		internal static InlineState Read(Inline inline, FlowDirection flowDirection, bool ignoreCharacterSpacing)
 		{
 			var run = inline as Run;
 			return new(
@@ -624,7 +628,7 @@ internal readonly partial struct UnicodeText
 				// A direction the app sets on a run, equal to the control's, is marked as WinUI does (see ParagraphBiDi).
 				run is { HasExplicitFlowDirection: true } && run.FlowDirection == flowDirection,
 				inline.TextDecorations,
-				(float)inline.FontSize * inline.CharacterSpacing / 1000,
+				ignoreCharacterSpacing ? 0 : (float)inline.FontSize * inline.CharacterSpacing / 1000,
 				// Snapshot: a streamed RichEditBox layout reuses one Run across paragraphs.
 				run is { HasRichFormat: true }
 					? new RichRunState(
