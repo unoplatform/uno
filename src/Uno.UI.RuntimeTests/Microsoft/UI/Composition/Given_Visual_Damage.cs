@@ -578,6 +578,51 @@ public class Given_Visual_Damage
 #endif
 	}
 
+	// A reordered child keeps its place and content, so only the move itself can report that the overlap changes.
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	public async Task When_Child_Is_Moved_Then_Its_Area_Is_Damaged()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+
+		var target = new DamageRecorder();
+		root.CompositionTarget = target;
+
+		var bottom = compositor.CreateSpriteVisual();
+		bottom.Brush = compositor.CreateColorBrush(Colors.Red);
+		bottom.Size = new Vector2(60, 40);
+		root.Children.InsertAtTop(bottom);
+
+		var top = compositor.CreateSpriteVisual();
+		top.Brush = compositor.CreateColorBrush(Colors.Blue);
+		top.Size = new Vector2(60, 40);
+		top.Offset = new Vector3(40, 0, 0);
+		root.Children.InsertAtTop(top);
+
+		using var damage = new DamageRegion();
+		RenderFrame(root, damage);
+		damage.Reset();
+		RenderFrame(root, damage);
+
+		damage.Reset();
+		target.Damage.Clear();
+		root.Children.Move(bottom, null);
+		RenderFrame(root, damage);
+
+		using var reported = SnapshotDamage(damage);
+		Assert.IsTrue(
+			target.Damage.Exists(r => r.Contains(new Point(50, 20))) || reported.FillContains(new Vector2(50, 20)),
+			$"Moving a child to the top did not damage the overlap (target damage: {string.Join(", ", target.Damage)}, frame damage: {reported.Bounds}).");
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	// The drop-shadow fallback (taken when the shadow can't be computed analytically, here because a descendant is
 	// projected) replays its own recording of the subtree under a scroll, so the subtree isn't walked either.
 	[TestMethod]

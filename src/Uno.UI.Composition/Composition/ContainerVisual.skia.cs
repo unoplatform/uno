@@ -63,6 +63,13 @@ public partial class ContainerVisual : Visual
 					}
 				}
 			}
+			else if (e.Action is NotifyCollectionChangedAction.Move
+				&& CompositionTarget is { } moveTarget
+				&& e.NewItems?[0] is Visual movedVisual)
+			{
+				// Same place and content, so nothing else reports where the new stacking order changes the pixels.
+				movedVisual.ContributeRemovalDamage(moveTarget);
+			}
 		};
 
 		_gcHandle = GCHandle.Alloc(this, GCHandleType.Weak);
