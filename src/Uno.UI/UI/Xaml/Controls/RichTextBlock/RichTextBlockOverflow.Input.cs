@@ -1,7 +1,8 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-// MUX Reference RichTextBlockOverflow.cpp (OnPointerEntered/Moved/Exited/Pressed/Released, HitTestLink),
+// MUX Reference RichTextBlockOverflow.cpp (OnPointerEntered/Moved/Exited/Pressed/Released, OnTapped, OnDoubleTapped,
+// HitTestLink),
 // tag winui3/release/2.4.0, commit e8442d07a
 
 #nullable enable
@@ -44,6 +45,8 @@ partial class RichTextBlockOverflow
 		PointerExited += OnPointerExitedForLinks;
 		PointerCanceled += OnPointerCanceledForLinks;
 		PointerCaptureLost += OnPointerCanceledForLinks;
+		Tapped += OnOverflowTapped;
+		DoubleTapped += OnOverflowDoubleTapped;
 	}
 
 	// CRichTextBlockOverflow::OnPointerPressed/Moved/Released feed the master's TextSelectionManager. Like the
@@ -104,6 +107,14 @@ partial class RichTextBlockOverflow
 		HyperlinkOver = FindHyperlinkAt(e);
 		SelectionManagerForInput?.OnPointerMoved(this, e, _pTextView!);
 	}
+
+	// CRichTextBlockOverflow::OnTapped/OnDoubleTapped: a tap selects a word or places the caret, as on the master.
+	// A link press completes the gesture, so a link click raises no Tapped here.
+	private void OnOverflowTapped(object sender, TappedRoutedEventArgs e)
+		=> SelectionManagerForInput?.OnTapped(this, e, _pTextView!);
+
+	private void OnOverflowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		=> SelectionManagerForInput?.OnDoubleTapped(this, e, _pTextView!);
 
 	private void OnPointerExitedForLinks(object sender, PointerRoutedEventArgs e)
 		=> HyperlinkOver = null;
