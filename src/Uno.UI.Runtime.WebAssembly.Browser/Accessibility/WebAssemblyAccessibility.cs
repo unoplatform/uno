@@ -660,8 +660,23 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				}
 			}
 
+			// Items that are their own container (e.g. TabViewItem) don't raise ContainerContentChanging when realized.
+			void OnOwnContainerPrepared(ListViewBase s, SelectorItem container)
+			{
+				var index = listView.IndexFromContainer(container);
+				if (index >= 0)
+				{
+					EmitRealizedItem(region, listView.Visual.Handle, container, index, listView.Items?.Count ?? 0, itemRole, listView);
+				}
+			}
+
 			listView.ContainerContentChanging += OnContainerContentChanging;
-			region.Detach = () => listView.ContainerContentChanging -= OnContainerContentChanging;
+			listView.OwnContainerPrepared += OnOwnContainerPrepared;
+			region.Detach = () =>
+			{
+				listView.ContainerContentChanging -= OnContainerContentChanging;
+				listView.OwnContainerPrepared -= OnOwnContainerPrepared;
+			};
 
 			// Backfill already-materialized containers (the Enable-Accessibility-after-load flow).
 			var totalCount = listView.Items?.Count ?? 0;
