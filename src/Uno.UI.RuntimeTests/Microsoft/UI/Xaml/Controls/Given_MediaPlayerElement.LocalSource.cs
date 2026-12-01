@@ -221,6 +221,76 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	// LibVLC (Win32, X11) reads its disposed player right after raising MediaOpened (SharedMediaPlayerExtension.OnLoadedMetadata).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[DataRow("ms-appx:///Assets/Videos/No_Such_Video.mp4", DisplayName = "From MediaFailed")]
+	[DataRow("ms-appx:///Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4", DisplayName = "From MediaOpened")]
+	public async Task When_Player_Is_Disposed_From_Its_Own_Event_Then_Nothing_More_Is_Reported(string uri)
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var player = new Windows.Media.Playback.MediaPlayer();
+		var (raised, after) = ListenAndDisposeOnFirstEvent(player);
+
+		player.Source = MediaSource.CreateFromUri(new Uri(uri));
+
+		await WindowHelper.WaitFor(() => raised(), timeoutMS: PlaybackTimeoutMS, message: "The player reported nothing.");
+		await Task.Delay(TimeSpan.FromSeconds(2));
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(0, after(), "The player reported more after it was disposed.");
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Player_Is_Disposed_From_MediaEnded_Then_Nothing_More_Is_Reported()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var player = new Windows.Media.Playback.MediaPlayer();
+		var opened = false;
+		player.MediaOpened += (_, _) => opened = true;
+		player.Source = MediaSource.CreateFromUri(LocalTestVideoUri);
+
+		await WindowHelper.WaitFor(() => opened && player.PlaybackSession.NaturalDuration > TimeSpan.FromSeconds(2), timeoutMS: PlaybackTimeoutMS, message: "The video did not open.");
+		var (raised, after) = ListenAndDisposeOnFirstEvent(player, onlyEnded: true);
+		player.Play();
+		player.PlaybackSession.Position = player.PlaybackSession.NaturalDuration - TimeSpan.FromSeconds(1);
+
+		await WindowHelper.WaitFor(() => raised(), timeoutMS: PlaybackTimeoutMS, message: "The video did not end.");
+		await Task.Delay(TimeSpan.FromSeconds(2));
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(0, after(), "The player reported more after it was disposed.");
+	}
+
+	// Disposes the player from the first of its events, as an app tearing down on an error or at the end would.
+	private static (Func<bool> Raised, Func<int> After) ListenAndDisposeOnFirstEvent(Windows.Media.Playback.MediaPlayer player, bool onlyEnded = false)
+	{
+		var disposed = false;
+		var after = 0;
+		void OnEvent()
+		{
+			if (disposed)
+			{
+				after++;
+				return;
+			}
+
+			disposed = true;
+			player.Dispose();
+		}
+
+		player.MediaEnded += (_, _) => OnEvent();
+		if (!onlyEnded)
+		{
+			player.MediaFailed += (_, _) => OnEvent();
+			player.MediaOpened += (_, _) => OnEvent();
+		}
+
+		return (() => disposed, () => after);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	public async Task When_Source_Is_Cleared_While_It_Opens_Then_It_Does_Not_Report_Opening()
 	{
 		CheckMediaPlayerExtensionAvailability();
