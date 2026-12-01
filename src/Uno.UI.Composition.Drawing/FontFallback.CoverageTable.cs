@@ -41,6 +41,8 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 	private readonly Dictionary<string, Task<byte[]?>> _refetches = new();
 	private readonly Dictionary<int, Task<string?>> _familyForCodepoint = new();
 	private Task? _fetchTask;
+	// The families the running fetch asks for.
+	private readonly HashSet<string> _fetchingFamilies = new();
 
 	// These carry some letters only as symbol bases (Noto Sans Math has the basic Arabic letters for its Arabic math
 	// alphabet, without joining forms), so for a letter or mark a script font that covers it comes first.
@@ -93,6 +95,15 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 			return task;
 		}
 	}
+
+	public bool IsToFetch(string fontFamily) => KnownFamilies.Contains(fontFamily) && !_fetchedFonts.ContainsKey(fontFamily);
+
+	public Task? GetFetch(string fontFamily)
+		=> _fetchTask is { } fetch && !_fetchedFonts.ContainsKey(fontFamily) && (_requestedFamilies.Contains(fontFamily) || _fetchingFamilies.Contains(fontFamily))
+			? fetch
+			: null;
+
+	public bool? GetFetchResult(string fontFamily) => _fetchedFonts.TryGetValue(fontFamily, out var bytes) ? bytes is not null : null;
 
 	/// <summary>
 	/// Fetches a family the table knows, for a preload: <c>true</c> once it is loaded, <c>false</c> if it failed to load, and
@@ -324,6 +335,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		var families = _requestedFamilies.Where(family => !_fetchedFonts.ContainsKey(family)).ToList();
 		families.AddRange(SelectMinimalCoveringFamilies(missingCodepoints).Where(family => !families.Contains(family)));
 		_requestedFamilies.Clear();
+		_fetchingFamilies.UnionWith(families);
 		foreach (var family in families)
 		{
 			Stream? stream = null;
@@ -386,6 +398,7 @@ internal sealed class CoverageTableFontFallbackService : IFontFallbackService
 		else
 		{
 			_fetchTask = null;
+			_fetchingFamilies.Clear();
 		}
 	}
 
