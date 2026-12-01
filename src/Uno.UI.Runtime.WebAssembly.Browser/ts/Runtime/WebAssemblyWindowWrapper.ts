@@ -231,6 +231,13 @@
 		 * splash up forever with the reason only in the console. Removing the loading screen removes it too.
 		 */
 		public static showStartupFailure(details: string | null) {
+			// A bootstrapper with a failure screen of its own shows that one: a single message and a single announcement.
+			const bootstrapper = (globalThis as any).Uno?.WebAssembly?.Bootstrap?.Bootstrapper;
+			if (typeof bootstrapper?.showFailure === "function") {
+				bootstrapper.showFailure(details ?? undefined);
+				return;
+			}
+
 			if (document.getElementsByClassName(WebAssemblyWindowWrapper.startupFailureClassName).length > 0) {
 				return;
 			}

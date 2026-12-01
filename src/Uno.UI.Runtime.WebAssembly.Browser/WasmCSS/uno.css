@@ -64,22 +64,42 @@ body {
   display: none;
 }
 
+/* Its own surface: the splash behind it can be any color or image, in either theme. */
 .uno-startup-failure {
   position: absolute;
   left: 16px;
   right: 16px;
   bottom: 56px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
   max-height: calc(100% - 72px);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 12px 16px;
   overflow: auto;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  background-color: #FFFFFF;
+  color: #1A1A1A;
   text-align: center;
   font-family: system-ui, sans-serif;
   font-size: 16px;
-  color: #1A1A1A;
   user-select: text;
   -webkit-user-select: text;
 }
 
+[loading-position="top"] .uno-startup-failure {
+  top: 56px;
+  bottom: auto;
+}
+
+.uno-startup-failure p {
+  margin: 0;
+}
+
 .uno-startup-failure pre {
+  margin: 12px 0 0;
   text-align: start;
   font-size: 12px;
   white-space: pre-wrap;
@@ -88,6 +108,8 @@ body {
 
 @media (prefers-color-scheme: dark) {
   .uno-startup-failure {
+    border-color: rgba(255, 255, 255, 0.14);
+    background-color: #2B2B2B;
     color: #F3F3F3;
   }
 }
