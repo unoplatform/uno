@@ -24,6 +24,7 @@ namespace Microsoft.UI.Composition
 
 		public void InsertAbove(Visual newChild, Visual sibling)
 		{
+			EnsureNoParent(newChild);
 			var index = IndexOfSibling(sibling);
 			// "Above" means later in the list (rendered after the sibling).
 			_visuals.Insert(index + 1, newChild);
@@ -37,6 +38,7 @@ namespace Microsoft.UI.Composition
 
 		public void InsertAtBottom(Visual newChild)
 		{
+			EnsureNoParent(newChild);
 			_visuals.Insert(0, newChild);
 			newChild.Parent = _owner;
 			InsertAtBottomPartial(newChild);
@@ -47,6 +49,7 @@ namespace Microsoft.UI.Composition
 
 		public void InsertAtTop(Visual newChild)
 		{
+			EnsureNoParent(newChild);
 			_visuals.Insert(_visuals.Count, newChild);
 			newChild.Parent = _owner;
 			InsertAtTopPartial(newChild);
@@ -57,6 +60,7 @@ namespace Microsoft.UI.Composition
 
 		public void InsertBelow(Visual newChild, Visual sibling)
 		{
+			EnsureNoParent(newChild);
 			var index = IndexOfSibling(sibling);
 			// "Below" means earlier in the list (rendered before the sibling).
 			_visuals.Insert(index, newChild);
@@ -109,6 +113,15 @@ namespace Microsoft.UI.Composition
 			}
 
 			return index;
+		}
+
+		// As on WinUI, a visual is in one collection at most, once: it has to be removed before it is inserted again.
+		private static void EnsureNoParent(Visual newChild)
+		{
+			if (newChild.Parent is not null)
+			{
+				throw new ArgumentException("The visual already has a parent.", nameof(newChild));
+			}
 		}
 
 		public void Remove(Visual child)

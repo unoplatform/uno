@@ -110,6 +110,204 @@ public class Given_VisualCollection
 		Assert.IsNull(newChild.Parent);
 	}
 
+	public enum InsertMethod
+	{
+		AtTop,
+		AtBottom,
+		Above,
+		Below,
+	}
+
+	// WinUI throws E_INVALIDARG and changes nothing, also for a second insert into the same collection.
+	[TestMethod]
+	[DataRow(InsertMethod.AtTop, false)]
+	[DataRow(InsertMethod.AtBottom, false)]
+	[DataRow(InsertMethod.Above, false)]
+	[DataRow(InsertMethod.Below, false)]
+	[DataRow(InsertMethod.AtTop, true)]
+	[DataRow(InsertMethod.AtBottom, true)]
+	[DataRow(InsertMethod.Above, true)]
+	[DataRow(InsertMethod.Below, true)]
+	public async Task When_Visual_Has_Parent_Then_Insert_Throws(InsertMethod method, bool sameCollection)
+	{
+		var (first, firstChildren) = await CreateContainer(2);
+		var (second, secondChildren) = await CreateContainer(1);
+		var visual = firstChildren[1];
+		var target = sameCollection ? first : second;
+		var sibling = sameCollection ? firstChildren[0] : secondChildren[0];
+
+		Assert.ThrowsExactly<ArgumentException>(() => Insert(target, method, visual, sibling));
+
+		AssertOrder(firstChildren, first);
+		AssertOrder(secondChildren, second);
+		Assert.AreSame(first, visual.Parent);
+	}
+
+	[TestMethod]
+	public async Task When_Visual_Removed_Then_Inserted_Elsewhere()
+	{
+		var (first, firstChildren) = await CreateContainer(2);
+		var (second, _) = await CreateContainer(0);
+		var visual = firstChildren[1];
+
+		first.Children.Remove(visual);
+		second.Children.InsertAtTop(visual);
+
+		AssertOrder(new[] { firstChildren[0] }, first);
+		AssertOrder(new[] { visual }, second);
+		Assert.AreSame(second, visual.Parent);
+	}
+
+	public enum ChildVisualReuse
+	{
+		SameElementTwice,
+		OtherElement,
+		AlreadyInContainer,
+		Replaced,
+	}
+
+	// SetElementChildVisual doesn't throw: a visual that is already in a tree stays where it is.
+	[TestMethod]
+	[DataRow(ChildVisualReuse.SameElementTwice)]
+	[DataRow(ChildVisualReuse.OtherElement)]
+	[DataRow(ChildVisualReuse.AlreadyInContainer)]
+	[DataRow(ChildVisualReuse.Replaced)]
+	public async Task When_Child_Visual_Reused(ChildVisualReuse reuse)
+	{
+		var left = new Border { Width = 50, Height = 20, Background = new SolidColorBrush(Colors.White) };
+		var right = new Border { Width = 50, Height = 20, Background = new SolidColorBrush(Colors.White) };
+		var panel = new StackPanel { Orientation = Orientation.Horizontal, Children = { left, right } };
+		await UITestHelper.Load(panel);
+		var compositor = ElementCompositionPreview.GetElementVisual(panel).Compositor;
+		var blue = compositor.CreateSpriteVisual();
+		blue.Brush = compositor.CreateColorBrush(Colors.Blue);
+		blue.Size = new Vector2(50, 20);
+		var other = compositor.CreateContainerVisual();
+
+		Color expectedLeft = Colors.Blue, expectedRight = Colors.White;
+		switch (reuse)
+		{
+			case ChildVisualReuse.SameElementTwice:
+				ElementCompositionPreview.SetElementChildVisual(left, blue);
+				ElementCompositionPreview.SetElementChildVisual(left, blue);
+				break;
+			case ChildVisualReuse.OtherElement:
+				ElementCompositionPreview.SetElementChildVisual(left, blue);
+				ElementCompositionPreview.SetElementChildVisual(right, blue);
+				break;
+			case ChildVisualReuse.AlreadyInContainer:
+				other.Children.InsertAtTop(blue);
+				ElementCompositionPreview.SetElementChildVisual(left, blue);
+				expectedLeft = Colors.White;
+				break;
+			case ChildVisualReuse.Replaced:
+				ElementCompositionPreview.SetElementChildVisual(left, blue);
+				await UITestHelper.WaitForIdle();
+				ElementCompositionPreview.SetElementChildVisual(left, compositor.CreateSpriteVisual());
+				await UITestHelper.WaitForIdle();
+				// Let go of by the element it was replaced on, so it can go to another.
+				ElementCompositionPreview.SetElementChildVisual(right, blue);
+				expectedLeft = Colors.White;
+				expectedRight = Colors.Blue;
+				break;
+		}
+
+		await UITestHelper.WaitForIdle();
+		var screenshot = await UITestHelper.ScreenShot(panel);
+		ImageAssert.HasColorAt(screenshot, 25, 10, expectedLeft, tolerance: 10);
+		ImageAssert.HasColorAt(screenshot, 75, 10, expectedRight, tolerance: 10);
+	}
+
+#if HAS_UNO
+	public enum ElementReuse
+	{
+		InsertedFromAnotherPanel,
+		IndexerSetToSibling,
+		AddedTwice,
+		ItemOfAnotherItemsControl,
+	}
+
+	// Uno's element collections list such an element as before (WinUI throws), and its visual moves to where it was put
+	// last, so the stricter visual collection never sees a visual that still has a parent.
+	[TestMethod]
+	[DataRow(ElementReuse.InsertedFromAnotherPanel)]
+	[DataRow(ElementReuse.IndexerSetToSibling)]
+	[DataRow(ElementReuse.AddedTwice)]
+	[DataRow(ElementReuse.ItemOfAnotherItemsControl)]
+	public async Task When_Element_Still_Listed_Then_Children_As_Before(ElementReuse reuse)
+	{
+		var a = new Border { Width = 10, Height = 10 };
+		var x = new Border { Width = 10, Height = 10 };
+		Panel panel;
+		UIElement[] expected;
+
+		switch (reuse)
+		{
+			case ElementReuse.InsertedFromAnotherPanel:
+				{
+					var q = new StackPanel { Children = { a, x } };
+					panel = new StackPanel();
+					await UITestHelper.Load(new StackPanel { Children = { q, panel } });
+					panel.Children.Insert(0, x);
+					CollectionAssert.AreEqual(new UIElement[] { a, x }, q.Children.ToArray());
+					// The first panel still lists the element, without its visual.
+					q.Children.Move(1, 0);
+					CollectionAssert.AreEqual(new UIElement[] { x, a }, q.Children.ToArray());
+					expected = new UIElement[] { x };
+					break;
+				}
+			case ElementReuse.IndexerSetToSibling:
+				panel = new StackPanel { Children = { a, x } };
+				await UITestHelper.Load(panel);
+				panel.Children[0] = x;
+				Assert.IsNull(a.Parent);
+				expected = new UIElement[] { x, x };
+				break;
+			case ElementReuse.AddedTwice:
+				panel = new StackPanel { Children = { x, a } };
+				await UITestHelper.Load(panel);
+				panel.Children.Add(x);
+				expected = new UIElement[] { x, a, x };
+				break;
+			default:
+				{
+					var first = new ItemsControl { Items = { a, x } };
+					var second = new ItemsControl();
+					await UITestHelper.Load(new StackPanel { Children = { first, second } });
+					second.Items.Add(x);
+					await UITestHelper.WaitForIdle();
+					panel = second.ItemsPanelRoot;
+					CollectionAssert.AreEqual(new UIElement[] { a, x }, first.ItemsPanelRoot.Children.ToArray());
+					expected = new UIElement[] { x };
+					break;
+				}
+		}
+
+		CollectionAssert.AreEqual(expected, panel.Children.ToArray());
+		Assert.AreSame(panel, x.Parent);
+		Assert.AreSame(panel.Visual, x.Visual.Parent);
+	}
+
+#endif
+	private static void Insert(ContainerVisual target, InsertMethod method, Visual visual, Visual sibling)
+	{
+		switch (method)
+		{
+			case InsertMethod.AtTop:
+				target.Children.InsertAtTop(visual);
+				break;
+			case InsertMethod.AtBottom:
+				target.Children.InsertAtBottom(visual);
+				break;
+			case InsertMethod.Above:
+				target.Children.InsertAbove(visual, sibling);
+				break;
+			case InsertMethod.Below:
+				target.Children.InsertBelow(visual, sibling);
+				break;
+		}
+	}
+
 	// An indexed insert into a panel puts the new element below the element that was at that index.
 	[TestMethod]
 	[DataRow(0)]
