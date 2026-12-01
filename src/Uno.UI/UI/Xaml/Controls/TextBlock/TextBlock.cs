@@ -1502,11 +1502,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private (Size availableSize, Size outSize, TextAlignment? alignment) _lastParsedTextCreationValues = (Size.Empty, Size.Empty, TextAlignment.Left);
 		private IParsedText _parsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
 
-		// The shaping of the last layout, reused while the inlines are unchanged so that a new size only breaks the lines again.
-		private global::System.Runtime.CompilerServices.StrongBox<UnicodeText.ShapedText?>? _shapedText;
-
-		internal UnicodeText.ShapedText? CachedShapedText => _shapedText?.Value;
-
 		// Draw replays the parsed text, so a new parse (in measure or arrange) is what calls for a repaint; an arrange
 		// that only moves the block keeps its recording.
 		internal IParsedText ParsedText
@@ -1675,7 +1670,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_forceFocusedForContextFlyout = false;
 			HideGrippers();
-			DropShapedText();
 		}
 
 		protected override Size MeasureOverride(Size availableSize)
@@ -1748,7 +1742,7 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
-					shapedText: _shapedText ??= new());
+					previousLayout: ParsedText);
 
 			if (isTextBoxOwned)
 			{
@@ -2004,17 +1998,6 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
-
-		// Off the tree the shaping only costs memory, and changed inlines miss it anyway.
-		private void DropShapedText()
-		{
-			if (_shapedText is not null)
-			{
-				_shapedText.Value = null;
-			}
-		}
-
-		partial void OnInlinesChangedPartial() => DropShapedText();
 
 		void IBlock.Invalidate(bool updateText) => InvalidateInlineAndRequireRepaint();
 		string IBlock.GetText() => Text;

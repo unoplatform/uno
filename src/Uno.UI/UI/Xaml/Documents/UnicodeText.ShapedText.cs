@@ -18,10 +18,11 @@ internal readonly partial struct UnicodeText
 {
 	/// <summary>
 	/// The part of a text layout that doesn't depend on the available size: the text and its runs, fonts, bidi levels,
-	/// shaped glyphs and clusters. A block keeps it so that a layout at another size only breaks the lines again.
+	/// shaped glyphs and clusters. A layout keeps the one it was made from, so that the next layout at another size only
+	/// breaks the lines again.
 	/// </summary>
 	/// <remarks>Read-only once created: each layout copies the clusters, and shares everything else.</remarks>
-	internal sealed class ShapedText
+	private sealed class ShapedText
 	{
 		// Longer text is mostly edited (a long TextBox or RichEditBox document), and each edit misses anyway: copying its
 		// clusters for the next layout would only add a large allocation to every edit.
@@ -579,7 +580,7 @@ internal readonly partial struct UnicodeText
 	}
 
 	/// <summary>An open ICU paragraph bidi and the embedding levels it reads; disposing it closes both.</summary>
-	internal readonly struct ParagraphBiDi : IDisposable
+	private readonly struct ParagraphBiDi : IDisposable
 	{
 		private readonly byte[]? _embeddingLevels;
 

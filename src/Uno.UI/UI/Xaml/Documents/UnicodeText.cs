@@ -127,7 +127,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	// Per-run formatting shared by every cluster of the run. RichEditBox-only state sits behind one reference, null for
 	// plain TextBlock/TextBox runs.
-	internal readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, TextDecorations decorations, float characterSpacing, RichRunState? rich)
+	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, TextDecorations decorations, float characterSpacing, RichRunState? rich)
 	{
 		public global::Windows.UI.Color? background => rich?.Background;
 		public bool hidden => rich?.Hidden ?? false;
@@ -140,7 +140,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		public bool outline => rich?.Outline ?? false;
 	}
 
-	internal sealed record RichRunState(
+	private sealed record RichRunState(
 		global::Windows.UI.Color? Background,
 		bool Hidden,
 		global::Microsoft.UI.Text.UnderlineType? UnderlineType,
@@ -155,11 +155,11 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly record struct TextDecorationDrawInfo(float X1, float X2, float Y, float Thickness, float FontSize, Color Color, global::Microsoft.UI.Text.UnderlineType Style);
 
 	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
-	internal record struct Glyph(ushort GlyphId, float XAdvance, float XOffset, float YOffset);
+	private record struct Glyph(ushort GlyphId, float XAdvance, float XOffset, float YOffset);
 
 	// Run formatting (spacing, hidden, baseline offset, outline) is reached through runIndex rather than copied into
 	// every cluster, mirroring WinUI where an LsRun points at its shared TextRunProperties. -1 means no run (ellipsis).
-	internal record struct Cluster(
+	private record struct Cluster(
 		int start,
 		int end,
 		LinkedListNode<Glyph> glyphStart,
@@ -260,6 +260,8 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly float _maxWidthExclusive;
 	private readonly double _minHeight;
 	private readonly double _maxHeightExclusive;
+	// The shaping this layout was made from, for the next layout of the same text to reuse; null when it can't be reused.
+	private readonly ShapedText? _shapedText;
 
 	internal unsafe UnicodeText(
 		Size availableSize,
@@ -285,7 +287,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		out Size calculatedSize,
 		ShapingCache? shapingCache = null,
 		bool suppressEndingNewLineLine = false,
-		global::System.Runtime.CompilerServices.StrongBox<ShapedText?>? shapedText = null) // in: the last layout's shaping, reused if its inputs are unchanged; out: this layout's
+		IParsedText? previousLayout = null) // the layout this one replaces, whose shaping is reused if made from the same inputs; null not to keep this one's
 	{
 		CI.Assert(maxLines >= 0);
 		_endingParagraphLayout = endingParagraphLayout;
@@ -301,14 +303,15 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		ShapedText shaped;
 		ShapedText.FreshShaping? fresh;
-		if (shapedText is not null && inlines is Inline[] inlineArray)
+		if (previousLayout is not null && inlines is Inline[] inlineArray)
 		{
-			shaped = ShapedText.GetOrCreate(shapedText.Value, inlineArray, flowDirection, fontListener, shapingCache, out fresh);
-			shapedText.Value = shaped.IsReusable ? shaped : null;
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, fontListener, shapingCache, out fresh);
+			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else
 		{
 			shaped = ShapedText.CreateOnce(inlines, flowDirection, fontListener, shapingCache, out fresh);
+			_shapedText = null;
 		}
 		using var freshBiDi = fresh?.BiDi ?? default;
 
@@ -1074,6 +1077,11 @@ internal readonly partial struct UnicodeText : IParsedText
 	internal (float Min, float MaxExclusive) ReusableWidths => (_minWidth, _maxWidthExclusive);
 
 	internal bool SharesLinesWith(in UnicodeText other) => ReferenceEquals(_lines, other._lines);
+
+	// For tests: whether this layout keeps its shaping for the next one, and whether two layouts were made from one shaping.
+	internal bool KeepsShaping => _shapedText is not null;
+
+	internal bool SharesShapingWith(in UnicodeText other) => _shapedText is not null && ReferenceEquals(_shapedText, other._shapedText);
 
 	/// <summary>
 	/// Whether laying the same text out in <paramref name="availableSize"/> would give this exact result, because the

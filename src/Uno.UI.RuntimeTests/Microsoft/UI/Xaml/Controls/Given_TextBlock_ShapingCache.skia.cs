@@ -34,15 +34,14 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(SUT);
 		await WaitForFontsLoaded(SUT);
 
-		var shaped = SUT.CachedShapedText;
-		Assert.IsNotNull(shaped);
+		var shaped = KeptShaping(SUT);
 		var initialHeight = SUT.ActualHeight;
 
 		foreach (var width in new double[] { 300, 120, 60, 250, 400 })
 		{
 			SUT.Width = width;
 			SUT.UpdateLayout();
-			Assert.AreSame(shaped, SUT.CachedShapedText, $"Text was shaped again after changing the width to {width}.");
+			Assert.IsTrue(Layout(SUT).SharesShapingWith(shaped), $"Text was shaped again after changing the width to {width}.");
 		}
 
 		SUT.Width = 60;
@@ -51,53 +50,41 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	[TestMethod]
-	public async Task When_Inlines_Change_Then_Old_Shaping_Dropped_Before_Layout()
+	public async Task When_A_Run_Is_Added_Text_Is_Shaped_Again()
 	{
-		var SUT = new TextBlock { Text = Sentence };
+		var SUT = new TextBlock { Text = "Hello" };
 		WindowHelper.WindowContent = new Border { Child = SUT };
 		await WindowHelper.WaitForLoaded(SUT);
 		await WindowHelper.WaitForIdle();
-		Assert.IsNotNull(SUT.CachedShapedText);
+		var shaped = KeptShaping(SUT);
+		var width = SUT.ActualWidth;
 
-		SUT.Inlines.Clear();
-		SUT.Inlines.Add(new Run { Text = "Other" });
+		SUT.Inlines.Add(new Run { Text = ", world" });
+		SUT.UpdateLayout();
 
-		// A miss anyway: dropped at once rather than holding the old Runs until the next layout.
-		Assert.IsNull(SUT.CachedShapedText);
-		await WindowHelper.WaitForIdle();
-		Assert.IsNotNull(SUT.CachedShapedText);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
+		Assert.IsTrue(SUT.ActualWidth > width);
 	}
 
 	[TestMethod]
-	public async Task When_Unloaded_Then_Shaping_Dropped()
+	public async Task When_A_Custom_Layout_Was_Set_Text_Is_Shaped_Again()
 	{
-		var SUT = new TextBlock { Text = Sentence };
-		var host = new Border { Child = SUT };
-		WindowHelper.WindowContent = host;
-		await WindowHelper.WaitForLoaded(SUT);
-		await WindowHelper.WaitForIdle();
-		Assert.IsNotNull(SUT.CachedShapedText);
-
-		host.Child = null;
-		await WindowHelper.WaitFor(() => !SUT.IsLoaded);
-
-		Assert.IsNull(SUT.CachedShapedText);
-	}
-
-	[TestMethod]
-	public async Task When_A_Custom_Layout_Is_Set_Shaping_Is_Dropped()
-	{
+		// A custom layout's result is no UnicodeText: the block's next layout of its own has no shaping to reuse.
 		var SUT = new TextBlock { Text = Sentence };
 		try
 		{
 			WindowHelper.WindowContent = SUT;
 			await WindowHelper.WaitForLoaded(SUT);
 			await WindowHelper.WaitForIdle();
-			Assert.IsNotNull(SUT.CachedShapedText);
+			var shaped = KeptShaping(SUT);
 
 			SUT.CustomTextLayout = new EmptyTextLayout();
+			SUT.UpdateLayout();
+			Assert.IsNotInstanceOfType(SUT.ParsedText, typeof(UnicodeText));
 
-			Assert.IsNull(SUT.CachedShapedText);
+			SUT.CustomTextLayout = null;
+			SUT.UpdateLayout();
+			Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		}
 		finally
 		{
@@ -121,8 +108,8 @@ public class Given_TextBlock_ShapingCache
 			WindowHelper.WindowContent = panel;
 			await WindowHelper.WaitForLoaded(SUT);
 			await WindowHelper.WaitForIdle();
-			Assert.IsNull(SUT.CachedShapedText, "Long text should not keep its shaping.");
-			Assert.IsNotNull(shortText.CachedShapedText, "Short text should keep its shaping.");
+			Assert.IsFalse(Layout(SUT).KeepsShaping, "Long text should not keep its shaping.");
+			Assert.IsTrue(Layout(shortText).KeepsShaping, "Short text should keep its shaping.");
 
 			SUT.Width = 250;
 			var fresh = Create(250);
@@ -130,7 +117,7 @@ public class Given_TextBlock_ShapingCache
 			await WindowHelper.WaitForLoaded(fresh);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsNull(SUT.CachedShapedText);
+			Assert.IsFalse(Layout(SUT).KeepsShaping);
 			AssertSameCharacterRects(fresh, SUT, "after the width change");
 		}
 		finally
@@ -150,14 +137,13 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(SUT);
 		await WaitForFontsLoaded(SUT);
 
-		var shaped = SUT.CachedShapedText;
-		Assert.IsNotNull(shaped);
+		var shaped = KeptShaping(SUT);
 
 		for (var width = 200; width <= 320; width += 20)
 		{
 			host.Width = width;
 			host.UpdateLayout();
-			Assert.AreSame(shaped, SUT.CachedShapedText);
+			Assert.IsTrue(Layout(SUT).SharesShapingWith(shaped));
 		}
 	}
 
@@ -169,13 +155,13 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(SUT);
 		await WindowHelper.WaitForIdle();
 
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 		var width = SUT.ActualWidth;
 
 		SUT.Text = "Hello, world";
 		SUT.UpdateLayout();
 
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		Assert.IsTrue(SUT.ActualWidth > width);
 	}
 
@@ -189,13 +175,13 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(SUT);
 		await WindowHelper.WaitForIdle();
 
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 		var width = SUT.ActualWidth;
 
 		run.Text = "Hello, world";
 		SUT.UpdateLayout();
 
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		Assert.IsTrue(SUT.ActualWidth > width);
 	}
 
@@ -207,13 +193,13 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(SUT);
 		await WindowHelper.WaitForIdle();
 
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 		var width = SUT.ActualWidth;
 
 		SUT.FontSize = 28;
 		SUT.UpdateLayout();
 
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		Assert.IsTrue(SUT.ActualWidth > width * 1.5);
 	}
 
@@ -226,33 +212,33 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(SUT);
 		await WindowHelper.WaitForIdle();
 
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 		var width = SUT.ActualWidth;
 
 		SUT.CharacterSpacing = 500;
 		SUT.UpdateLayout();
 
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		Assert.IsTrue(SUT.ActualWidth > width * 1.5, $"{SUT.ActualWidth} vs {width}");
 	}
 
 	[TestMethod]
 	public async Task When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush()
 	{
-		// The shaping holds each run's brush: the next layout must use the new one.
-		var SUT = new TextBlock { Text = Sentence, TextWrapping = TextWrapping.Wrap, Width = 300 };
-		WindowHelper.WindowContent = SUT;
+		// The shaping holds each run's brush: the next layout must draw with the new one.
+		var SUT = new TextBlock { Text = Sentence, TextWrapping = TextWrapping.Wrap, Width = 300, FontSize = 24 };
+		WindowHelper.WindowContent = new Border { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White), Child = SUT };
 		await WindowHelper.WaitForLoaded(SUT);
 		await WindowHelper.WaitForIdle();
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 
-		var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red);
-		SUT.Foreground = brush;
+		SUT.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red);
 		SUT.Width = 200;
-		SUT.UpdateLayout();
+		await WindowHelper.WaitForIdle();
 
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
-		Assert.AreSame(brush, SUT.CachedShapedText!.RunBreaks[0].foreground);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
+		var screenshot = await UITestHelper.ScreenShot(SUT);
+		ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height), Microsoft.UI.Colors.Red, tolerance: 60);
 	}
 
 	[TestMethod]
@@ -328,7 +314,7 @@ public class Given_TextBlock_ShapingCache
 			await WindowHelper.WaitForIdle();
 			var displayBlock = GetDisplayBlock(SUT);
 			Assert.IsNull(displayBlock.CustomTextLayout, "The document should be laid out by the TextBlock itself.");
-			Assert.IsNotNull(displayBlock.CachedShapedText);
+			Assert.IsTrue(Layout(displayBlock).KeepsShaping);
 			var rectBefore = displayBlock.ParsedText.GetRectForIndex(text.Length);
 
 			ApplyFormat(SUT);
@@ -361,14 +347,13 @@ public class Given_TextBlock_ShapingCache
 			WindowHelper.WindowContent = new StackPanel { Children = { SUT, fresh } };
 			await WindowHelper.WaitForLoaded(SUT);
 			await WaitForFontsLoaded(SUT);
-			var shaped = SUT.CachedShapedText;
-			Assert.IsNotNull(shaped);
+			var shaped = KeptShaping(SUT);
 
 			hiddenRun.IsHidden = true;
 			SUT.InvalidateMeasure();
 			SUT.UpdateLayout();
 
-			Assert.AreNotSame(shaped, SUT.CachedShapedText);
+			Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 			AssertSameCharacterRects(fresh, SUT, "after hiding a run");
 		}
 		finally
@@ -407,7 +392,7 @@ public class Given_TextBlock_ShapingCache
 		WindowHelper.WindowContent = panel;
 		await WindowHelper.WaitForLoaded(SUT);
 		await WaitForFontsLoaded(SUT);
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 
 		foreach (var width in widths)
 		{
@@ -416,8 +401,8 @@ public class Given_TextBlock_ShapingCache
 			panel.Children.Add(fresh);
 			panel.UpdateLayout();
 
-			Assert.AreSame(shaped, SUT.CachedShapedText, "The width change should reuse the shaping result.");
-			Assert.AreNotSame(SUT.CachedShapedText, fresh.CachedShapedText);
+			Assert.IsTrue(Layout(SUT).SharesShapingWith(shaped), "The width change should reuse the shaping result.");
+			Assert.IsFalse(Layout(SUT).SharesShapingWith(Layout(fresh)));
 			Assert.AreEqual(fresh.DesiredSize, SUT.DesiredSize, $"DesiredSize at width {width}");
 			Assert.AreEqual(fresh.IsTextTrimmed, SUT.IsTextTrimmed, $"IsTextTrimmed at width {width}");
 			AssertSameCharacterRects(fresh, SUT, $"at width {width}");
@@ -437,12 +422,12 @@ public class Given_TextBlock_ShapingCache
 		WindowHelper.WindowContent = new StackPanel { Children = { SUT, reference } };
 		await WindowHelper.WaitForLoaded(SUT);
 		await WaitForFontsLoaded(SUT);
-		var shaped = SUT.CachedShapedText;
+		var shaped = KeptShaping(SUT);
 
 		SUT.FlowDirection = FlowDirection.RightToLeft;
 		SUT.UpdateLayout();
 
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
+		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		AssertSameCharacterRects(reference, SUT, "after the flow direction change");
 	}
 
@@ -458,14 +443,13 @@ public class Given_TextBlock_ShapingCache
 			WindowHelper.WindowContent = SUT;
 			await WindowHelper.WaitForLoaded(SUT);
 			await WaitForFontsLoaded(SUT);
-			var shaped = SUT.CachedShapedText;
-			Assert.IsNotNull(shaped);
+			var shaped = KeptShaping(SUT);
 
 			CultureInfo.CurrentUICulture = new CultureInfo(original.Name == "fr-FR" ? "de-DE" : "fr-FR");
 			SUT.InvalidateMeasure();
 			SUT.UpdateLayout();
 
-			Assert.AreNotSame(shaped, SUT.CachedShapedText);
+			Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 		}
 		finally
 		{
@@ -483,15 +467,14 @@ public class Given_TextBlock_ShapingCache
 			var SUT = new TextBlock { Text = "Hello", IsTextScaleFactorEnabled = true };
 			WindowHelper.WindowContent = SUT;
 			await WindowHelper.WaitForLoaded(SUT);
-			var shaped = SUT.CachedShapedText;
-			Assert.IsNotNull(shaped);
+			var shaped = KeptShaping(SUT);
 			var width = SUT.ActualWidth;
 
 			FeatureConfiguration.Font.TextScaleFactor = 1.5;
 			global::Uno.UI.Xaml.Core.CoreServices.Instance.UpdateFontScale(1.5);
 			SUT.UpdateLayout();
 
-			Assert.AreNotSame(shaped, SUT.CachedShapedText);
+			Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
 			Assert.IsTrue(SUT.ActualWidth > width * 1.2, $"{SUT.ActualWidth} vs {width}");
 		}
 		finally
@@ -526,10 +509,10 @@ public class Given_TextBlock_ShapingCache
 			WindowHelper.WindowContent = panel;
 			await WindowHelper.WaitForLoaded(SUT);
 			await WindowHelper.WaitForIdle();
-			Assert.IsNull(SUT.CachedShapedText, "The shaping made while a font loads was kept.");
+			Assert.IsFalse(Layout(SUT).KeepsShaping, "The shaping made while a font loads was kept.");
 
 			loading.SetResult(symbols);
-			await WindowHelper.WaitFor(() => SUT.CachedShapedText is not null, message: "The text wasn't shaped again once the font loaded.");
+			await WindowHelper.WaitFor(() => Layout(SUT).KeepsShaping, message: "The text wasn't shaped again once the font loaded.");
 
 			var fresh = new TextBlock { Text = Text, FontSize = 14 };
 			panel.Children.Add(fresh);
@@ -628,7 +611,7 @@ public class Given_TextBlock_ShapingCache
 		WindowHelper.WindowContent = panel;
 		await WindowHelper.WaitForLoaded(SUT);
 		await WaitForFontsLoaded(SUT.TextBoxView!.DisplayBlock);
-		var shaped = SUT.TextBoxView.DisplayBlock.CachedShapedText;
+		var shaped = KeptShaping(SUT.TextBoxView.DisplayBlock);
 
 		SUT.Width = 200;
 		var fresh = Create(200);
@@ -636,7 +619,7 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(fresh);
 		await WindowHelper.WaitForIdle();
 
-		Assert.AreSame(shaped, SUT.TextBoxView.DisplayBlock.CachedShapedText, "Narrowing should not shape again.");
+		Assert.IsTrue(Layout(SUT.TextBoxView.DisplayBlock).SharesShapingWith(shaped), "Narrowing should not shape again.");
 		AssertSameCharacterRects(fresh.TextBoxView!.DisplayBlock, SUT.TextBoxView.DisplayBlock, "after narrowing");
 	}
 
@@ -794,8 +777,7 @@ public class Given_TextBlock_ShapingCache
 			await WindowHelper.WaitForIdle();
 			var displayBlock = GetDisplayBlock(SUT);
 			Assert.IsNull(displayBlock.CustomTextLayout, "The document should be laid out by the TextBlock itself.");
-			var shaped = displayBlock.CachedShapedText;
-			Assert.IsNotNull(shaped);
+			var shaped = KeptShaping(displayBlock);
 
 			foreach (var width in new double[] { 280, 360, 300 })
 			{
@@ -806,7 +788,7 @@ public class Given_TextBlock_ShapingCache
 				Populate(fresh);
 				await WindowHelper.WaitForIdle();
 
-				Assert.AreSame(shaped, displayBlock.CachedShapedText, $"The shaping should be reused at width {width}.");
+				Assert.IsTrue(Layout(displayBlock).SharesShapingWith(shaped), $"The shaping should be reused at width {width}.");
 				AssertSameCharacterRects(GetDisplayBlock(fresh), displayBlock, $"at width {width}");
 				panel.Children.Remove(fresh);
 			}
@@ -1048,6 +1030,16 @@ public class Given_TextBlock_ShapingCache
 		}
 	}
 
+	private static UnicodeText Layout(TextBlock textBlock) => (UnicodeText)textBlock.ParsedText;
+
+	// The block's layout, which must keep its shaping for the next one.
+	private static UnicodeText KeptShaping(TextBlock textBlock)
+	{
+		var layout = Layout(textBlock);
+		Assert.IsTrue(layout.KeepsShaping, "The layout keeps no shaping.");
+		return layout;
+	}
+
 	private static void AssertSameCharacterRects(TextBlock expected, TextBlock actual, string context)
 	{
 		var length = actual.Inlines.TraversedTree.leafTree.Sum(inline => inline.GetText()?.Length ?? 0);
@@ -1132,7 +1124,7 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	// A fallback font (emoji, Hebrew, Arabic) may be fetched asynchronously, and its arrival legitimately shapes the text
-	// again. Wait for every font the text needs, then for the layouts that follow, so the AreSame checks afterwards hold.
+	// again. Wait for every font the text needs, then for the layouts that follow, so the shaping checks afterwards hold.
 	private static async Task WaitForFontsLoaded(TextBlock textBlock)
 	{
 		var size = (float)textBlock.FontSize;
@@ -1148,18 +1140,17 @@ public class Given_TextBlock_ShapingCache
 			}
 		}
 
-		// The loads re-invalidate the text through the dispatcher: wait until the shaping holds for a few idle passes.
+		// The loads re-invalidate the text through the dispatcher: wait until no layout comes for a few idle passes.
 		var stablePasses = 0;
 		for (var i = 0; i < 100 && stablePasses < 3; i++)
 		{
-			var shaped = textBlock.CachedShapedText;
+			var version = textBlock.TextLayoutVersion;
 			await Task.Delay(50);
 			await WindowHelper.WaitForIdle();
-			stablePasses = shaped is not null && ReferenceEquals(shaped, textBlock.CachedShapedText) ? stablePasses + 1 : 0;
+			stablePasses = version == textBlock.TextLayoutVersion ? stablePasses + 1 : 0;
 		}
 
-		Assert.IsNotNull(textBlock.CachedShapedText, "The block keeps no shaping (cache off, long text or a custom layout).");
-		Assert.AreEqual(3, stablePasses, "The text kept being shaped again after its fonts loaded.");
+		Assert.AreEqual(3, stablePasses, "The text kept being laid out again after its fonts loaded.");
 
 		static async Task IgnoreFailure(Task task)
 		{
