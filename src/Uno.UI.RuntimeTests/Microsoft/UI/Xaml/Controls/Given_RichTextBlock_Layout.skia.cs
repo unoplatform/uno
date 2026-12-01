@@ -393,7 +393,7 @@ public class Given_RichTextBlock_Layout
 
 		try
 		{
-			var (host, _) = await Show(sut);
+			_ = await Show(sut);
 			var node = (ParagraphNode)sut.GetPageNode()!.GetFirstChild()!;
 			var bounds = new List<TextBounds>();
 			node.GetTextBounds(2, 1, bounds);
@@ -428,7 +428,7 @@ public class Given_RichTextBlock_Layout
 
 		try
 		{
-			var (host, bitmap) = await Show(sut, 140, 160);
+			var (_, bitmap) = await Show(sut, 140, 160);
 			var childBounds = child.TransformToVisual(sut).TransformBounds(new Rect(0, 0, child.ActualWidth, child.ActualHeight));
 			Assert.IsTrue(childBounds.Top > 15, $"Precondition: the object ({childBounds}) wraps to its own line");
 			Assert.IsFalse(InkX(bitmap, Colors.Blue).IsEmpty, "The next paragraph should be drawn");
