@@ -652,17 +652,23 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			}
 
 			var fill = histogram.OrderByDescending(kv => kv.Value).First().Key;
+			bool IsTick(int x, int y) => selected.GetPixel(x, y) is var c && Math.Abs(c.R - fill.R) + Math.Abs(c.G - fill.G) + Math.Abs(c.B - fill.B) > 200;
+
+			// A row as wide as the box, or a column as tall, is its border, which the selection redraws too: it isn't part of the tick.
+			var borderRows = Enumerable.Range(top, bottom - top + 1)
+				.Where(y => Enumerable.Range(left, right - left + 1).Count(x => IsTick(x, y)) >= right - left)
+				.ToHashSet();
+
 			var lowest = int.MinValue;
 			long lowestSum = 0;
 			var lowestCount = 0;
 			for (var x = left; x <= right; x++)
 			{
 				var column = Enumerable.Range(top, bottom - top + 1)
-					.Where(y => selected.GetPixel(x, y) is var c && Math.Abs(c.R - fill.R) + Math.Abs(c.G - fill.G) + Math.Abs(c.B - fill.B) > 200)
+					.Where(y => !borderRows.Contains(y) && IsTick(x, y))
 					.ToArray();
 
-				// A column as tall as the box is its border, which the selection redraws too: it isn't part of the tick.
-				if (column.Length == 0 || column.Length >= bottom - top)
+				if (column.Length == 0 || column.Length >= bottom - top - borderRows.Count)
 				{
 					continue;
 				}

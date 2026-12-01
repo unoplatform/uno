@@ -561,8 +561,11 @@ public class Given_ListView_Transitions
 
 		var header = RealizedHeader(list, "Group 0");
 		var item = (UIElement)list.ContainerFromIndex(0);
-		var headerSamples = await Sample(header, TimeSpan.FromMilliseconds(120));
-		var itemSamples = await Sample(item, AnimationsDone);
+		// Sampled together: a slow runtime can draw its first frame after a short window has passed.
+		var headerSampling = Sample(header, AnimationsDone);
+		var itemSampling = Sample(item, AnimationsDone);
+		var headerSamples = await headerSampling;
+		var itemSamples = await itemSampling;
 
 		Assert.IsTrue(headerSamples.Any(s => s.OffsetY != 0 || s.Opacity < 1), "The header takes part in the entrance");
 		Assert.IsTrue(itemSamples.Any(s => s.OffsetY != 0 || s.Opacity < 1), "The item takes part in the entrance");
