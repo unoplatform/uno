@@ -493,6 +493,54 @@ public partial class Given_RichEditBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// Where a click beside a line lands, as measured on WinUI: on the side a paragraph ends, its last line ends with the
+	// paragraph mark; elsewhere next to the nearest character, on its side facing the click.
+	[TestMethod]
+	[DataRow("latin", true, ParagraphAlignment.Undefined, 5.0, 12.0, 17)]
+	[DataRow("latin", true, ParagraphAlignment.Left, 250.0, 12.0, 17)]
+	[DataRow("latin", true, ParagraphAlignment.Center, 20.0, 12.0, 17)]
+	[DataRow("latin", true, ParagraphAlignment.Center, 290.0, 12.0, 17)]
+	[DataRow("latin", false, ParagraphAlignment.Right, 20.0, 12.0, 0)]
+	[DataRow("hebrew", true, ParagraphAlignment.Undefined, 5.0, 12.0, 18)]
+	[DataRow("hebrew", true, ParagraphAlignment.Left, 250.0, 12.0, 0)]
+	[DataRow("hebrew", false, ParagraphAlignment.Right, 20.0, 12.0, 12)]
+	[DataRow("hebrew", false, ParagraphAlignment.Undefined, 250.0, 12.0, 18)]
+	[DataRow("wrapped", true, ParagraphAlignment.Undefined, 5.0, 12.0, 0)]
+	[DataRow("wrapped", true, ParagraphAlignment.Undefined, 20.0, 40.0, 57)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Clicking_Beside_A_Line(string content, bool rightToLeftParagraph, ParagraphAlignment alignment, double x, double y, int expected)
+	{
+		try
+		{
+			var (_, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			var text = content switch
+			{
+				"latin" => "Hello world......",
+				"hebrew" => $"{HebrewWord1} 12 {HebrewWord2}......",
+				_ => "Hello world one two three four five six seven eight......",
+			};
+			sut.Document.SetText(TextSetOptions.None, text);
+			if (rightToLeftParagraph)
+			{
+				SetRightToLeft(sut, 0, text.Length);
+			}
+			if (alignment is not ParagraphAlignment.Undefined)
+			{
+				sut.Document.GetRange(0, text.Length).ParagraphFormat.Alignment = alignment;
+			}
+			await WindowHelper.WaitForIdle();
+
+			var hit = sut.Document.GetRangeFromPoint(new Point(x, y), PointOptions.ClientCoordinates).StartPosition;
+
+			Assert.AreEqual(expected, hit, $"A click at ({x}, {y}) in {content}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_Other_Rtl_Paragraph_Holds_An_Isolate()
@@ -510,6 +558,33 @@ public partial class Given_RichEditBox
 			var ink = Letters(await Capture(host), Colors.Red);
 
 			Assert.IsTrue(DotsOnTheRight(ink), $"The dots should stay right of the letters: ink {ink.Ink}, letters {ink.Letters}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// The caret at the start of a left-to-right paragraph that begins with a Hebrew word is on the line's left end, not on
+	// the word's leading edge at its right (measured on WinUI).
+	[TestMethod]
+	[DataRow(ParagraphAlignment.Left)]
+	[DataRow(ParagraphAlignment.Right)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Ltr_Paragraph_Starts_With_Hebrew_Caret_At_Line_Start(ParagraphAlignment alignment)
+	{
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			var text = $"{HebrewWord1} 12 {HebrewWord2}";
+			sut.Document.SetText(TextSetOptions.None, text);
+			sut.Document.GetRange(0, text.Length).ParagraphFormat.Alignment = alignment;
+			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Red;
+
+			var ink = DrawnX(await Capture(host), Colors.Red);
+			sut.Document.GetRange(0, 0).GetRect(PointOptions.ClientCoordinates, out var caret, out _);
+
+			Assert.AreEqual(ink.Min, caret.X, 4, $"The caret ({caret}) should be at the line's left end ({ink}).");
 		}
 		finally
 		{

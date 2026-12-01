@@ -251,6 +251,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private readonly bool _rtl;
 	// The element's FlowDirection, as opposed to _rtl, the base direction detected from the text.
 	private readonly bool _flowRightToLeft;
+	// UnicodeTextOptions.ParagraphDirectionFromRuns: a RichEditBox's layout, which also hit-tests beside a line as RichEdit does.
+	private readonly bool _paragraphDirectionFromRuns;
 	private readonly List<(int start, int end, Hyperlink hyperlink)> _hyperlinkRanges;
 	// Lazy: word boundaries feed selection/word-navigation/spell-check, never measure — computing them (an ICU
 	// break-iterator pass) on every Text change is pure waste for labels that are only ever rendered.
@@ -315,6 +317,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		_defaultForeground = defaultForeground;
 		_alignmentIncludesTrailingWhitespace = alignmentIncludesTrailingWhitespace;
 		_flowRightToLeft = flowDirection is FlowDirection.RightToLeft;
+		_paragraphDirectionFromRuns = options.ParagraphDirectionFromRuns;
 		if (textAlignment is TextAlignment.DetectFromContent)
 		{
 			textAlignment = null;
@@ -3370,6 +3373,18 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var caretX = cluster.rtl
 			? characterRect.Right - (characterRect.Width * fraction)
 			: characterRect.Left + (characterRect.Width * fraction);
+		if (_paragraphDirectionFromRuns && cluster.rtl && index == cluster.start)
+		{
+			// RichEdit puts the caret at the start of a left-to-right paragraph on the line's left end, even before a
+			// right-to-left character, whose leading edge is on its right (measured on WinUI).
+			ref readonly var line = ref CollectionsMarshal.AsSpan(_lines)[cluster.lineIndex];
+			if (index == line.start
+				&& !IsLineRightToLeft(line)
+				&& (index == 0 || global::Microsoft.UI.Text.TextUnitNavigation.IsParagraphBreakAt(_text, index)))
+			{
+				caretX = GetAlignmentOffsetForLine(in line);
+			}
+		}
 		var kind = TextGeometryPositionKind.Text | TextGeometryPositionKind.Caret;
 		if (GetInlineObject(cluster, _inlineObjects) is not null)
 		{
@@ -3551,6 +3566,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 		var line = _xyTable[lineIndex].line;
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
+
+		if (_paragraphDirectionFromRuns && extendedSelection && (p.X < alignmentOffset || p.X >= alignmentOffset + line.width))
+		{
+			return GetIndexBesideLine(lineIndex, rightSide: p.X >= alignmentOffset, ignoreEndingNewLine);
+		}
 
 		if (p.X < alignmentOffset)
 		{
@@ -3766,6 +3786,34 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		return ret;
+	}
+
+	// As RichEdit hit-tests beside a line (measured on WinUI): on the side a paragraph ends, its last line ends with the
+	// paragraph mark, which takes the click; elsewhere the click lands next to the nearest character, on the side of it
+	// facing the click by that character's direction. A right-to-left line's trailing spaces, which UAX #9 L1 moves to its
+	// left end but RichEdit leaves beside the text, are passed over.
+	private int GetIndexBesideLine(int lineIndex, bool rightSide, bool ignoreEndingNewLine)
+	{
+		var line = _xyTable[lineIndex].line;
+		var lineRightToLeft = IsLineRightToLeft(line);
+		var lineBreakLength = TrailingCRLFInLine(line);
+		var contentEnd = line.end - lineBreakLength;
+		if (rightSide != lineRightToLeft && (lineBreakLength > 0 || line.end == _text.Length))
+		{
+			return line.end - (ignoreEndingNewLine ? lineBreakLength : 0);
+		}
+
+		var widths = _xyTable[lineIndex].prefixSummedWidths;
+		for (var i = 0; i < widths.Count; i++)
+		{
+			var cluster = widths[rightSide ? widths.Count - 1 - i : i].cluster.Value;
+			if (cluster.start < contentEnd && !(lineRightToLeft && cluster.containsOnlyWhitespace))
+			{
+				return rightSide != cluster.rtl ? cluster.end : cluster.start;
+			}
+		}
+
+		return rightSide != lineRightToLeft ? contentEnd : line.start;
 	}
 
 	private int TrailingCRLFInLine(Line? line)
