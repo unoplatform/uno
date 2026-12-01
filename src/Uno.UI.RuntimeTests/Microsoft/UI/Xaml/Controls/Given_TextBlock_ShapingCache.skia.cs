@@ -262,8 +262,7 @@ public class Given_TextBlock_ShapingCache
 	public async Task When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn(bool inherited)
 	{
 		// SolidColorBrush.Equals compares colors, but the text draws with the brush its layout keeps: once the TextBlock uses
-		// another brush, a change to the old one must not show. A Foreground change also drops the shaping
-		// (Run.OnForegroundChanged), so this guards the drawn result rather than the comparison alone.
+		// another brush, even an equal one, a change to the old one must not show when the block repaints.
 		var oldBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black);
 		var newBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black);
 		var SUT = new TextBlock { Text = Sentence, TextWrapping = TextWrapping.Wrap, Width = 300, FontSize = 24 };
@@ -291,8 +290,9 @@ public class Given_TextBlock_ShapingCache
 			SetForeground(newBrush);
 			SUT.Width = 250;
 			await WindowHelper.WaitForIdle();
+			// No layout follows: a change to the new brush would lay the text out again, but the old one is no longer watched.
 			oldBrush.Color = Microsoft.UI.Colors.Red;
-			SUT.Width = 200;
+			SUT.Visual.Compositor.InvalidateRender(SUT.Visual);
 			await WindowHelper.WaitForIdle();
 
 			var screenshot = await UITestHelper.ScreenShot(SUT);
