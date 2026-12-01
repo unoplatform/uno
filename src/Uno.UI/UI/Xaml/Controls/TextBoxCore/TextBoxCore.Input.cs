@@ -75,6 +75,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	internal bool IsApplyingNativeInput => _isApplyingNativeInput;
 
+	// Set while a key typed into the TextBox itself changes its text: the platform's input field can take that change as an
+	// edit of the text it holds rather than the whole text.
+	private bool _isApplyingKeystroke;
+
+	internal bool IsApplyingKeystroke => _isApplyingKeystroke;
+
 	private SelectionDetails _selectionWhenTypingStarted;
 	private string _textWhenTypingStarted;
 
@@ -1274,7 +1280,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		_suppressCurrentlyTyping = true;
 		_clearHistoryOnTextChanged = false;
 		_pendingSelection = (start + 1, 0);
-		ProcessTextInput(text);
+		ProcessKeystroke(text);
 		_clearHistoryOnTextChanged = true;
 		_suppressCurrentlyTyping = false;
 	}
@@ -1466,7 +1472,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			_pendingSelection = (selectionStart, selectionLength);
 		}
 
-		ProcessTextInput(text);
+		ProcessKeystroke(text);
 		_clearHistoryOnTextChanged = true;
 		_suppressCurrentlyTyping = false;
 
@@ -1476,6 +1482,20 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			// this condition is accurate in the case of hitting Down on the last line
 			// or up on the first line. On WinUI, the caret offset won't change.
 			_caretXOffset = caretXOffset;
+		}
+	}
+
+	private void ProcessKeystroke(string text)
+	{
+		var wasApplyingKeystroke = _isApplyingKeystroke;
+		_isApplyingKeystroke = true;
+		try
+		{
+			ProcessTextInput(text);
+		}
+		finally
+		{
+			_isApplyingKeystroke = wasApplyingKeystroke;
 		}
 	}
 
