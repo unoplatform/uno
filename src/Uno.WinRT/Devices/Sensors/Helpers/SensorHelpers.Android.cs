@@ -25,5 +25,31 @@ namespace Uno.Devices.Sensors.Helpers
 
 		public static SensorManager GetSensorManager() =>
 			Application.Context.GetSystemService(Context.SensorService) as SensorManager;
+
+#nullable enable
+		/// <summary>
+		/// Copies the values of a sensor event into a managed array.
+		/// </summary>
+		/// <remarks>
+		/// Use this instead of indexing <see cref="SensorEvent.Values"/>. That property returns a Java array wrapper
+		/// whose indexer does not keep the wrapper alive during its JNI call, so on CoreCLR the GC bridge can replace
+		/// the wrapper's JNI reference mid-read and crash the process (https://github.com/dotnet/android/issues/13759).
+		/// </remarks>
+		public static float[]? CopyValues(SensorEvent sensorEvent)
+		{
+			if (sensorEvent.Values is not { } values)
+			{
+				return null;
+			}
+
+			var copy = new float[values.Count];
+			values.CopyTo(copy, 0);
+
+			// The wrapper must stay reachable until the JNI reads above have returned.
+			GC.KeepAlive(values);
+
+			return copy;
+		}
+#nullable restore
 	}
 }
