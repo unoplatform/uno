@@ -156,13 +156,17 @@ void uno_mediaplayer_clear_source(UNOMediaPlayer *media)
 #if DEBUG_MEDIAPLAYER
     NSLog(@"uno_mediaplayer_clear_source %p", media);
 #endif
-    // the cleared item must not report anything later, such as opening
+    // the cleared item must not report anything later, such as opening, nor leave a rate a new item would start with
+    [media.player pause];
     [media observeItem:nil];
     [media.player replaceCurrentItemWithPlayerItem:nil];
 }
 
 void uno_mediaplayer_dispose(UNOMediaPlayer *media)
 {
+    // leaving the `players` set may release the last reference: keep it until this call returns
+    __attribute__((objc_precise_lifetime)) UNOMediaPlayer *keepAlive = media;
+    (void)keepAlive;
 #if DEBUG_MEDIAPLAYER
     NSLog(@"uno_mediaplayer_dispose %p", media);
 #endif
@@ -423,6 +427,9 @@ static void *UNOMediaPlayerItemContext = &UNOMediaPlayerItemContext;
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSString *,id> *)change context:(void *)context
 {
+    // the managed callbacks below may dispose this player, which can release its last reference: keep it until we return
+    __attribute__((objc_precise_lifetime)) UNOMediaPlayer *keepAlive = self;
+    (void)keepAlive;
     // AVFoundation may report from its own threads; the managed side updates the UI from these callbacks.
     if (![NSThread isMainThread]) {
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -480,6 +487,10 @@ static void *UNOMediaPlayerItemContext = &UNOMediaPlayerItemContext;
 #endif
                 // callback managed with `rate` since other conditions are based on managed data
                 uno_mediaplayer_get_ready_to_play_callback()(self, self.player.rate);
+                // the state it raised may have disposed the player or replaced its source
+                if (self.disposed || player.currentItem != item) {
+                    return;
+                }
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> MediaOpened", keyPath);
 #endif

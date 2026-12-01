@@ -230,9 +230,11 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 
 			if (_uri is null)
 			{
+				// Before the native clear, whose pause would otherwise report a Playing player as Paused first.
+				_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+
 				// The cleared item must not report anything later, such as opening.
 				NativeUno.uno_mediaplayer_clear_source(_nativePlayer);
-				_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 				return;
 			}
 
@@ -353,8 +355,9 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 
 	public void Stop()
 	{
-		NativeUno.uno_mediaplayer_stop(_nativePlayer);
+		// Before the native stop, whose pause would otherwise report a Playing player as Paused first.
 		_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+		NativeUno.uno_mediaplayer_stop(_nativePlayer);
 	}
 
 	public void ToggleMute() => NativeUno.uno_mediaplayer_toggle_mute(_nativePlayer);
@@ -371,7 +374,7 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 	{
 		if (_natives.TryGetValue(handle, out var weak))
 		{
-			// A player disposed by the finalizer is unmapped only once the main thread gets to it.
+			// A player disposed off the main thread is unmapped only once the main thread gets to it.
 			return weak.TryGetTarget(out var player) && player._player is not null ? player : null;
 		}
 
@@ -504,6 +507,13 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			{
 				player.Events?.RaiseMediaEnded();
 				media_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+
+				// The app may have disposed the player from MediaEnded or the state change: nothing is left to advance.
+				if (player._player is null)
+				{
+					return;
+				}
+
 				if (media_player is { IsLoopingEnabled: false, IsLoopingAllEnabled: false })
 				{
 					media_player.NextTrack();
@@ -537,9 +547,11 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 		var player = GetMediaPlayer(handle);
 		if (player is not null)
 		{
+			// Read first: an app may dispose the player from its MediaFailed handler.
+			var session = player._player.PlaybackSession;
 			player.Events?.RaiseMediaFailed(MediaPlayerError.Unknown, null, null);
 			// As the other players do: a failed source is neither opening nor playing.
-			player._player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+			session.PlaybackState = MediaPlaybackState.None;
 		}
 	}
 
