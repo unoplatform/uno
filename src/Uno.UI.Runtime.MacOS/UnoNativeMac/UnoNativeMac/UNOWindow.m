@@ -1061,6 +1061,9 @@ VirtualKey get_virtual_key(unsigned short keyCode)
         case 125: return VirtualKeyDown;
         case 126: return VirtualKeyUp;
 
+        // The menu key of a PC keyboard, which opens the context menu on Windows
+        case 110: return VirtualKeyApplication;
+
         default: return VirtualKeyNone;
     }
 }
