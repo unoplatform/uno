@@ -513,6 +513,8 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 		if (player is not null)
 		{
 			player.Events?.RaiseMediaFailed(MediaPlayerError.Unknown, null, null);
+			// As the other players do: a failed source is neither opening nor playing.
+			player._player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 		}
 	}
 

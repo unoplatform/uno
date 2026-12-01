@@ -488,6 +488,10 @@ id timeObserver;
 }
 
 - (void) playBackDidFinish:(NSNotification*)notification {
+    // registered before there was an item, so this hears every player's items
+    if (notification.object != self.player.currentItem) {
+        return;
+    }
 #if DEBUG_MEDIAPLAYER
     NSLog(@"playBackDidFinish");
 #endif
@@ -495,6 +499,9 @@ id timeObserver;
 }
 
 - (void) playBackDidFailed:(NSNotification*)notification {
+    if (notification.object != self.player.currentItem) {
+        return;
+    }
 #if DEBUG_MEDIAPLAYER
     NSLog(@"playBackDidFailed");
 #endif
@@ -502,6 +509,9 @@ id timeObserver;
 }
 
 - (void) playBackDidStall:(NSNotification*)notification {
+    if (notification.object != self.player.currentItem) {
+        return;
+    }
 #if DEBUG_MEDIAPLAYER
     NSLog(@"playBackDidStall");
 #endif
