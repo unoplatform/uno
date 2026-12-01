@@ -4387,16 +4387,23 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(SUT);
 
-			Assert.AreEqual(3, SUT.MaterializedContainers.Count());
+			int CountContainers() =>
+#if HAS_UNO
+				SUT.MaterializedContainers.Count();
+#else
+				SUT.FindVisualChildByType<ItemsStackPanel>().Children.Count;
+#endif
+
+			Assert.AreEqual(3, CountContainers());
 			source.RemoveAt(2);
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(2, SUT.MaterializedContainers.Count());
+			Assert.AreEqual(2, CountContainers());
 			source.RemoveAt(1);
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(1, SUT.MaterializedContainers.Count());
+			Assert.AreEqual(1, CountContainers());
 			source.RemoveAt(0);
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(0, SUT.MaterializedContainers.Count());
+			Assert.AreEqual(0, CountContainers());
 		}
 
 		[TestMethod]
@@ -6296,11 +6303,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private static int GetMaterializedBound(ListViewBase list, int itemsPerViewport)
 			=> (int)((1 + ((ItemsStackPanel)list.ItemsPanelRoot).CacheLength) * itemsPerViewport) + 4;
 
+#if HAS_UNO
 		private static void RaiseKeyDownOnFocused(ListViewBase list, VirtualKey key, VirtualKeyModifiers modifiers)
 		{
 			var focused = (UIElement)FocusManager.GetFocusedElement(list.XamlRoot);
 			focused.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(focused, key, modifiers));
 		}
+#endif
 
 		private static async Task FocusContainer(ListViewBase lv, int index)
 		{
