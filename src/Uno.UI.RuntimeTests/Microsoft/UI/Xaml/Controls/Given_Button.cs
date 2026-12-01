@@ -558,6 +558,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(defaultButton.ActualHeight, accentButton.ActualHeight, "ActualHeight should match between default and AccentButtonStyle buttons");
 		}
 
+		[TestMethod]
+		public async Task When_Style_Leaves_Padding_Unset()
+		{
+			// The default style's {StaticResource ButtonPadding} takes the application's value (XamlControlsResources: 11,5,11,6), as on WinUI.
+			// RepeatButton, because SamplesApp creates its first Button and ToggleButton before it merges XamlControlsResources.
+			var SUT = new RepeatButton { Content = "Repeat", Style = new Style(typeof(RepeatButton)) };
+
+			await UITestHelper.Load(SUT);
+
+			Assert.AreEqual(new Thickness(11, 5, 11, 6), Application.Current.Resources["ButtonPadding"]);
+			Assert.AreEqual(new Thickness(11, 5, 11, 6), SUT.Padding);
+		}
+
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
