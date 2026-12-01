@@ -119,6 +119,7 @@ namespace Windows.Globalization
 				}
 				catch (CultureNotFoundException)
 				{
+					// The platform lacks that culture: the Gregorian fallback below applies.
 				}
 			}
 
