@@ -93,23 +93,38 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	[TestMethod]
-	public async Task When_Text_Is_Long_No_Shaping_Is_Kept()
+	[DataRow(false, DisplayName = "Long text")]
+	[DataRow(true, DisplayName = "Many runs")]
+	public async Task When_Text_Is_Long_Its_Shaping_Is_Kept(bool manyRuns)
 	{
-		// Long text is mostly edited, which misses the cache anyway, so its shaping isn't kept; a new width still lays it out
-		// like a fresh block.
-		var text = string.Concat(Enumerable.Repeat(Sentence + " ", 16));
-		TextBlock Create(double width) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Width = width, HorizontalAlignment = HorizontalAlignment.Left };
+		// Long read-only text is where shaping costs the most: a new width only breaks its lines again.
+		var words = Enumerable.Range(0, 300).Select(i => $"word{i} ").ToArray();
+		TextBlock Create(double width)
+		{
+			var textBlock = new TextBlock { TextWrapping = TextWrapping.Wrap, Width = width, HorizontalAlignment = HorizontalAlignment.Left };
+			if (manyRuns)
+			{
+				foreach (var word in words)
+				{
+					textBlock.Inlines.Add(new Run { Text = word });
+				}
+			}
+			else
+			{
+				textBlock.Text = string.Concat(words);
+			}
+
+			return textBlock;
+		}
+
 		var SUT = Create(400);
-		var shortText = Create(400);
-		shortText.Text = Sentence;
-		var panel = new StackPanel { Children = { SUT, shortText } };
+		var panel = new StackPanel { Children = { SUT } };
 		try
 		{
 			WindowHelper.WindowContent = panel;
 			await WindowHelper.WaitForLoaded(SUT);
-			await WindowHelper.WaitForIdle();
-			Assert.IsFalse(Layout(SUT).KeepsShaping, "Long text should not keep its shaping.");
-			Assert.IsTrue(Layout(shortText).KeepsShaping, "Short text should keep its shaping.");
+			await WaitForFontsLoaded(SUT);
+			var shaped = KeptShaping(SUT);
 
 			SUT.Width = 250;
 			var fresh = Create(250);
@@ -117,7 +132,7 @@ public class Given_TextBlock_ShapingCache
 			await WindowHelper.WaitForLoaded(fresh);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsFalse(Layout(SUT).KeepsShaping);
+			Assert.IsTrue(Layout(SUT).SharesShapingWith(shaped), "The width change should reuse the shaping.");
 			AssertSameCharacterRects(fresh, SUT, "after the width change");
 		}
 		finally
@@ -294,7 +309,7 @@ public class Given_TextBlock_ShapingCache
 	public async Task When_RichEditBox_Format_Changes_Layout_Matches_A_Fresh_Editor()
 	{
 		// A small RichEditBox document is laid out by its display block's own TextBlock path: after a format change, its
-		// layout must match a fresh editor's, not keep the shaping of the old format.
+		// layout must match a fresh editor's.
 		const string text = "Mixed formatting in a paragraph long enough to wrap onto a few lines.";
 		var SUT = new RichEditBox { Width = 300 };
 		var fresh = new RichEditBox { Width = 300 };
@@ -314,7 +329,7 @@ public class Given_TextBlock_ShapingCache
 			await WindowHelper.WaitForIdle();
 			var displayBlock = GetDisplayBlock(SUT);
 			Assert.IsNull(displayBlock.CustomTextLayout, "The document should be laid out by the TextBlock itself.");
-			Assert.IsTrue(Layout(displayBlock).KeepsShaping);
+			Assert.IsFalse(Layout(displayBlock).KeepsShaping, "An editor's display block shapes its text for each layout.");
 			var rectBefore = displayBlock.ParsedText.GetRectForIndex(text.Length);
 
 			ApplyFormat(SUT);
@@ -611,7 +626,7 @@ public class Given_TextBlock_ShapingCache
 		WindowHelper.WindowContent = panel;
 		await WindowHelper.WaitForLoaded(SUT);
 		await WaitForFontsLoaded(SUT.TextBoxView!.DisplayBlock);
-		var shaped = KeptShaping(SUT.TextBoxView.DisplayBlock);
+		Assert.IsFalse(Layout(SUT.TextBoxView.DisplayBlock).KeepsShaping, "A TextBox's display block shapes its text for each layout.");
 
 		SUT.Width = 200;
 		var fresh = Create(200);
@@ -619,7 +634,6 @@ public class Given_TextBlock_ShapingCache
 		await WindowHelper.WaitForLoaded(fresh);
 		await WindowHelper.WaitForIdle();
 
-		Assert.IsTrue(Layout(SUT.TextBoxView.DisplayBlock).SharesShapingWith(shaped), "Narrowing should not shape again.");
 		AssertSameCharacterRects(fresh.TextBoxView!.DisplayBlock, SUT.TextBoxView.DisplayBlock, "after narrowing");
 	}
 
@@ -755,8 +769,8 @@ public class Given_TextBlock_ShapingCache
 	[TestMethod]
 	public async Task When_RichEditBox_Width_Changes_Layout_Matches_A_Fresh_Editor()
 	{
-		// A small document goes through the display block's own TextBlock path: its shaping is reused across widths, and
-		// its paragraph formats (justification, indents, list markers) pin the arrange reuse to each width.
+		// A small document goes through the display block's own TextBlock path, whose paragraph formats (justification,
+		// indents, list markers) pin the arrange reuse to each width.
 		RichEditBox Create(double width) => new() { Width = width };
 		void Populate(RichEditBox editor)
 		{
@@ -777,7 +791,7 @@ public class Given_TextBlock_ShapingCache
 			await WindowHelper.WaitForIdle();
 			var displayBlock = GetDisplayBlock(SUT);
 			Assert.IsNull(displayBlock.CustomTextLayout, "The document should be laid out by the TextBlock itself.");
-			var shaped = KeptShaping(displayBlock);
+			Assert.IsFalse(Layout(displayBlock).KeepsShaping, "An editor's display block shapes its text for each layout.");
 
 			foreach (var width in new double[] { 280, 360, 300 })
 			{
@@ -788,7 +802,6 @@ public class Given_TextBlock_ShapingCache
 				Populate(fresh);
 				await WindowHelper.WaitForIdle();
 
-				Assert.IsTrue(Layout(displayBlock).SharesShapingWith(shaped), $"The shaping should be reused at width {width}.");
 				AssertSameCharacterRects(GetDisplayBlock(fresh), displayBlock, $"at width {width}");
 				panel.Children.Remove(fresh);
 			}

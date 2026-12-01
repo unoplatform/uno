@@ -1742,7 +1742,8 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
-					previousLayout: ParsedText);
+					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
+					previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{
