@@ -180,6 +180,33 @@ public class Given_RichTextBlock_TextReadingOrder
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[DataRow("Hello", "שלום", FlowDirection.RightToLeft, true)]
+	[DataRow("123", "שלום", FlowDirection.LeftToRight, false)]
+	[DataRow("שלום", "Hello", FlowDirection.LeftToRight, false)]
+	public async Task When_LineBreak_Keeps_Paragraph_Direction(string firstLine, string secondLine, FlowDirection flowDirection, bool periodOnTheRight)
+	{
+		// A LineBreak doesn't start a new paragraph: its first strong character sets the direction of all its lines
+		// (measured on WinUI: after "Hello", Hebrew and a period read left to right in a right-to-left control; after
+		// "123", which has none, they read right to left in a left-to-right control; after Hebrew, "Hello." reads right
+		// to left in a left-to-right control, the period on its left).
+		var sut = Rtb(flowDirection, TextReadingOrder.DetectFromContent, R(firstLine, Colors.Red), new LineBreak(), R(secondLine, Colors.Green), R(".", Colors.Blue));
+
+		try
+		{
+			var (_, bitmap) = await Show(sut);
+			var (top, _) = DrawnY(bitmap, Colors.Green);
+			var word = DrawnX(bitmap, Colors.Green, top - 2);
+			var period = DrawnX(bitmap, Colors.Blue, top - 2);
+			Assert.AreEqual(periodOnTheRight, period.Min > word.Max, $"Whether the second line's period ({period}) is right of its word ({word})");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_TextReadingOrder_Changes()
 	{
 		// CRichTextBlock::OnPropertyChanged invalidates the content when the property changes.
