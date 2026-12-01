@@ -37,6 +37,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		FontWeight FontWeight { get; }
 
+		int CharacterSpacing { get; }
+
 		FlowDirection FlowDirection { get; }
 
 		TextWrapping TextWrapping { get; }
