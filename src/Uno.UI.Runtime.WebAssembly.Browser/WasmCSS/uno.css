@@ -60,6 +60,38 @@ body {
   }
 }
 
+[loading-alert="error"] progress {
+  display: none;
+}
+
+.uno-startup-failure {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 56px;
+  max-height: calc(100% - 72px);
+  overflow: auto;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  color: #1A1A1A;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.uno-startup-failure pre {
+  text-align: start;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-color-scheme: dark) {
+  .uno-startup-failure {
+    color: #F3F3F3;
+  }
+}
+
 input::-ms-reveal,
 input::-ms-clear {
   display: none;
