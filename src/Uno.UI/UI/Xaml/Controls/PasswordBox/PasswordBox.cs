@@ -452,6 +452,12 @@ namespace Microsoft.UI.Xaml.Controls
 			_core.UpdateFont();
 		}
 
+		private protected override void OnCharacterSpacingChanged(int oldValue, int newValue)
+		{
+			base.OnCharacterSpacingChanged(oldValue, newValue);
+			_core.UpdateFont();
+		}
+
 		protected override void OnFontWeightChanged(FontWeight oldValue, FontWeight newValue)
 		{
 			base.OnFontWeightChanged(oldValue, newValue);
