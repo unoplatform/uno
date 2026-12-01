@@ -48,8 +48,8 @@ partial class RichTextBlock : ITextSelectionManagerOwner, ITextViewHost
 		// is FLAT space. Convert container -> flat via the view, then write through
 		// SetSelectionInternal so SelectedText / SelectionChanged stay in sync WITHOUT routing back to
 		// the manager (the public setter is reserved for programmatic callers).
-		int flatStart = _pTextView?.GetCharacterIndex((int)newSelectionStartOffset) ?? (int)newSelectionStartOffset;
-		int flatEnd = _pTextView?.GetCharacterIndex((int)newSelectionEndOffset) ?? (int)newSelectionEndOffset;
+		int flatStart = _pTextView?.GetFlatCharacterIndex((int)newSelectionStartOffset) ?? (int)newSelectionStartOffset;
+		int flatEnd = _pTextView?.GetFlatCharacterIndex((int)newSelectionEndOffset) ?? (int)newSelectionEndOffset;
 		SetSelectionInternal(new Range(flatStart, flatEnd));
 		InvalidateSelectionRender();
 

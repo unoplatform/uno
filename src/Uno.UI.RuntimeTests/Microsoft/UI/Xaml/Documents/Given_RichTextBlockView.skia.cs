@@ -192,6 +192,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 			}
 		}
 
+		// WinUI's GetCharacterIndex and GetAdjustedPosition (RichTextBlockView.cpp) count nothing between paragraphs: the
+		// word breaker matches the index against the container's text without newlines ("HelloWorld").
+		[TestMethod]
+		public async Task When_Multiple_Paragraphs_CharacterIndex_Has_No_Separator()
+		{
+			var p1 = new Paragraph();
+			p1.Inlines.Add(new Run { Text = "Hello" });
+			var p2 = new Paragraph();
+			var world = new Run { Text = "World" };
+			p2.Inlines.Add(world);
+			var SUT = new RichTextBlock { Width = 400 };
+			SUT.Blocks.Add(p1);
+			SUT.Blocks.Add(p2);
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitForIdle();
+
+				var (_, _, view) = MeasureArrange(SUT, SUT.ActualWidth);
+
+				Assert.AreEqual("HelloWorld", SUT.Blocks.GetTextContainer().GetText(insertNewlines: false));
+				for (int i = 0; i <= 5; i++)
+				{
+					Assert.AreEqual(5 + i, view.GetCharacterIndex(world.ContentStart!.Offset + i), $"'World' + {i}");
+				}
+
+				// Index 5 is also the first paragraph's end, where GetAdjustedPosition stops.
+				for (int i = 1; i <= 5; i++)
+				{
+					Assert.AreEqual(world.ContentStart!.Offset + i, view.GetAdjustedPosition(5 + i), $"index {5 + i}");
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		// The public container<->flat conversion (separator-full space) must remain a clean round-trip
 		// for valid caret positions after the node/separator refactor. The separator-full flat space is
 		// "Hello\r\nWorld"; every index round-trips except the position between the "\r" and "\n" (6),
@@ -217,14 +257,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 
 				foreach (int i in new[] { 0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12 })
 				{
-					int pos = view.GetAdjustedPosition(i);
-					int back = view.GetCharacterIndex(pos);
+					int pos = view.GetFlatAdjustedPosition(i);
+					int back = view.GetFlatCharacterIndex(pos);
 					Assert.AreEqual(i, back, $"Public round-trip failed at flat index {i} (container {pos})");
 				}
 
 				// The container end must map back to the full separator-full flat length (12).
 				uint containerEnd = view.GetContentStartPosition() + view.GetContentLength();
-				Assert.AreEqual(12, view.GetCharacterIndex((int)containerEnd),
+				Assert.AreEqual(12, view.GetFlatCharacterIndex((int)containerEnd),
 					"Container end should map to the total separator-full flat length");
 			}
 			finally
