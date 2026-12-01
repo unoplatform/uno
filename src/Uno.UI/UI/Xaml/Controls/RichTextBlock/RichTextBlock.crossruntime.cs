@@ -2,6 +2,7 @@ namespace Microsoft.UI.Xaml.Controls
 {
 	partial class RichTextBlock
 	{
-		internal override bool IsViewHit() => Blocks.Count > 0 || base.IsViewHit();
+		// CRichTextBlock::HitTestLocalInternal hits the whole inner bounds, whatever the content.
+		internal override bool IsViewHit() => true;
 	}
 }
