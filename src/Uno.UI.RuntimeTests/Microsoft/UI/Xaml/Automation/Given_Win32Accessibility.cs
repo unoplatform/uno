@@ -468,9 +468,12 @@ public class Given_Win32Accessibility
 			var accessibility = ResolveAccessibility(button)
 				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
 
+			// Providers can already exist once accessibility is active (e.g. materialized by structure events), and
+			// then the move below would refresh the baseline by itself. Drop it first, so only the seed can.
+			RequireNoProvider(accessibility, button);
 			Canvas.SetTop(button, 400);
 			await WindowHelper.WaitForIdle();
-			RequireNoProvider(accessibility, button);
+			Assert.IsNull(TryGetExistingProvider(accessibility, button), "A provider appeared while the button moved out of view.");
 
 			_ = GetOrCreateProvider(accessibility, button)
 				?? throw new InvalidOperationException("Button provider not found.");
@@ -506,9 +509,12 @@ public class Given_Win32Accessibility
 			var accessibility = ResolveAccessibility(button)
 				?? throw new InvalidOperationException("Win32Accessibility instance not found.");
 
+			// Providers can already exist once accessibility is active (e.g. materialized by structure events), and
+			// then the move below would refresh the baseline by itself. Drop it first, so only the seed can.
+			RequireNoProvider(accessibility, button);
 			Canvas.SetTop(button, 400);
 			await WindowHelper.WaitForIdle();
-			RequireNoProvider(accessibility, button);
+			Assert.IsNull(TryGetExistingProvider(accessibility, button), "A provider appeared while the button moved out of view.");
 
 			_ = GetOrCreateProvider(accessibility, button)
 				?? throw new InvalidOperationException("Button provider not found.");
