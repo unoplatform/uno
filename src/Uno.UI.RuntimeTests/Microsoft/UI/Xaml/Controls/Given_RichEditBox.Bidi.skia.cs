@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Text;
@@ -113,6 +114,58 @@ public partial class Given_RichEditBox
 			RaiseKey(sut, VirtualKey.Right);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(2 * caret - expected, sut.Document.Selection.StartPosition, "Right");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Presses of one arrow key walk the whole document across the boundary between paragraphs of opposite directions,
+	// whose ends sit on the same side, never coming back to a position: plain, with Shift (the selection's moving end)
+	// and with Ctrl (by word).
+	[TestMethod]
+	[DataRow(true, VirtualKey.Left, false, VirtualKeyModifiers.None)]
+	[DataRow(true, VirtualKey.Left, true, VirtualKeyModifiers.None)]
+	[DataRow(false, VirtualKey.Right, false, VirtualKeyModifiers.None)]
+	[DataRow(false, VirtualKey.Right, true, VirtualKeyModifiers.None)]
+	[DataRow(true, VirtualKey.Left, false, VirtualKeyModifiers.Shift)]
+	[DataRow(true, VirtualKey.Left, true, VirtualKeyModifiers.Shift)]
+	[DataRow(false, VirtualKey.Right, false, VirtualKeyModifiers.Shift)]
+	[DataRow(false, VirtualKey.Right, true, VirtualKeyModifiers.Shift)]
+	[DataRow(true, VirtualKey.Left, false, VirtualKeyModifiers.Control)]
+	[DataRow(true, VirtualKey.Left, true, VirtualKeyModifiers.Control)]
+	[DataRow(false, VirtualKey.Right, false, VirtualKeyModifiers.Control)]
+	[DataRow(false, VirtualKey.Right, true, VirtualKeyModifiers.Control)]
+	public async Task When_Arrows_Walk_Across_Paragraphs_Of_Opposite_Directions(bool hebrewFirst, VirtualKey key, bool fromEnd, VirtualKeyModifiers modifiers)
+	{
+		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
+		try
+		{
+			var sut = await ShowFocusedRichEditBox();
+			var hebrew = HebrewWord1 + " " + HebrewWord2;
+			const string latin = "Hello world";
+			var text = hebrewFirst ? hebrew + "\r" + latin : latin + "\r" + hebrew;
+			sut.Document.SetText(TextSetOptions.None, text);
+			var hebrewStart = hebrewFirst ? 0 : latin.Length + 1;
+			sut.Document.GetRange(hebrewStart, hebrewStart).ParagraphFormat.RightToLeft = FormatEffect.On;
+			var (start, target) = fromEnd ? (text.Length, 0) : (0, text.Length);
+			sut.Document.Selection.SetRange(start, start);
+			await WindowHelper.WaitForIdle();
+
+			var shift = modifiers.HasFlag(VirtualKeyModifiers.Shift);
+			var visited = new List<int> { start };
+			for (var press = 0; press <= text.Length && visited[^1] != target; press++)
+			{
+				RaiseKey(sut, key, modifiers);
+				await WindowHelper.WaitForIdle();
+				var selection = sut.Document.Selection;
+				var moving = shift && !fromEnd ? selection.EndPosition : selection.StartPosition;
+				Assert.IsFalse(visited.Contains(moving), $"Press {press + 1} came back to {moving}: {string.Join(", ", visited)}.");
+				visited.Add(moving);
+			}
+
+			Assert.AreEqual(target, visited[^1], $"The presses should reach {target}: {string.Join(", ", visited)}.");
 		}
 		finally
 		{

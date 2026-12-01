@@ -44,6 +44,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private CompositionBrush? _cachedCaretBrush;
 		private Color _cachedCaretColor;
 		private char? _pendingHighSurrogate;
+		// The last Left or Right press: its key, whether it moved as in a right-to-left paragraph, and where it left the caret.
+		private (VirtualKey Key, bool RightToLeft, int Caret, long TextVersion)? _arrowRun;
 		private int _pendingInteractiveLineFeedPosition = -1;
 		private long _pendingInteractiveLineFeedTextVersion = -1;
 		private long _pendingInteractiveLineFeedSelectionVersion = -1;
@@ -333,9 +335,14 @@ namespace Microsoft.UI.Xaml.Controls
 			var text = GetPlainTextContent();
 			var oldText = text;
 			var historyKind = global::Microsoft.UI.Text.TextHistoryKind.None;
-			// Left and Right swap in a right-to-left paragraph: the caret's own, not the document's first.
+			// Left and Right swap in a right-to-left paragraph: the caret's own, not the document's first. Presses of one key in
+			// a row keep the direction the first one took, or the caret would bounce at the boundary between two paragraphs of
+			// opposite directions, whose ends sit on the same side.
+			var activeEnd = Math.Clamp(selectionStart + selectionLength, 0, text.Length);
 			var rtl = args.Key is VirtualKey.Left or VirtualKey.Right
-				&& Document.GetRange(Math.Clamp(selectionStart + selectionLength, 0, text.Length), Math.Clamp(selectionStart + selectionLength, 0, text.Length)).ParagraphFormat.RightToLeft == global::Microsoft.UI.Text.FormatEffect.On;
+				&& (_arrowRun is { } arrowRun && arrowRun.Key == args.Key && arrowRun.Caret == activeEnd && arrowRun.TextVersion == Document.TextVersion
+					? arrowRun.RightToLeft
+					: Document.GetRange(activeEnd, activeEnd).ParagraphFormat.RightToLeft == global::Microsoft.UI.Text.FormatEffect.On);
 
 			switch (args.Key)
 			{
@@ -493,6 +500,10 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				Document.FinalizeHistorySelection();
 			}
+
+			_arrowRun = args.Key is VirtualKey.Left or VirtualKey.Right
+				? (args.Key, rtl, selectionStart + selectionLength, Document.TextVersion)
+				: null;
 
 			// Preserve the sticky horizontal caret offset when moving up/down.
 			if (args.Key is VirtualKey.Up or VirtualKey.Down)
