@@ -1,0 +1,131 @@
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Uno.UI.Helpers;
+using Windows.Foundation;
+using Windows.System;
+using static Private.Infrastructure.TestServices;
+
+#nullable enable
+
+namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
+
+public partial class Given_TextAlignment_DetectFromContent
+{
+	// Typed one character at a time through the TextBox's key handling, as a keyboard layout delivers it.
+	private static async Task Type(TextBox box, string text)
+	{
+		foreach (var c in text)
+		{
+			box.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(box, VirtualKey.None, VirtualKeyModifiers.None, unicodeKey: c));
+			box.SafeRaiseEvent(UIElement.KeyUpEvent, new KeyRoutedEventArgs(box, VirtualKey.None, VirtualKeyModifiers.None, unicodeKey: c));
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	[TestMethod]
+	[DataRow("25", "left", " שלום", "right", FlowDirection.LeftToRight)]
+	[DataRow("25", "left", " שלום", "right", FlowDirection.RightToLeft)]
+	[DataRow("(", "left", "שלום)", "right", FlowDirection.LeftToRight)]
+	[DataRow("123", "left", "", "left", FlowDirection.RightToLeft)]
+	[DataRow("… ", "left", "abc", "left", FlowDirection.RightToLeft)]
+	public async Task When_Typed_Into_Empty_TextBox(string first, string firstSide, string rest, string finalSide, FlowDirection flowDirection)
+	{
+		// Measured on WinUI by setting the text one character longer each time: the text moves to the right as soon as
+		// its first strong character is right to left.
+		var sut = Box(flowDirection, TextAlignment.DetectFromContent);
+
+		try
+		{
+			var host = await Load(sut);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			await Type(sut, first);
+			Assert.AreEqual(first, sut.Text);
+			AssertSides(await InkLines(host), firstSide, $"After typing \"{first}\"", focused: true);
+
+			await Type(sut, rest);
+			Assert.AreEqual(first + rest, sut.Text);
+			var lines = await InkLines(host);
+			AssertSides(lines, finalSide, $"After typing \"{first + rest}\"", focused: true);
+
+			// The selection follows the text.
+			await AssertSelectionOnInk(sut, host);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Where the caret is drawn, from the layout the box draws it from.
+	private static double CaretX(TextBox box, FrameworkElement host)
+	{
+		var block = box.TextBoxView!.DisplayBlock;
+		var rect = block.ParsedText!.GetRectForIndex(box.SelectionStart);
+		return block.TransformToVisual(host).TransformPoint(new Point(rect.Left, rect.Top + rect.Height / 2)).X;
+	}
+
+	private static async Task Press(TextBox box, VirtualKey key)
+	{
+		box.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(box, key, VirtualKeyModifiers.None));
+		box.SafeRaiseEvent(UIElement.KeyUpEvent, new KeyRoutedEventArgs(box, key, VirtualKeyModifiers.None));
+		await WindowHelper.WaitForIdle();
+	}
+
+	[TestMethod]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Typed_Then_Deleted(FlowDirection flowDirection)
+	{
+		// Typed through the box's key handling, focused, with a left-to-right keyboard. Measured on WinUI by setting the
+		// text in code, focused, and reading the caret from the screen: an empty box has its caret at the left; "1" stays at
+		// the left; "1\u0645" moves to the right and stays there when deleted back to "1" or to nothing, as a TextBox keeps its
+		// last direction while it has no strong character; an empty box that gets focus again, or whose TextAlignment is
+		// set again, takes the keyboard's direction: the left.
+		using var _ = TextBoxCore.SetKeyboardRightToLeftForTesting(false);
+		var sut = Box(flowDirection, TextAlignment.DetectFromContent);
+
+		try
+		{
+			var host = await Load(sut);
+			var other = new Button { Content = "x", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
+			host.Children.Add(other);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(CaretX(sut, host) < 150, $"Empty: the caret ({CaretX(sut, host)}) should be at the left");
+
+			await Type(sut, "1");
+			AssertSides(await InkLines(host), "left", "After \"1\"", focused: true);
+
+			await Type(sut, "\u0645");
+			AssertSides(await InkLines(host), "right", "After a digit and an Arabic letter", focused: true);
+
+			await Press(sut, VirtualKey.Back);
+			AssertSides(await InkLines(host), "right", "Back to \"1\"", focused: true);
+			await Press(sut, VirtualKey.Back);
+			Assert.AreEqual("", sut.Text);
+			Assert.IsTrue(CaretX(sut, host) > 150, $"Deleted back to empty: the caret ({CaretX(sut, host)}) should stay at the right");
+
+			other.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(CaretX(sut, host) < 150, $"Focused again while empty: the caret ({CaretX(sut, host)}) should take the keyboard's direction, the left");
+
+			await Type(sut, "\u0645");
+			await Press(sut, VirtualKey.Back);
+			Assert.IsTrue(CaretX(sut, host) > 150, $"Emptied again: the caret ({CaretX(sut, host)}) should stay at the right");
+			sut.TextAlignment = TextAlignment.Left;
+			sut.TextAlignment = TextAlignment.DetectFromContent;
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(CaretX(sut, host) < 150, $"TextAlignment set again while empty: the caret ({CaretX(sut, host)}) should be at the left");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+}
