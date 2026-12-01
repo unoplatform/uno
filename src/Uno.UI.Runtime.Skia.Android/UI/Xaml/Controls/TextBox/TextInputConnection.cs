@@ -190,7 +190,16 @@ class TextInputConnection : BaseInputConnection
 
 			if (ActiveTextBox is not null)
 			{
-				ActiveTextBox.ProcessTextInput(_editable?.ToString() ?? string.Empty);
+				var text = _editable?.ToString() ?? string.Empty;
+
+				// Pending so the text change itself lands the caret here instead of passing through 0.
+				// Not for an echo of the current text: re-applying the range would flip a backward selection forward.
+				if (!string.Equals(text.Replace('\r', '\n'), ActiveTextBox.Text.Replace('\r', '\n'), StringComparison.Ordinal))
+				{
+					ActiveTextBox.SetPendingSelection(selectionStart, selectionEnd - selectionStart);
+				}
+
+				ActiveTextBox.ProcessTextInput(text);
 				ActiveTextBox.Select(selectionStart, selectionEnd - selectionStart);
 			}
 
