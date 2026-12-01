@@ -507,7 +507,8 @@ public class Given_ListView_Transitions
 	private static async Task<(ListView List, ScrollViewer ScrollViewer, List<TransitionGroup> Groups)> LoadGroupedList(
 		TransitionCollection transitions,
 		bool settle = true,
-		int itemsPerGroup = 8)
+		int itemsPerGroup = 8,
+		Action<ListView> beforeLoad = null)
 	{
 		List<TransitionGroup> groups = new();
 		for (var g = 0; g < 5; g++)
@@ -537,6 +538,7 @@ public class Given_ListView_Transitions
 				"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='{Binding Key}' Height='40' /></DataTemplate>"),
 		});
 
+		beforeLoad?.Invoke(list);
 		WindowHelper.WindowContent = list;
 		await WindowHelper.WaitForLoaded(list);
 		await WindowHelper.WaitForIdle();
@@ -557,16 +559,41 @@ public class Given_ListView_Transitions
 	[TestMethod]
 	public async Task When_Grouped_First_Load_Then_Headers_And_Items_Animate()
 	{
-		var (list, _, _) = await LoadGroupedList(Transitions(new EntranceThemeTransition()), settle: false);
+		List<(float Opacity, float OffsetY)> headerSamples = new();
+		List<(float Opacity, float OffsetY)> itemSamples = new();
+		ListView list = null;
+		// Sampled on every frame from the start: on a slow runtime the staggered entrance can be over by the time the list has loaded.
+		void OnRendering(object sender, object args)
+		{
+			if (list?.ItemsPanelRoot is not Panel panel)
+			{
+				return;
+			}
+
+			if (panel.Children.OfType<ListViewBaseHeaderItem>().FirstOrDefault(h => h.Content?.ToString() == "Group 0") is { } header)
+			{
+				headerSamples.Add((header.Visual.Opacity, header.Visual.TransformMatrix.M42));
+			}
+
+			if (list.ContainerFromIndex(0) is UIElement item)
+			{
+				itemSamples.Add((item.Visual.Opacity, item.Visual.TransformMatrix.M42));
+			}
+		}
+
+		CompositionTarget.Rendering += OnRendering;
+		try
+		{
+			(list, _, _) = await LoadGroupedList(Transitions(new EntranceThemeTransition()), settle: false, beforeLoad: l => list = l);
+			await Task.Delay(AnimationsDone);
+		}
+		finally
+		{
+			CompositionTarget.Rendering -= OnRendering;
+		}
 
 		var header = RealizedHeader(list, "Group 0");
 		var item = (UIElement)list.ContainerFromIndex(0);
-		// Sampled together: a slow runtime can draw its first frame after a short window has passed.
-		var headerSampling = Sample(header, AnimationsDone);
-		var itemSampling = Sample(item, AnimationsDone);
-		var headerSamples = await headerSampling;
-		var itemSamples = await itemSampling;
-
 		Assert.IsTrue(headerSamples.Any(s => s.OffsetY != 0 || s.Opacity < 1), "The header takes part in the entrance");
 		Assert.IsTrue(itemSamples.Any(s => s.OffsetY != 0 || s.Opacity < 1), "The item takes part in the entrance");
 		AssertAtRest(header);
