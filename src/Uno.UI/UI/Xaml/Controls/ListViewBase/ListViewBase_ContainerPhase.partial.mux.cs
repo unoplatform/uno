@@ -315,11 +315,23 @@ public partial class ListViewBase
 
 			RegisterWorkFromArgs(argsConcrete);
 		}
+#if HAS_UNO
+		else if (container is SelectorItem ownContainer)
+		{
+			OwnContainerPrepared?.Invoke(this, ownContainer);
+		}
+#endif
 
 #if !HAS_UNO // TODO Uno: telemetry.
 		TraceSetupCCCEnd();
 #endif
 	}
+
+#if HAS_UNO
+	// Uno-specific: an item that is its own container raises no ContainerContentChanging when prepared,
+	// but the platform accessibility layers still need to know it was realized.
+	internal event TypedEventHandler<ListViewBase, SelectorItem>? OwnContainerPrepared;
+#endif
 
 	private protected override void RegisterWorkForContainer(
 		UIElement pContainer)
