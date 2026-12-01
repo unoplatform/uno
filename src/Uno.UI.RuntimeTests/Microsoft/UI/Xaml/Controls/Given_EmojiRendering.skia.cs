@@ -173,6 +173,266 @@ public class Given_EmojiRendering
 	}
 
 	[TestMethod]
+	[DataRow("\U0001F44D\U0001F3FD", DisplayName = "thumbs up, medium skin tone")]
+	[DataRow("\U0001F468\u200D\U0001F469\u200D\U0001F467", DisplayName = "family ZWJ sequence")]
+	public async Task When_Colour_Emoji_Font_Is_Listed_After_A_Text_Font_Then_A_Sequence_Stays_In_It(string sequence)
+	{
+		// FontFamily="Roboto, <the app's copy of Noto Color Emoji>": the listed colour font draws the sequence whole, as the
+		// first family would, and the fallback's emoji font isn't asked for.
+		var requests = UseFallbackService();
+		var (emoji, folder) = await WriteLocalFont("Noto-COLRv1.ttf", await GetEmojiFontBytes());
+		var family = RobotoFont + ", " + emoji;
+		try
+		{
+			Assert.IsTrue(await Preload(family), "The listed fonts load.");
+			var single = new TextBlock { Text = "\U0001F600", FontFamily = new FontFamily(family), FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			var whole = new TextBlock { Text = sequence, FontFamily = new FontFamily(family), FontSize = FontSize, Foreground = new SolidColorBrush(TextColor) };
+			await UITestHelper.Load(new StackPanel { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { single, whole } });
+			await UITestHelper.WaitFor(
+				() => single.ActualWidth > 0 && whole.ActualWidth < single.ActualWidth * 1.5,
+				RenderTimeoutMs,
+				$"'{Describe(sequence)}' is {whole.ActualWidth} wide, one emoji {single.ActualWidth}.");
+
+			Assert.IsGreaterThan(ColorPixelThreshold, await WaitForColorPixels(whole));
+			Assert.AreEqual(0, requests.Count(requested => requested == EmojiFallbackData.FontFamily), string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+			await folder.DeleteAsync(Windows.Storage.StorageDeleteOption.PermanentDelete);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Listed_Fallback_Family_Cannot_Draw_A_Character_Then_It_Is_Not_Downloaded()
+	{
+		// Noto Sans Arabic is listed but has no CJK: the CJK text doesn't download it, only the font the fallback picks for CJK.
+		var requests = UseFallbackService();
+		try
+		{
+			var text = new TextBlock { Text = "\u65E5\u672C", FontFamily = new FontFamily(RobotoFont + ", Noto Sans Arabic"), FontSize = FontSize };
+			await UITestHelper.Load(text);
+			for (var i = 0; i < 50 && requests.Count == 0; i++)
+			{
+				await Task.Delay(100);
+			}
+
+			await Settle();
+			Assert.AreNotEqual(0, requests.Count, "The CJK text asks the fallback for a font.");
+			CollectionAssert.DoesNotContain(requests, "Noto Sans Arabic", string.Join(", ", requests));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "listed after the text's font")]
+	[DataRow(true, DisplayName = "listed first")]
+	public async Task When_Listed_Fallback_Family_Downloads_After_The_Text_Was_Laid_Out_Then_Its_Next_Layout_Takes_It(bool listedFirst)
+	{
+		// Laid out before any download, the text passes the family over and keeps no miss for it, wherever it is listed: the
+		// preload then reports it loaded, and the text's next layout draws with it.
+		var (requests, gate) = await UseListedFallbackFamily(succeeds: true);
+		gate.SetResult();
+		var family = listedFirst ? ListedFallbackFamily + ", " + RobotoFont : RobotoFont + ", " + ListedFallbackFamily;
+		try
+		{
+			var waiting = UnicodeText.FamilyListenersForTests(ListedFallbackFamily);
+			var sut = new TextBlock { Text = ArabicText, FontFamily = new FontFamily(family), FontSize = FontSize };
+			var expected = new TextBlock { Text = ArabicText, FontFamily = new FontFamily(CascadiaFont), FontSize = FontSize };
+			await UITestHelper.Load(new StackPanel { Children = { sut, expected } });
+			await Settle();
+			CollectionAssert.DoesNotContain(requests, ListedFallbackFamily, "Naming the family doesn't download it.");
+			Assert.AreEqual(waiting, UnicodeText.FamilyListenersForTests(ListedFallbackFamily), "Nothing downloads the family, so the text doesn't wait for it.");
+			Assert.AreNotEqual(expected.ActualWidth, sut.ActualWidth, "Before the download, the listed family can't draw.");
+
+			Assert.IsTrue(await Preload(family), "Each listed family loads.");
+			sut.InvalidateMeasure();
+			await UITestHelper.WaitFor(
+				() => sut.ActualWidth == expected.ActualWidth,
+				RenderTimeoutMs,
+				$"The text is {sut.ActualWidth} wide, {expected.ActualWidth} in the listed family.");
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Listed_Fallback_Family_Is_Downloading_Then_Each_Waiting_Text_Is_Laid_Out_Again_Once()
+	{
+		// While a preload downloads the family, the texts that pass it over wait for it, each once however often it is laid
+		// out, and each is laid out again once when it arrives.
+		const int Texts = 1000;
+		var (requests, gate) = await UseListedFallbackFamily(succeeds: true);
+		var family = RobotoFont + ", " + ListedFallbackFamily;
+		try
+		{
+			var preload = Preload(family);
+			await WaitForRequest(requests);
+
+			var panel = new StackPanel();
+			for (var i = 0; i < Texts; i++)
+			{
+				panel.Children.Add(new TextBlock { Text = ArabicText, FontFamily = new FontFamily(family), FontSize = FontSize });
+			}
+
+			var expected = new TextBlock { Text = ArabicText, FontFamily = new FontFamily(CascadiaFont), FontSize = FontSize };
+			panel.Children.Add(expected);
+			await UITestHelper.Load(new ScrollViewer { Content = panel });
+			foreach (var child in panel.Children)
+			{
+				child.InvalidateMeasure();
+			}
+
+			await Settle();
+			Assert.AreEqual(Texts, UnicodeText.FamilyListenersForTests(ListedFallbackFamily));
+
+			var relayouts = UnicodeText.FamilyRelayoutsForTests;
+			gate.SetResult();
+			Assert.IsTrue(await preload, "Each listed family loads.");
+			var sut = (TextBlock)panel.Children[Texts - 1];
+			await UITestHelper.WaitFor(
+				() => sut.ActualWidth == expected.ActualWidth,
+				RenderTimeoutMs,
+				$"The text is {sut.ActualWidth} wide, {expected.ActualWidth} in the listed family.");
+			await Settle();
+
+			Assert.AreEqual(Texts, UnicodeText.FamilyRelayoutsForTests - relayouts);
+			Assert.AreEqual(0, UnicodeText.FamilyListenersForTests(ListedFallbackFamily));
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Listed_Fallback_Family_Download_Fails_Then_The_Waiting_Text_Is_Released_And_Not_Laid_Out_Again()
+	{
+		var (requests, gate) = await UseListedFallbackFamily(succeeds: false);
+		var family = RobotoFont + ", " + ListedFallbackFamily;
+		try
+		{
+			var preload = Preload(family);
+			await WaitForRequest(requests);
+			await UITestHelper.Load(new TextBlock { Text = ArabicText, FontFamily = new FontFamily(family), FontSize = FontSize });
+			await Settle();
+			Assert.AreEqual(1, UnicodeText.FamilyListenersForTests(ListedFallbackFamily));
+
+			var relayouts = UnicodeText.FamilyRelayoutsForTests;
+			gate.SetResult();
+			Assert.IsFalse(await preload, "The listed fallback family didn't load.");
+			await Settle();
+
+			Assert.AreEqual(0, UnicodeText.FamilyListenersForTests(ListedFallbackFamily));
+			Assert.AreEqual(0, UnicodeText.FamilyRelayoutsForTests - relayouts);
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Text_Waiting_For_A_Listed_Fallback_Family_Leaves_The_Tree_Then_It_Is_Collected()
+	{
+		var (requests, gate) = await UseListedFallbackFamily(succeeds: true);
+		var family = RobotoFont + ", " + ListedFallbackFamily;
+		try
+		{
+			// The fallback's own lookup for the Arabic letters settles first (this fallback has no Arabic font), so that only the
+			// wait for the listed family could keep the text: a text waiting for the fallback's answer is held until it comes.
+			await UITestHelper.Load(new TextBlock { Text = ArabicText, FontFamily = new FontFamily(RobotoFont), FontSize = FontSize });
+			for (int i = 0, settled = 0; i < 50 && settled < 3; i++)
+			{
+				var count = requests.Count;
+				await Settle();
+				settled = requests.Count == count ? settled + 1 : 0;
+			}
+
+			WindowHelper.WindowContent = null;
+			var preload = Preload(family);
+			await WaitForRequest(requests);
+			var waiting = UnicodeText.FamilyListenersForTests(ListedFallbackFamily);
+			var reference = await LoadWaitingText(family);
+			Assert.AreEqual(waiting + 1, UnicodeText.FamilyListenersForTests(ListedFallbackFamily), "The text waits for the family.");
+
+			WindowHelper.WindowContent = null;
+			var references = new List<WeakReference> { reference };
+			await LeakTestHelper.CollectAsync(references);
+			Assert.IsFalse(reference.IsAlive, "The download still holds the text.");
+
+			gate.SetResult();
+			await preload;
+		}
+		finally
+		{
+			RestoreFallbackService();
+		}
+	}
+
+	// In its own method, so no local of the caller keeps the text alive.
+	private static async Task<WeakReference> LoadWaitingText(string family)
+	{
+		var text = new TextBlock { Text = ArabicText, FontFamily = new FontFamily(family), FontSize = FontSize };
+		await UITestHelper.Load(text);
+		await Settle();
+		return new WeakReference(text);
+	}
+
+	// Cascadia Code's bytes stand in for a fallback family the fallback never picks for Arabic (Noto Sans Armenian), so the
+	// Arabic it draws is told apart by width. Its download waits for the gate, then succeeds or fails (no bytes).
+	private const string ListedFallbackFamily = "Noto Sans Armenian";
+	private const string ArabicText = "\u0628\u0628\u0628\u0628\u0628\u0628";
+
+	private static async Task<(List<string> Requests, TaskCompletionSource Gate)> UseListedFallbackFamily(bool succeeds)
+	{
+		var cascadia = succeeds ? await ReadAppFont(CascadiaFont.Split('#')[0]) : null;
+		var requests = new List<string>();
+		var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		FontFallback.SetFallbackServiceForTests(NotoFontFallbackService.Create(async (family, _, _, _, _) =>
+		{
+			await Record(requests, family);
+			if (family == ListedFallbackFamily)
+			{
+				await gate.Task;
+				return cascadia is null ? null : new MemoryStream(cascadia, writable: false);
+			}
+
+			await Task.Yield();
+			return null;
+		}));
+		FontDetailsCache.ClearForTests();
+		return (requests, gate);
+	}
+
+	private static async Task WaitForRequest(List<string> requests)
+	{
+		for (var i = 0; i < 50 && !requests.Contains(ListedFallbackFamily); i++)
+		{
+			await Task.Delay(100);
+		}
+
+		CollectionAssert.Contains(requests, ListedFallbackFamily, "The preload asks for the family.");
+	}
+
+	private const string RobotoFont = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf#Roboto";
+	private const string CascadiaFont = "ms-appx:///Assets/Fonts/CascadiaCode-Regular.ttf#Cascadia Code";
+
+	private static async Task<byte[]> ReadAppFont(string uri)
+	{
+		var file = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri(uri));
+		using var stream = await file.OpenStreamForReadAsync();
+		using var copy = new MemoryStream();
+		await stream.CopyToAsync(copy);
+		return copy.ToArray();
+	}
+
+	[TestMethod]
 	public async Task When_App_Colour_Font_Lacks_A_Codepoint_Of_The_Sequence_Then_The_Whole_Sequence_Takes_The_Emoji_Font()
 	{
 		// U+20DD COMBINING ENCLOSING CIRCLE joins U+1F600 in one cluster, and Noto Color Emoji doesn't map it: the app's copy can't
