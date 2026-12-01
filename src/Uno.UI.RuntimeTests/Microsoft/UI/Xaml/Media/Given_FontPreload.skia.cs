@@ -108,6 +108,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 					new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/PreloadMissingFace.ttf"))));
 		}
 
+		[TestMethod]
+		[DataRow("Segoe UI", false)]
+		[DataRow(ManifestFont, true)]
+		public void When_Startup_Preloads_Default_Family_Then_Only_A_File_Is_Looked_Up_As_A_Manifest(string family, bool isFile)
+		{
+			// A family name parses as a relative URI, and building its ".manifest" sibling threw at every start-up.
+			Assert.AreEqual(isFile, Microsoft.UI.Xaml.Application.TryGetFontFileUri(family, out _));
+		}
+
 		private static Task<bool> Preload(string family)
 			=> Preload(family, FontWeights.Normal, FontStyle.Normal);
 
