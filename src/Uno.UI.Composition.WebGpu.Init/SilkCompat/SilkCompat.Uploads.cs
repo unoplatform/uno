@@ -33,10 +33,10 @@ internal static unsafe partial class Xlate
 
 	// The most one staging buffer holds: far below the device's 256 MB buffer limit, which a frame's writes can pass.
 	// Settable for tests.
-	internal static int MaxBatchedUploadBytes = 16 << 20;
+	internal static int MaxBatchedUploadBytes { get; set; } = 16 << 20;
 
 	// The largest staging buffer a flush has created, for tests.
-	internal static long LargestStagingBytes;
+	internal static long LargestStagingBytes { get; set; }
 
 	private static readonly ConcurrentDictionary<nint, nint> _queueDevice = new();
 	private static readonly ConcurrentDictionary<nint, PendingUploads> _uploads = new();
