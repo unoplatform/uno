@@ -219,14 +219,16 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 				// An IME re-composing an existing word starts the composition before the caret.
 				_compositionStartIndex = compositionStart;
 			}
+
+			_compositionLength = compositionText.Length;
 		}
 		else
 		{
-			ReplaceCompositionText(compositionText, cursorPosition);
+			_compositionLength = ReplaceCompositionText(compositionText, cursorPosition);
 		}
 
-		_compositionLength = compositionText.Length;
-		_compositionResolvedLength = resolvedLength;
+		var resolvedText = compositionText.AsSpan(0, Math.Clamp(resolvedLength, 0, compositionText.Length));
+		_compositionResolvedLength = Math.Clamp(GetStoredLength(resolvedText), 0, _compositionLength);
 
 		_host.RaiseTextCompositionChanged(new TextCompositionChangedEventArgs(_compositionStartIndex, _compositionLength));
 		InvalidateTextBoxRender();
@@ -248,6 +250,8 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		{
 			_platformTextApplyInProgress = true;
 			_compositionAppliedByPlatform = true;
+			_compositionStartIndex = Math.Min(_compositionStartIndex + committedText.Length, Text.Length);
+			_compositionLength = Math.Min(compositionText.Length, Text.Length - _compositionStartIndex);
 		}
 		else
 		{
@@ -255,11 +259,13 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 			var combinedCursorPosition = cursorPosition >= 0
 				? committedText.Length + Math.Min(cursorPosition, compositionText.Length)
 				: -1;
-			ReplaceCompositionText(combinedText, combinedCursorPosition);
+			var storedLength = ReplaceCompositionText(combinedText, combinedCursorPosition);
+
+			// The still-composing part is the tail of what was stored; a CR LF split across the parts belongs to the committed one.
+			_compositionLength = Math.Clamp(storedLength - GetStoredLength(committedText), 0, storedLength);
+			_compositionStartIndex = Math.Min(_compositionStartIndex + storedLength - _compositionLength, Text.Length);
 		}
 
-		_compositionStartIndex = Math.Min(_compositionStartIndex + committedText.Length, Text.Length);
-		_compositionLength = Math.Min(compositionText.Length, Text.Length - _compositionStartIndex);
 		_compositionResolvedLength = Math.Clamp(resolvedLength, 0, _compositionLength);
 
 		_host.RaiseTextCompositionChanged(new TextCompositionChangedEventArgs(_compositionStartIndex, _compositionLength));
@@ -274,13 +280,11 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		}
 
 		TrySetCurrentlyTyping(true);
-		if (!textAlreadyApplied)
-		{
-			ReplaceCompositionText(committedText);
-		}
+		var committedLength = textAlreadyApplied
+			? committedText.Length
+			: ReplaceCompositionText(committedText);
 
 		var startIndex = _compositionStartIndex;
-		var committedLength = committedText.Length;
 		_isComposing = false;
 		_compositionAppliedByPlatform = false;
 		_compositionLength = 0;
@@ -343,7 +347,12 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 	{
 	}
 
-	private void ReplaceCompositionText(string newText, int cursorPosition = -1)
+	/// <returns>
+	/// The length the new text has in <see cref="Text"/>, which can differ from <paramref name="newText"/>'s:
+	/// line endings are normalized, MaxLength or a handler can refuse the edit, and a single-line box drops
+	/// everything from a line break on.
+	/// </returns>
+	private int ReplaceCompositionText(string newText, int cursorPosition = -1)
 	{
 		var text = Text;
 		// Clamp indices to text bounds in case the platform modified the text
@@ -372,6 +381,43 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 			_clearHistoryOnTextChanged = true;
 			_suppressCurrentlyTyping = false;
 		}
+
+		// What follows the composition is kept as is, so the composition is what lies between it and the start.
+		// A single-line box drops everything after a line break, so a suffix that still matches would match by chance.
+		var stored = Text;
+		var suffixLength = text.Length - endIndex;
+		var storedLength = stored.Length - startIndex - suffixLength;
+		var suffixDropped = !AcceptsReturn && newText.AsSpan().IndexOfAny('\r', '\n') >= 0;
+		if (!suffixDropped && storedLength >= 0 && stored.AsSpan(stored.Length - suffixLength).SequenceEqual(text.AsSpan(endIndex)))
+		{
+			return storedLength;
+		}
+
+		// The text after the composition was dropped (a single-line box) or rewritten by a handler.
+		return Math.Clamp(GetStoredLength(newText), 0, Math.Max(0, stored.Length - startIndex));
+	}
+
+	// The length text takes once stored: a multi-line box turns each CR LF into a single CR, and a single-line box
+	// keeps the first line.
+	private int GetStoredLength(ReadOnlySpan<char> text)
+	{
+		if (!AcceptsReturn)
+		{
+			var lineBreak = text.IndexOfAny('\r', '\n');
+			return lineBreak >= 0 ? lineBreak : text.Length;
+		}
+
+		var length = text.Length;
+		for (var i = 0; i + 1 < text.Length; i++)
+		{
+			if (text[i] == '\r' && text[i + 1] == '\n')
+			{
+				length--;
+				i++;
+			}
+		}
+
+		return length;
 	}
 
 	/// <summary>
