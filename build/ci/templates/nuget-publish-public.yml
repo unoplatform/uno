@@ -120,3 +120,7 @@ steps:
         nuGetFeedType: 'external'
         publishFeedCredentials: 'nuget.org uno packages'
         verbosityPush: 'Normal'
+        # nuget.exe cancels a push after 300 seconds by default, and a cancelled push publishes nothing.
+        # The larger packages (Uno.WinUI.Composition.WebGpu, Uno.WinUI.DevServer) can take longer when
+        # nuget.org uploads are slow. 600 is the most the task accepts.
+        requestTimeout: 600
