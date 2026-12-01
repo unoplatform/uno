@@ -13,7 +13,6 @@ using Uno.UI.DataBinding;
 using Uno.UI.Helpers.WinUI;
 using Windows.ApplicationModel;
 using Windows.Foundation;
-using Windows.Foundation.Metadata;
 using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Core;
@@ -964,11 +963,7 @@ public partial class TeachingTip : ContentControl
 						lightDismissIndicatorPopup.IsOpen = true;
 					}
 					popup.IsOpen = true;
-					if (SharedHelpers.IsAnimationsEnabled()
-#if HAS_UNO // Uno specific: Make sure we skip animation when the required API is not supported
-						&& ApiInformation.IsTypePresent("Microsoft.UI.Composition.CompositionScopedBatch, Uno.UI.Composition")
-#endif
-						)
+					if (SharedHelpers.IsAnimationsEnabled())
 					{
 						StartExpandToOpen();
 					}
@@ -1489,11 +1484,7 @@ public partial class TeachingTip : ContentControl
 		if (m_popup != null && m_popup.IsOpen)
 		{
 			// Contract animation
-			if (SharedHelpers.IsAnimationsEnabled()
-#if HAS_UNO // Uno specific: Make sure we skip animation when the required API is not supported
-				&& ApiInformation.IsTypePresent("Microsoft.UI.Composition.CompositionScopedBatch, Uno.UI.Composition")
-#endif
-				)
+			if (SharedHelpers.IsAnimationsEnabled())
 			{
 				StartContractToClose();
 			}
@@ -1697,12 +1688,6 @@ public partial class TeachingTip : ContentControl
 
 	private void CreateExpandAnimation()
 	{
-		// TODO: Uno specific - CompositionEasingFunction and related types not supported yet.
-		if (!ApiInformation.IsMethodPresent("Microsoft.UI.Composition.Compositor, Uno.UI.Composition", "CreateCubicBezierEasingFunction"))
-		{
-			return;
-		}
-
 		var compositor = CompositionTarget.GetCompositorForCurrentThread();
 
 		CompositionEasingFunction GetExpandEasingFunction(Microsoft.UI.Composition.Compositor compositor)
@@ -1760,12 +1745,6 @@ public partial class TeachingTip : ContentControl
 
 	private void CreateContractAnimation()
 	{
-		// TODO: Uno specific - CompositionEasingFunction and related types not supported yet.
-		if (!ApiInformation.IsMethodPresent("Microsoft.UI.Composition.Compositor, Uno.UI.Composition", "CreateCubicBezierEasingFunction"))
-		{
-			return;
-		}
-
 		var compositor = CompositionTarget.GetCompositorForCurrentThread();
 
 		CompositionEasingFunction GetContractEasingFunction(Compositor compositor)
