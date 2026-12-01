@@ -417,13 +417,14 @@ namespace Microsoft.UI.Text
 			SyncParagraphRunsToLength(_textBuffer.Length);
 			var transformedStates = new Dictionary<ParagraphFormatState, ParagraphFormatState>();
 			var transformedTabs = new Dictionary<IReadOnlyList<ParagraphTab>, ParagraphFormatState>(ReferenceEqualityComparer.Instance);
+			var controlCentered = paragraphFormat.AlignsToDirection && _owner.TextAlignment is global::Microsoft.UI.Xaml.TextAlignment.Center;
 
 			ParagraphFormatState Transform(ParagraphFormatState source)
 			{
 				if (!transformedStates.TryGetValue(source, out var format))
 				{
 					format = source.Clone();
-					paragraphFormat.ApplyScalarsTo(format);
+					paragraphFormat.ApplyScalarsTo(format, controlCentered);
 					if (paragraphFormat.UpdatesTabs && transformedTabs.TryGetValue(source.Tabs, out var sharedTabs))
 					{
 						format.ShareTabsFrom(sharedTabs);
