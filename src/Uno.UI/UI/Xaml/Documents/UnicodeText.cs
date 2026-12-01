@@ -3417,8 +3417,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var indexInLine = cluster.indexInLine;
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
 		var y = GetLineContentTop(lineIndex);
+		// indexInLine counts from the left whatever the line's direction, as the draw does.
 		var unalignedX = indexInLine == 0
-			? (IsLineRightToLeft(line) ? line.width : 0)
+			? 0
 			: _xyTable[lineIndex].prefixSummedWidths[indexInLine - 1].sumUntilAfterCluster;
 		return new Rect(alignmentOffset + unalignedX, y, cluster.width, line.lineHeight);
 	}
