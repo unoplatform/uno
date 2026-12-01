@@ -131,6 +131,7 @@ public partial class Given_MediaPlayerElement
 
 		var failed = false;
 		var opened = false;
+		var offUIThread = false;
 
 		try
 		{
@@ -138,6 +139,8 @@ public partial class Given_MediaPlayerElement
 			await WindowHelper.WaitForLoaded(sut);
 			sut.MediaPlayer.MediaFailed += (_, _) => failed = true;
 			sut.MediaPlayer.MediaOpened += (_, _) => opened = true;
+			// The transport controls update their visual states from this event.
+			sut.MediaPlayer.PlaybackSession.PlaybackStateChanged += (_, _) => offUIThread |= !sut.Dispatcher.HasThreadAccess;
 			sut.Source = MediaSource.CreateFromUri(new Uri(uri));
 
 			await WindowHelper.WaitFor(() => failed, timeoutMS: PlaybackTimeoutMS, message: "MediaFailed was not raised.");
@@ -145,6 +148,7 @@ public partial class Given_MediaPlayerElement
 			await WindowHelper.WaitForIdle();
 
 			Assert.IsFalse(opened, "MediaOpened was raised for a source that failed.");
+			Assert.IsFalse(offUIThread, "The playback state changed off the UI thread.");
 			Assert.AreNotEqual("Loading", GetCurrentStateName(sut.TransportControls, "MediaStates"));
 		}
 		finally
@@ -156,7 +160,8 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	// The iOS and tvOS player still hears every item's end, failure and stall (MediaPlayer.UIKit.cs, Observer).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaUIKit)]
 	public async Task When_One_Of_Two_Players_Ends_Then_The_Other_Keeps_Playing()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -188,6 +193,98 @@ public partial class Given_MediaPlayerElement
 		{
 			ending.MediaPlayer?.Pause();
 			other.MediaPlayer?.Pause();
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	[DataRow("ms-appx:///Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4", DisplayName = "Opens")]
+	[DataRow("ms-appx:///Assets/Videos/No_Such_Video.mp4", DisplayName = "Fails")]
+	public async Task When_Player_Is_Disposed_While_Its_Source_Opens_Then_Nothing_Is_Reported(string uri)
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var player = new Windows.Media.Playback.MediaPlayer();
+		var reported = 0;
+		player.MediaOpened += (_, _) => reported++;
+		player.MediaFailed += (_, _) => reported++;
+
+		player.Source = MediaSource.CreateFromUri(new Uri(uri));
+		player.Dispose();
+		var reportedAtDispose = reported;
+
+		// Long enough for the source to open or fail, which would call back into the disposed player.
+		await Task.Delay(TimeSpan.FromSeconds(2));
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual(reportedAtDispose, reported, "The disposed player reported its source.");
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	public async Task When_Source_Is_Cleared_While_It_Opens_Then_It_Does_Not_Report_Opening()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var sut = new MediaPlayerElement() { AutoPlay = false, Width = 320, Height = 240 };
+		var opened = false;
+
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.MediaPlayer.MediaOpened += (_, _) => opened = true;
+
+			sut.Source = MediaSource.CreateFromUri(LocalTestVideoUri);
+			sut.Source = null;
+
+			await Task.Delay(TimeSpan.FromSeconds(2));
+			await WindowHelper.WaitForIdle();
+			Assert.IsFalse(opened, "MediaOpened was raised for a source that was cleared.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	// WASM (HTML5) never leaves Opening, so the duration isn't refreshed on bind there.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Transport_Controls_Are_Retemplated_Then_The_Position_Slider_Gets_The_Duration()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var sut = new MediaPlayerElement()
+		{
+			AutoPlay = false,
+			AreTransportControlsEnabled = true,
+			Source = MediaSource.CreateFromUri(LocalTestVideoUri),
+			Width = 320,
+			Height = 240,
+		};
+
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			var session = sut.MediaPlayer.PlaybackSession;
+			await WaitForPlaybackState(session, MediaPlaybackState.Paused);
+			await WindowHelper.WaitFor(() => session.NaturalDuration > TimeSpan.Zero, timeoutMS: PlaybackTimeoutMS);
+
+			// A new template brings a new position slider, created after the duration was reported.
+			var mtc = sut.TransportControls;
+			var template = mtc.Template;
+			mtc.Template = null;
+			mtc.Template = template;
+			mtc.ApplyTemplate();
+			await WindowHelper.WaitForIdle();
+
+			var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(mtc, 0);
+			var slider = (Microsoft.UI.Xaml.Controls.Primitives.RangeBase)templateRoot.FindName("ProgressSlider");
+			Assert.IsNotNull(slider, "The transport controls' template has no ProgressSlider.");
+			await WindowHelper.WaitFor(() => slider.Maximum == session.NaturalDuration.TotalSeconds, message: $"The slider's maximum is {slider.Maximum}, not {session.NaturalDuration.TotalSeconds}.");
+		}
+		finally
+		{
 			WindowHelper.WindowContent = null;
 		}
 	}
