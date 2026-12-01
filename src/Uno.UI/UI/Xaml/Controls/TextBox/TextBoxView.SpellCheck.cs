@@ -166,19 +166,14 @@ internal partial class TextBoxView
 		}
 
 		// A translation (a scroll) is an offset, which keeps the recordings; the rest goes in the transform matrix.
+		// Each setter ignores an unchanged value, so an unmoved layer stays clean.
 		public void SetPlacement(in Matrix3x2 toHost)
 		{
 			var linear = new Matrix4x4(toHost with { M31 = 0, M32 = 0 });
-			if (_placement.TransformMatrix != linear)
-			{
-				_placement.TransformMatrix = linear;
-			}
+			_placement.TransformMatrix = linear;
 
 			var offset = new Vector3(toHost.M31, toHost.M32, 0);
-			if (_placement.Offset != offset)
-			{
-				_placement.Offset = offset;
-			}
+			_placement.Offset = offset;
 		}
 	}
 
