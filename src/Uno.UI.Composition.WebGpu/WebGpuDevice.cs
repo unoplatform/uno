@@ -184,7 +184,9 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	// Set under _vertsPool: a frame finishing after Dispose must not re-arm the timer, which would root the device.
 	private bool _disposed;
 	// One second; settable for tests.
-	internal static long BigScratchIdleTicks = System.Diagnostics.Stopwatch.Frequency;
+	internal static long BigScratchIdleTicks { get; set; } = System.Diagnostics.Stopwatch.Frequency;
+
+	private static int TimerDueMs(long ticks) => (int)Math.Clamp(ticks * 1000 / System.Diagnostics.Stopwatch.Frequency, 1, int.MaxValue);
 
 	internal List<DrawOp> RentOps()
 	{
@@ -267,7 +269,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 				{
 					_bigScratchKept = now;
 					(_bigScratchTimer ??= new System.Threading.Timer(static d => ((WebGpuDevice)d).ReleaseIdleScratch(), this, System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite))
-						.Change(1000, System.Threading.Timeout.Infinite);
+						.Change(TimerDueMs(BigScratchIdleTicks), System.Threading.Timeout.Infinite);
 				}
 			}
 			else
@@ -289,7 +291,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 			var left = BigScratchIdleTicks - (System.Diagnostics.Stopwatch.GetTimestamp() - _bigScratchKept);
 			if (left > 0 && _bigScratch is not null)
 			{
-				_bigScratchTimer?.Change(Math.Max(1, (int)(left * 1000 / System.Diagnostics.Stopwatch.Frequency)), System.Threading.Timeout.Infinite);
+				_bigScratchTimer?.Change(TimerDueMs(left), System.Threading.Timeout.Infinite);
 				return;
 			}
 			_bigScratch = null;
