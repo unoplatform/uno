@@ -697,7 +697,7 @@ public class Given_RichTextBlock_Bidi
 	{
 		var columns = CreateColumns();
 		var nested = CreateNestedTextBlock();
-		var (_, overflow, panel) = CreateOverflow(
+		var (_, _, panel) = CreateOverflow(
 			masterDirection,
 			overflowDirection,
 			R("x ", Colors.Black), new InlineUIContainer { Child = columns }, R(" y ", Colors.Black), new InlineUIContainer { Child = nested });
