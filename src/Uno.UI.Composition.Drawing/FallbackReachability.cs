@@ -37,10 +37,10 @@ internal sealed partial class FallbackReachability
 	private static readonly List<WeakReference<FallbackReachability>> _instances = new();
 
 	/// <summary>Log lines written about failed font downloads, by every service. For tests.</summary>
-	internal static int LoggedForTests;
+	internal static int LoggedForTests { get; set; }
 
 	/// <summary>Lookups that found nothing because downloads were paused, so far: a text that saw it change asks again later.</summary>
-	internal static int PausedLookups;
+	internal static int PausedLookups { get; set; }
 
 	/// <summary>
 	/// Raised when the texts drawn without a fallback font should be laid out again: a pause ended, or a request succeeded after
@@ -49,7 +49,7 @@ internal sealed partial class FallbackReachability
 	internal static event EventHandler? Recovered;
 
 	/// <summary>Whether some text drew without a fallback font during a failure or a pause; set by the text layer.</summary>
-	internal static Func<bool>? HasWaitingTexts;
+	internal static Func<bool>? HasWaitingTexts { get; set; }
 
 	/// <param name="now">A monotonic clock; the system's tick count by default (tests move it).</param>
 	/// <param name="delay">Waits for a pause's end; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> by default.</param>
@@ -155,8 +155,7 @@ internal sealed partial class FallbackReachability
 		}
 
 		_blockedByPolicy = true;
-		_pauseEnd?.Cancel();
-		_pauseEnd = null;
+		CancelPauseEnd();
 		LoggedForTests++;
 		typeof(FallbackReachability).LogWarn()?.Warn(
 			$"The page's content security policy ({directive}) blocks {blocked.Host}: fallback fonts aren't downloaded on this page, and text that needs one (emoji, other scripts, symbols) is drawn without it. Allow {blocked.Host} in the policy's connect-src to draw it.");
@@ -178,7 +177,7 @@ internal sealed partial class FallbackReachability
 				return;
 			}
 
-			_pauseEnd.Cancel();
+			CancelPauseEnd();
 		}
 
 		var pauseEnd = _pauseEnd = new CancellationTokenSource();
@@ -209,7 +208,20 @@ internal sealed partial class FallbackReachability
 		if (_pauseEnd == pauseEnd)
 		{
 			_pauseEnd = null;
+			pauseEnd.Dispose();
 			Recovered?.Invoke(this, EventArgs.Empty);
+		}
+	}
+
+	// The delay took the token when the wait was armed, and the wait only compares references after it: nothing reads the
+	// token once it is cancelled (every caller runs on the UI thread).
+	private void CancelPauseEnd()
+	{
+		if (_pauseEnd is { } pauseEnd)
+		{
+			pauseEnd.Cancel();
+			pauseEnd.Dispose();
+			_pauseEnd = null;
 		}
 	}
 
@@ -218,8 +230,7 @@ internal sealed partial class FallbackReachability
 		_failures = 0;
 		_pausedUntil = default;
 		_blockedByPolicy = false;
-		_pauseEnd?.Cancel();
-		_pauseEnd = null;
+		CancelPauseEnd();
 		typeof(FallbackReachability).LogInfo()?.Info($"Fallback font downloads resumed ({reason}).");
 		Recovered?.Invoke(this, EventArgs.Empty);
 	}

@@ -171,9 +171,9 @@ namespace Uno.Helpers
 
 			public override int Read(Span<byte> buffer) => content.Read(buffer);
 
-			public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => content.ReadAsync(buffer, offset, count, ct);
+			public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => content.ReadAsync(buffer, offset, count, cancellationToken);
 
-			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => content.ReadAsync(buffer, ct);
+			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => content.ReadAsync(buffer, cancellationToken);
 
 			public override void Flush()
 			{

@@ -257,7 +257,7 @@ public class Given_TextBlock_EmojiFallback
 
 		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-		public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 		{
 			var count = Math.Min(Math.Min(buffer.Length, 7_000), content.Length - _position);
 			content.AsSpan(_position, count).CopyTo(buffer.Span);
@@ -395,14 +395,14 @@ public class Given_TextBlock_EmojiFallback
 
 		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 		{
 			if (_sent == chunks)
 			{
 				return 0;
 			}
 
-			await Task.Delay(delayMs, ct);
+			await Task.Delay(delayMs, cancellationToken);
 			_sent++;
 			var length = Math.Min(1000, buffer.Length);
 			buffer.Span[..length].Fill(1);
@@ -431,9 +431,9 @@ public class Given_TextBlock_EmojiFallback
 
 		public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+		public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
 		{
-			await Task.Delay(Timeout.Infinite, ct);
+			await Task.Delay(Timeout.Infinite, cancellationToken);
 			return 0;
 		}
 
