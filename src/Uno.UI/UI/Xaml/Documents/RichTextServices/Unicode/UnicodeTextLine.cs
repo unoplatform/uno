@@ -276,8 +276,12 @@ internal sealed class UnicodeTextLine : TextLine
 		return bounds;
 	}
 
+	// TextStore::Initialize detects the content's direction for TextAlignment.DetectFromContent even when the paragraph
+	// reads in the flow direction.
 	public override FlowDirection GetDetectedParagraphDirection()
-		=> _info.RightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		=> (_layout.LayoutKey.DetectReadingOrder ? _info.RightToLeft : _layout.IsContentRightToLeft)
+			? FlowDirection.RightToLeft
+			: FlowDirection.LeftToRight;
 
 	public override FlowDirection GetParagraphDirection() => Direction;
 }
