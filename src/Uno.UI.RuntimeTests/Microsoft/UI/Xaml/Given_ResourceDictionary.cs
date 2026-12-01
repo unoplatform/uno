@@ -336,10 +336,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[DataRow("frameworkTheme", true, "app", DisplayName = "Framework theme dictionary, key in app resources: app value")]
 		[DataRow("localAhead", true, "local", DisplayName = "Element dictionary ahead of the framework one: its value")]
 		[DataRow("appWrongType", true, "own", DisplayName = "App value of another type: own value")]
+		[DataRow("frameworkKeyed", true, "own", DisplayName = "Keyed framework resource, top-level key in app resources: own value")]
+		[DataRow("frameworkKeyedTheme", true, "app", DisplayName = "Keyed framework resource, theme dictionary key in app resources: app value")]
 		public void When_StaticResource_In_Framework_Dictionary_Is_In_App_Resources(string setup, bool isInAppResources, string expected)
 		{
-			// Uno.UI's Generic.xaml resolves {StaticResource} in its own dictionary first. Like WinUI, a key that the
-			// application also defines (XamlControlsResources' ButtonPadding, for example) must take the application's value.
+			// Uno.UI's Generic.xaml resolves {StaticResource} in its own dictionary first. As on WinUI, a key that the
+			// application also defines (XamlControlsResources' ButtonPadding, for example) takes the application's value
+			// when an implicit framework style reads it, or when the framework has it in a theme dictionary.
 			const string Key = "Given_ResourceDictionary_FrameworkOverride_Padding";
 			var appValue = new Thickness(11, 5, 11, 6);
 			var ownValue = new Thickness(8, 4, 8, 5);
@@ -353,7 +356,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			try
 			{
 				var dictionary = new ResourceDictionary { IsSystemDictionary = setup != "other" };
-				if (setup == "frameworkTheme")
+				if (setup is "frameworkTheme" or "frameworkKeyedTheme")
 				{
 					dictionary.ThemeDictionaries["Light"] = new ResourceDictionary { [Key] = ownValue };
 					dictionary.ThemeDictionaries["Dark"] = new ResourceDictionary { [Key] = ownValue };
@@ -367,7 +370,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				var local = new ResourceDictionary { [Key] = localValue };
 
 				// The shape of XAML-generated code: a lazy style whose setter resolves the {StaticResource} when the style is first read.
-				dictionary["Style"] = new WeakResourceInitializer(dictionary, _ =>
+				object styleKey = setup.StartsWith("frameworkKeyed", System.StringComparison.Ordinal) ? "Style" : typeof(Button);
+				dictionary[styleKey] = new WeakResourceInitializer(dictionary, _ =>
 				{
 					if (setup == "localAhead")
 					{
@@ -393,7 +397,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 					}
 				});
 
-				var setter = (Setter)((Style)dictionary["Style"]).Setters[0];
+				var setter = (Setter)((Style)dictionary[styleKey]).Setters[0];
 
 				Assert.AreEqual(expected switch { "app" => appValue, "local" => localValue, _ => ownValue }, setter.Value);
 			}
