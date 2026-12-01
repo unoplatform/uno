@@ -1,5 +1,6 @@
 #nullable enable
 
+using MUXControlsTestApp.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -35,7 +36,7 @@ public class Given_ListView_Issues_Interaction
 	private static DataTemplate TextTemplate() => (DataTemplate)XamlReader.Load(
 		"<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='{Binding}' Height='30' /></DataTemplate>");
 
-	private static ScrollViewer GetScrollViewer(ListViewBase list) => (ScrollViewer)list.GetTemplateChild("ScrollViewer");
+	private static ScrollViewer GetScrollViewer(ListViewBase list) => list.FindVisualChildByType<ScrollViewer>();
 
 	private static IEnumerable<T> Descendants<T>(DependencyObject root)
 		where T : DependencyObject
