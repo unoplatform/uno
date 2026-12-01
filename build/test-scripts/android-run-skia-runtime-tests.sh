@@ -31,8 +31,13 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ]; then
 		echo "Tests to run: $UNO_TESTS_FAILED_LIST"
 	fi
 else
-	# Set to non empty so adb does not complain
-	export UITEST_RUNTIME_TESTS_FILTER="fA=="
+	export UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/pr-platform-runtime-tests-filter.sh`
+	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
+		echo "Pull request: running the subset from build/ci/tests/pr-platform-runtime-tests.txt"
+	else
+		# Set to non empty so adb does not complain
+		export UITEST_RUNTIME_TESTS_FILTER="fA=="
+	fi
 fi
 
 cd $BUILD_SOURCESDIRECTORY/build

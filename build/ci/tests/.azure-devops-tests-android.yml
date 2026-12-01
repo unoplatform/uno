@@ -39,15 +39,20 @@ jobs:
 
   strategy:
     matrix:
+      # Pull requests into master run the subset in build/ci/tests/pr-platform-runtime-tests.txt, in one group.
       ${{ each group in parameters.testGroups }}:
-        'Runtime Tests ${{ group }}':
-          ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
-          UITEST_TEST_MODE_NAME: RuntimeTests
-          UNO_UITEST_BUCKET_ID: RuntimeTests
-          UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
-          TARGETPLATFORM_NAME: net9
-          UITEST_TEST_TIMEOUT: '2600s'
+        ${{ if or(not(and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master'), ne(variables['UNO_FULL_RUNTIME_TESTS'], 'true'))), eq(group, 0)) }}:
+          'Runtime Tests ${{ group }}':
+            ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
+            UITEST_TEST_MODE_NAME: RuntimeTests
+            UNO_UITEST_BUCKET_ID: RuntimeTests
+            UITEST_RUNTIME_TEST_GROUP: ${{ group }}
+            ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master'), ne(variables['UNO_FULL_RUNTIME_TESTS'], 'true')) }}:
+              UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+            ${{ else }}:
+              UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
+            TARGETPLATFORM_NAME: net9
+            UITEST_TEST_TIMEOUT: '2600s'
 
   steps:
   - template: ../templates/job-deadline.yml
