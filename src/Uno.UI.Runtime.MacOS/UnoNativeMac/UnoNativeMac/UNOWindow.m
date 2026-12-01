@@ -89,12 +89,27 @@ NSWindow* uno_app_get_main_window(void)
     return main_window;
 }
 
+static BOOL is_control_text(NSString *text) {
+    if (text.length == 0) {
+        return NO;
+    }
+    for (NSUInteger i = 0; i < text.length; i++) {
+        unichar c = [text characterAtIndex:i];
+        if (c >= 0x20 && c != 0x7F) {
+            return NO;
+        }
+    }
+    return YES;
+}
+
 @implementation UNOMetalFlippedView {
     NSMutableAttributedString *_markedText;
     NSRange _markedRange;
     NSRange _selectedRange;
     NSTextInputContext *_imeInputContext;
     BOOL _keyEventHandledByIME;
+    SEL _keyCommand;
+    BOOL _interpretingKeyBindings;
 }
 
 // behave like UIView/UWP/WinUI, where the origin is top/left, instead of bottom/left
@@ -121,6 +136,10 @@ NSWindow* uno_app_get_main_window(void)
 // when IME is active. MTKView (a rendering view) may not provide one by default,
 // which would cause interpretKeyEvents: to bypass the input method entirely.
 - (NSTextInputContext *)inputContext {
+    if (_interpretingKeyBindings) {
+        // Without an input context, NSResponder's interpretKeyEvents: asks the key bindings alone.
+        return nil;
+    }
     if (_imeActive) {
         if (!_imeInputContext) {
             _imeInputContext = [[NSTextInputContext alloc] initWithClient:self];
@@ -138,6 +157,7 @@ NSWindow* uno_app_get_main_window(void)
 - (void)keyDown:(NSEvent *)event {
     if (_imeActive) {
         _keyEventHandledByIME = NO;
+        _keyCommand = NULL;
         NSTextInputContext *ctx = self.inputContext;
         if (ctx) {
             [ctx handleEvent:event];
@@ -154,8 +174,16 @@ NSWindow* uno_app_get_main_window(void)
 
 #pragma mark - NSTextInputClient
 
+// The key bindings hand typed text to this NSResponder method when they run without an input context. NSResponder's
+// own beeps, as no responder here takes text that way.
+- (void)insertText:(id)string {
+    [self insertText:string replacementRange:NSMakeRange(NSNotFound, 0)];
+}
+
 - (void)insertText:(id)string replacementRange:(NSRange)replacementRange {
-    _keyEventHandledByIME = YES;
+    if (_interpretingKeyBindings) {
+        return;
+    }
 
     NSString *text;
     if ([string isKindOfClass:[NSAttributedString class]]) {
@@ -163,6 +191,13 @@ NSWindow* uno_app_get_main_window(void)
     } else {
         text = (NSString *)string;
     }
+
+    // A key bound to no command, such as a PC keyboard's menu key, comes here with the control code it carries
+    // (0x10). That types no text: leave the key to the key down processing, as without an input method.
+    if (![self hasMarkedText] && is_control_text(text)) {
+        return;
+    }
+    _keyEventHandledByIME = YES;
 
 #if DEBUG
     NSLog(@"UNOMetalFlippedView insertText: '%@' replacementRange: {%lu, %lu}", text, (unsigned long)replacementRange.location, (unsigned long)replacementRange.length);
@@ -182,6 +217,9 @@ NSWindow* uno_app_get_main_window(void)
 }
 
 - (void)setMarkedText:(id)string selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange {
+    if (_interpretingKeyBindings) {
+        return;
+    }
     _keyEventHandledByIME = YES;
 
     NSString *text;
@@ -268,9 +306,40 @@ NSWindow* uno_app_get_main_window(void)
 }
 
 - (void)doCommandBySelector:(SEL)selector {
-    // No-op: editor commands (moveLeft:, moveToLeftEndOfLine:, deleteBackward:, ...) are
-    // handled by the managed key processing once the event falls through, and calling super
-    // would reach NSResponder's default which beeps on every unhandled navigation key.
+    // Editor commands (moveLeft:, deleteBackward:, ...) are performed by the managed key processing. Calling super
+    // would beep for every one of them, since no responder here implements them; keep the command to tell, once the
+    // managed side is done, whether a native text field would have answered the key with the error sound.
+    _keyCommand = selector;
+}
+
+// A native text field beeps for a key that AppKit maps to a command no text view or window implements: noop: for an
+// unbound function key (F1, F2, ...), for instance.
+- (BOOL)keyEventIsUnboundCommand {
+    return _keyCommand != NULL
+        && ![NSTextView instancesRespondToSelector:_keyCommand]
+        && ![NSWindow instancesRespondToSelector:_keyCommand];
+}
+
+// For a text control the managed side types into without an input method (a PasswordBox): learns the key's command
+// from the key bindings alone, for keyEventIsUnboundCommand. Command keys get none, as the input context gives them
+// none: they are the menu's.
+- (void)interpretKeyBindings:(NSEvent *)event {
+    _keyCommand = NULL;
+    if (event.modifierFlags & NSEventModifierFlagCommand) {
+        return;
+    }
+    _interpretingKeyBindings = YES;
+    @try {
+        [self interpretKeyEvents:@[event]];
+    } @finally {
+        // Left set, inputContext would stay nil and the window's text inputs would lose their input method.
+        _interpretingKeyBindings = NO;
+    }
+}
+
+// AppKit's answer to a key nobody handled: up the responder chain to the window, which plays the error sound.
+- (void)keyDownNotHandled:(NSEvent *)event {
+    [super keyDown:event];
 }
 
 #pragma mark - NSDraggingDestination
@@ -1654,6 +1723,14 @@ NSOperatingSystemVersion _osVersion;
     return YES;
 }
 
+// What the managed key down callback returns.
+enum {
+    KeyDownNotHandled = 0,
+    KeyDownHandled = 1,
+    // Not handled, with a text control that has no input method session focused.
+    KeyDownNotHandledInTextInput = 2,
+};
+
 - (void)sendEvent:(NSEvent *)event {
     // captured first, routing a press can activate the app
     bool isActive = [[NSApplication sharedApplication] isActive];
@@ -1751,10 +1828,25 @@ NSOperatingSystemVersion _osVersion;
                 } else {
                     // IME didn't handle this key (arrow, backspace, tab, etc.)
                     // Fall through to normal key processing
-                    handled = [self processKey:event];
+                    handled = [self processKey:event] == KeyDownHandled;
+                    if (!handled && [(id)renderingView keyEventIsUnboundCommand]) {
+                        [(id)renderingView keyDownNotHandled:event];
+                    }
+                    // The input context has interpreted the key already: super would hand it to the view to interpret again.
+                    handled = true;
                 }
             } else {
-                handled = [self processKey:event];
+                int32_t result = [self processKey:event];
+                handled = result == KeyDownHandled;
+                if (result == KeyDownNotHandledInTextInput) {
+                    // A text control without an input method (a PasswordBox) typed or edited with the key: answer it
+                    // as the input method path does, instead of AppKit's error sound for every unhandled key.
+                    [(id)renderingView interpretKeyBindings:event];
+                    if ([(id)renderingView keyEventIsUnboundCommand]) {
+                        [(id)renderingView keyDownNotHandled:event];
+                    }
+                    handled = true;
+                }
             }
 #if DEBUG
             NSLog(@"NSEventTypeKeyDown: %@ window %p imeActive %s handled? %s", event, self, imeActive ? "true" : "false", handled ? "true" : "false");
@@ -1762,7 +1854,7 @@ NSOperatingSystemVersion _osVersion;
             break;
         }
         case NSEventTypeKeyUp: {
-            handled = [self processKey:event];
+            handled = [self processKey:event] != 0;
 #if DEBUG
             NSLog(@"NSEventTypeKeyUp: %@ window %p handled? %s", event, self, handled ? "true" : "false");
 #endif
@@ -1892,16 +1984,17 @@ NSOperatingSystemVersion _osVersion;
     }
 }
 
-- (BOOL)processKey:(NSEvent*)event {
+// Returns the managed callback's result: for a key down, one of the KeyDown values.
+- (int32_t)processKey:(NSEvent*)event {
     unsigned short scanCode = event.keyCode;
     UniChar unicode = get_unicode(event);
     VirtualKey key = get_virtual_key(scanCode);
     VirtualKeyModifiers mods = get_modifiers(event.modifierFlags);
     if (event.type == NSEventTypeKeyDown) {
-        return uno_get_window_key_down_callback()(self, key, mods, scanCode, unicode, event.isARepeat) != 0;
+        return uno_get_window_key_down_callback()(self, key, mods, scanCode, unicode, event.isARepeat);
     }
     // Like WM_KEYUP on Windows, a key-up always reports the key as previously down.
-    return uno_get_window_key_up_callback()(self, key, mods, scanCode, unicode, true) != 0;
+    return uno_get_window_key_up_callback()(self, key, mods, scanCode, unicode, true);
 }
 
 - (BOOL)processModifiers:(NSEventModifierFlags)candidate event:(NSEvent*)event {
@@ -1921,7 +2014,7 @@ NSOperatingSystemVersion _osVersion;
 
     bool handled = false;
     if (down) {
-        handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode, false);
+        handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode, false) == KeyDownHandled;
     }
     if (up) {
         handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode, true);
