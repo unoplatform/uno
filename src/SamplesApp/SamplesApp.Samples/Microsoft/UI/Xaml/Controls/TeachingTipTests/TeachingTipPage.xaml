@@ -101,6 +101,13 @@
                             </muxc:TeachingTip>
                         </Button.Resources>
                     </Button>
+                    <Button
+                        x:Name="targetButton2"
+                        Height="300"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                        Second Target
+                    </Button>
                     <Grid
                         Width="100"
                         Height="10000"
@@ -124,6 +131,8 @@
                         Padding="6"
                         Background="{ThemeResource SystemChromeLowColor}">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
@@ -575,6 +584,17 @@
                                     Text="{x:Bind BrushToString(CurrentCancelClosesCheckBox.Foreground), Mode=OneWay}" />
                             </StackPanel>
                         </StackPanel>
+
+                        <TextBlock
+                            Grid.Row="38"
+                            Foreground="Red"
+                            Text="Switch TeachingTip Target" />
+                        <Button
+                            Grid.Row="39"
+                            AutomationProperties.Name="SwitchTargetButton"
+                            Click="OnSwitchTargetButtonClicked">
+                            Switch Target
+                        </Button>
                     </Grid>
                 </ScrollViewer>
 

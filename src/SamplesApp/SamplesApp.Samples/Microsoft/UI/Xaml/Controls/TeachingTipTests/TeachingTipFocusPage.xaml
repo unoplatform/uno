@@ -1,0 +1,65 @@
+﻿<!--  Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License. See LICENSE in the project root for license information.  -->
+<!--  MUX Reference controls\dev\TeachingTip\TestUI\TeachingTipFocusPage.xaml, tag winui3/release/2.7.0  -->
+<utilities:MUXTestPage
+    x:Class="UITests.Microsoft_UI_Xaml_Controls.TeachingTipTests.TeachingTipFocusPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:muxc="using:Microsoft.UI.Xaml.Controls"
+    xmlns:utilities="using:MUXControlsTestApp.Utilities"
+    AutomationProperties.Name="TeachingTipFocusPage"
+    Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+    mc:Ignorable="d">
+
+    <Grid Margin="10">
+        <muxc:TeachingTip
+            x:Name="TestTeachingTip"
+            Title="Title"
+            CloseButtonContent="Close TeachingTip"
+            IsLightDismissEnabled="{x:Bind (x:Boolean)IsLightDismissEnabledCheckBox.IsChecked, Mode=OneWay}" />
+
+        <StackPanel>
+            <TextBlock
+                Margin="0,0,0,15"
+                Style="{StaticResource SubtitleTextBlockStyle}"
+                Text="TeachingTip special focus test page" />
+            <StackPanel Orientation="Horizontal">
+                <Button
+                    x:Name="OpenButton"
+                    AutomationProperties.Name="OpenButton"
+                    Click="OpenTeachingTipButton_Click"
+                    Content="Open tip" />
+                <Button
+                    x:Name="CloseButton"
+                    Margin="10,0,0,0"
+                    AutomationProperties.Name="CloseButton"
+                    Click="CloseTeachingTipButton_Click"
+                    Content="Close tip"
+                    IsTabStop="False" />
+            </StackPanel>
+
+            <TextBlock Margin="0,10,0,0" Text="TeachingTip status:" />
+            <CheckBox
+                x:Name="IsOpenCheckBox"
+                AutomationProperties.Name="IsOpenCheckBox"
+                Content="IsOpen"
+                IsChecked="False"
+                IsEnabled="False" />
+            <CheckBox
+                x:Name="IsIdleCheckBox"
+                AutomationProperties.Name="IsIdleCheckBox"
+                Content="IsIdle"
+                IsChecked="True"
+                IsEnabled="False" />
+
+            <TextBlock Margin="0,10,0,0" Text="TeachingTip configuration:" />
+            <CheckBox
+                x:Name="IsLightDismissEnabledCheckBox"
+                AutomationProperties.Name="IsLightDismissEnabledCheckBox"
+                Content="IsLightDismissEnabled"
+                IsChecked="False"
+                IsTabStop="False" />
+        </StackPanel>
+    </Grid>
+</utilities:MUXTestPage>
