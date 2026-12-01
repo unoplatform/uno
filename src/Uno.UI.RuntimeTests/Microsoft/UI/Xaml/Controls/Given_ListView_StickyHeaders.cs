@@ -254,6 +254,9 @@ public class Given_ListView_StickyHeaders
 			await startMotion();
 			await WindowHelper.WaitFor(() => !sv.IsInManipulation);
 			await WindowHelper.WaitForIdle();
+
+			// Apple wheels scroll at once, without an animation: make sure a frame was drawn after the scroll.
+			await Uno.UI.RuntimeTests.Helpers.UITestHelper.WaitForRender(frameCount: 2);
 		}
 		finally
 		{
