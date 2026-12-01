@@ -566,6 +566,8 @@ namespace Uno.UI
 		/// <summary>
 		/// Tries to retrieve a resource from the dictionaries in the current parse scope, such as the dictionary that declares a template.
 		/// </summary>
+		private static readonly HashSet<string> _typeMismatchWarnedKeys = new();
+
 		private static bool TryScopedRetrieval(in SpecializedResourceDictionary.ResourceKey resourceKey, out object value)
 		{
 			foreach (var source in CurrentScope.Sources)
@@ -575,8 +577,24 @@ namespace Uno.UI
 					?? source.Target as ResourceDictionary;
 
 				if (dictionary != null
-					&& dictionary.TryGetValue(resourceKey, out value, shouldCheckSystem: false))
+					&& dictionary.TryGetValue(resourceKey, out value, out var providingDictionary, shouldCheckSystem: false))
 				{
+					// A key found in the framework's own resources (Generic.xaml) can be overridden by Application.Resources,
+					// e.g. by XamlControlsResources. MUX: CResourceDictionary::GetKeyFromGlobalThemeResourceNoRef (Resources.cpp).
+					if (providingDictionary is { IsSystemDictionary: true }
+						&& TryApplicationResourceOverride(resourceKey, out var appValue))
+					{
+						// Generated code unboxes value-type resources, so an app value of another type would break the framework style.
+						if (value is not ValueType || value.GetType() == appValue?.GetType())
+						{
+							value = appValue;
+						}
+						else if (_log.IsEnabled(LogLevel.Warning) && _typeMismatchWarnedKeys.Add(resourceKey.Key))
+						{
+							_log.LogWarning($"Application resource '{resourceKey.Key}' is a {appValue?.GetType()} where the framework expects a {value.GetType()}; keeping the framework value.");
+						}
+					}
+
 					return true;
 				}
 			}
