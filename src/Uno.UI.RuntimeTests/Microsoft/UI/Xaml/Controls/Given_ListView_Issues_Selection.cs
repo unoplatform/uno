@@ -517,6 +517,7 @@ public class Given_ListView_Issues_Selection
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // XamlReader can't resolve test assembly types on WinAppSDK
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4597")]
 	public async Task When_ItemsControl_Item_Content_DataContext_Is_Set_Only_To_Item()
@@ -781,10 +782,12 @@ public class Given_ListView_Issues_Selection
 
 			items.Insert(3, "new");
 			await WindowHelper.WaitForIdle();
+			lv.UpdateLayout();
 			Assert.AreEqual("0,1,2,3,4,5,6,7,8,9,10", Order(), "after Insert(3)");
 
 			items.Move(1, 8);
 			await WindowHelper.WaitForIdle();
+			lv.UpdateLayout();
 			Assert.AreEqual("0,1,2,3,4,5,6,7,8,9,10", Order(), "after Move(1, 8)");
 		}
 		finally
