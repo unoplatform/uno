@@ -71,6 +71,9 @@ namespace Microsoft.UI.Text
 		internal global::Microsoft.UI.Text.FormatEffect NoLineNumberEffect = global::Microsoft.UI.Text.FormatEffect.Undefined;
 		internal global::Microsoft.UI.Text.FormatEffect PageBreakBeforeEffect = global::Microsoft.UI.Text.FormatEffect.Undefined;
 		internal global::Microsoft.UI.Text.FormatEffect RightToLeftEffect = global::Microsoft.UI.Text.FormatEffect.Undefined;
+		// Set by the live RightToLeft setter: RichEdit then moves the paragraph's alignment to the new direction's start side
+		// unless it is centered, which a format applied whole (SetClone, a document default) doesn't (measured on WinUI).
+		internal bool AlignsToDirection;
 		internal global::Microsoft.UI.Text.FormatEffect WidowControlEffect = global::Microsoft.UI.Text.FormatEffect.Undefined;
 		internal global::Microsoft.UI.Text.ParagraphStyle StyleValue = global::Microsoft.UI.Text.ParagraphStyle.Undefined;
 		internal bool TabsDefined;
@@ -264,7 +267,11 @@ namespace Microsoft.UI.Text
 			{
 				ValidateEnum(value, nameof(value));
 				RightToLeftEffect = value;
-				ApplyIfBound(delta => delta.RightToLeftEffect = value);
+				ApplyIfBound(delta =>
+				{
+					delta.RightToLeftEffect = value;
+					delta.AlignsToDirection = true;
+				});
 			}
 		}
 
@@ -614,7 +621,8 @@ namespace Microsoft.UI.Text
 
 		internal bool UpdatesTabs => TabMutation != ParagraphTabMutation.None || TabsDefined;
 
-		internal void ApplyScalarsTo(ParagraphFormatState state)
+		// controlCentered: the control's TextAlignment centers the paragraphs that keep the default (left) alignment.
+		internal void ApplyScalarsTo(ParagraphFormatState state, bool controlCentered = false)
 		{
 			if (AlignmentValue != global::Microsoft.UI.Text.ParagraphAlignment.Undefined)
 			{
@@ -709,6 +717,14 @@ namespace Microsoft.UI.Text
 			if (RightToLeftEffect != global::Microsoft.UI.Text.FormatEffect.Undefined)
 			{
 				state.RightToLeft = ResolveEffect(RightToLeftEffect, state.RightToLeft);
+				if (AlignsToDirection
+					&& state.Alignment is not global::Microsoft.UI.Text.ParagraphAlignment.Center
+					&& !(controlCentered && state.Alignment is global::Microsoft.UI.Text.ParagraphAlignment.Left))
+				{
+					state.Alignment = state.RightToLeft
+						? global::Microsoft.UI.Text.ParagraphAlignment.Right
+						: global::Microsoft.UI.Text.ParagraphAlignment.Left;
+				}
 			}
 
 			if (WidowControlEffect != global::Microsoft.UI.Text.FormatEffect.Undefined)
