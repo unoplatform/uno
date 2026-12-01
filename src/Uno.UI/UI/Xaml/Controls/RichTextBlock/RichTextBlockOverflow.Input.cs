@@ -33,9 +33,8 @@ partial class RichTextBlockOverflow
 		}
 	}
 
-	// A column with no Background is not hit-testable by default, so pointer events never reach it.
-	// It is hit-testable exactly when it is hosting a slice of the master's content.
-	internal override bool IsViewHit() => _pPageNode is not null || base.IsViewHit();
+	// CRichTextBlockOverflow::HitTestLocalInternal hits the whole inner bounds, whatever the content.
+	internal override bool IsViewHit() => true;
 
 	private void SubscribeToInput()
 	{
