@@ -145,7 +145,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 				LOG_OUTPUT("ScrollViewer view is (x, y, z) = (%f, %f, %f).", scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset, scrollViewer.ZoomFactor);
 				LOG_OUTPUT("ListView SelectedIndex is %d.", listView.SelectedIndex);
 				VERIFY_ARE_EQUAL(scrollViewer.HorizontalOffset, 0.0);
-				VERIFY_ARE_EQUAL(scrollViewer.VerticalOffset, 124.0);
+				// The animated scroll can end a few float ulps off the target.
+				VERIFY_ARE_VERY_CLOSE(scrollViewer.VerticalOffset, 124.0, 0.001);
 				VERIFY_ARE_EQUAL(scrollViewer.ZoomFactor, 1.0f);
 				VERIFY_ARE_EQUAL(listView.SelectedIndex, 10);
 			});

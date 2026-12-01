@@ -168,9 +168,25 @@ namespace SamplesApp.UITests.Windows_UI_Xaml.DragAndDropTests
 #if IS_RUNTIME_UI_TESTS
 			async ValueTask<RawBitmap> Screenshot(string name)
 			{
+				var treeView = (TreeView)App.Query(tv).Single().Element;
 				await Task.Delay(800); // Let the item transitions finish.
-				return await UITestHelper.ScreenShot((TreeView)App.Query(tv).Single().Element);
+#if __UNO__
+				// A slow runtime can still be running them.
+				var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+				while (stopwatch.Elapsed < TimeSpan.FromSeconds(5) && !AreItemsAtRest(treeView))
+				{
+					await Task.Delay(50);
+				}
+#endif
+				return await UITestHelper.ScreenShot(treeView);
 			}
+#if __UNO__
+			static bool AreItemsAtRest(TreeView treeView)
+				=> Uno.UI.Extensions.ViewExtensions.EnumerateDescendants(treeView).OfType<TreeViewItem>().All(item =>
+					item.Visual.Opacity == 1
+					&& item.Visual.TransformMatrix.M41 == 0
+					&& item.Visual.TransformMatrix.M42 == 0);
+#endif
 #else
 			async ValueTask<FileInfo> Screenshot(string name) => await App.TakeScreenshotAsync(name);
 #endif
