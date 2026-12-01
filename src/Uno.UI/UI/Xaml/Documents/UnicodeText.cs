@@ -62,6 +62,25 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
 	}
 
+	// The direction of the first strong character of the text's first paragraph, or null when it has none: ICU's
+	// detection agrees with itself whatever its default only when a strong character decides.
+	internal static bool? GetFirstStrongRightToLeft(string text)
+	{
+		if (text.Length == 0)
+		{
+			return null;
+		}
+
+		var fromLeftToRight = GetParaLevel(text, UBIDI_DEFAULT_LTR);
+		return fromLeftToRight == GetParaLevel(text, UBIDI_DEFAULT_RTL) ? fromLeftToRight is UBIDI_RTL : null;
+
+		static byte GetParaLevel(string text, byte paraLevel)
+		{
+			using var _ = ICU.CreateBiDiAndSetPara(text, 0, text.Length, paraLevel, out var bidi);
+			return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi);
+		}
+	}
+
 	// Whether the text holds a character of bidi class B, where ICU's detection differs from WinUI's: it detects each
 	// paragraph's level on its own, and reads on past a U+001C-U+001E, which it gets as U+001F (see ParagraphBiDi.Create).
 	internal static bool HasParagraphSeparator(ReadOnlySpan<char> text) => text.IndexOfAny(BidiParagraphSeparators) >= 0;
