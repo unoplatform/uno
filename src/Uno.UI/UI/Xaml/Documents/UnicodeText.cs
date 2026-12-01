@@ -2788,11 +2788,12 @@ internal readonly partial struct UnicodeText : IParsedText
 	private const int UScriptInherited = 1;
 
 	// The characters HarfBuzz hides in any font (its is_default_ignorable, src/hb-unicode.hh, 14.4.0, the version
-	// HarfBuzzSharp ships, less the Mongolian variation selectors): a font that lacks one still shapes it as a blank, so it
+	// HarfBuzzSharp ships, less U+180B-U+180E): a font that lacks one still shapes it as a blank, so it
 	// stays in the font of the text around it. A fallback font would split the shaping run and, without a blank glyph of
 	// its own (Apple's LastResort), draw a box. Unicode's Default_Ignorable_Code_Point isn't used as is: HarfBuzz draws the
 	// Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), U+180F and U+1BCA0-U+1BCA3 like any character, and a Mongolian font
-	// draws U+180B-U+180E, so those still go to fallback, which finds a font that draws them.
+	// draws U+180B-U+180E (the free variation selectors and the vowel separator), so those still go to fallback, which
+	// finds a font that draws them.
 	private static bool IsDefaultIgnorable(int codepoint) => codepoint switch
 	{
 		0x00AD or 0x034F or 0x061C or 0xFEFF => true,
