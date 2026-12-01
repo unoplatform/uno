@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Silk.NET.WebGPU;
 using Buffer = Silk.NET.WebGPU.Buffer;
 using Uno.UI.Composition.Drawing;
+using Uno.Foundation.Logging;
 using Windows.Graphics.Effects.Interop;
 using Windows.Foundation;
 using WColor = Windows.UI.Color;
@@ -208,7 +209,10 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 		if (!_tooLargeLogged)
 		{
 			_tooLargeLogged = true;
-			System.Console.WriteLine($"[webgpu] a {byteSize}-byte buffer is past the {MaxBufferBytes}-byte limit: its draws are skipped");
+			if (typeof(WebGpuBufferPool).Log().IsEnabled(LogLevel.Warning))
+			{
+				typeof(WebGpuBufferPool).Log().Warn($"A {byteSize}-byte buffer is past the {MaxBufferBytes}-byte limit: its draws are skipped.");
+			}
 		}
 		return true;
 	}
