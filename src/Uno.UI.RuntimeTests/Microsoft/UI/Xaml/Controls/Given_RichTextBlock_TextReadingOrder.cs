@@ -181,6 +181,147 @@ public class Given_RichTextBlock_TextReadingOrder
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[DataRow("Hello", "שלום", FlowDirection.RightToLeft, true)]
+	[DataRow("123", "שלום", FlowDirection.LeftToRight, false)]
+	[DataRow("שלום", "Hello", FlowDirection.LeftToRight, false)]
+	public async Task When_LineBreak_Keeps_Paragraph_Direction(string firstLine, string secondLine, FlowDirection flowDirection, bool periodOnTheRight)
+	{
+		// A LineBreak doesn't start a new paragraph: its first strong character sets the direction of all its lines
+		// (measured on WinUI: after "Hello", Hebrew and a period read left to right in a right-to-left control; after
+		// "123", which has none, they read right to left in a left-to-right control; after Hebrew, "Hello." reads right
+		// to left in a left-to-right control, the period on its left).
+		var sut = Rtb(flowDirection, TextReadingOrder.DetectFromContent, R(firstLine, Colors.Red), new LineBreak(), R(secondLine, Colors.Green), R(".", Colors.Blue));
+
+		try
+		{
+			var (_, bitmap) = await Show(sut);
+			var (top, _) = DrawnY(bitmap, Colors.Green);
+			var word = DrawnX(bitmap, Colors.Green, top - 2);
+			var period = DrawnX(bitmap, Colors.Blue, top - 2);
+			Assert.AreEqual(periodOnTheRight, period.Min > word.Max, $"Whether the second line's period ({period}) is right of its word ({word})");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// The tokens of a content: x is a word against the control's direction, y one in it, 1 and . a digit and a period,
+	// _ a space, / a LineBreak. M: sets a run's direction to the control's and D: to the other one, also with no text;
+	// S: puts it in a Span and H: in a Hyperlink.
+	private static Inline Token(string token, FlowDirection control)
+	{
+		if (token == "/")
+		{
+			return new LineBreak();
+		}
+
+		if (token[0] is 'S' or 'H')
+		{
+			var span = token[0] == 'S' ? new Span() : new Hyperlink { UnderlineStyle = UnderlineStyle.None };
+			span.Inlines.Add(Token(token[2..], control));
+			return span;
+		}
+
+		var leftToRight = control == FlowDirection.LeftToRight;
+		var text = token[(token.IndexOf(':') + 1)..];
+		var run = text switch
+		{
+			"1" => R("1", Colors.Green),
+			"." => R(".", Colors.Blue),
+			_ => R(text.Replace("x", leftToRight ? "שלום" : "Hello").Replace("y", leftToRight ? "Hello" : "שלום").Replace('_', ' '), Colors.Red),
+		};
+		if (token[0] is 'M' or 'D')
+		{
+			run.FlowDirection = leftToRight == (token[0] == 'M') ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+		}
+
+		return run;
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[DataRow("1 .", true)]
+	[DataRow("x / 1 .", false)]
+	[DataRow("y x / 1 .", true)]
+	// A run set to the control's direction decides when no strong character comes before it: first, in the middle, last.
+	[DataRow("M:x 1 .", true)]
+	[DataRow("M:x / 1 .", true)]
+	[DataRow("! M:x 1 .", true)]
+	[DataRow("! M:x / 1 .", true)]
+	[DataRow("! / M:x 1 .", true)]
+	[DataRow("1 . M:x", true)]
+	[DataRow("1 . / M:x", true)]
+	[DataRow("M:x x / 1 .", true)]
+	// A strong character before it wins, whichever way the run's own text reads.
+	[DataRow("x M:y 1 .", false)]
+	[DataRow("x M:y / 1 .", false)]
+	[DataRow("x / M:y 1 .", false)]
+	[DataRow("x / 1 . M:y", false)]
+	[DataRow("y M:x / 1 .", true)]
+	// With no text, or none that is strong.
+	[DataRow("M: x 1 .", true)]
+	[DataRow("M: x / 1 .", true)]
+	[DataRow("M: / x 1 .", true)]
+	[DataRow("1 . / M: x", true)]
+	[DataRow("x M: / 1 .", false)]
+	[DataRow("M:_ x 1 .", true)]
+	[DataRow("M:_ x / 1 .", true)]
+	[DataRow("M:! / x 1 .", true)]
+	// In a Span or a Hyperlink.
+	[DataRow("S:M:x 1 .", true)]
+	[DataRow("S:M:x / 1 .", true)]
+	[DataRow("H:M:x 1 .", true)]
+	[DataRow("H:M:x / 1 .", true)]
+	[DataRow("H:M: x / 1 .", true)]
+	[DataRow("x H:M:y / 1 .", false)]
+	// A run set to the other direction doesn't decide, but its text does.
+	[DataRow("D:x 1 .", false)]
+	[DataRow("D:x / 1 .", false)]
+	[DataRow("D:y / 1 .", true)]
+	[DataRow("D:! 1 .", true)]
+	[DataRow("D:! / 1 .", true)]
+	[DataRow("D: / 1 .", true)]
+	[DataRow("D:_ x / 1 .", false)]
+	[DataRow("1 . / D:x", false)]
+	[DataRow("D:! M:x / 1 .", true)]
+	[DataRow("H:D:x / 1 .", false)]
+	// The search stops at U+001C-U+001E.
+	[DataRow("\u001C x 1 .", true)]
+	[DataRow("\u001C x / 1 .", true)]
+	public async Task When_Run_Direction_Is_Set(string content, bool readsAsControl)
+	{
+		// The first strong character decides, and WinUI puts one, an LRM or RLM, at each end of a run set to the control's
+		// direction (TextStore::DetermineParagraphTextReadingOrder, ParagraphTextSource::GetDirectionalControl; measured on
+		// WinUI). The period after the digit is where the paragraph's direction puts it, and with UseFlowDirection
+		// the same direction is where TextAlignment.DetectFromContent aligns to.
+		try
+		{
+			foreach (var control in new[] { FlowDirection.LeftToRight, FlowDirection.RightToLeft })
+			{
+				var rightToLeft = readsAsControl == (control == FlowDirection.RightToLeft);
+				Inline[] Inlines() => Array.ConvertAll(content.Split(' '), token => Token(token, control));
+
+				var (_, bitmap) = await Show(Rtb(control, TextReadingOrder.DetectFromContent, Inlines()));
+				var digit = DrawnX(bitmap, Colors.Green);
+				var period = DrawnX(bitmap, Colors.Blue);
+				Assert.IsTrue(rightToLeft ? period.Max < digit.Min : period.Min > digit.Max, $"{control}: the period ({period}) should be {(rightToLeft ? "left" : "right")} of the digit ({digit})");
+
+				var aligned = Rtb(control, TextReadingOrder.UseFlowDirection, Inlines());
+				aligned.TextAlignment = TextAlignment.DetectFromContent;
+				(_, bitmap) = await Show(aligned);
+				digit = DrawnX(bitmap, Colors.Green);
+				Assert.AreEqual(rightToLeft, digit.Min > 150, $"{control}: whether the line with the digit ({digit}) is aligned right");
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_TextReadingOrder_Changes()
 	{
 		// CRichTextBlock::OnPropertyChanged invalidates the content when the property changes.
