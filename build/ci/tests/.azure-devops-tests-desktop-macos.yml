@@ -74,6 +74,9 @@ jobs:
       SamplesAppArtifactPath: $(SamplesAppArtifactPath)
       SamplesAppArtifactName: $(SamplesAppArtifactName)
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
+      ${{ if eq(parameters.useFlatRatePool, true) }}:
+        # Flat-rate minutes cost nothing extra, so this lane runs the full suite on pull requests too.
+        UNO_APPLE_FULL_RUNTIME_TESTS: 'true'
       ${{ if eq(parameters.renderer, 'WebGPU') }}:
         UNO_WEBGPU: 1
         UNO_WEBGPU_LOG: warn

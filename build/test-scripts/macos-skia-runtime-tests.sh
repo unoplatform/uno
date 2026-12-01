@@ -29,6 +29,11 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ]; then
 	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
 		echo "Tests to run: $UITEST_RUNTIME_TESTS_FILTER"
 	fi
+else
+	export UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/apple-pr-runtime-tests-filter.sh`
+	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
+		echo "Pull request: running the Apple subset from build/ci/tests/apple-pr-runtime-tests.txt"
+	fi
 fi
 
 cd $SamplesAppArtifactPath
