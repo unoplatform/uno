@@ -315,13 +315,10 @@
 	<PropertyGroup Condition="'$(_Platform)' == 'browserwasm' AND '$(UnoWasmAot)' == 'true'">
 		<RunAOTCompilation>true</RunAOTCompilation>
 		<PublishTrimmed>true</PublishTrimmed>
-		<!-- Left to the interpreter with the profile in Platforms/WebAssembly/aot.profile:
-		     - Array.GetGenericValueImpl<T>: the AOT compiler emits its icall wrapper for some Uno.UI structs in both Uno.UI
-		       and aot-instances, and the link fails on the duplicate symbols.
-		     - RichEditTextDocument.WriteStreamBytes: compiled, its exception-filtered catch runs in the interpreter, and the
-		       stream rollback it calls faults with "memory access out of bounds" (Given_RichEditBox). Drop this entry
-		       once https://github.com/unoplatform/uno/issues/26822 is fixed. -->
-		<WasmShellAOTProfileExcludedMethods>System\.Array\.GetGenericValueImpl;Microsoft\.UI\.Text\.RichEditTextDocument\.WriteStreamBytes</WasmShellAOTProfileExcludedMethods>
+		<!-- Left to the interpreter with the profile in Platforms/WebAssembly/aot.profile: Array.GetGenericValueImpl<T>.
+		     The AOT compiler emits its icall wrapper for some Uno.UI structs in both Uno.UI and aot-instances, and the link
+		     fails on the duplicate symbols. -->
+		<WasmShellAOTProfileExcludedMethods>System\.Array\.GetGenericValueImpl</WasmShellAOTProfileExcludedMethods>
 	</PropertyGroup>
 	<!-- Interpreted under AOT: the cross-compiler runs out of memory on the giant ones, the Windows-compat shims reference
 	     assemblies absent from the publish set, and the rest is sample/test infrastructure off the render path. The
