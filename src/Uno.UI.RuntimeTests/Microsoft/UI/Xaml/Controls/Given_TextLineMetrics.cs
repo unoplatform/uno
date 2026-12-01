@@ -25,6 +25,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private const string LineGapFont = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/UnoLineGapTest.ttf";
 		private const string LineGapFontFamily = LineGapFont + "#Uno Line Gap Test";
 
+		// Open Sans reaches higher above the baseline than the line-gap font, and less far below it.
+		private const string OpenSansFont = "ms-appx:///Assets/Fonts/OpenSans/OpenSans-Regular.ttf";
+		private const string OpenSansFontFamily = OpenSansFont + "#Open Sans";
+
 		// Layout keeps metrics in floats; DirectWrite scales design units the same way.
 		private const double Tolerance = 0.05;
 
@@ -211,9 +215,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(largeBaseline, textBlock.BaselineOffset, Tolerance, "Baseline");
 		}
 
-		// A character the declared font lacks is drawn with a fallback font. Its ascent and descent still enter the line
-		// (WinUI takes a line's metrics from the declared family only), but its line gap doesn't: here the fallback is
-		// shorter than the declared font without its gap and taller with it, so the line stays the declared font's.
+		// A character the declared font lacks is drawn with a fallback font, whose line gap doesn't enter the line either:
+		// here the fallback is shorter than the declared font without its gap and taller with it.
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
@@ -240,6 +243,283 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #else
 			await Task.CompletedTask;
 #endif
+		}
+
+		// LineServicesGetRunTextMetrics takes a run's metrics from its declared family's regular face
+		// (CCompositeFontFamily::DetermineDefaultLineMetrics), so neither a fallback font nor a bold or italic face moves
+		// the line. On Windows, Arial falls back to taller fonts for these characters. WinUI's TextBox and RichEditBox lay
+		// text out with RichEdit, whose lines follow the fallback font in a RichEditBox and a single-line TextBox, and not
+		// in a TextBox that accepts returns or wraps. The italic Arial row passes without the fix too (Arial's italic face has
+		// the regular metrics): it pins WinUI's behavior with a real font.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[DataRow("Ag\u65E5\u672C", false, false)]
+		[DataRow("Ag\U0001F600", false, false)]
+		[DataRow("Ag\u0E01\u0E32", false, false)]
+		[DataRow("Ag\u2605", false, false)]
+		[DataRow("Ag\u65E5\u672C", true, false)]
+		[DataRow("Ag", false, true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_Line_Has_Fallback_Or_Styled_Text(string text, bool bold, bool italic)
+		{
+			const double fontSize = 14;
+			var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf");
+			if (!File.Exists(path))
+			{
+				Assert.Inconclusive($"{path} is not installed");
+			}
+
+			var (baseline, lineSpacing) = FontMetrics.Parse(File.ReadAllBytes(path)).GetTextLineBoundsMetrics(TextLineBounds.Full, fontSize);
+			var family = new FontFamily("Arial");
+			var weight = bold ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
+			var style = italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;
+
+			var textBlock = new TextBlock { FontFamily = family, FontSize = fontSize, Text = text, FontWeight = weight, FontStyle = style, UseLayoutRounding = false };
+			var spanned = new TextBlock { FontFamily = family, FontSize = fontSize, UseLayoutRounding = false };
+			spanned.Inlines.Add(new Run { Text = "Ag" });
+			spanned.Inlines.Add(new Run { Text = text, FontWeight = weight, FontStyle = style });
+			var richTextBlock = new RichTextBlock { FontFamily = family, FontSize = fontSize, UseLayoutRounding = false };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "Ag" });
+			paragraph.Inlines.Add(new Run { Text = text, FontWeight = weight, FontStyle = style });
+			richTextBlock.Blocks.Add(paragraph);
+			var referenceTextBox = new TextBox { FontFamily = family, FontSize = fontSize, Text = "Ag", AcceptsReturn = true, MinHeight = 0 };
+			var textBox = new TextBox { FontFamily = family, FontSize = fontSize, Text = text, FontWeight = weight, FontStyle = style, AcceptsReturn = true, MinHeight = 0 };
+			// Only the first line holds the text: the second line starts where it would without it.
+			var referenceTwoLines = new TextBox { FontFamily = family, FontSize = fontSize, AcceptsReturn = true, Text = "Ag\rAg", MinHeight = 0 };
+			var twoLines = new TextBox { FontFamily = family, FontSize = fontSize, AcceptsReturn = true, Text = text + "\rAg", FontWeight = weight, FontStyle = style, MinHeight = 0 };
+			var referenceSingleLine = new TextBox { FontFamily = family, FontSize = fontSize, Text = "Ag", MinHeight = 0 };
+			var singleLine = new TextBox { FontFamily = family, FontSize = fontSize, Text = text, FontWeight = weight, FontStyle = style, MinHeight = 0 };
+			// Two lines each: a RichEditBox's template keeps a one-line box at its minimum height.
+			var referenceRichEditBox = new RichEditBox { FontFamily = family, FontSize = fontSize, MinHeight = 0, Width = 200 };
+			var richEditBox = new RichEditBox { FontFamily = family, FontSize = fontSize, MinHeight = 0, Width = 200 };
+			await Load(textBlock, spanned, richTextBlock, referenceTextBox, textBox, referenceTwoLines, twoLines, referenceSingleLine, singleLine, referenceRichEditBox, richEditBox);
+			referenceRichEditBox.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "Ag\rAg");
+			richEditBox.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "Ag\r" + text);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(lineSpacing, textBlock.DesiredSize.Height, Tolerance, "TextBlock height");
+			Assert.AreEqual(baseline, textBlock.BaselineOffset, Tolerance, "TextBlock baseline");
+			Assert.AreEqual(lineSpacing, spanned.DesiredSize.Height, Tolerance, "TextBlock with runs, height");
+			Assert.AreEqual(baseline, spanned.BaselineOffset, Tolerance, "TextBlock with runs, baseline");
+			Assert.AreEqual(lineSpacing, richTextBlock.DesiredSize.Height, Tolerance, "RichTextBlock height");
+			Assert.AreEqual(baseline, richTextBlock.BaselineOffset, Tolerance, "RichTextBlock baseline");
+			Assert.AreEqual(referenceTextBox.ActualHeight, textBox.ActualHeight, Tolerance, "TextBox height");
+			Assert.AreEqual(referenceTwoLines.ActualHeight, twoLines.ActualHeight, Tolerance, "TextBox height, two lines");
+			if (text != "Ag")
+			{
+				Assert.IsTrue(singleLine.ActualHeight > referenceSingleLine.ActualHeight + 1, $"Single-line TextBox height {singleLine.ActualHeight}, {referenceSingleLine.ActualHeight} without the fallback");
+				Assert.IsTrue(richEditBox.ActualHeight > referenceRichEditBox.ActualHeight + 1, $"RichEditBox height {richEditBox.ActualHeight}, {referenceRichEditBox.ActualHeight} without the fallback");
+			}
+		}
+
+		// A paragraph's line break, which Arial has no glyph for, doesn't bring a fallback font's height into a RichEditBox
+		// line: both lines are as tall, give or take the rounding of their rectangles to whole pixels.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_RichEditBox_Line_Ends_In_A_Line_Break()
+		{
+			var richEditBox = new RichEditBox { FontFamily = new FontFamily("Arial"), FontSize = 14, Width = 200 };
+			await Load(richEditBox);
+			richEditBox.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "Ag\rAg");
+			await WindowHelper.WaitForIdle();
+
+			richEditBox.Document.GetRange(0, 1).GetRect(Microsoft.UI.Text.PointOptions.None, out var first, out _);
+			richEditBox.Document.GetRange(3, 4).GetRect(Microsoft.UI.Text.PointOptions.None, out var last, out _);
+			Assert.AreEqual(last.Height, first.Height, 1, $"Line heights {first.Height} and {last.Height}");
+		}
+
+		// A PasswordBox is a single-line RichEdit box on WinUI: a revealed password grows with a fallback font, as a
+		// single-line TextBox does. Masked, the bullets come from the declared font. At 40 px the line is taller than the
+		// template's minimum height.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_PasswordBox_Has_A_Fallback_Character()
+		{
+			PasswordBox Create(string password, PasswordRevealMode mode)
+				=> new PasswordBox { FontFamily = new FontFamily("Arial"), FontSize = 40, Width = 300, PasswordRevealMode = mode, Password = password };
+
+			var reference = Create("Ag", PasswordRevealMode.Visible);
+			var revealed = Create("Ag\u65E5\u672C", PasswordRevealMode.Visible);
+			var maskedReference = Create("Ag", PasswordRevealMode.Hidden);
+			var masked = Create("Ag\u65E5\u672C", PasswordRevealMode.Hidden);
+			await Load(roundLayout: true, reference, revealed, maskedReference, masked);
+
+			Assert.IsTrue(revealed.ActualHeight > reference.ActualHeight + 1, $"Revealed height {revealed.ActualHeight}, {reference.ActualHeight} without the fallback");
+			Assert.AreEqual(maskedReference.ActualHeight, masked.ActualHeight, Tolerance, "Masked height");
+		}
+
+		// The same everywhere, through a test font provider: the fallback font and the bold and italic faces of
+		// ScaledFaceFamily are the line-gap font at 1.5 times the size, so each would make the line taller.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[DataRow("fallback")]
+		[DataRow("bold")]
+		[DataRow("italic")]
+		[DataRow("bold run")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_Fallback_Or_Styled_Face_Is_Taller(string kind)
+		{
+#if HAS_UNO
+			const double fontSize = 20;
+			var font = await ReadAppFileAsync(LineGapFont);
+			var (baseline, lineSpacing) = FontMetrics.Parse(font).GetTextLineBoundsMetrics(TextLineBounds.Full, fontSize);
+
+			var text = kind == "fallback" ? "Ag" + (char)FallbackCodepoint : "Ag";
+			var weight = kind.StartsWith("bold", StringComparison.Ordinal) ? Microsoft.UI.Text.FontWeights.Bold : Microsoft.UI.Text.FontWeights.Normal;
+			var style = kind == "italic" ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal;
+			var family = new FontFamily(ScaledFaceFamily);
+
+			var original = global::Uno.UI.Composition.Drawing.FontProvider.Current;
+			global::Uno.UI.Composition.Drawing.FontProvider.Current = new ScaledFaceProvider(original, font);
+			try
+			{
+				var textBlock = new TextBlock { FontFamily = family, FontSize = fontSize, UseLayoutRounding = false };
+				var richTextBlock = new RichTextBlock { FontFamily = family, FontSize = fontSize, UseLayoutRounding = false };
+				var paragraph = new Paragraph();
+				richTextBlock.Blocks.Add(paragraph);
+				foreach (var inlines in new[] { textBlock.Inlines, paragraph.Inlines })
+				{
+					inlines.Add(new Run { Text = "Ag" });
+					inlines.Add(new Run { Text = text, FontWeight = weight, FontStyle = style });
+					inlines.Add(new LineBreak());
+					inlines.Add(new Run { Text = text, FontWeight = weight, FontStyle = style });
+				}
+
+				var referenceTextBox = new TextBox { FontFamily = family, FontSize = fontSize, Text = "Ag", AcceptsReturn = true, MinHeight = 0 };
+				var textBox = new TextBox { FontFamily = family, FontSize = fontSize, Text = text, FontWeight = weight, FontStyle = style, AcceptsReturn = true, MinHeight = 0 };
+				// The empty line after a line break takes the same regular face as a line with text.
+				var endsInLineBreak = new TextBlock { FontFamily = family, FontSize = fontSize, Text = text + "\n", FontWeight = weight, FontStyle = style, UseLayoutRounding = false };
+				await Load(textBlock, richTextBlock, referenceTextBox, textBox, endsInLineBreak);
+
+				Assert.AreEqual(2 * lineSpacing, textBlock.DesiredSize.Height, Tolerance, "TextBlock height");
+				Assert.AreEqual(baseline, textBlock.BaselineOffset, Tolerance, "TextBlock baseline");
+				Assert.AreEqual(2 * lineSpacing, richTextBlock.DesiredSize.Height, Tolerance, "RichTextBlock height");
+				Assert.AreEqual(baseline, richTextBlock.BaselineOffset, Tolerance, "RichTextBlock baseline");
+				Assert.AreEqual(referenceTextBox.ActualHeight, textBox.ActualHeight, Tolerance, "TextBox height");
+				Assert.AreEqual(2 * lineSpacing, endsInLineBreak.DesiredSize.Height, Tolerance, "TextBlock ending in a line break, height");
+			}
+			finally
+			{
+				global::Uno.UI.Composition.Drawing.FontProvider.Current = original;
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
+		// The touch loupe's copy of a single-line TextBox's text lays its lines out as the box does, so the magnified text
+		// stays on the caret when a fallback font draws part of it.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_Loupe_Copies_A_Single_Line_TextBox()
+		{
+#if HAS_UNO
+			var original = global::Uno.UI.Composition.Drawing.FontProvider.Current;
+			global::Uno.UI.Composition.Drawing.FontProvider.Current = new ScaledFaceProvider(original, await ReadAppFileAsync(LineGapFont));
+			try
+			{
+				var textBox = new TextBox { FontFamily = new FontFamily(ScaledFaceFamily), FontSize = 20, Text = "Ag" + (char)FallbackCodepoint, MinHeight = 0 };
+				await Load(roundLayout: true, textBox);
+				var block = textBox.TextBoxView!.DisplayBlock;
+
+				var loupe = new TextBoxTouchLoupe();
+				try
+				{
+					loupe.Show(textBox.XamlRoot!, block, block.ParsedText.GetRectForIndex(0), block.TransformToVisual(null));
+					await WindowHelper.WaitForIdle();
+
+					Assert.AreEqual(block.BaselineOffset, loupe.TextForTesting.BaselineOffset, Tolerance, "Baseline of the magnified copy");
+				}
+				finally
+				{
+					loupe.Hide();
+				}
+			}
+			finally
+			{
+				global::Uno.UI.Composition.Drawing.FontProvider.Current = original;
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
+		// Runs of two families on a line: Line Services takes the largest ascent and the largest descent separately, so
+		// the line is taller than either font's. Open Sans reaches higher, the line-gap font lower.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_Runs_Of_Different_Families_Share_A_Line()
+		{
+			const double fontSize = 20;
+			var (lineGapBaseline, lineGapSpacing) = FontMetrics.Parse(await ReadAppFileAsync(LineGapFont)).GetTextLineBoundsMetrics(TextLineBounds.Full, fontSize);
+			var (openSansBaseline, openSansSpacing) = FontMetrics.Parse(await ReadAppFileAsync(OpenSansFont)).GetTextLineBoundsMetrics(TextLineBounds.Full, fontSize);
+			var ascent = Math.Max(lineGapBaseline, openSansBaseline);
+			var height = ascent + Math.Max(lineGapSpacing - lineGapBaseline, openSansSpacing - openSansBaseline);
+
+			var (textBlock, richTextBlock) = CreateMixedFamilies(fontSize, null);
+			await Load(textBlock, richTextBlock);
+
+			Assert.AreEqual(height + lineGapSpacing, textBlock.DesiredSize.Height, Tolerance, "TextBlock height");
+			Assert.AreEqual(ascent, textBlock.BaselineOffset, Tolerance, "TextBlock baseline");
+			Assert.AreEqual(height + lineGapSpacing, richTextBlock.DesiredSize.Height, Tolerance, "RichTextBlock height");
+			Assert.AreEqual(ascent, richTextBlock.BaselineOffset, Tolerance, "RichTextBlock baseline");
+		}
+
+		// ParagraphNode::ApplyLineStackingStrategy: a LineHeight line keeps its own baseline, moved by the difference in
+		// height shared out in the proportion of the owner's font, not of the line's tallest one.
+		[TestMethod]
+		[DataRow(LineStackingStrategy.MaxHeight)]
+		[DataRow(LineStackingStrategy.BlockLineHeight)]
+		[DataRow(LineStackingStrategy.BaselineToBaseline)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_Runs_Of_Different_Families_Share_A_Line_With_LineHeight(LineStackingStrategy strategy)
+		{
+			const double fontSize = 20;
+			const double lineHeight = 40;
+			var (lineGapBaseline, lineGapSpacing) = FontMetrics.Parse(await ReadAppFileAsync(LineGapFont)).GetTextLineBoundsMetrics(TextLineBounds.Full, fontSize);
+			var (openSansBaseline, openSansSpacing) = FontMetrics.Parse(await ReadAppFileAsync(OpenSansFont)).GetTextLineBoundsMetrics(TextLineBounds.Full, fontSize);
+			var ascent = Math.Max(lineGapBaseline, openSansBaseline);
+			var height = ascent + Math.Max(lineGapSpacing - lineGapBaseline, openSansSpacing - openSansBaseline);
+			var ratio = lineGapBaseline / lineGapSpacing;
+
+			double total, baseline;
+			switch (strategy)
+			{
+				case LineStackingStrategy.MaxHeight:
+					total = 2 * lineHeight;
+					baseline = ascent;
+					break;
+				case LineStackingStrategy.BlockLineHeight:
+					total = 2 * lineHeight;
+					baseline = ascent + (lineHeight - height) * ratio;
+					break;
+				default:
+					total = lineHeight - (lineHeight - height) * ratio + lineHeight - (lineHeight - lineGapSpacing) * (1 - ratio);
+					baseline = ascent;
+					break;
+			}
+
+			var (textBlock, richTextBlock) = CreateMixedFamilies(fontSize, e =>
+			{
+				if (e is TextBlock tb)
+				{
+					(tb.LineHeight, tb.LineStackingStrategy) = (lineHeight, strategy);
+				}
+				else
+				{
+					(((RichTextBlock)e).LineHeight, ((RichTextBlock)e).LineStackingStrategy) = (lineHeight, strategy);
+				}
+			});
+			await Load(textBlock, richTextBlock);
+
+			Assert.AreEqual(total, textBlock.DesiredSize.Height, Tolerance, "TextBlock height");
+			Assert.AreEqual(baseline, textBlock.BaselineOffset, Tolerance, "TextBlock baseline");
+			Assert.AreEqual(total, richTextBlock.DesiredSize.Height, Tolerance, "RichTextBlock height");
+			Assert.AreEqual(baseline, richTextBlock.BaselineOffset, Tolerance, "RichTextBlock baseline");
 		}
 
 		[TestMethod]
@@ -301,6 +581,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(baseline, richTextBlock.BaselineOffset, Tolerance, "RichTextBlock baseline");
 		}
 
+		// A line-gap font line with an Open Sans run, then a line-gap font line.
+		private static (TextBlock, RichTextBlock) CreateMixedFamilies(double fontSize, Action<FrameworkElement>? configure)
+		{
+			var textBlock = new TextBlock { FontFamily = new FontFamily(LineGapFontFamily), FontSize = fontSize, UseLayoutRounding = false };
+			var richTextBlock = new RichTextBlock { FontFamily = new FontFamily(LineGapFontFamily), FontSize = fontSize, UseLayoutRounding = false };
+			var paragraph = new Paragraph();
+			richTextBlock.Blocks.Add(paragraph);
+			foreach (var inlines in new[] { textBlock.Inlines, paragraph.Inlines })
+			{
+				inlines.Add(new Run { Text = "Ag" });
+				inlines.Add(new Run { Text = "Ag", FontFamily = new FontFamily(OpenSansFontFamily) });
+				inlines.Add(new LineBreak());
+				inlines.Add(new Run { Text = "Ag" });
+			}
+
+			configure?.Invoke(textBlock);
+			configure?.Invoke(richTextBlock);
+			return (textBlock, richTextBlock);
+		}
+
 		private static RichTextBlock CreateRichTextBlock(string fontFamily, double fontSize, int paragraphs, Action<RichTextBlock>? configure)
 		{
 			var richTextBlock = new RichTextBlock { FontFamily = new FontFamily(fontFamily), FontSize = fontSize, UseLayoutRounding = false };
@@ -358,6 +658,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public ValueTask<global::Uno.UI.Composition.Drawing.IFont?> MatchCharacterAsync(int codepoint, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
 				=> codepoint == FallbackCodepoint
 					? new(inner.CreateFont(fallbackFont, null, weight, stretch, style, fontSize))
+					: inner.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
+
+			public global::Uno.UI.Composition.Drawing.IFont GetDefaultFont(Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+				=> inner.GetDefaultFont(weight, stretch, style, fontSize);
+		}
+
+		private const string ScaledFaceFamily = "Uno Scaled Face Test";
+
+		// Serves the line-gap test font as ScaledFaceFamily, at its size for the regular face and at 1.5 times the size for
+		// any other, and as the fallback font of FallbackCodepoint at 1.5 times the size.
+		private sealed class ScaledFaceProvider(global::Uno.UI.Composition.Drawing.IFontProvider inner, byte[] font) : global::Uno.UI.Composition.Drawing.IFontProvider
+		{
+			public global::Uno.UI.Composition.Drawing.IFont? CreateFont(byte[] data, string? familyNameHint, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+				=> inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
+
+			public global::Uno.UI.Composition.Drawing.IFont? MatchFamily(string familyName, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+				=> familyName == ScaledFaceFamily
+					? inner.CreateFont(font, null, weight, stretch, style, weight.Weight == 400 && style == Windows.UI.Text.FontStyle.Normal ? fontSize : fontSize * 1.5f)
+					: inner.MatchFamily(familyName, weight, stretch, style, fontSize);
+
+			public ValueTask<global::Uno.UI.Composition.Drawing.IFont?> MatchFamilyAsync(string familyName, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+				=> familyName == ScaledFaceFamily
+					? new(MatchFamily(familyName, weight, stretch, style, fontSize))
+					: inner.MatchFamilyAsync(familyName, weight, stretch, style, fontSize);
+
+			public ValueTask<global::Uno.UI.Composition.Drawing.IFont?> MatchCharacterAsync(int codepoint, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+				=> codepoint == FallbackCodepoint
+					? new(inner.CreateFont(font, null, weight, stretch, style, fontSize * 1.5f))
 					: inner.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
 
 			public global::Uno.UI.Composition.Drawing.IFont GetDefaultFont(Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
