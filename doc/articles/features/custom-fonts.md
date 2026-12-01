@@ -40,6 +40,23 @@ In order to use a custom font in your application:
    > [!TIP]
    > If your font is located in a **Class Library**, you'll need to use a path like `ms-appx:///MyClassLibrary1/Assets/Fonts/yourfont.ttf#Your Font Name`. You will need to replace `MyClassLibrary1` by the name class library project, or its `AssemblyName` if it was changed manually.
 
+## Listing several font families
+
+As on WinUI, a `FontFamily` can list several families, separated by commas. Each character is drawn with the first listed family that has it, and the [font fallback](#font-fallback-for-unsupported-codepoints) only applies to characters that none of them has. This is how an app picks the font for each script it shows, for example a Latin font for its own text and an Arabic or Hebrew font for user data:
+
+```xml
+<TextBlock FontFamily="ms-appx:///Assets/Fonts/OpenSans.ttf#Open Sans, ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf#Noto Sans Arabic"
+           Text="Hello مرحبا" />
+```
+
+- A family is written as it would be on its own: an installed family name, or a font file with `#` and its family name. Spaces around each family are ignored.
+- A family *name* is found only where it is installed. The browser has no installed fonts, so a list meant for every platform names font files (`ms-appx:///...`). In the browser, a list can name one of the downloadable fallback families (such as `Noto Sans Arabic`); naming it doesn't download it. Until it is downloaded, by `FontFamilyHelper.PreloadAsync` or by text that needs it, the list passes it over. Text laid out while that download runs is laid out again when it arrives; text laid out before uses the family from its next layout. To draw with it from the first layout, and to have the first listed family set the text's own font, preload the list before showing the text.
+- A base character and the marks on it are drawn by one family when a listed family has them all.
+- `FontWeight`, `FontStyle` and `FontStretch` apply to each family, as they would to that family alone.
+- A family that can't be found is skipped. A font file that is still loading holds back the families after it until it has loaded, as a single font file would.
+- To write a comma inside a family name, double it (`,,`).
+- `FontFamilyHelper.PreloadAsync` given a list loads every listed family, and returns `true` only if each one loaded. A list with names that only some platforms have (`"Segoe UI, Roboto"`) therefore returns `false` where one is missing.
+
 ## Variable fonts and font manifest
 
 Variable fonts are font files that can store multiple variants. They contain axes that define an aspect of design that can be varied. Common axes are width (`wdth`), weight (`wght`), italic (`ital`), and slant (`slnt`).

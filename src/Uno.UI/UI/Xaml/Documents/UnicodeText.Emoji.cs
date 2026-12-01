@@ -47,6 +47,50 @@ internal readonly partial struct UnicodeText
 		return true;
 	}
 
+	// The first listed family that has the cluster as the text's own font would: a lone codepoint (or the base, for U+FE0E)
+	// takes the per-codepoint path to it (false), a colour font with every codepoint draws the sequence (true). Null when none
+	// does, or a family before it is still loading: the emoji font draws it until then (fontPending).
+	private static bool? ClaimListedEmoji(Inline inline, string[] families, string text, int index, int length, int codepoint, bool perCodepoint, bool asksForText, IFontCacheUpdateListener fontListener, out FontDetails? font, out bool fontPending)
+	{
+		font = null;
+		bool? claim = null;
+		(string family, global::System.Threading.Tasks.Task font)? pending = null;
+		foreach (var family in families)
+		{
+			var listed = FontDetailsCache.GetLoadedListedFont(family, inline.FontInfo.FontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle, ref pending, out var holdsBack);
+			if (holdsBack)
+			{
+				break;
+			}
+
+			if (listed is null)
+			{
+				continue;
+			}
+
+			if (perCodepoint && listed.FontHandle.ContainsGlyph(codepoint))
+			{
+				claim = false;
+				break;
+			}
+
+			if (!asksForText && listed.FontHandle.HasColorGlyphs && HasEveryCodepoint(listed.FontHandle, text, index, length))
+			{
+				font = listed;
+				claim = true;
+				break;
+			}
+		}
+
+		fontPending = pending is not null;
+		if (pending is var (pendingFamily, loading))
+		{
+			ListenForFamily(pendingFamily, loading, fontListener);
+		}
+
+		return claim;
+	}
+
 	/// <summary>The number of clusters <see cref="GetEmojiClusterLength"/> has scanned, for tests.</summary>
 	internal static int EmojiClusterScansForTests { get; private set; }
 
@@ -96,13 +140,25 @@ internal readonly partial struct UnicodeText
 			return length;
 		}
 
+		// The later families of a FontFamily list are the app's own fonts too, in order.
+		if (inline.ListedFamilies is { } families)
+		{
+			var listedClaim = ClaimListedEmoji(inline, families, text, index, length, codepoint, codepoints == 1 || asksForText, asksForText, fontListener, out var listedFont, out fontPending);
+			if (listedClaim is { } wholeInListed)
+			{
+				clusterFont = listedFont;
+				return wholeInListed ? length : 0;
+			}
+		}
+
 		var fontSize = (float)inline.FontSize;
 		if (asksForText)
 		{
 			// A text font that has the base, or else the per-codepoint path, which takes the emoji font rather than none.
 			var textFont = FontDetailsCache.GetTextPresentationFontForCodepoint(codepoint, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
-			clusterFont = TryGetLoadedFont(textFont, ~codepoint, fontListener, out fontPending);
-			return clusterFont is not null || fontPending ? length : 0;
+			clusterFont = TryGetLoadedFont(textFont, ~codepoint, fontListener, out var textFontPending);
+			fontPending |= textFontPending;
+			return clusterFont is not null || textFontPending ? length : 0;
 		}
 
 		if (!(asksForEmoji || defaultsToEmoji))
@@ -112,7 +168,8 @@ internal readonly partial struct UnicodeText
 
 		// Without the emoji font (it failed to load), the per-codepoint path still draws what a text font has.
 		var emojiFont = FontDetailsCache.GetFontForCodepoint(EmojiFontProbe, fontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle);
-		clusterFont = TryGetLoadedFont(emojiFont, EmojiFontProbe, fontListener, out fontPending);
-		return clusterFont is not null || fontPending ? length : 0;
+		clusterFont = TryGetLoadedFont(emojiFont, EmojiFontProbe, fontListener, out var emojiFontPending);
+		fontPending |= emojiFontPending;
+		return clusterFont is not null || emojiFontPending ? length : 0;
 	}
 }
