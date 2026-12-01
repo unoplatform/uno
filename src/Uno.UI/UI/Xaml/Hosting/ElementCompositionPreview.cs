@@ -56,6 +56,13 @@ public partial class ElementCompositionPreview
 #if __SKIA__
 		if (element.Visual.Children.FirstOrDefault(v => v.Comment == ChildVisualName) is Composition.ContainerVisual cv)
 		{
+			if (visual is not null && visual.Parent == cv)
+			{
+				return;
+			}
+
+			// Releases the replaced visual, so it can be used elsewhere.
+			cv.Children.RemoveAll();
 			element.Visual.Children.Remove(cv);
 		}
 
@@ -67,7 +74,11 @@ public partial class ElementCompositionPreview
 		}
 
 		var container = new Composition.ContainerVisual(element.Visual.Compositor) { Comment = ChildVisualName };
-		container.Children.InsertAtTop(visual);
+		// WinUI doesn't throw for a visual that is already in a tree: it leaves it where it is.
+		if (visual.Parent is null)
+		{
+			container.Children.InsertAtTop(visual);
+		}
 		element.Visual.Children.InsertAtTop(container);
 
 		// Drawn after every child element, however it was added or its Canvas.ZIndex.
