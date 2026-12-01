@@ -320,6 +320,11 @@ public partial class ListViewBase
 		{
 			OwnContainerPrepared?.Invoke(this, ownContainer);
 		}
+
+		if (container is UIElement preparedContainer)
+		{
+			Uno.Helpers.UIElementAccessibilityHelper.NotifyItemContainerPrepared(preparedContainer);
+		}
 #endif
 
 #if !HAS_UNO // TODO Uno: telemetry.
