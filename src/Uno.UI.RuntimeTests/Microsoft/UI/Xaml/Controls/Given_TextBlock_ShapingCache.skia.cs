@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
+using Uno.UI.Composition.Drawing;
 using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
@@ -501,23 +502,51 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	[TestMethod]
-	public async Task When_A_Font_Loads_Text_Is_Shaped_Again()
+	[DataRow(false, DisplayName = "Fallback font loading")]
+	[DataRow(true, DisplayName = "Symbols font loading")]
+	public async Task When_Shaped_While_A_Font_Loads_The_Shaping_Is_Not_Kept(bool symbolsFontLoading)
 	{
-		// A fallback font that finishes loading after the text was shaped calls the TextBlock's IFontCacheUpdateListener,
-		// which must drop the shaping even when measure is already invalid. The fallback service is fixed at startup, so
-		// this calls the listener directly, as GetFallbackFont's continuation does.
-		var SUT = new TextBlock { Text = Sentence };
-		WindowHelper.WindowContent = SUT;
-		await WindowHelper.WaitForLoaded(SUT);
-		var shaped = SUT.CachedShapedText;
+		// A codepoint the run's font lacks takes the symbols font if that has it, else the provider's fallback. Either one
+		// still loading leaves a stand-in in the shaping: no font, or a fallback that the symbols font replaces once loaded.
+		const string Text = "Menu \uE700 end";
+		var symbols = await LoadFontAsync("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf");
+		var latin = await LoadFontAsync("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf"); // without U+E700
+		var provider = new LoadingFontProvider(FontProvider.Current, $"Uno Loading Symbols {Guid.NewGuid():N}", 0xE700);
+		var (loading, loaded) = symbolsFontLoading ? (provider.SymbolsFont, provider.Fallback) : (provider.Fallback, provider.SymbolsFont);
+		loaded.SetResult(latin);
 
-		SUT.InvalidateMeasure(); // already dirty, so the InvalidateMeasure inside Invalidate() returns early
-		((UnicodeText.IFontCacheUpdateListener)SUT).Invalidate();
-		Assert.IsNull(SUT.CachedShapedText);
-		SUT.UpdateLayout();
+		var originalProvider = FontProvider.Current;
+		var originalSymbolsFont = FeatureConfiguration.Font.SymbolsFont;
+		var SUT = new TextBlock { Text = Text, FontSize = 14 };
+		var panel = new StackPanel { Children = { SUT } };
+		try
+		{
+			FontProvider.Current = provider;
+			FeatureConfiguration.Font.SymbolsFont = provider.SymbolsFamily;
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			Assert.IsNull(SUT.CachedShapedText, "The shaping made while a font loads was kept.");
 
-		Assert.IsNotNull(SUT.CachedShapedText);
-		Assert.AreNotSame(shaped, SUT.CachedShapedText);
+			loading.SetResult(symbols);
+			await WindowHelper.WaitFor(() => SUT.CachedShapedText is not null, message: "The text wasn't shaped again once the font loaded.");
+
+			var fresh = new TextBlock { Text = Text, FontSize = 14 };
+			panel.Children.Add(fresh);
+			await WindowHelper.WaitForLoaded(fresh);
+			AssertSameCharacterRects(fresh, SUT, "after the font loaded");
+		}
+		finally
+		{
+			provider.SymbolsFont.TrySetResult(null);
+			provider.Fallback.TrySetResult(null);
+			FeatureConfiguration.Font.SymbolsFont = originalSymbolsFont;
+			FontProvider.Current = originalProvider;
+			WindowHelper.WindowContent = null;
+		}
+
+		static async Task<IFont> LoadFontAsync(string uri)
+			=> (await FontDetailsCache.GetFont(uri, 14f, Microsoft.UI.Text.FontWeights.Normal, Windows.UI.Text.FontStretch.Normal, Windows.UI.Text.FontStyle.Normal).loadedTask).FontHandle;
 	}
 
 	[TestMethod]
@@ -1043,6 +1072,33 @@ public class Given_TextBlock_ShapingCache
 		Assert.IsNotNull(block);
 		return block;
 	}
+
+#nullable enable
+	/// <summary>Serves a symbols font family, and a fallback for one codepoint, from tasks the test completes.</summary>
+	private sealed class LoadingFontProvider(IFontProvider inner, string symbolsFamily, int codepoint) : IFontProvider
+	{
+		public string SymbolsFamily => symbolsFamily;
+
+		public TaskCompletionSource<IFont?> SymbolsFont { get; } = new();
+
+		public TaskCompletionSource<IFont?> Fallback { get; } = new();
+
+		public IFont? CreateFont(byte[] data, string? familyNameHint, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+			=> inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
+
+		public IFont? MatchFamily(string familyName, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+			=> inner.MatchFamily(familyName, weight, stretch, style, fontSize);
+
+		public ValueTask<IFont?> MatchFamilyAsync(string familyName, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+			=> familyName == symbolsFamily ? new(SymbolsFont.Task) : inner.MatchFamilyAsync(familyName, weight, stretch, style, fontSize);
+
+		public ValueTask<IFont?> MatchCharacterAsync(int value, Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+			=> value == codepoint ? new(Fallback.Task) : inner.MatchCharacterAsync(value, weight, stretch, style, fontSize);
+
+		public IFont GetDefaultFont(Windows.UI.Text.FontWeight weight, Windows.UI.Text.FontStretch stretch, Windows.UI.Text.FontStyle style, float fontSize)
+			=> inner.GetDefaultFont(weight, stretch, style, fontSize);
+	}
+#nullable restore
 
 	/// <summary>Flags every word "typo".</summary>
 	private sealed class TypoSpellCheckingService : ISpellCheckingService

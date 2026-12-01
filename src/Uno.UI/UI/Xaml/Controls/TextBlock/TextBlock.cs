@@ -2003,13 +2003,7 @@ namespace Microsoft.UI.Xaml.Controls
 			InvalidateInlineAndRequireRepaint();
 		}
 
-		void UnicodeText.IFontCacheUpdateListener.Invalidate()
-		{
-			// A font this text uses, or falls back to, has loaded. Dropped here rather than in measure because
-			// InvalidateMeasure returns early when measure is already invalid.
-			DropShapedText();
-			InvalidateMeasure();
-		}
+		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
 
 		// Off the tree the shaping only costs memory, and changed inlines miss it anyway.
 		private void DropShapedText()

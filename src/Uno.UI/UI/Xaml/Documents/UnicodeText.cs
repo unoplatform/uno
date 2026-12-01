@@ -733,7 +733,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					var trimFontDetails = trimPoint.Value.fontDetails;
 					if (!trimFontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
 					{
-						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener) ?? trimFontDetails;
+						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? trimFontDetails;
 					}
 					// This can be cached and reused across trim points, but it's not expected to be a hotspot.
 					var trimGlyphRun = trimFontDetails.FontHandle.Shape(HorizontalEllipsis, TextDirection.LeftToRight);
@@ -2745,8 +2745,13 @@ internal readonly partial struct UnicodeText : IParsedText
 	private const int UScriptCommon = 0;
 	private const int UScriptInherited = 1;
 
-	private static FontDetails? GetFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener)
+	/// <param name="fontPending">
+	/// Whether a font that could take this codepoint is still loading: the listener is then invalidated when it loads,
+	/// and the result may change.
+	/// </param>
+	private static FontDetails? GetFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
 	{
+		fontPending = false;
 		var symbolsFontTask = FontDetailsCache.GetFont(FeatureConfiguration.Font.SymbolsFont, fontSize, fontWeight, fontStretch, fontStyle);
 		if (symbolsFontTask.loadedTask.IsCompleted)
 		{
@@ -2759,6 +2764,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 		else
 		{
+			// Once loaded, the symbols font takes the codepoints it has, even from a fallback returned below.
+			fontPending = true;
 			if (!_fontFamilyToListeners.TryGetValue(FeatureConfiguration.Font.SymbolsFont, out var fontFamilyListeners))
 			{
 				fontFamilyListeners = new();
@@ -2783,6 +2790,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			return fallbackFontTask.IsCompletedSuccessfully ? fallbackFontTask.Result : null;
 		}
 
+		fontPending = true;
 		if (!_codepointToListeners.TryGetValue(codepoint, out var codepointListeners))
 		{
 			codepointListeners = new();

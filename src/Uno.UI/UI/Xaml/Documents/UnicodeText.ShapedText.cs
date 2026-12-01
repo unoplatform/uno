@@ -29,7 +29,7 @@ internal readonly partial struct UnicodeText
 		private const int MaxReusableInlines = 256;
 
 		// What Create read, compared on reuse: a false miss only shapes again, a false hit would draw stale glyphs.
-		// Null when the result can't be reused (the caller streams its inlines).
+		// Null when the result can't be reused (see IsReusable).
 		private readonly InlineState[]? _inlineStates;
 		private readonly FlowDirection _flowDirection;
 		// ICU's line and word boundaries depend on the UI culture.
@@ -57,7 +57,7 @@ internal readonly partial struct UnicodeText
 		internal readonly LinkedList<Glyph> Glyphs;
 		internal readonly StrongBox<List<int>?> WordBoundaries = new();
 
-		/// <summary>Whether a later layout can reuse this; text shaped once, or too long to keep, can't.</summary>
+		/// <summary>Whether a later layout can reuse this; text shaped once, too long to keep, or shaped while a font it needs loads, can't.</summary>
 		internal bool IsReusable => _inlineStates is not null;
 
 		private ShapedText(
@@ -210,6 +210,8 @@ internal readonly partial struct UnicodeText
 			List<(int end, TextAlignment alignment)>? paragraphAlignments = null;
 			List<(int end, ParagraphLayoutInfo layout)>? paragraphLayouts = null;
 			var hasBaselineOffsets = false;
+			// Shaping that took a stand-in for a font still loading is redone once that font loads.
+			var fontPending = false;
 
 			var inlineIndex = 0;
 			foreach (var inline in inlines)
@@ -278,11 +280,17 @@ internal readonly partial struct UnicodeText
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
 						// marks) stays in the run's fallback font: a font change mid-word splits the shaping run and breaks
 						// joining. A letter of its own script still gets the fallback for that script.
-						newFontDetails = newScript is UScriptCommon or UScriptInherited
+						if (newScript is UScriptCommon or UScriptInherited
 							&& currentFontDetails != state.FontInfo
-							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint)
-							? currentFontDetails
-							: GetFallbackFont(codepoint, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener) ?? state.FontInfo;
+							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint))
+						{
+							newFontDetails = currentFontDetails;
+						}
+						else
+						{
+							newFontDetails = GetFallbackFont(codepoint, (float)state.FontSize, state.FontWeight, state.FontStretch, state.FontStyle, fontListener, out var pending) ?? state.FontInfo;
+							fontPending |= pending;
+						}
 					}
 					else
 					{
@@ -468,7 +476,7 @@ internal readonly partial struct UnicodeText
 				}
 
 				Cluster[]? reusableClusters = null;
-				if (inlineStates is not null && clusterBreaks.Count <= MaxReusableClusters)
+				if (inlineStates is not null && !fontPending && clusterBreaks.Count <= MaxReusableClusters)
 				{
 					reusableClusters = new Cluster[clusterBreaks.Count];
 					clusterBreaks.CopyTo(reusableClusters, 0);
