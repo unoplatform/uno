@@ -160,8 +160,8 @@ public class Given_DrawingBackend_Allocations
 		// process at the submit: the batch is staged in parts of at most a cap. At a 1 MB cap, a scene of several vertex
 		// chunks needs several parts, and every item is drawn right only if they all land, in order.
 		var uploads = Type.GetType("Uno.UI.Composition.WebGpu.SilkCompat.Xlate, Uno.UI.Composition.WebGpu.Init", throwOnError: true)!;
-		var cap = uploads.GetField("MaxBatchedUploadBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
-		var largest = uploads.GetField("LargestStagingBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var cap = uploads.GetProperty("MaxBatchedUploadBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var largest = uploads.GetProperty("LargestStagingBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
 		var savedCap = (int)cap.GetValue(null)!;
 		var savedLargest = (long)largest.GetValue(null)!;
 		const int Cap = 1 << 20;
@@ -193,7 +193,7 @@ public class Given_DrawingBackend_Allocations
 		// recorded stroke of 200 polylines (about 1.5 MB of vertices) is refused; the per-frame fill and rects drawn
 		// around it share the pass's buffers, which the refused op must not draw from.
 		var pool = Type.GetType("Uno.UI.Composition.WebGpu.WebGpuBufferPool, Uno.UI.Composition.WebGpu", throwOnError: true)!;
-		var limit = pool.GetField("MaxBufferBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var limit = pool.GetProperty("MaxBufferBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
 		var savedLimit = (long)limit.GetValue(null)!;
 		using var stroke = RecordStroke(factory, Zigzags(200), 255, 4f);
 		var triangle = GeometryFactory.Current.CreatePathBuilder();
