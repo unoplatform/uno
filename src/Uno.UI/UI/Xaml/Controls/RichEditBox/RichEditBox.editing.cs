@@ -654,12 +654,17 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				var insertedLength = 0;
-				RunWithDeferredSelectionSync(() => insertedLength = Document.ReplaceRange(
-					start,
-					end,
-					insert,
-					checkTextLimit: false,
-					historyKind: historyKind));
+				var paragraphDirection = GetInputParagraphDirection(start, end, insert);
+				RunWithDeferredSelectionSync(() =>
+				{
+					SetParagraphDirection(start, paragraphDirection);
+					insertedLength = Document.ReplaceRange(
+						start,
+						end,
+						insert,
+						checkTextLimit: false,
+						historyKind: historyKind);
+				});
 				var inputStateVersionBeforeSelection = _interactiveInputStateVersion;
 				var targetSelection = (start: start + insertedLength, length: 0, selectionEndsAtTheStart: false);
 				var selectionWillChange = _selection != targetSelection;
@@ -855,8 +860,10 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				var insertedLength = 0;
+				var paragraphDirection = GetInputParagraphDirection(diff.Start, oldEnd, insert);
 				RunWithDeferredSelectionSync(() =>
 				{
+					SetParagraphDirection(diff.Start, paragraphDirection);
 					insertedLength = Document.ReplaceRange(
 						diff.Start,
 						oldEnd,
