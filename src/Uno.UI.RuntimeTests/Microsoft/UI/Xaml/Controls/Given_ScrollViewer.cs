@@ -1236,6 +1236,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// Extends 20 below the item, past the inner viewport, as the focus padding does.
 			item.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, TargetRect = new Rect(0, 0, 100, 120) });
 			await WindowHelper.WaitForIdle();
+			// WinUI applies the bring-into-view in a later pass.
+			await WindowHelper.WaitFor(() => outerScrollViewer.VerticalOffset > 0, timeoutMS: 2000, message: "Outer scroller moved");
 
 			Assert.AreEqual(0, innerScrollViewer.VerticalOffset);
 			Assert.AreEqual(300 + 120 - 200, outerScrollViewer.VerticalOffset, 0.5);
@@ -1255,7 +1257,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			SUT.ViewChanged += (_, e) => events.Add($"changed {SUT.VerticalOffset} intermediate={e.IsIntermediate}");
 
 			SUT.ChangeView(null, 200, null, disableAnimation: true);
-			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitFor(() => events.Any(e => e.StartsWith("changed", StringComparison.Ordinal)), message: "ViewChanged raised");
 
 			// MUX Reference ScrollViewer_Partial.cpp, RaiseViewChanging: raised with the next view, before the offsets change.
 			CollectionAssert.AreEqual(

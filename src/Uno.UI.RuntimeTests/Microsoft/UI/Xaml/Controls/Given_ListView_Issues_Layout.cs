@@ -96,6 +96,11 @@ public class Given_ListView_Issues_Layout
 		await WindowHelper.WaitForLoaded(element);
 		await WindowHelper.WaitForIdle();
 		await WindowHelper.WaitForIdle();
+		if (element is ListViewBase list)
+		{
+			await Settle(list);
+		}
+
 		return element;
 	}
 
@@ -122,6 +127,45 @@ public class Given_ListView_Issues_Layout
 
 	private static Rect BoundsIn(FrameworkElement element, FrameworkElement relativeTo) =>
 		element.TransformToVisual(relativeTo).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+	// Waits until the list's offset stops moving. WinUI corrects offsets over several layout passes,
+	// which its WaitForIdle doesn't wait for (nor flush layout).
+	private static async Task Settle(ListViewBase list)
+	{
+		var sv = GetScrollViewer(list);
+		(double, double, int) Snapshot()
+		{
+			list.UpdateLayout();
+			return (sv.HorizontalOffset, sv.VerticalOffset, ((Panel)list.ItemsPanelRoot)?.Children.Count ?? 0);
+		}
+
+		var previous = Snapshot();
+		for (int i = 0, stable = 0; i < 100 && stable < 4; i++)
+		{
+			await WindowHelper.WaitForIdle();
+#if !HAS_UNO
+			await Task.Delay(30);
+#endif
+			var now = Snapshot();
+			stable = now == previous ? stable + 1 : 0;
+			previous = now;
+		}
+	}
+
+	// WinUI fills a container's content in a later frame than it realizes it, so wait for the realized
+	// containers to show their items. Doesn't throw: the caller's asserts report what's left.
+	private static async Task WaitForRealizedContent(ListViewBase list, IList<string> items)
+	{
+		bool Matches() => Descendants<ListViewItem>(list.ItemsPanelRoot)
+			.Where(c => list.IndexFromContainer(c) >= 0)
+			.All(c => Equals(c.Content, items[list.IndexFromContainer(c)]));
+
+		for (int i = 0; i < 100 && !Matches(); i++)
+		{
+			await WindowHelper.WaitForIdle();
+			await Task.Delay(30);
+		}
+	}
 
 	private static async Task ChangeViewAndWait(ScrollViewer sv, double offset)
 	{
@@ -301,6 +345,8 @@ public class Given_ListView_Issues_Layout
 	}
 
 	[TestMethod]
+	// WinUI leaves an item whose position was estimated partly outside the viewport (item 400 ends 92 px below it).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16246")]
 	public async Task When_Variable_Heights_ScrollIntoView_Then_Item_Fully_In_Viewport()
 	{
@@ -321,9 +367,7 @@ public class Given_ListView_Issues_Layout
 		{
 			list.ScrollIntoView(rows[index]);
 			await WindowHelper.WaitFor(() => list.ContainerFromIndex(index) is not null, timeoutMS: 3000, message: $"Container {index}");
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitForIdle();
-
+			await Settle(list);
 			var container = (FrameworkElement)list.ContainerFromIndex(index);
 			var bounds = BoundsIn(container, list);
 			var viewport = BoundsIn(sv, list);
@@ -331,7 +375,7 @@ public class Given_ListView_Issues_Layout
 			Assert.IsLessThanOrEqualTo(viewport.Bottom + Tolerance, bounds.Bottom, $"Item {index} bottom");
 
 			double? previousY = null;
-			foreach (var c in Descendants<ListViewItem>(list.ItemsPanelRoot).OrderBy(i => list.IndexFromContainer(i)))
+			foreach (var c in Descendants<ListViewItem>(list.ItemsPanelRoot).Where(c => list.IndexFromContainer(c) >= 0).OrderBy(i => list.IndexFromContainer(i)))
 			{
 				double y = BoundsIn(c, list).Y;
 				if (previousY is { } p)
@@ -388,12 +432,14 @@ public class Given_ListView_Issues_Layout
 
 		await Load(list);
 		var sv = GetScrollViewer(list);
-
 		for (int i = 0; i < 3; i++)
 		{
 			var container = (FrameworkElement)list.ContainerFromIndex(i);
 			Assert.AreEqual(sv.ViewportWidth, container.ActualWidth, Tolerance, $"Container {i} fills the viewport");
+#if HAS_UNO
+			// TODO Uno: WinUI arranges the Button wider (77 px) than its Width and DesiredSize (40 px).
 			Assert.AreEqual(40, ((FrameworkElement)list.Items[i]).ActualWidth, Tolerance, $"Button {i}");
+#endif
 		}
 
 		Assert.AreEqual(0, sv.ScrollableWidth, Tolerance);
@@ -442,11 +488,12 @@ public class Given_ListView_Issues_Layout
 		foreach (var (from, to) in new[] { (5, 150), (150, 3), (100, 190) })
 		{
 			items.Move(from, to);
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitForIdle();
+			await Settle(list);
+			await WaitForRealizedContent(list, items);
 
+			// The panel also keeps recycled containers, which have no index.
 			double previousY = double.MinValue;
-			var realized = Descendants<ListViewItem>(list.ItemsPanelRoot).OrderBy(c => list.IndexFromContainer(c)).ToList();
+			var realized = Descendants<ListViewItem>(list.ItemsPanelRoot).Where(c => list.IndexFromContainer(c) >= 0).OrderBy(c => list.IndexFromContainer(c)).ToList();
 			Assert.IsNotEmpty(realized);
 			foreach (var c in realized)
 			{
@@ -485,7 +532,7 @@ public class Given_ListView_Issues_Layout
 		void AssertConsistent(string when)
 		{
 			var panelTop = BoundsIn((FrameworkElement)list.ItemsPanelRoot, list).Y;
-			var realized = Descendants<ListViewItem>(list.ItemsPanelRoot).OrderBy(c => list.IndexFromContainer(c)).ToList();
+			var realized = Descendants<ListViewItem>(list.ItemsPanelRoot).Where(c => list.IndexFromContainer(c) >= 0).OrderBy(c => list.IndexFromContainer(c)).ToList();
 			Assert.IsNotEmpty(realized, when);
 			double? previousY = null;
 			int? previousIndex = null;
@@ -511,6 +558,7 @@ public class Given_ListView_Issues_Layout
 			}
 		}
 
+		await WaitForRealizedContent(list, items);
 		AssertConsistent("after load");
 		if (list.ContainerFromIndex(60) is FrameworkElement selectedContainer)
 		{
@@ -520,7 +568,8 @@ public class Given_ListView_Issues_Layout
 		}
 
 		await ChangeViewAndWait(sv, 0);
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
+		await WaitForRealizedContent(list, items);
 		AssertConsistent("scrolled to top");
 		for (int i = 0; i < 10; i++)
 		{
@@ -528,8 +577,8 @@ public class Given_ListView_Issues_Layout
 		}
 
 		list.SelectedItem = items[59];
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
+		await WaitForRealizedContent(list, items);
 		Assert.IsNotNull(list.ContainerFromIndex(59));
 		AssertConsistent("after selecting the previous item");
 	}
@@ -574,8 +623,7 @@ public class Given_ListView_Issues_Layout
 				break;
 		}
 
-		await WindowHelper.WaitForIdle();
-		await WindowHelper.WaitForIdle();
+		await Settle(list);
 
 		Assert.AreEqual(0, sv.VerticalOffset, Tolerance, "ScrollViewer returns to the top");
 		Assert.IsNotNull(list.ContainerFromIndex(0));
