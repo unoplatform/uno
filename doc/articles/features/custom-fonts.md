@@ -68,20 +68,26 @@ You can see an example manifest file from `Uno.Fonts.OpenSans` NuGet package on 
 A font that a `FontFamily` names is loaded the first time text uses it, and that text is laid out again once it has loaded. To have it ready for the first page instead, preload it once the host is built, for example at the start of `OnLaunched`:
 
 ```csharp
-using Microsoft.UI.Text;
-using Windows.UI.Text;
-
 protected override async void OnLaunched(LaunchActivatedEventArgs args)
 {
     // The string must be exactly the one used as FontFamily in the app, including casing.
-    await Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync(
-        "ms-appx:///Assets/Fonts/yourfont01.ttf#ApplicationFont01",
-        FontWeights.Normal,
-        FontStretch.Normal,
-        FontStyle.Normal);
+    await Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("ms-appx:///Assets/Fonts/yourfont01.ttf#ApplicationFont01");
 
     // ... create and activate the main window
 }
+```
+
+This preloads the normal weight, stretch and style. To preload another face, pass it as well:
+
+```csharp
+using Microsoft.UI.Text;
+using Windows.UI.Text;
+
+await Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync(
+    "ms-appx:///Assets/Fonts/yourfont01.ttf#ApplicationFont01",
+    FontWeights.Bold,
+    FontStretch.Normal,
+    FontStyle.Italic);
 ```
 
 Called before the host is built (in `Program.cs`, before `Build()`), `PreloadAsync` returns `false` and logs a warning, because no font provider is registered yet. Preload only the fonts the first page needs: an awaited preload delays that page until the font has loaded.
@@ -91,12 +97,9 @@ Called before the host is built (in `Program.cs`, before `Build()`), `PreloadAsy
 In the browser, emoji and the scripts the app's fonts lack are drawn with Noto fonts that are downloaded when text first needs them (see [Font fallback for unsupported codepoints](#font-fallback-for-unsupported-codepoints)). Until a font arrives, the text that needs it is drawn without it. To download the emoji font before the first emoji appears, preload it by its family name:
 
 ```csharp
-using Microsoft.UI.Text;
-using Windows.UI.Text;
-
 // Downloads Noto Color Emoji (about 5 MB). Completes with false if it can't be loaded. A file that answers with an error,
 // or isn't a font, isn't requested again in that session; after a download that didn't complete, another preload tries again.
-_ = Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("Noto Color Emoji", FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+_ = Uno.UI.Xaml.Media.FontFamilyHelper.PreloadAsync("Noto Color Emoji");
 ```
 
 Call it in `OnLaunched` without awaiting it to start the download as early as possible, or await it, for example behind a splash screen, to have the font before the first page; a fallback font's download gives up after 30 seconds without data, however long it takes while data arrives. One preload covers every weight and style: emoji look the same in bold or italic.
