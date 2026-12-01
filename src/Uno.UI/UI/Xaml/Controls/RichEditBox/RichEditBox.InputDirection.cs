@@ -12,7 +12,7 @@ namespace Microsoft.UI.Xaml.Controls
 	// changes, only while TextAlignment is DetectFromContent (TextBoxBase.cpp, CTextBoxBase::UpdateKeyboardLCID,
 	// UpdateCaretParagraphDirection, SetParagraphDirectionIfEmpty). Where the platform tells the keyboard's language, the
 	// same rule applies on focus and when input lands in an empty paragraph (in place of the input-language change, which
-	// no platform reports). Where it doesn't, the first strong character input brings into a paragraph that has none
+	// Uno's hosts don't report). Where it doesn't, the first strong character input brings into a paragraph that has none
 	// decides. Text set through the API never sets the flag, as on WinUI.
 	partial class RichEditBox
 	{
@@ -29,9 +29,19 @@ namespace Microsoft.UI.Xaml.Controls
 			return new DisposableAction(() => (_hasKeyboardRightToLeftForTesting, _keyboardRightToLeftForTesting) = (false, null));
 		}
 
-		// Whether the active keyboard writes right to left; null where the platform doesn't tell it.
-		private static bool? GetKeyboardRightToLeft()
+		// Whether the active keyboard writes right to left; null where the platform doesn't tell it. WinUI reads the numeric
+		// input scopes as an en-US keyboard (TextBoxBase.cpp, before UpdateKeyboardLCID).
+		private bool? GetKeyboardRightToLeft()
 		{
+			if (InputScope?.Names is { Count: > 0 } names
+				&& names[0].NameValue is Input.InputScopeNameValue.Digits
+					or Input.InputScopeNameValue.TelephoneNumber
+					or Input.InputScopeNameValue.NumericPin
+					or Input.InputScopeNameValue.NumericPassword)
+			{
+				return false;
+			}
+
 			if (_hasKeyboardRightToLeftForTesting)
 			{
 				return _keyboardRightToLeftForTesting;
