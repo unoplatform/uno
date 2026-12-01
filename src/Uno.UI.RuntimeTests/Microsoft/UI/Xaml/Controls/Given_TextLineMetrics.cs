@@ -193,7 +193,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		public async Task When_Runs_Of_Different_Sizes_Share_A_Line()
 		{
 			var metrics = FontMetrics.Parse(await ReadAppFileAsync(LineGapFont));
-			var (smallBaseline, smallSpacing) = metrics.GetTextLineBoundsMetrics(TextLineBounds.Full, 20);
+			var (_, smallSpacing) = metrics.GetTextLineBoundsMetrics(TextLineBounds.Full, 20);
 			var (largeBaseline, largeSpacing) = metrics.GetTextLineBoundsMetrics(TextLineBounds.Full, 30);
 
 			var textBlock = new TextBlock { FontFamily = new FontFamily(LineGapFontFamily), FontSize = 20, UseLayoutRounding = false };
