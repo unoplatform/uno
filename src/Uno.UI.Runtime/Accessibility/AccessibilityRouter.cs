@@ -79,6 +79,7 @@ internal static class AccessibilityRouter
 		UIElementAccessibilityHelper.ExternalOnChildAdded = OnChildAdded;
 		UIElementAccessibilityHelper.ExternalOnChildRemoved = OnChildRemoved;
 		UIElementAccessibilityHelper.ExternalOnTextControlStateChanged = OnTextControlStateChanged;
+		UIElementAccessibilityHelper.ExternalOnItemContainerPrepared = OnItemContainerPrepared;
 		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = OnVisualOffsetOrSizeChanged;
 		VisualAccessibilityHelper.ExternalOnVisualTransformChanged = OnVisualTransformChanged;
 	}
@@ -202,6 +203,9 @@ internal static class AccessibilityRouter
 
 	private static void OnTextControlStateChanged(UIElement element)
 		=> Resolve(element)?.RouteTextControlStateChanged(element);
+
+	private static void OnItemContainerPrepared(UIElement container)
+		=> Resolve(container)?.RouteItemContainerPrepared(container);
 
 	private static void OnVisualOffsetOrSizeChanged(Visual visual)
 	{
