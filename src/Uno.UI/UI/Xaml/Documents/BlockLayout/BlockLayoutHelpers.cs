@@ -933,15 +933,14 @@ internal static class BlockLayoutHelpers
 		TextReadingOrder textReadingOrder = TextReadingOrder.Default;
 		MUX_ASSERT(pLayoutOwner != null);
 
-		// TODO Uno (integrate): TextReadingOrder — RichTextBlock/TextBlock expose TextReadingOrder in WinUI but there
-		// is no Uno DP for it yet. RichTextBlock's engine detects the reading order from the content, which is WinUI's
-		// default for it; TextBlock doesn't lay out through this path.
-		if (pLayoutOwner is RichTextBlock)
+		if (pLayoutOwner is RichTextBlock pRichTextBlock)
 		{
-			textReadingOrder = TextReadingOrder.DetectFromContent;
+			textReadingOrder = pRichTextBlock.TextReadingOrder;
 		}
 		else if (pLayoutOwner is TextBlock)
 		{
+			// TODO Uno (integrate): TextBlock.TextReadingOrder is not implemented, and TextBlock doesn't lay out
+			// through this path.
 			textReadingOrder = TextReadingOrder.Default;
 		}
 		else

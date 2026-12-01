@@ -62,6 +62,9 @@ internal readonly partial struct UnicodeText : IParsedText
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
 	}
 
+	// The direction the content reads in, for a layout given an explicit ParagraphDirection.
+	internal bool IsContentRightToLeft(FlowDirection flowDirection) => IsRightToLeftParagraph(_text, flowDirection);
+
 	// Fallbacks for fonts that don't publish underline/strikeout metrics, as a fraction of the em
 	// size so they track the font size. They approximate what real fonts publish (measured on
 	// Segoe UI/Arial/Times New Roman/Consolas: ~0.05 em thickness, ~0.1 em under and ~0.25 em over
@@ -322,12 +325,12 @@ internal readonly partial struct UnicodeText : IParsedText
 		// The size of an InlineUIContainer is measured when shaping, so a shaping that holds one isn't reused.
 		if (previousLayout is not null && inlines is Inline[] inlineArray && inlineContainers is null)
 		{
-			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, fontListener, shapingCache, out fresh);
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, options.ParagraphDirection, fontListener, shapingCache, out fresh);
 			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else
 		{
-			shaped = ShapedText.CreateOnce(inlines, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
+			shaped = ShapedText.CreateOnce(inlines, flowDirection, options.ParagraphDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 			_shapedText = null;
 		}
 		using var freshBiDi = fresh?.BiDi ?? default;
@@ -348,7 +351,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			_lines = [];
 			_firstResumedLine = 0;
 			_defaultFontDetails = defaultFontDetails;
-			_rtl = flowDirection is FlowDirection.RightToLeft;
+			_rtl = (options.ParagraphDirection ?? flowDirection) is FlowDirection.RightToLeft;
 			_textAlignment = textAlignment ?? TextAlignment.Left;
 			var (naturalHeight, naturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, false, true);
 			_endingNewLineLineHeight = endingParagraphLayout is null
@@ -393,7 +396,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		textAlignment ??= shaped.AlignmentFromText;
 		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
 		// shaping has just opened one, otherwise it is opened again here.
-		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
+		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, options.ParagraphDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
 		// Null when ICU reads _text itself; otherwise the index in ICU's text of each index in _text (see ParagraphBiDi.Create).
 		var textToBidi = fresh is not null ? freshBiDi.TextToBidi : reusedShapingBiDi.TextToBidi;

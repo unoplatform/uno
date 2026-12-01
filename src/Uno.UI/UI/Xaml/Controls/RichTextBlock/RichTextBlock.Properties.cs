@@ -407,6 +407,31 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
+		#region TextReadingOrder Dependency Property
+
+		/// <summary>
+		/// Gets or sets a value that indicates how the reading order of each paragraph is determined: from its content
+		/// (the default), or from the <see cref="FrameworkElement.FlowDirection"/>.
+		/// </summary>
+		public TextReadingOrder TextReadingOrder
+		{
+			get => (TextReadingOrder)GetValue(TextReadingOrderProperty);
+			set => SetValue(TextReadingOrderProperty, value);
+		}
+
+		// CRichTextBlock::CRichTextBlock defaults it to DetectFromContent, and a change invalidates the content.
+		public static DependencyProperty TextReadingOrderProperty { get; } =
+			DependencyProperty.Register(
+				nameof(TextReadingOrder),
+				typeof(TextReadingOrder),
+				typeof(RichTextBlock),
+				new FrameworkPropertyMetadata(
+					TextReadingOrder.DetectFromContent,
+					FrameworkPropertyMetadataOptions.AffectsMeasure,
+					propertyChangedCallback: (s, e) => ((RichTextBlock)s).InvalidateRichTextBlock()));
+
+		#endregion
+
 		#region Padding Dependency Property
 
 		public Thickness Padding
