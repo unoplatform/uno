@@ -295,6 +295,14 @@ internal static class NotoFontFallbackService
 		public Task<bool?> FetchFontFamily(string fontFamily)
 			=> fontFamily == EmojiFallbackData.FontFamily ? _emojiService.FetchFontFamily(fontFamily) : _textService.FetchFontFamily(fontFamily);
 
+		public bool IsToFetch(string fontFamily) => ServiceFor(fontFamily).IsToFetch(fontFamily);
+
+		public Task? GetFetch(string fontFamily) => ServiceFor(fontFamily).GetFetch(fontFamily);
+
+		public bool? GetFetchResult(string fontFamily) => ServiceFor(fontFamily).GetFetchResult(fontFamily);
+
+		private IFontFallbackService ServiceFor(string fontFamily) => fontFamily == EmojiFallbackData.FontFamily ? _emojiService : _textService;
+
 		public void MarkFailedToLoad(string fontFamily)
 		{
 			if (fontFamily == EmojiFallbackData.FontFamily)

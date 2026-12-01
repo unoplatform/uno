@@ -219,7 +219,8 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	private static readonly Brush _blackBrush = new SolidColorBrush(Colors.Black);
 	private static readonly Dictionary<int, HashSet<IFontCacheUpdateListener>> _codepointToListeners = new();
-	private static readonly Dictionary<string, HashSet<IFontCacheUpdateListener>> _fontFamilyToListeners = new();
+	// Texts waiting for a family to load, held weakly: a text that goes away while it waits can be collected.
+	private static readonly Dictionary<string, ConditionalWeakTable<IFontCacheUpdateListener, object?>> _fontFamilyToListeners = new();
 	private readonly string _text;
 	private readonly List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)> _xyTable;
 	private readonly List<(int start, int end, LinkedListNode<Cluster> cluster)> _indexToCluster;
@@ -2765,6 +2766,71 @@ internal readonly partial struct UnicodeText : IParsedText
 	private const int UScriptCommon = 0;
 	private const int UScriptInherited = 1;
 
+	// A FontFamily list's own families come before the system fallback, in the run's font size and style.
+	private static FontDetails? GetListedFont(Inline inline, string[]? families, ReadOnlySpan<char> characters, IFontCacheUpdateListener fontListener, out bool fontPending)
+	{
+		fontPending = false;
+		if (families is null)
+		{
+			return null;
+		}
+
+		var font = FontDetailsCache.GetListedFont(families, characters, inline.FontInfo.FontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle, out var pending);
+		if (pending is var (family, loading))
+		{
+			// A family before the one found, or the one wanted, is still loading: the result may change when it has.
+			fontPending = true;
+			ListenForFamily(family, loading, fontListener);
+		}
+
+		return font;
+	}
+
+	// A listed fallback family the browser hasn't downloaded is passed over until it has, and the text takes it from its next
+	// layout: a shaping made without it isn't kept.
+	private static bool HasListedFamilyToDownload(string[] families)
+	{
+		foreach (var family in families)
+		{
+			if (FontFallback.IsFamilyToDownload(family))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// Whether a character can continue the grapheme cluster before it, checked before the full grapheme scan: a mark, a
+	// joiner or other format character, a Hangul jamo, or a surrogate (emoji modifiers, tags and regional indicators).
+	private static bool CanExtendCluster(char next)
+		=> next >= 0x300
+			&& (char.IsSurrogate(next)
+				|| next is (>= (char)0x1100 and <= (char)0x11FF) or (>= (char)0xD7B0 and <= (char)0xD7FF)
+				|| CharUnicodeInfo.GetUnicodeCategory(next) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format);
+
+	// The length of the cluster at index, with the first listed family that has all of it, when it has more than one codepoint
+	// and the text's own font lacks part of it. 0 otherwise: each codepoint then takes its font on its own.
+	private static int GetListedClusterLength(Inline inline, string[] families, string text, int index, int codepointLength, IFontCacheUpdateListener fontListener, out FontDetails? clusterFont, out bool fontPending)
+	{
+		clusterFont = null;
+		fontPending = false;
+
+		if (index + codepointLength >= text.Length || !CanExtendCluster(text[index + codepointLength]))
+		{
+			return 0;
+		}
+
+		var length = StringInfo.GetNextTextElementLength(text, index);
+		if (length <= codepointLength || FontDetailsCache.HasEveryCodepoint(inline.FontInfo.FontHandle, text.AsSpan(index, length)))
+		{
+			return 0;
+		}
+
+		clusterFont = GetListedFont(inline, families, text.AsSpan(index, length), fontListener, out fontPending);
+		return clusterFont is null ? 0 : length;
+	}
+
 	/// <param name="fontPending">
 	/// Whether a font that could take this codepoint is still loading: the listener is then invalidated when it loads,
 	/// and the result may change.
@@ -2786,19 +2852,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		{
 			// Once loaded, the symbols font takes the codepoints it has, even from a fallback returned below.
 			fontPending = true;
-			if (!_fontFamilyToListeners.TryGetValue(FeatureConfiguration.Font.SymbolsFont, out var fontFamilyListeners))
-			{
-				fontFamilyListeners = new();
-				_fontFamilyToListeners[FeatureConfiguration.Font.SymbolsFont] = fontFamilyListeners;
-			}
-			if (fontFamilyListeners.Add(fontListener))
-			{
-				symbolsFontTask.loadedTask.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
-				{
-					fontFamilyListeners.Remove(fontListener);
-					fontListener.Invalidate();
-				}));
-			}
+			ListenForFamily(FeatureConfiguration.Font.SymbolsFont, symbolsFontTask.loadedTask, fontListener);
 		}
 
 		var providerFallback = TryGetProviderFallbackFont(codepoint, fontSize, fontWeight, fontStretch, fontStyle, fontListener, out var providerPending);
@@ -2902,6 +2956,41 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		return null;
+	}
+
+	/// <summary>The texts waiting for a family to load. For tests.</summary>
+	internal static int FamilyListenersForTests(string family)
+		=> _fontFamilyToListeners.TryGetValue(family, out var listeners) ? listeners.Count() : 0;
+
+	/// <summary>The texts laid out again because a family they waited for loaded. For tests.</summary>
+	internal static int FamilyRelayoutsForTests { get; private set; }
+
+	// The text is laid out again once the family has loaded, but not after its download failed; a text waiting for a family
+	// is listed once.
+	private static void ListenForFamily(string family, global::System.Threading.Tasks.Task font, IFontCacheUpdateListener fontListener)
+	{
+		if (!_fontFamilyToListeners.TryGetValue(family, out var fontFamilyListeners))
+		{
+			fontFamilyListeners = new();
+			_fontFamilyToListeners[family] = fontFamilyListeners;
+		}
+
+		if (fontFamilyListeners.TryAdd(fontListener, null))
+		{
+			var weakListener = new WeakReference<IFontCacheUpdateListener>(fontListener);
+			font.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
+			{
+				if (weakListener.TryGetTarget(out var listener))
+				{
+					fontFamilyListeners.Remove(listener);
+					if (FontFallback.GetFamilyDownloadResult(family) is not false)
+					{
+						FamilyRelayoutsForTests++;
+						listener.Invalidate();
+					}
+				}
+			}));
+		}
 	}
 
 	// A lone surrogate shows up when an inline boundary splits a pair or a pair arrives one code unit at a time

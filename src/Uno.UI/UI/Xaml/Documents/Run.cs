@@ -113,6 +113,7 @@ namespace Microsoft.UI.Xaml.Documents
 
 #nullable enable
 		private List<Segment>? _segments;
+		private global::System.Threading.Tasks.Task? _pendingListedFont;
 
 		internal IReadOnlyList<Segment> Segments => _segments ??= GetSegments();
 
@@ -311,6 +312,10 @@ namespace Microsoft.UI.Xaml.Documents
 				{
 					currentFont = defaultFont;
 				}
+				else if (GetListedFont(codepoint) is { } listedFont)
+				{
+					currentFont = listedFont;
+				}
 				else
 				{
 					var match = FontProvider.Current.MatchCharacterAsync(codepoint, FontWeight, FontStretch, FontStyle, (float)FontSize);
@@ -371,6 +376,35 @@ namespace Microsoft.UI.Xaml.Documents
 			}
 
 			return (leadingSpaces, trailingSpaces, lineBreakLength, segmentFont, i);
+		}
+
+		// A FontFamily list's own families come before the system fallback. The text is laid out again once a family that a
+		// character waits for has loaded.
+		private IFont? GetListedFont(int codepoint)
+		{
+			if (ListedFamilies is not { } families)
+			{
+				return null;
+			}
+
+			Span<char> characters = stackalloc char[2];
+			var length = new Rune(codepoint).EncodeToUtf16(characters);
+			var font = FontDetailsCache.GetListedFont(families, characters[..length], FontInfo.FontSize, FontWeight, FontStretch, FontStyle, out var pending);
+			if (pending is var (family, loading) && !ReferenceEquals(loading, _pendingListedFont))
+			{
+				// Held weakly, as UnicodeText does: a run that goes away while it waits can be collected.
+				_pendingListedFont = loading;
+				var weakRun = new WeakReference<Run>(this);
+				loading.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
+				{
+					if (weakRun.TryGetTarget(out var run) && FontFallback.GetFamilyDownloadResult(family) is not false)
+					{
+						run.OnFontLoaded();
+					}
+				}));
+			}
+
+			return font?.FontHandle;
 		}
 
 		// Two handles are the "same font" for segment-grouping when they refer to the same family (fallback
