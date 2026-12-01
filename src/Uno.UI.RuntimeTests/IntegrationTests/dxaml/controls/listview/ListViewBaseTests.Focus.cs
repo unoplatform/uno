@@ -352,6 +352,8 @@ public partial class ListViewBaseTests
 		});
 	}
 
+	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 	[TestMethod]
 	public async Task ValidateNonGroupingFocusOrderWithTabNavigationLocal()
 	{
@@ -688,6 +690,8 @@ public partial class ListViewBaseTests
 		UIExecutor.Execute(() => { Verify.AreEqual(afterButton, FocusManager.GetFocusedElement(TestServices.WindowHelper.WindowContent.XamlRoot)); });
 	}
 
+	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 	[TestMethod]
 	[RequiresFullWindow]
 	[TestProperty("Description", "If focus is set to a ListViewItem programmatically (or via 2D navigation) and the item is then selected, it should not require 2 tabs to move focus out of the ListView.")]

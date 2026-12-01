@@ -952,6 +952,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await VerifyTabOrder(KeyboardNavigationMode.Cycle, VerifyTabOrderFlags.UseStackPanelAsItemsPanel, expectedFocusSequence);
 		}
 
+		// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 		[TestMethod]
 		[RequiresFullWindow]
 		public async Task VerifyTabOrderWithOnceTabNavigation()
@@ -990,6 +992,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await VerifyTabOrder(KeyboardNavigationMode.Cycle, VerifyTabOrderFlags.UseHeaderAndFooter | VerifyTabOrderFlags.UseStackPanelAsItemsPanel, "[B][H][1][.1][2][.1][3][.1][F][H][F][.1][3][.1][2][.1][1][H][F]");
 		}
 
+		// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 		[TestMethod]
 		[RequiresFullWindow]
 		public async Task VerifyTabOrderWithOnceTabNavigationHeaderAndFooter()
@@ -1015,6 +1019,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await VerifyTabOrder(KeyboardNavigationMode.Cycle, VerifyTabOrderFlags.UseGroupedItems | VerifyTabOrderFlags.UseVirtualizingStackPanelAsItemsPanel, "[B][11][12][21][22][11][12][21][12][11][22][21][12][11][22]");
 		}
 
+		// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 		[TestMethod]
 		[RequiresFullWindow]
 		public async Task VerifyTabOrderWithGroupedItemsAndOnceTabNavigation()
@@ -1041,6 +1047,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await VerifyTabOrder(KeyboardNavigationMode.Cycle, VerifyTabOrderFlags.UseHeaderAndFooter | VerifyTabOrderFlags.UseGroupedItems | VerifyTabOrderFlags.UseVirtualizingStackPanelAsItemsPanel, "[B][H][11][12][21][22][H][11][12][11][H][22][21][12][11][H][22]");
 		}
 
+		// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 		[TestMethod]
 		[RequiresFullWindow]
 		public async Task VerifyTabOrderWithGroupedItemsOnceTabNavigationHeaderAndFooter()
@@ -1049,6 +1057,8 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			await VerifyTabOrder(KeyboardNavigationMode.Once, VerifyTabOrderFlags.UseHeaderAndFooter | VerifyTabOrderFlags.UseGroupedItems | VerifyTabOrderFlags.UseVirtualizingStackPanelAsItemsPanel, "[B][H][11][A][B][A][11][H][B]");
 		}
 
+		// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 		[TestMethod]
 		[RequiresFullWindow]
 		public async Task VerifyTabOrderWithVirtualizedItemsAndLocalTabNavigation()
