@@ -35,8 +35,12 @@ internal static class FontDetailsCache
 	// lookup. Dropped fonts are only re-created; the typefaces behind them stay with the font provider.
 	private const int MaxFontsPerGeneration = 512;
 
-	private static Dictionary<FontEntry, (FontDetails details, Task<FontDetails> loadedTask)> _fonts = new();
-	private static Dictionary<FontEntry, (FontDetails details, Task<FontDetails> loadedTask)> _previousFonts = new();
+	// The font as asked for, beside what text draws with: a font that fails to load is replaced by a stand-in, and only
+	// the request's own result tells a preload that it didn't load.
+	private readonly record struct CachedFont(FontDetails Details, Task<FontDetails> LoadedTask, Task<IFont?> RequestedTask);
+
+	private static Dictionary<FontEntry, CachedFont> _fonts = new();
+	private static Dictionary<FontEntry, CachedFont> _previousFonts = new();
 	private static readonly object _fontCacheGate = new();
 
 	// Loaded URI font files, keyed by the manifest-resolved uri (which is the source uri when there is no
@@ -179,7 +183,7 @@ internal static class FontDetailsCache
 				: null);
 	}
 
-	private static (FontDetails details, Task<FontDetails> loadedTask) CreateFont(FontEntry key, FontWeight weight, FontStretch stretch, FontStyle style)
+	private static CachedFont CreateFont(FontEntry key, FontWeight weight, FontStretch stretch, FontStyle style)
 	{
 		var fontTask = GetFontInternal(key.Name, weight, stretch, style, key.FontSize);
 
@@ -189,7 +193,7 @@ internal static class FontDetailsCache
 		if (font is not null)
 		{
 			var details = FontDetails.Create(font, key.FontSize);
-			return (details, AwaitDetails(fontTask, null, details, key, key.FontSize));
+			return new(details, AwaitDetails(fontTask, null, details, key, key.FontSize), fontTask);
 		}
 
 		if (typeof(Inline).Log().IsEnabled(LogLevel.Debug))
@@ -204,22 +208,22 @@ internal static class FontDetailsCache
 		if (GetDefaultTextFont(key, weight, stretch, style) is { } defaultFont)
 		{
 			// The entry's details stay its placeholder once it has loaded, so take the loaded font when it is there.
-			var details = defaultFont.loadedTask.IsCompletedSuccessfully ? defaultFont.loadedTask.Result : defaultFont.details;
-			return (details, AwaitDetails(fontTask, defaultFont.loadedTask, details, key, key.FontSize));
+			var details = defaultFont.LoadedTask.IsCompletedSuccessfully ? defaultFont.LoadedTask.Result : defaultFont.Details;
+			return new(details, AwaitDetails(fontTask, defaultFont.LoadedTask, details, key, key.FontSize), fontTask);
 		}
 
 		var fallback = FontDetails.Create(
 			FontProvider.MatchFamily(FeatureConfiguration.Font.DefaultTextFontFamily, weight, stretch, style, key.FontSize)
 				?? FontProvider.GetDefaultFont(weight, stretch, style, key.FontSize),
 			key.FontSize);
-		return (fallback, AwaitDetails(fontTask, null, fallback, key, key.FontSize));
+		return new(fallback, AwaitDetails(fontTask, null, fallback, key, key.FontSize), fontTask);
 	}
 
 	/// <summary>
 	/// The default text font, for a family that could not be resolved, or null when the family is the default text
 	/// font itself. Called with <see cref="_fontCacheGate"/> held, which is reentrant.
 	/// </summary>
-	private static (FontDetails details, Task<FontDetails> loadedTask)? GetDefaultTextFont(FontEntry key, FontWeight weight, FontStretch stretch, FontStyle style)
+	private static CachedFont? GetDefaultTextFont(FontEntry key, FontWeight weight, FontStretch stretch, FontStyle style)
 	{
 		var defaultName = FeatureConfiguration.Font.DefaultTextFontFamily;
 		if (string.IsNullOrEmpty(defaultName) || string.Equals(key.Name, defaultName, StringComparison.OrdinalIgnoreCase))
@@ -227,7 +231,7 @@ internal static class FontDetailsCache
 			return null;
 		}
 
-		return GetFont(defaultName, key.FontSize, weight, stretch, style);
+		return GetCachedFont(defaultName, key.FontSize, weight, stretch, style);
 	}
 
 	private static async Task<FontDetails> AwaitDetails(Task<IFont?> task, Task<FontDetails>? defaultTask, FontDetails fallback, FontEntry key, float fontSize)
@@ -261,6 +265,36 @@ internal static class FontDetailsCache
 	}
 
 	public static (FontDetails details, Task<FontDetails> loadedTask) GetFont(
+		string? name,
+		float fontSize,
+		FontWeight weight,
+		FontStretch stretch,
+		FontStyle style)
+	{
+		var font = GetCachedFont(name, fontSize, weight, stretch, style);
+		return (font.Details, font.LoadedTask);
+	}
+
+	/// <summary>
+	/// Loads a font as <see cref="GetFont"/> does, and tells whether the font that loaded is the one asked for: false when
+	/// a stand-in takes its place (a file that didn't load or isn't a font, a family the platform doesn't have), which text
+	/// then draws with. The default text family counts as loaded when the platform's default font stands in for it.
+	/// </summary>
+	public static async Task<bool> LoadRequestedFontAsync(
+		string? name,
+		float fontSize,
+		FontWeight weight,
+		FontStretch stretch,
+		FontStyle style)
+	{
+		var font = GetCachedFont(name, fontSize, weight, stretch, style);
+
+		// LoadedTask awaits the request and never faults, so the request has completed once it has.
+		await font.LoadedTask;
+		return font.RequestedTask is { IsCompletedSuccessfully: true, Result: not null };
+	}
+
+	private static CachedFont GetCachedFont(
 		string? name,
 		float fontSize,
 		FontWeight weight,
