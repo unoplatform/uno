@@ -37,7 +37,7 @@ internal sealed class FallbackReachability
 	internal static int LoggedForTests { get; set; }
 
 	/// <summary>The last warning about the downloads. For tests.</summary>
-	internal static string? LastLogForTests;
+	internal static string? LastLogForTests { get; set; }
 
 	/// <summary>Raised when the host answers after a failure: a text drawn without a fallback font may get it now.</summary>
 	internal static event EventHandler? Recovered;
