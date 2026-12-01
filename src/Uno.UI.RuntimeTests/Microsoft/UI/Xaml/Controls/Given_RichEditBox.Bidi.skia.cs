@@ -2,6 +2,8 @@ using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.System;
 using static Private.Infrastructure.TestServices;
 using static Uno.UI.RuntimeTests.Helpers.TextInkHelper;
 
@@ -72,6 +74,45 @@ public partial class Given_RichEditBox
 			{
 				Assert.IsTrue(caret.X < 20, $"The caret should be on the left: {caret}.");
 			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Left and Right follow the caret's own paragraph: in a right-to-left one, Left moves forward in the text.
+	[TestMethod]
+	[DataRow(true, 0, 2, 3)]
+	[DataRow(false, 0, 2, 1)]
+	[DataRow(true, 1, 8, 9)]
+	[DataRow(true, 1, 3, 2)]
+	public async Task When_Arrow_Left_Follows_Caret_Paragraph(bool flagHebrew, int layout, int caret, int expected)
+	{
+		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
+		try
+		{
+			var sut = await ShowFocusedRichEditBox();
+			var hebrew = HebrewWord1 + " " + HebrewWord2;
+			var text = layout == 0 ? hebrew : "Hello\r" + hebrew;
+			sut.Document.SetText(TextSetOptions.None, text);
+			if (flagHebrew)
+			{
+				var start = layout == 0 ? 0 : 6;
+				sut.Document.GetRange(start, start).ParagraphFormat.RightToLeft = FormatEffect.On;
+			}
+			sut.Document.Selection.SetRange(caret, caret);
+			await WindowHelper.WaitForIdle();
+
+			RaiseKey(sut, VirtualKey.Left);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(expected, sut.Document.Selection.StartPosition, "Left");
+
+			sut.Document.Selection.SetRange(caret, caret);
+			await WindowHelper.WaitForIdle();
+			RaiseKey(sut, VirtualKey.Right);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(2 * caret - expected, sut.Document.Selection.StartPosition, "Right");
 		}
 		finally
 		{
