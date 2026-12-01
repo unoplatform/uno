@@ -593,7 +593,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var position = view.PixelPositionToTextPosition(point, false, out _);
-			return view.GetCharacterIndex((int)position);
+			return view.GetFlatCharacterIndex((int)position);
 		}
 
 		// Called by a link hit-test that resolves a text position, in this element or an overflow column. The callers
