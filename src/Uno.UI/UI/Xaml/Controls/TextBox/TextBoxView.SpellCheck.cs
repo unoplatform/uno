@@ -274,14 +274,8 @@ internal partial class TextBoxView
 		{
 			var offset = new Vector3(0, top, 0);
 			var size = new Vector2(Width, Math.Max(1, bottom - top));
-			if (Offset != offset)
-			{
-				Offset = offset;
-			}
-			if (Size != size)
-			{
-				Size = size;
-			}
+			Offset = offset;
+			Size = size;
 		}
 
 		public void Invalidate()
