@@ -929,4 +929,35 @@ public class Given_TextBlock_Bidi
 		await Task.CompletedTask;
 #endif
 	}
+
+	// The visually leftmost character of a right-to-left line, here the paragraph's last one, is drawn on the left: its
+	// rectangle (and so its caret and selection) is there too, not at the line's right edge.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Uno's text engine; needs a Hebrew font.
+	public async Task When_Rtl_Line_Leftmost_Character_Rect_Is_On_Its_Ink()
+	{
+#if HAS_UNO
+		var sut = CreateTextBlock(FlowDirection.RightToLeft, R("שלום עול", Colors.Red), R("ם", Colors.Blue));
+		sut.Width = 300;
+		try
+		{
+			var (host, bitmap) = await Show(sut);
+			var last = DrawnX(bitmap, Colors.Blue);
+			Assert.IsTrue(last.Max < InkX(bitmap, Colors.Red).Min, $"Precondition: the last character ({last}) is drawn leftmost.");
+			// The engine's rect is physical, from the element's left edge, whether or not the element is mirrored: place it
+			// from the element's box, which a mirror leaves where it is.
+			var engine = sut.ParsedText.GetRectForIndex(sut.Text.Length - 1);
+			var box = sut.TransformToVisual(host).TransformBounds(new Windows.Foundation.Rect(0, 0, sut.RenderSize.Width, sut.RenderSize.Height));
+			var rect = new Windows.Foundation.Rect(box.X + engine.X, box.Y + engine.Y, engine.Width, engine.Height);
+
+			Assert.IsTrue(rect.Left <= last.Min + 3 && rect.Right >= last.Max - 3, $"The last character's rectangle ({rect}) should cover its ink ({last}).");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+#else
+		await Task.CompletedTask;
+#endif
+	}
 }
