@@ -1046,11 +1046,6 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 	// its baseline is refreshed when the provider is created (SeedAutomaticPropertyBaseline).
 	protected override bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer)
 	{
-		if (!IsAccessibilityEnabled)
-		{
-			return false;
-		}
-
 		// A peer that reports through another peer's provider (EventsSource) can't be seeded: nothing lists
 		// the peers pointing at a source. Keep evaluating it on every arrange.
 		if (!ReferenceEquals(peer.ResolveProviderPeer(resolveEventsSource: true), peer))

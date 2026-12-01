@@ -456,16 +456,21 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		{
 			return CanReceiveAutomaticPropertyChanges(peer);
 		}
-		catch (Exception ex)
+		catch (Exception ex) when (ex is not OutOfMemoryException)
 		{
-			if (this.Log().IsEnabled(LogLevel.Debug))
+			// The first failure is visible by default, later ones (once per peer per flush) only at Debug.
+			var level = _hasLoggedGateFailure ? LogLevel.Debug : LogLevel.Warning;
+			_hasLoggedGateFailure = true;
+			if (this.Log().IsEnabled(level))
 			{
-				this.Log().Debug($"CanReceiveAutomaticPropertyChanges failed for {peer.GetType().Name}: {ex}");
+				this.Log().Log(level, $"CanReceiveAutomaticPropertyChanges failed for {peer.GetType().Name}, raising anyway: {ex}");
 			}
 
 			return true;
 		}
 	}
+
+	private bool _hasLoggedGateFailure;
 
 	// ──────────────────────────────────────────────────────────────
 	//  Shared: IAutomationPeerListener — Property change routing
