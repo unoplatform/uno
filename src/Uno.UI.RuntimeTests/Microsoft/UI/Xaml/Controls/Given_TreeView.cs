@@ -519,7 +519,11 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 
 			// The panel keeps a recycled container as its child, in the recycle queue, so count the realized ones.
 			int GetRealizedCount() => treeView.FindVisualChildByType<ItemsStackPanel>().Children
+#if HAS_UNO
 				.Count(c => c.GetVirtualizationInformationOrNull() is { IsRealized: true });
+#else
+				.Count(c => c.Visibility == Visibility.Visible);
+#endif
 
 			Assert.AreEqual(2, GetRealizedCount());
 

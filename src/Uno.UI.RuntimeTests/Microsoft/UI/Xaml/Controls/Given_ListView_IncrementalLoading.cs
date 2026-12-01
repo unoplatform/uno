@@ -1,4 +1,5 @@
 using System;
+using MUXControlsTestApp.Utilities;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -113,7 +114,7 @@ public class Given_ListView_IncrementalLoading
 		return list;
 	}
 
-	private static ScrollViewer GetScrollViewer(ListViewBase list) => (ScrollViewer)list.GetTemplateChild("ScrollViewer");
+	private static ScrollViewer GetScrollViewer(ListViewBase list) => list.FindVisualChildByType<ScrollViewer>();
 
 	private static int LastVisible(ListViewBase list) => list.ItemsPanelRoot switch
 	{

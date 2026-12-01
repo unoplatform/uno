@@ -1,3 +1,4 @@
+#if HAS_UNO // Checks Uno internals (composition visuals, virtualization info, panel state).
 #nullable enable
 
 using System;
@@ -473,3 +474,4 @@ public class Given_CarouselPanel
 		}
 	}
 }
+#endif

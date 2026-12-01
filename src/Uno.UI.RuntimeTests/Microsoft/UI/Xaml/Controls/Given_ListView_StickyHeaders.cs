@@ -1,3 +1,4 @@
+#if HAS_UNO // Checks Uno internals (composition visuals, virtualization info, panel state).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -328,3 +329,4 @@ public class Given_ListView_StickyHeaders
 		return null;
 	}
 }
+#endif

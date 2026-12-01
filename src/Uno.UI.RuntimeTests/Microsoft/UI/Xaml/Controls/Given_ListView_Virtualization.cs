@@ -1,4 +1,5 @@
 using System;
+using MUXControlsTestApp.Utilities;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
@@ -106,7 +107,7 @@ public class Given_ListView_Virtualization
 		return list;
 	}
 
-	private static ScrollViewer GetScrollViewer(ListViewBase list) => (ScrollViewer)list.GetTemplateChild("ScrollViewer");
+	private static ScrollViewer GetScrollViewer(ListViewBase list) => list.FindVisualChildByType<ScrollViewer>();
 
 	private static Rect Bounds(FrameworkElement element) =>
 		element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
