@@ -23,7 +23,7 @@ public class SpellCheckingService : ISpellCheckingService
 	// remembered. The dictionaries are read once, when the service is created, so a verdict holds for the service's
 	// lifetime. Two generations bound the memory: when the current one is full it becomes the previous one, and a word
 	// found only in the previous one moves back to the current one.
-	internal static readonly int RememberedVerdictsPerGeneration = 32 * 1024;
+	internal const int RememberedVerdictsPerGeneration = 32 * 1024;
 
 	private readonly List<WordList> _wordLists = GetWordLists();
 	// Layouts call the service on the UI thread; the lock keeps the two generations consistent for any other caller.
