@@ -71,7 +71,8 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13384")]
-	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
+	// WASM (HTML5) never leaves Opening so Paused is unreachable. On macOS (AVPlayer) this element, whose height
+	// only the video gives, keeps a zero height and times out at load.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_NotAutoPlay_Source()
 	{
@@ -94,8 +95,8 @@ public partial class Given_MediaPlayerElement
 	}
 
 	[TestMethod]
-	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
+	// WASM (HTML5) never leaves Opening so Paused is unreachable.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Source_Set_While_ThreadPool_Busy_Media_Still_Opens()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -183,7 +184,8 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13384")]
-	// The macOS (AVPlayer) and WASM (HTML5) backends never leave Opening, so the Paused wait below times out.
+	// The WASM (HTML5) backend never leaves Opening, and the macOS (AVPlayer) one plays, so neither reaches the Paused
+	// this waits for.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_AutoPlay_Source()
 	{
