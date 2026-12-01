@@ -352,7 +352,7 @@ namespace Uno.UI.Tests.Text
 		public void When_Font_Loads_Then_Previous_View_Still_Answers()
 		{
 			using var minBlock = MinBlock(64);
-			var (stack, feed) = Create(Paragraphs(40, 20));
+			var (stack, _) = Create(Paragraphs(40, 20));
 			var view = stack.Layout(100, "key", null, _listener, out _);
 			var rect = view.GetRectForIndex(700);
 			var generation = stack.FontGeneration;
