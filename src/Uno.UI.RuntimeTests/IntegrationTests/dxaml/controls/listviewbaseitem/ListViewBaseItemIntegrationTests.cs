@@ -555,40 +555,19 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			VerifyTickNotMirrored("GridViewItem", gridViewLtrTick, gridViewRtlTick);
 		}
 
-		// Compares the tick's column profiles: an unmirrored tick matches the LTR profile better than its reverse.
-		private static void VerifyTickNotMirrored(string name, int[] ltr, int[] rtl)
+		// A check mark's lowest point sits left of its center: mirrored, it would sit right of it.
+		private static void VerifyTickNotMirrored(string name, double ltr, double rtl)
 		{
-			// Pixel snapping can shift the tick by a pixel between the two directions, so compare at the best alignment.
-			static int Distance(int[] a, int[] b)
-			{
-				var best = int.MaxValue;
-				for (var shift = -2; shift <= 2; shift++)
-				{
-					var d = 0;
-					for (var i = 0; i < a.Length; i++)
-					{
-						var j = i + shift;
-						d += Math.Abs(a[i] - (j >= 0 && j < b.Length ? b[j] : 0));
-					}
-
-					best = Math.Min(best, d);
-				}
-
-				return best;
-			}
-
-			var same = Distance(rtl, ltr);
-			var mirrored = Distance(rtl, ltr.Reverse().ToArray());
-
-			var profiles = $"LTR [{string.Join(",", ltr)}], RTL [{string.Join(",", rtl)}]";
-			VERIFY_IS_TRUE(ltr.Sum() > 0, $"{name}: no tick found in the check box. {profiles}");
-			VERIFY_IS_TRUE(same < mirrored, $"{name}: the tick is drawn mirrored. {profiles}");
+			var positions = $"lowest point of the tick at {ltr:P0} LTR, {rtl:P0} RTL";
+			VERIFY_IS_TRUE(!double.IsNaN(ltr) && !double.IsNaN(rtl), $"{name}: no tick found in the check box. {positions}");
+			VERIFY_IS_TRUE(ltr < 0.5, $"{name}: the tick isn't drawn as a check mark. {positions}");
+			VERIFY_IS_TRUE(rtl < 0.5, $"{name}: the tick is drawn mirrored. {positions}");
 		}
 
 		// Where the check box of the first item is drawn, as a fraction of the item's width: the pixels that change most on selection.
-		// Also the tick's pixel count per column of the box, left to right on screen.
+		// Also where the tick's lowest point is, as a fraction of the box's width, left to right on screen.
 		// The window is captured, as a capture of the item alone leaves out the list's RTL mirroring.
-		private static async Task<(double CenterX, int[] TickColumns)> GetCheckBox(ListViewBase list)
+		private static async Task<(double CenterX, double TickLowestPoint)> GetCheckBox(ListViewBase list)
 		{
 			FrameworkElement root = null;
 			Rect bounds = default;
@@ -673,29 +652,37 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			}
 
 			var fill = histogram.OrderByDescending(kv => kv.Value).First().Key;
-			var tick = new int[right - left + 1];
-			for (var y = top; y <= bottom; y++)
+			var lowest = int.MinValue;
+			long lowestSum = 0;
+			var lowestCount = 0;
+			for (var x = left; x <= right; x++)
 			{
-				for (var x = left; x <= right; x++)
+				var column = Enumerable.Range(top, bottom - top + 1)
+					.Where(y => selected.GetPixel(x, y) is var c && Math.Abs(c.R - fill.R) + Math.Abs(c.G - fill.G) + Math.Abs(c.B - fill.B) > 200)
+					.ToArray();
+
+				// A column as tall as the box is its border, which the selection redraws too: it isn't part of the tick.
+				if (column.Length == 0 || column.Length >= bottom - top)
 				{
-					var c = selected.GetPixel(x, y);
-					if (Math.Abs(c.R - fill.R) + Math.Abs(c.G - fill.G) + Math.Abs(c.B - fill.B) > 200)
-					{
-						tick[x - left]++;
-					}
+					continue;
+				}
+
+				var y = column.Max();
+				if (y > lowest)
+				{
+					(lowest, lowestSum, lowestCount) = (y, 0, 0);
+				}
+
+				if (y == lowest)
+				{
+					lowestSum += x;
+					lowestCount++;
 				}
 			}
 
-			// A column as tall as the box is its border, which the selection redraws too: it isn't part of the tick.
-			for (var i = 0; i < tick.Length; i++)
-			{
-				if (tick[i] >= bottom - top)
-				{
-					tick[i] = 0;
-				}
-			}
+			var tickLowestPoint = lowestCount == 0 ? double.NaN : ((double)lowestSum / lowestCount - left) / Math.Max(1, right - left);
 
-			return (((double)sum / count - bounds.Left) / bounds.Width, tick);
+			return (((double)sum / count - bounds.Left) / bounds.Width, tickLowestPoint);
 		}
 
 		[TestMethod]
