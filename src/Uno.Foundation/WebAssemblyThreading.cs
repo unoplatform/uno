@@ -3,7 +3,7 @@ using System.Runtime.InteropServices.JavaScript;
 
 namespace Uno.Foundation;
 
-public static partial class WebAssemblyThreading
+internal static partial class WebAssemblyThreading
 {
 	static WebAssemblyThreading()
 	{
