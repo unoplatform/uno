@@ -579,9 +579,11 @@ namespace Uno.UI
 				if (dictionary != null
 					&& dictionary.TryGetValue(resourceKey, out value, out var providingDictionary, shouldCheckSystem: false))
 				{
-					// A key found in the framework's own resources (Generic.xaml) can be overridden by Application.Resources,
-					// e.g. by XamlControlsResources. MUX: CResourceDictionary::GetKeyFromGlobalThemeResourceNoRef (Resources.cpp).
+					// Application.Resources (e.g. XamlControlsResources) override a key found in the framework's own resources (Generic.xaml)
+					// when it is in their theme dictionaries, or when a framework implicit style reads it. Keyed framework resources keep
+					// the framework's other keys. MUX: CResourceDictionary::GetKeyFromThemeDictionariesNoRef, GetKeyFromGlobalThemeResourceNoRef.
 					if (providingDictionary is { IsSystemDictionary: true }
+						&& (CurrentScope.IsFrameworkImplicitStyle || providingDictionary.IsThemeDictionary || !providingDictionary.ContainsKeyLocal(resourceKey))
 						&& TryApplicationResourceOverride(resourceKey, out var appValue))
 					{
 						// Generated code unboxes value-type resources, so an app value of another type would break the framework style.
