@@ -1036,7 +1036,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 					await WindowHelper.WaitForIdle();
 					var start = key == VirtualKey.Up ? 1500 : 300;
 					box.Select(start, 0);
-					var positions = new StringBuilder();
 					for (var i = 0; i < presses; i++)
 					{
 						using (whole ? TextBoxView.DisableBlockStackForTesting() : null)
