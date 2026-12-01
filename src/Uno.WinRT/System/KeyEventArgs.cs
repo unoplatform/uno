@@ -19,6 +19,12 @@ namespace Windows.UI.Core
 
 		public bool Handled { get; set; }
 
+		/// <summary>
+		/// Whether the key raised a ContextRequested that was handled. WinUI leaves the key itself unhandled, but a host
+		/// that answers unhandled keys with an error sound (macOS) must not play it for a key that opened a menu.
+		/// </summary>
+		internal bool ContextRequestHandled { get; set; }
+
 		public CorePhysicalKeyStatus KeyStatus { get; }
 
 		public VirtualKey VirtualKey { get; }
