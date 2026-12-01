@@ -221,6 +221,19 @@ You can customize the splash screen image and background color by adjusting seve
   }
   ```
 
+#### When start-up fails
+
+  If the app's host fails to initialize, or the `App` constructor, `OnLaunched` or the first page throws before the first frame is drawn, the splash screen shows "This application failed to start." on a card of its own, and its progress bar gives way to a warning sign. In a Debug build, the card also shows the exception. The exception still goes to the browser console and to `Application.UnhandledException` as before.
+
+  A loader with a failure screen of its own shows that one instead.
+
+  To hide the message, add both rules to a stylesheet in `WasmCSS`:
+
+  ```css
+  .uno-startup-failure { display: none; }
+  [loading-alert="error"] .alert { display: none; }
+  ```
+
 ## See also
 
 * [Completed sample on GitHub](https://github.com/unoplatform/Uno.Samples/tree/master/UI/SplashScreenSample) (targets Uno Platform 5.1.87, which predates Uno Platform 7.0)
