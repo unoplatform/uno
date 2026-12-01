@@ -58,10 +58,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		}
 
 		[TestMethod]
-		public async Task When_Family_List_Then_False()
+		public async Task When_A_Listed_Family_Is_Missing_Then_False()
 		{
-			// Pins today's behavior: text looks the whole string up as one family name, which no font has, so the default
-			// font draws it. Once lists are split, a list whose first family is missing and second installed is true.
+			// A list preloads every listed family and is true only if each one loaded: the installed one loads, the missing one
+			// doesn't.
 			var installed = OperatingSystem.IsBrowser() ? "Arial" : GetInstalledFamily();
 			Assert.IsFalse(await Preload($"Uno Missing {Guid.NewGuid():N}, {installed}"));
 		}
