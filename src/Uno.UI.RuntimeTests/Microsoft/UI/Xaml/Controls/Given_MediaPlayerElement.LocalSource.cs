@@ -21,6 +21,8 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	// WASM (HTML5) never leaves Opening so Paused is unreachable.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 	public async Task When_Local_Source_Without_AutoPlay_Then_Opens_Paused_And_Play_Button_Plays()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -66,6 +68,8 @@ public partial class Given_MediaPlayerElement
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	[DataRow(true, false, DisplayName = "AutoPlay")]
 	[DataRow(false, true, DisplayName = "Play() in Loaded")]
+	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 	public async Task When_Local_Source_Starts_Playing_Then_Transport_Controls_Show_Pause(bool autoPlay, bool playOnLoaded)
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -106,6 +110,84 @@ public partial class Given_MediaPlayerElement
 		finally
 		{
 			sut.MediaPlayer?.Pause();
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	[DataRow("ms-appx:///Assets/Videos/No_Such_Video.mp4", DisplayName = "Missing file")]
+	[DataRow("http://127.0.0.1:9/no-such-video.mp4", DisplayName = "Unreachable URL")]
+	public async Task When_Source_Fails_Then_Transport_Controls_Leave_Loading(string uri)
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var sut = new MediaPlayerElement()
+		{
+			AutoPlay = false,
+			AreTransportControlsEnabled = true,
+			Width = 320,
+			Height = 240,
+		};
+
+		var failed = false;
+		var opened = false;
+
+		try
+		{
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			sut.MediaPlayer.MediaFailed += (_, _) => failed = true;
+			sut.MediaPlayer.MediaOpened += (_, _) => opened = true;
+			sut.Source = MediaSource.CreateFromUri(new Uri(uri));
+
+			await WindowHelper.WaitFor(() => failed, timeoutMS: PlaybackTimeoutMS, message: "MediaFailed was not raised.");
+			await WaitForPlaybackState(sut.MediaPlayer.PlaybackSession, MediaPlaybackState.None);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(opened, "MediaOpened was raised for a source that failed.");
+			Assert.AreNotEqual("Loading", GetCurrentStateName(sut.TransportControls, "MediaStates"));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
+	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_One_Of_Two_Players_Ends_Then_The_Other_Keeps_Playing()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var ending = new MediaPlayerElement() { AutoPlay = true, Source = MediaSource.CreateFromUri(LocalTestVideoUri), Width = 160, Height = 120 };
+		var other = new MediaPlayerElement() { AutoPlay = true, Source = MediaSource.CreateFromUri(LocalTestVideoUri), Width = 160, Height = 120 };
+		var endingEnded = false;
+		var otherEnded = false;
+
+		try
+		{
+			WindowHelper.WindowContent = new StackPanel { Orientation = Orientation.Horizontal, Children = { ending, other } };
+			await WindowHelper.WaitForLoaded(ending);
+			await WindowHelper.WaitForLoaded(other);
+			ending.MediaPlayer.MediaEnded += (_, _) => endingEnded = true;
+			other.MediaPlayer.MediaEnded += (_, _) => otherEnded = true;
+
+			await WaitForPlaybackState(ending.MediaPlayer.PlaybackSession, MediaPlaybackState.Playing);
+			await WaitForPlaybackState(other.MediaPlayer.PlaybackSession, MediaPlaybackState.Playing);
+			await WindowHelper.WaitFor(() => ending.MediaPlayer.PlaybackSession.NaturalDuration > TimeSpan.FromSeconds(2), timeoutMS: PlaybackTimeoutMS);
+
+			ending.MediaPlayer.PlaybackSession.Position = ending.MediaPlayer.PlaybackSession.NaturalDuration - TimeSpan.FromSeconds(1);
+			await WindowHelper.WaitFor(() => endingEnded, timeoutMS: PlaybackTimeoutMS, message: "The first player did not end.");
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(otherEnded, "The second player reported the first one's end.");
+			Assert.AreEqual(MediaPlaybackState.Playing, other.MediaPlayer.PlaybackSession.PlaybackState);
+		}
+		finally
+		{
+			ending.MediaPlayer?.Pause();
+			other.MediaPlayer?.Pause();
 			WindowHelper.WindowContent = null;
 		}
 	}
