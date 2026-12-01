@@ -68,7 +68,9 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 		// WinUI's WaitForIdle also waits for DirectManipulation, which runs the animated view changes.
 		private static async Task WaitForScrollViewerIdle(ScrollViewer scrollViewer)
 		{
+#if HAS_UNO
 			await WindowHelper.WaitFor(() => !scrollViewer.IsInManipulation);
+#endif
 			await WindowHelper.WaitForIdle();
 		}
 
@@ -714,7 +716,9 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 
 			// Let the ChangeView operation start in inertia mode.
 			// TODO Uno: ScrollViewer.ViewChanging is not raised, so the motion is observed on the ScrollViewer.
+#if HAS_UNO
 			await WindowHelper.WaitFor(() => scrollViewer.IsInManipulation);
+#endif
 
 			LOG_OUTPUT("Moving up once with the gamepad.");
 			await CommonInputHelper.Up(InputDevice.Gamepad);
@@ -1460,7 +1464,9 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			TestCleanupWrapper cleanup;
 
 			WindowHelper.SetWindowSizeOverride(new Size(400, 400));
+#if HAS_UNO
 			await RunOnUIThread(() => WindowHelper.SetTestScaling(1.5f));
+#endif
 
 			try
 			{
@@ -1547,7 +1553,9 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 			}
 			finally
 			{
+#if HAS_UNO
 				await RunOnUIThread(() => WindowHelper.UnsetTestScaling());
+#endif
 			}
 		}
 
