@@ -111,4 +111,89 @@ public partial class Given_RichEditBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// What reading a paragraph's alignment back gives after setting its right-to-left flag, as on WinUI: the live setter
+	// moves a non-centered alignment to the start side of the new direction; a format applied whole doesn't.
+	[TestMethod]
+	[DataRow(ParagraphAlignment.Left, "on", ParagraphAlignment.Right)]
+	[DataRow(ParagraphAlignment.Right, "on", ParagraphAlignment.Right)]
+	[DataRow(ParagraphAlignment.Center, "on", ParagraphAlignment.Center)]
+	[DataRow(ParagraphAlignment.Justify, "on", ParagraphAlignment.Right)]
+	[DataRow(ParagraphAlignment.Right, "on off", ParagraphAlignment.Left)]
+	[DataRow(ParagraphAlignment.Center, "on off", ParagraphAlignment.Center)]
+	[DataRow(ParagraphAlignment.Justify, "on off", ParagraphAlignment.Left)]
+	[DataRow(ParagraphAlignment.Right, "off", ParagraphAlignment.Left)]
+	[DataRow(ParagraphAlignment.Left, "toggle", ParagraphAlignment.Right)]
+	[DataRow(ParagraphAlignment.Left, "on left", ParagraphAlignment.Left)]
+	[DataRow(ParagraphAlignment.Left, "clone on", ParagraphAlignment.Left)]
+	[DataRow(ParagraphAlignment.Left, "selection on", ParagraphAlignment.Right)]
+	public async Task When_RightToLeft_Moves_Alignment(ParagraphAlignment initial, string steps, ParagraphAlignment expected)
+	{
+		try
+		{
+			var (_, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			sut.Document.SetText(TextSetOptions.None, "Hello world");
+			sut.Document.GetRange(0, 1).ParagraphFormat.Alignment = initial;
+			foreach (var step in steps.Split(' '))
+			{
+				var range = sut.Document.GetRange(0, 1);
+				switch (step)
+				{
+					case "on":
+						range.ParagraphFormat.RightToLeft = FormatEffect.On;
+						break;
+					case "off":
+						range.ParagraphFormat.RightToLeft = FormatEffect.Off;
+						break;
+					case "toggle":
+						range.ParagraphFormat.RightToLeft = FormatEffect.Toggle;
+						break;
+					case "left":
+						range.ParagraphFormat.Alignment = ParagraphAlignment.Left;
+						break;
+					case "clone":
+						var clone = range.ParagraphFormat.GetClone();
+						clone.RightToLeft = FormatEffect.On;
+						range.ParagraphFormat = clone;
+						break;
+					case "selection":
+						sut.Document.Selection.SetRange(0, 3);
+						sut.Document.Selection.ParagraphFormat.RightToLeft = FormatEffect.On;
+						break;
+				}
+				if (step is "clone" or "selection")
+				{
+					break;
+				}
+			}
+
+			Assert.AreEqual(expected, sut.Document.GetRange(0, 0).ParagraphFormat.Alignment);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow("", ParagraphAlignment.Right)]
+	[DataRow(@"\ql", ParagraphAlignment.Left)]
+	[DataRow(@"\qr", ParagraphAlignment.Right)]
+	[DataRow(@"\qc", ParagraphAlignment.Center)]
+	public async Task When_Rtf_Rtlpar_Without_Alignment_Is_Right_Aligned(string alignment, ParagraphAlignment expected)
+	{
+		try
+		{
+			var (_, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			sut.Document.SetText(TextSetOptions.FormatRtf, @"{\rtf1\ansi{\fonttbl{\f0 Segoe UI;}}\f0\rtlpar" + alignment + @" Hello world\par}");
+
+			var format = sut.Document.GetRange(0, 0).ParagraphFormat;
+			Assert.AreEqual(FormatEffect.On, format.RightToLeft);
+			Assert.AreEqual(expected, format.Alignment);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
