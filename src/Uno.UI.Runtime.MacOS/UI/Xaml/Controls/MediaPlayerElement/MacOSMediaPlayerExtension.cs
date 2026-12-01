@@ -371,7 +371,7 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 	{
 		if (_natives.TryGetValue(handle, out var weak))
 		{
-			// A player disposed by the finalizer is unmapped only once the main thread gets to it.
+			// A player disposed off the main thread is unmapped only once the main thread gets to it.
 			return weak.TryGetTarget(out var player) && player._player is not null ? player : null;
 		}
 
@@ -504,6 +504,13 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			{
 				player.Events?.RaiseMediaEnded();
 				media_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+
+				// The app may have disposed the player from MediaEnded or the state change: nothing is left to advance.
+				if (player._player is null)
+				{
+					return;
+				}
+
 				if (media_player is { IsLoopingEnabled: false, IsLoopingAllEnabled: false })
 				{
 					media_player.NextTrack();
@@ -537,9 +544,11 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 		var player = GetMediaPlayer(handle);
 		if (player is not null)
 		{
+			// Read first: an app may dispose the player from its MediaFailed handler.
+			var session = player._player.PlaybackSession;
 			player.Events?.RaiseMediaFailed(MediaPlayerError.Unknown, null, null);
 			// As the other players do: a failed source is neither opening nor playing.
-			player._player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+			session.PlaybackState = MediaPlaybackState.None;
 		}
 	}
 
