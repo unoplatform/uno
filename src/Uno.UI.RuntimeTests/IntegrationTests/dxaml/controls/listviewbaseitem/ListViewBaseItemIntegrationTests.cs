@@ -558,13 +558,27 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 		// Compares the tick's column profiles: an unmirrored tick matches the LTR profile better than its reverse.
 		private static void VerifyTickNotMirrored(string name, int[] ltr, int[] rtl)
 		{
-			var n = Math.Min(ltr.Length, rtl.Length);
-			int same = 0, mirrored = 0;
-			for (var i = 0; i < n; i++)
+			// Pixel snapping can shift the tick by a pixel between the two directions, so compare at the best alignment.
+			static int Distance(int[] a, int[] b)
 			{
-				same += Math.Abs(rtl[i] - ltr[i]);
-				mirrored += Math.Abs(rtl[i] - ltr[n - 1 - i]);
+				var best = int.MaxValue;
+				for (var shift = -2; shift <= 2; shift++)
+				{
+					var d = 0;
+					for (var i = 0; i < a.Length; i++)
+					{
+						var j = i + shift;
+						d += Math.Abs(a[i] - (j >= 0 && j < b.Length ? b[j] : 0));
+					}
+
+					best = Math.Min(best, d);
+				}
+
+				return best;
 			}
+
+			var same = Distance(rtl, ltr);
+			var mirrored = Distance(rtl, ltr.Reverse().ToArray());
 
 			var profiles = $"LTR [{string.Join(",", ltr)}], RTL [{string.Join(",", rtl)}]";
 			VERIFY_IS_TRUE(ltr.Sum() > 0, $"{name}: no tick found in the check box. {profiles}");
@@ -669,6 +683,15 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 					{
 						tick[x - left]++;
 					}
+				}
+			}
+
+			// A column as tall as the box is its border, which the selection redraws too: it isn't part of the tick.
+			for (var i = 0; i < tick.Length; i++)
+			{
+				if (tick[i] >= bottom - top)
+				{
+					tick[i] = 0;
 				}
 			}
 
