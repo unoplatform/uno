@@ -1,4 +1,6 @@
-﻿// MUX Reference TeachingTip.properties.cpp, commit 956f1ec
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference controls\dev\TeachingTip\TeachingTipTestHooks.cpp, tag winui3/release/2.7.0
 
 #nullable enable
 
@@ -171,7 +173,7 @@ internal class TeachingTipTestHooks
 		EffectiveHeroContentPlacementChanged?.Invoke(sender, null);
 	}
 
-	internal static TypedEventHandler<TeachingTip, object?>? EffectiveHeroContentPlacementChanged;
+	internal static event TypedEventHandler<TeachingTip, object?>? EffectiveHeroContentPlacementChanged;
 
 	internal static TeachingTipHeroContentPlacementMode GetEffectiveHeroContentPlacement(TeachingTip teachingTip)
 	{
@@ -187,21 +189,21 @@ internal class TeachingTipTestHooks
 		OffsetChanged?.Invoke(sender, null);
 	}
 
-	internal static TypedEventHandler<TeachingTip, object?>? OffsetChanged;
+	internal static event TypedEventHandler<TeachingTip, object?>? OffsetChanged;
 
 	internal static void NotifyTitleVisibilityChanged(TeachingTip sender)
 	{
 		TitleVisibilityChanged?.Invoke(sender, null);
 	}
 
-	internal static TypedEventHandler<TeachingTip, object?>? TitleVisibilityChanged;
+	internal static event TypedEventHandler<TeachingTip, object?>? TitleVisibilityChanged;
 
 	internal static void NotifySubtitleVisibilityChanged(TeachingTip sender)
 	{
 		SubtitleVisibilityChanged?.Invoke(sender, null);
 	}
 
-	internal static TypedEventHandler<TeachingTip, object?>? SubtitleVisibilityChanged;
+	internal static event TypedEventHandler<TeachingTip, object?>? SubtitleVisibilityChanged;
 
 	internal static double GetVerticalOffset(TeachingTip teachingTip)
 	{
