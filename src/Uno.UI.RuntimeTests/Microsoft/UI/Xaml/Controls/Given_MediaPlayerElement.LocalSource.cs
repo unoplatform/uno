@@ -160,8 +160,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
-	// The iOS and tvOS player still hears every item's end, failure and stall (MediaPlayer.UIKit.cs, Observer).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 	public async Task When_One_Of_Two_Players_Ends_Then_The_Other_Keeps_Playing()
 	{
 		CheckMediaPlayerExtensionAvailability();
