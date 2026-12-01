@@ -1050,8 +1050,9 @@ partial class ListViewBaseItem
 		double dy = Math.Abs(testPoint.Y - dragRectangleCenter.Y);
 
 		// TODO Uno: GetSystemMetrics is Win32-only. It returns the 4 px default in physical pixels of the system DPI,
-		// which WinUI compares with DIPs: scale it the same way.
-		var scale = XamlRoot?.RasterizationScale ?? 1.0;
+		// which WinUI compares with DIPs: scale it the same way on Windows. Elsewhere there is no such metric, and a
+		// phone's scale of 3 would turn the box into 24 DIPs.
+		var scale = OperatingSystem.IsWindows() ? XamlRoot?.RasterizationScale ?? 1.0 : 1.0;
 		double maxDx = SM_CXDRAG * scale;
 		double maxDy = SM_CYDRAG * scale;
 
