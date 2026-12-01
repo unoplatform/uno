@@ -1,51 +1,66 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
 using Windows.UI;
 using static Private.Infrastructure.TestServices;
 using static Uno.UI.RuntimeTests.Helpers.TextInkHelper;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
-// Visual order of RichEditBox paragraphs, read from the colour of the ink, where Uno matches WinUI.
-// WinUI lays out every RichEditBox paragraph on a left-to-right base and only right-aligns a right-to-left
-// paragraph. Uno doesn't yet for a right-to-left paragraph in a left-to-right control, a Hebrew-first paragraph,
-// or the alignment of right-to-left paragraphs, so those cases aren't asserted here.
+// How a RichEditBox lays a paragraph out, read from the colour of the ink. As measured on WinUI: a paragraph's base
+// direction is its right-to-left flag, whatever its content and the control's FlowDirection; setting the flag also moves
+// the paragraph's alignment to the right; a paragraph's alignment is physical (Right is the right side in a right-to-left
+// control too), and a paragraph without one is on the left; and in a right-to-left paragraph, neutrals next to
+// left-to-right text go left to right.
 public partial class Given_RichEditBox
 {
 	private const string HebrewWord1 = "\u05E9\u05DC\u05D5\u05DD";
 	private const string HebrewWord2 = "\u05E2\u05D5\u05DC\u05DD";
+	private static readonly Color FirstWordColor = Color.FromArgb(255, 0, 128, 0);
 
 	private static async Task<(Grid Host, RichEditBox RichEditBox)> ShowRichEditBox(FlowDirection flowDirection)
 	{
-		var richEditBox = new RichEditBox { Width = 300, FontSize = 20, FlowDirection = flowDirection, BorderThickness = new Thickness(0) };
+		// No spelling squiggles: they would add ink under the words.
+		var richEditBox = new RichEditBox { Width = 300, FontSize = 20, FlowDirection = flowDirection, BorderThickness = new Thickness(0), Padding = new Thickness(0), IsSpellCheckEnabled = false };
 		var (host, _) = await Show(richEditBox);
 		return (host, richEditBox);
 	}
 
+	private static void SetRightToLeft(RichEditBox richEditBox, int start, int end)
+		=> richEditBox.Document.GetRange(start, end).ParagraphFormat.RightToLeft = FormatEffect.On;
+
 	[TestMethod]
-	[DataRow(false)]
-	[DataRow(true)]
-	public async Task When_Rtl_RichEditBox_Latin_Keeps_Dots_At_End(bool rightToLeftParagraph)
+	[DataRow(FlowDirection.LeftToRight, false)]
+	[DataRow(FlowDirection.LeftToRight, true)]
+	[DataRow(FlowDirection.RightToLeft, false)]
+	[DataRow(FlowDirection.RightToLeft, true)]
+	public async Task When_RichEditBox_Latin_Keeps_Dots_At_End(FlowDirection flowDirection, bool rightToLeftParagraph)
 	{
 		try
 		{
-			var (host, sut) = await ShowRichEditBox(FlowDirection.RightToLeft);
+			var (host, sut) = await ShowRichEditBox(flowDirection);
 			const string text = "Hello world......";
 			sut.Document.SetText(TextSetOptions.None, text);
 			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Red;
 			if (rightToLeftParagraph)
 			{
-				sut.Document.GetRange(0, text.Length).ParagraphFormat.RightToLeft = FormatEffect.On;
+				SetRightToLeft(sut, 0, text.Length);
 			}
 
 			var ink = Letters(await Capture(host), Colors.Red);
 
+			// In a right-to-left paragraph, the dots go left to right with the letters before them.
 			Assert.IsTrue(DotsOnTheRight(ink), $"The dots should be right of the letters: ink {ink.Ink}, letters {ink.Letters}.");
-			if (!rightToLeftParagraph)
+			if (rightToLeftParagraph)
+			{
+				Assert.IsTrue(ink.Ink.Max > 240, $"The text should be right-aligned: ink {ink.Ink}.");
+			}
+			else
 			{
 				Assert.IsTrue(ink.Ink.Min < 60, $"The text should be left-aligned: ink {ink.Ink}.");
 			}
@@ -80,35 +95,243 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[DataRow(false)]
-	[DataRow(true)]
+	[DataRow(FlowDirection.LeftToRight, false, false)]
+	[DataRow(FlowDirection.LeftToRight, false, true)]
+	[DataRow(FlowDirection.LeftToRight, true, false)]
+	[DataRow(FlowDirection.LeftToRight, true, true)]
+	[DataRow(FlowDirection.RightToLeft, false, false)]
+	[DataRow(FlowDirection.RightToLeft, false, true)]
+	[DataRow(FlowDirection.RightToLeft, true, false)]
+	[DataRow(FlowDirection.RightToLeft, true, true)]
 	// Needs a font with Hebrew letters: Segoe UI has them, other platforms depend on their fallback fonts.
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
-	public async Task When_Rtl_RichEditBox_Hebrew_Keeps_Ltr_Base(bool afterLatinParagraph)
+	public async Task When_Hebrew_Paragraph_Base_Is_Its_Flag(FlowDirection flowDirection, bool rightToLeftParagraph, bool afterLatinParagraph)
 	{
 		try
 		{
-			var (host, sut) = await ShowRichEditBox(FlowDirection.RightToLeft);
+			var (host, sut) = await ShowRichEditBox(flowDirection);
 			var hebrew = $"{HebrewWord1} 12 {HebrewWord2}......";
 			var start = afterLatinParagraph ? "Hello\r".Length : 0;
 			var text = (afterLatinParagraph ? "Hello\r" : "") + hebrew;
 			sut.Document.SetText(TextSetOptions.None, text);
 			sut.Document.GetRange(0, text.Length + 1).CharacterFormat.ForegroundColor = Colors.Blue;
 			sut.Document.GetRange(start, start + hebrew.Length).CharacterFormat.ForegroundColor = Colors.Red;
-			sut.Document.GetRange(start, start + HebrewWord1.Length).CharacterFormat.ForegroundColor = Colors.Green;
+			sut.Document.GetRange(start, start + HebrewWord1.Length).CharacterFormat.ForegroundColor = FirstWordColor;
+			if (rightToLeftParagraph)
+			{
+				SetRightToLeft(sut, start, start + hebrew.Length);
+			}
 
 			var bitmap = await Capture(host);
 			var red = Letters(bitmap, Colors.Red);
-			var firstWord = InkX(bitmap, Colors.Green);
+			var firstWord = DrawnX(bitmap, FirstWordColor);
 
-			// On a left-to-right base the Hebrew words and the number read right to left, so the first word is
-			// drawn right of "12" and the second word, and the dots follow on the right.
-			Assert.IsTrue(firstWord.Min > red.Letters.Min, $"The first word ({firstWord}) should be right of the second word and 12 ({red.Letters}).");
-			Assert.IsTrue(red.Ink.Max > firstWord.Max, $"The dots ({red.Ink}) should be right of the first word ({firstWord}).");
+			if (rightToLeftParagraph)
+			{
+				// A right-to-left base: the first word starts the line on the right, and the dots end it on the left.
+				Assert.IsTrue(firstWord.Max > red.Ink.Max, $"The first word ({firstWord}) should be right of the rest ({red.Ink}).");
+				Assert.IsFalse(DotsOnTheRight(red), $"The dots should be left of the letters: ink {red.Ink}, letters {red.Letters}.");
+				Assert.IsTrue(firstWord.Max > 240, $"The paragraph should be right-aligned: first word {firstWord}.");
+			}
+			else
+			{
+				// A left-to-right base: the Hebrew words and the number read right to left, so the first word is drawn right
+				// of "12" and the second word, and the dots follow on the right.
+				Assert.IsTrue(firstWord.Min > red.Letters.Min, $"The first word ({firstWord}) should be right of the second word and 12 ({red.Letters}).");
+				Assert.IsTrue(red.Ink.Max > firstWord.Max, $"The dots ({red.Ink}) should be right of the first word ({firstWord}).");
+				Assert.IsTrue(red.Ink.Min < 60, $"The paragraph should be left-aligned: ink {red.Ink}.");
+			}
 		}
 		finally
 		{
 			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(FlowDirection.LeftToRight, false)]
+	[DataRow(FlowDirection.LeftToRight, true)]
+	[DataRow(FlowDirection.RightToLeft, false)]
+	[DataRow(FlowDirection.RightToLeft, true)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Hebrew_First_Paragraph_Base_Is_Its_Flag(FlowDirection flowDirection, bool rightToLeftParagraph)
+	{
+		// The base isn't detected from the first strong character: a paragraph that starts with Hebrew is left to right
+		// unless it is flagged.
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(flowDirection);
+			var text = $"{HebrewWord1} world......";
+			sut.Document.SetText(TextSetOptions.None, text);
+			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Red;
+			sut.Document.GetRange(0, HebrewWord1.Length).CharacterFormat.ForegroundColor = FirstWordColor;
+			if (rightToLeftParagraph)
+			{
+				SetRightToLeft(sut, 0, text.Length);
+			}
+
+			var bitmap = await Capture(host);
+			var red = Letters(bitmap, Colors.Red);
+			var hebrew = DrawnX(bitmap, FirstWordColor);
+
+			Assert.IsTrue(DotsOnTheRight(red), $"The dots should follow \"world\" on its right: ink {red.Ink}, letters {red.Letters}.");
+			if (rightToLeftParagraph)
+			{
+				Assert.IsTrue(hebrew.Min > red.Ink.Max, $"The Hebrew word ({hebrew}) should start the line on the right ({red.Ink}).");
+				Assert.IsTrue(hebrew.Max > 240, $"The paragraph should be right-aligned: {hebrew}.");
+			}
+			else
+			{
+				Assert.IsTrue(hebrew.Max < red.Ink.Min, $"The Hebrew word ({hebrew}) should start the line on the left ({red.Ink}).");
+				Assert.IsTrue(hebrew.Min < 60, $"The paragraph should be left-aligned: {hebrew}.");
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Segments of a right-to-left paragraph: L is Latin (red), N neutral dots (blue), R Hebrew (green). The expected order
+	// is the order of the colours from left to right, as measured on WinUI.
+	[TestMethod]
+	[DataRow("N:......|L:Hello", "NL")]
+	[DataRow("L:Hello|N:......", "LN")]
+	[DataRow("L:Hello|N:......|R:1", "RLN")]
+	[DataRow("R:1|N:......|L:Hello", "NLR")]
+	[DataRow("R:1|N:......", "NR")]
+	[DataRow("N:......|R:1", "RN")]
+	[DataRow("L:Hello |R:1|N:......", "NRL")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Rtl_Paragraph_Resolves_Neutrals(string segments, string expectedOrder)
+	{
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			var parts = segments.Split('|').Select(part => (Kind: part[0], Text: part[2..] == "1" ? HebrewWord1 : part[2..])).ToArray();
+			var text = string.Concat(parts.Select(part => part.Text));
+			sut.Document.SetText(TextSetOptions.None, text);
+			var position = 0;
+			foreach (var (kind, partText) in parts)
+			{
+				sut.Document.GetRange(position, position + partText.Length).CharacterFormat.ForegroundColor = NeutralTestColor(kind);
+				position += partText.Length;
+			}
+			SetRightToLeft(sut, 0, text.Length);
+
+			var bitmap = await Capture(host);
+			var order = new string(parts
+				.Select(part => (part.Kind, Ink: DrawnX(bitmap, NeutralTestColor(part.Kind))))
+				.OrderBy(part => part.Ink.Min)
+				.Select(part => part.Kind)
+				.ToArray());
+
+			Assert.AreEqual(expectedOrder, order, $"Left-to-right order of the segments {segments}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+
+		static Color NeutralTestColor(char kind) => kind switch
+		{
+			'L' => Colors.Red,
+			'N' => Colors.Blue,
+			_ => FirstWordColor,
+		};
+	}
+
+	[TestMethod]
+	[DataRow(FlowDirection.LeftToRight, ParagraphAlignment.Left, "left")]
+	[DataRow(FlowDirection.LeftToRight, ParagraphAlignment.Center, "center")]
+	[DataRow(FlowDirection.LeftToRight, ParagraphAlignment.Right, "right")]
+	[DataRow(FlowDirection.RightToLeft, ParagraphAlignment.Left, "left")]
+	[DataRow(FlowDirection.RightToLeft, ParagraphAlignment.Center, "center")]
+	[DataRow(FlowDirection.RightToLeft, ParagraphAlignment.Right, "right")]
+	[DataRow(FlowDirection.RightToLeft, ParagraphAlignment.Undefined, "left")]
+	public async Task When_Paragraph_Alignment_Is_Physical(FlowDirection flowDirection, ParagraphAlignment alignment, string side)
+	{
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(flowDirection);
+			const string text = "Hello world";
+			// A second paragraph keeps the alignments mixed when the first one has its own.
+			sut.Document.SetText(TextSetOptions.None, text + "\rabc");
+			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Red;
+			if (alignment is not ParagraphAlignment.Undefined)
+			{
+				sut.Document.GetRange(0, text.Length).ParagraphFormat.Alignment = alignment;
+			}
+
+			AssertSide(DrawnX(await Capture(host), Colors.Red), side);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(FlowDirection.LeftToRight, TextAlignment.Left, "left")]
+	[DataRow(FlowDirection.LeftToRight, TextAlignment.Right, "right")]
+	[DataRow(FlowDirection.RightToLeft, TextAlignment.Left, "right")]
+	[DataRow(FlowDirection.RightToLeft, TextAlignment.Right, "left")]
+	[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "left")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Hebrew_Paragraph_Follows_TextAlignment(FlowDirection flowDirection, TextAlignment textAlignment, string side)
+	{
+		// The control's TextAlignment is relative to its FlowDirection; the paragraph's content doesn't change it.
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(flowDirection);
+			sut.TextAlignment = textAlignment;
+			var text = $"{HebrewWord1} 12 {HebrewWord2}";
+			sut.Document.SetText(TextSetOptions.None, text);
+			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Red;
+
+			AssertSide(DrawnX(await Capture(host), Colors.Red), side);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Rtl_Paragraph_In_Centered_Control()
+	{
+		// Setting the flag doesn't move a centered paragraph, the control's TextAlignment centering included.
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			sut.TextAlignment = TextAlignment.Center;
+			const string text = "Hello world";
+			sut.Document.SetText(TextSetOptions.None, text);
+			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Red;
+			SetRightToLeft(sut, 0, text.Length);
+
+			AssertSide(DrawnX(await Capture(host), Colors.Red), "center");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	private static void AssertSide(InkSpan ink, string side)
+	{
+		var center = (ink.Min + ink.Max) / 2;
+		switch (side)
+		{
+			case "left":
+				Assert.IsTrue(ink.Min < 30, $"The text should be on the left: {ink}.");
+				break;
+			case "right":
+				Assert.IsTrue(ink.Max > 270, $"The text should be on the right: {ink}.");
+				break;
+			default:
+				Assert.IsTrue(center is > 130 and < 170, $"The text should be centered: {ink}.");
+				break;
 		}
 	}
 
@@ -190,6 +413,80 @@ public partial class Given_RichEditBox
 			var format = sut.Document.GetRange(0, 0).ParagraphFormat;
 			Assert.AreEqual(FormatEffect.On, format.RightToLeft);
 			Assert.AreEqual(expected, format.Alignment);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// The caret, the selection and hit-testing come from the same layout as the ink. Client coordinates are those of a
+	// left-to-right control: WinUI keeps them physical in a right-to-left one too.
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Rtl_Paragraph_Geometry_Follows_Ink(bool hebrew)
+	{
+		try
+		{
+			var (host, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			var word = hebrew ? HebrewWord1 : "Hello";
+			var text = word + " world......";
+			sut.Document.SetText(TextSetOptions.None, text);
+			sut.Document.GetRange(0, text.Length).CharacterFormat.ForegroundColor = Colors.Blue;
+			sut.Document.GetRange(0, word.Length).CharacterFormat.ForegroundColor = Colors.Red;
+			SetRightToLeft(sut, 0, text.Length);
+
+			var bitmap = await Capture(host);
+			var wordInk = DrawnX(bitmap, Colors.Red);
+			var (top, bottom) = DrawnY(bitmap, Colors.Red);
+
+			sut.Document.GetRange(0, word.Length).GetRect(PointOptions.ClientCoordinates, out var wordRect, out _);
+			Assert.IsTrue(
+				wordRect.Left <= wordInk.Min + 2 && wordRect.Right >= wordInk.Max - 2 && wordRect.Width < (wordInk.Max - wordInk.Min) + 12,
+				$"The selection rectangle of the first word ({wordRect}) should cover its ink ({wordInk}).");
+			var restInk = DrawnX(bitmap, Colors.Blue);
+			sut.Document.GetRange(word.Length, text.Length).GetRect(PointOptions.ClientCoordinates, out var restRect, out _);
+			Assert.IsTrue(
+				restRect.Left <= restInk.Min + 2 && restRect.Right >= restInk.Max - 2 && restRect.Width < (restInk.Max - restInk.Min) + 16,
+				$"The selection rectangle of the rest ({restRect}) should cover its ink ({restInk}).");
+
+			// The caret before the first character is at the word's start edge: its left for Latin, its right for Hebrew.
+			sut.Document.GetRange(0, 0).GetRect(PointOptions.ClientCoordinates, out var caret, out _);
+			var startEdge = hebrew ? wordInk.Max : wordInk.Min;
+			Assert.AreEqual(startEdge, caret.X, 4, $"The caret before the first character ({caret}) should be at the word's start edge ({wordInk}).");
+
+			// A point on the word's ink hits a character of the word.
+			var y = (top + bottom) / 2.0;
+			foreach (var x in new[] { wordInk.Min + 2, wordInk.Max - 2 })
+			{
+				var hit = sut.Document.GetRangeFromPoint(new Point(x, y), PointOptions.ClientCoordinates).StartPosition;
+				Assert.IsTrue(hit >= 0 && hit <= word.Length, $"A point at x={x} on the first word ({wordInk}) should hit it, hit {hit}.");
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Empty_Rtl_Paragraph_Caret_Is_On_The_Right(bool middleParagraph)
+	{
+		try
+		{
+			var (_, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			sut.Document.SetText(TextSetOptions.None, middleParagraph ? "Hello\r\rworld" : "");
+			var position = middleParagraph ? "Hello\r".Length : 0;
+			SetRightToLeft(sut, position, position);
+			await WindowHelper.WaitForIdle();
+
+			sut.Document.GetRange(position, position).GetRect(PointOptions.ClientCoordinates, out var caret, out _);
+
+			Assert.IsTrue(caret.X > 280, $"The caret in the empty right-to-left paragraph should be on the right: {caret}.");
 		}
 		finally
 		{

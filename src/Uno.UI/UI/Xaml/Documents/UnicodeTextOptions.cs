@@ -52,4 +52,11 @@ internal readonly record struct UnicodeTextOptions
 	/// the one detected from this layout's own text. Null detects it.
 	/// </summary>
 	public bool? BaseRightToLeft { get; init; }
+
+	/// <summary>
+	/// Whether each paragraph takes its base direction from the direction of its runs (all the runs of a paragraph share
+	/// one), as a RichEditBox paragraph does from its right-to-left flag, rather than detecting it from its text and
+	/// embedding the runs whose direction differs from the element's.
+	/// </summary>
+	public bool ParagraphDirectionFromRuns { get; init; }
 }
