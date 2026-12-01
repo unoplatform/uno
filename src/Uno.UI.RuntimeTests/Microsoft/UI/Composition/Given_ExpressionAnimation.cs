@@ -19,6 +19,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 public partial class Given_ExpressionAnimation
 {
 	[TestMethod]
+	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_Expression_Restarted_On_Same_Property_Then_Tracks_Source()
 	{
 		var border = new Border() { Width = 10, Height = 10 };
