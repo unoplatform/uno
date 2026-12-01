@@ -487,9 +487,13 @@ public sealed partial class DateTimeFormatter
 	{
 		var templateBuilder = new StringBuilder();
 		if (isLongDate)
+		{
 			Append("longdate");
+		}
 		else if (isShortDate)
+		{
 			Append("shortdate");
+		}
 		else
 		{
 			Append(ToTemplateString(year));
@@ -499,9 +503,13 @@ public sealed partial class DateTimeFormatter
 		}
 
 		if (isLongTime)
+		{
 			Append("longtime");
+		}
 		else if (isShortTime)
+		{
 			Append("shorttime");
+		}
 		else
 		{
 			Append(ToTemplateString(hour));
