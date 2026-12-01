@@ -1270,8 +1270,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitFor(() => events.Any(e => e.StartsWith("changed 500", StringComparison.Ordinal)));
 
 			var changing = events.Where(e => e.StartsWith("changing", StringComparison.Ordinal)).ToArray();
-			Assert.IsGreaterThan(1, changing.Length, string.Join(" | ", events));
 			Assert.IsTrue(changing.All(e => e.Contains("final=500", StringComparison.Ordinal)), string.Join(" | ", events));
+
+			// WinUI jumps without animating when the OS has animations turned off (as on CI agents).
+			if (!new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+			{
+				return;
+			}
+
+			Assert.IsGreaterThan(1, changing.Length, string.Join(" | ", events));
 			Assert.IsTrue(changing.Take(changing.Length - 1).All(e => e.Contains("inertial=True", StringComparison.Ordinal)), string.Join(" | ", events));
 		}
 
