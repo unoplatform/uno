@@ -44,7 +44,7 @@ internal sealed partial class FallbackReachability
 	internal static int LoggedForTests { get; set; }
 
 	/// <summary>The last warning or information line about the downloads. For tests.</summary>
-	internal static string? LastLogForTests;
+	internal static string? LastLogForTests { get; set; }
 
 	/// <summary>Lookups that found nothing because downloads were paused, so far: a text that saw it change asks again later.</summary>
 	internal static int PausedLookups { get; set; }
