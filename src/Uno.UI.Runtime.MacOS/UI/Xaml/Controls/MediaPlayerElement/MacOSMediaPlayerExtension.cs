@@ -211,6 +211,9 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 				return;
 			}
 
+			// Before the native source is set: the new item reports its status from there on, possibly at once.
+			_player.PlaybackSession.PlaybackState = MediaPlaybackState.Opening;
+
 			var uri = _uri;
 			if (!uri.IsAbsoluteUri || uri.Scheme.Length == 0)
 			{
@@ -238,8 +241,6 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			{
 				NativeUno.uno_mediaplayer_set_source_uri(_nativePlayer, _uri.ToString());
 			}
-
-			_player.PlaybackSession.PlaybackState = MediaPlaybackState.Opening;
 		}
 	}
 

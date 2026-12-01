@@ -147,6 +147,8 @@ void uno_mediaplayer_set_source(UNOMediaPlayer *media, NSURL *url)
     NSLog(@"uno_mediaplayer_set_source %p item %p url %@", media, item, url);
 #endif
     [media.player replaceCurrentItemWithPlayerItem: item];
+    // observed from here, not from `play`, so a source that is never played still reports that it opened
+    [media observeItem:item];
 }
 
 void uno_mediaplayer_set_source_path(UNOMediaPlayer *media, const char *path)
@@ -218,25 +220,6 @@ void uno_mediaplayer_play(UNOMediaPlayer *media)
     NSLog(@"uno_mediaplayer_play %p", media);
 #endif
     AVPlayer *player = media.player;
-    AVPlayerItem *item = player.currentItem;
-
-    void* ctx = (__bridge void * _Nullable)(player);
-    @try {
-        [item removeObserver:media forKeyPath:@"duration" context:ctx];
-        [item removeObserver:media forKeyPath:@"status" context:ctx];
-        [item removeObserver:media forKeyPath:@"loadedTimeRanges" context:ctx];
-    }
-    @catch(...) {
-        // NSRangeException is thrown if not yet observed
-    }
-
-    item.seekingWaitsForVideoCompositionRendering = true;
-    // Adapt pitch to prevent "metallic echo" when changing playback rate
-    item.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmTimeDomain;
-
-    [item addObserver:media forKeyPath:@"duration" options:NSKeyValueObservingOptionInitial context:ctx];
-    [item addObserver:media forKeyPath:@"status" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:ctx];
-    [item addObserver:media forKeyPath:@"loadedTimeRanges" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:ctx];
 
     // Before macOS 13, iOS 16, tvOS 16, and watchOS 9, you can only call this method on the main thread or queue.
     // ref: https://developer.apple.com/documentation/avfoundation/avplayer/play()?language=objc
@@ -300,6 +283,13 @@ void uno_mediaplayer_set_view(UNOMediaPlayer *media, UNOMediaPlayerView *view, N
 }
 
 static NSMutableSet<UNOMediaPlayer*> *players;
+static void *UNOMediaPlayerItemContext = &UNOMediaPlayerItemContext;
+
+@interface UNOMediaPlayer ()
+
+@property (nonatomic, strong, nullable) AVPlayerItem* observedItem;
+
+@end
 
 @implementation UNOMediaPlayer : NSObject
 
@@ -354,6 +344,7 @@ id timeObserver;
 #if DEBUG_MEDIAPLAYER
     NSLog(@"UNOMediaPlayer %p dealloc", self);
 #endif
+    [self observeItem:nil];
     [self.player removeTimeObserver:timeObserver];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemFailedToPlayToEndTimeNotification object:self.player];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemPlaybackStalledNotification object:self.player];
@@ -361,8 +352,41 @@ id timeObserver;
     [players removeObject:self];
 }
 
+- (void)observeItem:(nullable AVPlayerItem*)item {
+    AVPlayerItem* previous = self.observedItem;
+    if (previous == item) {
+        return;
+    }
+    if (previous) {
+        [previous removeObserver:self forKeyPath:@"duration" context:UNOMediaPlayerItemContext];
+        [previous removeObserver:self forKeyPath:@"status" context:UNOMediaPlayerItemContext];
+        [previous removeObserver:self forKeyPath:@"loadedTimeRanges" context:UNOMediaPlayerItemContext];
+    }
+    self.observedItem = item;
+    if (item) {
+        item.seekingWaitsForVideoCompositionRendering = true;
+        // Adapt pitch to prevent "metallic echo" when changing playback rate
+        item.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmTimeDomain;
+
+        [item addObserver:self forKeyPath:@"duration" options:NSKeyValueObservingOptionInitial context:UNOMediaPlayerItemContext];
+        [item addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:UNOMediaPlayerItemContext];
+        [item addObserver:self forKeyPath:@"loadedTimeRanges" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:UNOMediaPlayerItemContext];
+    }
+}
+
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSString *,id> *)change context:(void *)context
 {
+    // AVFoundation may report from its own threads; the managed side updates the UI from these callbacks.
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        });
+        return;
+    }
+    // a change queued above can arrive after the item was replaced
+    if (context == UNOMediaPlayerItemContext && object != self.observedItem) {
+        return;
+    }
     if ([keyPath isEqualToString:@"duration"]) {
         CMTime duration = self.player.currentItem.duration;
         if (!CMTIME_IS_INDEFINITE(duration)) {
@@ -393,8 +417,7 @@ id timeObserver;
             NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> isVideo %s", keyPath, self.isVideo ? "TRUE" : "FALSE");
 #endif
 
-            AVPlayerStatus status = player.status;
-            if (item.status == AVPlayerItemStatusFailed || status == AVPlayerStatusFailed) {
+            if (item.status == AVPlayerItemStatusFailed || player.status == AVPlayerStatusFailed) {
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> OnMediaFailed", keyPath);
 #endif
@@ -402,16 +425,14 @@ id timeObserver;
                 return;
             }
 
-            if (status == AVPlayerStatusReadyToPlay) {
+            // The item's status, not the player's: the player stays ready once its first item was, so a later source
+            // would be reported as opened before it loaded.
+            if (item.status == AVPlayerItemStatusReadyToPlay) {
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> rate %g", keyPath, player.rate);
 #endif
                 // callback managed with `rate` since other conditions are based on managed data
                 uno_mediaplayer_get_ready_to_play_callback()(self, self.player.rate);
-             }
-
-            // the player's status might have changed in the previous callback (e.g. if play was called)
-            if (player.status == AVPlayerStatusReadyToPlay) {
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> MediaOpened", keyPath);
 #endif
