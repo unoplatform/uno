@@ -21,6 +21,7 @@ internal class IdeChannelClient
 	private IIdeChannelServer? _devServer;
 	private readonly ILogger _logger;
 	private readonly TimeSpan _connectTimeout;
+	private int _probeCount;
 
 	// Safety net for a host that stays alive but never creates the pipe: a host that exits (or is replaced or stopped) ends the wait earlier, EntryPoint disposes the client.
 	private static readonly TimeSpan PipeWaitTimeout = TimeSpan.FromMinutes(10);
@@ -39,6 +40,9 @@ internal class IdeChannelClient
 	public long MessagesReceivedCount { get; private set; }
 
 	internal Task? ConnectTask => _connectTask;
+
+	// Pipe probes made so far: lets the tests check that waiting for a missing pipe does not spin (#24419).
+	internal int ProbeCount => Volatile.Read(ref _probeCount);
 
 	public IdeChannelClient(Guid pipeGuid, ILogger logger, TimeSpan? connectTimeout = null)
 	{
@@ -65,8 +69,10 @@ internal class IdeChannelClient
 		}
 	}
 
-	// Synchronous on purpose: Stream.DisposeAsync does not exist on .NET Framework (the Visual Studio extension), and the VSTHRD103 analyzer asks for it where it does exist (the net11 test project).
-	private static void DisposeSynchronously(IDisposable? disposable) => disposable?.Dispose();
+	private static string Describe(TimeSpan duration)
+		=> duration.TotalMinutes >= 1 && duration.TotalMinutes % 1 == 0
+			? $"{duration.TotalMinutes:0} minutes"
+			: $"{duration.TotalMilliseconds:0} ms";
 
 	public void ConnectToHost()
 	{
@@ -92,6 +98,7 @@ internal class IdeChannelClient
 				{
 					ct.ThrowIfCancellationRequested();
 
+					Interlocked.Increment(ref _probeCount);
 					if (PipeMayExist(pipeName))
 					{
 						pipe = new NamedPipeClientStream(
@@ -107,14 +114,17 @@ internal class IdeChannelClient
 						}
 						catch (TimeoutException)
 						{
-							DisposeSynchronously(pipe);
+#pragma warning disable VSTHRD103 // Synchronous on purpose: Stream.DisposeAsync does not exist on .NET Framework, which the Visual Studio extension targets.
+							pipe.Dispose();
+#pragma warning restore VSTHRD103
 							pipe = null;
 						}
 					}
 
 					if (elapsed.Elapsed >= _connectTimeout)
 					{
-						_logger.Warn($"IDE Channel pipe ({_pipeGuid}) could not be connected within {(int)_connectTimeout.TotalSeconds}s (the pipe was not created or is not accepting connections), giving up (the dev-server host probably failed to start)");
+						// Only reachable while the host still runs: its exit, replacement or stop disposes this client and ends the wait quietly.
+						_logger.Warn($"The dev-server host is running but did not open the IDE channel pipe ({_pipeGuid}) within {Describe(_connectTimeout)}. Nothing retries after this: the IDE channel stays off until the dev-server is restarted or the solution is reopened.");
 						return;
 					}
 
@@ -135,6 +145,12 @@ internal class IdeChannelClient
 				_devServer = JsonRpc.Attach<IIdeChannelServer>(connected);
 				_devServer.MessageFromDevServer += ProcessDevServerMessage;
 
+				// Disposed while attaching: Dispose has closed the published pipe, do not announce a connection on a disposed client (Connected starts the MCP setup).
+				if (ct.IsCancellationRequested)
+				{
+					return;
+				}
+
 				// Signal connection established once
 				Connected?.Invoke(this, EventArgs.Empty);
 				ScheduleKeepAlive(ct);
@@ -150,7 +166,9 @@ internal class IdeChannelClient
 			}
 			finally
 			{
-				DisposeSynchronously(pipe);
+#pragma warning disable VSTHRD103 // Synchronous on purpose: Stream.DisposeAsync does not exist on .NET Framework, which the Visual Studio extension targets.
+				pipe?.Dispose();
+#pragma warning restore VSTHRD103
 			}
 		}, ct);
 	}
