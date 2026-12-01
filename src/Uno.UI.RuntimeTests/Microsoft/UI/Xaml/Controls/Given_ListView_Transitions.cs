@@ -1,3 +1,4 @@
+#if HAS_UNO // Checks Uno internals (composition visuals, virtualization info, panel state).
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -639,3 +640,4 @@ public class Given_ListView_Transitions
 		return null;
 	}
 }
+#endif

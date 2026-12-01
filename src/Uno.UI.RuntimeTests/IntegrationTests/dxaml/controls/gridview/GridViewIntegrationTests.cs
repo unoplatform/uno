@@ -42,7 +42,9 @@ public class GridViewIntegrationTests : BaseDxamlTestClass
 	// WinUI's WaitForIdle also waits for DirectManipulation, which runs the animated view changes.
 	private static async Task WaitForScrollViewerIdle(ScrollViewer scrollViewer)
 	{
+#if HAS_UNO
 		await WindowHelper.WaitFor(() => !scrollViewer.IsInManipulation);
+#endif
 		await WindowHelper.WaitForIdle();
 	}
 

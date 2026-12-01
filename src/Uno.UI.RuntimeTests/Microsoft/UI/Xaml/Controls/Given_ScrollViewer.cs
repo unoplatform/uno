@@ -1270,7 +1270,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var changing = events.Where(e => e.StartsWith("changing", StringComparison.Ordinal)).ToArray();
 			Assert.IsGreaterThan(1, changing.Length, string.Join(" | ", events));
 			Assert.IsTrue(changing.All(e => e.Contains("final=500", StringComparison.Ordinal)), string.Join(" | ", events));
-			Assert.IsTrue(changing.SkipLast(1).All(e => e.Contains("inertial=True", StringComparison.Ordinal)), string.Join(" | ", events));
+			Assert.IsTrue(changing.Take(changing.Length - 1).All(e => e.Contains("inertial=True", StringComparison.Ordinal)), string.Join(" | ", events));
 		}
 
 		// The inner content is stretched past its desired size, so the inner viewport is taller than that content
