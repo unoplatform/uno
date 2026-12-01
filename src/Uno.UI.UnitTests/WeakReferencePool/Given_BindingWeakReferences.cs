@@ -724,6 +724,48 @@ namespace Uno.UI.Tests
 			Assert.AreNotSame(before, store.GetValue(expression), "Another element: a new reference");
 		}
 
+		[TestMethod]
+		public void When_Explicit_Source_Set_To_Null_Then_Nothing_Rented()
+		{
+			// An unresolved ElementName does this on every Loaded.
+			var sut = new Border();
+			sut.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath("Tag"), Source = new TagHolder() });
+
+			var expression = sut.GetBindingExpression(FrameworkElement.TagProperty);
+			var explicitSource = typeof(BindingExpression).GetProperty("ExplicitSource", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+			var pooled = FillPool();
+			for (var i = 0; i < 10; i++)
+			{
+				explicitSource.SetValue(expression, null);
+			}
+
+			AssertPoolUnchanged(pooled, "Setting a null source rents nothing");
+		}
+
+		[TestMethod]
+		public void When_Expression_Disposed_Then_Late_ElementName_Instance_Rents_Nothing()
+		{
+			var subject = new ElementNameSubject(isRuntimeBound: false, name: "target");
+			var sut = new Border();
+			sut.SetBinding(FrameworkElement.TagProperty, new Binding { Path = new PropertyPath("Tag"), Source = subject });
+
+			var expression = sut.GetBindingExpression(FrameworkElement.TagProperty);
+			expression.Dispose();
+
+			// The subject rents its own reference for the instance: measure that on a subject nobody listens to.
+			var control = new ElementNameSubject(isRuntimeBound: false, name: "control");
+			var before = FillPool();
+			control.ElementInstance = new TagHolder();
+			var subjectRents = before - WeakReferencePool.PooledReferences;
+			Assert.IsTrue(subjectRents > 0, "premise: the subject rents for a non-DependencyObject");
+
+			var pooled = FillPool();
+			subject.ElementInstance = new TagHolder { Tag = "late" };
+
+			Assert.AreEqual(subjectRents, pooled - WeakReferencePool.PooledReferences, "A disposed expression rents nothing on top of the subject");
+		}
+
 		// A ManagedGCHandle is created only when a rent finds the pool empty (WeakReferencePool.RentFromPool). The tests
 		// give the pool a cushion first: a path that returns every handle it rents leaves the pool at the same size, and
 		// with the cushion the pool never runs dry, so nothing is created. A path that rents without returning drains it.
