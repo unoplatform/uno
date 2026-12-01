@@ -2,6 +2,7 @@
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.UI.Xaml.Media;
 using Windows.Storage;
@@ -35,6 +36,20 @@ public static partial class FontFamilyHelper
 		FontStretch stretch,
 		FontStyle style)
 		=> PreloadAsync(new FontFamily(familyName), weight, stretch, style);
+
+	/// <summary>
+	/// Pre-loads the normal weight, stretch and style of a font, as <see cref="PreloadAsync(FontFamily, FontWeight, FontStretch, FontStyle)"/> does.
+	/// </summary>
+	/// <returns>True if the font loaded successfully, otherwise false.</returns>
+	public static Task<bool> PreloadAsync(FontFamily family)
+		=> PreloadAsync(family, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+
+	/// <summary>
+	/// Pre-loads the normal weight, stretch and style of a font, as <see cref="PreloadAsync(string, FontWeight, FontStretch, FontStyle)"/> does.
+	/// </summary>
+	/// <returns>True if the font loaded successfully, otherwise false (for a fallback family: when it couldn't be downloaded).</returns>
+	public static Task<bool> PreloadAsync(string familyName)
+		=> PreloadAsync(familyName, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 
 	/// <summary>
 	/// Preloads all fonts listed in a given font manifest file.
