@@ -20,7 +20,7 @@ using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
-public partial class DataContextProbe : Microsoft.UI.Xaml.Controls.Border
+public partial class DataContextProbe : Microsoft.UI.Xaml.Controls.Grid
 {
 	public static List<object?> Log { get; } = new();
 
