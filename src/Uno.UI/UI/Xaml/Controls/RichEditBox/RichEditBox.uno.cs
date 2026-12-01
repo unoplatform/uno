@@ -212,6 +212,7 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				StartCaret();
 				StartImeSession();
+				UpdateCaretParagraphDirection();
 			}
 			else
 			{
