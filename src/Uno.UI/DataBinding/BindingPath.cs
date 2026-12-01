@@ -316,14 +316,8 @@ namespace Uno.UI.DataBinding
 		{
 			if (item is not null)
 			{
-				try
-				{
-					DisposeItems(item.Next);
-				}
-				finally
-				{
-					item.Dispose();
-				}
+				using var current = item;
+				DisposeItems(current.Next);
 			}
 		}
 
