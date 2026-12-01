@@ -63,7 +63,68 @@ internal readonly partial struct UnicodeText : IParsedText
 	}
 
 	// The direction the content reads in, for a layout given an explicit ParagraphDirection.
-	internal bool IsContentRightToLeft(FlowDirection flowDirection) => IsRightToLeftParagraph(_text, flowDirection);
+	internal bool IsContentRightToLeft(FlowDirection flowDirection) => GetContentDirection(_text, flowDirection) is FlowDirection.RightToLeft;
+
+	// Whether the text holds a character that ends a paragraph for ICU here, which then detects each paragraph's level on
+	// its own. U+001C-U+001E don't: ICU gets them as U+001F (see ParagraphBiDi.Create).
+	internal static bool HasParagraphSeparator(ReadOnlySpan<char> text) => text.IndexOfAny(IcuParagraphSeparators) >= 0;
+
+	// Unicode rules P2-P3 over the whole text, paragraph separators included: the first strong character anywhere sets
+	// the direction, otherwise the flow direction does.
+	internal static FlowDirection GetContentDirection(string text, FlowDirection flowDirection)
+	{
+		var first = text.AsSpan().IndexOfAny(BidiParagraphSeparators);
+		if (first < 0)
+		{
+			return IsRightToLeftParagraph(text, flowDirection) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		}
+
+		var buffer = ArrayPool<char>.Shared.Rent(text.Length);
+		try
+		{
+			var copy = buffer.AsSpan(0, text.Length);
+			text.AsSpan().CopyTo(copy);
+			for (var i = first; i < copy.Length; i++)
+			{
+				if (BidiParagraphSeparators.Contains(copy[i]))
+				{
+					copy[i] = ' ';
+				}
+			}
+
+			var level = GetParagraphLevel(copy, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR);
+			return level is UBIDI_RTL ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		}
+		finally
+		{
+			ArrayPool<char>.Shared.Return(buffer);
+		}
+	}
+
+	// As IsParagraphSeparator in ParagraphBiDi.Create.
+	private static readonly global::System.Buffers.SearchValues<char> IcuParagraphSeparators = global::System.Buffers.SearchValues.Create("\n\r\u0085\u2029");
+
+	// Bidi class B: every character GetParagraphLevel would stop its detection at.
+	private static readonly global::System.Buffers.SearchValues<char> BidiParagraphSeparators = global::System.Buffers.SearchValues.Create("\n\r\u001C\u001D\u001E\u0085\u2029");
+
+	// The paragraph level ICU detects in a text it reads only during this call, so the text is pinned only for the call.
+	private static unsafe byte GetParagraphLevel(ReadOnlySpan<char> text, byte paraLevel)
+	{
+		fixed (char* textPtr = text)
+		{
+			var bidi = ICU.GetMethod<ICU.ubidi_open>()();
+			try
+			{
+				ICU.GetMethod<ICU.ubidi_setPara>()(bidi, (IntPtr)textPtr, text.Length, paraLevel, IntPtr.Zero, out var setParaErrorCode);
+				ICU.CheckErrorCode<ICU.ubidi_setPara>(setParaErrorCode);
+				return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi);
+			}
+			finally
+			{
+				ICU.GetMethod<ICU.ubidi_close>()(bidi);
+			}
+		}
+	}
 
 	// Fallbacks for fonts that don't publish underline/strikeout metrics, as a fraction of the em
 	// size so they track the font size. They approximate what real fonts publish (measured on
