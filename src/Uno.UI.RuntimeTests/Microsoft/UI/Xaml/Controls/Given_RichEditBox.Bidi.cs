@@ -506,12 +506,18 @@ public partial class Given_RichEditBox
 	[DataRow("latin", true, ParagraphAlignment.Center, 20.0, 12.0, 17)]
 	[DataRow("latin", true, ParagraphAlignment.Center, 290.0, 12.0, 17)]
 	[DataRow("latin", false, ParagraphAlignment.Right, 20.0, 12.0, 0)]
-	[DataRow("hebrew", true, ParagraphAlignment.Undefined, 5.0, 12.0, 18)]
-	[DataRow("hebrew", true, ParagraphAlignment.Left, 250.0, 12.0, 0)]
-	[DataRow("hebrew", false, ParagraphAlignment.Right, 20.0, 12.0, 12)]
-	[DataRow("hebrew", false, ParagraphAlignment.Undefined, 250.0, 12.0, 18)]
 	[DataRow("wrapped", true, ParagraphAlignment.Undefined, 5.0, 12.0, 0)]
+	[DataRow("wrapped", true, ParagraphAlignment.Undefined, 10.0, 12.0, 0)]
 	[DataRow("wrapped", true, ParagraphAlignment.Undefined, 20.0, 40.0, 57)]
+	public Task When_Clicking_Beside_A_Line(string content, bool rightToLeftParagraph, ParagraphAlignment alignment, double x, double y, int expected)
+		=> AssertClickBesideLine(content, rightToLeftParagraph, alignment, x, y, expected);
+
+	[TestMethod]
+	[DataRow(true, ParagraphAlignment.Undefined, 5.0, 12.0, 18)]
+	[DataRow(true, ParagraphAlignment.Left, 250.0, 12.0, 0)]
+	[DataRow(false, ParagraphAlignment.Right, 20.0, 12.0, 12)]
+	[DataRow(false, ParagraphAlignment.Undefined, 250.0, 12.0, 18)]
+	// Needs a font with Hebrew letters, as When_Hebrew_Paragraph_Base_Is_Its_Flag does.
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
 	public Task When_Clicking_Beside_A_Hebrew_Line(bool rightToLeftParagraph, ParagraphAlignment alignment, double x, double y, int expected)
 		=> AssertClickBesideLine("hebrew", rightToLeftParagraph, alignment, x, y, expected);
@@ -592,6 +598,39 @@ public partial class Given_RichEditBox
 			sut.Document.GetRange(0, 0).GetRect(PointOptions.ClientCoordinates, out var caret, out _);
 
 			Assert.AreEqual(ink.Min, caret.X, 4, $"The caret ({caret}) should be at the line's left end ({ink}).");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// In a flagged paragraph that wraps, a line that ends in Latin text keeps its trailing space beside that text, as
+	// RichEdit does: the caret before the space is right of the line's last word, not at its left end (measured on WinUI).
+	[TestMethod]
+	public async Task When_Flagged_Wrapped_Line_Keeps_Its_Trailing_Space_Beside_Latin_Text()
+	{
+		try
+		{
+			var (_, sut) = await ShowRichEditBox(FlowDirection.LeftToRight);
+			const string text = "Hello world one two three four five six seven eight......";
+			sut.Document.SetText(TextSetOptions.None, text);
+			SetRightToLeft(sut, 0, text.Length);
+			await WindowHelper.WaitForIdle();
+
+			// The first position drawn on the second line.
+			var secondLine = 1;
+			Rect caret;
+			do
+			{
+				sut.Document.GetRange(secondLine, secondLine).GetRect(PointOptions.ClientCoordinates, out caret, out _);
+			}
+			while (caret.Y < 10 && ++secondLine < text.Length);
+			Assert.IsTrue(secondLine < text.Length && text[secondLine - 1] == ' ', $"The paragraph should wrap after a space, at {secondLine}.");
+
+			sut.Document.GetRange(secondLine - 1, secondLine - 1).GetRect(PointOptions.ClientCoordinates, out var beforeSpace, out _);
+
+			Assert.IsTrue(beforeSpace.X > 250, $"The caret before the first line's trailing space should be right of its last word: {beforeSpace}.");
 		}
 		finally
 		{
