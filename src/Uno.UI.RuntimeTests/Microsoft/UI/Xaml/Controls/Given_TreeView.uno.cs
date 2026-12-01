@@ -302,6 +302,7 @@ public class Given_TreeView
 			// after the BringIntoView can exceed the default 1s timeout on slower runtimes (e.g. WASM).
 			var node = flattened.First(x => x.Name == $"{c}A");
 
+#if HAS_UNO
 			// The node of a child only exists once its parent's container is realized, and that parent can be
 			// past the cache window (CacheLength 4, so 2 viewports on each side).
 			var parent = flattened.First(x => x.Name == $"{c}");
@@ -310,6 +311,7 @@ public class Given_TreeView
 			SUT.FindVisualChildByType<ScrollViewer>().ChangeView(null, parentIndex * 50, null, disableAnimation: true);
 			await TestServices.WindowHelper.WaitFor(() => SUT.ContainerFromItem(parent) is { }, timeoutMS: 5000);
 			await TestServices.WindowHelper.WaitForIdle();
+#endif
 
 			SUT.SelectedItem = node;
 			await TestServices.WindowHelper.WaitForIdle();
