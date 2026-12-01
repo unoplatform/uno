@@ -151,6 +151,24 @@ void uno_mediaplayer_set_source(UNOMediaPlayer *media, NSURL *url)
     [media observeItem:item];
 }
 
+void uno_mediaplayer_clear_source(UNOMediaPlayer *media)
+{
+#if DEBUG_MEDIAPLAYER
+    NSLog(@"uno_mediaplayer_clear_source %p", media);
+#endif
+    // the cleared item must not report anything later, such as opening
+    [media observeItem:nil];
+    [media.player replaceCurrentItemWithPlayerItem:nil];
+}
+
+void uno_mediaplayer_dispose(UNOMediaPlayer *media)
+{
+#if DEBUG_MEDIAPLAYER
+    NSLog(@"uno_mediaplayer_dispose %p", media);
+#endif
+    [media dispose];
+}
+
 void uno_mediaplayer_set_source_path(UNOMediaPlayer *media, const char *path)
 {
     NSString *s = [NSString stringWithUTF8String:path];
@@ -288,12 +306,12 @@ static void *UNOMediaPlayerItemContext = &UNOMediaPlayerItemContext;
 @interface UNOMediaPlayer ()
 
 @property (nonatomic, strong, nullable) AVPlayerItem* observedItem;
+@property (nonatomic, strong, nullable) id timeObserver;
+@property (nonatomic) BOOL disposed;
 
 @end
 
 @implementation UNOMediaPlayer : NSObject
-
-id timeObserver;
 
 + (void)initialize {
     players = [[NSMutableSet alloc] initWithCapacity:10];
@@ -323,9 +341,9 @@ id timeObserver;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playBackDidFinish:) name:AVPlayerItemDidPlayToEndTimeNotification object:self.player.currentItem];
 
     __weak typeof(self) wself = self;
-    timeObserver = [self.player addPeriodicTimeObserverForInterval:CMTimeMake(1, 4) queue:dispatch_get_main_queue() usingBlock:^(CMTime time) {
+    self.timeObserver = [self.player addPeriodicTimeObserverForInterval:CMTimeMake(1, 4) queue:dispatch_get_main_queue() usingBlock:^(CMTime time) {
         __strong typeof(wself) self = wself;
-        if (self && self.player.currentItem) {
+        if (self && !self.disposed && self.player.currentItem) {
             // call back into managed to update position
             double position = self.player.currentTime.value / self.player.currentTime.timescale;
             uno_mediaplayer_get_periodic_position_update_callback()(self, position);
@@ -345,10 +363,39 @@ id timeObserver;
     NSLog(@"UNOMediaPlayer %p dealloc", self);
 #endif
     [self observeItem:nil];
-    [self.player removeTimeObserver:timeObserver];
+    if (self.timeObserver) {
+        [self.player removeTimeObserver:self.timeObserver];
+    }
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemFailedToPlayToEndTimeNotification object:self.player];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemPlaybackStalledNotification object:self.player];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:self.player];
+    [players removeObject:self];
+}
+
+- (void)onMainThread:(void (^)(void))block {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
+
+- (void)dispose {
+    if (self.disposed) {
+        return;
+    }
+    // queued observations and notifications check this, so nothing reaches the managed player once it is gone
+    self.disposed = YES;
+    [self.player pause];
+    [self observeItem:nil];
+    [self.player replaceCurrentItemWithPlayerItem:nil];
+    if (self.timeObserver) {
+        [self.player removeTimeObserver:self.timeObserver];
+        self.timeObserver = nil;
+    }
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self.videoLayer removeObserver:self forKeyPath:@"videoRect" context:(__bridge void * _Nullable)(self.videoLayer)];
+    [self.player removeObserver:self forKeyPath:@"rate" context:(__bridge void * _Nullable)(self.player)];
     [players removeObject:self];
 }
 
@@ -383,8 +430,8 @@ id timeObserver;
         });
         return;
     }
-    // a change queued above can arrive after the item was replaced
-    if (context == UNOMediaPlayerItemContext && object != self.observedItem) {
+    // a change queued above can arrive after the item was replaced, or the player disposed
+    if (self.disposed || (context == UNOMediaPlayerItemContext && object != self.observedItem)) {
         return;
     }
     if ([keyPath isEqualToString:@"duration"]) {
@@ -489,33 +536,42 @@ id timeObserver;
 
 - (void) playBackDidFinish:(NSNotification*)notification {
     // registered before there was an item, so this hears every player's items
-    if (notification.object != self.player.currentItem) {
-        return;
-    }
+    // item notifications may be posted on any thread, and the managed side updates the UI from them
+    [self onMainThread:^{
+        if (self.disposed || notification.object != self.player.currentItem) {
+            return;
+        }
 #if DEBUG_MEDIAPLAYER
-    NSLog(@"playBackDidFinish");
+        NSLog(@"playBackDidFinish");
 #endif
-    uno_mediaplayer_get_on_media_ended()(self);
+        uno_mediaplayer_get_on_media_ended()(self);
+    }];
 }
 
 - (void) playBackDidFailed:(NSNotification*)notification {
-    if (notification.object != self.player.currentItem) {
-        return;
-    }
+    // item notifications may be posted on any thread, and the managed side updates the UI from them
+    [self onMainThread:^{
+        if (self.disposed || notification.object != self.player.currentItem) {
+            return;
+        }
 #if DEBUG_MEDIAPLAYER
-    NSLog(@"playBackDidFailed");
+        NSLog(@"playBackDidFailed");
 #endif
-    uno_mediaplayer_get_on_media_failed()(self);
+        uno_mediaplayer_get_on_media_failed()(self);
+    }];
 }
 
 - (void) playBackDidStall:(NSNotification*)notification {
-    if (notification.object != self.player.currentItem) {
-        return;
-    }
+    // item notifications may be posted on any thread, and the managed side updates the UI from them
+    [self onMainThread:^{
+        if (self.disposed || notification.object != self.player.currentItem) {
+            return;
+        }
 #if DEBUG_MEDIAPLAYER
-    NSLog(@"playBackDidStall");
+        NSLog(@"playBackDidStall");
 #endif
-    uno_mediaplayer_get_on_media_stalled()(self);
+        uno_mediaplayer_get_on_media_stalled()(self);
+    }];
 }
 
 @end

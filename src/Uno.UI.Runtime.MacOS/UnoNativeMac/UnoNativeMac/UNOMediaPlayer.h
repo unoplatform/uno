@@ -24,6 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 -(void) setNotifications;
 /// Observes the status, duration and buffering of the player's current item, and stops observing the previous one.
 -(void) observeItem:(nullable AVPlayerItem*)item;
+/// Stops playback and every observation, and releases the player: nothing is reported to the managed side after this.
+-(void) dispose;
 
 @end
 
@@ -70,6 +72,8 @@ double uno_mediaplayer_get_current_time(UNOMediaPlayer *media);
 void uno_mediaplayer_set_current_time(UNOMediaPlayer *media, double seconds);
 float uno_mediaplayer_get_rate(UNOMediaPlayer *media);
 void uno_mediaplayer_set_rate(UNOMediaPlayer *media, float rate);
+void uno_mediaplayer_clear_source(UNOMediaPlayer *media);
+void uno_mediaplayer_dispose(UNOMediaPlayer *media);
 void uno_mediaplayer_set_source_path(UNOMediaPlayer *media, const char *path);
 void uno_mediaplayer_set_source_uri(UNOMediaPlayer *media, const char *uri);
 void uno_mediaplayer_set_stretch(UNOMediaPlayer *media, Stretch stretch);

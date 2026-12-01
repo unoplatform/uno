@@ -152,6 +152,29 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			}
 			_player = null!;
 		}
+
+		// The native player observes its item from the moment a source is set: without this, an item that opens or
+		// fails after the managed player is gone would call back into it.
+		var native = _nativePlayer;
+		_nativePlayer = 0;
+		if (native != 0)
+		{
+			// AppKit and `_natives` are main-thread only, and this can run on the finalizer thread.
+			if (NativeDispatcher.Main.HasThreadAccess)
+			{
+				DisposeNative(native);
+			}
+			else
+			{
+				NativeDispatcher.Main.Enqueue(() => DisposeNative(native));
+			}
+		}
+
+		static void DisposeNative(nint native)
+		{
+			_natives.Remove(native);
+			NativeUno.uno_mediaplayer_dispose(native);
+		}
 	}
 
 	public void Initialize()
@@ -207,6 +230,8 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 
 			if (_uri is null)
 			{
+				// The cleared item must not report anything later, such as opening.
+				NativeUno.uno_mediaplayer_clear_source(_nativePlayer);
 				_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 				return;
 			}
@@ -346,8 +371,8 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 	{
 		if (_natives.TryGetValue(handle, out var weak))
 		{
-			weak.TryGetTarget(out var player);
-			return player;
+			// A player disposed by the finalizer is unmapped only once the main thread gets to it.
+			return weak.TryGetTarget(out var player) && player._player is not null ? player : null;
 		}
 
 		if (typeof(MacOSMediaPlayerExtension).Log().IsEnabled(LogLevel.Error))
