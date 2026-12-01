@@ -803,7 +803,7 @@ internal readonly partial struct UnicodeText
 			}
 
 			const char LRM = '\u200E', RLM = '\u200F';
-			const byte UBIDI_LEVEL_OVERRIDE = 0x80;
+			const byte UBIDI_LEVEL_OVERRIDE = 0x80, UBIDI_MAX_EXPLICIT_LEVEL = 125;
 			var textToBidi = ArrayPool<int>.Shared.Rent(text.Length + 1);
 			// An opening mark per paragraph and a closing one per right-to-left paragraph.
 			var bidiText = ArrayPool<char>.Shared.Rent(3 * text.Length + 2);
@@ -814,7 +814,8 @@ internal readonly partial struct UnicodeText
 			try
 			{
 				var length = 0;
-				var hasControls = false;
+				// The right-to-left paragraphs that hold bidi controls, as (start, length) in bidiText.
+				List<(int Start, int Length)>? controlParagraphs = null;
 				var runIndex = 0;
 				for (var start = 0; start < text.Length;)
 				{
@@ -837,6 +838,7 @@ internal readonly partial struct UnicodeText
 					}
 
 					var paragraphStart = length;
+					var hasControls = false;
 					bidiText[length++] = rightToLeft ? RLM : LRM;
 					for (var i = start; i < next; i++)
 					{
@@ -853,17 +855,14 @@ internal readonly partial struct UnicodeText
 						bidiText[length++] = RLM;
 					}
 					rightToLeftParagraph.AsSpan(paragraphStart, length - paragraphStart).Fill(rightToLeft);
+					if (hasControls)
+					{
+						(controlParagraphs ??= new()).Add((paragraphStart, length - paragraphStart));
+					}
 					start = next;
 				}
 				textToBidi[text.Length] = length;
 				ReplaceInformationSeparators(bidiText.AsSpan(0, length));
-
-				if (hasControls)
-				{
-					// Levels given to ICU would lose the user's embeddings: such a paragraph resolves as UAX #9 does, on its base.
-					handedOver = true;
-					return Open(bidiText, 0, length, UBIDI_DEFAULT_LTR, bidiText, null, textToBidi);
-				}
 
 				levels = ArrayPool<byte>.Shared.Rent(length);
 				using (var leftToRight = Open(bidiText, 0, length, (byte)UBIDI_LTR, null, null, null))
@@ -877,6 +876,32 @@ internal readonly partial struct UnicodeText
 						{
 							var level = resolvedLevels[i];
 							levels[i] = (byte)((rightToLeftParagraph[i] && level == 0 ? 2 : level) | UBIDI_LEVEL_OVERRIDE);
+						}
+					}
+				}
+
+				// The left-to-right pass would misplace the user's embeddings in a right-to-left paragraph: such a paragraph
+				// resolves as UAX #9 does, on its own right-to-left base.
+				for (var p = 0; p < (controlParagraphs?.Count ?? 0); p++)
+				{
+					var (paragraphStart, paragraphLength) = controlParagraphs![p];
+					using var paragraph = Open(bidiText, paragraphStart, paragraphLength, (byte)UBIDI_RTL, null, null, null);
+					var resolved = ICU.GetMethod<ICU.ubidi_getLevels>()(paragraph.Handle, out var errorCode);
+					ICU.CheckErrorCode<ICU.ubidi_getLevels>(errorCode);
+					unsafe
+					{
+						var resolvedLevels = new ReadOnlySpan<byte>((void*)resolved, paragraphLength);
+						for (var i = 0; i < paragraphLength; i++)
+						{
+							if (resolvedLevels[i] > UBIDI_MAX_EXPLICIT_LEVEL)
+							{
+								// Too deep to give as a level: the whole text resolves as UAX #9 does, each paragraph on its base.
+								ArrayPool<byte>.Shared.Return(levels);
+								levels = null;
+								handedOver = true;
+								return Open(bidiText, 0, length, UBIDI_DEFAULT_LTR, bidiText, null, textToBidi);
+							}
+							levels[paragraphStart + i] = (byte)(resolvedLevels[i] | UBIDI_LEVEL_OVERRIDE);
 						}
 					}
 				}
