@@ -84,6 +84,12 @@ namespace Microsoft.UI.Xaml.Controls
 			m_isPlaying = currentState is MediaPlaybackState.Buffering or MediaPlaybackState.Playing;
 			m_isBuffering = currentState == MediaPlaybackState.Buffering;
 
+			if (m_sourceLoaded || m_isPlaying || m_isBuffering)
+			{
+				// WinUI refreshes its cached natural duration here; Uno keeps it in the position slider.
+				OnNaturalDurationChanged(_mediaPlayer.PlaybackSession, _mediaPlayer.PlaybackSession.NaturalDuration);
+			}
+
 			if (updateAllVisualAndPropertyStates)
 			{
 				UpdateVisualState();
