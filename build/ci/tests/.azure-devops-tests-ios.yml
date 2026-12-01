@@ -26,29 +26,35 @@ jobs:
 ## Runtime tests
 ##
 - ${{ each RuntimeTestGroup in parameters.IOS_RUNTIME_TESTS_GROUPS }}:
-  - template: .azure-devops-tests-ios-runner.yml
-    parameters:
-      nugetPackages: $(NUGET_PACKAGES)
-      ${{ if eq(parameters.renderer, 'Skia') }}:
-        JobName: 'Skia_iOS_Runtime_Tests_group_${{ RuntimeTestGroup.value }}'
-      ${{ else }}:
-        JobName: 'Skia_iOS_${{ parameters.renderer }}_Runtime_Tests_group_${{ RuntimeTestGroup.value }}'
-      JobDisplayName: '${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
-      TestRunName: 'iOS ${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
-      JobTimeoutInMinutes: 90
-      vmImage: ${{ parameters.vmMacImage }}
-      UITEST_SNAPSHOTS_ONLY: false
-      UITEST_TEST_TIMEOUT: '90m'
-      UITEST_AUTOMATED_GROUP: RuntimeTests
-      UITEST_RUNTIME_TEST_GROUP: ${{ RuntimeTestGroup.key }}
-      UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ parameters.IOS_RUNTIME_TEST_GROUP_COUNT }}
-      UITEST_ALLOW_RERUN: 'false'
-      SAMPLESAPP_BUNDLE_ID: 'uno.platform.samplesapp.skia'
-      UITEST_VARIANT: '${{ parameters.variant }}'
-      appEnvironment: '${{ parameters.appEnvironment }}'
-      condition: '${{ parameters.condition }}'
-      TEST_KIND: runtime
-      xCodeRoot: ${{ parameters.xCodeRootBuild }}
-      dependsOn:
-        - Skia_Tests_Build_iOS
-      BuildJobName: 'Skia_Tests_Build_iOS'
+  # Pull requests run the Apple subset (apple-pr-runtime-tests.txt), which fits one group: a second
+  # one would mostly pay for another simulator boot and app startup.
+  - ${{ if or(ne(variables['Build.Reason'], 'PullRequest'), eq(RuntimeTestGroup.key, '0')) }}:
+    - template: .azure-devops-tests-ios-runner.yml
+      parameters:
+        nugetPackages: $(NUGET_PACKAGES)
+        ${{ if eq(parameters.renderer, 'Skia') }}:
+          JobName: 'Skia_iOS_Runtime_Tests_group_${{ RuntimeTestGroup.value }}'
+        ${{ else }}:
+          JobName: 'Skia_iOS_${{ parameters.renderer }}_Runtime_Tests_group_${{ RuntimeTestGroup.value }}'
+        JobDisplayName: '${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
+        TestRunName: 'iOS ${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
+        JobTimeoutInMinutes: 90
+        vmImage: ${{ parameters.vmMacImage }}
+        UITEST_SNAPSHOTS_ONLY: false
+        UITEST_TEST_TIMEOUT: '90m'
+        UITEST_AUTOMATED_GROUP: RuntimeTests
+        UITEST_RUNTIME_TEST_GROUP: ${{ RuntimeTestGroup.key }}
+        ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+          UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+        ${{ else }}:
+          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ parameters.IOS_RUNTIME_TEST_GROUP_COUNT }}
+        UITEST_ALLOW_RERUN: 'false'
+        SAMPLESAPP_BUNDLE_ID: 'uno.platform.samplesapp.skia'
+        UITEST_VARIANT: '${{ parameters.variant }}'
+        appEnvironment: '${{ parameters.appEnvironment }}'
+        condition: '${{ parameters.condition }}'
+        TEST_KIND: runtime
+        xCodeRoot: ${{ parameters.xCodeRootBuild }}
+        dependsOn:
+          - Skia_Tests_Build_iOS
+        BuildJobName: 'Skia_Tests_Build_iOS'
