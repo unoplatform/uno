@@ -13,7 +13,7 @@ internal partial class XamlFileParser
 {
 	private struct CachedFileKey : IEquatable<CachedFileKey>
 	{
-		public CachedFileKey(string includeXamlNamespaces, string excludeXamlNamespaces, string file, string link, ImmutableArray<byte> checksum, bool enableImplicitNamespaces, string implicitPrefixesKey, string? intermediateDirectory)
+		public CachedFileKey(string includeXamlNamespaces, string excludeXamlNamespaces, string file, string link, ImmutableArray<byte> checksum, bool enableImplicitNamespaces, string implicitPrefixesKey)
 		{
 			IncludeXamlNamespaces = includeXamlNamespaces;
 			ExcludeXamlNamespaces = excludeXamlNamespaces;
@@ -22,7 +22,6 @@ internal partial class XamlFileParser
 			Checksum = checksum;
 			EnableImplicitNamespaces = enableImplicitNamespaces;
 			ImplicitPrefixesKey = implicitPrefixesKey;
-			IntermediateDirectory = intermediateDirectory;
 		}
 
 		public string IncludeXamlNamespaces { get; }
@@ -32,7 +31,6 @@ internal partial class XamlFileParser
 		public ImmutableArray<byte> Checksum { get; }
 		public bool EnableImplicitNamespaces { get; }
 		public string ImplicitPrefixesKey { get; }
-		public string? IntermediateDirectory { get; }
 
 		public override bool Equals(object? obj) => obj is CachedFileKey key && Equals(key);
 
@@ -43,7 +41,6 @@ internal partial class XamlFileParser
 			Link == other.Link &&
 			EnableImplicitNamespaces == other.EnableImplicitNamespaces &&
 			ImplicitPrefixesKey == other.ImplicitPrefixesKey &&
-			IntermediateDirectory == other.IntermediateDirectory &&
 			ByteSequenceComparer.Equals(Checksum, other.Checksum);
 
 		public override int GetHashCode()
@@ -56,7 +53,6 @@ internal partial class XamlFileParser
 			hashCode = hashCode * -1521134295 + ByteSequenceComparer.GetHashCode(Checksum);
 			hashCode = hashCode * -1521134295 + EnableImplicitNamespaces.GetHashCode();
 			hashCode = hashCode * -1521134295 + EqualityComparer<string>.Default.GetHashCode(ImplicitPrefixesKey);
-			hashCode = hashCode * -1521134295 + (IntermediateDirectory is null ? 0 : EqualityComparer<string>.Default.GetHashCode(IntermediateDirectory));
 			return hashCode;
 		}
 
