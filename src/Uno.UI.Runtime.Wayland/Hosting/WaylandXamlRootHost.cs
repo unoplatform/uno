@@ -308,7 +308,7 @@ internal sealed class WaylandXamlRootHost : IXamlRootHost, IWaylandFrameGate, IW
 		{
 			if (WaylandDiagnostics.IsEnabled)
 			{
-				WaylandDiagnostics.Trace(FormattableString.Invariant($"window{_id}: layout recorded at {bounds.Width}x{bounds.Height}{(arranged ? "" : " (gave up waiting)")}"));
+				WaylandDiagnostics.Trace(FormattableString.Invariant($"window{_id}: layout recorded at {bounds.Width}x{bounds.Height}"));
 			}
 			InvalidateRender();
 		}

@@ -8,15 +8,11 @@ namespace Uno.UI.Runtime.Wayland;
 // and the UI thread must have recorded a frame laid out at the configured bounds.
 internal sealed class WaylandFrameReadiness
 {
-	// Bounds the layout wait; the render target still has to match the configured buffer size.
-	internal const int MaxStaleFrames = 8;
-
 	private long _uiGeneration;
 
 	// UI thread state.
 	private bool _layoutPending;
 	private long _layoutGeneration;
-	private int _layoutFrames;
 
 	// Render thread state.
 	private long _frameUIGeneration;
@@ -30,7 +26,6 @@ internal sealed class WaylandFrameReadiness
 		{
 			_layoutPending = true;
 			_layoutGeneration = generation;
-			_layoutFrames = 0;
 			return true;
 		}
 		Interlocked.Exchange(ref _uiGeneration, generation);
@@ -40,7 +35,7 @@ internal sealed class WaylandFrameReadiness
 	// UI thread, after Uno recorded a frame. Returns whether a waiting generation became ready.
 	internal bool OnFrameRecorded(bool arrangedAtBounds)
 	{
-		if (!_layoutPending || (!arrangedAtBounds && ++_layoutFrames <= MaxStaleFrames))
+		if (!_layoutPending || !arrangedAtBounds)
 		{
 			return false;
 		}
