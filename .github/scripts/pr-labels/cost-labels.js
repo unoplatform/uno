@@ -93,50 +93,20 @@ function readCodeowners(root) {
 	return null;
 }
 
-const RATE_LIMIT_RESERVE = 50;
-
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-async function run({ github, context, core, codeownersText, sleep = delay }) {
-	const text = codeownersText ?? readCodeowners(process.env.GITHUB_WORKSPACE || process.cwd());
-	if (text == null) {
-		core.warning('No CODEOWNERS file found; by-area-owner will never apply.');
-	}
-	const rules = parseCodeowners(text ?? '');
-	const { owner, repo } = context.repo;
-
+async function run({ github, context, core, codeownersText }) {
 	const pr = context.payload.pull_request;
-	if (pr) {
-		await labelPullRequest({ github, core, owner, repo, pr, rules });
-		return;
-	}
-
-	if (context.eventName !== 'workflow_dispatch') {
+	if (!pr) {
 		core.info('No pull_request payload, skipping.');
 		return;
 	}
 
-	// Backfill: label every open PR. The list endpoint lacks changed_files, so each PR is fetched.
-	const open = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
-	core.info(`Backfilling cost labels on ${open.length} open PRs.`);
-	let failed = 0;
-	for (const { number } of open) {
-		try {
-			const { data, headers } = await github.rest.pulls.get({ owner, repo, pull_number: number });
-			await labelPullRequest({ github, core, owner, repo, pr: data, rules });
-			await waitForRateLimit({ headers, core, sleep });
-		} catch (err) {
-			failed++;
-			core.warning(`PR #${number}: ${err.message}`);
-		}
-	}
-	if (failed > 0) {
-		core.setFailed(`${failed} of ${open.length} PRs could not be labelled.`);
-	}
-}
-
-async function labelPullRequest({ github, core, owner, repo, pr, rules }) {
+	const { owner, repo } = context.repo;
 	const issue = { owner, repo, issue_number: pr.number };
+
+	const text = codeownersText ?? readCodeowners(process.env.GITHUB_WORKSPACE || process.cwd());
+	if (text == null) {
+		core.warning('No CODEOWNERS file found; by-area-owner will never apply.');
+	}
 
 	const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
 	if (pr.changed_files > files.length) {
@@ -147,12 +117,12 @@ async function labelPullRequest({ github, core, owner, repo, pr, rules }) {
 		files,
 		changedFiles: pr.changed_files,
 		author: pr.user.login,
-		rules,
+		rules: parseCodeowners(text ?? ''),
 	});
 
-	const current = pr.labels ?? await github.paginate(github.rest.issues.listLabelsOnIssue, { ...issue, per_page: 100 });
+	const current = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...issue, per_page: 100 });
 	const { add, remove } = planLabelChanges(desired, current.map(l => l.name));
-	core.info(`#${pr.number} desired: ${JSON.stringify(desired)}; adding [${add}], removing [${remove}]`);
+	core.info(`Desired: ${JSON.stringify(desired)}; adding [${add}], removing [${remove}]`);
 
 	if (add.length > 0) {
 		await github.rest.issues.addLabels({ ...issue, labels: add });
@@ -167,18 +137,6 @@ async function labelPullRequest({ github, core, owner, repo, pr, rules }) {
 			}
 		}
 	}
-}
-
-// GITHUB_TOKEN gets 1,000 requests an hour per repository, fewer than a full backfill needs.
-async function waitForRateLimit({ headers, core, sleep }) {
-	const remaining = Number(headers?.['x-ratelimit-remaining']);
-	const reset = Number(headers?.['x-ratelimit-reset']);
-	if (!Number.isFinite(remaining) || !Number.isFinite(reset) || remaining >= RATE_LIMIT_RESERVE) {
-		return;
-	}
-	const waitMs = Math.max(0, reset * 1000 - Date.now()) + 1000;
-	core.info(`${remaining} API requests left; waiting ${Math.ceil(waitMs / 1000)} s for the rate limit to reset.`);
-	await sleep(waitMs);
 }
 
 module.exports = {

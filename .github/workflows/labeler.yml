@@ -2,12 +2,10 @@ name: "Pull Request Labeler"
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
-  # Backfills the cost labels on every open PR.
-  workflow_dispatch:
 
 jobs:
   triage:
-    if: github.repository == 'unoplatform/uno' && github.event_name == 'pull_request_target'
+    if: github.repository == 'unoplatform/uno'
     permissions:
       contents: read
       pull-requests: write
@@ -61,8 +59,7 @@ jobs:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
-    # A backfill may wait out the hourly rate limit.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 5 }}
+    timeout-minutes: 5
     steps:
     - name: Checkout base branch scripts
       uses: actions/checkout@v7
