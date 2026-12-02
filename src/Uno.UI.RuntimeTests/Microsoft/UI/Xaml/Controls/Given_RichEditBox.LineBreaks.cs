@@ -105,4 +105,14 @@ public partial class Given_RichEditBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26853")]
+	public void When_Only_Final_Paragraph_Mark_Is_Copied_Then_Nothing_Is_Copied()
+	{
+		var document = new RichEditBox().Document;
+		document.SetText(TextSetOptions.None, string.Empty);
+
+		Assert.IsNull(document.CreateClipboardDataPackage(0, document.Selection.StoryLength));
+	}
 }
