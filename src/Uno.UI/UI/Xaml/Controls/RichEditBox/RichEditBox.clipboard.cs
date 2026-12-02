@@ -253,7 +253,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var paragraphDirection = GetInputParagraphDirection(start, end, clipboardText ?? fragment?.Text ?? string.Empty);
 			RunWithDeferredSelectionSync(() =>
 			{
-				SetParagraphDirection(start, paragraphDirection);
+				SetParagraphDirection(start, start, paragraphDirection);
 				if (fragment is not null
 					&& (CharacterCasing == CharacterCasing.Normal || global::Microsoft.UI.Text.RichEditTextDocument.IsImageOnlyFragment(fragment)))
 				{

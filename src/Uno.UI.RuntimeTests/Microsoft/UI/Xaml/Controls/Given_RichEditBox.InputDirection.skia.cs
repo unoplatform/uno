@@ -293,30 +293,124 @@ public partial class Given_RichEditBox
 		}
 	}
 
-	// Ctrl+Right Shift makes the caret's paragraph right to left and Ctrl+Left Shift left to right, on the Shift's key-up
-	// (measured on WinUI 3 by hand). The side comes from the key (X11, Android) or the scan code (Win32); a key pressed in
-	// between cancels the gesture, and a Shift whose side isn't reported does nothing.
+
+	// Ctrl+Right Shift makes the selection's paragraphs right to left and Ctrl+Left Shift left to right, on the Shift's
+	// key-up (measured on WinUI 3 by hand, including Ctrl+Left Shift on a paragraph that was never flipped). The side comes
+	// from the key (X11, Android, the framebuffer) or the scan code (Win32). Nothing else flips: another key in between, a
+	// Shift whose side isn't reported, Alt held, Ctrl released first, a read-only box, a paragraph with protected text.
 	[TestMethod]
-	[DataRow(VirtualKey.RightShift, 0u, VirtualKey.LeftShift, 0u, false, true)]
-	[DataRow(VirtualKey.Shift, 0x36u, VirtualKey.Shift, 0x2Au, false, true)]
-	[DataRow(VirtualKey.RightShift, 0u, VirtualKey.LeftShift, 0u, true, false)]
-	[DataRow(VirtualKey.Shift, 0u, VirtualKey.Shift, 0u, false, false)]
-	public async Task When_Ctrl_Shift_Sets_Paragraph_Direction(VirtualKey rightShift, uint rightScanCode, VirtualKey leftShift, uint leftScanCode, bool otherKeyBetween, bool flips)
+	[DataRow("right sets, left clears")]
+	[DataRow("scan codes")]
+	[DataRow("left on unflagged, then right, then left")]
+	[DataRow("right on flagged")]
+	[DataRow("empty paragraph")]
+	[DataRow("two paragraphs")]
+	[DataRow("held shift")]
+	[DataRow("another key between")]
+	[DataRow("no side")]
+	[DataRow("alt held")]
+	[DataRow("ctrl released first")]
+	[DataRow("read-only")]
+	[DataRow("protected text")]
+	[DataRow("undo")]
+	public async Task When_Ctrl_Shift_Sets_Paragraph_Direction(string scenario)
 	{
 		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
 		try
 		{
 			var sut = await ShowFocusedRichEditBox();
-			sut.Document.SetText(TextSetOptions.None, "Hello world");
+			var text = scenario switch
+			{
+				"empty paragraph" => "",
+				"two paragraphs" => "Hello\rworld",
+				_ => "Hello world",
+			};
+			sut.Document.SetText(TextSetOptions.None, text);
 			sut.Document.Selection.SetRange(3, 3);
+			var rtl = RightToLeftParagraph;
+			var ltr = LeftToRightParagraph;
 
-			RaiseDirectionGesture(sut, rightShift, rightScanCode, otherKeyBetween);
-			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(flips ? RightToLeftParagraph : LeftToRightParagraph, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
-
-			RaiseDirectionGesture(sut, leftShift, leftScanCode, otherKeyBetween);
-			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(LeftToRightParagraph, ParagraphAt(sut, 0), "after Ctrl+Left Shift");
+			switch (scenario)
+			{
+				case "right sets, left clears":
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
+					await DirectionGestureAsync(sut, VirtualKey.LeftShift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after Ctrl+Left Shift");
+					break;
+				case "scan codes":
+					await DirectionGestureAsync(sut, VirtualKey.Shift, scanCode: 0x36);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
+					await DirectionGestureAsync(sut, VirtualKey.Shift, scanCode: 0x2A);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after Ctrl+Left Shift");
+					break;
+				case "left on unflagged, then right, then left":
+					await DirectionGestureAsync(sut, VirtualKey.LeftShift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after the first Ctrl+Left Shift");
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
+					await DirectionGestureAsync(sut, VirtualKey.LeftShift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after the second Ctrl+Left Shift");
+					break;
+				case "right on flagged":
+					sut.Document.GetRange(0, 0).ParagraphFormat.RightToLeft = FormatEffect.On;
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0));
+					break;
+				case "empty paragraph":
+					sut.Document.Selection.SetRange(0, 0);
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0));
+					break;
+				case "two paragraphs":
+					sut.Document.Selection.SetRange(2, 8);
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0), "first paragraph");
+					Assert.AreEqual(rtl, ParagraphAt(sut, 7), "second paragraph");
+					break;
+				case "held shift":
+					await DirectionGestureAsync(sut, VirtualKey.RightShift, shiftRepeats: 3);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0));
+					break;
+				case "another key between":
+					await DirectionGestureAsync(sut, VirtualKey.RightShift, otherKeyBetween: true);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0));
+					break;
+				case "no side":
+					await DirectionGestureAsync(sut, VirtualKey.Shift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0));
+					break;
+				case "alt held":
+					await DirectionGestureAsync(sut, VirtualKey.RightShift, extraModifiers: VirtualKeyModifiers.Menu);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0));
+					break;
+				case "ctrl released first":
+					await DirectionGestureAsync(sut, VirtualKey.RightShift, ctrlReleasedFirst: true);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0));
+					break;
+				case "read-only":
+					sut.IsReadOnly = true;
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0));
+					break;
+				case "protected text":
+					// A gesture never throws: a paragraph holding protected text keeps its direction.
+					sut.Document.GetRange(6, 11).CharacterFormat.ProtectedText = FormatEffect.On;
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
+					await DirectionGestureAsync(sut, VirtualKey.LeftShift);
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after Ctrl+Left Shift");
+					break;
+				case "undo":
+					await DirectionGestureAsync(sut, VirtualKey.RightShift);
+					Assert.AreEqual(rtl, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
+					sut.Document.Undo();
+					Assert.AreEqual(ltr, ParagraphAt(sut, 0), "after Undo");
+					break;
+				default:
+					Assert.Fail("Unknown scenario " + scenario);
+					break;
+			}
 		}
 		finally
 		{
@@ -324,17 +418,89 @@ public partial class Given_RichEditBox
 		}
 	}
 
-	private static void RaiseDirectionGesture(RichEditBox sut, VirtualKey shift, uint scanCode, bool otherKeyBetween)
+	// Raised without SafeRaiseEvent, which would swallow an exception: a key press must never throw.
+	private static async Task DirectionGestureAsync(
+		RichEditBox sut,
+		VirtualKey shift,
+		uint scanCode = 0,
+		bool otherKeyBetween = false,
+		VirtualKeyModifiers extraModifiers = VirtualKeyModifiers.None,
+		bool ctrlReleasedFirst = false,
+		int shiftRepeats = 1)
 	{
 		Windows.UI.Core.CorePhysicalKeyStatus? status = scanCode == 0 ? null : new Windows.UI.Core.CorePhysicalKeyStatus { ScanCode = scanCode };
-		sut.SafeRaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, VirtualKeyModifiers.Control));
-		sut.SafeRaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, status));
-		if (otherKeyBetween)
+		var ctrl = VirtualKeyModifiers.Control | extraModifiers;
+		sut.RaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, ctrl));
+		for (var i = 0; i < shiftRepeats; i++)
 		{
-			sut.SafeRaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.F2, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift));
+			sut.RaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, ctrl | VirtualKeyModifiers.Shift, status));
 		}
 
-		sut.SafeRaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, VirtualKeyModifiers.Control, status));
-		sut.SafeRaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, VirtualKeyModifiers.None));
+		if (otherKeyBetween)
+		{
+			sut.RaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.F2, ctrl | VirtualKeyModifiers.Shift));
+		}
+
+		if (ctrlReleasedFirst)
+		{
+			sut.RaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, extraModifiers | VirtualKeyModifiers.Shift));
+			sut.RaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, extraModifiers, status));
+		}
+		else
+		{
+			sut.RaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, ctrl, status));
+			sut.RaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, extraModifiers));
+		}
+
+		await WindowHelper.WaitForIdle();
+	}
+
+	// Input into a paragraph without a strong character flags it, through the paragraph format. Where the paragraph holds
+	// protected text, its format can't change: input after that text still lands, nothing throws, and the paragraph keeps
+	// its direction. The same for a keystroke, a paste and an IME commit.
+	[TestMethod]
+	[DataRow("key")]
+	[DataRow("paste")]
+	[DataRow("ime")]
+	public async Task When_Input_Lands_In_A_Paragraph_With_Protected_Text_It_Keeps_Its_Direction(string input)
+	{
+		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
+		var fake = new FakeImeTextBoxExtension();
+		using var ime = RichEditBox.SetImeExtensionForTesting(fake);
+		try
+		{
+			var sut = await ShowFocusedRichEditBox();
+			sut.Document.SetText(TextSetOptions.None, "12 ");
+			sut.Document.GetRange(0, 2).CharacterFormat.ProtectedText = FormatEffect.On;
+			sut.Document.Selection.SetRange(3, 3);
+			await WindowHelper.WaitForIdle();
+
+			var inserted = input == "key" ? HebrewWord1.Substring(0, 1) : HebrewWord1;
+			switch (input)
+			{
+				case "key":
+					sut.RaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.None, VirtualKeyModifiers.None, unicodeKey: inserted[0]));
+					break;
+				case "paste":
+					sut.PasteFromClipboard(inserted);
+					break;
+				default:
+					var host = (IImeSessionHost)sut;
+					host.OnImeCompositionStarted();
+					host.OnImeCompositionUpdated(inserted, inserted.Length, 0, false);
+					host.OnImeCompositionCompleted(inserted, false);
+					break;
+			}
+
+			await WindowHelper.WaitForIdle();
+
+			GetTextWithoutFinalEop(sut.Document, out var text);
+			Assert.AreEqual("12 " + inserted, text, "the input lands after the protected text");
+			Assert.AreEqual(LeftToRightParagraph, ParagraphAt(sut, 0));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
 	}
 }
