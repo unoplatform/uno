@@ -22,6 +22,9 @@ parameters:
   # How long a group may run before it is reported as stalled; the job timeout leaves room for the setup steps.
   resultsTimeoutMinutes: 35
   jobTimeoutInMinutes: 60
+  # A pull request runs the whole suite in one group, so it gets the time of all groups.
+  prResultsTimeoutMinutes: 90
+  prJobTimeoutInMinutes: 110
   # Overrides the job's run condition, e.g. to skip a lane on pull requests that don't need it.
   condition: ''
 
@@ -31,7 +34,10 @@ jobs:
 ##
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
-  timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
+  ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+    timeoutInMinutes: ${{ parameters.prJobTimeoutInMinutes }}
+  ${{ else }}:
+    timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
 
   ${{ if ne(parameters.vmLinuxPool, '') }}:
@@ -46,15 +52,16 @@ jobs:
 
   strategy:
     matrix:
-      # Pull requests run the subset in build/ci/tests/pr-platform-runtime-tests.txt, in one group.
-      ${{ each group in parameters.testGroups }}:
-        ${{ if or(ne(variables['Build.Reason'], 'PullRequest'), eq(group, 0)) }}:
+      # Pull requests run one group: each extra one mostly pays for another browser start and app load.
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        'Runtime Tests':
+          UITEST_RUNTIME_TEST_GROUP: 0
+          UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+      ${{ else }}:
+        ${{ each group in parameters.testGroups }}:
           'Runtime Tests ${{ group }}':
             UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-            ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-              UITEST_RUNTIME_TEST_GROUP_COUNT: 1
-            ${{ else }}:
-              UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
 
   variables:
     SamplesAppArtifactName: $[ dependencies.${{ parameters.buildJobName }}.outputs['set_samples_artifact.SamplesAppArtifactName'] ]
@@ -118,13 +125,19 @@ jobs:
       UNO_TEST_APP_ENVIRONMENT: ${{ parameters.appEnvironment }}
       UNO_TEST_CHROME_FLAGS: ${{ parameters.chromeFlags }}
       UNO_TEST_BROWSER_SIZE: ${{ parameters.browserSize }}
-      UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.resultsTimeoutMinutes }}
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.prResultsTimeoutMinutes }}
+      ${{ else }}:
+        UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.resultsTimeoutMinutes }}
       UNO_TEST_CROSS_ORIGIN_ISOLATED: ${{ lower(parameters.crossOriginIsolated) }}
 
   - task: PublishTestResults@2
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
-      testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests'
+      ${{ else }}:
+        testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-browserwasm${{ parameters.testResultLabel }}-runtime-tests-results.xml'
       failTaskOnFailedTests: true

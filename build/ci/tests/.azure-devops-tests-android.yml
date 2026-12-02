@@ -2,6 +2,7 @@ parameters:
   vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
   jobTimeoutInMinutes: 50
+  prJobTimeoutInMinutes: 90
   jobName: 'Android_Tests'
   # Names the job and its test run; the job name is concatenated with the matrix group name.
   renderer: 'Skia'
@@ -24,7 +25,11 @@ jobs:
 
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
-  timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
+  # A pull request runs the whole suite in one group, so it gets the time of all groups.
+  ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+    timeoutInMinutes: ${{ parameters.prJobTimeoutInMinutes }}
+  ${{ else }}:
+    timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
   dependsOn: Skia_Android_Tests_Build
   ${{ if ne(parameters.condition, '') }}:
@@ -39,25 +44,34 @@ jobs:
 
   strategy:
     matrix:
-      # Pull requests run the subset in build/ci/tests/pr-platform-runtime-tests.txt, in one group.
-      ${{ each group in parameters.testGroups }}:
-        ${{ if or(ne(variables['Build.Reason'], 'PullRequest'), eq(group, 0)) }}:
+      # Pull requests run one group: each extra one mostly pays for another emulator boot and app install.
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        'Runtime Tests':
+          ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
+          UITEST_TEST_MODE_NAME: RuntimeTests
+          UNO_UITEST_BUCKET_ID: RuntimeTests
+          UITEST_RUNTIME_TEST_GROUP: 0
+          UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+          TARGETPLATFORM_NAME: net9
+          UITEST_TEST_TIMEOUT: '4800s'
+      ${{ else }}:
+        ${{ each group in parameters.testGroups }}:
           'Runtime Tests ${{ group }}':
             ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
             UITEST_TEST_MODE_NAME: RuntimeTests
             UNO_UITEST_BUCKET_ID: RuntimeTests
             UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-            ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-              UITEST_RUNTIME_TEST_GROUP_COUNT: 1
-            ${{ else }}:
-              UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
             TARGETPLATFORM_NAME: net9
             UITEST_TEST_TIMEOUT: '2600s'
 
   steps:
   - template: ../templates/job-deadline.yml
     parameters:
-      timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        timeoutInMinutes: ${{ parameters.prJobTimeoutInMinutes }}
+      ${{ else }}:
+        timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
 
   - checkout: self
     clean: true
@@ -151,7 +165,10 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Android ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        testRunTitle: 'Android ${{ parameters.renderer }} Runtime Tests'
+      ${{ else }}:
+        testRunTitle: 'Android ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/*TestResult*.xml'
       failTaskOnFailedTests: true

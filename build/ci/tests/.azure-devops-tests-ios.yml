@@ -35,8 +35,12 @@ jobs:
           JobName: 'Skia_iOS_Runtime_Tests_group_${{ RuntimeTestGroup.value }}'
         ${{ else }}:
           JobName: 'Skia_iOS_${{ parameters.renderer }}_Runtime_Tests_group_${{ RuntimeTestGroup.value }}'
-        JobDisplayName: '${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
-        TestRunName: 'iOS ${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
+        ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+          JobDisplayName: '${{ parameters.renderer }} Runtime Tests'
+          TestRunName: 'iOS ${{ parameters.renderer }} Runtime Tests'
+        ${{ else }}:
+          JobDisplayName: '${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
+          TestRunName: 'iOS ${{ parameters.renderer }} Runtime Tests ${{ RuntimeTestGroup.key }}'
         JobTimeoutInMinutes: 90
         vmImage: ${{ parameters.vmMacImage }}
         UITEST_SNAPSHOTS_ONLY: false
