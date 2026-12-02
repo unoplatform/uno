@@ -10,7 +10,7 @@ name: PR intake
 
 on:
   pull_request_target:
-    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft, labeled, unlabeled]
   issue_comment:
     types: [created]
   check_run:
