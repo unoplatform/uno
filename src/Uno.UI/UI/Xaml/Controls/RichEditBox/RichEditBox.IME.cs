@@ -518,7 +518,7 @@ namespace Microsoft.UI.Xaml.Controls
 				var paragraphDirection = GetInputParagraphDirection(startIndex, endIndex, newText);
 				RunWithDeferredSelectionSync(() =>
 				{
-					SetParagraphDirection(startIndex, paragraphDirection);
+					SetParagraphDirection(startIndex, startIndex, paragraphDirection);
 					insertedLength = Document.ReplaceRange(startIndex, endIndex, newText);
 				});
 				replaced = true;
