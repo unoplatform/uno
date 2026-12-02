@@ -785,6 +785,43 @@ public class Given_SpeechRecognizer
 		Assert.AreEqual(SpeechRecognizerState.Capturing, _sut.State);
 	}
 
+	[TestMethod]
+	public async Task When_Continuous_Paused_During_Denied_Permission_Prompt_Then_Idle_And_Can_Restart()
+	{
+		var authorization = new TaskCompletionSource<SpeechRecognizerAuthorization>();
+		_engine.PendingAuthorization = authorization;
+		var session = _sut.ContinuousRecognitionSession;
+		var start = session.StartAsync().AsTask();
+
+		await session.PauseAsync().AsTask();
+		authorization.SetResult(SpeechRecognizerAuthorization.Denied);
+		await Assert.ThrowsExactlyAsync<COMException>(() => start);
+
+		Assert.AreEqual(SpeechRecognizerState.Idle, _sut.State);
+
+		_engine.PendingAuthorization = null;
+		await session.StartAsync().AsTask();
+		Assert.AreEqual(SpeechRecognizerState.Capturing, _sut.State);
+	}
+
+	[TestMethod]
+	public async Task When_List_Edited_After_Compile_Then_Compiled_Commands_Are_Matched()
+	{
+		var commands = new List<string> { "yes", "no" };
+		var list = new SpeechRecognitionListConstraint(commands);
+		_sut.Constraints.Add(list);
+		await _sut.CompileConstraintsAsync().AsTask();
+		commands.Add("maybe");
+
+		var recognition = _sut.RecognizeAsync().AsTask();
+		_engine.RaiseSpeechDetected();
+		_engine.Complete("maybe");
+
+		var result = await recognition;
+
+		Assert.AreNotEqual("maybe", result.Text);
+	}
+
 	private void CreateRecognizer(bool languageSupported = true)
 	{
 		_engine = new FakeSpeechRecognizerExtension { IsLanguageSupported = languageSupported };

@@ -50,13 +50,9 @@ public partial class SpeechRecognizer
 			return null;
 		}
 
-		try
+		using (extension)
 		{
 			return use(extension);
-		}
-		finally
-		{
-			extension.Dispose();
 		}
 	}
 
@@ -89,14 +85,18 @@ public partial class SpeechRecognizer
 			SpeechTaskHint taskHint,
 			IReadOnlyList<string> contextualStrings,
 			IReadOnlyList<SpeechRecognitionListConstraint> lists,
+			IReadOnlyList<(SpeechRecognitionListConstraint List, string[] Commands)> listCommands,
 			SpeechRecognitionTopicConstraint? topic,
 			bool hasUnsupportedConstraints)
 		{
 			Options = new SpeechUtteranceOptions(taskHint, contextualStrings);
 			Lists = lists;
+			_listCommands = listCommands;
 			Topic = topic;
 			HasUnsupportedConstraints = hasUnsupportedConstraints;
 		}
+
+		private readonly IReadOnlyList<(SpeechRecognitionListConstraint List, string[] Commands)> _listCommands;
 
 		public SpeechUtteranceOptions Options { get; }
 
@@ -151,15 +151,17 @@ public partial class SpeechRecognizer
 				.Take(MaximumContextualStrings)
 				.ToArray();
 
-			return new ConstraintPlan(taskHint, contextualStrings, lists, topic, hasUnsupportedConstraints);
+			var listCommands = lists.Select(list => (list, list.Commands.ToArray())).ToArray();
+
+			return new ConstraintPlan(taskHint, contextualStrings, lists, listCommands, topic, hasUnsupportedConstraints);
 		}
 
 		public (string Command, SpeechRecognitionListConstraint Constraint)? Match(string text)
 		{
 			var normalizedText = Normalize(text);
-			foreach (var list in Lists)
+			foreach (var (list, commands) in _listCommands)
 			{
-				foreach (var command in list.Commands)
+				foreach (var command in commands)
 				{
 					if (Normalize(command) == normalizedText)
 					{

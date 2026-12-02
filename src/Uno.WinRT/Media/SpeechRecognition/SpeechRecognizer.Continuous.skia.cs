@@ -80,10 +80,14 @@ public partial class SpeechRecognizer
 				if (IsStartingLocked(startId))
 				{
 					_isContinuousStarting = false;
+					_isPauseRequested = false;
+					_isPaused = false;
 					_session = SessionKind.None;
+					SetStateLocked(SpeechRecognizerState.Idle);
 				}
 			}
 
+			FlushEvents();
 			throw;
 		}
 
