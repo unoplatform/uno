@@ -22,11 +22,9 @@ function findIssueReference(body) {
 module.exports = {
 	id: 'issue-linked',
 	title: 'Issue linked',
-	help: 'Put the issue on the first line: `**GitHub Issue:** closes #123` (or `closes owner/repo#123` for another repository). Documentation-only PRs are exempt.',
+	help: 'Put the issue on the first line: `**GitHub Issue:** closes #123` (or `closes owner/repo#123` for another repository). PRs that only change documentation are exempt.',
 	evaluate(ctx) {
-		if (ctx.prType.types.length === 1 && ctx.prType.types[0] === 'docs') {
-			return skip('Documentation PR');
-		}
+		// File-based: ticking Documentation doesn't exempt a PR that also changes code.
 		if (isDocsOnly(ctx.files)) {
 			return skip('Only documentation changed');
 		}
