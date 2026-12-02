@@ -27,7 +27,7 @@ function makePr(overrides = {}) {
 }
 
 /** Minimal Octokit stand-in that records writes. */
-function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'], checkRuns = [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'success' }], comments = [], permission = 'read', openPulls = [], searchItems = [], graphqlError = null, readyPulls = [] } = {}) {
+function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'], checkRuns = [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'success' }], comments = [], permission = 'read', openPulls = [], searchItems = [], graphqlError = null, readyPulls = [], reviews = [], timeline = [] } = {}) {
 	const calls = { statuses: [], created: [], updated: [], reactions: [], graphql: [] };
 	let nextId = 100;
 	const commentList = comments.map(c => ({ ...c }));
@@ -54,10 +54,12 @@ function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTes
 				get: async () => ({ data: pr }),
 				listFiles: () => files.map(f => typeof f === 'string' ? { filename: f, status: 'modified', patch: '' } : f),
 				list: async () => ({ data: openPulls }),
+				listReviews: () => reviews,
 			},
 			checks: { listForRef: () => checkRuns.map((r, i) => ({ html_url: `https://ci/${i}`, started_at: '2026-12-01T00:00:00Z', ...r })) },
 			issues: {
 				listComments: () => commentList,
+				listEventsForTimeline: () => timeline,
 				createComment: async ({ body }) => {
 					const c = { id: nextId++, body, user: { login: 'github-actions[bot]', type: 'Bot' }, html_url: `https://gh/c/${nextId}` };
 					commentList.push(c);
@@ -269,4 +271,39 @@ test('enforced: a PR past the author cap is drafted, bots are not counted', asyn
 	const botGitHub = fakeGitHub({ pr: bot, readyPulls: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] });
 	await runWith(botGitHub, prEvent(bot), { PR_INTAKE_ENFORCE: 'true' });
 	assert.equal(botGitHub.calls.graphql.length, 0);
+});
+
+const CHANGES_REQUESTED = [{ user: { login: 'bob', type: 'User' }, state: 'CHANGES_REQUESTED', submitted_at: '2026-12-01T00:00:00Z' }];
+
+test('workflow_run from the review relay refreshes the PR found by head SHA and drafts it', async () => {
+	const pr = makePr();
+	const github = fakeGitHub({ pr, searchItems: [{ number: 7 }] });
+	await runWith(github, prEvent(pr), { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(github.calls.graphql.length, 0);
+
+	github.rest.pulls.listReviews = () => CHANGES_REQUESTED;
+	const relay = { eventName: 'workflow_run', repo, payload: { workflow_run: { event: 'pull_request_review', head_sha: 'abc123', pull_requests: [] } } };
+	const [outcome] = await runWith(github, relay, { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(outcome.results.find(r => r.id === 'changes-requested').status, 'fail');
+	assert.deepEqual(github.calls.graphql, [{ id: 'PR_node' }]);
+	assert.match(github.calls.created.at(-1), /\*\*Changes requested\*\*/);
+	assert.match(github.calls.created.at(-1), /Ready for review/);
+});
+
+test('workflow_run with a listed PR uses it; without a dashboard it does nothing', async () => {
+	const pr = makePr();
+	const github = fakeGitHub({ pr, reviews: CHANGES_REQUESTED });
+	const relay = { eventName: 'workflow_run', repo, payload: { workflow_run: { event: 'pull_request_review', head_sha: 'abc123', pull_requests: [{ number: 7, base: { repo: { full_name: 'unoplatform/uno' } } }] } } };
+	const outcomes = await runWith(github, relay, { PR_INTAKE_ENFORCE: 'true' });
+	assert.deepEqual(outcomes, [null]);
+	assert.equal(github.calls.created.length, 0);
+});
+
+test('marking the PR ready again after a changes-requested review does not re-draft it', async () => {
+	const pr = makePr({ draft: false });
+	const github = fakeGitHub({ pr, reviews: CHANGES_REQUESTED });
+	const ready = { eventName: 'pull_request_target', repo, payload: { action: 'ready_for_review', pull_request: pr } };
+	const [outcome] = await runWith(github, ready, { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(outcome.results.find(r => r.id === 'changes-requested').status, 'pass');
+	assert.equal(github.calls.graphql.length, 0);
 });
