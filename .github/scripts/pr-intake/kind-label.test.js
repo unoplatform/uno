@@ -42,7 +42,13 @@ test('skips labels missing from the repository', async () => {
 	assert.deepEqual(github.added, []);
 });
 
-test('does nothing when several types are ticked', async () => {
+test('adds the docs label next to the primary type', async () => {
+	const github = fakeGitHub(['kind/enhancement', 'kind/documentation']);
+	await run(github, { number: 1, body: '## PR Type:\n- [x] ✨ Feature\n- [x] 📚 Documentation content changes', labels: [] });
+	assert.deepEqual(github.added, ['kind/enhancement', 'kind/documentation']);
+});
+
+test('does nothing when several primary types are ticked', async () => {
 	const github = fakeGitHub(['kind/bug', 'kind/enhancement']);
 	await run(github, { number: 1, body: '## PR Type:\n- [x] 🐞 Bugfix\n- [x] ✨ Feature', labels: [] });
 	assert.deepEqual(github.added, []);
