@@ -175,6 +175,12 @@ internal sealed class BlockStack : UnicodeText.IFontCacheUpdateListener
 				entries[0].Block = LayOutBlock(entries[0], width, alignment, null, isLast: count == 1);
 				firstChanged = 0;
 			}
+			else if (entries[0].Block!.Width != width && entries[0].Block!.PlaceAt(width) is var placed0 && !ReferenceEquals(placed0, entries[0].Block))
+			{
+				EnsureCopied(ref entries, count, ref copied);
+				entries[0].Block = placed0 ?? LayOutBlock(entries[0], width, alignment, null, isLast: count == 1);
+				firstChanged = 0;
+			}
 
 			var resolvedAlignment = alignment ?? (entries[0].Block!.Layout as ITextLayoutReader)?.TextAlignment;
 			var baseRightToLeft = entries[0].Block!.Layout.IsBaseDirectionRightToLeft;
@@ -184,6 +190,13 @@ internal sealed class BlockStack : UnicodeText.IFontCacheUpdateListener
 				{
 					EnsureCopied(ref entries, count, ref copied);
 					entries[i].Block = LayOutBlock(entries[i], width, resolvedAlignment, baseRightToLeft, isLast: i == count - 1);
+					firstChanged = Math.Min(firstChanged, i);
+				}
+				else if (entries[i].Block!.Width != width && entries[i].Block!.PlaceAt(width) is var placed && !ReferenceEquals(placed, entries[i].Block))
+				{
+					// A width that breaks the block's lines the same way only places them again.
+					EnsureCopied(ref entries, count, ref copied);
+					entries[i].Block = placed ?? LayOutBlock(entries[i], width, resolvedAlignment, baseRightToLeft, isLast: i == count - 1);
 					firstChanged = Math.Min(firstChanged, i);
 				}
 			}
@@ -217,7 +230,7 @@ internal sealed class BlockStack : UnicodeText.IFontCacheUpdateListener
 			blocksLaidOut++;
 			var request = new BlockLayoutRequest(width, blockAlignment, blockBaseRightToLeft, isLast, this);
 			var layout = _feed.LayOutBlock(entry.Start, entry.Length, request, out var blockSize);
-			return new StackBlock(layout, blockSize, _key!, blockAlignment, blockBaseRightToLeft, isLast);
+			return new StackBlock(layout, blockSize, _key!, blockAlignment, blockBaseRightToLeft, isLast, width);
 		}
 	}
 
@@ -350,8 +363,9 @@ internal sealed class StackBlock
 	private TextDrawLayers _contentLayers;
 	private List<SpellCheckSquiggle>? _squiggles;
 
-	internal StackBlock(IParsedText layout, Size size, object key, TextAlignment? alignment, bool? baseRightToLeft, bool isLast)
+	internal StackBlock(IParsedText layout, Size size, object key, TextAlignment? alignment, bool? baseRightToLeft, bool isLast, double width)
 	{
+		Width = width;
 		Layout = layout;
 		Size = size;
 		LineCount = layout.VisualLineCount;
@@ -362,6 +376,26 @@ internal sealed class StackBlock
 	}
 
 	internal IParsedText Layout { get; }
+
+	/// <summary>The width the block was laid out or placed at. A block kept at another width (see <see cref="PlaceAt"/>) is valid there too.</summary>
+	internal double Width { get; }
+
+	/// <summary>
+	/// The block placed at another width, when its lines break the same way there; otherwise null. The block itself when
+	/// nothing it draws or reports moves (start-aligned left-to-right text), so its squiggles and drawing are kept.
+	/// </summary>
+	internal StackBlock? PlaceAt(double width)
+	{
+		var size = new Size(width, double.PositiveInfinity);
+		if (Layout is UnicodeText text && text.IsPlacedTheSameAt(size))
+		{
+			return this;
+		}
+
+		return Layout is UnicodeText layout && layout.TryReuseForSize(size, out var placed)
+			? new StackBlock(placed, Size, Key, Alignment, BaseRightToLeft, IsLast, width)
+			: null;
+	}
 
 	internal Size Size { get; }
 

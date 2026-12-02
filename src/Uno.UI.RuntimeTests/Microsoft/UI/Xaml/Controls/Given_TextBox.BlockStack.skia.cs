@@ -723,7 +723,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// Each row: the key members and constructor parameters it covers, a change, and the change back.
 			var rows = new (string[] covers, Action change, Action back)[]
 			{
-				(new[] { "Width", "availableSize" }, () => box.Width = 470, () => box.Width = 480),
 				(new[] { "FontFamily" }, () => box.FontFamily = new FontFamily("Courier New"), () => box.ClearValue(Control.FontFamilyProperty)),
 				(new[] { "FontSize", "DefaultFontDetails", "DefaultFontSize", "defaultFontDetails" }, () => box.FontSize = 21, () => box.ClearValue(Control.FontSizeProperty)),
 				(new[] { "FontWeight" }, () => box.FontWeight = FontWeights.Bold, () => box.ClearValue(Control.FontWeightProperty)),
@@ -750,8 +749,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				(new[] { "UICulture" }, () => { CultureInfo.CurrentUICulture = new CultureInfo("ja-JP"); block.InvalidateMeasure(); }, () => { CultureInfo.CurrentUICulture = previousCulture; block.InvalidateMeasure(); }),
 			};
 
-			// A block's inputs the stack decides, and constants for a text box's blocks.
-			var decided = new[] { "inlines", "maxLines", "textTrimming", "includeTrailingWhitespaceInMeasurement", "endingParagraphLayout", "endingParagraphAlignment", "calculatedSize", "shapingCache", "suppressEndingNewLineLine", "options", "previousLayout" };
+			// A block's inputs the stack decides, and constants for a text box's blocks. The width is the block's own: a width
+			// that keeps its lines only places them (Given_TextBox.ArrangeOtherWidth).
+			var decided = new[] { "availableSize", "inlines", "maxLines", "textTrimming", "includeTrailingWhitespaceInMeasurement", "endingParagraphLayout", "endingParagraphAlignment", "calculatedSize", "shapingCache", "suppressEndingNewLineLine", "options", "previousLayout" };
 			var covered = rows.SelectMany(r => r.covers).Concat(decided).ToHashSet();
 			var keyMembers = typeof(TextBoxBlockFeed.Key).GetProperties(BindingFlags.Instance | BindingFlags.Public).Select(p => p.Name);
 			var parameters = typeof(UnicodeText).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single(c => c.GetParameters().Length > 20).GetParameters().Select(p => p.Name!);
@@ -946,13 +946,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		// The condition of the row above: typing on a line wider than the box. The box arranges the text at its scroll extent,
-		// which the keystroke widens, and the width places every line of an aligned or right-to-left text, so every block is
-		// laid out again, once (a whole layout lays out the whole text, as before).
+		// which the keystroke widens. The width only places the lines of an unwrapped text, so the other blocks are placed at
+		// the new width, not laid out again.
 		[TestMethod]
 		[DataRow("nowrap center")]
 		[DataRow("nowrap right")]
 		[DataRow("nowrap rtl")]
-		public async Task When_Typing_On_A_Line_Wider_Than_The_Box_Unwrapped_And_Aligned_Then_Every_Block_Is_Laid_Out_Again(string layout)
+		public async Task When_Typing_On_A_Line_Wider_Than_The_Box_Unwrapped_And_Aligned_Then_Only_The_Edited_Block_Is_Laid_Out(string layout)
 		{
 			using var _ = BlockLength(64);
 			try
@@ -975,12 +975,33 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 						await WindowHelper.WaitForIdle();
 					}
 
-					Assert.AreEqual(1 + blocks, laidOut, $"blocks laid out by keystroke {round}, of {blocks}");
+					Assert.AreEqual(1, laidOut, $"blocks laid out by keystroke {round}, of {blocks}");
+					AssertBlocksAsLaidOutAtTheirWidth(box);
 				}
 			}
 			finally
 			{
 				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Each block of a text box's stack, placed at the stack's width, against the same block laid out there.
+		private static void AssertBlocksAsLaidOutAtTheirWidth(TextBox box)
+		{
+			var feed = (TextBoxBlockFeed)box.TextBoxView!.DisplayBlock.CustomTextLayout!;
+			var stack = feed.Stack;
+			var table = stack.Table;
+			for (var i = 0; i < table.Count; i++)
+			{
+				var entry = table.Entries[i];
+				var request = new BlockLayoutRequest(table.Width, i == 0 ? entry.Block!.Alignment : table.Alignment, i == 0 ? null : table.BaseRightToLeft, i == table.Count - 1, stack);
+				var relaid = (UnicodeText)feed.LayOutBlock(entry.Start, entry.Length, request, out _);
+				var placed = (UnicodeText)entry.Block!.Layout;
+				Assert.AreEqual(relaid.LineCount, placed.LineCount, $"block {i}: line count");
+				for (var line = 0; line < relaid.LineCount; line++)
+				{
+					Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents.Given_UnicodeTextOptions.AssertLinesEqual(relaid.GetLineForTests(line), placed.GetLineForTests(line), $"block {i}, line {line}");
+				}
 			}
 		}
 
