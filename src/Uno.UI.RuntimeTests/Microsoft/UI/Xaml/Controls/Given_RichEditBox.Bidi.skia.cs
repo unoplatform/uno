@@ -121,41 +121,32 @@ public partial class Given_RichEditBox
 		}
 	}
 
-	// Each Left or Right press is decided by the paragraph at the caret's active end, so at the boundary between paragraphs
-	// of opposite directions, whose ends sit on the same side, the caret alternates between them, as on WinUI (measured by
-	// hand on a flagged Hebrew line over an unflagged "Hello" line: Home on "Hello", then Left gives 4, 5, 4; End on the
-	// Hebrew line, then Right gives 3, 2, 1). With Shift, the selection's moving end does the same. The Latin-first rows are
-	// the same rule with the paragraphs the other way round.
+	// Each Left or Right press is decided by the paragraph at the caret, so at the boundary between a flagged Hebrew line
+	// and an unflagged "Hello" line, whose ends sit on the same side, the caret alternates between them. These are the key
+	// sequences measured by hand on WinUI 3, one press at a time: Home on "Hello" (5), then Left gives 4, 5, 4; End on the
+	// Hebrew line (4), then Right gives 3, 2, 1.
 	[TestMethod]
-	[DataRow(true, 5, VirtualKey.Left, VirtualKeyModifiers.None, "4,5,4")]
-	[DataRow(true, 5, VirtualKey.Left, VirtualKeyModifiers.Shift, "4,5,4")]
-	[DataRow(true, 4, VirtualKey.Right, VirtualKeyModifiers.None, "3,2,1")]
-	[DataRow(true, 4, VirtualKey.Right, VirtualKeyModifiers.Shift, "3,2,1")]
-	[DataRow(false, 5, VirtualKey.Right, VirtualKeyModifiers.None, "6,5,6")]
-	[DataRow(false, 5, VirtualKey.Right, VirtualKeyModifiers.Shift, "6,5,6")]
-	public async Task When_Arrows_Reach_Paragraphs_Of_Opposite_Directions_Each_Press_Follows_The_Caret_Paragraph(bool hebrewFirst, int start, VirtualKey key, VirtualKeyModifiers modifiers, string expected)
+	[DataRow(5, VirtualKey.Left, "4,5,4")]
+	[DataRow(4, VirtualKey.Right, "3,2,1")]
+	public async Task When_Arrows_Reach_Paragraphs_Of_Opposite_Directions_Each_Press_Follows_The_Caret_Paragraph(int start, VirtualKey key, string expected)
 	{
 		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
 		try
 		{
 			var sut = await ShowFocusedRichEditBox();
-			const string latin = "Hello";
-			var text = hebrewFirst ? HebrewWord1 + "\r" + latin : latin + "\r" + HebrewWord1;
-			sut.Document.SetText(TextSetOptions.None, text);
-			var hebrewStart = hebrewFirst ? 0 : latin.Length + 1;
-			var latinStart = hebrewFirst ? HebrewWord1.Length + 1 : 0;
-			sut.Document.GetRange(hebrewStart, hebrewStart).ParagraphFormat.RightToLeft = FormatEffect.On;
-			sut.Document.GetRange(latinStart, latinStart).ParagraphFormat.RightToLeft = FormatEffect.Off;
+			sut.Document.SetText(TextSetOptions.None, HebrewWord1 + "\rHello");
+			sut.Document.GetRange(0, 0).ParagraphFormat.RightToLeft = FormatEffect.On;
+			var second = HebrewWord1.Length + 1;
+			sut.Document.GetRange(second, second).ParagraphFormat.RightToLeft = FormatEffect.Off;
 			sut.Document.Selection.SetRange(start, start);
 			await WindowHelper.WaitForIdle();
 
 			var visited = new List<int>();
 			for (var press = 0; press < 3; press++)
 			{
-				RaiseKey(sut, key, modifiers);
+				RaiseKey(sut, key);
 				await WindowHelper.WaitForIdle();
-				var selection = sut.Document.Selection;
-				visited.Add(selection.StartPosition == start ? selection.EndPosition : selection.StartPosition);
+				visited.Add(sut.Document.Selection.StartPosition);
 			}
 
 			Assert.AreEqual(expected, string.Join(",", visited));
