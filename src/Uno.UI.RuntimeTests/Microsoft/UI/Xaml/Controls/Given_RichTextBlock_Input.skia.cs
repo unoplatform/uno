@@ -1078,6 +1078,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
+		public async Task When_Hyperlink_In_Overflow_Is_Touch_Tapped()
+		{
+			// The link press completes the gesture, so the overflow's Tapped handler sees no tap to select a word with.
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			var first = new Paragraph();
+			first.Inlines.Add(new Run { Text = "First" });
+			master.Blocks.Add(first);
+
+			var second = new Paragraph();
+			var hyperlink = new Hyperlink();
+			hyperlink.Inlines.Add(new Run { Text = "CLICKMECLICKME" });
+			second.Inlines.Add(hyperlink);
+			master.Blocks.Add(second);
+
+			var overflow = new RichTextBlockOverflow { Width = 200, Height = 120 };
+			master.OverflowContentTarget = overflow;
+
+			var clicks = 0;
+			hyperlink.Click += (_, _) => clicks++;
+
+			var root = new StackPanel();
+			root.Children.Add(master);
+			root.Children.Add(overflow);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "The link must land in the overflow, not the master");
+
+				var bounds = overflow.GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var finger = injector.GetFinger();
+				finger.Press(new Point(bounds.X + 12, bounds.Y + 10));
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Tapping the link inside the overflow should activate it");
+				Assert.AreEqual("", master.SelectedText, "Tapping a link should not select the word under it");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
 		public async Task When_Hyperlink_In_Overflow_Is_Released_CaptureLost_Is_Not_Raised()
 		{
 			// WinUI raises no PointerCaptureLost for a link click; the overflow must match the master.
