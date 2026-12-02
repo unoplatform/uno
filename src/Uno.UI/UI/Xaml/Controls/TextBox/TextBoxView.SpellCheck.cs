@@ -137,15 +137,15 @@ internal partial class TextBoxView
 		}
 	}
 
-	// The squiggles are recorded in the text's own coordinates and placed by the source-to-host transform: the
-	// padding, the scroll, the right-to-left mirror. Moving them never records them again.
+	// The squiggles are recorded in the text's own coordinates and placed by the text view's content transform (the
+	// padding, the text's mirror) and the source-to-host transform (the scroll, the elements' mirrors). Moving them never
+	// records them again.
 	private void UpdateSquiggleTransform()
 	{
 		if (_squiggleHost is { } host && _squiggleVisual is { } layer)
 		{
 			var source = DisplayBlock;
-			var padding = source.Padding;
-			layer.SetPlacement(Matrix3x2.CreateTranslation((float)padding.Left, (float)padding.Top) * UIElement.GetTransform(from: source, to: host));
+			layer.SetPlacement(source.LayoutView.ContentTransform * UIElement.GetTransform(from: source, to: host));
 		}
 	}
 

@@ -557,7 +557,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (_textBoxView is { } view)
 			{
-				_caretXOffset = (float)view.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+				_caretXOffset = (float)view.DisplayBlock.LayoutView.GetIndexX(caret);
 			}
 
 			// Mirror into the Text Object Model for programmatic reads (internal push, no reverse-sync).
