@@ -6,6 +6,7 @@ namespace Uno.UI.Tasks.Tests;
 /// <summary>
 /// The HotTesting feature references Uno.HotTesting in non-optimized builds of the Uno Platform targets, and leaves the
 /// tests folder out of every build without it: optimized builds, UnoDisableHotTesting, and WinAppSDK targets.
+/// Apps that also use Uno Extensions hosting get Uno.HotTesting.Extensions in the same builds.
 /// </summary>
 [TestClass]
 public class Given_UnoSdkHotTestingFeature
@@ -13,6 +14,7 @@ public class Given_UnoSdkHotTestingFeature
 	private const string Windows = "net10.0-windows10.0.19041.0";
 	private const string Desktop = "net10.0-desktop";
 	private const string Package = "Uno.HotTesting";
+	private const string ExtensionsPackage = "Uno.HotTesting.Extensions";
 
 	[TestMethod]
 	[DataRow(Desktop)]
@@ -32,6 +34,34 @@ public class Given_UnoSdkHotTestingFeature
 	public void When_Not_Listed_Optimized_Disabled_Or_Windows_Then_The_Package_Is_Not_Referenced(string features, string targetFramework, string property)
 	{
 		Evaluate(features, targetFramework, property).Should().NotContain(Package);
+	}
+
+	[TestMethod]
+	[DataRow("HotTesting;Hosting")]
+	[DataRow("HotTesting;Extensions")]
+	public void When_HotTesting_And_Hosting_Are_Listed_Then_The_Extensions_Package_Is_Referenced(string features)
+	{
+		Evaluate(features, Desktop).Should().Contain(ExtensionsPackage);
+	}
+
+	[TestMethod]
+	[DataRow("HotTesting", Desktop, "")]
+	[DataRow("Hosting", Desktop, "")]
+	[DataRow("HotTesting;Hosting", Desktop, "Optimize=true")]
+	[DataRow("HotTesting;Hosting", Desktop, "UnoDisableHotTesting=true")]
+	[DataRow("HotTesting;Hosting", Windows, "")]
+	public void When_Hosting_Or_HotTesting_Is_Missing_Then_The_Extensions_Package_Is_Not_Referenced(string features, string targetFramework, string property)
+	{
+		Evaluate(features, targetFramework, property).Should().NotContain(ExtensionsPackage);
+	}
+
+	[TestMethod]
+	public void When_The_Extensions_Package_Is_Referenced_Then_It_Shares_The_HotTesting_Version()
+	{
+		var groups = JsonDocument.Parse(File.ReadAllText(RepositoryPaths.Get("src", "Uno.Sdk", "packages.json"))).RootElement;
+		var group = groups.EnumerateArray().Single(g => g.GetProperty("group").GetString() == "hottesting");
+
+		group.GetProperty("packages").EnumerateArray().Select(p => p.GetString()).Should().Contain([Package, ExtensionsPackage]);
 	}
 
 	[TestMethod]
