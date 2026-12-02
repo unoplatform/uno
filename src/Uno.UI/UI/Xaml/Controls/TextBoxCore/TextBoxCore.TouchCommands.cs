@@ -62,9 +62,9 @@ internal sealed partial class TextBoxCore
 			return false;
 		}
 
-		var parsedText = displayBlock.ParsedText;
-		var startRect = parsedText.GetRectForIndex(SelectionStart);
-		var endRect = parsedText.GetRectForIndex(SelectionStart + SelectionLength);
+		var view = displayBlock.LayoutView;
+		var startRect = view.GetRectForIndex(SelectionStart);
+		var endRect = view.GetRectForIndex(SelectionStart + SelectionLength);
 
 		Rect local;
 		if (Math.Abs(startRect.Top - endRect.Top) < 0.5)
