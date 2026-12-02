@@ -5,6 +5,7 @@ using Combinatorial.MSTest;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Uno.UI.Xaml.Controls.Extensions;
 using Windows.System;
 using static Private.Infrastructure.TestServices;
 
@@ -15,11 +16,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_TextBox_TextCopies
 {
 	// A collapsed box is never measured: what an edit allocates is then the edit itself, without the layout.
+	// The platform's notifications are left out: they are the bridge to the native side, not the TextBox's own copies.
+	// On Android, NotifyValueChanged hands the whole text to autofill and formats it into a debug log line, four more
+	// copies per keystroke (https://github.com/unoplatform/uno/issues/26934).
 	[TestMethod]
 	[DataRow(true)]
 	[DataRow(false)]
 	public async Task When_A_Character_Is_Typed_Then_The_Text_Is_Copied_Once(bool acceptsReturn)
 	{
+		// Whatever the previous test left in the window leaves it under the platform's notifications.
+		WindowHelper.WindowContent = null;
+		await WindowHelper.WaitForIdle();
+		using var notifications = TextBox.SetNotificationsProviderForTesting(new NoNotifications());
+
 		long BytesOfAKeystroke(int length)
 		{
 			var text = string.Concat(Enumerable.Range(0, length / 20 + 1).Select(i => (acceptsReturn ? "lorem ipsum dolor\r" : "lorem ipsum dolor ") + "xy"))[..length];
@@ -44,6 +53,23 @@ public class Given_TextBox_TextCopies
 		var oneCopy = (200_000 - 2_000) * sizeof(char);
 		Console.WriteLine($"A keystroke allocated {small} B at 2,000 characters and {large} B at 200,000.");
 		Assert.IsLessThan(oneCopy + 64 * 1024, large - small, $"{large - small} B more at 200,000 characters: more than one copy of the text.");
+	}
+
+	private sealed class NoNotifications : ITextBoxNotificationsProviderSingleton
+	{
+		public void OnFocused(TextBoxCore core) { }
+
+		public void OnUnfocused(TextBoxCore core) { }
+
+		public void OnEnteredVisualTree(TextBoxCore core) { }
+
+		public void OnLeaveVisualTree(TextBoxCore core) { }
+
+		public void FinishAutofillContext(bool shouldSave) { }
+
+		public void NotifyValueChanged(TextBoxCore core) { }
+
+		public void NotifySelectionChanged(TextBoxCore core) { }
 	}
 
 	public enum TextEntry
