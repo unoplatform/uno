@@ -1414,7 +1414,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
 		{
 #if __SKIA__
-			return ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
+			return LayoutView.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
 #else
 			return null;
 #endif
@@ -1535,6 +1535,22 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 		}
+
+		/// <summary>
+		/// Whether a right-to-left TextBlock keeps the element mirror, as in WinUI, with its text mirrored back at the engine
+		/// boundary (<see cref="TextLayoutView"/>). Off: the element mirror is cancelled for TextBlock
+		/// (<see cref="UIElement.GetFlowDirectionTransform"/>). Lets the mirrored convention be tested before it is the default.
+		/// </summary>
+		internal static bool MirrorsRightToLeftForTesting { get; set; }
+
+		/// <summary>Whether this TextBlock's own coordinates are mirrored, so its text view maps them back for the engine.</summary>
+		internal bool IsTextMirrored => MirrorsRightToLeftForTesting && FlowDirection == FlowDirection.RightToLeft;
+
+		/// <summary>
+		/// The text in this element's coordinates: every hit-test, rect and draw of the text goes through it, so the padding
+		/// and the mirror are applied in one place.
+		/// </summary>
+		internal TextLayoutView LayoutView => new(ParsedText, Padding, RenderSize.Width, IsTextMirrored);
 
 		private ParagraphLayoutInfo? _endingParagraphLayout;
 		internal ParagraphLayoutInfo? EndingParagraphLayout
@@ -1891,7 +1907,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var result = base.ArrangeOverride(finalSize);
 			UpdateIsTextTrimmed();
 			// Long text is recorded in bands, laid out here, outside the render walk.
-			TextBandHost.Update(this, (TextVisual)Visual, ParsedText, padding, result.Width);
+			TextBandHost.Update(this, (TextVisual)Visual, ParsedText, padding, result.Width, IsTextMirrored);
 
 			return result;
 		}
@@ -1944,8 +1960,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return; // its bands draw the text
 			}
 
-			session.Session.Save();
-			session.Session.Translate((float)Padding.Left, (float)Padding.Top);
+			LayoutView.PushContentTransform(session.Session);
 			DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
 			session.Session.Restore();
 			DrawingFinished?.Invoke(this, EventArgs.Empty);
@@ -2074,7 +2089,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private int GetCharacterIndexAtPoint(Point point, bool extended = false) => ParsedText.GetIndexAt(point, false, extended);
+		private int GetCharacterIndexAtPoint(Point point, bool extended = false) => LayoutView.GetIndexAt(point, false, extended);
 
 		// Invalidate Inlines measure and repaint text when any IBlock properties used during measuring change:
 
@@ -2474,12 +2489,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 				var startIndex = Math.Min(Selection.start, Selection.end);
 				var endIndex = Math.Max(Selection.start, Selection.end);
-				var startRect = ParsedText.GetRectForIndex(startIndex);
-				var endRect = ParsedText.GetRectForIndex(endIndex);
+				var view = LayoutView;
+				var startRect = view.GetRectForIndex(startIndex);
+				var endRect = view.GetRectForIndex(endIndex);
 				var selectionTop = Math.Min(startRect.Top, endRect.Top);
 
-				// Adjust for padding
-				position = new Point(position.X, selectionTop + Padding.Top);
+				position = new Point(position.X, selectionTop);
 
 				if (SelectionFlyout is { } selectionFlyout)
 				{
@@ -2531,8 +2546,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// selection if the tap landed inside it. The point is relative to the TextBlock.
 		private void TouchTap(Point point)
 		{
-			var textPoint = new Point(point.X - Padding.Left, point.Y - Padding.Top);
-			var index = Math.Max(0, ParsedText.GetIndexAt(textPoint, true, true));
+			var index = Math.Max(0, LayoutView.GetIndexAt(point, true, true));
 
 			var selStart = Math.Min(Selection.start, Selection.end);
 			var selEnd = Math.Max(Selection.start, Selection.end);

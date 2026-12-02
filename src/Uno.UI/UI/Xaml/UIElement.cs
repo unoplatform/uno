@@ -115,7 +115,7 @@ namespace Microsoft.UI.Xaml
 			// already correct. WinUI cancels the flip with a second mirror inside its text drawing
 			// context; here it is suppressed instead. RichTextBlock and its overflows keep the flip and
 			// cancel it when painting (see RichTextPagePainter).
-			var isMirroredTextSurface = this is TextBlock { FlowDirection: FlowDirection.RightToLeft };
+			var isMirroredTextSurface = this is TextBlock { FlowDirection: FlowDirection.RightToLeft } && !TextBlock.MirrorsRightToLeftForTesting;
 
 			return inMirroredSubtree ^ isMirroredTextSurface
 				? new Matrix3x2(-1.0f, 0.0f, 0.0f, 1.0f, (float)RenderSize.Width, 0.0f)

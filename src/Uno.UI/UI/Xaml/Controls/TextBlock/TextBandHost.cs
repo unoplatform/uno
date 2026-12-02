@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -45,9 +46,11 @@ internal sealed class TextBandHost
 	private Media.CompositionTarget? _frameRenderedTarget;
 	// The target the text visual renders to, as of the last arrange, so invalidations don't walk up the tree for it.
 	private Uno.UI.Composition.ICompositionTarget? _target;
-	// The geometry's inputs: the parsed text the owner holds (its identity changes with every new layout) and the padding.
+	// The geometry's inputs: the parsed text the owner holds (its identity changes with every new layout), the padding, and
+	// whether the owner's coordinates are mirrored (TextLayoutView).
 	private IParsedText? _parsedText;
 	private Thickness _padding;
+	private bool _mirrored;
 	// For a page of a RichTextBlock or its overflow, instead of a parsed text: its lines by paragraph.
 	private RichTextPageLines? _page;
 	// Per band: where its visuals are, in the text visual's coordinates (whole pixels, so that the offset and the
@@ -133,7 +136,7 @@ internal sealed class TextBandHost
 	/// the render walk. An arrange that brings no new layout and no new padding changes nothing. Returns whether the text is
 	/// banded.
 	/// </summary>
-	internal static bool Update(TextBlock owner, TextVisual visual, IParsedText parsedText, Thickness padding, double width)
+	internal static bool Update(TextBlock owner, TextVisual visual, IParsedText parsedText, Thickness padding, double width, bool mirrored)
 	{
 		var host = Find(visual);
 		// Long text only, so below the threshold nothing is allocated. An editor's display block bands through its block
@@ -156,6 +159,7 @@ internal sealed class TextBandHost
 				_target = visual.CompositionTarget,
 				_caretBand = -1,
 				_width = width,
+				_mirrored = mirrored,
 				DrawnSelection = owner.Selection,
 			};
 			host.SetGeometry(owner, parsedText, null, padding);
@@ -174,7 +178,14 @@ internal sealed class TextBandHost
 		host._target = visual.CompositionTarget;
 		// The owner keeps the parsed text it was given until a new layout replaces it, so the same reference is the same
 		// layout: a parsed text doesn't change after it is made.
-		if (padding == host._padding && parsedText is BlockStackParsedText next && host._parsedText is BlockStackParsedText current && !ReferenceEquals(next, current))
+		if (mirrored != host._mirrored)
+		{
+			// Every band's box moves to the other side.
+			host._mirrored = mirrored;
+			host._width = width;
+			host.SetGeometry(owner, parsedText, null, padding);
+		}
+		else if (padding == host._padding && parsedText is BlockStackParsedText next && host._parsedText is BlockStackParsedText current && !ReferenceEquals(next, current))
 		{
 			// An edit of a block stack: only the bands of the lines it changed.
 			host._width = width;
@@ -187,10 +198,15 @@ internal sealed class TextBandHost
 		}
 		else if (width != host._width)
 		{
-			// The same layout at another width: the boxes widen or narrow, the recordings stay.
+			// The same layout at another width: the boxes widen or narrow, the recordings stay (a mirrored text's move with
+			// its right edge, so its bands record again).
 			host._width = width;
 			host.SetBoxes();
 			host.PlaceAll();
+			if (mirrored)
+			{
+				host.InvalidateLayers(TextDrawLayers.All);
+			}
 		}
 		return true;
 	}
@@ -358,17 +374,19 @@ internal sealed class TextBandHost
 			? (BandOf(box.CompositionUnderlineStart), BandOf(box.CompositionUnderlineStart + box.CompositionUnderlineLength))
 			: (-1, -1);
 
-	// Each band's box: its ink, and across at least the width the text is arranged at, in whole pixels.
+	// Each band's box: its ink in the text visual's coordinates, and across at least the width the text is arranged at, in
+	// whole pixels.
 	private void SetBoxes()
 	{
+		var view = _page is null ? new TextLayoutView(_parsedText!, _padding, _width, _mirrored) : default;
 		for (var band = 0; band < _ink.Length; band++)
 		{
-			var ink = _ink[band];
-			var left = MathF.Floor((float)Math.Min(0, _padding.Left + ink.Left));
-			var top = MathF.Floor((float)(_padding.Top + ink.Top));
-			var right = MathF.Ceiling((float)Math.Max(_width, _padding.Left + ink.Right));
+			var ink = _page is null ? view.FromEngine(_ink[band]) : _ink[band];
+			var left = MathF.Floor((float)Math.Min(0, ink.Left));
+			var top = MathF.Floor((float)ink.Top);
+			var right = MathF.Ceiling((float)Math.Max(_width, ink.Right));
 			_offsets[band] = new Vector3(left, top, 0);
-			_sizes[band] = new Vector2(right - left, MathF.Ceiling((float)(_padding.Top + ink.Bottom)) - top);
+			_sizes[band] = new Vector2(right - left, MathF.Ceiling((float)ink.Bottom) - top);
 		}
 	}
 
@@ -734,14 +752,16 @@ internal sealed class TextBandHost
 		}
 
 		var offset = _offsets[band];
-		session.Session.Save();
-		session.Session.Translate((float)_padding.Left - offset.X, (float)_padding.Top - offset.Y);
 		if (_page is { } page)
 		{
+			// A page has no padding (UpdatePage): its own offsets place its lines.
+			session.Session.Save();
+			session.Session.Translate((float)_padding.Left - offset.X, (float)_padding.Top - offset.Y);
 			page.Paint(session, band * LinesPerBand, LinesPerBand, layer);
 		}
 		else
 		{
+			new TextLayoutView(_parsedText!, _padding, _width, _mirrored).PushContentTransform(session.Session, new Vector2(offset.X, offset.Y));
 			owner!.CollectHighlighters(_highlighters, ref _selectionHighlighter);
 			// The caret goes with its band's top layer, which is over every band's fills, decorations and glyphs.
 			var layers = layer == TextDrawLayers.Top ? TextDrawLayers.Top | TextDrawLayers.Caret : layer;
