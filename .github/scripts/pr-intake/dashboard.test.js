@@ -27,7 +27,7 @@ function makePr(overrides = {}) {
 }
 
 /** Minimal Octokit stand-in that records writes. */
-function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'], checkRuns = [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'success' }], comments = [], permission = 'read', openPulls = [], searchItems = [], graphqlError = null } = {}) {
+function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'], checkRuns = [{ name: 'Uno.UI - CI', status: 'completed', conclusion: 'success' }], comments = [], permission = 'read', openPulls = [], searchItems = [], graphqlError = null, readyPulls = [] } = {}) {
 	const calls = { statuses: [], created: [], updated: [], reactions: [], graphql: [] };
 	let nextId = 100;
 	const commentList = comments.map(c => ({ ...c }));
@@ -36,6 +36,9 @@ function fakeGitHub({ pr = makePr(), files = ['src/a.cs', 'src/Uno.UI.RuntimeTes
 		comments: commentList,
 		paginate: async (fn, params) => fn(params, true),
 		graphql: async (query, vars) => {
+			if (query.includes('search(')) {
+				return { search: { issueCount: readyPulls.length, nodes: readyPulls.map(n => ({ number: n, url: `https://github.com/unoplatform/uno/pull/${n}`, isDraft: false, baseRefName: 'master' })) } };
+			}
 			if (graphqlError) {
 				throw new Error(graphqlError);
 			}
@@ -252,4 +255,18 @@ test('stacked PRs pass the target-branch check', async () => {
 	const github = fakeGitHub({ pr, openPulls: [{ number: 6 }] });
 	const [outcome] = await runWith(github, prEvent(pr));
 	assert.equal(outcome.results.find(r => r.id === 'target-branch').status, 'pass');
+});
+
+test('enforced: a PR past the author cap is drafted, bots are not counted', async () => {
+	const pr = makePr({ number: 99 });
+	const github = fakeGitHub({ pr, readyPulls: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+	const [outcome] = await runWith(github, prEvent(pr), { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(outcome.results.find(r => r.id === 'author-cap').status, 'fail');
+	assert.deepEqual(github.calls.graphql, [{ id: 'PR_node' }]);
+	assert.match(github.calls.created[1], /\*\*Ready PRs per author\*\*/);
+
+	const bot = makePr({ user: { login: 'dependabot[bot]', type: 'Bot' } });
+	const botGitHub = fakeGitHub({ pr: bot, readyPulls: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] });
+	await runWith(botGitHub, prEvent(bot), { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(botGitHub.calls.graphql.length, 0);
 });
