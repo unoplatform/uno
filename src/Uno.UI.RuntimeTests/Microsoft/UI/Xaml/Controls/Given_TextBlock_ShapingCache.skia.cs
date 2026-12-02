@@ -473,6 +473,33 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	[TestMethod]
+	public async Task When_SymbolsFont_Changes_Text_Is_Shaped_Again()
+	{
+		// A codepoint the run's font lacks takes the configured symbols font if that has it. A change of that setting doesn't
+		// invalidate the TextBlock, so the next layout, for whatever reason, must notice it.
+		var originalSymbolsFont = FeatureConfiguration.Font.SymbolsFont;
+		try
+		{
+			var SUT = new TextBlock { Text = "Menu \uE700 end" };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WaitForFontsLoaded(SUT);
+			var shaped = KeptShaping(SUT);
+
+			FeatureConfiguration.Font.SymbolsFont = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf";
+			SUT.InvalidateMeasure();
+			SUT.UpdateLayout();
+
+			Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
+		}
+		finally
+		{
+			FeatureConfiguration.Font.SymbolsFont = originalSymbolsFont;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Text_Scale_Changes_Text_Is_Shaped_Again()
 	{
 		// A text-scale change gives each inline another font size (FontInfo).

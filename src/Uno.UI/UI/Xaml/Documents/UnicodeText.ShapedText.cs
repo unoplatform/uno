@@ -10,6 +10,7 @@ using Windows.UI.Text;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.UI.Xaml.Media;
 using Uno.Buffers;
+using Uno.UI;
 using Uno.UI.Composition.Drawing;
 
 namespace Microsoft.UI.Xaml.Documents;
@@ -28,8 +29,9 @@ internal readonly partial struct UnicodeText
 		// Null when the result can't be reused (see IsReusable).
 		private readonly InlineState[]? _inlineStates;
 		private readonly FlowDirection _flowDirection;
-		// ICU's line and word boundaries depend on the UI culture.
+		// ICU's line and word boundaries depend on the UI culture, and font fallback tries the symbols font first.
 		private readonly string _cultureName;
+		private readonly string _symbolsFont;
 		private readonly bool _allAscii;
 		private readonly Cluster[]? _clusters;
 		private List<int>? _lineOpportunityBreaks;
@@ -60,6 +62,7 @@ internal readonly partial struct UnicodeText
 			InlineState[]? inlineStates,
 			FlowDirection flowDirection,
 			string cultureName,
+			string symbolsFont,
 			bool allAscii,
 			Cluster[]? clusters,
 			string text,
@@ -78,6 +81,7 @@ internal readonly partial struct UnicodeText
 			_inlineStates = inlineStates;
 			_flowDirection = flowDirection;
 			_cultureName = cultureName;
+			_symbolsFont = symbolsFont;
 			_allAscii = allAscii;
 			_clusters = clusters;
 			Text = text;
@@ -165,7 +169,8 @@ internal readonly partial struct UnicodeText
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
 				|| inlines.Length != _inlineStates.Length
-				|| !string.Equals(_cultureName, CultureInfo.CurrentUICulture.Name, StringComparison.Ordinal))
+				|| !string.Equals(_cultureName, CultureInfo.CurrentUICulture.Name, StringComparison.Ordinal)
+				|| !string.Equals(_symbolsFont, FeatureConfiguration.Font.SymbolsFont, StringComparison.Ordinal))
 			{
 				return false;
 			}
@@ -192,6 +197,7 @@ internal readonly partial struct UnicodeText
 		{
 			fresh = null;
 			var cultureName = CultureInfo.CurrentUICulture.Name;
+			var symbolsFont = FeatureConfiguration.Font.SymbolsFont;
 			var inlineStates = reusableInlineCount >= 0 ? new InlineState[reusableInlineCount] : null;
 			var stringBuilder = new StringBuilder();
 			var hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
@@ -328,7 +334,7 @@ internal readonly partial struct UnicodeText
 			if (text.Length == 0)
 			{
 				return new ShapedText(
-					inlineStates, flowDirection, cultureName, allAscii, [], text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
+					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, [], text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
 					trivialLtr, flowDirection is FlowDirection.RightToLeft, bidiBreaks, TextAlignment.Left, glyphs);
 			}
 
@@ -485,7 +491,7 @@ internal readonly partial struct UnicodeText
 				fresh = new FreshShaping(paragraphBiDi, clusterBreaks);
 				handedOver = true;
 				return new ShapedText(
-					inlineStates, flowDirection, cultureName, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
+					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
 					trivialLtr, rtl, bidiBreaks, alignmentFromText ?? (rtl != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left), glyphs);
 			}
 			finally
