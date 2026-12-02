@@ -1,11 +1,13 @@
 name: "Pull Request Labeler"
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
 
 jobs:
   triage:
-    if: github.repository == 'unoplatform/uno'
+    if: github.repository == 'unoplatform/uno' && github.event.action != 'edited'
     permissions:
       contents: read
       pull-requests: write
@@ -54,7 +56,7 @@ jobs:
   # Privileged context: only the default branch's scripts are checked out and run
   # (so release/* and stacked PRs work too); the PR is read through the API, never checked out.
   cost-labels:
-    if: github.repository == 'unoplatform/uno'
+    if: github.repository == 'unoplatform/uno' && github.event.action != 'edited'
     permissions:
       contents: read
       pull-requests: write
@@ -79,3 +81,25 @@ jobs:
         script: |
           const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-labels/cost-labels.js`);
           await run({ github, context, core });
+
+  # Adds the kind/* label for the box ticked under "PR Type" in the PR template.
+  # Runs the script from the default branch, never from the PR head.
+  kind-label:
+    if: github.repository == 'unoplatform/uno' && (github.event.action != 'edited' || github.event.changes.body)
+    permissions:
+      contents: read
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+        persist-credentials: false
+        sparse-checkout: .github/scripts
+    - name: Label from PR type
+      uses: actions/github-script@v9
+      with:
+        github-token: "${{ secrets.GITHUB_TOKEN }}"
+        script: |
+          const { applyKindLabel } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-intake/kind-label.js`);
+          await applyKindLabel({ github, context, core });
