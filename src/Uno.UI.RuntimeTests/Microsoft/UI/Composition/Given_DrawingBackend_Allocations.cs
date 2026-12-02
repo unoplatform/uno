@@ -245,6 +245,63 @@ public class Given_DrawingBackend_Allocations
 		}
 	}
 
+	[TestMethod]
+	public async Task When_A_Bake_Is_Past_The_Storage_Binding_Limit_Then_It_Is_Skipped()
+	{
+		var factory = await LoadFactory();
+
+		// A bake binds its edges whole as a storage buffer, whose limit is half the buffer limit: past it, the bind
+		// group fails validation. With the binding limit lowered to 256 KB, 2,000 new glyphs of 32 edges each (about
+		// 1 MB of edges, in one batch) are refused, and the rects drawn around them are still drawn.
+		var pool = Type.GetType("Uno.UI.Composition.WebGpu.WebGpuBufferPool, Uno.UI.Composition.WebGpu", throwOnError: true)!;
+		var limit = pool.GetProperty("MaxStorageBindingBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var savedLimit = (long)limit.GetValue(null)!;
+		const int Glyphs = 2_000, Columns = 50, Pitch = 14;
+		var glyphs = new PathInstance[Glyphs];
+		for (var i = 0; i < Glyphs; i++)
+		{
+			// Variants the other tests don't draw, so each glyph is baked here.
+			glyphs[i] = new PathInstance(CellGlyph(hole: i % 9, variant: 4_000 + i), new Vector2(1 + (i % Columns) * Pitch, 1 + (i / Columns) * Pitch));
+		}
+		var logged = pool.GetField("_tooLargeLogged", BindingFlags.NonPublic | BindingFlags.Static)!;
+		var savedLogged = (bool)logged.GetValue(null)!;
+		logged.SetValue(null, false);
+		IRenderRecord record;
+		ITexture texture;
+		bool refused;
+		limit.SetValue(null, 256L * 1024);
+		try
+		{
+			// Recorded here too: no window frame may bake the glyphs while the limit is lowered.
+			record = Record(factory, glyphs);
+			texture = factory.RenderOffscreen(Width, Height, session =>
+			{
+				session.DrawRect(new Rect(0, 0, Width, Height), Colors.White);
+				session.DrawRect(new Rect(720, 10, 40, 40), Colors.Blue);
+				record.Replay(session);
+				session.DrawRect(new Rect(720, 100, 40, 40), Colors.Lime);
+			});
+		}
+		finally
+		{
+			limit.SetValue(null, savedLimit);
+			refused = (bool)logged.GetValue(null)!;
+			logged.SetValue(null, savedLogged || refused);
+		}
+
+		using (record)
+		using (texture)
+		{
+			using var image = await factory.SnapshotAsync(texture);
+			var pixels = new byte[Width * Height * 4];
+			image.CopyPixels(pixels);
+
+			Assert.IsTrue(refused, "No buffer was refused.");
+			Assert.IsTrue(Near(pixels, Width, 740, 30, Colors.Blue), "The rect drawn before the refused bake is missing.");
+			Assert.IsTrue(Near(pixels, Width, 740, 120, Colors.Lime), "The rect drawn after the refused bake is missing.");
+		}
+	}
+
 	private const int ChunkedGlyphs = 12_000, ChunkedRects = 2_000;
 
 	// Glyphs over three atlas pages and three vertex chunks, then rects past one op and one chunk: how many are drawn wrong.
