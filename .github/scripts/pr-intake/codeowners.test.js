@@ -76,6 +76,13 @@ test('parse skips comments and blanks, keeps owners and escaped hash', () => {
 	assert.ok(rules[2].regex.test('#odd'));
 });
 
+test('escaped spaces stay in the pattern', () => {
+	const rules = parseCodeowners(String.raw`/doc/My\ Guide.md   @alice`);
+	assert.equal(rules[0].pattern, String.raw`/doc/My\ Guide.md`);
+	assert.deepEqual(rules[0].owners, ['@alice']);
+	assert.deepEqual(ownersFor(rules, 'doc/My Guide.md'), ['@alice']);
+});
+
 test('last matching rule wins', () => {
 	const rules = parseCodeowners([
 		'/src/   @alice',
