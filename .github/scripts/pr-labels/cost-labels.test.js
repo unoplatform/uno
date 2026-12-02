@@ -137,3 +137,91 @@ test('run lists files with pagination and applies the plan', async () => {
 	assert.deepEqual(calls.add, [{ owner: 'o', repo: 'r', issue_number: 7, labels: [LABELS.small, LABELS.tests] }]);
 	assert.deepEqual(calls.remove, [{ owner: 'o', repo: 'r', issue_number: 7, name: LABELS.owner }]);
 });
+
+function backfillGithub({ open, prs, failOn = [] }) {
+	const calls = { get: [], add: [] };
+	const github = {
+		rest: {
+			pulls: {
+				list: 'list',
+				listFiles: 'listFiles',
+				get: async ({ pull_number }) => {
+					calls.get.push(pull_number);
+					if (failOn.includes(pull_number)) {
+						throw new Error('boom');
+					}
+					return { data: prs[pull_number] };
+				},
+			},
+			issues: {
+				listLabelsOnIssue: 'listLabelsOnIssue',
+				addLabels: async args => calls.add.push(args),
+				removeLabel: async () => { },
+			},
+		},
+		paginate: async (method, args) => {
+			if (method === 'list') {
+				assert.equal(args.state, 'open');
+				return open.map(number => ({ number }));
+			}
+			if (method === 'listFiles') {
+				return prs[args.pull_number].files;
+			}
+			return [];
+		},
+	};
+	return { github, calls };
+}
+
+function backfillCore() {
+	const logs = { info: [], warning: [], failed: [] };
+	return {
+		logs,
+		core: {
+			info: m => logs.info.push(m),
+			warning: m => logs.warning.push(m),
+			setFailed: m => logs.failed.push(m),
+		},
+	};
+}
+
+const backfillContext = { eventName: 'workflow_dispatch', repo: { owner: 'o', repo: 'r' }, payload: {} };
+
+test('workflow_dispatch labels every open PR, fetching each for changed_files', async () => {
+	const prs = {
+		1: { number: 1, changed_files: 1, user: { login: 'a' }, files: [file('src/Uno.UI/a.cs', 3)] },
+		2: { number: 2, changed_files: 1, user: { login: 'b' }, files: [file('src/Uno.UI.UnitTests/a.cs', 500)] },
+	};
+	const { github, calls } = backfillGithub({ open: [1, 2], prs });
+	const { core, logs } = backfillCore();
+
+	await run({ github, context: backfillContext, core, codeownersText: '' });
+
+	assert.deepEqual(calls.get, [1, 2]);
+	assert.deepEqual(calls.add.map(a => [a.issue_number, a.labels]), [[1, [LABELS.small]], [2, [LABELS.small, LABELS.tests]]]);
+	assert.deepEqual(logs.failed, []);
+});
+
+test('backfill keeps going past a failing PR and fails the run at the end', async () => {
+	const prs = {
+		2: { number: 2, changed_files: 1, user: { login: 'b' }, files: [file('src/Uno.UI/a.cs', 3)] },
+	};
+	const { github, calls } = backfillGithub({ open: [1, 2], prs, failOn: [1] });
+	const { core, logs } = backfillCore();
+
+	await run({ github, context: backfillContext, core, codeownersText: '' });
+
+	assert.deepEqual(calls.add.map(a => a.issue_number), [2]);
+	assert.equal(logs.warning.length, 1);
+	assert.match(logs.failed[0], /1 of 2/);
+});
+
+test('an event without a PR payload that is not a dispatch does nothing', async () => {
+	const { github, calls } = backfillGithub({ open: [1], prs: {} });
+	const { core, logs } = backfillCore();
+
+	await run({ github, context: { ...backfillContext, eventName: 'push' }, core, codeownersText: '' });
+
+	assert.deepEqual(calls.get, []);
+	assert.deepEqual(logs.failed, []);
+});
