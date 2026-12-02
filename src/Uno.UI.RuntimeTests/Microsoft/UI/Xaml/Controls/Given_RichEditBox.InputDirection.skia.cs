@@ -292,4 +292,49 @@ public partial class Given_RichEditBox
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// Ctrl+Right Shift makes the caret's paragraph right to left and Ctrl+Left Shift left to right, on the Shift's key-up
+	// (measured on WinUI 3 by hand). The side comes from the key (X11, Android) or the scan code (Win32); a key pressed in
+	// between cancels the gesture, and a Shift whose side isn't reported does nothing.
+	[TestMethod]
+	[DataRow(VirtualKey.RightShift, 0u, VirtualKey.LeftShift, 0u, false, true)]
+	[DataRow(VirtualKey.Shift, 0x36u, VirtualKey.Shift, 0x2Au, false, true)]
+	[DataRow(VirtualKey.RightShift, 0u, VirtualKey.LeftShift, 0u, true, false)]
+	[DataRow(VirtualKey.Shift, 0u, VirtualKey.Shift, 0u, false, false)]
+	public async Task When_Ctrl_Shift_Sets_Paragraph_Direction(VirtualKey rightShift, uint rightScanCode, VirtualKey leftShift, uint leftScanCode, bool otherKeyBetween, bool flips)
+	{
+		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
+		try
+		{
+			var sut = await ShowFocusedRichEditBox();
+			sut.Document.SetText(TextSetOptions.None, "Hello world");
+			sut.Document.Selection.SetRange(3, 3);
+
+			RaiseDirectionGesture(sut, rightShift, rightScanCode, otherKeyBetween);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(flips ? RightToLeftParagraph : LeftToRightParagraph, ParagraphAt(sut, 0), "after Ctrl+Right Shift");
+
+			RaiseDirectionGesture(sut, leftShift, leftScanCode, otherKeyBetween);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(LeftToRightParagraph, ParagraphAt(sut, 0), "after Ctrl+Left Shift");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	private static void RaiseDirectionGesture(RichEditBox sut, VirtualKey shift, uint scanCode, bool otherKeyBetween)
+	{
+		Windows.UI.Core.CorePhysicalKeyStatus? status = scanCode == 0 ? null : new Windows.UI.Core.CorePhysicalKeyStatus { ScanCode = scanCode };
+		sut.SafeRaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, VirtualKeyModifiers.Control));
+		sut.SafeRaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, status));
+		if (otherKeyBetween)
+		{
+			sut.SafeRaiseEvent(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.F2, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift));
+		}
+
+		sut.SafeRaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, shift, VirtualKeyModifiers.Control, status));
+		sut.SafeRaiseEvent(UIElement.KeyUpEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs(sut, VirtualKey.Control, VirtualKeyModifiers.None));
+	}
 }
