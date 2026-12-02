@@ -144,6 +144,17 @@ These saved searches are good starting points:
 - [By an area owner, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Aby-area-owner+review%3Anone): `is:open is:pr -draft:true label:by-area-owner review:none`
 - [With tests, still needs approvals](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Ahas-tests+review%3Arequired): `is:open is:pr -draft:true label:has-tests review:required`
 
+### Triage commands for area owners
+
+Code owners of an area (people listed in [`.github/CODEOWNERS`](https://github.com/unoplatform/uno/blob/master/.github/CODEOWNERS) for the files a PR changes) can triage it without write access, by commenting one command per line:
+
+- `/intake mark-draft`, `/intake close`, `/intake reopen`
+- `/intake add-label "<label>"`, `/intake remove-label "<label>"`
+- `/intake update-branch` to merge `master` into the PR branch
+- `/intake rename "<new title>"`
+
+PR authors can use `/intake update-branch` (or `/intake update`), `/intake mark-draft` and `/intake close` on their own PRs. The bot replies when it refuses a command and says why.
+
 ### When changes are requested
 
 When a reviewer requests changes, the PR goes back to draft, so the review queue only holds PRs that are waiting on a reviewer. Push the changes (or reply to the review), then click **Ready for review** to hand it back.
