@@ -1,0 +1,51 @@
+﻿<UserControl
+    x:Class="UITests.Shared.Windows_UI_Xaml_Controls.MediaPlayerElement.MediaPlayerElement_Popup_Over_Video"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <!--  The video behind spans the top row, so the dialog's video, centered in the window, lies over it.  -->
+        <MediaPlayerElement
+            Grid.ColumnSpan="2"
+            AreTransportControlsEnabled="True"
+            AutoPlay="True"
+            Source="ms-appx:///Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4"
+            Stretch="Uniform" />
+        <!--  Picture in picture: nothing lies between the two videos, so the large one shows in the small one's bars.  -->
+        <Grid Grid.Row="1" Grid.Column="1">
+            <MediaPlayerElement
+                AutoPlay="True"
+                Source="ms-appx:///Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4"
+                Stretch="Uniform" />
+            <MediaPlayerElement
+                Width="160"
+                Height="160"
+                Margin="8"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Top"
+                AutoPlay="True"
+                Source="ms-appx:///Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4"
+                Stretch="Uniform" />
+        </Grid>
+        <Button
+            Grid.Row="1"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Stretch"
+            HorizontalContentAlignment="Center"
+            VerticalContentAlignment="Center"
+            Click="OpenPopup_Click">
+            <TextBlock
+                Text="Open a dialog with a second video: the video behind must not show in the empty strips above and below its picture. In the picture in picture beside, the large video must show through the small one's bars."
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+        </Button>
+    </Grid>
+</UserControl>

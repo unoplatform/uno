@@ -151,6 +151,15 @@ internal class MacOSNativeElementHostingExtension : ContentPresenter.INativeElem
 
 	public static void Register() => ApiExtensibility.Register<ContentPresenter>(typeof(ContentPresenter.INativeElementHostingExtension), o => new MacOSNativeElementHostingExtension(o));
 
+	/// <summary>The NSView of a native element attached to a window, or 0.</summary>
+	internal static nint GetAttachedHandle(object? content)
+		=> (content switch
+		{
+			MacOSNativeView view => view.Peer as IMacOSNativeElement,
+			IMacOSNativeElement e => e,
+			_ => null
+		}) is { Disposed: false, Detached: false, NativeHandle: not 0 and var handle } ? handle : 0;
+
 	/// <summary>
 	/// Resolves the window on each attach: the XamlRoot may not be set yet when the extension is created,
 	/// and changes when the presenter moves to another window.
