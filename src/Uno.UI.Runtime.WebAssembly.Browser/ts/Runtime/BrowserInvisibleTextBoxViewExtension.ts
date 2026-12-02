@@ -68,9 +68,8 @@
 		private static isWritingEdit: boolean;
 		// Longer edits (a word replaced by a TextChanging handler, say) are written whole.
 		private static readonly maxEditLength = 256;
-		// Chromium's editing lays out just around an edit and applies no text substitutions on its typing path; other engines
-		// keep the whole write (see isChromium).
-		public static readonly writesEdits: boolean = BrowserInvisibleTextBoxViewExtension.isChromium(
+		// Whether this engine writes a keystroke as an edit (see writesEditsFor).
+		public static readonly writesEdits: boolean = BrowserInvisibleTextBoxViewExtension.writesEditsFor(
 			navigator.userAgent,
 			((navigator as any).userAgentData?.brands as { brand: string }[] | undefined)?.map(b => b.brand) ?? null);
 		private static enterHandledByKeyDown: boolean;
@@ -91,18 +90,22 @@
 		// Text changes are synced via the oninput handler instead.
 		private static readonly ANDROID_IME_KEYCODE = 229;
 
-		// Whether the engine is Blink. userAgentData names it, but exists only on HTTPS and localhost. Elsewhere the user agent:
-		// every Blink browser (Chrome, Edge, Opera, Samsung Internet, Chrome on Android) carries a "Chrome/" token, which
-		// Safari and Firefox don't. On iOS every browser is WebKit, and its Chrome and Edge say "CriOS/" and "EdgiOS/" instead;
-		// iPhone, iPad and iPod are excluded too, in case one says "Chrome/". A browser forging Chrome's user agent passes,
-		// and still can't corrupt text: applyEdit checks the result of every edit it writes.
-		public static isChromium(userAgent: string, brands: string[] | null): boolean {
+		// The engines whose editing (execCommand) writes an edit exactly and lays out only around it, so a keystroke is
+		// cheaper as an edit than as a whole value; any other engine keeps the whole write:
+		// - Blink (Chrome, Edge, Opera, Samsung Internet): about 25 ms against 1.7 ms per keystroke at 200,000 characters.
+		// - Gecko (Firefox): about 8 ms against 0.7 ms; its execCommand raises input synchronously and keeps \n line breaks.
+		// userAgentData names Blink, but exists only on HTTPS and localhost; elsewhere the user agent decides: a "Chrome/"
+		// token for Blink, "Gecko/" with "Firefox/" for Gecko. Every iOS browser is WebKit, whatever its token. A forged user
+		// agent can't corrupt text: applyEdit checks the result of every edit it writes.
+		public static writesEditsFor(userAgent: string, brands: string[] | null): boolean {
+			if (/\b(iPhone|iPad|iPod|CriOS|EdgiOS|FxiOS|OPiOS)\b/.test(userAgent)) {
+				return false;
+			}
 			if (brands !== null) {
 				return brands.includes("Chromium");
 			}
 			return /\bChrom(e|ium)\/\d/.test(userAgent)
-				&& !/\b(iPhone|iPad|iPod|CriOS|EdgiOS|FxiOS|OPiOS)\b/.test(userAgent)
-				&& !/\bFirefox\//.test(userAgent);
+				|| /\bGecko\/\d.*\bFirefox\/\d/.test(userAgent);
 		}
 
 		public static getNativePasteSourceLimit(): number {
