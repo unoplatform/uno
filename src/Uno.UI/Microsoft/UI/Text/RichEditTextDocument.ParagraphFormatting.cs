@@ -596,6 +596,13 @@ namespace Microsoft.UI.Text
 			return format;
 		}
 
+		/// <summary>Whether <see cref="SetParagraphFormatOverRange"/> can change the paragraphs touched by [start, end) without throwing.</summary>
+		internal bool CanSetParagraphFormatOverRange(int start, int end)
+		{
+			TryGetParagraphSpan(start, end, out var paragraphStart, out var paragraphEnd, out _);
+			return !IsOwnerReadOnly && !IsRangeProtected(paragraphStart, paragraphEnd);
+		}
+
 		/// <summary>Applies the defined properties of <paramref name="format"/> over every paragraph touched by [start, end).</summary>
 		internal void SetParagraphFormatOverRange(int start, int end, UnoTextParagraphFormat format)
 		{
