@@ -41,7 +41,6 @@ partial class AppBar
 		m_savedFocusState = FocusState.Unfocused;
 		m_isInOverlayState = false;
 		m_isChangingOpenedState = false;
-		m_hasUpdatedTemplateSettings = false;
 		m_minCompactHeight = 0d;
 		m_compactHeight = 0d;
 		m_minimalHeight = 0d;
@@ -106,29 +105,20 @@ partial class AppBar
 			m_xamlRootChangedEventHandler.Disposable = Disposable.Create(() => xamlRoot.Changed -= OnXamlRootChanged);
 		}
 
-		// WinUI only asserts here, and simply skips the ApplicationBarService lookups when there is no
-		// XamlRoot. Throwing would take down hosts (islands, test harnesses) where it can legitimately be null.
-		MUX_ASSERT(xamlRoot is not null, "XamlRoot should be set in AppBar.OnLoaded.");
-
-		if (xamlRoot is null)
-		{
-			return;
-		}
-
 		// register the app bar if it is floating
 		if (m_Mode == AppBarMode.Floating)
 		{
-			var applicationBarService = xamlRoot.GetApplicationBarService();
+			var applicationBarService = xamlRoot?.GetApplicationBarService();
 			MUX_ASSERT(applicationBarService is not null);
-			applicationBarService.RegisterApplicationBar(this, m_Mode);
+			applicationBarService?.RegisterApplicationBar(this, m_Mode);
 		}
 
 		// If it's a top or bottom bar, make sure the bounds are correct if we haven't set them yet
 		if (m_Mode == AppBarMode.Top || m_Mode == AppBarMode.Bottom)
 		{
-			var applicationBarService = xamlRoot.GetApplicationBarService();
+			var applicationBarService = xamlRoot?.GetApplicationBarService();
 			MUX_ASSERT(applicationBarService is not null);
-			applicationBarService.OnBoundsChanged();
+			applicationBarService?.OnBoundsChanged();
 		}
 
 		// OnIsOpenChanged handles focus and other changes
@@ -156,7 +146,7 @@ partial class AppBar
 			m_xamlRootChangedEventHandler.Disposable = null;
 		}
 
-		// Detach display modes state group event.
+		// TODO Uno: WinUI detaches this in the destructor; Uno has none, so it is done on unload.
 		if (m_displayModeStateChangedEventHandler.Disposable is not null)
 		{
 			m_displayModeStateChangedEventHandler.Disposable = null;
@@ -309,21 +299,27 @@ partial class AppBar
 			m_expandButtonClickEventHandler.Disposable =
 				Disposable.Create(() => m_tpExpandButton.Click -= OnExpandButtonClick);
 
-			// Check if the expand button has a custom automation name set by the user.
+			// Set a tooltip on the expand button.
+			SetExpandButtonToolTip(m_tpExpandButton, false /*isAppBarExpanded*/);
+
+			// Provide default localized accessibility name for expand button for appbar and commandbars.
+			// An unset name is an empty string in Uno and a null HSTRING in WinUI.
 			var automationName = AutomationProperties.GetName(m_tpExpandButton);
-			m_hasExpandButtonCustomAutomationName = !string.IsNullOrEmpty(automationName);
 
-			if (!m_hasExpandButtonCustomAutomationName)
+			if (string.IsNullOrEmpty(automationName))
 			{
-				bool isOpen = IsOpen;
-				SetExpandButtonAutomationName(m_tpExpandButton, isOpen);
+				SetExpandButtonAutomationName(m_tpExpandButton, false /*isAppBarExpanded*/);
 			}
-
-			bool isAppBarOpen = IsOpen;
-			SetExpandButtonToolTip(m_tpExpandButton, isAppBarOpen);
+			else
+			{
+				// Since a custom Automation Name is set in Xaml markup, do not overwrite it here, or in AppBar::OnOpeningImpl / AppBar::OnClosingImpl.
+				m_hasExpandButtonCustomAutomationName = true;
+			}
 		}
 
 		// Query compact & minimal height from resource dictionary.
+		// TODO Uno specific: WinUI reads these keys from this.Resources; Uno resolves them top-level,
+		// where the default theme defines them.
 		var compactHeight = ResourceResolver.ResolveTopLevelResourceDouble("AppBarThemeCompactHeight");
 		CompactHeight = compactHeight;
 		MinCompactHeight = compactHeight;
@@ -349,10 +345,6 @@ partial class AppBar
 				m_overlayClosingStoryboard = windowOverlayClosingStoryboard;
 			}
 		}
-
-		// Refresh our heights and update template settings.
-		RefreshContentHeight();
-		UpdateTemplateSettings();
 
 		ReevaluateIsOverlayVisible();
 	}
@@ -1157,31 +1149,8 @@ partial class AppBar
 		templateSettings.HiddenVerticalDelta = -contentHeight;
 		templateSettings.NegativeHiddenVerticalDelta = contentHeight;
 
-		if (m_hasUpdatedTemplateSettings)
-		{
-			UpdateVisualState();
-
-			// We wait until after the first call to update template settings to query DisplayModesStates VSG
-			// to to prevent a performance hit on app startup
-			TryQueryDisplayModesStatesGroup();
-
-			// Force animations that reference our template settings in the current visual state
-			// to update their bindings.
-			if (m_tpDisplayModesStateGroup is not null)
-			{
-				var currentState = m_tpDisplayModesStateGroup.CurrentState;
-
-				if (currentState is { })
-				{
-					var storyboard = currentState.Storyboard;
-					if (storyboard is { })
-					{
-						storyboard.SkipToFill();
-					}
-				}
-			}
-		}
-		m_hasUpdatedTemplateSettings = true;
+		// WinUI gates the old DisplayModesStates storyboard refresh behind WINAPPSDK_CHANGEID_62759377
+		// and runs it only when an app opts out of that servicing change; Uno has no such opt-out.
 	}
 
 	private protected virtual bool GetShouldOpenUp()
@@ -1271,6 +1240,7 @@ partial class AppBar
 		{
 			m_savedFocusedElementWeakRef = WeakReferencePool.RentWeakReference(this, focusedElement);
 
+			// TODO Uno specific: an Unfocused state is not saved, as RestoreSavedFocus would pass it to Focus(), which rejects it.
 			if (focusedElement is Control focusedElementAsControl && focusedElementAsControl.FocusState != FocusState.Unfocused)
 			{
 				m_savedFocusState = focusedElementAsControl.FocusState;
@@ -1354,7 +1324,7 @@ partial class AppBar
 		if (!string.IsNullOrEmpty(appBarAutomationName))
 		{
 			// Replace placeholder in expandButtonAutomationName with appBarAutomationName
-			expandButtonAutomationName = string.Format(CultureInfo.InvariantCulture, expandButtonAutomationName, appBarAutomationName);
+			expandButtonAutomationName = string.Format(CultureInfo.InvariantCulture, expandButtonAutomationName.Replace("%s", "{0}"), appBarAutomationName);
 		}
 
 		AutomationProperties.SetName(expandButton, expandButtonAutomationName);
@@ -1501,7 +1471,7 @@ partial class AppBar
 		}
 	}
 
-#pragma warning disable IDE0051 // Private member is unused (will be used as porting progresses)
+#pragma warning disable IDE0051 // Private member is unused: only the LTE code, which is not ported, would call it
 	private bool ShouldUseParentedLTE()
 	{
 		// TODO Uno: ShouldUseParentedLTE checks whether the AppBar is under the
@@ -1514,6 +1484,7 @@ partial class AppBar
 		// else if (rootDO.As(&mediaRoot)) return true;
 		return false;
 	}
+#pragma warning restore IDE0051
 
 	private void OnBackButtonPressedImpl(out bool handled)
 	{
@@ -1539,7 +1510,6 @@ partial class AppBar
 			}
 		}
 	}
-#pragma warning restore IDE0051
 
 	private void ReevaluateIsOverlayVisible()
 	{

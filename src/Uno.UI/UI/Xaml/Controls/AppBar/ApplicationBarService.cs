@@ -12,7 +12,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Uno.UI.DataBinding;
 using Uno.UI.Extensions;
 using Uno.UI.Xaml.Core;
@@ -39,9 +38,6 @@ internal enum AppBarTabPriority
 /// </summary>
 internal class ApplicationBarService
 {
-	private const long OpeningDurationMs = 467;
-	private const long ClosingDurationMs = 167;
-
 	private WeakReference<XamlRoot>? _weakXamlRoot;
 
 	// the host of the dismiss layer and the wrappers
@@ -51,6 +47,12 @@ internal class ApplicationBarService
 	// wrappers that will host the appbars
 	private Border? m_tpTopBarHost;
 	private Border? m_tpBottomBarHost;
+
+	// The accessibility light-dismiss element, last child of the dismiss layer while it is active.
+	private AppBarLightDismiss? m_tpAccDismissLayer;
+
+	// TODO Uno: NOT PORTED - m_tpBottomHostTransition (EdgeUIThemeTransition is not implemented), the
+	// EdgeGesture/Win+Z key hooks and Popup.IsApplicationBarService (see PopupRoot.ShouldPopupRootNotifyThemeChange).
 
 	// transparent brush, used to toggle on and off the hittesting behavior of the grid
 	private SolidColorBrush? m_tpTransparentBrush;
@@ -82,8 +84,6 @@ internal class ApplicationBarService
 
 	// Overlay
 	private bool m_isOverlayVisible;
-	private Storyboard? m_overlayOpeningStoryboard;
-	private Storyboard? m_overlayClosingStoryboard;
 
 	// Window activated handler. The window is captured at subscription time: the AppBar may already
 	// be detached when we unregister, in which case it can no longer resolve its associated window.
@@ -94,6 +94,9 @@ internal class ApplicationBarService
 	{
 		Initialize();
 	}
+
+	// TODO Uno: NOT PORTED - ClearCaches and the destructor cleanup. The service lives as long as its XamlRoot,
+	// and its handlers are only detached when the last app bar unregisters.
 
 	internal void SetXamlRoot(XamlRoot xamlRoot)
 	{
@@ -122,18 +125,21 @@ internal class ApplicationBarService
 		var grid = new Grid();
 		var topHost = new Border();
 		var bottomHost = new Border();
+		var accDismissLayer = new AppBarLightDismiss();
 		var transparentBrush = new SolidColorBrush(Color.FromArgb(0, 255, 255, 255));
 
 		m_tpPopupHost = popup;
 		m_tpDismissLayer = grid;
 		m_tpTopBarHost = topHost;
 		m_tpBottomBarHost = bottomHost;
+		m_tpAccDismissLayer = accDismissLayer;
 		m_tpTransparentBrush = transparentBrush;
 
 		// our popup will host the grid
 		m_tpPopupHost.Child = m_tpDismissLayer;
 
 		// initialize dismiss layer size
+		// TODO Uno: GetVisibleContentBoundsForElement is not ported; the full XamlRoot size is used.
 		var bounds = TryGetBoundsFromXamlRoot();
 		m_tpDismissLayer.Width = bounds.Width;
 		m_tpDismissLayer.Height = bounds.Height;
@@ -148,10 +154,13 @@ internal class ApplicationBarService
 		m_tpTopBarHost.HorizontalAlignment = HorizontalAlignment.Stretch;
 		m_tpBottomBarHost.VerticalAlignment = VerticalAlignment.Bottom;
 		m_tpBottomBarHost.HorizontalAlignment = HorizontalAlignment.Stretch;
+		m_tpAccDismissLayer.VerticalAlignment = VerticalAlignment.Stretch;
+		m_tpAccDismissLayer.HorizontalAlignment = HorizontalAlignment.Stretch;
 
-		// add hosts to dismiss layer
+		// m_tpAccDismissLayer needs to be the last child (UpdateDismissLayer() work on that assumption)
 		m_tpDismissLayer.Children.Add(m_tpTopBarHost);
 		m_tpDismissLayer.Children.Add(m_tpBottomBarHost);
+		m_tpDismissLayer.Children.Add(m_tpAccDismissLayer);
 
 		// start without shield on
 		UpdateDismissLayer();
@@ -175,6 +184,11 @@ internal class ApplicationBarService
 	{
 		m_applicationBars.Add(new WeakReference<AppBar>(appBar));
 
+		if (appBar.GetOwner() is { } owner && VisualTree.GetForElement(owner) is { } visualTree)
+		{
+			m_tpPopupHost?.SetAssociatedVisualTree(visualTree);
+		}
+
 		AddApplicationBarToVisualTree(appBar, mode);
 
 		// Clear transitions on initial registration
@@ -185,8 +199,7 @@ internal class ApplicationBarService
 		else if (mode == AppBarMode.Bottom)
 		{
 			m_tpBottomBarHost?.ClearValue(Border.ChildTransitionsProperty);
-			// TODO Uno: UIElement.TransitionsProperty (EdgeUIThemeTransition) not available
-			// m_tpBottomBarHost?.ClearValue(UIElement.TransitionsProperty);
+			m_tpBottomBarHost?.ClearValue(UIElement.TransitionsProperty);
 		}
 
 		if (appBar.IsOpen)
@@ -426,6 +439,8 @@ internal class ApplicationBarService
 				{
 					TryGetBounds(out _);
 					m_tpPopupHost.IsOpen = true;
+
+					// TODO Uno: NOT PORTED - UIElement_SetIsEntering(bottomHost, false); Uno has no IsEntering.
 				}
 			}
 		}
@@ -440,6 +455,7 @@ internal class ApplicationBarService
 			return false;
 		}
 
+		// TODO Uno: GetVisibleContentBoundsForElement is not ported; the full content bounds are used.
 		var bounds = DXamlCore.Current.GetContentBoundsForElement(m_tpPopupHost);
 
 		if (bounds.Width != m_bounds.Width || bounds.Height != m_bounds.Height)
@@ -474,6 +490,9 @@ internal class ApplicationBarService
 		{
 			CloseAllNonStickyAppBars();
 		}
+
+		// TODO Uno: NOT PORTED - the bottom host's IHM-timed EdgeUIThemeTransition on input pane changes
+		// (EdgeUIThemeTransition and LayoutManager_GetLayoutTickForTransition are not available).
 	}
 
 	// Check if the focused element is on the top/bottom appbars, if it is not
@@ -589,8 +608,7 @@ internal class ApplicationBarService
 				else if (mode == AppBarMode.Bottom)
 				{
 					m_tpBottomBarHost?.ClearValue(Border.ChildTransitionsProperty);
-					// TODO Uno: UIElement.TransitionsProperty (EdgeUIThemeTransition) not available
-					// m_tpBottomBarHost?.ClearValue(UIElement.TransitionsProperty);
+					m_tpBottomBarHost?.ClearValue(UIElement.TransitionsProperty);
 				}
 			}
 		}
@@ -617,7 +635,7 @@ internal class ApplicationBarService
 
 	internal void UpdateDismissLayer()
 	{
-		if (m_tpTopBarHost is null || m_tpBottomBarHost is null || m_tpDismissLayer is null)
+		if (m_tpTopBarHost is null || m_tpBottomBarHost is null || m_tpDismissLayer is null || m_tpAccDismissLayer is null)
 		{
 			return;
 		}
@@ -642,13 +660,26 @@ internal class ApplicationBarService
 				}
 			}
 
+			var children = m_tpDismissLayer.Children;
+			bool isAccDismissLayerInTree = children.Count > 0 && children[children.Count - 1] == m_tpAccDismissLayer;
+
 			if (activated)
 			{
 				m_tpDismissLayer.Background = m_tpTransparentBrush;
+
+				if (!isAccDismissLayerInTree)
+				{
+					children.Add(m_tpAccDismissLayer);
+				}
 			}
 			else
 			{
 				m_tpDismissLayer.ClearValue(Panel.BackgroundProperty);
+
+				if (isAccDismissLayerInTree)
+				{
+					children.RemoveAt(children.Count - 1);
+				}
 			}
 		}
 	}
@@ -814,6 +845,19 @@ internal class ApplicationBarService
 	}
 
 	// Propagate owner's FlowDirection and Language to host
+	internal void ProcessToggleApplicationBarsFromMouseRightTapped()
+	{
+		SetFocusReturnState(FocusState.Pointer);
+		ToggleApplicationBars();
+		ResetFocusReturnState();
+	}
+
+	// TODO Uno: The content root's right-tapped listener that calls this is still commented out in
+	// ContentRootEventListener, so a mouse right-tap on the content does not toggle the app bars yet.
+	internal static void ProcessToggleApplicationBarsFromMouseRightTapped(XamlRoot xamlRoot)
+		=> xamlRoot.TryGetApplicationBarService()?.ProcessToggleApplicationBarsFromMouseRightTapped();
+
+	// Propagate owner's FlowDirection and Language values to AppBarHost
 	private void SetAppBarOwnerPropertiesOnHost(Border host)
 	{
 		if (host.Child is AppBar appBar)
@@ -1079,18 +1123,33 @@ internal class ApplicationBarService
 	// Overlay methods
 	private void ReevaluateIsOverlayVisible()
 	{
+		if (m_tpPopupHost is null)
+		{
+			return;
+		}
+
 		GetTopAndBottomOpenAppBars(out var topAppBar, out var bottomAppBar, out _);
 
+		// Evaluate the overlay visibility based on the setting of both the top
+		// and bottom open app bars.  The most 'visible' mode from either takes
+		// precedence.
 		bool isOverlayVisible = false;
+		Page? ownerPage = null;
 
 		if (topAppBar is not null)
 		{
 			isOverlayVisible = LightDismissOverlayHelper.ResolveIsOverlayVisibleForControl(topAppBar);
+			ownerPage = topAppBar.GetOwner();
 		}
 
-		if (!isOverlayVisible && bottomAppBar is not null)
+		if (bottomAppBar is not null)
 		{
-			isOverlayVisible = LightDismissOverlayHelper.ResolveIsOverlayVisibleForControl(bottomAppBar);
+			if (!isOverlayVisible)
+			{
+				isOverlayVisible = LightDismissOverlayHelper.ResolveIsOverlayVisibleForControl(bottomAppBar);
+			}
+
+			ownerPage ??= bottomAppBar.GetOwner();
 		}
 
 		if (isOverlayVisible != m_isOverlayVisible)
@@ -1099,115 +1158,32 @@ internal class ApplicationBarService
 
 			if (m_isOverlayVisible)
 			{
-				if (m_overlayOpeningStoryboard is null || m_overlayClosingStoryboard is null)
+				// If we get in here, then we have an app bar set on some page.
+				MUX_ASSERT(ownerPage is not null);
+				MUX_ASSERT(m_tpDismissLayer is not null);
+
+				// The dismiss layer is the popup host's child.  Update it's
+				// requested theme to match that of our appbars' owner page.
+				// This effectively sets the overlay's theme because the popup
+				// host's overlay synchronizes its theme with the popup's child.
+				if (ownerPage is not null && m_tpDismissLayer is not null)
 				{
-					CreateOverlayAnimations();
+					m_tpDismissLayer.RequestedTheme = ownerPage.RequestedTheme;
 				}
 
-				UpdateTargetForOverlayAnimations();
+				// Uno's popup shows its overlay regardless of IsLightDismissEnabled, so there is no
+				// DisableOverlayIsLightDismissCheck to set.
+				m_tpPopupHost.LightDismissOverlayMode = LightDismissOverlayMode.On;
+
+				// Set the appropriate brush resource to use for the overlay.
+				ResourceResolver.ApplyResource(m_tpPopupHost, Popup.LightDismissOverlayBackgroundProperty, "AppBarLightDismissOverlayBackground", isThemeResourceExtension: true, isHotReloadSupported: true);
+
+				// TODO Uno: NOT PORTED - CreateOverlayAnimations/UpdateTargetForOverlayAnimations. Uno's Popup
+				// has no OverlayElement to fade: its overlay is the popup panel's background.
 			}
 			else
 			{
-				// Stop overlay mode
-				m_overlayOpeningStoryboard?.Stop();
-				m_overlayClosingStoryboard?.Stop();
-			}
-		}
-	}
-
-	private void CreateOverlayAnimations()
-	{
-		if (m_tpDismissLayer is null)
-		{
-			return;
-		}
-
-		// Create opening animation (0 -> 1 opacity)
-		m_overlayOpeningStoryboard = CreateOpacityAnimation(
-			OpeningDurationMs,
-			startValue: 0.0,
-			endValue: 1.0,
-			controlPoint1: new Point(0.1, 0.9),
-			controlPoint2: new Point(0.2, 1.0),
-			target: m_tpDismissLayer);
-
-		// Create closing animation (1 -> 0 opacity)
-		m_overlayClosingStoryboard = CreateOpacityAnimation(
-			ClosingDurationMs,
-			startValue: 1.0,
-			endValue: 0.0,
-			controlPoint1: new Point(0.2, 0.0),
-			controlPoint2: new Point(0.0, 1.0),
-			target: m_tpDismissLayer);
-
-		if (m_overlayClosingStoryboard is not null)
-		{
-			m_overlayClosingStoryboard.Completed += (s, e) =>
-			{
-				ReevaluateIsOverlayVisible();
-			};
-		}
-	}
-
-	private static Storyboard CreateOpacityAnimation(
-		long durationMs,
-		double startValue,
-		double endValue,
-		Point controlPoint1,
-		Point controlPoint2,
-		UIElement target)
-	{
-		var doubleAnimation = new DoubleAnimationUsingKeyFrames();
-		Storyboard.SetTargetProperty(doubleAnimation, "Opacity");
-
-		var firstKeyFrame = new DiscreteDoubleKeyFrame
-		{
-			KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero),
-			Value = startValue,
-		};
-		doubleAnimation.KeyFrames.Add(firstKeyFrame);
-
-		var keySpline = new KeySpline
-		{
-			ControlPoint1 = controlPoint1,
-			ControlPoint2 = controlPoint2,
-		};
-
-		var secondKeyFrame = new SplineDoubleKeyFrame
-		{
-			KeyTime = KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(durationMs)),
-			Value = endValue,
-			KeySpline = keySpline,
-		};
-		doubleAnimation.KeyFrames.Add(secondKeyFrame);
-
-		var storyboard = new Storyboard();
-		Storyboard.SetTarget(storyboard, target);
-		storyboard.Children.Add(doubleAnimation);
-
-		return storyboard;
-	}
-
-	private void UpdateTargetForOverlayAnimations()
-	{
-		MUX_ASSERT(m_isOverlayVisible);
-
-		// In WinUI, this targets the popup's overlay element.
-		// In Uno, we target the dismiss layer directly since Popup.OverlayElement is not available.
-		var targetElement = m_tpDismissLayer;
-
-		if (targetElement is not null)
-		{
-			if (m_overlayOpeningStoryboard is not null)
-			{
-				m_overlayOpeningStoryboard.Stop();
-				Storyboard.SetTarget(m_overlayOpeningStoryboard, targetElement);
-			}
-
-			if (m_overlayClosingStoryboard is not null)
-			{
-				m_overlayClosingStoryboard.Stop();
-				Storyboard.SetTarget(m_overlayClosingStoryboard, targetElement);
+				m_tpPopupHost.LightDismissOverlayMode = LightDismissOverlayMode.Off;
 			}
 		}
 	}
@@ -1216,21 +1192,22 @@ internal class ApplicationBarService
 	{
 		MUX_ASSERT(m_isOverlayVisible);
 
-		m_overlayClosingStoryboard?.Stop();
-		m_overlayOpeningStoryboard?.Begin();
+		// TODO Uno: NOT PORTED - see ReevaluateIsOverlayVisible; there is no overlay animation to play.
 	}
 
 	private void PlayOverlayClosingAnimation()
 	{
 		MUX_ASSERT(m_isOverlayVisible);
 
-		m_overlayOpeningStoryboard?.Stop();
-		m_overlayClosingStoryboard?.Begin();
+		// TODO Uno: WinUI re-evaluates the overlay when its closing animation completes; with no
+		// animation to wait for, it is re-evaluated right away.
+		ReevaluateIsOverlayVisible();
 	}
 
 	private static void CloseOpenFlyouts()
 	{
-		// Close any open flyouts when AppBar opens/closes
+		// TODO Uno: FlyoutBase.CloseOpenFlyout and FlyoutMetadata are not ported, so this hides every open
+		// flyout rather than only the one open in this XamlRoot.
 		var openFlyouts = FlyoutBase.OpenFlyouts;
 		for (int i = openFlyouts.Count - 1; i >= 0; i--)
 		{

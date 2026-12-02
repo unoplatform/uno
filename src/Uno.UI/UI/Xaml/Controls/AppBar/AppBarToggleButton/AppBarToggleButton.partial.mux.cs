@@ -197,7 +197,7 @@ public partial class AppBarToggleButton : ICommandBarElement2, ICommandBarElemen
 			return false;
 		}
 
-		return Label != null;
+		return !string.IsNullOrEmpty(Label);
 	}
 
 	private CommandBarDefaultLabelPosition GetEffectiveLabelPosition() =>
