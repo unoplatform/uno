@@ -40,22 +40,10 @@ public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebVie
 {
 	INativeWebView? INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter)
 	{
-		// XWayland can provide DISPLAY even when the app uses the Wayland host.
-		// Check the active host before touching Xlib or initializing the GTK-backed view.
-		if (Microsoft.UI.Xaml.Application.Current?.Host is not X11ApplicationHost
-			|| string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")))
-		{
-			return null;
-		}
-
-		var display = XLib.XOpenDisplay(IntPtr.Zero);
-		if (display == IntPtr.Zero)
-		{
-			return null;
-		}
-
-		_ = XLib.XCloseDisplay(display);
-		return new X11NativeWebView(coreWebView2, contentPresenter);
+		// The add-in can be registered under another Linux host (XWayland provides DISPLAY to Wayland apps).
+		return Microsoft.UI.Xaml.Application.Current?.Host is X11ApplicationHost
+			? new X11NativeWebView(coreWebView2, contentPresenter)
+			: null;
 	}
 }
 
