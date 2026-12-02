@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const config = require('./config');
 const { CHECKS, findCheck } = require('./checks');
-const { parsePrType } = require('./pr-type');
+const { PR_TYPES, parsePrType } = require('./pr-type');
 const issueLinked = require('./checks/issue-linked');
 const prType = require('./checks/pr-type');
 const testsChanged = require('./checks/tests-changed');
@@ -72,7 +72,9 @@ test('pr-type: documentation may be ticked next to the primary type', () => {
 
 test('pr-type: exactly one box', () => {
 	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'pass');
-	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [ ] 🐞 Bugfix' })).status, 'fail');
+	const untouched = `## PR Type:\n${PR_TYPES.map(t => `- [ ] ${t.title}`).join('\n')}`;
+	assert.equal(prType.evaluate(ctx({ body: untouched })).status, 'fail');
+	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [ ] 🐞 Bugfix' })).status, 'pass', 'other boxes deleted');
 	const two = prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix\n- [x] ✨ Feature' }));
 	assert.equal(two.status, 'fail');
 	assert.match(two.summary, /Bugfix, Feature/);

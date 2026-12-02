@@ -8,7 +8,7 @@ const titleOf = id => getType(id)?.title ?? id;
 module.exports = {
 	id: 'pr-type',
 	title: 'One primary PR type',
-	help: 'Tick one box under **PR Type** in the description, plus **Documentation content changes** if the PR also changes docs. If more than one other type applies, split the PR.',
+	help: 'Under **PR Type** in the description, tick one type (plus **Documentation content changes** if the PR also changes docs) or delete the boxes that do not apply. If more than one other type applies, split the PR.',
 	evaluate(ctx) {
 		const { found, types, primary, companions, error } = ctx.prType;
 		if (!found) {
@@ -18,7 +18,7 @@ module.exports = {
 			return fail('No PR type ticked');
 		}
 		if (error === 'multiple') {
-			return fail(`More than one primary type ticked: ${types.map(titleOf).join(', ')}`);
+			return fail(`More than one primary type selected: ${types.map(titleOf).join(', ')}`);
 		}
 		return pass([primary, ...companions].map(titleOf).join(' + '));
 	},
