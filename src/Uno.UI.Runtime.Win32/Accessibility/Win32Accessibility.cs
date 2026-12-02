@@ -1044,6 +1044,8 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 
 	// A peer with no provider can't deliver events (NotifyPropertyChangedEvent drops them), so layout skips it;
 	// its baseline is refreshed when the provider is created (SeedAutomaticPropertyBaseline).
+	// Keep in step with the lookup NotifyPropertyChangedEvent delivers through: this gate may skip a peer only
+	// when that lookup finds no provider, and is deliberately looser for EventsSource peers (see below).
 	protected override bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer)
 	{
 		// A peer that reports through another peer's provider (EventsSource) can't be seeded: nothing lists
@@ -1137,6 +1139,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			ExplicitType: nativeType));
 	}
 
+	// Delivery lookup: CanReceiveAutomaticPropertyChanges must never skip a peer this finds a provider for.
 	public override void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
 	{
 		if (!IsAccessibilityEnabled)
