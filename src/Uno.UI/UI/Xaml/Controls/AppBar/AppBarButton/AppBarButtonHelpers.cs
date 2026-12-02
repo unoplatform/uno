@@ -261,7 +261,7 @@ internal static class AppBarButtonHelpers<TButton>
 		// then we'll see if we can construct it ourselves based on keyboard accelerators
 		// set on this item.  For example, if a keyboard accelerator with key "S" and modifier "Control"
 		// is set, then we'll convert that into the keyboard accelerator text "Ctrl+S".
-		if (keyboardAcceleratorText == null)
+		if (string.IsNullOrEmpty(keyboardAcceleratorText))
 		{
 			keyboardAcceleratorText = KeyboardAccelerator.GetStringRepresentationForUIElement(button);
 

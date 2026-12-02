@@ -215,7 +215,7 @@ partial class AppBarButton : ICommandBarElement2, ICommandBarElement3, ICommandB
 	{
 		bool useOverflowStyle = false;
 
-		// var endOnExit = DXamlCore.Current.GetHandle().GetThemeWalkResourceCache().BeginCachingThemeResources(); TODO:Uno: enable in issue #19381
+		using var endOnExit = DXamlCore.Current.GetHandle().ThemeWalkResourceCache.BeginCachingThemeResources();
 
 		base.ChangeVisualState(useTransitions);
 		useOverflowStyle = UseOverflowStyle;
@@ -339,7 +339,7 @@ partial class AppBarButton : ICommandBarElement2, ICommandBarElement3, ICommandB
 			return false;
 		}
 
-		return Label != null;
+		return !string.IsNullOrEmpty(Label);
 	}
 
 	private CommandBarDefaultLabelPosition GetEffectiveLabelPosition()

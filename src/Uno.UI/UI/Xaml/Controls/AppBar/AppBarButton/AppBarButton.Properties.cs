@@ -13,7 +13,7 @@ namespace Microsoft.UI.Xaml.Controls;
 partial class AppBarButton
 {
 	/// <summary>
-	/// Represents a templated button control to be displayed in an AppBar.
+	/// Gets or sets the order in which this item is moved to the CommandBar overflow menu.
 	/// </summary>
 	public int DynamicOverflowOrder
 	{

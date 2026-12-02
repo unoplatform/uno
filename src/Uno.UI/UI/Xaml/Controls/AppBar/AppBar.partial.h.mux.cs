@@ -115,7 +115,6 @@ partial class AppBar
 
 	private bool m_isInOverlayState;
 	private bool m_isChangingOpenedState;
-	private bool m_hasUpdatedTemplateSettings;
 	private bool m_hasExpandButtonCustomAutomationName;
 
 	// We refresh this value in the OnSizeChanged() & OnContentSizeChanged() handlers.

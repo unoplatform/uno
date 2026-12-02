@@ -26,10 +26,10 @@ public partial class AppBarToggleButtonAutomationPeer : ToggleButtonAutomationPe
 		// substitute Content for the automation name if the latter is unset -- we want to either get back
 		// the actual value of AutomationProperties.Name if it has been set, or null if it hasn't.
 
-		//UNO ONLY: ButtonBaseAutomationPeer doesn't substitue Content for automation name if it is unset
+		// Uno specific: base is ButtonBaseAutomationPeer, whose Content substitution is not ported, so this reaches FrameworkElementAutomationPeer.GetNameCore as in WinUI.
 		var returnValue = base.GetNameCore();
 
-		if (string.IsNullOrWhiteSpace(returnValue))
+		if (string.IsNullOrEmpty(returnValue))
 		{
 			var owner = GetOwningAppBarToggleButton();
 			returnValue = owner.Label;
@@ -45,13 +45,13 @@ public partial class AppBarToggleButtonAutomationPeer : ToggleButtonAutomationPe
 	{
 		var returnValue = base.GetAcceleratorKeyCore();
 
-		if (string.IsNullOrWhiteSpace(returnValue))
+		if (string.IsNullOrEmpty(returnValue))
 		{
 			// If AutomationProperties.AcceleratorKey hasn't been set, then return the value of our KeyboardAcceleratorTextOverride property.
 			var owner = GetOwningAppBarToggleButton();
 			var keyboardAcceleratorTextOverride = owner.KeyboardAcceleratorTextOverride;
 
-			returnValue = keyboardAcceleratorTextOverride?.Trim();
+			returnValue = GetTrimmedKeyboardAcceleratorTextOverride(keyboardAcceleratorTextOverride);
 		}
 
 		return returnValue;
@@ -108,30 +108,6 @@ public partial class AppBarToggleButtonAutomationPeer : ToggleButtonAutomationPe
 				}
 			}
 		}
-	}
-
-	internal void RaiseToggleStatePropertyChangedEvent(bool pOldValue, bool pNewValue)
-	{
-		var oldValue = AppBarToggleButtonAutomationPeer.ConvertToToggleState(pOldValue);
-		var newValue = AppBarToggleButtonAutomationPeer.ConvertToToggleState(pNewValue);
-
-		if (oldValue != newValue)
-		{
-			RaisePropertyChangedEvent(TogglePatternIdentifiers.ToggleStateProperty, oldValue, newValue);
-		}
-	}
-
-	private static new ToggleState ConvertToToggleState(object value)
-	{
-		var toggleState = ToggleState.Indeterminate;
-
-		if (value is not null)
-		{
-			var boolValue = (bool)value;
-			toggleState = boolValue ? ToggleState.On : ToggleState.Off;
-		}
-
-		return toggleState;
 	}
 
 	protected override int GetPositionInSetCore()
