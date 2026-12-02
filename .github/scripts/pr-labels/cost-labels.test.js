@@ -225,3 +225,45 @@ test('an event without a PR payload that is not a dispatch does nothing', async 
 	assert.deepEqual(calls.get, []);
 	assert.deepEqual(logs.failed, []);
 });
+
+test('labels already on the PR object are used instead of listing them', async () => {
+	const prs = {
+		1: { number: 1, changed_files: 1, user: { login: 'a' }, labels: [{ name: LABELS.small }], files: [file('src/Uno.UI/a.cs', 3)] },
+	};
+	const { github, calls } = backfillGithub({ open: [1], prs });
+	let listed = false;
+	const paginate = github.paginate;
+	github.paginate = async (method, args) => {
+		if (method === 'listLabelsOnIssue') {
+			listed = true;
+		}
+		return paginate(method, args);
+	};
+	const { core } = backfillCore();
+
+	await run({ github, context: backfillContext, core, codeownersText: '' });
+
+	assert.equal(listed, false);
+	assert.deepEqual(calls.add, []);
+});
+
+test('backfill waits for the reset when the rate limit runs low', async () => {
+	const prs = {
+		1: { number: 1, changed_files: 1, user: { login: 'a' }, labels: [], files: [file('src/Uno.UI/a.cs', 3)] },
+		2: { number: 2, changed_files: 1, user: { login: 'b' }, labels: [], files: [file('src/Uno.UI/a.cs', 3)] },
+	};
+	const { github } = backfillGithub({ open: [1, 2], prs });
+	const reset = Math.floor(Date.now() / 1000) + 600;
+	const get = github.rest.pulls.get;
+	github.rest.pulls.get = async args => ({
+		...(await get(args)),
+		headers: { 'x-ratelimit-remaining': args.pull_number === 1 ? '500' : '10', 'x-ratelimit-reset': String(reset) },
+	});
+	const waits = [];
+	const { core } = backfillCore();
+
+	await run({ github, context: backfillContext, core, codeownersText: '', sleep: async ms => waits.push(ms) });
+
+	assert.equal(waits.length, 1);
+	assert.ok(waits[0] > 590_000 && waits[0] <= 601_000, `waited ${waits[0]} ms`);
+});
