@@ -16,8 +16,7 @@ module.exports = {
 	title: 'Test or sample included',
 	help: 'Bug fixes and features need a runtime test, unit test, UI test or SamplesApp sample. See [creating tests](https://platform.uno/docs/articles/contributing/guidelines/creating-tests.html).',
 	evaluate(ctx) {
-		const { types } = ctx.prType;
-		if (types.length !== 1 || !getType(types[0])?.needsTests) {
+		if (!getType(ctx.prType.primary)?.needsTests) {
 			return skip('Only required for bug fixes and features');
 		}
 		const tests = ctx.files.filter(f => f.status !== 'removed' && isTestOrSample(f.filename));

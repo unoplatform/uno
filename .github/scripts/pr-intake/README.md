@@ -49,10 +49,10 @@ To avoid flapping:
 
 | Id | Title | Waivable | Drafts |
 |---|---|---|---|
-| `pr-type` | One PR type ticked | yes | yes |
-| `issue-linked` | Issue linked (`#N`, `owner/repo#N` or an issue URL; skipped for docs) | yes | yes |
+| `pr-type` | One primary PR type (Documentation may be ticked next to it) | yes | yes |
+| `issue-linked` | Issue linked (`#N`, `owner/repo#N` or an issue URL; skipped when only docs files change) | yes | yes |
 | `title` | Conventional Commit title | yes | yes |
-| `tests-changed` | Test or sample included (bug fixes and features) | yes | yes |
+| `tests-changed` | Test or sample included (primary type bug fix or feature) | yes | yes |
 | `public-api-docs` | Docs for new Uno API | yes | no |
 | `forbidden-files` | No forbidden files | yes | yes |
 | `target-branch` | Targets `master`, `release/*`, or another open PR's branch | yes | yes |
@@ -98,7 +98,7 @@ module.exports = {
 |---|---|
 | `ctx.pr` | `{ number, title, body, draft, author, authorAssociation, baseRef, headSha, headRepo, mergeable, mergeableState, labels }` |
 | `ctx.files` | `[{ filename, status, additions, deletions, patch }]` |
-| `ctx.prType` | `parsePrType(body)`: `{ found, types, format }` |
+| `ctx.prType` | `parsePrType(body)`: `{ found, types, format, primary, companions, error }`. Use `primary` for type-based logic: `types` may also hold the docs companion |
 | `ctx.ci` | `{ state: 'success' \| 'failure' \| 'pending' \| 'missing', failed }` |
 | `ctx.checkRuns` | latest run per check name on the head SHA |
 | `ctx.stackParent` | `{ number }` when the base branch is another open PR's head |
