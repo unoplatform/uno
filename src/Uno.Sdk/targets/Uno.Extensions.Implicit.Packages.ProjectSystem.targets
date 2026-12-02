@@ -33,6 +33,9 @@
 
 	<ItemGroup Condition="$(_UseUnoExtensions) OR $(UnoFeatures.Contains(';hosting;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Hosting.WinUI" ProjectSystem="true" />
+		<!-- The host overrides of an app test, in the builds that reference Uno.HotTesting (_UnoHotTestingReferenced, Uno.Common.targets). -->
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Extensions" ProjectSystem="true" PrivateAssets="all"
+			Condition=" '$(_UnoHotTestingReferenced)' == 'true' " />
 	</ItemGroup>
 
 	<ItemGroup Condition="$(UnoFeatures.Contains(';http;'))">
