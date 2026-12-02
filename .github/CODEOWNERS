@@ -159,6 +159,9 @@
 /src/Uno.UI.Runtime.MacOS/                            @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
 /src/Uno.UI.Runtime.Linux.FrameBuffer/                @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
 
+# WinUI ports (*.mux.cs): MartinZikmund's approval required
+**/*.mux.cs                                           @MartinZikmund
+
 # AI agent configuration — explicit ownership for change visibility
 /CLAUDE.md                                            @unoplatform/uno-core-team
 /AGENTS.md                                            @unoplatform/uno-core-team
