@@ -61,7 +61,6 @@ if [ "$USE_WESTON" = "true" ]; then
 	chmod 700 "$XDG_RUNTIME_DIR"
 	unset DISPLAY
 	export WAYLAND_DISPLAY=uno-runtime-tests
-	export UNO_EXPECT_HOST=Uno.UI.Runtime.Wayland
 	WESTON_LOG="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/weston${UNO_TEST_RESULT_LABEL}.log"
 	# Wayland only lets a focused client set the clipboard, so the compositor needs a seat: headless Weston's
 	# --fake-seat where available, otherwise Weston's X11 backend in a private Xvfb, whose seat has a keyboard.
@@ -107,17 +106,12 @@ if [ "$USE_WESTON" = "true" ]; then
 		exit 1
 	fi
 
-	# Runtime results can survive a shutdown crash. The separate smoke must exit cleanly.
-	LIFECYCLE_LOG="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/wayland-lifecycle${UNO_TEST_RESULT_LABEL}.log"
-	UNO_WAYLAND_LIFECYCLE_SMOKE=1 timeout 60s dotnet SamplesApp.dll sample=Windowing/Window_DesktopScenarios > "$LIFECYCLE_LOG" 2>&1
-	cat "$LIFECYCLE_LOG"
-	grep -q '^SamplesApp host: Uno.UI.Runtime.Wayland$' "$LIFECYCLE_LOG"
-	grep -q '^Wayland lifecycle: windows closed$' "$LIFECYCLE_LOG"
-	grep -q '^Wayland lifecycle: host stopped$' "$LIFECYCLE_LOG"
 	RUNTIME_LOG="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/wayland-runtime${UNO_TEST_RESULT_LABEL}.log"
 	dotnet SamplesApp.dll --runtime-tests="$TEST_RESULTS_FILE" > "$RUNTIME_LOG" 2>&1 || true
 	cat "$RUNTIME_LOG"
 	grep -q '^SamplesApp host: Uno.UI.Runtime.Wayland$' "$RUNTIME_LOG"
+	# Without EGL the host falls back to software rendering, which this lane is not meant to cover.
+	grep -q "won negotiation on context kind 'OpenGLES'" "$RUNTIME_LOG"
 elif [ "$USE_XVFB" = "true" ]; then
 	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
 else

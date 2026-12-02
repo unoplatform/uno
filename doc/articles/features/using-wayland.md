@@ -103,7 +103,7 @@ Set these diagnostic switches before starting the app:
 | `UNO_WAYLAND_DISABLE_CURSOR_SHAPE` | `1` | Disables the cursor-shape protocol to exercise the XCursor theme fallback. |
 | `UNO_WAYLAND_FORCE_CSD` | `1` | Forces client-side decorations to exercise Uno Platform's window frame. |
 
-These are the only `UNO_WAYLAND_*` variables read by the runtime. The SamplesApp desktop head also reads `UNO_WAYLAND_RENDERER` (`OpenGLES` or `Software`) to select a backend and `UNO_WAYLAND_LIFECYCLE_SMOKE=1` to run its window lifecycle smoke check. Other apps select a backend through the host builder.
+These are the only `UNO_WAYLAND_*` variables read by the runtime. Apps select a rendering backend through the host builder.
 
 The runtime also reads the following session settings:
 
@@ -133,8 +133,8 @@ Enable Debug logging for the `Uno.UI.Runtime.Wayland.WaylandDiagnostics` categor
 
 ## See the Wayland host in action
 
-The SamplesApp desktop head registers `UseWayland()` before `UseX11()`. Run it from a Wayland session to use the Wayland host. To force a rendering backend, set the `UNO_WAYLAND_RENDERER` environment variable to `OpenGLES` or `Software`.
+The SamplesApp desktop head registers `UseWayland()` before `UseX11()`. Run it from a Wayland session to use the Wayland host.
 
 Search the SamplesApp for `Window_DesktopScenarios` to exercise resizing, presenters, multiple windows and custom title bars; `Clipboard_DesktopTransfers` for clipboard formats, file portals and drop negotiation; and `TextBox_DesktopIme` for Unicode composition and focus transfer between editors. The existing `TextBox_IME_Composition` page displays composition events.
 
-The CI headless Weston run uses software rendering at scale 1. It checks host selection, window lifecycle and runtime tests. Accelerated EGL presentation, physical input, IME services and portal backends require a desktop session for validation.
+The CI headless Weston run renders with OpenGL ES on Mesa's software rasterizer at scale 1. It checks host selection and runs the runtime tests. Hardware-accelerated presentation, physical input, IME services and portal backends require a desktop session for validation.
