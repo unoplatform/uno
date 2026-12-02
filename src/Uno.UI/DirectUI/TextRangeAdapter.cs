@@ -1101,15 +1101,17 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		_end = _start;
 
 		var moved = MoveInsertionPoint(unit, count);
-		if (moved != 0
-			&& MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1) == 0
-			&& moved > 0)
+		if (moved != 0)
 		{
-			// Moved past the last unit: step back onto it.
-			moved += MoveInsertionPoint(unit, -1);
-			if (moved != 0)
+			var spanned = MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1);
+			if (spanned == 0 && moved > 0)
 			{
-				MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1);
+				// Moved past the last unit: step back onto it.
+				moved += MoveInsertionPoint(unit, -1);
+				if (moved != 0)
+				{
+					MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1);
+				}
 			}
 		}
 
