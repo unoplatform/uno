@@ -144,7 +144,7 @@ Here are the supported properties:
 | `UnoExtensionsVersion`           | [Uno.Extensions.Storage.WinUI](https://www.nuget.org/packages/Uno.Extensions.Storage.WinUI) and similar packages | Extends the Uno Platform with additional methods and classes for more versatile application development.                            |
 | `UnoFontsVersion`                | [Uno.Fonts.OpenSans](https://www.nuget.org/packages/Uno.Fonts.OpenSans) and similar packages                     | Overrides the version of the bundled Uno.Fonts packages (OpenSans, Fluent, Roboto).                                                  |
 | `UnoHotDesignVersion`            | [Uno.UI.HotDesign](https://www.nuget.org/packages/Uno.UI.HotDesign)                                              | Overrides the version of the Hot Design add-in used by the DevServer.                                                                |
-| `UnoHotTestingVersion`           | [Uno.HotTesting](https://www.nuget.org/packages/Uno.HotTesting)                                                  | Overrides the version of Uno.HotTesting referenced by the `HotTesting` feature.                                                      |
+| `UnoHotTestingVersion`           | [Uno.HotTesting](https://www.nuget.org/packages/Uno.HotTesting)                                                  | Overrides the version of Uno.HotTesting and Uno.HotTesting.Extensions referenced by the `HotTesting` feature.                        |
 | `UnoLoggingVersion`              | [Uno.Extensions.Logging.OSLog](https://www.nuget.org/packages/Uno.Extensions.Logging.OSLog) and similar packages | Implements logging mechanisms to help with monitoring and debugging Uno Platform applications.                                      |
 | `UnoReactorVersion`              | [Uno.Microsoft.UI.Reactor](https://www.nuget.org/packages/Uno.Microsoft.UI.Reactor)                              | Overrides the version of Reactor used by the `Reactor` UnoFeature.                                                                  |
 | `UnoResizetizerVersion`          | [Uno.Resizetizer](https://www.nuget.org/packages/Uno.Resizetizer)                                                | Provides tools for automatically resizing and managing image assets in Uno Platform projects.                                       |
@@ -177,7 +177,7 @@ Here are the supported properties:
 | `AndroidXWearVersion`               | [Xamarin.AndroidX.Wear](https://www.nuget.org/packages/Xamarin.AndroidX.Wear) and similar packages                   | Provides support for Wear OS watch applications.                                                               |
 | `AndroidXWearTilesVersion`          | [Xamarin.AndroidX.Wear.Tiles](https://www.nuget.org/packages/Xamarin.AndroidX.Wear.Tiles) and similar packages       | Provides Tiles API for Wear OS watch faces and complications.                                                  |
 | `CommunityToolkitMvvmVersion`       | [CommunityToolkit.Mvvm](https://www.nuget.org/packages/CommunityToolkit.Mvvm)                                        | Delivers a set of MVVM (Model-View-ViewModel) components for .NET applications.                                |
-| `MauiVersion`                       | [Microsoft.Maui.Controls](https://www.nuget.org/packages/Microsoft.Maui.Controls) and similar packages               | Overrides the version of .NET MAUI used by the `mauinativeembedding` UnoFeature, and the default of the `mauiembedding` UnoFeature (`10.0.101`).                                     |
+| `MauiVersion`                       | [Microsoft.Maui.Controls](https://www.nuget.org/packages/Microsoft.Maui.Controls) and similar packages               | Overrides the version of .NET MAUI used by the `MauiNativeEmbedding` and `MauiEmbedding` features.                                     |
 | `UnoMauiVersion`                    | [Uno.Maui.Handlers](https://www.nuget.org/packages/Uno.Maui.Handlers) and [Uno.Maui.Embedding](https://www.nuget.org/packages/Uno.Maui.Embedding) | Overrides the version of the Uno.Maui packages used by the `mauiembedding` UnoFeature. |
 | `MicrosoftIdentityClientVersion`    | [Microsoft.Identity.Client](https://www.nuget.org/packages/Microsoft.Identity.Client)                                | Provides an authentication library for Microsoft Identity Platform.                                            |
 | `MicrosoftLoggingVersion`           | [Microsoft.Extensions.Logging.Console](https://www.nuget.org/packages/Microsoft.Extensions.Logging.Console)          | Enables logging to the console with Microsoft's extensions.                                                    |
@@ -226,6 +226,12 @@ Those properties can be set from `Directory.Build.props` or may be set in the `c
 ```
 
 In the sample above, we are overriding the default versions of the `UnoToolkit`, `MicrosoftLogging`, and `CommunityToolkitMvvm` packages.
+
+### MAUI embedding version selection
+
+With `MauiEmbedding`, the `Uno.Maui.Embedding` package supplies the minimum MAUI version through its dependencies. A referenced MAUI library can require a newer patch without an SDK-added direct reference forcing a downgrade. The existing compatibility checks still apply: an untested patch produces `UMH001`; an unsupported minor or major version is rejected.
+
+Set `MauiVersion` when you want to choose the version explicitly. Put it in the solution's `Directory.Build.props` to align the Uno app and its MAUI libraries. An explicit version that conflicts with a library's requirements still produces a NuGet restore error. `MauiNativeEmbedding` keeps its existing version selection.
 
 ## Using Central Package Management with implicit packages
 
@@ -348,7 +354,8 @@ When `UnoFeatures` includes `HotTesting`, the `Uno.Sdk` references [`Uno.HotTest
 - Everything in that folder is left out, not only tests. If the project already has a `Tests` folder for something else, set `HotTestingTestsFolder` to another name before enabling the feature.
 - Only files the project includes by default are left out. A file the project adds explicitly, with `<Compile Include="...">`, still compiles in Release.
 - It is referenced with `PrivateAssets="all"`, so it does not flow to projects that reference yours. An app that uses a library with Hot Testing tests also needs the `HotTesting` feature for those tests to run.
-- Each `Uno.Sdk` version pins a version of `Uno.HotTesting`. Set `UnoHotTestingVersion` to override it.
+- When `UnoFeatures` also includes `Hosting` or `Extensions`, the same builds reference [`Uno.HotTesting.Extensions`](https://www.nuget.org/packages/Uno.HotTesting.Extensions), which lets an app test change the app's services, environment and configuration.
+- Each `Uno.Sdk` version pins a version of `Uno.HotTesting`, shared by `Uno.HotTesting.Extensions`. Set `UnoHotTestingVersion` to override both.
 - Debug and Release restore different packages. The `--no-restore` and lock file guidance of [MVUX feed mocks](#mvux-feed-mocks-in-non-optimized-builds) applies here too.
 
 ```xml
