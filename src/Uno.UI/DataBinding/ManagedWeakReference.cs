@@ -122,7 +122,8 @@ namespace Uno.UI.DataBinding
 		}
 
 		// Volatile.ReadBarrier's managed body calls itself and only CoreCLR replaces it: Mono overflows the stack,
-		// so Mono takes the full fence.
+		// so Mono takes the full fence. Mono fix: https://github.com/dotnet/runtime/pull/124538 (issue 124477).
+		// Drop the Mono branch once every supported runtime has it.
 		private static readonly bool _runsOnMono = DeviceTargetHelper.IsMonoRuntime;
 
 		/// <summary>
