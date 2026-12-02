@@ -97,6 +97,14 @@
 			<_UnoImplicitPackageReference Remove="@(_UnoImplicitPackageReference)" />
 			<_UnoRemovePackageVersions Remove="@(_UnoRemovePackageVersions)" />
 		</ItemGroup>
+
+		<ItemGroup Condition=" @(PackageReference->AnyHaveMetadataValue('Identity', 'SkiaSharp.Views.Uno.WinUI'))
+				And '$(SkiaSharpVersion)' != ''
+				And $([MSBuild]::VersionGreaterThan($(SkiaSharpVersion), '4.155'))">
+			<PackageReference Remove="SkiaSharp.Views.Uno.WinUI" />
+			<PackageVersion Include="SkiaSharp.Views.Uno.WinUI" Version="4.155.0" />
+			<PackageReference Include="SkiaSharp.Views.Uno.WinUI" />
+		</ItemGroup>
 	</Target>
 
 </Project>
