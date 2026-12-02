@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference AppBarButtonAutomationPeer_Partial.cpp, tag winui3/release/1.8.4
+// MUX reference AppBarButtonAutomationPeer_Partial.cpp
 
 using DirectUI;
 using Microsoft.UI.Xaml.Automation.Provider;
