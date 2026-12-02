@@ -498,6 +498,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[DataRow("ComboBox")]
 		public async Task When_Item_Peer_Select_Then_Selector_Selects_Item(string selectorKind)
 		{
+#if HAS_UNO
+			if (selectorKind == "ListBox")
+			{
+				Assert.Inconclusive("ListBox's default VirtualizingStackPanel is not implemented yet (https://github.com/unoplatform/uno/pull/26321).");
+			}
+#endif
+
 			Selector selector = selectorKind switch
 			{
 				"ListView" => new ListView(),
