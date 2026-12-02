@@ -3,8 +3,6 @@ using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-//TODO:MZ: Validate getter/setter overrides!
-
 partial class AppBarToggleButton
 {
 	/// <summary>
@@ -84,7 +82,6 @@ partial class AppBarToggleButton
 			typeof(AppBarToggleButton),
 			new FrameworkPropertyMetadata(BoolBoxes.False));
 
-	// TODO:MZ: Does the getter/setter only apply when retrieved via the public property or also via DP GetValue/SetValue?
 	/// <summary>
 	/// Gets or sets a string that overrides the default key combination string associated with a keyboard accelerator.
 	/// </summary>
@@ -128,7 +125,7 @@ partial class AppBarToggleButton
 	/// </summary>
 	public string Label
 	{
-		get => (string)GetValue(LabelProperty); // TODO:MZ: Should retur null or empty string? Validate against code in GetEffectiveLabelPosition!
+		get => (string)GetValue(LabelProperty);
 		set => SetValue(LabelProperty, value);
 	}
 
