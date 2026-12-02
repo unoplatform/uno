@@ -64,7 +64,7 @@ Make sure that:
 
 When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it:
 
-- Tick exactly **one** PR type. The PR is labeled from it. If more than one type applies, split the PR.
+- Tick **one** PR type, and also tick *Documentation content changes* if the PR changes docs too. The PR is labeled from the boxes you tick. If more than one other type applies, split the PR.
 - Link the issue the PR fixes on the first line (`closes #123`, or `closes owner/repo#123` for an issue in another repository). Documentation-only PRs don't need one.
 - Small, focused PRs with tests get reviewed first. Keep unrelated changes in a separate PR.
 - Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).

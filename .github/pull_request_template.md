@@ -5,8 +5,9 @@
 ## PR Type:
 
 <!--
-Tick exactly ONE box. If more than one applies, split the PR: small PRs with a single purpose get reviewed much faster.
-The PR is labeled from the box you tick.
+Tick ONE type. Also tick 📚 Documentation if the PR includes docs content changes.
+If more than one other type applies, split the PR: small PRs with a single purpose get reviewed much faster.
+The PR is labeled from the boxes you tick.
 -->
 
 - [ ] 🐞 Bugfix
