@@ -354,6 +354,7 @@ When `UnoFeatures` includes `HotTesting`, the `Uno.Sdk` references [`Uno.HotTest
 - Everything in that folder is left out, not only tests. If the project already has a `Tests` folder for something else, set `HotTestingTestsFolder` to another name before enabling the feature.
 - Only files the project includes by default are left out. A file the project adds explicitly, with `<Compile Include="...">`, still compiles in Release.
 - It is referenced with `PrivateAssets="all"`, so it does not flow to projects that reference yours. An app that uses a library with Hot Testing tests also needs the `HotTesting` feature for those tests to run.
+- In those builds, the package is deployed with the app, including to Android and iOS devices.
 - When `UnoFeatures` also includes `Hosting` or `Extensions`, the same builds reference [`Uno.HotTesting.Extensions`](https://www.nuget.org/packages/Uno.HotTesting.Extensions), which lets an app test change the app's services, environment and configuration.
 - Each `Uno.Sdk` version pins a version of `Uno.HotTesting`, shared by `Uno.HotTesting.Extensions`. Set `UnoHotTestingVersion` to override both.
 - Debug and Release restore different packages. The `--no-restore` and lock file guidance of [MVUX feed mocks](#mvux-feed-mocks-in-non-optimized-builds) applies here too.
@@ -371,9 +372,9 @@ A Release build that fails with `CS0246` or `CS0234` on `TestClass`, `TestContex
 
 ## MVUX feed mocks in non-optimized builds
 
-When `UnoFeatures` includes `MVUX`, the `Uno.Sdk` also references [`Uno.HotTesting.Reactive`](https://www.nuget.org/packages/Uno.HotTesting.Reactive) in builds where `Optimize` is not `true` (Debug, by default). The package provides MVUX feed mocks for previews and UI tests, and is meant to stay out of published apps:
+When `UnoFeatures` includes `MVUX`, the `Uno.Sdk` also references [`Uno.HotTesting.Reactive`](https://www.nuget.org/packages/Uno.HotTesting.Reactive) in builds where `Optimize` is not `true` (Debug, by default). The package provides MVUX feed mocks for previews and UI tests, and is meant to stay out of released apps:
 
-- It is absent from optimized (Release) builds. Code that uses its types must only compile in non-optimized builds, for example under `#if DEBUG`, or the Release build fails.
+- It is absent from optimized (Release) builds. Non-optimized builds deploy it with the app. Code that uses its types must only compile in non-optimized builds, for example under `#if DEBUG`, or the Release build fails.
 - It is referenced with `PrivateAssets="all"`, so it does not flow to projects that reference yours, nor into the package of a library packed in Debug. A test project that doesn't use the `MVUX` feature references it directly, at the same version as the app's Uno.Extensions packages.
 - It follows `UnoExtensionsVersion`, and is skipped (`UNOB0028`) when that version is older than the 7.4 builds that first ship it, or is a floating version or a range.
 - Debug and Release restore different packages. Restore the configuration you build before any `--no-restore` build, and if you use `RestoreLockedMode`, give each configuration its own lock file, e.g. `<NuGetLockFilePath>packages.$(Configuration).lock.json</NuGetLockFilePath>`.
