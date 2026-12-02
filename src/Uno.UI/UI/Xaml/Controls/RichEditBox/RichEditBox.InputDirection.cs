@@ -2,8 +2,10 @@
 
 using System;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Uno;
 using Uno.UI.Helpers;
+using Windows.System;
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -18,6 +20,9 @@ namespace Microsoft.UI.Xaml.Controls
 	{
 		// Longer text beside an edit is taken to hold a strong character, rather than copied on every keystroke.
 		private const int MaxNeutralParagraphLength = 256;
+
+		// The Shift of a Ctrl+Shift direction gesture under way: true for the right Shift, false for the left.
+		private bool? _directionGestureRightToLeft;
 
 		private static bool _hasKeyboardRightToLeftForTesting;
 		private static bool? _keyboardRightToLeftForTesting;
@@ -113,6 +118,58 @@ namespace Microsoft.UI.Xaml.Controls
 				range.ParagraphFormat.RightToLeft = value ? global::Microsoft.UI.Text.FormatEffect.On : global::Microsoft.UI.Text.FormatEffect.Off;
 			}
 		}
+
+		// Ctrl+Right Shift makes the selection's paragraphs right to left, Ctrl+Left Shift left to right, on the Shift's key-up
+		// with no other key pressed since (measured on WinUI 3; the gesture is RichEdit's). Hosts that don't tell the two
+		// Shift keys apart (the browser, macOS) don't get it.
+		private void TrackDirectionGestureKeyDown(KeyRoutedEventArgs args)
+		{
+			if (args.Key is VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift
+				&& (args.KeyboardModifiers & (VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu | VirtualKeyModifiers.Windows)) == VirtualKeyModifiers.Control)
+			{
+				_directionGestureRightToLeft = GetShiftSideRightToLeft(args);
+			}
+			else if (args.Key is not (VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl))
+			{
+				_directionGestureRightToLeft = null;
+			}
+		}
+
+		private void ApplyDirectionGestureKeyUp(KeyRoutedEventArgs args)
+		{
+			if (args.Key is not (VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift))
+			{
+				return;
+			}
+
+			var rightToLeft = _directionGestureRightToLeft;
+			_directionGestureRightToLeft = null;
+			if (rightToLeft is not { } value
+				|| GetShiftSideRightToLeft(args) != value
+				|| (args.KeyboardModifiers & (VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu | VirtualKeyModifiers.Windows)) != VirtualKeyModifiers.Control
+				|| IsReadOnly)
+			{
+				return;
+			}
+
+			var selection = Document.Selection;
+			Document.GetRange(selection.StartPosition, selection.EndPosition).ParagraphFormat.RightToLeft =
+				value ? global::Microsoft.UI.Text.FormatEffect.On : global::Microsoft.UI.Text.FormatEffect.Off;
+		}
+
+		// True for the right Shift, false for the left, null where the host doesn't say (Win32 reports Shift with the scan code).
+		private static bool? GetShiftSideRightToLeft(KeyRoutedEventArgs args) => args.Key switch
+		{
+			VirtualKey.RightShift => true,
+			VirtualKey.LeftShift => false,
+			VirtualKey.Shift => args.KeyStatusIfReported?.ScanCode switch
+			{
+				0x36 => true,
+				0x2A => false,
+				_ => null,
+			},
+			_ => null,
+		};
 
 		// The paragraph around position, without its break.
 		private (int Start, int ContentEnd) GetParagraphContent(int position)
