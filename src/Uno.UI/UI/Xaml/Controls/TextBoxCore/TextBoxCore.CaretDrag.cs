@@ -179,6 +179,8 @@ internal sealed partial class TextBoxCore
 		return true;
 	}
 
+	// The engine's own (physical) coordinates, not the display block's: the gesture's offsets are physical, and the anchor
+	// and the hit-test only need to agree with each other.
 	private Documents.IParsedText? GetParsedTextForCaretDrag()
 		=> DisplayBlockInlines is null ? null : TextBoxView?.DisplayBlock?.ParsedText;
 }

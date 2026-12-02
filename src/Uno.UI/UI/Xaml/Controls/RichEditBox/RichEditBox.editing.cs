@@ -130,7 +130,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_selection = (selStart, selEnd - selStart, selectionEndsAtTheStart);
 			Document.SetSelectionRangeInternal(selStart, selEnd, selectionEndsAtTheStart: selectionEndsAtTheStart);
 			var caret = selectionEndsAtTheStart ? selStart : selEnd;
-			_caretXOffset = (float)_textBoxView.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+			_caretXOffset = (float)_textBoxView.DisplayBlock.LayoutView.GetIndexX(caret);
 
 			// Touch focus can be delivered after PointerReleased has already selected a word and
 			// requested thumbs. TextBox performs its TouchTap after its synchronous focus update;
@@ -175,7 +175,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_selection = (start, end - start, isBackward);
 			Document.SetSelectionRangeInternal(start, end, selectionEndsAtTheStart: isBackward);
-			_caretXOffset = (float)view.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+			_caretXOffset = (float)view.DisplayBlock.LayoutView.GetIndexX(caret);
 			CaretMode = RichEditCaretDisplayMode.ThumblessCaretShowing;
 		}
 
@@ -1266,7 +1266,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var caret = selectionEndsAtTheStart ? start : end;
 			if (_textBoxView is { } view)
 			{
-				_caretXOffset = (float)view.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+				_caretXOffset = (float)view.DisplayBlock.LayoutView.GetIndexX(caret);
 			}
 
 			try
