@@ -44,6 +44,18 @@ dotnet new unoapp -server
 
 You can read the [server project documentation](xref:Uno.Guides.UsingTheServerProject).
 
+#### Aspire
+
+Adds an [Aspire](https://aspire.dev) AppHost project to the solution. Running it starts the app, and the Server project when there is one, with the Aspire dashboard for their logs, traces and metrics. The app calls the Server by its Aspire name instead of a fixed address.
+
+It needs dependency injection, which `-aspire` turns on, and the desktop or WebAssembly platform, the heads the AppHost starts. Without them, the wizard disables the option and `dotnet new` ignores it. This is not included in either the blank or recommended presets.
+
+```dotnetcli
+dotnet new unoapp -aspire
+```
+
+You can read the [Aspire documentation](xref:Uno.Extensions.Aspire.Overview).
+
 #### PWA Manifest
 
 Includes a PWA ([Progressive Web Apps](https://learn.microsoft.com/microsoft-edge/progressive-web-apps-chromium)) manifest that enables easy installation of the WASM web-target as an app in the running device.
