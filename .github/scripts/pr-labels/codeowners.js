@@ -71,7 +71,8 @@ function parseCodeowners(text) {
 			continue;
 		}
 
-		const tokens = line.split(/\s+/);
+		// Split on unescaped whitespace only, so `My\ Guide.md` stays one pattern.
+		const tokens = line.match(/(?:\\.|\S)+/g);
 		const commentAt = tokens.findIndex((t, i) => i > 0 && t.startsWith('#'));
 		const [pattern, ...owners] = commentAt > 0 ? tokens.slice(0, commentAt) : tokens;
 
