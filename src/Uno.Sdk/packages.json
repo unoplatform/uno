@@ -92,6 +92,14 @@
 		]
 	},
 	{
+		"group": "hottesting",
+		"version": "0.1.0-dev.210",
+		"packages": [
+			"Uno.HotTesting",
+			"Uno.HotTesting.Extensions"
+		]
+	},
+	{
 		"group": "SkiaSharp",
 		"version": "4.156.1",
 		"packages": [
