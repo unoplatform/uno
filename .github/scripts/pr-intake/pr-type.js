@@ -63,8 +63,9 @@ function classify(found, types, format) {
 
 /**
  * Reads the "PR Type" section of a PR body.
- * Checkbox templates count ticked boxes; older bodies, where the type was pasted
- * as plain text under the heading, are read line by line.
+ * The section may be anywhere in the body. Ticked boxes count; with nothing ticked,
+ * the boxes left after deleting the others do. Older bodies, where the type was
+ * pasted as plain text under the heading, are read line by line.
  * @returns {{ found: boolean, types: string[], format: 'checkbox' | 'legacy' | 'none', primary: string | null, companions: string[], error: 'none' | 'multiple' | null }}
  */
 function parsePrType(body) {
@@ -75,11 +76,11 @@ function parsePrType(body) {
 
 	const boxes = section.map(l => CHECKBOX.exec(l)).filter(Boolean);
 	if (boxes.length > 0) {
+		const ticked = boxes.filter(([, mark]) => mark.toLowerCase() === 'x');
+		// Authors may delete the boxes that don't apply instead of ticking; what is left is the choice.
+		const chosen = ticked.length > 0 || boxes.length >= PR_TYPES.length ? ticked : boxes;
 		const types = [];
-		for (const [, mark, text] of boxes) {
-			if (mark.toLowerCase() !== 'x') {
-				continue;
-			}
+		for (const [, , text] of chosen) {
 			const type = matchType(text);
 			const id = type ? type.id : 'other';
 			if (!types.includes(id)) {
