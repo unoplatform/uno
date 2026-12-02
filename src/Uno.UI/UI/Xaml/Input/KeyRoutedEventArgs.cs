@@ -41,6 +41,9 @@ namespace Microsoft.UI.Xaml.Input
 			}
 		}
 
+		/// <summary>The physical key status, or null where the host doesn't report one.</summary>
+		internal CorePhysicalKeyStatus? KeyStatusIfReported => _keyStatus;
+
 		public global::Windows.System.VirtualKey OriginalKey { get; }
 
 		internal VirtualKeyModifiers KeyboardModifiers { get; }
