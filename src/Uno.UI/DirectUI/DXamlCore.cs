@@ -57,9 +57,6 @@ namespace DirectUI
 			return element.XamlRoot?.HostWindow;
 		}
 
-		// TODO Uno: Application-wide bar is not supported yet.
-		public ApplicationBarService? TryGetApplicationBarService() => null;
-
 		public string GetLocalizedResourceString(string key)
 			=> ResourceAccessor.GetLocalizedStringResource(key);
 
