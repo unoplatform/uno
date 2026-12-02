@@ -11,18 +11,18 @@
 *                                                     @unoplatform/uno-core-team
 
 # Build / CI / SDK
-/build/                                               @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/.github/                                             @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/.vsts-ci*.yml                                        @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/.mergify.yml                                         @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/.config/                                             @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/global.json                                          @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/version.json                                         @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/Directory.Build.props                                @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/src/Directory.*                                      @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/src/*.props                                          @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/src/*.targets                                        @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
-/src/Uno.Sdk/                                         @jeromelaban @agneszitte @MartinZikmund @unoplatform/uno-core-team
+/build/                                               @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.github/                                             @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.vsts-ci*.yml                                        @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.mergify.yml                                         @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.config/                                             @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/global.json                                          @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/version.json                                         @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/Directory.Build.props                                @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/Directory.*                                      @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/*.props                                          @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/*.targets                                        @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/Uno.Sdk/                                         @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
 
 # Docs
 /doc/                                                 @Jen-Uno @agneszitte @ajpinedam @unoplatform/uno-core-team
@@ -126,15 +126,15 @@
 /src/Uno.UI/UI/Xaml/Controls/Picker/                  @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
 
 # Source generators / analyzers
-/src/SourceGenerators/                                @MartinZikmund @Xiaoy312 @jeromelaban @unoplatform/uno-core-team
-/src/Uno.Analyzers/                                   @MartinZikmund @Xiaoy312 @jeromelaban @unoplatform/uno-core-team
-/src/Uno.Analyzers.Tests/                             @MartinZikmund @Xiaoy312 @jeromelaban @unoplatform/uno-core-team
+/src/SourceGenerators/                                @MartinZikmund @Xiaoy312 @ajpinedam @unoplatform/uno-core-team
+/src/Uno.Analyzers/                                   @MartinZikmund @Xiaoy312 @ajpinedam @unoplatform/uno-core-team
+/src/Uno.Analyzers.Tests/                             @MartinZikmund @Xiaoy312 @ajpinedam @unoplatform/uno-core-team
 
-# DevServer / Hot Reload
-/src/Uno.UI.RemoteControl*/                           @dr1rrb @carldebilly @jeromelaban @unoplatform/uno-core-team
-/src/Uno.UI.DevServer.Cli*/                           @dr1rrb @carldebilly @jeromelaban @unoplatform/uno-core-team
-/src/Uno.HotReload*/                                  @dr1rrb @carldebilly @jeromelaban @unoplatform/uno-core-team
-/src/Uno.DevServer.*                                  @dr1rrb @carldebilly @jeromelaban @unoplatform/uno-core-team
+# DevServer / Hot Reload (core team only until owners are named)
+/src/Uno.UI.RemoteControl*/                           @unoplatform/uno-core-team
+/src/Uno.UI.DevServer.Cli*/                           @unoplatform/uno-core-team
+/src/Uno.HotReload*/                                  @unoplatform/uno-core-team
+/src/Uno.DevServer.*                                  @unoplatform/uno-core-team
 
 # WebAssembly host
 *.wasm.cs                                             @morning4coffe-dev @ramezgerges @MartinZikmund @unoplatform/uno-core-team
