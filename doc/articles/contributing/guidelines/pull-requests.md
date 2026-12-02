@@ -83,9 +83,9 @@ A workflow labels every pull-request by how much it costs to review, and updates
 
 These saved searches are good starting points:
 
-- [Small, with tests, unreviewed](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+label%3Ahas-tests+review%3Anone): `is:open is:pr -draft:true label:small-pr label:has-tests review:none`
-- [Small, unreviewed](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+review%3Anone): `is:open is:pr -draft:true label:small-pr review:none`
-- [By an area owner, unreviewed](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Aby-area-owner+review%3Anone): `is:open is:pr -draft:true label:by-area-owner review:none`
+- [Small, with tests, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+label%3Ahas-tests+review%3Anone): `is:open is:pr -draft:true label:small-pr label:has-tests review:none`
+- [Small, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+review%3Anone): `is:open is:pr -draft:true label:small-pr review:none`
+- [By an area owner, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Aby-area-owner+review%3Anone): `is:open is:pr -draft:true label:by-area-owner review:none`
 - [With tests, still needs approvals](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Ahas-tests+review%3Arequired): `is:open is:pr -draft:true label:has-tests review:required`
 
 ## Merging
