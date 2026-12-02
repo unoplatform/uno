@@ -124,6 +124,17 @@ If you haven't [added tests](creating-tests.md) appropriate to your changes, the
 Maintainers, contributors, and the community can participate in reviewing pull-requests. We require `two approvals` before the pull-request can be merged. Please apply the appropriate labels to the pull-request when reviewing. If the pull-request requires minor touch ups, consider doing them in the GitHub editor rather than asking the initiator of the pull-request to do them for you.
 The history should be squashed to meaningful commits, and the branch should be rebased to a recent commit.
 
+### Triage commands for area owners
+
+Code owners of an area (people listed in [`.github/CODEOWNERS`](https://github.com/unoplatform/uno/blob/master/.github/CODEOWNERS) for the files a PR changes) can triage it without write access, by commenting one command per line:
+
+- `/intake mark-draft`, `/intake close`, `/intake reopen`
+- `/intake add-label "<label>"`, `/intake remove-label "<label>"`
+- `/intake update-branch` to merge `master` into the PR branch
+- `/intake rename "<new title>"`
+
+PR authors can use `/intake update-branch` (or `/intake update`), `/intake mark-draft` and `/intake close` on their own PRs. The bot replies when it refuses a command and says why.
+
 ### When changes are requested
 
 When a reviewer requests changes, the PR goes back to draft, so the review queue only holds PRs that are waiting on a reviewer. Push the changes (or reply to the review), then click **Ready for review** to hand it back.
