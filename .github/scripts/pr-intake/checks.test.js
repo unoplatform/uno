@@ -1,0 +1,176 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const config = require('./config');
+const { CHECKS, findCheck } = require('./checks');
+const { parsePrType } = require('./pr-type');
+const issueLinked = require('./checks/issue-linked');
+const prType = require('./checks/pr-type');
+const testsChanged = require('./checks/tests-changed');
+const title = require('./checks/title');
+const mergeable = require('./checks/mergeable');
+const targetBranch = require('./checks/target-branch');
+const forbiddenFiles = require('./checks/forbidden-files');
+const publicApiDocs = require('./checks/public-api-docs');
+const ci = require('./checks/ci');
+
+function ctx({ body = '## PR Type:\n- [x] 🐞 Bugfix', title: t = 'fix: Something', files = [], baseRef = 'master', stackParent = null, mergeable: m = true, mergeableState = 'clean', ciState = { state: 'success', failed: [] }, contents = {} } = {}) {
+	return {
+		pr: { number: 1, title: t, body, baseRef, mergeable: m, mergeableState },
+		files: files.map(f => typeof f === 'string' ? { filename: f, status: 'modified' } : { status: 'modified', ...f }),
+		prType: parsePrType(body),
+		ci: ciState,
+		stackParent,
+		config,
+		getFileContent: async path => contents[path] ?? null,
+	};
+}
+
+test('check ids are unique and findCheck accepts id or title', () => {
+	const ids = CHECKS.map(c => c.id);
+	assert.equal(new Set(ids).size, ids.length);
+	assert.equal(findCheck(CHECKS, 'issue-linked').id, 'issue-linked');
+	assert.equal(findCheck(CHECKS, 'ISSUE LINKED').id, 'issue-linked');
+	assert.equal(findCheck(CHECKS, 'nope'), null);
+});
+
+test('issue-linked: accepts #N, owner/repo#N and issue URLs', () => {
+	for (const body of [
+		'**GitHub Issue:** closes #123',
+		'**GitHub Issue:** closes unoplatform/uno-private#2830',
+		'Fixes https://github.com/unoplatform/uno/issues/42',
+		'related to #7',
+	]) {
+		assert.equal(issueLinked.evaluate(ctx({ body, files: ['src/a.cs'] })).status, 'pass', body);
+	}
+});
+
+test('issue-linked: fails for the empty template line and refs inside comments', () => {
+	assert.equal(issueLinked.evaluate(ctx({ body: '**GitHub Issue:** closes #\n<!-- e.g. closes #123 -->', files: ['src/a.cs'] })).status, 'fail');
+	assert.equal(issueLinked.evaluate(ctx({ body: 'Color is &#35;fff and C# rocks', files: ['src/a.cs'] })).status, 'fail');
+});
+
+test('issue-linked: skipped for docs PRs and docs-only changes', () => {
+	assert.equal(issueLinked.evaluate(ctx({ body: '## PR Type:\n- [x] 📚 Documentation content changes', files: ['src/a.cs'] })).status, 'skip');
+	assert.equal(issueLinked.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix', files: ['doc/articles/a.md', 'README.md'] })).status, 'skip');
+});
+
+test('pr-type: exactly one box', () => {
+	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'pass');
+	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [ ] 🐞 Bugfix' })).status, 'fail');
+	const two = prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix\n- [x] ✨ Feature' }));
+	assert.equal(two.status, 'fail');
+	assert.match(two.summary, /Bugfix, Feature/);
+	assert.equal(prType.evaluate(ctx({ body: 'no template' })).status, 'fail');
+});
+
+test('tests-changed: required for bugfix and feature only', () => {
+	assert.equal(testsChanged.evaluate(ctx({ files: ['src/Uno.UI/UI/Xaml/Controls/Button.cs'] })).status, 'fail');
+	assert.equal(testsChanged.evaluate(ctx({ files: ['src/Uno.UI/a.cs', 'src/Uno.UI.RuntimeTests/Tests/Given_Button.cs'] })).status, 'pass');
+	assert.equal(testsChanged.evaluate(ctx({ files: ['src/SamplesApp/UITests.Shared/Foo.xaml'] })).status, 'pass');
+	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] 🏗️ Build or CI related changes', files: ['build/a.yml'] })).status, 'skip');
+	assert.equal(testsChanged.evaluate(ctx({ files: [{ filename: 'src/Uno.UI.Tests/Old.cs', status: 'removed' }] })).status, 'fail');
+});
+
+test('tests-changed: recognizes test paths without false positives', () => {
+	for (const f of ['src/Uno.UI.UnitTests/A.cs', 'src/Uno.UI.RuntimeTests/A.cs', 'build/winui-sync/tests/A.ps1', '.github/scripts/x/a.test.js', 'src/Foo.Tests/A.cs', 'src/SamplesApp/A.cs']) {
+		assert.ok(testsChanged.isTestOrSample(f), f);
+	}
+	for (const f of ['src/Uno.UI/latest.cs', 'src/Uno.UI/Contest/A.cs', 'src/Uno.UI/Attestation.cs']) {
+		assert.ok(!testsChanged.isTestOrSample(f), f);
+	}
+});
+
+test('title: Conventional Commits', () => {
+	for (const t of ['fix: Thing', 'feat(listview): Thing', 'feat!: Break', 'fix(reg)!: x', 'ci: Bot', 'chore(deps): bump']) {
+		assert.equal(title.evaluate(ctx({ title: t })).status, 'pass', t);
+	}
+	for (const t of ['Fix thing', 'fix:thing', 'Fix: Thing', 'feature: x', 'fix(): x', '[WIP] fix: x']) {
+		assert.equal(title.evaluate(ctx({ title: t })).status, 'fail', t);
+	}
+});
+
+test('mergeable: conflicts fail, unknown is pending', () => {
+	assert.equal(mergeable.evaluate(ctx({ mergeable: true })).status, 'pass');
+	assert.equal(mergeable.evaluate(ctx({ mergeable: false, mergeableState: 'dirty' })).status, 'fail');
+	assert.equal(mergeable.evaluate(ctx({ mergeable: null, mergeableState: 'unknown' })).status, 'pending');
+	assert.equal(mergeable.waivable, false);
+});
+
+test('target-branch: master, release/* and stacked PRs', () => {
+	assert.equal(targetBranch.evaluate(ctx({ baseRef: 'master' })).status, 'pass');
+	assert.equal(targetBranch.evaluate(ctx({ baseRef: 'release/stable/7.0' })).status, 'pass');
+	assert.equal(targetBranch.evaluate(ctx({ baseRef: 'dev/x/feature' })).status, 'fail');
+	const stacked = targetBranch.evaluate(ctx({ baseRef: 'dev/x/feature', stackParent: { number: 5 } }));
+	assert.equal(stacked.status, 'pass');
+	assert.match(stacked.summary, /#5/);
+});
+
+test('forbidden-files: flags stray files unless removed', () => {
+	const result = forbiddenFiles.evaluate(ctx({ files: ['src/crosstargeting_override.props', 'bash.exe.stackdump', 'ancestry_results.tsv', 'x.deb', 'src/a.cs'] }));
+	assert.equal(result.status, 'fail');
+	assert.match(result.summary, /crosstargeting_override/);
+	assert.match(result.summary, /stackdump/);
+	assert.match(result.summary, /tsv/);
+	assert.match(result.summary, /\.deb/);
+	assert.doesNotMatch(result.summary, /a\.cs/);
+	assert.equal(forbiddenFiles.evaluate(ctx({ files: [{ filename: 'bash.exe.stackdump', status: 'removed' }] })).status, 'pass');
+	assert.equal(forbiddenFiles.evaluate(ctx({ files: ['src/crosstargeting_override.props.sample', '.claude/settings.json'] })).status, 'pass');
+	assert.equal(forbiddenFiles.evaluate(ctx({ files: ['.claude/settings.local.json'] })).status, 'fail');
+});
+
+test('public-api-docs: detects added public types and members', () => {
+	const patch = [
+		'@@ -1,3 +1,9 @@',
+		'+public sealed partial class FancyThing',
+		'+	public static bool IsEnabled { get; set; }',
+		'+	public override string ToString() => "";',
+		'+	internal void Hidden() { }',
+		'-public class Removed',
+		' public class Unchanged',
+	].join('\n');
+	assert.deepEqual(publicApiDocs.addedPublicApi(patch), ['FancyThing', 'IsEnabled']);
+});
+
+test('public-api-docs: Uno namespace without docs fails, WinUI namespace passes', async () => {
+	const files = [{ filename: 'src/Uno.UI/FeatureConfiguration.cs', patch: '+	public static bool NewFlag { get; set; }' }];
+	const uno = await publicApiDocs.evaluate(ctx({ files, contents: { 'src/Uno.UI/FeatureConfiguration.cs': 'namespace Uno.UI;\n' } }));
+	assert.equal(uno.status, 'fail');
+	assert.match(uno.summary, /Uno\.UI.*NewFlag/);
+	assert.equal(publicApiDocs.draftOnFail, false);
+
+	const winui = await publicApiDocs.evaluate(ctx({ files, contents: { 'src/Uno.UI/FeatureConfiguration.cs': 'namespace Microsoft.UI.Xaml.Controls\n{' } }));
+	assert.equal(winui.status, 'pass');
+});
+
+test('public-api-docs: docs change or excluded paths', async () => {
+	const patch = '+public class X { }';
+	const withDocs = await publicApiDocs.evaluate(ctx({ files: [{ filename: 'src/Uno.UI/X.cs', patch }, 'doc/articles/x.md'] }));
+	assert.equal(withDocs.status, 'pass');
+	const generated = await publicApiDocs.evaluate(ctx({ files: [
+		{ filename: 'src/Uno.UI/Generated/3.0.0.0/X.cs', patch },
+		{ filename: 'src/Uno.UI.RuntimeTests/X.cs', patch },
+		{ filename: 'src/SamplesApp/X.cs', patch },
+	] }));
+	assert.equal(generated.status, 'skip');
+});
+
+test('ci: folds the configured check runs', () => {
+	const names = config.ciCheckNames;
+	const run = (name, status, conclusion) => ({ name, status, conclusion, url: `https://ci/${name}` });
+	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'completed', 'success')], names).state, 'success');
+	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'completed', 'neutral'), run('Uno.UI - docs', 'completed', 'success')], names).state, 'success');
+	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'in_progress', null)], names).state, 'pending');
+	assert.equal(ci.summarizeCi([run('Uno.UI - CI', 'completed', 'cancelled')], names).state, 'pending');
+	assert.equal(ci.summarizeCi([run('Other', 'completed', 'failure')], names).state, 'missing');
+	const failed = ci.summarizeCi([run('Uno.UI - CI', 'completed', 'failure'), run('Uno.UI - docs', 'in_progress', null)], names);
+	assert.equal(failed.state, 'failure');
+	assert.equal(failed.failed.length, 1);
+
+	assert.equal(ci.evaluate(ctx({ ciState: failed })).status, 'fail');
+	assert.match(ci.evaluate(ctx({ ciState: failed })).summary, /\[Uno\.UI - CI\]\(https:\/\/ci/);
+	assert.equal(ci.evaluate(ctx({ ciState: { state: 'missing', failed: [] } })).status, 'pending');
+	assert.equal(ci.waivable, false);
+	assert.equal(ci.draftOnFail, false);
+});
