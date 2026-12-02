@@ -441,6 +441,8 @@ namespace Microsoft.UI.Xaml.Controls
 			// The subscription removed the timer's Tick handler: let SetFixOffsetTimer create a new timer.
 			m_tpFixOffsetTimer = null;
 			_buttonsFadeOutTimerSubscription.Disposable = null;
+			// Same for the buttons fade-out timer: let EnsureButtonsFadeOutTimer create a new one.
+			m_tpButtonsFadeOutTimer = null;
 		}
 
 		ButtonBase CreateButtonClickEventHandler(string buttonName, RoutedEventHandler eventHandler)
