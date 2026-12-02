@@ -16,6 +16,21 @@ module.exports = {
 	// Ready (non-draft) PRs per author targeting an allowed base branch. Drafts and stacked PRs don't count.
 	readyPrCap: 10,
 
+	// PRs that are large, add a top-level `src/` directory or add non-WinUI public API need a linked issue with this label.
+	designGate: {
+		label: 'design-approved',
+		maxChangedLines: 1000,
+		// Not counted toward maxChangedLines. Ported tests (test files whose diff adds a `MUX Reference` header) aren't either.
+		excludedFromSize: [
+			/(^|\/)Generated\//,
+			/\.g\.cs$/,
+			/^src\/SourceGenerators\/.*\/Out\//,
+			/ExpectedResults\//,
+			/^src\/Uno\.UI\.RuntimeTests\/MUX\//,
+			/^doc\/|\.md$/i,
+		],
+	},
+
 	// Authors that are never evaluated. Any account of type `Bot` is exempt as well.
 	exemptAuthors: ['dependabot[bot]', 'mergify[bot]', 'github-actions[bot]', 'renovate[bot]'],
 
