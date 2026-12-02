@@ -113,6 +113,10 @@ These saved searches are good starting points:
 - [By an area owner, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Aby-area-owner+review%3Anone): `is:open is:pr -draft:true label:by-area-owner review:none`
 - [With tests, still needs approvals](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Ahas-tests+review%3Arequired): `is:open is:pr -draft:true label:has-tests review:required`
 
+### When changes are requested
+
+When a reviewer requests changes, the PR goes back to draft, so the review queue only holds PRs that are waiting on a reviewer. Push the changes (or reply to the review), then click **Ready for review** to hand it back.
+
 ## Merging
 
 Once a PR is reviewed and approved. One of the team members will merge it when it passes CI and is ready to merge.
