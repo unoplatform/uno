@@ -48,7 +48,7 @@ You can read the [server project documentation](xref:Uno.Guides.UsingTheServerPr
 
 Adds an [Aspire](https://aspire.dev) AppHost project to the solution. Running it starts the app, and the Server project when there is one, with the Aspire dashboard for their logs, traces and metrics. The app calls the Server by its Aspire name instead of a fixed address.
 
-The option needs dependency injection and the desktop or WebAssembly platform, the heads the AppHost starts. Without them, it is ignored. This is not included in either the blank or recommended presets.
+It needs dependency injection, which `-aspire` turns on, and the desktop or WebAssembly platform, the heads the AppHost starts. Without them, the wizard disables the option and `dotnet new` ignores it. This is not included in either the blank or recommended presets.
 
 ```dotnetcli
 dotnet new unoapp -aspire
