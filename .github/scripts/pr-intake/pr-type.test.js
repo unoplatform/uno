@@ -18,7 +18,7 @@ test('the unedited template has a PR Type section with nothing ticked', () => {
 });
 
 test('every box in the template maps to a distinct type', () => {
-	const section = template.split('## PR Type:')[1].split('## What changed')[0];
+	const section = template.split('## PR Type:')[1].split('## PR Checklist')[0];
 	const lines = section.split('\n').filter(l => l.startsWith('- [ ] '));
 	assert.equal(lines.length, PR_TYPES.length);
 	const ids = lines.map(l => parsePrType(`## PR Type:\n${l.replace('[ ]', '[x]')}`).types[0]);
@@ -40,12 +40,12 @@ test('several ticked boxes are all reported', () => {
 });
 
 test('boxes in the checklist section do not count as a type', () => {
-	const body = tick(template, 'I understand the code I am submitting and can explain how it works.');
+	const body = tick(template, '🤖 Any generated code has been carefully reviewed for correctness');
 	assert.deepEqual(parsePrType(body).types, []);
 });
 
 test('boxes inside HTML comments are ignored', () => {
-	assert.deepEqual(parsePrType('## PR Type:\n<!--\n- [x] 🐞 Bugfix\n-->\n- [ ] ✨ Feature').types, []);
+	assert.deepEqual(parsePrType('## PR Type:\n<!--\n- [x] 🐞 Bugfix\n-->\n- [x] ✨ Feature').types, ['feature']);
 });
 
 test('an unrecognized ticked box counts as other', () => {
@@ -78,6 +78,69 @@ test('a body without the section is reported as not found', () => {
 });
 
 const DOCS = '📚 Documentation content changes';
+
+/** Deletes every box in the PR Type section except the given ones, as authors are told to. */
+function keepOnly(body, ...texts) {
+	const [head, rest] = body.split('## PR Type:');
+	const [section, tail] = rest.split('## PR Checklist');
+	const kept = section.split('\n').filter(l => !/^- \[[ x]\] /.test(l) || texts.some(t => l.trimEnd().endsWith(t))).join('\n');
+	return `${head}## PR Type:${kept}## PR Checklist${tail}`;
+}
+
+test('template: issue line first, then What changed, then PR Type, then the checklist', () => {
+	const lines = template.split(/\r?\n/);
+	assert.match(lines[0], /^\*\*GitHub Issue:\*\* closes #$/);
+	const order = ['## What changed?', '## PR Type:', '## PR Checklist'].map(h => lines.findIndex(l => l.startsWith(h)));
+	assert.ok(order.every(i => i > 0), 'all headings present');
+	assert.deepEqual([...order].sort((a, b) => a - b), order);
+});
+
+test('deleting the other boxes selects the one left, ticked or not', () => {
+	assert.equal(parsePrType(keepOnly(template, '✨ Feature')).primary, 'feature');
+	assert.equal(parsePrType(keepOnly(tick(template, '✨ Feature'), '✨ Feature')).primary, 'feature');
+	const withDocs = parsePrType(keepOnly(template, '✨ Feature', DOCS));
+	assert.equal(withDocs.primary, 'feature');
+	assert.deepEqual(withDocs.companions, ['docs']);
+	assert.equal(parsePrType(keepOnly(template, '✨ Feature', '🐞 Bugfix')).error, 'multiple');
+});
+
+test('a ticked box wins over unticked leftovers', () => {
+	assert.equal(parsePrType(keepOnly(tick(template, '🐞 Bugfix'), '🐞 Bugfix', '✨ Feature')).primary, 'bugfix');
+});
+
+test('the checklist boxes survive pruning and are never read as a type', () => {
+	const pruned = keepOnly(template, '🐞 Bugfix');
+	assert.match(pruned, /- \[ \] 🤖 Any generated code/);
+	assert.deepEqual(parsePrType(pruned).types, ['bugfix']);
+});
+
+test('the previous template layout (PR Type before What changed) still parses', () => {
+	const previous = [
+		'**GitHub Issue:** closes #1',
+		'',
+		'## PR Type:',
+		'',
+		'<!--',
+		'Tick exactly ONE box.',
+		'-->',
+		'',
+		'- [ ] 🐞 Bugfix',
+		'- [x] ✨ Feature',
+		'- [x] 📚 Documentation content changes',
+		'- [ ] 💬 Other (please describe below)',
+		'',
+		'## What changed? 🚀',
+		'',
+		'Stuff',
+		'',
+		'## PR Checklist ✅',
+		'',
+		'- [x] 🧪 Added tests',
+	].join('\n');
+	const parsed = parsePrType(previous);
+	assert.equal(parsed.primary, 'feature');
+	assert.deepEqual(parsed.companions, ['docs']);
+});
 
 test('documentation is a companion: feature + docs has feature as primary', () => {
 	const parsed = parsePrType(tick(tick(template, '✨ Feature'), DOCS));
