@@ -194,7 +194,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var x = desiredX.Value;
 			var targetLine = _visualLineIndex[newLineIndex];
 			var y = GetLineHitTestY(targetLine);
-			var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(new Point(x, y), true, true));
+			var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(new Point(x, y), true, true));
 			var newLine = displayBlock.ParsedText.GetLineAt(index);
 			if (textLength > index - 1
 				&& newLine.length > 1
@@ -229,16 +229,19 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			position = Math.Max(0, position);
 			var index = atEndOfLine && position > 0 ? position - 1 : position;
-			var rect = displayBlock.ParsedText.GetRectForIndex(index);
-			var y = rect.Y + rect.Height / 2;
-			var left = rect.X;
-			var right = rect.X + rect.Width;
-			if (displayBlock.ParsedText.GetIndexAt(new Point(left, y), true, true) == position)
+			// The rect's physical edges, as points: a mirrored view swaps which one reads as its left.
+			var view = displayBlock.LayoutView;
+			var rect = view.Engine.GetRectForIndex(index);
+			var mapped = view.GetRectForIndex(index);
+			var y = mapped.Y + mapped.Height / 2;
+			var left = view.ToElementX(rect.X);
+			var right = view.ToElementX(rect.X + rect.Width);
+			if (view.GetIndexAt(new Point(left, y), true, true) == position)
 			{
 				return left;
 			}
 
-			if (displayBlock.ParsedText.GetIndexAt(new Point(right, y), true, true) == position)
+			if (view.GetIndexAt(new Point(right, y), true, true) == position)
 			{
 				return right;
 			}
@@ -306,10 +309,10 @@ namespace Microsoft.UI.Xaml.Controls
 			_visualLineWidthBits = widthBits;
 			_visualLineIndexRebuildCount++;
 
-			var parsedText = displayBlock.ParsedText;
-			for (var lineIndex = 0; lineIndex < parsedText.VisualLineCount; lineIndex++)
+			var view = displayBlock.LayoutView;
+			for (var lineIndex = 0; lineIndex < view.VisualLineCount; lineIndex++)
 			{
-				var parsedLine = parsedText.GetVisualLine(lineIndex);
+				var parsedLine = view.GetVisualLine(lineIndex);
 				var rawEnd = parsedLine.Start + parsedLine.Length;
 				var lineEnd = rawEnd - Document.GetHardLineBreakLengthEndingAt(rawEnd);
 				_visualLineIndex.Add(new VisualLineInfo(
@@ -378,7 +381,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return false;
 			}
 
-			var x = displayBlock.ParsedText.GetRectForIndex(Math.Clamp(position, 0, GetPlainTextLength())).X;
+			var x = displayBlock.LayoutView.GetIndexX(Math.Clamp(position, 0, GetPlainTextLength()));
 			return TryGetPageTarget(position, up, count, x, out target, out unitsMoved);
 		}
 
@@ -398,10 +401,10 @@ namespace Microsoft.UI.Xaml.Controls
 				: scrollViewer.ActualHeight;
 			for (var i = 0; i < count; i++)
 			{
-				var rect = displayBlock.ParsedText.GetRectForIndex(target);
+				var rect = displayBlock.LayoutView.GetRectForIndex(target);
 				var pageHeight = Math.Max(rect.Height, viewportHeight);
 				var y = rect.Y + (up ? -pageHeight : pageHeight);
-				var next = Math.Max(0, displayBlock.ParsedText.GetIndexAt(new Point(x, y), true, true));
+				var next = Math.Max(0, displayBlock.LayoutView.GetIndexAt(new Point(x, y), true, true));
 				if (next == target)
 				{
 					next = up ? 0 : textLength;
@@ -445,8 +448,11 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			var right = left + Math.Max(0, viewportWidth);
 			var bottom = top + Math.Max(0, viewportHeight);
-			start = Math.Max(0, displayBlock.ParsedText.GetIndexAt(new Point(left, top), true, false));
-			end = Math.Max(start, displayBlock.ParsedText.GetIndexAt(new Point(right, bottom), true, true));
+			// The viewport's physical top-left and bottom-right corners in the engine, whichever way the view is mirrored.
+			var view = displayBlock.LayoutView;
+			var (topLeft, bottomRight) = (view.ToEngine(new Point(left, top)), view.ToEngine(new Point(right, bottom)));
+			start = Math.Max(0, view.Engine.GetIndexAt(new Point(Math.Min(topLeft.X, bottomRight.X), topLeft.Y), true, false));
+			end = Math.Max(start, view.Engine.GetIndexAt(new Point(Math.Max(topLeft.X, bottomRight.X), bottomRight.Y), true, true));
 			end = Math.Min(end, GetPlainTextLength());
 			return true;
 		}
