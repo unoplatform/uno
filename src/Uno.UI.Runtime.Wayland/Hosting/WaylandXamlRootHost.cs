@@ -95,6 +95,7 @@ internal sealed class WaylandXamlRootHost : IXamlRootHost, IWaylandFrameGate, IW
 			}
 
 			connection.TextInputReceived += OnTextInputReceived;
+			Microsoft.UI.Xaml.Input.FocusManager.GotFocus += OnGotFocus;
 
 			// Input sources must exist before registration: Uno resolves them per IXamlRootHost.
 			XamlRootMap.Register(xamlRoot, this);
@@ -466,6 +467,7 @@ internal sealed class WaylandXamlRootHost : IXamlRootHost, IWaylandFrameGate, IW
 					using (display.Lock())
 					{
 						_connection.TextInputReceived -= OnTextInputReceived;
+						Microsoft.UI.Xaml.Input.FocusManager.GotFocus -= OnGotFocus;
 						WaylandCleanup.Run(
 							() => _seat?.Dispose(),
 							() =>
@@ -543,6 +545,21 @@ internal sealed class WaylandXamlRootHost : IXamlRootHost, IWaylandFrameGate, IW
 
 	// Dispatch thread: text produced by the input method ends any pending dead-key or Compose sequence.
 	private void OnTextInputReceived(object? sender, EventArgs e) => KeyboardSource.ResetCompose();
+
+	// UI thread. A dead-key or Compose sequence started in one element must not complete in the next one, as in GTK.
+	private void OnGotFocus(object? sender, Microsoft.UI.Xaml.Input.FocusManagerGotFocusEventArgs e)
+	{
+		var root = e.NewFocusedElement switch
+		{
+			UIElement element => element.XamlRoot,
+			Microsoft.UI.Xaml.Documents.TextElement element => element.XamlRoot,
+			_ => null,
+		};
+		if (root == _xamlRoot)
+		{
+			_connection.Display.Send(KeyboardSource.ResetCompose);
+		}
+	}
 
 	// Used when the compositor advertises no wl_seat: sources exist but never receive devices.
 	private sealed class NoInputConnection : IWaylandInputConnection
