@@ -1,0 +1,30 @@
+name: Workflow script tests
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/**'
+      - '.github/pull_request_template.md'
+      - '.github/workflows/scripts-tests.yml'
+  push:
+    branches: [master]
+    paths:
+      - '.github/scripts/**'
+      - '.github/pull_request_template.md'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run node tests
+        run: node --test ".github/scripts/**/*.test.js"
