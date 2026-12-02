@@ -17,6 +17,7 @@ using Private.Infrastructure;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public partial class Given_PasswordBox
 {

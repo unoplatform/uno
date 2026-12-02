@@ -28,6 +28,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// zoom, child positions) in both directions. On Skia: the scroll pattern automation events.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleScrollViewer
 {
 #if HAS_UNO

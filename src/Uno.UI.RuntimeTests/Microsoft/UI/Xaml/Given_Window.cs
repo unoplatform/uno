@@ -22,6 +22,7 @@ using Colors = Microsoft.UI.Colors;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
+[PlatformSensitive]
 public class Given_Window
 {
 	[TestCleanup]
