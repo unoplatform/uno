@@ -200,7 +200,27 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				TypeKey(SUT, 's');
 				Assert.AreEqual(2, GetInputProbeCount(InputProbe.Edits));
 
-				InvokeBrowserJs("(function(){const t=document.getElementById('uno-input');const d=new DataTransfer();d.setData('text/plain','zz');t.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}));return 'ok';})()");
+				// A paste event on the input, whose listener pastes through the TextBox. Firefox hands a scripted paste event's
+				// listener an empty DataTransfer: there the test makes the listener's own call instead.
+				Assert.AreEqual("ok", InvokeBrowserJs("""
+					(function() {
+						const paste = target => {
+							const d = new DataTransfer();
+							d.setData('text/plain', 'zz');
+							target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+						};
+						const probe = document.createElement('div');
+						let seen = '';
+						probe.addEventListener('paste', e => seen = e.clipboardData ? e.clipboardData.getData('text') : '');
+						paste(probe);
+						if (seen === 'zz') {
+							paste(document.getElementById('uno-input'));
+						} else {
+							globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.onNativePaste('zz');
+						}
+						return 'ok';
+					})()
+					"""));
 				await WindowHelper.WaitForIdle();
 				Assert.AreEqual("changedszz", SUT.Text);
 				Assert.AreEqual(2, GetInputProbeCount(InputProbe.ValueWrites), "a paste is written whole");
@@ -420,20 +440,22 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				("Edge, iOS", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15", false),
 				("Safari, macOS", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15", false),
 				("Safari, iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1", false),
-				("Firefox, Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0", false),
-				("Firefox, Android", "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0", false),
+				("Firefox, Windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0", true),
+				("Firefox, macOS", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0", true),
+				("Firefox, Android", "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0", true),
+				("Firefox, iOS", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15", false),
 				// Hypothetical: real iOS browsers say CriOS/EdgiOS instead of Chrome/, but any iOS browser is WebKit.
 				("iOS, with a Chrome/ token", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile/15E148 Safari/604.1", false),
 			};
 			foreach (var (name, userAgent, writesEdits) in table)
 			{
-				var actual = InvokeBrowserJs($"(function(){{return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.isChromium('{userAgent}', null));}})()");
+				var actual = InvokeBrowserJs($"(function(){{return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.writesEditsFor('{userAgent}', null));}})()");
 				Assert.AreEqual(writesEdits ? "true" : "false", actual, name);
 			}
 
 			// Where userAgentData exists, its brands decide.
-			Assert.AreEqual("true", InvokeBrowserJs("(function(){return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.isChromium('Firefox/1', ['Not_A Brand', 'Chromium', 'Google Chrome']));})()"));
-			Assert.AreEqual("false", InvokeBrowserJs("(function(){return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.isChromium('Chrome/131.0', ['Not A(Brand']));})()"));
+			Assert.AreEqual("true", InvokeBrowserJs("(function(){return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.writesEditsFor('Firefox/1', ['Not_A Brand', 'Chromium', 'Google Chrome']));})()"));
+			Assert.AreEqual("false", InvokeBrowserJs("(function(){return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.writesEditsFor('Chrome/131.0', ['Not A(Brand']));})()"));
 		}
 
 		// An undo the browser can't cancel, or one during a composition, stays the browser's: the TextBox doesn't undo too.
@@ -510,13 +532,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private static string GetHiddenInputValue()
 			=> InvokeBrowserJs("(function(){const t=document.getElementById('uno-input');return t ? t.value : 'missing';})()");
 
-		// Edits are written only where the engine is Chromium, and not to iOS's off-screen input (see applyEdit).
+		// Edits are written only by the engines writesEditsFor names, and not to iOS's off-screen input (see applyEdit).
 		private static void SkipWhereEditsAreNotWritten()
 		{
 			SkipWhereInputIsOffscreen();
 			if (InvokeBrowserJs("(function(){return String(globalThis.Uno.UI.Runtime.BrowserInvisibleTextBoxViewExtension.writesEdits);})()") != "true")
 			{
-				Assert.Inconclusive("This engine takes every keystroke as the whole text: only Chromium's editing writes edits.");
+				Assert.Inconclusive("This engine takes every keystroke as the whole text (see writesEditsFor).");
 			}
 		}
 
