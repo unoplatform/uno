@@ -150,7 +150,8 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 			connection.AddWindow(this);
 			RasterizationScale = 1;
 			// The deferred bounds notification must not raise AppWindow.Changed for the initial size.
-			var initialSize = new SizeInt32(InitialWidth, InitialHeight);
+			var (launchWidth, launchHeight) = GetLaunchSize();
+			var initialSize = new SizeInt32(launchWidth, launchHeight);
 			SetSizes(initialSize, initialSize);
 			titleBar.ExtendsContentIntoTitleBarChanged += ExtendContentIntoTitleBar;
 			CoreApplication.GetCurrentView().TitleBar.ExtendViewIntoTitleBarChanged += OnCoreTitleBarChanged;
@@ -160,7 +161,7 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 			{
 				if (!_closed && !_activation.HasAppliedConfigure)
 				{
-					ApplyConfigure(InitialWidth, InitialHeight, 0, 1, 0);
+					ApplyConfigure(launchWidth, launchHeight, 0, 1, 0);
 				}
 			});
 			UpdateWindowPropertiesFromPackage(package, window);
@@ -325,6 +326,15 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 				_connection.Activate(_surface, () => !_closed);
 			}
 		});
+	}
+
+	// The content size a new window opens at: ApplicationView.PreferredLaunchViewSize, as on the other desktop hosts.
+	private static (int Width, int Height) GetLaunchSize()
+	{
+		var preferred = ApplicationView.PreferredLaunchViewSize;
+		return preferred.IsEmpty || preferred.Width < 1 || preferred.Height < 1
+			? (InitialWidth, InitialHeight)
+			: ((int)Math.Round(preferred.Width), (int)Math.Round(preferred.Height));
 	}
 
 	public override void Resize(SizeInt32 size)
@@ -510,8 +520,9 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		ApplyDecorationMode();
 		if (_floatingWidth <= 0 || _floatingHeight <= 0)
 		{
-			_floatingWidth = InitialWidth;
-			_floatingHeight = InitialHeight + TitleBarHeight;
+			var (launchWidth, launchHeight) = GetLaunchSize();
+			_floatingWidth = launchWidth;
+			_floatingHeight = launchHeight + TitleBarHeight;
 		}
 		// Zero means the client picks; restore the last floating size, e.g. after unmaximize.
 		_geometryWidth = _pendingWidth > 0 ? _pendingWidth : _floatingWidth;
