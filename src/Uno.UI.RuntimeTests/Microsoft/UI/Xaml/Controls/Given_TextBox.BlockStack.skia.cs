@@ -519,8 +519,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				=> (correctionStart, correctionEnd, new List<string> { "suggestion" });
 		}
 
-		private static (List<string> entries, List<string> kinds, int glyphRuns) RecordDraw(TextBlock block, int? caret, (int start, int length)? selection, (int start, int length)? composition, bool squiggles)
+		private static (List<string> entries, List<string> kinds, int glyphRuns) RecordDraw(TextBlock block, int? caret, (int start, int length)? selection, (int start, int length)? composition, bool squiggles, IParsedText? text = null)
 		{
+			var parsed = text ?? block.ParsedText;
 			var recorder = new DrawRecorder();
 			var highlighters = new List<TextHighlighter>();
 			if (selection is { } range)
@@ -533,14 +534,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var compositor = block.Visual.Compositor;
 			var caretBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.Black);
 			var visual = new CallbackVisual(compositor, (in Visual.PaintingSession session) =>
-				block.ParsedText.Draw(block, session, caret is { } c ? (c, caretBrush, 1f) : null, highlighters, composition));
+				parsed.Draw(block, session, caret is { } c ? (c, caretBrush, 1f) : null, highlighters, composition));
 			visual.Size = new Vector2(1000, 100_000);
 			visual.RenderRootVisual(recorder, offsetOverride: Vector2.Zero);
 			Assert.IsTrue(recorder.GlyphCount > 0, "the layout drew its glyphs");
 			if (squiggles)
 			{
 				var list = new List<SpellCheckSquiggle>();
-				block.ParsedText.AddSpellCheckSquiggles(list, 0, int.MaxValue);
+				parsed.AddSpellCheckSquiggles(list, 0, int.MaxValue);
 				recorder.Entries.AddRange(list.Select(q => FormattableString.Invariant($"squiggle {q.Left:0.###},{q.MidY:0.###},{q.Width:0.###} {q.Scale:0.###}")));
 			}
 
