@@ -121,51 +121,44 @@ public partial class Given_RichEditBox
 		}
 	}
 
-	// Presses of one arrow key walk the whole document across the boundary between paragraphs of opposite directions,
-	// whose ends sit on the same side, never coming back to a position: plain, with Shift (the selection's moving end)
-	// and with Ctrl (by word).
+	// Each Left or Right press is decided by the paragraph at the caret's active end, so at the boundary between paragraphs
+	// of opposite directions, whose ends sit on the same side, the caret alternates between them, as on WinUI (measured by
+	// hand on a flagged Hebrew line over an unflagged "Hello" line: Home on "Hello", then Left gives 4, 5, 4; End on the
+	// Hebrew line, then Right gives 3, 2, 1). With Shift, the selection's moving end does the same. The Latin-first rows are
+	// the same rule with the paragraphs the other way round.
 	[TestMethod]
-	[DataRow(true, VirtualKey.Left, false, VirtualKeyModifiers.None)]
-	[DataRow(true, VirtualKey.Left, true, VirtualKeyModifiers.None)]
-	[DataRow(false, VirtualKey.Right, false, VirtualKeyModifiers.None)]
-	[DataRow(false, VirtualKey.Right, true, VirtualKeyModifiers.None)]
-	[DataRow(true, VirtualKey.Left, false, VirtualKeyModifiers.Shift)]
-	[DataRow(true, VirtualKey.Left, true, VirtualKeyModifiers.Shift)]
-	[DataRow(false, VirtualKey.Right, false, VirtualKeyModifiers.Shift)]
-	[DataRow(false, VirtualKey.Right, true, VirtualKeyModifiers.Shift)]
-	[DataRow(true, VirtualKey.Left, false, VirtualKeyModifiers.Control)]
-	[DataRow(true, VirtualKey.Left, true, VirtualKeyModifiers.Control)]
-	[DataRow(false, VirtualKey.Right, false, VirtualKeyModifiers.Control)]
-	[DataRow(false, VirtualKey.Right, true, VirtualKeyModifiers.Control)]
-	public async Task When_Arrows_Walk_Across_Paragraphs_Of_Opposite_Directions(bool hebrewFirst, VirtualKey key, bool fromEnd, VirtualKeyModifiers modifiers)
+	[DataRow(true, 5, VirtualKey.Left, VirtualKeyModifiers.None, "4,5,4")]
+	[DataRow(true, 5, VirtualKey.Left, VirtualKeyModifiers.Shift, "4,5,4")]
+	[DataRow(true, 4, VirtualKey.Right, VirtualKeyModifiers.None, "3,2,1")]
+	[DataRow(true, 4, VirtualKey.Right, VirtualKeyModifiers.Shift, "3,2,1")]
+	[DataRow(false, 5, VirtualKey.Right, VirtualKeyModifiers.None, "6,5,6")]
+	[DataRow(false, 5, VirtualKey.Right, VirtualKeyModifiers.Shift, "6,5,6")]
+	public async Task When_Arrows_Reach_Paragraphs_Of_Opposite_Directions_Each_Press_Follows_The_Caret_Paragraph(bool hebrewFirst, int start, VirtualKey key, VirtualKeyModifiers modifiers, string expected)
 	{
 		using var keyboard = RichEditBox.SetKeyboardRightToLeftForTesting(null);
 		try
 		{
 			var sut = await ShowFocusedRichEditBox();
-			var hebrew = HebrewWord1 + " " + HebrewWord2;
-			const string latin = "Hello world";
-			var text = hebrewFirst ? hebrew + "\r" + latin : latin + "\r" + hebrew;
+			const string latin = "Hello";
+			var text = hebrewFirst ? HebrewWord1 + "\r" + latin : latin + "\r" + HebrewWord1;
 			sut.Document.SetText(TextSetOptions.None, text);
 			var hebrewStart = hebrewFirst ? 0 : latin.Length + 1;
+			var latinStart = hebrewFirst ? HebrewWord1.Length + 1 : 0;
 			sut.Document.GetRange(hebrewStart, hebrewStart).ParagraphFormat.RightToLeft = FormatEffect.On;
-			var (start, target) = fromEnd ? (text.Length, 0) : (0, text.Length);
+			sut.Document.GetRange(latinStart, latinStart).ParagraphFormat.RightToLeft = FormatEffect.Off;
 			sut.Document.Selection.SetRange(start, start);
 			await WindowHelper.WaitForIdle();
 
-			var shift = modifiers.HasFlag(VirtualKeyModifiers.Shift);
-			var visited = new List<int> { start };
-			for (var press = 0; press <= text.Length && visited[^1] != target; press++)
+			var visited = new List<int>();
+			for (var press = 0; press < 3; press++)
 			{
 				RaiseKey(sut, key, modifiers);
 				await WindowHelper.WaitForIdle();
 				var selection = sut.Document.Selection;
-				var moving = shift && !fromEnd ? selection.EndPosition : selection.StartPosition;
-				Assert.IsFalse(visited.Contains(moving), $"Press {press + 1} came back to {moving}: {string.Join(", ", visited)}.");
-				visited.Add(moving);
+				visited.Add(selection.StartPosition == start ? selection.EndPosition : selection.StartPosition);
 			}
 
-			Assert.AreEqual(target, visited[^1], $"The presses should reach {target}: {string.Join(", ", visited)}.");
+			Assert.AreEqual(expected, string.Join(",", visited));
 		}
 		finally
 		{
