@@ -249,11 +249,21 @@ public class Given_UnicodeText
 		panel.Children.Add(ab);
 		panel.Children.Add(between);
 		await UITestHelper.Load(panel, x => x.IsLoaded);
-		await Task.Delay(500);
-		between.InvalidateMeasure();
-		await TestServices.WindowHelper.WaitForIdle();
 
-		Assert.IsTrue(between.ActualWidth > ab.ActualWidth + 1, $"U+{codepoint:X4} should take a glyph's width ({between.ActualWidth} against {ab.ActualWidth})");
+		// A fallback font may load asynchronously (a download in the browser): measure again until the glyph shows up.
+		await UITestHelper.WaitFor(
+			() =>
+			{
+				if (between.ActualWidth > ab.ActualWidth + 1)
+				{
+					return true;
+				}
+
+				between.InvalidateMeasure();
+				return false;
+			},
+			timeoutMS: 10000,
+			message: $"U+{codepoint:X4} should take a glyph's width: it still measured no wider than \"ab\" after 10 s");
 	}
 }
 #endif
