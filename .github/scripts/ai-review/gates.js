@@ -1,0 +1,95 @@
+'use strict';
+
+const MUTE_LABEL = 'pr-reviewer-muted';
+const REVIEW_MARKER_PREFIX = '<!-- uno-ai-review:sha=';
+const SIZE_SKIP_MARKER = '<!-- uno-ai-review:size-skip -->';
+const BOT_LOGIN = 'github-actions[bot]';
+
+const DEFAULTS = Object.freeze({
+	maxChangedLines: 1500,
+	maxChangedFiles: 100,
+	dailyBudget: 40,
+	dailyPerAuthor: 5,
+});
+
+function parseIntOr(value, fallback, { min = 0, max = 1_000_000 } = {}) {
+	if (value === undefined || value === null || String(value).trim() === '') {
+		return fallback;
+	}
+	const text = String(value).trim();
+	if (!/^\d+$/.test(text)) {
+		return fallback;
+	}
+	const n = Number(text);
+	return n < min || n > max ? fallback : n;
+}
+
+function readConfig(env) {
+	return {
+		maxChangedLines: parseIntOr(env.AI_REVIEW_MAX_CHANGED_LINES, DEFAULTS.maxChangedLines, { min: 1 }),
+		maxChangedFiles: parseIntOr(env.AI_REVIEW_MAX_CHANGED_FILES, DEFAULTS.maxChangedFiles, { min: 1 }),
+		dailyBudget: parseIntOr(env.AI_REVIEW_DAILY_BUDGET, DEFAULTS.dailyBudget, { min: 0, max: 10_000 }),
+		dailyPerAuthor: parseIntOr(env.AI_REVIEW_DAILY_PER_AUTHOR, DEFAULTS.dailyPerAuthor, { min: 0, max: 10_000 }),
+	};
+}
+
+function reviewMarker(sha) {
+	return `${REVIEW_MARKER_PREFIX}${sha} -->`;
+}
+
+function hasReviewForSha(reviews, sha) {
+	const marker = reviewMarker(sha);
+	return (reviews || []).some(r => r?.user?.login === BOT_LOGIN && typeof r.body === 'string' && r.body.includes(marker));
+}
+
+function hasSizeSkipComment(comments) {
+	return (comments || []).some(c => c?.user?.login === BOT_LOGIN && typeof c.body === 'string' && c.body.includes(SIZE_SKIP_MARKER));
+}
+
+// Cheap gates first, then the ones that cost API calls (handled by the caller).
+// Returns { review: true } or { review: false, reason, sizeComment? }.
+function decide(pr, config) {
+	if (pr.state !== 'open') {
+		return { review: false, reason: `PR is ${pr.state}` };
+	}
+	if (pr.draft) {
+		return { review: false, reason: 'PR is a draft' };
+	}
+	const labels = (pr.labels || []).map(l => (typeof l === 'string' ? l : l?.name));
+	if (labels.includes(MUTE_LABEL)) {
+		return { review: false, reason: `PR has the '${MUTE_LABEL}' label` };
+	}
+	const changedLines = (pr.additions || 0) + (pr.deletions || 0);
+	if (changedLines > config.maxChangedLines || (pr.changed_files || 0) > config.maxChangedFiles) {
+		return {
+			review: false,
+			reason: `PR changes ${changedLines} lines in ${pr.changed_files} files (limit ${config.maxChangedLines} lines / ${config.maxChangedFiles} files)`,
+			sizeComment: true,
+		};
+	}
+	return { review: true };
+}
+
+function sizeSkipComment(pr, config) {
+	const changedLines = (pr.additions || 0) + (pr.deletions || 0);
+	return [
+		SIZE_SKIP_MARKER,
+		`The automated AI first-pass review was skipped: this PR changes ${changedLines} lines in ${pr.changed_files} files, over the limit of ${config.maxChangedLines} lines / ${config.maxChangedFiles} files.`,
+		'',
+		'Splitting it into smaller PRs makes it easier to review, for humans too.',
+	].join('\n');
+}
+
+module.exports = {
+	MUTE_LABEL,
+	SIZE_SKIP_MARKER,
+	BOT_LOGIN,
+	DEFAULTS,
+	readConfig,
+	parseIntOr,
+	reviewMarker,
+	hasReviewForSha,
+	hasSizeSkipComment,
+	decide,
+	sizeSkipComment,
+};

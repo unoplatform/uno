@@ -1,0 +1,197 @@
+'use strict';
+
+// Entry points for the privileged `AI Review` workflow (actions/github-script).
+// Loaded from the default branch checkout, never from the PR.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { parseArtifact, verifyRunAndPr } = require('./validate');
+const gates = require('./gates');
+const budget = require('./budget');
+const { parseDiff, commentableLines, annotate } = require('./diff');
+const prompt = require('./prompt');
+const { buildReview } = require('./render');
+
+const COLLECTOR_PATH = '.github/workflows/ai-review-collect.yml';
+const MAX_DIFF_CHARS = 150_000;
+
+async function listAll(github, route, params) {
+	return github.paginate(route, { ...params, per_page: 100 });
+}
+
+// Step 1: validate the untrusted artifact against GitHub's own data, apply the
+// gates, and check the budget. Outputs `review=true` plus the PR number.
+async function gate({ github, context, core, env = process.env, now = new Date() }) {
+	core.setOutput('review', 'false');
+	const { owner, repo } = context.repo;
+	const repoFullName = `${owner}/${repo}`;
+	const run = context.payload.workflow_run;
+	const config = gates.readConfig(env);
+
+	let artifact;
+	try {
+		const file = path.join(env.AI_REVIEW_ARTIFACT_DIR, 'pr.json');
+		const stat = fs.lstatSync(file);
+		if (!stat.isFile() || stat.size > 1024) {
+			throw new Error('pr.json is missing or too large');
+		}
+		artifact = parseArtifact(fs.readFileSync(file, 'utf8'));
+	} catch (e) {
+		core.warning(`Ignoring the triggering run: invalid artifact (${e.message}).`);
+		return;
+	}
+
+	const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: artifact.number });
+	const problems = verifyRunAndPr({ run, pr, artifact, repoFullName, collectorPath: COLLECTOR_PATH });
+	if (problems.length > 0) {
+		core.warning(`Not reviewing PR #${artifact.number}: ${problems.join('; ')}.`);
+		return;
+	}
+
+	const decision = gates.decide(pr, config);
+	if (!decision.review) {
+		core.notice(`Skipping AI review of PR #${pr.number}: ${decision.reason}.`);
+		if (decision.sizeComment) {
+			const comments = await listAll(github, github.rest.issues.listComments, { owner, repo, issue_number: pr.number });
+			if (!gates.hasSizeSkipComment(comments)) {
+				await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: gates.sizeSkipComment(pr, config) });
+			}
+		}
+		return;
+	}
+
+	const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: pr.number });
+	if (gates.hasReviewForSha(reviews, pr.head.sha)) {
+		core.notice(`PR #${pr.number} already has an AI review for ${pr.head.sha}.`);
+		return;
+	}
+
+	const repoId = context.payload.repository.id;
+	const defaultBranch = context.payload.repository.default_branch;
+	const spend = async name => budget.countSpend(
+		async page => (await github.request('GET /repos/{owner}/{repo}/actions/artifacts', { owner, repo, name, per_page: 100, page })).data,
+		{ name, repoId, defaultBranch },
+	);
+	const day = budget.utcDay(now);
+	const spent = await spend(budget.totalName(now));
+	if (!budget.hasBudget(spent, config.dailyBudget)) {
+		core.notice(`Skipping AI review of PR #${pr.number}: daily budget used (${spent ?? 'unknown'}/${config.dailyBudget} on ${day} UTC).`);
+		return;
+	}
+	const authorSpent = await spend(budget.authorName(now, pr.user.id));
+	if (!budget.hasBudget(authorSpent, config.dailyPerAuthor)) {
+		core.notice(`Skipping AI review of PR #${pr.number}: daily per-author budget used (${authorSpent ?? 'unknown'}/${config.dailyPerAuthor} on ${day} UTC).`);
+		return;
+	}
+
+	core.info(`Reviewing PR #${pr.number} at ${pr.head.sha} (budget ${spent + 1}/${config.dailyBudget}, author ${authorSpent + 1}/${config.dailyPerAuthor}).`);
+	core.setOutput('review', 'true');
+	core.setOutput('pr_number', String(pr.number));
+	core.setOutput('head_sha', pr.head.sha);
+	core.setOutput('spend_total_name', budget.totalName(now));
+	core.setOutput('spend_author_name', budget.authorName(now, pr.user.id));
+}
+
+async function callModel({ request, apiKey, fetchImpl, core }) {
+	for (let attempt = 1; ; attempt++) {
+		const res = await fetchImpl(prompt.API_URL, {
+			method: 'POST',
+			headers: prompt.requestHeaders(apiKey, request),
+			body: JSON.stringify(request),
+			signal: AbortSignal.timeout(10 * 60 * 1000),
+		});
+		if (res.ok) {
+			return prompt.parseResponse(await res.json());
+		}
+		const retryable = res.status === 429 || res.status >= 500;
+		// Never log the response body verbatim: it can echo request content.
+		core.warning(`Claude API returned HTTP ${res.status} (attempt ${attempt}).`);
+		if (!retryable || attempt >= 3) {
+			throw new Error(`Claude API request failed with HTTP ${res.status}`);
+		}
+		await new Promise(r => setTimeout(r, 15_000 * attempt));
+	}
+}
+
+// Step 2: fetch the diff, ask the model, post exactly one review.
+async function review({ github, context, core, env = process.env, fetchImpl = fetch }) {
+	const { owner, repo } = context.repo;
+	const number = Number(env.AI_REVIEW_PR_NUMBER);
+	const headSha = env.AI_REVIEW_HEAD_SHA;
+	if (!Number.isSafeInteger(number) || !/^[0-9a-f]{40}$/.test(headSha || '')) {
+		throw new Error('gate outputs are missing');
+	}
+
+	const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+	if (pr.head.sha !== headSha) {
+		core.notice(`PR #${number} moved to ${pr.head.sha}; the newer run will review it.`);
+		return;
+	}
+
+	// Compare by SHA (three-dot, like the PR view) so the diff is the one for the gated commit.
+	let diffText;
+	try {
+		const res = await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', {
+			owner,
+			repo,
+			basehead: `${pr.base.sha}...${headSha}`,
+			headers: { accept: 'application/vnd.github.v3.diff' },
+		});
+		diffText = String(res.data);
+	} catch (e) {
+		core.notice(`Skipping AI review of PR #${number}: diff unavailable (HTTP ${e.status ?? '?'}), likely too large.`);
+		return;
+	}
+	if (diffText.length > MAX_DIFF_CHARS) {
+		core.notice(`Skipping AI review of PR #${number}: diff is ${diffText.length} characters.`);
+		return;
+	}
+
+	const files = parseDiff(diffText);
+	const root = env.GITHUB_WORKSPACE;
+	const request = prompt.buildRequest({
+		model: env.AI_REVIEW_MODEL || prompt.DEFAULT_MODEL,
+		reviewMd: fs.readFileSync(path.join(root, 'REVIEW.md'), 'utf8'),
+		agentsMd: fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'),
+		meta: {
+			number,
+			title: pr.title,
+			body: (pr.body || '').slice(0, 20_000),
+			author: pr.user?.login,
+			author_association: pr.author_association,
+			base: pr.base.ref,
+			from_fork: pr.head.repo?.full_name !== `${owner}/${repo}`,
+			additions: pr.additions,
+			deletions: pr.deletions,
+			changed_files: pr.changed_files,
+		},
+		annotatedDiff: annotate(files),
+	});
+
+	const output = await callModel({ request, apiKey: env.ANTHROPIC_API_KEY, fetchImpl, core });
+
+	const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: number });
+	if (gates.hasReviewForSha(reviews, headSha)) {
+		core.notice(`PR #${number} got an AI review for ${headSha} in the meantime; not posting another.`);
+		return;
+	}
+
+	const post = async commentable => {
+		const { body, comments } = buildReview({ output, commentable, headSha, model: request.model });
+		await github.rest.pulls.createReview({ owner, repo, pull_number: number, commit_id: headSha, event: 'COMMENT', body, comments });
+		return comments.length;
+	};
+	let inlineCount;
+	try {
+		inlineCount = await post(commentableLines(files));
+	} catch (e) {
+		if (e.status !== 422) {
+			throw e;
+		}
+		core.warning('GitHub rejected an inline comment position; posting all findings in the review body instead.');
+		inlineCount = await post(new Map());
+	}
+	core.info(`Posted AI review on PR #${number} with ${inlineCount} inline comments.`);
+}
+
+module.exports = { gate, review, callModel, COLLECTOR_PATH };
