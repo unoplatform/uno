@@ -87,7 +87,7 @@ namespace Microsoft.UI.Xaml.Data
 				if (!_disposed &&
 					!ParentBinding.IsTemplateBinding &&
 					ExplicitSource == null &&
-					DependencyObjectStore.AreDifferent(_dataContext?.Target, value))
+					DependencyObjectStore.AreDifferent(_dataContext?.TargetOrNull, value))
 				{
 					var previousContext = _dataContext;
 
