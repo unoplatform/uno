@@ -11,6 +11,7 @@ using INativeObject = Android.Runtime.IJavaObject;
 #elif __APPLE_UIKIT__
 using INativeObject = ObjCRuntime.INativeObject;
 #endif
+using Uno.UI.Helpers;
 
 namespace Uno.UI.DataBinding
 {
@@ -118,15 +119,9 @@ namespace Uno.UI.DataBinding
 			return _disposed ? null : target;
 		}
 
-		// Volatile.ReadBarrier's managed body calls itself and only CoreCLR replaces it: Mono overflows the stack.
-		// These OSes run on Mono, so they take the full fence. An Android head on CoreCLR takes it too (correct, slower).
-		private static readonly bool _runsOnMono =
-			OperatingSystem.IsBrowser()
-			|| OperatingSystem.IsWasi()
-			|| OperatingSystem.IsAndroid()
-			|| OperatingSystem.IsIOS()
-			|| OperatingSystem.IsTvOS()
-			|| OperatingSystem.IsMacCatalyst();
+		// Volatile.ReadBarrier's managed body calls itself and only CoreCLR replaces it: Mono overflows the stack,
+		// so Mono takes the full fence.
+		private static readonly bool _runsOnMono = DeviceTargetHelper.IsMonoRuntime;
 
 		/// <summary>
 		/// Provides the inner <see cref="WeakReference"/> to the owner
