@@ -238,11 +238,41 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		// Use CachedAutomationPeer to avoid creating peers eagerly on every layout pass,
 		// which would prevent elements from being garbage collected.
 		if (visual is ContainerVisual containerVisual
-			&& containerVisual.Owner?.Target is UIElement owner)
+			&& containerVisual.Owner?.Target is UIElement { CachedAutomationPeer: { } peer }
+			&& ShouldRaiseAutomaticPropertyChanges(peer))
 		{
-			owner.CachedAutomationPeer?.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
 		}
 	}
+
+	// Lets a platform skip peers whose events no client can receive. An override that returns false must
+	// refresh the peer's baseline (RaiseAutomaticPropertyChanges with firePropertyChangedEvents: false)
+	// before it starts returning true, or the first change is compared with a stale value.
+	protected virtual bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer) => true;
+
+	// The gate calls peer code (EventsSource, GetParent), so like RaiseAutomaticPropertyChanges it must not
+	// throw into layout. On a failure, raise as before.
+	private bool ShouldRaiseAutomaticPropertyChanges(AutomationPeer peer)
+	{
+		try
+		{
+			return CanReceiveAutomaticPropertyChanges(peer);
+		}
+		catch (Exception ex) when (ex is not OutOfMemoryException)
+		{
+			// The first failure is visible by default, later ones (once per peer per flush) only at Debug.
+			var level = _hasLoggedGateFailure ? LogLevel.Debug : LogLevel.Warning;
+			_hasLoggedGateFailure = true;
+			if (this.Log().IsEnabled(level))
+			{
+				this.Log().Log(level, $"CanReceiveAutomaticPropertyChanges failed for {peer.GetType().Name}, raising anyway: {ex}");
+			}
+
+			return true;
+		}
+	}
+
+	private bool _hasLoggedGateFailure;
 
 	// ──────────────────────────────────────────────────────────────
 	//  Shared: IAutomationPeerListener — Property change routing
@@ -429,7 +459,10 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		// which re-evaluates IsEnabled/IsOffscreen/Name/ItemStatus and raises PropertyChanged
 		// for any that changed. Platform subclasses that maintain a provider-level children
 		// cache (Win32) additionally drop it; see Win32Accessibility.NotifyInvalidatePeer.
-		peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+		if (ShouldRaiseAutomaticPropertyChanges(peer))
+		{
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+		}
 	}
 
 	public virtual bool ListenerExistsHelper(AutomationEvents eventId)
