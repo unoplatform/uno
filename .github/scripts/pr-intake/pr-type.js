@@ -1,7 +1,8 @@
 'use strict';
 
 // Matched against the text of a "PR Type" line, emoji and wording changes aside.
-// `label` is applied only when it exists in the repository (see `labelsForTypes`).
+// `label` is applied only when it exists in the repository (see `labelsForPrType`).
+// A `companion` type may be ticked next to the primary type; ticked alone, it is the primary type.
 const PR_TYPES = [
 	{ id: 'bugfix', title: 'Bugfix', pattern: /\bbug\s*fix/i, label: 'kind/bug', needsTests: true },
 	{ id: 'feature', title: 'Feature', pattern: /\bfeature\b/i, label: 'kind/enhancement', needsTests: true },
@@ -11,7 +12,7 @@ const PR_TYPES = [
 	{ id: 'tests', title: 'Tests only', pattern: /\btests?\s+only\b/i, label: 'kind/tests' },
 	{ id: 'dependency', title: 'Dependency update', pattern: /\bdependenc(y|ies)\b/i, label: 'kind/dependency' },
 	{ id: 'build', title: 'Build or CI related changes', pattern: /\bbuild\b|\bCI\b/, label: 'kind/build' },
-	{ id: 'docs', title: 'Documentation content changes', pattern: /\bdocumentation\b/i, label: 'kind/documentation', docsOnly: true },
+	{ id: 'docs', title: 'Documentation content changes', pattern: /\bdocumentation\b/i, label: 'kind/documentation', companion: true },
 	{ id: 'automation', title: 'Project automation', pattern: /\bautomation\b/i, label: 'kind/automation' },
 	{ id: 'other', title: 'Other', pattern: /\bother\b/i },
 ];
@@ -40,15 +41,36 @@ function matchType(text) {
 }
 
 /**
+ * Splits ticked types into one primary type and companions (docs next to a feature, say).
+ * `error` is 'none' when nothing is ticked and 'multiple' when more than one non-companion type is.
+ */
+function classify(found, types, format) {
+	const primaries = types.filter(id => !getType(id)?.companion);
+	let primary = null;
+	let error = null;
+	if (primaries.length > 1) {
+		error = 'multiple';
+	} else if (primaries.length === 1) {
+		primary = primaries[0];
+	} else if (types.length > 0) {
+		primary = types[0];
+	} else {
+		error = 'none';
+	}
+	const companions = primary ? types.filter(id => id !== primary && getType(id)?.companion) : [];
+	return { found, types, format, primary, companions, error };
+}
+
+/**
  * Reads the "PR Type" section of a PR body.
  * Checkbox templates count ticked boxes; older bodies, where the type was pasted
  * as plain text under the heading, are read line by line.
- * @returns {{ found: boolean, types: string[], format: 'checkbox' | 'legacy' | 'none' }}
+ * @returns {{ found: boolean, types: string[], format: 'checkbox' | 'legacy' | 'none', primary: string | null, companions: string[], error: 'none' | 'multiple' | null }}
  */
 function parsePrType(body) {
 	const section = prTypeSection(body);
 	if (!section) {
-		return { found: false, types: [], format: 'none' };
+		return classify(false, [], 'none');
 	}
 
 	const boxes = section.map(l => CHECKBOX.exec(l)).filter(Boolean);
@@ -64,7 +86,7 @@ function parsePrType(body) {
 				types.push(id);
 			}
 		}
-		return { found: true, types, format: 'checkbox' };
+		return classify(true, types, 'checkbox');
 	}
 
 	const types = [];
@@ -77,20 +99,21 @@ function parsePrType(body) {
 			types.push(type.id);
 		}
 	}
-	return { found: true, types, format: 'legacy' };
+	return classify(true, types, 'legacy');
 }
 
 function getType(id) {
 	return PR_TYPES.find(t => t.id === id) ?? null;
 }
 
-/** Labels to add for the ticked types, limited to labels that exist. Only a single ticked type is labeled. */
-function labelsForTypes(types, existingLabels) {
-	if (types.length !== 1) {
+/** Labels for the primary type and its companions, limited to labels that exist. Nothing when the type is invalid. */
+function labelsForPrType(prType, existingLabels) {
+	if (!prType.primary) {
 		return [];
 	}
-	const label = getType(types[0])?.label;
-	return label && existingLabels.includes(label) ? [label] : [];
+	return [prType.primary, ...prType.companions]
+		.map(id => getType(id)?.label)
+		.filter(label => label && existingLabels.includes(label));
 }
 
-module.exports = { PR_TYPES, parsePrType, getType, labelsForTypes };
+module.exports = { PR_TYPES, parsePrType, getType, labelsForPrType };
