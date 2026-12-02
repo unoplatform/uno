@@ -51,9 +51,23 @@ test('issue-linked: fails for the empty template line and refs inside comments',
 	assert.equal(issueLinked.evaluate(ctx({ body: 'Color is &#35;fff and C# rocks', files: ['src/a.cs'] })).status, 'fail');
 });
 
-test('issue-linked: skipped for docs PRs and docs-only changes', () => {
-	assert.equal(issueLinked.evaluate(ctx({ body: '## PR Type:\n- [x] 📚 Documentation content changes', files: ['src/a.cs'] })).status, 'skip');
+const FEATURE_DOCS = '## PR Type:\n- [x] ✨ Feature\n- [x] 📚 Documentation content changes';
+const DOCS_ONLY = '## PR Type:\n- [x] 📚 Documentation content changes';
+
+test('issue-linked: skipped only when every changed file is docs', () => {
+	assert.equal(issueLinked.evaluate(ctx({ body: DOCS_ONLY, files: ['doc/articles/a.md'] })).status, 'skip');
+	assert.equal(issueLinked.evaluate(ctx({ body: DOCS_ONLY, files: ['src/a.cs', 'doc/articles/a.md'] })).status, 'fail');
+	assert.equal(issueLinked.evaluate(ctx({ body: FEATURE_DOCS, files: ['src/a.cs', 'doc/articles/a.md'] })).status, 'fail');
 	assert.equal(issueLinked.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix', files: ['doc/articles/a.md', 'README.md'] })).status, 'skip');
+});
+
+test('pr-type: documentation may be ticked next to the primary type', () => {
+	const both = prType.evaluate(ctx({ body: FEATURE_DOCS }));
+	assert.equal(both.status, 'pass');
+	assert.equal(both.summary, 'Feature + Documentation content changes');
+	assert.equal(prType.evaluate(ctx({ body: DOCS_ONLY })).status, 'pass');
+	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🐞 Bugfix\n- [x] 📚 Documentation content changes' })).status, 'fail');
+	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🧪 Tests only' })).status, 'fail');
 });
 
 test('pr-type: exactly one box', () => {
@@ -71,6 +85,19 @@ test('tests-changed: required for bugfix and feature only', () => {
 	assert.equal(testsChanged.evaluate(ctx({ files: ['src/SamplesApp/UITests.Shared/Foo.xaml'] })).status, 'pass');
 	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] 🏗️ Build or CI related changes', files: ['build/a.yml'] })).status, 'skip');
 	assert.equal(testsChanged.evaluate(ctx({ files: [{ filename: 'src/Uno.UI.Tests/Old.cs', status: 'removed' }] })).status, 'fail');
+});
+
+test('tests-changed: a docs companion does not exempt a feature or bug fix', () => {
+	assert.equal(testsChanged.evaluate(ctx({ body: FEATURE_DOCS, files: ['src/Uno.UI/a.cs', 'doc/articles/a.md'] })).status, 'fail');
+	assert.equal(testsChanged.evaluate(ctx({ body: FEATURE_DOCS, files: ['src/Uno.UI/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'] })).status, 'pass');
+	assert.equal(testsChanged.evaluate(ctx({ body: DOCS_ONLY, files: ['doc/articles/a.md'] })).status, 'skip');
+	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🐞 Bugfix', files: ['src/a.cs'] })).status, 'skip');
+});
+
+test('public-api-docs: ticking documentation is not enough, a doc file must change', async () => {
+	const files = [{ filename: 'src/Uno.UI/FeatureConfiguration.cs', patch: '+	public static bool NewFlag { get; set; }' }];
+	const result = await publicApiDocs.evaluate(ctx({ body: FEATURE_DOCS, files, contents: { 'src/Uno.UI/FeatureConfiguration.cs': 'namespace Uno.UI;' } }));
+	assert.equal(result.status, 'fail');
 });
 
 test('tests-changed: recognizes test paths without false positives', () => {
