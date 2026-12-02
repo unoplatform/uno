@@ -25,6 +25,27 @@ function addedPublicApi(patch) {
 	return names;
 }
 
+/**
+ * New public API outside the WinUI namespaces, from the diff.
+ * @returns {Promise<{ candidates: number, unoApi: string[] }>} `candidates` counts files adding any public API
+ */
+async function findUnoApi(ctx) {
+	const candidates = ctx.files
+		.filter(f => f.status !== 'removed' && PRODUCT_FILE.test(f.filename) && !EXCLUDED.test(f.filename))
+		.map(f => ({ file: f, names: addedPublicApi(f.patch) }))
+		.filter(c => c.names.length > 0);
+
+	const unoApi = [];
+	for (const { file, names } of candidates) {
+		const content = await ctx.getFileContent(file.filename);
+		const namespace = NAMESPACE.exec(content ?? '')?.[1];
+		if (namespace && !WINUI_NAMESPACE.test(namespace)) {
+			unoApi.push(`\`${namespace}\`: ${names.slice(0, 5).map(n => `\`${n}\``).join(', ')}`);
+		}
+	}
+	return { candidates: candidates.length, unoApi };
+}
+
 module.exports = {
 	id: 'public-api-docs',
 	title: 'Docs for new Uno API',
@@ -34,22 +55,8 @@ module.exports = {
 		if (ctx.files.some(f => f.filename.startsWith('doc/') && f.status !== 'removed')) {
 			return pass('Documentation changed');
 		}
-
-		const candidates = ctx.files
-			.filter(f => f.status !== 'removed' && PRODUCT_FILE.test(f.filename) && !EXCLUDED.test(f.filename))
-			.map(f => ({ file: f, names: addedPublicApi(f.patch) }))
-			.filter(c => c.names.length > 0);
-
-		const unoApi = [];
-		for (const { file, names } of candidates) {
-			const content = await ctx.getFileContent(file.filename);
-			const namespace = NAMESPACE.exec(content ?? '')?.[1];
-			if (namespace && !WINUI_NAMESPACE.test(namespace)) {
-				unoApi.push(`\`${namespace}\`: ${names.slice(0, 5).map(n => `\`${n}\``).join(', ')}`);
-			}
-		}
-
-		if (candidates.length === 0) {
+		const { candidates, unoApi } = await findUnoApi(ctx);
+		if (candidates === 0) {
 			return skip('No new public API');
 		}
 		return unoApi.length === 0
@@ -57,4 +64,5 @@ module.exports = {
 			: fail(`New Uno API without docs: ${unoApi.join('; ')}`);
 	},
 	addedPublicApi,
+	findUnoApi,
 };
