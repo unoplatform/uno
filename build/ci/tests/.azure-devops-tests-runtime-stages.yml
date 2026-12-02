@@ -243,6 +243,7 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useFlatRatePool: true
 
   - template: .azure-devops-tests-desktop-macos.yml
     parameters:
