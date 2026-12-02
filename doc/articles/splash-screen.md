@@ -225,6 +225,8 @@ You can customize the splash screen image and background color by adjusting seve
 
   If the app's host fails to initialize, or the `App` constructor, `OnLaunched` or the first page throws before the first frame is drawn, the splash screen shows "This application failed to start." on a card of its own, and its progress bar gives way to a warning sign. In a Debug build, the card also shows the exception. The exception still goes to the browser console and to `Application.UnhandledException` as before.
 
+  The message doesn't show yet for an `async` `OnLaunched`, such as the `async void` one the Uno.Extensions templates generate: an exception it throws, even before its first `await`, goes to the dispatcher instead of its caller, so the splash screen stays up.
+
   A loader with a failure screen of its own shows that one instead.
 
   To hide the message, add both rules to a stylesheet in `WasmCSS`:
