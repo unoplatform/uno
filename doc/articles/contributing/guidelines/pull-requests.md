@@ -81,6 +81,8 @@ A workflow labels every pull-request by how much it costs to review, and updates
 | `has-tests` | Touches a test project (such as `Uno.UI.RuntimeTests` or `Uno.UI.UnitTests`) or the `SamplesApp` |
 | `by-area-owner` | The author is listed by name in `.github/CODEOWNERS` for a touched path (the catch-all `*` rule doesn't count) |
 
+Pull-requests that were already open when the workflow was added, or that haven't been pushed to since a rule changed, are relabelled by running the **Pull Request Labeler** workflow manually from the Actions tab.
+
 These saved searches are good starting points:
 
 - [Small, with tests, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+label%3Ahas-tests+review%3Anone): `is:open is:pr -draft:true label:small-pr label:has-tests review:none`

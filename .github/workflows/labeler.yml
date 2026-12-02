@@ -2,10 +2,12 @@ name: "Pull Request Labeler"
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
+  # Backfills the cost labels on every open PR.
+  workflow_dispatch:
 
 jobs:
   triage:
-    if: github.repository == 'unoplatform/uno'
+    if: github.repository == 'unoplatform/uno' && github.event_name == 'pull_request_target'
     permissions:
       contents: read
       pull-requests: write

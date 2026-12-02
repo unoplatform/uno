@@ -94,19 +94,44 @@ function readCodeowners(root) {
 }
 
 async function run({ github, context, core, codeownersText }) {
-	const pr = context.payload.pull_request;
-	if (!pr) {
-		core.info('No pull_request payload, skipping.');
-		return;
-	}
-
-	const { owner, repo } = context.repo;
-	const issue = { owner, repo, issue_number: pr.number };
-
 	const text = codeownersText ?? readCodeowners(process.env.GITHUB_WORKSPACE || process.cwd());
 	if (text == null) {
 		core.warning('No CODEOWNERS file found; by-area-owner will never apply.');
 	}
+	const rules = parseCodeowners(text ?? '');
+	const { owner, repo } = context.repo;
+
+	const pr = context.payload.pull_request;
+	if (pr) {
+		await labelPullRequest({ github, core, owner, repo, pr, rules });
+		return;
+	}
+
+	if (context.eventName !== 'workflow_dispatch') {
+		core.info('No pull_request payload, skipping.');
+		return;
+	}
+
+	// Backfill: label every open PR. The list endpoint lacks changed_files, so each PR is fetched.
+	const open = await github.paginate(github.rest.pulls.list, { owner, repo, state: 'open', per_page: 100 });
+	core.info(`Backfilling cost labels on ${open.length} open PRs.`);
+	let failed = 0;
+	for (const { number } of open) {
+		try {
+			const { data } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+			await labelPullRequest({ github, core, owner, repo, pr: data, rules });
+		} catch (err) {
+			failed++;
+			core.warning(`PR #${number}: ${err.message}`);
+		}
+	}
+	if (failed > 0) {
+		core.setFailed(`${failed} of ${open.length} PRs could not be labelled.`);
+	}
+}
+
+async function labelPullRequest({ github, core, owner, repo, pr, rules }) {
+	const issue = { owner, repo, issue_number: pr.number };
 
 	const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
 	if (pr.changed_files > files.length) {
@@ -117,12 +142,12 @@ async function run({ github, context, core, codeownersText }) {
 		files,
 		changedFiles: pr.changed_files,
 		author: pr.user.login,
-		rules: parseCodeowners(text ?? ''),
+		rules,
 	});
 
 	const current = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...issue, per_page: 100 });
 	const { add, remove } = planLabelChanges(desired, current.map(l => l.name));
-	core.info(`Desired: ${JSON.stringify(desired)}; adding [${add}], removing [${remove}]`);
+	core.info(`#${pr.number} desired: ${JSON.stringify(desired)}; adding [${add}], removing [${remove}]`);
 
 	if (add.length > 0) {
 		await github.rest.issues.addLabels({ ...issue, labels: add });
