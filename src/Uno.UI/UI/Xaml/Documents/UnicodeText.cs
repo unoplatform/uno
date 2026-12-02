@@ -1218,6 +1218,28 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 	bool IParsedText.IsLayoutValidFor(Size availableSize) => IsLayoutValidFor(availableSize);
 
+	/// <summary>
+	/// Whether this layout, laid out or placed at another width, draws and reports the same at <paramref name="availableSize"/>:
+	/// its lines break the same way there (see <see cref="TryReuseForSize"/>), and none of them is placed by the width
+	/// (start-aligned left-to-right text).
+	/// </summary>
+	internal bool IsPlacedTheSameAt(Size availableSize)
+	{
+		if (_rtl || _flowRightToLeft || AlignmentDependsOnWidth(_textAlignment) || _endingParagraphAlignment is not null || !TryReuseForSize(availableSize, out _))
+		{
+			return false;
+		}
+
+		foreach (var line in _lines)
+		{
+			if (line.textAlignment is { } alignment && AlignmentDependsOnWidth(alignment))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
 	// The option checks throw from these helpers, which keep the throws out of the constructor: as it grows, its loops
 	// get slower.
 	private static void ThrowResumeIndexOutsideText(int resumeIndex, int length)
