@@ -104,31 +104,40 @@ test('plan adds missing, removes stale, leaves unknown alone', () => {
 	assert.deepEqual(plan, { add: [LABELS.small], remove: [LABELS.tests] });
 });
 
-test('run lists files with pagination and applies the plan', async () => {
+function fakeGitHub({ current, files }) {
 	const calls = { add: [], remove: [], paginateArgs: null };
 	const github = {
 		rest: {
-			pulls: { listFiles: 'listFiles' },
+			pulls: {
+				get: async () => ({ data: current }),
+				listFiles: 'listFiles',
+			},
 			issues: {
-				listLabelsOnIssue: 'listLabelsOnIssue',
 				addLabels: async args => calls.add.push(args),
 				removeLabel: async args => calls.remove.push(args),
 			},
 		},
 		paginate: async (method, args) => {
-			if (method === 'listFiles') {
-				calls.paginateArgs = args;
-				return [file('src/Uno.UI/a.cs', 3), file('src/Uno.UI.UnitTests/a.cs', 30)];
-			}
-			return [{ name: LABELS.owner }];
+			assert.equal(method, 'listFiles');
+			calls.paginateArgs = args;
+			return files;
 		},
 	};
-	const context = {
-		repo: { owner: 'o', repo: 'r' },
-		payload: { pull_request: { number: 7, changed_files: 2, user: { login: 'dev' } } },
-	};
-	const logs = [];
-	const core = { info: m => logs.push(m), warning: m => logs.push(m) };
+	return { github, calls };
+}
+
+function prState({ sha = 'head1', changedFiles = 2, labels = [] } = {}) {
+	return { number: 7, head: { sha }, changed_files: changedFiles, user: { login: 'dev' }, labels: labels.map(name => ({ name })) };
+}
+
+const core = { info() { }, warning() { } };
+
+test('run lists files with pagination and applies the plan', async () => {
+	const { github, calls } = fakeGitHub({
+		current: prState({ labels: [LABELS.owner] }),
+		files: [file('src/Uno.UI/a.cs', 3), file('src/Uno.UI.UnitTests/a.cs', 30)],
+	});
+	const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: prState() } };
 
 	await run({ github, context, core, codeownersText: '/src/Other/ @dev\n' });
 
@@ -136,4 +145,32 @@ test('run lists files with pagination and applies the plan', async () => {
 	assert.equal(calls.paginateArgs.pull_number, 7);
 	assert.deepEqual(calls.add, [{ owner: 'o', repo: 'r', issue_number: 7, labels: [LABELS.small, LABELS.tests] }]);
 	assert.deepEqual(calls.remove, [{ owner: 'o', repo: 'r', issue_number: 7, name: LABELS.owner }]);
+});
+
+test('run skips a queued event whose head is no longer current', async () => {
+	const { github, calls } = fakeGitHub({
+		current: prState({ sha: 'head2' }),
+		files: [file('src/Uno.UI/a.cs', 3)],
+	});
+	const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: prState({ sha: 'head1' }) } };
+
+	await run({ github, context, core, codeownersText: '' });
+
+	assert.equal(calls.paginateArgs, null);
+	assert.deepEqual(calls.add, []);
+	assert.deepEqual(calls.remove, []);
+});
+
+test('run uses current labels and file count, not the event snapshot', async () => {
+	// The event predates an earlier run adding small-pr, and claims more files than the PR now has.
+	const { github, calls } = fakeGitHub({
+		current: prState({ changedFiles: 1, labels: [LABELS.small] }),
+		files: [file('src/Uno.UI/a.cs', 500)],
+	});
+	const context = { repo: { owner: 'o', repo: 'r' }, payload: { pull_request: prState({ changedFiles: 5, labels: [] }) } };
+
+	await run({ github, context, core, codeownersText: '' });
+
+	assert.deepEqual(calls.remove, [{ owner: 'o', repo: 'r', issue_number: 7, name: LABELS.small }]);
+	assert.deepEqual(calls.add, []);
 });
