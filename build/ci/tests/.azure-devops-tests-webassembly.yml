@@ -22,9 +22,10 @@ parameters:
   # How long a group may run before it is reported as stalled; the job timeout leaves room for the setup steps.
   resultsTimeoutMinutes: 35
   jobTimeoutInMinutes: 60
-  # A pull request runs the whole suite in one group, so it gets the time of all groups.
-  prResultsTimeoutMinutes: 90
-  prJobTimeoutInMinutes: 110
+  # Pull requests split the suite in two: fewer browser starts and app loads, each group still under an hour.
+  prTestGroups: [0, 1]
+  prResultsTimeoutMinutes: 60
+  prJobTimeoutInMinutes: 80
   # Overrides the job's run condition, e.g. to skip a lane on pull requests that don't need it.
   condition: ''
 
@@ -52,11 +53,11 @@ jobs:
 
   strategy:
     matrix:
-      # Pull requests run one group: each extra one mostly pays for another browser start and app load.
       ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-        'Runtime Tests':
-          UITEST_RUNTIME_TEST_GROUP: 0
-          UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+        ${{ each group in parameters.prTestGroups }}:
+          'Runtime Tests ${{ group }}':
+            UITEST_RUNTIME_TEST_GROUP: ${{ group }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.prTestGroups) }}
       ${{ else }}:
         ${{ each group in parameters.testGroups }}:
           'Runtime Tests ${{ group }}':
@@ -134,10 +135,7 @@ jobs:
   - task: PublishTestResults@2
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
-      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
-        testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests'
-      ${{ else }}:
-        testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-browserwasm${{ parameters.testResultLabel }}-runtime-tests-results.xml'
       failTaskOnFailedTests: true
