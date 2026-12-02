@@ -10072,6 +10072,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)] // Apple keyboard layouts have no AltGr
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26873")]
 		// Characters from the Polish (Programmer) and Hungarian layouts.
 		[DataRow(VirtualKey.Z, 'ż')]
@@ -10082,11 +10083,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(VirtualKey.A, 'ą')]
 		public async Task When_AltGr_Character_Shares_Shortcut_Key_Then_It_Is_Typed(VirtualKey key, char character)
 		{
-			if (DeviceTargetHelper.UsesAppleKeyboardLayout)
-			{
-				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
-			}
-
 			using var _ = new TextBoxFeatureConfigDisposable();
 
 			var SUT = new TextBox();

@@ -1839,6 +1839,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)] // Apple keyboard layouts have no AltGr
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26845")]
 		// Characters from the Polish (Programmer) and Hungarian layouts.
 		[DataRow(VirtualKey.Z, 'ż')]
@@ -1851,11 +1852,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(VirtualKey.U, '€')]
 		public async Task When_AltGr_Character_Shares_Shortcut_Key_Then_It_Is_Typed(VirtualKey key, char character)
 		{
-			if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)
-			{
-				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
-			}
-
 			var SUT = new RichEditBox();
 			try
 			{
@@ -1884,14 +1880,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)] // Apple keyboard layouts have no AltGr
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26845")]
 		public async Task When_Ctrl_Alt_Z_Has_No_Character_Then_It_Does_Not_Undo()
 		{
-			if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)
-			{
-				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
-			}
-
 			var SUT = new RichEditBox();
 			try
 			{
