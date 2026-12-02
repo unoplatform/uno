@@ -63,6 +63,8 @@ namespace Uno.UI.RuntimeTests.Tests.UnitTestsTests
 	}
 }
 
+// Fixtures read through reflection, not tests.
+#pragma warning disable MSTEST0007, MSTEST0041
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.PlatformTestScopeSamples
 {
 	public class SharedTests

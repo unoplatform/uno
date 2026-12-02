@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests;
 /// code: tests outside the shared areas, tests Win32 never runs, and tests marked <see cref="PlatformSensitiveAttribute"/>.
 /// CI builds of master run everything everywhere.
 /// </remarks>
-public static class PlatformTestScope
+public static partial class PlatformTestScope
 {
 	/// <summary>
 	/// The runtime-test filter entry that turns the scope on, set by the CI scripts on pull requests.
@@ -25,13 +25,14 @@ public static class PlatformTestScope
 
 	// Namespaces testing the shared UI layer. Rendering (Composition, Media, Shapes) stays out: each host has its
 	// own graphics backend.
-	private static readonly Regex _sharedNamespaces = new(
+	[GeneratedRegex(
 		@"^(Uno\.UI\.RuntimeTests\.(Tests\.)?(Windows_UI_Xaml(?!_Media|_Shapes)\w*|Microsoft_UI_Xaml\w*|Uno_UI_Xaml\w*|MUX|TemplatedParent|DirectUI|IntegrationTests)"
 		+ @"|Microsoft\.UI\.Xaml\.Tests|Microsoft\.UI\.Tests\.Controls|Windows\.UI\.Tests\.Enterprise|Windows\.UI\.Xaml\.Tests|Uno\.UI\.Tests\.(Windows_UI_(Xaml|XAML)\w*|GridTests|BorderTests|ItemsControlTests)|MUXControlsTestApp)(\.|$)",
-		RegexOptions.CultureInvariant);
+		RegexOptions.CultureInvariant)]
+	private static partial Regex SharedNamespaces();
 
 	public static bool IsSharedNamespace(string? @namespace)
-		=> @namespace is not null && _sharedNamespaces.IsMatch(@namespace);
+		=> @namespace is not null && SharedNamespaces().IsMatch(@namespace);
 
 	/// <summary>
 	/// Whether a pull request runs <paramref name="method"/> of <paramref name="testClass"/> on a target other than Win32.
