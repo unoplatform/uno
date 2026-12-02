@@ -5,12 +5,14 @@ on:
     paths:
       - '.github/scripts/**'
       - '.github/pull_request_template.md'
+      - '.github/CODEOWNERS'
       - '.github/workflows/scripts-tests.yml'
   push:
     branches: [master]
     paths:
       - '.github/scripts/**'
       - '.github/pull_request_template.md'
+      - '.github/CODEOWNERS'
 
 permissions:
   contents: read
@@ -20,10 +22,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - name: Run node tests
