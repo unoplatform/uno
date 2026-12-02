@@ -103,7 +103,7 @@ internal static unsafe class WinRTDelegate
 			((Action<nint, int>)GetState(@this).Callback)(asyncInfo, status);
 			return WinRTInterop.S_OK;
 		}
-		catch (Exception e)
+		catch (Exception e) when (!WinRTInterop.IsFatal(e))
 		{
 			typeof(WinRTDelegate).LogError()?.Error("WinRT completion handler failed.", e);
 			return e.HResult;
@@ -118,7 +118,7 @@ internal static unsafe class WinRTDelegate
 			((Action<nint, nint>)GetState(@this).Callback)(sender, args);
 			return WinRTInterop.S_OK;
 		}
-		catch (Exception e)
+		catch (Exception e) when (!WinRTInterop.IsFatal(e))
 		{
 			typeof(WinRTDelegate).LogError()?.Error("WinRT event handler failed.", e);
 			return e.HResult;

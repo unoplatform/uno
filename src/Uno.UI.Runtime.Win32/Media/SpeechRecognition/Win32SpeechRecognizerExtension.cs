@@ -65,8 +65,8 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 	private long _hypothesisGeneratedToken;
 	private Exception? _initializationError;
 	private SpeechRecognizerTimeouts? _timeouts;
-	private bool _constraintsCompiled;
-	private bool _disposed;
+	private volatile bool _constraintsCompiled;
+	private volatile bool _disposed;
 
 	public event EventHandler<string>? HypothesisGenerated;
 
@@ -88,7 +88,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 			_stateChangedToken = Subscribe(_recognizer, Slot_ISpeechRecognizer_add_StateChanged, WinRTDelegate.CreateEventHandler(IID_StateChangedHandler, OnNativeStateChanged));
 			_hypothesisGeneratedToken = Subscribe(_recognizer2, Slot_ISpeechRecognizer2_add_HypothesisGenerated, WinRTDelegate.CreateEventHandler(IID_HypothesisGeneratedHandler, OnNativeHypothesisGenerated));
 		}
-		catch (Exception e)
+		catch (Exception e) when (!IsFatal(e))
 		{
 			ReleaseRecognizer();
 			_initializationError = e;
@@ -132,6 +132,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 			{
 				result = await AwaitAsync(operation, IID_RecognitionCompletedHandler, hasResults: true);
 			}
+			// Not redundant with the ThrowIf above: _disposed can flip during the await, and a dispose-triggered cancel must propagate.
 			catch (OperationCanceledException) when (!_disposed)
 			{
 				return (string.Empty, Array.Empty<string>());
@@ -176,7 +177,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 				Release(action);
 			}
 		}
-		catch (Exception e)
+		catch (Exception e) when (!IsFatal(e))
 		{
 			// WinRT rejects a stop while no session is active; the other platforms treat that as a no-op.
 			if (this.Log().IsEnabled(LogLevel.Debug))
@@ -414,7 +415,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 			{
 				action();
 			}
-			catch (Exception e)
+			catch (Exception e) when (!IsFatal(e))
 			{
 				if (this.Log().IsEnabled(LogLevel.Debug))
 				{

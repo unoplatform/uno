@@ -12,6 +12,9 @@ namespace Uno.UI.Runtime.Win32;
 internal static unsafe partial class WinRTInterop
 {
 	internal const int S_OK = 0;
+
+	// Exceptions that must not be swallowed; every other failure is reported through the WinRT/Task channel.
+	internal static bool IsFatal(Exception e) => e is OutOfMemoryException or StackOverflowException or AccessViolationException;
 	internal const int E_NOINTERFACE = unchecked((int)0x80004002);
 	private const int CO_E_NOTINITIALIZED = unchecked((int)0x800401F0);
 	private const int RO_INIT_MULTITHREADED = 1;
@@ -250,7 +253,7 @@ internal static unsafe partial class WinRTInterop
 						break;
 				}
 			}
-			catch (Exception e)
+			catch (Exception e) when (!IsFatal(e))
 			{
 				completion.TrySetException(e);
 			}
