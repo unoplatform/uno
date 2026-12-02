@@ -74,7 +74,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var (start, contentEnd) = GetParagraphContent(selection.StartPosition);
 			if (start == contentEnd)
 			{
-				SetParagraphDirection(start, rightToLeft);
+				SetParagraphDirection(start, start, rightToLeft);
 			}
 		}
 
@@ -103,16 +103,18 @@ namespace Microsoft.UI.Xaml.Controls
 			return UnicodeText.GetFirstStrongRightToLeft(insert);
 		}
 
-		// Sets the flag through the live paragraph format, which moves the alignment, as WinUI does: before the input lands,
-		// while the paragraph is still as WinUI's keyboard rule finds it.
-		private void SetParagraphDirection(int position, bool? rightToLeft)
+		// Sets the flag of the paragraphs touched by [start, end) through the live paragraph format, which moves the
+		// alignment, as WinUI does; for input, before it lands, while the paragraph is still as the keyboard rule finds it.
+		// A keystroke or a gesture never throws: paragraphs whose format can't change (protected text) keep their direction,
+		// as WinUI ignores a direction it can't set (TextBoxBase.cpp, SetParagraphDirectionIfEmpty).
+		private void SetParagraphDirection(int start, int end, bool? rightToLeft)
 		{
-			if (rightToLeft is not { } value)
+			if (rightToLeft is not { } value || !Document.CanSetParagraphFormatOverRange(start, end))
 			{
 				return;
 			}
 
-			var range = Document.GetRange(position, position);
+			var range = Document.GetRange(start, end);
 			if ((range.ParagraphFormat.RightToLeft == global::Microsoft.UI.Text.FormatEffect.On) != value)
 			{
 				range.ParagraphFormat.RightToLeft = value ? global::Microsoft.UI.Text.FormatEffect.On : global::Microsoft.UI.Text.FormatEffect.Off;
@@ -120,8 +122,8 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		// Ctrl+Right Shift makes the selection's paragraphs right to left, Ctrl+Left Shift left to right, on the Shift's key-up
-		// with no other key pressed since (measured on WinUI 3; the gesture is RichEdit's). Hosts that don't tell the two
-		// Shift keys apart (the browser, macOS) don't get it.
+		// with no other key pressed since (measured on WinUI 3; the gesture is RichEdit's). Hosts that don't report the side
+		// of a Shift pressed with Ctrl (the browser, macOS, iOS) don't get it.
 		private void TrackDirectionGestureKeyDown(KeyRoutedEventArgs args)
 		{
 			if (args.Key is VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift
@@ -153,8 +155,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var selection = Document.Selection;
-			Document.GetRange(selection.StartPosition, selection.EndPosition).ParagraphFormat.RightToLeft =
-				value ? global::Microsoft.UI.Text.FormatEffect.On : global::Microsoft.UI.Text.FormatEffect.Off;
+			SetParagraphDirection(selection.StartPosition, selection.EndPosition, value);
 		}
 
 		// True for the right Shift, false for the left, null where the host doesn't say (Win32 reports Shift with the scan code).
