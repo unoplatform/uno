@@ -391,7 +391,7 @@ namespace Windows.UI.Tests.Enterprise
 		[Description("Validates that AppBar opens/closes in response to mouse input.")]
 		[TestProperty("TestPass:IncludeOnlyOn", "Desktop")]
 		[TestProperty("Hosting:Mode", "UAP")]
-		[Ignore("MouseHelper not implemented")]
+		[Ignore("Right-click on the page does not toggle Top/BottomAppBar: ContentRootEventListener does not handle RightTapped yet.")]
 		public async Task CanOpenAndCloseUsingMouse()
 		{
 			await CanOpenAndCloseUsingRightTappedEvent(usePen: false);
@@ -400,7 +400,7 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that AppBar opens/closes in response to pen + barrel button.")]
 		[TestProperty("TestPass:IncludeOnlyOn", "Desktop")]
-		[Ignore("MouseHelper not implemented")]
+		[Ignore("Pen input injection is not implemented in the test helpers.")]
 		public async Task CanOpenAndCloseUsingPen()
 		{
 			await CanOpenAndCloseUsingRightTappedEvent(usePen: true);
@@ -489,7 +489,6 @@ namespace Windows.UI.Tests.Enterprise
 		// the page to its content instead.
 		[RequiresFullWindow]
 #if !__SKIA__
-		[Ignore("Test is failing on non-Skia targets https://github.com/unoplatform/uno/issues/17984")]
 #endif
 		public async Task CanOpenMinimalAppBarUsingMouse()
 		{
@@ -517,7 +516,6 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates tapping on the '...' button opens both AppBars if at least one is closed, and closes them if they're both open.")]
 		[TestProperty("TestPass:ExcludeOn", "WindowsCore")]
-		[Ignore("Tapping ExpandButton on a Popup-hosted AppBar raises no Opened. #24486")]
 		public async Task CanOpenAndCloseUsingExpandButton()
 		{
 			TestCleanupWrapper cleanup;
@@ -655,7 +653,6 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that items in an app bar are clickable.")]
 		[TestProperty("TestPass:ExcludeOn", "WindowsCore")]
-		[Ignore("Test is failing on all targets https://github.com/unoplatform/uno/issues/17984")]
 		public async Task CanClickAButtonInAnAppBar()
 		{
 			TestCleanupWrapper cleanup;
@@ -938,7 +935,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the focus shift between last focused element and the appBarButton of a closed AppBar when it is opened/closed.")]
-		[Ignore("Focus is not restored when a Popup-hosted AppBar closes. #24486")]
 		public async Task ValidateFocusShiftWhenClosedUnfocusedAppBarIsOpenedAndClosed()
 		{
 			TestCleanupWrapper cleanup;
@@ -1151,7 +1147,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that AppBars can be placed inside a root (example: Popup, or MediaElement) which requires the LTE to be parented explicitly.")]
-		[Ignore("LTE not implemented")]
 		public async Task ValidateAppBarWithParentedLTE()
 		{
 			// ParentedLTE here refers to the fact that an AppBar placed inside a PopupRoot or
@@ -1692,7 +1687,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the behavior of the LightDismissOverlayMode property when set on Top/Bottom app bars.")]
-		[Ignore("TestServices.Utilities.GetPopupOverlayElement not implemented")]
+		[Ignore("Popup.LightDismissOverlayMode defaults to Auto in Uno and Off in WinUI.")]
 		public async Task ValidateLightDismissOverlayModeForTopBottomAppBars()
 		{
 			TestCleanupWrapper cleanup;
@@ -1980,7 +1975,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that the brush used for the overlay for top/bottom app bars matches the 'AppBarLightDismissOverlayBackground' resource.")]
-		[Ignore("GetPopupOverlayElement not implemented.")]
+		[Ignore("GetPopupOverlayElement returns null: Uno draws the popup overlay as the PopupPanel background.")]
 		public async Task ValidateOverlayBrushForTopBottomAppBars()
 		{
 			TestCleanupWrapper cleanup;
