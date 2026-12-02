@@ -29,6 +29,8 @@ namespace Uno.UI.DataBinding
 		/// <summary>
 		/// Provides the owner of the reference, which requested the current <see cref="WeakReference"/>
 		/// </summary>
+		// Best effort: a concurrent return may let this read a recycled handle. Only ReturnWeakReference reads it,
+		// and there a wrong read just skips the return.
 		public object Owner => _disposed ? null : _ownerHandle?.Target;
 
 		/// <summary>
