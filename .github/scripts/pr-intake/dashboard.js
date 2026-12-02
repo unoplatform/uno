@@ -3,6 +3,7 @@
 const defaultConfig = require('./config');
 const { CHECKS } = require('./checks');
 const { summarizeCi } = require('./checks/ci');
+const { parseCodeowners, ownersFor } = require('./codeowners');
 const { COMMANDS, parseCommands, applyCommands } = require('./commands');
 const { evaluateChecks, decide } = require('./engine');
 const { parsePrType } = require('./pr-type');
@@ -83,24 +84,60 @@ async function findStackParent({ github, owner, repo, baseRef }) {
 	return data[0] ? { number: data[0].number } : null;
 }
 
+async function readFile({ github, owner, repo, path, ref }) {
+	try {
+		const { data } = await github.rest.repos.getContent({ owner, repo, path, ref });
+		return data.type === 'file' ? Buffer.from(data.content, 'base64').toString('utf8') : null;
+	} catch {
+		return null;
+	}
+}
+
 function fileContentLoader({ github, owner, repo, ref }) {
 	const cache = new Map();
-	return async path => {
+	return path => {
 		if (!cache.has(path)) {
-			cache.set(path, (async () => {
-				try {
-					const { data } = await github.rest.repos.getContent({ owner, repo, path, ref });
-					return data.type === 'file' ? Buffer.from(data.content, 'base64').toString('utf8') : null;
-				} catch {
-					return null;
-				}
-			})());
+			cache.set(path, readFile({ github, owner, repo, path, ref }));
 		}
 		return cache.get(path);
 	};
 }
 
-async function actorAccess({ github, owner, repo, login, pr }) {
+/**
+ * Whether `login` owns at least one changed file per CODEOWNERS (catch-all `*` lines don't count).
+ * CODEOWNERS comes from the base branch, or the default branch for stacked PRs, whose base the author controls.
+ */
+async function isCodeOwner({ github, owner, repo, login, pr, config, defaultBranch }) {
+	const ref = config.allowedBaseBranches.some(p => p.test(pr.base.ref)) ? pr.base.ref : defaultBranch;
+	const text = await readFile({ github, owner, repo, path: '.github/CODEOWNERS', ref });
+	if (!text) {
+		return false;
+	}
+	const rules = parseCodeowners(text);
+	const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: pr.number, per_page: 100 });
+	const owners = new Set(files.flatMap(f => ownersFor(rules, f.filename, { ignoreCatchAll: true })).map(o => o.toLowerCase()));
+	if (owners.has(`@${login.toLowerCase()}`)) {
+		return true;
+	}
+	for (const team of owners) {
+		const match = /^@([^/]+)\/(.+)$/.exec(team);
+		if (!match || match[1] !== owner.toLowerCase()) {
+			continue;
+		}
+		try {
+			// Needs a token that can read org teams (`members: read`); GITHUB_TOKEN can't, so team owners are then not recognized.
+			const { data } = await github.rest.teams.getMembershipForUserInOrg({ org: owner, team_slug: match[2], username: login });
+			if (data.state === 'active') {
+				return true;
+			}
+		} catch {
+			// Not a member, or the token can't tell.
+		}
+	}
+	return false;
+}
+
+async function actorAccess({ github, owner, repo, login, pr, config, defaultBranch }) {
 	let isWriter = false;
 	try {
 		const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ owner, repo, username: login });
@@ -108,7 +145,33 @@ async function actorAccess({ github, owner, repo, login, pr }) {
 	} catch {
 		isWriter = false;
 	}
-	return { isAuthor: login === pr.user.login, isWriter };
+	let owns;
+	return {
+		isAuthor: login === pr.user.login,
+		isWriter,
+		isCodeOwner: () => (owns ??= isCodeOwner({ github, owner, repo, login, pr, config, defaultBranch })),
+	};
+}
+
+/** GitHub writes available to commands. */
+function commandOps({ github, owner, repo, pr }) {
+	const pull = { owner, repo, pull_number: pr.number };
+	return {
+		markDraft: () => convertToDraft({ github, pr }),
+		addLabel: async name => {
+			await github.rest.issues.getLabel({ owner, repo, name }).catch(() => {
+				throw new Error(`there is no \`${name}\` label`);
+			});
+			await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: [name] });
+		},
+		removeLabel: name => github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name }).catch(() => {
+			throw new Error(`\`${name}\` is not on this PR`);
+		}),
+		close: () => github.rest.pulls.update({ ...pull, state: 'closed' }),
+		reopen: () => github.rest.pulls.update({ ...pull, state: 'open' }),
+		updateBranch: () => github.rest.pulls.updateBranch({ ...pull, expected_head_sha: pr.head.sha }),
+		rename: title => github.rest.pulls.update({ ...pull, title }),
+	};
 }
 
 async function convertToDraft({ github, pr }) {
@@ -153,20 +216,7 @@ async function buildContext({ github, owner, repo, pr, config }) {
 async function processPull({ github, context, core, number, options }) {
 	const { config, checks, commands, enforce, botLogin, sleep, now } = options;
 	const { owner, repo } = context.repo;
-	const pr = await getPull({ github, owner, repo, number, sleep });
-	if (pr.state !== 'open') {
-		core.info(`#${number} is ${pr.state}, skipping.`);
-		return null;
-	}
-
-	const setStatus = (state, description, targetUrl) => github.rest.repos.createCommitStatus({
-		owner, repo, sha: pr.head.sha, state, description, context: config.statusContext, target_url: targetUrl,
-	});
-
-	if (isExempt(pr.user, config)) {
-		await setStatus('success', 'Automated PR, intake checks skipped');
-		return { exempt: true };
-	}
+	let pr = await getPull({ github, owner, repo, number, sleep });
 
 	const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: number, per_page: 100 });
 	const existing = comments.find(c => isDashboardComment(c) || (botLogin && c.user?.login === botLogin && c.body?.includes('pr-intake:dashboard')));
@@ -177,9 +227,43 @@ async function processPull({ github, context, core, number, options }) {
 	if (comment && comment.user?.type !== 'Bot') {
 		const parsed = parseCommands(comment.body, config.commandTrigger);
 		if (parsed.length > 0) {
-			const access = await actorAccess({ github, owner, repo, login: comment.user.login, pr });
-			commandOutcomes = applyCommands(parsed, { commands, checks, state, actor: comment.user.login, actorAccess: access, now, trigger: config.commandTrigger });
+			const defaultBranch = context.payload.repository?.default_branch ?? 'master';
+			const access = await actorAccess({ github, owner, repo, login: comment.user.login, pr, config, defaultBranch });
+			commandOutcomes = await applyCommands(parsed, {
+				commands, checks, state, actor: comment.user.login, actorAccess: access, now, trigger: config.commandTrigger,
+				pr: { state: pr.state }, ops: commandOps({ github, owner, repo, pr }), config,
+			});
+			if (commandOutcomes.some(o => o.ok && o.name !== 'recheck')) {
+				pr = await getPull({ github, owner, repo, number, sleep });
+			}
 		}
+	}
+
+	const respondToCommands = async () => {
+		if (!comment || commandOutcomes.length === 0) {
+			return;
+		}
+		if (commandOutcomes.every(o => o.ok)) {
+			await github.rest.reactions.createForIssueComment({ owner, repo, comment_id: comment.id, content: '+1' });
+		} else {
+			await github.rest.issues.createComment({ owner, repo, issue_number: number, body: renderCommandReply(commandOutcomes, config.commandTrigger) });
+		}
+	};
+
+	if (pr.state !== 'open') {
+		await respondToCommands();
+		core.info(`#${number} is ${pr.state}, skipping.`);
+		return null;
+	}
+
+	const setStatus = (state, description, targetUrl) => github.rest.repos.createCommitStatus({
+		owner, repo, sha: pr.head.sha, state, description, context: config.statusContext, target_url: targetUrl,
+	});
+
+	if (isExempt(pr.user, config)) {
+		await respondToCommands();
+		await setStatus('success', 'Automated PR, intake checks skipped');
+		return { exempt: true };
 	}
 
 	// Run events only refresh an existing dashboard, so they never race the PR event creating one.
@@ -222,13 +306,7 @@ async function processPull({ github, context, core, number, options }) {
 		});
 	}
 
-	if (comment && commandOutcomes.length > 0) {
-		if (commandOutcomes.every(o => o.ok)) {
-			await github.rest.reactions.createForIssueComment({ owner, repo, comment_id: comment.id, content: '+1' });
-		} else {
-			await github.rest.issues.createComment({ owner, repo, issue_number: number, body: renderCommandReply(commandOutcomes, config.commandTrigger) });
-		}
-	}
+	await respondToCommands();
 
 	await setStatus(decision.state, decision.description, dashboardUrl);
 	core.info(`#${number}: ${decision.state} - ${decision.description}`);
