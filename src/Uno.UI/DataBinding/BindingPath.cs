@@ -22,7 +22,7 @@ using Uno.UI.Helpers;
 
 namespace Uno.UI.DataBinding
 {
-	[DebuggerDisplay("Path={_path} DataContext={_dataContextWeakStorage?.Target}")]
+	[DebuggerDisplay("Path={_path} DataContext={_dataContextWeakStorage?.TargetOrNull}")]
 	internal partial class BindingPath : IDisposable
 	{
 		private static List<IPropertyChangedRegistrationHandler> _propertyChangedHandlers = new List<IPropertyChangedRegistrationHandler>(2);
