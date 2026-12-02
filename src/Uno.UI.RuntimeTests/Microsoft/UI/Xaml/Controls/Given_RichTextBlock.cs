@@ -228,8 +228,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 2, 300, (int)lineHeight - 4), Colors.Red, tolerance: 10);
 			}
 
-			var secondTop = (int)(lineHeight + offset) + 2;
-			ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, secondTop, 300, (int)lineHeight - 4), Colors.Red, tolerance: 10);
+			// Line heights differ per font, so the second line can start above the host on WinUI.
+			var secondTop = Math.Max(0, (int)(lineHeight + offset) + 2);
+			var secondBottom = (int)(2 * lineHeight + offset) - 2;
+			ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, secondTop, 300, secondBottom - secondTop), Colors.Red, tolerance: 10);
 		}
 
 		#endregion
