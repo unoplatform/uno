@@ -1,0 +1,36 @@
+# Untrusted half of the AI first-pass review (see claude-code-review.yml).
+#
+# Runs on `pull_request`, so for fork PRs it has no secrets and a read-only
+# token, and a fork can even rewrite this file. It only records which PR and
+# commit the run belongs to; the privileged workflow treats that as a hint and
+# verifies it against GitHub's own data before doing anything.
+
+name: AI Review Collect
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions: {}
+
+jobs:
+  collect:
+    if: github.repository == 'unoplatform/uno' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record PR number and head SHA
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ai-review"
+          printf '{"number":%d,"head_sha":"%s"}\n' "$PR_NUMBER" "$HEAD_SHA" > "$RUNNER_TEMP/ai-review/pr.json"
+
+      - name: Upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ai-review-pr
+          path: ${{ runner.temp }}/ai-review/pr.json
+          retention-days: 1
+          if-no-files-found: error
