@@ -205,11 +205,11 @@ public class Given_ListViewItemPresenter_Properties
 	[TestMethod]
 	public async Task When_Alias_Style_Setter_Removed_TemplateBinding_Is_Not_Clobbered()
 	{
-		var control = (ContentControl)XamlReader.Load(
+		var control = (ListViewItem)XamlReader.Load(
 			"""
-			<ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Padding="7">
-				<ContentControl.Template>
-					<ControlTemplate TargetType="ContentControl">
+			<ListViewItem xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Padding="7">
+				<ListViewItem.Template>
+					<ControlTemplate TargetType="ListViewItem">
 						<ListViewItemPresenter Padding="{TemplateBinding Padding}">
 							<ListViewItemPresenter.Style>
 								<Style TargetType="ListViewItemPresenter">
@@ -218,8 +218,8 @@ public class Given_ListViewItemPresenter_Properties
 							</ListViewItemPresenter.Style>
 						</ListViewItemPresenter>
 					</ControlTemplate>
-				</ContentControl.Template>
-			</ContentControl>
+				</ListViewItem.Template>
+			</ListViewItem>
 			""");
 
 		await UITestHelper.Load(control);
