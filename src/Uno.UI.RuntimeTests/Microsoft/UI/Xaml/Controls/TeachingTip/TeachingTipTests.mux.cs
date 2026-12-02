@@ -242,7 +242,6 @@ public class TeachingTipTests
 		});
 	}
 
-
 	[TestMethod]
 	public async Task VerifySubTitleBlockVisibilityOnInitialUnset()
 	{
@@ -254,18 +253,31 @@ public class TeachingTipTests
 			TestServices.WindowHelper.WindowContent = teachingTip;
 		});
 
-		await TestServices.WindowHelper.WaitForIdle();
-
-		RunOnUIThread.Execute(() =>
+		// Uno specific: the runner does not reset the window content between tests, so clean up here.
+		try
 		{
-			Verify.AreEqual("", teachingTip.Title);
-			Verify.AreEqual(Visibility.Collapsed,
-				TeachingTipTestHooks.GetTitleVisibility(teachingTip));
-			Verify.AreEqual("", teachingTip.Subtitle);
-			Verify.AreEqual(Visibility.Collapsed,
-				TeachingTipTestHooks.GetSubtitleVisibility(teachingTip));
-		});
+			await TestServices.WindowHelper.WaitForIdle();
+
+			RunOnUIThread.Execute(() =>
+			{
+				Verify.AreEqual("", teachingTip.Title);
+				Verify.AreEqual(Visibility.Collapsed,
+					TeachingTipTestHooks.GetTitleVisibility(teachingTip));
+				Verify.AreEqual("", teachingTip.Subtitle);
+				Verify.AreEqual(Visibility.Collapsed,
+					TeachingTipTestHooks.GetSubtitleVisibility(teachingTip));
+			});
+		}
+		finally
+		{
+			RunOnUIThread.Execute(() =>
+			{
+				teachingTip.IsOpen = false;
+				TestServices.WindowHelper.WindowContent = null;
+			});
+		}
 	}
+
 	[TestMethod]
 	public void TeachingTipHeroContentPlacementTest()
 	{
