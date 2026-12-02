@@ -124,7 +124,7 @@ internal sealed class WaylandEglGraphicsContext : IWaylandGraphicsContext, IGLDe
 		return _target;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		Committed = false;
 		if (!_frameAcquired)

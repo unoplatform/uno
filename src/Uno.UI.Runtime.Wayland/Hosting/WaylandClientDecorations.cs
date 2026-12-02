@@ -222,7 +222,7 @@ internal sealed class WaylandClientDecorations : IDisposable
 		{
 			Draw(session);
 		}
-		_context.Present();
+		_context.Present(null);
 		_redraw.CompleteRedraw(_context.Committed);
 		if (_context.Committed)
 		{

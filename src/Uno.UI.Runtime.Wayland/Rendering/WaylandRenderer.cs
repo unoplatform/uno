@@ -160,9 +160,7 @@ internal sealed class WaylandRenderer : IDisposable, ISwapChain
 		return _context.AcquireRenderTarget(size.Width, size.Height);
 	}
 
-	void ISwapChain.SetPresentDamage(Windows.Foundation.Rect[]? damage) => _context.SetPresentDamage(damage);
-
-	void ISwapChain.Present() => _context.Present();
+	void ISwapChain.Present(Windows.Foundation.Rect[]? damage) => _context.Present(damage);
 
 	private void Attach(IWaylandGraphicsContext context)
 	{

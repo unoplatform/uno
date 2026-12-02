@@ -32,7 +32,6 @@ internal sealed class WaylandSoftwareGraphicsContext : IWaylandGraphicsContext
 	// Accumulated since the last commit, so frames that could not be committed are still reported.
 	private readonly List<(int X, int Y, int Width, int Height)> _damage = new();
 	private bool _damageWhole = true;
-	private bool _damageReported;
 
 	// Buffer release events arrive on the dispatch thread and are posted to the owner thread.
 	public WaylandSoftwareGraphicsContext(WlSurface surface, WlShm shm, Action<Action> postToOwner, WaylandCommitGate prepareCommit)
@@ -65,13 +64,11 @@ internal sealed class WaylandSoftwareGraphicsContext : IWaylandGraphicsContext
 			_damageWhole = true;
 		}
 		_frameAcquired = true;
-		_damageReported = false;
 		return _target!;
 	}
 
-	public void SetPresentDamage(Rect[]? damage)
+	private void AddDamage(Rect[]? damage)
 	{
-		_damageReported = true;
 		if (damage is null || _damageWhole || _damage.Count + damage.Length > MaximumDamageRects)
 		{
 			_damageWhole = true;
@@ -86,7 +83,7 @@ internal sealed class WaylandSoftwareGraphicsContext : IWaylandGraphicsContext
 		}
 	}
 
-	public void Present()
+	public void Present(Rect[]? damage)
 	{
 		Committed = false;
 		if (!_frameAcquired || _target is not { } target || _disposed)
@@ -94,10 +91,7 @@ internal sealed class WaylandSoftwareGraphicsContext : IWaylandGraphicsContext
 			return;
 		}
 		_frameAcquired = false;
-		if (!_damageReported)
-		{
-			_damageWhole = true;
-		}
+		AddDamage(damage);
 		// A frame that cannot be committed stays in the target and is copied by a later present.
 		if (GetAvailableBuffer(target.Width, target.Height) is not { } buffer)
 		{

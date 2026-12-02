@@ -463,8 +463,10 @@ public partial class CompositionTarget
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Render)} ends");
 	}
 
-	private IGeometry Draw(ISwapChain swapChain, Matrix4x4? rootTransform = null, Action<IDrawingSession>? overlay = null)
+	// presentDamage receives what the frame repainted, for ISwapChain.Present: null unless the frame was drawn with damage.
+	private IGeometry Draw(ISwapChain swapChain, out Rect[]? presentDamage, Matrix4x4? rootTransform = null, Action<IDrawingSession>? overlay = null)
 	{
+		presentDamage = null;
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)}");
 		var phaseDrawT0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
 
@@ -553,7 +555,7 @@ public partial class CompositionTarget
 				&& !_forceFullRepaint
 				&& !drawsOutsideDamage;
 			var deviceDamage = useDamage ? ToDevicePixels(lastRenderedFrame.damage!, rasterizationScale) : null;
-			swapChain.SetPresentDamage(nothingChanged ? [] : deviceDamage);
+			presentDamage = nothingChanged ? [] : deviceDamage;
 
 			using var fpsHelperDisposable = _fpsHelper.BeginFrame();
 			var presentedUnchanged = nothingChanged;
