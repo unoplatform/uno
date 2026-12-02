@@ -61,7 +61,8 @@ jobs:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # A backfill may wait out the hourly rate limit.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 5 }}
     steps:
     - name: Checkout base branch scripts
       uses: actions/checkout@v7
