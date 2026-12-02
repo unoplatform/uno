@@ -1259,8 +1259,9 @@ namespace Microsoft.UI.Text
 			}
 
 			// Relative targets resolve against wherever the exported RTF is opened, so only forward-relative paths
-			// are kept. Readers may percent-decode the target first.
-			var decoded = Uri.UnescapeDataString(target);
+			// are kept. Readers may percent-decode the path first, so the query/fragment is split off before decoding.
+			var queryStart = target.IndexOfAny(['?', '#']);
+			var decoded = Uri.UnescapeDataString(queryStart < 0 ? target : target[..queryStart]);
 			return !decoded.StartsWith('/')
 				&& !decoded.Contains('\\')
 				&& !decoded.Contains(':')
@@ -1269,8 +1270,7 @@ namespace Microsoft.UI.Text
 
 			static bool ClimbsOutOfDocumentFolder(string path)
 			{
-				var pathEnd = path.IndexOfAny(['?', '#']);
-				foreach (var segment in (pathEnd < 0 ? path : path[..pathEnd]).Split('/'))
+				foreach (var segment in path.Split('/'))
 				{
 					// Windows trims trailing spaces and dots from path segments, so a segment like ".. " climbs out too.
 					if (segment.Trim(' ').Length >= 2 && segment.Trim('.', ' ').Length == 0)
