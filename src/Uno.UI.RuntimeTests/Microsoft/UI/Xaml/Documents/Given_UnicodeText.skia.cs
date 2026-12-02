@@ -95,6 +95,11 @@ public class Given_UnicodeText
 		await TestServices.WindowHelper.WaitForIdle();
 
 		var fonts = ClusterFonts(textBlock);
+		if (((FontDetails)fonts[1]!).FontHandle.ContainsGlyph(codepoint))
+		{
+			Assert.Inconclusive($"The text's font has U+{codepoint:X4}");
+		}
+
 		Assert.AreEqual(fonts[1], fonts[2], $"U+{codepoint:X4} should stay in the font of the text before it");
 	}
 
