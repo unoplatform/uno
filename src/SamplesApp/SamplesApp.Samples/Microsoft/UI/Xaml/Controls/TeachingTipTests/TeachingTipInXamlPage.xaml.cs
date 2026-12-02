@@ -19,10 +19,27 @@ public sealed partial class TeachingTipInXamlPage : MUXTestPage
 	{
 		this.InitializeComponent();
 #if HAS_UNO
-		TeachingTipTestHooks.IdleStatusChanged += TeachingTipTestHooks_IdleStatusChanged;
-		TeachingTipTestHooks.OpenedStatusChanged += TeachingTipTestHooks_OpenedStatusChanged;
+		// Uno specific: the hooks are static, so subscribe only while the page is loaded to avoid leaking it.
+		Loaded += OnLoaded;
+		Unloaded += OnUnloaded;
 #endif
 	}
+
+#if HAS_UNO
+	private void OnLoaded(object sender, RoutedEventArgs e)
+	{
+		TeachingTipTestHooks.IdleStatusChanged += TeachingTipTestHooks_IdleStatusChanged;
+		TeachingTipTestHooks.OpenedStatusChanged += TeachingTipTestHooks_OpenedStatusChanged;
+		TeachingTipTestHooks_IdleStatusChanged(TestTeachingTip, null);
+		TeachingTipTestHooks_OpenedStatusChanged(TestTeachingTip, null);
+	}
+
+	private void OnUnloaded(object sender, RoutedEventArgs e)
+	{
+		TeachingTipTestHooks.IdleStatusChanged -= TeachingTipTestHooks_IdleStatusChanged;
+		TeachingTipTestHooks.OpenedStatusChanged -= TeachingTipTestHooks_OpenedStatusChanged;
+	}
+#endif
 
 	private void OpenTeachingTipButton_Click(object sender, RoutedEventArgs e)
 	{
