@@ -794,18 +794,14 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 		return null;
 	}
 
-	// NotifyPropertyChangedEvent drops the events of a peer that has no provider (no UIA client has asked
-	// about it), so evaluating its automatic properties on every arrange is wasted work. Same lookup as there.
-	// The peer's baseline is refreshed when its provider is created (SeedAutomaticPropertyBaseline).
+	// A peer with no provider can't deliver events (NotifyPropertyChangedEvent drops them), so layout skips it;
+	// its baseline is refreshed when the provider is created (SeedAutomaticPropertyBaseline).
+	// Keep in step with the lookup NotifyPropertyChangedEvent delivers through: this gate may skip a peer only
+	// when that lookup finds no provider, and is deliberately looser for EventsSource peers (see below).
 	protected override bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer)
 	{
-		if (!IsAccessibilityEnabled)
-		{
-			return false;
-		}
-
-		// A peer whose events go to another peer's provider (EventsSource) can't be seeded when that provider
-		// is created: nothing lists the peers that point at a source. Keep evaluating it on every arrange.
+		// A peer that reports through another peer's provider (EventsSource) can't be seeded: nothing lists
+		// the peers pointing at a source. Keep evaluating it on every arrange.
 		if (!ReferenceEquals(peer.ResolveProviderPeer(resolveEventsSource: true), peer))
 		{
 			return true;
@@ -814,26 +810,28 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 		return FindExistingProviderForPeer(peer) is not null;
 	}
 
-	// While a peer has no provider, CanReceiveAutomaticPropertyChanges stops layout from refreshing its
-	// IsOffscreen/IsEnabled/Name/ItemStatus baseline. Refresh it, raising nothing, as the provider is created,
-	// so a client that reads the provider now is notified of the next change, and only of a real one.
+	// Refreshes the baseline raising nothing, so a client reading the new provider is notified of the next
+	// change only. UIA calls providers on the UI thread (UseComThreading), so this runs inline; IsOffscreen
+	// reads the visual tree, so anywhere else it is queued.
 	private void SeedAutomaticPropertyBaseline(AutomationPeer peer)
 	{
-		// UIA calls providers on the thread that created the root provider (UseComThreading), which is the
-		// UI thread, so this normally runs inline. IsOffscreen reads the visual tree, so never run it elsewhere.
 		if (!_dispatcherQueue.HasThreadAccess)
 		{
 			_dispatcherQueue.TryEnqueue(() => SeedAutomaticPropertyBaseline(peer));
 			return;
 		}
 
-		peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: false);
+		if (!IsDisposed)
+		{
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: false);
+		}
 	}
 
 	// ──────────────────────────────────────────────────────────────
 	//  Automation peer listener — UIA-style dispatch overrides
 	// ──────────────────────────────────────────────────────────────
 
+	// Delivery lookup: CanReceiveAutomaticPropertyChanges must never skip a peer this finds a provider for.
 	public override void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
 	{
 		if (!IsAccessibilityEnabled)
