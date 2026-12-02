@@ -94,14 +94,21 @@ function readCodeowners(root) {
 }
 
 async function run({ github, context, core, codeownersText }) {
-	const pr = context.payload.pull_request;
-	if (!pr) {
+	const eventPr = context.payload.pull_request;
+	if (!eventPr) {
 		core.info('No pull_request payload, skipping.');
 		return;
 	}
 
 	const { owner, repo } = context.repo;
-	const issue = { owner, repo, issue_number: pr.number };
+	const issue = { owner, repo, issue_number: eventPr.number };
+
+	// The payload is a snapshot from when the event fired; a queued run can be stale.
+	const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: eventPr.number });
+	if (pr.head.sha !== eventPr.head.sha) {
+		core.info(`Head moved from ${eventPr.head.sha} to ${pr.head.sha}; the run for the newer push will label it.`);
+		return;
+	}
 
 	const text = codeownersText ?? readCodeowners(process.env.GITHUB_WORKSPACE || process.cwd());
 	if (text == null) {
@@ -120,8 +127,7 @@ async function run({ github, context, core, codeownersText }) {
 		rules: parseCodeowners(text ?? ''),
 	});
 
-	const current = await github.paginate(github.rest.issues.listLabelsOnIssue, { ...issue, per_page: 100 });
-	const { add, remove } = planLabelChanges(desired, current.map(l => l.name));
+	const { add, remove } = planLabelChanges(desired, pr.labels.map(l => l.name));
 	core.info(`Desired: ${JSON.stringify(desired)}; adding [${add}], removing [${remove}]`);
 
 	if (add.length > 0) {
