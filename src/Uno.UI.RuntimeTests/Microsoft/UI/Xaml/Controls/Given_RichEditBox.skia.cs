@@ -397,6 +397,69 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26841")]
+		public async Task When_Native_Text_Mirrors_Paragraph_Marks_As_LF_Then_Only_The_Edit_Is_Replaced()
+		{
+			var SUT = new RichEditBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Document.SetText(TextSetOptions.None, "a\rb\rc");
+				SUT.Document.GetRange(2, 3).CharacterFormat.Bold = FormatEffect.On;
+				SUT.Document.GetRange(2, 3).ParagraphFormat.Alignment = ParagraphAlignment.Center;
+				SUT.Document.Selection.SetRange(3, 3);
+				SUT.Document.ClearUndoRedoHistory();
+
+				((IImeSessionHost)SUT).UpdateTextFromNative("a\nbX\nc", 4, 0);
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual("a\rbX\rc", text);
+				Assert.AreEqual(FormatEffect.On, SUT.Document.GetRange(2, 3).CharacterFormat.Bold);
+				Assert.AreEqual(ParagraphAlignment.Center, SUT.Document.GetRange(2, 3).ParagraphFormat.Alignment);
+				Assert.AreEqual(4, SUT.Document.Selection.StartPosition);
+				Assert.AreEqual(4, SUT.Document.Selection.EndPosition);
+
+				SUT.Document.Undo();
+
+				GetTextWithoutFinalEop(SUT.Document, out text);
+				Assert.AreEqual("a\rb\rc", text);
+				Assert.AreEqual(FormatEffect.On, SUT.Document.GetRange(2, 3).CharacterFormat.Bold);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26841")]
+		public async Task When_Native_Newline_Is_Typed_Between_Paragraphs_Then_Surrounding_Formatting_Is_Preserved()
+		{
+			var SUT = new RichEditBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Document.SetText(TextSetOptions.None, "ab\rcd");
+				SUT.Document.GetRange(1, 2).CharacterFormat.Bold = FormatEffect.On;
+				SUT.Document.Selection.SetRange(1, 1);
+
+				((IImeSessionHost)SUT).UpdateTextFromNative("a\nb\ncd", 2, 0);
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual("a\rb\rcd", text);
+				Assert.AreEqual(FormatEffect.On, SUT.Document.GetRange(2, 3).CharacterFormat.Bold);
+				Assert.AreEqual(FormatEffect.Off, SUT.Document.GetRange(4, 6).CharacterFormat.Bold);
+				Assert.AreEqual(2, SUT.Document.Selection.StartPosition);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_Native_Paste_Replaces_Selection_And_Preserves_Rich_State()
 		{
 			var SUT = new RichEditBox();

@@ -888,7 +888,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var oldText = GetPlainTextContent();
 			var textChanged = !NativeTextMatchesDocument(text, oldText);
-			var diff = textChanged ? GetTextDiff(oldText, text) : default;
+			var diff = textChanged ? GetTextDiff(oldText, text, newTextIsNative: true) : default;
 			var nativeTextNeedsCorrection = false;
 			if (IsReadOnly
 				|| (_isComposing && !_platformTextApplyInProgress && !_compositionAppliedByPlatform)
@@ -950,8 +950,7 @@ namespace Microsoft.UI.Xaml.Controls
 			// reapply typing restrictions (for example during an AcceptsReturn transition).
 			for (var i = 0; i < nativeText.Length; i++)
 			{
-				if (nativeText[i] != documentText[i]
-					&& (nativeText[i] != '\n' || documentText[i] != '\r'))
+				if (!IsSameCharacter(documentText[i], nativeText[i], newCharacterIsNative: true))
 				{
 					return false;
 				}
@@ -990,18 +989,18 @@ namespace Microsoft.UI.Xaml.Controls
 			return global::Microsoft.UI.Text.TextHistoryKind.None;
 		}
 
-		private static TextDiff GetTextDiff(string oldText, string newText)
+		private static TextDiff GetTextDiff(string oldText, string newText, bool newTextIsNative = false)
 		{
 			var max = Math.Min(oldText.Length, newText.Length);
 			var prefix = 0;
-			while (prefix < max && oldText[prefix] == newText[prefix])
+			while (prefix < max && IsSameCharacter(oldText[prefix], newText[prefix], newTextIsNative))
 			{
 				prefix++;
 			}
 
 			var suffix = 0;
 			while (suffix < max - prefix
-				&& oldText[oldText.Length - 1 - suffix] == newText[newText.Length - 1 - suffix])
+				&& IsSameCharacter(oldText[oldText.Length - 1 - suffix], newText[newText.Length - 1 - suffix], newTextIsNative))
 			{
 				suffix++;
 			}
@@ -1011,6 +1010,11 @@ namespace Microsoft.UI.Xaml.Controls
 				oldText.Length - prefix - suffix,
 				newText.Length - prefix - suffix);
 		}
+
+		// A native editor's LF can be the mirror of an unchanged TOM paragraph mark (CR).
+		private static bool IsSameCharacter(char documentCharacter, char newCharacter, bool newCharacterIsNative)
+			=> documentCharacter == newCharacter
+				|| (newCharacterIsNative && documentCharacter == '\r' && newCharacter == '\n');
 
 		private static int RebaseNativePosition(int position, TextDiff diff)
 		{
