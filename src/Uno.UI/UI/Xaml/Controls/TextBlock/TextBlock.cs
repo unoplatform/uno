@@ -1778,7 +1778,7 @@ namespace Microsoft.UI.Xaml.Controls
 					IgnoreTrailingCharacterSpacing,
 					out size,
 					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
-					defaultLineMetricsFont: lineFollowsDrawnFonts ? null : GetDefaultFontDetails(FontWeights.Normal, FontStretch.Normal, FontStyle.Normal),
+					defaultLineMetricsFont: lineFollowsDrawnFonts ? null : GetDefaultLineMetricsFont(),
 					lineFollowsDrawnFonts: lineFollowsDrawnFonts,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
@@ -1957,6 +1957,12 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		/// <returns>Computed line height</returns>
 		private FontDetails GetDefaultFontDetails() => GetDefaultFontDetails(FontWeight, FontStretch, FontStyle);
+
+		// The regular face of the block's family, or null when the block's own face already is it (as Inline.LineMetricsFontInfo).
+		private FontDetails? GetDefaultLineMetricsFont()
+			=> FontWeight.Weight == FontWeights.Normal.Weight && FontStretch == FontStretch.Normal && FontStyle == FontStyle.Normal
+				? null
+				: GetDefaultFontDetails(FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 
 		private FontDetails GetDefaultFontDetails(FontWeight weight, FontStretch stretch, FontStyle style)
 		{
