@@ -25,6 +25,10 @@ public class SpellCheckingService : ISpellCheckingService
 	// found only in the previous one moves back to the current one.
 	internal const int RememberedVerdictsPerGeneration = 32 * 1024;
 
+	// Hunspell calls a word this long or longer misspelled without looking it up, so its verdict isn't remembered: a
+	// keystroke inside a long run of letters would otherwise keep a new copy of the whole run.
+	internal static readonly int UncheckedWordLength = new QueryOptions().MaxWordLen;
+
 	private readonly List<WordList> _wordLists = GetWordLists();
 	// Layouts call the service on the UI thread; the lock keeps the two generations consistent for any other caller.
 	private readonly object _verdictsGate = new();
@@ -97,6 +101,11 @@ public class SpellCheckingService : ISpellCheckingService
 
 	private bool IsCorrect(ReadOnlySpan<char> word)
 	{
+		if (word.Length >= UncheckedWordLength)
+		{
+			return false;
+		}
+
 		if (_verdicts.TryGetValue(word, out var correct))
 		{
 			return correct;

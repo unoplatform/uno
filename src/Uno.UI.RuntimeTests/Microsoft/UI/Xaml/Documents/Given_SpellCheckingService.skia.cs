@@ -45,6 +45,9 @@ public class Given_SpellCheckingService
 	private static int GenerationSize
 		=> (int)_serviceType!.GetField("RememberedVerdictsPerGeneration", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
 
+	private static int UncheckedWordLength
+		=> (int)_serviceType!.GetField("UncheckedWordLength", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+
 	// Words made of letters only (numbers aren't checked), all different.
 	private static string DistinctWords(int count, out List<int> boundaries, string suffix = "")
 	{
@@ -167,5 +170,34 @@ public class Given_SpellCheckingService
 		var lookups = DictionaryLookups(service);
 		service.SpellCheck(boundaries.Skip(tail).Select(b => b - start).ToList(), text.Substring(start));
 		Assert.AreEqual(lookups, DictionaryLookups(service));
+	}
+
+	[TestMethod]
+	public void When_A_Word_Is_Too_Long_To_Check_Then_It_Is_Misspelled_And_Not_Remembered()
+	{
+		var service = CreateService();
+		var length = UncheckedWordLength;
+		Assert.AreEqual(100, length, "Hunspell's default longest word changed: check what it answers for longer ones.");
+
+		// Typing inside a long run of letters: each keystroke makes a new word of that length.
+		var run = new string('a', 10 * length);
+		for (var i = 0; i < 20; i++)
+		{
+			var text = run.Insert(run.Length / 2, ((char)('a' + i)).ToString()) + " short";
+			var boundaries = new List<int> { text.Length - 5, text.Length };
+
+			var corrections = service.SpellCheck(boundaries, text);
+
+			Assert.AreEqual((0, text.Length - 6), corrections[0], "A word this long is always misspelled.");
+			Assert.IsNull(corrections[1]);
+		}
+
+		Assert.AreEqual(1, RememberedVerdicts(service), "Only \"short\" is remembered.");
+
+		// One letter shorter, the word is looked up and remembered as before.
+		var checkedWord = new string('a', length - 1);
+		var checkedCorrections = service.SpellCheck(new List<int> { checkedWord.Length }, checkedWord);
+		Assert.AreEqual((0, checkedWord.Length), checkedCorrections[0]);
+		Assert.AreEqual(2, RememberedVerdicts(service));
 	}
 }
