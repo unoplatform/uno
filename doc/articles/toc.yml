@@ -411,6 +411,8 @@
         href: uno-development/contributing-intro.md
       - name: Code of Conduct
         href: https://github.com/unoplatform/uno/blob/master/CODE_OF_CONDUCT.md
+      - name: AI contribution policy
+        href: https://github.com/unoplatform/uno/blob/master/AI_POLICY.md
       - name: Ways to contribute
         href: uno-development/ways-to-contribute.md
       - name: How Uno works

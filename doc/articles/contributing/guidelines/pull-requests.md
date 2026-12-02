@@ -62,7 +62,16 @@ Make sure that:
 
 - If you're fixing a regression introduced by a PR that has not been released in a stable version yet, use the `reg` category. Example: `fix(reg): Fixing issue of previous PR`.
 
-When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it.
+When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it:
+
+- Tick exactly **one** PR type. The PR is labeled from it. If more than one type applies, split the PR.
+- Link the issue the PR fixes on the first line (`closes #123`, or `closes owner/repo#123` for an issue in another repository). Documentation-only PRs don't need one.
+- Small, focused PRs with tests get reviewed first. Keep unrelated changes in a separate PR.
+- Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).
+
+### Using AI tools
+
+AI tools are welcome, but you must understand and be able to explain every change you submit, and pull requests or issues opened by autonomous agents are closed. See the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) for details.
 
 If you haven't [added tests](creating-tests.md) appropriate to your changes, the reviewers will probably ask you to add some.
 
