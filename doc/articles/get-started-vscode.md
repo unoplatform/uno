@@ -14,7 +14,7 @@ See these sections for information about using Uno Platform with:
 
 - [**Visual Studio Code**](https://code.visualstudio.com/)
 - The [Uno Platform Visual Studio Code](https://marketplace.visualstudio.com/items?itemName=unoplatform.vscode) Extension
-- For Linux, install [OpenJDK 21](https://learn.microsoft.com/java/openjdk/install#install-on-ubuntu) for Android development.
+- For Linux, install OpenJDK 21 for Android development: follow the Ubuntu steps in [Install the Microsoft Build of OpenJDK](https://learn.microsoft.com/java/openjdk/install#install-on-linux), installing the `msopenjdk-21` package.
 
 ## Check your environment
 
