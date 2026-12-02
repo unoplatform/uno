@@ -517,7 +517,7 @@ public class Given_AppWindow
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_Minimized_Then_Window_Keeps_Its_Bounds()
 	{
-		AssertPositioningAndSizingSupport();
+		AssertPositioningSupport();
 
 		var content = new Microsoft.UI.Xaml.Controls.Grid();
 		var newWindow = new Window { Content = content };
