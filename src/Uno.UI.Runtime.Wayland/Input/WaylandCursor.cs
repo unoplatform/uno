@@ -107,9 +107,26 @@ internal sealed unsafe class WaylandCursor : IDisposable
 		var buffer = ImageGetBuffer((nint)image);
 		if (buffer != 0)
 		{
-			Trace($"cursor: {cursor.Type} -> theme cursor {name} {image->Width}x{image->Height} scale={_scale} serial={serial}");
-			_surface.Show(serial, buffer, checked((int)image->Width), checked((int)image->Height), (int)image->HotspotX / _scale, (int)image->HotspotY / _scale, _scale);
+			var width = checked((int)image->Width);
+			var height = checked((int)image->Height);
+			var bufferScale = GetBufferScale(width, height, _scale);
+			Trace($"cursor: {cursor.Type} -> theme cursor {name} {width}x{height} scale={bufferScale} serial={serial}");
+			_surface.Show(serial, buffer, width, height, (int)image->HotspotX / bufferScale, (int)image->HotspotY / bufferScale, bufferScale);
 		}
+	}
+
+	// A theme without the requested size returns its nearest one, and a buffer whose size isn't a multiple of its
+	// scale is a protocol error (invalid_size): use the largest scale that divides it.
+	internal static int GetBufferScale(int width, int height, int scale)
+	{
+		for (var candidate = scale; candidate > 1; candidate--)
+		{
+			if (width % candidate == 0 && height % candidate == 0)
+			{
+				return candidate;
+			}
+		}
+		return 1;
 	}
 	public void Dispose()
 	{
