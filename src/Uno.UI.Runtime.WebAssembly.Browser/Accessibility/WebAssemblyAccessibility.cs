@@ -57,12 +57,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// WebAssembly runs in a single browser tab; disposal is not part of the
 		// per-window lifecycle exercised by the Skia-Desktop router.
 		_relationshipPeers.Clear();
+		_reAddsAfterComposition.Clear();
 		_implicitAriaControls.Clear();
 	}
 
 	private bool _isAccessibilityEnabled;
 	private bool _isCreatingAOM;
 	private IntPtr _rootElementHandle;
+	private HashSet<UIElement>? _movedPrunedElements;
+	private bool _isPrunedRepositioningScheduled;
 	public override bool IsAccessibilityEnabled => _isAccessibilityEnabled;
 
 	// Subsystem managers (initialized during accessibility activation)
@@ -73,6 +76,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private bool _suppressDeparture;
 	internal ModalFocusScope? ActiveModalScope { get; set; }
 	private readonly List<VirtualizedSemanticRegion> _virtualizedRegions = new();
+	private readonly List<WeakReference<UIElement>> _reAddsAfterComposition = new();
 	// Unsubscribe actions for the ContentDialogs whose Opened/Closed events drive modal focus scopes.
 	// Weak so a dialog that left the tree is not kept alive; it stays subscribed so Closed still runs.
 	private readonly ConditionalWeakTable<ContentDialog, Action> _trackedDialogs = new();
@@ -200,6 +204,28 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private readonly Dictionary<IntPtr, RelationshipState> _relationshipPeers = new();
 	private bool _relationshipRefreshQueued;
+
+	/// <summary>
+	/// Grid and column-header nodes whose aria-rowcount/aria-colcount and aria-sort are read from
+	/// their peers. A grid's peer (e.g. the Community Toolkit DataGrid's) raises no event when its
+	/// item count, columns or sort change, so these are re-read after the tree under it changes.
+	/// </summary>
+	private readonly Dictionary<IntPtr, GridState> _grids = new();
+	private readonly Dictionary<IntPtr, ColumnHeaderState> _columnHeaders = new();
+	private bool _gridRefreshQueued;
+
+	private sealed class GridState(AutomationPeer peer, int rowCount, int columnCount)
+	{
+		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
+		public int RowCount { get; set; } = rowCount;
+		public int ColumnCount { get; set; } = columnCount;
+	}
+
+	private sealed class ColumnHeaderState(AutomationPeer peer, string? sort)
+	{
+		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
+		public string? Sort { get; set; } = sort;
+	}
 
 	private sealed class RelationshipState
 	{
@@ -380,13 +406,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// AddChild also fires while a subtree is still detached (XAML builds bottom-up) and for live parents under
 		// a Collapsed ancestor. A node emitted then hangs off the semantic root with zero geometry; attaching the
 		// subtree root, or showing the ancestor, replays every descendant through the recursion below instead.
+		// A virtualized container's region owns its items (the recursion below never enters it), but AddChild
+		// still fires when a container is attached to its items panel: skip it, or the item gets a second node.
 		if (!parent.IsActiveInVisualTree
-			|| (_onChildAddedDepth == 0 && IsUnderCollapsedElement(parent))
+			|| (_onChildAddedDepth == 0 && (IsUnderCollapsedElement(parent) || IsVirtualizedContainerSubtree(parent)))
 			|| IsNativeTextControlSubtree(parent))
 		{
 			if (this.Log().IsEnabled(LogLevel.Trace))
 			{
-				this.Log().Trace($"[A11y] OnChildAdded: skipped child={child.GetType().Name} handle={child.Visual.Handle}: parent {parent.GetType().Name} is detached or under a Collapsed ancestor");
+				this.Log().Trace($"[A11y] OnChildAdded: skipped child={child.GetType().Name} handle={child.Visual.Handle}: parent {parent.GetType().Name} is detached, under a Collapsed ancestor or inside a region-owned subtree");
 			}
 			return;
 		}
@@ -480,6 +508,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (--_onChildAddedDepth == 0)
 			{
 				QueueRelationshipRefresh();
+				if (IsInTrackedGrid(parent))
+				{
+					QueueGridRefresh();
+				}
 			}
 		}
 	}
@@ -511,7 +543,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			// Only remove from DOM if this element was actually in the semantic tree
 			var childHandle = child.Visual.Handle;
+			// Checked before the removal below so a removed grid still refreshes.
+			var refreshGrids = _grids.ContainsKey(childHandle) || IsInTrackedGrid(parent);
 			_relationshipPeers.Remove(childHandle);
+			_grids.Remove(childHandle);
+			_columnHeaders.Remove(childHandle);
 			if (_semanticParentMap.TryGetValue(childHandle, out var semanticParent))
 			{
 				if (this.Log().IsEnabled(LogLevel.Trace))
@@ -524,6 +560,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				_genericPathHandles.Remove(childHandle);
 			}
 			QueueRelationshipRefresh();
+			if (refreshGrids)
+			{
+				QueueGridRefresh();
+			}
 		}
 		catch (Exception ex)
 		{
@@ -934,21 +974,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				if (_semanticParentMap.TryGetValue(handle, out var semanticParentHandle)
 					&& containerVisual.Owner?.Target is UIElement element)
 				{
-					// Use the full element-to-semantic-parent transform so that
-					// RenderTransform, Scale, etc. are reflected in the position.
-					var semanticParentElement = FindUIElementByHandle(element, semanticParentHandle);
-					if (semanticParentElement is not null)
-					{
-						var transformedRect = GetRectInSemanticParent(element, semanticParentElement);
-						NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
-					}
-					else
-					{
-						var localRect = new Windows.Foundation.Rect(0, 0, visual.Size.X, visual.Size.Y);
-						var transform = UIElement.GetTransform(from: element, to: null);
-						var transformedRect = transform.Transform(localRect);
-						NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
-					}
+					UpdateSemanticElementPositioning(element, semanticParentHandle);
 				}
 				else
 				{
@@ -959,6 +985,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 						var localRect = new Windows.Foundation.Rect(0, 0, visual.Size.X, visual.Size.Y);
 						var transformedRect = transform.Transform(localRect);
 						NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
+
+						// A semantic node is positioned relative to its nearest semantic ancestor, across the pruned
+						// elements in between. Moving a pruned element (e.g. arranging a re-created page) moves its
+						// semantic descendants without changing their own offsets, so nothing else re-positions them.
+						// The scroll re-emit walk is left out: it already re-positions every descendant itself.
+						if (handle != _rootElementHandle && !IsReemittingDescendantPositions)
+						{
+							QueueSemanticDescendantsPositioning(rootElement);
+						}
 					}
 					else
 					{
@@ -966,6 +1001,108 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 						NativeMethods.UpdateSemanticElementPositioning(handle, visual.Size.X, visual.Size.Y, totalOffset.X, totalOffset.Y);
 					}
 				}
+			}
+		}
+	}
+
+	private void UpdateSemanticElementPositioning(UIElement element, IntPtr semanticParentHandle)
+	{
+		var handle = element.Visual.Handle;
+
+		// Use the full element-to-semantic-parent transform so that
+		// RenderTransform, Scale, etc. are reflected in the position.
+		var semanticParentElement = FindUIElementByHandle(element, semanticParentHandle);
+		if (semanticParentElement is not null)
+		{
+			var transformedRect = GetRectInSemanticParent(element, semanticParentElement);
+			NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
+		}
+		else
+		{
+			var localRect = new Windows.Foundation.Rect(0, 0, element.Visual.Size.X, element.Visual.Size.Y);
+			var transform = UIElement.GetTransform(from: element, to: null);
+			var transformedRect = transform.Transform(localRect);
+			NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
+		}
+	}
+
+	// A layout pass moves nested pruned elements one after the other, and reports a child before the parent that
+	// moves it. They're collected and walked once, after layout, from the outermost one only.
+	private void QueueSemanticDescendantsPositioning(UIElement prunedElement)
+	{
+		(_movedPrunedElements ??= new HashSet<UIElement>(ReferenceEqualityComparer.Instance)).Add(prunedElement);
+		if (!_isPrunedRepositioningScheduled)
+		{
+			_isPrunedRepositioningScheduled = prunedElement.DispatcherQueue.TryEnqueue(FlushSemanticDescendantsPositioning);
+			if (!_isPrunedRepositioningScheduled)
+			{
+				_movedPrunedElements.Clear();
+			}
+		}
+	}
+
+	private void FlushSemanticDescendantsPositioning()
+	{
+		_isPrunedRepositioningScheduled = false;
+		if (_movedPrunedElements is not { Count: > 0 } moved)
+		{
+			return;
+		}
+
+		_movedPrunedElements = null;
+		if (!IsAccessibilityEnabled)
+		{
+			return;
+		}
+
+		foreach (var element in moved)
+		{
+			if (!HasMovedPrunedAncestor(element, moved))
+			{
+				UpdateSemanticDescendantsPositioning(element);
+			}
+		}
+	}
+
+	// The walk from a moved pruned ancestor stops at the first semantic node, so only pruned ancestors below
+	// that node already cover this element.
+	private bool HasMovedPrunedAncestor(UIElement element, HashSet<UIElement> moved)
+	{
+		for (var parent = element.GetParent() as UIElement; parent is not null; parent = parent.GetParent() as UIElement)
+		{
+			if (_semanticParentMap.ContainsKey(parent.Visual.Handle))
+			{
+				return false;
+			}
+
+			if (moved.Contains(parent))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Re-positions the nearest semantic descendants of an element that has no semantic node itself.
+	/// </summary>
+	private void UpdateSemanticDescendantsPositioning(UIElement prunedElement)
+	{
+		foreach (var child in prunedElement.GetChildren())
+		{
+			if (IsPrunedAsHidden(child))
+			{
+				continue;
+			}
+
+			if (_semanticParentMap.TryGetValue(child.Visual.Handle, out var semanticParentHandle))
+			{
+				UpdateSemanticElementPositioning(child, semanticParentHandle);
+			}
+			else
+			{
+				UpdateSemanticDescendantsPositioning(child);
 			}
 		}
 	}
@@ -1211,7 +1348,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		@this._scrollPortZoomFactors.Clear();
 		@this._genericPathHandles.Clear();
 		@this._relationshipPeers.Clear();
+		@this._reAddsAfterComposition.Clear();
 		@this._relationshipRefreshQueued = false;
+		@this._grids.Clear();
+		@this._columnHeaders.Clear();
+		@this._gridRefreshQueued = false;
 		@this._onChildAddedDepth = 0;
 		@this._rootElementHandle = IntPtr.Zero;
 		@this._focusSearchRoot = null;
@@ -1430,6 +1571,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					selectionStart,
 					selectionEnd,
 					selectionIsBackward);
+				@this.FlushReAddsAfterComposition();
 				return;
 			}
 
@@ -1447,6 +1589,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				valueProvider.SetValue(value);
 			}
 		}
+
+		// compositionend reports through here once the value is committed.
+		@this.FlushReAddsAfterComposition();
 	}
 
 	[JSExport]
@@ -1868,6 +2013,97 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		}
 	}
 
+	internal void TrackGrid(AutomationPeer peer, IntPtr handle, int rowCount, int columnCount)
+		=> _grids[handle] = new GridState(peer, rowCount, columnCount);
+
+	internal void TrackColumnHeader(AutomationPeer peer, IntPtr handle, string? sort)
+		=> _columnHeaders[handle] = new ColumnHeaderState(peer, sort);
+
+	private void QueueGridRefresh()
+	{
+		if (!_isAccessibilityEnabled || IsDisposed || _gridRefreshQueued || (_grids.Count == 0 && _columnHeaders.Count == 0))
+		{
+			return;
+		}
+
+		_gridRefreshQueued = true;
+		NativeDispatcher.Main.Enqueue(RefreshGrids, NativeDispatcherPriority.Normal);
+	}
+
+	private void RefreshGrids()
+	{
+		_gridRefreshQueued = false;
+		if (!_isAccessibilityEnabled || IsDisposed)
+		{
+			return;
+		}
+
+		foreach (var (handle, state) in _grids.ToArray())
+		{
+			if (!HasSemanticElement(handle) || !state.Peer.TryGetTarget(out var peer))
+			{
+				_grids.Remove(handle);
+				continue;
+			}
+
+			if (peer.GetPattern(PatternInterface.Grid) is IGridProvider grid)
+			{
+				var rowCount = grid.RowCount;
+				var columnCount = grid.ColumnCount;
+				if (rowCount != state.RowCount || columnCount != state.ColumnCount)
+				{
+					state.RowCount = rowCount;
+					state.ColumnCount = columnCount;
+					NativeMethods.UpdateGridCounts(handle, rowCount, columnCount);
+				}
+			}
+		}
+
+		foreach (var handle in _columnHeaders.Keys.ToArray())
+		{
+			UpdateColumnHeaderSort(handle);
+		}
+	}
+
+	private bool IsInTrackedGrid(UIElement element)
+	{
+		if (_grids.Count == 0)
+		{
+			return false;
+		}
+
+		for (var current = element; current is not null; current = current.GetParent() as UIElement)
+		{
+			if (_grids.ContainsKey(current.Visual.Handle))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private void UpdateColumnHeaderSort(IntPtr handle)
+	{
+		if (!_columnHeaders.TryGetValue(handle, out var state))
+		{
+			return;
+		}
+
+		if (!HasSemanticElement(handle) || !state.Peer.TryGetTarget(out var peer))
+		{
+			_columnHeaders.Remove(handle);
+			return;
+		}
+
+		var sort = SemanticElementFactory.GetSortDirection(peer);
+		if (sort != state.Sort)
+		{
+			state.Sort = sort;
+			NativeMethods.UpdateAriaSort(handle, sort ?? string.Empty);
+		}
+	}
+
 	/// <summary>
 	/// FR-032/T058: a Collapsed element (and its entire subtree) is not rendered and must not be
 	/// exposed to assistive technology — matching WinUI (Collapsed is absent from the UIA tree) and
@@ -2149,6 +2385,20 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		// Ultimate fallback: use the root element handle
 		return _rootElementHandle;
+	}
+
+	// Mirrors the OnChildAdded recursion, which does not enter a semantic ListViewBase or ItemsRepeater.
+	private bool IsVirtualizedContainerSubtree(UIElement? element)
+	{
+		for (var current = element; current is not null; current = current.GetParent() as UIElement)
+		{
+			if (current is ListViewBase or ItemsRepeater && IsSemanticElement(current))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private bool IsNativeTextControlSubtree(UIElement? element)
@@ -2526,7 +2776,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			// Owner-scoped attributes sourced from AutomationProperties attached properties
 			// (aria-level, aria-busy, lang). Mirrors the factory path so both surface them.
-			SemanticElementFactory.ApplyOwnerScopedAriaAttributes(child, handle);
+			SemanticElementFactory.ApplyOwnerScopedAriaAttributes(child, automationPeer, handle);
 		}
 
 		return result;
@@ -2767,6 +3017,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			// LabeledBy element that has left the tree, and would drop the restored aria-label.
 			OnAutomationNameChanged(element, peer, AriaMapper.ResolveLabel(peer) ?? (string)newValue);
 
+			// A grid that rebinds its rows in place (e.g. after a sort) raises no structural change,
+			// but its cells' names change, so re-read the grid's counts and sort state.
+			if (IsInTrackedGrid(element))
+			{
+				QueueGridRefresh();
+			}
+
 			// When the accessible name changes on a live region element, trigger
 			// the announcement. In WinUI3, the OS UIA framework monitors content
 			// changes on live regions automatically. We replicate that here.
@@ -2787,7 +3044,16 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				this.Log().Trace($"[A11y] PROP CHANGE: HelpText handle={element.Visual.Handle} element={element.GetType().Name} new='{newValue}'");
 			}
-			NativeMethods.UpdateAriaDescription(element.Visual.Handle, (string)newValue);
+			var handle = element.Visual.Handle;
+			// HelpText is only the aria-description fallback: an explicit FullDescription takes precedence (AriaMapper).
+			var fullDescription = peer.GetFullDescription();
+			var description = !string.IsNullOrEmpty(fullDescription)
+				? fullDescription
+				: _columnHeaders.ContainsKey(handle) && SemanticElementFactory.GetSortFromHelpText(newValue as string) is not null
+					? string.Empty
+					: newValue as string ?? string.Empty;
+			NativeMethods.UpdateAriaDescription(handle, description);
+			UpdateColumnHeaderSort(handle);
 		}
 		else if (automationProperty == AutomationElementIdentifiers.LandmarkTypeProperty &&
 			TryGetPeerOwner(peer, out element))
@@ -3017,6 +3283,63 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			}
 			NativeMethods.UpdateAriaInvalid(element.Visual.Handle, invalid);
 		}
+		else if ((automationProperty == AutomationElementIdentifiers.LiveSettingProperty ||
+			automationProperty == AutomationElementIdentifiers.ItemStatusProperty) &&
+			TryGetPeerOwner(peer, out element))
+		{
+			OnOwnerPropertyChanged(element, automationProperty, oldValue, newValue);
+		}
+	}
+
+	protected override void OnOwnerPropertyChanged(UIElement element, AutomationProperty automationProperty, object oldValue, object newValue)
+	{
+		if (automationProperty == AutomationElementIdentifiers.LiveSettingProperty)
+		{
+			OnLiveSettingChanged(element, oldValue as AutomationLiveSetting? ?? AutomationLiveSetting.Off, newValue as AutomationLiveSetting? ?? AutomationLiveSetting.Off);
+		}
+		else if (automationProperty == AutomationElementIdentifiers.ItemStatusProperty)
+		{
+			// newValue is the attached value for a DP change but the peer value for InvalidatePeer: read one source.
+			var itemStatus = SemanticElementFactory.GetItemStatus(element, element.GetOrCreateAutomationPeer());
+			NativeMethods.UpdateAriaBusy(element.Visual.Handle, SemanticElementFactory.IsBusyStatus(itemStatus));
+			UpdateColumnHeaderSort(element.Visual.Handle);
+		}
+	}
+
+	private void OnLiveSettingChanged(UIElement element, AutomationLiveSetting oldValue, AutomationLiveSetting newValue)
+	{
+		if (this.Log().IsEnabled(LogLevel.Trace))
+		{
+			this.Log().Trace($"[A11y] PROP CHANGE: LiveSetting handle={element.Visual.Handle} element={element.GetType().Name} old={oldValue} new={newValue}");
+		}
+
+		var ariaLive = newValue switch
+		{
+			AutomationLiveSetting.Assertive => "assertive",
+			AutomationLiveSetting.Polite => "polite",
+			_ => "",
+		};
+
+		// Turning a live region on or off re-creates the node only when that changes whether the element is
+		// semantic, or for text elements whose creation path depends on it (they leave the bare-text path).
+		var changesNode = (oldValue == AutomationLiveSetting.Off) != (newValue == AutomationLiveSetting.Off)
+			&& (element is TextBlock or RichTextBlock or RichTextBlockOverflow
+				|| HasSemanticElement(element.Visual.Handle) != IsSemanticElement(element));
+
+		if (changesNode)
+		{
+			ReAddSemanticElement(element);
+		}
+
+		var handle = element.Visual.Handle;
+		if (IsRealizedVirtualizedItem(handle))
+		{
+			NativeMethods.UpdateVirtualizedAriaLive(handle, ariaLive);
+		}
+		else if (!changesNode)
+		{
+			NativeMethods.UpdateAriaLive(handle, ariaLive);
+		}
 	}
 
 	public override void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId)
@@ -3062,6 +3385,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			case AutomationEvents.AutomationFocusChanged:
 				// Route focus changes to the semantic DOM so the browser focus ring follows
+				UIElement? mirroredFocusElement = null;
 				if (TryGetPeerOwner(peer, out var focusElement))
 				{
 					if (this.Log().IsEnabled(LogLevel.Trace))
@@ -3072,8 +3396,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					if (HasSemanticElement(focusElement.Visual.Handle))
 					{
 						NativeMethods.FocusSemanticElement(focusElement.Visual.Handle);
+						mirroredFocusElement = focusElement;
 					}
 				}
+				_focusSynchronizer?.OnFocusChangeMirrored(mirroredFocusElement);
 				break;
 
 			case AutomationEvents.StructureChanged:
@@ -3175,9 +3501,34 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		UIElement element,
 		AccessibilityView oldValue,
 		AccessibilityView newValue)
+		=> ReAddSemanticElement(element);
+
+	private void ReAddSemanticElement(UIElement element)
 	{
 		if (TryUpdateVirtualizedItemMembership(element))
 		{
+			return;
+		}
+
+		// A detached element has no nodes yet; attaching it builds them from its current properties.
+		if (!element.IsActiveInVisualTree)
+		{
+			return;
+		}
+
+		// Restore only browser focus that was in the subtree: XAML focus does not change when the user
+		// moves to HTML outside the app, so it alone would steal focus back.
+		var focused = element.XamlRoot is { } xamlRoot ? FocusManager.GetFocusedElement(xamlRoot) as UIElement : null;
+		var focusHandle = focused is not null && IsSelfOrDescendant(focused, element) ? ResolveToSemanticHandle(focused) : IntPtr.Zero;
+		var restoreFocus = focusHandle != IntPtr.Zero && NativeMethods.IsSemanticElementFocused(focusHandle);
+
+		// Re-creating the input would discard the uncommitted IME text; replay once the composition ends.
+		if (restoreFocus && NativeMethods.IsSemanticElementComposing(focusHandle))
+		{
+			if (!_reAddsAfterComposition.Exists(r => r.TryGetTarget(out var queued) && queued == element))
+			{
+				_reAddsAfterComposition.Add(new WeakReference<UIElement>(element));
+			}
 			return;
 		}
 
@@ -3189,58 +3540,180 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				RebuildSemanticTree(rootElement);
 			}
+		}
+		else
+		{
+			var semanticParentHandle = FindSemanticParent(parent);
+			var semanticParent = FindAncestorByHandle(parent, semanticParentHandle);
+			var anchorHandle = semanticParent is not null
+				? FindNextSemanticSibling(semanticParent, semanticParentHandle, element)
+				: IntPtr.Zero;
+
+			OnChildRemoved(parent, element);
+			OnChildAdded(parent, element, null);
+
+			// The subtree was appended under its semantic parent: move its top-level nodes back to their
+			// reading-order position, i.e. before the next semantic sibling in the flattened tree.
+			if (anchorHandle != IntPtr.Zero)
+			{
+				foreach (var handle in GetTopLevelSemanticHandles(element, semanticParentHandle))
+				{
+					NativeMethods.MoveSemanticElementBefore(handle, anchorHandle);
+				}
+			}
+		}
+
+		// Re-creating (or moving) the nodes drops browser focus while XAML focus is unchanged, so no GotFocus restores it.
+		if (restoreFocus && ResolveToSemanticHandle(focused!) is var newFocusHandle && newFocusHandle != IntPtr.Zero)
+		{
+			NativeMethods.FocusSemanticElement(newFocusHandle);
+		}
+	}
+
+	private void FlushReAddsAfterComposition()
+	{
+		if (_reAddsAfterComposition.Count == 0)
+		{
 			return;
 		}
 
-		var children = parent.GetChildren();
-		var index = children.IndexOf(element);
-		OnChildRemoved(parent, element);
-		OnChildAdded(parent, element, index >= 0 ? index : null);
+		var pending = _reAddsAfterComposition.ToArray();
+		_reAddsAfterComposition.Clear();
+		foreach (var reference in pending)
+		{
+			if (reference.TryGetTarget(out var element))
+			{
+				ReAddSemanticElement(element);
+			}
+		}
 	}
 
-	/// <summary>
-	/// A realized item of a virtualized container is emitted by its region, not by the tree walk, so a
-	/// membership change (e.g. an app tagging a recycled container AccessibilityView=Raw while it is
-	/// prepared) is applied there: the item is removed and emitted again if it is still semantic.
-	/// </summary>
-	private bool TryUpdateVirtualizedItemMembership(UIElement element)
+	private static UIElement? FindAncestorByHandle(UIElement start, IntPtr handle)
 	{
-		VirtualizedSemanticRegion? FindRegion(UIElement container)
-			=> _virtualizedRegions.FirstOrDefault(region => region.ContainerHandle == container.Visual.Handle);
-
-		var handle = element.Visual.Handle;
-		if (ItemsControl.ItemsControlFromItemContainer(element) is ListViewBase listView && FindRegion(listView) is { } listRegion)
+		for (var current = start; current is not null; current = current.GetParent() as UIElement)
 		{
-			if (listRegion.TryGetRealizedIndex(handle, out var realizedIndex))
+			if (current.Visual.Handle == handle)
 			{
-				listRegion.OnItemUnrealized(handle, realizedIndex);
+				return current;
 			}
-
-			var index = listView.IndexFromContainer(element);
-			if (index >= 0)
-			{
-				EmitRealizedItem(listRegion, listView.Visual.Handle, element, index, listView.Items?.Count ?? 0, GetVirtualizedItemRole(listView), listView);
-			}
-
-			return true;
 		}
 
-		if (element.GetParent() is ItemsRepeater repeater && FindRegion(repeater) is { } repeaterRegion)
+		return null;
+	}
+
+	private static bool IsSelfOrDescendant(UIElement element, UIElement ancestor)
+	{
+		for (var current = element; current is not null; current = current.GetParent() as UIElement)
 		{
-			if (repeaterRegion.TryGetRealizedIndex(handle, out var realizedIndex))
+			if (current == ancestor)
 			{
-				repeaterRegion.OnItemUnrealized(handle, realizedIndex);
+				return true;
 			}
-
-			if (ItemsRepeater.GetVirtualizationInfo(element) is { IsRealized: true } info)
-			{
-				EmitRealizedItem(repeaterRegion, repeater.Visual.Handle, element, info.Index, repeater.ItemsSourceView?.Count ?? 0, GetVirtualizedItemRole(repeater));
-			}
-
-			return true;
 		}
 
 		return false;
+	}
+
+	// The first node after `element` (in visual order) that is a direct DOM child of the semantic parent.
+	private IntPtr FindNextSemanticSibling(UIElement semanticParent, IntPtr semanticParentHandle, UIElement element)
+	{
+		var passed = false;
+		var result = IntPtr.Zero;
+
+		bool Visit(UIElement node)
+		{
+			foreach (var child in node.GetChildren())
+			{
+				if (child == element)
+				{
+					passed = true;
+					continue;
+				}
+
+				if (_semanticParentMap.TryGetValue(child.Visual.Handle, out var p) && p == semanticParentHandle)
+				{
+					if (passed)
+					{
+						result = child.Visual.Handle;
+						return true;
+					}
+
+					continue;
+				}
+
+				if (Visit(child))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		Visit(semanticParent);
+		return result;
+	}
+
+	private List<IntPtr> GetTopLevelSemanticHandles(UIElement element, IntPtr semanticParentHandle)
+	{
+		var handles = new List<IntPtr>();
+
+		void Visit(UIElement node)
+		{
+			if (_semanticParentMap.TryGetValue(node.Visual.Handle, out var p) && p == semanticParentHandle)
+			{
+				handles.Add(node.Visual.Handle);
+				return;
+			}
+
+			foreach (var child in node.GetChildren())
+			{
+				Visit(child);
+			}
+		}
+
+		Visit(element);
+		return handles;
+	}
+
+	// A virtualized region owns its realized nodes. Update retained nodes in place to preserve focus.
+	private bool TryUpdateVirtualizedItemMembership(UIElement element)
+	{
+		var listView = ItemsControl.ItemsControlFromItemContainer(element) as ListViewBase;
+		var container = (UIElement?)listView ?? element.GetParent() as ItemsRepeater;
+		if (container is null ||
+			_virtualizedRegions.FirstOrDefault(region => region.ContainerHandle == container.Visual.Handle) is not { } region)
+		{
+			return false;
+		}
+
+		var (index, totalCount) = container switch
+		{
+			ListViewBase list => (list.IndexFromContainer(element), list.Items?.Count ?? 0),
+			ItemsRepeater repeater when ItemsRepeater.GetVirtualizationInfo(element) is { IsRealized: true } info
+				=> (info.Index, repeater.ItemsSourceView?.Count ?? 0),
+			_ => (-1, 0),
+		};
+
+		var handle = element.Visual.Handle;
+		var isSemantic = index >= 0 && IsSemanticElement(element);
+		var isRealized = region.TryGetRealizedIndex(handle, out var realizedIndex);
+		if (isRealized && (!isSemantic || realizedIndex != index))
+		{
+			region.RemoveRealizedItem(handle, realizedIndex);
+		}
+		else if (!isRealized && !isSemantic && _semanticParentMap.ContainsKey(handle) && element.GetParent() is UIElement parent)
+		{
+			// A container added to the panel before it was prepared got its node from the tree walk, not the region.
+			OnChildRemoved(parent, element);
+		}
+
+		if (isSemantic)
+		{
+			EmitRealizedItem(region, container.Visual.Handle, element, index, totalCount, GetVirtualizedItemRole(container), listView);
+		}
+
+		return true;
 	}
 
 	private void RebuildSemanticTree(UIElement rootElement)
@@ -3256,6 +3729,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		_scrollPortZoomFactors.Clear();
 		_genericPathHandles.Clear();
 		_relationshipPeers.Clear();
+		_grids.Clear();
+		_columnHeaders.Clear();
+		// The rebuild reads every element's current state, which supersedes re-adds waiting on a composition.
+		_reAddsAfterComposition.Clear();
 
 		_isCreatingAOM = true;
 		try
@@ -3465,6 +3942,27 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.updateAriaLive")]
 		internal static partial void UpdateAriaLive(IntPtr handle, string ariaLive);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedAriaLive")]
+		internal static partial void UpdateVirtualizedAriaLive(IntPtr handle, string ariaLive);
+
+		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.updateAriaBusy")]
+		internal static partial void UpdateAriaBusy(IntPtr handle, bool busy);
+
+		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.moveSemanticElementBefore")]
+		internal static partial void MoveSemanticElementBefore(IntPtr handle, IntPtr anchorHandle);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridCounts")]
+		internal static partial void UpdateGridCounts(IntPtr handle, int rowCount, int columnCount);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateAriaSort")]
+		internal static partial void UpdateAriaSort(IntPtr handle, string sort);
+
+		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.isSemanticElementFocused")]
+		internal static partial bool IsSemanticElementFocused(IntPtr handle);
+
+		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.isSemanticElementComposing")]
+		internal static partial bool IsSemanticElementComposing(IntPtr handle);
 
 		// ===== Relationship Attributes =====
 
