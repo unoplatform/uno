@@ -20,8 +20,10 @@ public sealed partial class Window_DesktopScenarios : Page
 	private Button? _titleButton;
 	private XamlRoot? _titleRoot;
 	private bool _regions;
+#if __SKIA__
 	private DispatcherTimer? _smokeTimer;
 	private int _smokeStep;
+#endif
 
 	public Window_DesktopScenarios()
 	{
@@ -29,7 +31,9 @@ public sealed partial class Window_DesktopScenarios : Page
 		Loaded += OnLoaded;
 		Unloaded += (_, _) =>
 		{
+#if __SKIA__
 			_smokeTimer?.Stop();
+#endif
 			_window?.Close();
 		};
 	}
