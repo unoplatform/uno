@@ -60,6 +60,8 @@ Uno uses [Git](https://git-scm.com/) for version control, and GitHub to host the
 
 Read the [Guidelines for pull requests](../contributing/guidelines/pull-requests.md) in Uno.
 
+AI tools are welcome, but you are responsible for every line you submit. Read the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) before opening a pull request.
+
 Uno's CI process [runs a tool to guard against inadvertent binary breaking changes](../contributing/guidelines/breaking-changes.md).
 
 ## Info for the core team
