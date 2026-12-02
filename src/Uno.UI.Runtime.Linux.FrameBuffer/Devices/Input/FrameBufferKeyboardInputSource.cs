@@ -121,14 +121,15 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 			}
 			_pressedVirtualKeys[key] = virtualKey;
 			modifiers = GetCurrentModifiersState();
-		}
 
-		if (this.Log().IsEnabled(LogLevel.Trace))
-		{
-			this.Log().Trace($"OnKeyPressEvent: {key} -> {virtualKey}");
-		}
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"OnKeyPressEvent: {key} -> {virtualKey}");
+			}
 
-		RaiseKeyDown(virtualKey, modifiers, (uint)key, wasKeyDown: false, text);
+			// Queued under the lock, so events reach the UI thread in the order their state changed.
+			RaiseKeyDown(virtualKey, modifiers, (uint)key, wasKeyDown: false, text);
+		}
 	}
 
 	private void RaiseKeyDown(VirtualKey virtualKey, VirtualKeyModifiers modifiers, uint code, bool wasKeyDown, string? text)
@@ -170,9 +171,10 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 			virtualKey = xkb.GetVirtualKey(code) is not VirtualKey.None and var mapped ? mapped : repeated.VirtualKey;
 			text = repeated.ComposedText ?? ToText(xkb.GetUtf32(code));
 			modifiers = GetCurrentModifiersState();
-		}
 
-		RaiseKeyDown(virtualKey, modifiers, code, wasKeyDown: true, text);
+			// A repeat queued after the lock is released could reach the UI thread after the key's KeyUp.
+			RaiseKeyDown(virtualKey, modifiers, code, wasKeyDown: true, text);
+		}
 	}
 
 	private void OnKeyReleaseEvent(libinput_key key)
@@ -194,24 +196,22 @@ internal class FrameBufferKeyboardInputSource : IUnoKeyboardInputSource
 				return;
 			}
 			modifiers = GetCurrentModifiersState();
-		}
 
-		if (this.Log().IsEnabled(LogLevel.Trace))
-		{
-			this.Log().Trace($"OnKeyReleaseEvent: {key} -> {virtualKey}");
-		}
-
-		var args = new KeyEventArgs(
-			"keyboard",
-			virtualKey,
-			modifiers,
-			new CorePhysicalKeyStatus
+			if (this.Log().IsEnabled(LogLevel.Trace))
 			{
-				ScanCode = (uint)key,
-				RepeatCount = 1,
-			});
+				this.Log().Trace($"OnKeyReleaseEvent: {key} -> {virtualKey}");
+			}
 
-		RaiseKeyEvent(KeyUp, args);
+			RaiseKeyEvent(KeyUp, new KeyEventArgs(
+				"keyboard",
+				virtualKey,
+				modifiers,
+				new CorePhysicalKeyStatus
+				{
+					ScanCode = (uint)key,
+					RepeatCount = 1,
+				}));
+		}
 	}
 
 	private void RaiseKeyEvent(TypedEventHandler<object, KeyEventArgs>? raisePointerEvent, KeyEventArgs args)
