@@ -179,17 +179,14 @@ internal sealed class SkiaFontProvider : IFontProvider
 		}
 
 		var key = (codepoint, weight.Weight, stretch, style, fontSize);
+		bool tableLess;
 		lock (_matchCharacterGate)
 		{
 			if (_matchCharacterCache.TryGetValue(key, out var cached))
 			{
 				return new ValueTask<IFont?>(cached);
 			}
-		}
 
-		bool tableLess;
-		lock (_matchCharacterGate)
-		{
 			tableLess = _tableLessMatches.Contains(codepoint);
 		}
 
