@@ -127,10 +127,13 @@ internal sealed unsafe partial class WebGpuCoverage
 
 			var edgeBytes = edges.Length * sizeof(float);
 			var extBytes = ext.Length * sizeof(float);
-			var edgeBuf = _d.BufferPool.Rent(edgeBytes, BufferUsage.Storage | BufferUsage.CopyDst);
-			var extBuf = _d.BufferPool.Rent(extBytes, BufferUsage.Storage | BufferUsage.CopyDst);
+			// Bound whole as storage buffers below, so the binding limit applies as well as the buffer limit.
+			var edgeBuf = _d.BufferPool.Rent(edgeBytes, BufferUsage.Storage | BufferUsage.CopyDst, WebGpuBufferPool.MaxStorageBindingBytes);
+			var extBuf = _d.BufferPool.Rent(extBytes, BufferUsage.Storage | BufferUsage.CopyDst, WebGpuBufferPool.MaxStorageBindingBytes);
 			if (edgeBuf == null || extBuf == null)
 			{
+				// The batch isn't baked: its slots keep the texels they held, stale or clear, and draw those. Acceptable
+				// for content this large, which would otherwise abort the process.
 				continue;
 			}
 			var sizeBuf = _d.BufferPool.Rent(16, BufferUsage.Uniform | BufferUsage.CopyDst);
