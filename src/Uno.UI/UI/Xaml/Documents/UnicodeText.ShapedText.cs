@@ -574,15 +574,19 @@ internal readonly partial struct UnicodeText
 		}
 	}
 
-	/// <summary>An open ICU paragraph bidi and the embedding levels it reads; disposing it closes both.</summary>
+	/// <summary>An open ICU paragraph bidi, with the text and embedding levels it reads pinned; disposing it closes the bidi, then releases them.</summary>
 	private readonly struct ParagraphBiDi : IDisposable
 	{
 		private readonly byte[]? _embeddingLevels;
+		private readonly GCHandle _textPin;
+		private readonly GCHandle _embeddingLevelsPin;
 
-		private ParagraphBiDi(IntPtr handle, byte[] embeddingLevels)
+		private ParagraphBiDi(IntPtr handle, byte[] embeddingLevels, GCHandle textPin, GCHandle embeddingLevelsPin)
 		{
 			Handle = handle;
 			_embeddingLevels = embeddingLevels;
+			_textPin = textPin;
+			_embeddingLevelsPin = embeddingLevelsPin;
 		}
 
 		internal IntPtr Handle { get; }
@@ -590,8 +594,13 @@ internal readonly partial struct UnicodeText
 		internal static ParagraphBiDi Create(string text, List<RunBreak> runBreaks, FlowDirection flowDirection)
 		{
 			var embeddingLevels = ArrayPool<byte>.Shared.Rent(text.Length);
+			GCHandle textPin = default, embeddingLevelsPin = default;
 			try
 			{
+				// ICU reads the text and the levels through the pointers setPara stores until the bidi is closed, so they
+				// stay pinned until then.
+				textPin = GCHandle.Alloc(text, GCHandleType.Pinned);
+				embeddingLevelsPin = GCHandle.Alloc(embeddingLevels, GCHandleType.Pinned);
 				for (int i = 0; i < runBreaks.Count; i++)
 				{
 					var (start, count) = i == 0 ? (0, runBreaks[0].end) : (runBreaks[i - 1].end, runBreaks[i].end - runBreaks[i - 1].end);
@@ -602,13 +611,12 @@ internal readonly partial struct UnicodeText
 					Array.Fill(embeddingLevels, (byte)level, start, count);
 				}
 
-				// ICU keeps reading the levels until the bidi is closed, so they are returned with it.
 				_ = ICU.CreateBiDiAndSetPara(text, 0, text.Length, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR, out var bidi, embeddingLevels);
-				return new ParagraphBiDi(bidi, embeddingLevels);
+				return new ParagraphBiDi(bidi, embeddingLevels, textPin, embeddingLevelsPin);
 			}
 			catch
 			{
-				ArrayPool<byte>.Shared.Return(embeddingLevels);
+				new ParagraphBiDi(IntPtr.Zero, embeddingLevels, textPin, embeddingLevelsPin).Dispose();
 				throw;
 			}
 		}
@@ -618,6 +626,16 @@ internal readonly partial struct UnicodeText
 			if (Handle != IntPtr.Zero)
 			{
 				ICU.GetMethod<ICU.ubidi_close>()(Handle);
+			}
+
+			if (_textPin.IsAllocated)
+			{
+				_textPin.Free();
+			}
+
+			if (_embeddingLevelsPin.IsAllocated)
+			{
+				_embeddingLevelsPin.Free();
 			}
 
 			if (_embeddingLevels is not null)
