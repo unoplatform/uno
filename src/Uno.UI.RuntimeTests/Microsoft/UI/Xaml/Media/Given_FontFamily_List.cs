@@ -215,6 +215,23 @@ public class Given_FontFamily_List
 	}
 
 	[TestMethod]
+	public async Task When_List_Changes_After_Its_First_Family_Then_The_Text_Follows()
+	{
+		// Roboto, first in both lists, is the text's own font either way: only the later family tells them apart.
+		var sut = Create(Host.TextBlock, Roboto + ", " + Cascadia, Arabic);
+		var cascadia = Create(Host.TextBlock, Cascadia, Arabic);
+		var noto = Create(Host.TextBlock, NotoArabic, Arabic);
+		await LoadAndWaitForFonts(new[] { sut, cascadia, noto }, () => Width(sut) == Width(cascadia));
+		Assert.AreNotEqual(Width(cascadia), Width(noto), "Cascadia Code and Noto Sans Arabic draw the text alike: the test can't tell.");
+		Assert.AreEqual(Width(cascadia), Width(sut), 0.01, "Before the change");
+
+		((TextBlock)sut).FontFamily = new FontFamily(Roboto + ", " + NotoArabic);
+		await WaitFor(() => Width(sut) == Width(noto));
+
+		Assert.AreEqual(Width(noto), Width(sut), 0.01, "After the change");
+	}
+
+	[TestMethod]
 	public async Task When_Listed_Family_Loads_Later_Then_Text_Is_Laid_Out_Again()
 	{
 		await using var fonts = await FreshFonts.Create();
