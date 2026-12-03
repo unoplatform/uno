@@ -3175,8 +3175,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			_ => baselineOffset - (inlineObject.Ascent > 0 ? inlineObject.Ascent : inlineObject.Height),
 		};
 
-	// CTextBlock::GetLineStackingOffset counts every line of the text, so when MaxLines or the height cuts it, the last
-	// line shown loses BaselineToBaseline's bottom trim too, even when it is also the first.
+	// CTextBlock::GetLineStackingOffset: a line cut short by MaxLines or the height is trimmed as the last line, even when also the first.
 	private Line TrimLastShownBaselineToBaselineLine(Line line, TextLineBounds textLineBounds, float lineHeight)
 	{
 		FontDetails? font = null;
