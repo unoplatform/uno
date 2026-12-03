@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Windows.Graphics.Display;
 using Windows.System.Profile.Internal;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Uno.ApplicationModel.DataTransfer;
 using Uno.Extensions.System;
 using Uno.Foundation.Extensibility;
@@ -51,6 +52,7 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 		var theme = new UwpSystemThemeHelperExtension(_adapter);
 		var launcher = new UwpLauncherExtension(_adapter);
 		var analytics = new UwpAnalyticsInfoExtension(_adapter);
+		var textScale = new UwpTextScaleFactorExtension(_adapter);
 		var clipboard = new LocalClipboardExtension();
 
 		ApiExtensibility.Register(typeof(INativeWindowFactoryExtension), _ => windowFactory);
@@ -61,6 +63,7 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 		ApiExtensibility.Register(typeof(ISystemThemeHelperExtension), _ => theme);
 		ApiExtensibility.Register(typeof(ILauncherExtension), _ => launcher);
 		ApiExtensibility.Register(typeof(IAnalyticsInfoExtension), _ => analytics);
+		ApiExtensibility.Register(typeof(ITextScaleFactorExtension), _ => textScale);
 		ApiExtensibility.Register(typeof(IClipboardExtension), _ => clipboard);
 
 		HookLifecycle();
@@ -120,7 +123,9 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 		var window = Window.GetFromAppWindow(appWindow);
 		var xamlRoot = window.RootElement?.XamlRoot
 			?? throw new InvalidOperationException("The window doesn't have a XamlRoot yet.");
-		return XamlRootMap.GetHostForRoot(xamlRoot) as UwpWindowWrapper
+		var wrapper = XamlRootMap.GetHostForRoot(xamlRoot) as UwpWindowWrapper
 			?? throw new InvalidOperationException($"The {nameof(XamlRoot)} is not associated with a {nameof(UwpWindowWrapper)}.");
+		wrapper.SetDisplayInformation(displayInformation);
+		return wrapper;
 	}
 }
