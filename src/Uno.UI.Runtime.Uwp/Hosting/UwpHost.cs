@@ -123,6 +123,15 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 		_adapter.EnteredBackground += (_, e) => RaiseDeferred(e, static (app, done) => app.RaiseEnteredBackground(done));
 		_adapter.LeavingBackground += (_, e) => RaiseDeferred(e, static (app, done) => app.RaiseLeavingBackground(done));
 
+		// The gamepad B button and the system back gesture, when no key handler took them.
+		_adapter.BackRequested += (_, e) =>
+		{
+			if (!e.Handled)
+			{
+				e.Handled = SystemNavigationManager.GetForCurrentView().RequestBack();
+			}
+		};
+
 		static void RaiseDeferred(UwpDeferrableEventArgs e, Action<Application, Action> raise)
 		{
 			if (Application.Current is not { } app)
