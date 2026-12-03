@@ -159,7 +159,9 @@ namespace Microsoft.UI.Xaml.Controls
 				IsSpellCheckEnabled,
 				this,
 				isTextBoxOwned,
-				out size);
+				out size,
+				// The text of a TextBox changes with each edit, so its display block shapes it for each layout.
+				previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{

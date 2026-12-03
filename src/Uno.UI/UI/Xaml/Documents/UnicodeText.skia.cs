@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using Windows.Foundation;
 using Windows.UI.Text;
 using HarfBuzzSharp;
@@ -113,6 +112,8 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly List<(int end, Brush? foreground, FlowDirection direction)> _runBreaks;
 	private readonly List<(int correctionStart, int correctionEnd)?>? _corrections;
 	private readonly Size _availableSize;
+	// The shaping this layout was made from, for the next layout of the same text to reuse; null when it can't be reused.
+	private readonly ShapedText? _shapedText;
 
 	internal unsafe UnicodeText(
 		Size availableSize,
@@ -128,79 +129,28 @@ internal readonly partial struct UnicodeText : IParsedText
 		bool isSpellCheckEnabled,
 		IFontCacheUpdateListener fontListener,
 		bool includeTrailingWhitespaceInMeasurement,
-		out Size calculatedSize)
+		out Size calculatedSize,
+		IParsedText? previousLayout = null) // the layout this one replaces, whose shaping is reused if made from the same inputs; null not to keep this one's
 	{
 		CI.Assert(maxLines >= 0);
 
-		var stringBuilder = new StringBuilder();
-		_hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
-		_runBreaks = new List<(int end, Brush? foreground, FlowDirection direction)>();
-		var scriptBreaks = new List<int>();
-		var fontBreaks = new List<(int end, FontDetails fontDetails)>();
-		var lineOpportunityBreaks = new List<int>();
-
-		foreach (var inline in inlines)
+		ShapedText shaped;
+		ShapedText.FreshShaping? fresh;
+		if (previousLayout is not null)
 		{
-			var inlineText = inline.GetText();
-			if (string.IsNullOrEmpty(inlineText))
-			{
-				continue;
-			}
-
-			var inlineStart = stringBuilder.Length;
-			stringBuilder.Append(inlineText);
-
-			AppendBoundaries( /* Line */ 2, inlineText, inlineStart, lineOpportunityBreaks);
-
-			var currentFontDetails = inline.FontInfo;
-			int currentScript = 0;
-			for (var i = 0; i < inlineText.Length; i += char.IsSurrogate(inlineText, i) ? 2 : 1)
-			{
-				FontDetails newFontDetails;
-				var codepoint = char.ConvertToUtf32(inlineText, i);
-
-				var newScript = ICU.GetMethod<ICU.uscript_getScript>()(char.ConvertToUtf32(inlineText, i), out var errorCode);
-				ICU.CheckErrorCode<ICU.uscript_getScript>(errorCode);
-
-				if (newScript != currentScript)
-				{
-					currentScript = newScript;
-					if (i != 0)
-					{
-						scriptBreaks.Add(inlineStart + i);
-					}
-				}
-
-				if (!inline.FontInfo.SKFont.ContainsGlyph(codepoint))
-				{
-					newFontDetails = GetFallbackFont(codepoint, (float)inline.FontSize, inline.FontWeight, inline.FontStretch, inline.FontStyle, fontListener) ?? inline.FontInfo;
-				}
-				else
-				{
-					newFontDetails = inline.FontInfo;
-				}
-
-				if (newFontDetails != currentFontDetails)
-				{
-					if (i != 0)
-					{
-						fontBreaks.Add((inlineStart + i, currentFontDetails));
-					}
-					currentFontDetails = newFontDetails;
-				}
-			}
-
-			scriptBreaks.Add(inlineStart + inlineText.Length);
-			_runBreaks.Add((inlineStart + inlineText.Length, inline.Foreground, (inline as Run)?.FlowDirection ?? flowDirection));
-			fontBreaks.Add((inlineStart + inlineText.Length, currentFontDetails));
-
-			if (TryGetHyperLink(inline) is { } hyperLink)
-			{
-				_hyperlinkRanges.Add((inlineStart, inlineStart + inlineText.Length, hyperLink));
-			}
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlines, flowDirection, fontListener, out fresh);
+			_shapedText = shaped.IsReusable ? shaped : null;
 		}
+		else
+		{
+			shaped = ShapedText.CreateOnce(inlines, flowDirection, fontListener, out fresh);
+			_shapedText = null;
+		}
+		using var freshBiDi = fresh?.BiDi ?? default;
 
-		_text = stringBuilder.ToString();
+		_text = shaped.Text;
+		_hyperlinkRanges = shaped.HyperlinkRanges;
+		_runBreaks = shaped.RunBreaks;
 		if (_text.Length == 0)
 		{
 			_lines = [];
@@ -220,106 +170,18 @@ internal readonly partial struct UnicodeText : IParsedText
 			return;
 		}
 
-		_bidiBreaks = new List<(int end, FlowDirection direction)>();
-		var embeddingLevels = ArrayPool<byte>.Shared.Rent(_text.Length);
-		using var embeddingLevelsDisposable = new DisposableStruct<byte[]>(static embeddingLevels => ArrayPool<byte>.Shared.Return(embeddingLevels), embeddingLevels);
-		for (int i = 0; i < _runBreaks.Count; i++)
-		{
-			var (start, count) = i == 0 ? (0, _runBreaks[0].end) : (_runBreaks[i - 1].end, _runBreaks[i].end - _runBreaks[i - 1].end);
-			var direction = _runBreaks[i].direction;
-			var level = flowDirection is FlowDirection.LeftToRight
-				? (direction is FlowDirection.LeftToRight ? 0 : 1)
-				: (direction is FlowDirection.RightToLeft ? 1 : 2); // 2 and not 0 because embedding must increase nesting level when switching direction inside RTL paragraph
-			Array.Fill(embeddingLevels, (byte)level, start, count);
-		}
+		var lineOpportunityBreaks = shaped.LineOpportunityBreaks;
+		_bidiBreaks = shaped.BidiBreaks;
+		_rtl = shaped.Rtl;
+		textAlignment ??= shaped.AlignmentFromText;
+		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
+		// shaping has just opened one, otherwise it is opened again here.
+		using var reusedShapingBiDi = fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
+		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
 
-		using var _ = ICU.CreateBiDiAndSetPara(_text, 0, _text.Length, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR, out var bidi, embeddingLevels);
-		var runCount = ICU.GetMethod<ICU.ubidi_countRuns>()(bidi, out var countRunsErrorCode);
-		ICU.CheckErrorCode<ICU.ubidi_countRuns>(countRunsErrorCode);
-		_rtl = ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
-		for (var bidiRunIndex = 0; bidiRunIndex < runCount; bidiRunIndex++)
-		{
-			var level = ICU.GetMethod<ICU.ubidi_getVisualRun>()(bidi, bidiRunIndex, out var logicalStart, out var length);
-			CI.Assert(level is UBIDI_LTR or UBIDI_RTL);
-			_bidiBreaks.Add((logicalStart + length, level is UBIDI_RTL ? FlowDirection.RightToLeft : FlowDirection.LeftToRight));
-
-			if (textAlignment is null && logicalStart == 0)
-			{
-				textAlignment = level is UBIDI_RTL ? TextAlignment.Right : TextAlignment.Left;
-			}
-		}
-
-		_glyphs = new LinkedList<Glyph>();
-		var clusterBreaks = new LinkedList<Cluster>();
-		foreach (var shapingRun in EnumerateShapingRuns(_runBreaks, scriptBreaks, _bidiBreaks, fontBreaks))
-		{
-			using var buffer = new Buffer();
-			buffer.AddUtf16(_text.AsSpan(shapingRun.start, shapingRun.end - shapingRun.start));
-			buffer.GuessSegmentProperties();
-			buffer.Direction = shapingRun.direction is FlowDirection.RightToLeft ? Direction.RightToLeft : Direction.LeftToRight;
-			shapingRun.fontDetails.Font.Shape(buffer);
-			var positions = buffer.GetGlyphPositionSpan();
-			var infos = buffer.GetGlyphInfoSpan();
-			var count = buffer.Length;
-
-			if (count == 0)
-			{
-				// Even though textRun is nonempty and fontDetails contains a font that can shape all the characters in it,
-				// Font.Shape may still decide to yield 0 glyphs.
-				_glyphs.AddLast(new Glyph { GlyphPosition = new GlyphPosition(), Codepoint = 0 });
-			}
-			else
-			{
-				CI.Assert((buffer.Direction is Direction.LeftToRight && infos[0].Cluster == 0) || (buffer.Direction is Direction.RightToLeft && infos[^1].Cluster == 0));
-				if (buffer.Direction is Direction.LeftToRight)
-				{
-					for (var index = 0; index < infos.Length; index++)
-					{
-						var info = infos[index];
-						var position = positions[index];
-						if (index > 0 && info.Cluster != infos[index - 1].Cluster)
-						{
-							clusterBreaks.AddLast(Cluster.Create(
-								_text,
-								clusterBreaks.Last?.Value.end ?? 0,
-								(int)(shapingRun.start + infos[index].Cluster),
-								clusterBreaks.Last?.Value.glyphLast?.Next ?? _glyphs.First!,
-								_glyphs.Last!,
-								shapingRun.fontDetails));
-						}
-						_glyphs.AddLast(new Glyph { GlyphPosition = position, Codepoint = info.Codepoint });
-					}
-				}
-				else
-				{
-					for (var index = infos.Length - 1; index >= 0; index--)
-					{
-						var info = infos[index];
-						var position = positions[index];
-						if (index < infos.Length - 1 && info.Cluster != infos[index + 1].Cluster)
-						{
-							clusterBreaks.AddLast(Cluster.Create(
-								_text,
-								clusterBreaks.Last?.Value.end ?? 0,
-								(int)(shapingRun.start + infos[index].Cluster),
-								clusterBreaks.Last?.Value.glyphLast?.Next ?? _glyphs.First!,
-								_glyphs.Last!,
-								shapingRun.fontDetails));
-						}
-						_glyphs.AddLast(new Glyph { GlyphPosition = position, Codepoint = info.Codepoint });
-					}
-				}
-
-				clusterBreaks.AddLast(Cluster.Create(
-					_text,
-					clusterBreaks.Last?.Value.end ?? 0,
-					shapingRun.end,
-					clusterBreaks.Last?.Value.glyphLast?.Next ?? _glyphs.First!,
-					_glyphs.Last!,
-					shapingRun.fontDetails));
-			}
-		}
-
+		_glyphs = shaped.Glyphs;
+		// Line breaking changes the clusters (tab widths, line indices, bidi order, ellipsis), so each layout has its own.
+		var clusterBreaks = fresh?.Clusters ?? shaped.CopyClusters();
 		var lines = new List<Line>();
 		{ // line breaking
 			float lineWidth = 0;
@@ -550,7 +412,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					var trimFontDetails = trimPoint.Value.fontDetails;
 					if (!trimFontDetails.SKFont.ContainsGlyph(HorizontalEllipsis[0]))
 					{
-						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.SKFontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener) ?? trimFontDetails;
+						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.SKFontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? trimFontDetails;
 					}
 					trimFontDetails.Font.Shape(buffer); // This can be cached and reused across trim points, but it's not expected to be a hotspot
 					var trimGlyphPositions = buffer.GetGlyphPositionSpan();
@@ -720,11 +582,16 @@ internal readonly partial struct UnicodeText : IParsedText
 		_lines = lines;
 		_defaultFontDetails = defaultFontDetails;
 		_textAlignment = textAlignment!.Value;
-		_wordBoundaries = GetWords(_text);
+		_wordBoundaries = shaped.WordBoundaries;
 		_corrections = isSpellCheckEnabled ? _spellCheckingService.Value?.SpellCheck(_wordBoundaries, _text) : null;
 		calculatedSize = new Size(maxLineWidth, totalHeight);
 		_availableSize = availableSize;
 	}
+
+	// For tests: whether this layout keeps its shaping for the next one, and whether two layouts were made from one shaping.
+	internal bool KeepsShaping => _shapedText is not null;
+
+	internal bool SharesShapingWith(in UnicodeText other) => _shapedText is not null && ReferenceEquals(_shapedText, other._shapedText);
 
 	private static IEnumerable<LinkedListNode<Cluster>> EnumeratePossibleCharacterTrimmingBreaks(Line line)
 	{
@@ -1435,8 +1302,13 @@ internal readonly partial struct UnicodeText : IParsedText
 		return alignmentOffset;
 	}
 
-	private static FontDetails? GetFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener)
+	/// <param name="fontPending">
+	/// Whether a font that could take this codepoint is still loading: the listener is then invalidated when it loads,
+	/// and the result may change.
+	/// </param>
+	private static FontDetails? GetFallbackFont(int codepoint, float fontSize, FontWeight fontWeight, FontStretch fontStretch, FontStyle fontStyle, IFontCacheUpdateListener fontListener, out bool fontPending)
 	{
+		fontPending = false;
 		var symbolsFontTask = FontDetailsCache.GetFont(FeatureConfiguration.Font.SymbolsFont, fontSize, fontWeight, fontStretch, fontStyle);
 		if (symbolsFontTask.loadedTask.IsCompleted)
 		{
@@ -1449,6 +1321,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 		else
 		{
+			// Once loaded, the symbols font takes the codepoints it has, even from a fallback returned below.
+			fontPending = true;
 			if (!_fontFamilyToListeners.TryGetValue(FeatureConfiguration.Font.SymbolsFont, out var fontFamilyListeners))
 			{
 				fontFamilyListeners = new();
@@ -1475,6 +1349,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 		else
 		{
+			fontPending = true;
 			if (!_codepointToListeners.TryGetValue(codepoint, out var codepointListeners))
 			{
 				codepointListeners = new();
