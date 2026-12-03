@@ -13,6 +13,7 @@ using Windows.UI.Text;
 using Windows.Foundation;
 using Microsoft.UI.Input;
 using Uno;
+using Uno.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Helpers.Boxes;
 
@@ -413,22 +414,11 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Gets or sets a value that indicates how the reading order of each paragraph is determined: from its content
 		/// (the default), or from the <see cref="FrameworkElement.FlowDirection"/>.
 		/// </summary>
-		public TextReadingOrder TextReadingOrder
-		{
-			get => (TextReadingOrder)GetValue(TextReadingOrderProperty);
-			set => SetValue(TextReadingOrderProperty, value);
-		}
-
 		// CRichTextBlock::CRichTextBlock defaults it to DetectFromContent, and a change invalidates the content.
-		public static DependencyProperty TextReadingOrderProperty { get; } =
-			DependencyProperty.Register(
-				nameof(TextReadingOrder),
-				typeof(TextReadingOrder),
-				typeof(RichTextBlock),
-				new FrameworkPropertyMetadata(
-					TextReadingOrder.DetectFromContent,
-					FrameworkPropertyMetadataOptions.AffectsMeasure,
-					propertyChangedCallback: (s, e) => ((RichTextBlock)s).InvalidateRichTextBlock()));
+		[GeneratedDependencyProperty(DefaultValue = TextReadingOrder.DetectFromContent, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
+		public partial TextReadingOrder TextReadingOrder { get; set; }
+
+		private void OnTextReadingOrderChanged() => InvalidateRichTextBlock();
 
 		#endregion
 
