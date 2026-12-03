@@ -1,0 +1,76 @@
+<Page
+	x:Class="UwpHostSample.MainPage"
+	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+	xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+	Loaded="OnLoaded">
+
+	<Grid
+		Padding="24"
+		RowSpacing="16"
+		XYFocusKeyboardNavigation="Enabled">
+		<Grid.RowDefinitions>
+			<RowDefinition Height="Auto" />
+			<RowDefinition Height="Auto" />
+			<RowDefinition Height="*" />
+			<RowDefinition Height="Auto" />
+		</Grid.RowDefinitions>
+
+		<TextBlock
+			Style="{StaticResource TitleTextBlockStyle}"
+			Text="Uno on UWP CoreWindow" />
+
+		<TextBlock
+			x:Name="CounterText"
+			Grid.Row="1"
+			Style="{StaticResource SubtitleTextBlockStyle}"
+			Text="Presses: 0" />
+
+		<Grid
+			Grid.Row="2"
+			ColumnSpacing="16"
+			RowSpacing="16">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="*" />
+			</Grid.ColumnDefinitions>
+			<Grid.RowDefinitions>
+				<RowDefinition Height="*" />
+				<RowDefinition Height="*" />
+			</Grid.RowDefinitions>
+
+			<Button
+				x:Name="Button1"
+				HorizontalAlignment="Stretch"
+				VerticalAlignment="Stretch"
+				Click="OnButtonClick"
+				Content="One"
+				Tag="One" />
+			<Button
+				Grid.Column="1"
+				HorizontalAlignment="Stretch"
+				VerticalAlignment="Stretch"
+				Click="OnButtonClick"
+				Content="Two"
+				Tag="Two" />
+			<Button
+				Grid.Row="1"
+				HorizontalAlignment="Stretch"
+				VerticalAlignment="Stretch"
+				Click="OnButtonClick"
+				Content="Three"
+				Tag="Three" />
+			<Button
+				Grid.Row="1"
+				Grid.Column="1"
+				HorizontalAlignment="Stretch"
+				VerticalAlignment="Stretch"
+				Click="OnButtonClick"
+				Content="Four"
+				Tag="Four" />
+		</Grid>
+
+		<TextBox
+			Grid.Row="3"
+			PlaceholderText="Type here" />
+	</Grid>
+</Page>

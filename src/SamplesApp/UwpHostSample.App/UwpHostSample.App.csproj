@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+	The Uno XAML of the UWP host sample. It is a plain net10.0 library, so the UWP XAML compiler of the
+	head never sees it.
+	-->
+	<PropertyGroup>
+		<TargetFrameworks>$(NetSkiaPreviousAndCurrent)</TargetFrameworks>
+		<UnoShouldUseNoPlatformOverride>true</UnoShouldUseNoPlatformOverride>
+	</PropertyGroup>
+
+	<Import Project="../../targetframework-override.props" />
+
+	<PropertyGroup>
+		<DefineConstants>$(DefineConstants);__SKIA__;HAS_UNO;__UNO__;UNO_REFERENCE_API</DefineConstants>
+		<IsUnoHead>true</IsUnoHead>
+		<UnoRuntimeVariant>Generic</UnoRuntimeVariant>
+		<RootNamespace>UwpHostSample</RootNamespace>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\Uno.Foundation\Uno.Foundation.Generic.csproj" />
+		<ProjectReference Include="..\..\Uno.UI\Uno.UI.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.FluentTheme\Uno.UI.FluentTheme.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.RemoteControl\Uno.UI.RemoteControl.csproj" />
+		<ProjectReference Include="..\..\Uno.WinRT\Uno.WinRT.Generic.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Uno.Fonts.Fluent" />
+	</ItemGroup>
+
+	<Import Project="..\..\SourceGenerators\sourcegenerators.local.props" />
+
+</Project>
