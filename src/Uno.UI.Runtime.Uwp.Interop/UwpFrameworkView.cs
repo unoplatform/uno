@@ -16,6 +16,7 @@ internal sealed partial class UwpFrameworkView(Action<IUwpCoreWindowAdapter> run
 {
 	private UwpCoreWindowAdapter? _adapter;
 	private string _launchArguments = "";
+	private bool _activated;
 
 	public void Initialize(CoreApplicationView applicationView)
 		=> applicationView.Activated += OnActivated;
@@ -31,6 +32,13 @@ internal sealed partial class UwpFrameworkView(Action<IUwpCoreWindowAdapter> run
 	{
 		var adapter = _adapter ?? throw new InvalidOperationException("SetWindow was not called.");
 
+		// The activation (and its arguments) is dispatched once Run starts pumping, so wait for it.
+		var dispatcher = CoreWindow.GetForCurrentThread().Dispatcher;
+		while (!_activated)
+		{
+			dispatcher.ProcessEvents(CoreProcessEventsOption.ProcessOneAndAllPending);
+		}
+
 		adapter.Activate(_launchArguments);
 		run(adapter);
 	}
@@ -44,6 +52,7 @@ internal sealed partial class UwpFrameworkView(Action<IUwpCoreWindowAdapter> run
 			_launchArguments = launch.Arguments ?? "";
 		}
 
+		_activated = true;
 		CoreWindow.GetForCurrentThread().Activate();
 	}
 }

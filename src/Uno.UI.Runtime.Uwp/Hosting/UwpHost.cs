@@ -77,6 +77,9 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 	{
 		ExceptionDispatchInfo? startupFailure = null;
 
+		// A packaged app's arguments come with its activation, not on the command line.
+		Application.SetArguments(_adapter.LaunchArguments);
+
 		_eventLoop.Schedule(() =>
 		{
 			try
