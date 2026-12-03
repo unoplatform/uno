@@ -1316,6 +1316,8 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 					finally
 					{
+						// If a setter throws, the exception leaves the container half-prepared anyway; the
+						// template is refreshed by the next property change or prepare, so we don't update it here.
 						containerAsContentPresenter.SuppressSetUpdateTemplate = false;
 					}
 

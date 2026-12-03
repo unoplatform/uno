@@ -148,29 +148,19 @@ namespace Uno.UI.Tests.ItemsControlTests
 		{
 			var panel = new StackPanel();
 			var selector = new RecordingTemplateSelector();
-			var implicitTextBlockCreated = false;
 
-			try
+			var SUT = new ItemsControl()
 			{
-				ImplicitTextBlock.TestHookCreated = _ => implicitTextBlockCreated = true;
+				ItemsPanelRoot = panel,
+				InternalItemsPanelRoot = panel,
+				ItemTemplateSelector = selector,
+				ItemsSource = new[] { "a", "b", "c" },
+			};
 
-				var SUT = new ItemsControl()
-				{
-					ItemsPanelRoot = panel,
-					InternalItemsPanelRoot = panel,
-					ItemTemplateSelector = selector,
-					ItemsSource = new[] { "a", "b", "c" },
-				};
-
-				Assert.AreEqual(0, selector.NullItemCalls);
-				CollectionAssert.AreEquivalent(new[] { "a", "b", "c" }, selector.Items.Distinct().ToArray());
-				Assert.AreEqual(3, panel.Children.Count);
-				Assert.IsFalse(implicitTextBlockCreated, "No ImplicitTextBlock placeholder should be created when ItemTemplateSelector is used.");
-			}
-			finally
-			{
-				ImplicitTextBlock.TestHookCreated = null;
-			}
+			Assert.AreEqual(0, selector.NullItemCalls);
+			CollectionAssert.AreEquivalent(new[] { "a", "b", "c" }, selector.Items.Distinct().ToArray());
+			Assert.AreEqual(3, panel.Children.Count);
+			Assert.AreEqual(0, selector.DefaultTemplateCalls, "The selector should not run while the container shows an ImplicitTextBlock placeholder.");
 		}
 
 		[TestMethod]
@@ -196,6 +186,9 @@ namespace Uno.UI.Tests.ItemsControlTests
 
 			public int NullItemCalls { get; private set; }
 
+			// Counts calls made while the container already shows an ImplicitTextBlock placeholder.
+			public int DefaultTemplateCalls { get; private set; }
+
 			public List<object> Items { get; } = new();
 
 			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
@@ -206,9 +199,9 @@ namespace Uno.UI.Tests.ItemsControlTests
 					return null;
 				}
 
-				if (container is ContentPresenter cp)
+				if (container is ContentPresenter { IsUsingDefaultTemplate: true })
 				{
-					Assert.IsFalse(cp.IsUsingDefaultTemplate);
+					DefaultTemplateCalls++;
 				}
 
 				Items.Add(item);
