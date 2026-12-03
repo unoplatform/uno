@@ -18,8 +18,12 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 	// A character-producing KeyDown waits here for the CharacterReceived that CoreWindow sends right after it.
 	private UwpKeyEventArgs? _pendingKeyDown;
 
+	private UwpInputTrace? _inputTrace;
+
 	private void InitializeKeyboard()
 	{
+		_inputTrace = UwpInputTrace.TryCreate(_adapter.ApplicationDataRootPath, () => XamlRoot);
+
 		_adapter.KeyDown += OnAdapterKeyDown;
 		_adapter.KeyUp += OnAdapterKeyUp;
 		_adapter.CharacterReceived += OnAdapterCharacterReceived;
@@ -27,6 +31,7 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 
 	private void OnAdapterKeyDown(object? sender, UwpKeyEventArgs e)
 	{
+		_inputTrace?.Key("in", e);
 		FlushPendingKeyDown(null);
 
 		// Ctrl/Alt combos and non-typing keys (gamepad included) never get a character: raise them right away so
@@ -51,14 +56,17 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 	{
 		FlushPendingKeyDown(null);
 
+		var focusBefore = _inputTrace?.FocusedElement();
 		var args = new KeyEventArgs(e.DeviceId ?? "keyboard", (VirtualKey)e.VirtualKey, (VirtualKeyModifiers)e.Modifiers, ToStatus(e));
 		KeyUp?.Invoke(this, args);
 		e.Handled = args.Handled;
+		TraceRaised("up", e, focusBefore);
 	}
 
 	private void OnAdapterCharacterReceived(object? sender, UwpCharacterReceivedEventArgs e)
 	{
 		var c = (char)e.KeyCode;
+		_inputTrace?.Write($"char   0x{e.KeyCode:X2} pending={_pendingKeyDown is not null}");
 
 		if (_pendingKeyDown is { } pending)
 		{
@@ -103,8 +111,20 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 			(VirtualKeyModifiers)e.Modifiers,
 			ToStatus(e),
 			unicodeKey);
+		var focusBefore = _inputTrace?.FocusedElement();
 		KeyDown?.Invoke(this, args);
 		e.Handled = args.Handled;
+		TraceRaised(unicodeKey is { } c ? $"down'{(char.IsControl(c) ? '?' : c)}'" : "down", e, focusBefore);
+	}
+
+	private void TraceRaised(string phase, UwpKeyEventArgs e, string? focusBefore)
+	{
+		if (_inputTrace is { } trace)
+		{
+			trace.Key(phase, e, e.Handled);
+			var focusAfter = trace.FocusedElement();
+			trace.Write(focusAfter == focusBefore ? $"         focus= {focusAfter}" : $"         focus: {focusBefore}{Environment.NewLine}             => {focusAfter}");
+		}
 	}
 
 	private static CorePhysicalKeyStatus ToStatus(UwpKeyEventArgs e) => new()
