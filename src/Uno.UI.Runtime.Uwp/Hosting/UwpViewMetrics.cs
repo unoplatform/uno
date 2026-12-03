@@ -48,7 +48,10 @@ internal readonly record struct UwpViewMetrics(
 			Math.Max(1, (int)Math.Round(view.Width * adapter.RawPixelsPerViewPixel)),
 			Math.Max(1, (int)Math.Round(view.Height * adapter.RawPixelsPerViewPixel)));
 
-		return new UwpViewMetrics(scale, viewToEffective, bounds, visibleBounds, physical);
+		// Layout keeps the full scale; only the rendered frame is capped (e.g. 1080p on a 4K console).
+		var renderScale = scale * Uno.UI.Runtime.Uwp.Rendering.UwpBackBufferLimits.GetScaleCap(physical.Width, physical.Height);
+
+		return new UwpViewMetrics(renderScale, viewToEffective, bounds, visibleBounds, physical);
 	}
 
 	/// <summary>Converts an adapter position (view pixels, window-relative) to effective pixels.</summary>

@@ -44,6 +44,9 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 		WinRTFeatureConfiguration.ApplicationData.LocalCacheFolderPathOverride = dataRoot;
 		WinRTFeatureConfiguration.ApplicationData.TemporaryFolderPathOverride = dataRoot;
 
+		// InputManager reads this when it is created, before the window exists.
+		DirectUI.XboxUtility.IsOnXboxOverride = _builder.IsXbox;
+
 		CoreDispatcher.DispatchOverride = _eventLoop.Schedule;
 		CoreDispatcher.HasThreadAccessOverride = () => _adapter.HasThreadAccess;
 

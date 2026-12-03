@@ -121,12 +121,17 @@ internal sealed partial class UwpWindowWrapper : NativeWindowWrapperBase, IXamlR
 		SetSizes(_metrics.PhysicalSize, _metrics.PhysicalSize);
 	}
 
-	private void OnAdapterSizeChanged(object? sender, EventArgs e) => ApplyMetrics();
+	private void OnAdapterSizeChanged(object? sender, EventArgs e)
+	{
+		ApplyMetrics();
+		_renderer.Invalidate();
+	}
 
 	private void OnAdapterDpiChanged(object? sender, EventArgs e)
 	{
 		ApplyMetrics();
 		_displayInformation?.NotifyDpiChanged();
+		_renderer.Invalidate();
 	}
 
 	private void OnAdapterActivated(object? sender, UwpActivationState state)
@@ -137,7 +142,15 @@ internal sealed partial class UwpWindowWrapper : NativeWindowWrapperBase, IXamlR
 			_ => CoreWindowActivationState.CodeActivated,
 		};
 
-	private void OnAdapterVisibilityChanged(object? sender, bool visible) => IsVisible = visible;
+	private void OnAdapterVisibilityChanged(object? sender, bool visible)
+	{
+		IsVisible = visible;
+		if (visible)
+		{
+			// Frames skipped while hidden are only presented by the next tick.
+			_renderer.Invalidate();
+		}
+	}
 
 	// The system is closing the CoreWindow: there is nothing to cancel, so this only informs the listeners.
 	private void OnAdapterClosed(object? sender, EventArgs e)
