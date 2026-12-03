@@ -1466,7 +1466,7 @@ namespace Microsoft.UI.Xaml.Controls
 			MaxLines != 0;
 
 		[SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Used only by some platforms")]
-		partial void UpdateIsTextTrimmed();
+		partial void UpdateIsTextTrimmed(Size finalSize);
 
 		// The way this works in WinUI is by the MarkInheritedPropertyDirty call in CFrameworkElement::NotifyThemeChangedForInheritedProperties
 		// There is a special handling for Foreground specifically there.
@@ -1848,7 +1848,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);
 
 			var result = base.ArrangeOverride(finalSize);
-			UpdateIsTextTrimmed();
+			UpdateIsTextTrimmed(finalSize);
 
 			return result;
 		}
@@ -2118,12 +2118,24 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 		#endregion
 
-		partial void UpdateIsTextTrimmed()
+		// MUX Reference TextBlock.cpp: judged from the layout made at the arrange size, not against the desired size, which
+		// may come from a narrower measure. UpdateIsTextTrimmedFastPath reads the arranged layout's last line; Clip takes
+		// UpdateIsTextTrimmedSlowPath, whose ParagraphNode::TrimLineIfNecessary flags a line wider than the arrange width.
+		// Uno checks every line, as the slow path does, and also counts text clipped by its layout slot, which WinUI doesn't.
+		partial void UpdateIsTextTrimmed(Size finalSize)
 		{
-			IsTextTrimmed = IsTextTrimmable && (
-				_lastInlinesArrangeWithPadding.Width > ActualWidth ||
-				_lastInlinesArrangeWithPadding.Height > ActualHeight
-			);
+			if (!IsTextTrimmable)
+			{
+				IsTextTrimmed = false;
+				return;
+			}
+
+			// What is visible: the arrange size, cut to the client size arrange computed from the same slot (m_finalRect is the
+			// rect ArrangeCore was given); a text wider than its slot is arranged wider, and clipped.
+			var clientSize = GetArrangeClientSize(m_finalRect);
+			IsTextTrimmed = ParsedText is UnicodeText { IsTrimmed: true }
+				|| _lastInlinesArrangeWithPadding.Width > Math.Min(finalSize.Width, clientSize.Width)
+				|| _lastInlinesArrangeWithPadding.Height > Math.Min(finalSize.Height, clientSize.Height);
 		}
 
 		/// <summary>

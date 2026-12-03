@@ -2369,6 +2369,31 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	public int VisualLineCount => Math.Max(1, _lines.Count + (_endingNewLineLineHeight is null ? 0 : 1));
 
+	/// <summary>
+	/// Whether this layout shows less than the whole text: a line ends in an ellipsis, or the lines stop before the
+	/// text does (MaxLines or the available height). Like WinUI's last-line isTrimmed, it describes this layout only.
+	/// </summary>
+	internal bool IsTrimmed
+	{
+		get
+		{
+			if (_lines.Count == 0)
+			{
+				return false;
+			}
+
+			foreach (var line in _lines)
+			{
+				if (line.hasEllipsis)
+				{
+					return true;
+				}
+			}
+
+			return _lines[^1].end < _text.Length;
+		}
+	}
+
 	public TextVisualLineInfo GetVisualLine(int lineIndex)
 	{
 		if ((uint)lineIndex >= (uint)VisualLineCount)
