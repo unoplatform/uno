@@ -5,5 +5,6 @@ using global::System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Win32")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Linux.FrameBuffer")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Headless")]
+[assembly: InternalsVisibleTo("Uno.UI.Runtime.Uwp")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.X11")]
 

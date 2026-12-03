@@ -20,6 +20,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.AppleUIKit")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Android")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Headless")]
+[assembly: InternalsVisibleTo("Uno.UI.Runtime.Uwp")]
 
 // Runtime tests drive the registration seam directly to record frames outside a host.
 [assembly: InternalsVisibleTo("Uno.UI.RuntimeTests")]

@@ -18,6 +18,7 @@ using global::System.Runtime.InteropServices;
 [assembly: InternalsVisibleTo("Uno.UI.Foldable")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Linux.FrameBuffer")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.Headless")]
+[assembly: InternalsVisibleTo("Uno.UI.Runtime.Uwp")]
 [assembly: InternalsVisibleTo("Uno.UI.Runtime.X11")]
 [assembly: InternalsVisibleTo("Uno.UI.MediaPlayer.X11")]
 [assembly: InternalsVisibleTo("Uno.UI.MediaPlayer.Win32")]
