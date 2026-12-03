@@ -67,6 +67,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		[PlatformSensitive]
 		public async Task When_Unfocused_Selection_Highlight_Is_Transparent_Text_Remains_Visible()
 		{
@@ -140,6 +142,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Programmatic_SetRange_Updates_Caret_While_Focused()
 		{
 			var SUT = new RichEditBox();
@@ -160,6 +164,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Programmatic_Positions_Update_Caret_While_Focused()
 		{
 			var SUT = new RichEditBox();
@@ -181,6 +187,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Programmatic_Collapse_Updates_Caret_While_Focused()
 		{
 			var SUT = new RichEditBox();
@@ -204,6 +212,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Programmatic_Selection_While_Unfocused_Applies_On_Focus()
 		{
 			var SUT = new RichEditBox();
@@ -521,6 +531,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Programmatic_Expand_Word_Updates_Caret_While_Focused()
 		{
 			var SUT = new RichEditBox();
@@ -673,6 +685,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Selection_HomeKey_Line_Moves_Caret_To_Line_Start()
 		{
 			var SUT = new RichEditBox();
@@ -697,6 +711,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Selection_EndKey_Line_Moves_Caret_To_Line_End()
 		{
 			var SUT = new RichEditBox();
@@ -721,7 +737,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Selection_MoveDown_Moves_Caret_To_Next_Line()
 		{
 			var SUT = new RichEditBox();
@@ -747,7 +764,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Selection_MoveUp_Moves_Caret_To_Previous_Line()
 		{
 			var SUT = new RichEditBox();
@@ -773,7 +791,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Selection_MoveDown_Screen_Moves_By_Viewport()
 		{
 			var SUT = new RichEditBox { Width = 200, Height = 80 };
@@ -2658,6 +2677,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Same_Rtf_SetText_Synchronizes_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -2957,6 +2978,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectionChanged_Raised_On_Programmatic_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -2983,6 +3006,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectionChanged_Not_Raised_On_Same_Selection()
 		{
 			var SUT = new RichEditBox();
@@ -4854,7 +4879,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS | RuntimeTestPlatforms.NativeWinUI)]
 		[PlatformSensitive]
 		public async Task When_Range_Copy_Puts_Text_On_Clipboard()
 		{
@@ -4875,7 +4901,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS | RuntimeTestPlatforms.NativeWinUI)]
 		[PlatformSensitive]
 		public async Task When_Range_Copy_Empty_Is_NoOp()
 		{
@@ -4901,7 +4928,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
+		// Crashes NativeWinUI on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS | RuntimeTestPlatforms.NativeWinUI)]
 		[PlatformSensitive]
 		public async Task When_Range_Cut_Removes_And_Copies()
 		{
