@@ -325,6 +325,12 @@
     <Project Path="Uno.UI.Runtime.MacOS/Uno.UI.Runtime.MacOS.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
+    <Project Path="Uno.UI.Runtime.Uwp/Uno.UI.Runtime.Uwp.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Release" />
+    </Project>
+    <Project Path="Uno.UI.Runtime.Uwp.Interop/Uno.UI.Runtime.Uwp.Interop.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Release" />
+    </Project>
     <Project Path="Uno.UI.Runtime.WebAssembly.Browser/Uno.UI.Runtime.WebAssembly.Browser.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>

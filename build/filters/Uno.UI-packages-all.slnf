@@ -52,6 +52,8 @@
       "Uno.UI.Runtime.Headless\\Uno.UI.Runtime.Headless.csproj",
       "Uno.UI.Runtime.Linux.FrameBuffer\\Uno.UI.Runtime.Linux.FrameBuffer.csproj",
       "Uno.UI.Runtime.MacOS\\Uno.UI.Runtime.MacOS.csproj",
+      "Uno.UI.Runtime.Uwp\\Uno.UI.Runtime.Uwp.csproj",
+      "Uno.UI.Runtime.Uwp.Interop\\Uno.UI.Runtime.Uwp.Interop.csproj",
       "Uno.UI.Runtime.WebAssembly.Browser\\Uno.UI.Runtime.WebAssembly.Browser.csproj",
       "Uno.UI.Runtime.Win32.Support\\Uno.UI.Runtime.Win32.Support.csproj",
       "Uno.UI.Runtime.Win32\\Uno.UI.Runtime.Win32.csproj",
