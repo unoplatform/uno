@@ -1138,4 +1138,59 @@ public class Given_TextBlock_Bands
 			session => visual.RenderRootVisual(session, offsetOverride: Vector2.Zero));
 		return UnicodeText.LastDrawGlyphRunCountForTesting;
 	}
+
+	[TestMethod]
+	public async Task When_Placed_Within_The_Same_Pixel_The_Bands_Record_Again()
+	{
+		// Unwrapped text keeps its lines at any width, so an arrange at a new width keeps the layout and only places the
+		// lines there (centered here). Inside the same whole pixel the band boxes keep their size, so only the new layout
+		// records the bands again: they must draw the placement one recording of the text draws.
+		var textBlock = new TextBlock
+		{
+			Text = LinesOfText(300),
+			FontSize = 12,
+			TextAlignment = TextAlignment.Center,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			UseLayoutRounding = false,
+		};
+		var host = new ScrollViewer { Width = 600, Height = 400, UseLayoutRounding = false, Content = textBlock };
+		await UITestHelper.Load(host);
+		try
+		{
+			await WaitForFonts(textBlock);
+			var d = textBlock.DesiredSize.Width;
+			var w = Math.Ceiling(d) - 0.02;
+			Assert.IsGreaterThan(d + 0.1, w, $"desired {d}: needs room inside the pixel");
+			host.Width = w;
+			await WindowHelper.WaitForIdle();
+			Assert.IsGreaterThan(0, textBlock.BandCountForTesting, "The text is banded.");
+			var placed = (UnicodeText)textBlock.ParsedText;
+			var bands = TextBandHost.Find(textBlock.Visual) ?? throw new AssertFailedException("The text is banded.");
+			var records = new List<(int band, TextDrawLayers layer)>();
+			bands.RecordsForTesting = records;
+
+			textBlock.HorizontalAlignment = HorizontalAlignment.Stretch;
+			textBlock.UpdateLayout();
+			await UITestHelper.WaitForRender(2);
+			await WindowHelper.WaitForIdle();
+			var replaced = (UnicodeText)textBlock.ParsedText;
+			Assert.IsTrue(replaced.SharesLinesWith(placed), "The arrange should keep the lines.");
+			Assert.AreNotEqual(placed.AvailableSize.Width, replaced.AvailableSize.Width, "The arrange should place them at the new width.");
+			Assert.Contains((0, TextDrawLayers.Glyphs), records, $"The first band should record the placed lines again: {string.Join(", ", records)}.");
+			bands.RecordsForTesting = null;
+
+			var width = Math.Max(textBlock.ActualWidth, replaced.AvailableSize.Width);
+			var window = new Windows.Foundation.Rect(0, 0, width, 100);
+			var oneRecording = CreateOneRecording(textBlock);
+			oneRecording.Size = new Vector2((float)width, (float)textBlock.ActualHeight);
+			var (banded, expected) = await RenderPair(textBlock, oneRecording, window, 1f);
+			Assert.IsGreaterThan(0, CountDifferences(expected, new byte[expected.Length]), "The text is drawn.");
+			Assert.AreEqual(0, CountDifferences(banded, expected), "Pixels that differ.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
