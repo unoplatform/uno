@@ -1,6 +1,14 @@
 #nullable enable
 
 using System;
+using System.Runtime.InteropServices;
+using Windows.Win32;
+using Windows.Win32.Foundation;
+using Windows.Win32.Graphics.Direct3D;
+using Windows.Win32.Graphics.Direct3D11;
+using Windows.Win32.Graphics.Dxgi;
+using Windows.Win32.Graphics.Dxgi.Common;
+using IUnknown = Windows.Win32.System.Com.IUnknown;
 
 namespace Uno.UI.Runtime.Uwp.Rendering;
 
@@ -8,15 +16,239 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 /// A D3D11 device and a <c>FLIP_SEQUENTIAL</c> swap chain for the <c>CoreWindow</c>. Each frame's BGRA
 /// buffer goes up with <c>UpdateSubresource</c>, then <c>Present(1, 0)</c> paces the render thread.
 /// </summary>
-internal sealed class D3D11Presenter : IDisposable
+/// <remarks>Not thread-safe: use it from one thread at a time (the render thread).</remarks>
+internal sealed unsafe class D3D11Presenter : IDisposable
 {
+	private const uint BufferCount = 2;
+	private const DXGI_FORMAT Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM;
+
+	private static readonly HRESULT DXGI_ERROR_DEVICE_REMOVED = (HRESULT)unchecked((int)0x887A0005);
+	private static readonly HRESULT DXGI_ERROR_DEVICE_RESET = (HRESULT)unchecked((int)0x887A0007);
+	private static readonly HRESULT DXGI_STATUS_OCCLUDED = (HRESULT)0x087A0001;
+
+	private readonly nint _coreWindowUnknown;
+
+	private ID3D11Device* _device;
+	private ID3D11DeviceContext* _context;
+	private IDXGISwapChain1* _swapChain;
+	private uint _width;
+	private uint _height;
+
 	public D3D11Presenter(nint coreWindowUnknown)
 	{
-		// TODO (P1): port from the M0 probe (D3D11CreateDevice, CreateSwapChainForCoreWindow).
+		if (coreWindowUnknown == 0)
+		{
+			throw new ArgumentException("The CoreWindow pointer is null.", nameof(coreWindowUnknown));
+		}
+
+		_coreWindowUnknown = coreWindowUnknown;
+		CreateDevice();
+	}
+
+	public D3D_FEATURE_LEVEL FeatureLevel { get; private set; }
+
+	public bool IsWarp { get; private set; }
+
+	public uint Width => _width;
+
+	public uint Height => _height;
+
+	/// <summary>
+	/// Uploads a BGRA8888 premultiplied buffer of <paramref name="width"/> x <paramref name="height"/> pixels and
+	/// presents it, waiting for the next vertical blank. The swap chain follows the buffer size.
+	/// </summary>
+	public UwpPresentResult Present(nint pixels, int rowBytes, uint width, uint height)
+	{
+		ObjectDisposedException.ThrowIf(_device is null, this);
+
+		if (EnsureSwapChain(width, height) is { } failure)
+		{
+			return failure;
+		}
+
+		ID3D11Texture2D* backBuffer;
+		var iid = ID3D11Texture2D.IID_Guid;
+		try
+		{
+			_swapChain->GetBuffer(0, &iid, (void**)&backBuffer);
+		}
+		catch (COMException e)
+		{
+			return ToResult((HRESULT)e.HResult);
+		}
+
+		_context->UpdateSubresource((ID3D11Resource*)backBuffer, 0, (D3D11_BOX*)null, (void*)pixels, (uint)rowBytes, 0);
+		backBuffer->Release();
+
+		return ToResult(_swapChain->Present(1, 0));
+	}
+
+	private void CreateDevice()
+	{
+		var levels = stackalloc D3D_FEATURE_LEVEL[]
+		{
+			D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_1,
+			D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0,
+			D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_10_1,
+			// Documented for Xbox One UWP apps.
+			D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_10_0,
+		};
+
+		HRESULT hr = default;
+		foreach (var driver in (ReadOnlySpan<D3D_DRIVER_TYPE>)[D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP])
+		{
+			ID3D11Device* device;
+			ID3D11DeviceContext* context;
+			D3D_FEATURE_LEVEL featureLevel;
+			hr = PInvoke.D3D11CreateDevice(
+				null,
+				driver,
+				HMODULE.Null,
+				D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+				levels,
+				4,
+				PInvoke.D3D11_SDK_VERSION,
+				&device,
+				&featureLevel,
+				&context);
+
+			if (hr.Succeeded)
+			{
+				_device = device;
+				_context = context;
+				FeatureLevel = featureLevel;
+				IsWarp = driver == D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP;
+				return;
+			}
+		}
+
+		hr.ThrowOnFailure();
+	}
+
+	private UwpPresentResult? EnsureSwapChain(uint width, uint height)
+	{
+		width = Math.Max(1, width);
+		height = Math.Max(1, height);
+
+		if (_swapChain is not null)
+		{
+			if (width == _width && height == _height)
+			{
+				return null;
+			}
+
+			try
+			{
+				_swapChain->ResizeBuffers(BufferCount, width, height, Format, 0);
+			}
+			catch (COMException e)
+			{
+				return ToResult((HRESULT)e.HResult);
+			}
+		}
+		else
+		{
+			CreateSwapChain(width, height);
+		}
+
+		_width = width;
+		_height = height;
+		return null;
+	}
+
+	private void CreateSwapChain(uint width, uint height)
+	{
+		IDXGIDevice* dxgiDevice = null;
+		IDXGIAdapter* adapter = null;
+		IDXGIFactory2* factory = null;
+
+		try
+		{
+			var iidDevice = IDXGIDevice.IID_Guid;
+			_device->QueryInterface(&iidDevice, (void**)&dxgiDevice).ThrowOnFailure();
+			dxgiDevice->GetAdapter(&adapter);
+
+			var iidFactory = IDXGIFactory2.IID_Guid;
+			adapter->GetParent(&iidFactory, (void**)&factory);
+
+			DXGI_SWAP_CHAIN_DESC1 desc = new()
+			{
+				Width = width,
+				Height = height,
+				Format = Format,
+				SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+				BufferUsage = DXGI_USAGE.DXGI_USAGE_RENDER_TARGET_OUTPUT,
+				BufferCount = BufferCount,
+				// A back buffer smaller than the window (the 1080p cap) is stretched to fill it.
+				Scaling = DXGI_SCALING.DXGI_SCALING_STRETCH,
+				SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+				AlphaMode = DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_IGNORE,
+			};
+
+			IDXGISwapChain1* swapChain;
+			factory->CreateSwapChainForCoreWindow(
+				(IUnknown*)_device,
+				(IUnknown*)_coreWindowUnknown,
+				&desc,
+				null,
+				&swapChain);
+
+			_swapChain = swapChain;
+		}
+		finally
+		{
+			if (factory is not null)
+			{
+				factory->Release();
+			}
+
+			if (adapter is not null)
+			{
+				adapter->Release();
+			}
+
+			if (dxgiDevice is not null)
+			{
+				dxgiDevice->Release();
+			}
+		}
+	}
+
+	private static UwpPresentResult ToResult(HRESULT hr)
+	{
+		if (hr == DXGI_STATUS_OCCLUDED)
+		{
+			return UwpPresentResult.Occluded;
+		}
+
+		if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
+		{
+			return UwpPresentResult.DeviceLost;
+		}
+
+		hr.ThrowOnFailure();
+		return UwpPresentResult.Presented;
 	}
 
 	public void Dispose()
 	{
-		// TODO (P1)
+		if (_swapChain is not null)
+		{
+			_swapChain->Release();
+			_swapChain = null;
+		}
+
+		if (_context is not null)
+		{
+			_context->ClearState();
+			_context->Release();
+			_context = null;
+		}
+
+		if (_device is not null)
+		{
+			_device->Release();
+			_device = null;
+		}
 	}
 }
