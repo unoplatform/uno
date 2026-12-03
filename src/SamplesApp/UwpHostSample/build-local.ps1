@@ -29,8 +29,12 @@ $common = @('/restore', '/p:Platform=x64', '/p:RuntimeIdentifier=win-x64', "/p:C
 
 # Visual Studio's MSBuild can't build Uno's XAML generators and tasks (netstandard2.0), so dotnet builds the
 # Uno libraries first and MSBuild.exe only has to package the head.
-dotnet msbuild "$src\SourceGenerators\Uno.UI.Tasks\Uno.UI.Tasks.csproj" '/t:Restore;Build' "/p:Configuration=$config" /p:TargetFramework=netstandard2.0 '/p:RuntimeIdentifier=' /nr:false /v:q
-if ($LASTEXITCODE -ne 0) { throw "Uno.UI.Tasks failed ($LASTEXITCODE)" }
+# -restore builds the post-restore evaluation ('/t:Restore;Build' gives CS0518 in a fresh worktree). The generators
+# go first: Uno.UI picks up their dlls when it is evaluated.
+foreach ($generator in 'Uno.UI.SourceGenerators', 'Uno.UI.Tasks') {
+    dotnet msbuild "$src\SourceGenerators\$generator\$generator.csproj" -restore /t:Build "/p:Configuration=$config" /p:TargetFramework=netstandard2.0 '/p:RuntimeIdentifier=' /nr:false /v:q
+    if ($LASTEXITCODE -ne 0) { throw "$generator failed ($LASTEXITCODE)" }
+}
 dotnet build "$src\SamplesApp\UwpHostSample.App\UwpHostSample.App.csproj" -c $config @noAudit /v:q
 if ($LASTEXITCODE -ne 0) { throw "UwpHostSample.App failed ($LASTEXITCODE)" }
 
