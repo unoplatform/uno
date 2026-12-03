@@ -189,7 +189,8 @@ partial class PopupPanel
 						// When ConstrainByVisibleBounds is false, we let the flyout to occupy the entire area available,
 						// as dictated by the root skia-canvas. This extends into the status bar, and bottom bar if present.
 #if __SKIA__
-						childDesiredSize = m_unclippedDesiredSize;
+						// That area is the size the panel is arranged at. Its desired size is the window size floored at each level above it.
+						childDesiredSize = GetArrangeClientSize(m_finalRect);
 #else
 						childDesiredSize = DesiredSize;
 #endif
