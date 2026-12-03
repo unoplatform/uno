@@ -25,12 +25,22 @@ internal sealed class UwpInputTrace
 	private readonly StreamWriter _writer;
 	private readonly Stopwatch _clock = Stopwatch.StartNew();
 	private readonly Func<XamlRoot?> _xamlRoot;
+	private readonly object _gate = new();
+
+	// Set by a key or focus change, so the next frame request and render are logged once each.
+	private string? _armedBy;
+	private double _armedAt;
+	private bool _requestSeen;
 
 	private UwpInputTrace(StreamWriter writer, Func<XamlRoot?> xamlRoot)
 	{
 		_writer = writer;
 		_xamlRoot = xamlRoot;
-		FocusManager.GotFocus += (_, e) => Write($"focus  -> {Describe(e.NewFocusedElement)}");
+		FocusManager.GotFocus += (_, e) =>
+		{
+			Write($"focus  -> {Describe(e.NewFocusedElement)}");
+			Arm("focus");
+		};
 	}
 
 	public static UwpInputTrace? TryCreate(string applicationDataRootPath, Func<XamlRoot?> xamlRoot)
@@ -57,13 +67,62 @@ internal sealed class UwpInputTrace
 
 	public void Write(string message)
 	{
-		try
+		lock (_gate)
 		{
-			_writer.WriteLine($"{_clock.Elapsed.TotalMilliseconds,9:F1} {message}");
+			try
+			{
+				_writer.WriteLine($"{_clock.Elapsed.TotalMilliseconds,9:F1} {message}");
+			}
+			catch
+			{
+			}
 		}
-		catch
+	}
+
+	public void Arm(string reason)
+	{
+		lock (_gate)
 		{
+			_armedBy = reason;
+			_armedAt = _clock.Elapsed.TotalMilliseconds;
+			_requestSeen = false;
 		}
+	}
+
+	public void OnFrameRequested()
+	{
+		string? reason;
+		double at;
+		lock (_gate)
+		{
+			if (_armedBy is null || _requestSeen)
+			{
+				return;
+			}
+
+			_requestSeen = true;
+			(reason, at) = (_armedBy, _armedAt);
+		}
+
+		Write($"         frame requested +{_clock.Elapsed.TotalMilliseconds - at:F0} ms after {reason}");
+	}
+
+	public void OnFrameRendered()
+	{
+		string? reason;
+		double at;
+		lock (_gate)
+		{
+			if (_armedBy is null)
+			{
+				return;
+			}
+
+			(reason, at) = (_armedBy, _armedAt);
+			_armedBy = null;
+		}
+
+		Write($"         frame rendered  +{_clock.Elapsed.TotalMilliseconds - at:F0} ms after {reason}");
 	}
 
 	public void Key(string phase, UwpKeyEventArgs e, bool? handled = null)

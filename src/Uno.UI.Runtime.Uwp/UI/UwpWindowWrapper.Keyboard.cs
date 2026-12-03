@@ -23,6 +23,11 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 	private void InitializeKeyboard()
 	{
 		_inputTrace = UwpInputTrace.TryCreate(_adapter.ApplicationDataRootPath, () => XamlRoot);
+		if (_inputTrace is { } trace)
+		{
+			_renderer.FrameRequested = trace.OnFrameRequested;
+			_renderer.FrameRendered = trace.OnFrameRendered;
+		}
 
 		_adapter.KeyDown += OnAdapterKeyDown;
 		_adapter.KeyUp += OnAdapterKeyUp;
@@ -122,6 +127,7 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 		if (_inputTrace is { } trace)
 		{
 			trace.Key(phase, e, e.Handled);
+			trace.Arm(phase);
 			var focusAfter = trace.FocusedElement();
 			trace.Write(focusAfter == focusBefore ? $"         focus= {focusAfter}" : $"         focus: {focusBefore}{Environment.NewLine}             => {focusAfter}");
 		}

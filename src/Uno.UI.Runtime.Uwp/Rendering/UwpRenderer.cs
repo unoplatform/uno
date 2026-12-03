@@ -46,6 +46,11 @@ internal sealed class UwpRenderer : IDisposable
 		_thread.Start();
 	}
 
+	/// <summary>Diagnostics hooks for the input trace: a frame was requested, a frame was rendered (render thread).</summary>
+	internal Action? FrameRequested { get; set; }
+
+	internal Action? FrameRendered { get; set; }
+
 	/// <summary>The negotiated backend, or <see langword="null"/> until one is available.</summary>
 	public IDrawingFactory? Factory => _factory;
 
@@ -57,6 +62,8 @@ internal sealed class UwpRenderer : IDisposable
 		{
 			return;
 		}
+
+		FrameRequested?.Invoke();
 
 		try
 		{
@@ -112,6 +119,7 @@ internal sealed class UwpRenderer : IDisposable
 		}
 
 		ct.OnNativePlatformFrameRequested(_swapChain);
+		FrameRendered?.Invoke();
 	}
 
 	public void Dispose()
