@@ -232,6 +232,24 @@ public class Given_FontFamily_List
 	}
 
 	[TestMethod]
+	public async Task When_Listed_Family_Of_A_Cluster_Loads_Later_Then_Text_Is_Laid_Out_Again()
+	{
+		// Roboto has the "a" and not the fatha, Noto Sans Arabic the fatha and not the "a"; Cascadia Code, still loading, has
+		// both. Each character alone finds a loaded family, so only the pair waits for Cascadia Code.
+		const string WithMark = "a\u064E";
+		await using var fonts = await FreshFonts.Create();
+		var sut = Create(Host.TextBlock, Roboto + ", " + NotoArabic + ", " + fonts.Cascadia, WithMark);
+		var expected = Create(Host.TextBlock, Roboto + ", " + NotoArabic + ", " + Cascadia, WithMark);
+		var withoutCascadia = Create(Host.TextBlock, Roboto + ", " + NotoArabic, WithMark);
+
+		await Load(new[] { sut, expected, withoutCascadia });
+		await WaitFor(() => Width(sut) == Width(expected) && Width(expected) != Width(withoutCascadia));
+
+		Assert.AreNotEqual(Width(withoutCascadia), Width(expected), "Cascadia Code doesn't change the pair: the test can't tell.");
+		Assert.AreEqual(Width(expected), Width(sut), 0.01);
+	}
+
+	[TestMethod]
 	public async Task When_Listed_Family_Loads_Later_Then_Text_Is_Laid_Out_Again()
 	{
 		await using var fonts = await FreshFonts.Create();
@@ -287,10 +305,12 @@ public class Given_FontFamily_List
 
 		public string NotoArabic => $"ms-appdata:///local/{_folder.Name}/NotoSansArabic-Regular.ttf#Noto Sans Arabic";
 
+		public string Cascadia => $"ms-appdata:///local/{_folder.Name}/CascadiaCode-Regular.ttf#Cascadia Code";
+
 		public static async Task<FreshFonts> Create()
 		{
 			var folder = await ApplicationData.Current.LocalFolder.CreateFolderAsync($"FontListTest_{Guid.NewGuid():N}", CreationCollisionOption.FailIfExists);
-			foreach (var uri in new[] { "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf", "ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf" })
+			foreach (var uri in new[] { "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf", "ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf", "ms-appx:///Assets/Fonts/CascadiaCode-Regular.ttf" })
 			{
 				var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri(uri));
 				await file.CopyAsync(folder, file.Name, NameCollisionOption.ReplaceExisting);
