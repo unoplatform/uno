@@ -6,8 +6,8 @@
 .DESCRIPTION
   Default: a Debug build, then registers the loose layout (Developer Mode) and launches it on this PC.
   -Msix: a Release (NativeAOT) build that produces a test-signed .msix under AppPackages, for deploy-xbox.ps1.
-  The signing certificate must be in CurrentUser\My and its subject must match the manifest Publisher
-  (CN=MZXboxSkiaProbeTest), so pass its thumbprint with -Thumbprint.
+  It signs with -Thumbprint, or else with a self-signed certificate in CurrentUser\My whose subject is the
+  manifest Publisher (CN=UnoUwpHostSampleTest), created on first use.
 #>
 param(
     [switch] $Msix,
@@ -35,7 +35,17 @@ dotnet build "$src\SamplesApp\UwpHostSample.App\UwpHostSample.App.csproj" -c $co
 if ($LASTEXITCODE -ne 0) { throw "UwpHostSample.App failed ($LASTEXITCODE)" }
 
 if ($Msix) {
-    if (-not $Thumbprint) { throw 'Pass -Thumbprint (or set UNO_UWP_CERT_THUMBPRINT) for the signing certificate.' }
+    if (-not $Thumbprint) {
+        $subject = 'CN=UnoUwpHostSampleTest'
+        $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq $subject -and $_.NotAfter -gt (Get-Date) } | Select-Object -First 1
+        if (-not $cert) {
+            # Code signing EKU plus "not a CA", as MSIX signing requires.
+            $cert = New-SelfSignedCertificate -Type Custom -Subject $subject -KeyUsage DigitalSignature -FriendlyName 'Uno UWP host sample (test)' `
+                -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+            Write-Host "Created test certificate $($cert.Thumbprint)"
+        }
+        $Thumbprint = $cert.Thumbprint
+    }
     $started = Get-Date
     & $msbuild $project @common /t:Publish /p:GenerateAppxPackageOnBuild=true /p:AppxPackageSigningEnabled=true `
         "/p:PackageCertificateThumbprint=$Thumbprint" "/bl:$root\msbuild-release.binlog"
@@ -57,8 +67,8 @@ if (-not $manifest) { throw 'No AppxManifest.xml under bin\x64\Debug' }
 
 # Hard-linked output keeps the ACLs of the original files, which an AppContainer can't read: grant ALL APPLICATION PACKAGES.
 Get-ChildItem (Split-Path $manifest) -File -Recurse | ForEach-Object { icacls $_.FullName /grant '*S-1-15-2-1:(RX)' /C /Q | Out-Null }
-Get-AppxPackage MZ.UnoUwpHostSample | Remove-AppxPackage
+Get-AppxPackage UnoPlatform.UwpHostSample | Remove-AppxPackage
 Add-AppxPackage -Register $manifest
-$pkg = Get-AppxPackage MZ.UnoUwpHostSample
+$pkg = Get-AppxPackage UnoPlatform.UwpHostSample
 Write-Host "PFN: $($pkg.PackageFamilyName)"
 if (-not $NoLaunch) { Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!App" }

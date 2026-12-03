@@ -146,7 +146,7 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 		}
 		catch (Exception renderThreadError)
 		{
-			// CreateSwapChainForCoreWindow is known to work on the view thread (M0), so try there too.
+			// CreateSwapChainForCoreWindow is known to work on the view thread (verified on Xbox), so try there too.
 			this.LogWarn()?.Warn($"Creating the D3D11 presenter on the render thread failed ({renderThreadError.Message}); retrying on the view thread.");
 			_presenter = CreatePresenterOnViewThread(width, height);
 		}

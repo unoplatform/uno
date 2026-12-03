@@ -18,11 +18,12 @@ Packaging needs Visual Studio's MSBuild (`dotnet build` compiles but doesn't pro
 
 ```powershell
 .\build-local.ps1                      # Debug, registers the loose layout (Developer Mode) and launches it on this PC
-.\build-local.ps1 -Msix -Thumbprint <thumbprint>   # Release NativeAOT, test-signed .msix under AppPackages
+.\build-local.ps1 -Msix                # Release NativeAOT, test-signed .msix under AppPackages
 ```
 
-The certificate must be in `CurrentUser\My` and its subject must match the manifest `Publisher`
-(`CN=MZXboxSkiaProbeTest`), or change the `Publisher` to your own certificate's subject.
+Without `-Thumbprint`, `-Msix` signs with a self-signed certificate whose subject is the manifest `Publisher`
+(`CN=UnoUwpHostSampleTest`), creating it in `CurrentUser\My` the first time. To use your own certificate,
+change the `Publisher` to its subject and pass `-Thumbprint`.
 
 ## Xbox
 

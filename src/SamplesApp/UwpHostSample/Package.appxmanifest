@@ -5,13 +5,13 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   IgnorableNamespaces="uap mp">
 
-  <Identity Name="MZ.UnoUwpHostSample" Publisher="CN=MZXboxSkiaProbeTest" Version="1.0.0.0" />
+  <Identity Name="UnoPlatform.UwpHostSample" Publisher="CN=UnoUwpHostSampleTest" Version="1.0.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="0d5a7c92-3e1b-4c58-9a0e-6f2d8b4c1a73" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
     <DisplayName>Uno UWP Host Sample</DisplayName>
-    <PublisherDisplayName>MZ</PublisherDisplayName>
+    <PublisherDisplayName>Uno Platform</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 

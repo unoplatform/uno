@@ -5,7 +5,7 @@
   launches it and saves a screenshot to shots\.
 
 .EXAMPLE
-  .\deploy-xbox.ps1 -XboxIp 192.168.11.209
+  .\deploy-xbox.ps1 -XboxIp 192.0.2.10
 #>
 param(
     [Parameter(Mandatory)] [string] $XboxIp,
@@ -36,7 +36,7 @@ $msix = Get-ChildItem $PackageDir -Filter '*.msix' | Select-Object -First 1
 if (-not $msix) { throw "No .msix in $PackageDir. Run build-local.ps1 -Msix first." }
 # Reinstalling over a previous build leaves the app "Not ready yet", so remove it first.
 $existing = ((Invoke-Wdp @("$base/api/app/packagemanager/packages")) | ConvertFrom-Json).InstalledPackages |
-    Where-Object { $_.PackageFullName -like 'MZ.UnoUwpHostSample_*' }
+    Where-Object { $_.PackageFullName -like 'UnoPlatform.UwpHostSample_*' }
 foreach ($old in $existing) {
     Write-Host "Removing $($old.PackageFullName)..."
     Invoke-Wdp @('-X', 'DELETE', "$base/api/app/packagemanager/package?package=$([uri]::EscapeDataString($old.PackageFullName))") | Out-Null
@@ -70,9 +70,9 @@ while ($true) {
 # The state endpoint can report the previous operation's success, so wait for the package itself.
 $pkg = $null
 while (-not $pkg) {
-    if ((Get-Date) -gt $deadline) { throw 'MZ.UnoUwpHostSample never showed up in InstalledPackages' }
+    if ((Get-Date) -gt $deadline) { throw 'UnoPlatform.UwpHostSample never showed up in InstalledPackages' }
     $installed = (Invoke-Wdp @("$base/api/app/packagemanager/packages")) | ConvertFrom-Json
-    $pkg = $installed.InstalledPackages | Where-Object { $_.PackageFullName -like 'MZ.UnoUwpHostSample_*' } | Select-Object -First 1
+    $pkg = $installed.InstalledPackages | Where-Object { $_.PackageFullName -like 'UnoPlatform.UwpHostSample_*' } | Select-Object -First 1
     if (-not $pkg) { Start-Sleep -Seconds 3 }
 }
 Write-Host "PackageFullName: $($pkg.PackageFullName)  PRAID: $($pkg.PackageRelativeId)"
