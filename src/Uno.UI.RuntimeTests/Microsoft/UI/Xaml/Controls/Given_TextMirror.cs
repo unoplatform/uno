@@ -223,25 +223,36 @@ public class Given_TextMirror
 		Assert.IsTrue(content.Left >= ink.left && content.Left <= ink.right, $"{alignment}: flyout content at {content.Left}, text ink {ink.left} to {ink.right}");
 	}
 
-	// Pins what this branch does, not WinUI's value: with a horizontal margin, the flyout of a right-to-left TextBlock starts
-	// the margin's width left of WinUI's place, because TextBlock.ActualWidth is its DesiredSize (margin included: 162 for
-	// a 112 px text and a 50 px margin), and under the mirror the extra width reaches left. WinUI's ActualWidth is the
-	// text's width. Fixing ActualWidth updates this test (WinUI's x is in the last column; its text is 105 px wide).
+	// With a horizontal margin, the flyout of a right-to-left TextBlock still starts under its text: the anchor is ActualWidth
+	// wide, the text's width without the margin (CTextBlock::GetActualWidth), from the block's right edge. The text's width
+	// comes from a plain block and the presenter's inset from the same flyout on a left-to-right block, so the expectation
+	// holds with any font. WinUI's x, measured with its 105 px text, is the last column, asserted on WinUI.
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-	[DataRow(HorizontalAlignment.Stretch, 50, 0, 276, 332)]
-	[DataRow(HorizontalAlignment.Stretch, 0, 50, 226, 282)]
-	[DataRow(HorizontalAlignment.Left, 50, 0, 38, 88)]
-	[DataRow(HorizontalAlignment.Left, 0, 50, -12, 38)]
-	[DataRow(HorizontalAlignment.Right, 50, 0, 276, 332)]
-	[DataRow(HorizontalAlignment.Right, 0, 50, 226, 282)]
-	[DataRow(HorizontalAlignment.Center, 50, 0, 157, 210)]
-	[DataRow(HorizontalAlignment.Center, 0, 50, 107, 160)]
-	public async Task When_Rtl_TextBlock_Flyout_With_Margin_Uses_ActualWidth(HorizontalAlignment alignment, int marginLeft, int marginRight, double expectedX, double winUIX)
+	[DataRow(HorizontalAlignment.Stretch, 50, 0, 332)]
+	[DataRow(HorizontalAlignment.Stretch, 0, 50, 282)]
+	[DataRow(HorizontalAlignment.Left, 50, 0, 88)]
+	[DataRow(HorizontalAlignment.Left, 0, 50, 38)]
+	[DataRow(HorizontalAlignment.Right, 50, 0, 332)]
+	[DataRow(HorizontalAlignment.Right, 0, 50, 282)]
+	[DataRow(HorizontalAlignment.Center, 50, 0, 210)]
+	[DataRow(HorizontalAlignment.Center, 0, 50, 160)]
+	public async Task When_Rtl_TextBlock_Flyout_With_Margin_Uses_ActualWidth(HorizontalAlignment alignment, int marginLeft, int marginRight, double winUIX)
 	{
-		var (_, content, _) = await ShowFlyoutAt(FlowDirection.RightToLeft, alignment, new Thickness(marginLeft, 50, marginRight, 0), double.NaN, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
-		Assert.AreEqual(expectedX, content.Left, 2, $"{alignment}, margin {marginLeft}/{marginRight}: flyout content at {content.Left} in the host (WinUI: {winUIX})");
+		var reference = new TextBlock { Text = Latin, FontSize = 20, HorizontalAlignment = HorizontalAlignment.Left };
+		await UITestHelper.Load(reference);
+		var textWidth = reference.ActualWidth;
+
+		var options = new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
+		var (ltrBlock, ltrContent, _) = await ShowFlyoutAt(FlowDirection.LeftToRight, HorizontalAlignment.Left, new Thickness(0, 50, 0, 0), double.NaN, options);
+		var inset = ltrContent.Left - ltrBlock.Left;
+		var (block, content, _) = await ShowFlyoutAt(FlowDirection.RightToLeft, alignment, new Thickness(marginLeft, 50, marginRight, 0), double.NaN, options);
+
+		var message = $"{alignment}, margin {marginLeft}/{marginRight}: flyout content at {content.Left} in the host, block {block.Left} to {block.Right}, text {textWidth}, inset {inset} (WinUI: {winUIX})";
+		Assert.AreEqual(block.Right - textWidth + inset, content.Left, 2, message);
+#if WINAPPSDK
+		Assert.AreEqual(winUIX, content.Left, 2, message);
+#endif
 	}
 
 	// A TextBlock with red text in a 400 x 200 host, a flyout with a 20 x 20 content shown at it: the block's and the content's

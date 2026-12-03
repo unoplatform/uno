@@ -858,7 +858,9 @@ public class Given_TextBlock_IndexEdges
 		};
 		try
 		{
-			var bounds = await UITestHelper.Load(textBlock);
+			await UITestHelper.Load(textBlock);
+			// The block's 300 px box, which its screenshot shows: its ActualWidth is only its text's, placed at the right edge here.
+			var bounds = textBlock.TransformToVisual(null).TransformBounds(new Rect(0, 0, textBlock.RenderSize.Width, textBlock.RenderSize.Height));
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using (var finger = injector.GetFinger())
 			{

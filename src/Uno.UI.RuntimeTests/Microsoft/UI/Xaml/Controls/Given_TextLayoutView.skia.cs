@@ -183,12 +183,16 @@ public class Given_TextLayoutView
 		return right < 0 ? (Rect?)null : new Rect(left, top, right - left + 1, bottom - top + 1);
 	}
 
+	// The element's own box in the window, which its screenshot shows. (A TextBlock's ActualWidth is only its text's.)
+	private static Rect RenderBoundsOf(FrameworkElement element)
+		=> element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.RenderSize.Width, element.RenderSize.Height));
+
 	private static async Task<Rect> InkOf(FrameworkElement element, Func<Windows.UI.Color, bool> match, string context)
 	{
 		await WindowHelper.WaitForIdle();
 		await UITestHelper.WaitForRender();
 		var bitmap = await UITestHelper.ScreenShot(element);
-		var scale = bitmap.Width / element.ActualWidth;
+		var scale = bitmap.Width / element.RenderSize.Width;
 		var ink = FindInk(bitmap, match) ?? throw new AssertFailedException($"{context}: no ink found (missing font or blank render)");
 		return new Rect(ink.X / scale, ink.Y / scale, ink.Width / scale, ink.Height / scale);
 	}
@@ -243,7 +247,7 @@ public class Given_TextLayoutView
 
 			await LoadOnWhite(textBlock);
 			var ink = await InkOf(textBlock, IsBlue, "the link");
-			var origin = textBlock.GetAbsoluteBounds();
+			var origin = RenderBoundsOf(textBlock);
 			mouse.MoveTo(new Point(origin.X + ink.X + ink.Width / 2, origin.Y + ink.Y + ink.Height / 2));
 			await WindowHelper.WaitForIdle();
 			mouse.Press();
@@ -280,7 +284,7 @@ public class Given_TextLayoutView
 		{
 			await LoadOnWhite(textBlock);
 			var ink = await InkOf(textBlock, IsBlue, "the target word");
-			var origin = textBlock.GetAbsoluteBounds();
+			var origin = RenderBoundsOf(textBlock);
 			var y = origin.Y + ink.Y + ink.Height / 2;
 			// The word's logical start is on its right when it is right-to-left script.
 			var targetIsRtl = target.Any(c => c >= 0x0590 && c <= 0x06FF);
@@ -673,7 +677,7 @@ public class Given_TextLayoutView
 		{
 			await CloseOpenPopups();
 			await UITestHelper.Load(textBlock);
-			var bounds = textBlock.GetAbsoluteBounds();
+			var bounds = RenderBoundsOf(textBlock);
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var finger = injector.GetFinger();
 			// On the second word from the right, at three quarters of the width.
@@ -975,7 +979,7 @@ public class Given_TextLayoutView
 				Assert.IsTrue(((UnicodeText)SUT.ParsedText).SharesShapingWith(shaped), "the narrower layout reuses the shaping");
 			}
 
-			var width = SUT.ActualWidth;
+			var width = SUT.RenderSize.Width;
 			Assert.IsTrue(width < hostWidth - 20, $"arranged narrower than measured ({width} in {hostWidth})");
 			Assert.AreEqual(width - padding.Left - padding.Right, ((UnicodeText)SUT.ParsedText).AvailableSize.Width, 0.01, "the drawn layout is the one at the arranged width");
 
@@ -1055,7 +1059,7 @@ public class Given_TextLayoutView
 				Assert.AreEqual(freshView.GetIndexAt(point, false, true), view.GetIndexAt(point, false, true), $"hit-test in {i}");
 			}
 			Assert.AreEqual(freshView.ContentTransform, view.ContentTransform, "content transform");
-			// In the screenshots' own pixels: InkOf scales by ActualWidth, which a TextBlock reports as its desired width.
+			// In the screenshots' own pixels.
 			await UITestHelper.WaitForRender();
 			var freshInk = FindInk(await UITestHelper.ScreenShot(fresh), IsInk) ?? throw new AssertFailedException("no ink in the fresh block");
 			var reusedInk = FindInk(await UITestHelper.ScreenShot(SUT), IsInk) ?? throw new AssertFailedException("no ink in the reused block");

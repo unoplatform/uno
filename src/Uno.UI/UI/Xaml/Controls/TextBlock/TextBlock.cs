@@ -1436,9 +1436,29 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public override string GetAccessibilityInnerText() => Text;
 
-		// This approximates UWP behavior
-		private protected override double GetActualWidth() => DesiredSize.Width;
-		private protected override double GetActualHeight() => DesiredSize.Height;
+		private protected override double GetActualWidthCore() => GetTextSizeWithPadding().Width;
+		private protected override double GetActualHeightCore() => GetTextSizeWithPadding().Height;
+
+		// MUX Reference TextBlock.cpp, CTextBlock::GetActualWidth/GetActualHeight: the size of the text as last laid
+		// out (in measure, or again in arrange) plus the padding. Neither the margin, the Width/MinWidth/MaxWidth, the
+		// arrange slot nor layout rounding plays a part, and it is 0 before the first measure.
+		private Size GetTextSizeWithPadding()
+		{
+			var textSize = _lastParsedTextCreationValues.outSize;
+			if (textSize.IsEmpty)
+			{
+				return default;
+			}
+
+			// MUX Reference ParagraphNode.cpp, ParagraphNode::Measure: Clip takes WinUI's block layout path, where a trimmed
+			// line counts no wider than the width it was measured at (an arrange at another width doesn't change it).
+			if (TextTrimming == TextTrimming.Clip && textSize.Width > _textLayoutWidth)
+			{
+				textSize.Width = _textLayoutWidth;
+			}
+
+			return textSize.Add(Padding);
+		}
 
 		internal override void UpdateThemeBindings(Data.ResourceUpdateReason updateReason)
 		{
@@ -1978,6 +1998,17 @@ namespace Microsoft.UI.Xaml.Controls
 					ParsedText = reused;
 					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
 				}
+				else if (CustomTextLayout is null
+					&& TextTrimming == TextTrimming.Clip
+					&& ParsedText is UnicodeText { KeepsWholeText: true } clipped)
+				{
+					// MUX Reference ParagraphNode.cpp, ParagraphNode::ArrangeCore: a clipped block keeps the lines it was measured
+					// with and places them in the arranged width; it isn't laid out again. WinUI formats each kept line again from
+					// its start at the arrange width, so the measured line ends are only WinUI's when measure dropped no line
+					// (MaxLines, the height); otherwise the text is laid out again at the arranged width.
+					ParsedText = clipped.AtSize(availableSizeWithoutPadding);
+					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
+				}
 				else
 				{
 					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
@@ -2454,8 +2485,8 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void UpdateIsTextTrimmed()
 		{
 			IsTextTrimmed = IsTextTrimmable && (
-				_lastInlinesArrangeWithPadding.Width > ActualWidth ||
-				_lastInlinesArrangeWithPadding.Height > ActualHeight
+				_lastInlinesArrangeWithPadding.Width > DesiredSize.Width ||
+				_lastInlinesArrangeWithPadding.Height > DesiredSize.Height
 			);
 		}
 

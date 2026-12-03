@@ -525,8 +525,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public override string GetAccessibilityInnerText() => GetPlainText();
 
-		private protected override double GetActualWidth() => GetContentSize().Width;
-		private protected override double GetActualHeight() => GetContentSize().Height;
+		private protected override double GetActualWidthCore() => GetContentSize().Width;
+		private protected override double GetActualHeightCore() => GetContentSize().Height;
 
 		// CRichTextBlock::GetActualWidth/GetActualHeight report what the block layout engine
 		// measured rather than the framework's DesiredSize, so neither an explicit size on the

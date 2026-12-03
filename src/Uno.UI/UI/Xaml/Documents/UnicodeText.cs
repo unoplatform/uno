@@ -1124,6 +1124,16 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return false;
 	}
 
+	/// <summary>
+	/// This layout's lines placed at another available size, even one at which laying the text out again would break them
+	/// differently. A clipped TextBlock keeps the lines it was measured with when arranged at another width, as WinUI's
+	/// block layout does (ParagraphNode::ArrangeCore formats the measure's lines at the arrange width).
+	/// </summary>
+	internal UnicodeText AtSize(Size availableSize) => new UnicodeText(this, availableSize);
+
+	/// <summary>Whether this layout's lines hold the whole text: neither MaxLines nor the available height dropped any.</summary>
+	internal bool KeepsWholeText => _lines.Count == 0 || _lines[^1].end >= _text.Length;
+
 	// No upper bound when no comparison overflowed: an infinite size then compares the same.
 	private static bool IsInReuseRange(double value, double min, double maxExclusive)
 		=> value >= min && (value < maxExclusive || double.IsPositiveInfinity(maxExclusive));

@@ -737,9 +737,7 @@ namespace Microsoft.UI.Xaml.Controls
 					var isStretchAlign = isHorizontal ? fe.HorizontalAlignment == HorizontalAlignment.Stretch : fe.VerticalAlignment == VerticalAlignment.Stretch;
 					var actual = isHorizontal ? fe.ActualWidth : fe.ActualHeight;
 					if (actual > 0 && isStretchAlign &&
-						// Due to #2269, TextBlock ActualSize is implemented via DesiredSize
-						// which includes the Margin already. We just let it flow to the next block
-						// to avoid including margin twice here.
+						// A TextBlock's actual size is its text's, not its arranged size: take its desired size below.
 						fe is not TextBlock
 					)
 					{
