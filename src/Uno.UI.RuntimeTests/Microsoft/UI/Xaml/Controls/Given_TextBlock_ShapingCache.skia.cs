@@ -1056,6 +1056,8 @@ public class Given_TextBlock_ShapingCache
 			// doesn't fit makes wider than the width.
 			var fresh = create();
 			fresh.Width = double.NaN;
+			// The edge widths are off the pixel grid, which layout rounding would floor the available width to.
+			fresh.UseLayoutRounding = false;
 			host.Children.Add(fresh);
 			await WindowHelper.WaitForIdle();
 			fresh.InvalidateMeasure();

@@ -266,11 +266,13 @@ namespace Microsoft.UI.Xaml
 			double minHeight = 0.0f;
 			double maxHeight = 0.0f;
 
-			double clippedDesiredWidth;
-			double clippedDesiredHeight;
+			// The margins and the sizes derived from them are XFLOAT in WinUI: in double, a tie such as
+			// Margin="1.4" at 125% (2.8 * 1.25 = 3.5) rounds up where WinUI's float (3.49999994) rounds down.
+			float clippedDesiredWidth;
+			float clippedDesiredHeight;
 
-			double marginWidth = 0.0f;
-			double marginHeight = 0.0f;
+			float roundedMarginWidth = 0.0f;
+			float roundedMarginHeight = 0.0f;
 
 			//bool bTemplateApplied = false;
 
@@ -291,15 +293,45 @@ namespace Microsoft.UI.Xaml
 				}
 				// TODO: END Uno specific
 
-				// Subtract the margins from the available size
+				// MUX Reference framework.cpp, CFrameworkElement::MeasureCore (WinAppSDK 1.5 and later)
 				var margin = Margin;
-				marginWidth = margin.Left + margin.Right;
-				marginHeight = margin.Top + margin.Bottom;
+				roundedMarginWidth = (float)margin.Left + (float)margin.Right;
+				roundedMarginHeight = (float)margin.Top + (float)margin.Bottom;
 
+				// Layout round the margins too. This corresponds to the behavior in ArrangeCore, where we check the unclipped desired
+				// size against available space minus the rounded margin. This also prevents a bug where MeasureCore adds the unrounded
+				// margin (e.g. 14) to the desired size (e.g. 55.56) and rounds the final result (69.56 rounded to 69.33 under 2.25x scale),
+				// then ArrangeCore takes that rounded result (i.e. 69.33), subtracts the unrounded margin (i.e. 14) and ends up with a
+				// size smaller than the desired size (69.33 - 14 = 55.33 < 55.56). This ends up putting a layout clip on an element that
+				// doesn't need one, and causes big problems if the element is the scrollable extent of a carousel panel.
+				if (GetUseLayoutRounding())
+				{
+					// Note: Both MeasureCore and ArrangeCore round the total margin width/height together,
+					// rather than round left, right, top, and and bottom individually.
+					roundedMarginWidth = (float)LayoutRound(roundedMarginWidth);
+					roundedMarginHeight = (float)LayoutRound(roundedMarginHeight);
+				}
+
+				// Subtract the margins from the available size
 				// We check to see if availableSize.width and availableSize.height are finite since that will
 				// also protect against NaN getting in.
-				frameworkAvailableSize.Width = double.IsFinite(availableSize.Width) ? Math.Max(availableSize.Width - marginWidth, 0) : double.PositiveInfinity;
-				frameworkAvailableSize.Height = double.IsFinite(availableSize.Height) ? Math.Max(availableSize.Height - marginHeight, 0) : double.PositiveInfinity;
+				frameworkAvailableSize.Width = double.IsFinite(availableSize.Width) ? Math.Max((float)availableSize.Width - roundedMarginWidth, 0) : double.PositiveInfinity;
+				frameworkAvailableSize.Height = double.IsFinite(availableSize.Height) ? Math.Max((float)availableSize.Height - roundedMarginHeight, 0) : double.PositiveInfinity;
+
+				if (GetUseLayoutRounding())
+				{
+					// The parent panel may not have passed in an availableSize which was layout rounded (Padding
+					// isn't layout rounded). Layout round with Floor the frameworkAvailableSize to ensure we don't
+					// end up measuring and rounding up beyond the real available space.
+					if (double.IsFinite(frameworkAvailableSize.Width))
+					{
+						frameworkAvailableSize.Width = LayoutRoundFloor(frameworkAvailableSize.Width);
+					}
+					if (double.IsFinite(frameworkAvailableSize.Height))
+					{
+						frameworkAvailableSize.Height = LayoutRoundFloor(frameworkAvailableSize.Height);
+					}
+				}
 
 				// Layout transforms would get processed here.
 
@@ -374,25 +406,11 @@ namespace Microsoft.UI.Xaml
 
 				// Transform desired size to layout slot space (placeholder for when we do layout transforms)
 
-				// Layout round the margins too. This corresponds to the behavior in ArrangeCore, where we check the unclipped desired
-				// size against available space minus the rounded margin. This also prevents a bug where MeasureCore adds the unrounded
-				// margin (e.g. 14) to the desired size (e.g. 55.56) and rounds the final result (69.56 rounded to 69.33 under 2.25x scale),
-				// then ArrangeCore takes that rounded result (i.e. 69.33), subtracts the unrounded margin (i.e. 14) and ends up with a
-				// size smaller than the desired size (69.33 - 14 = 55.33 < 55.56). This ends up putting a layout clip on an element that
-				// doesn't need one, and causes big problems if the element is the scrollable extent of a carousel panel.
-				double roundedMarginWidth = marginWidth;
-				double roundedMarginHeight = marginHeight;
-				if (GetUseLayoutRounding())
-				{
-					roundedMarginWidth = LayoutRound(marginWidth);
-					roundedMarginHeight = LayoutRound(marginHeight);
-				}
-
 				//  Because of negative margins, clipped desired size may be negative.
 				//  Need to keep it as XFLOATS for that reason and maximize with 0 at the
 				//  very last point - before returning desired size to the parent.
-				clippedDesiredWidth = desiredSize.Width + roundedMarginWidth;
-				clippedDesiredHeight = desiredSize.Height + roundedMarginHeight;
+				clippedDesiredWidth = (float)desiredSize.Width + roundedMarginWidth;
+				clippedDesiredHeight = (float)desiredSize.Height + roundedMarginHeight;
 
 				// only clip and constrain if the tree wants that.
 				// currently only listviewitems do not want clipping
@@ -403,12 +421,12 @@ namespace Microsoft.UI.Xaml
 					// available size. We will clip the guy later.
 					if (clippedDesiredWidth > availableSize.Width)
 					{
-						clippedDesiredWidth = availableSize.Width;
+						clippedDesiredWidth = (float)availableSize.Width;
 					}
 
 					if (clippedDesiredHeight > availableSize.Height)
 					{
-						clippedDesiredHeight = availableSize.Height;
+						clippedDesiredHeight = (float)availableSize.Height;
 					}
 				}
 
@@ -506,8 +524,25 @@ namespace Microsoft.UI.Xaml
 
 		}
 
+		// The margin sums ArrangeCore subtracts, layout-rounded and in float as WinUI's XFLOAT ones.
+		private (float width, float height) GetArrangeRoundedMarginSums(Thickness margin)
+		{
+			var width = (float)margin.Left + (float)margin.Right;
+			var height = (float)margin.Top + (float)margin.Bottom;
+			if (GetUseLayoutRounding())
+			{
+				width = (float)LayoutRound(width);
+				height = (float)LayoutRound(height);
+			}
+
+			return (width, height);
+		}
+
+		// The client size: the layout slot less the rounded margin.
+		private static Size GetClientSize(Rect finalRect, float roundedMarginWidth, float roundedMarginHeight)
+			=> new Size(Math.Max(0, (float)finalRect.Width - roundedMarginWidth), Math.Max(0, (float)finalRect.Height - roundedMarginHeight));
+
 		private static bool IsLessThanAndNotCloseTo(double a, double b) => a < (b - SIZE_EPSILON);
-		private static bool IsCloseTo(double a, double b) => Math.Abs(a - b) < SIZE_EPSILON;
 
 		// MUX Reference framework.cpp, tag winui3/release/2.5.1, lines 2113-2171
 
@@ -580,8 +615,9 @@ namespace Microsoft.UI.Xaml
 			var arrangeSize = finalRect.Size;
 
 			var margin = Margin;
-			var marginWidth = margin.Left + margin.Right;
-			var marginHeight = margin.Top + margin.Bottom;
+			// MUX Reference framework.cpp, CFrameworkElement::ArrangeCore (WinAppSDK 1.5 and later): round the margins if
+			// necessary, in float (XFLOAT) as in InnerMeasureCore.
+			var (roundedMarginWidth, roundedMarginHeight) = GetArrangeRoundedMarginSums(margin);
 
 			var ha = HorizontalAlignment;
 			var va = VerticalAlignment;
@@ -603,64 +639,8 @@ namespace Microsoft.UI.Xaml
 
 			//if (!bInLayoutTransition)
 			{
-				Size arrangeSizeWithoutMargin = new Size(
-					Math.Max(arrangeSize.Width - marginWidth, 0),
-					Math.Max(arrangeSize.Height - marginHeight, 0)
-				);
-
-				var roundedMarginWidth = marginWidth;
-				var roundedMarginHeight = marginHeight;
-
-				if (GetUseLayoutRounding())
-				{
-					roundedMarginWidth = LayoutRound(marginWidth);
-					roundedMarginHeight = LayoutRound(marginHeight);
-				}
-
-				// We handle layout rounding inconsistently across our code, this change is restricted to using layout
-				// rounding for margin only on certain scenarios to avoid introducing unexpected problems.
-				// If further rounding issues appear we should consider opening this behaviour to more scenarios.
-				if (roundedMarginWidth != marginWidth && arrangeSizeWithoutMargin.Width != unclippedDesiredSize.Width)
-				{
-					double arrangeWidthWithoutRoundedMargin = Math.Max(arrangeSize.Width - roundedMarginWidth, 0);
-					if (IsCloseTo(arrangeWidthWithoutRoundedMargin, unclippedDesiredSize.Width))
-					{
-						// The rounding difference between arrangeSizeWithoutMargin.width and unclippedDesiredSize.width
-						// comes from the horizontal margin. The rounded value of that margin must be used so that this
-						// FrameworkElement's ActualWidth does not return an incorrect value.
-						marginWidth = roundedMarginWidth;
-						arrangeSize.Width = arrangeWidthWithoutRoundedMargin;
-					}
-					else
-					{
-						arrangeSize.Width = arrangeSizeWithoutMargin.Width;
-					}
-				}
-				else
-				{
-					arrangeSize.Width = arrangeSizeWithoutMargin.Width;
-				}
-
-				if (roundedMarginHeight != marginHeight && arrangeSizeWithoutMargin.Height != unclippedDesiredSize.Height)
-				{
-					double arrangeHeightWithoutRoundedMargin = Math.Max(arrangeSize.Height - roundedMarginHeight, 0);
-					if (IsCloseTo(arrangeHeightWithoutRoundedMargin, unclippedDesiredSize.Height))
-					{
-						// The rounding difference between arrangeSizeWithoutMargin.height and unclippedDesiredSize.height
-						// comes from the vertical margin. The rounded value of that margin must be used so that this
-						// FrameworkElement's ActualHeight does not return an incorrect value.
-						marginHeight = roundedMarginHeight;
-						arrangeSize.Height = arrangeHeightWithoutRoundedMargin;
-					}
-					else
-					{
-						arrangeSize.Height = arrangeSizeWithoutMargin.Height;
-					}
-				}
-				else
-				{
-					arrangeSize.Height = arrangeSizeWithoutMargin.Height;
-				}
+				arrangeSize.Width = Math.Max((float)arrangeSize.Width - roundedMarginWidth, 0);
+				arrangeSize.Height = Math.Max((float)arrangeSize.Height - roundedMarginHeight, 0);
 
 				if (IsLessThanAndNotCloseTo(arrangeSize.Width, unclippedDesiredSize.Width))
 				{
@@ -763,8 +743,7 @@ namespace Microsoft.UI.Xaml
 				// This is the "window" through which we see the content of the child.
 				// Alignments position ink of the child in this "window".
 				// Max with 0 is necessary because layout slot may be smaller then unclipped desired size.
-				clientSize.Width = Math.Max(0, finalRect.Width - marginWidth);
-				clientSize.Height = Math.Max(0, finalRect.Height - marginHeight);
+				clientSize = GetClientSize(finalRect, roundedMarginWidth, roundedMarginHeight);
 
 				// Remember we have to clip if clientSize limits the inkSize
 				needsClipBounds |=
