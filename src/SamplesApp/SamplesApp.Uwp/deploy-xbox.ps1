@@ -11,6 +11,7 @@
 .EXAMPLE
   .\deploy-xbox.ps1 -XboxIp 192.0.2.10
   .\deploy-xbox.ps1 -XboxIp 192.0.2.10 -SkipInstall -LaunchArgs 'sample=Buttons/Button_Events'
+  .\deploy-xbox.ps1 -XboxIp 192.0.2.10 -SkipInstall -TraceInput   # then get-xbox-file.ps1 -Name input-trace.log
 #>
 param(
     [Parameter(Mandatory)] [string] $XboxIp,
@@ -21,7 +22,9 @@ param(
     [string] $PackageName = 'UnoPlatform.SamplesApp.Uwp',
     [string] $LaunchArgs,
     # Relaunch what's installed instead of uploading the .msix again.
-    [switch] $SkipInstall
+    [switch] $SkipInstall,
+    # Have the host log keys and focus to LocalState\input-trace.log (starts a fresh log).
+    [switch] $TraceInput
 )
 $ErrorActionPreference = 'Stop'
 $base = "https://${XboxIp}:$Port"
@@ -104,6 +107,16 @@ if ($LaunchArgs) {
 }
 else {
     Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=launch-arguments.txt") | Out-Null
+}
+Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=input-trace.log") | Out-Null
+if ($TraceInput) {
+    $flag = Join-Path ([IO.Path]::GetTempPath()) 'uno-trace-input'
+    Set-Content $flag '' -NoNewline
+    Invoke-Wdp @('-F', "uno-trace-input=@$flag", "$base/api/filesystem/apps/file?$localState") | Out-Null
+    Remove-Item $flag
+}
+else {
+    Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=uno-trace-input") | Out-Null
 }
 
 # Launch fails with 0x80270300 ("Not ready yet") until the console finishes registering the app.

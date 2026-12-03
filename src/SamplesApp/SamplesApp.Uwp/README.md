@@ -34,3 +34,7 @@ Device Portal can't pass launch arguments, so `-LaunchArgs` uploads them to `Loc
 which the app uses when its activation has none. That gives SamplesApp's `sample=Category/Name` deep link
 (the sample's display name, not its class name) without a controller. Each run saves a screenshot and
 `LocalState\uno.log` under `shots\`.
+
+`-TraceInput` drops a `LocalState\uno-trace-input` flag, so the host logs every key, its Handled result and the
+focus before and after it to `LocalState\input-trace.log`. `get-xbox-file.ps1 -XboxIp <ip> -Name input-trace.log`
+fetches it into `shots\` while the app keeps running.
