@@ -703,9 +703,53 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
+		// Look in the visible rows first. They are the tree's nodes in tree order without the collapsed parts, so an item
+		// on screen is found without walking the collapsed parts before it. An item that is not visible falls back to the
+		// search of the whole tree below.
 		if (m_TreeView is { } treeView)
 		{
-			return treeView.GetAssociatedNode(item);
+			// Uno-specific: exact reference matches stay ahead of Equals matches across the whole tree.
+			return GetVisibleNodeWithContent(item, matchByReference: true)
+				?? treeView.GetAssociatedNode(item, matchByReference: true)
+				?? GetVisibleNodeWithContent(item, matchByReference: false)
+				?? treeView.GetAssociatedNode(item, matchByReference: false);
+		}
+
+		return null;
+	}
+
+	private TreeViewNode GetVisibleNodeWithContent(object item, bool matchByReference)
+	{
+		if (item is null)
+		{
+			return null;
+		}
+
+		var origin = m_originNode;
+		var size = Count;
+		for (var i = 0; i < size; i++)
+		{
+			var node = GetNodeAt(i);
+			if (node.Content is { } content)
+			{
+				var matches = matchByReference
+					? ReferenceEquals(content, item)
+					: object.Equals(content, item);
+				if (matches)
+				{
+					// A row can briefly outlive its node's removal while app code runs from a change notification. Like the
+					// tree search, count only a node that is still in this tree.
+					var ancestor = node.Parent;
+					while (ancestor != null && ancestor != origin)
+					{
+						ancestor = ancestor.Parent;
+					}
+					if (ancestor != null)
+					{
+						return node;
+					}
+				}
+			}
 		}
 
 		return null;
@@ -819,7 +863,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 						RemoveNodeAndDescendantsFromView(removedNode);
 						Insert(removedNodeIndex, targetNode);
-
 					}
 
 					break;

@@ -820,6 +820,51 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		public async Task When_SelectedItem_Duplicate_Prefers_Visible_Node()
+		{
+			var duplicate = new TestTreeNodeModel("duplicate");
+			var hiddenParent = new TestTreeNodeModel("hidden")
+			{
+				duplicate,
+			};
+			var treeView = new TreeView
+			{
+				Width = 300,
+				Height = 400,
+				ItemTemplate = TreeViewItemTemplate,
+				ItemsSource = new ObservableCollection<TestTreeNodeModel>
+				{
+					hiddenParent,
+					duplicate,
+				},
+			};
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				var hiddenParentNode = treeView.RootNodes[0];
+				var hiddenDuplicateNode = hiddenParentNode.Children[0];
+				var visibleDuplicateNode = treeView.RootNodes[1];
+				Assert.AreSame(duplicate, hiddenDuplicateNode.Content);
+				Assert.AreSame(duplicate, visibleDuplicateNode.Content);
+
+				hiddenParent.IsExpanded = false;
+				treeView.Collapse(hiddenParentNode);
+				await WindowHelper.WaitForIdle();
+
+				treeView.SelectedItem = duplicate;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreSame(visibleDuplicateNode, treeView.SelectedNode);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO
 		[TestMethod]
 		[RequiresFullWindow]
