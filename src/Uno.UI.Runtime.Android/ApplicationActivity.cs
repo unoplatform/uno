@@ -496,8 +496,8 @@ namespace Uno.UI.Runtime.Android
 				else
 				{
 					// Vulkan feature flags are static device configuration and can be declared even when the driver
-					// cannot actually render (common on emulators) — the view constructor creates the Vulkan device
-					// and throws when the driver is unusable.
+					// cannot actually render (common on emulators) — the view's render thread creates the Vulkan device
+					// and swaps in the canvas view (ReplaceFailedRenderView) when the driver is unusable.
 					try
 					{
 						return new UnoVulkanView(this);

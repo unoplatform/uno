@@ -37,6 +37,7 @@ internal sealed partial class UnoVulkanView : SurfaceView, ISurfaceHolderCallbac
 	private volatile bool _renderRequested;
 	private volatile bool _surfaceReady;
 	private volatile bool _disposed;
+	private volatile bool _deviceInitialized;
 	private int _width, _height;
 	private readonly ManualResetEventSlim _renderEvent = new(false);
 	private IntPtr _nativeWindow; // Must stay alive while the Vulkan surface references it
@@ -48,11 +49,6 @@ internal sealed partial class UnoVulkanView : SurfaceView, ISurfaceHolderCallbac
 	public UnoVulkanView(ApplicationActivity activity) : base(activity)
 	{
 		_activity = activity;
-
-		// Create the window-independent Vulkan resources (instance, device) right away: this throws when the
-		// driver is unusable, letting the caller fall back to the OpenGL ES view. The window-scoped part
-		// (swapchain) is completed on the render thread once a surface exists.
-		_vulkanContext.InitializeDevice(_surfaceFactory);
 
 		// The MAILBOX swapchain never blocks on present, so frames are released on vsync instead. The request flag
 		// is raised here, not in InvalidateRender, so the render loop's timed wait cannot present off-vsync.
@@ -160,7 +156,8 @@ internal sealed partial class UnoVulkanView : SurfaceView, ISurfaceHolderCallbac
 		// the device lock every frame also holds — destroying pipelines and command pools the render thread is still
 		// recording into is a SIGSEGV or a lost device. CompositionTarget presents in a finally, so the frame lock is
 		// always released and this cannot deadlock.
-		using (_disposed ? null : _vulkanContext.Lock())
+		// The device is created on the render thread; without one there is nothing on the GPU to tear down.
+		using (_disposed || !_deviceInitialized ? null : _vulkanContext.Lock())
 		{
 			// Before the swapchain: the backend built its own command pools, images and pipelines on it, and
 			// destroying the swapchain while those are still alive leaves the driver dereferencing them (a SIGSEGV
@@ -223,6 +220,21 @@ internal sealed partial class UnoVulkanView : SurfaceView, ISurfaceHolderCallbac
 
 	private void InitializeVulkan(ISurfaceHolder holder)
 	{
+		// Created here rather than in the constructor: it takes tens of milliseconds, which would otherwise delay
+		// the first frame on the UI thread. A failure lands in RenderLoop, which falls back to the canvas view.
+		// The device outlives the surface, so a re-created surface reuses it.
+		if (!_deviceInitialized)
+		{
+			_vulkanContext.InitializeDevice(_surfaceFactory);
+			_deviceInitialized = true;
+
+			// The surface may have gone away meanwhile; RenderLoop then exits instead of falling back.
+			if (!_surfaceReady || _disposed || !ReferenceEquals(Volatile.Read(ref _renderThread), Thread.CurrentThread))
+			{
+				return;
+			}
+		}
+
 		var surface = holder.Surface;
 		if (surface == null || !surface.IsValid)
 		{
