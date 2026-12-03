@@ -36,9 +36,9 @@ public class Given_TextBlock_SpellCheckSquiggles
 			await WindowHelper.WaitForIdle();
 
 			var placed = (UnicodeText)SUT.ParsedText;
-			Assert.AreEqual(SUT.ActualWidth, placed.AvailableSize.Width, 0.01, "Precondition: the layout is placed at the arranged width.");
+			Assert.AreEqual(SUT.RenderSize.Width, placed.AvailableSize.Width, 0.01, "Precondition: the layout is placed at the arranged width.");
 
-			var fresh = new TextBlock { Text = text, TextAlignment = alignment, HorizontalAlignment = HorizontalAlignment.Left, IsSpellCheckEnabled = true, Width = SUT.ActualWidth };
+			var fresh = new TextBlock { Text = text, TextAlignment = alignment, HorizontalAlignment = HorizontalAlignment.Left, IsSpellCheckEnabled = true, Width = SUT.RenderSize.Width };
 			panel.Children.Add(fresh);
 			await WindowHelper.WaitForLoaded(fresh);
 			await WindowHelper.WaitForIdle();

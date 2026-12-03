@@ -25,8 +25,9 @@ namespace Uno.UI.Media
 			Owner = owner;
 			Transform = transform;
 			CurrentOrigin = origin;
-			CurrentSize = owner is IFrameworkElement fwElt
-				? new Size(fwElt.ActualWidth, fwElt.ActualHeight)
+			// The layout's size, as ActualSize reads it (CUIElement::GetActualSize): a TextBlock's ActualWidth is only its text's.
+			CurrentSize = owner is UIElement element
+				? new Size(element.ActualSize.X, element.ActualSize.Y)
 				: new Size(0, 0);
 
 			// Partial constructor
