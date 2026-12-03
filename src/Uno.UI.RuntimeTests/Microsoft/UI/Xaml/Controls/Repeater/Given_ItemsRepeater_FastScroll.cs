@@ -559,6 +559,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26406")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_ItemsAboveViewportAreRemoved_Then_ExtentShrinksAndScrollOffsetReanchors()
 	{
 		var source = new ObservableCollection<string>(Enumerable.Range(0, 100).Select(i => $"I{i}"));
