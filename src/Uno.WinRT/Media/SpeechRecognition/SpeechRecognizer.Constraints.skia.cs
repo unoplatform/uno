@@ -74,64 +74,37 @@ public partial class SpeechRecognizer
 	}
 
 	/// <summary>
-	/// The constraints used for one recognition, snapshotted when they are compiled.
+	/// The constraints used for one recognition. The constraints and their commands are snapshotted when they
+	/// are compiled; <see cref="Reevaluate"/> applies their current <c>IsEnabled</c> state, as WinUI does.
 	/// </summary>
 	private sealed class ConstraintPlan
 	{
 		// The speech engine ignores contextual phrases past this count.
 		private const int MaximumContextualStrings = 100;
 
-		private ConstraintPlan(
-			SpeechTaskHint taskHint,
-			IReadOnlyList<string> contextualStrings,
-			IReadOnlyList<SpeechRecognitionListConstraint> lists,
-			IReadOnlyList<(SpeechRecognitionListConstraint List, string[] Commands)> listCommands,
-			SpeechRecognitionTopicConstraint? topic,
-			bool hasUnsupportedConstraints)
+		private readonly (ISpeechRecognitionConstraint Constraint, string[] Commands)[] _entries;
+		private readonly (SpeechRecognitionListConstraint List, string[] Commands)[] _listCommands;
+
+		private ConstraintPlan((ISpeechRecognitionConstraint Constraint, string[] Commands)[] entries, bool hasUnsupportedConstraints)
 		{
-			Options = new SpeechUtteranceOptions(taskHint, contextualStrings);
-			Lists = lists;
-			_listCommands = listCommands;
-			Topic = topic;
+			_entries = entries;
 			HasUnsupportedConstraints = hasUnsupportedConstraints;
-		}
 
-		private readonly IReadOnlyList<(SpeechRecognitionListConstraint List, string[] Commands)> _listCommands;
-
-		public SpeechUtteranceOptions Options { get; }
-
-		public IReadOnlyList<SpeechRecognitionListConstraint> Lists { get; }
-
-		public SpeechRecognitionTopicConstraint? Topic { get; }
-
-		public bool HasUnsupportedConstraints { get; }
-
-		public static ConstraintPlan Create(IEnumerable<ISpeechRecognitionConstraint> constraints)
-		{
 			var lists = new List<SpeechRecognitionListConstraint>();
+			var listCommands = new List<(SpeechRecognitionListConstraint List, string[] Commands)>();
 			SpeechRecognitionTopicConstraint? topic = null;
-			var hasUnsupportedConstraints = false;
 
-			foreach (var constraint in constraints)
+			foreach (var (constraint, commands) in entries)
 			{
 				switch (constraint)
 				{
-					case SpeechRecognitionListConstraint list:
-						if (list.IsEnabled)
-						{
-							lists.Add(list);
-						}
+					case SpeechRecognitionListConstraint { IsEnabled: true } list:
+						lists.Add(list);
+						listCommands.Add((list, commands));
 						break;
 
-					case SpeechRecognitionTopicConstraint topicConstraint:
-						if (topicConstraint.IsEnabled)
-						{
-							topic ??= topicConstraint;
-						}
-						break;
-
-					default:
-						hasUnsupportedConstraints = true;
+					case SpeechRecognitionTopicConstraint { IsEnabled: true } topicConstraint:
+						topic ??= topicConstraint;
 						break;
 				}
 			}
@@ -144,17 +117,55 @@ public partial class SpeechRecognizer
 				_ => lists.Count > 0 ? SpeechTaskHint.Unspecified : SpeechTaskHint.Dictation,
 			};
 
-			var contextualStrings = lists
-				.SelectMany(list => list.Commands)
+			var contextualStrings = listCommands
+				.SelectMany(entry => entry.Commands)
 				.Where(command => !string.IsNullOrWhiteSpace(command))
 				.Distinct(StringComparer.OrdinalIgnoreCase)
 				.Take(MaximumContextualStrings)
 				.ToArray();
 
-			var listCommands = lists.Select(list => (list, list.Commands.ToArray())).ToArray();
-
-			return new ConstraintPlan(taskHint, contextualStrings, lists, listCommands, topic, hasUnsupportedConstraints);
+			Options = new SpeechUtteranceOptions(taskHint, contextualStrings);
+			Lists = lists;
+			_listCommands = listCommands.ToArray();
+			Topic = topic;
 		}
+
+		public SpeechUtteranceOptions Options { get; }
+
+		public IReadOnlyList<SpeechRecognitionListConstraint> Lists { get; }
+
+		public SpeechRecognitionTopicConstraint? Topic { get; }
+
+		public bool HasUnsupportedConstraints { get; }
+
+		public static ConstraintPlan Create(IEnumerable<ISpeechRecognitionConstraint> constraints)
+		{
+			var entries = new List<(ISpeechRecognitionConstraint Constraint, string[] Commands)>();
+			var hasUnsupportedConstraints = false;
+
+			foreach (var constraint in constraints)
+			{
+				switch (constraint)
+				{
+					case SpeechRecognitionListConstraint list:
+						entries.Add((list, list.Commands.ToArray()));
+						break;
+
+					case SpeechRecognitionTopicConstraint topicConstraint:
+						entries.Add((topicConstraint, Array.Empty<string>()));
+						break;
+
+					default:
+						hasUnsupportedConstraints = true;
+						break;
+				}
+			}
+
+			return new ConstraintPlan(entries.ToArray(), hasUnsupportedConstraints);
+		}
+
+		// Same compiled constraints, with the enabled ones picked from their current IsEnabled state.
+		public ConstraintPlan Reevaluate() => new ConstraintPlan(_entries, HasUnsupportedConstraints);
 
 		public (string Command, SpeechRecognitionListConstraint Constraint)? Match(string text)
 		{

@@ -43,9 +43,9 @@ public partial class SpeechRecognizer : IDisposable
 	private bool _isSoundActive;
 	private DateTimeOffset _utteranceStartTime;
 	private DateTimeOffset? _quietSince;
-	private ITimer? _initialSilenceTimer;
-	private ITimer? _endSilenceTimer;
-	private ITimer? _babbleTimer;
+	private DeadlineTimer? _initialSilenceTimer;
+	private DeadlineTimer? _endSilenceTimer;
+	private DeadlineTimer? _babbleTimer;
 	private TaskCompletionSource<SpeechRecognitionResult>? _recognitionCompletion;
 	private TaskCompletionSource? _idleCompletion;
 
@@ -226,7 +226,8 @@ public partial class SpeechRecognizer : IDisposable
 		lock (_gate)
 		{
 			// WinUI requires CompileConstraintsAsync first; compile implicitly when it wasn't called.
-			constraints = _compiledConstraints ?? ConstraintPlan.Create(Constraints);
+			// Constraints can be enabled or disabled after compiling, so pick the enabled ones now.
+			constraints = _compiledConstraints?.Reevaluate() ?? ConstraintPlan.Create(Constraints);
 			_activeConstraints = constraints;
 		}
 
@@ -440,7 +441,7 @@ public partial class SpeechRecognizer : IDisposable
 		}
 		else
 		{
-			_endSilenceTimer.Change(timeout, Timeout.InfiniteTimeSpan);
+			_endSilenceTimer.Restart(_timeProvider, timeout);
 		}
 	}
 
@@ -486,6 +487,12 @@ public partial class SpeechRecognizer : IDisposable
 			if (_isUtteranceActive && _session == SessionKind.Single && _endReason == UtteranceEndReason.None)
 			{
 				_endReason = UtteranceEndReason.EngineEnded;
+				if (_isSoundActive)
+				{
+					_isSoundActive = false;
+					SetStateLocked(SpeechRecognizerState.SoundEnded);
+				}
+
 				SetStateLocked(SpeechRecognizerState.Processing);
 			}
 		}
@@ -649,7 +656,7 @@ public partial class SpeechRecognizer : IDisposable
 		return result;
 	}
 
-	private ITimer? StartTimerLocked(TimeSpan dueTime, Action onElapsedLocked)
+	private DeadlineTimer? StartTimerLocked(TimeSpan dueTime, Action onElapsedLocked)
 	{
 		if (dueTime <= TimeSpan.Zero)
 		{
@@ -657,12 +664,14 @@ public partial class SpeechRecognizer : IDisposable
 		}
 
 		var utteranceId = _utteranceId;
-		return _timeProvider.CreateTimer(
-			_ => RunOnEventContext(() =>
+		return DeadlineTimer.Start(
+			_timeProvider,
+			dueTime,
+			timer => RunOnEventContext(() =>
 			{
 				lock (_gate)
 				{
-					if (_utteranceId != utteranceId || !_isUtteranceActive || _endReason != UtteranceEndReason.None)
+					if (!timer.IsDue(_timeProvider) || _utteranceId != utteranceId || !_isUtteranceActive || _endReason != UtteranceEndReason.None)
 					{
 						return;
 					}
@@ -671,10 +680,7 @@ public partial class SpeechRecognizer : IDisposable
 				}
 
 				FlushEvents();
-			}),
-			null,
-			dueTime,
-			Timeout.InfiniteTimeSpan);
+			}));
 	}
 
 	// Timers fire on the thread pool; raise their events where the engine raises its own, usually the UI thread.
@@ -691,7 +697,7 @@ public partial class SpeechRecognizer : IDisposable
 		}
 	}
 
-	private static void StopTimer(ref ITimer? timer)
+	private static void StopTimer(ref DeadlineTimer? timer)
 	{
 		timer?.Dispose();
 		timer = null;
@@ -773,6 +779,46 @@ public partial class SpeechRecognizer : IDisposable
 		EngineEnded,
 		Stopped,
 		Aborted,
+	}
+
+	/// <summary>
+	/// A one-shot timer that knows its current deadline, so an expiration queued before the timer was
+	/// rescheduled or disposed can be told apart from a current one. All members are used under the recognizer lock.
+	/// </summary>
+	private sealed class DeadlineTimer
+	{
+		// Timers have a coarse resolution and can fire marginally before their deadline.
+		private static readonly TimeSpan Tolerance = TimeSpan.FromMilliseconds(20);
+
+		private ITimer? _timer;
+		private long _deadline;
+		private bool _isDisposed;
+
+		public static DeadlineTimer Start(TimeProvider timeProvider, TimeSpan dueTime, Action<DeadlineTimer> onElapsed)
+		{
+			var timer = new DeadlineTimer { _deadline = GetDeadline(timeProvider, dueTime) };
+			timer._timer = timeProvider.CreateTimer(_ => onElapsed(timer), null, dueTime, Timeout.InfiniteTimeSpan);
+			return timer;
+		}
+
+		public void Restart(TimeProvider timeProvider, TimeSpan dueTime)
+		{
+			_deadline = GetDeadline(timeProvider, dueTime);
+			_timer?.Change(dueTime, Timeout.InfiniteTimeSpan);
+		}
+
+		// False once the timer was disposed, or moved to a later deadline than the expiration being handled.
+		public bool IsDue(TimeProvider timeProvider)
+			=> !_isDisposed && timeProvider.GetElapsedTime(timeProvider.GetTimestamp(), _deadline) <= Tolerance;
+
+		public void Dispose()
+		{
+			_isDisposed = true;
+			_timer?.Dispose();
+		}
+
+		private static long GetDeadline(TimeProvider timeProvider, TimeSpan dueTime)
+			=> timeProvider.GetTimestamp() + (long)(dueTime.TotalSeconds * timeProvider.TimestampFrequency);
 	}
 
 	/// <summary>

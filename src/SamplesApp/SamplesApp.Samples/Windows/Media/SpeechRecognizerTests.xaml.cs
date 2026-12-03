@@ -4,6 +4,7 @@ using System.Windows.Input;
 using Uno.Disposables;
 using Uno.UI.Samples.Controls;
 using Uno.UI.Samples.UITests.Helpers;
+using Windows.Foundation.Metadata;
 using Windows.Media.SpeechRecognition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -31,6 +32,10 @@ namespace UITests.Windows_Media
 
 	internal class SpeechRecognizerTestsViewModel : ViewModelBase
 	{
+		// Constraints and the detailed result properties are still NotImplemented stubs on some targets.
+		private static readonly bool _supportsConstraints = ApiInformation.IsPropertyPresent("Windows.Media.SpeechRecognition.SpeechRecognizer", "Constraints");
+		private static readonly bool _supportsResultDetails = ApiInformation.IsPropertyPresent("Windows.Media.SpeechRecognition.SpeechRecognitionResult", "Confidence");
+
 		private readonly SpeechRecognizer _speechRecognizer = new SpeechRecognizer(new Windows.Globalization.Language("en-US"));
 		private readonly SpeechRecognitionListConstraint _answers = new SpeechRecognitionListConstraint(new[] { "yes", "no", "maybe later" }, "answers");
 
@@ -167,10 +172,17 @@ namespace UITests.Windows_Media
 
 		private async System.Threading.Tasks.Task CompileConstraintsAsync()
 		{
-			_speechRecognizer.Constraints.Clear();
-			if (UseListConstraint)
+			if (_supportsConstraints)
 			{
-				_speechRecognizer.Constraints.Add(_answers);
+				_speechRecognizer.Constraints.Clear();
+				if (UseListConstraint)
+				{
+					_speechRecognizer.Constraints.Add(_answers);
+				}
+			}
+			else if (UseListConstraint)
+			{
+				AppendLog("List constraints are not supported on this platform; using dictation.");
 			}
 
 			var compilation = await _speechRecognizer.CompileConstraintsAsync();
@@ -180,6 +192,12 @@ namespace UITests.Windows_Media
 		private void ShowResult(SpeechRecognitionResult result)
 		{
 			LastResult = result.Text;
+			if (!_supportsResultDetails)
+			{
+				LastResultDetails = $"Confidence: {result.RawConfidence:0.00}";
+				return;
+			}
+
 			var alternates = string.Join(" | ", (result.GetAlternates(5) ?? Array.Empty<SpeechRecognitionResult>()).Skip(1).Select(alternate => alternate.Text));
 			LastResultDetails = $"Status: {result.Status}, Confidence: {result.Confidence} ({result.RawConfidence:0.00}), " +
 				$"Constraint: {result.Constraint?.Tag ?? "(dictation)"}, Phrase: {result.PhraseStartTime:T} for {result.PhraseDuration.TotalSeconds:0.0}s" +
@@ -229,7 +247,8 @@ namespace UITests.Windows_Media
 			return System.Threading.Tasks.Task.CompletedTask;
 		});
 
-		private async void OnUIThread(Action action)
-			=> await Dispatcher.RunAsync(UnitTestDispatcherCompat.Priority.Normal, () => action());
+		// Goes through Run so a failure of the dispatched action is logged instead of escaping the async void.
+		private void OnUIThread(Action action)
+			=> Run(async () => await Dispatcher.RunAsync(UnitTestDispatcherCompat.Priority.Normal, () => action()));
 	}
 }

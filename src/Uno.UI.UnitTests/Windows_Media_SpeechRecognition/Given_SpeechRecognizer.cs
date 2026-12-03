@@ -436,6 +436,114 @@ public class Given_SpeechRecognizer
 	}
 
 	[TestMethod]
+	public async Task When_List_Constraint_Enabled_After_Compile_Then_It_Is_Used()
+	{
+		var list = new SpeechRecognitionListConstraint(new[] { "yes", "no" }) { IsEnabled = false };
+		_sut.Constraints.Add(list);
+		await _sut.CompileConstraintsAsync().AsTask();
+
+		list.IsEnabled = true;
+		list.Commands.Add("maybe");
+		var recognition = _sut.RecognizeAsync().AsTask();
+
+		CollectionAssert.AreEqual(new[] { "yes", "no" }, _engine.LastOptions!.ContextualStrings.ToArray(), "Commands are snapshotted when compiling.");
+		_engine.RaiseSpeechDetected();
+		_engine.Complete("Yes");
+		Assert.AreEqual("yes", (await recognition).Text);
+	}
+
+	[TestMethod]
+	public async Task When_List_Constraint_Disabled_After_Compile_Then_Dictation_Is_Used()
+	{
+		var list = new SpeechRecognitionListConstraint(new[] { "yes", "no" });
+		_sut.Constraints.Add(list);
+		await _sut.CompileConstraintsAsync().AsTask();
+
+		list.IsEnabled = false;
+		var recognition = _sut.RecognizeAsync().AsTask();
+
+		Assert.AreEqual(0, _engine.LastOptions!.ContextualStrings.Count);
+		_engine.RaiseSpeechDetected();
+		_engine.Complete("Something else");
+		Assert.AreEqual("Something else", (await recognition).Text);
+	}
+
+	[TestMethod]
+	public async Task When_Completed_Handler_Throws_Then_StopAsync_Completes()
+	{
+		var session = _sut.ContinuousRecognitionSession;
+		session.Completed += (_, _) => throw new InvalidOperationException("Handler failure.");
+		await session.StartAsync().AsTask();
+
+		var stop = session.StopAsync().AsTask();
+		_engine.CompleteCanceled();
+
+		await stop.WaitAsync(TimeSpan.FromSeconds(5));
+		Assert.AreEqual(SpeechRecognizerState.Idle, _sut.State);
+	}
+
+	[TestMethod]
+	public async Task When_Audio_Capture_Ends_During_Sound_Then_SoundEnded_Precedes_Processing()
+	{
+		var recognition = _sut.RecognizeAsync().AsTask();
+		_engine.RaiseAudioLevel(FakeSpeechRecognizerExtension.LoudDecibels);
+
+		_engine.RaiseAudioCaptureEnded();
+
+		CollectionAssert.AreEqual(
+			new[]
+			{
+				SpeechRecognizerState.Capturing,
+				SpeechRecognizerState.SoundStarted,
+				SpeechRecognizerState.SoundEnded,
+				SpeechRecognizerState.Processing,
+			},
+			_states);
+
+		_engine.CompleteCanceled();
+		await recognition;
+	}
+
+	[TestMethod]
+	public async Task When_Timer_Is_Restarted_After_Expiration_Was_Queued_Then_Stale_Expiration_Is_Ignored()
+	{
+		var context = new QueuedSynchronizationContext();
+		var original = SynchronizationContext.Current;
+		Task<SpeechRecognitionResult> recognition;
+		SynchronizationContext.SetSynchronizationContext(context);
+		try
+		{
+			recognition = _sut.RecognizeAsync().AsTask();
+		}
+		finally
+		{
+			SynchronizationContext.SetSynchronizationContext(original);
+		}
+
+		_engine.RaiseAudioLevel(FakeSpeechRecognizerExtension.LoudDecibels);
+		_engine.RaiseSpeechDetected();
+
+		// The end silence timer expires, but speech continues before the expiration is handled.
+		_time.Advance(_sut.Timeouts.EndSilenceTimeout);
+		_engine.RaiseAudioLevel(FakeSpeechRecognizerExtension.LoudDecibels);
+		context.RunPending();
+		Assert.IsFalse(_engine.Calls.Contains("End"), "An expiration queued before the timer was restarted must be ignored.");
+
+		_time.Advance(_sut.Timeouts.EndSilenceTimeout);
+		context.RunPending();
+		Assert.AreEqual("End", _engine.Calls.Last());
+
+		_engine.Complete("Done");
+		while (!recognition.IsCompleted)
+		{
+			context.RunPending();
+			await Task.Yield();
+		}
+
+		Assert.AreEqual("Done", (await recognition).Text);
+	}
+
+	[TestMethod]
 	public void When_Language_Tags_Then_Invalid_Tags_Are_Skipped()
 	{
 		var languages = SpeechRecognizer.GetSupportedLanguages(new[] { "en-US", "not a language!", "fr-FR" });
@@ -961,6 +1069,10 @@ internal sealed class ManualTimeProvider : TimeProvider
 	private DateTimeOffset _now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
 	public override DateTimeOffset GetUtcNow() => _now;
+
+	public override long GetTimestamp() => _now.Ticks;
+
+	public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
 	public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
 	{

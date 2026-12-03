@@ -350,7 +350,16 @@ static AVAudioPCMBuffer * _Nullable UNOSpeechCopyBuffer(AVAudioPCMBuffer *buffer
 
 - (void)speechRecognitionTaskFinishedReadingAudio:(SFSpeechRecognitionTask *)task
 {
-    if (task == self.recognitionTask && s_signal_cb != NULL) {
+    if (task != self.recognitionTask) {
+        return;
+    }
+
+    // The request is finished: audio captured while the final result is processed goes to _pendingBuffers.
+    os_unfair_lock_lock(&_audioLock);
+    _activeRequest = nil;
+    os_unfair_lock_unlock(&_audioLock);
+
+    if (s_signal_cb != NULL) {
         s_signal_cb(self, UNOSpeechSignalFinishedReadingAudio);
     }
 }

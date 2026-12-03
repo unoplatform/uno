@@ -25,7 +25,7 @@ public partial class SpeechRecognizer
 	private bool _isPaused;
 	private bool _isContinuousStarting;
 	private int _continuousStartId;
-	private ITimer? _autoStopTimer;
+	private DeadlineTimer? _autoStopTimer;
 	private TaskCompletionSource? _continuousCompletion;
 	private TaskCompletionSource? _pauseCompletion;
 	private int _clippedSamples;
@@ -196,7 +196,7 @@ public partial class SpeechRecognizer
 
 			// Constraints can be changed while paused.
 			_isPaused = false;
-			_activeConstraints = _compiledConstraints ?? ConstraintPlan.Create(Constraints);
+			_activeConstraints = _compiledConstraints?.Reevaluate() ?? ConstraintPlan.Create(Constraints);
 			var status = GetCompilationStatus(_activeConstraints);
 			if (status == SpeechRecognitionResultStatus.Success)
 			{
@@ -301,9 +301,16 @@ public partial class SpeechRecognizer
 		_pauseCompletion = null;
 		EnqueueEventLocked(() =>
 		{
-			session?.RaiseCompleted(status);
-			completion?.TrySetResult();
-			pauseCompletion?.TrySetResult();
+			try
+			{
+				session?.RaiseCompleted(status);
+			}
+			finally
+			{
+				// A throwing Completed handler must not leave StopAsync, CancelAsync or PauseAsync pending.
+				completion?.TrySetResult();
+				pauseCompletion?.TrySetResult();
+			}
 		});
 	}
 
@@ -317,17 +324,19 @@ public partial class SpeechRecognizer
 
 		if (_autoStopTimer is not null)
 		{
-			_autoStopTimer.Change(timeout, Timeout.InfiniteTimeSpan);
+			_autoStopTimer.Restart(_timeProvider, timeout);
 			return;
 		}
 
 		var sessionId = _sessionId;
-		_autoStopTimer = _timeProvider.CreateTimer(
-			_ => RunOnEventContext(() =>
+		_autoStopTimer = DeadlineTimer.Start(
+			_timeProvider,
+			timeout,
+			timer => RunOnEventContext(() =>
 			{
 				lock (_gate)
 				{
-					if (_sessionId != sessionId || _session != SessionKind.Continuous || _isPaused || _pendingContinuousStop is not null)
+					if (!timer.IsDue(_timeProvider) || _sessionId != sessionId || _session != SessionKind.Continuous || _isPaused || _pendingContinuousStop is not null)
 					{
 						return;
 					}
@@ -344,10 +353,7 @@ public partial class SpeechRecognizer
 				}
 
 				FlushEvents();
-			}),
-			null,
-			timeout,
-			Timeout.InfiniteTimeSpan);
+			}));
 	}
 
 	private bool IsStartingLocked(int startId)
