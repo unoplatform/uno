@@ -898,7 +898,10 @@ partial class ListViewBaseItem
 						{
 							if (spListView is not null)
 							{
-								// TODO Uno: ListViewBase.OnItemPrimaryInteractionGesture(this, isKeyboardInput: true) not ported.
+								// Uno specific: OnItemPrimaryInteractionGesture isn't ported; OnItemClicked is what Space/Enter do
+								// in ListViewBase.TryHandleKeyDown, which never sees GamepadA because OnKeyDown handles it.
+								spListView.OnItemClicked(this, VirtualKeyModifiers.None);
+								isHandled = true;
 							}
 
 							break;
