@@ -111,7 +111,7 @@ else {
 Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=input-trace.log") | Out-Null
 if ($TraceInput) {
     $flag = Join-Path ([IO.Path]::GetTempPath()) 'uno-trace-input'
-    Set-Content $flag '' -NoNewline
+    Set-Content $flag '1' -NoNewline  # WDP drops an empty upload
     Invoke-Wdp @('-F', "uno-trace-input=@$flag", "$base/api/filesystem/apps/file?$localState") | Out-Null
     Remove-Item $flag
 }
