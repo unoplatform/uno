@@ -3,6 +3,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Uno.Foundation.Logging;
 using Uno.UI.Composition.Drawing;
 
@@ -18,8 +19,11 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 	// Paces the loop when Present doesn't wait for a vertical blank (hidden window, lost device).
 	private static readonly TimeSpan _idleFrameInterval = TimeSpan.FromMilliseconds(16);
 	private static readonly TimeSpan _viewThreadCreationTimeout = TimeSpan.FromSeconds(5);
+	private static readonly TimeSpan _initialRetryDelay = TimeSpan.FromMilliseconds(250);
+	private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromSeconds(8);
 
 	private readonly IUwpCoreWindowAdapter _adapter;
+	private readonly Action _requestFrame;
 
 	private nint _buffer;
 	private int _width;
@@ -27,13 +31,19 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 	private SoftwareRenderTarget? _target;
 	private bool _frameAcquired;
 
+	// The buffer holds a frame that hasn't reached the screen yet, so it is presented again even without new damage.
+	private bool _presentPending;
+
 	private D3D11Presenter? _presenter;
-	private bool _presenterFailed;
+	private TimeSpan _retryDelay = _initialRetryDelay;
+	private long _nextAttempt;
 	private bool _loggedOversize;
 
-	public UwpSoftwareSwapChain(IUwpCoreWindowAdapter adapter)
+	/// <param name="requestFrame">Asks the render loop for another frame, from any thread.</param>
+	public UwpSoftwareSwapChain(IUwpCoreWindowAdapter adapter, Action requestFrame)
 	{
 		_adapter = adapter;
+		_requestFrame = requestFrame;
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Software;
@@ -72,66 +82,102 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 	public void Present()
 	{
 		// The compositor calls Present even for a tick that drew nothing (no frame recorded yet, empty bounds).
-		if (!_frameAcquired)
+		if (_frameAcquired)
+		{
+			_frameAcquired = false;
+			_presentPending = true;
+		}
+
+		if (!_presentPending || _buffer == 0)
 		{
 			return;
 		}
 
-		_frameAcquired = false;
-
-		if (!_adapter.IsVisible || EnsurePresenter() is not { } presenter)
+		// Showing the window again requests a frame, which presents the pending one.
+		if (!_adapter.IsVisible)
 		{
 			Thread.Sleep(_idleFrameInterval);
+			return;
+		}
+
+		if (EnsurePresenter() is not { } presenter)
+		{
 			return;
 		}
 
 		var result = presenter.Present(_buffer, _width * 4, (uint)_width, (uint)_height);
 		switch (result)
 		{
+			case UwpPresentResult.Presented:
+				_presentPending = false;
+				break;
+
 			case UwpPresentResult.Occluded:
 				Thread.Sleep(_idleFrameInterval);
 				break;
 
 			case UwpPresentResult.DeviceLost:
-				// The CPU buffer still holds the whole frame, so the next present restores the window.
-				this.LogWarn()?.Warn("The D3D11 device was lost; it is recreated on the next frame.");
+				// The CPU buffer still holds the whole frame, so presenting it again restores the window.
+				this.LogWarn()?.Warn("The D3D11 device was lost; recreating it.");
 				_presenter = null;
 				presenter.Dispose();
+				_requestFrame();
 				break;
 		}
 	}
 
 	private D3D11Presenter? EnsurePresenter()
 	{
-		if (_presenter is not null || _presenterFailed)
+		if (_presenter is not null)
 		{
 			return _presenter;
 		}
 
+		if (Environment.TickCount64 < _nextAttempt)
+		{
+			return null;
+		}
+
+		var width = (uint)_width;
+		var height = (uint)_height;
 		try
 		{
-			_presenter = new D3D11Presenter(_adapter.CoreWindowUnknown);
+			_presenter = new D3D11Presenter(_adapter.CoreWindowUnknown, width, height);
 		}
 		catch (Exception renderThreadError)
 		{
-			// CreateSwapChainForCoreWindow is known to work on the view thread (M0), so try there before giving up.
+			// CreateSwapChainForCoreWindow is known to work on the view thread (M0), so try there too.
 			this.LogWarn()?.Warn($"Creating the D3D11 presenter on the render thread failed ({renderThreadError.Message}); retrying on the view thread.");
-			_presenter = CreatePresenterOnViewThread();
+			_presenter = CreatePresenterOnViewThread(width, height);
 		}
 
 		if (_presenter is null)
 		{
-			_presenterFailed = true;
+			ScheduleRetry();
 		}
-		else if (this.Log().IsEnabled(LogLevel.Information))
+		else
 		{
-			this.Log().Info($"D3D11 presenter created: feature level {_presenter.FeatureLevel}{(_presenter.IsWarp ? " (WARP)" : "")}.");
+			_retryDelay = _initialRetryDelay;
+			if (this.Log().IsEnabled(LogLevel.Information))
+			{
+				this.Log().Info($"D3D11 presenter created: feature level {_presenter.FeatureLevel}{(_presenter.IsWarp ? " (WARP)" : "")}.");
+			}
 		}
 
 		return _presenter;
 	}
 
-	private D3D11Presenter? CreatePresenterOnViewThread()
+	private void ScheduleRetry()
+	{
+		var delay = _retryDelay;
+		_retryDelay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, _maxRetryDelay.Ticks));
+		_nextAttempt = Environment.TickCount64 + (long)delay.TotalMilliseconds;
+
+		this.LogWarn()?.Warn($"No D3D11 presenter; retrying in {delay.TotalSeconds:0.##} s.");
+		_ = Task.Delay(delay).ContinueWith(_ => _requestFrame(), TaskScheduler.Default);
+	}
+
+	private D3D11Presenter? CreatePresenterOnViewThread(uint width, uint height)
 	{
 		D3D11Presenter? presenter = null;
 		Exception? error = null;
@@ -146,7 +192,7 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 			D3D11Presenter? created = null;
 			try
 			{
-				created = new D3D11Presenter(_adapter.CoreWindowUnknown);
+				created = new D3D11Presenter(_adapter.CoreWindowUnknown, width, height);
 			}
 			catch (Exception e)
 			{
@@ -175,7 +221,7 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 				abandoned = true;
 				if (presenter is null)
 				{
-					this.LogError()?.Error("Timed out creating the D3D11 presenter on the view thread; nothing will be presented.");
+					this.LogError()?.Error("Timed out creating the D3D11 presenter on the view thread.");
 					return null;
 				}
 			}
@@ -183,7 +229,7 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 
 		if (error is not null)
 		{
-			this.LogError()?.Error("Creating the D3D11 presenter failed; nothing will be presented.", error);
+			this.LogError()?.Error("Creating the D3D11 presenter on the view thread failed.", error);
 		}
 
 		return presenter;

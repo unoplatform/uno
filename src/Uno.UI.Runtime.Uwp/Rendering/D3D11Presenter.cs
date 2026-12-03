@@ -34,7 +34,8 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 	private uint _width;
 	private uint _height;
 
-	public D3D11Presenter(nint coreWindowUnknown)
+	/// <summary>Creates the device and the swap chain, so a caller can create both on whichever thread works.</summary>
+	public D3D11Presenter(nint coreWindowUnknown, uint width, uint height)
 	{
 		if (coreWindowUnknown == 0)
 		{
@@ -43,6 +44,18 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 
 		_coreWindowUnknown = coreWindowUnknown;
 		CreateDevice();
+
+		try
+		{
+			_width = Math.Max(1, width);
+			_height = Math.Max(1, height);
+			CreateSwapChain(_width, _height);
+		}
+		catch
+		{
+			Dispose();
+			throw;
+		}
 	}
 
 	public D3D_FEATURE_LEVEL FeatureLevel { get; private set; }
@@ -61,7 +74,7 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 	{
 		ObjectDisposedException.ThrowIf(_device is null, this);
 
-		if (EnsureSwapChain(width, height) is { } failure)
+		if (ResizeSwapChain(width, height) is { } failure)
 		{
 			return failure;
 		}
@@ -125,30 +138,23 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 		hr.ThrowOnFailure();
 	}
 
-	private UwpPresentResult? EnsureSwapChain(uint width, uint height)
+	private UwpPresentResult? ResizeSwapChain(uint width, uint height)
 	{
 		width = Math.Max(1, width);
 		height = Math.Max(1, height);
 
-		if (_swapChain is not null)
+		if (width == _width && height == _height)
 		{
-			if (width == _width && height == _height)
-			{
-				return null;
-			}
-
-			try
-			{
-				_swapChain->ResizeBuffers(BufferCount, width, height, Format, 0);
-			}
-			catch (COMException e)
-			{
-				return ToResult((HRESULT)e.HResult);
-			}
+			return null;
 		}
-		else
+
+		try
 		{
-			CreateSwapChain(width, height);
+			_swapChain->ResizeBuffers(BufferCount, width, height, Format, 0);
+		}
+		catch (COMException e)
+		{
+			return ToResult((HRESULT)e.HResult);
 		}
 
 		_width = width;

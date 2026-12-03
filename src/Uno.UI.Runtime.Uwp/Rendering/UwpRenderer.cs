@@ -31,7 +31,7 @@ internal sealed class UwpRenderer : IDisposable
 		_host = host;
 
 		GraphicsRegistry.ContextFactory = kind => Task.FromResult<ISwapChain?>(
-			kind is GraphicsContextKind.Software ? new UwpSoftwareSwapChain(adapter) : null);
+			kind is GraphicsContextKind.Software ? new UwpSoftwareSwapChain(adapter, Invalidate) : null);
 		var init = GraphicsRegistry.Initialize();
 		Compositor.GetSharedCompositor().IsSoftwareRenderer = init.Context.Kind == GraphicsContextKind.Software;
 
