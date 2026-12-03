@@ -1331,27 +1331,29 @@ partial class ItemsView
 		{
 			if (TryGetElement(index) is { } element)
 			{
+				// Uno specific: the focus change raises BringIntoViewRequested synchronously (WinUI routes it asynchronously),
+				// so OnScrollViewBringingIntoView runs inside SetFocus. Count the expected bring-into-view before, not after,
+				// or that decrement is missed and every later navigation key stays queued and handled.
+				bool expectingBringIntoView = expectBringIntoView && m_scrollView is not null;
+				if (expectingBringIntoView)
+				{
+					m_navigationKeyBringIntoViewPendingCount++;
+				}
+
 				bool success = CppWinRTHelpers.SetFocus(element, focusState);
 
 				//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_STR_INT_INT, METH_NAME, this, L"index", index, success);
 
-				if (success)
+				if (!success && expectingBringIntoView && m_navigationKeyBringIntoViewPendingCount > 0)
 				{
-					if (m_scrollView is { } scrollView)
-					{
-						if (expectBringIntoView)
-						{
-							m_navigationKeyBringIntoViewPendingCount++;
+					m_navigationKeyBringIntoViewPendingCount--;
+				}
 
-							//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_STR_INT, METH_NAME, this, L"m_navigationKeyBringIntoViewPendingCount incremented", m_navigationKeyBringIntoViewPendingCount);
-						}
-						else if (startBringIntoView)
-						{
-							//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_METH, METH_NAME, this, L"UIElement::StartBringIntoView");
+				if (success && m_scrollView is not null && !expectBringIntoView && startBringIntoView)
+				{
+					//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_METH, METH_NAME, this, L"UIElement::StartBringIntoView");
 
-							element.StartBringIntoView();
-						}
-					}
+					element.StartBringIntoView();
 				}
 
 				return success;
