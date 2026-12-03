@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using MUXControlsTestApp.Utilities;
+using Uno.UI.Helpers;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.System;
 using static Private.Infrastructure.TestServices;
@@ -383,12 +384,12 @@ public partial class Given_TextBox_MaxLength
 			// Not recorded on WinUI: the WinUI recording app can't hold Ctrl down.
 			var SUT = await LoadFocused("abcdef ghij", maxLength: 5);
 			SUT.Select(11, 0);
-			await Press(SUT, VirtualKey.Back, VirtualKeyModifiers.Control);
+			await Press(SUT, VirtualKey.Back, DeviceTargetHelper.UsesAppleKeyboardLayout ? VirtualKeyModifiers.Menu : VirtualKeyModifiers.Control);
 			Assert.AreEqual("abcdef ", SUT.Text, "Ctrl+Backspace deletes the last word");
 
 			SUT.Text = "abcd efghij";
 			SUT.Select(0, 0);
-			await Press(SUT, VirtualKey.Delete, VirtualKeyModifiers.Control);
+			await Press(SUT, VirtualKey.Delete, DeviceTargetHelper.UsesAppleKeyboardLayout ? VirtualKeyModifiers.Menu : VirtualKeyModifiers.Control);
 			Assert.AreEqual("efghij", SUT.Text, "Ctrl+Delete deletes the first word and the space after it");
 		}
 		finally
@@ -699,7 +700,7 @@ public partial class Given_TextBox_MaxLength
 			var SUT = await LoadFocused("abc def", maxLength: 0);
 			SUT.Select(7, 0);
 
-			await Press(SUT, VirtualKey.Back, VirtualKeyModifiers.Control);
+			await Press(SUT, VirtualKey.Back, DeviceTargetHelper.UsesAppleKeyboardLayout ? VirtualKeyModifiers.Menu : VirtualKeyModifiers.Control);
 			Assert.AreEqual("abc ", SUT.Text);
 
 			SUT.Undo();
@@ -739,7 +740,7 @@ public partial class Given_TextBox_MaxLength
 				}
 			};
 
-			await Press(SUT, VirtualKey.Back, VirtualKeyModifiers.Control);
+			await Press(SUT, VirtualKey.Back, DeviceTargetHelper.UsesAppleKeyboardLayout ? VirtualKeyModifiers.Menu : VirtualKeyModifiers.Control);
 			Assert.AreEqual("", SUT.Text, "the handler undid the typing, and the key press then had nothing to delete");
 			Assert.IsTrue(SUT.CanRedo);
 
