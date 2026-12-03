@@ -84,6 +84,7 @@ public partial class XamlCompositionBrushBase : Brush
 		}
 	}
 
+	// Cached against the first compositor it's created for, like _compositionBrush, which wraps it.
 	private CompositionColorBrush GetOrCreateFallbackBrush(Compositor compositor)
 		=> _fallbackBrush ??= compositor.CreateColorBrush(FallbackColorWithOpacity);
 
