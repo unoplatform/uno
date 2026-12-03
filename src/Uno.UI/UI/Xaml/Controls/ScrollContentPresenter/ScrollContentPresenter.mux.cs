@@ -120,10 +120,9 @@ public partial class ScrollContentPresenter
 			(float)viewportWidth,
 			(float)viewportHeight);
 
-		var verticalOffset = Scroller.VerticalOffset;
-		var horizontalOffset = Scroller.HorizontalOffset;
-		var zoomedVerticalOffset = verticalOffset;
-		var zoomedHorizontalOffset = horizontalOffset;
+		// Compared as ChangeView compares: with the target of an animated scroll that hasn't moved the view yet, so a request
+		// for where the view still is replaces that scroll (WinUI's bring-into-view goes through ChangeViewInternal).
+		var (zoomedHorizontalOffset, zoomedVerticalOffset) = Scroller.GetChangeViewReferenceOffsets();
 
 		if (targetZoomedHorizontalOffset != zoomedHorizontalOffset ||
 			targetZoomedVerticalOffset != zoomedVerticalOffset)
@@ -205,10 +204,9 @@ public partial class ScrollContentPresenter
 			targetHeight = viewportHeight / zoomFactor;
 		}
 
-		var verticalOffset = Scroller.VerticalOffset;
-		var horizontalOffset = Scroller.HorizontalOffset;
-		var zoomedVerticalOffset = verticalOffset;
-		var zoomedHorizontalOffset = horizontalOffset;
+		// The minimal change is computed from the view the ScrollViewer is heading to: the target of an animated scroll that
+		// hasn't moved the view yet (as WinUI, measured), otherwise the current offsets.
+		var (zoomedHorizontalOffset, zoomedVerticalOffset) = Scroller.GetChangeViewReferenceOffsets();
 
 		double targetZoomedHorizontalOffsetTmp = ComputeZoomedOffsetWithMinimalChange(
 			zoomedHorizontalOffset,
