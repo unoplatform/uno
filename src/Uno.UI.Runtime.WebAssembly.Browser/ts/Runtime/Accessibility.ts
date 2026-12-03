@@ -153,7 +153,7 @@ namespace Uno.UI.Runtime {
 				// Set up first: a failed enable is rolled back through resetSemanticsRoot(), which removes them.
 				LiveRegion.initialize();
 				this.managedEnableAccessibility()
-					.catch(() => Accessibility.debugWarn("[A11y] Couldn't auto-enable accessibility"));
+					.catch(() => console.warn("[A11y] Couldn't auto-enable accessibility"));
 			}
 		}
 
@@ -368,7 +368,7 @@ namespace Uno.UI.Runtime {
 						this.announceAssertive("Accessibility enabled successfully.");
 					}
 				})
-				.catch(() => Accessibility.debugWarn("[A11y] Couldn't enable accessibility"));
+				.catch(() => console.warn("[A11y] Couldn't enable accessibility"));
 		}
 
 		/**

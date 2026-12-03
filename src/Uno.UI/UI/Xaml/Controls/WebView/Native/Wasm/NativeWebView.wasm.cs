@@ -39,7 +39,7 @@ internal partial class NativeWebView : ICleanableNativeWebView
 		_coreWebView = coreWebView;
 		_elementId = elementId;
 
-		if (FeatureConfiguration.WebView2.Credentialless)
+		if (FeatureConfiguration.WebView2.Credentialless ?? Uno.Foundation.WebAssemblyThreading.IsThreadingEnabled)
 		{
 			NativeMethods.EnableCredentialless(elementId);
 		}

@@ -84,6 +84,9 @@ export UNO_TEST_BROWSER_SIZE=${UNO_TEST_BROWSER_SIZE:-1920x1080}
 # The software-rendered lanes scale with cores, and Chrome needs a writable profile; record both.
 echo "Agent: $(nproc) cores, user=$(id -un), HOME=${HOME:-unset}, shm: $(df -h /dev/shm 2>/dev/null | tail -1)"
 
+# Chrome's output, kept to detect a runtime abort while waiting for the results.
+CHROME_LOG="$RESULTS_FILE.chrome.log"
+
 TRY_COUNT=0
 
 while [ $TRY_COUNT -lt 5 ]; do
@@ -110,7 +113,7 @@ while [ $TRY_COUNT -lt 5 ]; do
     # --no-first-run/--no-default-browser-check/--disable-search-engine-choice-screen stop the first-run
     # experience from swallowing the command-line URL on the agent's brand-new profile: without them
     # chrome starts but never navigates, so the canary never appears.
-    xvfb-run --auto-servernum --server-args="-screen 0 ${UNO_TEST_BROWSER_SIZE}x24" sh -c '{ fluxbox >/dev/null 2>&1 & } ; google-chrome --enable-logging=stderr --no-sandbox --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --window-size=$3 $2 "$1"' _ "${RUNTIME_TESTS_URL}" "${UNO_TEST_CHROME_FLAGS}" "${UNO_TEST_BROWSER_SIZE/x/,}" &
+    xvfb-run --auto-servernum --server-args="-screen 0 ${UNO_TEST_BROWSER_SIZE}x24" sh -c '{ fluxbox >/dev/null 2>&1 & } ; google-chrome --enable-logging=stderr --no-sandbox --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --window-size=$3 $2 "$1"' _ "${RUNTIME_TESTS_URL}" "${UNO_TEST_CHROME_FLAGS}" "${UNO_TEST_BROWSER_SIZE/x/,}" 2>&1 | tee "$CHROME_LOG" &
 
     # wait one minute for the canary file to be created, otherwise fail the script.
     # This may happen if xvfb-run of chrome fails to start
@@ -144,6 +147,11 @@ WAITED=0
 while ! test -f "$RESULTS_FILE"; do
     if [ $WAITED -ge $RESULTS_WAIT_SECONDS ]; then
         echo "##vso[task.logissue type=error]UNOBLD005: The runtime tests did not produce $RESULTS_FILE within $((RESULTS_WAIT_SECONDS / 60)) minutes. The app started (the canary file exists) but the run never completed."
+        exit 1
+    fi
+    # A failed Mono assertion aborts the runtime: the results file will never be written.
+    if RUNTIME_ABORT=$(grep -a -F -m1 '[MONO] * Assertion at' "$CHROME_LOG"); then
+        echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime aborted during the runtime tests: $RUNTIME_ABORT"
         exit 1
     fi
     sleep 10
