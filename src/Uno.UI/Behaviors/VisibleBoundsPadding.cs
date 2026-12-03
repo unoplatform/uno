@@ -317,7 +317,7 @@ namespace Uno.UI.Behaviors
 				{
 					// Get the spacing already provided by the alignment of the child relative to it ancestor at the root of the scrollable hierarchy.
 					var controlBounds = GetRelativeBounds(Owner, scrollableRoot);
-					var rootBounds = new Rect(0, 0, scrollableRoot.ActualWidth, scrollableRoot.ActualHeight);
+					var rootBounds = new Rect(0, 0, scrollableRoot.ActualSize.X, scrollableRoot.ActualSize.Y);
 
 					// Adjust for existing spacing
 					visibilityPadding.Left -= controlBounds.Left - rootBounds.Left;
@@ -397,7 +397,7 @@ namespace Uno.UI.Behaviors
 			{
 				return boundsOf
 					.TransformToVisual(relativeTo)
-					.TransformBounds(new Rect(0, 0, boundsOf.ActualWidth, boundsOf.ActualHeight));
+					.TransformBounds(new Rect(0, 0, boundsOf.ActualSize.X, boundsOf.ActualSize.Y));
 			}
 		}
 #endif
