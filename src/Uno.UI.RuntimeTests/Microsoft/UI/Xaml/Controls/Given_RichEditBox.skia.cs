@@ -1527,6 +1527,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Nested_Lists_Number_And_Render_Markers()
 		{
 			var SUT = new RichEditBox
@@ -2146,6 +2147,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_AdvancedCharacterFormat_Persists_And_Renders_FontStretch()
 		{
 			var SUT = new RichEditBox();

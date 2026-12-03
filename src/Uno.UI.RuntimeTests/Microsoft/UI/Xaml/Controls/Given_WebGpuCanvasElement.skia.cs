@@ -13,6 +13,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_WebGpuCanvasElement
 {
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Rendered_Then_Target_Is_Displayed()
 	{
 		var SUT = new ClearingWebGpuCanvasElement { Width = 100, Height = 100 };

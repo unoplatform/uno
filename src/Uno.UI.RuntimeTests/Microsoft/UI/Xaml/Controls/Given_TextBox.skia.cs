@@ -4326,6 +4326,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Text_Cleared_No_Paint()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -4362,6 +4363,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow(false, null, true)]
 		[DataRow(true, null, false)]
 		[DataRow(false, TextAlignment.Left, true)]
@@ -4413,6 +4415,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Single_Letter_Selected()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -5506,6 +5509,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
 		public async Task When_Variable_Width_Tab()
 		{
@@ -5582,6 +5586,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Caret_Color_DarkMode()
 		{
 			// The TextBox is purposefully empty. We want the only content pixels to come from the caret.
@@ -5748,6 +5753,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno.chefs/issues/1472")]
 		public async Task When_PasswordBox_Focus_Changes()
 		{
@@ -6904,6 +6910,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Where the platform has no text magnifier (the browser, iOS before 17), Uno draws one while the caret is dragged.
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Touch_LongPress_Drags_Caret_Shows_Managed_Loupe_iOS()
 		{
 			// On a host with a platform loupe (iOS 17+), that one would show instead.
@@ -8450,6 +8457,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// thumb hangs from rather than the caret line as a whole: a caret line straddling the viewport's edge is
 		// still (fractionally) visible, but its thumb - a full thumb-height below the line - paints entirely outside.
 		[TestMethod]
+		[PlatformSensitive]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)]
 		public async Task When_Caret_Line_Straddles_Viewport_Edge_Grippers_Are_Hidden()
 		{
@@ -9899,6 +9907,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20857")]
 		public async Task When_Rearranged_Without_Remeasuring()
@@ -10161,6 +10170,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Selection_Background_Has_No_Gaps_Between_Characters()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();

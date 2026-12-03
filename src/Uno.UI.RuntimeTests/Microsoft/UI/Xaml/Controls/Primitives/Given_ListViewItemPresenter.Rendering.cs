@@ -45,6 +45,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_NonRounded_Inline_State_Fill_Uses_BackgroundTransition()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -81,6 +82,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_CornerRadius_Then_Post_Layer_Suppressed()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();

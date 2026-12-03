@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_PasswordBox
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia & ~RuntimeTestPlatforms.SkiaTvOS)] // https://github.com/unoplatform/uno/issues/9080
 	public async Task When_PasswordChar_Visual_Comparison()
 	{
@@ -90,6 +91,7 @@ public partial class Given_PasswordBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_PasswordChar_Special_Characters()
 	{

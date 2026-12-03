@@ -941,6 +941,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[RunsOnUIThread]
 		[Ignore("Test is not valid - the Popup is not actually rendered in the screenshots")]

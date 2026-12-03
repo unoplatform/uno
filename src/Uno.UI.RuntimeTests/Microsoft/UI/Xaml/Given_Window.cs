@@ -728,6 +728,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_From_Xaml()
 	{

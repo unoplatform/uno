@@ -67,6 +67,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Unfocused_Selection_Highlight_Is_Transparent_Text_Remains_Visible()
 		{
 			var editor = new RichEditBox
@@ -4174,6 +4175,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Thick_Underline_Renders_Thicker_Than_Single()
 		{
 			var single = new RichEditBox { Width = 240, Height = 70, Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White) };
@@ -4260,6 +4262,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Rtf_String_RoundTrips_Unicode_Formatting_Paragraph_And_Link()
 		{
@@ -4548,6 +4551,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
 		public async Task When_InsertImage_Renders_With_Requested_Layout_Size()
 		{

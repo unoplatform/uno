@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private const string WrappingText = "Hello world this is a wrapped paragraph of text.";
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		[DataRow("LTR-Left")]
 		[DataRow("LTR-Center")]
@@ -197,6 +198,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Object_Only_Paragraph_Keeps_Following_Paragraphs()
 		{
@@ -222,6 +224,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		[DataRow(false)]
 		[DataRow(true)]
