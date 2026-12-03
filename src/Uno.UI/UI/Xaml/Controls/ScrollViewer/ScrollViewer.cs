@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -1551,15 +1551,24 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private double ValidateOffsetIntent(double offset, double extent, double viewport, float? zoomFactor)
 		{
-			var zoom = ZoomFactor;
+			var zoom = GetTargetZoomFactor(zoomFactor);
+
+			return Math.Max(0, Math.Min(offset, Math.Max(Math.Round(extent * zoom - viewport, 4), 0)));
+		}
+
+		/// <summary>
+		/// The zoom factor a view change with <paramref name="zoomFactor"/> ends at, or the current one.
+		/// </summary>
+		private float GetTargetZoomFactor(float? zoomFactor)
+		{
 			if (zoomFactor is float z && !float.IsNaN(z) && ZoomMode == ZoomMode.Enabled)
 			{
 				// The same bounds the presenter applies the zoom with.
 				var min = Math.Max(0.1f, MinZoomFactor);
-				zoom = Math.Clamp(z, min, Math.Max(min, MaxZoomFactor));
+				return Math.Clamp(z, min, Math.Max(min, MaxZoomFactor));
 			}
 
-			return Math.Max(0, Math.Min(offset, Math.Max(Math.Round(extent * zoom - viewport, 4), 0)));
+			return ZoomFactor;
 		}
 
 		private bool _isLayoutAdjustment;

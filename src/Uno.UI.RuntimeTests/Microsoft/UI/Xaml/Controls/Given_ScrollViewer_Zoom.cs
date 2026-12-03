@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
@@ -517,6 +518,72 @@ public class Given_ScrollViewer_Zoom
 			Assert.AreEqual(400 * zoomFactor, sut.ExtentHeight, 1, "ExtentHeight should be the zoomed content height");
 			Assert.AreEqual(Math.Max(0, sut.ExtentWidth - sut.ViewportWidth), sut.ScrollableWidth, 1, "ScrollableWidth should be ExtentWidth - ViewportWidth");
 			Assert.AreEqual(Math.Max(0, sut.ExtentHeight - sut.ViewportHeight), sut.ScrollableHeight, 1, "ScrollableHeight should be ExtentHeight - ViewportHeight");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26426")]
+	// Covers Uno's snapping of ChangeView requests; not checked against WinUI.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Zoomed_ChangeView_Snaps_To_Zoomed_SnapPoints(bool zoomInSameChangeView)
+	{
+		// Ten 100px items: at zoom 2 the snap points are 0, 200, ..., 1800 and the scrollable width is 1800.
+		var panel = new StackPanel { Orientation = Orientation.Horizontal };
+		for (var i = 0; i < 10; i++)
+		{
+			panel.Children.Add(new Border
+			{
+				Width = 100,
+				Height = 100,
+				Background = new SolidColorBrush(i % 2 == 0 ? Colors.Teal : Colors.Orange)
+			});
+		}
+
+		var sut = new ScrollViewer
+		{
+			Width = 200,
+			Height = 200,
+			ZoomMode = ZoomMode.Enabled,
+			MinZoomFactor = 0.5f,
+			MaxZoomFactor = 4.0f,
+			HorizontalScrollMode = ScrollMode.Enabled,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+			HorizontalSnapPointsType = SnapPointsType.Mandatory,
+			HorizontalSnapPointsAlignment = SnapPointsAlignment.Near,
+			Content = panel
+		};
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = sut;
+			await TestServices.WindowHelper.WaitForLoaded(sut);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			if (!zoomInSameChangeView)
+			{
+				sut.ChangeView(null, null, 2.0f, disableAnimation: true);
+				await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+
+#if HAS_UNO
+			// The snap ChangeView applies right away, before any layout pass or delayed snap can correct it.
+			double? horizontalOffset = 1530;
+			double? verticalOffset = null;
+			sut.AdjustOffsetsForSnapPoints(ref horizontalOffset, ref verticalOffset, zoomInSameChangeView ? 2.0f : null);
+			Assert.AreEqual(1600, horizontalOffset!.Value, 1, "The request should snap against the snap points and extent at zoom 2");
+#endif
+
+			sut.ChangeView(1530, null, zoomInSameChangeView ? 2.0f : null, disableAnimation: true);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.HorizontalOffset - 1600) < 1, timeoutMS: 3000, message: "HorizontalOffset should settle on the snap point 1600");
 		}
 		finally
 		{

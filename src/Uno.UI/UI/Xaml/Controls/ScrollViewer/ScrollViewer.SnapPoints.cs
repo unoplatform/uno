@@ -13,10 +13,14 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void AdjustOffsetsForSnapPoints(ref double? horizontalOffset, ref double? verticalOffset, float? zoomFactor, bool canBypassSingle = false)
 		{
+			// The offsets and snap points are in the coordinates of the zoom factor the view change ends at.
+			var targetZoomFactor = GetTargetZoomFactor(zoomFactor);
+
 			if (horizontalOffset is { } hOffset)
 			{
 				var viewportPixelWidth = AdjustPixelViewportDim(ViewportWidth);
-				var maxOffset = Math.Max(0d, ExtentWidth - viewportPixelWidth);
+				var targetExtentWidth = _unzoomedContentExtentWidth * targetZoomFactor;
+				var maxOffset = Math.Max(0d, targetExtentWidth - viewportPixelWidth);
 				var currentOffset = canBypassSingle ? hOffset : HorizontalOffset;
 
 				AdjustOffsetWithMandatorySnapPoints(
@@ -24,9 +28,9 @@ namespace Microsoft.UI.Xaml.Controls
 					minOffset: 0d,
 					maxOffset: maxOffset,
 					currentOffset,
-					ExtentWidth,
+					targetExtentWidth,
 					viewportPixelWidth,
-					zoomFactor ?? ZoomFactor,
+					targetZoomFactor,
 					ref hOffset);
 				horizontalOffset = hOffset;
 			}
@@ -34,7 +38,8 @@ namespace Microsoft.UI.Xaml.Controls
 			if (verticalOffset is { } vOffset)
 			{
 				var viewportPixelHeight = AdjustPixelViewportDim(ViewportHeight);
-				var maxOffset = Math.Max(0d, ExtentHeight - viewportPixelHeight);
+				var targetExtentHeight = _unzoomedContentExtentHeight * targetZoomFactor;
+				var maxOffset = Math.Max(0d, targetExtentHeight - viewportPixelHeight);
 				var currentOffset = canBypassSingle ? vOffset : VerticalOffset;
 
 				AdjustOffsetWithMandatorySnapPoints(
@@ -42,9 +47,9 @@ namespace Microsoft.UI.Xaml.Controls
 					minOffset: 0d,
 					maxOffset: maxOffset,
 					currentOffset,
-					ExtentHeight,
+					targetExtentHeight,
 					viewportPixelHeight,
-					zoomFactor ?? ZoomFactor,
+					targetZoomFactor,
 					ref vOffset);
 				verticalOffset = vOffset;
 			}
@@ -412,7 +417,7 @@ namespace Microsoft.UI.Xaml.Controls
 							SnapPointsAlignment.Far => (float)(snapPoint - viewportDimension),
 							_ => throw new IndexOutOfRangeException("alignment")
 						};
-						var clampedOffset = (float)Math.Max(0, Math.Min(adjustedOffset, ScrollableWidth));
+						var clampedOffset = (float)Math.Max(0, Math.Min(adjustedOffset, extentDimension - viewportDimension));
 
 						if (staticZoomFactor == 1.0f)
 						{
