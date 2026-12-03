@@ -18,6 +18,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	[TestClass]
 	public class Given_AutomationPeer
 	{
+		// An empty TextBlock with a Width has an on-screen box, though no text: WinUI decides from the element's bounds
+		// (CFrameworkElementAutomationPeer::IsOffscreenHelper), not from the text's size that ActualWidth reports.
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Empty_TextBlock_Has_Width_It_Is_Not_Offscreen()
+		{
+			var SUT = new TextBlock { Text = "", Width = 100, HorizontalAlignment = HorizontalAlignment.Left };
+			var host = new Grid { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(SUT);
+			Assert.IsNotNull(peer);
+			Assert.IsFalse(peer.IsOffscreen(), $"render {SUT.RenderSize}, actual {SUT.ActualWidth} x {SUT.ActualHeight}");
+		}
+
 		[TestMethod]
 		[RunsOnUIThread]
 		public void When_AutomationPeer_Default_GetHeadingLevel()
