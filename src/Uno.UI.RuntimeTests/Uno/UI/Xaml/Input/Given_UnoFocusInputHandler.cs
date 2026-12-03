@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Uno.UI.Xaml.Core;
 using Uno.UI.Xaml.Input;
 using Windows.System;
+using Windows.UI.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -116,6 +117,29 @@ public class Given_UnoFocusInputHandler
 	{
 		var device = await GetFocusMoveInputDeviceAsync(() => KeyboardHelper.Right());
 		Assert.AreEqual(FocusInputDeviceKind.Keyboard, device);
+	}
+
+	[DataRow(VirtualKey.GamepadDPadRight, RightButtonIndex)]
+	[DataRow(VirtualKey.GamepadDPadDown, BottomButtonIndex)]
+	[DataRow(VirtualKey.GamepadLeftThumbstickLeft, LeftButtonIndex)]
+	[DataRow(VirtualKey.GamepadLeftThumbstickUp, TopButtonIndex)]
+	[TestMethod]
+	[RequiresFullWindow]
+	public async Task When_Gamepad_Direction_Without_XYKeyboardNavigation_FocusMoves(VirtualKey key, int targetIndex)
+	{
+		var grid = CreateButtonGrid(XYFocusKeyboardNavigationMode.Auto);
+		WindowHelper.WindowContent = grid;
+		await WindowHelper.WaitForIdle();
+
+		((Button)grid.Children[CenterButtonIndex]).Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		var keyboard = grid.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;
+		keyboard.OnKeyTestingOnly(new KeyEventArgs("gamepad", key, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), true);
+		keyboard.OnKeyTestingOnly(new KeyEventArgs("gamepad", key, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), false);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(grid.Children[targetIndex], FocusManager.GetFocusedElement(grid.XamlRoot));
 	}
 
 	private async Task<FocusInputDeviceKind?> GetFocusMoveInputDeviceAsync(System.Func<Task> pressRight)
