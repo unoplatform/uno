@@ -122,6 +122,11 @@ partial class InputManager
 				routedArgs.Handled = true;
 			}
 
+			if (down && !routedArgs.Handled)
+			{
+				TryMoveFocusForGamepad(args.VirtualKey);
+			}
+
 			// Process context menu keyboard triggers (Shift+F10, Application key, GamepadMenu)
 			// This matches WinUI behavior where context menu is triggered after KeyDown.
 			if (down && !routedArgs.Handled)
@@ -155,6 +160,31 @@ partial class InputManager
 			}
 
 			args.Handled = routedArgs.Handled;
+		}
+
+		// Ported from: KeyboardInputProcessor.cpp ProcessXCPKeydown
+		// An unhandled D-pad or left thumbstick press moves focus in XY, whatever XYFocusKeyboardNavigation says:
+		// that property only gates the keyboard arrows.
+		private void TryMoveFocusForGamepad(VirtualKey originalKey)
+		{
+			var direction = originalKey switch
+			{
+				VirtualKey.GamepadDPadDown or VirtualKey.GamepadLeftThumbstickDown => FocusNavigationDirection.Down,
+				VirtualKey.GamepadDPadUp or VirtualKey.GamepadLeftThumbstickUp => FocusNavigationDirection.Up,
+				VirtualKey.GamepadDPadLeft or VirtualKey.GamepadLeftThumbstickLeft => FocusNavigationDirection.Left,
+				VirtualKey.GamepadDPadRight or VirtualKey.GamepadLeftThumbstickRight => FocusNavigationDirection.Right,
+				_ => FocusNavigationDirection.None,
+			};
+
+			if (direction == FocusNavigationDirection.None || _inputManager.ContentRoot.FocusManager is not { } focusManager)
+			{
+				return;
+			}
+
+			if (!focusManager.FindAndSetNextFocus(direction))
+			{
+				focusManager.RaiseNoFocusCandidateFoundEvent(direction);
+			}
 		}
 
 		/// <summary>
