@@ -3108,5 +3108,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+#if HAS_UNO
+		[TestMethod]
+		public void When_Arranged_Within_The_Tolerance_Below_The_Desired_Height_Then_Lines_Are_Kept()
+		{
+			var SUT = new TextBlock { Text = "A\nB", UseLayoutRounding = false };
+			SUT.Measure(new Size(300, double.PositiveInfinity));
+			var measured = (UnicodeText)SUT.ParsedText;
+
+			// FrameworkElement arranges up to 0.05 px below the desired size.
+			SUT.Arrange(new Windows.Foundation.Rect(0, 0, 300, SUT.DesiredSize.Height - 0.04));
+
+			Assert.IsTrue(((UnicodeText)SUT.ParsedText).SharesLinesWith(measured), "The arrange should keep the measured lines.");
+			Assert.AreEqual(2, SUT.ParsedText.VisualLineCount);
+		}
+#endif
 	}
 }

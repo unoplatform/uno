@@ -1114,7 +1114,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal bool TryReuseForSize(Size availableSize, out UnicodeText layout)
 	{
 		if (IsInReuseRange((float)availableSize.Width, _minWidth, _maxWidthExclusive)
-			&& IsInReuseRange(availableSize.Height, _minHeight, _maxHeightExclusive))
+			&& IsInReuseRange(availableSize.Height, _minHeight - ArrangeSizeTolerance, _maxHeightExclusive))
 		{
 			layout = new UnicodeText(this, availableSize);
 			return true;
@@ -1123,6 +1123,10 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		layout = default;
 		return false;
 	}
+
+	// Uno's FrameworkElement.ArrangeCore arranges up to this much below the desired size (its SIZE_EPSILON): the lines
+	// measure kept still count as fitting there. WinUI never lays a text out again at its arranged height.
+	private const double ArrangeSizeTolerance = 0.05;
 
 	// No upper bound when no comparison overflowed: an infinite size then compares the same.
 	private static bool IsInReuseRange(double value, double min, double maxExclusive)
