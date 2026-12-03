@@ -123,7 +123,8 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			var first = treeView.RootNodes[0];
+			// Not the first row: ItemsStackPanel keeps item 0 realized as its special item, like WinUI.
+			var first = treeView.RootNodes[1];
 			await SelectNode(treeView, first);
 			await ScrollUntilVirtualized(treeView, scrollViewer, first);
 			var offsetBeforeClick = scrollViewer.VerticalOffset;
@@ -162,7 +163,8 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		{
 			var (treeView, scrollViewer) = await LoadRootNodesTree(100);
 
-			var first = treeView.RootNodes[0];
+			// Not the first row: ItemsStackPanel keeps item 0 realized as its special item, like WinUI.
+			var first = treeView.RootNodes[1];
 			await SelectNode(treeView, first);
 			await ScrollUntilVirtualized(treeView, scrollViewer, first);
 			var target = GetItemNearestViewportCenter(treeView, treeView.RootNodes);
@@ -204,7 +206,8 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		{
 			var nodes = Enumerable.Range(1, 100).Select(i => new TestTreeNodeModel("Node " + i, isExpanded: false)).ToList();
 			var treeView = new TreeView { Height = 300, Width = 300, ItemTemplate = TreeViewItemTemplate, ItemsSource = nodes };
-			await UITestHelper.Load(treeView);
+			var elsewhere = new Button { Content = "Elsewhere" };
+			await UITestHelper.Load(new StackPanel { Children = { elsewhere, treeView } }, _ => treeView.IsLoaded);
 			var scrollViewer = treeView.FindFirstChild<ScrollViewer>();
 			Assert.IsNotNull(scrollViewer);
 
@@ -220,19 +223,23 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 			}
 
-			var first = nodes[0];
+			// Not the first row: ItemsStackPanel keeps item 0 realized as its special item, like WinUI.
+			var first = nodes[1];
 			await Click(first);
 			Assert.IsTrue(first.IsSelected, "The two-way binding must push the selection into the model.");
+			// The panel never recycles the focused container.
+			elsewhere.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
 
 			scrollViewer.ChangeView(null, scrollViewer.ScrollableHeight, null, disableAnimation: true);
-			await WindowHelper.WaitFor(() => treeView.ContainerFromItem(first) is null, timeoutMS: 3000, message: "Node 1 must be virtualized away for this scenario.");
+			await WindowHelper.WaitFor(() => treeView.ContainerFromItem(first) is null, timeoutMS: 3000, message: "Node 2 must be virtualized away for this scenario.");
 			await WindowHelper.WaitForIdle();
 
 			var second = GetItemNearestViewportCenter(treeView, nodes).Item;
 			await Click(second);
 
 			scrollViewer.ChangeView(null, 0, null, disableAnimation: true);
-			await WindowHelper.WaitFor(() => treeView.ContainerFromItem(first) is TreeViewItem, message: "Node 1 must be realized after scrolling to the top.");
+			await WindowHelper.WaitFor(() => treeView.ContainerFromItem(first) is TreeViewItem, message: "Node 2 must be realized after scrolling to the top.");
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreSame(second, treeView.SelectedItem, "Scrolling back must not select the previously selected row again.");
@@ -406,7 +413,8 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		[CombinatorialData]
 		public async Task When_Scrolled_IsExpanded_Should_Be_Preserved(bool bindIsExpanded)
 		{
-			var itemsSource = Enumerable.Range(0, 8).Select(i =>
+			// Enough roots for the first one to leave the cache window (CacheLength 4, so 2 viewports on each side).
+			var itemsSource = Enumerable.Range(0, 80).Select(i =>
 				new TestTreeNodeModel($"Root{i}", false, false)
 					{
 						new TestTreeNodeModel($"Root{i} Child 1", false, false)
@@ -439,13 +447,14 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 
 			await UITestHelper.Load(treeView);
 
+			// The panel keeps a pinned, special item at index 0 (MeasureSpecialElements), so use one that gets recycled.
 			if (bindIsExpanded)
 			{
-				itemsSource[0].IsExpanded = true;
+				itemsSource[1].IsExpanded = true;
 			}
 			else
 			{
-				((TreeViewItem)treeView.ContainerFromItem(itemsSource[0])).IsExpanded = true;
+				((TreeViewItem)treeView.ContainerFromItem(itemsSource[1])).IsExpanded = true;
 			}
 
 			await WindowHelper.WaitForIdle();
@@ -479,7 +488,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 				.Select(item => treeView.ContainerFromItem(item))
 				.OfType<TreeViewItem>()
 				.Count(c => c.IsExpanded));
-			Assert.IsTrue(((TreeViewItem)treeView.ContainerFromItem(itemsSource[0])).IsExpanded);
+			Assert.IsTrue(((TreeViewItem)treeView.ContainerFromItem(itemsSource[1])).IsExpanded);
 		}
 #endif
 
@@ -508,17 +517,25 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 
 			await UITestHelper.Load(treeView);
 
-			Assert.AreEqual(2, treeView.FindVisualChildByType<ItemsStackPanel>().Children.Count);
+			// The panel keeps a recycled container as its child, in the recycle queue, so count the realized ones.
+			int GetRealizedCount() => treeView.FindVisualChildByType<ItemsStackPanel>().Children
+#if HAS_UNO
+				.Count(c => c.GetVirtualizationInformationOrNull() is { IsRealized: true });
+#else
+				.Count(c => c.Visibility == Visibility.Visible);
+#endif
+
+			Assert.AreEqual(2, GetRealizedCount());
 
 			treeView.RootNodes[0].IsExpanded = false;
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(1, treeView.FindVisualChildByType<ItemsStackPanel>().Children.Count);
+			Assert.AreEqual(1, GetRealizedCount());
 
 			treeView.RootNodes[0].IsExpanded = true;
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(2, treeView.FindVisualChildByType<ItemsStackPanel>().Children.Count);
+			Assert.AreEqual(2, GetRealizedCount());
 		}
 
 #if HAS_UNO
@@ -771,6 +788,9 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 
 			Assert.IsNotNull(border);
 			var containerX = border.GetAbsoluteBoundsRect().X;
+
+			// Let the entrance transition finish.
+			await Task.Delay(800);
 			var screenshot = await UITestHelper.ScreenShot(tv);
 
 			var tvi = sp.FindFirstDescendant<TreeViewItem>();
@@ -1098,6 +1118,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			await UITestHelper.Load(setup);
 
 			// step 0: starting with parent expanded
+			// Pins Uno-only select-on-load (#15214). This isn't what WinUI does with {Binding}.
 			Assert.AreEqual(targetItem, tvm.SelectedItem, "[step0]invalid tvm.SelectedItem");
 			Assert.AreEqual(targetItem, SUT.SelectedItem, "[step0]invalid SUT.SelectedItem");
 			Assert.AreEqual(targetItem, SUT.SelectedNode?.Content, "[step0]invalid SUT.SelectedNode.Content");
@@ -1166,6 +1187,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			await UITestHelper.Load(setup);
 
 			// step 0: starting with parent expanded
+			// Pins Uno-only select-on-load (#15214). This isn't what WinUI does with {Binding}.
 			Assert.AreEqual(targetItem, tvm.SelectedItem, "[step0]invalid tvm.SelectedItem");
 			Assert.AreEqual(targetItem, SUT.SelectedItem, "[step0]invalid SUT.SelectedItem");
 			Assert.AreEqual(targetItem, SUT.SelectedNode?.Content, "[step0]invalid SUT.SelectedNode.Content");
@@ -1181,17 +1203,18 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			Assert.IsNull(SUT.SelectedItem, "[step1]SUT.SelectedItem should be null");
 			Assert.IsNull(SUT.SelectedNode, "[step1]SUT.SelectedNode should be null");
 			Assert.IsNull(SUT.NodeFromContainer(SUT.ContainerFromItem(targetItem)), "selected node should no longer be present.");
+			Assert.IsFalse(targetItem.IsSelected, "[step1]the two-way binding should clear the model");
 
-			// step 2: normally, re-expanding parent shouldn't change selection from its previous null state
-			// however, the IsSelected=true on the model, should cause the tree-view to reselect it.
+			// step 2: re-expanding parent doesn't change selection from its previous null state: the model no longer selects it.
 			tvm.GetNode("11").IsExpanded = true;
 			await UITestHelper.WaitForIdle();
 			SUT.ToString();
-			Assert.AreEqual(targetItem, tvm.SelectedItem, "[step2]invalid tvm.SelectedItem");
-			Assert.AreEqual(targetItem, SUT.SelectedItem, "[step2]invalid SUT.SelectedItem");
-			Assert.AreEqual(targetItem, SUT.SelectedNode?.Content, "[step2]invalid SUT.SelectedNode.Content");
+			Assert.IsNull(tvm.SelectedItem, "[step2]tvm.SelectedItem should stay null");
+			Assert.IsNull(SUT.SelectedItem, "[step2]SUT.SelectedItem should stay null");
+			Assert.IsNull(SUT.SelectedNode, "[step2]SUT.SelectedNode should stay null");
+			Assert.IsFalse(targetItem.IsSelected, "[step2]the model should stay unselected");
 #if HAS_UNO
-			Assert.AreEqual(TreeNodeSelectionState.Selected, SUT.NodeFromContainer(SUT.ContainerFromItem(targetItem))?.SelectionState, "[step2]target node is not selected");
+			Assert.AreEqual(TreeNodeSelectionState.UnSelected, SUT.NodeFromContainer(SUT.ContainerFromItem(targetItem))?.SelectionState, "[step2]target node should not be selected");
 #endif
 		}
 

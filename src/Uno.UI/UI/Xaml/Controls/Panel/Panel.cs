@@ -37,6 +37,9 @@ public partial class Panel : FrameworkElement, IPanel
 
 	public BrushTransition BackgroundTransition { get; set; }
 
+	// CPanel::m_isIgnoringTransitions in WinUI.
+	internal bool IsIgnoringTransitions { get; set; }
+
 	private protected override ContainerVisual CreateElementVisual() => Compositor.GetSharedCompositor().CreateBorderVisual();
 
 	private protected override void OnLoaded()
@@ -49,6 +52,23 @@ public partial class Panel : FrameworkElement, IPanel
 	}
 
 	partial void OnLoadedPartial();
+
+	// CPanel::GetTransitionsForChildElementNoAddRef
+	// TODO Uno: only ModernCollectionBasePanel runs layout transitions. Panel.ChildrenTransitions stays inert on other panels.
+	internal virtual TransitionCollection GetTransitionsForChildElementNoAddRef(UIElement pChild) => null;
+
+	internal virtual void OnChildEntered(UIElement child) { }
+
+	// CUIElementCollection::LeaveImpl: the leave walk doesn't reach unloading children, so they are finished here.
+	internal override void LeaveImpl(LeaveParams @params)
+	{
+		base.LeaveImpl(@params);
+
+		if (@params.IsLive)
+		{
+			_children.RemoveAllUnloadingChildren();
+		}
+	}
 
 	private protected override void OnUnloaded()
 	{
@@ -158,6 +178,15 @@ public partial class Panel : FrameworkElement, IPanel
 			_itemsOwnerRef = WeakReferencePool.RentWeakReference(this, value);
 		}
 	}
+
+	// MUX Reference Panel_Partial.cpp, GetFirstFocusableElementOverride: an items host defers to its ListViewBase.
+	// ListViewBase::GetFocusableElement is called rather than its override so that the header and footer still get their turn.
+	internal override DependencyObject GetFirstFocusableElementOverride()
+		=> IsItemsHost && ItemsOwner is ListViewBase listViewBase ? listViewBase.GetFocusableElement(false /* isBackward */) : null;
+
+	// MUX Reference Panel_Partial.cpp, GetLastFocusableElementOverride
+	internal override DependencyObject GetLastFocusableElementOverride()
+		=> IsItemsHost && ItemsOwner is ListViewBase listViewBase ? listViewBase.GetFocusableElement(true /* isBackward */) : null;
 
 	internal void SetItemsOwner(ItemsControl itemsOwner)
 	{

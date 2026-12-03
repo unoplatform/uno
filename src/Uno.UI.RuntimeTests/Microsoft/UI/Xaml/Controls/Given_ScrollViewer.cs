@@ -48,6 +48,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public async Task When_Width_Is_Zero_Then_ViewportHeight_Is_Published()
+		{
+			// Matches WinUI, which reports a 0x500 viewport here.
+			var list = new ListView { Height = 500, HorizontalAlignment = HorizontalAlignment.Left };
+
+			await UITestHelper.Load(list, x => x.IsLoaded && x.ActualHeight > 0);
+			var SUT = list.FindFirstDescendant<ScrollViewer>();
+
+			Assert.AreEqual(0, SUT.ViewportWidth);
+			Assert.AreEqual(500, SUT.ViewportHeight);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)] // tvOS: https://github.com/unoplatform/uno/issues/25151
 		[RequiresScaling(1f)] // Asserts exact measure/arrange sizes against the requested ones.
@@ -1183,6 +1197,89 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(540, innerScrollViewer.VerticalOffset);
 			Assert.AreEqual(0, outerScrollViewer.HorizontalOffset);
 			Assert.AreEqual(320, outerScrollViewer.VerticalOffset);
+		}
+
+		// MUX Reference ScrollContentPresenter_Partial.cpp, MakeVisibleImpl: a scroller that doesn't move hands its parents the whole rect.
+		[TestMethod]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Nested_Scroller_Does_Not_Move_Then_Rect_Past_Its_Viewport_Reaches_Outer()
+		{
+			var item = new Border { Background = new SolidColorBrush(Colors.Red), Width = 100, Height = 100 };
+			var innerScrollViewer = new ScrollViewer
+			{
+				Height = 100,
+				HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+				VerticalScrollMode = ScrollMode.Disabled,
+				Content = item,
+			};
+			var outerScrollViewer = new ScrollViewer
+			{
+				Height = 200,
+				Width = 200,
+				Content = new StackPanel
+				{
+					Children =
+					{
+						new Border { Height = 300 },
+						innerScrollViewer,
+						new Border { Height = 300 },
+					},
+				},
+			};
+
+			WindowHelper.WindowContent = outerScrollViewer;
+			await WindowHelper.WaitForLoaded(outerScrollViewer);
+			await WindowHelper.WaitForIdle();
+
+			// Extends 20 below the item, past the inner viewport, as the focus padding does.
+			item.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, TargetRect = new Rect(0, 0, 100, 120) });
+			await WindowHelper.WaitForIdle();
+			// WinUI applies the bring-into-view in a later pass.
+			await WindowHelper.WaitFor(() => outerScrollViewer.VerticalOffset > 0, timeoutMS: 2000, message: "Outer scroller moved");
+
+			Assert.AreEqual(0, innerScrollViewer.VerticalOffset);
+			Assert.AreEqual(300 + 120 - 200, outerScrollViewer.VerticalOffset, 0.5);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_ChangeView_Then_ViewChanging_Precedes_ViewChanged()
+		{
+			var SUT = new ScrollViewer { Height = 100, Width = 100, Content = new Border { Height = 1000 } };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+
+			List<string> events = new();
+			SUT.ViewChanging += (_, e) => events.Add($"changing next={e.NextView.VerticalOffset} final={e.FinalView.VerticalOffset} inertial={e.IsInertial} sv={SUT.VerticalOffset}");
+			SUT.ViewChanged += (_, e) => events.Add($"changed {SUT.VerticalOffset} intermediate={e.IsIntermediate}");
+
+			SUT.ChangeView(null, 200, null, disableAnimation: true);
+			await WindowHelper.WaitFor(() => events.Any(e => e.StartsWith("changed", StringComparison.Ordinal)), message: "ViewChanged raised");
+
+			// MUX Reference ScrollViewer_Partial.cpp, RaiseViewChanging: raised with the next view, before the offsets change.
+			CollectionAssert.AreEqual(
+				new[] { "changing next=200 final=200 inertial=False sv=0", "changed 200 intermediate=False" },
+				events,
+				string.Join(" | ", events));
+
+			events.Clear();
+			SUT.ChangeView(null, 500, null, disableAnimation: false);
+			await WindowHelper.WaitFor(() => events.Any(e => e.StartsWith("changed 500", StringComparison.Ordinal)));
+
+			var changing = events.Where(e => e.StartsWith("changing", StringComparison.Ordinal)).ToArray();
+			Assert.IsTrue(changing.All(e => e.Contains("final=500", StringComparison.Ordinal)), string.Join(" | ", events));
+
+			// WinUI jumps without animating when the OS has animations turned off (as on CI agents).
+			if (!new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+			{
+				return;
+			}
+
+			Assert.IsGreaterThan(1, changing.Length, string.Join(" | ", events));
+			Assert.IsTrue(changing.Take(changing.Length - 1).All(e => e.Contains("inertial=True", StringComparison.Ordinal)), string.Join(" | ", events));
 		}
 
 		// The inner content is stretched past its desired size, so the inner viewport is taller than that content

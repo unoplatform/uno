@@ -331,6 +331,11 @@ namespace Microsoft.UI.Xaml
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
+			if (!that.IsDragGestureEnabled(args.Pointer.Type))
+			{
+				args.Settings &= ~GestureSettingsHelper.DragAndDrop;
+			}
+
 			that.SafeRaiseEvent(ManipulationStartingEvent, new ManipulationStartingRoutedEventArgs(src, that, args));
 #if UNO_HAS_MANAGED_POINTERS
 			if (args.Settings is not GestureSettings.None)
@@ -819,6 +824,11 @@ namespace Microsoft.UI.Xaml
 		#endregion
 
 		#region Drag And Drop (recognizer settings / custom bubbling / drag starting event)
+		/// <summary>
+		/// Whether the gesture recognizer starts the CanDrag drag for this kind of pointer, for elements that detect the drag gesture themselves.
+		/// </summary>
+		private protected virtual bool IsDragGestureEnabled(PointerDeviceType type) => true;
+
 		private void UpdateDragAndDrop(bool isEnabled)
 		{
 			// Note: The drag and drop recognizer setting is only driven by the CanDrag,
@@ -893,7 +903,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		[ThreadStatic]
-		private static uint? _lastDragStartFrameId; // Null until the first drag: 0 is a valid FrameId.
+		private static (global::Windows.Devices.Input.PointerIdentifier Pointer, uint FrameId)? _lastDragStart; // Frame ids are only comparable for the same pointer.
 
 		private void OnDragStarting(DraggingEventArgs args)
 		{
@@ -906,12 +916,12 @@ namespace Microsoft.UI.Xaml
 				// But: (1.) on UWP only the top-most draggable element starts the drag operation;
 				// (2.) as CoreDragDropManager.AreConcurrentOperationsEnabled is false by default, the parent would cancel the drag of its child
 				// So here we allow only one "starting" per "FrameId".
-				|| args.Pointer.FrameId <= _lastDragStartFrameId)
+				|| (_lastDragStart is { } last && last.Pointer == args.Pointer.Pointer && args.Pointer.FrameId <= last.FrameId))
 			{
 				return;
 			}
 
-			_lastDragStartFrameId = args.Pointer.FrameId;
+			_lastDragStart = (args.Pointer.Pointer, args.Pointer.FrameId);
 
 			// Note: We do not provide the _pendingRaisedEvent.args since it has probably not been updated yet,
 			//		 but as we are in the handler of an event from the gesture recognizer,
@@ -921,6 +931,11 @@ namespace Microsoft.UI.Xaml
 
 		public IAsyncOperation<DataPackageOperation> StartDragAsync(PointerPoint pointerPoint)
 			=> AsyncOperation.FromTask(ct => StartDragAsyncCore(pointerPoint, _pendingRaisedEvent.args, ct));
+
+		// Lets a container act on DragStarting before the handlers of the event.
+		private protected virtual void OnDragStarting(DragStartingEventArgs args)
+		{
+		}
 
 		// Lets a container undo state it committed in its own DragStarting handler, since DropCompleted is not raised.
 		private protected virtual void OnDragStartCanceled()
@@ -939,6 +954,7 @@ namespace Microsoft.UI.Xaml
 			// Note: originalSource = this => DragStarting is not actually a routed event, the original source is always the sender
 			var routedArgs = new DragStartingEventArgs(this, ptArgs);
 			PrepareShare(routedArgs.Data); // Gives opportunity to the control to fulfill the data
+			OnDragStarting(routedArgs);
 			SafeRaiseEvent(DragStartingEvent, routedArgs); // The event won't bubble, cf. PrepareManagedDragAndDropEventBubbling
 
 			// We need to give a chance for layout updates, etc. This is particularly problematic with TreeView

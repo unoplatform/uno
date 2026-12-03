@@ -33,6 +33,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private (double hOffset, double vOffset, bool isIntermediate) _lastScrolledEvent;
 
+		/// <summary>Where the content is drawn. <see cref="VerticalOffset"/> is already at the target of an animated scroll.</summary>
+		internal double LastPublishedVerticalOffset => _lastScrolledEvent.vOffset;
+
 		// Set while an update replaces the running scroll animation, so the one cut short does not report its stop as final.
 		private bool _isReplacingScrollAnimation;
 
@@ -283,13 +286,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void OnMinZoomFactorChanged(float newValue)
 		{
-			// While zoom is disabled the range must stay pinned to 1, otherwise a later MinZoomFactor
-			// change would silently re-open the zoom range.
-			if (Scroller?.ZoomMode == ZoomMode.Disabled)
-			{
-				newValue = 1f;
-			}
-
 			_minZoomFactor = Math.Max(0.1f, newValue);
 			// Clamp current zoom if it's now below the new minimum
 			if (_zoomFactor < _minZoomFactor)
@@ -300,11 +296,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void OnMaxZoomFactorChanged(float newValue)
 		{
-			if (Scroller?.ZoomMode == ZoomMode.Disabled)
-			{
-				newValue = 1f;
-			}
-
 			_maxZoomFactor = Math.Max(_minZoomFactor, newValue);
 			// Clamp current zoom if it's now above the new maximum
 			if (_zoomFactor > _maxZoomFactor)
@@ -470,7 +461,13 @@ namespace Microsoft.UI.Xaml.Controls
 				// For the OnPresenterScrolled, we cannot rely only on the `updated` flag, we must also check for the isIntermediate flag!
 				if (_lastScrolledEvent != (updatedHorizontalOffset, updatedVerticalOffset, isIntermediate))
 				{
+					var offsetsChanged = _lastScrolledEvent.hOffset != updatedHorizontalOffset || _lastScrolledEvent.vOffset != updatedVerticalOffset;
 					_lastScrolledEvent = (updatedHorizontalOffset, updatedVerticalOffset, isIntermediate);
+
+					if (offsetsChanged)
+					{
+						RaiseViewChanging(updatedHorizontalOffset, updatedVerticalOffset);
+					}
 
 					Scroller?.OnPresenterScrolled(updatedHorizontalOffset, updatedVerticalOffset, isIntermediate);
 
@@ -481,6 +478,31 @@ namespace Microsoft.UI.Xaml.Controls
 				ScrollOffsets = new Point(updatedHorizontalOffset, updatedVerticalOffset);
 				InvalidateViewport();
 			}
+		}
+
+		private void RaiseViewChanging(double nextHorizontalOffset, double nextVerticalOffset)
+		{
+			if (Scroller is not { } scroller)
+			{
+				return;
+			}
+
+			var (finalHorizontalOffset, finalVerticalOffset, isInertial) = (_isWheelMotionRunning, _isFlingRunning, _runningScrollAnimation) switch
+			{
+				(true, _, _) => (_wheelMotionH.ProjectedEnd, _wheelMotionV.ProjectedEnd, true),
+				(_, true, _) => (_flingH.FinalPosition, _flingV.FinalPosition, true),
+				// An animated scroll has already moved the offsets to its target.
+				(_, _, not null) => (HorizontalOffset, VerticalOffset, true),
+				_ => (nextHorizontalOffset, nextVerticalOffset, false),
+			};
+
+			scroller.RaiseViewChanging(
+				nextHorizontalOffset,
+				nextVerticalOffset,
+				_zoomFactor,
+				Math.Clamp(finalHorizontalOffset, 0, Math.Max(0, scroller.ScrollableWidth)),
+				Math.Clamp(finalVerticalOffset, 0, Math.Max(0, scroller.ScrollableHeight)),
+				isInertial);
 		}
 
 		private void Update(UIElement view, double horizontalOffset, double verticalOffset, float zoom, ScrollOptions options)
@@ -686,6 +708,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 			StopFling();
 			Set(options: new ScrollOptions(DisableAnimation: true, IsTouch: true, IsIntermediate: false));
+		}
+
+		internal void StopInertialManipulation()
+		{
+			CompleteTouchInertia();
+			StopFling();
+			StopWheelMotion();
 		}
 
 		/// <summary>

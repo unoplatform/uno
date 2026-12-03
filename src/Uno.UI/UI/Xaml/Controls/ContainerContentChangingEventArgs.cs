@@ -1,4 +1,6 @@
-﻿using Microsoft.UI.Xaml.Controls.Primitives;
+﻿#nullable enable
+
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -14,13 +16,6 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 		}
 
-		internal ContainerContentChangingEventArgs(object item, SelectorItem itemContainer, int itemIndex)
-		{
-			Item = item;
-			ItemContainer = itemContainer;
-			ItemIndex = itemIndex;
-		}
-
 		/// <summary>
 		/// Gets or sets a value that marks the routed event as handled.
 		/// A true value for Handled prevents most handlers along the event
@@ -32,22 +27,21 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Gets a value that indicates whether this container is in the recycle queue
 		/// of the ListViewBase and is not being used to visualize a data item.
 		/// </summary>
-		/// <remarks>Currently always false in Uno.</remarks>
-		public bool InRecycleQueue { get; }
+		public bool InRecycleQueue { get; internal set; }
 
 		/// <summary>
 		/// Gets the data item associated with this container.
 		/// </summary>
-		public object Item { get; }
+		public object? Item { get; internal set; }
 
 		/// <summary>
 		/// Gets the UI container used to display the current data item.
 		/// </summary>
-		public SelectorItem ItemContainer { get; }
+		public SelectorItem ItemContainer => (SelectorItem)m_pContainerBackPointer!;
 
 		/// <summary>
 		/// Gets the index in the ItemsSource of the data item associated with this container.
 		/// </summary>
-		public int ItemIndex { get; }
+		public int ItemIndex { get; internal set; }
 	}
 }

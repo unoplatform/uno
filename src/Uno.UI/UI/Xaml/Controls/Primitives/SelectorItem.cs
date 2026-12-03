@@ -95,65 +95,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			AddHandler(PointerCaptureLostEvent, _onPointerExitedOrCanceled, handledEventsToo: true);
 		}
 
-		/// <summary>
-		/// ContainerContentChanging arguments held back until this container has its template,
-		/// see <see cref="ListViewBase.ContainerPreparedForItem"/>.
-		/// </summary>
-		internal (object Item, int Index)? PendingContainerContentChanging { get; set; }
-
 		protected override void OnApplyTemplate()
 		{
 			base.OnApplyTemplate();
 
 			UpdateVisualStates(useTransitions: IsLoaded);
-		}
-
-		private protected override void OnContentTemplateRootChanged()
-		{
-			base.OnContentTemplateRootChanged();
-
-			// The materialized item template is what ContainerContentChanging handlers work with.
-			// The root can be reported while this container's own template is still being loaded,
-			// before it is attached: that report is picked up by the measure that follows.
-			if (ContentTemplateRoot is not null && TemplatedRoot is not null)
-			{
-				RaisePendingContainerContentChanging();
-			}
-		}
-
-		protected override global::Windows.Foundation.Size MeasureOverride(global::Windows.Foundation.Size availableSize)
-		{
-			// The template is applied right before this measure.
-			if (ContentTemplateRoot is not null)
-			{
-				RaisePendingContainerContentChanging();
-			}
-
-			// Fallback for a template that never reports a root (no ContentPresenter, or Template is null).
-			// Not raised here: a ContentPresenter without explicit Content/ContentTemplate bindings only gets
-			// them on its Loaded, after this measure, so give it until the queued callback to report.
-			if (PendingContainerContentChanging is not null && !_pendingContainerContentChangingFallbackQueued)
-			{
-				_pendingContainerContentChangingFallbackQueued = true;
-				_ = DispatcherQueue.TryEnqueue(() =>
-				{
-					_pendingContainerContentChangingFallbackQueued = false;
-					RaisePendingContainerContentChanging();
-				});
-			}
-
-			return base.MeasureOverride(availableSize);
-		}
-
-		private bool _pendingContainerContentChangingFallbackQueued;
-
-		private void RaisePendingContainerContentChanging()
-		{
-			if (PendingContainerContentChanging is { } pending)
-			{
-				PendingContainerContentChanging = null;
-				(ItemsControl.ItemsControlFromItemContainer(this) as ListViewBase)?.RaiseContainerContentChanging(pending.Item, this, pending.Index);
-			}
 		}
 
 		private protected Selector Selector => ItemsControl.ItemsControlFromItemContainer(this) as Selector;
@@ -460,18 +406,18 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private static readonly PointerEventHandler _onPointerExitedOrCanceled = (snd, e) => ((SelectorItem)snd).CleanUpPointerState(e);
 
 		/// <inheritdoc />
-		protected override void OnPointerEntered(PointerRoutedEventArgs args)
+		protected override void OnPointerEntered(PointerRoutedEventArgs e)
 		{
-			base.OnPointerEntered(args);
-			UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)args.Pointer.PointerDeviceType, ManipulationUpdateKind.Begin);
+			base.OnPointerEntered(e);
+			UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)e.Pointer.PointerDeviceType, ManipulationUpdateKind.Begin);
 		}
 
 		/// <inheritdoc />
-		protected override void OnPointerPressed(PointerRoutedEventArgs args)
+		protected override void OnPointerPressed(PointerRoutedEventArgs e)
 		{
 			if (ShouldHandlePressed
 				&& IsItemClickEnabled
-				&& args.GetCurrentPoint(null) is { Properties.IsLeftButtonPressed: true } point)
+				&& e.GetCurrentPoint(null) is { Properties.IsLeftButtonPressed: true } point)
 			{
 				// Note: We do allow PointerCaptureResult.AlreadyCaptured as if element has been flagged as CanDrag
 				//		 (common in ListView that do allow re-ordering ;) ),
@@ -486,10 +432,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				_canRaiseClickOnPointerRelease = true;
 			}
 
-			args.Handled = ShouldHandlePressed;
+			e.Handled = ShouldHandlePressed;
 
-			base.OnPointerPressed(args);
-			UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)args.Pointer.PointerDeviceType, ManipulationUpdateKind.Begin);
+			base.OnPointerPressed(e);
+			UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)e.Pointer.PointerDeviceType, ManipulationUpdateKind.Begin);
 		}
 
 		/// <inheritdoc />
@@ -514,7 +460,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					if (!IsListViewBaseItemHold(args))
 					{
 						update = ManipulationUpdateKind.Clicked;
-						Selector?.OnItemClicked(this, args.KeyModifiers);
+						DoTapInteraction(args.KeyModifiers);
 					}
 				}
 
@@ -522,6 +468,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)args.Pointer.PointerDeviceType, update);
 			}
 		}
+
+		private protected virtual void DoTapInteraction(global::Windows.System.VirtualKeyModifiers eventModifiers) => Selector?.OnItemClicked(this, eventModifiers);
 
 		// WinUI's ListViewBaseItem runs its tap interaction (ItemClick and selection) only when a Tapped follows (ListViewBaseItem_Partial.cpp, OnPointerReleased),
 		// while a touch or pen hold is followed by a RightTapped. ListBoxItem and ComboBoxItem still select on a hold.
@@ -563,13 +511,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				ChangeVisualState(true);
 			}
 
-			if (Selector is ListViewBase lvb)
+			// MUX Reference ComboBoxItem_Partial.cpp and FlipViewItem_Partial.cpp: inform the parent selector.
+			if (!IsListViewBaseItem)
 			{
-				var index = lvb.IndexFromContainer(this);
-				lvb.FocusedIndexContainerItem = (index, this, lvb.ItemFromIndex(index));
+				Selector?.ItemFocused(this);
 			}
-
-			NotifySelectorOfFocusChange(e);
 		}
 
 		protected override void OnLostFocus(RoutedEventArgs e)
@@ -578,28 +524,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (!IsListViewBaseItem)
 			{
+				Selector?.ItemUnfocused(this);
 				ChangeVisualState(true);
-			}
-
-			NotifySelectorOfFocusChange(e);
-		}
-
-		// Like the FocusChanged of WinUI's SelectorItem subclasses; only ListViewBaseItem also reports focus changes inside its content.
-		private void NotifySelectorOfFocusChange(RoutedEventArgs e)
-		{
-			if (Selector is not { } selector
-				|| (!IsListViewBaseItem && e.OriginalSource != this))
-			{
-				return;
-			}
-
-			if (HasFocus())
-			{
-				selector.ItemFocused(this);
-			}
-			else
-			{
-				selector.ItemUnfocused(this);
 			}
 		}
 
@@ -630,8 +556,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			bool bUseTransitions)
 		{
 			// DataVirtualization state group
-			// TODO Uno: no data placeholders (m_isPlaceholder / m_isUIPlaceholder), so always DataAvailable.
-			GoToState(bUseTransitions, "DataAvailable");
+			GoToState(bUseTransitions, m_isPlaceholder || m_isUIPlaceholder ? "DataPlaceholder" : "DataAvailable");
 		}
 	}
 }

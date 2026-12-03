@@ -80,6 +80,14 @@ namespace Microsoft.UI.Xaml.Controls
 			InitializePartial();
 
 			_items.VectorChanged += OnItemsVectorChanged;
+			GroupStyle.VectorChanged += OnGroupStyleChanged;
+		}
+
+		// MUX Reference ItemsControl_Partial.cpp, OnGroupStyleChanged: RefreshContainers.
+		private void OnGroupStyleChanged(IObservableVector<GroupStyle> sender, IVectorChangedEventArgs e)
+		{
+			Refresh();
+			UpdateItems(null);
 		}
 
 		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
@@ -335,6 +343,23 @@ namespace Microsoft.UI.Xaml.Controls
 		protected virtual void OnItemContainerStyleChanged(Style oldItemContainerStyle, Style newItemContainerStyle) => Refresh();
 		#endregion
 
+		#region ItemContainerTransitions DependencyProperty
+		public global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection ItemContainerTransitions
+		{
+			get => (global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection)GetValue(ItemContainerTransitionsProperty);
+			set => SetValue(ItemContainerTransitionsProperty, value);
+		}
+
+		public static DependencyProperty ItemContainerTransitionsProperty { get; } =
+			DependencyProperty.Register(
+				nameof(ItemContainerTransitions),
+				typeof(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection),
+				typeof(ItemsControl),
+				new FrameworkPropertyMetadata(
+					default(global::Microsoft.UI.Xaml.Media.Animation.TransitionCollection),
+					propertyChangedCallback: (o, e) => ((o as ItemsControl)?.ItemsPanelRoot as ModernCollectionBasePanel)?.EnsureChildrenLayoutTransitionStorage()));
+		#endregion
+
 		#region ItemContainerStyleSelector DependencyProperty
 		public StyleSelector ItemContainerStyleSelector
 		{
@@ -353,6 +378,29 @@ namespace Microsoft.UI.Xaml.Controls
 		#endregion
 
 		public IObservableVector<GroupStyle> GroupStyle { get; } = new ObservableVector<GroupStyle>();
+
+		#region GroupStyleSelector DependencyProperty
+		public GroupStyleSelector GroupStyleSelector
+		{
+			get => (GroupStyleSelector)GetValue(GroupStyleSelectorProperty);
+			set => SetValue(GroupStyleSelectorProperty, value);
+		}
+
+		public static DependencyProperty GroupStyleSelectorProperty { get; } =
+			DependencyProperty.Register(
+				nameof(GroupStyleSelector),
+				typeof(GroupStyleSelector),
+				typeof(ItemsControl),
+				new FrameworkPropertyMetadata(
+					default(GroupStyleSelector),
+					(s, e) => ((ItemsControl)s).OnGroupStyleSelectorChanged((GroupStyleSelector)e.OldValue, (GroupStyleSelector)e.NewValue)));
+
+		protected virtual void OnGroupStyleSelectorChanged(GroupStyleSelector oldGroupStyleSelector, GroupStyleSelector newGroupStyleSelector)
+		{
+			Refresh();
+			UpdateItems(null);
+		}
+		#endregion
 
 		#region IsGrouping DependencyProperty
 		public bool IsGrouping
@@ -393,15 +441,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
-		internal bool AreEmptyGroupsHidden => CollectionGroups != null && (GroupStyle.FirstOrDefault()?.HidesIfEmpty ?? false);
+		internal bool AreEmptyGroupsHidden => CollectionGroups != null && (GetGroupStyle()?.HidesIfEmpty ?? false);
 
 		private IObservableVector<object> CollectionGroups => (GetItems() as ICollectionView)?.CollectionGroups;
 
 
-		internal GroupStyle GetGroupStyle()
-		{
-			return GroupStyle.FirstOrDefault();
-		}
+		internal GroupStyle GetGroupStyle() => ((global::DirectUI.IGeneratorHost)this).GetGroupStyle(null, 0);
 
 		/// <summary>
 		/// Get the index for the next item after <paramref name="currentItem"/>.
@@ -617,8 +662,12 @@ namespace Microsoft.UI.Xaml.Controls
 			return remainder == 0 ? itemsPerLine : remainder;
 		}
 
+		private DataTemplate m_displayMemberTemplate;
+
 		partial void OnDisplayMemberPathChangedPartial(string oldDisplayMemberPath, string newDisplayMemberPath)
 		{
+			m_displayMemberTemplate = null;
+
 			if (string.IsNullOrEmpty(oldDisplayMemberPath) && string.IsNullOrEmpty(newDisplayMemberPath))
 			{
 				return; // nothing
@@ -634,13 +683,33 @@ namespace Microsoft.UI.Xaml.Controls
 				this.Log().LogDebug($"Calling OnItemsSourceChanged(), Old source={e.OldValue}, new source={e.NewValue}, NoOfItems={NumberOfItems}");
 			}
 
+			// MUX Reference ItemsControl_Partial.cpp, OnItemsSourceChanged: ClearContainers refreshes the panel
+			// before the new source arrives, so the reset that follows no longer finds the old focused container.
+			var customItemsHost = CustomItemsHost;
+			var focusState = customItemsHost is not null && HasFocus()
+				? (Uno.UI.Xaml.Core.VisualTree.GetFocusManagerForElement(this)?.FocusedElement as UIElement)?.FocusState
+				: null;
+			customItemsHost?.Refresh();
+
 			TrySnapshotNonObservableSource(e.NewValue);
 
 			IsGrouping = (e.NewValue as ICollectionView)?.CollectionGroups != null;
 			Items.SetItemsSource(UnwrapItemsSource() as IEnumerable);
 			ObserveCollectionChanged();
 			TryObserveCollectionViewSource(e.NewValue);
+
+			// The panel observes the collection groups of the source it was registered with.
+			customItemsHost?.RegisterItemsHost(this);
+
+			// TODO Uno: WinUI's Control::LeaveImpl moves focus off the recycled container as the refresh removes it.
+			// Uno's equivalent is the unload focus handling (#26250), so focus is restored here instead.
+			if (focusState is { } previousFocusState)
+			{
+				OnFocusedContainerRefreshed(previousFocusState);
+			}
 		}
+
+		private protected virtual void OnFocusedContainerRefreshed(FocusState focusState) { }
 
 		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
 		private void TrySnapshotNonObservableSource(object source)
@@ -669,11 +738,14 @@ namespace Microsoft.UI.Xaml.Controls
 				_cvsViewChanged.Disposable = null;
 				_cvsViewChanged.Disposable = cvs.RegisterDisposablePropertyChangedCallback(
 					CollectionViewSource.ViewProperty,
-					(s, e) =>
+					// WinUI's binding hands the new View to ItemsSource, which runs the whole ItemsSource change,
+					// including the Selector's sync with the current item.
+					(s, e) => OnItemsSourceChanged(new DependencyPropertyChangedEventArgs
 					{
-						ObserveCollectionChanged();
-						UpdateItems(null);
-					}
+						PropertyInternal = ItemsSourceProperty,
+						OldValueInternal = cvs,
+						NewValueInternal = cvs,
+					})
 				);
 			}
 		}
@@ -918,7 +990,16 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				this.Log().LogDebug($"Called {nameof(OnItemsSourceSingleCollectionChanged)}(), Action={args.Action}, NoOfItems={NumberOfItems}");
 			}
-			UpdateItems(args);
+
+			if (CustomItemsHost is { } customItemsHost)
+			{
+				NotifyCustomItemsHost(customItemsHost, args, section);
+			}
+			else
+			{
+				UpdateItems(args);
+			}
+
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
 		}
 
@@ -931,7 +1012,13 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				this.Log().LogDebug($"Called {nameof(OnItemsSourceGroupsChanged)}(), Action={args.Action}, NoOfItems={NumberOfItems}, NoOfGroups={NumberOfGroups}");
 			}
-			UpdateItems(args);
+
+			// A custom items host observes the collection groups itself.
+			if (CustomItemsHost is null)
+			{
+				UpdateItems(args);
+			}
+
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
 		}
 
@@ -977,7 +1064,11 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			// Remove items from the previous ItemsPanelRoot to ensure they can be safely added to the new one
-			if (ShouldItemsControlManageChildren)
+			if (CustomItemsHost is { } previousCustomItemsHost)
+			{
+				previousCustomItemsHost.DisconnectItemsHost();
+			}
+			else if (ShouldItemsControlManageChildren)
 			{
 				ItemsPanelRoot?.Children.Clear();
 			}
@@ -995,6 +1086,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			ItemsPanelRoot?.SetItemsOwner(this);
 			ItemsPresenter.SetItemsPanel(InternalItemsPanelRoot);
+
+			if (CustomItemsHost is not null)
+			{
+				OnItemsHostAvailable();
+			}
 
 			OnItemsPanelRootPrepared();
 
@@ -1024,6 +1120,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private protected virtual void UpdateItems(NotifyCollectionChangedEventArgs args)
 		{
+			if (CustomItemsHost is { } customItemsHost)
+			{
+				NotifyCustomItemsHost(customItemsHost, args, section: 0);
+				return;
+			}
+
 			if (ItemsPanelRoot == null
 				|| !ShouldItemsControlManageChildren
 				)
@@ -1152,22 +1254,25 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			// Determine the item characteristics manually, as the item
 			// does not exist anymore in the Items or ItemsSource.
-			object item;
-			bool isOwnContainer = false;
-			switch (element)
+			var item = element switch
 			{
-				case ContentPresenter cp when cp is ContentPresenter:
-					item = cp.Content;
-					isOwnContainer = cp.IsOwnContainer;
-					break;
-				case ContentControl cc when cc is ContentControl:
-					item = cc.Content;
-					isOwnContainer = cc.IsOwnContainer;
-					break;
-				default:
-					item = element;
-					break;
-			}
+				ContentPresenter cp => cp.Content,
+				ContentControl cc => cc.Content,
+				_ => element,
+			};
+
+			CleanUpContainer(element, item);
+		}
+
+		// The item is not always the content: a container from the item template root has its own.
+		internal void CleanUpContainer(global::Microsoft.UI.Xaml.DependencyObject element, object item)
+		{
+			var isOwnContainer = element switch
+			{
+				ContentPresenter cp => cp.IsOwnContainer,
+				ContentControl cc => cc.IsOwnContainer,
+				_ => false,
+			};
 
 			ClearContainerForItemOverride(element, item);
 			ContainerClearedForItem(item, element as SelectorItem);
@@ -1195,6 +1300,21 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (!isOwnContainer)
 				{
+					// MUX Reference ItemsControl_Partial.cpp, ClearContainerForItemOverride: a recycled container keeps its
+					// template, and with it its content, unless the item is a FrameworkElement that has to leave it.
+					// The clear is deferred (ListViewBase.ClearContainerForItemOverride), as a prepare usually follows at once.
+					var keepTemplate = CustomItemsHost is not null && item is not FrameworkElement;
+
+					if (keepTemplate)
+					{
+						if (contentControl.ContentTemplateSelector is { } itemTemplateSelector && itemTemplateSelector == ItemTemplateSelector)
+						{
+							contentControl.ClearValue(ContentControl.ContentTemplateSelectorProperty);
+						}
+
+						return;
+					}
+
 					static void ClearPropertyWhenNoExpression(ContentControl target, DependencyProperty property)
 					{
 						// We must not clear the properties of the container if a binding expression
@@ -1265,10 +1385,23 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var isOwnContainer = ReferenceEquals(element, item);
 
+			// MUX Reference ItemsControl_Partial.cpp, PrepareContainerForItemOverride: the display member template expands to a
+			// TextBlock bound to the path. ListViewBase sets the container's Content to the item itself (SetupContainerContentChangingAfterPrepare).
+			var displayMemberTemplate = CustomItemsHost is not null && item is not UIElement && ItemTemplate is null && ItemTemplateSelector is null
+				? GetDisplayMemberTemplate()
+				: null;
+
+			// A panel-hosted container is already live, so setting its ContentTemplate below applies its control template
+			// right away. Give it the final style first, or it materializes the default template for nothing.
+			if (CustomItemsHost is not null && ItemContainerStyle is not null)
+			{
+				ApplyItemContainerStyle(element, item);
+			}
+
 			void SetContent(UIElement container, DependencyProperty contentProperty)
 			{
 				var displayMemberPath = DisplayMemberPath;
-				if (string.IsNullOrEmpty(displayMemberPath))
+				if (string.IsNullOrEmpty(displayMemberPath) || displayMemberTemplate is not null)
 				{
 					container.SetValue(contentProperty, item);
 				}
@@ -1305,26 +1438,50 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					if (!containerAsContentControl.IsContainerFromTemplateRoot)
 					{
-						containerAsContentControl.ContentTemplate = ItemTemplate;
+						containerAsContentControl.ContentTemplate = displayMemberTemplate ?? ItemTemplate;
 						containerAsContentControl.ContentTemplateSelector = ItemTemplateSelector;
 					}
 
 					TryRepairContentConnection(containerAsContentControl, item);
 
-					// Set the datacontext first, then the binding.
-					// This avoids the inner content to go through a partial content being
-					// the result of the fallback value of the binding set below.
-					SetContent(containerAsContentControl, ContentControl.DataContextProperty);
-
-					if (!containerAsContentControl.IsContainerFromTemplateRoot && containerAsContentControl.GetBindingExpression(ContentControl.ContentProperty) == null)
+					if (item is UIElement && !containerAsContentControl.IsContainerFromTemplateRoot)
 					{
-						containerAsContentControl.SetBinding(ContentControl.ContentProperty, new Binding());
-						containerAsContentControl.SetValue(ItemHasManualBindingExpressionProperty, true);
+						// As on WinUI, a UIElement item inherits the ItemsControl's DataContext rather than being its own.
+						containerAsContentControl.ClearValue(DataContextProperty);
+						containerAsContentControl.Content = item;
+					}
+					else
+					{
+						// Set the datacontext first, then the binding.
+						// This avoids the inner content to go through a partial content being
+						// the result of the fallback value of the binding set below.
+						SetContent(containerAsContentControl, ContentControl.DataContextProperty);
+
+						if (!containerAsContentControl.IsContainerFromTemplateRoot && containerAsContentControl.GetBindingExpression(ContentControl.ContentProperty) == null)
+						{
+							containerAsContentControl.SetBinding(ContentControl.ContentProperty, new Binding());
+							containerAsContentControl.SetValue(ItemHasManualBindingExpressionProperty, true);
+						}
 					}
 				}
 			}
 
 			ApplyItemContainerStyle(element, item);
+		}
+
+		private DataTemplate GetDisplayMemberTemplate()
+		{
+			if (string.IsNullOrEmpty(DisplayMemberPath))
+			{
+				return null;
+			}
+
+			return m_displayMemberTemplate ??= new DataTemplate(null, (_, _) =>
+			{
+				var textBlock = new TextBlock();
+				textBlock.SetBinding(TextBlock.TextProperty, new Binding { Path = DisplayMemberPath });
+				return textBlock;
+			});
 		}
 
 		/// <summary>
@@ -1428,6 +1585,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public object ItemFromContainer(DependencyObject container)
 		{
+			if (ItemContainerMapping is { } mapping)
+			{
+				return mapping.ItemFromContainer(container);
+			}
+
 			var index = IndexFromContainer(container);
 
 			if (index > -1)
@@ -1453,6 +1615,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public DependencyObject ContainerFromItem(object item)
 		{
+			if (ItemContainerMapping is { } mapping)
+			{
+				return mapping.ContainerFromItem(item);
+			}
+
 			if (IsItemItsOwnContainer(item))
 			{
 				// Verify whether the item is actually present.
@@ -1475,6 +1642,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public int IndexFromContainer(DependencyObject container)
 		{
+			if (ItemContainerMapping is { } mapping)
+			{
+				return mapping.IndexFromContainer(container);
+			}
+
 			var index = IndexFromContainerInner(container);
 			if (index < 0)
 			{
@@ -1501,6 +1673,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public DependencyObject ContainerFromIndex(int index)
 		{
+			if (ItemContainerMapping is { } mapping)
+			{
+				return mapping.ContainerFromIndex(index);
+			}
+
 			var item = ItemFromIndex(index);
 			if (IsItemItsOwnContainer(item))
 			{
@@ -1588,6 +1765,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal protected virtual IEnumerable<DependencyObject> GetItemsPanelChildren()
 		{
+			// The children of a custom items host also hold group headers and elements waiting to be recycled.
+			if (CustomItemsHost is not null)
+			{
+				return ItemsPanelRoot.Children
+					.Where(child => child.GetVirtualizationInformationOrNull() is { IsRealized: true, IsHeader: false });
+			}
+
 			return ItemsPanelRoot?.Children.OfType<DependencyObject>() ?? Enumerable.Empty<DependencyObject>();
 		}
 
@@ -1643,6 +1827,18 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal ICollectionViewGroup GetGroupAt(int section) => CollectionGroups[section] as ICollectionViewGroup;
 
+		private protected override void OnTemplateChanged(DependencyPropertyChangedEventArgs e)
+		{
+			// MUX Reference ItemsControl.cpp (core), CItemsControl::OnPropertyChanged, Control_Template:
+			// release the old presenter's header and footer so that the new template's presenter can host them.
+			if (e.OldValue != e.NewValue && ItemsPresenter is not null)
+			{
+				ItemsPresenter.Dispose(ItemsPresenter);
+			}
+
+			base.OnTemplateChanged(e);
+		}
+
 		/// <summary>
 		/// Sets the ItemsPresenter that should be used by ItemsControl.
 		/// </summary>
@@ -1671,7 +1867,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void ChangeSelectorItemsVisualState(bool useTransitions)
 		{
-			foreach (var child in GetItemsPanelChildren())
+			// MUX Reference ItemsControl_Partial.cpp, ChangeSelectorItemsVisualState: every child of the panel, recycled ones included.
+			var children = ItemsPanelRoot?.Children.OfType<DependencyObject>() ?? GetItemsPanelChildren();
+
+			foreach (var child in children)
 			{
 				if (child is SelectorItem selectorItem)
 				{

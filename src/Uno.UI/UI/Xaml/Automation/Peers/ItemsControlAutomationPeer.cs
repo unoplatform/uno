@@ -155,7 +155,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 				listBox.ScrollIntoView(peer.Item);
 				break;
 			case ComboBox comboBox:
-				comboBox.ScrollIntoView(peer.Item);
+				comboBox.ScrollIntoViewInternal(peer.Item, false /*isHeader*/, false /*isFooter*/, true /*isFromPublicAPI*/, ScrollIntoViewAlignment.Default);
 				break;
 		}
 	}
@@ -442,13 +442,32 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 	//     RRETURN(hr);
 	// }
 
-	private void GetModernItemsControlChildrenChildrenHelper(IList<ItemAutomationPeer> pNewChildrenCollection)
+	// Uno: containers receives the realized container of each added peer, as a duplicate item maps to one peer but several containers.
+	private void GetModernItemsControlChildrenChildrenHelper(IList<ItemAutomationPeer> pNewChildrenCollection, IList<UIElement>? containers = null)
 	{
-		// Minimal shim implementation: the real implementation relies on internal panel indices
-		// and item-container mappings that are platform-specific. For Uno's purposes, keep
-		// this as a no-op to avoid changing runtime behavior while satisfying compile.
-		if (pNewChildrenCollection == null) return;
-		// No-op: callers will continue with fallback logic when necessary.
+		if (Owner is not ItemsControl owner || owner.ItemsPanelRoot is not ModernCollectionBasePanel modernPanel)
+		{
+			return;
+		}
+
+		var firstCacheIndex = modernPanel.FirstCacheIndexBase;
+		var lastCacheIndex = modernPanel.LastCacheIndexBase;
+
+		if (firstCacheIndex >= 0 && lastCacheIndex >= 0)
+		{
+			for (var indexContainer = firstCacheIndex; indexContainer <= lastCacheIndex; ++indexContainer)
+			{
+				if (modernPanel.ContainerFromIndex(indexContainer) is UIElement itemContainer
+					&& owner.ItemFromContainer(itemContainer) is { } item
+					&& GetOrCreateRealizedItemPeer(itemContainer, item) is { } itemPeer
+					&& itemPeer.GetContainerPeer() is { } containerPeer)
+				{
+					containerPeer.EventsSource = itemPeer;
+					pNewChildrenCollection.Add(itemPeer);
+					containers?.Add(itemContainer);
+				}
+			}
+		}
 	}
 
 	private IList<AutomationPeer> GetItemsControlChildrenChildren()
@@ -572,7 +591,8 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 					if (spModernPanel != null)
 					{
 						// Modern Panel without grouping (Virtualizing)
-						GetModernItemsControlChildrenChildrenHelper(spNewChildrenCollection);
+						var realizedContainers = new List<UIElement>();
+						GetModernItemsControlChildrenChildrenHelper(spNewChildrenCollection, realizedContainers);
 
 						int nItems = spNewChildrenCollection.Count;
 						for (int idx = 0; idx < nItems; idx++)
@@ -580,16 +600,14 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 							var spItemAP = spNewChildrenCollection[idx];
 							if (spItemAP != null)
 							{
-								AddChild(spItemAP, spItemAP.GetContainer());
+								AddChild(spItemAP, realizedContainers[idx]);
 							}
 						}
 					}
 					else
 					{
 						// Standard Panel without grouping (StackPanel, etc.)
-						IList<UIElement> containers = spItemsHostPanel is IVirtualizingPanel
-							? OrderByItemIndex(spItemsControl, spItemsFromItemsHostPanel)
-							: spItemsFromItemsHostPanel;
+						IList<UIElement> containers = spItemsFromItemsHostPanel;
 						for (int i = 0; i < nCount; i++)
 						{
 							var spItemContainer = containers[i] as FrameworkElement;
@@ -634,27 +652,6 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 
 		_lastChildPeerOccurrences = childOccurrences;
 		return children;
-	}
-
-	// WinUI walks a virtualizing (ModernCollectionBasePanel) host in item order. Uno's virtualizing panels aren't one,
-	// and recycling reorders their Children, so a screen reader would otherwise traverse scrolled rows out of order.
-	private static List<UIElement> OrderByItemIndex(ItemsControl itemsControl, IList<UIElement> containers)
-	{
-		var keyed = new List<(int Index, UIElement Container)>(containers.Count);
-		foreach (var container in containers)
-		{
-			keyed.Add((itemsControl.IndexFromContainer(container), container));
-		}
-
-		keyed.Sort(static (x, y) => x.Index.CompareTo(y.Index));
-
-		var ordered = new List<UIElement>(keyed.Count);
-		foreach (var (_, container) in keyed)
-		{
-			ordered.Add(container);
-		}
-
-		return ordered;
 	}
 
 	internal void OnItemsChanged(NotifyCollectionChangedEventArgs args)
