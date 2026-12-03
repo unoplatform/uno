@@ -9,6 +9,7 @@ internal static class Win32UiaBoundsMath
 {
 	// Logical bounds come from float transforms (853.6 DIP is 853.59997), so the scaled edges land just below
 	// a whole pixel and clients truncating to an integer RECT report it one pixel off. Snap each edge instead.
+	// On a monitor left of/above the primary, AwayFromZero sends a -0.5 edge to -1; any whole pixel is fine here.
 	internal static (double Left, double Top, double Width, double Height) ToPhysicalScreenRect(
 		(double X, double Y, double Width, double Height) logicalRect,
 		double scale,
