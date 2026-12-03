@@ -22,34 +22,52 @@ internal sealed partial class UwpWindowWrapper : IUnoCorePointerInputSource
 	public event TypedEventHandler<object, PointerEventArgs>? PointerCancelled;
 
 	private Point _pointerPosition;
+	private bool _hasCapture;
+	private CoreCursor? _pointerCursor;
 
-	// Xbox has no pointer cursor and no capture to manage.
-	public bool HasCapture => false;
+	public bool HasCapture => _hasCapture;
 
-	public CoreCursor? PointerCursor { get; set; }
+	public CoreCursor? PointerCursor
+	{
+		get => _pointerCursor;
+		set
+		{
+			_pointerCursor = value;
+
+			// As on Win32, a custom cursor (it needs a resource id) and no cursor fall back to the arrow.
+			var type = value?.Type is { } cursorType and not CoreCursorType.Custom ? cursorType : CoreCursorType.Arrow;
+			_adapter.SetPointerCursor((int)type);
+		}
+	}
 
 	public Point PointerPosition => _pointerPosition;
 
+	// The CoreWindow captures the mouse as a whole, not per pointer.
 	public void SetPointerCapture()
 	{
+		_adapter.SetPointerCapture();
+		_hasCapture = true;
 	}
 
 	public void ReleasePointerCapture()
 	{
+		_hasCapture = false;
+		_adapter.ReleasePointerCapture();
 	}
 
-	void IUnoCorePointerInputSource.SetPointerCapture(PointerIdentifier pointer)
-	{
-	}
+	void IUnoCorePointerInputSource.SetPointerCapture(PointerIdentifier pointer) => SetPointerCapture();
 
-	void IUnoCorePointerInputSource.ReleasePointerCapture(PointerIdentifier pointer)
-	{
-	}
+	void IUnoCorePointerInputSource.ReleasePointerCapture(PointerIdentifier pointer) => ReleasePointerCapture();
 
 	private void InitializePointers() => _adapter.PointerChanged += OnAdapterPointerChanged;
 
 	private void OnAdapterPointerChanged(object? sender, UwpPointerEventArgs e)
 	{
+		if (e.Kind == UwpPointerEventKind.CaptureLost)
+		{
+			_hasCapture = false;
+		}
+
 		var metrics = _metrics;
 		var position = metrics.ToEffective(e.X, e.Y);
 		var rawPosition = metrics.ToEffective(e.RawX, e.RawY);
