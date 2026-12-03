@@ -445,6 +445,10 @@ namespace Microsoft.UI.Xaml.Controls
 			return success;
 		}
 
+		// Ends a sequence of intermediate updates: Set() publishes nothing when the offsets didn't change.
+		internal void PublishFinalOffsets()
+			=> Updated(HorizontalOffset, VerticalOffset, isIntermediate: false);
+
 		private long _stategyUpdateRequestId;
 		private void Updated(double horizontalOffset, double verticalOffset, bool isIntermediate = false)
 		{
