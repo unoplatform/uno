@@ -43,5 +43,63 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 			await UITestHelper.WaitForIdle();
 			CollectionAssert.AreEqual(new[] { 1, 3, 2 }, list);
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Enqueued_Same_Priority_Runs_In_Fifo_Order()
+		{
+			var queue = DispatcherQueue.GetForCurrentThread();
+			var list = new List<int>();
+			const int count = 50;
+
+			for (var i = 0; i < count; i++)
+			{
+				var value = i;
+				queue.TryEnqueue(() =>
+				{
+					list.Add(value);
+					if (value == 0)
+					{
+						queue.TryEnqueue(() => list.Add(-1));
+					}
+				});
+			}
+
+			await UITestHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(Enumerable.Range(0, count).Append(-1).ToArray(), list);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		public async Task When_Self_Rescheduling_Loop_Timers_Are_Not_Starved()
+		{
+			// Dispatcher wake-ups must be macrotasks: a microtask-based wake-up would never let the timer run.
+			var queue = DispatcherQueue.GetForCurrentThread();
+			var timerFired = false;
+			var hops = 0;
+			const int maxHops = 100_000;
+			var loopDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			void Loop()
+			{
+				if (timerFired || ++hops >= maxHops)
+				{
+					loopDone.SetResult();
+					return;
+				}
+
+				queue.TryEnqueue(Loop);
+			}
+
+			var timer = Task.Delay(20).ContinueWith(_ => timerFired = true, TaskScheduler.Default);
+			queue.TryEnqueue(Loop);
+
+			await loopDone.Task;
+			await timer;
+
+			Assert.IsTrue(hops < maxHops, $"The timer did not fire while the dispatcher loop ran ({hops} hops).");
+		}
 	}
 }
