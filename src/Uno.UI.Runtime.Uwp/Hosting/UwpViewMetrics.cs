@@ -48,8 +48,11 @@ internal readonly record struct UwpViewMetrics(
 			Math.Max(1, (int)Math.Round(view.Width * adapter.RawPixelsPerViewPixel)),
 			Math.Max(1, (int)Math.Round(view.Height * adapter.RawPixelsPerViewPixel)));
 
-		// Layout keeps the full scale; only the rendered frame is capped (e.g. 1080p on a 4K console).
-		var renderScale = scale * Uno.UI.Runtime.Uwp.Rendering.UwpBackBufferLimits.GetScaleCap(physical.Width, physical.Height);
+		// A 4K console renders a 1080p frame that the swap chain stretches; layout keeps the full scale.
+		// Desktop windows are never capped, as that would make them blurry.
+		var renderScale = builder.IsXbox
+			? scale * Uno.UI.Runtime.Uwp.Rendering.UwpBackBufferLimits.GetScaleCap(physical.Width, physical.Height)
+			: scale;
 
 		return new UwpViewMetrics(renderScale, viewToEffective, bounds, visibleBounds, physical);
 	}
