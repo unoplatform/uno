@@ -393,4 +393,31 @@ public class Given_TextBlock_Bidi
 		await Task.CompletedTask;
 #endif
 	}
+
+	[TestMethod]
+	public async Task When_Run_FlowDirection_Changes_On_A_Loaded_TextBlock()
+	{
+		// A TextBlock reuses its shaping while its runs are unchanged, so a run's direction must count as a change.
+		var blueRun = R("ab", Colors.Blue);
+		var redRun = R("!!", Colors.Red);
+		var sut = CreateTextBlock(FlowDirection.LeftToRight, blueRun, redRun);
+		try
+		{
+			var (host, bitmap) = await Show(sut);
+			var (blue, red) = (InkX(bitmap, Colors.Blue), InkX(bitmap, Colors.Red));
+			Assert.IsTrue(blue.Max < red.Min, $"Precondition: \"ab\" ({blue}) is drawn left of \"!!\" ({red}).");
+
+			blueRun.FlowDirection = FlowDirection.RightToLeft;
+			redRun.FlowDirection = FlowDirection.RightToLeft;
+			await WindowHelper.WaitForIdle();
+			bitmap = await Capture(host);
+			(blue, red) = (InkX(bitmap, Colors.Blue), InkX(bitmap, Colors.Red));
+
+			Assert.IsTrue(red.Max < blue.Min, $"\"!!\" ({red}) should now be drawn left of \"ab\" ({blue}), as in the right-to-left embedding.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
