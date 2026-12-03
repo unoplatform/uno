@@ -12,4 +12,7 @@ internal sealed class UwpAnalyticsInfoExtension(IUwpCoreWindowAdapter adapter) :
 		=> string.Equals(adapter.DeviceFamily, UwpHostBuilder.XboxDeviceFamily, StringComparison.OrdinalIgnoreCase)
 			? UnoDeviceForm.GameConsole
 			: UnoDeviceForm.Desktop;
+
+	// The real value, so the usual UWP check (DeviceFamily == "Windows.Xbox") holds.
+	public string? GetDeviceFamily() => adapter.DeviceFamily;
 }

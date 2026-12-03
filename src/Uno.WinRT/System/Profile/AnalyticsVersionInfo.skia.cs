@@ -6,6 +6,6 @@ public partial class AnalyticsVersionInfo
 {
 	partial void Initialize()
 	{
-		DeviceFamily = $"{Environment.OSVersion.Platform}.{AnalyticsInfo.DeviceForm}";
+		DeviceFamily = AnalyticsInfo.GetDeviceFamily() ?? $"{Environment.OSVersion.Platform}.{AnalyticsInfo.DeviceForm}";
 	}
 }

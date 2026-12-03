@@ -21,4 +21,6 @@ public static partial class AnalyticsInfo
 		});
 
 	private static UnoDeviceForm GetDeviceForm() => _analyticsInfoExtension.Value?.GetDeviceForm() ?? UnoDeviceForm.Unknown;
+
+	internal static string? GetDeviceFamily() => _analyticsInfoExtension.Value?.GetDeviceFamily();
 }
