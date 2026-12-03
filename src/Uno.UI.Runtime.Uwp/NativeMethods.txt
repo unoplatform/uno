@@ -1,0 +1,10 @@
+D3D11CreateDevice
+D3D11_SDK_VERSION
+ID3D11Device
+ID3D11DeviceContext
+ID3D11Texture2D
+ID3D11Resource
+IDXGIDevice
+IDXGIAdapter
+IDXGIFactory2
+IDXGISwapChain1
