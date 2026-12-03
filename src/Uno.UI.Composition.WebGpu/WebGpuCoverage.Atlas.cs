@@ -43,7 +43,7 @@ internal sealed unsafe partial class WebGpuCoverage
 		if (!TryAtlasSlot(pf, shape, owned, scale, out var slot, out var ox, out var oy, big, place)) { return false; }
 		_atlasQuads.Clear();
 		var extent = AppendAtlasQuad(_atlasQuads, slot, ox, oy, scale, pf.Color);
-		result = MakeAtlasOp(pf, slot.Owner, _atlasQuads, owned, extent, filtered);
+		result = MakeAtlasOp(pf.Clip, slot.Owner, _atlasQuads, owned, extent, filtered);
 		return true;
 	}
 
@@ -67,6 +67,7 @@ internal sealed unsafe partial class WebGpuCoverage
 		_atlasQuads.Clear();
 		var extent = AppendAtlasQuad(_atlasQuads, slot0, ox0, oy0, scale, first.Color);
 		var quads = 1;
+		var runClip = first.Clip;
 		var j = i + 1;
 		while (j < cmds.Count && quads < AtlasBatchMaxQuads && cmds[j] is PathCmd nx
 			&& nx.Color.R == first.Color.R && nx.Color.G == first.Color.G
@@ -78,11 +79,12 @@ internal sealed unsafe partial class WebGpuCoverage
 			if (!TryAtlasSlot(nx, ShapeOf(nx, scale), owned, scale, out var slotN, out var oxN, out var oyN, place: place)) { break; }
 			if (!ReferenceEquals(slotN.Owner, slot0.Owner)) { break; }
 			extent = WebGpuFrame.Union(extent, AppendAtlasQuad(_atlasQuads, slotN, oxN, oyN, scale, first.Color));
+			WebGpuFrame.JoinRunClip(ref runClip, nx.Clip);
 			quads++;
 			j++;
 		}
 
-		result = MakeAtlasOp(first, slot0.Owner, _atlasQuads, owned, extent);
+		result = MakeAtlasOp(runClip, slot0.Owner, _atlasQuads, owned, extent);
 
 		i = j - 1;
 		return true;
@@ -205,9 +207,9 @@ internal sealed unsafe partial class WebGpuCoverage
 	}
 
 	/// <summary>One solid draw for a batch of quads sharing a page, a colour and a clip; the page is their coverage.</summary>
-	private DrawOp MakeAtlasOp(PathCmd pf, WebGpuMaskAtlas.Page page, VertBuf quads, OwnedResources owned, Vector4 extent, bool filtered = false)
+	private DrawOp MakeAtlasOp(in ClipData runClip, WebGpuMaskAtlas.Page page, VertBuf quads, OwnedResources owned, Vector4 extent, bool filtered = false)
 	{
-		var clip = WithCoverage(pf.Clip, page.View, filtered);
+		var clip = WithCoverage(runClip, page.View, filtered);
 		var op = DrawOp.Own(DrawKind.Solid, _f.Vbuf(quads, VertexStride.Solid, owned), (uint)(quads.Count / VertexStride.Solid), null, clip, _f.MakeClipBg(clip, owned));
 		op.Extent = extent;
 		return op;

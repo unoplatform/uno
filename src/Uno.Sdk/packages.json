@@ -93,9 +93,10 @@
 	},
 	{
 		"group": "hottesting",
-		"version": "0.1.0-dev.193",
+		"version": "0.1.0-dev.210",
 		"packages": [
-			"Uno.HotTesting"
+			"Uno.HotTesting",
+			"Uno.HotTesting.Extensions"
 		]
 	},
 	{
@@ -348,7 +349,7 @@
 	},
 	{
 		"group": "Extensions",
-		"version": "8.0.1",
+		"version": "8.1.0-dev.42",
 		"packages": [
 			"Uno.Extensions.Authentication.WinUI",
 			"Uno.Extensions.Authentication.MSAL.WinUI",
@@ -359,6 +360,7 @@
 			"Uno.Extensions.Http.WinUI",
 			"Uno.Extensions.Http.Refit",
 			"Uno.Extensions.Http.Kiota",
+			"Uno.Extensions.Aspire",
 			"Uno.Extensions.Localization.WinUI",
 			"Uno.Extensions.Logging.WinUI",
 			"Uno.Extensions.Maui.WinUI",
