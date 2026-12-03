@@ -102,9 +102,9 @@ public partial class CompositionTarget
 	{
 		// Every composition property change lands here, thousands per frame while animating, and nearly always a frame
 		// is already on its way. The UI thread is the only one that clears these flags, so there it can tell without the
-		// lock; another thread, or any state that needs a change, takes the path below.
-		if (((_renderRequested && !_renderedAheadOfTime) || (_renderedAheadOfTime && _renderRequestedAfterAheadOfTimePaint))
-			&& NativeDispatcher.Main.HasThreadAccess)
+		// lock; another thread, or any state that needs a change, takes the path below. After an ahead-of-time paint the
+		// path below asks the host on every call, which hosts rely on (WASM re-syncs the TextBox overlay), so that stays.
+		if (_renderRequested && !_renderedAheadOfTime && NativeDispatcher.Main.HasThreadAccess)
 		{
 			ReportIfRenderRequestStalled();
 			return;
