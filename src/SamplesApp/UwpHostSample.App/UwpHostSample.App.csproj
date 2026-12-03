@@ -24,6 +24,8 @@
 		<ProjectReference Include="..\..\Uno.UI.Composition.Managed\Uno.UI.Composition.Managed.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Composition.Skia\Uno.UI.Composition.Skia.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.FluentTheme\Uno.UI.FluentTheme.csproj" />
+		<!-- Uno.UI.RemoteControl loads Uno.UI.Extras but doesn't flow it (PrivateAssets). -->
+		<ProjectReference Include="..\..\Uno.UI.Extras\Uno.UI.Extras.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.RemoteControl\Uno.UI.RemoteControl.csproj" />
 		<ProjectReference Include="..\..\Uno.WinRT\Uno.WinRT.Generic.csproj" />
 	</ItemGroup>
