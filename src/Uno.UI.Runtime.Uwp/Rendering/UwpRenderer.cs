@@ -1,8 +1,13 @@
 #nullable enable
 
 using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.UI.Composition;
+using Uno.Foundation.Logging;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Hosting;
+using CompositionTarget = Microsoft.UI.Xaml.Media.CompositionTarget;
 
 namespace Uno.UI.Runtime.Uwp.Rendering;
 
@@ -12,29 +17,121 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 /// </summary>
 internal sealed class UwpRenderer : IDisposable
 {
+	private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(1);
+
 	private readonly IXamlRootHost _host;
-	private readonly IUwpCoreWindowAdapter _adapter;
+	private readonly ISwapChain _swapChain;
+	private readonly IDrawingFactory _factory;
+	private readonly AutoResetEvent _frameRequested = new(false);
+	private readonly Thread _thread;
+	private volatile bool _disposed;
 
 	public UwpRenderer(IXamlRootHost host, IUwpCoreWindowAdapter adapter)
 	{
 		_host = host;
-		_adapter = adapter;
 
-		// TODO (P1): create the swap chain, negotiate via GraphicsRegistry.ContextFactory/Initialize, set
-		// Compositor.IsSoftwareRenderer, and start the render thread.
+		GraphicsRegistry.ContextFactory = kind => Task.FromResult<ISwapChain?>(
+			kind is GraphicsContextKind.Software ? new UwpSoftwareSwapChain(adapter) : null);
+		var init = GraphicsRegistry.Initialize();
+		Compositor.GetSharedCompositor().IsSoftwareRenderer = init.Context.Kind == GraphicsContextKind.Software;
+
+		_swapChain = init.Context;
+		_factory = init.Renderer;
+
+		_thread = new Thread(RenderLoop)
+		{
+			IsBackground = true,
+			Name = "Uno UWP render thread",
+		};
+		_thread.Start();
 	}
 
 	/// <summary>The negotiated backend, or <see langword="null"/> until one is available.</summary>
-	public IDrawingFactory? Factory => null;
+	public IDrawingFactory? Factory => _factory;
 
 	/// <summary>Requests a frame. Any thread; never blocks.</summary>
 	public void Invalidate()
 	{
-		// TODO (P1): signal the render thread.
+		// A late request can arrive after disposal, when the event may be gone.
+		if (_disposed)
+		{
+			return;
+		}
+
+		try
+		{
+			_frameRequested.Set();
+		}
+		catch (ObjectDisposedException)
+		{
+		}
+	}
+
+	private void RenderLoop()
+	{
+		try
+		{
+			while (!_disposed)
+			{
+				_frameRequested.WaitOne();
+				if (_disposed)
+				{
+					break;
+				}
+
+				try
+				{
+					Render();
+				}
+				catch (Exception ex)
+				{
+					this.LogError()?.Error("Error during UWP rendering", ex);
+				}
+			}
+		}
+		finally
+		{
+			// The swap chain's D3D context belongs to this thread, so it is released here.
+			_swapChain.Dispose();
+		}
+	}
+
+	private void Render()
+	{
+		// The first requests can come before the visual tree exists. Dropping one would stall rendering, because the
+		// compositor latches its request until a frame runs, so wait for the tree instead.
+		CompositionTarget? ct;
+		while ((ct = _host.RootElement?.Visual.CompositionTarget as CompositionTarget) is null)
+		{
+			if (_disposed)
+			{
+				return;
+			}
+
+			Thread.Sleep(15);
+		}
+
+		ct.OnNativePlatformFrameRequested(_swapChain);
 	}
 
 	public void Dispose()
 	{
-		// TODO (P1): stop the render thread, then release the swap chain.
+		if (_disposed)
+		{
+			return;
+		}
+
+		_disposed = true;
+		_frameRequested.Set();
+
+		if (_thread.Join(_stopTimeout))
+		{
+			_frameRequested.Dispose();
+		}
+		else
+		{
+			// Still mid-frame: it releases the swap chain itself on exit; leak the event rather than race it.
+			this.LogWarn()?.Warn("The UWP render thread did not stop in time; it releases the swap chain when it exits.");
+		}
 	}
 }
