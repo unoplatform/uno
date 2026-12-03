@@ -112,6 +112,11 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly List<(int end, Brush? foreground, FlowDirection direction)> _runBreaks;
 	private readonly List<(int correctionStart, int correctionEnd)?>? _corrections;
 	private readonly Size _availableSize;
+	// The available sizes for which every size comparison of this layout comes out the same (see TryReuseForSize).
+	private readonly double _minWidth;
+	private readonly double _maxWidthExclusive;
+	private readonly double _minHeight;
+	private readonly double _maxHeightExclusive;
 	// The shaping this layout was made from, for the next layout of the same text to reuse; null when it can't be reused.
 	private readonly ShapedText? _shapedText;
 
@@ -167,6 +172,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			_clustersInLogicalOrder = [];
 			_glyphs = [];
 			_bidiBreaks = [];
+			(_minWidth, _maxWidthExclusive, _minHeight, _maxHeightExclusive) = (0, double.PositiveInfinity, 0, double.PositiveInfinity);
 			return;
 		}
 
@@ -182,6 +188,11 @@ internal readonly partial struct UnicodeText : IParsedText
 		_glyphs = shaped.Glyphs;
 		// Line breaking changes the clusters (tab widths, line indices, bidi order, ellipsis), so each layout has its own.
 		var clusterBreaks = fresh?.Clusters ?? shaped.CopyClusters();
+
+		// Narrowed by each size comparison below that can change the layout (see TryReuseForSize). Starting at 0, they never
+		// take a negative size (arranged with a Padding larger than the final size), which is laid out again.
+		double minWidth = 0, maxWidthExclusive = double.PositiveInfinity;
+		double minHeight = 0, maxHeightExclusive = double.PositiveInfinity;
 		var lines = new List<Line>();
 		{ // line breaking
 			float lineWidth = 0;
@@ -222,7 +233,7 @@ internal readonly partial struct UnicodeText : IParsedText
 						maxHeightFontDetailsInChunkUnderTest = currentClusterBreak.Value.fontDetails;
 					}
 
-					if (textWrapping is TextWrapping.Wrap && chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth > availableSize.Width)
+					if (textWrapping is TextWrapping.Wrap && IsGreater(chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, availableSize.Width, ref minWidth, ref maxWidthExclusive))
 					{
 						// The chunk being built can't fit on an empty line on its own — we have to break mid-chunk.
 						// If it can fit on a line, then it will be moved as a whole to the next line during the
@@ -287,24 +298,24 @@ internal readonly partial struct UnicodeText : IParsedText
 					// WinUI can always break after tabs, even in scenarios where ICU doesn't consider it a line break opportunity, so we follow suit
 					if (currentClusterBreak.Value.end == lineOpportunityBreaks[lineOpportunityBreakIndex] || currentClusterBreak.Value.containsTab)
 					{
-						if (lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth > availableSize.Width)
+						// The width only matters, and so only narrows the reuse range, where the line can break.
+						if (textWrapping is not TextWrapping.NoWrap
+							&& currentLineEnd != -1
+							&& IsGreater(lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, availableSize.Width, ref minWidth, ref maxWidthExclusive))
 						{
-							if (textWrapping is not TextWrapping.NoWrap && currentLineEnd != -1)
+							var (h, b) = GetLineHeightAndBaselineOffset(lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
+							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							lineWidth = 0;
+							lineWidthWithoutTrailingSpaces = 0;
+							maxHeightFontDetailsInCurrentLine = null;
+							currentLineEnd = -1;
+							currentLineClusterLast = null;
+							if (currentClusterBreak.Value.containsTab) // each "chunk" contains at most one tab, and always at the end
 							{
-								var (h, b) = GetLineHeightAndBaselineOffset(lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
-								lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
-								lineWidth = 0;
-								lineWidthWithoutTrailingSpaces = 0;
-								maxHeightFontDetailsInCurrentLine = null;
-								currentLineEnd = -1;
-								currentLineClusterLast = null;
-								if (currentClusterBreak.Value.containsTab) // each "chunk" contains at most one tab, and always at the end
-								{
-									// recalculate the width of the tab
-									chunkUnderTestWidth -= clusterWidth;
-									clusterWidth = ((int)(chunkUnderTestWidth / TabStopWidth) + 1) * TabStopWidth - chunkUnderTestWidth;
-									chunkUnderTestWidth += clusterWidth;
-								}
+								// recalculate the width of the tab
+								chunkUnderTestWidth -= clusterWidth;
+								clusterWidth = ((int)(chunkUnderTestWidth / TabStopWidth) + 1) * TabStopWidth - chunkUnderTestWidth;
+								chunkUnderTestWidth += clusterWidth;
 							}
 						}
 
@@ -367,11 +378,11 @@ internal readonly partial struct UnicodeText : IParsedText
 					? GetLineHeightAndBaselineOffset(lineStackingStrategy, lineHeight, defaultFontDetails, false, true).lineHeight
 					: 0;
 			var actualLineCount = lines.Count + (textEndsInLineBreak ? 1 : 0);
-			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1) || (lineIndex < actualLineCount - 1 && nextLineHeight + totalHeight > availableSize.Height);
+			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1) || (lineIndex < actualLineCount - 1 && IsGreater(nextLineHeight + totalHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive));
 
 			var lineWidth = line.width;
 			LinkedListNode<Cluster> lastClusterIncludedInLine = line.clusterLast;
-			if (textTrimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis && (line.widthWithoutTrailingSpaces > availableSize.Width || isEarlyLastLine))
+			if (textTrimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis && (isEarlyLastLine || IsGreater(line.widthWithoutTrailingSpaces, availableSize.Width, ref minWidth, ref maxWidthExclusive)))
 			{
 				IEnumerable<LinkedListNode<Cluster>> possibleTrimPoints;
 				if (textTrimming is TextTrimming.WordEllipsis)
@@ -422,7 +433,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					{
 						ellipsisWidth += AdvanceToPixels(trimGlyphPosition.XAdvance, trimFontDetails);
 					}
-					if (lineWidth + ellipsisWidth <= availableSize.Width || !hasMore)
+					if (!hasMore || !IsGreater(lineWidth + ellipsisWidth, availableSize.Width, ref minWidth, ref maxWidthExclusive))
 					{
 						var clusterEnd = line.clusterLast.Next;
 						for (var clusterNode = trimPoint.Next; clusterNode is not null && clusterNode != clusterEnd;)
@@ -586,7 +597,63 @@ internal readonly partial struct UnicodeText : IParsedText
 		_corrections = isSpellCheckEnabled ? _spellCheckingService.Value?.SpellCheck(_wordBoundaries, _text) : null;
 		calculatedSize = new Size(maxLineWidth, totalHeight);
 		_availableSize = availableSize;
+		(_minWidth, _maxWidthExclusive, _minHeight, _maxHeightExclusive) = (minWidth, maxWidthExclusive, minHeight, maxHeightExclusive);
 	}
+
+	/// <summary>The same layout at another available size (see <see cref="TryReuseForSize"/>).</summary>
+	/// <remarks>
+	/// Shares everything with <paramref name="layout"/> except the spell-check squiggles, which drawing computes at the
+	/// available size. Nothing else depends on it: the word boundaries come from the text, and drawing, hit-testing, the
+	/// caret and the selection compute their alignment offset from <see cref="_availableSize"/> when they run.
+	/// </remarks>
+	private UnicodeText(in UnicodeText layout, Size availableSize)
+	{
+		this = layout;
+		_availableSize = availableSize;
+		_spellCheckSquiggles = new();
+	}
+
+	/// <summary>
+	/// This layout at another available size, if laying the text out at that size would break, trim and truncate the lines
+	/// exactly as this one did. Only the alignment, which reads the size when drawing and hit-testing, then changes.
+	/// </summary>
+	internal bool TryReuseForSize(Size availableSize, out UnicodeText layout)
+	{
+		if (IsInReuseRange(availableSize.Width, _minWidth, _maxWidthExclusive)
+			&& IsInReuseRange(availableSize.Height, _minHeight, _maxHeightExclusive))
+		{
+			layout = new UnicodeText(this, availableSize);
+			return true;
+		}
+
+		layout = default;
+		return false;
+	}
+
+	// No upper bound when no comparison overflowed: an infinite size then compares the same.
+	private static bool IsInReuseRange(double value, double min, double maxExclusive)
+		=> value >= min && (value < maxExclusive || double.IsPositiveInfinity(maxExclusive));
+
+	/// <summary>
+	/// <paramref name="value"/> &gt; <paramref name="limit"/>, narrowing [<paramref name="min"/>, <paramref name="maxExclusive"/>)
+	/// to the limits that give the same answer.
+	/// </summary>
+	private static bool IsGreater(double value, double limit, ref double min, ref double maxExclusive)
+	{
+		if (value > limit)
+		{
+			maxExclusive = Math.Min(maxExclusive, value);
+			return true;
+		}
+
+		min = Math.Max(min, value);
+		return false;
+	}
+
+	// For tests: the widths TryReuseForSize accepts, and whether two layouts are one layout at different sizes.
+	internal (double Min, double MaxExclusive) ReusableWidths => (_minWidth, _maxWidthExclusive);
+
+	internal bool SharesLinesWith(in UnicodeText other) => ReferenceEquals(_lines, other._lines);
 
 	// For tests: whether this layout keeps its shaping for the next one, and whether two layouts were made from one shaping.
 	internal bool KeepsShaping => _shapedText is not null;
