@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -74,18 +75,32 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 
 	protected override Task RunLoop()
 	{
+		ExceptionDispatchInfo? startupFailure = null;
+
 		_eventLoop.Schedule(() =>
 		{
-			Application.Start(_ =>
+			try
 			{
-				var app = _appBuilder();
-				app.Host = this;
-				return app;
-			});
+				Application.Start(_ =>
+				{
+					var app = _appBuilder();
+					app.Host = this;
+					return app;
+				});
+			}
+			catch (Exception e)
+			{
+				// The event loop only logs what a dispatched action throws, and the splash screen would stay up forever.
+				startupFailure = ExceptionDispatchInfo.Capture(e);
+				_adapter.Exit();
+			}
 		}, NativeDispatcherPriority.Normal);
 
 		// Blocks until the window closes or the app exits, which keeps UnoPlatformHost.Run() synchronous.
 		_adapter.RunMessageLoop();
+
+		// Rethrown from Run so the startup failure reaches Main and terminates the process.
+		startupFailure?.Throw();
 
 		if (this.Log().IsEnabled(LogLevel.Debug))
 		{
