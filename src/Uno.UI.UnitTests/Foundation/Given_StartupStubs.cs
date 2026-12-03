@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.ApplicationModel.Activation;
 using Windows.ApplicationModel.UserActivities;
 using Windows.Foundation;
+using Windows.Foundation.Diagnostics;
 using Windows.System;
 
 namespace Uno.UI.Tests.Foundation
@@ -80,6 +81,12 @@ namespace Uno.UI.Tests.Foundation
 			TypedEventHandler<UserActivityRequestManager, UserActivityRequestedEventArgs> handler = (s, e) => { };
 			manager.UserActivityRequested += handler;
 			manager.UserActivityRequested -= handler;
+		}
+
+		[TestMethod]
+		public void When_LoggingChannel_Enabled()
+		{
+			Assert.IsFalse(new LoggingChannel("test").Enabled);
 		}
 	}
 }
