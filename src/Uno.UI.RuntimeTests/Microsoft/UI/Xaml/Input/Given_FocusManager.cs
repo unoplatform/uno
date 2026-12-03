@@ -528,6 +528,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public async Task When_XY_Dead_End_Then_Layout_Changes_Next_Move_Finds_New_Candidate()
+		{
+			var top = new Button { Content = "Top" };
+			var panel = new StackPanel { Children = { top } };
+			TestServices.WindowHelper.WindowContent = panel;
+			await TestServices.WindowHelper.WaitForIdle();
+
+			top.Focus(FocusState.Keyboard);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var options = new FindNextElementOptions { SearchRoot = panel };
+			Assert.IsFalse(FocusManager.TryMoveFocus(FocusNavigationDirection.Down, options));
+
+			var bottom = new Button { Content = "Bottom" };
+			panel.Children.Add(bottom);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(FocusManager.TryMoveFocus(FocusNavigationDirection.Down, options));
+			Assert.AreEqual(bottom, FocusManager.GetFocusedElement(panel.XamlRoot));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_FocusChanged_PreventScroll()
 		{
