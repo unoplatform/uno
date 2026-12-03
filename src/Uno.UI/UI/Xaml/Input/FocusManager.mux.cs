@@ -2303,6 +2303,8 @@ namespace Microsoft.UI.Xaml.Input
 			return result.WasMoved;
 		}
 
+		internal void ClearXYFocusCache() => _xyFocus.ClearCache();
+
 		internal bool FindAndSetNextFocus(FocusNavigationDirection direction)
 		{
 			var xyFocusOptions = XYFocusOptions.Default;
