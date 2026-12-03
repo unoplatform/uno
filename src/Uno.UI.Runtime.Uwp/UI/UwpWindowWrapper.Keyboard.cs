@@ -1,23 +1,144 @@
 #nullable enable
 
+using System;
+using DirectUI;
 using Windows.Foundation;
+using Windows.System;
 using Windows.UI.Core;
 
 namespace Uno.UI.Runtime.Uwp.UI;
 
 internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 {
-#pragma warning disable CS0067 // TODO (P3): raised from the adapter's key events
 	public event TypedEventHandler<object, KeyEventArgs>? KeyDown;
 
 	public event TypedEventHandler<object, KeyEventArgs>? KeyUp;
 
 	public event TypedEventHandler<object, CharacterReceivedEventArgs>? CharacterReceived;
-#pragma warning restore CS0067
+
+	// A character-producing KeyDown waits here for the CharacterReceived that CoreWindow sends right after it.
+	private UwpKeyEventArgs? _pendingKeyDown;
 
 	private void InitializeKeyboard()
 	{
-		// TODO (P3): subscribe to _adapter.KeyDown/KeyUp/CharacterReceived and raise the events above. Uno expects
-		// the typed character on KeyDown, but CoreWindow delivers it in a separate CharacterReceived that follows.
+		// Gamepad navigation and 10-foot defaults key off this.
+		if (_builder.IsXbox)
+		{
+			XboxUtility.IsOnXboxOverride = true;
+		}
+
+		_adapter.KeyDown += OnAdapterKeyDown;
+		_adapter.KeyUp += OnAdapterKeyUp;
+		_adapter.CharacterReceived += OnAdapterCharacterReceived;
+	}
+
+	private void OnAdapterKeyDown(object? sender, UwpKeyEventArgs e)
+	{
+		FlushPendingKeyDown(null);
+
+		// Ctrl/Alt combos and non-typing keys (gamepad included) never get a character: raise them right away so
+		// that Handled reaches CoreWindow.
+		if (!MayProduceCharacter(e))
+		{
+			RaiseKeyDown(e, null);
+			return;
+		}
+
+		_pendingKeyDown = e;
+		_adapter.Post(() =>
+		{
+			if (ReferenceEquals(_pendingKeyDown, e))
+			{
+				FlushPendingKeyDown(null);
+			}
+		});
+	}
+
+	private void OnAdapterKeyUp(object? sender, UwpKeyEventArgs e)
+	{
+		FlushPendingKeyDown(null);
+
+		var args = new KeyEventArgs(e.DeviceId ?? "keyboard", (VirtualKey)e.VirtualKey, (VirtualKeyModifiers)e.Modifiers, ToStatus(e));
+		KeyUp?.Invoke(this, args);
+		e.Handled = args.Handled;
+	}
+
+	private void OnAdapterCharacterReceived(object? sender, UwpCharacterReceivedEventArgs e)
+	{
+		var c = (char)e.KeyCode;
+
+		if (_pendingKeyDown is { } pending)
+		{
+			// Tab and control characters (Ctrl+letter) are not text; Enter's CR is kept for the Enter key.
+			var isText = pending.VirtualKey != (int)VirtualKey.Tab && (!char.IsControl(c) || c is '\r' or '\n');
+			FlushPendingKeyDown(isText ? c : null);
+			return;
+		}
+
+		// No key behind it: a touch keyboard or IME committed text.
+		if (!char.IsControl(c))
+		{
+			var status = new CorePhysicalKeyStatus
+			{
+				ScanCode = e.ScanCode,
+				RepeatCount = e.RepeatCount,
+				IsExtendedKey = e.IsExtendedKey,
+				IsMenuKeyDown = e.IsMenuKeyDown,
+				WasKeyDown = e.WasKeyDown,
+				IsKeyReleased = e.IsKeyReleased,
+			};
+			var args = new CharacterReceivedEventArgs(e.KeyCode, status);
+			CharacterReceived?.Invoke(this, args);
+			e.Handled = args.Handled;
+		}
+	}
+
+	private void FlushPendingKeyDown(char? unicodeKey)
+	{
+		if (_pendingKeyDown is { } pending)
+		{
+			_pendingKeyDown = null;
+			RaiseKeyDown(pending, unicodeKey);
+		}
+	}
+
+	private void RaiseKeyDown(UwpKeyEventArgs e, char? unicodeKey)
+	{
+		var args = new KeyEventArgs(
+			e.DeviceId ?? "keyboard",
+			(VirtualKey)e.VirtualKey,
+			(VirtualKeyModifiers)e.Modifiers,
+			ToStatus(e),
+			unicodeKey);
+		KeyDown?.Invoke(this, args);
+		e.Handled = args.Handled;
+	}
+
+	private static CorePhysicalKeyStatus ToStatus(UwpKeyEventArgs e) => new()
+	{
+		ScanCode = e.ScanCode,
+		RepeatCount = e.RepeatCount,
+		IsExtendedKey = e.IsExtendedKey,
+		IsMenuKeyDown = e.IsMenuKeyDown,
+		WasKeyDown = e.WasKeyDown,
+		IsKeyReleased = e.IsKeyReleased,
+	};
+
+	private static bool MayProduceCharacter(UwpKeyEventArgs e)
+	{
+		if ((e.Modifiers & (UwpKeyModifiers.Control | UwpKeyModifiers.Menu | UwpKeyModifiers.Windows)) != 0)
+		{
+			return false;
+		}
+
+		return e.VirtualKey is
+			(>= 0x30 and <= 0x39) // 0-9
+			or (>= 0x41 and <= 0x5A) // A-Z
+			or (>= 0x60 and <= 0x6F) // numpad digits and operators
+			or 0x0D // Enter
+			or 0x20 // Space
+			or (>= 0xBA and <= 0xC0) // OEM punctuation
+			or (>= 0xDB and <= 0xDF)
+			or 0xE2;
 	}
 }
