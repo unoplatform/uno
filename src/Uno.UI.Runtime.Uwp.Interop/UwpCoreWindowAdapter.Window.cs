@@ -15,7 +15,7 @@ internal sealed partial class UwpCoreWindowAdapter
 
 	public bool IsVisible { get; private set; } = true;
 
-	public bool IsFullScreen => _view?.IsFullScreenMode ?? false;
+	public bool IsFullScreen { get; private set; }
 
 	public event EventHandler? SizeChanged;
 
@@ -25,9 +25,18 @@ internal sealed partial class UwpCoreWindowAdapter
 
 	public event EventHandler? Closed;
 
-	public bool TryEnterFullScreen() => _view?.TryEnterFullScreenMode() ?? false;
+	public bool TryEnterFullScreen()
+	{
+		var entered = _view?.TryEnterFullScreenMode() ?? false;
+		RefreshWindow();
+		return entered;
+	}
 
-	public void ExitFullScreen() => _view?.ExitFullScreenMode();
+	public void ExitFullScreen()
+	{
+		_view?.ExitFullScreenMode();
+		RefreshWindow();
+	}
 
 	public bool TryResize(double width, double height) => _view?.TryResizeView(new Size(width, height)) ?? false;
 
@@ -68,6 +77,7 @@ internal sealed partial class UwpCoreWindowAdapter
 		Bounds = ToRect(_window.Bounds);
 		VisibleBounds = _view is null ? Bounds : ToRect(_view.VisibleBounds);
 		IsVisible = _window.Visible;
+		IsFullScreen = _view?.IsFullScreenMode ?? false;
 	}
 
 	private void SubscribeWindow()
