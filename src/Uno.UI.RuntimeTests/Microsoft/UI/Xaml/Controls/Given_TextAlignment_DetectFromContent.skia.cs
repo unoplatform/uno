@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Uno.UI.Helpers;
 using Windows.Foundation;
@@ -122,6 +123,37 @@ public partial class Given_TextAlignment_DetectFromContent
 			sut.TextAlignment = TextAlignment.DetectFromContent;
 			await WindowHelper.WaitForIdle();
 			Assert.IsTrue(CaretX(sut, host) < 150, $"TextAlignment set again while empty: the caret ({CaretX(sut, host)}) should be at the left");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Text_Mode_Changes_With_The_Shaping_Kept()
+	{
+		// The first paragraph has no strong character, the whole text a right-to-left one. Clip trimming takes the block off
+		// the plain-text path, which reads only the first paragraph. Neither change shapes the text again.
+		var sut = new TextBlock { Text = "123\n\u05E9\u05DC\u05D5\u05DD", TextAlignment = TextAlignment.DetectFromContent, FlowDirection = FlowDirection.LeftToRight };
+
+		try
+		{
+			WindowHelper.WindowContent = new Border { Width = 300, Child = sut };
+			await WindowHelper.WaitForLoaded(sut);
+			await WindowHelper.WaitForIdle();
+			var shaped = (UnicodeText)sut.ParsedText;
+			Assert.IsTrue(shaped.KeepsShaping, "The layout keeps no shaping.");
+			Assert.AreEqual(TextAlignment.Left, shaped.TextAlignment, "Plain text: the first paragraph");
+
+			foreach (var (trimming, expected) in new[] { (TextTrimming.Clip, TextAlignment.Right), (TextTrimming.None, TextAlignment.Left), (TextTrimming.Clip, TextAlignment.Right) })
+			{
+				sut.TextTrimming = trimming;
+				sut.UpdateLayout();
+				var layout = (UnicodeText)sut.ParsedText;
+				Assert.IsTrue(layout.SharesShapingWith(shaped), $"TextTrimming.{trimming} shaped the text again.");
+				Assert.AreEqual(expected, layout.TextAlignment, $"TextTrimming.{trimming}");
+			}
 		}
 		finally
 		{
