@@ -815,6 +815,7 @@
                 Grid.Row="2"
                 DisplayMode="Inline"
                 IsPaneOpen="{Binding IsSplitVisible, Mode=TwoWay}"
+                IsTabStop="False"
                 OpenPaneLength="{StaticResource ShellPaneWidth}"
                 PaneBackground="{ThemeResource SolidBackgroundFillColorBaseBrush}">
                 <SplitView.Pane>
