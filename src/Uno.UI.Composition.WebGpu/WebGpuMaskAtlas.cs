@@ -496,21 +496,26 @@ internal sealed unsafe class WebGpuMaskAtlas
 		// fattens glyphs — the phase belongs in the baked mask (that is what the phase key is for).
 		// The phase must be the one the mask is DRAWN at, so the placement translation belongs here: a recording
 		// replayed at a fractional offset would otherwise bake the phase of its own space and land half a pixel out.
-		var devMinX = bbMin.X * scale.X + place.X;
-		var devMinY = bbMin.Y * scale.Y + place.Y;
-		var oxDev = MathF.Floor(devMinX);
-		var oyDev = MathF.Floor(devMinY);
-		originX = (oxDev - place.X) / scale.X;
-		originY = (oyDev - place.Y) / scale.Y;
+		// Only the placement's fraction enters the sums: a cached recording keeps its entries wherever it is replayed at
+		// the same fraction (WebGpuFrame.AtlasPhase), so the key must not depend on its whole pixels. Added to a large
+		// placement, a phase on the edge between two snapped phases rounds to one of them or the other by its magnitude.
+		var (placeX, placeY) = (MathF.Floor(place.X), MathF.Floor(place.Y));
+		var (fractionX, fractionY) = (place.X - placeX, place.Y - placeY);
+		var minX = bbMin.X * scale.X + fractionX;
+		var minY = bbMin.Y * scale.Y + fractionY;
+		var pixelX = MathF.Floor(minX);
+		var pixelY = MathF.Floor(minY);
+		originX = (pixelX - fractionX) / scale.X;
+		originY = (pixelY - fractionY) / scale.Y;
 
 		int phaseX, phaseY;
 		if (phases > 0)
 		{
 			// Snapped: the entry is baked at the snapped phase itself, so its sharers draw within half a step of true.
 			// Negative so a snapped key can never equal an exact one.
-			var qx = (int)MathF.Round((devMinX - oxDev) * phases);
-			var qy = (int)MathF.Round((devMinY - oyDev) * phases);
-			snap = new Vector2((float)qx / phases - (devMinX - oxDev), (float)qy / phases - (devMinY - oyDev));
+			var qx = (int)MathF.Round((minX - pixelX) * phases);
+			var qy = (int)MathF.Round((minY - pixelY) * phases);
+			snap = new Vector2((float)qx / phases - (minX - pixelX), (float)qy / phases - (minY - pixelY));
 			phaseX = -1 - qx;
 			phaseY = -1 - qy;
 		}
@@ -519,14 +524,14 @@ internal sealed unsafe class WebGpuMaskAtlas
 			// The subpixel phase on both axes, bit for bit: entries are keyed by outline content, so a shape shares an
 			// entry with any other drawn at the same fraction, and only then. Any coarser and two shapes a fraction of a
 			// pixel apart share one mask that one of them draws misplaced, depending on which baked first.
-			phaseX = BitConverter.SingleToInt32Bits(devMinX - oxDev);
-			phaseY = BitConverter.SingleToInt32Bits(devMinY - oyDev);
+			phaseX = BitConverter.SingleToInt32Bits(minX - pixelX);
+			phaseY = BitConverter.SingleToInt32Bits(minY - pixelY);
 		}
 
 		// A one-texel skirt keeps bilinear sampling from bleeding a neighbouring slot into the edge. Sized from the
 		// snapped outline, which is what the bake rasterizes.
-		w = (int)MathF.Ceiling(bbMax.X * scale.X + place.X + snap.X - oxDev) + 2;
-		h = (int)MathF.Ceiling(bbMax.Y * scale.Y + place.Y + snap.Y - oyDev) + 2;
+		w = (int)MathF.Ceiling(bbMax.X * scale.X + fractionX + snap.X - pixelX) + 2;
+		h = (int)MathF.Ceiling(bbMax.Y * scale.Y + fractionY + snap.Y - pixelY) + 2;
 		key = new Key(
 			shape,
 			(int)MathF.Round(matrix.M11 * scale.X * 64f),
