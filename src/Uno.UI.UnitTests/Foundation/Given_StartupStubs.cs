@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.ApplicationModel.Activation;
+using Windows.ApplicationModel.UserActivities;
 using Windows.Foundation;
 using Windows.System;
 
@@ -66,6 +67,19 @@ namespace Uno.UI.Tests.Foundation
 
 			Assert.AreSame(user, User.GetFromId(user.NonRoamableId));
 			Assert.IsNull(User.GetFromId("unknown"));
+		}
+
+		[TestMethod]
+		public void When_UserActivityRequestManager_GetForCurrentView()
+		{
+			var manager = UserActivityRequestManager.GetForCurrentView();
+
+			Assert.IsNotNull(manager);
+			Assert.AreSame(manager, UserActivityRequestManager.GetForCurrentView());
+
+			TypedEventHandler<UserActivityRequestManager, UserActivityRequestedEventArgs> handler = (s, e) => { };
+			manager.UserActivityRequested += handler;
+			manager.UserActivityRequested -= handler;
 		}
 	}
 }
