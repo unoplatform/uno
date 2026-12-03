@@ -157,6 +157,10 @@ internal readonly partial struct UnicodeText : IParsedText
 	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
 	private record struct Glyph(ushort GlyphId, float XAdvance, float XOffset, float YOffset);
 
+	// The placeholder of a run shaped to no glyph, never drawn. No font has a glyph with this index: a font has at most
+	// 65,535 glyphs, numbered from 0.
+	private const ushort NoGlyph = ushort.MaxValue;
+
 	// Run formatting (spacing, hidden, baseline offset, outline) is reached through runIndex rather than copied into
 	// every cluster, mirroring WinUI where an LsRun points at its shared TextRunProperties. -1 means no run (ellipsis).
 	private record struct Cluster(
@@ -1548,8 +1552,11 @@ internal readonly partial struct UnicodeText : IParsedText
 				for (var glyphNode = cluster.Value.glyphStart; ; glyphNode = glyphNode.Next!)
 				{
 					var glyph = glyphNode.Value;
-					glyphs.Add(glyph.GlyphId);
-					positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
+					if (glyph.GlyphId != NoGlyph)
+					{
+						glyphs.Add(glyph.GlyphId);
+						positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
+					}
 					positionAcc.X += glyph.XAdvance;
 					if (cluster.Value.glyphLast == glyphNode)
 					{
