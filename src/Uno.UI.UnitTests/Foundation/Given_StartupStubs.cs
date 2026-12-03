@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.ApplicationModel.Activation;
+using Windows.ApplicationModel.UserActivities;
 using Windows.Foundation;
 using Windows.System;
 
@@ -99,6 +100,19 @@ namespace Uno.UI.Tests.Foundation
 			Assert.IsNotNull(withUser, "a launch activation should be castable to IActivatedEventArgsWithUser");
 			Assert.IsFalse(string.IsNullOrEmpty(withUser.User.NonRoamableId));
 			Assert.AreEqual(User.GetFromId(withUser.User.NonRoamableId)?.NonRoamableId, withUser.User.NonRoamableId);
+		}
+
+		[TestMethod]
+		public void When_UserActivityRequestManager_GetForCurrentView()
+		{
+			var manager = UserActivityRequestManager.GetForCurrentView();
+
+			Assert.IsNotNull(manager);
+			Assert.AreSame(manager, UserActivityRequestManager.GetForCurrentView());
+
+			TypedEventHandler<UserActivityRequestManager, UserActivityRequestedEventArgs> handler = (s, e) => { };
+			manager.UserActivityRequested += handler;
+			manager.UserActivityRequested -= handler;
 		}
 	}
 }
