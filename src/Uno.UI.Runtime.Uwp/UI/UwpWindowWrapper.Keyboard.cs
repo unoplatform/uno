@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using DirectUI;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
@@ -21,12 +20,6 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 
 	private void InitializeKeyboard()
 	{
-		// Gamepad navigation and 10-foot defaults key off this.
-		if (_builder.IsXbox)
-		{
-			XboxUtility.IsOnXboxOverride = true;
-		}
-
 		_adapter.KeyDown += OnAdapterKeyDown;
 		_adapter.KeyUp += OnAdapterKeyUp;
 		_adapter.CharacterReceived += OnAdapterCharacterReceived;
