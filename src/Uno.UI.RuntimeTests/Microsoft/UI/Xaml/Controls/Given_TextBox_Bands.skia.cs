@@ -143,6 +143,14 @@ public class Given_TextBox_Bands
 	// have recorded what is in view: the pixels that differ.
 	internal static async Task<int> Compare(TextBlock block, Visual oneRecording, double width, params int[] aroundLines)
 	{
+		// The bands are rendered offscreen where the block sits in the window. While a scroll still runs (an edit scrolls
+		// the caret into view, animated), they come out placed about 1e-5 px off, enough to move a glyph whose phase lies
+		// on the edge between two of WebGPU's snapped phases into the other one; the one recording has no parent to move
+		// with. Compared once the scroll has ended.
+		if (block.FindFirstAncestor<ScrollContentPresenter>() is { } presenter)
+		{
+			await WindowHelper.WaitFor(() => !presenter.IsScrollAnimationInProgress, timeoutMS: 3000, message: "the scroll after the edit ends");
+		}
 		await UITestHelper.WaitForRender(3);
 		var differences = 0;
 		foreach (var line in aroundLines)
@@ -298,6 +306,10 @@ public class Given_TextBox_Bands
 				for (var attempt = 0; ; attempt++)
 				{
 					await KeyboardHelper.PressKeySequence(keys, box);
+					// Compare waits until the scroll the move starts has ended, by when the caret, blinking every half
+					// second, may be off: waited for together.
+					var presenter = block.FindFirstAncestor<ScrollContentPresenter>();
+					await WindowHelper.WaitFor(() => presenter?.IsScrollAnimationInProgress != true && block.RenderCaret is not null, timeoutMS: 4000, message: $"{name}: the scroll ends with the caret showing");
 					var line = block.ParsedText.GetLineAt(box.SelectionStart).lineIndex;
 					var differences = await Compare(block, one, box.ActualWidth, line);
 					// A comparison while the caret blinks off can't see it: move again.
