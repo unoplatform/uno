@@ -384,4 +384,23 @@ public class Given_Control_CharacterSpacing
 
 		Assert.AreEqual(points, box.Document.GetRange(0, 3).CharacterFormat.Spacing, 0.0001f);
 	}
+
+	[TestMethod]
+	public async Task When_Clip_Trimming_Is_Set_On_Plain_Text_Then_The_Inherited_Spacing_Is_Drawn()
+	{
+		// Clip trimming takes a TextBlock off WinUI's plain-text path, which draws no inherited spacing. The runs read the
+		// same spacing before and after, so the layout must not keep the shaping made without it.
+		var plain = new TextBlock { Text = "Hello", FontSize = FontSize };
+		await Load(new ContentControl { Content = plain });
+		var plainWidth = plain.ActualWidth;
+
+		var block = new TextBlock { Text = "Hello", FontSize = FontSize };
+		await Load(new ContentControl { CharacterSpacing = 500, Content = block });
+		Assert.AreEqual(plainWidth, block.ActualWidth, Tolerance, "inherited by plain text");
+
+		block.TextTrimming = TextTrimming.Clip;
+		await WindowHelper.WaitForIdle();
+		block.UpdateLayout();
+		Assert.IsGreaterThanOrEqualTo(plainWidth + 4 * Gap(500) - Tolerance, block.ActualWidth, "clip trimming: a gap between each two characters");
+	}
 }
