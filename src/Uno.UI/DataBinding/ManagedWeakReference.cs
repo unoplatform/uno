@@ -109,6 +109,7 @@ namespace Uno.UI.DataBinding
 		{
 			var target = _targetHandle?.Target;
 
+#if NET10_0_OR_GREATER
 			if (_runsOnMono)
 			{
 				Interlocked.MemoryBarrier();
@@ -117,14 +118,19 @@ namespace Uno.UI.DataBinding
 			{
 				Volatile.ReadBarrier();
 			}
+#else
+			Interlocked.MemoryBarrier();
+#endif
 
 			return _disposed ? null : target;
 		}
 
+#if NET10_0_OR_GREATER
 		// Volatile.ReadBarrier's managed body calls itself and only CoreCLR replaces it: Mono overflows the stack,
 		// so Mono takes the full fence. Mono fix: https://github.com/dotnet/runtime/pull/124538 (issue 124477).
 		// Drop the Mono branch once every supported runtime has it.
 		private static readonly bool _runsOnMono = DeviceTargetHelper.IsMonoRuntime;
+#endif
 
 		/// <summary>
 		/// Provides the inner <see cref="WeakReference"/> to the owner
