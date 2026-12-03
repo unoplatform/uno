@@ -98,13 +98,13 @@ In the control template in `Generic.xaml`, bind the inner button's `Command` to 
 </Style>
 ```
 
-You can then bind the property from the consuming page:
+You can then bind the property from the consuming page (the page must expose a `ViewModel` property that the command lives on). `x:Bind` defaults to `OneTime`, so use `Mode=OneWay` if the view model can replace the command:
 
 ```xml
-<myControlLib:MyTemplatedControl Command="{x:Bind ViewModel.SaveCommand}" />
+<myControlLib:MyTemplatedControl Command="{x:Bind ViewModel.SaveCommand, Mode=OneWay}" />
 ```
 
-If your control itself needs to react to `CanExecuteChanged` for a purpose beyond the template button, attach to the current command when the control loads, detach when it unloads or the command changes, and refresh the state when it loads again. Do not assign `IsEnabled = Command.CanExecute(...)` on the outer control: that would overwrite an `IsEnabled` value set by the consumer.
+Do not assign `IsEnabled = Command.CanExecute(...)` on the outer control to mirror the command state: that would overwrite an `IsEnabled` value set by the consumer. `ButtonBase` already subscribes to `CanExecuteChanged` and detaches on unload, so the outer control only needs to hook the event itself when it must react for a purpose beyond the template button.
 
 ## Moving the control style in a separate resource dictionary
 
