@@ -159,8 +159,9 @@ partial class App
 
 		void AssertForFolder(StorageFolder folder)
 		{
-			// On desktop the app folders should contain the app name and publisher in path.
-			if (DeviceTargetHelper.IsDesktop())
+			// On desktop the app folders should contain the app name and publisher in path,
+			// unless the host roots them elsewhere (the UWP host uses the package's own folders).
+			if (DeviceTargetHelper.IsDesktop() && Uno.WinRTFeatureConfiguration.ApplicationData.ApplicationDataPathOverride is null)
 			{
 				AssertContainsIdProps(folder);
 			}
