@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	SamplesApp on the UWP CoreWindow host (Xbox in Developer Mode, Windows desktop), JIT and self-contained.
+
+	SamplesApp is a single-project Uno.Sdk head whose TFMs a UWP project can't reference, so this head packages a
+	framework-dependent publish of its desktop target (the "payload", see build-local.ps1) next to the UWP host.
+	Packaging needs Visual Studio's MSBuild.exe.
+	-->
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>$(NetPrevious)-windows10.0.26100.0</TargetFramework>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<UseUwp>true</UseUwp>
+		<EnableMsixTooling>true</EnableMsixTooling>
+		<Platforms>x64</Platforms>
+		<Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+		<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+		<DefaultLanguage>en-US</DefaultLanguage>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<RootNamespace>SamplesApp.Uwp</RootNamespace>
+		<AssemblyName>SamplesApp.Uwp</AssemblyName>
+		<SelfContained>true</SelfContained>
+		<!-- SamplesApp is reflection heavy (sample discovery, runtime tests), and NativeAOT can't load the payload anyway. -->
+		<PublishAot>false</PublishAot>
+		<IsPackable>false</IsPackable>
+		<!-- EnableMsixTooling adds an implicit BuildTools reference, which central package management rejects. -->
+		<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+		<CsWinRTAotWarningLevel>0</CsWinRTAotWarningLevel>
+
+		<!-- Test signing. Pass /p:PackageCertificateThumbprint=<thumbprint of a cert in CurrentUser\My whose subject is the manifest Publisher> -->
+		<AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
+		<GenerateAppInstallerFile>false</GenerateAppInstallerFile>
+		<AppxBundle>Never</AppxBundle>
+		<AppxPackageDir>$(MSBuildThisFileDirectory)AppPackages\</AppxPackageDir>
+		<!-- The appxsym step trips over mspdbcmf.exe on the payload's native pdbs, and nobody reads it. -->
+		<AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
+
+		<SamplesAppPayloadDir Condition="'$(SamplesAppPayloadDir)' == ''">$(MSBuildThisFileDirectory)obj\SamplesAppPayload\$(Configuration)\</SamplesAppPayloadDir>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Uwp\Uno.UI.Runtime.Uwp.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Uwp.Interop\Uno.UI.Runtime.Uwp.Interop.csproj" />
+
+		<!-- Compile-time only: at run time these load from the payload through Program's Resolving handler. -->
+		<Reference Include="$(SamplesAppPayloadDir)SamplesApp.dll" Private="false" />
+		<Reference Include="$(SamplesAppPayloadDir)Uno.UI.Composition.Skia.dll" Private="false" />
+	</ItemGroup>
+
+	<!-- Left out: the desktop host files, LibVLC (Win32 media player, ~280 MB), native pdbs, non-Windows natives,
+	     and the store logo the head's manifest already ships. -->
+	<ItemGroup>
+		<_SamplesAppPayload Include="$(SamplesAppPayloadDir)**\*"
+			Exclude="$(SamplesAppPayloadDir)SamplesApp.exe;$(SamplesAppPayloadDir)SamplesApp.deps.json;$(SamplesAppPayloadDir)SamplesApp.runtimeconfig.json;$(SamplesAppPayloadDir)libvlc\**;$(SamplesAppPayloadDir)lib*.pdb;$(SamplesAppPayloadDir)runtimes\linux-*\**;$(SamplesAppPayloadDir)runtimes\osx-*\**;$(SamplesAppPayloadDir)Assets\StoreLogo.png" />
+		<Content Include="@(_SamplesAppPayload)"
+			Link="%(RecursiveDir)%(Filename)%(Extension)"
+			TargetPath="%(RecursiveDir)%(Filename)%(Extension)"
+			CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+
+	<Target Name="_SamplesAppCheckPayload" BeforeTargets="ResolveAssemblyReferences">
+		<Error Condition="!Exists('$(SamplesAppPayloadDir)SamplesApp.dll')"
+			Text="No SamplesApp payload in $(SamplesAppPayloadDir). Run build-local.ps1, which publishes it first." />
+	</Target>
+
+	<!-- The head ships its own copy of what it references (Uno.UI, the runtime pack...): drop the payload's. -->
+	<Target Name="_SamplesAppRemovePayloadDuplicates" AfterTargets="ResolveReferences" BeforeTargets="AssignTargetPaths">
+		<ItemGroup>
+			<_SamplesAppHeadFile Include="@(ReferenceCopyLocalPaths)" TargetPath="%(ReferenceCopyLocalPaths.DestinationSubDirectory)%(Filename)%(Extension)" />
+			<_SamplesAppHeadFile Include="@(RuntimePackAsset)" TargetPath="%(Filename)%(Extension)" />
+			<Content Remove="@(_SamplesAppHeadFile)" MatchOnMetadata="TargetPath" MatchOnMetadataOptions="PathLike" />
+		</ItemGroup>
+	</Target>
+
+</Project>
