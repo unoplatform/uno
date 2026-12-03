@@ -88,7 +88,16 @@ internal sealed partial class UwpWindowWrapper : NativeWindowWrapperBase, IXamlR
 
 	protected override void ShowCore() => _renderer.Invalidate();
 
-	protected override void CloseCore() => TearDown();
+	protected override void CloseCore()
+	{
+		TearDown();
+
+		// The CoreWindow is the app's only window and can't be closed on its own, so closing it ends the app.
+		if (Application.Current?.DispatcherShutdownMode != DispatcherShutdownMode.OnExplicitShutdown)
+		{
+			_adapter.Exit();
+		}
+	}
 
 	private void TearDown()
 	{
