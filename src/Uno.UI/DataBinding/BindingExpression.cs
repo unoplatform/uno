@@ -41,8 +41,26 @@ namespace Microsoft.UI.Xaml.Data
 
 		private object ExplicitSource
 		{
-			get => _explicitSourceStore?.Target;
-			set => _explicitSourceStore = WeakReferencePool.RentWeakReference(this, value);
+			get => _explicitSourceStore?.TargetOrNull;
+			set
+			{
+				if (value is null)
+				{
+					// Nothing to reference: renting would still take a handle for the owner.
+					_explicitSourceStore = null;
+					return;
+				}
+
+				// ElementName bindings set the same element again on every Loaded: keep the reference rather than
+				// renting a new one each time (the replaced one isn't returned, since a path may still hold it).
+				if (_explicitSourceStore is { IsDisposed: false } current
+					&& ReferenceEquals(current.TargetOrNull, value))
+				{
+					return;
+				}
+
+				_explicitSourceStore = WeakReferencePool.RentWeakReference(this, value);
+			}
 		}
 
 		private BindingPath[] _updateSources;
@@ -62,14 +80,14 @@ namespace Microsoft.UI.Xaml.Data
 					return ExplicitSource;
 				}
 
-				return _dataContext?.Target;
+				return _dataContext?.TargetOrNull;
 			}
 			set
 			{
 				if (!_disposed &&
 					!ParentBinding.IsTemplateBinding &&
 					ExplicitSource == null &&
-					DependencyObjectStore.AreDifferent(_dataContext?.Target, value))
+					DependencyObjectStore.AreDifferent(_dataContext?.TargetOrNull, value))
 				{
 					var previousContext = _dataContext;
 
@@ -364,6 +382,12 @@ namespace Microsoft.UI.Xaml.Data
 
 		internal void ApplyElementName()
 		{
+			if (_disposed)
+			{
+				// Would rent a reference that nothing returns any more.
+				return;
+			}
+
 			if (ParentBinding.ElementName is ElementNameSubject elementNameSubject)
 			{
 
@@ -378,6 +402,11 @@ namespace Microsoft.UI.Xaml.Data
 				{
 					void applySource()
 					{
+						if (_disposed)
+						{
+							return;
+						}
+
 						ExplicitSource = elementNameSubject.ElementInstance;
 						ApplyExplicitSource();
 					}
@@ -469,6 +498,11 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				void applySource()
 				{
+					if (_disposed)
+					{
+						return;
+					}
+
 					ExplicitSource = sourceSubject.ElementInstance;
 					ApplyExplicitSource();
 				}
@@ -566,6 +600,14 @@ namespace Microsoft.UI.Xaml.Data
 
 		private void ApplyBinding()
 		{
+			if (_disposed)
+			{
+				// A disposed expression stays in its store's binding list, which still resumes and re-themes it.
+				// Its references are returned, so applying it now would write the fallback (or the default) into a
+				// target that another binding or a local value owns.
+				return;
+			}
+
 			var weakDataContext = GetWeakDataContext();
 			if (weakDataContext?.IsAlive ?? false)
 			{
@@ -878,9 +920,32 @@ namespace Microsoft.UI.Xaml.Data
 
 		public void Dispose()
 		{
-			_subscription.Dispose();
-			_bindingPath.Dispose();
+			// First: callbacks raised while disposing must not re-apply this expression.
 			_disposed = true;
+
+			try
+			{
+				_subscription.Dispose();
+				_bindingPath.Dispose();
+				if (_updateSources is not null)
+				{
+					foreach (var updateSource in _updateSources)
+					{
+						updateSource.Dispose();
+					}
+				}
+			}
+			finally
+			{
+				// The paths, which may have shared these references, have released them.
+				var dataContext = _dataContext;
+				_dataContext = null;
+				WeakReferencePool.ReturnWeakReference(this, dataContext);
+
+				var explicitSource = _explicitSourceStore;
+				_explicitSourceStore = null;
+				WeakReferencePool.ReturnWeakReference(this, explicitSource);
+			}
 		}
 	}
 }
