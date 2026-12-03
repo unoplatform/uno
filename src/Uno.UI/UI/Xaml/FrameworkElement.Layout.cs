@@ -542,6 +542,16 @@ namespace Microsoft.UI.Xaml
 		private static Size GetClientSize(Rect finalRect, float roundedMarginWidth, float roundedMarginHeight)
 			=> new Size(Math.Max(0, (float)finalRect.Width - roundedMarginWidth), Math.Max(0, (float)finalRect.Height - roundedMarginHeight));
 
+		/// <summary>
+		/// The client size InnerArrangeCore computes for <paramref name="finalRect"/>, by the same two helpers (for TextBlock's
+		/// IsTextTrimmed, which needs it during ArrangeOverride).
+		/// </summary>
+		private protected Size GetArrangeClientSize(Rect finalRect)
+		{
+			var (width, height) = GetArrangeRoundedMarginSums(Margin);
+			return GetClientSize(finalRect, width, height);
+		}
+
 		private static bool IsLessThanAndNotCloseTo(double a, double b) => a < (b - SIZE_EPSILON);
 
 		// MUX Reference framework.cpp, tag winui3/release/2.5.1, lines 2113-2171
