@@ -88,6 +88,9 @@ internal readonly partial struct UnicodeText : IParsedText
 			return null;
 		}
 	});
+	internal static ISpellCheckingService? SpellCheckingServiceOverrideForTesting { get; set; }
+	private static ISpellCheckingService? SpellCheckingService
+		=> SpellCheckingServiceOverrideForTesting ?? _spellCheckingService.Value;
 
 	private static readonly LRUCache<int, SKTypeface?> _skFontManagerDefaultMatchCharacterCache = new(1000); // most languages need much less than 1000 unique Unicode codepoints
 	private static readonly Brush _blackBrush = new SolidColorBrush(Colors.Black);
@@ -594,7 +597,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		_defaultFontDetails = defaultFontDetails;
 		_textAlignment = textAlignment!.Value;
 		_wordBoundaries = shaped.WordBoundaries;
-		_corrections = isSpellCheckEnabled ? _spellCheckingService.Value?.SpellCheck(_wordBoundaries, _text) : null;
+		_corrections = isSpellCheckEnabled ? SpellCheckingService?.SpellCheck(_wordBoundaries, _text) : null;
 		calculatedSize = new Size(maxLineWidth, totalHeight);
 		_availableSize = availableSize;
 		(_minWidth, _maxWidthExclusive, _minHeight, _maxHeightExclusive) = (minWidth, maxWidthExclusive, minHeight, maxHeightExclusive);
@@ -999,7 +1002,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	public (int replaceIndexStart, int replaceIndexEnd, List<string> suggestions)? GetSpellCheckSuggestions(int correctionStart, int correctionEnd)
 	{
-		if (_spellCheckingService.Value is { } spellCheckingService)
+		if (SpellCheckingService is { } spellCheckingService)
 		{
 			return spellCheckingService.GetSpellCheckSuggestions(_text, _wordBoundaries, correctionStart, correctionEnd);
 		}
