@@ -5,10 +5,12 @@
 	Loaded="OnLoaded">
 
 	<Grid
+		x:Name="Root"
 		Padding="24"
 		RowSpacing="16"
 		XYFocusKeyboardNavigation="Enabled">
 		<Grid.RowDefinitions>
+			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="Auto" />
 			<RowDefinition Height="*" />
@@ -25,8 +27,13 @@
 			Style="{StaticResource SubtitleTextBlockStyle}"
 			Text="Presses: 0" />
 
-		<Grid
+		<TextBlock
+			x:Name="MetricsText"
 			Grid.Row="2"
+			Opacity="0.7" />
+
+		<Grid
+			Grid.Row="3"
 			ColumnSpacing="16"
 			RowSpacing="16">
 			<Grid.ColumnDefinitions>
@@ -70,7 +77,7 @@
 		</Grid>
 
 		<TextBox
-			Grid.Row="3"
+			Grid.Row="4"
 			PlaceholderText="Type here" />
 	</Grid>
 </Page>
