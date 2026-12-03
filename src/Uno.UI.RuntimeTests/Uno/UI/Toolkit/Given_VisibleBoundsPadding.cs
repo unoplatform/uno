@@ -68,5 +68,37 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Extras
 				RectAssert.AreEqual(visibleBounds, childBounds);
 			}
 		}
+
+		// VisibleBoundsPadding sizes the padding from its owner's box. A TextBlock's ActualWidth/ActualHeight are only its text's,
+		// so it reads the layout's size: a stretched TextBlock gets the padding a Border with the same margin gets.
+		[TestMethod]
+		[RequiresFullWindow]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		public async Task When_TextBlock_Owner_Padding_Is_A_Borders()
+		{
+			async Task<Thickness> PaddingOf(FrameworkElement owner, Func<Thickness> padding)
+			{
+				using (ScreenHelper.OverrideVisibleBounds(new Thickness(0, 34, 0, 65), skipIfHasNativeUnsafeArea: false))
+				{
+					VisibleBoundsPadding.SetPaddingMask(owner, VisibleBoundsPadding.PaddingMask.All);
+					WindowHelper.WindowContent = new Grid { Children = { owner } };
+					await WindowHelper.WaitForLoaded(owner);
+					await WindowHelper.WaitForIdle();
+					var result = padding();
+					WindowHelper.WindowContent = null;
+					await WindowHelper.WaitForIdle();
+					return result;
+				}
+			}
+
+			var margin = new Thickness(0, 10, 0, 10);
+			var textBlock = new TextBlock { Text = "Save changes", Margin = margin };
+			var border = new Border { Margin = margin, Child = new TextBlock { Text = "Save changes" } };
+			var borderPadding = await PaddingOf(border, () => border.Padding);
+			var textBlockPadding = await PaddingOf(textBlock, () => textBlock.Padding);
+
+			Assert.IsGreaterThan(0, borderPadding.Bottom, $"The Border gets a bottom padding ({borderPadding}).");
+			Assert.AreEqual(borderPadding, textBlockPadding);
+		}
 	}
 }
