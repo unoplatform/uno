@@ -34,11 +34,24 @@ if (-not $PackageDir) {
 }
 $msix = Get-ChildItem $PackageDir -Filter '*.msix' | Select-Object -First 1
 if (-not $msix) { throw "No .msix in $PackageDir. Run build-local.ps1 -Msix first." }
-Write-Host "Uploading $($msix.Name)..."
+# Reinstalling over a previous build leaves the app "Not ready yet", so remove it first.
+$existing = ((Invoke-Wdp @("$base/api/app/packagemanager/packages")) | ConvertFrom-Json).InstalledPackages |
+    Where-Object { $_.PackageFullName -like 'MZ.UnoUwpHostSample_*' }
+foreach ($old in $existing) {
+    Write-Host "Removing $($old.PackageFullName)..."
+    Invoke-Wdp @('-X', 'DELETE', "$base/api/app/packagemanager/package?package=$([uri]::EscapeDataString($old.PackageFullName))") | Out-Null
+    Start-Sleep -Seconds 10
+}
 
-$code = curl.exe -sk -o NUL -w '%{http_code}' @auth -F "$($msix.Name)=@$($msix.FullName)" "$base/api/app/packagemanager/package?package=$([uri]::EscapeDataString($msix.Name))"
+$deps = @(Get-ChildItem "$PackageDir\Dependencies\x64" -Filter '*.appx' -ErrorAction SilentlyContinue)
+Write-Host "Uploading $($msix.Name) with $($deps.Count) dependenc(ies)..."
+
+$files = @('-F', "$($msix.Name)=@$($msix.FullName)")
+foreach ($d in $deps) { $files += @('-F', "$($d.Name)=@$($d.FullName)") }
+$code = curl.exe -sk -o NUL -w '%{http_code}' @auth @files "$base/api/app/packagemanager/package?package=$([uri]::EscapeDataString($msix.Name))"
 if ($code -notin '200', '202') { throw "Upload failed: HTTP $code" }
 
+Start-Sleep -Seconds 3
 $deadline = (Get-Date).AddMinutes(5)
 while ($true) {
     Start-Sleep -Seconds 2
@@ -54,14 +67,26 @@ while ($true) {
     if ((Get-Date) -gt $deadline) { throw 'Install timed out' }
 }
 
-$installed = (Invoke-Wdp @("$base/api/app/packagemanager/packages")) | ConvertFrom-Json
-$pkg = $installed.InstalledPackages | Where-Object { $_.PackageFamilyName -like 'MZ.UnoUwpHostSample_*' } | Select-Object -First 1
-if (-not $pkg) { throw 'MZ.UnoUwpHostSample not found in InstalledPackages' }
+# The state endpoint can report the previous operation's success, so wait for the package itself.
+$pkg = $null
+while (-not $pkg) {
+    if ((Get-Date) -gt $deadline) { throw 'MZ.UnoUwpHostSample never showed up in InstalledPackages' }
+    $installed = (Invoke-Wdp @("$base/api/app/packagemanager/packages")) | ConvertFrom-Json
+    $pkg = $installed.InstalledPackages | Where-Object { $_.PackageFullName -like 'MZ.UnoUwpHostSample_*' } | Select-Object -First 1
+    if (-not $pkg) { Start-Sleep -Seconds 3 }
+}
 Write-Host "PackageFullName: $($pkg.PackageFullName)  PRAID: $($pkg.PackageRelativeId)"
 
+# Launch fails with 0x80270300 ("Not ready yet") until the console finishes registering the app.
 $appId = [uri]::EscapeDataString((ConvertTo-B64 $pkg.PackageRelativeId))
 $pkgB64 = [uri]::EscapeDataString((ConvertTo-B64 $pkg.PackageFullName))
-Invoke-Wdp @('-X', 'POST', '-d', '', "$base/api/taskmanager/app?appid=$appId&package=$pkgB64") | Out-Null
+$launchDeadline = (Get-Date).AddMinutes(3)
+while ($true) {
+    $reply = Invoke-Wdp @('-X', 'POST', '-d', '', '-w', ' [%{http_code}]', "$base/api/taskmanager/app?appid=$appId&package=$pkgB64")
+    if ($reply -match '\[2\d\d\]$') { break }
+    if ((Get-Date) -gt $launchDeadline) { throw "Launch failed: $reply" }
+    Start-Sleep -Seconds 5
+}
 Write-Host "Launched; waiting $LaunchWaitSeconds s..."
 Start-Sleep -Seconds $LaunchWaitSeconds
 

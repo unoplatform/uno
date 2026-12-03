@@ -30,6 +30,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Uno.Fonts.Fluent" />
+		<!-- Embeds icudt.dat into this assembly, the one flagged IsUnoHead. -->
+		<PackageReference Include="Uno.icu-win" />
 		<PackageReference Include="SkiaSharp" />
 		<PackageReference Include="SkiaSharp.NativeAssets.Win32" />
 		<PackageReference Include="HarfBuzzSharp.NativeAssets.Win32" />
