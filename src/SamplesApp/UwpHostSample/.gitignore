@@ -1,0 +1,7 @@
+AppPackages/
+shots/
+bin/
+obj/
+*.binlog
+*.pfx
+*.cer

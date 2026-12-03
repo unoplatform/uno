@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<!--
+	A UWP exe (CoreApplication + CoreWindow, no UWP XAML) that hosts an Uno app, for Xbox in Developer Mode and
+	Windows desktop. Packaging needs Visual Studio's MSBuild.exe, see build-local.ps1.
+	-->
+	<PropertyGroup>
+		<OutputType>WinExe</OutputType>
+		<TargetFramework>$(NetPrevious)-windows10.0.26100.0</TargetFramework>
+		<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+		<UseUwp>true</UseUwp>
+		<EnableMsixTooling>true</EnableMsixTooling>
+		<Platforms>x64</Platforms>
+		<Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+		<RuntimeIdentifier>win-x64</RuntimeIdentifier>
+		<RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+		<DefaultLanguage>en-US</DefaultLanguage>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<RootNamespace>UwpHostSample.Head</RootNamespace>
+		<AssemblyName>UwpHostSample</AssemblyName>
+		<DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+		<SelfContained>true</SelfContained>
+		<IsPackable>false</IsPackable>
+		<!-- EnableMsixTooling adds an implicit BuildTools reference, which central package management rejects. -->
+		<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+		<!-- The Uno libraries target net10.0 and carry no WinRT metadata. -->
+		<CsWinRTAotWarningLevel>0</CsWinRTAotWarningLevel>
+
+		<!-- Xbox One (Jaguar) has no AVX2 -->
+		<IlcInstructionSet>x86-64-v2</IlcInstructionSet>
+
+		<!-- Test signing. Pass /p:PackageCertificateThumbprint=<thumbprint of a cert in CurrentUser\My whose subject is the manifest Publisher> -->
+		<AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
+		<GenerateAppInstallerFile>false</GenerateAppInstallerFile>
+		<AppxBundle>Never</AppxBundle>
+		<AppxPackageDir>$(MSBuildThisFileDirectory)AppPackages\</AppxPackageDir>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+		<PublishAot>true</PublishAot>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\UwpHostSample.App\UwpHostSample.App.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Uwp\Uno.UI.Runtime.Uwp.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Uwp.Interop\Uno.UI.Runtime.Uwp.Interop.csproj" />
+	</ItemGroup>
+
+</Project>
