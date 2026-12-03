@@ -410,6 +410,77 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		}
 
+		// AcceptsReturn and the loupe's override choose whether a line follows the drawn fonts. Changing either on a loaded
+		// element must lay its text out again, whatever else keeps a measured layout.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_AcceptsReturn_Changes_Then_The_Line_Follows_The_New_Rule()
+		{
+#if HAS_UNO
+			var original = global::Uno.UI.Composition.Drawing.FontProvider.Current;
+			global::Uno.UI.Composition.Drawing.FontProvider.Current = new ScaledFaceProvider(original, await ReadAppFileAsync(LineGapFont));
+			try
+			{
+				TextBox Create(bool acceptsReturn) => new TextBox { FontFamily = new FontFamily(ScaledFaceFamily), FontSize = 20, Text = "Ag" + (char)FallbackCodepoint, AcceptsReturn = acceptsReturn, MinHeight = 0 };
+				var sut = Create(acceptsReturn: false);
+				var singleLine = Create(acceptsReturn: false);
+				var multiLine = Create(acceptsReturn: true);
+				await Load(sut, singleLine, multiLine);
+				double LineHeight(TextBox textBox) => textBox.TextBoxView!.DisplayBlock.DesiredSize.Height;
+				Assert.AreNotEqual(LineHeight(singleLine), LineHeight(multiLine), Tolerance, "The two rules give the same line: the test can't tell.");
+
+				sut.AcceptsReturn = true;
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(LineHeight(multiLine), LineHeight(sut), Tolerance, "After AcceptsReturn was set");
+
+				sut.AcceptsReturn = false;
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(LineHeight(singleLine), LineHeight(sut), Tolerance, "After AcceptsReturn was cleared");
+			}
+			finally
+			{
+				global::Uno.UI.Composition.Drawing.FontProvider.Current = original;
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
+		public async Task When_Loupe_Line_Rule_Changes_Then_The_Copy_Follows_It()
+		{
+#if HAS_UNO
+			var original = global::Uno.UI.Composition.Drawing.FontProvider.Current;
+			global::Uno.UI.Composition.Drawing.FontProvider.Current = new ScaledFaceProvider(original, await ReadAppFileAsync(LineGapFont));
+			try
+			{
+				TextBlock Create(bool? followsDrawnFonts) => new TextBlock { FontFamily = new FontFamily(ScaledFaceFamily), FontSize = 20, Text = "Ag" + (char)FallbackCodepoint, UseLayoutRounding = false, LineFollowsDrawnFontsOverride = followsDrawnFonts };
+				var sut = Create(null);
+				var declared = Create(null);
+				var drawn = Create(true);
+				await Load(sut, declared, drawn);
+				Assert.AreNotEqual(declared.DesiredSize.Height, drawn.DesiredSize.Height, Tolerance, "The two rules give the same line: the test can't tell.");
+
+				sut.LineFollowsDrawnFontsOverride = true;
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(drawn.DesiredSize.Height, sut.DesiredSize.Height, Tolerance, "After the override was set");
+
+				sut.LineFollowsDrawnFontsOverride = null;
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(declared.DesiredSize.Height, sut.DesiredSize.Height, Tolerance, "After the override was cleared");
+			}
+			finally
+			{
+				global::Uno.UI.Composition.Drawing.FontProvider.Current = original;
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
 		// The touch loupe's copy of a single-line TextBox's text lays its lines out as the box does, so the magnified text
 		// stays on the caret when a fallback font draws part of it.
 		[TestMethod]
