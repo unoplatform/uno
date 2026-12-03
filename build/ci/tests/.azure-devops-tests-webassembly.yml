@@ -22,6 +22,10 @@ parameters:
   # How long a group may run before it is reported as stalled; the job timeout leaves room for the setup steps.
   resultsTimeoutMinutes: 35
   jobTimeoutInMinutes: 60
+  # Pull requests split the suite in two: fewer browser starts and app loads, each group still under an hour.
+  prTestGroups: [0, 1]
+  prResultsTimeoutMinutes: 60
+  prJobTimeoutInMinutes: 80
   # Overrides the job's run condition, e.g. to skip a lane on pull requests that don't need it.
   condition: ''
 
@@ -31,7 +35,10 @@ jobs:
 ##
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
-  timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
+  ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+    timeoutInMinutes: ${{ parameters.prJobTimeoutInMinutes }}
+  ${{ else }}:
+    timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
 
   ${{ if ne(parameters.vmLinuxPool, '') }}:
@@ -46,10 +53,16 @@ jobs:
 
   strategy:
     matrix:
-      ${{ each group in parameters.testGroups }}:
-        'Runtime Tests ${{ group }}':
-          UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        ${{ each group in parameters.prTestGroups }}:
+          'Runtime Tests ${{ group }}':
+            UITEST_RUNTIME_TEST_GROUP: ${{ group }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.prTestGroups) }}
+      ${{ else }}:
+        ${{ each group in parameters.testGroups }}:
+          'Runtime Tests ${{ group }}':
+            UITEST_RUNTIME_TEST_GROUP: ${{ group }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
 
   variables:
     SamplesAppArtifactName: $[ dependencies.${{ parameters.buildJobName }}.outputs['set_samples_artifact.SamplesAppArtifactName'] ]
@@ -113,7 +126,10 @@ jobs:
       UNO_TEST_APP_ENVIRONMENT: ${{ parameters.appEnvironment }}
       UNO_TEST_CHROME_FLAGS: ${{ parameters.chromeFlags }}
       UNO_TEST_BROWSER_SIZE: ${{ parameters.browserSize }}
-      UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.resultsTimeoutMinutes }}
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.prResultsTimeoutMinutes }}
+      ${{ else }}:
+        UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.resultsTimeoutMinutes }}
       UNO_TEST_CROSS_ORIGIN_ISOLATED: ${{ lower(parameters.crossOriginIsolated) }}
 
   - task: PublishTestResults@2
