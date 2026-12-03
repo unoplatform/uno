@@ -2,16 +2,21 @@
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.System.Profile;
+using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 
 namespace UwpHostSample;
 
 public sealed partial class MainPage : Page
 {
+	private readonly string _launchArguments;
 	private int _count;
+	private int _backCount;
 
-	public MainPage()
+	public MainPage(string launchArguments)
 	{
+		_launchArguments = launchArguments;
 		InitializeComponent();
 	}
 
@@ -22,8 +27,20 @@ public sealed partial class MainPage : Page
 		XamlRoot!.Changed += (_, _) => ApplyVisibleBounds();
 		ApplyVisibleBounds();
 
+		// The gamepad B button arrives here when no control handles it.
+		SystemNavigationManager.GetForCurrentView().BackRequested += (_, args) =>
+		{
+			args.Handled = true;
+			_backCount++;
+			UpdateInfo();
+		};
+		UpdateInfo();
+
 		Button1.Focus(FocusState.Programmatic);
 	}
+
+	private void UpdateInfo()
+		=> InfoText.Text = $"{AnalyticsInfo.VersionInfo.DeviceFamily}, arguments \"{_launchArguments}\", back requests: {_backCount}";
 
 	private void ApplyVisibleBounds()
 	{

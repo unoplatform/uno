@@ -17,7 +17,7 @@ public sealed partial class App : Application
 	{
 		_window = new Window
 		{
-			Content = new MainPage(),
+			Content = new MainPage(args.Arguments ?? ""),
 		};
 		_window.Activate();
 	}
