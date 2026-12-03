@@ -57,7 +57,7 @@ public class UwpHost : UnoPlatformHost, IApplicationHost
 		var launcher = new UwpLauncherExtension(_adapter);
 		var analytics = new UwpAnalyticsInfoExtension(_adapter);
 		var textScale = new UwpTextScaleFactorExtension(_adapter);
-		var clipboard = new LocalClipboardExtension();
+		var clipboard = new UwpClipboardExtension(_adapter);
 
 		ApiExtensibility.Register(typeof(INativeWindowFactoryExtension), _ => windowFactory);
 		ApiExtensibility.Register(typeof(Uno.ApplicationModel.Core.ICoreApplicationExtension), _ => coreApplication);
