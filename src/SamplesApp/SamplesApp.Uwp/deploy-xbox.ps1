@@ -112,8 +112,10 @@ Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filenam
 if ($TraceInput) {
     $flag = Join-Path ([IO.Path]::GetTempPath()) 'uno-trace-input'
     Set-Content $flag '1' -NoNewline  # WDP drops an empty upload
-    Invoke-Wdp @('-F', "uno-trace-input=@$flag", "$base/api/filesystem/apps/file?$localState") | Out-Null
+    $code = Invoke-Wdp @('-o', 'NUL', '-w', '%{http_code}', '-F', "uno-trace-input=@$flag", "$base/api/filesystem/apps/file?$localState")
     Remove-Item $flag
+    # LocalState only exists once the app has run, so a fresh install can't take the flag yet.
+    if ($code -ne '200') { Write-Warning "Couldn't set the input trace flag (HTTP $code). Run again with -SkipInstall -TraceInput." }
 }
 else {
     Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=uno-trace-input") | Out-Null
