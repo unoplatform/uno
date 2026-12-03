@@ -92,6 +92,68 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Paragraph_Height_Uses_Paragraph_Font()
+		{
+			// The font is set on the Paragraph only; the RichTextBlock keeps its default family and size.
+			const string RobotoAsset = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf";
+			const double ParagraphFontSize = 40;
+			var roboto = new FontFamily(RobotoAsset);
+
+#if HAS_UNO
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(roboto, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The Roboto font failed to load.");
+#endif
+
+			static RichTextBlock Create(FontFamily paragraphFontFamily, params Inline[] inlines)
+			{
+				var paragraph = new Paragraph { FontSize = ParagraphFontSize };
+				if (paragraphFontFamily is not null)
+				{
+					paragraph.FontFamily = paragraphFontFamily;
+				}
+
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+
+				var richTextBlock = new RichTextBlock();
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			}
+
+			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
+			{
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { richTextBlock },
+				};
+				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+				return richTextBlock.ActualHeight;
+			}
+
+			try
+			{
+				var defaultFamilyLine = await MeasureHeight(Create(null, new Run { Text = "x" }));
+				var robotoLine = await MeasureHeight(Create(roboto, new Run { Text = "x" }));
+				var robotoEmpty = await MeasureHeight(Create(roboto));
+
+				// Roboto's line spacing differs from the default font's, so the check below can only pass
+				// if the empty line takes the paragraph's family, not just its size.
+				Assert.IsTrue(Math.Abs(defaultFamilyLine - robotoLine) > 1,
+					$"Expected Roboto ({robotoLine}) and the default font ({defaultFamilyLine}) to have different line heights");
+				Assert.AreEqual(robotoLine, robotoEmpty, 0.5, "Empty paragraph with its own font");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_BaselineOffset_Reflects_First_Line()
 		{
 			var SUT = new RichTextBlock { FontSize = 24 };

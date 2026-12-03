@@ -248,6 +248,7 @@ internal sealed class ParagraphTextSource : TextSource, ISkiaParagraphSource
 
 	// Like WinUI's LsTextLine::CalculateLineMetrics, a line with no content is as tall as a line of the
 	// paragraph's default font, not FontSize tall.
+	// TODO Uno: WinUI also applies TextLineBounds to this height (CCompositeFontFamily::GetTextLineBoundsMetrics).
 	float ISkiaParagraphSource.DefaultLineHeight
 		=> BlockLayoutHelpers.GetDefaultFontDetails(m_pParagraph, m_pContentOwner).LineHeight;
 
