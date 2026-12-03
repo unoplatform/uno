@@ -59,6 +59,27 @@ public class Given_ListViewBaseItem
 		return (list, item, recorder);
 	}
 
+#if HAS_UNO
+	[TestMethod]
+	public async Task When_GamepadA_Released_ItemClick_Raised()
+	{
+		var (list, item, _) = await Setup(isItemClickEnabled: true);
+		object clicked = null;
+		list.ItemClick += (_, e) => clicked = e.ClickedItem;
+
+		item.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		var keyboard = list.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;
+		keyboard.OnKeyTestingOnly(new Windows.UI.Core.KeyEventArgs("gamepad", Windows.System.VirtualKey.GamepadA, Windows.System.VirtualKeyModifiers.None, new Windows.UI.Core.CorePhysicalKeyStatus()), true);
+		Assert.IsNull(clicked);
+		keyboard.OnKeyTestingOnly(new Windows.UI.Core.KeyEventArgs("gamepad", Windows.System.VirtualKey.GamepadA, Windows.System.VirtualKeyModifiers.None, new Windows.UI.Core.CorePhysicalKeyStatus()), false);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("A", clicked);
+	}
+#endif
+
 	private static string LastCommonState(ListViewBaseItem_StateRecorder recorder)
 		=> recorder.States.LastOrDefault(s => CommonStates.Contains(s));
 
