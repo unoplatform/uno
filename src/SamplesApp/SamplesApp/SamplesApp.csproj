@@ -449,12 +449,13 @@
 		<SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 		<!-- iOS 17 compatibility -->
 		<MtouchExtraArgs>$(MtouchExtraArgs) --weak-framework=NewsstandKit</MtouchExtraArgs>
-		<!-- AOT currently fails (uno-private #648): interpret instead -->
-		<MtouchUseLlvm>false</MtouchUseLlvm>
-		<UseInterpreter>true</UseInterpreter>
-		<MtouchInterpreter>all</MtouchInterpreter>
 		<!-- The samples compile into the head here, so this target now trims them too. -->
 		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn)</NoWarn>
+	</PropertyGroup>
+	<!-- iOS runs on CoreCLR with composite ReadyToRun by default; the iOS (NativeAOT) CI stage builds with -p:SkiaPublishAot=true. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'ios' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<NoWarn>$(NoWarn);SYSLIB1045;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
 	</PropertyGroup>
 
 	<!--
