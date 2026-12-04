@@ -9,7 +9,7 @@ param(
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 
 $state = Get-Content -LiteralPath (Join-Path $StateDir 'state.json') -Raw | ConvertFrom-Json -Depth 64
-$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,body') | ConvertFrom-Json)
+$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,body,closedAt') | ConvertFrom-Json)
 $open = @($issues | Where-Object state -EQ 'OPEN')
 $closed = @($issues | Where-Object state -EQ 'CLOSED')
 $actions = @(Select-IssueActions -Confirmed @($state.confirmed) -OpenIssues $open -ClosedIssues $closed -Builds @($state.builds) -MaxNew $MaxNewIssues)
@@ -55,6 +55,7 @@ foreach ($a in $actions) {
 			Invoke-Gh @('issue', 'close', "$($a.Number)", '--reason', 'completed') | Out-Null
 			Write-Summary "- Closed #$($a.Number) (recovered)"
 		}
+		'pending' { Write-Summary "- #$($a.Number) stays closed: the newest failing build was queued before it was closed, so it cannot contain the fix yet." }
 		'skip' { Write-Summary "- Not filed (more than $MaxNewIssues new failures in one run): $($c.title)" }
 	}
 }

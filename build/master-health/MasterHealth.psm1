@@ -234,6 +234,7 @@ function New-BuildSnapshot {
 		Number     = "$($Build.buildNumber)"
 		Sha        = "$($Build.sourceVersion)"
 		Url        = "$script:AdoBuildWeb$($Build.id)"
+		QueueTime  = Format-UtcDate (Get-Prop $Build 'queueTime')
 		FinishTime = "$(Get-Prop $Build 'finishTime' '')"
 		Result     = "$($Build.result)"
 		Failures   = $failures
@@ -451,8 +452,15 @@ function Select-IssueActions {
 	$closed = @{}
 	foreach ($i in $ClosedIssues) {
 		$m = Read-IssueMarker (Get-Prop $i 'body' '')
-		if ($m -and -not $closed.ContainsKey($m.signature)) { $closed[$m.signature] = [int]$i.number }
+		if (-not $m) { continue }
+		$at = ConvertTo-UtcDate (Get-Prop $i 'closedAt')
+		$known = $closed[$m.signature]
+		if (-not $known -or ($at -and (-not $known.ClosedAt -or $at -gt $known.ClosedAt))) {
+			$closed[$m.signature] = [pscustomobject]@{ Number = [int]$i.number; ClosedAt = $at }
+		}
 	}
+	# Confirmed failures are always in the newest build.
+	$newestQueued = if ($Builds.Count -gt 0) { ConvertTo-UtcDate (Get-Prop $Builds[0] 'QueueTime') } else { $null }
 
 	$created = 0
 	foreach ($c in $Confirmed) {
@@ -460,7 +468,10 @@ function Select-IssueActions {
 			[pscustomobject]@{ Action = 'update'; Number = [int]$open[$c.signature].Issue.number; Signature = $c.signature; Confirmed = $c }
 		}
 		elseif ($closed.ContainsKey($c.signature)) {
-			[pscustomobject]@{ Action = 'reopen'; Number = $closed[$c.signature]; Signature = $c.signature; Confirmed = $c }
+			$match = $closed[$c.signature]
+			# A build queued before the issue was closed cannot contain the fix that closed it.
+			$action = if ($match.ClosedAt -and $newestQueued -and $newestQueued -lt $match.ClosedAt) { 'pending' } else { 'reopen' }
+			[pscustomobject]@{ Action = $action; Number = $match.Number; Signature = $c.signature; Confirmed = $c }
 		}
 		elseif ($created -lt $MaxNew) {
 			$created++
@@ -479,6 +490,20 @@ function Select-IssueActions {
 			[pscustomobject]@{ Action = 'close'; Number = [int]$entry.Issue.number; Signature = $sig; Confirmed = $null }
 		}
 	}
+}
+
+# gh and ConvertFrom-Json may hand over ISO strings or already-parsed dates.
+function ConvertTo-UtcDate {
+	param([Parameter(Position = 0)]$Value)
+	if ($null -eq $Value -or "$Value" -eq '') { return $null }
+	if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+	[datetimeoffset]::Parse("$Value", [cultureinfo]::InvariantCulture).UtcDateTime
+}
+
+function Format-UtcDate {
+	param([Parameter(Position = 0)]$Value)
+	$d = ConvertTo-UtcDate $Value
+	if ($d) { $d.ToString('o', [cultureinfo]::InvariantCulture) } else { '' }
 }
 
 function Get-FixReportOutcome {
