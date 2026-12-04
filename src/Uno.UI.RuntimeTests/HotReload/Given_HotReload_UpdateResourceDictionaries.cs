@@ -27,6 +27,7 @@ namespace Uno.UI.RuntimeTests.Tests.HotReload;
 /// </remarks>
 [TestClass]
 [RunsOnUIThread]
+[NeedsDynamicCode]
 public class Given_HotReload_UpdateResourceDictionaries
 {
 	[TestMethod]
