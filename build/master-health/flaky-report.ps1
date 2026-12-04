@@ -1,10 +1,13 @@
-# Ranks runtime tests that failed on several different branches over the last $Days days of
-# Uno.UI - CI builds (PRs included), and keeps one rolling report issue up to date.
+# Ranks what failed intermittently over the last $Days days of Uno.UI - CI builds (PRs
+# included): runtime tests that failed on several branches, and steps that failed and passed
+# on the same commit. Keeps one rolling report issue up to date.
 # Needs GH_TOKEN with issues: write unless -DryRun.
 param(
 	[int]$Days = 7,
 	[int]$MinBranches = 3,
+	[int]$MinCommits = 1,
 	[int]$MaxRows = 60,
+	[int]$MaxStepLogs = 10,
 	[int]$TrackingIssue = 9080,
 	[string]$RunUrl,
 	[switch]$DryRun)
@@ -12,27 +15,34 @@ param(
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 
 $since = [datetime]::UtcNow.AddDays(-$Days)
-$builds = @(Get-AdoBuilds -Top 5000 -MinTime $since)
-$failed = @($builds | Where-Object { $_.result -in 'failed', 'partiallySucceeded' })
-Write-Host "$($builds.Count) builds since $($since.ToString('u')), $($failed.Count) failed or partial."
+$builds = @(Get-AdoBuilds -Top 5000 -MinTime $since | Where-Object result -NE 'canceled')
+Write-Host "$($builds.Count) builds since $($since.ToString('u'))."
 
 $observations = [System.Collections.Generic.List[object]]::new()
-foreach ($b in $failed) {
+$stepRecords = [System.Collections.Generic.List[object]]::new()
+foreach ($b in $builds) {
 	try {
-		$results = @(Get-AdoFailedResults $b.id)
-		if ($results.Count -eq 0) { continue }
-		foreach ($o in @(Get-TestObservations -Build $b -FailedResults $results -Runs (Get-RunsForResults $results))) { $observations.Add($o) }
+		$timeline = Get-AdoTimeline $b.id
+		$previous = @(Get-AdoPreviousTimelines -BuildId $b.id -Timeline $timeline)
+		# A green build can still hide failed tests and crashes in the attempts before a retry.
+		$results = @(if ($b.result -ne 'succeeded' -or $previous.Count -gt 0) { Get-AdoFailedResults $b.id })
+		$runs = Get-RunsForResults $results
+		foreach ($o in @(Get-TestObservations -Build $b -FailedResults $results -Runs $runs)) { $observations.Add($o) }
+		$stepRecords.Add((New-StepRecord -Build $b -Timeline $timeline -PreviousTimelines $previous -FailedResults $results -Runs $runs))
 	}
 	catch { Write-Warning "Skipping build $($b.id): $($_.Exception.Message)" }
 }
 
-$exclude = @()
+$excludeTests = @()
+$excludeSteps = @()
 if (-not $DryRun) {
-	$tracked = @(Invoke-Gh @('issue', 'list', '--state', 'open', '--label', 'master-health', '--limit', '300', '--json', 'body') | ConvertFrom-Json)
-	$exclude = @($tracked | ForEach-Object { Read-IssueMarker $_.body } | Where-Object { $_ -and $_.signature -like 'test:*' } | ForEach-Object { $_.signature.Substring(5) })
+	$tracked = @(Invoke-Gh @('issue', 'list', '--state', 'open', '--label', 'master-health', '--limit', '300', '--json', 'body') | ConvertFrom-Json |
+			ForEach-Object { Read-IssueMarker $_.body } | Where-Object { $_ } | ForEach-Object signature)
+	$excludeTests = @($tracked | Where-Object { $_ -like 'test:*' } | ForEach-Object { $_.Substring(5) })
+	$excludeSteps = @($tracked | Where-Object { $_ -notlike 'test:*' })
 }
 
-$flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $exclude)
+$flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $excludeTests)
 $errors = @{}
 foreach ($f in @($flaky | Select-Object -First $MaxRows)) {
 	$sample = $observations | Where-Object { (Get-TestMethod $_.Test) -eq $f.Test } | Sort-Object Date -Descending | Select-Object -First 1
@@ -40,11 +50,19 @@ foreach ($f in @($flaky | Select-Object -First $MaxRows)) {
 	catch { $errors[$f.Test] = '' }
 }
 
-$body = Format-FlakyReport -Flaky $flaky -Errors $errors -Days $Days -BuildCount $builds.Count -MinBranches $MinBranches -MaxRows $MaxRows -RunUrl $RunUrl
-Write-Summary (Format-FlakyReport -Flaky $flaky -Errors $errors -Days $Days -BuildCount $builds.Count -MinBranches $MinBranches -MaxRows 1000 -RunUrl $RunUrl)
+$steps = @(Get-FlakySteps -Records $stepRecords.ToArray() -MinCommits $MinCommits -Exclude $excludeSteps)
+$stepLogs = @{}
+foreach ($s in @($steps | Where-Object LastLogId | Select-Object -First $MaxStepLogs)) {
+	try { $stepLogs[$s.Signature] = Get-LogExcerpt -Lines (Get-AdoLog $s.LastBuildId $s.LastLogId) -TailLines 20 -MaxErrorLines 15 -Max 1500 }
+	catch { Write-Warning "No log for $($s.Signature): $($_.Exception.Message)" }
+}
+
+$reportArgs = @{ Flaky = $flaky; Errors = $errors; Steps = $steps; StepLogs = $stepLogs; Days = $Days; BuildCount = $builds.Count; MinBranches = $MinBranches; MinCommits = $MinCommits; RunUrl = $RunUrl }
+$body = Format-FlakyReport @reportArgs -MaxRows $MaxRows
+Write-Summary (Format-FlakyReport @reportArgs -MaxRows 1000)
 if ($DryRun) { return }
 
-$title = 'Flaky runtime tests: weekly report'
+$title = 'Flaky tests and CI steps: weekly report'
 $existing = @(Invoke-Gh @('issue', 'list', '--state', 'open', '--label', 'flaky-tests-report', '--limit', '20', '--json', 'number,body') | ConvertFrom-Json |
 		Where-Object { "$($_.body)".Contains('<!-- master-health-flaky -->') } | Sort-Object number)
 if ($existing.Count -gt 0) {
