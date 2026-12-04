@@ -1,9 +1,8 @@
 parameters:
   vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
-  jobTimeoutInMinutes: 45
-  # One matrix job per group; the suite is split evenly across them.
-  testGroups: [0, 1, 2]
+  # The whole suite runs in one group, so the job gets the time it takes.
+  jobTimeoutInMinutes: 90
 
 jobs:
 ##
@@ -11,7 +10,7 @@ jobs:
 ##
 
 - job: Android_NativeAOT_Tests
-  displayName: 'Skia' ## Name is concatenated with the matrix group name
+  displayName: 'Skia'
   condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
   timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
@@ -26,15 +25,15 @@ jobs:
 
   strategy:
     matrix:
-      ${{ each group in parameters.testGroups }}:
-        'Runtime Tests ${{ group }}':
-          ANDROID_SIMULATOR_APILEVEL: 34
-          UITEST_TEST_MODE_NAME: RuntimeTests
-          UNO_UITEST_BUCKET_ID: RuntimeTests
-          UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
-          TARGETPLATFORM_NAME: net10
-          UITEST_TEST_TIMEOUT: '2600s'
+      # One group: each extra one mostly pays for another emulator boot and app install.
+      'Runtime Tests':
+        ANDROID_SIMULATOR_APILEVEL: 34
+        UITEST_TEST_MODE_NAME: RuntimeTests
+        UNO_UITEST_BUCKET_ID: RuntimeTests
+        UITEST_RUNTIME_TEST_GROUP: 0
+        UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+        TARGETPLATFORM_NAME: net10
+        UITEST_TEST_TIMEOUT: '4800s'
 
   steps:
   - template: ../templates/job-deadline.yml
@@ -76,7 +75,7 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Android+NativeAOT Skia Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      testRunTitle: 'Android+NativeAOT Skia Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/*TestResult*.xml'
       failTaskOnFailedTests: true
