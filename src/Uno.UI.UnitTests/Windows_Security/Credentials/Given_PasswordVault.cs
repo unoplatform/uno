@@ -177,15 +177,18 @@ public class Given_PasswordVault
 	}
 
 	[TestMethod]
-	public void When_PlatformStoreCannotBeRead_Then_ConstructionFailsClosed()
+	public void When_PlatformStoreCannotBeRead_Then_ReadsAndWritesFailClosed()
 	{
 		Extension.ReadError = new InvalidOperationException("credential store unavailable");
+		var vault = new PasswordVault();
 
-		var error = Assert.ThrowsExactly<PasswordVaultUnavailableException>(
-			() => new PasswordVault());
-
+		var error = Assert.ThrowsExactly<PasswordVaultUnavailableException>(() => vault.RetrieveAll());
 		StringAssert.Contains(error.Message, "could not be read");
 		Assert.IsNotNull(error.InnerException);
+
+		Assert.ThrowsExactly<PasswordVaultUnavailableException>(
+			() => vault.Add(new PasswordCredential("resource", "user", "secret")));
+		Assert.AreEqual(0, Extension.WriteCount);
 	}
 
 	[TestMethod]
@@ -211,7 +214,7 @@ public class Given_PasswordVault
 		Assert.IsNotNull(Extension.LastWriteBuffer);
 		CollectionAssert.AreEqual(new byte[Extension.LastWriteBuffer!.Length], Extension.LastWriteBuffer);
 
-		_ = new PasswordVault();
+		_ = new PasswordVault().RetrieveAll();
 
 		Assert.IsNotNull(Extension.LastReadBuffer);
 		CollectionAssert.AreEqual(new byte[Extension.LastReadBuffer!.Length], Extension.LastReadBuffer);

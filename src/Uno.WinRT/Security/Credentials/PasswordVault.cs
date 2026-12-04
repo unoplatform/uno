@@ -22,23 +22,19 @@ public partial class PasswordVault
 	private static readonly object PersistenceGate = new();
 	private readonly IPersister _persister;
 
-	private ImmutableList<PasswordCredential> _credentials;
-
+	// UWP has no per-instance cache: every read observes the writes of other vaults and processes.
 	protected PasswordVault(IPersister persister)
-	{
-		_persister = persister ?? throw new ArgumentNullException(nameof(persister));
-		_credentials = Load();
-	}
+		=> _persister = persister ?? throw new ArgumentNullException(nameof(persister));
 
 	public IReadOnlyList<PasswordCredential> RetrieveAll()
-		=> GetCredentials(); // UWP: an empty vault returns an empty list instead of throwing
+		=> Load(); // UWP: an empty vault returns an empty list instead of throwing
 
 	public IReadOnlyList<PasswordCredential> FindAllByResource(string resource)
 	{
 		ValidateSearchArgument(resource, nameof(resource));
 
 		// UWP: 'resource' is case sensitive
-		var result = GetCredentials().Where(cred => cred.Resource == resource).ToImmutableList();
+		var result = Load().Where(cred => cred.Resource == resource).ToImmutableList();
 		if (result.IsEmpty)
 		{
 			throw NoMatch(); // UWP: Throw 'Exception' if no match
@@ -52,7 +48,7 @@ public partial class PasswordVault
 		ValidateSearchArgument(userName, nameof(userName));
 
 		// UWP: 'userName' is case sensitive
-		var result = GetCredentials().Where(cred => cred.UserName == userName).ToImmutableList();
+		var result = Load().Where(cred => cred.UserName == userName).ToImmutableList();
 		if (result.IsEmpty)
 		{
 			throw NoMatch(); // UWP: Throw 'Exception' if no match
@@ -74,7 +70,7 @@ public partial class PasswordVault
 		}
 
 		// UWP: Retrieve is case IN-sensitive for both 'resource' and 'userName'
-		var result = GetCredentials().FirstOrDefault(cred => Comparer.Instance.Equals(cred, resource, userName));
+		var result = Load().FirstOrDefault(cred => Comparer.Instance.Equals(cred, resource, userName));
 		if (result == null)
 		{
 			throw NoMatch(); // UWP: Throw 'Exception' if no match
@@ -99,12 +95,10 @@ public partial class PasswordVault
 
 			if (capture == updated)
 			{
-				_credentials = capture;
 				throw NoMatch(); // UWP: removing an absent credential throws
 			}
 
 			Persist(updated);
-			_credentials = updated;
 		}
 	}
 
@@ -135,7 +129,6 @@ public partial class PasswordVault
 				if (existing.Password == credential.Password)
 				{
 					// no change, abort update!
-					_credentials = capture;
 					return;
 				}
 
@@ -143,19 +136,6 @@ public partial class PasswordVault
 			}
 
 			Persist(updated);
-			_credentials = updated;
-		}
-	}
-
-	/// <summary>
-	/// Reads the current state of the vault. UWP has no per-instance cache: a vault always
-	/// observes credentials written by other instances and other processes.
-	/// </summary>
-	private ImmutableList<PasswordCredential> GetCredentials()
-	{
-		lock (PersistenceGate)
-		{
-			return _credentials = Load();
 		}
 	}
 

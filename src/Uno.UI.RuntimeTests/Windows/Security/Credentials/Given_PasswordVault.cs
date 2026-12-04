@@ -111,7 +111,9 @@ public class Given_PasswordVault
 	{
 		try
 		{
-			return new PasswordVault();
+			var vault = new PasswordVault();
+			_ = vault.RetrieveAll(); // The store is only opened on first use.
+			return vault;
 		}
 		catch (Exception error) when (error is InvalidOperationException
 			or PlatformNotSupportedException
