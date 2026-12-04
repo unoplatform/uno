@@ -13,7 +13,10 @@ Run it by hand with `workflow_dispatch`; `dry_run` only writes the run summary.
 
 ## Flaky Tests Report (`.github/workflows/flaky-tests-report.yml`, Mondays)
 
-Reads every `Uno.UI - CI` build of the last 7 days, PR builds included. It ranks runtime tests by the number of **distinct source branches** they failed on: a PR that breaks a test and is re-queued ten times is one broken branch, not a flaky test. Tests that failed on at least 3 branches go into one rolling issue labelled `flaky-tests-report`, rewritten each week. Tests already tracked by an open `master-health` issue are left out.
+Reads every `Uno.UI - CI` build of the last 7 days, PR builds included, and the earlier attempts of retried jobs. It writes one rolling issue labelled `flaky-tests-report`, rewritten each week, with two lists. Anything already tracked by an open `master-health` issue is left out.
+
+- **Runtime tests**, ranked by the number of **distinct source branches** they failed on. A PR that breaks a test and is re-queued ten times is one broken branch, not a flaky test. Tests that failed on at least 3 branches are listed.
+- **CI steps** that failed with no failed test to explain them: a test run that crashed (`SIGABRT`, exit code 134), hung or timed out, or a flaky build step. A step is listed when it failed and then passed on the **same commit**, through a retry or a re-queued build. A retry always runs the same commit, so a step that passes on retry is flaky by definition, while a PR that really breaks a step fails it on every attempt, so it never counts. Each entry has the job names, the step's error and a log excerpt from its last failure.
 
 A recorded failure means the test failed all 3 in-harness attempts in that build.
 
@@ -23,5 +26,5 @@ A recorded failure means the test failed all 3 in-harness attempts in that build
 ./build/master-health/tests/run.ps1                              # Pester 5.5+
 ./build/master-health/collect.ps1 -OutDir ./out                  # read-only
 ./build/master-health/publish.ps1 -StateDir ./out -DryRun        # needs gh auth
-./build/master-health/flaky-report.ps1 -DryRun                   # read-only, ~3 min
+./build/master-health/flaky-report.ps1 -DryRun                   # read-only, ~10 min
 ```
