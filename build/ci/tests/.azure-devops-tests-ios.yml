@@ -12,6 +12,10 @@ parameters:
   # UNO_* variables handed to the app, e.g. 'UNO_WEBGPU=1'.
   appEnvironment: ''
   condition: ''
+  # The build job (.azure-devops-tests-ios-build.yml) whose app is tested.
+  buildJobName: 'Skia_Tests_Build_iOS'
+  # Set to 'NativeAOT' for the lanes on the NativeAOT app: it names their jobs and test runs.
+  runtimeFlavor: ''
 
 jobs:
 ##
@@ -21,12 +25,19 @@ jobs:
 - template: .azure-devops-tests-ios-runner.yml
   parameters:
     nugetPackages: $(NUGET_PACKAGES)
-    ${{ if eq(parameters.renderer, 'Skia') }}:
+    ${{ if and(eq(parameters.renderer, 'Skia'), eq(parameters.runtimeFlavor, '')) }}:
       JobName: 'Skia_iOS_Runtime_Tests_group_01'
-    ${{ else }}:
+    ${{ elseif eq(parameters.runtimeFlavor, '') }}:
       JobName: 'Skia_iOS_${{ parameters.renderer }}_Runtime_Tests_group_01'
+    ${{ elseif eq(parameters.renderer, 'Skia') }}:
+      JobName: 'Skia_iOS_${{ parameters.runtimeFlavor }}_Runtime_Tests'
+    ${{ else }}:
+      JobName: 'Skia_iOS_${{ parameters.runtimeFlavor }}_${{ parameters.renderer }}_Runtime_Tests'
     JobDisplayName: '${{ parameters.renderer }} Runtime Tests'
-    TestRunName: 'iOS ${{ parameters.renderer }} Runtime Tests'
+    ${{ if eq(parameters.runtimeFlavor, '') }}:
+      TestRunName: 'iOS (ReadyToRun) ${{ parameters.renderer }} Runtime Tests'
+    ${{ else }}:
+      TestRunName: 'iOS (${{ parameters.runtimeFlavor }}) ${{ parameters.renderer }} Runtime Tests'
     JobTimeoutInMinutes: 90
     vmImage: ${{ parameters.vmMacImage }}
     UITEST_SNAPSHOTS_ONLY: false
@@ -42,5 +53,5 @@ jobs:
     TEST_KIND: runtime
     xCodeRoot: ${{ parameters.xCodeRootBuild }}
     dependsOn:
-      - Skia_Tests_Build_iOS
-    BuildJobName: 'Skia_Tests_Build_iOS'
+      - ${{ parameters.buildJobName }}
+    BuildJobName: ${{ parameters.buildJobName }}
