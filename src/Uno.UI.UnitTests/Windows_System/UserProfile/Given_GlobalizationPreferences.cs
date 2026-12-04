@@ -55,10 +55,14 @@ public class Given_GlobalizationPreferences
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/6908")]
 	public void When_Languages_Then_EveryEntryIsAcceptedByDecimalFormatter()
 	{
-		var languages = GlobalizationPreferences.Languages;
+		var region = GlobalizationPreferences.HomeGeographicRegion;
 
-		var sut = new DecimalFormatter(new[] { languages[0].Split('_')[0] }, GlobalizationPreferences.HomeGeographicRegion);
+		foreach (var language in GlobalizationPreferences.Languages)
+		{
+			var sut = new DecimalFormatter(new[] { language }, region);
 
-		Assert.AreEqual(GlobalizationPreferences.HomeGeographicRegion, sut.GeographicRegion);
+			Assert.AreEqual(language, sut.Languages[0]);
+			Assert.AreEqual(region, sut.GeographicRegion);
+		}
 	}
 }
