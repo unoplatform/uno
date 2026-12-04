@@ -544,3 +544,171 @@ Describe 'ConvertTo-JsonArray' {
 		ConvertTo-JsonArray $items | Should -Be $Expected
 	}
 }
+
+Describe 'Get-BuildFailures across attempts' {
+	It 'keeps the crash of a retry whose first attempt had failed tests' {
+		$timeline = New-Timeline @(
+			New-Rec 'p' $null 'Phase' 'Android Tests' -Identifier 'android.Tests' -Result 'failed'
+			[pscustomobject]@{ id = 'j'; parentId = 'p'; type = 'Job'; name = 'Android Tests 4'; state = 'completed'; result = 'failed'; identifier = 'android.Tests.Job4'; attempt = 2; issues = @(); log = $null }
+			New-Rec 't' 'j' 'Task' 'Run Runtime Tests' -Result 'failed' -Issues @(New-Err "Bash exited with code '134'.")
+		)
+		$run = New-Run 20 'Android Skia Runtime Tests 4' 'android' 'Tests' 'Job4'
+		$run.pipelineReference.jobReference | Add-Member attempt 1
+		$f = @(Get-BuildFailures -Timeline $timeline -FailedResults @(New-Result 1 20 'Ns.C.M()') -Runs @{ '20' = $run })
+		$f.Signature | Should -Be @('test:Ns.C.M', 'task:android.Tests|Run Runtime Tests')
+	}
+}
+
+Describe 'Flaky steps' {
+	BeforeAll {
+		function New-StepFailure {
+			param($Signature = 'task:android.Tests|Run Runtime Tests', $Message = "Bash exited with code '134'.", $Job = 'Android Tests 4')
+			[pscustomobject]@{ Signature = $Signature; Title = "Tests - Android > Android Tests > Run Runtime Tests"; Phases = @('android.Tests'); IsInfra = $false; Message = $Message; Job = $Job; LogId = 12 }
+		}
+		function New-StepRun {
+			param($Id, $Sha, $Branch = "pr/$Sha", [object[]]$Final = @(), [object[]]$Previous = @(), [string[]]$Ran = @('android.Tests'), $Date = '2026-12-01')
+			[pscustomobject]@{ BuildId = $Id; Sha = $Sha; Branch = $Branch; Date = [datetime]$Date; Ran = $Ran; Final = $Final; Previous = $Previous }
+		}
+	}
+
+	It 'records the step failures of the final and the previous attempts, without tests' {
+		$build = New-AdoBuild 300 -Result 'succeeded'
+		$final = New-Timeline @(New-Rec 'p' $null 'Phase' 'Android Tests' -Identifier 'android.Tests')
+		$previous = New-Timeline @(
+			New-Rec 'p' $null 'Phase' 'Android Tests' -Identifier 'android.Tests' -Result 'failed'
+			New-Rec 'j' 'p' 'Job' 'Android Tests 4' -Identifier 'android.Tests.Job4' -Result 'failed'
+			New-Rec 't' 'j' 'Task' 'Run Runtime Tests' -Result 'failed' -Issues @(New-Err "Bash exited with code '134'.") -Log 12
+		)
+		$r = New-StepRecord -Build $build -Timeline $final -PreviousTimelines @($previous)
+		$r.BuildId | Should -Be 300
+		$r.Sha | Should -Be 'sha300'
+		$r.Branch | Should -Be 'master'
+		$r.Ran | Should -Be @('android.Tests')
+		$r.Final | Should -BeNullOrEmpty
+		$r.Previous.Signature | Should -Be @('task:android.Tests|Run Runtime Tests')
+		$r.Previous[0].Message | Should -Be "Bash exited with code '134'."
+		$r.Previous[0].Job | Should -Be 'Android Tests 4'
+		$r.Previous[0].LogId | Should -Be 12
+	}
+
+	It 'ranks steps that failed and passed on the same commit' {
+		$fail = New-StepFailure
+		$runs = @(
+			New-StepRun 1 'a' -Previous @($fail)                 # passed on retry
+			New-StepRun 2 'b' -Final @($fail); New-StepRun 3 'b' # re-queued and passed
+			New-StepRun 4 'c' -Final @($fail); New-StepRun 5 'c' -Final @($fail) # consistently broken
+			New-StepRun 6 'd'
+		)
+		$f = @(Get-FlakySteps -Records $runs -MinCommits 2)
+		$f.Count | Should -Be 1
+		$f[0].Signature | Should -Be $fail.Signature
+		$f[0].Title | Should -Be $fail.Title
+		$f[0].Commits | Should -Be 2
+		$f[0].RetryPasses | Should -Be 1
+		$f[0].Failures | Should -Be 4
+		$f[0].Runs | Should -Be 6
+		$f[0].Branches | Should -Be 3
+		$f[0].Jobs | Should -Be @('Android Tests 4')
+		$f[0].LastBuildId | Should -Be 5
+		$f[0].Messages | Should -Be @("Bash exited with code '134'.")
+	}
+
+	It 'ignores a step that fails every time on its commits' {
+		$fail = New-StepFailure
+		$runs = @(New-StepRun 1 'a' -Final @($fail); New-StepRun 2 'a' -Final @($fail); New-StepRun 3 'b' -Final @($fail))
+		@(Get-FlakySteps -Records $runs -MinCommits 1) | Should -BeNullOrEmpty
+	}
+
+	It 'does not count a run where the phase did not run as a pass' {
+		$fail = New-StepFailure
+		$runs = @(New-StepRun 1 'a' -Final @($fail); New-StepRun 2 'a' -Ran @())
+		@(Get-FlakySteps -Records $runs -MinCommits 1) | Should -BeNullOrEmpty
+	}
+
+	It 'skips excluded signatures' {
+		$fail = New-StepFailure
+		@(Get-FlakySteps -Records @(New-StepRun 1 'a' -Previous @($fail)) -MinCommits 1 -Exclude $fail.Signature) | Should -BeNullOrEmpty
+	}
+}
+
+Describe 'Format-FlakyReport steps' {
+	BeforeAll {
+		$steps = @(
+			[pscustomobject]@{ Signature = 'task:android.Tests|Run Runtime Tests'; Title = 'Tests - Android > Android Tests > Run Runtime Tests'; IsInfra = $false; Commits = 6; RetryPasses = 4; Failures = 9; Runs = 120; Branches = 5; Jobs = @('Android Tests 4', 'Android Tests 5'); Messages = @("Bash exited with code '134'."); LastBuildId = 77; LastBranch = 'dev/y'; LastLogId = 12 }
+			[pscustomobject]@{ Signature = 'job:ios.Tests'; Title = 'Tests - iOS > iOS Tests'; IsInfra = $true; Commits = 2; RetryPasses = 0; Failures = 2; Runs = 50; Branches = 2; Jobs = @('iOS Tests 1'); Messages = @('We stopped hearing from agent X.'); LastBuildId = 78; LastBranch = 'master'; LastLogId = $null }
+		)
+		$script:stepReport = Format-FlakyReport -Flaky @() -Steps $steps -StepLogs @{ 'task:android.Tests|Run Runtime Tests' = "Abort trap: 6`nSIGABRT" } -Days 7 -BuildCount 300 -MinCommits 2
+	}
+
+	It 'puts tests and steps under their own headings' {
+		$stepReport | Should -Match '(?s)## Runtime tests.*## CI steps'
+		$stepReport | Should -BeLike '*Nothing crossed the threshold this week*'
+	}
+
+	It 'summarizes each step with its commits, retries and failure rate' {
+		$stepReport | Should -BeLike '*<summary><b>1. Tests - Android &gt; Android Tests &gt; Run Runtime Tests</b> · 6 commits · 4 passed on retry · failed 9× in 120 builds</summary>*'
+		$stepReport | Should -BeLike '*<summary><b>2. Tests - iOS &gt; iOS Tests</b> (infra) · 2 commits · failed 2× in 50 builds</summary>*'
+	}
+
+	It 'expands to the jobs, errors, last failure and log excerpt' {
+		$stepReport | Should -BeLike '*Android Tests 4, Android Tests 5*'
+		$stepReport | Should -Match "``Bash exited with code '134'\.``"
+		$stepReport | Should -Match 'buildId=77\) on `dev/y`'
+		$stepReport | Should -BeLike '*SIGABRT*'
+	}
+
+	It 'says so when no step crossed the threshold' {
+		Format-FlakyReport -Flaky @() -Steps @() -Days 7 -BuildCount 1 | Should -BeLike '*No step failed and passed on the same commit*'
+	}
+}
+
+Describe 'Flaky steps edge cases' {
+	It 'records a failed job with no error message or log' {
+		$t = New-Timeline @(
+			New-Rec 'p' $null 'Phase' 'Build' -Identifier 'build.Build' -Result 'failed'
+			New-Rec 'j' 'p' 'Job' 'Build' -Identifier 'build.Build.__default' -Result 'failed'
+		)
+		$r = New-StepRecord -Build (New-AdoBuild 1) -Timeline $t
+		$r.Final.Signature | Should -Be @('job:build.Build')
+		$r.Final[0].Message | Should -BeNullOrEmpty
+		$r.Final[0].LogId | Should -BeNullOrEmpty
+	}
+
+	It 'gives a step the same signature on every pull request' {
+		$t = { param($pr) New-Timeline @(
+				New-Rec 'p' $null 'Phase' 'iOS' -Identifier 'ios.Tests' -Result 'failed'
+				New-Rec 'j' 'p' 'Job' 'iOS' -Identifier 'ios.Tests.__default' -Result 'failed'
+				New-Rec 't' 'j' 'Task' "Checkout unoplatform/uno@refs/pull/$pr/merge to s" -Result 'failed'
+			) }
+		$a = (Get-BuildFailures -Timeline (& $t 27010)).Signature
+		$b = (Get-BuildFailures -Timeline (& $t 26001)).Signature
+		$a | Should -Be $b
+	}
+
+	It 'writes 1 commit, not 1 commits' {
+		$s = [pscustomobject]@{ Signature = 'job:x'; Title = 'X'; IsInfra = $false; Commits = 1; RetryPasses = 1; Failures = 1; Runs = 5; Branches = 1; Jobs = @('X'); Messages = @(); LastBuildId = 1; LastBranch = 'b'; LastLogId = $null }
+		Format-FlakyReport -Steps @($s) -BuildCount 5 | Should -BeLike '*· 1 commit · 1 passed on retry ·*'
+	}
+}
+
+Describe 'Get-BuildFailures first failed step' {
+	It 'reports only the first failed step of a job, not the ones that followed from it' {
+		$t = New-Timeline @(
+			New-Rec 'p' $null 'Phase' 'Compat' -Identifier 'templates.Compat' -Result 'failed'
+			New-Rec 'j' 'p' 'Job' 'Compat' -Identifier 'templates.Compat.__default' -Result 'failed'
+			(New-Rec 't3' 'j' 'Task' 'Post-job: Checkout unoplatform/uno@refs/pull/27031/merge to s' -Result 'failed') | Add-Member order 9 -PassThru
+			(New-Rec 't1' 'j' 'Task' 'Setup local package feed' -Result 'failed') | Add-Member order 3 -PassThru
+			(New-Rec 't2' 'j' 'Task' 'Run DevServer Compat Tests' -Result 'failed') | Add-Member order 5 -PassThru
+		)
+		(Get-BuildFailures -Timeline $t).Signature | Should -Be @('task:templates.Compat|Setup local package feed')
+	}
+
+	It 'names a checkout step without its pull request number' {
+		$t = New-Timeline @(
+			New-Rec 'p' $null 'Phase' 'iOS' -Identifier 'ios.Tests' -Result 'failed'
+			New-Rec 'j' 'p' 'Job' 'iOS' -Identifier 'ios.Tests.__default' -Result 'failed'
+			New-Rec 't' 'j' 'Task' 'Checkout unoplatform/uno@refs/pull/27010/merge to s' -Result 'failed'
+		)
+		(Get-BuildFailures -Timeline $t)[0].TaskName | Should -Be 'Checkout unoplatform/uno@refs/pull/N/merge to s'
+	}
+}
