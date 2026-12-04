@@ -42,9 +42,10 @@ public class ActiveFrameworkReloadPolicyTests
 	[TestMethod]
 	[DataRow(Android, false)]
 	[DataRow(Ios, false)]
-	[DataRow(Desktop, true)]
-	[DataRow(Windows, true)]
+	[DataRow(Desktop, false)]
+	[DataRow(Windows, false)]
 	[DataRow(Wasm, true)]
+	[Description("The SDK reorders only for browserwasm on every VS version, so legacy Desktop and Windows don't need a reload either.")]
 	public void When_SelectedFrameworkUnset_And_LegacyVisualStudio(string framework, bool expected)
 		=> ActiveFrameworkReloadPolicy.RequiresReload(null, framework, _legacy, isSelectedFrameworkUnset: true).Should().Be(expected);
 
