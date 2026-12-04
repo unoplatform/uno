@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
@@ -126,6 +127,64 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.IsNotNull(SUT.Document);
 			Assert.IsNotNull(SUT.TextDocument);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26844")]
+		public async Task When_Subclassed_Then_Default_Template_Is_Applied()
+		{
+			var SUT = new DerivedRichEditBox { Width = 300, Height = 120 };
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitFor(() => SUT.IsLoaded);
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsInstanceOfType<ScrollViewer>(SUT.FindVisualChildByName("ContentElement"));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26844")]
+		[DataRow(false, DisplayName = "Explicit style")]
+		[DataRow(true, DisplayName = "Implicit style")]
+		public async Task When_Style_Has_No_BasedOn_Then_Default_Template_Is_Applied(bool isImplicit)
+		{
+			var style = new Style(typeof(RichEditBox));
+			style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 200d));
+			var SUT = new RichEditBox { Width = 300, Height = 120 };
+			var host = new Grid();
+			if (isImplicit)
+			{
+				host.Resources[typeof(RichEditBox)] = style;
+			}
+			else
+			{
+				SUT.Style = style;
+			}
+			host.Children.Add(SUT);
+
+			try
+			{
+				WindowHelper.WindowContent = host;
+				await WindowHelper.WaitFor(() => SUT.IsLoaded);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(200d, SUT.MinWidth);
+				Assert.IsInstanceOfType<ScrollViewer>(SUT.FindVisualChildByName("ContentElement"));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private sealed partial class DerivedRichEditBox : RichEditBox
+		{
 		}
 
 #if HAS_UNO
