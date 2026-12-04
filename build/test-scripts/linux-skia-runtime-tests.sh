@@ -123,8 +123,10 @@ if [ "$USE_WESTON" = "true" ]; then
 	grep -q "won negotiation on context kind 'OpenGLES'" "$RUNTIME_LOG"
 elif [ "$USE_XVFB" = "true" ]; then
 	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; $APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
+elif [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
+	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE || true
 else
-	$APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE || true
+	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE || true
 fi
 
 ## Export the failed tests list for reuse in a pipeline retry

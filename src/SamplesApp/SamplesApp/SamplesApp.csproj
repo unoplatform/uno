@@ -679,9 +679,10 @@
 		<PublishAot>true</PublishAot>
 		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);SYSLIB1045;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
 	</PropertyGroup>
-	<!-- A native executable loads libUnoNativeMac.dylib from its own folder; Uno.UI.Runtime.MacOS builds it on macOS. -->
+	<!-- A native executable loads libUnoNativeMac.dylib (universal) from its own folder; Uno.UI.Runtime.MacOS builds it on macOS. -->
 	<Target Name="_PublishUnoNativeMac" AfterTargets="ComputeResolvedFilesToPublishList"
-	        Condition="'$(_Platform)' == 'desktop' AND $(RuntimeIdentifier.StartsWith('osx')) AND Exists('$(_libUnoNativeMacPath)')">
+	        Condition="'$(_Platform)' == 'desktop' AND '$(PublishAot)' == 'true' AND $(RuntimeIdentifier.StartsWith('osx'))">
+		<Error Condition="!Exists('$(_libUnoNativeMacPath)')" Text="libUnoNativeMac.dylib was not built: $(_libUnoNativeMacPath)" />
 		<ItemGroup>
 			<ResolvedFileToPublish Include="$(_libUnoNativeMacPath)" RelativePath="libUnoNativeMac.dylib" CopyToPublishDirectory="PreserveNewest" />
 		</ItemGroup>
