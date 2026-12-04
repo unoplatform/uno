@@ -116,7 +116,11 @@ if [ "$USE_WESTON" = "true" ]; then
 	fi
 
 	RUNTIME_LOG="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/wayland-runtime${UNO_TEST_RESULT_LABEL}.log"
-	dotnet SamplesApp.dll --runtime-tests="$TEST_RESULTS_FILE" > "$RUNTIME_LOG" 2>&1 || true
+	if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
+		./SamplesApp --runtime-tests="$TEST_RESULTS_FILE" > "$RUNTIME_LOG" 2>&1 || true
+	else
+		dotnet SamplesApp.dll --runtime-tests="$TEST_RESULTS_FILE" > "$RUNTIME_LOG" 2>&1 || true
+	fi
 	cat "$RUNTIME_LOG"
 	grep -q '^SamplesApp host: Uno.UI.Runtime.Wayland$' "$RUNTIME_LOG"
 	# Without EGL the host falls back to software rendering, which this lane is not meant to cover.
