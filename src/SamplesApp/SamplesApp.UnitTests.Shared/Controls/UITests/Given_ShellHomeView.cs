@@ -19,6 +19,8 @@ using Uno.UI.Samples.Helper;
 namespace SamplesApp.Tests;
 
 [TestClass]
+// The SamplesApp runner and shell UI only matter on Uno heads.
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 [RunsOnUIThread]
 public class Given_ShellHomeView
 {
@@ -89,7 +91,6 @@ public class Given_ShellHomeView
 		=> Assert.AreEqual(expected, SampleChooserControl.LeavesRunner(destination, ShellDestination.RuntimeTests, isRunActive));
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper sends nothing on WinAppSDK.
 	public async Task When_Runner_Leave_Bar_Shown_Header_Content_Is_Hidden_Until_Escape()
 	{
 		var owner = SampleChooserViewModel.Instance.Owner;

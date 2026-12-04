@@ -17,6 +17,17 @@ public class Given_CPUBoundAnimator
 	// Generous, so a slow lane doesn't turn a late end into a failure: the tests check that the end happens at all.
 	private static readonly TimeSpan EndTimeout = TimeSpan.FromSeconds(5);
 
+	// Only an animation that repeats forever waits for frames to end; a bounded repeat still raises Completed while the
+	// window is hidden, as it did before animations had to opt out.
+	[TestMethod]
+	public void When_Repeat_Is_Bounded_Then_Ends_Without_Frames()
+	{
+		Assert.IsTrue(Timeline.EndsWithoutFrames(new RepeatBehavior(1)), "1x");
+		Assert.IsTrue(Timeline.EndsWithoutFrames(new RepeatBehavior(3)), "3x");
+		Assert.IsTrue(Timeline.EndsWithoutFrames(new RepeatBehavior(TimeSpan.FromSeconds(2))), "for 2 s");
+		Assert.IsFalse(Timeline.EndsWithoutFrames(RepeatBehavior.Forever), "Forever");
+	}
+
 	[TestMethod]
 	public async Task When_No_Frames_Then_Ends_At_Its_Duration()
 	{
@@ -85,6 +96,16 @@ public class Given_CPUBoundAnimator
 		await Task.Delay(400);
 
 		Assert.AreEqual(1, sut.EndCount, "The end was raised again after a frame had already ended the animation.");
+	}
+
+	[TestMethod]
+	public async Task When_No_Frames_And_Not_Ending_Without_Frames_Then_Never_Ends()
+	{
+		using var sut = new FramelessAnimator(from: 0, to: 100) { Duration = 100, EndsWithoutFrames = false };
+
+		sut.Start();
+
+		Assert.IsFalse(await sut.WaitForEnd(TimeSpan.FromMilliseconds(400)), "An animation that waits for frames ended without one.");
 	}
 
 	/// <summary>An animator whose host delivers no frames, as when a window is hidden or minimized.</summary>

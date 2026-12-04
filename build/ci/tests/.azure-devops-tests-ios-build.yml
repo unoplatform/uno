@@ -6,10 +6,14 @@ parameters:
   xCodeRootBuild: ''
   poolName: ''
   XAML_FLAVOR_BUILD: ''
+  jobName: 'Skia_Tests_Build_iOS'
+  # Compiles the whole app ahead of time with NativeAOT instead of ReadyToRun.
+  nativeAot: false
+  artifactName: 'samplesapp-ios-skia'
 
 jobs:
 
-- job: Skia_Tests_Build_iOS
+- job: ${{ parameters.jobName }}
   displayName: 'Build Samples App'
   # 60 dates from when this stage built net10.0-ios, where the step runs a steady ~15 minutes.
   # On net11.0-ios it has been measured at 38 minutes median / 50 at p90 / 76 at worst, and has
@@ -49,8 +53,12 @@ jobs:
   - bash: |
       chmod +x $(build.sourcesdirectory)/build/test-scripts/skia-ios-uitest-build.sh
       TFM="$(netCurrentTargetFramework)-ios" $(build.sourcesdirectory)/build/test-scripts/skia-ios-uitest-build.sh
-    displayName: Build iOS Skia Head
+    ${{ if eq(parameters.nativeAot, true) }}:
+      displayName: Build iOS (NativeAOT) Skia Head
+    ${{ else }}:
+      displayName: Build iOS (R2R) Skia Head
     env:
+      UNO_IOS_NATIVEAOT: ${{ lower(parameters.nativeAot) }}
       BUILD_SOURCESDIRECTORY: "$(build.sourcesdirectory)"
       BUILD_ARTIFACTSTAGINGDIRECTORY: "$(build.artifactstagingdirectory)"
       UNO_DISABLE_ANALYZERS_IN_SAMPLES: "true"
@@ -65,7 +73,7 @@ jobs:
       flattenFolders: false
 
   - pwsh: |
-      $artifactName = "samplesapp-ios-skia"
+      $artifactName = "${{ parameters.artifactName }}"
       if ([int]$env:SYSTEM_JOBATTEMPT -gt 1) { $artifactName += "-attempt$env:SYSTEM_JOBATTEMPT" }
       Write-Host "Publishing iOS Samples artifact: $artifactName"
       Write-Host "##vso[task.setvariable variable=SamplesAppArtifactName]$artifactName"
@@ -85,5 +93,5 @@ jobs:
     condition: always()
     inputs:
       PathtoPublish: $(build.artifactstagingdirectory)
-      ArtifactName: samplesapp-ios-skia-logs
+      ArtifactName: ${{ parameters.artifactName }}-logs
       ArtifactType: Container

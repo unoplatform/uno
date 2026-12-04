@@ -33,6 +33,9 @@
 
 	<ItemGroup Condition="$(_UseUnoExtensions) OR $(UnoFeatures.Contains(';hosting;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Hosting.WinUI" ProjectSystem="true" />
+		<!-- The host overrides of an app test, in the builds that reference Uno.HotTesting (_UnoHotTestingReferenced, Uno.Common.targets). -->
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Extensions" ProjectSystem="true" PrivateAssets="all"
+			Condition=" '$(_UnoHotTestingReferenced)' == 'true' " />
 	</ItemGroup>
 
 	<ItemGroup Condition="$(UnoFeatures.Contains(';http;'))">
@@ -42,6 +45,11 @@
 	<ItemGroup Condition="$(UnoFeatures.Contains(';httpkiota;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Http.WinUI" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Http.Kiota" ProjectSystem="true" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$(UnoFeatures.Contains(';aspire;'))">
+		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Http.WinUI" ProjectSystem="true" />
+		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Aspire" ProjectSystem="true" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$(UnoFeatures.Contains(';httprefit;'))">

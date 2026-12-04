@@ -20,6 +20,8 @@ using Windows.Foundation;
 namespace SamplesApp.Tests;
 
 [TestClass]
+// The SamplesApp runner and shell UI only matter on Uno heads.
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 [RunsOnUIThread]
 public class Given_RunnerBottomSheet
 {
@@ -113,7 +115,6 @@ public class Given_RunnerBottomSheet
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper sends nothing on WinAppSDK.
 	public async Task When_Escape_Pressed_Expanded_Sheet_Collapses()
 	{
 		var runner = await LoadRunner();

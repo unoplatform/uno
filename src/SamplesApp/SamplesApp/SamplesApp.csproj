@@ -170,13 +170,14 @@
 		<TrimmerRootAssembly Include="Uno.UI.Extras" />
 	</ItemGroup>
 
-	<!-- Desktop framework variants + runtimes + AddIns (Win32/X11/FrameBuffer/macOS) -->
+	<!-- Desktop framework variants + runtimes + AddIns (Win32/Wayland/X11/FrameBuffer/macOS) -->
 	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
 		<ProjectReference Include="..\..\Uno.Foundation\Uno.Foundation.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.WinRT\Uno.WinRT.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Dispatching\Uno.UI.Dispatching.Generic.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Win32\Uno.UI.Runtime.Win32.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Win32.Support\Uno.UI.Runtime.Win32.Support.csproj" />
+		<ProjectReference Include="..\..\Uno.UI.Runtime.Wayland\Uno.UI.Runtime.Wayland.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.X11\Uno.UI.Runtime.X11.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.Linux.FrameBuffer\Uno.UI.Runtime.Linux.FrameBuffer.csproj" />
 		<ProjectReference Include="..\..\Uno.UI.Runtime.MacOS\Uno.UI.Runtime.MacOS.csproj" />
@@ -414,7 +415,9 @@
 		<ApplicationId>uno.platform.samplesapp.skia</ApplicationId>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(_Platform)' == 'android' AND '$(Configuration)'=='Release'">
-		<RuntimeIdentifiers>android-x64;android-arm64</RuntimeIdentifiers>
+		<!-- CI builds only the emulator's ABI. Not -p:RuntimeIdentifiers: a global property reaches every ProjectReference. -->
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' != ''">$(SamplesAppAndroidRuntimeIdentifiers)</RuntimeIdentifiers>
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' == ''">android-x64;android-arm64</RuntimeIdentifiers>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(_Platform)' == 'android'">
@@ -447,12 +450,13 @@
 		<SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 		<!-- iOS 17 compatibility -->
 		<MtouchExtraArgs>$(MtouchExtraArgs) --weak-framework=NewsstandKit</MtouchExtraArgs>
-		<!-- AOT currently fails (uno-private #648): interpret instead -->
-		<MtouchUseLlvm>false</MtouchUseLlvm>
-		<UseInterpreter>true</UseInterpreter>
-		<MtouchInterpreter>all</MtouchInterpreter>
 		<!-- The samples compile into the head here, so this target now trims them too. -->
 		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn)</NoWarn>
+	</PropertyGroup>
+	<!-- iOS runs on CoreCLR with composite ReadyToRun by default; the iOS (NativeAOT) CI stage builds with -p:SkiaPublishAot=true. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'ios' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<NoWarn>$(NoWarn);SYSLIB1045;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
 	</PropertyGroup>
 
 	<!--

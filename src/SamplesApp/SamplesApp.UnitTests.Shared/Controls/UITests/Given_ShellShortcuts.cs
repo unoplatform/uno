@@ -16,6 +16,8 @@ using Windows.System;
 namespace SamplesApp.Tests;
 
 [TestClass]
+// The SamplesApp runner and shell UI only matter on Uno heads.
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 [RunsOnUIThread]
 public class Given_ShellShortcuts
 {

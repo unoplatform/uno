@@ -477,16 +477,19 @@ namespace Uno.UI
 			public static string AdditionalBrowserArguments { get; set; }
 
 			/// <summary>
-			/// Loads the content of the <see cref="Microsoft.UI.Xaml.Controls.WebView2"/> in a credentialless iframe, so
-			/// cross-origin pages can be embedded when the application is cross-origin isolated (for example when
-			/// WebAssembly threading is enabled), without requiring those pages to opt in through CORP/COEP headers.
+			/// Determines if the content of the <see cref="Microsoft.UI.Xaml.Controls.WebView2"/> is loaded in a
+			/// credentialless iframe, so cross-origin pages can be embedded when the application is cross-origin isolated
+			/// (for example when WebAssembly threading is enabled), without requiring those pages to opt in through
+			/// CORP/COEP headers.
 			/// </summary>
 			/// <remarks>
 			/// <para><b>WebAssembly only.</b> The embedded content runs in an ephemeral context without cookies, storage
-			/// or credentials, so it behaves as a logged-out session. The attribute is only applied when the application
-			/// is cross-origin isolated, and is ignored by browsers that do not support it.</para>
+			/// or credentials, so it behaves as a logged-out session. The attribute is ignored by browsers that do not
+			/// support it.</para>
+			/// <para>When <c>null</c> (the default), the iframe is credentialless only when WebAssembly threading is
+			/// enabled. Set to <c>true</c> to always use a credentialless iframe, or to <c>false</c> to never use one.</para>
 			/// </remarks>
-			public static bool Credentialless { get; set; }
+			public static bool? Credentialless { get; set; }
 		}
 
 		public static class Xaml

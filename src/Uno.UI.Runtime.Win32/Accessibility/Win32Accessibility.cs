@@ -373,6 +373,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			_liveProviders.TryAdd(provider, 0);
 			RegisterProviderOwner(element, provider);
 			_peerProviders.AddOrUpdate(canonicalPeer, provider);
+			SeedAutomaticPropertyBaseline(canonicalPeer);
 
 			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
@@ -390,6 +391,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			var provider = new Win32RawElementProvider(element, _hwnd, isRoot: false, this, resolvedPeer, isVirtualPeer: true);
 			_liveProviders.TryAdd(provider, 0);
 			_peerProviders.AddOrUpdate(resolvedPeer, provider);
+			SeedAutomaticPropertyBaseline(resolvedPeer);
 
 			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
@@ -1040,6 +1042,39 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 		return null;
 	}
 
+	// A peer with no provider can't deliver events (NotifyPropertyChangedEvent drops them), so layout skips it;
+	// its baseline is refreshed when the provider is created (SeedAutomaticPropertyBaseline).
+	// Keep in step with the lookup NotifyPropertyChangedEvent delivers through: this gate may skip a peer only
+	// when that lookup finds no provider, and is deliberately looser for EventsSource peers (see below).
+	protected override bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer)
+	{
+		// A peer that reports through another peer's provider (EventsSource) can't be seeded: nothing lists
+		// the peers pointing at a source. Keep evaluating it on every arrange.
+		if (!ReferenceEquals(peer.ResolveProviderPeer(resolveEventsSource: true), peer))
+		{
+			return true;
+		}
+
+		return FindExistingProviderForPeer(peer) is not null;
+	}
+
+	// Refreshes the baseline raising nothing, so a client reading the new provider is notified of the next
+	// change only. UIA calls providers on the UI thread (UseComThreading), so this runs inline; IsOffscreen
+	// reads the visual tree, so anywhere else it is queued.
+	private void SeedAutomaticPropertyBaseline(AutomationPeer peer)
+	{
+		if (!_dispatcherQueue.HasThreadAccess)
+		{
+			_dispatcherQueue.TryEnqueue(() => SeedAutomaticPropertyBaseline(peer));
+			return;
+		}
+
+		if (!IsDisposed)
+		{
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: false);
+		}
+	}
+
 	// ──────────────────────────────────────────────────────────────
 	//  Automation peer listener — UIA-style dispatch overrides
 	// ──────────────────────────────────────────────────────────────
@@ -1104,6 +1139,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			ExplicitType: nativeType));
 	}
 
+	// Delivery lookup: CanReceiveAutomaticPropertyChanges must never skip a peer this finds a provider for.
 	public override void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
 	{
 		if (!IsAccessibilityEnabled)

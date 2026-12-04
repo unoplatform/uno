@@ -53,6 +53,9 @@ namespace Uno.UI
 			};
 		}
 
+		/// <summary>The content views of the popup windows this provider measures with.</summary>
+		internal IEnumerable<View> WindowContentViews => [_adjustNothingLayoutProvider.ContentView!, _adjustResizeLayoutProvider.ContentView!];
+
 		// lifecycle management
 		internal void Start(View view)
 		{

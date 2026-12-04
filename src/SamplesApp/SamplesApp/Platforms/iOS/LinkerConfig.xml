@@ -1,3 +1,36 @@
 <linker>
   <assembly fullname="Uno.UI" />
+
+  <!-- Runtime tests read these through reflection, which sees only what the trimmer keeps (all of it under NativeAOT). -->
+  <assembly fullname="Uno.UI.Runtime.AppleUIKit">
+    <!-- Given_SkiaIOSAccessibilityClientLifetime -->
+    <type fullname="Uno.UI.Runtime.AppleUIKit.RootViewController" />
+    <type fullname="Uno.UI.Runtime.AppleUIKit.AppleUIKitAccessibility" />
+    <!-- Given_TextBox_PreventKeyboardDisplay -->
+    <type fullname="Uno.UI.Runtime.AppleUIKit.InvisibleTextBoxViewExtension" />
+    <type fullname="Uno.UI.Runtime.AppleUIKit.Controls.SinglelineInvisibleTextBoxView" />
+    <type fullname="Uno.UI.Runtime.AppleUIKit.Controls.MultilineInvisibleTextBoxView" />
+    <!-- Given_Window.When_Scene_Lifecycle_Window_Hosted_In_Application_Scene -->
+    <type fullname="Uno.UI.Runtime.AppleUIKit.AppleUIKitLifecycle" />
+    <type fullname="Uno.UI.Runtime.AppleUIKit.UI.Xaml.AppleUIKitWindow" />
+    <type fullname="Uno.UI.Runtime.AppleUIKit.AdoptedSceneDelegate" />
+  </assembly>
+  <assembly fullname="Microsoft.iOS">
+    <type fullname="UIKit.UIResponder">
+      <property name="IsFirstResponder" />
+      <property name="InputView" />
+    </type>
+    <type fullname="UIKit.UITextField">
+      <property name="InputView" />
+    </type>
+    <type fullname="UIKit.UITextView">
+      <property name="InputView" />
+    </type>
+    <type fullname="UIKit.UIWindow">
+      <property name="WindowScene" />
+    </type>
+    <type fullname="UIKit.UIScene">
+      <property name="Delegate" />
+    </type>
+  </assembly>
 </linker>

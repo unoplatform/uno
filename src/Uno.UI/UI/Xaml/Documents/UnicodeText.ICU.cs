@@ -300,6 +300,8 @@ internal readonly partial struct UnicodeText
 				}
 				if (setParaErrorCode > 0)
 				{
+					GetMethod<ubidi_close>()(bidi);
+					bidi = IntPtr.Zero;
 					throw new InvalidOperationException($"{nameof(ubidi_setPara)} failed with error code {setParaErrorCode}");
 				}
 			}

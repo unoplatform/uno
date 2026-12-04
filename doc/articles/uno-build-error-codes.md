@@ -215,7 +215,7 @@ Rename the property in your `.csproj`:
 
 Packages such as `Uno.WinRT` and `Uno.Foundation` ship a platform-neutral compile surface under `lib/` and the assemblies that actually run under `uno-runtime/`. This diagnostic reports that one of them contributed no runtime assembly for the target framework being built, which means the reference assemblies would be deployed instead and every call into them would throw `NotImplementedException` at runtime.
 
-The most common cause is a package built for Uno Platform 6.x. Uno Platform 7.0 renamed the runtime folders from `uno-runtime/<tfm>/skia` and `uno-runtime/<tfm>/webassembly` to `uno-runtime/<tfm>/generic` and `uno-runtime/<tfm>/wasm`, and a package in the old layout is not binary compatible with 7.0 anyway, so it has to be updated to a version built for 7.0. `SkiaSharp.Views.Uno.WinUI` is one such package; applications drawing with Skia on Uno Platform can use [`SKCanvasElement`](xref:Uno.Controls.SKCanvasElement) instead.
+The most common cause is a package built for Uno Platform 6.x. Uno Platform 7.0 renamed the runtime folders from `uno-runtime/<tfm>/skia` and `uno-runtime/<tfm>/webassembly` to `uno-runtime/<tfm>/generic` and `uno-runtime/<tfm>/wasm`, and a package in the old layout is not binary compatible with 7.0 anyway, so it has to be updated to a version built for 7.0. `SkiaSharp.Views.Uno.WinUI` before 4.156.0 is one such package: update it to 4.156.0 or later, or draw with [`SKCanvasElement`](xref:Uno.Controls.SKCanvasElement) instead.
 
 Other causes are a partially restored package, a `PackageBasePath` pointing at a location that does not contain the expected `uno-runtime` folder, or a mismatched set of Uno Platform package versions. Verify that all `Uno.*` package versions match, then clear `obj/` and `bin/` and restore again.
 
@@ -412,6 +412,12 @@ The `MauiEmbedding` Uno Feature used to select the native embedding of MAUI cont
 - the target framework is Android, iOS, Mac Catalyst or Windows App SDK. `Uno.Maui.Embedding` embeds MAUI views on the desktop and WebAssembly targets only, while the native embedding also ran on these targets. Apps created from a template that lists `MauiEmbedding` for all targets get the warning on these targets.
 
 To fix this, if the project relies on the native embedding of Uno.Extensions, replace `MauiEmbedding` with `MauiNativeEmbedding` in `UnoFeatures`. If it intends to use `Uno.Maui.Embedding`, remove the `Uno.Extensions.Maui` package references. On the Android, iOS, Mac Catalyst and Windows App SDK targets, an app that keeps these targets but does not need MAUI views on them can add `UNOB0036` to `NoWarn`.
+
+### UNOB0037: UnoWebGpuNative has an unknown value
+
+The `UnoWebGpuNative` property selects the WebGPU library that an app using the `WebGpu` Uno Feature ships on native targets: `Dawn`, the default, or `WgpuNative`. The build reports this error when the property is set to any other value, rather than silently falling back to one of them.
+
+To fix this, set `UnoWebGpuNative` to `Dawn` or `WgpuNative`, or remove it to use Dawn. See [Choosing the WebGPU library](xref:uno.features.renderer.webgpu#choosing-the-webgpu-library).
 
 ## Compiler Errors
 

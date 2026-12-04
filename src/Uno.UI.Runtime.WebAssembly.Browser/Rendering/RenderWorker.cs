@@ -111,7 +111,7 @@ internal static partial class RenderWorker
 			{
 				var (path, fillType) = BrowserRenderer.GetSvgClipPath(compositionTarget.OnNativePlatformFrameRequested(context));
 
-				BrowserNativeElementHostingExtension.SetSvgClipPathForNativeElementHostAsync(path, fillType);
+				BrowserNativeElementHostingExtension.PostSvgClipPathForNativeElementHost(path, fillType);
 			}
 			catch (Exception e)
 			{

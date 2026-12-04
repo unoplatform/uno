@@ -126,7 +126,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(Visibility.Visible, GetEditableText(SUT).Visibility);
 		}
 
-		private TextBox GetEditableText(ComboBox comboBox) => comboBox.FindFirstChild<TextBox>(c => c.Name == "EditableText");
+		private TextBox GetEditableText(ComboBox comboBox) => comboBox.FindFirstDescendant<TextBox>(c => c.Name == "EditableText");
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
@@ -377,7 +377,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			WindowHelper.WindowContent = comboBox;
 			await WindowHelper.WaitForLoaded(comboBox);
 
-			var placeholderTextBlock = comboBox.FindFirstChild<TextBlock>(tb => tb.Name == "PlaceholderTextBlock");
+			var placeholderTextBlock = comboBox.FindFirstDescendant<TextBlock>(tb => tb.Name == "PlaceholderTextBlock");
 
 			Assert.IsNotNull(placeholderTextBlock);
 
@@ -1132,6 +1132,82 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(!isTextSearchEnabled, comboBox.IsDropDownOpen);
 		}
 
+#if HAS_UNO
+		[TestMethod]
+		[RequiresFullWindow]
+		[RunsOnUIThread]
+		[DataRow(Uno.UI.Xaml.Controls.DropDownPlacement.Below, true, false)]
+		[DataRow(Uno.UI.Xaml.Controls.DropDownPlacement.Below, false, true)]
+		[DataRow(Uno.UI.Xaml.Controls.DropDownPlacement.Above, true, true)]
+		[DataRow(Uno.UI.Xaml.Controls.DropDownPlacement.Centered, true, false)]
+		[DataRow(Uno.UI.Xaml.Controls.DropDownPlacement.Centered, false, true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26881")]
+#if RUNTIME_NATIVE_AOT
+		[Ignore("DataRowAttribute.GetData() wraps data in an extra array under NativeAOT; not yet understood why.")]
+#endif  // RUNTIME_NATIVE_AOT
+		public async Task When_Header_Or_Description_DropDown_Aligns_With_Background(Uno.UI.Xaml.Controls.DropDownPlacement placement, bool hasHeader, bool hasDescription)
+		{
+			var comboBox = new ComboBox
+			{
+				Width = 300,
+				Margin = new Thickness(150, 300, 0, 0),
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				ItemsSource = new[] { "one", "two", "three" },
+				SelectedIndex = 1,
+			};
+			if (hasHeader)
+			{
+				comboBox.Header = "Header";
+			}
+			if (hasDescription)
+			{
+				comboBox.Description = "Description";
+			}
+			Uno.UI.Xaml.Controls.ComboBox.SetDropDownPreferredPlacement(comboBox, placement);
+
+			WindowHelper.WindowContent = new Grid { Children = { comboBox } };
+			await WindowHelper.WaitForLoaded(comboBox);
+
+			try
+			{
+				var background = comboBox.GetTemplateChild<FrameworkElement>("Background") ?? throw new InvalidOperationException("Failed to find the Background part");
+				var backgroundBounds = background.GetAbsoluteBounds();
+				var comboBoxBounds = comboBox.GetAbsoluteBounds();
+				Assert.IsGreaterThan(backgroundBounds.Height + 1, comboBoxBounds.Height, "The header/description should make the control taller than its field.");
+
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+
+				var popup = VisualTreeHelper.GetOpenPopupsForXamlRoot(comboBox.XamlRoot).FirstOrDefault();
+				Assert.IsNotNull(popup);
+				var child = (FrameworkElement)popup.Child;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				var dropDownBounds = child.GetAbsoluteBounds();
+
+				const double tolerance = 1.5;
+				switch (placement)
+				{
+					case Uno.UI.Xaml.Controls.DropDownPlacement.Below:
+						Assert.AreEqual(backgroundBounds.Bottom, dropDownBounds.Top, tolerance);
+						break;
+					case Uno.UI.Xaml.Controls.DropDownPlacement.Above:
+						Assert.AreEqual(backgroundBounds.Top, dropDownBounds.Bottom, tolerance);
+						break;
+					default:
+						Assert.AreEqual(backgroundBounds.GetCenter().Y, dropDownBounds.GetCenter().Y, tolerance);
+						break;
+				}
+				Assert.AreEqual(backgroundBounds.Left, dropDownBounds.Left, tolerance);
+				Assert.IsGreaterThanOrEqualTo(backgroundBounds.Width - tolerance, dropDownBounds.Width);
+			}
+			finally
+			{
+				comboBox.IsDropDownOpen = false;
+			}
+		}
+#endif
+
 		[TestMethod]
 		[RequiresFullWindow]
 		[RunsOnUIThread]
@@ -1245,7 +1321,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsLessThan(1.0, Math.Abs(destination - sv.VerticalOffset), $"Expect sv.VerticalOffset to be near {destination:0.##}, got: {sv.VerticalOffset:0.##}");
 
 			// force an arrange
-			var cbi = sv.FindFirstChild<ComboBoxItem>();
+			var cbi = sv.FindFirstDescendant<ComboBoxItem>();
 			cbi.InvalidateArrange();
 			await UITestHelper.WaitForIdle();
 			Assert.IsLessThan(1.0, Math.Abs(destination - sv.VerticalOffset), $"Expect sv.VerticalOffset to be still near {destination:0.##}, got: {sv.VerticalOffset:0.##}");

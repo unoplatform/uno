@@ -154,6 +154,25 @@ public partial class BindingTests
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_FallbackValueThemeResource_Binding_Set_Again()
+	{
+		var SUT = new FallbackValueThemeResource();
+		await UITestHelper.Load(SUT);
+
+		var myBtn = SUT.myBtn;
+		myBtn.SetBinding(Control.ForegroundProperty, myBtn.GetBindingExpression(Control.ForegroundProperty).ParentBinding);
+		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)myBtn.Foreground).Color);
+
+		using (ThemeHelper.UseDarkTheme())
+		{
+			Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)myBtn.Foreground).Color);
+		}
+
+		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)myBtn.Foreground).Color);
+	}
+
+	[TestMethod]
 	public async Task When_XBind_To_Const_Page()
 	{
 		var SUT = new XBindConstPage();

@@ -15,6 +15,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 {
 	public partial class Timeline
 	{
+		// Whether an animation reaches its end on time even when no frame comes (a hidden or minimized window). Only one
+		// that repeats forever opts out: it would replay without frames for as long as the window stays hidden, while a
+		// bounded repeat still has to raise Completed.
+		internal static bool EndsWithoutFrames(RepeatBehavior repeatBehavior) => repeatBehavior.Type != RepeatBehaviorType.Forever;
+
 		private protected partial class AnimationImplementation<T> : IDisposable where T : struct
 		{
 			private static readonly IEventProvider _trace = Tracing.Get(TraceProvider.Id);
@@ -232,6 +237,11 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_animator.SetEasingFunction(this.EasingFunction); //Set the Easing Function of the animator
 
 				SetAnimatorDuration();//Set the duration of the animator
+
+				if (_animator is CPUBoundAnimator<T> cpuBound)
+				{
+					cpuBound.EndsWithoutFrames = EndsWithoutFrames(_owner.RepeatBehavior);
+				}
 
 				_animator.DisposeWith(_subscriptions);
 

@@ -15,19 +15,20 @@ parameters:
   # UNO_* variables handed to the app through the URL's env= parameter, e.g. 'UNO_WEBGPU=1'.
   appEnvironment: ''
   chromeFlags: ''
-  # One matrix job per group; the suite is split evenly across them.
-  testGroups: [0, 1, 2, 3]
   # Browser window (and virtual screen) size, as WIDTHxHEIGHT.
   browserSize: '1920x1080'
+  # One matrix job per group; the suite is split evenly across them. Two groups keep browser starts and app loads
+  # down while each group stays under an hour.
+  testGroups: [0, 1]
   # How long a group may run before it is reported as stalled; the job timeout leaves room for the setup steps.
-  resultsTimeoutMinutes: 35
-  jobTimeoutInMinutes: 60
+  resultsTimeoutMinutes: 60
+  jobTimeoutInMinutes: 80
   # Overrides the job's run condition, e.g. to skip a lane on pull requests that don't need it.
   condition: ''
 
 jobs:
 ##
-## WebAssembly Skia
+## WebAssembly (Interpreter)
 ##
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
@@ -107,7 +108,7 @@ jobs:
     timeoutInMinutes: 10
 
   - bash: build/test-scripts/wasm-run-skia-runtime-tests.sh
-    displayName: Run WebAssembly ${{ parameters.renderer }} Runtime Tests
+    displayName: Run WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests
     env:
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
       UNO_TEST_APP_ENVIRONMENT: ${{ parameters.appEnvironment }}
@@ -119,10 +120,11 @@ jobs:
   - task: PublishTestResults@2
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
-      testRunTitle: 'WebAssembly ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-browserwasm${{ parameters.testResultLabel }}-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1

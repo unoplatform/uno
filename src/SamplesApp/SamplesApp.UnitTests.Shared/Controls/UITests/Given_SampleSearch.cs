@@ -13,6 +13,8 @@ using Uno.UI.RuntimeTests;
 namespace SamplesApp.Tests;
 
 [TestClass]
+// The SamplesApp runner and shell UI only matter on Uno heads.
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 public class Given_SampleSearch
 {
 	private static SampleChooserContent Sample(string name, string category = "Misc", Type? type = null) => new()
