@@ -6,78 +6,65 @@ parameters:
   xCodeRootBuild: ''
   poolName: ''
   XAML_FLAVOR_BUILD: ''
-  # The app to test: the portable JIT build, or a NativeAOT publish (.azure-devops-tests-desktop-nativeaot-build.yml).
-  artifactName: 'samplesapp-desktop-skia'
-  nativeAot: false
-  # Appended to job names, result files and retry lists, so a NativeAOT lane doesn't collide with the JIT one.
-  testResultLabel: ''
-  # The NativeAOT build job, when it runs in the same stage.
-  dependsOn: ''
 
 jobs:
 ##
 ## Windows
 ##
 
-- ${{ if ne(parameters.nativeAot, true) }}:
-  - job: Skia_Windows_Screenshot_Tests
-    displayName: 'Snapshot Tests'
-    timeoutInMinutes: 60
-    cancelTimeoutInMinutes: 0
-
-    pool:
-      vmImage: ${{ parameters.vmImage }}
-
-    variables:
-      SamplesAppArtifactName: samplesapp-desktop-skia
-      SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-
-      XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
-
-    steps:
-    - checkout: none
-
-    - task: DownloadPipelineArtifact@2
-      displayName: Downloading $(SamplesAppArtifactName)
-      inputs:
-        artifact: $(SamplesAppArtifactName)
-        path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-
-    - template: ../templates/dotnet-install.yml
-      parameters:
-        haveCheckout: false
-
-    - script: |
-          cd $(SamplesAppArtifactPath)
-          dotnet SamplesApp.dll --auto-screenshots=$(build.artifactstagingdirectory)/screenshots/skia-windows-screenshots
-
-      displayName: Run Snapshot Tests
-
-    - task: PublishBuildArtifacts@1
-      condition: always()
-      retryCountOnTaskFailure: 3
-      inputs:
-        PathtoPublish: $(build.artifactstagingdirectory)
-        ArtifactName: screenshot-tests-results
-        ArtifactType: Container
-
-- job: Skia_Windows_Runtime_Tests_Build${{ replace(parameters.testResultLabel, '-', '_') }}
-  displayName: 'Skia Runtime Tests'
+- job: Skia_Windows_Screenshot_Tests
+  displayName: 'Snapshot Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
-  ${{ if ne(parameters.dependsOn, '') }}:
-    dependsOn: ${{ parameters.dependsOn }}
 
   pool:
     vmImage: ${{ parameters.vmImage }}
 
   variables:
-    SamplesAppArtifactName: ${{ parameters.artifactName }}
+    SamplesAppArtifactName: samplesapp-desktop-skia
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-    UNO_TEST_APP_NATIVE: ${{ lower(parameters.nativeAot) }}
-    UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
-    ${{ if ne(parameters.nativeAot, true) }}:
-      UnoEnableHRuntimeTests: true
+
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+
+  steps:
+  - checkout: none
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Downloading $(SamplesAppArtifactName)
+    inputs:
+      artifact: $(SamplesAppArtifactName)
+      path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+
+  - template: ../templates/dotnet-install.yml
+    parameters:
+      haveCheckout: false
+
+  - script: |
+        cd $(SamplesAppArtifactPath)
+        dotnet SamplesApp.dll --auto-screenshots=$(build.artifactstagingdirectory)/screenshots/skia-windows-screenshots
+
+    displayName: Run Snapshot Tests
+
+  - task: PublishBuildArtifacts@1
+    condition: always()
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.artifactstagingdirectory)
+      ArtifactName: screenshot-tests-results
+      ArtifactType: Container
+
+- job: Skia_Windows_Runtime_Tests_Build
+  displayName: 'Skia Runtime Tests'
+  timeoutInMinutes: 60
+  cancelTimeoutInMinutes: 0
+
+  pool:
+    vmImage: ${{ parameters.vmImage }}
+
+  variables:
+    SamplesAppArtifactName: samplesapp-desktop-skia
+    SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+    UnoEnableHRuntimeTests: true
 
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
 
@@ -94,23 +81,21 @@ jobs:
     continueOnError: true
     displayName: Download previous test runs failed tests
     inputs:
-      artifact: runtime-tests-desktop-skia-windows${{ parameters.testResultLabel }}-failures
+      artifact: runtime-tests-desktop-skia-windows-failures
       path: '$(build.sourcesdirectory)/build/uitests-failure-results'
 
   - template: ../templates/dotnet-install.yml
 
-  # The Hot Reload and ALC tests' secondary apps; NativeAOT can't load them, and skips those tests.
-  - ${{ if ne(parameters.nativeAot, true) }}:
-    - script: |
-        # Build source generators for hot reload runtime tests
-        # Used to build the hot reload and ALC test secondary app during runtime tests
-        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
-        dotnet build -c Debug
-        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
-        dotnet build -c Debug
-        cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
-        dotnet build -c Debug
-      displayName: Build HR dependencies
+  - script: |
+      # Build source generators for hot reload runtime tests
+      # Used to build the hot reload and ALC test secondary app during runtime tests
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+      dotnet build -c Debug
+    displayName: Build HR dependencies
 
   - pwsh: build/test-scripts/run-windows-skia-runtime-tests.ps1
     displayName: Run Skia Runtime Tests
@@ -118,12 +103,9 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      ${{ if eq(parameters.nativeAot, true) }}:
-        testRunTitle: 'Windows (NativeAOT) Skia Runtime Tests'
-      ${{ else }}:
-        testRunTitle: 'Windows (JIT) Skia Runtime Tests'
+      testRunTitle: 'Windows (JIT) Skia Runtime Tests'
       testResultsFormat: 'NUnit'
-      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows${{ parameters.testResultLabel }}-runtime-tests-results.xml'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-runtime-tests-results.xml'
       # The run step's list-failed --report fails the job and annotates each failed test.
       failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
@@ -134,40 +116,36 @@ jobs:
     retryCountOnTaskFailure: 3
     inputs:
       PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
-      ArtifactName: runtime-tests-desktop-skia-windows${{ parameters.testResultLabel }}-failures
+      ArtifactName: runtime-tests-desktop-skia-windows-failures
       ArtifactType: Container
 
   # An out-of-process UIA client: the only coverage of UiaRaiseStructureChangedEvent's native signature.
-  # It launches SamplesApp.dll, so it only runs against the JIT build.
-  - ${{ if ne(parameters.nativeAot, true) }}:
-    - pwsh: |
-        $results = "$(build.sourcesdirectory)/build/skia-windows-uia-probe-results.xml"
-        dotnet run --project build/test-scripts/Win32UiaEventProbe -- "$(SamplesAppArtifactPath)/SamplesApp.dll" $results
-        if ($LASTEXITCODE -ne 0) {
-          if (Test-Path "$results.log") { Get-Content "$results.log" -Tail 200 }
-          throw "Win32UiaEventProbe failed."
-        }
-      displayName: Run UIA Structure Event Probe
-      condition: succeededOrFailed()
+  - pwsh: |
+      $results = "$(build.sourcesdirectory)/build/skia-windows-uia-probe-results.xml"
+      dotnet run --project build/test-scripts/Win32UiaEventProbe -- "$(SamplesAppArtifactPath)/SamplesApp.dll" $results
+      if ($LASTEXITCODE -ne 0) {
+        if (Test-Path "$results.log") { Get-Content "$results.log" -Tail 200 }
+        throw "Win32UiaEventProbe failed."
+      }
+    displayName: Run UIA Structure Event Probe
+    condition: succeededOrFailed()
 
-    - task: PublishTestResults@2
-      condition: succeededOrFailed()
-      inputs:
-        testRunTitle: 'Windows UIA Structure Event Probe'
-        testResultsFormat: 'NUnit'
-        testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-uia-probe-results.xml'
-        failTaskOnFailedTests: true
-        failTaskOnMissingResultsFile: true
+  - task: PublishTestResults@2
+    condition: succeededOrFailed()
+    inputs:
+      testRunTitle: 'Windows UIA Structure Event Probe'
+      testResultsFormat: 'NUnit'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-uia-probe-results.xml'
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true
 
 # The same artifact and script as the Skia lane, rendering through the WebGPU backend. Hosted agents have no GPU, so
 # wgpu runs on Mesa's lavapipe (llvmpipe behind Vulkan) rather than D3D12 WARP: measured 2.75x faster, which lets the
 # whole suite run in one job (on WARP it took four, about an hour of agent time).
-- job: Skia_Windows_WebGpu_Runtime_Tests${{ replace(parameters.testResultLabel, '-', '_') }}
+- job: Skia_Windows_WebGpu_Runtime_Tests
   displayName: 'WebGPU Runtime Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
-  ${{ if ne(parameters.dependsOn, '') }}:
-    dependsOn: ${{ parameters.dependsOn }}
   # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); master runs it always.
   condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))
 
@@ -175,15 +153,13 @@ jobs:
     vmImage: 'windows-2025'
 
   variables:
-    SamplesAppArtifactName: ${{ parameters.artifactName }}
+    SamplesAppArtifactName: samplesapp-desktop-skia
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-    UNO_TEST_APP_NATIVE: ${{ lower(parameters.nativeAot) }}
-    ${{ if ne(parameters.nativeAot, true) }}:
-      UnoEnableHRuntimeTests: true
+    UnoEnableHRuntimeTests: true
     UNO_WEBGPU: 1
     # wgpu's own warnings and errors: the only account of why a device was lost.
     UNO_WEBGPU_LOG: warn
-    UNO_TEST_RESULT_LABEL: -webgpu${{ parameters.testResultLabel }}
+    UNO_TEST_RESULT_LABEL: -webgpu
     # Vulkan only, so a missing lavapipe fails the run instead of quietly falling back to WARP.
     UNO_WEBGPU_BACKENDS: vulkan
     LavapipeMesaVersion: '26.2.4'
@@ -204,23 +180,21 @@ jobs:
     continueOnError: true
     displayName: Download previous test runs failed tests
     inputs:
-      artifact: runtime-tests-desktop-webgpu-windows${{ parameters.testResultLabel }}-failures
+      artifact: runtime-tests-desktop-webgpu-windows-failures
       path: '$(build.sourcesdirectory)/build/uitests-failure-results'
 
   - template: ../templates/dotnet-install.yml
 
-  # The Hot Reload and ALC tests' secondary apps; NativeAOT can't load them, and skips those tests.
-  - ${{ if ne(parameters.nativeAot, true) }}:
-    - script: |
-        # Build source generators for hot reload runtime tests
-        # Used to build the hot reload and ALC test secondary app during runtime tests
-        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
-        dotnet build -c Debug
-        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
-        dotnet build -c Debug
-        cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
-        dotnet build -c Debug
-      displayName: Build HR dependencies
+  - script: |
+      # Build source generators for hot reload runtime tests
+      # Used to build the hot reload and ALC test secondary app during runtime tests
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+      dotnet build -c Debug
+      cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+      dotnet build -c Debug
+    displayName: Build HR dependencies
 
   - pwsh: |
       $ErrorActionPreference = 'Stop'
@@ -253,12 +227,9 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      ${{ if eq(parameters.nativeAot, true) }}:
-        testRunTitle: 'Windows (NativeAOT) WebGPU Runtime Tests'
-      ${{ else }}:
-        testRunTitle: 'Windows (JIT) WebGPU Runtime Tests'
+      testRunTitle: 'Windows (JIT) WebGPU Runtime Tests'
       testResultsFormat: 'NUnit'
-      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-webgpu${{ parameters.testResultLabel }}-runtime-tests-results.xml'
+      testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-webgpu-runtime-tests-results.xml'
       # The run step's list-failed --report fails the job and annotates each failed test.
       failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
@@ -269,5 +240,5 @@ jobs:
     retryCountOnTaskFailure: 3
     inputs:
       PathtoPublish: $(build.sourcesdirectory)/build/uitests-failure-results
-      ArtifactName: runtime-tests-desktop-webgpu-windows${{ parameters.testResultLabel }}-failures
+      ArtifactName: runtime-tests-desktop-webgpu-windows-failures
       ArtifactType: Container
