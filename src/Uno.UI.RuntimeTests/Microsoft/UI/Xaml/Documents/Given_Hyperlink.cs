@@ -161,6 +161,55 @@ public class Given_Hyperlink
 	}
 #endif
 
+#if HAS_UNO
+	[TestMethod]
+	[RunsOnUIThread]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24677")]
+	[DataRow("Single", "PointerOver=None Pressed=None Normal=Underline")]
+	[DataRow("None", "PointerOver=None Pressed=None Normal=None")]
+	public async Task When_PointerOver_And_Pressed_Then_Underline_Follows_HyperlinkUnderlineVisible(string underlineStyle, string expected)
+	{
+		var stackPanel = (StackPanel)XamlReader.Load($"""
+			<StackPanel xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
+				<TextBlock><Hyperlink UnderlineStyle="{underlineStyle}">Hello</Hyperlink></TextBlock>
+				<TextBlock Text="Bye" />
+			</StackPanel>
+			""");
+
+		WindowHelper.WindowContent = stackPanel;
+		await WindowHelper.WaitForLoaded(stackPanel);
+		await WindowHelper.WaitForIdle();
+
+		var tb1 = (TextBlock)stackPanel.Children[0];
+		var tb2 = (TextBlock)stackPanel.Children[1];
+		var hyperlink = (Hyperlink)tb1.Inlines.Single();
+
+		// The Fluent resources hide the underline outside the normal state.
+		Assert.IsFalse((bool)Application.Current.Resources["HyperlinkUnderlineVisible"]);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+
+		mouse.MoveTo(tb1.GetAbsoluteBounds().GetCenter());
+		await WindowHelper.WaitForIdle();
+		var pointerOver = hyperlink.TextDecorations;
+
+		mouse.Press();
+		await WindowHelper.WaitForIdle();
+		var pressed = hyperlink.TextDecorations;
+
+		mouse.Release();
+		mouse.MoveTo(tb2.GetAbsoluteBounds().GetCenter());
+		await WindowHelper.WaitForIdle();
+		var normal = hyperlink.TextDecorations;
+
+		Assert.AreEqual(expected, $"PointerOver={pointerOver} Pressed={pressed} Normal={normal}");
+	}
+#endif
+
 	[TestMethod]
 	[RunsOnUIThread]
 	[DataRow(true, false, "#FF0078D7")]

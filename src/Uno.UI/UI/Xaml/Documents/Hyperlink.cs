@@ -134,11 +134,19 @@ namespace Microsoft.UI.Xaml.Documents
 				)
 			);
 
-		private void OnUnderlineStyleChanged()
+		private void OnUnderlineStyleChanged() => UpdateUnderline();
+
+		// MUX Reference: CHyperlink::UpdateUnderline - Hyperlink.cpp:663-703. When the HyperlinkUnderlineVisible resource
+		// is False (the Fluent default), the underline is only drawn in the normal state, except in high contrast.
+		private void UpdateUnderline()
 		{
-			TextDecorations = UnderlineStyle == UnderlineStyle.Single
-				? TextDecorations.Underline
-				: TextDecorations.None;
+			var isNormalState = _pressedPointer is null && !_isLinkNavigationKeyDown && _hoveredPointer is null;
+			var underline = UnderlineStyle == UnderlineStyle.Single
+				&& (UnderlineVisibleResourceDirective()
+					|| Uno.UI.Xaml.Core.CoreServices.Instance.Theming.HasHighContrastTheme()
+					|| isNormalState);
+
+			TextDecorations = underline ? TextDecorations.Underline : TextDecorations.None;
 		}
 
 		#endregion
@@ -292,6 +300,8 @@ namespace Microsoft.UI.Xaml.Documents
 					}
 				}
 			}
+
+			UpdateUnderline();
 		}
 
 		[GeneratedDependencyProperty(DefaultValue = default(FocusState))]
