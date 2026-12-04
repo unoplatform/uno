@@ -599,11 +599,14 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			UpdateStateToShowMode(showOptions?.ShowMode ?? FlyoutShowMode.Standard);
 
-			// Reset forced resizing of width/height to get content's auto dimensions.
 			ResetPresenterSize();
 
 			// MUX Reference FlyoutBase_partial.cpp, FlyoutBase::Open. Only FlyoutBasePopupPanel measures the presenter with an infinite
 			// size and sizes it to its place (OnPresenterPlaced), so only its presenters get Open's sizes.
+			// TODO Uno: the date and time picker flyouts keep the plain PopupPanel, which measures with the window's size rather than
+			// an infinite one (CPopupRoot::MeasureOverride), and doesn't size the presenter to its place. Their LoopingSelectors would
+			// fill it, so their presenters keep their own size and the Width of their style, where WinUI's are NaN: placed, they come
+			// out at their MinWidth (the same value); Full, at the area's width.
 			if (GetPresenter() is { } presenter && _popup?.PopupPanel is FlyoutBasePopupPanel)
 			{
 				if (EffectivePlacement == FlyoutPlacementMode.Full && CanResizePresenter)
@@ -616,6 +619,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					m_isPresenterWidthResized = true;
 					m_isPresenterHeightResized = true;
 					m_presenterSizeBeforeResize = new Size(1, 1);
+				}
+				else
+				{
+					// Reset forced resizing of width/height to get content's auto dimensions.
+					presenter.Width = double.NaN;
+					presenter.Height = double.NaN;
 				}
 			}
 
@@ -1091,7 +1100,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				{
 					if (wasResized)
 					{
-						presenter.ClearValue(property);
+						presenter.SetValue(property, double.NaN);
 					}
 
 					return false;
@@ -1111,15 +1120,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (GetPresenter() is { } presenter)
 			{
-				// Uno clears the forced size instead of setting NaN, so a FlyoutPresenterStyle Width or Height still applies.
+				// As WinUI, the presenter's own size is NaN, whatever its style sets (FlyoutBase::Open).
 				if (m_isPresenterWidthResized)
 				{
-					presenter.ClearValue(FrameworkElement.WidthProperty);
+					presenter.Width = double.NaN;
 				}
 
 				if (m_isPresenterHeightResized)
 				{
-					presenter.ClearValue(FrameworkElement.HeightProperty);
+					presenter.Height = double.NaN;
 				}
 			}
 
