@@ -59,6 +59,14 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	/// <summary>True if the given item handle currently has a realized DOM node in this region.</summary>
 	internal bool ContainsRealizedHandle(IntPtr handle) => _realizedHandleSet.Contains(handle);
 
+	/// <summary>Gets a snapshot of the handles of the realized items.</summary>
+	internal IntPtr[] GetRealizedHandles()
+	{
+		var handles = new IntPtr[_realizedHandleSet.Count];
+		_realizedHandleSet.CopyTo(handles);
+		return handles;
+	}
+
 	/// <summary>Gets the data index of a realized item handle.</summary>
 	internal bool TryGetRealizedIndex(IntPtr handle, out int index)
 	{

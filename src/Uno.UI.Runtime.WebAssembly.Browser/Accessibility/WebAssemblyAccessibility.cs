@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
+using Windows.Foundation.Collections;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -611,7 +612,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			_virtualizedRegions.Add(region);
 
 			void OnElementPrepared(ItemsRepeater s, ItemsRepeaterElementPreparedEventArgs e)
-				=> EmitRealizedItem(region, repeater.Visual.Handle, e.Element, e.Index, repeater.ItemsSourceView?.Count ?? 0, GetVirtualizedItemRole(repeater));
+				=> EmitRealizedItem(region, repeater.Visual.Handle, e.Element, e.Index, repeater.ItemsSourceView?.Count ?? 0, VirtualizedItemDefaultRole);
 
 			void OnElementClearing(ItemsRepeater s, ItemsRepeaterElementClearingEventArgs e)
 			{
@@ -638,22 +639,21 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				var info = ItemsRepeater.GetVirtualizationInfo(itemElement);
 				if (info is not null && info.IsRealized)
 				{
-					EmitRealizedItem(region, repeater.Visual.Handle, itemElement, info.Index, totalCount, GetVirtualizedItemRole(repeater));
+					EmitRealizedItem(region, repeater.Visual.Handle, itemElement, info.Index, totalCount, VirtualizedItemDefaultRole);
 				}
 			}
 		}
 		else if (element is ListViewBase listView)
 		{
-			var isGrid = element is GridView;
 			var region = new VirtualizedSemanticRegion(
 				listView.Visual.Handle,
-				isGrid ? "grid" : "listbox",
+				"listbox",
 				listView.GetOrCreateAutomationPeer()?.GetName(),
 				listView.SelectionMode == ListViewSelectionMode.Multiple ||
 				listView.SelectionMode == ListViewSelectionMode.Extended);
 			_virtualizedRegions.Add(region);
 
-			var itemRole = GetVirtualizedItemRole(listView);
+			var itemRole = VirtualizedItemDefaultRole;
 
 			void OnContainerContentChanging(ListViewBase s, ContainerContentChangingEventArgs e)
 			{
@@ -670,8 +670,62 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				}
 			}
 
+			// Realized items carry their position and the list's size, which an insertion or a removal changes
+			// for items that are not realized or recycled by it. The containers realized by the change itself
+			// are only known after the next layout.
+			var refreshAfterLayout = false;
+
+			void RefreshRealizedItems()
+			{
+				var count = listView.Items?.Count ?? 0;
+				region.UpdateItemCount(count);
+				var current = new HashSet<IntPtr>();
+				foreach (var container in listView.MaterializedContainers.OfType<UIElement>())
+				{
+					var index = listView.IndexFromContainer(container);
+					if (index >= 0)
+					{
+						current.Add(container.Visual.Handle);
+						EmitRealizedItem(region, listView.Visual.Handle, container, index, count, itemRole, listView);
+					}
+				}
+
+				// A removed item is not necessarily recycled through ContainerContentChanging: its node would
+				// stay behind, exposing an item that no longer exists.
+				foreach (var handle in region.GetRealizedHandles())
+				{
+					if (!current.Contains(handle) && region.TryGetRealizedIndex(handle, out var staleIndex))
+					{
+						region.RemoveRealizedItem(handle, staleIndex);
+					}
+				}
+			}
+
+			void OnLayoutUpdated(object? sender, object e)
+			{
+				listView.LayoutUpdated -= OnLayoutUpdated;
+				refreshAfterLayout = false;
+				RefreshRealizedItems();
+			}
+
+			void OnItemsChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+			{
+				RefreshRealizedItems();
+				if (!refreshAfterLayout)
+				{
+					refreshAfterLayout = true;
+					listView.LayoutUpdated += OnLayoutUpdated;
+				}
+			}
+
 			listView.ContainerContentChanging += OnContainerContentChanging;
-			region.Detach = () => listView.ContainerContentChanging -= OnContainerContentChanging;
+			listView.Items.VectorChanged += OnItemsChanged;
+			region.Detach = () =>
+			{
+				listView.ContainerContentChanging -= OnContainerContentChanging;
+				listView.Items.VectorChanged -= OnItemsChanged;
+				listView.LayoutUpdated -= OnLayoutUpdated;
+			};
 
 			// Backfill already-materialized containers (the Enable-Accessibility-after-load flow).
 			var totalCount = listView.Items?.Count ?? 0;
@@ -687,9 +741,19 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	}
 
 	/// <summary>
-	/// The role of a realized item of a virtualized container, shared by its first emission and any re-emission.
+	/// The default role of a realized item of a virtualized container, shared by its first emission and any
+	/// re-emission. A grid of items has no cells, so its items are options like a list's.
 	/// </summary>
-	private static string GetVirtualizedItemRole(UIElement container) => container is GridView ? "row" : "option";
+	private const string VirtualizedItemDefaultRole = "option";
+
+	// The tabs of a TabView and the nodes of a TreeView are items of a list too, but are not options.
+	private static string GetRealizedItemRole(AutomationPeer? peer, string defaultRole)
+		=> peer?.GetAutomationControlType() switch
+		{
+			AutomationControlType.TabItem => "tab",
+			AutomationControlType.TreeItem => "treeitem",
+			_ => defaultRole,
+		};
 
 	/// <summary>
 	/// Emits a single realized virtualized item into its region — shared by the live
@@ -709,6 +773,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		}
 
 		var peer = itemElement.GetOrCreateAutomationPeer();
+		role = GetRealizedItemRole(peer, role);
 		var label = peer?.GetName() ?? string.Empty;
 		var offset = GetOffsetRelativeToSemanticParent(itemElement, containerHandle);
 		var state = GetRealizedItemState(itemElement, peer, index, listView);
@@ -726,6 +791,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		if (state.Expanded is { } expanded)
 		{
 			NativeMethods.UpdateExpandCollapseState(itemElement.Visual.Handle, expanded);
+		}
+
+		if (role == "treeitem" && peer?.GetLevel() is > 0 and var level)
+		{
+			NativeMethods.UpdateVirtualizedAriaLevel(itemElement.Visual.Handle, level);
 		}
 	}
 
@@ -2693,6 +2763,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			var handle = child.Visual.Handle;
 			_genericPathHandles.Add(handle);
 
+			// A range-valued element on the generic path (e.g. a ProgressBar) is created without its value.
+			if (role == "progressbar" && automationPeer?.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider rangeValueProvider)
+			{
+				NativeMethods.UpdateSliderValue(handle, rangeValueProvider.Value, rangeValueProvider.Minimum, rangeValueProvider.Maximum, null);
+			}
+
 			// aria-roledescription from the AUTHORED AutomationProperties.LocalizedLandmarkType /
 			// LocalizedControlType attached properties (null when unset) — NOT the peer's
 			// GetLocalized*Type(), which DEFAULTS to the role name (e.g. "button") and would restate
@@ -3013,6 +3089,14 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				this.Log().Trace($"[A11y] PROP CHANGE: Name handle={element.Visual.Handle} element={element.GetType().Name} old='{oldValue}' new='{newValue}'");
 			}
+			// A text element has a node only while it has text of its own, so its text arriving or leaving
+			// (a binding resolved after it was added, a cleared label) changes whether it is a semantic element.
+			if (element is TextBlock && HasSemanticElement(element.Visual.Handle) != IsSemanticElement(element))
+			{
+				ReAddSemanticElement(element);
+				return;
+			}
+
 			// Resolve the name as creation does: the peer name alone is empty for a control named by a
 			// LabeledBy element that has left the tree, and would drop the restored aria-label.
 			OnAutomationNameChanged(element, peer, AriaMapper.ResolveLabel(peer) ?? (string)newValue);
@@ -3710,7 +3794,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		if (isSemantic)
 		{
-			EmitRealizedItem(region, container.Visual.Handle, element, index, totalCount, GetVirtualizedItemRole(container), listView);
+			EmitRealizedItem(region, container.Visual.Handle, element, index, totalCount, VirtualizedItemDefaultRole, listView);
 		}
 
 		return true;
@@ -3942,6 +4026,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		[JSImport("globalThis.Uno.UI.Runtime.Accessibility.updateAriaLive")]
 		internal static partial void UpdateAriaLive(IntPtr handle, string ariaLive);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedAriaLevel")]
+		internal static partial void UpdateVirtualizedAriaLevel(IntPtr handle, int level);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedAriaLive")]
 		internal static partial void UpdateVirtualizedAriaLive(IntPtr handle, string ariaLive);
