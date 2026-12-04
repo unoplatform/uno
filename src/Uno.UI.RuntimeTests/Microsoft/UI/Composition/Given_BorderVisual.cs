@@ -66,4 +66,67 @@ public class Given_BorderVisual
 		await Task.CompletedTask;
 #endif
 	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24915")]
+	public async Task When_Geometry_Rebuilt_Then_Replaced_Clips_Are_Disposed()
+	{
+#if __SKIA__
+		var compositor = Compositor.GetSharedCompositor();
+
+		var border = compositor.CreateBorderVisual();
+		border.Size = new Vector2(100, 100);
+		border.CornerRadius = new CornerRadius(8);
+		border.BackgroundBrush = compositor.CreateColorBrush(Colors.Magenta);
+
+		var root = compositor.CreateContainerVisual();
+		root.Size = new Vector2(200, 200);
+		root.Children.InsertAtTop(border);
+
+		var factory = Private.Infrastructure.TestServices.WindowHelper.XamlRoot!.VisualTree.RootElement!.Visual.CompositionTarget!.Renderer!;
+		void RenderFrame()
+		{
+			using var damage = new DamageRegion();
+			var recording = factory.CreateRecording();
+			FrameRenderHelper.RecordFrame(recording, 200, 200, root, invertPath: false, damage: damage);
+			recording.Finish()?.Dispose();
+		}
+
+		var backgroundClipField = typeof(BorderVisual).GetField("_backgroundClip", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		var childClipField = typeof(BorderVisual).GetField("_childClipCausedByCornerRadius", BindingFlags.NonPublic | BindingFlags.Instance)!;
+		var clipPathField = typeof(RectangleClip).GetField("_clipPath", BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+		// Builds the clip's cached path (hit-testing and damage read it the same way), so disposing the clip is observable.
+		RectangleClip WithCachedPath(RectangleClip clip)
+		{
+			clip.GetClipPath(border)!.Release();
+			Assert.IsNotNull(clipPathField.GetValue(clip));
+			return clip;
+		}
+
+		RenderFrame();
+		var oldBackgroundClip = WithCachedPath((RectangleClip)backgroundClipField.GetValue(border)!);
+		var oldChildClip = WithCachedPath((RectangleClip)childClipField.GetValue(border)!);
+
+		border.Size = new Vector2(120, 100);
+		RenderFrame();
+
+		var newBackgroundClip = WithCachedPath((RectangleClip)backgroundClipField.GetValue(border)!);
+		var newChildClip = WithCachedPath((RectangleClip)childClipField.GetValue(border)!);
+		Assert.AreNotSame(oldBackgroundClip, newBackgroundClip);
+		Assert.AreNotSame(oldChildClip, newChildClip);
+		Assert.IsNull(clipPathField.GetValue(oldBackgroundClip), "The replaced background clip was not disposed.");
+		Assert.IsNull(clipPathField.GetValue(oldChildClip), "The replaced children clip was not disposed.");
+
+		border.Dispose();
+		Assert.IsNull(clipPathField.GetValue(newBackgroundClip), "The background clip was not disposed with the visual.");
+		Assert.IsNull(clipPathField.GetValue(newChildClip), "The children clip was not disposed with the visual.");
+		Assert.IsNull(backgroundClipField.GetValue(border));
+		Assert.IsNull(childClipField.GetValue(border));
+#else
+		await Task.CompletedTask;
+#endif
+	}
 }
