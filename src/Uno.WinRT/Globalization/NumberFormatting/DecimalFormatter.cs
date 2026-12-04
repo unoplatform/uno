@@ -38,7 +38,7 @@ namespace Windows.Globalization.NumberFormatting
 		/// The list of BCP-47 language tags, in priority order, that represent the language preferences of the user.
 		/// </param>
 		/// <param name="geographicRegion">
-		/// The two-letter ISO 3166 region code (or a region/culture name from which one can be inferred) that represents
+		/// The ISO 3166-1 alpha-2 or alpha-3 region code, or UN M49 numeric region code, that represents
 		/// the user's home geographic region.
 		/// </param>
 		public DecimalFormatter(IEnumerable<string> languages, string geographicRegion)
@@ -65,8 +65,7 @@ namespace Windows.Globalization.NumberFormatting
 		public int FractionDigits { get => _formatterHelper.FractionDigits; set => _formatterHelper.FractionDigits = value; }
 
 		/// <summary>
-		/// Gets the region used to determine the numeral system and grouping/separator conventions,
-		/// as originally provided to the constructor.
+		/// Gets the region used to determine number-format conventions, as originally provided to the constructor.
 		/// </summary>
 		public string GeographicRegion { get; }
 
