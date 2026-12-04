@@ -62,8 +62,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool m_isPresenterHeightResized;
 		private Size m_presenterSizeBeforeResize;
 		private Size? m_lastPresenterRectSize;
-		private (Size PlacementSize, Size PresenterRectSize)? m_pendingPlacement;
-		private Control m_pendingPlacementPresenter;
 		private bool m_allowPresenterResizing = true;
 
 		internal bool IsTargetPositionSet => m_isTargetPositionSet;
@@ -604,6 +602,23 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			// Reset forced resizing of width/height to get content's auto dimensions.
 			ResetPresenterSize();
 
+			// MUX Reference FlyoutBase_partial.cpp, FlyoutBase::Open. Only FlyoutBasePopupPanel measures the presenter with an infinite
+			// size and sizes it to its place (OnPresenterPlaced), so only its presenters get Open's sizes.
+			if (GetPresenter() is { } presenter && _popup?.PopupPanel is FlyoutBasePopupPanel)
+			{
+				if (EffectivePlacement == FlyoutPlacementMode.Full && CanResizePresenter)
+				{
+					// In full mode we don't need to measure the presenter's size to determine placement.
+					// By default Popup will give it infinite size, which we don't want for perf reasons.
+					// The actual size will be set after the popup is loaded. For now we'll just set size to 1.
+					presenter.Width = 1;
+					presenter.Height = 1;
+					m_isPresenterWidthResized = true;
+					m_isPresenterHeightResized = true;
+					m_presenterSizeBeforeResize = new Size(1, 1);
+				}
+			}
+
 			OnOpening();
 
 			if (m_openingCanceled)
@@ -976,7 +991,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// </summary>
 		internal void NotifyInputPaneStateChange(bool isInputPaneVisible)
 		{
-			if (!isInputPaneVisible)
+			// A full presenter keeps its size: it's placed again in the new area (FlyoutBase::NotifyInputPaneStateChange).
+			if (!isInputPaneVisible && EffectivePlacement != FlyoutPlacementMode.Full)
 			{
 				// The presenter's size was reduced by us to fit it on screen.
 				// Now that the IHM is going away, let it size itself again.
@@ -988,12 +1004,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		}
 
 		/// <summary>
-		/// Whether the presenter can be shrunk to fit next to its target, as WinUI's ResizeToFit does.
+		/// Whether the presenter is sized to its place, as WinUI's PerformPlacement does: shrunk to fit next to its target
+		/// (ResizeToFit), or given the area of a full flyout.
 		/// </summary>
 		/// <remarks>
-		/// Uno leaves out the flyouts shown at a point and the full ones: their popup panel places them from their own size.
+		/// Uno leaves out the flyouts shown at a point: their popup panel places them from their own size.
 		/// </remarks>
-		internal bool CanResizePresenter => m_allowPresenterResizing && !m_isTargetPositionSet && EffectivePlacement != FlyoutPlacementMode.Full;
+		internal bool CanResizePresenter => m_allowPresenterResizing && !m_isTargetPositionSet;
 
 		/// <summary>
 		/// The size the presenter is placed from: its size before being shrunk on each axis it was shrunk on, so it keeps the
@@ -1004,10 +1021,15 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			m_isPresenterHeightResized ? m_presenterSizeBeforeResize.Height : desiredSize.Height);
 
 		/// <summary>
-		/// Called once the popup panel placed the presenter. When that place doesn't match the presenter's size, the presenter
-		/// is sized to it after the layout pass, as WinUI does in PerformPlacement when the presenter, its target or the input
-		/// pane change.
+		/// Called once the popup panel placed the presenter, before it arranges it. When that place doesn't match the presenter's
+		/// size, the presenter is sized to it, as WinUI does in PerformPlacement when the presenter, its target or the input pane
+		/// change.
 		/// </summary>
+		/// <remarks>
+		/// WinUI sizes the presenter in its SizeChanged handler. Uno updates effective viewports while it arranges, so it sizes the
+		/// presenter before arranging it: arranged first at the unconstrained size it was measured at, the presenter would let a
+		/// virtualizing panel in it realize all its items, which doesn't happen on WinUI.
+		/// </remarks>
 		internal void OnPresenterPlaced(Size placementSize, Size presenterRectSize, Size desiredSize)
 		{
 			if (!CanResizePresenter || AreClose(presenterRectSize, desiredSize))
@@ -1031,29 +1053,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				return;
 			}
 
-			m_pendingPlacement = (placementSize, presenterRectSize);
-
-			if (m_pendingPlacementPresenter is null && GetPresenter() is { } presenter)
-			{
-				m_pendingPlacementPresenter = presenter;
-				presenter.LayoutUpdated += OnPresenterLayoutUpdated;
-			}
-		}
-
-		private void OnPresenterLayoutUpdated(object sender, object args)
-		{
-			// LayoutUpdated has no sender, as in WinUI: unsubscribe from the presenter it was added to, which may since have been replaced.
-			if (m_pendingPlacementPresenter is { } presenter)
-			{
-				presenter.LayoutUpdated -= OnPresenterLayoutUpdated;
-				m_pendingPlacementPresenter = null;
-			}
-
-			if (m_pendingPlacement is { } pendingPlacement)
-			{
-				m_pendingPlacement = null;
-				PerformPlacement(pendingPlacement.PlacementSize, pendingPlacement.PresenterRectSize);
-			}
+			PerformPlacement(placementSize, presenterRectSize);
 		}
 
 		// MUX Reference FlyoutBase_partial.cpp (PerformPlacement), commit b9fa30e549de859f15fb84f153cc6136b981d10a: only the
@@ -1126,10 +1126,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			m_isPresenterWidthResized = false;
 			m_isPresenterHeightResized = false;
 			m_lastPresenterRectSize = null;
-			m_pendingPlacement = null;
 		}
 
-		private static bool AreClose(double value1, double value2) => Math.Abs(value1 - value2) < 0.5;
+		// As WinUI's PerformPlacement, which compares the presenter's size with its place exactly.
+		private static bool AreClose(double value1, double value2) => value1 == value2;
 
 		private static bool AreClose(Size size1, Size size2) => AreClose(size1.Width, size2.Width) && AreClose(size1.Height, size2.Height);
 
