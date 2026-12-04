@@ -1087,66 +1087,85 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		private static string GetSelectionState(ComboBox comboBox, int index)
-			=> VisualStateManager.GetCurrentState((Control)comboBox.ContainerFromIndex(index), "CommonStates")?.Name;
+		{
+			var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(comboBox.ContainerFromIndex(index), 0);
+			return VisualStateManager.GetVisualStateGroups(templateRoot).FirstOrDefault(g => g.Name == "CommonStates")?.CurrentState?.Name;
+		}
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper doesn't send keys on WinAppSDK
 		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Highlight_Follows_Focus()
 		{
 			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
 
 			await UITestHelper.Load(comboBox);
-			comboBox.Focus(FocusState.Keyboard);
-			comboBox.IsDropDownOpen = true;
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
+			try
+			{
+				comboBox.Focus(FocusState.Keyboard);
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
 
-			await KeyboardHelper.Down();
-			await KeyboardHelper.Down();
-			await WindowHelper.WaitForIdle();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Down();
+				await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual("Selected", GetSelectionState(comboBox, 2), "The item with keyboard focus must show the selection highlight.");
-			Assert.AreNotEqual("Selected", GetSelectionState(comboBox, 0), "The previously selected item must lose the highlight.");
+				Assert.AreEqual("Selected", GetSelectionState(comboBox, 2), "The item with keyboard focus must show the selection highlight.");
+				Assert.AreNotEqual("Selected", GetSelectionState(comboBox, 0), "The previously selected item must lose the highlight.");
 
-			await KeyboardHelper.Up();
-			await WindowHelper.WaitForIdle();
+				await KeyboardHelper.Up();
+				await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual("Selected", GetSelectionState(comboBox, 1));
-			Assert.AreNotEqual("Selected", GetSelectionState(comboBox, 2));
-			Assert.AreEqual(0, comboBox.SelectedIndex, "The default SelectionChangedTrigger commits on Enter, not while navigating.");
+				Assert.AreEqual("Selected", GetSelectionState(comboBox, 1));
+				Assert.AreNotEqual("Selected", GetSelectionState(comboBox, 2));
+				Assert.AreEqual(0, comboBox.SelectedIndex, "The default SelectionChangedTrigger commits on Enter, not while navigating.");
+			}
+			finally
+			{
+				comboBox.IsDropDownOpen = false;
+			}
 		}
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper doesn't send keys on WinAppSDK
 		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Enter_Commits_And_Escape_Restores()
 		{
 			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
 
 			await UITestHelper.Load(comboBox);
-			comboBox.Focus(FocusState.Keyboard);
-			comboBox.IsDropDownOpen = true;
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
+			try
+			{
+				comboBox.Focus(FocusState.Keyboard);
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
 
-			await KeyboardHelper.Down();
-			await KeyboardHelper.Down();
-			await KeyboardHelper.Escape();
-			await WindowHelper.WaitForIdle();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Escape();
+				await WindowHelper.WaitForIdle();
 
-			Assert.IsFalse(comboBox.IsDropDownOpen);
-			Assert.AreEqual(0, comboBox.SelectedIndex, "Escape keeps the original selection.");
+				Assert.IsFalse(comboBox.IsDropDownOpen);
+				Assert.AreEqual(0, comboBox.SelectedIndex, "Escape keeps the original selection.");
 
-			comboBox.IsDropDownOpen = true;
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
 
-			await KeyboardHelper.Down();
-			await KeyboardHelper.Down();
-			await KeyboardHelper.Enter();
-			await WindowHelper.WaitForIdle();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Enter();
+				await WindowHelper.WaitForIdle();
 
-			Assert.IsFalse(comboBox.IsDropDownOpen);
-			Assert.AreEqual(2, comboBox.SelectedIndex, "Enter commits the focused item.");
+				Assert.IsFalse(comboBox.IsDropDownOpen);
+				Assert.AreEqual(2, comboBox.SelectedIndex, "Enter commits the focused item.");
+			}
+			finally
+			{
+				comboBox.IsDropDownOpen = false;
+			}
 		}
 
 		[TestMethod]
