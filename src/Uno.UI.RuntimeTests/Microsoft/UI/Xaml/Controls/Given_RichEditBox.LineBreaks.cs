@@ -108,11 +108,15 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26853")]
+	// CreateClipboardDataPackage is Uno-internal, and WinUI's copy of a final-EOP-only range is unmeasured.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public void When_Only_Final_Paragraph_Mark_Is_Copied_Then_Nothing_Is_Copied()
 	{
+#if HAS_UNO
 		var document = new RichEditBox().Document;
 		document.SetText(TextSetOptions.None, string.Empty);
 
 		Assert.IsNull(document.CreateClipboardDataPackage(0, document.Selection.StoryLength));
+#endif
 	}
 }
