@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using Uno.UI.Runtime;
 
 namespace Uno.UI.Hosting;
 
@@ -11,6 +12,7 @@ public static class HostBuilder
 	/// </summary>
 	public static IUnoPlatformHostBuilder UseWayland(this IUnoPlatformHostBuilder builder)
 	{
+		LinuxBackgroundTaskExtensions.Register();
 		builder.AddHostBuilder(() => new WaylandHostBuilder());
 		return builder;
 	}
@@ -22,6 +24,7 @@ public static class HostBuilder
 	{
 		// Eager: AddHostBuilder defers the callback, so a null would only fault when the host is built.
 		ArgumentNullException.ThrowIfNull(action);
+		LinuxBackgroundTaskExtensions.Register();
 
 		builder.AddHostBuilder(() =>
 		{
