@@ -73,8 +73,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			if (KeyFrames.Any())
 			{
-				var lastKeyTime = KeyFrames.Max(kf => kf.KeyTime);
-				return lastKeyTime.TimeSpan;
+				return KeyFrameOrdering.MaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)!.Value;
 			}
 
 			return base.GetCalculatedDuration();
@@ -273,7 +272,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		/// </summary>
 		private void Fill()
 		{
-			var lastKeyFrame = KeyFrames.MaxBy(k => k.KeyTime.TimeSpan);
+			var lastKeyFrame = KeyFrameOrdering.FirstAtMaxKeyTime(KeyFrames, k => k.KeyTime.TimeSpan)!;
 
 			_frameScheduler?.Dispose();
 			_frameScheduler = null;
