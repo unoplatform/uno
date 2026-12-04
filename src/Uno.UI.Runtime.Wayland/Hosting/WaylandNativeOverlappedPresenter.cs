@@ -10,6 +10,9 @@ internal sealed class WaylandNativeOverlappedPresenter(WaylandWindowWrapper wrap
 {
 	public OverlappedPresenterState State => wrapper.PresenterState;
 
+	// Configures report maximize and restore; a minimize, which the compositor never reports, is published here.
+	public bool ReportsStateChanges => true;
+
 	public void SetIsResizable(bool isResizable) => wrapper.SetIsResizable(isResizable);
 
 	public void SetIsModal(bool isModal)
@@ -27,7 +30,13 @@ internal sealed class WaylandNativeOverlappedPresenter(WaylandWindowWrapper wrap
 
 	public void Maximize() => wrapper.Maximize();
 
-	public void Minimize(bool activateWindow) => wrapper.Minimize();
+	public void Minimize(bool activateWindow)
+	{
+		if (wrapper.Minimize())
+		{
+			wrapper.PublishPresenterChange();
+		}
+	}
 
 	public void Restore(bool activateWindow) => wrapper.Restore(activateWindow);
 
