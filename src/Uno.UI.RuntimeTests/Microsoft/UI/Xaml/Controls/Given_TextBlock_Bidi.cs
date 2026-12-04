@@ -420,4 +420,38 @@ public class Given_TextBlock_Bidi
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno's shaping cache
+	public async Task When_Width_Changes_A_Reused_Shaping_Keeps_The_Run_Embedding()
+	{
+#if HAS_UNO
+		// A layout that reuses the shaping opens the paragraph bidi again for its line reordering: the runs' embedding must
+		// come back with it.
+		var sut = CreateTextBlock(FlowDirection.LeftToRight, R("ab", Colors.Blue, FlowDirection.RightToLeft), R("!!", Colors.Red, FlowDirection.RightToLeft));
+		sut.TextWrapping = TextWrapping.Wrap;
+		sut.Width = 300;
+		try
+		{
+			var (host, bitmap) = await Show(sut);
+			var (blue, red) = (InkX(bitmap, Colors.Blue), InkX(bitmap, Colors.Red));
+			Assert.IsTrue(red.Max < blue.Min, $"Precondition: \"!!\" ({red}) is drawn left of \"ab\" ({blue}).");
+			var before = (UnicodeText)sut.ParsedText;
+
+			sut.Width = 240;
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(((UnicodeText)sut.ParsedText).SharesShapingWith(before), "Precondition: the width change reuses the shaping.");
+			bitmap = await Capture(host);
+			(blue, red) = (InkX(bitmap, Colors.Blue), InkX(bitmap, Colors.Red));
+
+			Assert.IsTrue(red.Max < blue.Min, $"\"!!\" ({red}) should still be drawn left of \"ab\" ({blue}) once the shaping is reused.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+#else
+		await Task.CompletedTask;
+#endif
+	}
 }
