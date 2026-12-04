@@ -141,6 +141,7 @@ public class Given_ScrollView
 	/// (CInteractionTracker::ScrollToPosition in the lifted compositor).
 	/// </summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Notch_Then_Follows_The_WinUI_Curve()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -153,6 +154,7 @@ public class Given_ScrollView
 
 	/// <summary>A notch clamped at the end shortens the curve by the share of it that is left (CalculatePositionAnimationDuration).</summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Notch_Clamped_At_The_End_Then_Curve_Is_Shortened()
 	{
 		var (sut, bounds) = await LoadTallScrollView();

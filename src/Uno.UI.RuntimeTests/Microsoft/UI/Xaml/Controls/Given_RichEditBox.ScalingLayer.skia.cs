@@ -866,6 +866,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public void When_Million_Character_Story_Uses_Bounded_Pieces_For_Thousands_Of_Local_Edits()
 	{
 		const int initialLength = 1_000_000;

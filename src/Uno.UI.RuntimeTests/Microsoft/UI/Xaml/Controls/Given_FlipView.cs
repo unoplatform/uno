@@ -688,6 +688,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaMacOS)]
 		// The same flakiness shows on the GPU-less WebGPU CI agents.
 		[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+		[PlatformSensitive]
 		public async Task When_TouchFlick_Then_FlipOneItem()
 		{
 			var flipView = new FlipView()

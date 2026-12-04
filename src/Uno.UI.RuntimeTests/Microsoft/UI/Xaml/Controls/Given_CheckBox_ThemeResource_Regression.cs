@@ -224,6 +224,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_App_Override_Checked_Resolves_On_Matching_App_Theme_Leaf()
 		{
 			// SampleFont is aliased by the overrides dictionary (ContentControlThemeFontFamily); merge it plus the

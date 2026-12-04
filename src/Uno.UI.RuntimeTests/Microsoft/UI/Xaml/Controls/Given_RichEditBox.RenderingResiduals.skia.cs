@@ -77,6 +77,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformSensitive]
 	public async Task When_Local_Edit_Rebuilds_Only_Affected_Bounded_Paragraph()
 	{
 		const int paragraphCount = 200;
