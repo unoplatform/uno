@@ -776,6 +776,8 @@ public class Given_CompositionTarget
 		using var replacement = new PreservingSoftwareSwapChain();
 		await PresentTo(target, replacement);
 		Assert.AreEqual(Colors.Red, replacement.GetPixel(x, y), "The replacement swapchain was left unpainted.");
+		// Null damage: the whole target was cleared and replayed, not only a damaged region.
+		Assert.IsNull(replacement.LastPresentDamage, "The replacement swapchain was not repainted whole.");
 	}
 
 	private static async Task PresentTo(CompositionTarget target, PreservingSoftwareSwapChain swapChain)
@@ -811,9 +813,9 @@ public class Given_CompositionTarget
 			return _target;
 		}
 
-		public void Present(Rect[] damage)
-		{
-		}
+		public Rect[] LastPresentDamage { get; private set; }
+
+		public void Present(Rect[] damage) => LastPresentDamage = damage;
 
 		public Windows.UI.Color GetPixel(int x, int y)
 		{
