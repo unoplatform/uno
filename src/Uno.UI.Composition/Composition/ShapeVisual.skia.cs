@@ -1,10 +1,10 @@
 ﻿#nullable enable
 
+using Uno.UI.Composition.Drawing;
 using System;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using SkiaSharp;
 using Uno.UI.Composition;
 using Windows.Foundation;
 
@@ -13,13 +13,11 @@ namespace Microsoft.UI.Composition;
 public partial class ShapeVisual
 {
 	/// <inheritdoc />
-	internal override SKPath? Paint(in PaintingSession session)
+	internal override void Paint(in PaintingSession session)
 	{
-		var canvas = session.Canvas;
-
 		if (Size.X == 0 || Size.Y == 0)
 		{
-			return null;
+			return;
 		}
 
 		// TODO: ShapeVisuals should be clipping to the size rect. However, this breaks shapes for us because
@@ -27,15 +25,18 @@ public partial class ShapeVisual
 		// the WinUI implementation doesn't use ShapeVisuals for shapes, but a combination of ContainerVisuals and
 		// SpriteVisuals. When_StrokeThickness_Is_GreaterThan_Or_Equals_Width and
 		// When_Border_CornerRadius_HitTesting fail when you uncomment the following line.
-		// canvas.ClipRect(new SKRect(0, 0, Size.X, Size.Y));
+		// session.Session.ClipRect(new Rect(0, 0, Size.X, Size.Y));
 
 		// TODO: ViewBox.Stretch, ViewBox.HorizontalAlignmentRatio and ViewBox.VerticalAlignmentRatio
-		if (ViewBox is not null)
+		// Scoped to the shapes: repainting every frame paints straight into the session the children draw in next.
+		var viewBox = ViewBox;
+		if (viewBox is not null)
 		{
-			canvas.Scale(
-				ViewBox.Size.X > 0 ? Size.X / ViewBox.Size.X : 1,
-				ViewBox.Size.Y > 0 ? Size.Y / ViewBox.Size.Y : 1);
-			canvas.Translate(-ViewBox.Offset.X, -ViewBox.Offset.Y); // translate before scaling
+			session.Session.Save();
+			session.Session.Scale(
+				viewBox.Size.X > 0 ? Size.X / viewBox.Size.X : 1,
+				viewBox.Size.Y > 0 ? Size.Y / viewBox.Size.Y : 1);
+			session.Session.Translate(-viewBox.Offset.X, -viewBox.Offset.Y); // translate before scaling
 		}
 
 		if (_shapes is { Count: not 0 } shapes)
@@ -46,9 +47,12 @@ public partial class ShapeVisual
 			}
 		}
 
-		base.Paint(in session);
+		if (viewBox is not null)
+		{
+			session.Session.Restore();
+		}
 
-		return BuildOwnContentPath();
+		base.Paint(in session);
 	}
 
 	// Queried once per shape element per frame, so these walk the collection by index: the LINQ chains
@@ -127,107 +131,205 @@ public partial class ShapeVisual
 		return false;
 	}
 
-	internal override bool TryGetLocalContentBounds(out SKRect localBounds)
+	internal override bool TryGetLocalContentBounds(out Rect localBounds)
 	{
 		localBounds = default;
 
+		if (_shapes is not { Count: > 0 })
+		{
+			return ShadowState is null;
+		}
+
+		return base.TryGetLocalContentBounds(out localBounds);
+	}
+
+	// The union of each shape's bounds: unioning the geometries themselves costs more with every shape, which a
+	// visual of thousands of shapes repaints every frame can't afford just for its damage bounds.
+	private protected override bool TryBuildPaintedBounds(out Rect bounds)
+	{
+		bounds = default;
 		if (_shapes is not { Count: > 0 } shapes)
 		{
-			if (ShadowState is not null)
-			{
-				return false;
-			}
-			localBounds = SKRect.Empty;
 			return true;
 		}
 
-		var any = false;
-		var acc = SKRect.Empty;
-		for (var i = 0; i < shapes.Count; i++)
+		float left = float.PositiveInfinity, top = float.PositiveInfinity, right = float.NegativeInfinity, bottom = float.NegativeInfinity;
+		foreach (var shape in shapes)
 		{
-			if (shapes[i] is CompositionSpriteShape sprite)
+			if (!shape.CanPaint())
 			{
-				if (sprite.TryGetRenderBounds(out var shapeBounds))
-				{
-					acc = any ? SKRect.Union(acc, shapeBounds) : shapeBounds;
-					any = true;
-				}
+				continue;
 			}
-			else
+
+			// Only sprite shapes describe what they paint; anything else leaves the visual unbounded.
+			if (shape is not CompositionSpriteShape sprite)
 			{
 				return false;
 			}
+
+			using var shapeGeometry = sprite.BuildRenderGeometry();
+			if (shapeGeometry is null || shapeGeometry.IsEmpty)
+			{
+				continue;
+			}
+
+			var shapeBounds = shapeGeometry.Bounds;
+			if (sprite.GetRenderTransform() is { IsIdentity: false } shapeTransform
+				&& !shapeBounds.TryTransformBounds(new Matrix4x4(shapeTransform), out shapeBounds))
+			{
+				return false;
+			}
+
+			left = MathF.Min(left, (float)shapeBounds.Left);
+			top = MathF.Min(top, (float)shapeBounds.Top);
+			right = MathF.Max(right, (float)shapeBounds.Right);
+			bottom = MathF.Max(bottom, (float)shapeBounds.Bottom);
 		}
 
-		if (!any)
+		if (left > right || top > bottom)
 		{
-			localBounds = SKRect.Empty;
 			return true;
 		}
 
+		var painted = new Rect(left, top, right - left, bottom - top);
+		// Paint applies the ViewBox as a translate-then-scale before the shapes.
 		if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
 		{
-			var sx = Size.X / viewBox.Size.X;
-			var sy = Size.Y / viewBox.Size.Y;
-			acc = new SKRect(
-				sx * (acc.Left - viewBox.Offset.X),
-				sy * (acc.Top - viewBox.Offset.Y),
-				sx * (acc.Right - viewBox.Offset.X),
-				sy * (acc.Bottom - viewBox.Offset.Y));
+			var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
+				* Matrix3x2.CreateScale(Size.X / viewBox.Size.X, Size.Y / viewBox.Size.Y);
+			if (!painted.TryTransformBounds(new Matrix4x4(m), out painted))
+			{
+				return false;
+			}
 		}
 
-		if (ShadowState is not null)
-		{
-			return TryGetShadowSilhouetteBounds(acc, out localBounds);
-		}
-
-		localBounds = acc;
+		bounds = painted;
 		return true;
 	}
 
-	// Reused across repaints (one per visual): the builder is reset and rebuilt each repaint; Detach() produces
-	// the SKPath the damage consumer copies.
-	private SKPathBuilder? _ownContentPathBuilder;
-
-	private SKPath? BuildOwnContentPath()
+	private protected override bool TryBuildPaintedGeometry(out IGeometry? geometry)
 	{
+		geometry = null;
+
 		if (_shapes is not { Count: > 0 } shapes)
 		{
-			return null;
+			return true;
 		}
 
-		var builder = _ownContentPathBuilder ??= new SKPathBuilder();
-		builder.Reset();
-
-		var any = false;
-		for (var i = 0; i < shapes.Count; i++)
+		IGeometry? painted = null;
+		foreach (var shape in shapes)
 		{
-			if (shapes[i] is CompositionSpriteShape sprite)
+			if (!shape.CanPaint())
 			{
-				any |= sprite.GetRenderPath(builder);
+				continue;
+			}
+
+			// Only sprite shapes describe what they paint; anything else leaves the visual unbounded.
+			if (shape is not CompositionSpriteShape sprite)
+			{
+				painted?.Dispose();
+				return false;
+			}
+
+			if (sprite.BuildRenderGeometry() is not { } shapeGeometry)
+			{
+				continue;
+			}
+
+			if (sprite.GetRenderTransform() is { IsIdentity: false } shapeTransform)
+			{
+				var untransformed = shapeGeometry;
+				shapeGeometry = shapeGeometry.Transform(shapeTransform);
+				untransformed.Dispose();
+			}
+
+			if (painted is null)
+			{
+				painted = shapeGeometry;
 			}
 			else
 			{
-				return null;
+				var union = painted.Combine(shapeGeometry, GeometryCombineMode.Union);
+				painted.Dispose();
+				shapeGeometry.Dispose();
+				painted = union;
 			}
 		}
 
-		if (!any)
+		// Paint applies the ViewBox as a translate-then-scale before the shapes.
+		if (painted is not null && ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
 		{
-			return null;
+			var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
+				* Matrix3x2.CreateScale(Size.X / viewBox.Size.X, Size.Y / viewBox.Size.Y);
+			var untransformed = painted;
+			painted = painted.Transform(m);
+			untransformed.Dispose();
 		}
 
-		var dst = builder.Detach();
+		geometry = painted;
+		return true;
+	}
 
-		if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
+	private protected override bool TryAddShadowPaths(global::System.Collections.Generic.List<(IGeometry path, float alpha)> output)
+	{
+		if (_shapes is not { Count: > 0 } shapes || Size.X == 0 || Size.Y == 0)
 		{
-			var sx = Size.X / viewBox.Size.X;
-			var sy = Size.Y / viewBox.Size.Y;
-			var m = SKMatrix.Concat(SKMatrix.CreateScale(sx, sy), SKMatrix.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y));
-			dst.Transform(m);
+			return true;
 		}
 
-		return dst;
+		foreach (var shape in shapes)
+		{
+			if (shape is not CompositionSpriteShape sprite)
+			{
+				return false;
+			}
+			if (!TryGetShadowBrushAlpha(sprite.FillBrush, out var fillAlpha) || !TryGetShadowBrushAlpha(sprite.StrokeBrush, out var strokeAlpha))
+			{
+				return false;
+			}
+			var hasFill = sprite.FillBrush is not null;
+			var hasStroke = sprite.StrokeBrush is not null && sprite.StrokeThickness > 0;
+			if (!hasFill && !hasStroke)
+			{
+				continue;
+			}
+			// BuildRenderGeometry unions the filled area and the stroke band, so the shape is describable as
+			// one constant-α path only when every painted part carries the same alpha.
+			if (hasFill && hasStroke && fillAlpha != strokeAlpha)
+			{
+				return false;
+			}
+			var alpha = hasFill ? fillAlpha : strokeAlpha;
+			if (alpha <= 0)
+			{
+				continue;
+			}
+			if (sprite.BuildRenderGeometry() is not { } geometry)
+			{
+				continue;
+			}
+			// The shape's own transform, which CompositionShape.Render applies before painting it. Without it the
+			// silhouette is the untransformed geometry, so a shape carrying an Offset or a rotation -- typical of
+			// LottieGen output -- casts its shadow in the wrong place.
+			if (sprite.GetRenderTransform() is { IsIdentity: false } shapeTransform)
+			{
+				var untransformed = geometry;
+				geometry = geometry.Transform(shapeTransform);
+				untransformed.Dispose();
+			}
+
+			if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
+			{
+				var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
+					* Matrix3x2.CreateScale(Size.X / viewBox.Size.X, Size.Y / viewBox.Size.Y);
+				var previous = geometry;
+				geometry = geometry.Transform(m);
+				previous.Dispose();
+			}
+			output.Add((geometry, alpha));
+		}
+
+		return true;
 	}
 
 	/// <remarks>This does NOT take the clipping into account.</remarks>

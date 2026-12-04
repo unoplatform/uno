@@ -68,12 +68,12 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			_implicitPrefixesKey = string.Join("|", _implicitPrefixes.Select(p => p.Prefix + ":" + p.Uri));
 		}
 
-		public ParallelQuery<XamlFileDefinition> ParseFiles(IEnumerable<XamlSource> xamlSourceFiles, string projectDirectory, CancellationToken ct)
+		public ParallelQuery<XamlFileDefinition> ParseFiles(IEnumerable<XamlSource> xamlSourceFiles, string projectDirectory, string? intermediateDirectory, CancellationToken ct)
 		{
 			return xamlSourceFiles
 				.AsParallel()
 				.WithCancellation(ct)
-				.Select(src => ParseFile(src, GetTargetFilePath(src.Item).Replace("\\", "/"), ct))
+				.Select(src => ParseFile(src, GetTargetFilePath(src.Item).Replace("\\", "/"), intermediateDirectory, ct))
 				.Where(fileResult => fileResult is not null)!;
 
 			string GetTargetFilePath(MSBuildItem fileItem)
@@ -103,7 +103,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			_cachedFiles.Remove(kvp => now - kvp.Value.LastTimeUsed > _cacheEntryLifetime);
 		}
 
-		private XamlFileDefinition? ParseFile(XamlSource src, string targetFilePath, CancellationToken ct)
+		private XamlFileDefinition? ParseFile(XamlSource src, string targetFilePath, string? intermediateDirectory, CancellationToken ct)
 		{
 			try
 			{
@@ -139,7 +139,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 				ct.ThrowIfCancellationRequested();
 
-				var xamlFileDefinition = new XamlFileDefinition(sourcePath, sourceLink, targetFilePath, sourceText.ToString(), sourceText.GetChecksum());
+				var xamlFileDefinition = new XamlFileDefinition(sourcePath, sourceLink, targetFilePath, sourceText.ToString(), sourceText.GetChecksum(), intermediateDirectory);
 				var ctx = new XamlFileParserContext(sourcePath);
 				try
 				{
@@ -166,9 +166,9 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						error);
 				}
 
-				if (ctx.HasClrNamespaceDeclarations)
+				if (ctx.HasNamespaceDeclarations)
 				{
-					ctx.ReportUnsupportedClrNamespaces(XamlNamespaceValidation.GetRootIgnorablePrefixes(xamlFileDefinition.Content));
+					ctx.ReportNamespaceDeclarations(XamlNamespaceValidation.GetRootIgnorablePrefixes(xamlFileDefinition.Content));
 				}
 
 				xamlFileDefinition = xamlFileDefinition with
@@ -453,7 +453,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 
 					case XamlNodeType.NamespaceDeclaration:
 						xamlFile.Namespaces.Add(reader.Namespace);
-						TrackClrNamespaceDeclaration(reader, ref ctx);
+						TrackNamespaceDeclaration(reader, ref ctx);
 						break;
 
 					default:
@@ -464,14 +464,18 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 		}
 
 		/// <summary>
-		/// Records a <c>clr-namespace:</c> declaration for later validation. Reporting is deferred because
-		/// the reader yields namespace nodes before the element's <c>mc:Ignorable</c> attribute is read.
+		/// Records a <c>clr-namespace:</c> declaration, or one using a removed conditional prefix or namespace, for later
+		/// validation. Reporting is deferred because the reader yields namespace nodes before the element's
+		/// <c>mc:Ignorable</c> attribute is read.
 		/// </summary>
-		private static void TrackClrNamespaceDeclaration(XamlXmlReader reader, ref XamlFileParserContext ctx)
+		private static void TrackNamespaceDeclaration(XamlXmlReader reader, ref XamlFileParserContext ctx)
 		{
-			if (reader.Namespace is { } declaration && XamlNamespaceValidation.IsClrNamespace(declaration.Namespace))
+			if (reader.Namespace is { } declaration
+				&& (XamlNamespaceValidation.IsClrNamespace(declaration.Namespace)
+					|| XamlNamespaceValidation.IsRemovedConditionalPrefix(declaration.Prefix, declaration.Namespace)
+					|| XamlNamespaceValidation.IsRemovedToolkitNamespace(declaration.Namespace)))
 			{
-				ctx.TrackClrNamespaceDeclaration(declaration.Prefix, declaration.Namespace, reader.LineNumber, reader.LinePosition);
+				ctx.TrackNamespaceDeclaration(declaration.Prefix, declaration.Namespace, reader.LineNumber, reader.LinePosition);
 			}
 		}
 
@@ -617,7 +621,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 						lastWasLiteralInline = false;
 						lastWasTrimSurroundingWhiteSpace = false;
 						(namespaces ??= new List<NamespaceDeclaration>()).Add(reader.Namespace);
-						TrackClrNamespaceDeclaration(reader, ref ctx);
+						TrackNamespaceDeclaration(reader, ref ctx);
 						// Skip
 						break;
 

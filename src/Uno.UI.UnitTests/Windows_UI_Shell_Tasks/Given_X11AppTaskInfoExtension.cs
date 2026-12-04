@@ -7,7 +7,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using Uno.WinUI.Runtime.Skia.X11;
+using Uno.UI.Runtime.X11;
 using Windows.UI.Shell.Tasks;
 
 namespace Uno.UI.Tests.Windows_UI_Shell_Tasks;

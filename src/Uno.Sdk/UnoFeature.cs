@@ -61,13 +61,22 @@ public enum UnoFeature
 	HttpRefit,
 
 	[UnoArea(UnoArea.Extensions)]
+	Aspire,
+
+	[UnoArea(UnoArea.Extensions)]
 	Localization,
 
 	[UnoArea(UnoArea.Extensions)]
 	Logging,
 
 	[UnoArea(UnoArea.Extensions)]
+	MauiNativeEmbedding,
+
+	[UnoArea(UnoArea.Core)]
 	MauiEmbedding,
+
+	[UnoArea(UnoArea.Core)]
+	Retarget,
 
 	[UnoArea(UnoArea.Extensions)]
 	MVUX,
@@ -100,17 +109,13 @@ public enum UnoFeature
 
 	Mvvm,
 
-	Prism,
+	Reactor,
 
 	[UnoArea(UnoArea.Core)]
 	Skia,
 
-	// Skia is always the renderer in 7.0; this feature is implied and kept only for back-compat.
 	[UnoArea(UnoArea.Core)]
-	SkiaRenderer,
-
-	[UnoArea(UnoArea.Core)]
-	Lottie,
+	WebGpu,
 
 	[UnoArea(UnoArea.Core)]
 	Svg,
@@ -129,4 +134,6 @@ public enum UnoFeature
 
 	[UnoArea(UnoArea.Core)]
 	AndroidWear,
+
+	HotTesting,
 }

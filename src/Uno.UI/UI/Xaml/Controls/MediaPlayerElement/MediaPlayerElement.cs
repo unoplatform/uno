@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Media;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
+using Uno.UI.Helpers.Boxes;
 using Windows.Media.Playback;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
@@ -62,6 +63,11 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					mpe.MediaPlayer.Source = source;
 				}
+				else
+				{
+					// As in WinUI, setting Source creates the default player; OnMediaPlayerChanged gives it the source.
+					mpe.MediaPlayer = new global::Windows.Media.Playback.MediaPlayer();
+				}
 
 				if (source == null)
 				{
@@ -113,7 +119,7 @@ namespace Microsoft.UI.Xaml.Controls
 				nameof(AutoPlay),
 				typeof(bool),
 				typeof(MediaPlayerElement),
-				new FrameworkPropertyMetadata(true, OnAutoPlayChanged));
+				new FrameworkPropertyMetadata(BoolBoxes.True, OnAutoPlayChanged));
 
 		private static void OnAutoPlayChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
 		{
@@ -141,33 +147,38 @@ namespace Microsoft.UI.Xaml.Controls
 				nameof(IsFullWindow),
 				typeof(bool),
 				typeof(MediaPlayerElement),
-				new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure, OnIsFullWindowChanged));
+				new FrameworkPropertyMetadata(BoolBoxes.False, FrameworkPropertyMetadataOptions.AffectsMeasure, OnIsFullWindowChanged));
 
 
 		private static void OnIsFullWindowChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
 		{
 			sender.Maybe<MediaPlayerElement>(mpe =>
 			{
+				if (mpe._mediaPlayerPresenter is not null)
+				{
+					mpe._mediaPlayerPresenter.IsFullWindow = (bool)args.NewValue;
+				}
+
 				mpe.ToggleFullScreen((bool)args.NewValue);
 			});
 		}
 
 		private void ToggleFullScreen(bool showFullscreen)
 		{
-			try
+			if (XamlRoot?.HostWindow is null || _mediaPlayerPresenter is null)
 			{
-				if (XamlRoot?.HostWindow is null)
+				if (this.Log().IsEnabled(LogLevel.Warning))
 				{
-					if (this.Log().IsEnabled(LogLevel.Warning))
-					{
-						this.Log().LogWarning(
-							$"Cannot toggle Full Screen as the media player was not yet " +
-							$"loaded in the visual tree.");
-					}
-
-					return;
+					this.Log().LogWarning(
+						$"Cannot toggle Full Screen as the media player was not yet " +
+						$"loaded in the visual tree.");
 				}
 
+				return;
+			}
+
+			try
+			{
 				_mediaPlayerPresenter.IsTogglingFullscreen = true;
 
 				if (showFullscreen)
@@ -205,7 +216,7 @@ namespace Microsoft.UI.Xaml.Controls
 		public global::Windows.Media.Playback.MediaPlayer MediaPlayer
 		{
 			get { return (global::Windows.Media.Playback.MediaPlayer)GetValue(MediaPlayerProperty); }
-			set { SetValue(MediaPlayerProperty, value); }
+			internal set { SetValue(MediaPlayerProperty, value); }
 		}
 
 		public static DependencyProperty MediaPlayerProperty { get; } =
@@ -282,7 +293,7 @@ namespace Microsoft.UI.Xaml.Controls
 				nameof(AreTransportControlsEnabled),
 				typeof(bool),
 				typeof(MediaPlayerElement),
-				new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsMeasure));
+				new FrameworkPropertyMetadata(BoolBoxes.False, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
 		#endregion
 
@@ -373,6 +384,12 @@ namespace Microsoft.UI.Xaml.Controls
 			_posterImage = this.GetTemplateChild(PosterImageName) as Image;
 			_mediaPlayerPresenter = this.GetTemplateChild(MediaPlayerPresenterName) as MediaPlayerPresenter;
 			_mediaPlayerPresenter?.SetOwner(this);
+			if (_mediaPlayerPresenter is not null)
+			{
+				// Hidden until the player reports a source; a re-applied template must not hide one already playing.
+				_mediaPlayerPresenter.Visibility = MediaPlayer?.Source is null ? Visibility.Collapsed : Visibility.Visible;
+				_mediaPlayerPresenter.IsFullWindow = IsFullWindow;
+			}
 
 			_transportControlsPresenter = this.GetTemplateChild(TransportControlsPresenterName) as ContentPresenter;
 			_transportControlsPresenter.Content = TransportControls;
@@ -381,8 +398,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (MediaPlayer == null)
 			{
 				MediaPlayer = new global::Windows.Media.Playback.MediaPlayer();
-				_mediaPlayerPresenter?.ApplyStretch();
 			}
+
+			// The player usually exists before the template (Source set earlier), so the new presenter still needs the stretch.
+			_mediaPlayerPresenter?.ApplyStretch();
 
 			// For video content, show the poster source until it is ready to be displayed.
 			ShowPosterImage(true);
@@ -391,6 +410,12 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				TransportControls?.SetMediaPlayer(MediaPlayer);
 				_isTransportControlsBound = true;
+			}
+
+			// MediaPlayerElement::UpdateIsFullWindow: honor a request made before the template was applied.
+			if (IsFullWindow)
+			{
+				ToggleFullScreen(true);
 			}
 		}
 
