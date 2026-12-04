@@ -218,6 +218,27 @@ public class Given_PasswordVault
 	}
 
 	[TestMethod]
+	[DataRow(new byte[] { 0x01, 0x00, 0x00, 0x00, 0x03, 0x61 }, DisplayName = "Truncated")]
+	[DataRow(new byte[] { 0xFF, 0xFF, 0xFF, 0xFF }, DisplayName = "Negative count")]
+	[DataRow(new byte[] { 0x00, 0x00, 0x00, 0x00, 0x2A }, DisplayName = "Trailing bytes")]
+	public void When_StoredDataCannotBeParsed_Then_ReadsAndWritesFailClosed(byte[] data)
+	{
+		Extension.SetData(data);
+		var vault = new PasswordVault();
+
+		var error = Assert.ThrowsExactly<PasswordVaultUnavailableException>(() => vault.RetrieveAll());
+		Assert.IsNotNull(error.InnerException);
+
+		Assert.ThrowsExactly<PasswordVaultUnavailableException>(
+			() => vault.Add(new PasswordCredential("resource", "user", "secret")));
+		Assert.AreEqual(0, Extension.WriteCount);
+	}
+
+	[TestMethod]
+	public void When_CustomPersisterDataCannotBeParsed_Then_TheVaultReadsAsEmpty()
+		=> Assert.AreEqual(0, new CustomPersisterVault(new byte[] { 0x01, 0x00, 0x00, 0x00, 0x03, 0x61 }).RetrieveAll().Count);
+
+	[TestMethod]
 	public void When_PlatformStoreCannotBeWritten_Then_AddFailsClosed()
 	{
 		var vault = new PasswordVault();
@@ -274,14 +295,17 @@ public class Given_PasswordVault
 	// A vault over a custom persister: like the Android and iOS ones, it keeps the Uno 7.x behavior.
 	private sealed class CustomPersisterVault : PasswordVault
 	{
-		internal CustomPersisterVault()
-			: base(new MemoryPersister())
+		internal CustomPersisterVault(byte[]? data = null)
+			: base(new MemoryPersister(data))
 		{
 		}
 
 		private sealed class MemoryPersister : IPersister
 		{
 			private byte[]? _data;
+
+			internal MemoryPersister(byte[]? data)
+				=> _data = data;
 
 			public bool TryOpenRead(out Stream inputStream)
 			{
@@ -342,6 +366,9 @@ public class Given_PasswordVault
 			WriteCount++;
 			_data = data.ToArray();
 		}
+
+		internal void SetData(byte[] data)
+			=> _data = data.ToArray();
 
 		// The next Read() signals the returned event, then waits for the release.
 		internal ManualResetEventSlim BlockNextRead(ManualResetEventSlim release)

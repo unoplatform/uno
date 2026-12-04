@@ -28,8 +28,8 @@ public partial class PasswordVault
 	protected PasswordVault(IPersister persister)
 		=> _persister = persister ?? throw new ArgumentNullException(nameof(persister));
 
-	// Only the native Skia stores follow the stricter Windows contract (invalid arguments, absent credentials):
-	// Android, iOS and custom persisters keep the Uno 7.x behavior until the next major release.
+	// Only the native Skia stores follow the stricter Windows contract (invalid arguments, absent credentials) and
+	// fail closed on unreadable data: Android, iOS and custom persisters keep the Uno 7.x behavior until the next major.
 	private bool FollowsWindowsContract => _persister is INativeStorePersister;
 
 	public IReadOnlyList<PasswordCredential> RetrieveAll()
@@ -164,6 +164,11 @@ public partial class PasswordVault
 				using (var reader = new BinaryReader(src))
 				{
 					var count = reader.ReadInt32();
+					if (FollowsWindowsContract && count < 0)
+					{
+						throw new InvalidDataException("The vault data has a negative credential count.");
+					}
+
 					var credentials = ImmutableList.CreateBuilder<PasswordCredential>();
 
 					for (var i = 0; i < count; i++)
@@ -175,12 +180,25 @@ public partial class PasswordVault
 						credentials.Add(new PasswordCredential(res, use, pwd));
 					}
 
+					if (FollowsWindowsContract && src.CanSeek && src.Position != src.Length)
+					{
+						throw new InvalidDataException("The vault data has trailing bytes.");
+					}
+
 					return credentials.ToImmutable();
 				}
 			}
 		}
 		catch (Exception e) when (e is not PasswordVaultUnavailableException)
 		{
+			if (FollowsWindowsContract)
+			{
+				// An empty vault here would let the next Add or Remove overwrite whatever the store holds.
+				throw new PasswordVaultUnavailableException(
+					"The platform credential store returned data that PasswordVault could not read.",
+					e);
+			}
+
 			this.Log().Warn("Failed to load values from persister, assume empty.", e);
 		}
 
