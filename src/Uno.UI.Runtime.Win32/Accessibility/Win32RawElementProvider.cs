@@ -122,7 +122,7 @@ internal class Win32RawElementProvider :
 			if (!Win32UIAutomationInterop.TryDisconnectProvider(this, out var error)
 				&& this.Log().IsEnabled(LogLevel.Warning))
 			{
-				this.Log().Warn($"[UIA] UiaDisconnectProvider failed for {DescribeElement()}.", error);
+				this.Log().Warn($"[UIA] UiaDisconnectProvider failed for {DescribeElement()}: 0x{error?.HResult:X8} {error?.Message}", error);
 			}
 		}
 		finally
