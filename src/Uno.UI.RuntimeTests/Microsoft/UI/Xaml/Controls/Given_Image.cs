@@ -160,6 +160,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Transitive_Asset_Loaded()
 		{
 			string url = "ms-appx:///Uno.UI.RuntimeTests/Assets/Transitive-ingredient01.png";
@@ -176,6 +177,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Transitive_Asset_With_Link_Loaded()
 		{
 #if __SKIA__
@@ -259,6 +261,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Relative_Rooted()
 		{
 			ImageControls.When_Image SUT = new();
@@ -273,6 +276,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_AbsoluteLocal()
 		{
 			ImageControls.When_Image SUT = new();
@@ -286,6 +290,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_AbsoluteMain()
 		{
 			ImageControls.When_Image SUT = new();
@@ -300,6 +305,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Image_Is_Loaded_From_URL()
 		{
 			string decoded_url = "https://uno-assets.platform.uno/tests/images/image with spaces.jpg";
@@ -444,6 +450,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_BitmapImage_Should_Have_Correct_Event_Sequence()
 		{
 			var logs = new List<string>();
@@ -481,6 +488,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Loaded_From_AppData_LocalFolder()
 		{
 			var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Assets/test_image_100_150.png"));
@@ -1003,6 +1011,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_ImageFailed()
 		{
 			var image = new Image() { Width = 100, Height = 100 };
@@ -1218,6 +1227,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if __SKIA__
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_StaticWebP_Loads()
 		{
 			var image = new Image
@@ -1237,6 +1247,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_AnimatedWebP_Loads()
 		{
 			var image = new Image
