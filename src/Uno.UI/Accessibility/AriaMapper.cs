@@ -92,13 +92,20 @@ public static class AriaMapper
 			return SemanticElementType.ColumnHeader;
 		}
 
-		// A grid cell (e.g. DataGridCellAutomationPeer) reports Custom, which is too generic to map by
-		// type. Identify it by the GridItem pattern instead so it becomes a role="gridcell" carrying
-		// aria-rowindex/aria-colindex.
-		if (controlType is AutomationControlType.Custom &&
-			peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider)
+		// A grid cell (e.g. DataGridCellAutomationPeer) is identified by the GridItem pattern, not by its
+		// control type: the Toolkit cell peer reports Text, CheckBox, ComboBox or Custom depending on the
+		// column. Mapping by type would leave a text cell as a bare <p> and a checkbox cell as a nested
+		// <input>, so no column but the template one would be a role="gridcell" with aria-rowindex/colindex.
+		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider)
 		{
 			return SemanticElementType.GridCell;
+		}
+
+		// A column headers presenter (e.g. DataGridColumnHeadersPresenterAutomationPeer) reports Header and
+		// is the header row: the column headers must be the children of a row, not of the grid itself.
+		if (controlType is AutomationControlType.Header && IsColumnHeaderRow(owner))
+		{
+			return SemanticElementType.GridRow;
 		}
 
 		return controlType switch
@@ -125,6 +132,27 @@ public static class AriaMapper
 			AutomationControlType.Text => GetTextSemanticType(owner),
 			_ => SemanticElementType.Generic
 		};
+	}
+
+	/// <summary>
+	/// Whether an element hosting a Header peer is a header row, i.e. its children are column headers.
+	/// </summary>
+	internal static bool IsColumnHeaderRow(UIElement? owner)
+	{
+		if (owner is null)
+		{
+			return false;
+		}
+
+		foreach (var child in owner.GetChildren())
+		{
+			if (child.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.HeaderItem)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/// <summary>

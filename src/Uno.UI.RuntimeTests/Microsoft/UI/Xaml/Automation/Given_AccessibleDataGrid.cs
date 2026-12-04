@@ -561,6 +561,132 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			peer.SetSelected(false);
 			await UITestHelper.WaitFor(() => GetSemanticAttribute(control, "aria-selected") == "false", timeoutMS: 3000, message: "aria-selected did not update to false after a runtime selection change.");
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[DataRow(AutomationControlType.Text)]
+		[DataRow(AutomationControlType.CheckBox)]
+		[DataRow(AutomationControlType.ComboBox)]
+		[DataRow(AutomationControlType.Custom)]
+		public async Task When_Cell_Control_Type_Varies_Then_Dom_Emits_GridCell(AutomationControlType controlType)
+		{
+			// The toolkit cell peer reports Text, CheckBox, ComboBox or Custom depending on its column.
+			var cell = new ConfiguredGridCellControl { ControlType = controlType, Row = 2, Column = 3, CellName = "Research" };
+			var grid = new GridPanelControl { Children = { cell } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(cell), timeoutMS: 5000, message: "Timed out waiting for the cell semantic element.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("gridcell", GetSemanticAttribute(cell, "role"), $"A {controlType} cell must be a gridcell, not a bare text, checkbox or combobox node.");
+			Assert.AreEqual("3", GetSemanticAttribute(cell, "aria-rowindex"));
+			Assert.AreEqual("4", GetSemanticAttribute(cell, "aria-colindex"));
+			Assert.AreEqual("Research", GetSemanticAttribute(cell, "aria-label"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		public async Task When_Column_Headers_Presenter_Has_No_Peer_Then_Headers_Are_In_A_Header_Row()
+		{
+			var firstHeader = new ColumnHeaderControl();
+			var secondHeader = new ColumnHeaderControl();
+			var presenter = new StackPanel { Orientation = Orientation.Horizontal, Children = { firstHeader, secondHeader } };
+			var grid = new GridPanelControl { Children = { presenter } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(secondHeader), timeoutMS: 5000, message: "Timed out waiting for the column header semantic elements.");
+			await UITestHelper.WaitForIdle();
+
+			AssertHeaderRow(grid, presenter, firstHeader, secondHeader);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		public async Task When_Column_Headers_Are_Added_After_Accessibility_Is_On_Then_They_Are_In_A_Header_Row()
+		{
+			await EnsureAccessibilityEnabledAsync();
+
+			var presenter = new StackPanel { Orientation = Orientation.Horizontal };
+			var grid = new GridPanelControl { Children = { presenter } };
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			await UITestHelper.WaitFor(() => SemanticElementExists(grid), timeoutMS: 5000, message: "Timed out waiting for the grid semantic element.");
+
+			// The toolkit creates its headers after the grid is in the tree.
+			var firstHeader = new ColumnHeaderControl();
+			var secondHeader = new ColumnHeaderControl();
+			presenter.Children.Add(firstHeader);
+			presenter.Children.Add(secondHeader);
+			await UITestHelper.WaitFor(() => SemanticElementExists(secondHeader), timeoutMS: 5000, message: "Timed out waiting for the column header semantic elements.");
+			await UITestHelper.WaitForIdle();
+
+			AssertHeaderRow(grid, presenter, firstHeader, secondHeader);
+		}
+
+		private static void AssertHeaderRow(UIElement grid, UIElement presenter, UIElement firstHeader, UIElement secondHeader)
+		{
+			Assert.IsTrue(SemanticElementExists(presenter), "The header presenter must be emitted as the header row.");
+			Assert.AreEqual("row", GetSemanticAttribute(presenter, "role"));
+			Assert.AreEqual(GetSemanticElementId(presenter), GetSemanticParentId(firstHeader), "Column headers must be children of the header row, not of the grid.");
+			Assert.AreEqual(GetSemanticElementId(presenter), GetSemanticParentId(secondHeader));
+			Assert.AreEqual(GetSemanticElementId(grid), GetSemanticParentId(presenter), "The header row must be a child of the grid.");
+			Assert.IsFalse(SemanticElementHasAttribute(presenter, "aria-selected"), "A header row is not selectable.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		public async Task When_Row_Peer_Has_No_Position_Or_Selection_Then_Row_Takes_Them_From_Its_Cells()
+		{
+			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 4, Column = 0, CellName = "Row 005", CellSelected = true };
+			var row = new PlainGridRowPanel { Children = { cell } };
+			var grid = new GridPanelControl { Children = { row } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(row), timeoutMS: 5000, message: "Timed out waiting for the row semantic element.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual("row", GetSemanticAttribute(row, "role"));
+			Assert.AreEqual("5", GetSemanticAttribute(row, "aria-rowindex"), "The row reports no position, so it takes its first cell's row.");
+			Assert.AreEqual("true", GetSemanticAttribute(row, "aria-selected"), "The row reports no selection, so it is selected when its cells are.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		public async Task When_Grid_Recycles_Rows_In_Place_Then_Row_And_Cells_Follow_The_Grid_Scrolling()
+		{
+			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 0, Column = 0, CellName = "Row 001" };
+			var row = new PlainGridRowPanel { Children = { cell } };
+			var grid = new GridPanelControl { Children = { row } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(cell), timeoutMS: 5000, message: "Timed out waiting for the cell semantic element.");
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual("Row 001", GetSemanticAttribute(cell, "aria-label"));
+			Assert.AreEqual("false", GetSemanticAttribute(cell, "aria-selected"));
+
+			// A virtualized grid reuses the row container for another item and only reports the scroll.
+			cell.Row = 70;
+			cell.CellName = "Row 071";
+			cell.CellSelected = true;
+			((GridPeer)grid.GetOrCreateAutomationPeer()).RaiseScrolled();
+
+			await UITestHelper.WaitFor(
+				() => GetSemanticAttribute(cell, "aria-label") == "Row 071"
+					&& GetSemanticAttribute(cell, "aria-rowindex") == "71"
+					&& GetSemanticAttribute(cell, "aria-selected") == "true"
+					&& GetSemanticAttribute(row, "aria-rowindex") == "71"
+					&& GetSemanticAttribute(row, "aria-selected") == "true",
+				timeoutMS: 5000,
+				message: "The recycled row and cell must report the new item's name, index and selection.");
+		}
 #endif
 
 #if HAS_UNO
@@ -633,6 +759,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			public bool CanSelectMultiple => _owner.CanSelectMultipleValue;
 			public bool IsSelectionRequired => false;
 			public IRawElementProviderSimple[] GetSelection() => System.Array.Empty<IRawElementProviderSimple>();
+
+			// The toolkit grid reports scrolling as property changes on its own peer, and nothing else when it recycles rows.
+			public void RaiseScrolled()
+				=> RaisePropertyChangedEvent(ScrollPatternIdentifiers.VerticalScrollPercentProperty, 0d, 10d);
 		}
 
 		// A control whose peer matches the toolkit's DataGridColumnHeaderAutomationPeer shape.
@@ -840,6 +970,61 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				_isSelected = value;
 				RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, old, value);
 			}
+		}
+
+
+		// A cell whose peer reports a configurable control type, name, position and selection, as the
+		// toolkit cell peer does for text, checkbox, combo box and template columns.
+		private sealed partial class ConfiguredGridCellControl : SizedMockControl
+		{
+			public AutomationControlType ControlType { get; set; } = AutomationControlType.Custom;
+			public int Row { get; set; }
+			public int Column { get; set; }
+			public string CellName { get; set; } = string.Empty;
+			public bool CellSelected { get; set; }
+
+			protected override AutomationPeer OnCreateAutomationPeer() => new ConfiguredGridCellPeer(this);
+		}
+
+		private sealed partial class ConfiguredGridCellPeer : FrameworkElementAutomationPeer, IGridItemProvider, ISelectionItemProvider
+		{
+			private readonly ConfiguredGridCellControl _cell;
+
+			public ConfiguredGridCellPeer(ConfiguredGridCellControl owner) : base(owner) => _cell = owner;
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => _cell.ControlType;
+
+			protected override string GetNameCore() => _cell.CellName;
+
+			protected override object GetPatternCore(PatternInterface patternInterface)
+				=> patternInterface is PatternInterface.GridItem or PatternInterface.SelectionItem
+					? this
+					: base.GetPatternCore(patternInterface);
+
+			public int Row => _cell.Row;
+			public int Column => _cell.Column;
+			public int RowSpan => 1;
+			public int ColumnSpan => 1;
+			public IRawElementProviderSimple ContainingGrid => null;
+
+			public bool IsSelected => _cell.CellSelected;
+			public IRawElementProviderSimple SelectionContainer => null;
+			public void AddToSelection() { }
+			public void RemoveFromSelection() { }
+			public void Select() { }
+		}
+
+		// A row shaped like DataGridRowAutomationPeer: DataItem control type, with neither a position nor SelectionItem.
+		private sealed partial class PlainGridRowPanel : StackPanel
+		{
+			protected override AutomationPeer OnCreateAutomationPeer() => new PlainGridRowPeer(this);
+		}
+
+		private sealed partial class PlainGridRowPeer : FrameworkElementAutomationPeer
+		{
+			public PlainGridRowPeer(FrameworkElement owner) : base(owner) { }
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.DataItem;
 		}
 
 		[TestMethod]
