@@ -20,13 +20,13 @@ public static class HostBuilderExtensions
 		builder.AddHostBuilder(() =>
 		{
 			var win32Builder = new Win32HostBuilder();
-			RegisterPasswordVault();
 			if (((IPlatformHostBuilder)win32Builder).IsSupported)
 			{
 				action.Invoke(win32Builder);
 			}
 			return win32Builder;
 		});
+		RegisterPasswordVault();
 
 		return builder;
 	}

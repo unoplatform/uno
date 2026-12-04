@@ -26,13 +26,13 @@ public static class HostBuilder
 		builder.AddHostBuilder(() =>
 		{
 			var x11Builder = new X11HostBuilder();
-			LinuxPasswordVaultExtensions.Register();
 			if (((IPlatformHostBuilder)x11Builder).IsSupported)
 			{
 				action.Invoke(x11Builder);
 			}
 			return x11Builder;
 		});
+		LinuxPasswordVaultExtensions.Register();
 
 		return builder;
 	}

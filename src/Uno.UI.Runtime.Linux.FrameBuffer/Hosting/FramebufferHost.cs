@@ -189,7 +189,6 @@ namespace Uno.UI.Runtime.Linux.FrameBuffer
 		{
 			_isDispatcherThread = true;
 			FrameBufferWindowWrapper.Init(_hostBuilder.DisplayOrientation);
-			LinuxPasswordVaultExtensions.Register();
 			var keyboardSource = new FrameBufferKeyboardInputSource(this, _hostBuilder.KeymapParams);
 
 			ApiExtensibility.Register(typeof(INativeWindowFactoryExtension), o => new NativeWindowFactoryExtension(this));

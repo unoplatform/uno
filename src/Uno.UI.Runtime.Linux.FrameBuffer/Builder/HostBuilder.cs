@@ -20,13 +20,13 @@ public static class HostBuilder
 		builder.AddHostBuilder(() =>
 		{
 			var fbBuilder = new FramebufferHostBuilder();
-			LinuxPasswordVaultExtensions.Register();
 			if (((IPlatformHostBuilder)fbBuilder).IsSupported)
 			{
 				action.Invoke(fbBuilder);
 			}
 			return fbBuilder;
 		});
+		LinuxPasswordVaultExtensions.Register();
 
 		return builder;
 	}

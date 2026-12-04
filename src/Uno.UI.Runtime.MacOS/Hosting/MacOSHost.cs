@@ -64,7 +64,6 @@ public class MacOSHost : UnoPlatformHost, IApplicationHost
 		MacOSMediaPlayerExtension.Register();
 		MacOSMediaPlayerPresenterExtension.Register();
 		MacOSSpeechRecognizerExtension.Register();
-		MacOSPasswordVaultExtension.Register();
 		AccessibilityRouter.EnsureInitialized();
 		MacOSAccessibility.RegisterCallbacks();
 		ApiExtensibility.Register(typeof(IImeTextBoxExtension), _ => MacOSImeTextBoxExtension.Instance);

@@ -145,7 +145,6 @@ public partial class X11ApplicationHost : UnoPlatformHost, IApplicationHost, IDi
 			}
 		}
 
-		LinuxPasswordVaultExtensions.Register();
 		AccessibilityRouter.EnsureInitialized();
 
 		CompositionTarget.FrameRenderingOptions = (true, true);
