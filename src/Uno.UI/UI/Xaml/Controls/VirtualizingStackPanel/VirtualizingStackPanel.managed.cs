@@ -8,7 +8,7 @@ namespace Microsoft.UI.Xaml.Controls;
 // Uno specific: WinUI's VirtualizingStackPanel layout is not ported. Under a Selector (e.g. the default ListBox template),
 // the panel borrows the ItemsStackPanel virtualization, like CarouselPanel. Under a plain ItemsControl, which adds the item
 // containers itself, it stacks them without virtualizing, as WinUI does.
-public partial class VirtualizingStackPanel
+public partial class VirtualizingStackPanel : Primitives.OrientedVirtualizingPanel
 {
 	// Created on first use, so that a panel which only stacks never hooks the virtualization to its ScrollViewer.
 	private ItemsStackPanelLayout _layout;
