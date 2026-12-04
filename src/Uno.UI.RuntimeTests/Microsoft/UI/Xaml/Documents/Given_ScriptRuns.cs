@@ -181,6 +181,35 @@ public partial class Given_ScriptRuns
 		Assert.IsTrue(twoLines.ActualHeight > 1.5 * oneLine.ActualHeight, $"The text should take two lines: {twoLines.ActualHeight:0.###} high, one line {oneLine.ActualHeight:0.###}.");
 	}
 
+	[TestMethod]
+	[DataRow("a\n\u0301", DisplayName = "Combining acute after a line feed")]
+	[DataRow("a\r\n\u0301", DisplayName = "Combining acute after CRLF")]
+	[DataRow("a\u2029\u200D", DisplayName = "Zero width joiner after a paragraph separator")]
+	[DataRow("\u0628\n\u064E\u0628", DisplayName = "Fatha at the start of a line")]
+	public async Task When_Mark_Starts_A_Line_Then_Text_Takes_Two_Lines(string text)
+	{
+		// A mark stays in the run of the character before it, but a run ends at a hard line break: in the break's run, the
+		// mark would join the break's cluster, and the line would run past the paragraph's end (ubidi_setLine throws).
+		var family = new FontFamily(NotoSansArabic);
+#if HAS_UNO
+		Assert.IsTrue(await FontFamilyHelper.PreloadAsync(family, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "Noto Sans Arabic failed to load.");
+#endif
+		foreach (var control in new[] { TextControl.TextBlock, TextControl.RichTextBlock, TextControl.TextBox })
+		{
+			var oneLine = Create(control, "a", family);
+			var element = Create(control, text, family);
+
+			// Measured directly first, so a layout exception surfaces here.
+			element.Measure(new Windows.Foundation.Size(1000, 1000));
+			await UITestHelper.Load(new StackPanel { Children = { oneLine, element } });
+
+			if (control is not TextControl.TextBox)
+			{
+				Assert.IsTrue(element.ActualHeight > 1.5 * oneLine.ActualHeight, $"{control}: the text should take two lines: {element.ActualHeight:0.###} high, one line {oneLine.ActualHeight:0.###}.");
+			}
+		}
+	}
+
 	private static async Task<byte[]> GetPixelsAsync(FrameworkElement element)
 	{
 		var bitmap = new RenderTargetBitmap();
