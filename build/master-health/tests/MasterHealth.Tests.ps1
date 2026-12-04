@@ -42,6 +42,7 @@ BeforeAll {
 			id            = $Id
 			buildNumber   = "7.1-dev.$Id"
 			result        = $Result
+			queueTime     = '2026-12-04T08:00:00Z'
 			finishTime    = '2026-12-04T09:05:12Z'
 			sourceVersion = $Sha
 			sourceBranch  = 'refs/heads/master'
@@ -177,9 +178,18 @@ Describe 'New-BuildSnapshot' {
 		$s.Id | Should -Be 100
 		$s.Sha | Should -Be 'sha100'
 		$s.Url | Should -BeLike '*buildId=100'
+		$s.QueueTime | Should -Be '2026-12-04T08:00:00.0000000Z'
 		$s.Signatures.Count | Should -Be 2
 		$s.RanPhases | Should -Contain 'build.Build'
 		$s.RanPhases | Should -Not -Contain 'wasdk_tests.WinAppSDK'
+	}
+}
+
+Describe 'New-BuildSnapshot queue time' {
+	It 'stores an already-parsed date as ISO UTC, not in the culture format' {
+		$build = New-AdoBuild 5
+		$build.queueTime = [datetime]::SpecifyKind([datetime]'2026-12-04T07:46:02', 'Utc')
+		(New-BuildSnapshot -Build $build -Timeline (New-SampleTimeline)).QueueTime | Should -Be '2026-12-04T07:46:02.0000000Z'
 	}
 }
 
@@ -309,8 +319,8 @@ Describe 'Get-LogExcerpt' {
 Describe 'Select-IssueActions' {
 	BeforeAll {
 		function New-Confirmed { param($Sig, $Infra = $false) [pscustomobject]@{ signature = $Sig; isInfra = $Infra; phases = @('a.b'); title = "T $Sig"; body = "B $Sig"; key = "k$Sig" } }
-		function New-OpenIssue { param($Number, $Sig) [pscustomobject]@{ number = $Number; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
-		function New-StateBuild { param($Id, [string[]]$Sigs, [string[]]$Ran = @('a.b')) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = $Ran } }
+		function New-OpenIssue { param($Number, $Sig, $ClosedAt) [pscustomobject]@{ number = $Number; closedAt = $ClosedAt; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
+		function New-StateBuild { param($Id, [string[]]$Sigs, [string[]]$Ran = @('a.b'), $QueueTime) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = $Ran; QueueTime = $QueueTime } }
 	}
 
 	It 'creates, updates and closes' {
@@ -329,6 +339,30 @@ Describe 'Select-IssueActions' {
 		$a.Number | Should -Be @(9)
 	}
 
+	It 'waits instead of reopening when the failing build was queued before the close' {
+		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T09:00:00Z'), (New-StateBuild 1 @('back') -QueueTime '2026-12-04T07:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($closed) -Builds $builds)
+		$a.Action | Should -Be @('pending')
+		$a.Number | Should -Be @(9)
+	}
+
+	It 'reopens when the failing build was queued after the close' {
+		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T11:00:00Z'), (New-StateBuild 1 @('back') -QueueTime '2026-12-04T09:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($closed) -Builds $builds)
+		$a.Action | Should -Be @('reopen')
+	}
+
+	It 'judges against the most recently closed of several issues' {
+		$older = New-OpenIssue 8 'back' '2026-12-01T10:00:00Z'
+		$newer = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T09:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($older, $newer) -Builds $builds)
+		$a.Action | Should -Be @('pending')
+		$a.Number | Should -Be @(9)
+	}
+
 	It 'caps the number of new issues' {
 		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'a'), (New-Confirmed 'b'), (New-Confirmed 'c')) -OpenIssues @() -Builds @() -MaxNew 2)
 		@($a | Where-Object Action -EQ 'create').Count | Should -Be 2
@@ -338,13 +372,13 @@ Describe 'Select-IssueActions' {
 
 Describe 'Get-FlakyTests' {
 	BeforeAll {
-		function New-Obs { param($Test, $Branch, $Build, $Platform = 'Skia Windows') [pscustomobject]@{ Test = $Test; Branch = $Branch; BuildId = $Build; Platform = $Platform; Date = [datetime]'2026-12-01' } }
+		function New-Obs { param($Test, $Branch, $Build, $Platform = 'Skia Windows', $Date = '2026-12-01') [pscustomobject]@{ Test = $Test; Branch = $Branch; BuildId = $Build; Platform = $Platform; Date = [datetime]$Date } }
 	}
 
 	It 'ranks by distinct branches, not by builds' {
 		$obs = @(
 			1..9 | ForEach-Object { New-Obs 'Broken.OnOneBranch' 'feature/x' $_ }
-			New-Obs 'Flaky.A' 'a' 1; New-Obs 'Flaky.A' 'b' 2; New-Obs 'Flaky.A' 'master' 3 'Skia Linux'; New-Obs 'Flaky.A' 'master' 4
+			New-Obs 'Flaky.A' 'a' 1; New-Obs 'Flaky.A' 'b' 2; New-Obs 'Flaky.A' 'master' 3 'Skia Linux' '2026-12-03'; New-Obs 'Flaky.A' 'master' 4
 			New-Obs 'Flaky.B' 'a' 1; New-Obs 'Flaky.B' 'b' 2; New-Obs 'Flaky.B' 'c' 3; New-Obs 'Flaky.B' 'd' 4
 		)
 		$f = @(Get-FlakyTests -Observations $obs -MinBranches 3)
@@ -353,22 +387,87 @@ Describe 'Get-FlakyTests' {
 		$f[1].Builds | Should -Be 4
 		$f[1].OnMaster | Should -BeTrue
 		$f[1].Platforms | Should -Be @('Skia Linux', 'Skia Windows')
+		$f[1].LastBuildId | Should -Be 3
+		$f[1].LastBranch | Should -Be 'master'
 	}
 
-	It 'skips excluded tests' {
-		$obs = @('a', 'b', 'c' | ForEach-Object { New-Obs 'T' $_ 1 })
-		@(Get-FlakyTests -Observations $obs -MinBranches 3 -Exclude 'T') | Should -BeNullOrEmpty
+	It 'groups the data rows of one method' {
+		$obs = @((New-Obs 'Ns.C.M(a, 1)' 'a' 1), (New-Obs 'Ns.C.M(b)' 'b' 2), (New-Obs 'Ns.C.M(a, 1)' 'c' 3))
+		$f = @(Get-FlakyTests -Observations $obs -MinBranches 3)
+		$f.Test | Should -Be @('Ns.C.M')
+		$f[0].Cases | Should -Be @('(a, 1)', '(b)')
+		$f[0].Branches | Should -Be 3
+	}
+
+	It 'skips excluded tests, whatever their data row' {
+		$obs = @('a', 'b', 'c' | ForEach-Object { New-Obs 'T.M(a)' $_ 1; New-Obs 'T.M(b)' $_ 2 })
+		@(Get-FlakyTests -Observations $obs -MinBranches 3 -Exclude 'T.M(a)') | Should -BeNullOrEmpty
+	}
+}
+
+Describe 'Format-PlatformSummary' {
+	It 'groups platforms by renderer' {
+		$p = @('Android WebGPU Runtime Tests', 'iOS WebGPU Runtime Tests', 'macOS Skia Runtime Tests', 'WebAssembly Skia Threads Runtime Tests', 'WinUI Runtime Tests', 'Android+NativeAOT Skia Runtime Tests')
+		Format-PlatformSummary $p | Should -Be 'Skia: Android+NativeAOT, macOS; Skia Threads: WASM; WebGPU: Android, iOS; WinUI'
+	}
+}
+
+Describe 'Get-ErrorSummary' {
+	It 'keeps the message and drops the exception type and stack' {
+		$e = "Microsoft.VisualStudio.TestTools.UnitTesting.AssertFailedException: Assert.AreEqual failed.`nExpected:<1>. Actual:<2>.`n   at Ns.C.M() in D:\a\C.cs:line 4`n   at Next()"
+		Get-ErrorSummary $e | Should -Be "Assert.AreEqual failed.`nExpected:<1>. Actual:<2>."
+	}
+
+	It 'caps long messages' {
+		(Get-ErrorSummary ('x' * 2000)).Length | Should -BeLessOrEqual 601
+	}
+}
+
+Describe 'Format-Wrapped' {
+	It 'wraps long lines on spaces and keeps short ones' {
+		$long = (1..40 | ForEach-Object { "word$_" }) -join ' '
+		$w = Format-Wrapped "short`n$long" -Width 60
+		$lines = $w -split "`n"
+		$lines[0] | Should -Be 'short'
+		$lines | ForEach-Object { $_.Length | Should -BeLessOrEqual 60 }
+		($lines[1..($lines.Count - 1)] -join ' ') | Should -Be $long
 	}
 }
 
 Describe 'Format-FlakyReport' {
-	It 'writes a marked table limited to the row cap' {
-		$flaky = 1..5 | ForEach-Object { [pscustomobject]@{ Test = "Ns.Class.Test$_"; Branches = 3; Builds = 4; Platforms = @('Skia Windows'); OnMaster = $false; LastBuildId = 9; LastDate = [datetime]'2026-12-01' } }
-		$r = Format-FlakyReport -Flaky $flaky -Errors @{ 'Ns.Class.Test1' = "Timed out`nstack" } -Days 7 -BuildCount 300 -MaxRows 3 -RunUrl 'https://run'
-		$r | Should -BeLike '*<!-- master-health-flaky -->*'
-		$r | Should -BeLike '*Class.Test1*Timed out*'
-		$r | Should -Not -BeLike '*Class.Test4*'
-		$r | Should -BeLike '*2 more*'
+	BeforeAll {
+		$script:flaky = 1..5 | ForEach-Object {
+			[pscustomobject]@{ Test = "Ns.Class.Test$_"; Cases = @(); Branches = 3; Builds = 4; Platforms = @('Windows Skia Runtime Tests'); OnMaster = $_ -eq 1; LastBuildId = 9; LastBranch = 'dev/x'; LastDate = [datetime]'2026-12-01' }
+		}
+		$flaky[1].Cases = @('(a)', '(b)', '(c)')
+		$flaky[2].Cases = @('(only)')
+		$script:report = Format-FlakyReport -Flaky $flaky -Errors @{ 'Ns.Class.Test1' = "Timed out`n   at Foo.Bar()" } -Days 7 -BuildCount 300 -MaxRows 3 -RunUrl 'https://run'
+	}
+
+	It 'uses no table, which GitHub sizes to the longest test name' {
+		$report | Should -Not -Match '(?m)^\|'
+	}
+
+	It 'puts each test in a collapsible entry with its short name and counts' {
+		$report | Should -BeLike '*<summary><b>1. Class.Test1</b> · 3 branches ★ · 4 builds</summary>*'
+		$report | Should -BeLike '*<summary><b>2. Class.Test2</b> (3 cases) · 3 branches · 4 builds</summary>*'
+		$report | Should -BeLike '*<b>3. Class.Test3</b> (1 case) · *'
+		$report | Should -Match '</details>\n\n<details>'
+	}
+
+	It 'expands to the platforms, cases, full name, last failure and trimmed error' {
+		$report | Should -BeLike '*Skia: Windows*'
+		$report | Should -Match '`\(a\)`, `\(b\)`, `\(c\)`'
+		$report | Should -Match '`Ns\.Class\.Test1`'
+		$report | Should -Match 'buildId=9\) on `dev/x`'
+		$report | Should -BeLike '*Timed out*'
+		$report | Should -Not -BeLike '*Foo.Bar*'
+	}
+
+	It 'caps the entries and keeps the marker' {
+		$report | Should -Not -BeLike '*Class.Test4*'
+		$report | Should -BeLike '*2 more*'
+		$report | Should -BeLike '*<!-- master-health-flaky -->*'
 	}
 }
 

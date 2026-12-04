@@ -42,7 +42,7 @@ $items = @(foreach ($f in $confirmed) {
 
 $state = [ordered]@{
 	generatedAt = [datetime]::UtcNow.ToString('o')
-	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases) } })
+	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; QueueTime = $_.QueueTime; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases) } })
 	confirmed   = $items
 }
 $state | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $OutDir 'state.json') -Encoding utf8NoBOM

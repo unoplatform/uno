@@ -35,8 +35,8 @@ if (-not $DryRun) {
 $flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $exclude)
 $errors = @{}
 foreach ($f in @($flaky | Select-Object -First $MaxRows)) {
-	$sample = $observations | Where-Object Test -EQ $f.Test | Sort-Object Date -Descending | Select-Object -First 1
-	try { $errors[$f.Test] = "$(Get-Prop (Get-AdoTestResult "$($sample.RunId)" "$($sample.ResultId)") 'errorMessage' '')" -replace '^Microsoft\.VisualStudio\.TestTools\.UnitTesting\.\w+Exception: ', '' }
+	$sample = $observations | Where-Object { (Get-TestMethod $_.Test) -eq $f.Test } | Sort-Object Date -Descending | Select-Object -First 1
+	try { $errors[$f.Test] = "$(Get-Prop (Get-AdoTestResult "$($sample.RunId)" "$($sample.ResultId)") 'errorMessage' '')" }
 	catch { $errors[$f.Test] = '' }
 }
 

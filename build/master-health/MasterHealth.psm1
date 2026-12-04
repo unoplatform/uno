@@ -234,6 +234,7 @@ function New-BuildSnapshot {
 		Number     = "$($Build.buildNumber)"
 		Sha        = "$($Build.sourceVersion)"
 		Url        = "$script:AdoBuildWeb$($Build.id)"
+		QueueTime  = Format-UtcDate (Get-Prop $Build 'queueTime')
 		FinishTime = "$(Get-Prop $Build 'finishTime' '')"
 		Result     = "$($Build.result)"
 		Failures   = $failures
@@ -451,8 +452,15 @@ function Select-IssueActions {
 	$closed = @{}
 	foreach ($i in $ClosedIssues) {
 		$m = Read-IssueMarker (Get-Prop $i 'body' '')
-		if ($m -and -not $closed.ContainsKey($m.signature)) { $closed[$m.signature] = [int]$i.number }
+		if (-not $m) { continue }
+		$at = ConvertTo-UtcDate (Get-Prop $i 'closedAt')
+		$known = $closed[$m.signature]
+		if (-not $known -or ($at -and (-not $known.ClosedAt -or $at -gt $known.ClosedAt))) {
+			$closed[$m.signature] = [pscustomobject]@{ Number = [int]$i.number; ClosedAt = $at }
+		}
 	}
+	# Confirmed failures are always in the newest build.
+	$newestQueued = if ($Builds.Count -gt 0) { ConvertTo-UtcDate (Get-Prop $Builds[0] 'QueueTime') } else { $null }
 
 	$created = 0
 	foreach ($c in $Confirmed) {
@@ -460,7 +468,10 @@ function Select-IssueActions {
 			[pscustomobject]@{ Action = 'update'; Number = [int]$open[$c.signature].Issue.number; Signature = $c.signature; Confirmed = $c }
 		}
 		elseif ($closed.ContainsKey($c.signature)) {
-			[pscustomobject]@{ Action = 'reopen'; Number = $closed[$c.signature]; Signature = $c.signature; Confirmed = $c }
+			$match = $closed[$c.signature]
+			# A build queued before the issue was closed cannot contain the fix that closed it.
+			$action = if ($match.ClosedAt -and $newestQueued -and $newestQueued -lt $match.ClosedAt) { 'pending' } else { 'reopen' }
+			[pscustomobject]@{ Action = $action; Number = $match.Number; Signature = $c.signature; Confirmed = $c }
 		}
 		elseif ($created -lt $MaxNew) {
 			$created++
@@ -479,6 +490,20 @@ function Select-IssueActions {
 			[pscustomobject]@{ Action = 'close'; Number = [int]$entry.Issue.number; Signature = $sig; Confirmed = $null }
 		}
 	}
+}
+
+# gh and ConvertFrom-Json may hand over ISO strings or already-parsed dates.
+function ConvertTo-UtcDate {
+	param([Parameter(Position = 0)]$Value)
+	if ($null -eq $Value -or "$Value" -eq '') { return $null }
+	if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+	[datetimeoffset]::Parse("$Value", [cultureinfo]::InvariantCulture).UtcDateTime
+}
+
+function Format-UtcDate {
+	param([Parameter(Position = 0)]$Value)
+	$d = ConvertTo-UtcDate $Value
+	if ($d) { $d.ToString('o', [cultureinfo]::InvariantCulture) } else { '' }
 }
 
 function Get-FixReportOutcome {
@@ -502,25 +527,75 @@ function Get-TestObservations {
 	}
 }
 
+function Get-TestMethod {
+	param([string]$Name)
+	$Name -replace '\(.*$', ''
+}
+
 # Counts distinct source branches, not builds: a PR that breaks a test and is re-queued ten
-# times is one broken branch, not a flaky test.
+# times is one broken branch, not a flaky test. Data rows of one method count as one test.
 function Get-FlakyTests {
 	param([AllowEmptyCollection()][object[]]$Observations = @(), [int]$MinBranches = 3, [string[]]$Exclude = @())
-	$Observations | Group-Object Test | ForEach-Object {
-		if ($Exclude -contains $_.Name) { return }
+	$excluded = @($Exclude | ForEach-Object { Get-TestMethod $_ })
+	$Observations | Group-Object { Get-TestMethod $_.Test } | ForEach-Object {
+		if ($excluded -contains $_.Name) { return }
 		$branches = @($_.Group.Branch | Sort-Object -Unique)
 		if ($branches.Count -lt $MinBranches) { return }
+		$method = $_.Name
 		$last = $_.Group | Sort-Object Date -Descending | Select-Object -First 1
 		[pscustomobject]@{
-			Test        = $_.Name
+			Test        = $method
+			Cases       = @($_.Group.Test | Sort-Object -Unique | ForEach-Object { $_.Substring($method.Length) } | Where-Object { $_ })
 			Branches    = $branches.Count
 			Builds      = @($_.Group.BuildId | Sort-Object -Unique).Count
 			Platforms   = @($_.Group.Platform | Sort-Object -Unique)
 			OnMaster    = $branches -contains 'master'
 			LastBuildId = $last.BuildId
+			LastBranch  = $last.Branch
 			LastDate    = $last.Date
 		}
 	} | Sort-Object @{ Expression = 'Branches'; Descending = $true }, @{ Expression = 'Builds'; Descending = $true }, Test
+}
+
+# "macOS Skia Runtime Tests" + "macOS WebGPU Runtime Tests" -> "Skia: macOS; WebGPU: macOS".
+function Format-PlatformSummary {
+	param([Parameter(Position = 0)][string[]]$Platforms = @(), [string]$Separator = '; ')
+	$groups = [ordered]@{}
+	$plain = [System.Collections.Generic.List[string]]::new()
+	foreach ($p in $Platforms) {
+		$name = ($p -replace '\s+Runtime Tests$', '').Trim()
+		$parts = $name -split ' ', 2
+		if ($parts.Count -lt 2) { Add-Unique $plain $name; continue }
+		$os = $parts[0] -replace '^WebAssembly$', 'WASM'
+		if (-not $groups.Contains($parts[1])) { $groups[$parts[1]] = New-StringList }
+		Add-Unique $groups[$parts[1]] $os
+	}
+	$out = @($groups.Keys | Sort-Object | ForEach-Object { "${_}: $(@($groups[$_] | Sort-Object) -join ', ')" }) + @($plain | Sort-Object)
+	$out -join $Separator
+}
+
+# The assertion message without the exception type and the stack trace.
+function Get-ErrorSummary {
+	param([Parameter(Position = 0)][AllowEmptyString()][AllowNull()][string]$Text, [int]$Max = 600)
+	$lines = @("$Text" -split "`r?`n" | ForEach-Object { $_ } | Where-Object { $_ -notmatch '^\s+at ' -and $_ -notmatch '^--- End of' })
+	$msg = (($lines | Select-Object -First 8) -join "`n").Trim() -replace '^[\w.]+Exception: ', ''
+	if ($msg.Length -gt $Max) { $msg = $msg.Substring(0, $Max) + '…' }
+	$msg
+}
+
+# Code blocks do not wrap on GitHub, so long assertion messages would scroll sideways.
+function Format-Wrapped {
+	param([Parameter(Position = 0)][AllowEmptyString()][string]$Text, [int]$Width = 100)
+	$out = foreach ($line in $Text -split "`n") {
+		$current = ''
+		foreach ($word in $line -split ' ') {
+			if ($current -and ($current.Length + 1 + $word.Length) -gt $Width) { $current; $current = $word }
+			elseif ($current) { $current += " $word" }
+			else { $current = $word }
+		}
+		$current
+	}
+	$out -join "`n"
 }
 
 function Format-FlakyReport {
@@ -534,26 +609,39 @@ function Format-FlakyReport {
 		[string]$RunUrl)
 
 	$lines = [System.Collections.Generic.List[string]]::new()
-	$lines.Add("Runtime tests that failed on at least **$MinBranches different branches** in the last $Days days ($BuildCount ``Uno.UI - CI`` builds). Updated weekly. The previous week's table is in this issue's edit history.")
+	$lines.Add("Runtime tests that failed on at least **$MinBranches different branches** in the last $Days days ($BuildCount ``Uno.UI - CI`` builds), most branches first. ★ = also failed on ``master``. Expand a test for its platforms and error.")
 	$lines.Add('')
-	$lines.Add('A failure here means the test failed all 3 in-harness attempts in that build. Tests already tracked by an open master-health issue are left out.')
+	$lines.Add("<sub>A failure means all 3 in-harness attempts failed in that build. Tests tracked by an open master-health issue are left out. Updated weekly; last week's list is in the edit history.</sub>")
 	$lines.Add('')
 	if (@($Flaky).Count -eq 0) {
 		$lines.Add('_Nothing crossed the threshold this week._ 🎉')
 	}
-	else {
-		$lines.Add('| Test | Branches | Builds | Platforms | Last failure | Sample error |')
-		$lines.Add('|---|---:|---:|---|---|---|')
-		foreach ($f in @($Flaky | Select-Object -First $MaxRows)) {
-			$err = "$($Errors[$f.Test])" -split "`n" | Select-Object -First 1
-			$err = ($err -replace '\|', '\|' -replace '`', "'").Trim()
-			if ($err.Length -gt 140) { $err = $err.Substring(0, 137) + '...' }
-			$master = if ($f.OnMaster) { ' (incl. master)' } else { '' }
-			$lines.Add("| ``$(Get-ShortTestName $f.Test)``<br><sub>$($f.Test -replace '\|', '\|')</sub> | $($f.Branches)$master | $($f.Builds) | $(@($f.Platforms) -join '<br>') | [$($f.LastBuildId)]($script:AdoBuildWeb$($f.LastBuildId)) | $err |")
+	$rank = 0
+	foreach ($f in @($Flaky | Select-Object -First $MaxRows)) {
+		$rank++
+		$cases = @(Get-Prop $f 'Cases' @())
+		$caseNote = switch ($cases.Count) { 0 { '' } 1 { ' (1 case)' } default { " ($_ cases)" } }
+		$star = if ($f.OnMaster) { ' ★' } else { '' }
+		$lines.Add("<details><summary><b>$rank. $([System.Net.WebUtility]::HtmlEncode((Get-ShortTestName $f.Test)))</b>$caseNote · $($f.Branches) branches$star · $($f.Builds) builds</summary>")
+		$lines.Add('')
+		$lines.Add("- **Platforms:** $(Format-PlatformSummary @($f.Platforms))")
+		if ($cases.Count -gt 0) {
+			$caseList = @($cases | ForEach-Object { '`' + $_ + '`' }) -join ', '
+			$lines.Add("- **Cases:** $caseList")
 		}
-		$more = @($Flaky).Count - $MaxRows
-		if ($more -gt 0) { $lines.Add(''); $lines.Add("_…and $more more; see the workflow run summary._") }
+		$lines.Add("- **Full name:** ``$($f.Test)``")
+		$lines.Add("- **Last failure:** [build $($f.LastBuildId)]($script:AdoBuildWeb$($f.LastBuildId)) on ``$(Get-Prop $f 'LastBranch' '?')``")
+		$err = Get-ErrorSummary $Errors[$f.Test]
+		if ($err) {
+			$lines.Add('')
+			$lines.Add((ConvertTo-FencedText (Format-Wrapped $err)))
+		}
+		$lines.Add('')
+		$lines.Add('</details>')
+		$lines.Add('')
 	}
+	$more = @($Flaky).Count - $MaxRows
+	if ($more -gt 0) { $lines.Add(''); $lines.Add("_…and $more more; see the workflow run summary._") }
 	$lines.Add('')
 	$lines.Add('---')
 	$by = if ($RunUrl) { "[flaky tests workflow]($RunUrl)" } else { 'flaky tests workflow' }
