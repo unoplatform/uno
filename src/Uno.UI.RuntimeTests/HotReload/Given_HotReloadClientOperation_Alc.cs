@@ -17,6 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.HotReload;
 /// keeping its curated (string) display list.
 /// </summary>
 [TestClass]
+[NeedsDynamicCode]
 public class Given_HotReloadClientOperation_Alc
 {
 	[TestMethod]
