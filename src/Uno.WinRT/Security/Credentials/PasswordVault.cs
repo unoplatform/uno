@@ -89,7 +89,7 @@ public partial class PasswordVault
 		lock (PersistenceGate)
 		{
 			using var persistenceLock =
-				(_persister as ISynchronizedPersister)?.AcquireLock();
+				(_persister as INativeStorePersister)?.AcquireWriteLock();
 			var capture = Load();
 			var updated = capture.Remove(credential, Comparer.Instance);
 
@@ -112,7 +112,7 @@ public partial class PasswordVault
 		lock (PersistenceGate)
 		{
 			using var persistenceLock =
-				(_persister as ISynchronizedPersister)?.AcquireLock();
+				(_persister as INativeStorePersister)?.AcquireWriteLock();
 			var capture = Load();
 			var existing = capture.FirstOrDefault(c => Comparer.Instance.Equals(c, credential));
 
@@ -225,9 +225,15 @@ public partial class PasswordVault
 		WriteTransaction OpenWrite(out Stream outputStream);
 	}
 
-	protected interface ISynchronizedPersister
+	/// <summary>
+	/// A persister backed by a native credential store that other processes of the app share.
+	/// </summary>
+	private interface INativeStorePersister
 	{
-		IDisposable AcquireLock();
+		/// <summary>
+		/// Excludes the writers of other processes during the read-modify-write of Add and Remove.
+		/// </summary>
+		IDisposable AcquireWriteLock();
 	}
 
 	/// <summary>

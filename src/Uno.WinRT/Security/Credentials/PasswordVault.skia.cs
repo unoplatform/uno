@@ -34,7 +34,7 @@ partial class PasswordVault
 			"PasswordVault requires a platform credential-store implementation.");
 	}
 
-	private sealed class SkiaPersister : IPersister, ISynchronizedPersister
+	private sealed class SkiaPersister : IPersister, INativeStorePersister
 	{
 		private const int LockAttempts = 100;
 		private const int LockRetryDelayMs = 50;
@@ -97,7 +97,7 @@ partial class PasswordVault
 			void Scrub() => CryptographicOperations.ZeroMemory(stream.GetBuffer());
 		}
 
-		public IDisposable AcquireLock()
+		public IDisposable AcquireWriteLock()
 		{
 			var lockPath = Path.Combine(
 				ApplicationData.Current.LocalFolder.Path,
