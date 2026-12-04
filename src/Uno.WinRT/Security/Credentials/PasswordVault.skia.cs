@@ -23,13 +23,6 @@ partial class PasswordVault
 			return extension;
 		}
 
-		if (OperatingSystem.IsBrowser())
-		{
-			throw new NotSupportedException(
-				"A browser cannot persist PasswordVault data in a secure enclave "
-				+ "that is isolated from untrusted page code.");
-		}
-
 		throw new PlatformNotSupportedException(
 			"PasswordVault requires a platform credential-store implementation.");
 	}
