@@ -300,10 +300,15 @@ namespace Microsoft.UI.Xaml
 		{
 			if (EnsureSetterMap().TryGetValue(dp, out var setter))
 			{
-				// The setter may resolve resources, which must happen in the scope the Style was declared in,
-				// exactly as it would have during ApplyTo. This matters for deferred setters, whose value is
-				// only built when this method is reached through DependencyObject.ReevaluateBaseValue.
-				ResourceResolver.PushNewScope(_xamlScope);
+				// Deferred setters (OptimizeApplyStyles only) build their value here, through
+				// DependencyObject.ReevaluateBaseValue, so resolve resources in the Style's scope as ApplyTo would.
+				// With the change off nothing is deferred, so the lookup stays as cheap as before.
+				var pushScope = Microsoft.UI.Xaml.Settings.XamlOptionalChanges.IsOptimizeApplyStylesEnabled;
+				if (pushScope)
+				{
+					ResourceResolver.PushNewScope(_xamlScope);
+				}
+
 				try
 				{
 					if (setter.TryGetSetterValue(out value) && value != DependencyProperty.UnsetValue)
@@ -313,7 +318,10 @@ namespace Microsoft.UI.Xaml
 				}
 				finally
 				{
-					ResourceResolver.PopScope();
+					if (pushScope)
+					{
+						ResourceResolver.PopScope();
+					}
 				}
 			}
 
