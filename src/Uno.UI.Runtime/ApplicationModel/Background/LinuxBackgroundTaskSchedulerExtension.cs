@@ -164,6 +164,9 @@ internal sealed class LinuxBackgroundTaskSchedulerExtension :
 				.Concat(registration.ExecutableArguments)
 				.Select(EscapeSystemdArgument));
 
+		// WorkingDirectory= is a plain path: systemd expands specifiers in it, but a quoted value isn't absolute.
+		var workingDirectory = registration.WorkingDirectory.Replace("%", "%%", StringComparison.Ordinal);
+
 		return $"""
 [Unit]
 Description=Uno background task {registration.TaskId:D}
@@ -171,7 +174,7 @@ Description=Uno background task {registration.TaskId:D}
 [Service]
 Type=oneshot
 ExecStart={command}
-WorkingDirectory={EscapeSystemdArgument(registration.WorkingDirectory)}
+WorkingDirectory={workingDirectory}
 KillMode=control-group
 TimeoutStopSec=30s
 """;
