@@ -414,7 +414,9 @@
 		<ApplicationId>uno.platform.samplesapp.skia</ApplicationId>
 	</PropertyGroup>
 	<PropertyGroup Condition="'$(_Platform)' == 'android' AND '$(Configuration)'=='Release'">
-		<RuntimeIdentifiers>android-x64;android-arm64</RuntimeIdentifiers>
+		<!-- CI builds only the emulator's ABI. Not -p:RuntimeIdentifiers: a global property reaches every ProjectReference. -->
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' != ''">$(SamplesAppAndroidRuntimeIdentifiers)</RuntimeIdentifiers>
+		<RuntimeIdentifiers Condition="'$(SamplesAppAndroidRuntimeIdentifiers)' == ''">android-x64;android-arm64</RuntimeIdentifiers>
 	</PropertyGroup>
 
 	<ItemGroup Condition="'$(_Platform)' == 'android'">

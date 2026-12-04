@@ -26,7 +26,7 @@ jobs:
       UnoCheckParameters: '--preview-major --tfm $(netCurrentTargetFramework)-android'
 
   # The CI emulator is x86_64: building only android-x64 skips a second ABI (for NativeAOT, a second ILC run).
-  - powershell: dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -r android-x64 -f $(netCurrentTargetFramework)-android -p:RuntimeIdentifiers=android-x64 -p:UnoTargetFrameworkOverride=$(netCurrentTargetFramework)-android -p:ApplicationId=uno.platform.samplesapp.skia.nativeaot -p:SkiaPublishAot=true -p:SkiaSharpVersion=4.156.1 /bl:$(build.artifactstagingdirectory)/logs/build-skia-android-nativeaot.binlog
+  - powershell: dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -r android-x64 -f $(netCurrentTargetFramework)-android -p:SamplesAppAndroidRuntimeIdentifiers=android-x64 -p:UnoTargetFrameworkOverride=$(netCurrentTargetFramework)-android -p:ApplicationId=uno.platform.samplesapp.skia.nativeaot -p:SkiaPublishAot=true -p:SkiaSharpVersion=4.156.1 /bl:$(build.artifactstagingdirectory)/logs/build-skia-android-nativeaot.binlog
     displayName: Build Android+NativeAOT Skia Head
 
   - script: >
