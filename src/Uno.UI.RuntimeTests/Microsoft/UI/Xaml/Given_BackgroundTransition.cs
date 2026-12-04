@@ -202,9 +202,7 @@ public class Given_BackgroundTransition
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27050")]
 	public async Task When_Many_Transitions_End_Together()
 	{
-		// Every finished transition must be dropped in the frame where it ends. Before the fix only one
-		// was dropped per frame, so finished transitions lingered (pinning their visuals and requesting
-		// new frames) long after they had all ended.
+		// Every finished transition must be dropped in the frame where it ends.
 		const int TransitionCount = 100;
 		var duration = TimeSpan.FromMilliseconds(100);
 
@@ -224,12 +222,15 @@ public class Given_BackgroundTransition
 
 		var compositor = ElementCompositionPreview.GetElementVisual(panel).Compositor;
 
+		// Transitions started by earlier tests must have ended first: the count is global to the compositor.
+		await UITestHelper.WaitFor(() => compositor.PendingBackgroundTransitionsCount == 0, timeoutMS: 5000);
+
 		foreach (Border border in panel.Children)
 		{
 			border.Background = new SolidColorBrush(Microsoft.UI.Colors.Blue);
 		}
 
-		Assert.IsTrue(compositor.PendingBackgroundTransitionsCount >= TransitionCount);
+		Assert.AreEqual(TransitionCount, compositor.PendingBackgroundTransitionsCount);
 
 		// Let every transition end, then give the compositor a couple of frames to drop them.
 		await Task.Delay(duration * 3);
