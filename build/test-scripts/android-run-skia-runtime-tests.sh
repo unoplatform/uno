@@ -85,7 +85,7 @@ then
 	echo "System image android-$ANDROID_SIMULATOR_APILEVEL revision: $IMAGE_REVISION"
 	# Before revision 7, the API 36 image's Vulkan driver crashes the app partway through the run (#25655).
 	if [[ "$ANDROID_SIMULATOR_APILEVEL" == "36" && "${IMAGE_REVISION:-0}" -lt 7 ]]; then
-		echo "##vso[task.logissue type=error]The android-36 system image is revision ${IMAGE_REVISION:-unknown}; revision 7 or later is required (#25655)."
+		(set +x; echo "##vso[task.logissue type=error]The android-36 system image is revision ${IMAGE_REVISION:-unknown}; revision 7 or later is required (#25655).")
 		exit 1
 	fi
 
@@ -162,7 +162,7 @@ $ANDROID_HOME/platform-tools/adb shell pm grant $UNO_UITEST_APP_ID android.permi
 # `am start`, relaunching the Activity in the middle of the test run. Let the queues drain first.
 sleep 5
 if ! timeout 180 $ANDROID_HOME/platform-tools/adb shell am wait-for-broadcast-idle; then
-	echo "##vso[task.logissue type=warning]The broadcast queues were not idle after 180s; starting the app anyway."
+	(set +x; echo "##vso[task.logissue type=warning]The broadcast queues were not idle after 180s; starting the app anyway.")
 fi
 
 # Resolve the launcher activity from the installed package instead of hardcoding it. The Java
@@ -236,13 +236,13 @@ while [[ $SECONDS -lt $END_TIME ]]; do
 
     # A NativeAOT app can outlive its own fatal exception, so the process check above never fires
     if $ANDROID_HOME/platform-tools/adb logcat -d -b crash | grep "Process: $UNO_UITEST_APP_ID," > /dev/null; then
-        echo "##vso[task.logissue type=error]The app crashed, see the FATAL EXCEPTION in the device log."
+        (set +x; echo "##vso[task.logissue type=error]The app crashed, see the FATAL EXCEPTION in the device log.")
         break
     fi
 done
 
 if [[ $SECONDS -ge $END_TIME ]]; then
-	echo "##vso[task.logissue type=error]The test run did not finish within ${TIMEOUT}s."
+	(set +x; echo "##vso[task.logissue type=error]The test run did not finish within ${TIMEOUT}s.")
 fi
 
 $ANDROID_HOME/platform-tools/adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH $UITEST_RUNTIME_AUTOSTART_RESULT_FILENAME || echo "ERROR: could not adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH"
