@@ -42,6 +42,7 @@ BeforeAll {
 			id            = $Id
 			buildNumber   = "7.1-dev.$Id"
 			result        = $Result
+			queueTime     = '2026-12-04T08:00:00Z'
 			finishTime    = '2026-12-04T09:05:12Z'
 			sourceVersion = $Sha
 			sourceBranch  = 'refs/heads/master'
@@ -177,9 +178,18 @@ Describe 'New-BuildSnapshot' {
 		$s.Id | Should -Be 100
 		$s.Sha | Should -Be 'sha100'
 		$s.Url | Should -BeLike '*buildId=100'
+		$s.QueueTime | Should -Be '2026-12-04T08:00:00.0000000Z'
 		$s.Signatures.Count | Should -Be 2
 		$s.RanPhases | Should -Contain 'build.Build'
 		$s.RanPhases | Should -Not -Contain 'wasdk_tests.WinAppSDK'
+	}
+}
+
+Describe 'New-BuildSnapshot queue time' {
+	It 'stores an already-parsed date as ISO UTC, not in the culture format' {
+		$build = New-AdoBuild 5
+		$build.queueTime = [datetime]::SpecifyKind([datetime]'2026-12-04T07:46:02', 'Utc')
+		(New-BuildSnapshot -Build $build -Timeline (New-SampleTimeline)).QueueTime | Should -Be '2026-12-04T07:46:02.0000000Z'
 	}
 }
 
@@ -309,8 +319,8 @@ Describe 'Get-LogExcerpt' {
 Describe 'Select-IssueActions' {
 	BeforeAll {
 		function New-Confirmed { param($Sig, $Infra = $false) [pscustomobject]@{ signature = $Sig; isInfra = $Infra; phases = @('a.b'); title = "T $Sig"; body = "B $Sig"; key = "k$Sig" } }
-		function New-OpenIssue { param($Number, $Sig) [pscustomobject]@{ number = $Number; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
-		function New-StateBuild { param($Id, [string[]]$Sigs, [string[]]$Ran = @('a.b')) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = $Ran } }
+		function New-OpenIssue { param($Number, $Sig, $ClosedAt) [pscustomobject]@{ number = $Number; closedAt = $ClosedAt; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
+		function New-StateBuild { param($Id, [string[]]$Sigs, [string[]]$Ran = @('a.b'), $QueueTime) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = $Ran; QueueTime = $QueueTime } }
 	}
 
 	It 'creates, updates and closes' {
@@ -326,6 +336,30 @@ Describe 'Select-IssueActions' {
 	It 'reopens a closed issue instead of filing a duplicate' {
 		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -OpenIssues @() -ClosedIssues @((New-OpenIssue 9 'back')) -Builds @())
 		$a.Action | Should -Be @('reopen')
+		$a.Number | Should -Be @(9)
+	}
+
+	It 'waits instead of reopening when the failing build was queued before the close' {
+		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T09:00:00Z'), (New-StateBuild 1 @('back') -QueueTime '2026-12-04T07:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($closed) -Builds $builds)
+		$a.Action | Should -Be @('pending')
+		$a.Number | Should -Be @(9)
+	}
+
+	It 'reopens when the failing build was queued after the close' {
+		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T11:00:00Z'), (New-StateBuild 1 @('back') -QueueTime '2026-12-04T09:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($closed) -Builds $builds)
+		$a.Action | Should -Be @('reopen')
+	}
+
+	It 'judges against the most recently closed of several issues' {
+		$older = New-OpenIssue 8 'back' '2026-12-01T10:00:00Z'
+		$newer = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T09:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($older, $newer) -Builds $builds)
+		$a.Action | Should -Be @('pending')
 		$a.Number | Should -Be @(9)
 	}
 
