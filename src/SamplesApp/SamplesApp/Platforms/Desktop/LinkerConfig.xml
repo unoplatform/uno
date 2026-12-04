@@ -14,8 +14,6 @@
     <!-- Given_CompositionTarget.When_Content_Changes_While_Minimized_Then_Restore_Presents_It -->
     <type fullname="Uno.UI.Composition.WebGpu.SilkCompat.WebGpuLoader" />
   </assembly>
-  <assembly fullname="Uno.UI.Runtime.Wayland">
-    <!-- Given_AppWindow.When_Scale_And_Presenter_Change_Together -->
-    <type fullname="Uno.UI.Runtime.Wayland.WaylandWindowWrapper" />
-  </assembly>
+  <!-- Given_AppWindow.When_Scale_And_Presenter_Change_Together builds the window configuration through reflection. -->
+  <assembly fullname="Uno.UI.Runtime.Wayland" />
 </linker>
