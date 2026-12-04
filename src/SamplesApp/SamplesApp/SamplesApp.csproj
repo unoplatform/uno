@@ -481,6 +481,9 @@
 	<ItemGroup Condition="'$(_Platform)' == 'tvos'">
 		<TrimmerRootDescriptor Include="Platforms\tvOS\LinkerConfig.xml" />
 	</ItemGroup>
+	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
+		<TrimmerRootDescriptor Include="Platforms\Desktop\LinkerConfig.xml" />
+	</ItemGroup>
 	<ItemGroup Condition="'$(_IsSkiaTfm)' == 'true'">
 		<TrimmerRootAssembly Include="SamplesApp" RootMode="All" />
 	</ItemGroup>

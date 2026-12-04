@@ -1,0 +1,8 @@
+<linker>
+  <!-- Runtime tests read these through reflection, which sees only what the trimmer keeps (all of it under NativeAOT). -->
+  <assembly fullname="Uno.UI.Runtime.Linux.FrameBuffer">
+    <!-- Given_DisplayInformation_FrameBufferOrientation -->
+    <type fullname="Uno.UI.Runtime.Linux.FrameBuffer.FrameBufferHost" />
+    <type fullname="Uno.UI.Runtime.FramebufferHostBuilder" />
+  </assembly>
+</linker>
