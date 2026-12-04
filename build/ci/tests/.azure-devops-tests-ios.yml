@@ -35,7 +35,7 @@ jobs:
       JobName: 'Skia_iOS_${{ parameters.runtimeFlavor }}_${{ parameters.renderer }}_Runtime_Tests'
     JobDisplayName: '${{ parameters.renderer }} Runtime Tests'
     ${{ if eq(parameters.runtimeFlavor, '') }}:
-      TestRunName: 'iOS (ReadyToRun) ${{ parameters.renderer }} Runtime Tests'
+      TestRunName: 'iOS (R2R) ${{ parameters.renderer }} Runtime Tests'
     ${{ else }}:
       TestRunName: 'iOS (${{ parameters.runtimeFlavor }}) ${{ parameters.renderer }} Runtime Tests'
     JobTimeoutInMinutes: 90

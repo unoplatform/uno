@@ -144,7 +144,7 @@ stages:
       apiLevel: 36
 
 - stage: runtime_tests_skia_ios
-  displayName: Tests - iOS (ReadyToRun)
+  displayName: Tests - iOS (R2R)
   # Builds from source and never consumes native-assets-macos, so it need not wait for that stage.
   dependsOn:
     - Setup
