@@ -58,12 +58,13 @@ namespace Uno.ReferenceImplComparer
 			var failedNodes = doc.SelectNodes("//test-case[@result='Failed']")!;
 
 			var failedTests = new List<string>();
-			var annotations = 0;
+			// One annotation per failed case: parameterized cases keep their arguments, so each one is told apart.
+			var annotated = new HashSet<string>();
 			foreach (var failedNode in failedNodes.OfType<XmlElement>())
 			{
 				var name = failedNode.GetAttribute("fullname");
 
-				if (report && annotations++ < MaxAnnotations)
+				if (report && annotated.Add(name) && annotated.Count <= MaxAnnotations)
 				{
 					AnnotateFailedTest(name, failedNode.SelectSingleNode("failure/message")?.InnerText);
 				}
@@ -86,9 +87,9 @@ namespace Uno.ReferenceImplComparer
 			// never reached PublishTestResults.
 			Console.WriteLine($"Found {distinctTests.Count} failed tests in {inputFile}.");
 
-			if (annotations > MaxAnnotations)
+			if (annotated.Count > MaxAnnotations)
 			{
-				Annotate($"{annotations - MaxAnnotations} more test(s) failed; see the Tests tab.");
+				Annotate($"{annotated.Count - MaxAnnotations} more failed test case(s); see the Tests tab.");
 			}
 
 			if (report && distinctTests.Count > 0)
@@ -122,7 +123,8 @@ namespace Uno.ReferenceImplComparer
 			var firstLine = message?.Trim().Split('\n', 2)[0].Trim() ?? "";
 			if (firstLine.Length > 300)
 			{
-				firstLine = firstLine[..300] + "…";
+				var cut = char.IsHighSurrogate(firstLine[299]) ? 299 : 300;
+				firstLine = firstLine[..cut] + "...";
 			}
 
 			Annotate(string.IsNullOrEmpty(firstLine) ? $"Failed: {name}" : $"Failed: {name}: {firstLine}");
