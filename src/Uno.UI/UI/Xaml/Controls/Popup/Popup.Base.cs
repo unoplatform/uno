@@ -18,6 +18,9 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 	private FocusState _lastFocusState = FocusState.Unfocused;
 	private IDisposable _openPopupRegistration;
 
+	private static readonly TypedEventHandler<FrameworkElement, EffectiveViewportChangedEventArgs> _onEffectiveViewportChangedWhileOpen =
+		static (sender, _) => ((Popup)sender).PopupPanel?.InvalidateArrange();
+
 	public event EventHandler<object> Closed;
 	public event EventHandler<object> Opened;
 
@@ -92,6 +95,10 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 				_openPopupRegistration = xamlRoot.VisualTree.PopupRoot.RegisterOpenPopup(this);
 			}
 
+			// The child is laid out in the PopupRoot from this popup's position, so it must be re-arranged
+			// when an ancestor scrolls (which moves the popup without invalidating the PopupPanel).
+			EffectiveViewportChanged += _onEffectiveViewportChangedWhileOpen;
+
 			if (IsLightDismissEnabled || AssociatedFlyout is { })
 			{
 				if (IsLightDismissEnabled)
@@ -121,6 +128,7 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		else
 		{
 			_openPopupRegistration?.Dispose();
+			EffectiveViewportChanged -= _onEffectiveViewportChangedWhileOpen;
 
 			BackButtonIntegration.UnregisterListener(this);
 

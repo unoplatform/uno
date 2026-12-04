@@ -344,6 +344,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			popup.IsOpen = false;
 		}
 
+		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20479")]
+		public async Task When_Open_And_Parent_ScrollViewer_Scrolls()
+		{
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, VerticalOffset = 20 };
+			var anchor = new Border { Height = 10, Margin = new Thickness(0, 200, 0, 0), Child = popup };
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { anchor, new Border { Height = 2000 } } },
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = sv;
+				await WindowHelper.WaitForLoaded(anchor);
+
+				double GetOffsetFromAnchor() =>
+					child.TransformToVisual(null).TransformPoint(default).Y - anchor.TransformToVisual(null).TransformPoint(default).Y;
+
+				async Task ScrollTo(double offset)
+				{
+					sv.ChangeView(null, offset, null, disableAnimation: true);
+					await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - offset) < 1, message: $"The ScrollViewer should reach VerticalOffset {offset}.");
+					await WindowHelper.WaitForIdle();
+				}
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				var expected = GetOffsetFromAnchor();
+
+				await ScrollTo(100);
+				Assert.AreEqual(expected, GetOffsetFromAnchor(), 1, "Popup content should follow its parent when scrolled.");
+
+				popup.IsOpen = false;
+				await WindowHelper.WaitForIdle();
+				popup.IsOpen = true;
+				await WindowHelper.WaitForIdle();
+
+				await ScrollTo(0);
+				Assert.AreEqual(expected, GetOffsetFromAnchor(), 1, "Popup content should still follow its parent after being reopened.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO // FeatureConfiguration is Uno-only
 		[TestMethod]
 		[CombinatorialData]
