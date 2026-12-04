@@ -392,71 +392,29 @@ public partial class ComboBox : Selector
 			return false;
 		}
 
+		// While the drop-down is open, Up/Down are handled by the ported PopupKeyDown.
+		if (IsDropDownOpen)
+		{
+			return false;
+		}
+
 		if (args.Key == VirtualKey.Down)
 		{
-			if (IsDropDownOpen)
+			if (IsIndexValid(SelectedIndex + 1))
 			{
-				return TryMoveKeyboardFocus(+1, focusedContainer);
-			}
-			else
-			{
-				if (IsIndexValid(SelectedIndex + 1))
-				{
-					SelectedIndex = SelectedIndex + 1;
-					return true;
-				}
+				SelectedIndex = SelectedIndex + 1;
+				return true;
 			}
 		}
 		else if (args.Key == VirtualKey.Up)
 		{
-			if (IsDropDownOpen)
+			if (IsIndexValid(SelectedIndex - 1))
 			{
-				return TryMoveKeyboardFocus(-1, focusedContainer);
-			}
-			else
-			{
-				if (IsIndexValid(SelectedIndex - 1))
-				{
-					SelectedIndex = SelectedIndex - 1;
-					return true;
-				}
+				SelectedIndex = SelectedIndex - 1;
+				return true;
 			}
 		}
 		return false;
-	}
-
-	private bool TryMoveKeyboardFocus(int offset, ComboBoxItem? focusedContainer)
-	{
-		var focusedIndex = SelectedIndex;
-		if (focusedContainer != null)
-		{
-			focusedIndex = IndexFromContainer(focusedContainer);
-		}
-		else if (XamlRoot is not null && FocusManager.GetFocusedElement(XamlRoot) is ComboBoxItem currentlyFocusedItem)
-		{
-			focusedIndex = IndexFromContainer(currentlyFocusedItem);
-		}
-
-		var index = focusedIndex + offset;
-		if (!IsIndexValid(index))
-		{
-			return false;
-		}
-
-		var container = ContainerFromIndex(index);
-		if (container is not ComboBoxItem item)
-		{
-			return false;
-		}
-
-		item.StartBringIntoView(new BringIntoViewOptions()
-		{
-			AnimationDesired = false
-		});
-		item.Focus(FocusState.Keyboard);
-
-		SetFocusedIndex(index);
-		return true;
 	}
 
 	private bool IsIndexValid(int index) => index >= 0 && index < NumberOfItems;
