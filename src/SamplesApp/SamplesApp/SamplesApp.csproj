@@ -677,7 +677,8 @@
 	<!-- The Desktop (NativeAOT) CI stages publish with -p:SkiaPublishAot=true and a runtime identifier. -->
 	<PropertyGroup Condition="'$(_Platform)' == 'desktop' AND '$(SkiaPublishAot)' == 'true'">
 		<PublishAot>true</PublishAot>
-		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);SYSLIB1045;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
+		<!-- IL2050: the Win32 host's UI Automation interop uses built-in COM, which NativeAOT doesn't support. -->
+		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);SYSLIB1045;IL2050;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
 	</PropertyGroup>
 	<!-- A native executable loads libUnoNativeMac.dylib (universal) from its own folder; Uno.UI.Runtime.MacOS builds it on macOS. -->
 	<Target Name="_PublishUnoNativeMac" AfterTargets="ComputeResolvedFilesToPublishList"
