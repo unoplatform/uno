@@ -36,7 +36,7 @@ internal sealed class FrameBufferGraphicsContext : ISwapChain, IGLDeviceContext
 	public IRenderTarget AcquireRenderTarget(int width, int height)
 		=> (_acquire ?? throw new InvalidOperationException("FrameBufferRenderer has not wired target acquisition."))(width, height);
 
-	public void Present() { }
+	public void Present(Windows.Foundation.Rect[]? damage) { }
 
 	public void Dispose() { }
 }

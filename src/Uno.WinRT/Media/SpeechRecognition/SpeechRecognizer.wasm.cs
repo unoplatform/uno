@@ -23,7 +23,7 @@ namespace Windows.Media.SpeechRecognition
 		private TaskCompletionSource<SpeechRecognitionResult> _currentCompletionSource;
 
 		[JSExport]
-		internal static int DispatchStatus(string instanceId, string state)
+		internal static void DispatchStatus(string instanceId, string state)
 		{
 			if (_instances.TryGetValue(instanceId, out var speechRecognizer))
 			{
@@ -32,54 +32,102 @@ namespace Windows.Media.SpeechRecognition
 					speechRecognizer.OnStateChanged(stateEnum);
 				}
 			}
-			return 0;
 		}
 
 		[JSExport]
-		internal static int DispatchError(string instanceId, string error)
+		internal static Task DispatchStatusAsync(string instanceId, string state)
+		{
+			DispatchStatus(instanceId, state);
+
+			return Task.CompletedTask;
+		}
+
+		[JSExport]
+		internal static void DispatchError(string instanceId, string error)
 		{
 			if (_instances.TryGetValue(instanceId, out var speechRecognizer))
 			{
-				if (speechRecognizer._currentCompletionSource != null)
+				// Web Speech reports benign terminations (no-speech, aborted, no-match) and genuine
+				// failures (network, not-allowed, …) through the same "error" channel. Mirror UWP and
+				// complete with a SpeechRecognitionResult carrying the mapped Status instead of throwing.
+				var completionSource = speechRecognizer._currentCompletionSource;
+				if (completionSource is null)
 				{
-					speechRecognizer._currentCompletionSource.SetException(
-						new InvalidOperationException($"Speech recognition failed with '{error}'"));
+					LogIgnoredCallback(error);
+					return;
 				}
-				else
+
+				speechRecognizer.OnStateChanged(SpeechRecognizerState.Idle);
+				completionSource.TrySetResult(new SpeechRecognitionResult()
 				{
-					if (typeof(SpeechRecognizer).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Error))
-					{
-						typeof(SpeechRecognizer).Log().LogError($"Speech recognition failed with '{error}'");
-					}
-				}
+					Text = string.Empty,
+					Status = WebSpeechErrorMapper.ToStatus(error)
+				});
 			}
-			return 0;
+		}
+
+		private static void LogIgnoredCallback(string outcome)
+		{
+			// Late or duplicate callback (after Dispose, or after the operation already completed).
+			if (typeof(SpeechRecognizer).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+			{
+				typeof(SpeechRecognizer).Log().LogDebug($"Speech recognition reported '{outcome}' while no operation is active, ignoring.");
+			}
 		}
 
 		[JSExport]
-		internal static int DispatchHypothesis(string instanceId, string hypothesis)
+		internal static Task DispatchErrorAsync(string instanceId, string error)
+		{
+			DispatchError(instanceId, error);
+
+			return Task.CompletedTask;
+		}
+
+		[JSExport]
+		internal static void DispatchHypothesis(string instanceId, string hypothesis)
 		{
 			if (_instances.TryGetValue(instanceId, out var speechRecognizer))
 			{
 				speechRecognizer.OnHypothesisGenerated(hypothesis);
 			}
-			return 0;
 		}
 
 		[JSExport]
-		internal static int DispatchResult(string instanceId, string result, double confidence)
+		internal static Task DispatchHypothesisAsync(string instanceId, string hypothesis)
+		{
+			DispatchHypothesis(instanceId, hypothesis);
+
+			return Task.CompletedTask;
+		}
+
+		[JSExport]
+		internal static void DispatchResult(string instanceId, string result, double confidence)
 		{
 			if (_instances.TryGetValue(instanceId, out var speechRecognizer))
 			{
+				var completionSource = speechRecognizer._currentCompletionSource;
+				if (completionSource is null)
+				{
+					LogIgnoredCallback("result");
+					return;
+				}
+
 				speechRecognizer.OnStateChanged(SpeechRecognizerState.Idle);
-				var recognitionResult = new SpeechRecognitionResult()
+				completionSource.TrySetResult(new SpeechRecognitionResult()
 				{
 					Text = result,
-					RawConfidence = confidence
-				};
-				speechRecognizer?._currentCompletionSource.SetResult(recognitionResult);
+					RawConfidence = confidence,
+					Status = SpeechRecognitionResultStatus.Success
+				});
 			}
-			return 0;
+		}
+
+		[JSExport]
+		internal static Task DispatchResultAsync(string instanceId, string result, double confidence)
+		{
+			DispatchResult(instanceId, result, confidence);
+
+			return Task.CompletedTask;
 		}
 
 		public IAsyncOperation<SpeechRecognitionResult> RecognizeAsync() =>
@@ -99,8 +147,15 @@ namespace Windows.Media.SpeechRecognition
 
 			if (!recognizeResult)
 			{
-				throw new InvalidOperationException(
-					"Speech recognizer is not available on this device.");
+				_currentCompletionSource = null;
+
+				// No recognition engine in this browser. Report it through the result/status contract
+				// rather than throwing, consistent with the other completion paths.
+				return new SpeechRecognitionResult()
+				{
+					Text = string.Empty,
+					Status = SpeechRecognitionResultStatus.Unknown
+				};
 			}
 
 			var result = await _currentCompletionSource.Task;
@@ -110,8 +165,12 @@ namespace Windows.Media.SpeechRecognition
 
 		public void Dispose()
 		{
-			_currentCompletionSource?.SetCanceled();
+			// TrySetCanceled: the source is already finalized when recognition ended via a result or
+			// error, and SetCanceled would throw before the instance is released below.
+			_currentCompletionSource?.TrySetCanceled();
+			_currentCompletionSource = null;
 
+			_instances.TryRemove(_instanceId.ToString(), out _);
 			NativeMethods.RemoveInstance(_instanceId.ToString());
 		}
 

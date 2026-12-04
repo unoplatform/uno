@@ -61,7 +61,7 @@ internal sealed class MacOSMetalGraphicsContext : ISwapChain, IMetalDeviceContex
 		return _target ?? throw new InvalidOperationException("Failed to allocate the Metal render texture.");
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 		=> LastPresentSucceeded = _texture != 0 && NativeUno.uno_window_present_texture(_window, _texture);
 
 	public void Dispose() => ReleaseTexture();
@@ -128,7 +128,7 @@ internal sealed class MacOSSoftwareGraphicsContext : ISwapChain
 	}
 
 	// The native SoftDraw callback blits the buffer to the window; nothing to present here.
-	public void Present() { }
+	public void Present(Windows.Foundation.Rect[]? damage) { }
 
 	public void Dispose()
 	{

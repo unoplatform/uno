@@ -29,6 +29,7 @@ using Uno.UI.Xaml.Core;
 using PointerDeviceType = Windows.Devices.Input.PointerDeviceType;
 using MuxPointerDeviceType = Microsoft.UI.Input.PointerDeviceType;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml
 {
@@ -781,7 +782,7 @@ namespace Microsoft.UI.Xaml
 		internal void CompleteGesturesOnTree()
 		{
 			this.CompleteGesture();
-			foreach (var element in this.EnumerateAncestors())
+			foreach (var element in VisualTreeHelper.EnumerateVisualTreeAncestors(this))
 			{
 				(element as UIElement)?.CompleteGesture();
 			}
@@ -893,7 +894,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		[ThreadStatic]
-		private static uint _lastDragStartFrameId;
+		private static uint? _lastDragStartFrameId; // Null until the first drag: 0 is a valid FrameId.
 
 		private void OnDragStarting(DraggingEventArgs args)
 		{
@@ -921,6 +922,11 @@ namespace Microsoft.UI.Xaml
 
 		public IAsyncOperation<DataPackageOperation> StartDragAsync(PointerPoint pointerPoint)
 			=> AsyncOperation.FromTask(ct => StartDragAsyncCore(pointerPoint, _pendingRaisedEvent.args, ct));
+
+		// Lets a container undo state it committed in its own DragStarting handler, since DropCompleted is not raised.
+		private protected virtual void OnDragStartCanceled()
+		{
+		}
 
 		private async Task<DataPackageOperation> StartDragAsyncCore(PointerPoint pointer, PointerRoutedEventArgs ptArgs, CancellationToken ct)
 		{
@@ -959,6 +965,7 @@ namespace Microsoft.UI.Xaml
 			if (routedArgs.Cancel)
 			{
 				// The completed event is not raised if the starting has been cancelled
+				OnDragStartCanceled();
 				throw new TaskCanceledException();
 			}
 
