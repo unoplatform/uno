@@ -96,7 +96,9 @@ public static class AriaMapper
 		// control type: the Toolkit cell peer reports Text, CheckBox, ComboBox or Custom depending on the
 		// column. Mapping by type would leave a text cell as a bare <p> and a checkbox cell as a nested
 		// <input>, so no column but the template one would be a role="gridcell" with aria-rowindex/colindex.
-		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider)
+		// A typed peer outside a DataGrid (e.g. a CalendarView item) keeps its role: a gridcell needs a grid.
+		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider
+			&& (controlType is AutomationControlType.Custom || IsInDataGrid(owner ?? (peer as FrameworkElementAutomationPeer)?.Owner)))
 		{
 			return SemanticElementType.GridCell;
 		}
@@ -147,6 +149,19 @@ public static class AriaMapper
 		foreach (var child in owner.GetChildren())
 		{
 			if (child.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.HeaderItem)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static bool IsInDataGrid(UIElement? owner)
+	{
+		for (var current = owner?.GetParent() as UIElement; current is not null; current = current.GetParent() as UIElement)
+		{
+			if (current.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.DataGrid)
 			{
 				return true;
 			}

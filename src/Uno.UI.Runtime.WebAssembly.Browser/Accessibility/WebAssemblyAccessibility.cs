@@ -229,8 +229,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private readonly Dictionary<IntPtr, GridItemState> _gridItems = new();
 
-	private sealed class GridItemState(AutomationPeer peer, UIElement? owner, bool isRow, int rowIndex, int colIndex, string? label, bool selectable, bool selected)
+	private sealed class GridItemState(AutomationPeer peer, UIElement? owner, bool isRow, int rowIndex, int colIndex, string? label, bool selectable, bool selected, AutomationPeer? firstCell)
 	{
+		private WeakReference<AutomationPeer>? _firstCell = firstCell is null ? null : new(firstCell);
+
 		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
 		public WeakReference<UIElement>? Owner { get; } = owner is null ? null : new(owner);
 		public bool IsRow { get; } = isRow;
@@ -239,6 +241,27 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		public string? Label { get; set; } = label;
 		public bool Selectable { get; set; } = selectable;
 		public bool Selected { get; set; } = selected;
+
+		// The row's first cell, which a row peer without position or selection takes them from.
+		public AutomationPeer? FirstCell
+		{
+			get => _firstCell is not null && _firstCell.TryGetTarget(out var cell) ? cell : null;
+			set
+			{
+				if (value is null)
+				{
+					_firstCell = null;
+				}
+				else if (_firstCell is null)
+				{
+					_firstCell = new(value);
+				}
+				else
+				{
+					_firstCell.SetTarget(value);
+				}
+			}
+		}
 	}
 
 	private sealed class ColumnHeaderState(AutomationPeer peer, string? sort)
@@ -451,7 +474,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			// A header row exists only once its first column header does, so it is emitted before that header.
 			if (isChildSemantic
 				&& !_semanticParentMap.ContainsKey(parent.Visual.Handle)
-				&& AriaMapper.IsColumnHeaderRow(parent))
+				&& child.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.HeaderItem
+				&& IsInTrackedGrid(parent))
 			{
 				var headerRowParent = FindSemanticParent(parent);
 				if (AddSemanticElement(headerRowParent, parent, null))
@@ -2147,8 +2171,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	internal void TrackGrid(AutomationPeer peer, IntPtr handle, int rowCount, int columnCount)
 		=> _grids[handle] = new GridState(peer, rowCount, columnCount);
 
-	internal void TrackGridItem(IntPtr handle, AutomationPeer peer, UIElement? owner, bool isRow, int rowIndex, int colIndex, string? label, bool selectable, bool selected)
-		=> _gridItems[handle] = new GridItemState(peer, owner, isRow, rowIndex, colIndex, label, selectable, selected);
+	internal void TrackGridItem(IntPtr handle, AutomationPeer peer, UIElement? owner, bool isRow, int rowIndex, int colIndex, string? label, bool selectable, bool selected, AutomationPeer? firstCell = null)
+		=> _gridItems[handle] = new GridItemState(peer, owner, isRow, rowIndex, colIndex, label, selectable, selected, firstCell);
 
 	internal void TrackColumnHeader(AutomationPeer peer, IntPtr handle, string? sort)
 		=> _columnHeaders[handle] = new ColumnHeaderState(peer, sort);
@@ -2220,7 +2244,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		if (state.IsRow)
 		{
 			var owner = state.Owner is not null && state.Owner.TryGetTarget(out var ownerElement) ? ownerElement : null;
-			var (rowIndex, selectable, selected) = SemanticElementFactory.GetGridRowState(peer, owner);
+			var firstCell = state.FirstCell;
+			var (rowIndex, selectable, selected) = SemanticElementFactory.GetGridRowState(peer, owner, ref firstCell);
+			state.FirstCell = firstCell;
 			if (rowIndex != state.RowIndex || selectable != state.Selectable || selected != state.Selected)
 			{
 				(state.RowIndex, state.Selectable, state.Selected) = (rowIndex, selectable, selected);
@@ -2255,6 +2281,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		return false;
 	}
+
+	// The children scan creates their peers, so it only runs inside a tracked grid, the only place a header row is valid.
+	private bool IsColumnHeaderRow(UIElement element)
+		=> IsInTrackedGrid(element) && AriaMapper.IsColumnHeaderRow(element);
 
 	private void UpdateColumnHeaderSort(IntPtr handle)
 	{
@@ -2312,7 +2342,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// The exception is the toolkit's column headers presenter: its peer is not a content element, so it
 		// reads as Raw, but it is the header row that its (content) column headers must be children of.
 		var accessibilityView = AutomationProperties.GetAccessibilityView(element);
-		if (accessibilityView == AccessibilityView.Raw && !AriaMapper.IsColumnHeaderRow(element))
+		if (accessibilityView == AccessibilityView.Raw && !IsColumnHeaderRow(element))
 		{
 			return false;
 		}
@@ -2420,7 +2450,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		}
 
 		// A column headers presenter without a peer of its own is still the header row of its grid.
-		if (AriaMapper.IsColumnHeaderRow(element))
+		if (IsColumnHeaderRow(element))
 		{
 			return true;
 		}
@@ -3025,7 +3055,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return "dialog";
 		}
 
-		if (peer is null && AriaMapper.IsColumnHeaderRow(element))
+		if (peer is null && IsColumnHeaderRow(element))
 		{
 			return "row";
 		}
