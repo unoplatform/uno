@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
 using Windows.System;
 
@@ -24,19 +25,21 @@ namespace Uno.UI.Tests.Foundation
 		}
 
 		[TestMethod]
-		public async Task When_User_NonRoamableId()
+		public void When_LaunchActivatedEventArgs_User()
 		{
-			var user = (await User.FindAllAsync())[0];
+			var args = new Microsoft.UI.Xaml.LaunchActivatedEventArgs(ActivationKind.Launch, "");
+			var user = args.UWPLaunchActivatedEventArgs.User;
 
+			Assert.IsNotNull(user);
 			Assert.IsTrue(ulong.TryParse(user.NonRoamableId, out _), "NonRoamableId should be numeric");
+			Assert.AreEqual(user.NonRoamableId, args.UWPLaunchActivatedEventArgs.User.NonRoamableId);
 			Assert.AreNotEqual(Environment.UserName, user.NonRoamableId);
-			Assert.AreEqual(user.NonRoamableId, (await User.FindAllAsync())[0].NonRoamableId);
 		}
 
 		[TestMethod]
-		public async Task When_User_Sentinels()
+		public void When_User_Sentinels()
 		{
-			var user = (await User.FindAllAsync())[0];
+			var user = new Microsoft.UI.Xaml.LaunchActivatedEventArgs(ActivationKind.Launch, "").UWPLaunchActivatedEventArgs.User;
 
 			Assert.AreEqual(UserType.LocalUser, user.Type);
 			Assert.AreEqual(UserAuthenticationStatus.LocallyAuthenticated, user.AuthenticationStatus);
@@ -45,9 +48,11 @@ namespace Uno.UI.Tests.Foundation
 		[TestMethod]
 		public async Task When_User_FindAllAsync()
 		{
+			var user = new Microsoft.UI.Xaml.LaunchActivatedEventArgs(ActivationKind.Launch, "").UWPLaunchActivatedEventArgs.User;
+
 			var all = await User.FindAllAsync();
 			Assert.AreEqual(1, all.Count);
-			Assert.AreSame(all[0], (await User.FindAllAsync())[0]);
+			Assert.AreSame(user, all[0]);
 
 			Assert.AreEqual(1, (await User.FindAllAsync(UserType.LocalUser)).Count);
 			Assert.AreEqual(0, (await User.FindAllAsync(UserType.RemoteUser)).Count);
@@ -55,9 +60,9 @@ namespace Uno.UI.Tests.Foundation
 		}
 
 		[TestMethod]
-		public async Task When_User_GetFromId()
+		public void When_User_GetFromId()
 		{
-			var user = (await User.FindAllAsync())[0];
+			var user = new Microsoft.UI.Xaml.LaunchActivatedEventArgs(ActivationKind.Launch, "").UWPLaunchActivatedEventArgs.User;
 
 			Assert.AreSame(user, User.GetFromId(user.NonRoamableId));
 			Assert.IsNull(User.GetFromId("unknown"));
