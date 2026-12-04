@@ -25,8 +25,9 @@ jobs:
     parameters:
       UnoCheckParameters: '--preview-major --tfm $(netCurrentTargetFramework)-android'
 
-  - powershell: dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -f $(netCurrentTargetFramework)-android -p:PublishReadyToRun=false -p:UnoTargetFrameworkOverride=$(netCurrentTargetFramework)-android -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true /bl:$(build.artifactstagingdirectory)/logs/build-skia-android.binlog
-    displayName: Build Android Skia Head
+  # The CI emulator is x86_64: building only android-x64 skips a second ABI (for NativeAOT, a second ILC run).
+  - powershell: dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -f $(netCurrentTargetFramework)-android -p:PublishReadyToRun=false -p:SamplesAppAndroidRuntimeIdentifiers=android-x64 -p:UnoTargetFrameworkOverride=$(netCurrentTargetFramework)-android -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true /bl:$(build.artifactstagingdirectory)/logs/build-skia-android.binlog
+    displayName: Build Android (JIT) Skia Head
 
   - task: CopyFiles@2
     displayName: 'Copy Generated Android APK'
