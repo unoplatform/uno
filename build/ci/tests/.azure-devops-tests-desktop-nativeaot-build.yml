@@ -3,11 +3,13 @@ parameters:
   jobName: ''
   # The runtime identifier to publish for. NativeAOT compiles for the agent's OS, so the pool must match it.
   runtimeIdentifier: ''
-  # 'linux', 'macos' or 'windows'.
+  # 'linux' or 'macos'.
   agentOS: ''
   # A Microsoft-hosted image, or for 'macos' with useGitHubHostedPool, a GitHub-hosted one.
   vmImage: ''
   useGitHubHostedPool: false
+  # A self-hosted pool to use instead of vmImage.
+  poolName: ''
 
 jobs:
 - job: ${{ parameters.jobName }}
@@ -15,7 +17,9 @@ jobs:
   timeoutInMinutes: 90
   cancelTimeoutInMinutes: 0
 
-  ${{ if eq(parameters.useGitHubHostedPool, true) }}:
+  ${{ if ne(parameters.poolName, '') }}:
+    pool: ${{ parameters.poolName }}
+  ${{ elseif eq(parameters.useGitHubHostedPool, true) }}:
     pool:
       name: 'GitHub-hosted Agents'
       vmImage: ${{ parameters.vmImage }}
@@ -38,8 +42,9 @@ jobs:
 
   # ILC links with clang and needs zlib's headers.
   - ${{ if eq(parameters.agentOS, 'linux') }}:
-    - bash: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
-      displayName: Install NativeAOT prerequisites
+    - template: ../templates/linux-install-deps.yml
+      parameters:
+        packages: 'clang zlib1g-dev'
 
   # On macOS, Uno.UI.Runtime.MacOS builds libUnoNativeMac.dylib with Xcode, and the publish puts it next to the app.
   - pwsh: >

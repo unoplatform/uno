@@ -26,13 +26,7 @@ if (Test-Path $UNO_TESTS_FAILED_LIST) {
 }
 
 cd $env:SamplesAppArtifactPath
-# A NativeAOT publish is a native executable; the JIT build runs through the dotnet host.
-if ($env:UNO_TEST_APP_NATIVE -eq 'true') {
-    # Piped so PowerShell waits for the GUI-subsystem executable to exit.
-    .\SamplesApp.exe --runtime-tests=$TEST_RESULTS_FILE | Out-Default
-} else {
-    dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
-}
+dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
 
 ## Export the failed tests list for reuse in a pipeline retry
 pushd $env:BUILD_SOURCESDIRECTORY/src/Uno.NUnitTransformTool
