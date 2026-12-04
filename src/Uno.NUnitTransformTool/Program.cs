@@ -58,9 +58,15 @@ namespace Uno.ReferenceImplComparer
 			var failedNodes = doc.SelectNodes("//test-case[@result='Failed']")!;
 
 			var failedTests = new List<string>();
+			var annotations = 0;
 			foreach (var failedNode in failedNodes.OfType<XmlElement>())
 			{
 				var name = failedNode.GetAttribute("fullname");
+
+				if (annotations++ < MaxAnnotations)
+				{
+					AnnotateFailedTest(name, failedNode.SelectSingleNode("failure/message")?.InnerText);
+				}
 
 				// This is used to remove the test parameters from the test name, which are not used by the nunit-console runner.
 				var simpleName = SimpleNameRegex().Replace(name, "");
@@ -80,6 +86,11 @@ namespace Uno.ReferenceImplComparer
 			// never reached PublishTestResults.
 			Console.WriteLine($"Found {distinctTests.Count} failed tests in {inputFile}.");
 
+			if (annotations > MaxAnnotations)
+			{
+				Annotate($"{annotations - MaxAnnotations} more test(s) failed; see the Tests tab.");
+			}
+
 			foreach (var failedTest in distinctTests)
 			{
 				Console.WriteLine($"  {failedTest}");
@@ -94,6 +105,36 @@ namespace Uno.ReferenceImplComparer
 			File.WriteAllText(outputFile, string.Join(" | ", distinctTests));
 
 			return 0;
+		}
+
+		// Azure Pipelines turns these into GitHub check annotations, so failed tests show up on the PR itself.
+		private const int MaxAnnotations = 20;
+
+		private static void AnnotateFailedTest(string name, string? message)
+		{
+			var firstLine = message?.Trim().Split('\n', 2)[0].Trim() ?? "";
+			if (firstLine.Length > 300)
+			{
+				firstLine = firstLine[..300] + "…";
+			}
+
+			Annotate(string.IsNullOrEmpty(firstLine) ? $"Failed: {name}" : $"Failed: {name}: {firstLine}");
+		}
+
+		private static void Annotate(string text)
+		{
+			if (!string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase))
+			{
+				return;
+			}
+
+			// A first run that a re-run step will judge only warns, as its publish step does.
+			var rerunPending = Environment.GetEnvironmentVariable("UNO_HARNESS_RERUN_PENDING") == "true"
+				&& Environment.GetEnvironmentVariable("UITEST_ALLOW_RERUN") == "true";
+			var type = rerunPending ? "warning" : "error";
+
+			var escaped = text.Replace("%", "%AZP25").Replace("\r", "%0D").Replace("\n", "%0A");
+			Console.WriteLine($"##vso[task.logissue type={type}]{escaped}");
 		}
 
 		[GeneratedRegex(@"\(([^)]*)\)")]
