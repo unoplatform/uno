@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -142,6 +143,29 @@ public class Given_PasswordVault
 	}
 
 	[TestMethod]
+	public void When_CustomPersisterRemovesAnAbsentCredential_Then_ItIsANoOp()
+	{
+		var vault = new CustomPersisterVault();
+		vault.Add(new PasswordCredential("resource", "user", "secret"));
+
+		vault.Remove(new PasswordCredential("other", "user", "secret"));
+
+		Assert.AreEqual(1, vault.RetrieveAll().Count);
+	}
+
+	[TestMethod]
+	public void When_CustomPersisterGetsEmptyArguments_Then_LookupsReportNoMatch()
+	{
+		var vault = new CustomPersisterVault();
+		vault.Add(new PasswordCredential("resource", "user", "secret"));
+
+		Assert.AreEqual(ElementNotFound, Assert.ThrowsExactly<Exception>(() => vault.Retrieve("", "user")).HResult);
+		Assert.AreEqual(ElementNotFound, Assert.ThrowsExactly<Exception>(() => vault.Retrieve("resource", null!)).HResult);
+		Assert.AreEqual(ElementNotFound, Assert.ThrowsExactly<Exception>(() => vault.FindAllByResource(null!)).HResult);
+		Assert.AreEqual(ElementNotFound, Assert.ThrowsExactly<Exception>(() => vault.FindAllByUserName("")).HResult);
+	}
+
+	[TestMethod]
 	public void When_UserNameCasingChanges_Then_TheEntryIsReplaced()
 	{
 		var vault = new PasswordVault();
@@ -245,6 +269,33 @@ public class Given_PasswordVault
 
 		writer.GetAwaiter().GetResult();
 		Assert.AreEqual(2, new PasswordVault().RetrieveAll().Count);
+	}
+
+	// A vault over a custom persister: like the Android and iOS ones, it keeps the Uno 7.x behavior.
+	private sealed class CustomPersisterVault : PasswordVault
+	{
+		internal CustomPersisterVault()
+			: base(new MemoryPersister())
+		{
+		}
+
+		private sealed class MemoryPersister : IPersister
+		{
+			private byte[]? _data;
+
+			public bool TryOpenRead(out Stream inputStream)
+			{
+				inputStream = _data is null ? Stream.Null : new MemoryStream(_data, writable: false);
+				return _data is not null;
+			}
+
+			public WriteTransaction OpenWrite(out Stream outputStream)
+			{
+				var stream = new MemoryStream();
+				outputStream = stream;
+				return new WriteTransaction(onCommit: () => _data = stream.ToArray());
+			}
+		}
 	}
 
 	private sealed class TestPasswordVaultExtension : IPasswordVaultExtension

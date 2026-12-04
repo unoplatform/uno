@@ -28,12 +28,16 @@ public partial class PasswordVault
 	protected PasswordVault(IPersister persister)
 		=> _persister = persister ?? throw new ArgumentNullException(nameof(persister));
 
+	// Only the native Skia stores follow the stricter Windows contract (invalid arguments, absent credentials):
+	// Android, iOS and custom persisters keep the Uno 7.x behavior until the next major release.
+	private bool FollowsWindowsContract => _persister is INativeStorePersister;
+
 	public IReadOnlyList<PasswordCredential> RetrieveAll()
 		=> Load(); // UWP: an empty vault returns an empty list instead of throwing
 
 	public IReadOnlyList<PasswordCredential> FindAllByResource(string resource)
 	{
-		ValidateSearchArgument(resource, nameof(resource));
+		ValidateArgument(resource, nameof(resource));
 
 		// UWP: 'resource' is case sensitive
 		var result = Load().Where(cred => cred.Resource == resource).ToImmutableList();
@@ -47,7 +51,7 @@ public partial class PasswordVault
 
 	public IReadOnlyList<PasswordCredential> FindAllByUserName(string userName)
 	{
-		ValidateSearchArgument(userName, nameof(userName));
+		ValidateArgument(userName, nameof(userName));
 
 		// UWP: 'userName' is case sensitive
 		var result = Load().Where(cred => cred.UserName == userName).ToImmutableList();
@@ -61,15 +65,8 @@ public partial class PasswordVault
 
 	public PasswordCredential Retrieve(string resource, string userName)
 	{
-		if (string.IsNullOrEmpty(resource))
-		{
-			throw new ArgumentException("Invalid resource value", nameof(resource));
-		}
-
-		if (string.IsNullOrEmpty(userName))
-		{
-			throw new ArgumentException("Invalid username value", nameof(userName));
-		}
+		ValidateArgument(resource, nameof(resource));
+		ValidateArgument(userName, nameof(userName));
 
 		// UWP: Retrieve is case IN-sensitive for both 'resource' and 'userName'
 		var result = Load().FirstOrDefault(cred => Comparer.Instance.Equals(cred, resource, userName));
@@ -83,10 +80,7 @@ public partial class PasswordVault
 
 	public void Remove(PasswordCredential credential)
 	{
-		if (credential is null)
-		{
-			throw new ArgumentException("Invalid credential argument", nameof(credential));
-		}
+		ValidateArgument(credential);
 
 		using var processLock = (_persister as INativeStorePersister)?.AcquireWriteLock();
 		lock (WriteGate)
@@ -96,7 +90,12 @@ public partial class PasswordVault
 
 			if (capture == updated)
 			{
-				throw NoMatch(); // UWP: removing an absent credential throws
+				if (FollowsWindowsContract)
+				{
+					throw NoMatch(); // UWP: removing an absent credential throws
+				}
+
+				return;
 			}
 
 			Persist(updated);
@@ -105,10 +104,7 @@ public partial class PasswordVault
 
 	public void Add(PasswordCredential credential)
 	{
-		if (credential is null)
-		{
-			throw new ArgumentException("Invalid credential argument", nameof(credential));
-		}
+		ValidateArgument(credential);
 
 		using var processLock = (_persister as INativeStorePersister)?.AcquireWriteLock();
 		lock (WriteGate)
@@ -139,11 +135,19 @@ public partial class PasswordVault
 		}
 	}
 
-	private static void ValidateSearchArgument(string value, string parameterName)
+	private void ValidateArgument(string value, string parameterName)
 	{
-		if (string.IsNullOrEmpty(value))
+		if (FollowsWindowsContract && string.IsNullOrEmpty(value))
 		{
-			throw new ArgumentException("Invalid search argument", parameterName);
+			throw new ArgumentException("The value cannot be null or empty.", parameterName);
+		}
+	}
+
+	private void ValidateArgument(PasswordCredential credential)
+	{
+		if (FollowsWindowsContract && credential is null)
+		{
+			throw new ArgumentException("The credential cannot be null.", nameof(credential));
 		}
 	}
 
