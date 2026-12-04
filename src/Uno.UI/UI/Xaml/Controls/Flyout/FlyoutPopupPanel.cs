@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI.Extensions;
+using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -32,6 +33,13 @@ internal partial class FlyoutBasePopupPanel : PopupPanel
 	protected override bool FullPlacementRequested => _flyout.EffectivePlacement == FlyoutPlacementMode.Full;
 
 	internal override FlyoutBase Flyout => _flyout;
+
+	// MUX Reference Popup.cpp, CPopupRoot::MeasureOverride: a popup's child is measured with an infinite size. The flyout
+	// then sizes its presenter to the place it found for it (FlyoutBase::PerformPlacement, OnPresenterPlaced here).
+	// A flyout shown at a point isn't sized that way: WinUI caps its presenter's MaxWidth/MaxHeight at the available area
+	// (FlyoutBase::UpdateTargetPosition), which measuring it with that area does here.
+	private protected override Size GetChildMeasureSize(Size availableSize)
+		=> _flyout.IsTargetPositionSet ? availableSize : new Size(double.PositiveInfinity, double.PositiveInfinity);
 
 	protected override int PopupPlacementTargetMargin => 5;
 
