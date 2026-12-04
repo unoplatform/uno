@@ -33,9 +33,9 @@ internal static class ActiveFrameworkReloadPolicy
 	{
 		if (isSelectedFrameworkUnset)
 		{
-			// Writing the .user value is enough, unless evaluating the project depends on it.
-			return GetTargetFrameworkIdentifier(newFramework) is { } identifier
-				&& RequiresFirstPosition(identifier, visualStudioVersion);
+			// Writing the .user value is enough, unless evaluating the project depends on it:
+			// Uno.Sdk.After.targets only reorders TargetFrameworks for wasm, whatever the VS version.
+			return GetTargetFrameworkIdentifier(newFramework) is WasmTargetFrameworkIdentifier;
 		}
 
 		return previousFramework is not null
