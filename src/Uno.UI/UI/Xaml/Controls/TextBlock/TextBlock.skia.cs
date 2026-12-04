@@ -96,7 +96,21 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal TextBox? OwningTextBox { get; init; }
 
-		internal bool IsSpellCheckEnabled { get; set; }
+		private bool _isSpellCheckEnabled;
+
+		internal bool IsSpellCheckEnabled
+		{
+			get => _isSpellCheckEnabled;
+			set
+			{
+				if (_isSpellCheckEnabled != value)
+				{
+					_isSpellCheckEnabled = value;
+					// The corrections are computed with the layout.
+					InvalidateMeasure();
+				}
+			}
+		}
 
 		private protected override void OnLoaded()
 		{
@@ -159,7 +173,9 @@ namespace Microsoft.UI.Xaml.Controls
 				IsSpellCheckEnabled,
 				this,
 				isTextBoxOwned,
-				out size);
+				out size,
+				// The text of a TextBox changes with each edit, so its display block shapes it for each layout.
+				previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{
@@ -240,9 +256,23 @@ namespace Microsoft.UI.Xaml.Controls
 			// require a re-parse, the ParseText call during the measure pass will catch it. There are no changes that
 			// would require a re-parse that would invalidate arrange but not measure, except TextAlignment, which we explicitly check.
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
-			if (_lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding || _lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
+			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+			}
+			else if (_lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding)
+			{
+				if (ParsedText is UnicodeText measured && measured.TryReuseForSize(availableSizeWithoutPadding, out var reused))
+				{
+					// Typically a block arranged at its desired width, narrower than the width it was measured with: its lines
+					// break as they did in measure, so it keeps that layout and only takes the new size, for alignment.
+					ParsedText = reused;
+					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
+				}
+				else
+				{
+					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+				}
 			}
 
 			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);
