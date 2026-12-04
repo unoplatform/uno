@@ -150,7 +150,11 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 		// user input in physical pixels transformed into logical pixels
 		var w = size.Width / RasterizationScale;
 		var h = size.Height / RasterizationScale;
-		NativeUno.uno_window_resize(_nativeWindow.Handle, w, h);
+		if (NativeUno.uno_window_resize(_nativeWindow.Handle, w, h))
+		{
+			// setFrame completes synchronously. Publish this size before the next Resize can replace it.
+			RefreshWindowGeometry();
+		}
 	}
 
 	public override PointInt32 ConvertLocalToScreen(Point localPoint)

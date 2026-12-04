@@ -1,11 +1,14 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Generic;
 using Microsoft.UI.Content;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Windowing.Native;
 using Microsoft.UI.Xaml;
 using Uno.Disposables;
 using Uno.Foundation.Logging;
+using Uno.UI.Dispatching;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI.Core;
@@ -32,6 +35,8 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 	private protected Window? _window;
 	private float _rasterizationScale;
 	private StagedChanges _staged;
+	private bool _publishingChanges;
+	private List<Action>? _deferredWindowChanges;
 	private readonly SerialDisposable _presenterSubscription = new SerialDisposable();
 
 	protected NativeWindowWrapperBase(Window window, XamlRoot xamlRoot) : this()
@@ -215,10 +220,44 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 
 	protected void StagePresenterChange() => _staged |= StagedChanges.Presenter;
 
+	bool INativeAppWindow.TryDeferWindowChange(Action change)
+	{
+		if (!_publishingChanges)
+		{
+			return false;
+		}
+
+		(_deferredWindowChanges ??= new()).Add(change);
+		return true;
+	}
+
 	/// <summary>
 	/// Publishes geometry, presenter, window size and XAML root changes in WinUI order.
 	/// </summary>
 	protected void PublishChanges()
+	{
+		var wasPublishingChanges = _publishingChanges;
+		_publishingChanges = true;
+		try
+		{
+			PublishStagedChanges();
+		}
+		finally
+		{
+			_publishingChanges = wasPublishingChanges;
+			if (!wasPublishingChanges && _deferredWindowChanges is { } changes)
+			{
+				_deferredWindowChanges = null;
+				// Let the current native transition finish delivering its callbacks before starting the next one.
+				foreach (var change in changes)
+				{
+					NativeDispatcher.Main.Enqueue(change);
+				}
+			}
+		}
+	}
+
+	private void PublishStagedChanges()
 	{
 		var staged = _staged;
 		_staged = StagedChanges.None;

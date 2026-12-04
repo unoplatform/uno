@@ -1989,6 +1989,9 @@ NSOperatingSystemVersion _osVersion;
 }
 
 - (void) zoom:(id) sender {
+    if (![self windowShouldZoom:self toFrame:self.frame]) {
+        return;
+    }
     // this call is a toggle
     self.overlappedPresenterState = self.isZoomed ? OverlappedPresenterStateRestored : OverlappedPresenterStateMaximized;
     [super zoom:sender];

@@ -399,11 +399,17 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 
 	internal void Minimize()
 	{
-		// xdg-shell has no minimized configure, so the accepted request changes our local state.
-		if ((_capabilities & WaylandWindowCapabilities.Minimize) != 0 && !_minimizeRequested)
+		if ((_capabilities & WaylandWindowCapabilities.Minimize) == 0)
 		{
-			_minimizeRequested = true;
-			Post(() => _toplevel.SetMinimized());
+			return;
+		}
+
+		// xdg-shell has no minimized configure. Deduplicate the notification, since the compositor can ignore a request.
+		var presenterChanged = !_minimizeRequested;
+		_minimizeRequested = true;
+		Post(() => _toplevel.SetMinimized());
+		if (presenterChanged)
+		{
 			StagePresenterChange();
 			PublishChanges();
 		}
