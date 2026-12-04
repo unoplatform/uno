@@ -18,7 +18,7 @@ parameters:
 
 jobs:
 ##
-## Android Skia
+## Android (JIT)
 ##
 
 - job: ${{ parameters.jobName }}
@@ -82,7 +82,7 @@ jobs:
       chmod +x $(build.sourcesdirectory)/build/test-scripts/android-run-skia-runtime-tests.sh
       $(build.sourcesdirectory)/build/test-scripts/android-run-skia-runtime-tests.sh
 
-    displayName: Run Android ${{ parameters.renderer }} Runtime Tests
+    displayName: Run Android (JIT) ${{ parameters.renderer }} Runtime Tests
     env:
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
       UNO_TEST_APP_EXTRAS: ${{ parameters.appExtras }}
@@ -145,7 +145,7 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Android ${{ parameters.renderer }} Runtime Tests'
+      testRunTitle: 'Android (JIT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/*TestResult*.xml'
       failTaskOnFailedTests: true
