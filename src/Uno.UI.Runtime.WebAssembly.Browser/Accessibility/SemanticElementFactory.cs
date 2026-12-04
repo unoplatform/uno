@@ -1010,7 +1010,10 @@ internal static partial class SemanticElementFactory
 		UIElement? owner,
 		bool isFocusable)
 	{
-		var (rowIndex, selectable, selected) = GetGridRowState(peer, owner);
+		// A header row (a Header peer) has no cells to take a position or selection from, and nothing to refresh.
+		var isHeaderRow = peer.GetAutomationControlType() is AutomationControlType.Header;
+		AutomationPeer? firstCell = null;
+		var (rowIndex, selectable, selected) = GetGridRowState(peer, isHeaderRow ? null : owner, ref firstCell);
 
 		NativeMethods.CreateGridRowElement(
 			parentHandle,
@@ -1024,7 +1027,11 @@ internal static partial class SemanticElementFactory
 			selectable,
 			selected,
 			isFocusable);
-		WebAssemblyAccessibility.Instance.TrackGridItem(handle, peer, owner, isRow: true, rowIndex, 0, null, selectable, selected);
+		if (!isHeaderRow)
+		{
+			WebAssemblyAccessibility.Instance.TrackGridItem(handle, peer, owner, isRow: true, rowIndex, 0, null, selectable, selected, firstCell);
+		}
+
 		return true;
 	}
 
@@ -1033,27 +1040,39 @@ internal static partial class SemanticElementFactory
 	/// reports neither a position nor the SelectionItem pattern, so both come from the row's first cell
 	/// (IGridItemProvider.Row, and a row is selected when its cells are). 0 omits the index.
 	/// </summary>
-	internal static (int RowIndex, bool Selectable, bool Selected) GetGridRowState(AutomationPeer peer, UIElement? owner)
+	/// <param name="firstCell">The cell found by a previous call, reused while it is still in the row; updated when it is searched again.</param>
+	internal static (int RowIndex, bool Selectable, bool Selected) GetGridRowState(AutomationPeer peer, UIElement? owner, ref AutomationPeer? firstCell)
 	{
 		var positionInSet = AriaMapper.GetAriaAttributes(peer).PositionInSet;
 		var rowIndex = positionInSet is > 0 ? positionInSet.Value : 0;
 
 		var (selectable, selected) = GetSelectionState(peer);
-		if ((rowIndex == 0 || !selectable) && owner is not null && FindFirstCellPeer(owner, 0) is { } cellPeer)
+		if ((rowIndex == 0 || !selectable) && owner is not null)
 		{
-			if (rowIndex == 0 && cellPeer.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItem)
+			// A recycled row keeps its cell containers, so the search only runs again once the cell left the row.
+			if (firstCell is null || !IsCellOfRow(firstCell, owner))
 			{
-				rowIndex = gridItem.Row + 1;
+				firstCell = FindFirstCellPeer(owner, 0);
 			}
 
-			if (!selectable)
+			if (firstCell is not null)
 			{
-				(selectable, selected) = GetSelectionState(cellPeer);
+				if (rowIndex == 0 && firstCell.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItem)
+				{
+					rowIndex = gridItem.Row + 1;
+				}
+
+				if (!selectable)
+				{
+					(selectable, selected) = GetSelectionState(firstCell);
+				}
 			}
 		}
 
 		return (rowIndex, selectable, selected);
 	}
+
+	private const int MaxCellDepth = 3;
 
 	private static AutomationPeer? FindFirstCellPeer(UIElement element, int depth)
 	{
@@ -1065,13 +1084,29 @@ internal static partial class SemanticElementFactory
 				return childPeer;
 			}
 
-			if (depth < 3 && FindFirstCellPeer(child, depth + 1) is { } nested)
+			if (depth < MaxCellDepth && FindFirstCellPeer(child, depth + 1) is { } nested)
 			{
 				return nested;
 			}
 		}
 
 		return null;
+	}
+
+	private static bool IsCellOfRow(AutomationPeer cell, UIElement row)
+	{
+		var current = (cell as FrameworkElementAutomationPeer)?.Owner?.GetParent() as UIElement;
+		for (var depth = 0; current is not null && depth <= MaxCellDepth; depth++)
+		{
+			if (current == row)
+			{
+				return true;
+			}
+
+			current = current.GetParent() as UIElement;
+		}
+
+		return false;
 	}
 
 	/// <summary>

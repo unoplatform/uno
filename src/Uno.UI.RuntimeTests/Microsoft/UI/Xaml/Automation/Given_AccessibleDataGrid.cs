@@ -78,6 +78,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				AriaMapper.GetSemanticElementType(peer),
 				"A Custom peer exposing the GridItem pattern must map to GridCell (role=gridcell), not a role-less generic node.");
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(AutomationControlType.Text, true, SemanticElementType.GridCell)]
+		[DataRow(AutomationControlType.CheckBox, true, SemanticElementType.GridCell)]
+		[DataRow(AutomationControlType.Button, false, SemanticElementType.Button)]
+		[DataRow(AutomationControlType.DataItem, false, SemanticElementType.GridRow)]
+		public async Task When_Typed_Peer_Exposes_GridItem_Then_It_Is_A_GridCell_Only_In_A_DataGrid(AutomationControlType controlType, bool inDataGrid, SemanticElementType expected)
+		{
+			// A CalendarView item (Button / DataItem) exposes GridItem too, but outside a grid a gridcell is invalid ARIA.
+			var cell = new ConfiguredGridCellControl { ControlType = controlType };
+			Panel host = inDataGrid ? new GridPanelControl() : new StackPanel();
+			host.Children.Add(cell);
+			await UITestHelper.Load(host, x => x.IsLoaded);
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(cell);
+
+			Assert.AreEqual(expected, AriaMapper.GetSemanticElementType(peer, cell));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_CalendarView_Day_Items_Then_SemanticType_Is_Not_GridCell()
+		{
+			var calendar = new CalendarView();
+			await UITestHelper.Load(calendar);
+
+			var dayItems = MUXControlsTestApp.Utilities.VisualTreeUtils.FindVisualChildrenByType<CalendarViewDayItem>(calendar);
+			Assert.IsTrue(dayItems.Count > 0, "The CalendarView must realize its day items.");
+
+			foreach (var item in dayItems)
+			{
+				var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+				Assert.AreNotEqual(SemanticElementType.GridCell, AriaMapper.GetSemanticElementType(peer, item), "A CalendarView day item is not in a grid row.");
+			}
+		}
 #endif
 
 #if __SKIA__
@@ -640,6 +676,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		public async Task When_Raw_Column_Headers_Presenter_Has_Header_Peer_Then_It_Is_The_Header_Row()
+		{
+			var firstHeader = new ColumnHeaderControl();
+			var secondHeader = new ColumnHeaderControl();
+			var presenter = new HeaderPresenterPanel { Orientation = Orientation.Horizontal, Children = { firstHeader, secondHeader } };
+			AutomationProperties.SetAccessibilityView(presenter, AccessibilityView.Raw);
+			var grid = new GridPanelControl { Children = { presenter } };
+
+			await UITestHelper.Load(grid, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(secondHeader), timeoutMS: 5000, message: "Timed out waiting for the column header semantic elements.");
+			await UITestHelper.WaitForIdle();
+
+			AssertHeaderRow(grid, presenter, firstHeader, secondHeader);
+			Assert.IsFalse(SemanticElementHasAttribute(presenter, "aria-rowindex"), "A header row has no data row index.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		public async Task When_Column_Headers_Are_Outside_A_Grid_Then_Their_Panel_Is_Not_A_Row()
+		{
+			var header = new ColumnHeaderControl();
+			var presenter = new StackPanel { Orientation = Orientation.Horizontal, Children = { header } };
+
+			await UITestHelper.Load(new StackPanel { Children = { presenter } }, x => x.IsLoaded);
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(() => SemanticElementExists(header), timeoutMS: 5000, message: "Timed out waiting for the column header semantic element.");
+			await UITestHelper.WaitForIdle();
+
+			Assert.IsFalse(SemanticElementExists(presenter), "A row is only valid inside a grid, so a plain panel of headers stays structural.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
 		public async Task When_Row_Peer_Has_No_Position_Or_Selection_Then_Row_Takes_Them_From_Its_Cells()
 		{
 			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 4, Column = 0, CellName = "Row 005", CellSelected = true };
@@ -1025,6 +1097,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			public PlainGridRowPeer(FrameworkElement owner) : base(owner) { }
 
 			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.DataItem;
+		}
+
+		// Shaped like the toolkit's DataGridColumnHeadersPresenter: a Header peer, made Raw by the DataGrid template.
+		private sealed partial class HeaderPresenterPanel : StackPanel
+		{
+			protected override AutomationPeer OnCreateAutomationPeer() => new HeaderPresenterPeer(this);
+		}
+
+		private sealed partial class HeaderPresenterPeer : FrameworkElementAutomationPeer
+		{
+			public HeaderPresenterPeer(FrameworkElement owner) : base(owner) { }
+
+			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Header;
 		}
 
 		[TestMethod]
