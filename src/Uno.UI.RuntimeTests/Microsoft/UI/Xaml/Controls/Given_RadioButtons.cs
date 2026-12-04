@@ -15,6 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_RadioButtons
 {
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper sends no keys on WinAppSDK
 	public async Task When_Left_On_First_Item_Then_Focus_And_Selection_Stay()
 	{
 		var sut = await LoadSideBySide();
@@ -31,6 +32,7 @@ public class Given_RadioButtons
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper sends no keys on WinAppSDK
 	public async Task When_Left_On_Last_Item_Then_Focus_And_Selection_Move_Left()
 	{
 		var sut = await LoadSideBySide();
