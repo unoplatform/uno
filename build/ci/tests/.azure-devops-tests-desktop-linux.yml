@@ -11,6 +11,8 @@ parameters:
   # rendering with OpenGL ES on Mesa's llvmpipe.
   useWeston: 'false'
   jobPrefix: 'Skia_Linux'
+  # Names the host in the job title when one stage runs lanes on several hosts, e.g. 'Wayland '.
+  hostLabel: ''
   testRunTitle: 'Linux (JIT) Skia Runtime Tests'
   testResultLabel: ''
   # 'WebGPU' runs the app on the WebGPU backend; the agents have no GPU, so wgpu uses Mesa's lavapipe software Vulkan.
@@ -24,7 +26,7 @@ parameters:
 jobs:
 
 - job: ${{ parameters.jobPrefix }}_Runtime_Tests_Build
-  displayName: '${{ parameters.renderer }} Runtime Tests'
+  displayName: '${{ parameters.hostLabel }}${{ parameters.renderer }} Runtime Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
   ${{ if ne(parameters.dependsOn, '') }}:
