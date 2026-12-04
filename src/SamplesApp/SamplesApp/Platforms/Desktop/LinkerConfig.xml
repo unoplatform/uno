@@ -1,8 +1,15 @@
 <linker>
+  <!-- XamlReader and runtime tests reflect over Uno.UI, as on the Android and iOS heads. -->
+  <assembly fullname="Uno.UI" />
+
   <!-- Runtime tests read these through reflection, which sees only what the trimmer keeps (all of it under NativeAOT). -->
   <assembly fullname="Uno.UI.Runtime.Linux.FrameBuffer">
     <!-- Given_DisplayInformation_FrameBufferOrientation -->
     <type fullname="Uno.UI.Runtime.Linux.FrameBuffer.FrameBufferHost" />
     <type fullname="Uno.UI.Runtime.FramebufferHostBuilder" />
+  </assembly>
+  <assembly fullname="Uno.UI.Runtime.Wayland">
+    <!-- Given_AppWindow.When_Scale_And_Presenter_Change_Together -->
+    <type fullname="Uno.UI.Runtime.Wayland.WaylandWindowWrapper" />
   </assembly>
 </linker>
