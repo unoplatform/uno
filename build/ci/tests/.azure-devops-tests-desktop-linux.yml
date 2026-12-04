@@ -9,7 +9,7 @@ parameters:
   useXvfb: 'true'
   runSnapshotTests: true
   jobPrefix: 'Skia_Linux'
-  testRunTitle: 'Linux Skia Runtime Tests'
+  testRunTitle: 'Linux (JIT) Skia Runtime Tests'
   testResultLabel: ''
   # 'WebGPU' runs the app on the WebGPU backend; the agents have no GPU, so wgpu uses Mesa's lavapipe software Vulkan.
   renderer: 'Skia'

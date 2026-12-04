@@ -20,7 +20,7 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
 - stage: runtime_tests_skia_browser
-  displayName: Tests - WebAssembly
+  displayName: Tests - WebAssembly (Interpreter)
   dependsOn:
     - Setup
 
@@ -53,7 +53,7 @@ stages:
       condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
 
 - stage: runtime_tests_skia_browser_threads
-  displayName: Tests - WebAssembly Threads
+  displayName: Tests - WebAssembly Threads (Interpreter)
   # On pull requests only when they touch WebAssembly, threading or the test infrastructure (determine-test-scope.ps1).
   condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true')))
   dependsOn:
@@ -202,7 +202,7 @@ stages:
 #       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
 - stage: runtime_tests_skia_linux
-  displayName: Tests - Desktop Linux
+  displayName: Tests - Desktop Linux (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -232,11 +232,11 @@ stages:
       runSnapshotTests: false
       jobPrefix: 'Skia_Linux_WebGpu'
       renderer: 'WebGPU'
-      testRunTitle: 'Linux WebGPU Runtime Tests'
+      testRunTitle: 'Linux (JIT) WebGPU Runtime Tests'
       testResultLabel: '-webgpu'
 
 - stage: runtime_tests_skia_linux_framebuffer
-  displayName: Tests - Desktop Linux Framebuffer
+  displayName: Tests - Desktop Linux Framebuffer (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -254,11 +254,11 @@ stages:
       useXvfb: 'false'
       runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Framebuffer'
-      testRunTitle: 'Linux Framebuffer Skia Runtime Tests'
+      testRunTitle: 'Linux Framebuffer (JIT) Skia Runtime Tests'
       testResultLabel: '-framebuffer'
 
 - stage: runtime_tests_skia_macos
-  displayName: Tests - Desktop macOS
+  displayName: Tests - Desktop macOS (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -291,7 +291,7 @@ stages:
       testResultLabel: '-webgpu'
 
 - stage: runtime_tests_skia_windows
-  displayName: Tests - Desktop Windows
+  displayName: Tests - Desktop Windows (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
