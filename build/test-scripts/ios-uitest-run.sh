@@ -598,11 +598,15 @@ pushd $BUILD_SOURCESDIRECTORY/src/Uno.NUnitTransformTool
 
 echo "Running NUnitTransformTool"
 
+# Reported once: in RuntimeTests mode the runtime-test results below are the verdict.
+REPORT_ORIGINAL=--report
+[ "$UITEST_AUTOMATED_GROUP" == 'RuntimeTests' ] && REPORT_ORIGINAL=
+
 ## Fail the build when no test results could be read
 dotnet run --no-build fail-empty $UNO_ORIGINAL_TEST_RESULTS
 
 if [ $? -eq 0 ]; then
-	dotnet run --no-build list-failed $UNO_ORIGINAL_TEST_RESULTS $UNO_TESTS_FAILED_LIST
+	dotnet run --no-build list-failed $UNO_ORIGINAL_TEST_RESULTS $UNO_TESTS_FAILED_LIST $REPORT_ORIGINAL
 fi
 
 if [ "$UITEST_AUTOMATED_GROUP" == 'RuntimeTests' ];
@@ -611,15 +615,9 @@ then
 	dotnet run --no-build fail-empty $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE
 
 	if [ $? -eq 0 ]; then
-		dotnet run --no-build list-failed $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE $UNO_TESTS_RUNTIMETESTS_FAILED_LIST
+		dotnet run --no-build list-failed $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE $UNO_TESTS_RUNTIMETESTS_FAILED_LIST --report
 	fi
 fi
 
 popd
 
-source $BUILD_SOURCESDIRECTORY/build/test-scripts/ci-failed-tests.sh
-if [ "$UITEST_AUTOMATED_GROUP" == 'RuntimeTests' ]; then
-	uno_fail_on_failed_tests "$UNO_TESTS_RUNTIMETESTS_FAILED_LIST"
-else
-	uno_fail_on_failed_tests "$UNO_TESTS_FAILED_LIST"
-fi

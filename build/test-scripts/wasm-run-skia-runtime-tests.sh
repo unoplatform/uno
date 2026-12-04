@@ -167,7 +167,7 @@ echo "Running NUnitTransformTool"
 dotnet run fail-empty $RESULTS_FILE
 
 if [ $? -eq 0 ]; then
-	dotnet run list-failed $RESULTS_FILE $UNO_TESTS_FAILED_LIST
+	dotnet run list-failed $RESULTS_FILE $UNO_TESTS_FAILED_LIST --report
 fi
 
 popd

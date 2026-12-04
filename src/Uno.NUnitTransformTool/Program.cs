@@ -21,7 +21,7 @@ namespace Uno.ReferenceImplComparer
 			switch (args[0])
 			{
 				case "list-failed":
-					return ListFailedTests(args[1], args[2]);
+					return ListFailedTests(args[1], args[2], report: args.Skip(3).Contains("--report"));
 				case "fail-empty":
 					return FailOnEmptyResults(args[1]);
 			}
@@ -50,7 +50,7 @@ namespace Uno.ReferenceImplComparer
 			return isEmpty ? 1 : 0;
 		}
 
-		private static int ListFailedTests(string inputFile, string outputFile)
+		private static int ListFailedTests(string inputFile, string outputFile, bool report)
 		{
 			var doc = new XmlDocument();
 			doc.LoadXml(File.ReadAllText(inputFile));
@@ -63,7 +63,7 @@ namespace Uno.ReferenceImplComparer
 			{
 				var name = failedNode.GetAttribute("fullname");
 
-				if (annotations++ < MaxAnnotations)
+				if (report && annotations++ < MaxAnnotations)
 				{
 					AnnotateFailedTest(name, failedNode.SelectSingleNode("failure/message")?.InnerText);
 				}
@@ -91,6 +91,11 @@ namespace Uno.ReferenceImplComparer
 				Annotate($"{annotations - MaxAnnotations} more test(s) failed; see the Tests tab.");
 			}
 
+			if (report && distinctTests.Count > 0)
+			{
+				FailStep();
+			}
+
 			foreach (var failedTest in distinctTests)
 			{
 				Console.WriteLine($"  {failedTest}");
@@ -107,7 +112,9 @@ namespace Uno.ReferenceImplComparer
 			return 0;
 		}
 
-		// Azure Pipelines turns these into GitHub check annotations, so failed tests show up on the PR itself.
+		// With --report, Azure Pipelines turns these into GitHub check annotations, so the failed tests are the only
+		// errors on the PR's check: the step fails through task.complete rather than an exit code, and the
+		// PublishTestResults steps no longer fail on failed tests.
 		private const int MaxAnnotations = 20;
 
 		private static void AnnotateFailedTest(string name, string? message)
@@ -121,17 +128,30 @@ namespace Uno.ReferenceImplComparer
 			Annotate(string.IsNullOrEmpty(firstLine) ? $"Failed: {name}" : $"Failed: {name}: {firstLine}");
 		}
 
+		private static bool IsAzurePipelines
+			=> string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase);
+
+		// A first run that a re-run step will judge only warns, and leaves the verdict to that step.
+		private static bool IsRerunPending
+			=> Environment.GetEnvironmentVariable("UNO_HARNESS_RERUN_PENDING") == "true"
+				&& Environment.GetEnvironmentVariable("UITEST_ALLOW_RERUN") == "true";
+
+		private static void FailStep()
+		{
+			if (IsAzurePipelines && !IsRerunPending)
+			{
+				Console.WriteLine("##vso[task.complete result=Failed;]Failed tests");
+			}
+		}
+
 		private static void Annotate(string text)
 		{
-			if (!string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase))
+			if (!IsAzurePipelines)
 			{
 				return;
 			}
 
-			// A first run that a re-run step will judge only warns, as its publish step does.
-			var rerunPending = Environment.GetEnvironmentVariable("UNO_HARNESS_RERUN_PENDING") == "true"
-				&& Environment.GetEnvironmentVariable("UITEST_ALLOW_RERUN") == "true";
-			var type = rerunPending ? "warning" : "error";
+			var type = IsRerunPending ? "warning" : "error";
 
 			var escaped = text.Replace("%", "%AZP25").Replace("\r", "%0D").Replace("\n", "%0A");
 			Console.WriteLine($"##vso[task.logissue type={type}]{escaped}");
