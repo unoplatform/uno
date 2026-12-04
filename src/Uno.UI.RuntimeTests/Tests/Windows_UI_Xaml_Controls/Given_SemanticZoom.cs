@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.DevTools.Input;
@@ -149,6 +150,51 @@ public partial class Given_SemanticZoom
 
 				mouse.WheelUp();
 				await WindowHelper.WaitFor(() => sut.IsZoomedInViewActive);
+			}
+			finally
+			{
+				await KeyboardHelper.PressKeySequence("$u$_ctrl", sut);
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	public async Task When_ControlMouseWheel_WithoutScrollViewerPart_KeepsActiveView()
+	{
+		var sut = CreateSemanticZoom();
+		sut.Template = (ControlTemplate)XamlReader.Load(
+			"""
+			<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+							 TargetType="SemanticZoom">
+				<Border Background="Transparent" />
+			</ControlTemplate>
+			""");
+		var wheelEvents = 0;
+		sut.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, _) => wheelEvents++), handledEventsToo: true);
+
+		try
+		{
+			await UITestHelper.Load(sut, element => element.IsLoaded);
+			Assert.IsNull(FindNamedDescendant<ScrollViewer>(sut, "ScrollViewer"));
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.MoveTo(sut.TransformToVisual(null).TransformPoint(new Point(sut.ActualWidth / 2, sut.ActualHeight / 2)));
+
+			try
+			{
+				await KeyboardHelper.PressKeySequence("$d$_ctrl", sut);
+
+				// With no ScrollViewer part there is no ZoomMode to opt in, so mouse zoom stays disabled.
+				mouse.WheelDown();
+				await WindowHelper.WaitFor(() => wheelEvents > 0);
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(sut.IsZoomedInViewActive);
 			}
 			finally
 			{
