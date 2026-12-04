@@ -236,11 +236,8 @@ public class Given_TextBlock_TextScaling
 	[UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The Android runtime is only present on the platform this test runs on.")]
 	public async Task When_ConfigurationRefresh_Reevaluates_TextScale()
 	{
-		var activityType = GetApplicationActivityType();
+		var (activityType, scheduleFontScaleRefresh, raiseConfigurationChanges) = GetApplicationActivityInfo();
 		var activity = Windows_UI_Xaml.Given_ApplicationActivity.GetWindowActivity();
-		var raiseConfigurationChanges = activityType.GetMethod(
-			"RaiseConfigurationChanges",
-			BindingFlags.NonPublic | BindingFlags.Instance);
 
 		Assert.IsNotNull(activity);
 		Assert.IsNotNull(raiseConfigurationChanges);
@@ -252,20 +249,29 @@ public class Given_TextBlock_TextScaling
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
 	public async Task When_FontScaleRefresh_Has_No_DecorView()
 	{
-		var scheduleFontScaleRefresh = GetApplicationActivityType().GetMethod(
-			"ScheduleFontScaleRefresh",
-			BindingFlags.NonPublic | BindingFlags.Static);
-
+		var (activityType, scheduleFontScaleRefresh, raiseConfigurationChanges) = GetApplicationActivityInfo();
 		Assert.IsNotNull(scheduleFontScaleRefresh);
 
 		await AssertTextScaleIsRefreshed(() => scheduleFontScaleRefresh.Invoke(null, [null]));
 	}
 
-	private static Type GetApplicationActivityType()
+	private static (Type ApplicationActivityType, MethodInfo ScheduleFontScaleRefresh, MethodInfo RaiseConfigurationChanges)
+		GetApplicationActivityInfo()
 	{
-		var activityType = Type.GetType("Uno.UI.Runtime.Android.ApplicationActivity, Uno.UI.Runtime.Android");
+		const string ApplicationActivity_AQN = "Uno.UI.Runtime.Android.ApplicationActivity, Uno.UI.Runtime.Android";
+		var activityType = Type.GetType(ApplicationActivity_AQN);
 		Assert.IsNotNull(activityType);
-		return activityType;
+
+		var scheduleFontScaleRefresh = Type.GetType(ApplicationActivity_AQN).GetMethod(
+			"ScheduleFontScaleRefresh",
+			BindingFlags.NonPublic | BindingFlags.Static);
+		Assert.IsNotNull(scheduleFontScaleRefresh);
+
+		var raiseConfigurationChanges = Type.GetType(ApplicationActivity_AQN).GetMethod(
+			"RaiseConfigurationChanges",
+			BindingFlags.NonPublic | BindingFlags.Instance);
+
+		return (activityType, scheduleFontScaleRefresh, raiseConfigurationChanges);
 	}
 
 	private static async Task AssertTextScaleIsRefreshed(Action refresh)
