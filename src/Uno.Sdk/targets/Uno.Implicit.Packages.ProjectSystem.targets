@@ -30,6 +30,11 @@
 		<_UnoProjectSystemPackageReference Include="Uno.WinUI.DevServer" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
 	</ItemGroup>
 
+	<!-- When to reference it: _UnoHotTestingReferenced (Uno.Common.targets). The tests that use it are excluded from the builds without it (Uno.DefaultItems.targets). -->
+	<ItemGroup Condition=" '$(_UnoHotTestingReferenced)' == 'true' ">
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting" ProjectSystem="true" PrivateAssets="all" />
+	</ItemGroup>
+
 	<Choose>
 		<When Condition="$(UnoSingleProject) == 'true'">
 			<ItemGroup Condition="$(IsUnoHead) == 'true'">
@@ -153,7 +158,8 @@
 		<PackageReference Include="@(_UnoProjectSystemPackageReference)" Exclude="@(PackageReference)" />
 	</ItemGroup>
 
-	<ItemGroup Condition=" '$(PublishTrimmed)' == 'true' ">
+	<!-- iOS and tvOS only set PublishTrimmed inside a target, after these items are collected, so key off Optimize (Release) there -->
+	<ItemGroup Condition=" ('$(PublishTrimmed)' == 'true' OR (('$(IsIOS)' == 'true' OR '$(IsTvOS)' == 'true') AND '$(Optimize)' == 'true')) AND '$(UnoEnableDynamicObjectBinding)' != 'true' ">
 		<RuntimeHostConfigurationOption Include="Is_System_Dynamic_DynamicObject_Available" Value="false" Trim="true" />
 		<RuntimeHostConfigurationOption Include="Is_System_Dynamic_ExpandoObject_Available" Value="false" Trim="true" />
 	</ItemGroup>

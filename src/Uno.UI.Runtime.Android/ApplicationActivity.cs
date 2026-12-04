@@ -327,6 +327,10 @@ namespace Uno.UI.Runtime.Android
 			LayoutProvider layoutProvider = new(this);
 			layoutProvider.KeyboardChanged += OnKeyboardChanged;
 			layoutProvider.InsetsChanged += OnInsetsChanged;
+			foreach (var view in layoutProvider.WindowContentViews)
+			{
+				Wrapper.HoldDrawsUntilMainWindowDrawn(view);
+			}
 			return layoutProvider;
 		}
 
@@ -496,8 +500,8 @@ namespace Uno.UI.Runtime.Android
 				else
 				{
 					// Vulkan feature flags are static device configuration and can be declared even when the driver
-					// cannot actually render (common on emulators) — the view constructor creates the Vulkan device
-					// and throws when the driver is unusable.
+					// cannot actually render (common on emulators) — the view's render thread creates the Vulkan device
+					// and swaps in the canvas view (ReplaceFailedRenderView) when the driver is unusable.
 					try
 					{
 						return new UnoVulkanView(this);
@@ -726,14 +730,27 @@ namespace Uno.UI.Runtime.Android
 		private void RaiseConfigurationChanges()
 		{
 			Wrapper.RaiseNativeSizeChanged();
-			//ViewHelper.RefreshFontScale();
 			DisplayInformation.GetForCurrentView().HandleConfigurationChange();
 			SystemThemeHelper.RefreshSystemTheme();
+			ScheduleFontScaleRefresh(Window?.DecorView);
 
 			// Android has no accent change notification; a Material You palette change recreates or
 			// resumes the activity, so re-read the accent here.
 			AccentColorHelper.RefreshAccentColor();
 		}
+
+		private static void ScheduleFontScaleRefresh(View? decorView)
+		{
+			// Defer until Android has propagated the new configuration.
+			// The dispatcher covers calls before a decor view exists.
+			if (decorView?.Post(RefreshFontScale) is not true)
+			{
+				NativeDispatcher.Main.Enqueue(RefreshFontScale);
+			}
+		}
+
+		private static void RefreshFontScale() =>
+			WinUICoreServices.Instance.UpdateFontScale(UISettings.GetTextScaleFactorValue());
 
 #pragma warning disable CS0618 // deprecated members
 #pragma warning disable CS0672 // deprecated members
