@@ -495,7 +495,9 @@ stages:
       jobName: 'Skia_Desktop_NativeAOT_Build_osx_x64'
       runtimeIdentifier: 'osx-x64'
       agentOS: 'macos'
-      vmImage: 'macOS-26'
+      # Cross-compiled on Apple silicon: the Microsoft-hosted Intel image needs 85+ minutes for this publish.
+      vmImage: '${{ parameters.vmMacImage }}'
+      useGitHubHostedPool: true
 
   - template: .azure-devops-tests-desktop-nativeaot-build.yml
     parameters:
