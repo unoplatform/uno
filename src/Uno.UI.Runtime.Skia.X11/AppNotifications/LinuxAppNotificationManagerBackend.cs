@@ -21,7 +21,6 @@ internal sealed class LinuxAppNotificationManagerBackend : IAppNotificationManag
 	private const string BusServiceName = "org.freedesktop.DBus";
 	private const string BusServicePath = "/org/freedesktop/DBus";
 	private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(10);
-	private static readonly IReadOnlyCollection<uint> EmptyNotificationIds = Array.Empty<uint>();
 	private readonly object _initializationGate = new();
 	private readonly LinuxAppNotificationNativeStateStore _nativeState = LinuxAppNotificationNativeStateStoreFactory.Create();
 	private Task<ConnectionContext?>? _initialization;
@@ -126,11 +125,12 @@ internal sealed class LinuxAppNotificationManagerBackend : IAppNotificationManag
 		nativeState.RemoveAll();
 	}
 
+	// null means the active set is unknown, so the manager keeps durable records until the service is reachable.
 	public IReadOnlyCollection<uint>? GetActiveNotificationIds()
 	{
 		if (GetContext() is not { } context)
 		{
-			return EmptyNotificationIds;
+			return null;
 		}
 		try
 		{
@@ -141,7 +141,7 @@ internal sealed class LinuxAppNotificationManagerBackend : IAppNotificationManag
 		{
 			InvalidateContext(context);
 			LogWarning($"Linux app-notification history could not be read: {exception.Message}");
-			return EmptyNotificationIds;
+			return null;
 		}
 	}
 
