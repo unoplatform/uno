@@ -78,6 +78,11 @@ internal partial class PopupPanel : Panel
 			=> DoubleUtil.AreClose(a.Width, b.Width) && DoubleUtil.AreClose(a.Height, b.Height);
 	}
 
+	/// <summary>
+	/// The size the open popup's child is measured with.
+	/// </summary>
+	private protected virtual Size GetChildMeasureSize(Size availableSize) => availableSize;
+
 	protected override Size MeasureOverride(Size availableSize)
 	{
 		// Usually this check is achieved by the parent, but as this Panel
@@ -97,7 +102,7 @@ internal partial class PopupPanel : Panel
 
 		if (!isOpen || Popup.CustomLayouter == null)
 		{
-			_lastMeasuredSize = MeasureElement(child, availableSize);
+			_lastMeasuredSize = MeasureElement(child, isOpen ? GetChildMeasureSize(availableSize) : availableSize);
 		}
 		else
 		{
