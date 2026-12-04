@@ -1096,9 +1096,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word()
+		[DataRow(1, "alpha")]
+		[DataRow(13, "gamma")]
+		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word(int offset, string expected)
 		{
-			var textBlock = new TextBlock { Text = "alpha beta" };
+			var textBlock = new TextBlock { Text = "alpha beta gamma delta" };
 			await UITestHelper.Load(textBlock);
 
 			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
@@ -1106,14 +1108,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.IsNotNull(textProvider);
 
 			var range = textProvider!.DocumentRange.Clone();
-			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, 1);
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, offset);
 			range.MoveEndpointByRange(
 				TextPatternRangeEndpoint.End,
 				range,
 				TextPatternRangeEndpoint.Start);
 			range.ExpandToEnclosingUnit(TextUnit.Word);
 
-			Assert.AreEqual("alpha", range.GetText(-1).Trim());
+			Assert.AreEqual(expected, range.GetText(-1).Trim());
 		}
 
 		[TestMethod]

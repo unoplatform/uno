@@ -541,7 +541,13 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		var lastPosition = rangeEnd > rangeStart
 			? Math.Clamp(rangeEnd - 1, 0, text.Length - 1)
 			: firstPosition;
-		var cursor = 0;
+
+		// Scan from the unit before the range rather than from the document start, so the cost doesn't grow
+		// with the text preceding the range. Page segments depend on where the scan starts, so pages still start at 0.
+		var cursor = unit != TextUnit.Page
+			&& TryGetTextSegment(owner, text, unit, firstPosition, forward: false, out var previousStart, out _)
+				? previousStart
+				: 0;
 		var lastSegmentStart = -1;
 		var lastSegmentEnd = -1;
 
