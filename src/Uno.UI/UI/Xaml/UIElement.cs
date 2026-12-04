@@ -64,7 +64,8 @@ namespace Microsoft.UI.Xaml
 		internal bool HasCompositionChildVisual { get; set; }
 
 		private InputCursor _protectedCursor;
-		private SerialDisposable _disposedEventDisposable = new();
+		// Only ever used by the ProtectedCursor setter below, which almost no element touches.
+		private SerialDisposable _disposedEventDisposable;
 
 
 		public Size DesiredSize => Visibility == Visibility.Visible && HasLayoutStorage ? m_desiredSize : default;
@@ -108,9 +109,15 @@ namespace Microsoft.UI.Xaml
 		internal Matrix3x2 GetFlowDirectionTransform()
 		{
 			var inMirroredSubtree = ShouldMirrorVisual();
-			var isMirroredTextBlock = this is TextBlock { FlowDirection: FlowDirection.RightToLeft };
 
-			return inMirroredSubtree ^ isMirroredTextBlock
+			// Text surfaces lay their own content out for right-to-left: the engines emit glyphs in
+			// visual order and align the lines themselves, so the element-level flip would mirror
+			// output that is already correct. WinUI cancels the flip with a second mirror inside its
+			// text drawing context; here it is suppressed instead.
+			var isMirroredTextSurface = this is FrameworkElement { FlowDirection: FlowDirection.RightToLeft }
+				and (TextBlock or RichTextBlock or RichTextBlockOverflow);
+
+			return inMirroredSubtree ^ isMirroredTextSurface
 				? new Matrix3x2(-1.0f, 0.0f, 0.0f, 1.0f, (float)RenderSize.Width, 0.0f)
 				: Matrix3x2.Identity;
 		}
@@ -420,17 +427,8 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// This is a Transformation for a UIElement.  It binds the Render Transform to the View
 		/// </summary>
-		public Transform RenderTransform
-		{
-			get => GetRenderTransformValue();
-			set => SetRenderTransformValue(value);
-		}
-
-		/// <summary>
-		/// Backing dependency property for <see cref="RenderTransform"/>
-		/// </summary>
 		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
-		public static DependencyProperty RenderTransformProperty { get; } = CreateRenderTransformProperty();
+		public partial Transform RenderTransform { get; set; }
 
 		private void OnRenderTransformChanged(Transform _, Transform transform)
 		{
@@ -438,7 +436,7 @@ namespace Microsoft.UI.Xaml
 
 			_renderTransform?.Dispose();
 
-			if (transform is not null || !flowDirectionTransform.IsIdentity)
+			if (transform is not null || !flowDirectionTransform.IsIdentity || _transitionTarget is not null)
 			{
 				_renderTransform = new NativeRenderTransformAdapter(this, transform, RenderTransformOrigin, flowDirectionTransform);
 				OnRenderTransformSet();
@@ -460,14 +458,9 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// This is a Transformation for a UIElement.  It binds the Render Transform to the View
 		/// </summary>
-		public Point RenderTransformOrigin
-		{
-			get => GetRenderTransformOriginValue();
-			set => SetRenderTransformOriginValue(value);
-		}
-
 		[GeneratedDependencyProperty(ChangedCallback = true)]
-		public static DependencyProperty RenderTransformOriginProperty { get; } = CreateRenderTransformOriginProperty();
+		public partial Point RenderTransformOrigin { get; set; }
+
 		private static object GetRenderTransformOriginDefaultValue() => default(Point);
 
 		private void OnRenderTransformOriginChanged(Point _, Point origin)
@@ -482,17 +475,8 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// Gets or sets the perspective projection (3-D effect) to apply when rendering this element.
 		/// </summary>
-		public Media.Projection Projection
-		{
-			get => GetProjectionValue();
-			set => SetProjectionValue(value);
-		}
-
-		/// <summary>
-		/// Backing dependency property for <see cref="Projection"/>
-		/// </summary>
 		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
-		public static DependencyProperty ProjectionProperty { get; } = CreateProjectionProperty();
+		public partial Media.Projection Projection { get; set; }
 
 		private void OnProjectionChanged(Media.Projection oldValue, Media.Projection newValue)
 		{
@@ -1403,69 +1387,32 @@ namespace Microsoft.UI.Xaml
 			return returnValue;
 		}
 
-		private static double XcpRound(double x)
-		{
-			return Math.Round(x);
-		}
+		// MUX Reference inlined.cpp: XcpFloor(x + 0.5). Math.Round would round midpoints to even, placing e.g. a
+		// slot centred at 28.5 one pixel off from WinUI.
+		private static double XcpRound(double x) => Math.Floor(x + 0.5);
 #endif
 
 		// GetScaleFactorForLayoutRounding() returns the plateau scale in most cases. For ScrollContentPresenter children though,
 		// the plateau scale gets combined with the owning ScrollViewer's ZoomFactor if headers are present.
 		internal double GetScaleFactorForLayoutRounding() => RootScale.GetRasterizationScaleForElement(this);
 
-		public XYFocusKeyboardNavigationMode XYFocusKeyboardNavigation
-		{
-			get => GetXYFocusKeyboardNavigationValue();
-			set => SetXYFocusKeyboardNavigationValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusKeyboardNavigationMode))]
-		public static DependencyProperty XYFocusKeyboardNavigationProperty { get; } = CreateXYFocusKeyboardNavigationProperty();
-
-		public XYFocusNavigationStrategy XYFocusDownNavigationStrategy
-		{
-			get => GetXYFocusDownNavigationStrategyValue();
-			set => SetXYFocusDownNavigationStrategyValue(value);
-		}
+		public partial XYFocusKeyboardNavigationMode XYFocusKeyboardNavigation { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusDownNavigationStrategyProperty { get; } = CreateXYFocusDownNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusLeftNavigationStrategy
-		{
-			get => GetXYFocusLeftNavigationStrategyValue();
-			set => SetXYFocusLeftNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusDownNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusLeftNavigationStrategyProperty { get; } = CreateXYFocusLeftNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusRightNavigationStrategy
-		{
-			get => GetXYFocusRightNavigationStrategyValue();
-			set => SetXYFocusRightNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusLeftNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusRightNavigationStrategyProperty { get; } = CreateXYFocusRightNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusUpNavigationStrategy
-		{
-			get => GetXYFocusUpNavigationStrategyValue();
-			set => SetXYFocusUpNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusRightNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusUpNavigationStrategyProperty { get; } = CreateXYFocusUpNavigationStrategyProperty();
-
-		public KeyboardNavigationMode TabFocusNavigation
-		{
-			get => GetTabFocusNavigationValue();
-			set => SetTabFocusNavigationValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusUpNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(KeyboardNavigationMode))]
-		public static DependencyProperty TabFocusNavigationProperty { get; } = CreateTabFocusNavigationProperty();
+		public partial KeyboardNavigationMode TabFocusNavigation { get; set; }
 
 		// This depends on the implementation of ICorePointerInputSource.PointerCursor.
 		/// <summary>
@@ -1502,7 +1449,7 @@ namespace Microsoft.UI.Xaml
 
 				if (value is { } cursor)
 				{
-					_disposedEventDisposable.Disposable = cursor.RegisterDisposedEvent((_, _) =>
+					(_disposedEventDisposable ??= new()).Disposable = cursor.RegisterDisposedEvent((_, _) =>
 					{
 						CalculatedFinalCursor = null;
 						_disposedEventDisposable.Disposable?.Dispose();
@@ -1522,15 +1469,15 @@ namespace Microsoft.UI.Xaml
 		/// <remarks>
 		/// The code was moved here to override the LogLevel.
 		/// </remarks>
-		[global::Uno.NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "IS_UNIT_TESTS", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+		[global::Uno.NotImplemented("__SKIA__")]
 		public event global::Windows.Foundation.TypedEventHandler<global::Microsoft.UI.Xaml.UIElement, global::Microsoft.UI.Xaml.Input.AccessKeyInvokedEventArgs> AccessKeyInvoked
 		{
-			[global::Uno.NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "IS_UNIT_TESTS", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+			[global::Uno.NotImplemented("__SKIA__")]
 			add
 			{
 				global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.UIElement", "event TypedEventHandler<UIElement, AccessKeyInvokedEventArgs> UIElement.AccessKeyInvoked", LogLevel.Debug);
 			}
-			[global::Uno.NotImplemented("__ANDROID__", "__APPLE_UIKIT__", "IS_UNIT_TESTS", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+			[global::Uno.NotImplemented("__SKIA__")]
 			remove
 			{
 				global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.UIElement", "event TypedEventHandler<UIElement, AccessKeyInvokedEventArgs> UIElement.AccessKeyInvoked", LogLevel.Debug);
@@ -1552,14 +1499,8 @@ namespace Microsoft.UI.Xaml
 			UpdateHitTest();
 		}
 
-		public bool UseLayoutRounding
-		{
-			get => GetUseLayoutRoundingValue();
-			set => SetUseLayoutRoundingValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = true, ChangedCallbackName = nameof(OnUseLayoutRoundingChanged))]
-		public static DependencyProperty UseLayoutRoundingProperty { get; } = CreateUseLayoutRoundingProperty();
+		public partial bool UseLayoutRounding { get; set; }
 
 		private void OnUseLayoutRoundingChanged(DependencyPropertyChangedEventArgs args) => (this as IBorderInfoProvider)?.UpdateBorderThickness();
 
@@ -1576,7 +1517,7 @@ namespace Microsoft.UI.Xaml
 
 		private void UpdateOpacity()
 		{
-			Visual.Opacity = Visibility == Visibility.Visible ? (float)Opacity : 0;
+			Visual.Opacity = Visibility == Visibility.Visible ? (float)GetOpacityCombined() : 0;
 		}
 
 		internal ContainerVisual Visual
@@ -1657,11 +1598,13 @@ namespace Microsoft.UI.Xaml
 			{
 				var currentVisual = _children[actualIndex];
 				_children.Insert(actualIndex, child);
-				Visual.Children.InsertAbove(child.Visual, currentVisual.Visual);
+				TrackStubChild(child, 1);
+				Visual.Children.InsertBelow(child.Visual, currentVisual.Visual);
 			}
 			else
 			{
 				_children.Add(child);
+				TrackStubChild(child, 1);
 				Visual.Children.InsertAtTop(child.Visual);
 			}
 
@@ -1727,6 +1670,7 @@ namespace Microsoft.UI.Xaml
 		{
 			if (_children.Remove(child))
 			{
+				TrackStubChild(child, -1);
 				UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
 				InnerRemoveChild(child);
 
@@ -1766,7 +1710,16 @@ namespace Microsoft.UI.Xaml
 			}
 
 			_children.Clear();
+			_elementStubChildrenCount = 0;
 			InvalidateMeasure();
+		}
+
+		private void TrackStubChild(UIElement child, int delta)
+		{
+			if (child is ElementStub)
+			{
+				_elementStubChildrenCount += delta;
+			}
 		}
 
 		private void InnerRemoveChild(UIElement child)
@@ -1875,7 +1828,6 @@ namespace Microsoft.UI.Xaml
 				}
 
 				OnArrangeVisual(newRect, clippedFrame);
-				OnViewportUpdated();
 			}
 			else
 			{
@@ -1894,7 +1846,7 @@ namespace Microsoft.UI.Xaml
 			visual.Size = new Vector2((float)rect.Width, (float)rect.Height);
 
 			var hasProjection = _projection is not null;
-			if (_renderTransform is null && (!GetFlowDirectionTransform().IsIdentity || hasProjection))
+			if (_renderTransform is null && (!GetFlowDirectionTransform().IsIdentity || hasProjection || _transitionTarget is not null))
 			{
 				_renderTransform = new NativeRenderTransformAdapter(this, RenderTransform, RenderTransformOrigin);
 			}
@@ -1911,6 +1863,12 @@ namespace Microsoft.UI.Xaml
 				{
 					_renderTransform.UpdateFlowDirectionTransform();
 				}
+			}
+
+			if (_transitionTarget is { HasClipAnimation: true })
+			{
+				// The clip transform origin is relative to the element size.
+				UpdateTransitionClip();
 			}
 
 			// The clipping applied by our parent due to layout constraints are pushed to the visual through the LayoutClip property
@@ -1992,9 +1950,5 @@ namespace Microsoft.UI.Xaml
 		}
 
 		Visual IVisualElement2.GetVisualInternal() => ElementCompositionPreview.GetElementVisual(this);
-
-#if DEBUG
-		public string ShowLocalVisualTree() => this.ShowLocalVisualTree(1000);
-#endif
 	}
 }

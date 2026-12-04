@@ -10,9 +10,31 @@ using Uno.UI.Helpers;
 
 namespace Uno.UI.Tests.Windows_UI_XAML_Controls.SelectorTests
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_Selector
 	{
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25266")]
+		[DataRow(Orientation.Horizontal)]
+		[DataRow(Orientation.Vertical)]
+		public void When_ItemsStackPanel_GetItemsHostOrientations(Orientation orientation)
+		{
+			var SUT = new OrientationProbeSelector()
+			{
+				ItemsPanelRoot = new ItemsStackPanel() { Orientation = orientation },
+			};
+
+			var (physical, logical) = SUT.Probe();
+
+			Assert.AreEqual(orientation, physical);
+			Assert.AreEqual(orientation, logical);
+		}
+
+		private class OrientationProbeSelector : Selector
+		{
+			public (Orientation Physical, Orientation Logical) Probe() => GetItemsHostOrientations();
+		}
+
 		[TestMethod]
 		public void When_Empty_SelectedValuePath()
 		{
@@ -192,10 +214,10 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.SelectorTests
 			Assert.AreEqual(-1, SUT.SelectedIndex);
 
 			var source = new[] {
-				new SelectorItem(){ Content = "item 1" },
-				new SelectorItem(){ Content = "item 2" },
-				new SelectorItem(){ Content = "item 3" },
-				new SelectorItem(){ Content = "item 4" },
+				new PlainSelectorItem(){ Content = "item 1" },
+				new PlainSelectorItem(){ Content = "item 2" },
+				new PlainSelectorItem(){ Content = "item 3" },
+				new PlainSelectorItem(){ Content = "item 4" },
 			};
 
 			SUT.ItemsSource = source;
@@ -237,10 +259,10 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.SelectorTests
 			Assert.AreEqual(-1, SUT.SelectedIndex);
 
 			var source = new[] {
-				new SelectorItem(){ Content = "item 1" },
-				new SelectorItem(){ Content = "item 2" },
-				new SelectorItem(){ Content = "item 3" },
-				new SelectorItem(){ Content = "item 4" },
+				new PlainSelectorItem(){ Content = "item 1" },
+				new PlainSelectorItem(){ Content = "item 2" },
+				new PlainSelectorItem(){ Content = "item 3" },
+				new PlainSelectorItem(){ Content = "item 4" },
 			};
 
 			SUT.ItemsSource = source;
@@ -286,5 +308,8 @@ namespace Uno.UI.Tests.Windows_UI_XAML_Controls.SelectorTests
 			Assert.IsFalse(source[2].IsSelected);
 		}
 
+		private sealed class PlainSelectorItem : SelectorItem
+		{
+		}
 	}
 }

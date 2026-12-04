@@ -305,8 +305,8 @@ internal static class Program
 
 	private static (Type Type, object Instance) GetBackend()
 	{
-		var backendType = Assembly.Load("Uno.UI.Runtime.Skia.Win32")
-			.GetType("Uno.UI.Runtime.Skia.Win32.Win32AppNotificationManagerBackend", throwOnError: true)!;
+		var backendType = Assembly.Load("Uno.UI.Runtime.Win32")
+			.GetType("Uno.UI.Runtime.Win32.Win32AppNotificationManagerBackend", throwOnError: true)!;
 		var backend = backendType.GetProperty("Instance")!.GetValue(null)!;
 		if (backendType.GetProperty("IsSupported")!.GetValue(backend) is not true)
 		{

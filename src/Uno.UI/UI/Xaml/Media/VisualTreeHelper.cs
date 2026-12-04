@@ -33,6 +33,10 @@ namespace Microsoft.UI.Xaml.Media
 {
 	public partial class VisualTreeHelper
 	{
+		internal VisualTreeHelper()
+		{
+		}
+
 		[Uno.NotImplemented]
 		public static void DisconnectChildrenRecursive(UIElement element)
 		{
@@ -110,6 +114,11 @@ namespace Microsoft.UI.Xaml.Media
 			}
 
 			var children = element.GetChildren();
+			if (element._elementStubChildrenCount == 0)
+			{
+				return childIndex < children.Count ? children[childIndex] : null;
+			}
+
 			for (var i = 0; i < children.Count; i++)
 			{
 				var child = children[i];
@@ -137,6 +146,11 @@ namespace Microsoft.UI.Xaml.Media
 			}
 
 			var children = element.GetChildren();
+			if (element._elementStubChildrenCount == 0)
+			{
+				return children.Count;
+			}
+
 			var count = 0;
 			for (var i = 0; i < children.Count; i++)
 			{
@@ -272,72 +286,8 @@ namespace Microsoft.UI.Xaml.Media
 			}
 		}
 
-		/// <summary>
-		/// Adapts a native view by wrapping it in a <see cref="FrameworkElement"/> container so that it can be added to the managed visual tree.
-		/// </summary>
-		/// <remarks>
-		/// This method is present to support adding native view types on Android, iOS and MacOS to Uno's visual tree.
-		///
-		/// Calling it with a type that's already a <see cref="FrameworkElement"/> will throw an <see cref="InvalidOperationException"/>.
-		/// If there's a possibility that the wrapped type may be a <see cref="FrameworkElement"/>, use <see cref="TryAdaptNative(_View)"/>
-		/// instead.
-		/// </remarks>
-		public static FrameworkElement AdaptNative(_View nativeView)
-		{
-			if (nativeView is FrameworkElement)
-			{
-				throw new InvalidOperationException($"{nameof(AdaptNative)}() should only be called for non-{nameof(FrameworkElement)} native views." +
-					$"Use {nameof(TryAdaptNative)} if it's not known whether view will be native.");
-			}
-
-			var host = new ContentPresenter
-			{
-				IsNativeHost = true,
-				Content = nativeView,
-				ContentTemplate = null
-			};
-
-			// Propagate layout-related attached properties to the managed wrapper, so the host panel takes them into account
-			PropagateAttachedProperties(
-				host,
-				nativeView,
-				Grid.RowProperty,
-				Grid.RowSpanProperty,
-				Grid.ColumnProperty,
-				Grid.ColumnSpanProperty,
-				Canvas.LeftProperty,
-				Canvas.TopProperty,
-				Canvas.ZIndexProperty
-			);
-
-			return host;
-		}
-
-		private static void PropagateAttachedProperties(FrameworkElement host, _View nativeView, params DependencyProperty[] properties)
-		{
-			foreach (var property in properties)
-			{
-				host.SetValue(property, nativeView.GetValue(property));
-			}
-		}
-
-		/// <summary>
-		/// Adapts a native view by wrapping it in a <see cref="FrameworkElement"/> container so that it can be added to the managed visual tree.
-		///
-		/// This method is safe to call for any view. If <paramref name="view"/> is a <see cref="FrameworkElement"/>, it will simply be returned unmodified.
-		/// </summary>
-		public static FrameworkElement TryAdaptNative(_View view)
-		{
-			if (view is FrameworkElement fe)
-			{
-				return fe;
-			}
-
-			return AdaptNative(view);
-		}
-
 #nullable enable
-		public static IEnumerable<T> GetChildren<T>(DependencyObject view)
+		internal static IEnumerable<T> GetChildren<T>(DependencyObject view)
 			=> (view as _ViewGroup)
 				?.GetChildren()
 				.OfType<T>()
@@ -350,7 +300,7 @@ namespace Microsoft.UI.Xaml.Media
 			=> element._children;
 #endif
 
-		public static IEnumerable<DependencyObject> GetChildren(DependencyObject view)
+		internal static IEnumerable<DependencyObject> GetChildren(DependencyObject view)
 			=> GetChildren<DependencyObject>(view);
 
 		internal static void AddChild(UIElement view, UIElement child)
@@ -494,6 +444,15 @@ namespace Microsoft.UI.Xaml.Media
 			{
 				clippingBounds = clippingBounds.IntersectWith(elementToRoot.Transform(clip)) ?? default;
 			}
+
+			// Clip target to the implicit transition clip (uielement.cpp BoundsTestInternalImpl)
+			if (element.TransitionTarget is { HasClipAnimation: true } transitionTarget)
+			{
+				var transitionClip = new Rect(0, 0, element.Visual.Size.X, element.Visual.Size.Y);
+				transitionTarget.TransformBounds(ref transitionClip);
+				clippingBounds = clippingBounds.IntersectWith(elementToRoot.Transform(transitionClip)) ?? default;
+			}
+
 			TRACE($"- clipping (absolute): {clippingBounds.ToDebugString()}");
 
 			// The region where the current element draws itself.
@@ -731,12 +690,93 @@ namespace Microsoft.UI.Xaml.Media
 			=> element.Visual.ZIndex; // Equivalent to GetValue(Canvas.ZIndexProperty) on skia
 #endif
 
-		internal static IEnumerable<DependencyObject> EnumerateAncestors(DependencyObject o)
+		/// <summary>
+		/// Enumerates the ancestors of <paramref name="o"/>, following <see cref="FrameworkElement.Parent"/>.
+		/// </summary>
+		internal static IEnumerable<DependencyObject> EnumerateLogicalAncestors(DependencyObject o)
 		{
 			while ((o as FrameworkElement)?.Parent is { } parent)
 			{
 				yield return parent;
 				o = parent;
+			}
+		}
+
+		/// <summary>
+		/// Enumerates the ancestors of <paramref name="o"/>, following <see cref="GetParent"/>.
+		/// </summary>
+		internal static IEnumerable<DependencyObject> EnumerateVisualTreeAncestors(DependencyObject o)
+		{
+			if (o is null)
+			{
+				yield break;
+			}
+
+			while (GetParent(o) is { } parent)
+			{
+				yield return o = parent;
+			}
+		}
+
+		/// <summary>
+		/// Enumerates the ancestors of <paramref name="view"/>, following <see cref="FrameworkElement.VisualParent"/>.
+		/// </summary>
+		internal static IEnumerable<UIElement> EnumerateVisualParents(UIElement view)
+		{
+			var ancestor = view.GetVisualTreeParent();
+			while (ancestor != null)
+			{
+				yield return ancestor;
+				ancestor = ancestor.GetVisualTreeParent();
+			}
+		}
+
+		/// <summary>
+		/// Enumerates the direct children of <paramref name="o"/>, using <see cref="GetChildrenCount"/> and <see cref="GetChild"/>.
+		/// </summary>
+		internal static IEnumerable<DependencyObject> EnumerateChildren(DependencyObject o)
+		{
+			var count = GetChildrenCount(o);
+			for (var i = 0; i < count; i++)
+			{
+				yield return GetChild(o, i);
+			}
+		}
+
+		/// <summary>
+		/// Enumerates the descendants of <paramref name="o"/> in depth-first order, using <see cref="GetChildrenCount"/> and <see cref="GetChild"/>.
+		/// </summary>
+		internal static IEnumerable<DependencyObject> EnumerateDescendants(DependencyObject o)
+		{
+			foreach (var child in EnumerateChildren(o))
+			{
+				yield return child;
+
+				foreach (var descendant in EnumerateDescendants(child))
+				{
+					yield return descendant;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Enumerates the descendants of <paramref name="view"/> in depth-first order, walking the raw child list,
+		/// so the x:Load placeholders (<see cref="ElementStub"/>) that <see cref="GetChild"/> skips are included.
+		/// </summary>
+		/// <param name="maxDepth">0 for the direct children only, n for n + 1 levels; null for no limit.</param>
+		internal static IEnumerable<UIElement> EnumerateRawDescendants(UIElement view, int? maxDepth = null)
+		{
+			foreach (var child in view.GetChildren())
+			{
+				yield return child;
+
+				if (maxDepth is null or > 0)
+				{
+					foreach (var descendant in EnumerateRawDescendants(child, maxDepth - 1))
+					{
+						yield return descendant;
+					}
+				}
 			}
 		}
 

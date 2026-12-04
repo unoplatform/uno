@@ -16,12 +16,18 @@ namespace Microsoft.UI.Xaml.Controls;
 /// </summary>
 public partial class ToolTipService
 {
+	internal ToolTipService()
+	{
+	}
+
 	private static ToolTip m_CurrentToolTip;
 	private static uint m_LastEnteredFrameId;
 	private static DispatcherTimer m_OpenTimer;
 	private static DispatcherTimer m_CloseTimer;
 
 	private static AutomaticToolTipInputMode s_lastEnterInputMode = AutomaticToolTipInputMode.Mouse;
+
+	internal static bool s_bOpeningAutomaticToolTip;
 
 	private static void RegisterToolTip(
 		DependencyObject owner,
@@ -45,6 +51,7 @@ public partial class ToolTipService
 
 		toolTip.Placement = GetPlacement(toolTip);
 		toolTip.SetAnchor(GetPlacementTarget(container) ?? container);
+		toolTip.SetContainer(container);
 
 		if (isKeyboardAcceleratorToolTip)
 		{
@@ -56,6 +63,50 @@ public partial class ToolTipService
 		}
 
 		toolTip.OwnerEventSubscriptions = SubscribeToEvents(container, toolTip);
+	}
+
+	private static bool TryUpdateImplicitToolTip(
+		DependencyObject owner,
+		FrameworkElement container,
+		DependencyProperty property,
+		object newValue,
+		bool isKeyboardAcceleratorToolTip)
+	{
+		if (!FeatureConfiguration.ToolTip.UseToolTips)
+		{
+			return false;
+		}
+
+		ToolTip GetCurrent() => isKeyboardAcceleratorToolTip
+			? GetKeyboardAcceleratorToolTipObject(owner)
+			: GetToolTipReference(owner);
+
+		var current = GetCurrent();
+		if (current is not { IsImplicitToolTip: true }
+			|| newValue is ToolTip
+			|| (newValue is FrameworkElement newElement && newElement.GetParent() is ToolTip))
+		{
+			// Nothing to reuse, or ConvertToToolTip would not create a new wrapper for this value.
+			return false;
+		}
+
+		try
+		{
+			CloseToolTipImpl(current);
+		}
+		finally
+		{
+			// A Closed handler may have set the value again or unregistered the wrapper: that nested change wins.
+			if (ReferenceEquals(GetCurrent(), current) && Equals(owner.GetValue(property), newValue))
+			{
+				// PlacementTarget has no change callback, so it is picked up here.
+				current.Placement = GetPlacement(current);
+				current.SetAnchor(GetPlacementTarget(container) ?? container);
+				current.Content = newValue;
+			}
+		}
+
+		return true;
 	}
 
 	private static void UnregisterToolTip(DependencyObject owner, FrameworkElement container, bool isKeyboardAcceleratorToolTip)
@@ -126,22 +177,39 @@ public partial class ToolTipService
 			m_OpenTimer?.Stop();
 			m_CloseTimer?.Stop();
 
-			m_CurrentToolTip.IsOpen = false;
+			// WinUI (ToolTip_Partial.cpp, ToolTip::OnIsOpenChanged) clears ToolTipServiceMetadata::m_tpCurrentToolTip
+			// when the automatic ToolTip closes; keeping it here would root the closed tooltip and its owner.
+			m_CurrentToolTip = null;
 		}
-		else
-		{
-			toolTip.IsOpen = false;
-		}
+
+		toolTip.IsOpen = false;
 	}
 
 	private static void OnOpenTimerTick(object sender, object e)
 	{
 		m_OpenTimer.Stop();
 
-		if (m_CurrentToolTip is { })
+		if (m_CurrentToolTip is { } toolTip)
 		{
-			m_CurrentToolTip.m_inputMode = s_lastEnterInputMode;
-			m_CurrentToolTip.IsOpen = true;
+			if (toolTip.IsOpen)
+			{
+				// The app opened it during the show delay. As in WinUI (OpenAutomaticToolTip), the service does not take over a
+				// ToolTip it did not open.
+				m_CurrentToolTip = null;
+				return;
+			}
+
+			toolTip.m_inputMode = s_lastEnterInputMode;
+
+			s_bOpeningAutomaticToolTip = true;
+			try
+			{
+				toolTip.IsOpen = true;
+			}
+			finally
+			{
+				s_bOpeningAutomaticToolTip = false;
+			}
 		}
 
 		if (m_CloseTimer is null)
@@ -157,9 +225,10 @@ public partial class ToolTipService
 	{
 		m_CloseTimer.Stop();
 
-		if (m_CurrentToolTip is { })
+		if (m_CurrentToolTip is { } toolTip)
 		{
-			m_CurrentToolTip.IsOpen = false;
+			m_CurrentToolTip = null;
+			toolTip.IsOpen = false;
 		}
 	}
 
@@ -318,4 +387,23 @@ public partial class ToolTipService
 			}
 		}
 	}
+
+	/// <summary>
+	/// Called by a <see cref="ToolTip"/> the service opened when it closes, whichever path closed it: the service, the app, or its popup closing.
+	/// </summary>
+	internal static void OnToolTipClosed(ToolTip toolTip)
+	{
+		// WinUI clears ToolTipServiceMetadata::m_tpCurrentToolTip in the ToolTip's own IsOpen change rather than in the
+		// service's close paths (ToolTip_Partial.cpp, ToolTip::OnIsOpenChanged), so a tooltip closed by a path the service
+		// does not drive is not kept as the current one, and with it its owner.
+		if (ReferenceEquals(m_CurrentToolTip, toolTip))
+		{
+			m_CurrentToolTip = null;
+		}
+	}
+
+	/// <summary>
+	/// The tooltip the service is opening or showing, if any; for tests.
+	/// </summary>
+	internal static ToolTip CurrentToolTipForTesting => m_CurrentToolTip;
 }

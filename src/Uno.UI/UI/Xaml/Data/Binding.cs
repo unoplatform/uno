@@ -52,11 +52,6 @@ namespace Microsoft.UI.Xaml.Data
 			ConverterParameter = converterParameter;
 		}
 
-		public static implicit operator Binding(string path)
-		{
-			return new Binding(path);
-		}
-
 		/// <summary>
 		/// Gets or sets the path to the binding source property.
 		/// </summary>
@@ -84,8 +79,19 @@ namespace Microsoft.UI.Xaml.Data
 		/// <summary>
 		/// Gets or sets the name of the element to use as the binding source for the Binding.
 		/// </summary>
-		/// <value>The name of the element, or an ElementNameSubject instance that can be used to monitor the element name instance changes.</value>
-		public object ElementName { get; set; }
+		/// <value>The name of the element.</value>
+		public string ElementName { get; set; }
+
+		/// <summary>
+		/// Routes the availability of the element instance for a late-bound ElementName binding.
+		/// </summary>
+		/// <remarks>
+		/// Uno-only seam set by the XAML code generator and runtime reader. It must be public
+		/// because the compiled-XAML output lives in the consuming assembly, which has no access
+		/// to Uno.UI internals (same rationale as <see cref="CompiledSource"/>).
+		/// </remarks>
+		[EditorBrowsable(EditorBrowsableState.Never)]
+		public ElementNameSubject ElementNameSubject { get; set; }
 
 		/// <summary>
 		/// Gets or sets the value to use when the binding is unable to return a value.
@@ -191,15 +197,21 @@ namespace Microsoft.UI.Xaml.Data
 		/// </summary>
 		internal string[] XBindPropertyPaths { get; private set; }
 
+		/// <summary>
+		/// Declared type of the x:Bind source the value is written back to, passed to ConvertBack as targetType.
+		/// </summary>
+		internal Type XBindSourceType { get; private set; }
+
 		// Each of these values could be null and the Binding could still be an x:Bind, but they can't all be null
 		internal bool IsXBind => XBindSelector is not null || XBindPropertyPaths is not null || CompiledSource is not null || XBindBack is not null;
 
-		internal void SetBindingXBindProvider(object compiledSource, Func<object, (bool, object)> xBindSelector, Action<object, object> xBindBack, string[] propertyPaths = null)
+		internal void SetBindingXBindProvider(object compiledSource, Func<object, (bool, object)> xBindSelector, Action<object, object> xBindBack, string[] propertyPaths = null, Type sourceType = null)
 		{
 			CompiledSource = compiledSource;
 			XBindSelector = xBindSelector;
 			XBindPropertyPaths = propertyPaths;
 			XBindBack = xBindBack;
+			XBindSourceType = sourceType;
 		}
 
 		/// <summary>

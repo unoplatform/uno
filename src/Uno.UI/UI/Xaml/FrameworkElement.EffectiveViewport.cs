@@ -17,6 +17,7 @@ using Uno.UI.Xaml.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using _This = Microsoft.UI.Xaml.FrameworkElement;
 using ItemsRepeater = Microsoft.UI.Xaml.Controls.ItemsRepeater;
 
@@ -91,7 +92,14 @@ namespace Microsoft.UI.Xaml
 				{
 					TRACE_EFFECTIVE_VIEWPORT($"Enabling effective viewport propagation (reason: {caller} | child: {child.GetDebugName()} | local: {_effectiveViewportChanged?.GetInvocationList().Length} | children: {_childrenInterestedInViewportUpdates?.Count}).");
 
-					var parent = this.FindFirstAncestor<IFrameworkElement_EffectiveViewport>();
+					// Forget the viewport we last propagated: while propagation was off we kept receiving
+					// neither updates nor invalidations, so it tells us nothing about the viewport we are
+					// about to compute. Without this, an element that leaves the tree and comes back finds
+					// the same viewport as before, skips the update as unchanged, and leaves the empty
+					// viewport enqueued on its way out to be raised -- after it is back and laid out.
+					_lastEffectiveViewport = default;
+
+					var parent = VisualTreeHelper.EnumerateVisualTreeAncestors(this).OfType<IFrameworkElement_EffectiveViewport>().FirstOrDefault();
 					if (parent is null)
 					{
 						// We are the root of the visual tree, we update the effective viewport
@@ -145,7 +153,7 @@ namespace Microsoft.UI.Xaml
 		{
 			global::System.Diagnostics.Debug.Assert(
 				Uno.UI.Extensions.DependencyObjectExtensions.GetChildren(this).OfType<IFrameworkElement_EffectiveViewport>().Contains(child)
-				|| (child as _View)?.FindFirstAncestor<IFrameworkElement_EffectiveViewport>() == this);
+				|| (child is _View childView && VisualTreeHelper.EnumerateVisualTreeAncestors(childView).OfType<IFrameworkElement_EffectiveViewport>().FirstOrDefault() == this));
 
 			var childrenInterestedInViewportUpdates = _childrenInterestedInViewportUpdates switch
 			{
@@ -186,10 +194,6 @@ namespace Microsoft.UI.Xaml
 			PropagateEffectiveViewportChange(isInitial, isInternal);
 		}
 
-
-#if !UNO_REFERENCE_API
-		void IFrameworkElement_EffectiveViewport.OnLayoutUpdated() { }  // Nothing to do here: this won't be invoked for real FrameworkElement, instead we receive OnViewportUpdated
-#endif
 
 #if __SKIA__
 		private protected sealed override void OnViewportUpdated() // a.k.a. OnLayoutUpdated / OnClippingApplied
@@ -273,6 +277,12 @@ namespace Microsoft.UI.Xaml
 				else
 				{
 					viewport.Intersect(scrollport);
+				}
+
+				// Like WinUI's ComputeUnidimensionalEffectiveViewport, a zero length on either axis means there is no visible rect.
+				if (viewport.Width <= 0 || viewport.Height <= 0)
+				{
+					return new ViewportInfo(this, Rect.Empty);
 				}
 
 				return new ViewportInfo(this, viewport);

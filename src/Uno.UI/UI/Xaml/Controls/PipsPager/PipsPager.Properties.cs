@@ -1,7 +1,8 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference PipsPager.properties.cpp, tag winui3/release/1.8-stable
+// MUX reference PipsPager.properties.cpp
 
+using Uno.UI.Helpers.Boxes;
 using Windows.Foundation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,7 +17,7 @@ public partial class PipsPager
 	public int MaxVisiblePips
 	{
 		get => (int)GetValue(MaxVisiblePipsProperty);
-		set => SetValue(MaxVisiblePipsProperty, value);
+		set => SetValue(MaxVisiblePipsProperty, Boxer.Box(value));
 	}
 
 	/// <summary>
@@ -92,7 +93,7 @@ public partial class PipsPager
 	public int NumberOfPages
 	{
 		get => (int)GetValue(NumberOfPagesProperty);
-		set => SetValue(NumberOfPagesProperty, value);
+		set => SetValue(NumberOfPagesProperty, Boxer.Box(value));
 	}
 
 	/// <summary>
@@ -103,7 +104,7 @@ public partial class PipsPager
 			nameof(NumberOfPages),
 			typeof(int),
 			typeof(PipsPager),
-			new FrameworkPropertyMetadata(-1, OnPropertyChanged));
+			new FrameworkPropertyMetadata(IntBoxes.NegativeOne, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets the orientation of the pips and navigation buttons in the PipsPager.
@@ -168,7 +169,7 @@ public partial class PipsPager
 	public int SelectedPageIndex
 	{
 		get => (int)GetValue(SelectedPageIndexProperty);
-		set => SetValue(SelectedPageIndexProperty, value);
+		set => SetValue(SelectedPageIndexProperty, Boxer.Box(value));
 	}
 
 	/// <summary>
@@ -179,7 +180,7 @@ public partial class PipsPager
 			nameof(SelectedPageIndex),
 			typeof(int),
 			typeof(PipsPager),
-			new FrameworkPropertyMetadata(0, OnPropertyChanged));
+			new FrameworkPropertyMetadata(IntBoxes.Zero, OnPropertyChanged));
 
 	/// <summary>
 	/// Gets or sets the style to apply to the selected pip in the PipsPager.
@@ -218,7 +219,7 @@ public partial class PipsPager
 	/// </summary>
 	public PipsPagerWrapMode WrapMode
 	{
-		get => (PipsPagerWrapMode)this.GetValue(WrapModeProperty);
+		get => (PipsPagerWrapMode)GetValue(WrapModeProperty);
 		set => SetValue(WrapModeProperty, value);
 	}
 
@@ -227,9 +228,10 @@ public partial class PipsPager
 	/// </summary>
 	public static DependencyProperty WrapModeProperty { get; } =
 		DependencyProperty.Register(
-			nameof(WrapMode), typeof(PipsPagerWrapMode),
+			nameof(WrapMode),
+			typeof(PipsPagerWrapMode),
 			typeof(PipsPager),
-			new FrameworkPropertyMetadata(default(PipsPagerWrapMode)));
+			new FrameworkPropertyMetadata(PipsPagerWrapMode.None, OnPropertyChanged));
 
 	private static void OnPropertyChanged(
 		DependencyObject sender,

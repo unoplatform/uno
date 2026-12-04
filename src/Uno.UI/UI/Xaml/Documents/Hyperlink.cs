@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using DirectUI;
 using Uno.UI;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Core;
 using Uno.UI.Xaml.Input;
@@ -79,6 +80,10 @@ namespace Microsoft.UI.Xaml.Documents
 			event RoutedEventHandler LostFocus;
 
 		internal void OnLostFocus(RoutedEventArgs args) => LostFocus?.Invoke(this, args);
+
+		// Hyperlink.cpp CHyperlink::UnderlineVisibleResourceDirective: a missing resource means the underline is visible.
+		internal static bool UnderlineVisibleResourceDirective()
+			=> ResourceResolver.ResolveTopLevelResource(new SpecializedResourceDictionary.ResourceKey("HyperlinkUnderlineVisible"), true) is not false;
 
 		public Hyperlink()
 		{
@@ -163,6 +168,7 @@ namespace Microsoft.UI.Xaml.Documents
 
 		#region Click
 		private Pointer _pressedPointer;
+		private bool _isLinkNavigationKeyDown;
 		internal void SetPointerPressed(Pointer pointer)
 		{
 			_pressedPointer = pointer;
@@ -173,7 +179,7 @@ namespace Microsoft.UI.Xaml.Documents
 		{
 			if (_pressedPointer?.Equals(pointer) ?? false)
 			{
-				OnClick();
+				Navigate();
 
 				_pressedPointer = null;
 				SetCurrentForeground();
@@ -182,6 +188,30 @@ namespace Microsoft.UI.Xaml.Documents
 			else
 			{
 				return false;
+			}
+		}
+
+		// CHyperlink::IsLinkNavigationKey
+		private static bool IsLinkNavigationKey(VirtualKey key) => key is VirtualKey.Enter or VirtualKey.Space;
+
+		// CHyperlink::KeyDownEventListener - leaves the event unhandled, so it keeps bubbling to the host.
+		internal override void OnKeyDown(VirtualKey key)
+		{
+			if (IsLinkNavigationKey(key))
+			{
+				_isLinkNavigationKeyDown = true;
+				SetCurrentForeground();
+			}
+		}
+
+		// CHyperlink::KeyUpEventListener - only navigate when this link saw a navigation key down.
+		internal override void OnKeyUp(VirtualKey key)
+		{
+			if (_isLinkNavigationKeyDown && IsLinkNavigationKey(key))
+			{
+				_isLinkNavigationKeyDown = false;
+				SetCurrentForeground();
+				Navigate();
 			}
 		}
 
@@ -206,14 +236,13 @@ namespace Microsoft.UI.Xaml.Documents
 			SetCurrentForeground();
 		}
 
-		internal void OnClick()
+		// CHyperlink::Navigate
+		internal void Navigate()
 		{
+			// Raise Click event.
 			Click?.Invoke(this, new HyperlinkClickEventArgs { OriginalSource = this });
 
-			if (NavigateUri != null)
-			{
-				_ = Launcher.LaunchUriAsync(NavigateUri);
-			}
+			OnClick();
 		}
 		#endregion
 
@@ -226,7 +255,8 @@ namespace Microsoft.UI.Xaml.Documents
 			var core = Uno.UI.Xaml.Core.CoreServices.Instance;
 			var ownerTheme = ThemeResolution.ResolveOwnerTheme(GetContainingFrameworkElement());
 
-			if (_pressedPointer is { })
+			// HYPERLINK_PRESSED covers both a held pointer and a held navigation key.
+			if (_pressedPointer is { } || _isLinkNavigationKeyDown)
 			{
 				var pressedBrush = core.LookupThemeResource(ownerTheme, HyperlinkForegroundPressedKey)
 					?? core.LookupThemeResource(ownerTheme, "SystemControlHighlightBaseMediumLowBrush");
@@ -264,14 +294,8 @@ namespace Microsoft.UI.Xaml.Documents
 			}
 		}
 
-		public FocusState FocusState
-		{
-			get => GetFocusStateValue();
-			set => SetFocusStateValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = default(FocusState))]
-		public static DependencyProperty FocusStateProperty { get; } = CreateFocusStateProperty();
+		public partial FocusState FocusState { get; internal set; }
 
 		public bool IsTabStop
 		{
@@ -284,88 +308,34 @@ namespace Microsoft.UI.Xaml.Documents
 				nameof(IsTabStop),
 				typeof(bool),
 				typeof(Hyperlink),
-				new FrameworkPropertyMetadata(defaultValue: (bool)true)
+				new FrameworkPropertyMetadata(defaultValue: BoolBoxes.True)
 			);
 
-		public int TabIndex
-		{
-			get => GetTabIndexValue();
-			set => SetTabIndexValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = int.MaxValue)]
-		public static DependencyProperty TabIndexProperty { get; } = CreateTabIndexProperty();
-
-		public DependencyObject XYFocusUp
-		{
-			get => GetXYFocusUpValue();
-			set => SetXYFocusUpValue(value);
-		}
+		public partial int TabIndex { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusUpProperty { get; } = CreateXYFocusUpProperty();
-
-		public DependencyObject XYFocusDown
-		{
-			get => GetXYFocusDownValue();
-			set => SetXYFocusDownValue(value);
-		}
+		public partial DependencyObject XYFocusUp { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusDownProperty { get; } = CreateXYFocusDownProperty();
-
-		public DependencyObject XYFocusLeft
-		{
-			get => GetXYFocusLeftValue();
-			set => SetXYFocusLeftValue(value);
-		}
+		public partial DependencyObject XYFocusDown { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusLeftProperty { get; } = CreateXYFocusLeftProperty();
-
-		public DependencyObject XYFocusRight
-		{
-			get => GetXYFocusRightValue();
-			set => SetXYFocusRightValue(value);
-		}
+		public partial DependencyObject XYFocusLeft { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(DependencyObject))]
-		public static DependencyProperty XYFocusRightProperty { get; } = CreateXYFocusRightProperty();
-
-		public XYFocusNavigationStrategy XYFocusDownNavigationStrategy
-		{
-			get => GetXYFocusDownNavigationStrategyValue();
-			set => SetXYFocusDownNavigationStrategyValue(value);
-		}
+		public partial DependencyObject XYFocusRight { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusDownNavigationStrategyProperty { get; } = CreateXYFocusDownNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusLeftNavigationStrategy
-		{
-			get => GetXYFocusLeftNavigationStrategyValue();
-			set => SetXYFocusLeftNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusDownNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusLeftNavigationStrategyProperty { get; } = CreateXYFocusLeftNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusRightNavigationStrategy
-		{
-			get => GetXYFocusRightNavigationStrategyValue();
-			set => SetXYFocusRightNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusLeftNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusRightNavigationStrategyProperty { get; } = CreateXYFocusRightNavigationStrategyProperty();
-
-		public XYFocusNavigationStrategy XYFocusUpNavigationStrategy
-		{
-			get => GetXYFocusUpNavigationStrategyValue();
-			set => SetXYFocusUpNavigationStrategyValue(value);
-		}
+		public partial XYFocusNavigationStrategy XYFocusRightNavigationStrategy { get; set; }
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
-		public static DependencyProperty XYFocusUpNavigationStrategyProperty { get; } = CreateXYFocusUpNavigationStrategyProperty();
+		public partial XYFocusNavigationStrategy XYFocusUpNavigationStrategy { get; set; }
 	}
 }

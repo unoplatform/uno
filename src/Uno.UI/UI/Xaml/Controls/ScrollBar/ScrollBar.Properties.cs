@@ -1,4 +1,8 @@
-﻿namespace Microsoft.UI.Xaml.Controls.Primitives;
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference dxaml\xcp\dxaml\lib\winrtgeneratedclasses\ScrollBar.g.cpp
+
+namespace Microsoft.UI.Xaml.Controls.Primitives;
 
 public partial class ScrollBar
 {
@@ -38,7 +42,7 @@ public partial class ScrollBar
 			nameof(Orientation),
 			typeof(Orientation),
 			typeof(ScrollBar),
-			new FrameworkPropertyMetadata(Orientation.Vertical)); // TODO:MZ: Default value should be Horizontal according to docs?
+			new FrameworkPropertyMetadata(Orientation.Vertical));
 
 	/// <summary>
 	/// Gets or sets the amount of the scrollable content that is currently visible.
@@ -47,7 +51,7 @@ public partial class ScrollBar
 	public double ViewportSize
 	{
 		get => (double)GetValue(ViewportSizeProperty);
-		set => SetValue(ViewportSizeProperty, value);
+		set => SetValue(ViewportSizeProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
 	}
 
 	/// <summary>
@@ -58,7 +62,7 @@ public partial class ScrollBar
 			nameof(ViewportSize),
 			typeof(double),
 			typeof(ScrollBar),
-			new FrameworkPropertyMetadata(0.0));
+			new FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.DoubleBoxes.Zero));
 
 	/// <summary>
 	/// Occurs one or more times as content scrolls in a ScrollBar when the user moves the Thumb by using the mouse.

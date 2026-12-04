@@ -7,6 +7,9 @@
 
 		<!-- Exclude the previews folder when in Optimize (aka Release) build configuration -->
 		<DefaultItemExcludes Condition=" '$(Optimize)' == 'true' AND '$(HotDesignPreviewsFolder)' != '' ">$(DefaultItemExcludes);$(HotDesignPreviewsFolder)/**</DefaultItemExcludes>
+
+		<!-- Exclude the HotTesting feature's tests folder when Uno.HotTesting is not referenced: Optimize (aka Release) builds, UnoDisableHotTesting, or WinAppSDK targets -->
+		<DefaultItemExcludes Condition=" $(UnoFeatures.Contains(';hottesting;')) AND '$(HotTestingTestsFolder)' != '' AND '$(_UnoHotTestingReferenced)' != 'true' ">$(DefaultItemExcludes);$(HotTestingTestsFolder)/**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<!-- Default Includes-->
@@ -54,7 +57,7 @@
 	</ItemGroup>
 
 	<!-- Single Project -->
-	<Import Project="Uno.DefaultItems.SingleProject.targets" Condition=" $(_IsUnoSingleProjectAndLegacy) == 'true' " />
+	<Import Project="Uno.DefaultItems.SingleProject.targets" Condition=" $(_IsUnoSingleProject) == 'true' " />
 
 	<!-- Resizetizer -->
 	<Import Project="Uno.DefaultItems.Resizetizer.targets" Condition="$(DisableDefaultUnoResizetizerItems) != 'true'" />

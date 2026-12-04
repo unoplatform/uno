@@ -26,8 +26,6 @@ Creating an Uno Platform project is done [using dotnet new](xref:Uno.GetStarted.
 
     > [!TIP]
     > For a detailed overview of the Uno Platform project wizard and all its options, see the [Wizard guide](xref:Uno.GettingStarted.UsingWizard).
-    > [!NOTE]
-    > Starting with Uno.Sdk 6.0, [Skia rendering](xref:Uno.Development.HowItWorks) is now the default rendering engine in Uno Platform templates for iOS/Android/WebAssembly. If you prefer native rendering instead, you can switch this setting in the `Features` tab under `Renderer`.
 
 1. Click the **Create** button on the top right corner, then click the **Copy** button
 
@@ -126,7 +124,7 @@ Next, open the project using Visual Studio Code.
 
 We can now explore the MCP:
 
-1. If you want to use our MCP tools, make sure to be logged in using your account in [Uno Studio](xref:Uno.GetStarted.Licensing) by using the command palette:
+1. If you want to use our MCP tools, make sure to be signed in to your account in the [Uno Platform Account dialog](xref:Uno.GetStarted.Licensing). Open it from the command palette with `Uno Platform: Account and License`:
 
     ![vscode project selection](Assets/vscode-uno-studio-open.png)
 

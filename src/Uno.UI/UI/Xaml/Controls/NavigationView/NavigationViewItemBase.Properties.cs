@@ -1,8 +1,9 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference NavigationViewItemBase.properties.cpp, commit bac7a9c33
+// MUX reference NavigationViewItemBase.properties.cpp
 
 using Microsoft.UI.Xaml;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -22,7 +23,7 @@ public partial class NavigationViewItemBase
 	/// Identifies the IsSelected dependency property.
 	/// </summary>
 	public static DependencyProperty IsSelectedProperty { get; } =
-		DependencyProperty.Register(nameof(IsSelected), typeof(bool), typeof(NavigationViewItemBase), new FrameworkPropertyMetadata(false, OnIsSelectedPropertyChanged));
+		DependencyProperty.Register(nameof(IsSelected), typeof(bool), typeof(NavigationViewItemBase), new FrameworkPropertyMetadata(BoolBoxes.False, OnIsSelectedPropertyChanged));
 
 	private static void OnIsSelectedPropertyChanged(
 		DependencyObject sender,
