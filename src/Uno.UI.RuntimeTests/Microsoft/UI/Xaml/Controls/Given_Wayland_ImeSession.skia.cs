@@ -204,9 +204,9 @@ public sealed class Given_Wayland_ImeSession
 		[DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields | DynamicallyAccessedMemberTypes.NonPublicMethods,
 			"Uno.UI.Runtime.Wayland.WaylandImeTextBoxExtension", "Uno.UI.Runtime.Wayland")]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields,
-			"Uno.UI.Runtime.Wayland.WaylandImeTextBoxExtension+PendingBatch", "Uno.UI.Runtime.Wayland")]
+			"Uno.UI.Runtime.Wayland.WaylandImeTextBoxExtension.PendingBatch", "Uno.UI.Runtime.Wayland")]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicConstructors,
-			"Uno.UI.Runtime.Wayland.Protocols.ZwpTextInputV3+DoneEventArgs", "Uno.UI.Runtime.Wayland")]
+			"Uno.UI.Runtime.Wayland.Protocols.ZwpTextInputV3.DoneEventArgs", "Uno.UI.Runtime.Wayland")]
 		[UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The Wayland runtime is present only in heads selected by SkiaWayland.")]
 		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "DynamicDependency preserves the reflected host members and done arguments in test heads.")]
 		internal PendingBatchInjector(IImeTextBoxExtension extension)
