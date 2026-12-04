@@ -234,7 +234,7 @@ public partial class Given_ExpressionAnimation
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16570")]
-	// WinUI already reports "Translation" in visual.Properties once SetIsTranslationEnabled is set, before any animation starts.
+	// WinUI's CompositionPropertySet.TryGetVector3 returns the stored value, not the animated one.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_Animating_CompositionPropertySet()
 	{
@@ -257,7 +257,7 @@ public partial class Given_ExpressionAnimation
 
 		cps.InsertScalar("X", 75);
 
-		Assert.AreEqual(CompositionGetValueStatus.NotFound, visual.Properties.TryGetVector3("Translation", out _));
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out _));
 		Assert.AreEqual(CompositionGetValueStatus.NotFound, cps.TryGetVector3("Translation", out _));
 
 		visual.StartAnimation("Translation.X", expressionAnimation);
@@ -272,6 +272,39 @@ public partial class Given_ExpressionAnimation
 		{
 			visual.StopAnimation("Translation.X");
 		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24989")]
+	public async Task When_SetIsTranslationEnabled_Then_Translation_Property_Exists()
+	{
+		var border = new Border() { Width = 100, Height = 100 };
+		var visual = ElementCompositionPreview.GetElementVisual(border);
+
+		ElementCompositionPreview.SetIsTranslationEnabled(border, true);
+
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out var translation));
+		Assert.AreEqual(Vector3.Zero, translation);
+
+		await UITestHelper.Load(border);
+
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out translation));
+		Assert.AreEqual(Vector3.Zero, translation);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24989")]
+	public async Task When_SetIsTranslationEnabled_Then_Existing_Translation_Is_Kept()
+	{
+		var border = new Border() { Width = 100, Height = 100 };
+		await UITestHelper.Load(border);
+		var visual = ElementCompositionPreview.GetElementVisual(border);
+
+		visual.Properties.InsertVector3("Translation", new Vector3(1, 2, 3));
+		ElementCompositionPreview.SetIsTranslationEnabled(border, true);
+
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out var translation));
+		Assert.AreEqual(new Vector3(1, 2, 3), translation);
 	}
 
 	// LottieGen reconfigures a single ExpressionAnimation (different Expression + reference parameters)
