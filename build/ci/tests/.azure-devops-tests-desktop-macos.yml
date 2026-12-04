@@ -84,7 +84,8 @@ jobs:
       testRunTitle: 'macOS (JIT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-macos${{ parameters.testResultLabel }}-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1
