@@ -1036,6 +1036,66 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+		public async Task When_TextBlock_Range_Moved_By_Paragraph_Then_It_Stays()
+		{
+			var textBlock = new TextBlock { Text = "one\ntwo\nthree" };
+			await UITestHelper.Load(textBlock);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
+			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider, "A TextBlock must expose the Text pattern.");
+
+			var range = textProvider!.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 3);
+			Assert.AreEqual("one", range.GetText(-1));
+
+			// The whole TextBlock is one paragraph, so there's no other paragraph to move to.
+			Assert.AreEqual(0, range.Move(TextUnit.Paragraph, 1));
+			Assert.AreEqual("one", range.GetText(-1));
+			Assert.AreEqual(0, range.Move(TextUnit.Paragraph, -1));
+			Assert.AreEqual("one", range.GetText(-1));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+		public async Task When_Range_Moved_By_Character_Then_Surrogate_Pairs_Stay_Whole()
+		{
+			var emoji = "\U0001F600";
+			var textBlock = new TextBlock { Text = "a" + emoji + "b" };
+			await UITestHelper.Load(textBlock);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
+			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider, "A TextBlock must expose the Text pattern.");
+
+			var range = textProvider!.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			range.ExpandToEnclosingUnit(TextUnit.Character);
+			Assert.AreEqual("a", range.GetText(-1));
+
+			Assert.AreEqual(1, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual(emoji, range.GetText(-1));
+
+			var character = range.Clone();
+			character.MoveEndpointByRange(TextPatternRangeEndpoint.End, character, TextPatternRangeEndpoint.Start);
+			character.ExpandToEnclosingUnit(TextUnit.Character);
+			Assert.AreEqual(emoji, character.GetText(-1), "A character must span the whole surrogate pair.");
+
+			Assert.AreEqual(1, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual("b", range.GetText(-1));
+			Assert.AreEqual(0, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual("b", range.GetText(-1));
+			Assert.AreEqual(-1, range.Move(TextUnit.Character, -1));
+			Assert.AreEqual(emoji, range.GetText(-1));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word()
 		{
 			var textBlock = new TextBlock { Text = "alpha beta" };
