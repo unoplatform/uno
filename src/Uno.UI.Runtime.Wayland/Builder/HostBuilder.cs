@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using Uno.UI.Runtime.Linux;
 
 namespace Uno.UI.Hosting;
 
@@ -12,6 +13,7 @@ public static class HostBuilder
 	public static IUnoPlatformHostBuilder UseWayland(this IUnoPlatformHostBuilder builder)
 	{
 		builder.AddHostBuilder(() => new WaylandHostBuilder());
+		LinuxPasswordVaultExtension.Register();
 		return builder;
 	}
 
@@ -32,6 +34,7 @@ public static class HostBuilder
 			}
 			return waylandBuilder;
 		});
+		LinuxPasswordVaultExtension.Register();
 
 		return builder;
 	}

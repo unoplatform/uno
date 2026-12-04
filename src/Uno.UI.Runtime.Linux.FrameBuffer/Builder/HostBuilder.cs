@@ -1,5 +1,6 @@
 ﻿using System;
 using Uno.UI.Runtime;
+using Uno.UI.Runtime.Linux;
 
 namespace Uno.UI.Hosting;
 
@@ -8,7 +9,7 @@ public static class HostBuilder
 	public static IUnoPlatformHostBuilder UseLinuxFrameBuffer(this IUnoPlatformHostBuilder builder)
 	{
 		builder.AddHostBuilder(() => new FramebufferHostBuilder());
-		LinuxPasswordVaultExtensions.Register();
+		LinuxPasswordVaultExtension.Register();
 		return builder;
 	}
 
@@ -26,7 +27,7 @@ public static class HostBuilder
 			}
 			return fbBuilder;
 		});
-		LinuxPasswordVaultExtensions.Register();
+		LinuxPasswordVaultExtension.Register();
 
 		return builder;
 	}

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Uno.UI.Hosting;
-using Uno.UI.Runtime;
+using Uno.UI.Runtime.Linux;
 using Windows.UI.WebUI;
 
 namespace Uno.UI.Hosting;
@@ -14,7 +14,7 @@ public static class HostBuilder
 	public static IUnoPlatformHostBuilder UseX11(this IUnoPlatformHostBuilder builder)
 	{
 		builder.AddHostBuilder(() => new X11HostBuilder());
-		LinuxPasswordVaultExtensions.Register();
+		LinuxPasswordVaultExtension.Register();
 		return builder;
 	}
 
@@ -32,7 +32,7 @@ public static class HostBuilder
 			}
 			return x11Builder;
 		});
-		LinuxPasswordVaultExtensions.Register();
+		LinuxPasswordVaultExtension.Register();
 
 		return builder;
 	}

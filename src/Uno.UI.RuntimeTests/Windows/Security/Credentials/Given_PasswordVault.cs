@@ -16,7 +16,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Security_Credentials;
 	RuntimeTestPlatforms.SkiaWin32
 	| RuntimeTestPlatforms.SkiaX11
 	| RuntimeTestPlatforms.SkiaMacOS
-	| RuntimeTestPlatforms.SkiaFrameBuffer)]
+	| RuntimeTestPlatforms.SkiaFrameBuffer
+	| RuntimeTestPlatforms.SkiaWayland)]
 public class Given_PasswordVault
 {
 	private const string ResourcePrefix = "uno-runtime-tests/PasswordVault/";

@@ -6,7 +6,7 @@ using Uno.Foundation.Extensibility;
 using Windows.ApplicationModel;
 using Windows.Security.Credentials;
 
-namespace Uno.UI.Runtime;
+namespace Uno.UI.Runtime.Linux;
 
 internal sealed unsafe class LinuxPasswordVaultExtension : IPasswordVaultExtension
 {
@@ -22,10 +22,16 @@ internal sealed unsafe class LinuxPasswordVaultExtension : IPasswordVaultExtensi
 
 	private readonly string _scope = Package.Current.Id.Name;
 
+	// The Linux host builders also run on other operating systems, where another host owns the registration.
 	public static void Register()
-		=> ApiExtensibility.Register(
-			typeof(IPasswordVaultExtension),
-			_ => new LinuxPasswordVaultExtension());
+	{
+		if (OperatingSystem.IsLinux())
+		{
+			ApiExtensibility.Register(
+				typeof(IPasswordVaultExtension),
+				_ => new LinuxPasswordVaultExtension());
+		}
+	}
 
 	public byte[]? Read()
 	{
