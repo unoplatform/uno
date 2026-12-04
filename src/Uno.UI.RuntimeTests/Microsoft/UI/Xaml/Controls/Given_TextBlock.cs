@@ -851,6 +851,71 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		public async Task When_Wrapping_Block_Resized_With_Same_Lines_Then_Recording_Kept()
+		{
+			// Wrapping and trimming, like a card's title: such a block is arranged at its container's width.
+			var SUT = new TextBlock { Text = "ABC", TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+			var host = new Grid { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { SUT } };
+			await UITestHelper.Load(host);
+			await UITestHelper.WaitForRender();
+
+			var visual = SUT.Visual;
+			var recorded = visual.RecordedContentForTesting;
+			var parsed = SUT.ParsedText;
+			var width = visual.Size.X;
+
+			host.Width = 250;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreNotEqual(width, visual.Size.X, "The wrapping text block is arranged at its container's width.");
+			Assert.AreNotSame(parsed, SUT.ParsedText, "The block is laid out again at the new width.");
+			Assert.AreSame(recorded, visual.RecordedContentForTesting, "Its single left-aligned line draws the same way at either width.");
+
+			SUT.Padding = new Thickness(10, 0, 0, 0);
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreNotSame(recorded, visual.RecordedContentForTesting, "Padding moves the text, so it is drawn again.");
+
+			recorded = visual.RecordedContentForTesting;
+			var lines = SUT.ActualHeight;
+			host.Width = 25;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.IsTrue(SUT.ActualHeight > lines, $"The narrowed block wraps: height {lines} -> {SUT.ActualHeight}.");
+			Assert.AreNotSame(recorded, visual.RecordedContentForTesting, "Its lines changed, so it is drawn again.");
+		}
+
+		[TestMethod]
+		[DataRow(TextAlignment.Left, DisplayName = "Left-aligned (its recording is kept)")]
+		[DataRow(TextAlignment.Center, DisplayName = "Centred (drawn again)")]
+		public async Task When_Block_Resized_With_Same_Lines_Then_It_Draws_Like_A_New_Block(TextAlignment alignment)
+		{
+			TextBlock Create() => new TextBlock { Text = "Card title", TextWrapping = TextWrapping.Wrap, TextAlignment = alignment, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) };
+
+			var SUT = Create();
+			var host = new Grid { Width = 200, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { SUT } };
+			var expected = Create();
+			var expectedHost = new Grid { Width = 260, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { expected } };
+			var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { host, expectedHost } };
+
+#if HAS_UNO
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(SUT.FontFamily, SUT.FontWeight, SUT.FontStretch, SUT.FontStyle), "The font failed to load.");
+#endif
+			await UITestHelper.Load(panel);
+			await UITestHelper.WaitForRender();
+
+			host.Width = 260;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual(expected.ActualWidth, SUT.ActualWidth, "Both blocks are arranged at the same width.");
+			await ImageAssert.AreEqualAsync(await UITestHelper.ScreenShot(host), await UITestHelper.ScreenShot(expectedHost));
+		}
+
+		[TestMethod]
 		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 300, 50, false, DisplayName = "Single line, height differs")]
 		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 200, 300, false, DisplayName = "Single left-aligned line, width differs")]
 		[DataRow("ABC", TextAlignment.Center, TextWrapping.NoWrap, 200, 300, true, DisplayName = "Centred, width differs")]
