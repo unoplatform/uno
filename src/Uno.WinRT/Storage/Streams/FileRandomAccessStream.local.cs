@@ -6,7 +6,7 @@ namespace Windows.Storage.Streams
 	public partial class FileRandomAccessStream
 	{
 		internal static FileRandomAccessStream CreateLocal(string path, FileAccess access, FileShare share) =>
-			new FileRandomAccessStream(Local.Create(path, access, share));
+			new FileRandomAccessStream(Local.Create(path, access, share, FileMode.OpenOrCreate));
 
 		private class Local : ImplementationBase
 		{
@@ -26,7 +26,7 @@ namespace Windows.Storage.Streams
 				_share = share;
 			}
 
-			public static Local Create(string path, FileAccess access, FileShare share)
+			public static Local Create(string path, FileAccess access, FileShare share, FileMode mode)
 			{
 				// In order to be able to CloneStream() and Get<Input|Output>Stream(),
 				// no matter the provided share, we enforce to 'share' the 'access'.
@@ -34,7 +34,8 @@ namespace Windows.Storage.Streams
 				share &= ~readWriteAccess;
 				share |= readWriteAccess;
 
-				return new Local(File.Open(path, FileMode.OpenOrCreate, access, share), path, access, share);
+				var stream = File.Open(path, mode, access, share);
+				return new Local(stream, stream.Name, access, share);
 			}
 
 			public override IInputStream GetInputStreamAt(ulong position)
@@ -44,7 +45,7 @@ namespace Windows.Storage.Streams
 					throw new NotSupportedException("The file has not been opened for read.");
 				}
 
-				var stream = File.Open(_path, FileMode.OpenOrCreate, FileAccess.Read, _share);
+				var stream = File.Open(_path, FileMode.Open, FileAccess.Read, _share);
 				stream.Seek((long)position, SeekOrigin.Begin);
 
 				return new FileInputStream(stream);
@@ -57,14 +58,14 @@ namespace Windows.Storage.Streams
 					throw new NotSupportedException("The file has not been opened for write.");
 				}
 
-				var stream = File.Open(_path, FileMode.OpenOrCreate, FileAccess.Write, _share);
+				var stream = File.Open(_path, FileMode.Open, FileAccess.Write, _share);
 				stream.Seek((long)position, SeekOrigin.Begin);
 
 				return new FileOutputStream(stream);
 			}
 
 			public override IRandomAccessStream CloneStream()
-				=> CreateLocal(_path, _access, _share);
+				=> new FileRandomAccessStream(Create(_path, _access, _share, FileMode.Open));
 		}
 	}
 }
