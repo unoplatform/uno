@@ -141,6 +141,14 @@
 			"description": "Provides an explicit override for the version of .NET MAUI to use with MAUI Embedding.",
 			"type": "nuget-version"
 		},
+		"UnoMauiVersion": {
+			"description": "Provides an explicit override for the version of Uno.Maui.Embedding and Uno.Maui.Handlers to use with the MauiEmbedding feature.",
+			"type": "nuget-version"
+		},
+		"UnoRetargetVersion": {
+			"description": "Provides an explicit override for the version of Uno.WinUI.Retarget to use with the Retarget feature.",
+			"type": "nuget-version"
+		},
 		"UnoExtensionsVersion": {
 			"description": "Provides an explicit override for the version of Uno Extensions to use.",
 			"type": "nuget-version"
@@ -221,6 +229,10 @@
 			"description": "Provides an explicit override for the version of Uno.HotDesign to use.",
 			"type": "nuget-version"
 		},
+		"UnoHotTestingVersion": {
+			"description": "Provides an explicit override for the version of Uno.HotTesting and Uno.HotTesting.Extensions to use.",
+			"type": "nuget-version"
+		},
 		"UnoAppMcpVersion": {
 			"description": "Provides an explicit override for the version of Uno.UI.App.Mcp to use.",
 			"type": "nuget-version"
@@ -245,9 +257,17 @@
 			"description": "When set to true, the Uno.Sdk will not implicitly reference Microsoft.Windows.SDK.BuildTools.WinApp for WinAppSDK executables. Set EnableWinAppRunSupport=false instead to keep the reference but disable the `dotnet run` interception.",
 			"type": "bool"
 		},
-		"UnoDisableHotTesting": {
-			"description": "When set to true, the Uno.Sdk will not implicitly reference Uno.HotTesting.Reactive in non-optimized builds of projects using the MVUX feature.",
+		"UnoEnableSkiaOnWinAppSdk": {
+			"description": "When set to true, the Skia Uno Feature applies on the WinAppSDK target, which brings the SkiaSharp packages and native libraries. WinUI renders the app without them, so it is off by default. Set it when the Windows build uses SKXamlCanvas, Uno Toolkit Skia controls such as ShadowContainer, or SkiaSharp directly.",
 			"type": "bool"
+		},
+		"UnoDisableHotTesting": {
+			"description": "When set to true, the Uno.Sdk will not implicitly reference Uno.HotTesting and Uno.HotTesting.Extensions (HotTesting feature) or Uno.HotTesting.Reactive (MVUX feature) in non-optimized builds. The Hot Testing tests folder is then left out of every build.",
+			"type": "bool"
+		},
+		"HotTestingTestsFolder": {
+			"description": "The project folder that holds the app's Hot Testing tests. It is left out of optimized builds, of WinAppSDK targets, and of every build when UnoDisableHotTesting is true. Defaults to Tests when the HotTesting feature is enabled.",
+			"type": "string"
 		},
 		"UnoCoreLoggingSingletonVersion": {
 			"description": "Provides an explicit override for the version of Uno.Core.Logging.Singleton to use.",
@@ -261,8 +281,8 @@
 			"description": "Provides an explicit override for the version of the CommunityToolkit.Mvvm to use.",
 			"type": "nuget-version"
 		},
-		"PrismVersion": {
-			"description": "Provides an explicit override for the version of Prism to use.",
+		"UnoReactorVersion": {
+			"description": "Provides an explicit override for the version of Uno.Microsoft.UI.Reactor to use.",
 			"type": "nuget-version"
 		},
 		"UnoFontsVersion": {
@@ -275,6 +295,14 @@
 		},
 		"AndroidXCollectionVersion": {
 			"description": "Provides an explicit override for the version of AndroidX.Collection to use.",
+			"type": "nuget-version"
+		},
+		"AndroidXFragmentVersion": {
+			"description": "Provides an explicit override for the version of AndroidX.Fragment to use.",
+			"type": "nuget-version"
+		},
+		"AndroidXLifecycleVersion": {
+			"description": "Provides an explicit override for the version of AndroidX.Lifecycle.LiveData to use.",
 			"type": "nuget-version"
 		},
 		"AndroidXLeanbackVersion": {
@@ -364,6 +392,9 @@
 		}
 	],
 	"items": {
+		"UnoAsset": {
+			"description": "An available item name for an Uno asset. This item type does not by itself process or package a file; use Content to include a file in the application package. In WinAppSDK projects, UnoAsset items are excluded from the default content glob for the Windows platform folder."
+		},
 		"UnoDspImportColors": {
 			"description": "Imports a theme file with color definitions.",
 			"metadata": {
@@ -534,6 +565,10 @@
 					"description": "Adds support for custom HTTP clients, including the use of Refit with Uno.Extensions.",
 					"helpUrl": "https://aka.platform.uno/extensions-http-refit"
 				},
+				"Aspire": {
+					"description": "Adds support for Aspire service discovery, resilience and telemetry using Uno.Extensions.",
+					"helpUrl": "https://aka.platform.uno/feature-aspire"
+				},
 				"Localization": {
 					"description": "Adds support for Localization using Uno.Extensions.",
 					"helpUrl": "https://aka.platform.uno/feature-localization"
@@ -542,9 +577,17 @@
 					"description": "Adds support for Logging using Uno.Extensions.",
 					"helpUrl": "https://aka.platform.uno/feature-logging"
 				},
-				"MauiEmbedding": {
-					"description": "Adds support for embedding Maui controls in Uno.",
+				"MauiNativeEmbedding": {
+					"description": "Adds support for embedding Maui controls in Uno with the native embedding of Uno.Extensions (formerly MauiEmbedding).",
 					"helpUrl": "https://aka.platform.uno/feature-maui-embedding"
+				},
+				"MauiEmbedding": {
+					"description": "Adds support for running .NET MAUI controls and libraries on Uno with Uno.Maui.Embedding and Uno.Maui.Handlers.",
+					"helpUrl": "https://aka.platform.uno/feature-maui-handlers"
+				},
+				"Retarget": {
+					"description": "Runs Windows App SDK / WinUI 3 NuGet packages on Uno by rewriting their Windows builds with Uno.WinUI.Retarget.",
+					"helpUrl": "https://aka.platform.uno/feature-retarget"
 				},
 				"MVUX": {
 					"description": "Adds support for MVUX.",
@@ -590,16 +633,18 @@
 					"description": "Adds support for the CommunityToolkit.Mvvm package.",
 					"helpUrl": "https://aka.platform.uno/feature-mvvm"
 				},
-				"Prism": {
-					"description": "Adds Prism support for Uno.WinUI.",
-					"helpUrl": "https://aka.platform.uno/feature-prism"
+				"Reactor": {
+					"description": "Adds Microsoft.UI.Reactor, the declarative C# UI framework, through the Uno.Microsoft.UI.Reactor package. Uno Platform targets only: not supported on WinAppSDK."
+				},
+				"HotTesting": {
+					"description": "Adds Uno.HotTesting, for writing tests inside the app, in non-optimized builds of the Uno Platform targets (not WinAppSDK), and Uno.HotTesting.Extensions when Hosting or Extensions is also enabled. The tests folder (HotTestingTestsFolder, Tests by default) is left out of the builds without it."
 				},
 				"Skia": {
 					"description": "Adds support for SkiaSharp.",
 					"helpUrl": "https://aka.platform.uno/feature-skia"
 				},
 				"WebGpu": {
-					"description": "Adds the WebGPU rendering backend, used alongside the default Skia backend.",
+					"description": "Adds the WebGPU rendering backend and the WebGpuCanvasElement control. Listed without Skia, it replaces the default Skia backend.",
 					"helpUrl": "https://aka.platform.uno/feature-webgpu"
 				},
 				"Svg": {

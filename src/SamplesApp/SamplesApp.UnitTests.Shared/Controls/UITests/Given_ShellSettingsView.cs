@@ -19,6 +19,8 @@ using Uno.UI.Samples.Controls;
 namespace SamplesApp.Tests;
 
 [TestClass]
+// The SamplesApp runner and shell UI only matter on Uno heads.
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 [RunsOnUIThread]
 public partial class Given_ShellSettingsView
 {

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.InteropServices.JavaScript;
+using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
@@ -49,7 +50,9 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 
 		var args = new KeyEventArgs(
 			"keyboard",
-			BrowserVirtualKeyHelper.FromCode(code),
+			// Soft keyboards (Samsung Keyboard's arrows and Enter, say) send keys without a physical code. Only named keys
+			// are mapped: FromKey maps a character such as '-' to its numpad key.
+			string.IsNullOrEmpty(code) && key is { Length: > 1 } ? BrowserVirtualKeyHelper.FromKey(key) : BrowserVirtualKeyHelper.FromCode(code),
 			(shift ? VirtualKeyModifiers.Shift : VirtualKeyModifiers.None) | (ctrl ? VirtualKeyModifiers.Control : VirtualKeyModifiers.None) | (meta ? VirtualKeyModifiers.Windows : VirtualKeyModifiers.None) | (alt ? VirtualKeyModifiers.Menu : VirtualKeyModifiers.None),
 			new CorePhysicalKeyStatus
 			{
@@ -74,6 +77,22 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		}
 
 		return (byte)(args.Handled ? HtmlEventDispatchResult.PreventDefault : HtmlEventDispatchResult.Ok);
+	}
+
+	[JSExport]
+	private static Task OnNativeKeyboardEventAsync(
+		[JSMarshalAs<JSType.Any>] object inputSource,
+		bool down,
+		bool ctrl,
+		bool shift,
+		bool alt,
+		bool meta,
+		string code,
+		string key)
+	{
+		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key);
+
+		return Task.CompletedTask;
 	}
 
 	private static char? GetUnicodeKey(string key)

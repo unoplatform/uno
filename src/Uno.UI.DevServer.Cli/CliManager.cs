@@ -57,9 +57,7 @@ internal class CliManager
 				// "mcp serve" is the MCP STDIO proxy
 				if (mcpArgs is { Length: > 0 } && string.Equals(mcpArgs[0], "serve", StringComparison.OrdinalIgnoreCase))
 				{
-					var mcpWorkspaceResolution = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
-					LogVersionBanner();
-					return await RunMcpProxyAsync(mcpArgs[1..], requestedWorkingDirectory, mcpWorkspaceResolution);
+					return await RunMcpBridgeAsync(mcpArgs[1..], requestedWorkingDirectory, hasExplicitWorkspaceOverride);
 				}
 
 				return RunMcpSubcommand(mcpArgs, requestedWorkingDirectory);
@@ -67,12 +65,10 @@ internal class CliManager
 
 			if (originalArgs.Contains("--mcp-app"))
 			{
-				var mcpWorkspaceResolution = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
-				LogVersionBanner();
-				return await RunMcpProxyAsync(
+				return await RunMcpBridgeAsync(
 					originalArgs.Where(a => a != "--mcp-app").ToArray(),
 					requestedWorkingDirectory,
-					mcpWorkspaceResolution);
+					hasExplicitWorkspaceOverride);
 			}
 
 			// Like Program.IsAppCommand: the global options (--log-level, --file-log) may come before the verb.
@@ -97,6 +93,7 @@ internal class CliManager
 				originalArgs.Any(a => string.Equals(a, "--json", StringComparison.OrdinalIgnoreCase));
 			var command = originalArgs.Length == 0 ? "start" : originalArgs[0];
 			var requiresWorkspaceResolution = RequiresWorkspaceResolution(command);
+			CommandWorkspace? commandWorkspace = null;
 			WorkspaceResolution? workspaceResolution = null;
 			string? workingDirectory = null;
 
@@ -107,8 +104,15 @@ internal class CliManager
 
 			if (requiresWorkspaceResolution)
 			{
-				workspaceResolution = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
+				commandWorkspace = await ResolveCommandWorkspaceAsync(originalArgs, requestedWorkingDirectory, hasExplicitWorkspaceOverride);
+				workspaceResolution = commandWorkspace.Resolution;
 				workingDirectory = workspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
+
+				foreach (var warning in workspaceResolution.Warnings)
+				{
+					// disco and health report it in their output: below Error, logs go to stdout, where their JSON goes.
+					_logger.Log(isDisco || isHealth ? LogLevel.Debug : LogLevel.Warning, "{Warning}", warning);
+				}
 			}
 
 			if (isDisco && discoAddInsOnly)
@@ -160,10 +164,12 @@ internal class CliManager
 				// Launch in direct mode (no --command=start) so that ALL arguments
 				// reach the host via IConfiguration, even on older host binaries
 				// that don't forward --ideChannel in their two-process launcher.
+				// The host gets the full path of --solution, not the value as typed, which it would read from its own
+				// working directory: the workspace.
 				var startHandler = CreateStartCommandHandler();
 				return await startHandler.RunAsync(
-					hostPath, originalArgs, workingDirectory, resolvedAddIns,
-					workspaceResolution?.SelectedSolutionPath,
+					hostPath, commandWorkspace?.ArgsWithoutSolution ?? originalArgs, workingDirectory, resolvedAddIns,
+					commandWorkspace?.SolutionPath ?? workspaceResolution?.SelectedSolutionPath,
 					enableMajorRollForward: hostLaunchPlan.RequiresMajorRollForward);
 			}
 
@@ -198,10 +204,171 @@ internal class CliManager
 			|| string.Equals(command, "disco", StringComparison.OrdinalIgnoreCase)
 			|| string.Equals(command, "health", StringComparison.OrdinalIgnoreCase);
 
+	/// <summary>
+	/// Starts the MCP bridge. A <c>--solution &lt;path&gt;</c> argument selects that solution explicitly, as
+	/// uno_app_select_solution does (MCP server configurations pass it instead of relying on roots); otherwise the
+	/// workspace is discovered from the working directory or --solution-dir.
+	/// </summary>
+	private async Task<int> RunMcpBridgeAsync(string[] bridgeArgs, string requestedWorkingDirectory, bool hasExplicitWorkspaceOverride)
+	{
+		var solutionArgument = ParseSolutionArgument(bridgeArgs, Environment.CurrentDirectory);
+		if (!solutionArgument.Success)
+		{
+			_logger.LogError("{Error}", solutionArgument.Error);
+			return 2;
+		}
+
+		WorkspaceResolution workspaceResolution;
+		if (solutionArgument.SolutionPath is { } solutionPath)
+		{
+			if (hasExplicitWorkspaceOverride)
+			{
+				_logger.LogInformation("--solution {Solution} takes precedence over --solution-dir for the solution to serve", solutionPath);
+			}
+
+			workspaceResolution = await _workspaceResolver.ResolveSolutionAsync(requestedWorkingDirectory, solutionPath);
+			if (!workspaceResolution.IsResolved)
+			{
+				_logger.LogWarning(
+					"--solution does not resolve: {Reason} It stays selected and starts once it resolves.",
+					DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: true).Message);
+			}
+		}
+		else
+		{
+			workspaceResolution = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
+		}
+
+		LogVersionBanner();
+		return await RunMcpProxyAsync(solutionArgument.FilteredArgs, requestedWorkingDirectory, workspaceResolution);
+	}
+
+	/// <summary>
+	/// Extracts <c>--solution &lt;path&gt;</c>, resolved against <paramref name="baseDirectory"/>, and checks that it is an
+	/// existing local .sln or .slnx. Every spelling the host's command-line configuration would read as that key
+	/// (<c>--solution=path</c>, <c>/solution path</c>, <c>solution=path</c>, any casing) is removed from the returned
+	/// arguments, even when the check fails: callers give the host their own <c>--solution</c>, which a forwarded one would replace.
+	/// </summary>
+	internal static (bool Success, string[] FilteredArgs, string? SolutionPath, string? Error) ParseSolutionArgument(
+		string[] args,
+		string baseDirectory)
+	{
+		string? rawSolutionPath = null;
+		var occurrences = 0;
+		var filteredArgs = new List<string>(args.Length);
+
+		for (var i = 0; i < args.Length; i++)
+		{
+			if (!TryMatchSolutionOption(args[i], out var inlineValue))
+			{
+				filteredArgs.Add(args[i]);
+				continue;
+			}
+
+			occurrences++;
+			var value = inlineValue ?? (i + 1 < args.Length ? args[++i] : null);
+			rawSolutionPath ??= value;
+		}
+
+		if (occurrences == 0)
+		{
+			return (true, filteredArgs.ToArray(), null, null);
+		}
+
+		if (occurrences > 1)
+		{
+			return (false, filteredArgs.ToArray(), null, "--solution was given more than once.");
+		}
+
+		if (string.IsNullOrWhiteSpace(rawSolutionPath))
+		{
+			return (false, filteredArgs.ToArray(), null, "Missing value for --solution: expected the path of a .sln or .slnx file.");
+		}
+
+		string solutionPath;
+		try
+		{
+			solutionPath = Path.GetFullPath(rawSolutionPath, baseDirectory);
+		}
+		catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+		{
+			return (false, filteredArgs.ToArray(), null, $"Invalid --solution path '{rawSolutionPath}': {ex.Message}");
+		}
+
+		return SolutionPathRules.Check(solutionPath) switch
+		{
+			SolutionPathRules.Problem.None => (true, filteredArgs.ToArray(), solutionPath, null),
+			SolutionPathRules.Problem.NotLocal => (false, filteredArgs.ToArray(), null, $"--solution must be a local path; network (UNC) and device paths are refused: '{solutionPath}'."),
+			SolutionPathRules.Problem.NotSolutionFile => (false, filteredArgs.ToArray(), null, $"--solution must point to a .sln or .slnx file: '{solutionPath}'."),
+			_ => (false, filteredArgs.ToArray(), null, $"--solution file not found: '{solutionPath}'."),
+		};
+	}
+
+	private static bool TryMatchSolutionOption(string arg, out string? inlineValue)
+	{
+		inlineValue = null;
+		var prefixLength = arg.StartsWith("--", StringComparison.Ordinal) ? 2 : arg.StartsWith('/') ? 1 : 0;
+		var name = arg.AsSpan(prefixLength);
+		if (!name.StartsWith("solution", StringComparison.OrdinalIgnoreCase))
+		{
+			return false;
+		}
+
+		var rest = name["solution".Length..];
+		if (rest.IsEmpty)
+		{
+			// The bare form is a key only with its value (solution=path): a bare "solution" is a positional argument.
+			// A bare solution=path that is the value of the previous option is consumed too; no host option takes one.
+			return prefixLength > 0;
+		}
+
+		if (rest[0] != '=')
+		{
+			return false;
+		}
+
+		inlineValue = rest[1..].ToString();
+		return true;
+	}
+
 	private Task<WorkspaceResolution> ResolveWorkspaceAsync(string requestedWorkingDirectory, bool hasExplicitWorkspaceOverride)
 		=> hasExplicitWorkspaceOverride
 			? _workspaceResolver.ResolveExplicitWorkspaceAsync(requestedWorkingDirectory)
 			: _workspaceResolver.ResolveAsync(requestedWorkingDirectory);
+
+	/// <summary>
+	/// Resolves the workspace of start, stop, disco and health from --solution, the solution an IDE opened, so a folder
+	/// holding several solutions is not ambiguous (#26122). When --solution cannot select it, discovery decides, with a warning.
+	/// </summary>
+	private async Task<CommandWorkspace> ResolveCommandWorkspaceAsync(string[] args, string requestedWorkingDirectory, bool hasExplicitWorkspaceOverride)
+	{
+		var solutionArgument = ParseSolutionArgument(args, Environment.CurrentDirectory);
+		var ignoredReason = solutionArgument.Error;
+		if (solutionArgument.SolutionPath is { } solutionPath)
+		{
+			var resolution = await _workspaceResolver.ResolveSolutionAsync(requestedWorkingDirectory, solutionPath);
+			if (resolution.IsResolved)
+			{
+				return new(resolution, solutionArgument.FilteredArgs, solutionPath);
+			}
+
+			ignoredReason = DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: false).Message;
+		}
+
+		var discovered = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
+		if (ignoredReason is not null)
+		{
+			discovered = discovered with { Warnings = [.. discovered.Warnings, $"{ignoredReason} {IgnoredSolutionOutcome}"] };
+		}
+
+		return new(discovered, solutionArgument.FilteredArgs, solutionArgument.SolutionPath);
+	}
+
+	internal const string IgnoredSolutionOutcome = "The workspace is discovered from the folder instead of from --solution.";
+
+	/// <param name="ArgsWithoutSolution">The arguments without --solution: start gives the host <paramref name="SolutionPath"/> instead.</param>
+	/// <param name="SolutionPath">The full path of a usable --solution, even one that did not select the workspace.</param>
+	private sealed record CommandWorkspace(WorkspaceResolution Resolution, string[] ArgsWithoutSolution, string? SolutionPath);
 
 	internal void LogVersionBanner()
 	{
@@ -326,7 +493,14 @@ internal class CliManager
 			connectionState: null,
 			discoveredSolutions: null,
 			hostProcessId: activeWorkspaceServer?.ProcessId,
-			hostEndpoint: activeWorkspaceServer?.McpEndpoint);
+			hostEndpoint: activeWorkspaceServer?.McpEndpoint,
+			workspaceWarnings: [.. workspaceResolution.Warnings.Select(warning => new ValidationIssue
+			{
+				Code = IssueCode.WorkspaceNotResolved,
+				Severity = ValidationSeverity.Warning,
+				Message = warning,
+				Remediation = "Pass the path of an existing local .sln or .slnx whose nearest global.json declares Uno.Sdk in msbuild-sdks, or leave --solution out.",
+			})]);
 
 		if (outputJson)
 		{

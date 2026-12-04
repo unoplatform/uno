@@ -18,6 +18,7 @@
 #      maintains the failed-tests re-run list for retry stages.
 # ===========================================================================
 set -euo pipefail
+set -x
 IFS=$'\n\t'
 
 # Ensure this script has no BOM even if it ever gets committed with one again
@@ -34,13 +35,18 @@ UNO_IOS_TESTS_STARTED=false
 report_harness_crash() {
 	local status=$?
 
+	if [ -n "${APP_LOG_PID:-}" ]; then
+		kill -TERM "$APP_LOG_PID" 2>/dev/null || true
+	fi
+
 	if [ "$status" -ne 0 ] && [ "$UNO_IOS_TESTS_STARTED" != "true" ]; then
 		echo "##vso[task.setvariable variable=UNO_IOS_HARNESS_CRASHED]true"
 
 		# A failed first step fails the job even when the re-run step then passes, so leave the
 		# verdict to the re-run.
 		if [ "${UNO_HARNESS_RERUN_PENDING:-}" = "true" ]; then
-			echo "##vso[task.logissue type=warning]The test harness failed before any test started (exit $status); the re-run step will retry it."
+			(set +x; echo "##vso[task.logissue type=warning]The test harness failed before any test started (exit $status); the re-run step will retry it.")
+			echo "##vso[task.setvariable variable=UNO_TEST_RESULTS_EXPECTED]false"
 			exit 0
 		fi
 	fi
@@ -171,6 +177,7 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ] && [ `cat "$UNO_TESTS_FAILED_LIST"` = "invali
 	# The test results file only contains the re-run marker and no
 	# other test to rerun. We can skip this run.
 	echo "The file $UNO_TESTS_FAILED_LIST does not contain tests to re-run, skipping."
+	echo "##vso[task.setvariable variable=UNO_TEST_RESULTS_EXPECTED]false"
 	exit 0
 fi
 
@@ -184,9 +191,10 @@ if [ -z "${UNO_UITEST_SIMULATOR_VERSION-}" ]; then
 
 	# simctl can list an incomplete set right after a runtime install or an Xcode switch.
 	for attempt in 1 2 3 4 5 6; do
-		UNO_UITEST_SIMULATOR_VERSION=$(xcrun simctl list runtimes --json | jq -r --arg ver "$IOS_SDK_VERSION" '
+		UNO_UITEST_SIMULATOR_VERSION=$(xcrun simctl list runtimes --json | jq -r --arg ver "$IOS_SDK_VERSION" --arg name "$UNO_UITEST_SIMULATOR_NAME" '
 			.runtimes
-			| map(select(.isAvailable == true and (.identifier | test("SimRuntime\\.iOS")) and (.version | startswith($ver))))
+			| map(select(.isAvailable == true and (.identifier | test("SimRuntime\\.iOS")) and (.version | startswith($ver))
+				and any(.supportedDeviceTypes[]?; .name == $name)))
 			| sort_by(.version | split(".") | map(tonumber? // 0))
 			| .[-1].identifier // empty')
 
@@ -196,7 +204,7 @@ if [ -z "${UNO_UITEST_SIMULATOR_VERSION-}" ]; then
 	done
 
 	if [ -z "$UNO_UITEST_SIMULATOR_VERSION" ]; then
-		echo "##vso[task.logissue type=error]UNOBLD008: No iOS $IOS_SDK_VERSION simulator runtime is available on this agent."
+		(set +x; echo "##vso[task.logissue type=error]UNOBLD008: No iOS $IOS_SDK_VERSION simulator runtime is available on this agent.")
 		xcrun simctl list runtimes || true
 		exit 1
 	fi
@@ -226,7 +234,7 @@ if [ -z "$UITEST_IOSDEVICE_ID" ]; then
 	done
 
 	if [ -z "$IOS_DEVICETYPE_ID" ]; then
-		echo "##vso[task.logissue type=error]UNOBLD009: No '$UNO_UITEST_SIMULATOR_NAME' simulator device type is available on this agent."
+		(set +x; echo "##vso[task.logissue type=error]UNOBLD009: No '$UNO_UITEST_SIMULATOR_NAME' simulator device type is available on this agent.")
 		xcrun simctl list devicetypes || true
 		exit 1
 	fi
@@ -254,22 +262,19 @@ TRANSFORM_TOOL_BUILD_PID=$!
 ## Pre-install the application
 ##
 
-# `xcrun simctl bootstatus -b` blocks until the device reports a finished boot, but it has no
-# timeout of its own and macOS ships no timeout(1). Run it under a watchdog: a simulator that
-# never finishes booting is then reported here, instead of surfacing further down as an opaque
-# app install or launch failure.
-wait_for_boot() {
-	local udid="$1"
-	local limit="$2"
+# macOS ships no timeout(1): run a command under a watchdog that terminates it after `limit` seconds.
+run_with_limit() {
+	local limit="$1"
+	shift
 	local status=0
 
-	xcrun simctl bootstatus "$udid" -b &
-	local boot_pid=$!
+	"$@" &
+	local pid=$!
 
-	( sleep "$limit"; kill -TERM "$boot_pid" 2>/dev/null ) &
+	( sleep "$limit"; kill -TERM "$pid" 2>/dev/null ) &
 	local watchdog_pid=$!
 
-	wait "$boot_pid" || status=$?
+	wait "$pid" || status=$?
 
 	kill -TERM "$watchdog_pid" 2>/dev/null || true
 	wait "$watchdog_pid" 2>/dev/null || true
@@ -277,12 +282,19 @@ wait_for_boot() {
 	return $status
 }
 
+# `xcrun simctl bootstatus -b` blocks until the device reports a finished boot, but it has no
+# timeout of its own. Run it under a watchdog: a simulator that never finishes booting is then
+# reported here, instead of surfacing further down as an opaque app install or launch failure.
+wait_for_boot() {
+	run_with_limit "$2" xcrun simctl bootstatus "$1" -b
+}
+
 echo "Waiting for the simulator to finish booting (started $(date))"
 # A first boot runs the data migration, which alone took over 3 minutes on slow agents. Every job
 # that went on to launch the app on a half-booted simulator failed anyway (the app died or hung
 # until the job timeout), so give up instead: the harness re-run step then waits once more.
 if ! wait_for_boot "$UITEST_IOSDEVICE_ID" 480; then
-	echo "##vso[task.logissue type=error]UNOBLD006: The simulator did not report a completed boot within 480s."
+	(set +x; echo "##vso[task.logissue type=error]UNOBLD006: The simulator did not report a completed boot within 480s.")
 	exit 1
 fi
 echo "Simulator boot wait finished ($(date))"
@@ -292,11 +304,11 @@ sudo chmod -R +x $UNO_UITEST_IOSBUNDLE_PATH
 
 echo "Installing the app on the simulator: $UITEST_IOSDEVICE_ID"
 if ! xcrun simctl install "$UITEST_IOSDEVICE_ID" "$UNO_UITEST_IOSBUNDLE_PATH"; then
-	echo "##vso[task.logissue type=warning]UNOBLD007: xcrun simctl install failed; retrying once"
+	(set +x; echo "##vso[task.logissue type=warning]UNOBLD007: xcrun simctl install failed; retrying once")
 	sleep 10
 
 	if ! xcrun simctl install "$UITEST_IOSDEVICE_ID" "$UNO_UITEST_IOSBUNDLE_PATH"; then
-		echo "##vso[task.logissue type=error]UNOBLD007: xcrun simctl install failed twice on simulator $UITEST_IOSDEVICE_ID."
+		(set +x; echo "##vso[task.logissue type=error]UNOBLD007: xcrun simctl install failed twice on simulator $UITEST_IOSDEVICE_ID.")
 		xcrun simctl list devices || true
 		exit 1
 	fi
@@ -305,7 +317,7 @@ fi
 ## Fail early if the transform tool did not build
 if ! wait "$TRANSFORM_TOOL_BUILD_PID"; then
 	cat "$TRANSFORM_TOOL_BUILD_LOG"
-	echo "##vso[task.logissue type=error]The NUnitTransformTool build failed"
+	(set +x; echo "##vso[task.logissue type=error]The NUnitTransformTool build failed")
 	exit 1
 fi
 cat "$TRANSFORM_TOOL_BUILD_LOG"
@@ -327,6 +339,16 @@ fi
 
 cd $UNO_TESTS_LOCAL_TESTS_FILE
 
+# UNO_* variables for the app (e.g. UNO_WEBGPU=1 selects the WebGPU backend), space-separated; simctl hands every
+# SIMCTL_CHILD_-prefixed variable to the launched app.
+if [ -n "${UNO_TEST_APP_ENVIRONMENT-}" ]; then
+	IFS=' ' read -r -a _UNO_APP_ENVIRONMENT <<< "$UNO_TEST_APP_ENVIRONMENT"
+	for _uno_app_variable in "${_UNO_APP_ENVIRONMENT[@]}"; do
+		export "SIMCTL_CHILD_$_uno_app_variable"
+		echo "App environment: $_uno_app_variable"
+	done
+fi
+
 echo "Starting tests in mode $UITEST_AUTOMATED_GROUP"
 
 if [ "$UITEST_AUTOMATED_GROUP" == 'RuntimeTests' ];
@@ -341,6 +363,7 @@ then
 		# if the  only contains `invalid-test-for-retry`, exit the script
 		if [ `cat "$UNO_TESTS_RUNTIMETESTS_FAILED_LIST"` = "invalid-test-for-retry" ]; then
 			echo "The file $UNO_TESTS_RUNTIMETESTS_FAILED_LIST does not contain tests to re-run, skipping."
+			echo "##vso[task.setvariable variable=UNO_TEST_RESULTS_EXPECTED]false"
 			exit 0
 		fi
 
@@ -352,33 +375,97 @@ then
 		fi
 	fi
 
-	UNO_IOS_TESTS_STARTED=true
+	# Stream the app's unified log to a file. The device log is only collected during teardown, which
+	# a killed job never reaches, so a stalled run otherwise leaves no record of what the app was
+	# doing. This file lands in the logs artifact and feeds the heartbeat below.
+	export APP_LOG_FILEPATH=$LOG_FILEPATH/AppLog-$LOG_PREFIX.txt
+	xcrun simctl spawn "$UITEST_IOSDEVICE_ID" log stream --style compact --level info \
+		--predicate "processImagePath CONTAINS \"SamplesApp\"" > "$APP_LOG_FILEPATH" 2>&1 &
+	APP_LOG_PID=$!
+
 	# Capture the app's own output into the published logs, as the tvOS runner does: a startup failure
 	# otherwise leaves nothing to diagnose, since the managed exception reaches neither the device log nor the
 	# crash report. stderr carries it -- simctl notes log output usually goes there.
 	APP_STDOUT="$LOG_FILEPATH/app-stdout-${UITEST_RUNTIME_TEST_GROUP}.log"
 	APP_STDERR="$LOG_FILEPATH/app-stderr-${UITEST_RUNTIME_TEST_GROUP}.log"
+	UNO_IOS_APP_LAUNCH_TIME=$(date '+%Y-%m-%d %H:%M:%S')
 	xcrun simctl launch --stdout="$APP_STDOUT" --stderr="$APP_STDERR" "$UITEST_IOSDEVICE_ID" "$SAMPLESAPP_BUNDLE_ID"
 
 	# get the process id for the app
 	export APP_PID=`xcrun simctl spawn "$UITEST_IOSDEVICE_ID" launchctl list | grep "$SAMPLESAPP_BUNDLE_ID" | awk '{print $1}'`
 	echo "App PID: $APP_PID"
 
-	# Set the timeout in seconds 
+	# The app writes `<results>.canary` before the first test, exactly as the WASM runner relies on.
+	# A launch that reports a PID but never reaches the canary is a wedged simulator, not a slow
+	# suite, and waiting the full budget for a results file that can never appear is what turns it
+	# into an opaque job timeout. Fail while UNO_IOS_TESTS_STARTED is still false so the sentinel
+	# routes this to the re-run step.
+	CANARY_FILE="$SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE.canary"
+	CANARY_TIMEOUT=$((5 * 60))
+	CANARY_WAITED=0
+	CANARY_APP_EXITED=false
+	while [ ! -f "$CANARY_FILE" ] && [ $CANARY_WAITED -lt $CANARY_TIMEOUT ]; do
+		sleep 10
+		CANARY_WAITED=$((CANARY_WAITED + 10))
+
+		if [ -n "${APP_PID:-}" ] && ! ps -p "$APP_PID" > /dev/null; then
+			CANARY_APP_EXITED=true
+			break
+		fi
+	done
+
+	if [ ! -f "$CANARY_FILE" ]; then
+		if [ "$CANARY_APP_EXITED" = "true" ]; then
+			(set +x; echo "##vso[task.logissue type=error]UNOBLD010: The app (PID $APP_PID) exited after ${CANARY_WAITED}s without writing $CANARY_FILE, before reaching the first test.")
+		else
+			(set +x; echo "##vso[task.logissue type=error]UNOBLD010: The app did not write $CANARY_FILE within $((CANARY_TIMEOUT / 60))m. It launched (PID ${APP_PID:-unknown}) but never reached the first test.")
+		fi
+		echo "--- last 50 lines of the app stderr ---"
+		tail -n 50 "$APP_STDERR" 2>/dev/null || true
+		echo "--- last 50 lines of the app log ---"
+		tail -n 50 "$APP_LOG_FILEPATH" 2>/dev/null || true
+		exit 1
+	fi
+
+	echo "Canary file seen after ${CANARY_WAITED}s, the app has started running tests."
+	UNO_IOS_TESTS_STARTED=true
+
+	# Set the timeout in seconds
 	UITEST_TEST_TIMEOUT_AS_MINUTES=${UITEST_TEST_TIMEOUT:0:${#UITEST_TEST_TIMEOUT}-1}
 	TIMEOUT=$(($UITEST_TEST_TIMEOUT_AS_MINUTES * 60))
 	# Collecting the device logs, the transform tool and the publish steps need several minutes.
 	source $BUILD_SOURCESDIRECTORY/build/test-scripts/ci-job-budget.sh
 	TIMEOUT=$(uno_job_wait_budget "$TIMEOUT" 600)
+
+	if [ "$TIMEOUT" -lt 60 ]; then
+		(set +x; echo "##vso[task.logissue type=error]UNOBLD011: No job budget is left to wait for test results. The steps before this point consumed the whole job timeout.")
+		exit 1
+	fi
+
 	INTERVAL=15
 	END_TIME=$((SECONDS+TIMEOUT))
 
 	echo "Waiting for $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE to be available..."
 
 	# Loop until the file exists or the timeout is reached
+	HEARTBEAT_EVERY=$((60 / INTERVAL))
+	TICK=0
+	APP_LOG_LINES_SEEN=0
+	LOOP_START=$SECONDS
 	while [[ ! -f "$SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE" && $SECONDS -lt $END_TIME ]]; do
-		# echo "Waiting $INTERVAL seconds for test results to be written to $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE";
 		sleep $INTERVAL
+		TICK=$((TICK + 1))
+
+		# Without this the CI log is silent for the whole wait, which is indistinguishable from a
+		# hung agent: the stalls that prompted this went 80 minutes without printing a line. Report
+		# progress every minute, including what the app logged since the last beat, so a stall names
+		# the test it stalled on.
+		if [ $((TICK % HEARTBEAT_EVERY)) -eq 0 ]; then
+			APP_LOG_LINES_NOW=`wc -l < "$APP_LOG_FILEPATH" 2>/dev/null || echo 0`
+			echo "[heartbeat] waited $(( (SECONDS - LOOP_START) / 60 ))m, $(( (END_TIME - SECONDS) / 60 ))m of budget left, app log +$((APP_LOG_LINES_NOW - APP_LOG_LINES_SEEN)) lines"
+			tail -n 5 "$APP_LOG_FILEPATH" 2>/dev/null || true
+			APP_LOG_LINES_SEEN=$APP_LOG_LINES_NOW
+		fi
 
 		# exit loop if the APP_PID is not running anymore
 		if ! ps -p $APP_PID > /dev/null; then
@@ -399,7 +486,9 @@ then
 		# Copy the results to the build directory
 		cp -f "$SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE" "$UNO_ORIGINAL_TEST_RESULTS"
 	else
-		echo "The file $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE is not available, the test run has timed out."
+		(set +x; echo "##vso[task.logissue type=error]UNOBLD012: The test run timed out after $((TIMEOUT / 60))m without writing $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE. The app started (the canary exists), so the run stalled part-way through; the device log and the app log below cover the stall.")
+		echo "--- last 50 lines of the app log ---"
+		tail -n 50 "$APP_LOG_FILEPATH" 2>/dev/null || true
 	fi
 
 else
@@ -411,6 +500,13 @@ else
 	## Run tests
 	UNO_IOS_TESTS_STARTED=true
 	dotnet run -c Release -- --results-directory $UNO_ORIGINAL_TEST_RESULTS_DIRECTORY --hangdump --hangdump-timeout 45m --hangdump-filename hang.dump --settings .runsettings --filter "$UNO_TESTS_FILTER" || true
+fi
+
+# Stop the app log stream so the file is complete before the artifacts task picks it up.
+if [ -n "${APP_LOG_PID:-}" ]; then
+	kill -TERM "$APP_LOG_PID" 2>/dev/null || true
+	wait "$APP_LOG_PID" 2>/dev/null || true
+	APP_LOG_PID=""
 fi
 
 # export the simulator logs
@@ -432,21 +528,46 @@ find $UNO_TESTS_LOCAL_TESTS_FILE -name "*.dmp" -exec cp -v {} $LOG_FILEPATH \;
 ## Take a screenshot
 xcrun simctl io "$UITEST_IOSDEVICE_ID" screenshot $LOG_FILEPATH/capture-$LOG_PREFIX.png || true
 
-# Collecting, shutting down and dumping the device logs costs 2-6 minutes per shard and only helps
-# diagnose a failing shard, so skip it for a run that produced results with no failures. A crash
-# mid-run leaves no results file (runtime tests write it once, at the end), so it still collects.
-if [ -f "$UNO_ORIGINAL_TEST_RESULTS" ] && ! grep -Eq 'result="(Failed|Error)"' "$UNO_ORIGINAL_TEST_RESULTS"; then
+# Collecting and dumping the device logs costs 2-6 minutes per shard and only helps diagnose a
+# failing shard, so skip it for a run that produced results with no failures. A crash mid-run
+# leaves no results file (runtime tests write it once, at the end), so it still collects.
+results_have_failures() {
+	local decoded
+
+	# The runtime tests write UTF-16, which grep cannot match undecoded; a file that does not
+	# decode counts as failed so its logs are still collected.
+	decoded=$(iconv -f "$(file -b --mime-encoding "$1")" -t UTF-8 "$1") || return 0
+	grep -Eq 'result="(Failed|Error)"' <<< "$decoded"
+}
+
+collect_device_logs=true
+if [ -f "$UNO_ORIGINAL_TEST_RESULTS" ] && ! results_have_failures "$UNO_ORIGINAL_TEST_RESULTS"; then
 	echo "All tests passed; skipping the device log collection"
-else
+	collect_device_logs=false
+fi
+
+# Each log step can hang on a sick simulator. Bound it so the transform tool and the publish steps
+# still run before the job timeout, which would skip them and lose both results and retry list.
+source $BUILD_SOURCESDIRECTORY/build/test-scripts/ci-job-budget.sh
+
+if [ "$collect_device_logs" = true ]; then
 	## Capture the device logs
-	xcrun simctl spawn booted log collect --output $TMP_LOG_FILEPATH || true
+	run_with_limit "$(uno_job_wait_budget 300 240)" \
+		xcrun simctl spawn "$UITEST_IOSDEVICE_ID" log collect --output $TMP_LOG_FILEPATH || true
+fi
 
-	## Shutting down simulator to reclaim memory
-	echo "Shutting down simulator"
-	xcrun simctl shutdown "$UITEST_IOSDEVICE_ID" || true
+## Shutting down simulator to reclaim memory, on every run as the tvOS runner does
+echo "Shutting down simulator"
+xcrun simctl shutdown "$UITEST_IOSDEVICE_ID" || true
 
+if [ "$collect_device_logs" = true ]; then
 	echo "Dumping device logs to $LOG_FILEPATH_FULL"
-	log show --style syslog $TMP_LOG_FILEPATH > $LOG_FILEPATH_FULL || true
+	log_show_args=(--style syslog)
+	if [ -n "${UNO_IOS_APP_LAUNCH_TIME:-}" ]; then
+		log_show_args+=(--start "$UNO_IOS_APP_LAUNCH_TIME")
+	fi
+	run_with_limit "$(uno_job_wait_budget 300 180)" \
+		log show "${log_show_args[@]}" $TMP_LOG_FILEPATH > $LOG_FILEPATH_FULL || true
 fi
 
 echo "Searching for failures in device logs"
@@ -457,17 +578,17 @@ fi
 if grep -Eq "mini-generic-sharing.c:\d+, condition \`oti' not met" $LOG_FILEPATH_FULL
 then
 	# The application may crash without known cause, add a marker so the job can be restarted in that case.
-    echo "##vso[task.logissue type=error]UNOBLD001: mini-generic-sharing.c:XXX assertion reached (https://github.com/unoplatform/uno/issues/8167)"
+    (set +x; echo "##vso[task.logissue type=error]UNOBLD001: mini-generic-sharing.c:XXX assertion reached (https://github.com/unoplatform/uno/issues/8167)")
 fi
 
 if grep -cq "Unhandled managed exception: Watchdog failed" $LOG_FILEPATH_FULL
 then
 	# The application UI thread stalled
-    echo "##vso[task.logissue type=error]UNOBLD002: Unknown failure, UI Thread Watchdog failed"
+    (set +x; echo "##vso[task.logissue type=error]UNOBLD002: Unknown failure, UI Thread Watchdog failed")
 fi
 
 if [ ! -f "$UNO_ORIGINAL_TEST_RESULTS" ]; then
-	echo "##vso[task.logissue type=error]UNOBLD003: ERROR: The test results file $UNO_ORIGINAL_TEST_RESULTS does not exist (did nunit crash ?)"
+	(set +x; echo "##vso[task.logissue type=error]UNOBLD003: ERROR: The test results file $UNO_ORIGINAL_TEST_RESULTS does not exist (did nunit crash ?)")
 fi
 
 echo "Copying crash reports"
@@ -477,11 +598,15 @@ pushd $BUILD_SOURCESDIRECTORY/src/Uno.NUnitTransformTool
 
 echo "Running NUnitTransformTool"
 
+# Reported once: in RuntimeTests mode the runtime-test results below are the verdict.
+REPORT_ORIGINAL=--report
+[ "$UITEST_AUTOMATED_GROUP" == 'RuntimeTests' ] && REPORT_ORIGINAL=
+
 ## Fail the build when no test results could be read
 dotnet run --no-build fail-empty $UNO_ORIGINAL_TEST_RESULTS
 
 if [ $? -eq 0 ]; then
-	dotnet run --no-build list-failed $UNO_ORIGINAL_TEST_RESULTS $UNO_TESTS_FAILED_LIST
+	dotnet run --no-build list-failed $UNO_ORIGINAL_TEST_RESULTS $UNO_TESTS_FAILED_LIST $REPORT_ORIGINAL
 fi
 
 if [ "$UITEST_AUTOMATED_GROUP" == 'RuntimeTests' ];
@@ -490,8 +615,9 @@ then
 	dotnet run --no-build fail-empty $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE
 
 	if [ $? -eq 0 ]; then
-		dotnet run --no-build list-failed $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE $UNO_TESTS_RUNTIMETESTS_FAILED_LIST
+		dotnet run --no-build list-failed $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE $UNO_TESTS_RUNTIMETESTS_FAILED_LIST --report
 	fi
 fi
 
 popd
+

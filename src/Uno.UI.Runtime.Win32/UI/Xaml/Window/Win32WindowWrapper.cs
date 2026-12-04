@@ -130,7 +130,12 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 
 		// synchronously initialize Position and Size here before anyone reads their values
 		OnWindowSizeOrLocationChanged();
-		UpdateDisplayInfo();
+		var dpiChanged = UpdateDisplayInfo();
+		PublishChanges();
+		if (dpiChanged)
+		{
+			_displayInformation?.NotifyDpiChanged();
+		}
 		if (RasterizationScale != 1)
 		{
 			// https://github.com/unoplatform/uno/issues/20021
@@ -172,6 +177,9 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 	}
 
 	private void OnSystemThemeChanged(object? _, EventArgs __) => UpdateFrameTheme();
+
+	private bool _canRevealBackdrop = true;
+	private HMONITOR _backdropMonitor;
 
 	private void OnContentActualThemeChanged(FrameworkElement sender, object args) => UpdateFrameTheme();
 
@@ -319,16 +327,24 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			case PInvoke.WM_DPICHANGED:
 				OnWmDpiChanged(wParam, lParam);
 				return new LRESULT(0);
+			case PInvoke.WM_DISPLAYCHANGE:
+				UpdateDisplayInfo();
+				UpdateCanRevealBackdrop(displaysChanged: true);
+				// An idle window otherwise keeps its out-of-date swapchain until something else asks for a frame.
+				_renderThread?.SignalNewFrame();
+				break;
 			case PInvoke.WM_SIZE:
 				this.LogTrace()?.Trace($"WndProc received a {nameof(PInvoke.WM_SIZE)} message.");
-				UpdateDisplayInfo();
-				OnWindowSizeOrLocationChanged();
 				UpdateWindowState(wParam);
+				OnGeometryChanged();
+				// The largest overlap decides the window's monitor, so a resize can change it without a WM_MOVE.
+				UpdateCanRevealBackdrop();
 				return new LRESULT(0);
 			case PInvoke.WM_MOVE:
 				this.LogTrace()?.Trace($"WndProc received a {nameof(PInvoke.WM_MOVE)} message.");
-				UpdateDisplayInfo();
-				OnWindowSizeOrLocationChanged();
+				UpdateWindowStateFromWindow();
+				OnGeometryChanged();
+				UpdateCanRevealBackdrop();
 				// No present here: the DWM backing surface survives the move, and the OS
 				// invalidates any region needing repaint via WM_PAINT.
 				return new LRESULT(0);
@@ -532,9 +548,16 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		RECT rect = Unsafe.ReadUnaligned<RECT>(lParam.Value.ToPointer());
 		this.LogTrace()?.Trace($"WndProc received a {nameof(PInvoke.WM_DPICHANGED)} message with LOWORD(wParam) == {Win32Helper.LOWORD(wParam)} and lParam = RECT {rect.ToRect()}");
 		// the order of the next lines matters or else the canvas might not be resized correctly
-		UpdateDisplayInfo();
+		var dpiChanged = UpdateDisplayInfo();
 		var success = PInvoke.SetWindowPos(_hwnd, HWND.Null, rect.X, rect.Y, rect.Width, rect.Height, SET_WINDOW_POS_FLAGS.SWP_NOZORDER);
 		if (!success) { this.LogError()?.Error($"{nameof(PInvoke.SetWindowPos)} failed: {Win32Helper.GetErrorMessage()}"); }
+		// The WM_SIZE sent by SetWindowPos publishes the new scale with the new size; a DPI change that keeps the size
+		// publishes it here.
+		PublishChanges();
+		if (dpiChanged)
+		{
+			_displayInformation?.NotifyDpiChanged();
+		}
 		RefreshIcon();
 	}
 
@@ -576,7 +599,12 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		// and disposing the context first would destroy the device out from under them. Safe even though
 		// DrawingFactory.Current may still point here -- Dispose frees only the GPU contexts, and everything
 		// reached through Current (recordings, textures, offscreens) is CPU-side.
-		(_renderer as IDisposable)?.Dispose();
+		// On Vulkan every window shares one device and queue, and the GRContext's teardown waits on that queue, so it
+		// runs under the device lock like the other windows' frames.
+		using (_context is Win32VulkanGraphicsContext vulkan ? vulkan.LockDevice() : null)
+		{
+			(_renderer as IDisposable)?.Dispose();
+		}
 		_context.Dispose();
 		_rendererDisposed = true;
 		if (_frameThemeSource is not null)
@@ -646,6 +674,17 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		}
 	}
 
+	// The scale and the geometry from one native change are published together.
+	private void OnGeometryChanged()
+	{
+		var dpiChanged = UpdateDisplayInfo();
+		OnWindowSizeOrLocationChanged();
+		if (dpiChanged)
+		{
+			_displayInformation?.NotifyDpiChanged();
+		}
+	}
+
 	private void OnWindowSizeOrLocationChanged()
 	{
 		if (!PInvoke.GetClientRect(_hwnd, out RECT clientRect))
@@ -668,10 +707,18 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		// same size regardless of the reported top-left corner by Windows.
 		// Bounds = new Rect(windowRect.left / scale, windowRect.top / scale, windowRect.Width / scale, windowRect.Height / scale);
 		// VisibleBounds = new Rect(clientRect.left / scale, clientRect.top / scale, clientRect.Width / scale, clientRect.Height / scale);
-		var bounds = new Rect(0, 0, clientRect.Width / scale, clientRect.Height / scale);
-		SetBoundsAndVisibleBounds(bounds, bounds);
+		StageSizes(new SizeInt32(windowRect.Width, windowRect.Height), new SizeInt32(clientRect.Width, clientRect.Height));
 
-		SetSizes(new SizeInt32(windowRect.Width, windowRect.Height), new SizeInt32(clientRect.Width, clientRect.Height));
+		// Like WinUI, a minimized window keeps the bounds it had: its client area is empty, so the
+		// content would otherwise be laid out at 0x0 and the adaptive triggers would flip.
+		if (!PInvoke.IsIconic(_hwnd))
+		{
+			var bounds = new Rect(0, 0, clientRect.Width / scale, clientRect.Height / scale);
+			StageVisibleBounds(bounds);
+			StageBounds(bounds);
+		}
+
+		PublishChanges();
 		Position = new PointInt32(windowRect.left, windowRect.top);
 	}
 
@@ -1032,7 +1079,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 	/// onto <c>DWMWA_SYSTEMBACKDROP_TYPE</c>, and that attribute needs Windows 11 build 22621.
 	/// </remarks>
 	public override bool IsSystemBackdropSupported(Microsoft.UI.Xaml.Media.SystemBackdrop backdrop)
-		=> backdrop switch
+		=> _canRevealBackdrop && backdrop switch
 		{
 			Microsoft.UI.Xaml.Media.MicaBackdrop
 				=> Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported(),
@@ -1040,6 +1087,36 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 				=> Microsoft.UI.Composition.SystemBackdrops.DesktopAcrylicController.IsSupported(),
 			_ => false,
 		};
+
+	/// <summary>
+	/// Every window shares one Vulkan device, so a window can end up on a display another adapter drives: the app was
+	/// assigned another GPU, the window was dragged across, or its screen was unplugged. That swapchain loses the alpha
+	/// DWM needs, so the window paints its fallback rather than black until it's back on the device's adapter.
+	/// </summary>
+	private void UpdateCanRevealBackdrop(bool displaysChanged = false)
+	{
+		if (_window?.SystemBackdrop is null)
+		{
+			return;
+		}
+
+		var monitor = PInvoke.MonitorFromWindow(_hwnd, MONITOR_FROM_FLAGS.MONITOR_DEFAULTTONEAREST);
+		if (!displaysChanged && monitor == _backdropMonitor)
+		{
+			return;
+		}
+
+		_backdropMonitor = monitor;
+
+		var canReveal = _context is not Win32VulkanGraphicsContext vulkan || vulkan.PresentsDirectlyTo(_hwnd);
+		if (canReveal != _canRevealBackdrop)
+		{
+			_canRevealBackdrop = canReveal;
+			this.LogInfo()?.Info($"The window's display {(canReveal ? "is" : "is not")} driven by the adapter rendering it, so its system backdrop {(canReveal ? "shows" : "falls back to the window background")}.");
+			UpdateClientAreaExtension();
+			_window.RefreshSystemBackdropSupport();
+		}
+	}
 
 	public override unsafe void SetSystemBackdrop(Microsoft.UI.Xaml.Media.SystemBackdrop? backdrop)
 	{
@@ -1090,6 +1167,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		// area ("sheet of glass" MARGINS {-1,-1,-1,-1}) so the transparent client pixels reveal the
 		// material instead of black; otherwise it restores the title-bar/border configuration. Keeping
 		// this in the presenter avoids fighting it over the frame margins and corner preference.
+		UpdateCanRevealBackdrop(displaysChanged: true);
 		UpdateFrameTheme();
 		UpdateClientAreaExtension();
 	}
