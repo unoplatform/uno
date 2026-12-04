@@ -141,8 +141,9 @@ public class Given_WasmSemanticElements
 			semantic.registerVirtualizedContainer(-2375600, 'listbox', 'Options', false);
 			const host = document.getElementById('uno-semantics--2375600');
 			host.dataset.result = 'pending';
+			// ownsSelection, selectable, selected, active, automationId
 			const add = (label, selected, automationId) =>
-				semantic.addVirtualizedItem(-2375600, -2375601, 0, 1, 0, 0, 100, 30, 'option', label, selected, automationId);
+				semantic.addVirtualizedItem(-2375600, -2375601, 0, 1, 0, 0, 100, 30, 'option', label, true, true, selected, false, automationId);
 			add('Old option', false, 'old-id');
 			add('New option', false, 'new-id');
 			semantic.updateSelectionState(-2375601, true);

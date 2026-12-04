@@ -60,10 +60,30 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	/// <summary>True if the given item handle currently has a realized DOM node in this region.</summary>
 	internal bool ContainsRealizedHandle(IntPtr handle) => _realizedIndices.ContainsKey(handle);
 
+	/// <summary>Gets the data index of a realized item handle.</summary>
+	internal bool TryGetRealizedIndex(IntPtr handle, out int index)
+	{
+		if (_realizedIndices.TryGetValue(handle, out index))
+		{
+			return true;
+		}
+
+		index = -1;
+		return false;
+	}
+
 	/// <summary>
 	/// Called when an item is realized (ElementPrepared).
 	/// </summary>
-	internal void OnItemRealized(IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool? selected, string automationId)
+	/// <param name="ownsSelection">
+	/// Whether the container has a selection model that owns the items' aria-selected and its own
+	/// aria-activedescendant. Without one (an ItemsRepeater), an existing item node keeps its state.
+	/// </param>
+	/// <param name="selectable">Whether the item can be selected (emits aria-selected).</param>
+	/// <param name="selected">Whether the item is selected.</param>
+	/// <param name="active">Whether the item is the container's aria-activedescendant.</param>
+	/// <param name="automationId">The item's AutomationProperties.AutomationId.</param>
+	internal void OnItemRealized(IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool ownsSelection, bool selectable, bool selected, bool active, string automationId)
 	{
 		if (this.Log().IsEnabled(LogLevel.Trace))
 		{
@@ -93,7 +113,7 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 		}
 		_realizedHandles[index] = itemHandle;
 		_realizedIndices[itemHandle] = index;
-		NativeMethods.AddVirtualizedItem(_containerHandle, itemHandle, index, totalCount, x, y, width, height, role, label, selected, automationId);
+		NativeMethods.AddVirtualizedItem(_containerHandle, itemHandle, index, totalCount, x, y, width, height, role, label, ownsSelection, selectable, selected, active, automationId);
 		WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
 	}
 
@@ -139,6 +159,19 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 		_supersededIndices.Remove(itemHandle);
 		NativeMethods.RemoveVirtualizedItem(itemHandle);
 		WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
+	}
+
+	/// <summary>
+	/// Removes an item that left the semantic tree (e.g. AccessibilityView became Raw), even when focus-pinned.
+	/// </summary>
+	internal void RemoveRealizedItem(IntPtr itemHandle, int index)
+	{
+		if (_isFocusPinned && _pinnedIndex == index)
+		{
+			UnpinFocusedItem();
+		}
+
+		OnItemUnrealized(itemHandle, index);
 	}
 
 	/// <summary>
@@ -205,7 +238,7 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 		internal static partial void RegisterVirtualizedContainer(IntPtr containerHandle, string role, string label, bool multiselectable);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.addVirtualizedItem")]
-		internal static partial void AddVirtualizedItem(IntPtr containerHandle, IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool? selected, string automationId);
+		internal static partial void AddVirtualizedItem(IntPtr containerHandle, IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool ownsSelection, bool selectable, bool selected, bool active, string automationId);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.removeVirtualizedItem")]
 		internal static partial void RemoveVirtualizedItem(IntPtr itemHandle);

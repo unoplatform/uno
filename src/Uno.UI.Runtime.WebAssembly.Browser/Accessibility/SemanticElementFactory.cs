@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace Uno.UI.Runtime;
 
@@ -118,8 +119,10 @@ internal static partial class SemanticElementFactory
 			}
 		}
 
-		// Apply aria-description from HelpText for VoiceOver secondary context
-		if (created && !string.IsNullOrEmpty(attributes.Description))
+		// Apply aria-description (FullDescription, else HelpText) for VoiceOver secondary context. A column header
+		// whose help text is its sort direction already reports it as aria-sort, so it is not announced twice.
+		if (created && !string.IsNullOrEmpty(attributes.Description)
+			&& !(elementType == SemanticElementType.ColumnHeader && IsSortOnlyDescription(peer)))
 		{
 			NativeMethods.UpdateAriaDescription(handle, attributes.Description);
 		}
@@ -170,20 +173,11 @@ internal static partial class SemanticElementFactory
 			}
 		}
 
-		// Apply aria-labelledby when AutomationProperties.LabeledBy resolves to a labeller that has
-		// its own semantic node. The IDREF is computed above (not in AriaMapper) because only the
-		// WASM layer can map the labeller UIElement → its uno-semantics-{handle} id and verify the
-		// node is actually present (no dangling IDREF — FR-019/FR-022). When it is present the
-		// competing flattened aria-label has already been suppressed (see WA-04 above).
-		if (created && labelledById is not null)
-		{
-			NativeMethods.UpdateAriaLabelledBy(handle, labelledById);
-		}
-
-		// Apply relationship attributes (aria-describedby, aria-controls, aria-flowto)
+		// Apply relationship attributes (aria-labelledby, aria-describedby, aria-controls, aria-flowto).
+		// When the labeller has a node, the competing flattened aria-label was suppressed above (WA-04).
 		if (created)
 		{
-			WebAssemblyAccessibility.Instance.UpdateRelationships(peer, handle);
+			WebAssemblyAccessibility.Instance.UpdateRelationships(peer, handle, nodeCreated: true);
 		}
 
 		// Apply aria-expanded for ExpandCollapse-capable elements not handled by their
@@ -226,7 +220,7 @@ internal static partial class SemanticElementFactory
 		// (aria-level, aria-busy, lang). These are independent of the resolved element type.
 		if (created && owner is not null)
 		{
-			ApplyOwnerScopedAriaAttributes(owner, handle);
+			ApplyOwnerScopedAriaAttributes(owner, peer, handle);
 		}
 
 		return created;
@@ -472,13 +466,9 @@ internal static partial class SemanticElementFactory
 		bool isFocusable)
 	{
 		var expanded = attributes.Expanded ?? false;
-		string? selectedValue = null;
-
-		if (peer is FrameworkElementAutomationPeer frameworkPeer &&
-			frameworkPeer.Owner is ComboBox comboBox)
-		{
-			selectedValue = ResolveComboBoxValue(peer, comboBox);
-		}
+		var selectedValue = peer is FrameworkElementAutomationPeer { Owner: ComboBox comboBox }
+			? WebAssemblyAccessibility.GetComboBoxValue(comboBox)
+			: null;
 
 		NativeMethods.CreateComboBoxElement(
 			parentHandle,
@@ -493,11 +483,6 @@ internal static partial class SemanticElementFactory
 			isFocusable);
 		return true;
 	}
-
-	internal static string ResolveComboBoxValue(AutomationPeer peer, ComboBox comboBox)
-		=> peer.GetPattern(PatternInterface.Value) is IValueProvider valueProvider
-			? valueProvider.Value ?? string.Empty
-			: comboBox.GetSelectedValueTextForAutomation();
 
 	/// <summary>
 	/// Creates a listbox semantic element.
@@ -560,6 +545,19 @@ internal static partial class SemanticElementFactory
 			positionInSet,
 			sizeOfSet,
 			isFocusable);
+
+		// A plain list (e.g. ListBox) only gets aria-activedescendant from selection change events,
+		// so an item selected before its node existed must claim it here. ComboBox options are
+		// handled by the ComboBox head when the dropdown opens.
+		if (selected
+			&& peer is FrameworkElementAutomationPeer { Owner: SelectorItem item }
+			&& item is not ComboBoxItem
+			&& ItemsControl.ItemsControlFromItemContainer(item) is Selector selector
+			&& selector.IndexFromContainer(item) == selector.SelectedIndex)
+		{
+			NativeMethods.UpdateActiveDescendant(selector.Visual.Handle, handle);
+		}
+
 		return true;
 	}
 
@@ -993,6 +991,7 @@ internal static partial class SemanticElementFactory
 			colCount,
 			multiSelectable,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackGrid(peer, handle, rowCount, colCount);
 		return true;
 	}
 
@@ -1115,6 +1114,7 @@ internal static partial class SemanticElementFactory
 			colIndex,
 			sort,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackColumnHeader(peer, handle, sort);
 		return true;
 	}
 
@@ -1133,26 +1133,47 @@ internal static partial class SemanticElementFactory
 	}
 
 	/// <summary>
-	/// Resolves a column header's sort direction for aria-sort. UIA has no sort pattern and the
-	/// Community Toolkit DataGrid column-header peer does not expose sort state, so this reads the
-	/// generic ItemStatus channel ("ascending"/"descending") which an app — or an enhanced peer —
-	/// can populate. Returns null when no sort is advertised, so the JS omits aria-sort entirely.
+	/// Resolves a column header's sort direction for aria-sort. UIA has no sort pattern: an app (or an
+	/// enhanced peer) can report it through ItemStatus ("ascending"/"descending"), and the Community
+	/// Toolkit DataGrid column-header peer reports its column's SortDirection as the help text
+	/// "Ascending"/"Descending". Returns null when no sort is advertised, so the JS omits aria-sort.
 	/// </summary>
-	private static string? GetSortDirection(AutomationPeer peer)
+	/// <remarks>
+	/// The help text match relies on the Toolkit peer's literal, non-localized strings, and is only applied to
+	/// column-header nodes.
+	/// </remarks>
+	internal static string? GetSortDirection(AutomationPeer peer)
 	{
 		var status = peer.GetItemStatus();
-		if (string.IsNullOrEmpty(status))
+		if (!string.IsNullOrEmpty(status))
 		{
-			return null;
+			var normalized = status.ToLowerInvariant();
+			if (normalized.Contains("ascend"))
+			{
+				return "ascending";
+			}
+
+			if (normalized.Contains("descend"))
+			{
+				return "descending";
+			}
 		}
 
-		var normalized = status.ToLowerInvariant();
-		if (normalized.Contains("ascend"))
+		return GetSortFromHelpText(peer.GetHelpText());
+	}
+
+	// The description falls back to HelpText only without a FullDescription; an explicit one is always kept.
+	internal static bool IsSortOnlyDescription(AutomationPeer peer)
+		=> string.IsNullOrEmpty(peer.GetFullDescription()) && GetSortFromHelpText(peer.GetHelpText()) is not null;
+
+	internal static string? GetSortFromHelpText(string? helpText)
+	{
+		if (string.Equals(helpText, "Ascending", StringComparison.OrdinalIgnoreCase))
 		{
 			return "ascending";
 		}
 
-		if (normalized.Contains("descend"))
+		if (string.Equals(helpText, "Descending", StringComparison.OrdinalIgnoreCase))
 		{
 			return "descending";
 		}
@@ -1253,43 +1274,75 @@ internal static partial class SemanticElementFactory
 	}
 
 	/// <summary>
-	/// Resolves AutomationPeer collections to space-separated DOM element IDs.
+	/// The IDREF lists of an element's relationship attributes; an empty string means the attribute is absent.
 	/// </summary>
-	internal static bool ResolveRelationshipAttributes(
-		AutomationPeer peer,
-		out string? describedByIds,
-		out string? controlledIds,
-		out string? flowsToIds)
+	internal readonly record struct RelationshipIds(string LabelledBy, string DescribedBy, string Controls, string FlowTo)
 	{
-		describedByIds = ResolvePeerCollectionToIdList(peer.GetDescribedBy(), out var hasDescribedBy);
-		controlledIds = ResolvePeerCollectionToIdList(peer.GetControlledPeers(), out var hasControlledPeers);
-		flowsToIds = ResolvePeerCollectionToIdList(peer.GetFlowsTo(), out var hasFlowsTo);
-		return hasDescribedBy || hasControlledPeers || hasFlowsTo;
+		public static RelationshipIds None { get; } = new(string.Empty, string.Empty, string.Empty, string.Empty);
 	}
 
 	/// <summary>
-	/// Applies resolved ARIA relationship attributes (describedby, controls, flowto) to a semantic element.
+	/// Resolves the relationship IDREFs of a peer, keeping only targets that currently have a semantic node.
+	/// Returns whether the element has relationships at all, whether or not their targets are in the tree.
 	/// </summary>
-	internal static void ApplyRelationshipAttributes(
-		IntPtr handle,
-		string? describedByIds,
-		string? controlledIds,
-		string? flowsToIds,
-		bool clearMissing)
+	internal static bool ResolveRelationshipAttributes(AutomationPeer peer, out RelationshipIds ids)
 	{
-		if (describedByIds is not null || clearMissing)
+		var describedByIds = ResolvePeerCollectionToIdList(peer.GetDescribedBy(), out var hasDescribedBy);
+		var controlledIds = ResolvePeerCollectionToIdList(peer.GetControlledPeers(), out var hasControlledPeers);
+		var flowsToIds = ResolvePeerCollectionToIdList(peer.GetFlowsTo(), out var hasFlowsTo);
+		var labelledById = ResolveLabelledByIdRef(peer);
+
+		ids = new RelationshipIds(labelledById ?? string.Empty, describedByIds ?? string.Empty, controlledIds ?? string.Empty, flowsToIds ?? string.Empty);
+
+		return labelledById is not null || hasDescribedBy || hasControlledPeers || hasFlowsTo || DeclaresRelationships(peer);
+	}
+
+	// A Collapsed element has no automation peer (as in WinUI), so the peer queries above return nothing
+	// while every target is collapsed. The declared relationships still make the element a relationship source.
+	private static bool DeclaresRelationships(AutomationPeer peer)
+	{
+		if (peer is not FrameworkElementAutomationPeer { Owner: { } owner })
 		{
-			NativeMethods.UpdateAriaDescribedBy(handle, describedByIds ?? string.Empty);
+			return false;
 		}
 
-		if (controlledIds is not null || clearMissing)
+		return AutomationProperties.GetLabeledBy(owner) is not null
+			|| HasItems(owner.GetValue(AutomationProperties.DescribedByProperty))
+			|| HasItems(owner.GetValue(AutomationProperties.ControlledPeersProperty))
+			|| HasItems(owner.GetValue(AutomationProperties.FlowsToProperty));
+
+		// Read the raw values: the public getters create an empty collection on first access.
+		static bool HasItems(object? value) => value switch
 		{
-			NativeMethods.UpdateAriaControls(handle, controlledIds ?? string.Empty);
+			ICollection<DependencyObject> dependencyObjects => dependencyObjects.Count > 0,
+			ICollection<UIElement> elements => elements.Count > 0,
+			_ => false,
+		};
+	}
+
+	/// <summary>
+	/// Writes the relationship attributes that differ from the previously written ones.
+	/// </summary>
+	internal static void ApplyRelationshipAttributes(IntPtr handle, RelationshipIds previous, RelationshipIds current)
+	{
+		if (current.LabelledBy != previous.LabelledBy)
+		{
+			NativeMethods.UpdateAriaLabelledBy(handle, current.LabelledBy);
 		}
 
-		if (flowsToIds is not null || clearMissing)
+		if (current.DescribedBy != previous.DescribedBy)
 		{
-			NativeMethods.UpdateAriaFlowTo(handle, flowsToIds ?? string.Empty);
+			NativeMethods.UpdateAriaDescribedBy(handle, current.DescribedBy);
+		}
+
+		if (current.Controls != previous.Controls)
+		{
+			NativeMethods.UpdateAriaControls(handle, current.Controls);
+		}
+
+		if (current.FlowTo != previous.FlowTo)
+		{
+			NativeMethods.UpdateAriaFlowTo(handle, current.FlowTo);
 		}
 	}
 
@@ -1304,7 +1357,7 @@ internal static partial class SemanticElementFactory
 	/// Shared between the factory path and the generic <c>AddSemanticElement</c> path so both
 	/// emit the same attributes regardless of the resolved element type.
 	/// </remarks>
-	internal static void ApplyOwnerScopedAriaAttributes(UIElement owner, IntPtr handle)
+	internal static void ApplyOwnerScopedAriaAttributes(UIElement owner, AutomationPeer? peer, IntPtr handle)
 	{
 		// aria-level from AutomationProperties.Level (distinct from heading level, which is
 		// emitted by the heading factory). Level is a 1-based hierarchical position; negative means unset.
@@ -1314,11 +1367,9 @@ internal static partial class SemanticElementFactory
 			NativeMethods.UpdateAriaLevel(handle, level);
 		}
 
-		// aria-busy from AutomationProperties.ItemStatus. ItemStatus is a free-form status
-		// string ("New", "Busy", "Loading", ...); we map it conservatively to aria-busy only
-		// when it clearly conveys a busy/in-progress state.
-		var itemStatus = AutomationProperties.GetItemStatus(owner);
-		if (IsBusyStatus(itemStatus))
+		// aria-busy from ItemStatus. ItemStatus is a free-form status string ("New", "Busy", "Loading", ...);
+		// we map it conservatively to aria-busy only when it clearly conveys a busy/in-progress state.
+		if (IsBusyStatus(GetItemStatus(owner, peer)))
 		{
 			NativeMethods.UpdateAriaBusy(handle, true);
 		}
@@ -1333,10 +1384,17 @@ internal static partial class SemanticElementFactory
 	}
 
 	/// <summary>
+	/// Reads ItemStatus from the peer when there is one, so a peer overriding <c>GetItemStatusCore</c> is
+	/// honored, and from the attached property otherwise. Used both at creation and on runtime changes.
+	/// </summary>
+	internal static string? GetItemStatus(UIElement owner, AutomationPeer? peer)
+		=> peer is not null ? peer.GetItemStatus() : AutomationProperties.GetItemStatus(owner);
+
+	/// <summary>
 	/// Determines whether an <see cref="AutomationProperties.ItemStatusProperty"/> value
 	/// represents a busy / in-progress state that should surface as <c>aria-busy="true"</c>.
 	/// </summary>
-	private static bool IsBusyStatus(string? itemStatus)
+	internal static bool IsBusyStatus(string? itemStatus)
 	{
 		if (string.IsNullOrWhiteSpace(itemStatus))
 		{
@@ -1442,6 +1500,9 @@ internal static partial class SemanticElementFactory
 
 	private static partial class NativeMethods
 	{
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateActiveDescendant")]
+		internal static partial void UpdateActiveDescendant(IntPtr containerHandle, IntPtr activeItemHandle);
+
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateSplitButtonLabels")]
 		internal static partial void UpdateSplitButtonLabels(IntPtr handle, string? label, string? primaryLabel, string? secondaryLabel);
 

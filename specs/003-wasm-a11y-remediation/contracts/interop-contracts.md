@@ -187,13 +187,16 @@ arguments:
 
 ```text
 AddVirtualizedItem(containerHandle, itemHandle, index, totalCount, x, y, width, height,
-                  role, label, selected, automationId)
+                  role, label, ownsSelection, selectable, selected, active, automationId)
 ```
 
-`selected` is `bool?` / `boolean | null`; `null` omits `aria-selected`.
-`automationId` is a string mapped to `xamlautomationid`, never the name. Both
-attributes are refreshed or removed on reused nodes. Selection updates arriving
-before a queued realization must take precedence over its older state.
+`ownsSelection` is true when the container's selection model owns the items'
+`aria-selected` and its own `aria-activedescendant`; without one (an ItemsRepeater) a
+reused node keeps the state its own peer set. `selectable` controls whether
+`aria-selected` is emitted at all. `automationId` is a string mapped to
+`xamlautomationid`, never the name; it and the label are refreshed or removed on reused
+nodes. Selection updates arriving before a queued realization must take precedence over
+its older state.
 Live `IsSelected` notifications originate from the owner's item **data peer**, not
 a cast of the container's `FrameworkElementAutomationPeer` to
 `SelectorItemAutomationPeer`. This follows
@@ -206,16 +209,16 @@ Recycled containers release their item-peer `EventsSource` link. Direct
 `ItemCollection[index]` assignment raises `ItemChanged`, matching the pinned
 `ItemCollection_Partial.cpp::SetAt`, so that replacement follows the same lifecycle.
 
-`SemanticElements.updateComboBoxValue(handle, selectedValue)` updates a dedicated
-text node without replacing the accessible name or semantic child controls.
+`SemanticElements.updateComboBoxValue(handle, value)` updates a dedicated text node
+without replacing the accessible name or semantic child controls; a null value removes it.
 Select-only ComboBoxes still do not advertise WinUI's editable Value pattern.
 Their browser value uses the selection's displayed content, including
 `DisplayMemberPath`, rather than the data object's type name.
 
-`Accessibility.updateAriaControls(handle, idList)` owns authored `ControlledPeers`;
-`Accessibility.updateRuntimeAriaControls(handle, idList)` owns generated popup
-relationships. The emitted `aria-controls` is their de-duplicated union. Updating
-or clearing either source must leave the other intact.
+`Accessibility.updateAriaControls(handle, idList)` is the single writer of
+`aria-controls`. The managed side merges an open dropdown's generated listbox id into
+the authored `ControlledPeers`, so the emitted list is their de-duplicated union, and
+updating or clearing either source leaves the other intact.
 
 ## Contract sync rule
 

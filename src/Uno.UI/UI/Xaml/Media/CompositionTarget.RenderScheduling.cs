@@ -262,13 +262,14 @@ public partial class CompositionTarget
 
 		// Present in a finally: a swapchain that takes a device lock in AcquireRenderTarget releases it in
 		// Present, so a throwing frame would otherwise hold it forever and deadlock the next teardown.
+		Rect[]? presentDamage = null;
 		try
 		{
-			return Draw(swapChain, rootTransform, overlay);
+			return Draw(swapChain, out presentDamage, rootTransform, overlay);
 		}
 		finally
 		{
-			swapChain.Present();
+			swapChain.Present(presentDamage);
 			RaiseFramePresented();
 		}
 	}

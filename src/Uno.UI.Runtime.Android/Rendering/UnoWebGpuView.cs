@@ -6,7 +6,6 @@ using Android.OS;
 using Android.Runtime;
 using Android.Util;
 using Android.Views;
-using Android.Views.Autofill;
 using Android.Views.InputMethods;
 using AndroidX.Core.View;
 using Microsoft.UI.Xaml;
@@ -215,12 +214,25 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 		// Effect brushes read this while recording, so it must be set as soon as the renderer is known.
 		Microsoft.UI.Composition.Compositor.GetSharedCompositor().IsSoftwareRenderer =
 			init.Context.Kind == global::Uno.UI.Composition.Drawing.GraphicsContextKind.Software;
+		_activity.OnRendererAvailable();
 	}
 
 	private void RenderFrame(RenderSession session)
 	{
 		if (session.Context is not { } context)
 		{
+			return;
+		}
+
+		// The window is shared by every activity that has held it, but only the one driving it may present it:
+		// another view's frame would replay recordings made for the driving view's device into its own.
+		if (!_activity.DrivesWindow)
+		{
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug("Skipping a frame for an activity that no longer drives the window.");
+			}
+
 			return;
 		}
 
@@ -345,16 +357,17 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 	}
 
 	public override void Autofill(SparseArray values)
+		=> TextInputPlugin.Autofill(values);
+
+	public override bool IsVisibleToUserForAutofill(int virtualId)
+		=> TextInputPlugin.IsVisibleToUserForAutofill(virtualId);
+
+	public override void OnWindowFocusChanged(bool hasWindowFocus)
 	{
-		var count = values.Size();
-		for (int i = 0; i < count; i++)
+		base.OnWindowFocusChanged(hasWindowFocus);
+		if (hasWindowFocus)
 		{
-			var virtualId = values.KeyAt(i);
-			if (AndroidSkiaTextBoxNotificationsProviderSingleton.Instance.LiveTextBoxesMap.TryGetValue(virtualId, out var textBox))
-			{
-				var autofillValue = (AutofillValue)values.ValueAt(i)!;
-				textBox.Text = autofillValue.TextValue ?? string.Empty;
-			}
+			TextInputPlugin.OnWindowFocusGained();
 		}
 	}
 
