@@ -830,8 +830,9 @@ public class Given_InputPane
 			await WindowHelper.WaitForIdle();
 
 			Assert.IsTrue(presenter.ActualHeight > occludedTop, $"Test setup: the calendar ({presenter.ActualHeight:F1}px) must be taller than the area above the keyboard ({occludedTop:F1}).");
-			Assert.AreEqual(DependencyProperty.UnsetValue, presenter.ReadLocalValue(FrameworkElement.HeightProperty), "The calendar flyout presenter must not be given a height.");
-			Assert.AreEqual(DependencyProperty.UnsetValue, presenter.ReadLocalValue(FrameworkElement.WidthProperty), "The calendar flyout presenter must not be given a width.");
+			// FlyoutBase::Open sets the presenter's Width and Height to NaN; a resized presenter would have a size instead.
+			Assert.IsTrue(double.IsNaN(presenter.Height), $"The calendar flyout presenter must not be given a height ({presenter.Height}).");
+			Assert.IsTrue(double.IsNaN(presenter.Width), $"The calendar flyout presenter must not be given a width ({presenter.Width}).");
 		}
 		finally
 		{
