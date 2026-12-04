@@ -516,3 +516,31 @@ Describe 'Get-PlatformName' {
 		Get-PlatformName 'macOS Skia Runtime Tests' | Should -Be 'macOS Skia Runtime Tests'
 	}
 }
+
+Describe 'Get-BuildSnapshot' {
+	It 'reads a succeeded build without fetching test results' {
+		Mock -ModuleName MasterHealth Get-AdoTimeline { New-Timeline @(New-Rec 'p' $null 'Phase' 'Build' -Identifier 'build.Build') }
+		Mock -ModuleName MasterHealth Get-AdoFailedResults { throw 'should not be called' }
+		$s = Get-BuildSnapshot (New-AdoBuild 7 -Result 'succeeded')
+		$s.Signatures | Should -BeNullOrEmpty
+		$s.RanPhases | Should -Be @('build.Build')
+	}
+}
+
+Describe 'Get-RunsForResults' {
+	It 'returns no runs for no results' {
+		(Get-RunsForResults $null).Count | Should -Be 0
+		(Get-RunsForResults @()).Count | Should -Be 0
+	}
+}
+
+Describe 'ConvertTo-JsonArray' {
+	It 'writes a flat array for <Count> items' -ForEach @(
+		@{ Count = 0; Expected = '[]' }
+		@{ Count = 1; Expected = '[{"issue":1}]' }
+		@{ Count = 2; Expected = '[{"issue":1},{"issue":2}]' }
+	) {
+		$items = @(1..2 | Select-Object -First $Count | ForEach-Object { [ordered]@{ issue = $_ } })
+		ConvertTo-JsonArray $items | Should -Be $Expected
+	}
+}
