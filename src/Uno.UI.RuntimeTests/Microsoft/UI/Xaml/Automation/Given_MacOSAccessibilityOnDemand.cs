@@ -55,6 +55,7 @@ public class Given_MacOSAccessibilityOnDemand
 	}
 
 	[TestMethod]
+	[NativeAotCondition(RuntimeTestPlatforms.SkiaMacOS, "the RichEditBox is often missing from the native tree, https://github.com/unoplatform/uno/issues/27239")]
 	public async Task When_RichEditBox_Has_Header_Then_Placeholder_Is_Native_Placeholder()
 	{
 		var window = new Window();
