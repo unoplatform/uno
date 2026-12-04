@@ -250,6 +250,16 @@ public class Given_SpeechRecognizer
 	}
 
 	[TestMethod]
+	public async Task When_Disposed_Then_Recognition_Throws_ObjectDisposedException()
+	{
+		_sut.Dispose();
+
+		await Assert.ThrowsAsync<ObjectDisposedException>(() => _sut.RecognizeAsync().AsTask());
+		await Assert.ThrowsAsync<ObjectDisposedException>(() => _sut.ContinuousRecognitionSession.StartAsync().AsTask());
+		Assert.AreEqual(0, _engine.Calls.Count);
+	}
+
+	[TestMethod]
 	public async Task When_Recognized_Then_Confidence_And_Phrase_Timing_Are_Reported()
 	{
 		var recognition = _sut.RecognizeAsync().AsTask();
