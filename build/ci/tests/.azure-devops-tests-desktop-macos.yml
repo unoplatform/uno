@@ -12,6 +12,11 @@ parameters:
   renderer: 'Skia'
   # Runs on the flat-rate Intel agents instead of the per-minute Apple silicon pool. The job has no Xcode step.
   useFlatRatePool: false
+  # The app to test: the portable JIT build, or a NativeAOT publish (.azure-devops-tests-desktop-nativeaot-build.yml).
+  artifactName: 'samplesapp-desktop-skia'
+  nativeAot: false
+  # The NativeAOT build job, when it runs in the same stage.
+  dependsOn: ''
 
 jobs:
 
@@ -19,6 +24,8 @@ jobs:
   displayName: '${{ parameters.renderer }} Runtime Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
+  ${{ if ne(parameters.dependsOn, '') }}:
+    dependsOn: ${{ parameters.dependsOn }}
   ${{ if eq(parameters.renderer, 'WebGPU') }}:
     # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); on master nightly.
     condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))
@@ -32,7 +39,7 @@ jobs:
       vmImage: ${{ parameters.vmMacImage }}
 
   variables:
-    SamplesAppArtifactName: samplesapp-desktop-skia
+    SamplesAppArtifactName: ${{ parameters.artifactName }}
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
 
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
@@ -55,16 +62,18 @@ jobs:
 
   - template: ../templates/dotnet-install.yml
 
-  - script: |
-      # Build source generators for hot reload runtime tests
-      # Used to build the hot reload test secondary app during runtime tests
-      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
-      dotnet build -c Debug
-      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
-      dotnet build -c Debug
-      cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
-      dotnet build -c Debug
-    displayName: Build HR dependencies
+  # The ALC tests' secondary app; NativeAOT can't load it, and skips those tests.
+  - ${{ if ne(parameters.nativeAot, true) }}:
+    - script: |
+        # Build source generators for hot reload runtime tests
+        # Used to build the hot reload test secondary app during runtime tests
+        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+        dotnet build -c Debug
+        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+        dotnet build -c Debug
+        cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+        dotnet build -c Debug
+      displayName: Build HR dependencies
 
   - script: |
       chmod +x build/test-scripts/macos-skia-runtime-tests.sh
@@ -74,6 +83,7 @@ jobs:
       SamplesAppArtifactPath: $(SamplesAppArtifactPath)
       SamplesAppArtifactName: $(SamplesAppArtifactName)
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
+      UNO_TEST_APP_NATIVE: ${{ lower(parameters.nativeAot) }}
       ${{ if eq(parameters.renderer, 'WebGPU') }}:
         UNO_WEBGPU: 1
         UNO_WEBGPU_LOG: warn
@@ -81,7 +91,10 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'macOS (JIT) ${{ parameters.renderer }} Runtime Tests'
+      ${{ if eq(parameters.nativeAot, true) }}:
+        testRunTitle: 'macOS (NativeAOT) ${{ parameters.renderer }} Runtime Tests'
+      ${{ else }}:
+        testRunTitle: 'macOS (JIT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-macos${{ parameters.testResultLabel }}-runtime-tests-results.xml'
       # The run step's list-failed --report fails the job and annotates each failed test.
