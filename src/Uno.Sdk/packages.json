@@ -101,7 +101,7 @@
 	},
 	{
 		"group": "SkiaSharp",
-		"version": "4.156.1",
+		"version": "4.158.1",
 		"packages": [
 			"SkiaSharp.Skottie",
 			"SkiaSharp.Views.WinUI",
@@ -116,7 +116,7 @@
 	},
 	{
 		"group": "HarfBuzzSharp",
-		"version": "14.4.0.101",
+		"version": "15.0.0.1",
 		"packages": [
 			"HarfBuzzSharp.NativeAssets.Android",
 			"HarfBuzzSharp.NativeAssets.iOS",
