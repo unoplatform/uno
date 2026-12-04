@@ -269,8 +269,8 @@ internal sealed partial class FocusSynchronizer
 		// nearest semantic ancestor's when it has none) is the echo of mirroring XAML focus into the DOM
 		// (FocusSemanticElement, or a text control moving its native input onto its semantic node). Focusing
 		// again would re-apply it as Keyboard over the FocusState XAML gave it, or pull focus onto the ancestor.
-		var isEcho = control.XamlRoot is { } xamlRoot
-			&& FocusManager.GetFocusedElement(xamlRoot) is UIElement focused
+		var focused = control.XamlRoot is { } xamlRoot ? FocusManager.GetFocusedElement(xamlRoot) as UIElement : null;
+		var isEcho = focused is not null
 			&& (ReferenceEquals(focused, control) || _accessibility.ResolveToSemanticHandle(focused) == handle);
 
 		_isSyncing = true;
@@ -292,8 +292,8 @@ internal sealed partial class FocusSynchronizer
 			// is Zero — JS infers the owning composite from the active element.
 			NativeMethods.UpdateRovingTabindex(IntPtr.Zero, handle);
 
-			// Track for focus recovery
-			TrackFocusedElement(owner!);
+			// Track for focus recovery. An echo leaves XAML focus where it is, which may be a descendant of the control.
+			TrackFocusedElement(isEcho ? focused! : control);
 		}
 		catch (Exception ex)
 		{

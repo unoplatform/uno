@@ -33,6 +33,9 @@
 		// blur from a TextBox that already lost it cannot detach its successor's input.
 		private static currentHandle: number = 0;
 
+		// Visual handle of the text control last focused through its semantic input (accessibility enabled), or 0.
+		private static semanticEntryHandle: number = 0;
+
 		// Bumped by focus()/detachCore() to supersede the deferred detach scheduled by blur():
 		// a blur immediately followed by a focus is a TextBox-to-TextBox move, and detaching
 		// would needlessly dismiss the soft keyboard (see blur).
@@ -211,14 +214,14 @@
 				// A tap that moves focus elsewhere is still honored, since managed code blurs the input itself.
 				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick =
 					(ev.pointerType === "touch" || ev.pointerType === "pen")
-					&& document.activeElement?.id === UnoDomIds.input;
+					&& BrowserInvisibleTextBoxViewExtension.isEntryInput(document.activeElement);
 			}, { capture: true });
 
 			// focusin bubbles (unlike focus), so a single document-level listener catches the
 			// invisible input regardless of when it is (re)created.
 			document.addEventListener("focusin", (ev: FocusEvent) => {
 				const target = ev.target as HTMLElement;
-				if (target?.id === UnoDomIds.input
+				if (BrowserInvisibleTextBoxViewExtension.isEntryInput(target)
 					&& (BrowserInvisibleTextBoxViewExtension.lastPointerType === "touch"
 						|| BrowserInvisibleTextBoxViewExtension.lastPointerType === "pen")) {
 					BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = true;
@@ -235,6 +238,35 @@
 			};
 			document.addEventListener("mousedown", swallow, { capture: true });
 			document.addEventListener("click", swallow, { capture: true });
+		}
+
+		// The retarget and semantic paths of focus() can keep the input focused, so no focusin fires to arm the guard.
+		private static armTrailingClickGuard() {
+			if (BrowserInvisibleTextBoxViewExtension.lastPointerType === "touch"
+				|| BrowserInvisibleTextBoxViewExtension.lastPointerType === "pen") {
+				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = true;
+			}
+		}
+
+		// The element a text control edits through: the shared input or, with accessibility enabled, its semantic input.
+		private static isEntryInput(element: Element | null): boolean {
+			return element?.id === UnoDomIds.input || BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(element);
+		}
+
+		private static isSemanticTextInput(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
+			return element?.id.startsWith("uno-semantics-") === true
+				&& (element instanceof HTMLTextAreaElement
+					|| (element instanceof HTMLInputElement && (element.type === "text" || element.type === "password")));
+		}
+
+		// The input the focused text control edits through, for keyboard option updates.
+		private static entryInput(): HTMLInputElement | HTMLTextAreaElement | null {
+			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+			if (input) {
+				return input;
+			}
+			const semanticInput = document.getElementById(`uno-semantics-${BrowserInvisibleTextBoxViewExtension.semanticEntryHandle}`);
+			return BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(semanticInput) ? semanticInput : null;
 		}
 
 		private static createInput(isPasswordBox: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string) {
@@ -589,14 +621,14 @@
 		}
 
 		public static setEnterKeyHint(enterKeyHint: string) {
-			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+			const input = BrowserInvisibleTextBoxViewExtension.entryInput();
 			if (input) {
 				input.setAttribute("enterkeyhint", enterKeyHint);
 			}
 		}
 
 		public static setInputMode(inputMode: string) {
-			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+			const input = BrowserInvisibleTextBoxViewExtension.entryInput();
 			if (input) {
 				input.setAttribute("inputmode", inputMode);
 			}
@@ -638,15 +670,24 @@
 			// browser-initiated blur would unfocus the TextBox (focus bouncing off and back on).
 			const semanticElement = document.getElementById(`uno-semantics-${handle}`);
 			if (semanticElement) {
+				if (BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(semanticElement)) {
+					semanticElement.setAttribute("inputmode", inputMode);
+					semanticElement.setAttribute("enterkeyhint", enterKeyHint);
+				}
 				if (document.activeElement !== semanticElement) {
-					BrowserInvisibleTextBoxViewExtension.runSuppressingBlur(() => semanticElement.focus({ preventScroll: true }));
+					// Focused as managed-initiated: in multithreaded WASM its focus notification would reach the UI thread
+					// late, possibly after focus moved on, and pull focus back to this control.
+					Accessibility.focusSemanticElement(Number(handle));
 				}
 				if (document.activeElement === semanticElement) {
+					BrowserInvisibleTextBoxViewExtension.semanticEntryHandle = Number(handle);
 					BrowserInvisibleTextBoxViewExtension.detach();
+					BrowserInvisibleTextBoxViewExtension.armTrailingClickGuard();
 					return false;
 				}
 			}
 
+			BrowserInvisibleTextBoxViewExtension.semanticEntryHandle = 0;
 			const existingInput = BrowserInvisibleTextBoxViewExtension.inputElement;
 			if (existingInput != null && BrowserInvisibleTextBoxViewExtension.canRetarget(existingInput, isPassword, acceptsReturn)) {
 				// Reuse the shared input in place: mobile browsers keep the soft keyboard up across
@@ -685,12 +726,7 @@
 			BrowserInvisibleTextBoxViewExtension.inputElement.dataset.unoPlacement =
 				BrowserInvisibleTextBoxViewExtension.keepsInputOffscreen ? "offscreen" : "tracking";
 
-			// The retarget path keeps the input focused, so no focusin fires and the trailing-click
-			// guard never arms; arm it here for both paths (see installTrailingClickGuard).
-			if (BrowserInvisibleTextBoxViewExtension.lastPointerType === "touch"
-				|| BrowserInvisibleTextBoxViewExtension.lastPointerType === "pen") {
-				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = true;
-			}
+			BrowserInvisibleTextBoxViewExtension.armTrailingClickGuard();
 			return true;
 		}
 

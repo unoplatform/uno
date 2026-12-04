@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
+using Uno.UI.Xaml.Controls;
 using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
@@ -61,6 +62,26 @@ public class Given_WasmAccessibleTextBoxFocus
 
 		Assert.IsFalse(StopWatchingSharedInput(), $"The PasswordBox should edit through its semantic input, not the shared hidden input {DescribeWindowFocus()}.");
 		CollectionAssert.AreEqual(new[] { "GotFocus" }, log, string.Join(", ", log));
+	}
+
+	[TestMethod]
+	public async Task When_TextBox_Focused_Then_Semantic_Input_Gets_Keyboard_Options()
+	{
+		var textBox = new TextBox { InputScope = CreateInputScope(InputScopeNameValue.Number) };
+		TextBoxExtensions.SetInputReturnType(textBox, InputReturnType.Search);
+		await LoadAsync(textBox);
+
+		textBox.Focus(FocusState.Keyboard);
+		await SettleAsync();
+
+		Assert.AreEqual("numeric", GetSemanticAttribute(textBox, "inputmode"), "The semantic input is the one the soft keyboard opens for.");
+		Assert.AreEqual("search", GetSemanticAttribute(textBox, "enterkeyhint"));
+
+		// Like the shared input, the focused semantic input follows option changes.
+		textBox.InputScope = CreateInputScope(InputScopeNameValue.EmailSmtpAddress);
+		await SettleAsync();
+
+		Assert.AreEqual("email", GetSemanticAttribute(textBox, "inputmode"));
 	}
 
 	[TestMethod]
@@ -121,6 +142,13 @@ public class Given_WasmAccessibleTextBoxFocus
 
 		CollectionAssert.AreEqual(new[] { "GotFocus" }, log, $"{string.Join(", ", log)} (browser raised focus: {raised})");
 		Assert.AreSame(inner, FocusManager.GetFocusedElement(inner.XamlRoot), "The echo should not move focus onto the outer button.");
+	}
+
+	private static InputScope CreateInputScope(InputScopeNameValue nameValue)
+	{
+		var scope = new InputScope();
+		scope.Names.Add(new InputScopeName(nameValue));
+		return scope;
 	}
 
 	private static Task<(T Control, List<string> Log)> LoadAsync<T>(T control) where T : Control
