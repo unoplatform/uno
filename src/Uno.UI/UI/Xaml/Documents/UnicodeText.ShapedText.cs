@@ -370,6 +370,8 @@ internal readonly partial struct UnicodeText
 					}
 				}
 
+				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
+
 				var clusterBreaks = new LinkedList<Cluster>();
 				foreach (var shapingRun in new ShapingRunEnumerator(runBreaks, scriptBreaks, bidiBreaks, fontBreaks))
 				{
