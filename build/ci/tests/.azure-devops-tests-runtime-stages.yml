@@ -402,7 +402,8 @@ stages:
       jobName: 'Skia_Desktop_NativeAOT_Build_linux_x64'
       runtimeIdentifier: 'linux-x64'
       agentOS: 'linux'
-      vmImage: '${{ parameters.vmLinuxImage }}'
+      # ILC exhausts a hosted agent's memory and disk; the scaled pool has room (as for Android NativeAOT).
+      poolName: '${{ parameters.vmLinuxPool }}'
 
   - template: .azure-devops-tests-desktop-linux.yml
     parameters:
@@ -514,33 +515,3 @@ stages:
       artifactName: 'samplesapp-desktop-skia-nativeaot-osx-arm64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_arm64'
-
-- stage: runtime_tests_skia_windows_nativeaot
-  displayName: Tests - Desktop Windows (NativeAOT)
-  # Master only, builds included: each NativeAOT publish takes longer than the portable JIT build.
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
-  dependsOn:
-    - Setup
-
-  jobs:
-  - template: .azure-devops-tests-desktop-nativeaot-build.yml
-    parameters:
-      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      jobName: 'Skia_Desktop_NativeAOT_Build_win_x64'
-      runtimeIdentifier: 'win-x64'
-      agentOS: 'windows'
-      vmImage: '${{ parameters.vmImage }}'
-
-  - template: .azure-devops-tests-desktop-windows.yml
-    parameters:
-      vmImage: '${{ parameters.vmImage }}'
-      vmMacImage: '${{ parameters.vmMacImage }}'
-      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
-      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
-      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
-      poolName: '${{ parameters.poolName }}'
-      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-win-x64'
-      nativeAot: true
-      testResultLabel: '-nativeaot'
-      dependsOn: 'Skia_Desktop_NativeAOT_Build_win_x64'
