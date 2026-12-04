@@ -312,7 +312,8 @@ stages:
       useWeston: 'true'
       runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Wayland'
-      testRunTitle: 'Linux Wayland Skia Runtime Tests'
+      hostLabel: 'Wayland '
+      testRunTitle: 'Linux Wayland (JIT) Skia Runtime Tests'
       testResultLabel: '-wayland'
 
 - stage: runtime_tests_skia_linux_framebuffer
@@ -452,8 +453,29 @@ stages:
       useXvfb: 'false'
       runSnapshotTests: false
       jobPrefix: 'Skia_Linux_NativeAOT_Framebuffer'
+      hostLabel: 'Framebuffer '
       testRunTitle: 'Linux Framebuffer (NativeAOT) Skia Runtime Tests'
       testResultLabel: '-framebuffer-nativeaot'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useXvfb: 'false'
+      useWeston: 'true'
+      runSnapshotTests: false
+      jobPrefix: 'Skia_Linux_NativeAOT_Wayland'
+      hostLabel: 'Wayland '
+      testRunTitle: 'Linux Wayland (NativeAOT) Skia Runtime Tests'
+      testResultLabel: '-wayland-nativeaot'
       artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
