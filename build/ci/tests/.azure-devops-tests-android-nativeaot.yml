@@ -14,7 +14,7 @@ parameters:
 
 jobs:
 ##
-## Android+NativeAOT
+## Android (NativeAOT)
 ##
 
 - job: ${{ parameters.jobName }}
@@ -77,7 +77,7 @@ jobs:
       UNO_UITEST_APP_ID=uno.platform.samplesapp.skia.nativeaot \
         $(build.sourcesdirectory)/build/test-scripts/android-run-skia-runtime-tests.sh
 
-    displayName: Run Android+NativeAOT ${{ parameters.renderer }} Runtime Tests
+    displayName: Run Android (NativeAOT) ${{ parameters.renderer }} Runtime Tests
     env:
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
       UNO_TEST_APP_EXTRAS: ${{ parameters.appExtras }}
@@ -85,7 +85,7 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Android+NativeAOT ${{ parameters.renderer }} Runtime Tests'
+      testRunTitle: 'Android (NativeAOT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/*TestResult*.xml'
       failTaskOnFailedTests: true

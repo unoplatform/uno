@@ -88,7 +88,7 @@ stages:
       browserSize: '1280x800'
 
 - stage: runtime_tests_skia_android
-  displayName: Tests - Android
+  displayName: Tests - Android (JIT)
   dependsOn:
     - Setup
 
@@ -115,7 +115,7 @@ stages:
       condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
 
 - stage: runtime_tests_skia_android_nativeaot
-  displayName: Tests - Android+NativeAOT
+  displayName: Tests - Android (NativeAOT)
   # Master only: its build alone takes longer than a pull request's JIT build and tests together.
   condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
   dependsOn:
