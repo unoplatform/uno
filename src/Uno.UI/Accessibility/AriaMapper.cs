@@ -9,7 +9,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
-namespace Uno.UI.Runtime.Skia;
+namespace Uno.UI.Runtime;
 
 /// <summary>
 /// Maps automation peers to ARIA attributes and semantic element types.
@@ -31,6 +31,7 @@ public static class AriaMapper
 		{ AutomationControlType.ListItem, "option" },
 		{ AutomationControlType.Menu, "menu" },
 		{ AutomationControlType.MenuItem, "menuitem" },
+		{ AutomationControlType.MenuBar, "menubar" },
 		{ AutomationControlType.Tab, "tablist" },
 		{ AutomationControlType.TabItem, "tab" },
 		{ AutomationControlType.Tree, "tree" },
@@ -47,6 +48,8 @@ public static class AriaMapper
 		{ AutomationControlType.ToolTip, "tooltip" },
 		{ AutomationControlType.DataGrid, "grid" },
 		{ AutomationControlType.DataItem, "row" },
+		{ AutomationControlType.Table, "table" },
+		{ AutomationControlType.Separator, "separator" },
 		{ AutomationControlType.Document, "document" },
 		{ AutomationControlType.Window, "dialog" },
 		{ AutomationControlType.Pane, "region" },
@@ -115,6 +118,7 @@ public static class AriaMapper
 			AutomationControlType.Tree => SemanticElementType.Tree,
 			AutomationControlType.TreeItem => SemanticElementType.TreeItem,
 			AutomationControlType.DataGrid => SemanticElementType.Grid,
+			AutomationControlType.SplitButton => SemanticElementType.SplitButton,
 			AutomationControlType.DataItem => SemanticElementType.GridRow,
 			AutomationControlType.Menu => SemanticElementType.Menu,
 			AutomationControlType.MenuItem => SemanticElementType.MenuItem,
@@ -169,6 +173,11 @@ public static class AriaMapper
 		if (peer.IsPassword())
 		{
 			return SemanticElementType.Password;
+		}
+
+		if (peer is FrameworkElementAutomationPeer { Owner: Microsoft.UI.Xaml.Controls.RichEditBox })
+		{
+			return SemanticElementType.TextArea;
 		}
 
 		if (peer is FrameworkElementAutomationPeer frameworkPeer &&
@@ -320,6 +329,15 @@ public static class AriaMapper
 				{
 					attributes.HasPopup = "menu";
 				}
+				else if (peer is SplitButtonAutomationPeer or DropDownButtonAutomationPeer)
+				{
+					// SplitButton's secondary area and DropDownButton both open a menu flyout.
+					// Keyed on the concrete peer types on purpose: DropDownButton reports the
+					// Button control type and Expander ALSO reports Button + ExpandCollapse (for
+					// inline expand/collapse) — so a control-type check would wrongly tag Expander
+					// as a menu button. Expander still gets aria-expanded, just not aria-haspopup.
+					attributes.HasPopup = "menu";
+				}
 			}
 
 			if (peer.GetPattern(PatternInterface.Selection) is ISelectionProvider selectionProvider)
@@ -427,8 +445,9 @@ public static class AriaMapper
 			// 2. Explicit owner-side fallback for LabeledBy / Name.
 			// In most cases peer.GetName() already covers these, but some peers can still
 			// surface an empty name while the owner metadata is available.
+			// A Collapsed labeller gets no peer from GetOrCreateAutomationPeer, so as in WinUI it contributes no name.
 			var labeledBy = AutomationProperties.GetLabeledBy(owner);
-			if (labeledBy is TextBlock labelTextBlock && !string.IsNullOrEmpty(labelTextBlock.Text))
+			if (labeledBy is TextBlock { Visibility: Visibility.Visible } labelTextBlock && !string.IsNullOrEmpty(labelTextBlock.Text))
 			{
 				return labelTextBlock.Text;
 			}
@@ -573,6 +592,10 @@ public static class AriaMapper
 		};
 	}
 
+	internal static bool CanExposeLandmarkRole(string? landmarkRole, bool hasAccessibleName)
+		=> !string.IsNullOrEmpty(landmarkRole) &&
+			(landmarkRole is not ("region" or "form") || hasAccessibleName);
+
 	/// <summary>
 	/// Gets the pattern capabilities for an automation peer.
 	/// </summary>
@@ -647,7 +670,9 @@ public enum SemanticElementType
 	/// <summary>div with role="menu"</summary>
 	Menu,
 	/// <summary>div with role="menuitem"</summary>
-	MenuItem
+	MenuItem,
+	/// <summary>role="group" holding the primary and menu buttons of a split button</summary>
+	SplitButton
 }
 
 /// <summary>

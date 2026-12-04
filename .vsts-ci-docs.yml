@@ -2,6 +2,7 @@ trigger:
   branches:
     include:
       - master
+      - servicing/*
       - release/beta/*
       - release/stable/*
       - feature/*
@@ -10,11 +11,15 @@ trigger:
     include:
       - doc/**
       - '**/*.md'
+    exclude:
+      # WinUI port sync reports are not part of the docs
+      - build/winui-sync/
 
 pr: 
   branches:
     include:
       - master
+      - servicing/*
       - release/beta/*
       - release/stable/*
       - feature/*
@@ -23,6 +28,9 @@ pr:
     include:
       - doc/**
       - '**/*.md'
+    exclude:
+      # WinUI port sync reports are not part of the docs
+      - build/winui-sync/
 
 variables:
   windowsScaledPool: 'Windows2025-20260622-1'
@@ -30,8 +38,8 @@ variables:
 
   enable_dotnet_cache: true
   enable_emsdk_cache: true
-  GlobalUnoCheckVersion: '1.35.0-dev.65'
-  DotNetSdkVersion: '11.0.100-preview.7.26381.103'
+  GlobalUnoCheckVersion: '1.35.0-dev.119'
+  DotNetSdkVersion: '11.0.100'
 
   netCurrentTargetFramework: 'net11.0'
   netPreviousTargetFramework: 'net10.0'

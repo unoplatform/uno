@@ -37,6 +37,7 @@ public partial class ComboBox : Selector
 	private TextBlock? _placeholderTextBlock;
 	private ContentPresenter? m_tpHeaderContentPresenterPart;
 	private Border? m_tpDropDownOverlayPart;
+	private FrameworkElement? m_tpBackgroundPart;
 
 	private int m_indexForcedToUnselectedVisual = -1;
 	private int m_indexForcedToSelectedVisual = -1;
@@ -90,6 +91,7 @@ public partial class ComboBox : Selector
 		m_tpContentPresenterPart = _contentPresenter;
 		_placeholderTextBlock = this.GetTemplateChild("PlaceholderTextBlock") as TextBlock;
 		m_tpDropDownOverlayPart = this.GetTemplateChild("DropDownOverlay") as Border;
+		m_tpBackgroundPart = this.GetTemplateChild("Background") as FrameworkElement;
 		m_tpEditableTextPart = this.GetTemplateChild("EditableText") as TextBox;
 
 		if (_popup is Popup popup)
@@ -467,14 +469,8 @@ public partial class ComboBox : Selector
 	/// This is required by some apps trying to emulate the native iPhone look for ComboBox.
 	/// The standard popup layouter works like on Windows, and doesn't stretch to take the full size of the screen.
 	/// </remarks>
-	public bool IsPopupFullscreen
-	{
-		get => GetIsPopupFullscreenValue();
-		set => SetIsPopupFullscreenValue(value);
-	}
-
 	[GeneratedDependencyProperty(DefaultValue = false)]
-	public static DependencyProperty IsPopupFullscreenProperty { get; } = CreateIsPopupFullscreenProperty();
+	public partial bool IsPopupFullscreen { get; set; }
 
 	/// <summary>
 	/// Sets the light-dismiss colour, if the overlay is enabled. The external API for modifying this is to override the PopupLightDismissOverlayBackground, etc, static resource values.
@@ -560,6 +556,12 @@ public partial class ComboBox : Selector
 		}
 	}
 
+	/// <summary>
+	/// The element the drop-down is placed and sized against: the template's Background part when present, so a Header
+	/// or Description doesn't shift it, else the ComboBox itself (WinUI's TransformComboBoxToVisual and ArrangePopup).
+	/// </summary>
+	private FrameworkElement GetDropDownReference() => m_tpBackgroundPart ?? this;
+
 	private class DropDownLayouter : Popup.IDynamicPopupLayouter
 	{
 		private ManagedWeakReference _combo;
@@ -585,6 +587,8 @@ public partial class ComboBox : Selector
 				return new Size();
 			}
 
+			var reference = combo.GetDropDownReference();
+
 			// Inject layouting constraints
 			// Note: Even if this is ugly (as we should never alter properties of a random child like this),
 			//		 it's how UWP behaves (but it does that only if the child is a Border, otherwise everything is messed up).
@@ -598,24 +602,24 @@ public partial class ComboBox : Selector
 			{
 				// In full screen mode, we want the popup to stretch horizontally, so we set MinWidth and MaxWidth to the available width.
 				// However, we don't want it to stretch vertically.
-				// We want the height to exactly show all the items, i.e, combo.ActualHeight * combo.Items.Count. However, we want to limit that by
+				// We want the height to exactly show all the items, i.e, reference.ActualHeight * combo.Items.Count. However, we want to limit that by
 				// both MaxDropDownHeight and visible height (quite similar to non-fullscreen mode).
 				// This also allows the child to set MinHeight and provide a VerticalAlignment
-				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, combo.ActualHeight * combo.Items.Count));
+				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, reference.ActualHeight * combo.Items.Count));
 
 				child.MinWidth = available.Width;
 				child.MaxWidth = available.Width;
-				child.MinHeight = combo.ActualHeight;
+				child.MinHeight = reference.ActualHeight;
 				child.MaxHeight = maxHeight;
 			}
 			else
 			{
 				// Set the popup child as max 9 x the height of the combo
 				// (UWP seams to actually limiting to 9 visible items ... which is not necessarily the 9 x the combo height)
-				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, combo.ActualHeight * _itemsToShow));
+				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, reference.ActualHeight * _itemsToShow));
 
-				child.MinHeight = combo.ActualHeight;
-				child.MinWidth = combo.ActualWidth;
+				child.MinHeight = reference.ActualHeight;
+				child.MinWidth = reference.ActualWidth;
 				child.MaxHeight = maxHeight;
 				child.MaxWidth = visibleSize.Width;
 
@@ -676,7 +680,8 @@ public partial class ComboBox : Selector
 				return;
 			}
 
-			var comboRect = combo.GetAbsoluteBoundsRect();
+			var reference = combo.GetDropDownReference();
+			var comboRect = reference.GetAbsoluteBoundsRect();
 			var frame = new Rect(comboRect.Location, desiredSize.AtMost(visibleBounds.Size));
 
 			// On windows, the popup is Y-aligned accordingly to the selected item in order to keep
@@ -737,7 +742,7 @@ public partial class ComboBox : Selector
 						// As we don't scroll into view to the selected item, this case seems awkward if the selected item
 						// is not directly visible (i.e. without scrolling) when the drop-down appears.
 						// So if we detect that we should had to scroll to make it visible, we don't try to appear above!
-						&& (itemsCount <= _itemsToShow && frame.Height < (combo.ActualHeight * _itemsToShow) - 3):
+						&& (itemsCount <= _itemsToShow && frame.Height < (reference.ActualHeight * _itemsToShow) - 3):
 					frame.Y = comboRect.Bottom - frame.Height;
 					break;
 				case DropDownPlacement.Centered:

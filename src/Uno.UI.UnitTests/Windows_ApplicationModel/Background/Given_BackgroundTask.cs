@@ -13,7 +13,7 @@ using Windows.ApplicationModel.Background;
 
 namespace Uno.UI.Tests.Windows_ApplicationModel.Background;
 
-[TestClass]
+[UITestClass]
 public class Given_BackgroundTask
 {
 	private static readonly TestScheduler Scheduler = new();

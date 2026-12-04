@@ -19,6 +19,7 @@ using Uno.UI;
 using Uno.UI.Extensions;
 using Uno.UI.Xaml.Controls;
 using Uno.Foundation.Logging;
+using Microsoft.UI.Xaml.Media;
 
 using _Panel = Microsoft.UI.Xaml.Controls.Panel;
 
@@ -202,7 +203,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnLoading(FrameworkElement frameworkElement, object args)
 		{
-			foreach (var parent in OwnerPanel.GetVisualAncestry())
+			foreach (var parent in VisualTreeHelper.EnumerateVisualParents(OwnerPanel))
 			{
 				if (parent is ScrollViewer scrollViewer && ScrollViewer == null)
 				{
@@ -501,7 +502,6 @@ namespace Microsoft.UI.Xaml.Controls
 			OwnerPanel.ShouldInterceptInvalidate = ShouldMeasuredBreadthStretch;
 
 			Generator.ClearScrappedViews();
-			Generator.UpdateVisibilities();
 
 			OwnerPanel.ShouldInterceptInvalidate = false;
 		}
@@ -719,11 +719,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (ScrollOrientation == Orientation.Vertical)
 			{
-				ScrollViewer?.ChangeView(null, ScrollViewer.VerticalOffset + scrollAdjustment, null, disableAnimation: true);
+				ScrollViewer?.ChangeViewForLayoutAdjustment(null, ScrollViewer.VerticalOffset + scrollAdjustment);
 			}
 			else
 			{
-				ScrollViewer?.ChangeView(ScrollViewer.HorizontalOffset + scrollAdjustment, null, null, disableAnimation: true);
+				ScrollViewer?.ChangeViewForLayoutAdjustment(ScrollViewer.HorizontalOffset + scrollAdjustment, null);
 			}
 		}
 
@@ -1447,7 +1447,7 @@ namespace Microsoft.UI.Xaml.Controls
 				: end - viewportExtent;
 
 			// the scrollable zone can contains a padding from the ItemsPresenter, in which case:
-			var padding = ItemsControl?.ItemsPresenter?.Padding ?? Thickness.Empty;
+			var padding = ItemsControl?.ItemsPresenter?.Padding ?? default(Thickness);
 			if (padding != default)
 			{
 				// add leading padding except for first item

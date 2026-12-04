@@ -1,9 +1,37 @@
-﻿namespace Microsoft.UI.Xaml.Automation.Peers;
+﻿#nullable enable
+
+using System.Collections.Generic;
+using Microsoft.UI.Xaml.Automation;
+
+namespace Microsoft.UI.Xaml.Automation.Peers;
 
 internal interface IAutomationPeerListener
 {
 	void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue);
 	void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId);
+	void NotifyStructureChangedEvent(AutomationPeer peer, AutomationStructureChangeType structureChangeType, AutomationPeer? child);
+	void NotifyAccessibilityViewChanged(
+		global::Microsoft.UI.Xaml.UIElement element,
+		AccessibilityView oldValue,
+		AccessibilityView newValue)
+	{
+		if (element.GetOrCreateAutomationPeer() is { } peer)
+		{
+			NotifyAutomationEvent(peer, AutomationEvents.StructureChanged);
+		}
+	}
+
+	/// <summary>
+	/// Raised for an attached automation property change on an element that has no automation peer.
+	/// Bridges that expose such elements anyway (e.g. a live region on a plain panel) use it to stay in sync.
+	/// </summary>
+	void NotifyOwnerPropertyChanged(
+		global::Microsoft.UI.Xaml.UIElement element,
+		AutomationProperty automationProperty,
+		object oldValue,
+		object newValue)
+	{
+	}
 
 	/// <summary>
 	/// Mirrors WinUI's <c>CAutomationPeer::InvalidatePeer</c>: re-evaluate the peer's
@@ -15,6 +43,7 @@ internal interface IAutomationPeerListener
 	/// </summary>
 	void NotifyInvalidatePeer(AutomationPeer peer);
 	void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId);
+	void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData);
 	void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId);
 	bool ListenerExistsHelper(AutomationEvents eventId);
 }

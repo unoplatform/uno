@@ -1,0 +1,29 @@
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+#if __APPLE_UIKIT__
+using UIKit;
+#endif
+using Uno.UI;
+using Uno.UI.Samples.Controls;
+using Uno.UI.Extensions;
+
+namespace UITests.Windows_UI_Xaml_Controls.ScrollViewerTests
+{
+	[Sample("ScrollViewer")]
+	public sealed partial class ScrollViewer_Padding : Page
+	{
+		public ScrollViewer_Padding()
+		{
+			this.InitializeComponent();
+
+			Loaded += OnLoaded;
+		}
+
+		private async void OnLoaded(object sender, RoutedEventArgs e)
+		{
+			await Task.Delay(300);
+			layout.Text = this.TreeGraph();
+		}
+	}
+}

@@ -11,19 +11,28 @@
 		<_UnoProjectSystemPackageReference Include="Uno.Settings.DevServer" ProjectSystem="true" PrivateAssets="all" />
 	</ItemGroup>
 
+	<!--
+		The three development-time packages below (Hot Design, App MCP, DevServer) are absent from the
+		Release graph, not merely asset-excluded. IncludeAssets="None" still resolves, downloads and audits
+		the whole closure, and does not stop the package's analyzers from loading
+		(https://github.com/dotnet/sdk/issues/1212) - so re-adding an "excluded" Release entry for any of
+		them puts it back in every shipped app's dependency closure.
+	-->
 	<ItemGroup Condition=" ('$(_ImplicitRestoreOutputType)' == 'WinExe' OR '$(_ImplicitRestoreOutputType)' == 'Exe') AND '$(UnoDisableHotDesign)' != 'true' ">
 		<_UnoProjectSystemPackageReference Include="Uno.UI.HotDesign" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
-		<_UnoProjectSystemPackageReference Include="Uno.UI.HotDesign" ProjectSystem="true" Exclude="all" IncludeAssets="None" Condition="$(Optimize) == 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" ('$(_ImplicitRestoreOutputType)' == 'WinExe' OR '$(_ImplicitRestoreOutputType)' == 'Exe') AND '$(UnoDisableMCPSupport)' != 'true' ">
 		<_UnoProjectSystemPackageReference Include="Uno.UI.App.Mcp" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
-		<_UnoProjectSystemPackageReference Include="Uno.UI.App.Mcp" ProjectSystem="true" Exclude="all" IncludeAssets="None" Condition="$(Optimize) == 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition=" '$(_ImplicitRestoreOutputType)' == 'WinExe' OR '$(_ImplicitRestoreOutputType)' == 'Exe' ">
 		<_UnoProjectSystemPackageReference Include="Uno.WinUI.DevServer" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
-		<_UnoProjectSystemPackageReference Include="Uno.WinUI.DevServer" ProjectSystem="true" Exclude="all" IncludeAssets="None" Condition="$(Optimize) == 'true'" />
+	</ItemGroup>
+
+	<!-- When to reference it: _UnoHotTestingReferenced (Uno.Common.targets). The tests that use it are excluded from the builds without it (Uno.DefaultItems.targets). -->
+	<ItemGroup Condition=" '$(_UnoHotTestingReferenced)' == 'true' ">
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting" ProjectSystem="true" PrivateAssets="all" />
 	</ItemGroup>
 
 	<Choose>
@@ -76,12 +85,6 @@
 		<_UnoProjectSystemPackageReference Include="Uno.Themes.WinUI.Markup" ProjectSystem="true" Condition="$(UnoFeatures.Contains(';csharpmarkup;'))" />
 	</ItemGroup>
 
-	<ItemGroup Condition="$(UnoFeatures.Contains(';prism;'))">
-		<_UnoProjectSystemPackageReference Include="Prism.Uno.WinUI" ProjectSystem="true" Condition="!$(_IsExecutable)" />
-		<_UnoProjectSystemPackageReference Include="Prism.DryIoc.Uno.WinUI" ProjectSystem="true" Condition="$(_IsExecutable)" />
-		<_UnoProjectSystemPackageReference Include="Prism.Uno.WinUI.Markup" ProjectSystem="true" Condition="$(UnoFeatures.Contains(';csharpmarkup;'))" />
-	</ItemGroup>
-
 	<ItemGroup Condition="$(UnoFeatures.Contains(';dsp;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Dsp.Tasks" ProjectSystem="true" />
 	</ItemGroup>
@@ -90,12 +93,30 @@
 		<_UnoProjectSystemPackageReference Include="CommunityToolkit.Mvvm" ProjectSystem="true" />
 	</ItemGroup>
 
+	<!-- Reactor on Uno Platform has no WinAppSDK build: the Windows target gets UNOB0031 instead (Uno.Features.targets). -->
+	<ItemGroup Condition="$(UnoFeatures.Contains(';reactor;')) And !$(TargetFramework.Contains('windows10'))">
+		<_UnoProjectSystemPackageReference Include="Uno.Microsoft.UI.Reactor" ProjectSystem="true" />
+	</ItemGroup>
+
 	<ItemGroup Condition="'$(UnoDefaultFont)'=='OpenSans' AND $(_IsExecutable)">
 		<_UnoProjectSystemPackageReference Include="Uno.Fonts.OpenSans" ProjectSystem="true" />
 	</ItemGroup>
 
-	<ItemGroup>
+	<!-- SKCanvasElement authoring API. It draws through SkiaSharp, so it follows the Skia renderer: a head that
+	     renders with something else opts in by naming 'skia'. -->
+	<ItemGroup Condition="$(UnoFeatures.Contains(';skia;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.WinUI.Graphics2DSK" ProjectSystem="true" />
+	</ItemGroup>
+
+	<!-- Uno.Maui.Embedding brings Uno.Maui.Handlers at the same version. It does not depend on Uno.Extensions, unlike mauinativeembedding. -->
+	<ItemGroup Condition="$(UnoFeatures.Contains(';mauiembedding;'))">
+		<_UnoProjectSystemPackageReference Include="Uno.Maui.Embedding" ProjectSystem="true" />
+		<_UnoProjectSystemPackageReference Include="Microsoft.Maui.Controls" ProjectSystem="true" Condition="!$(UnoFeatures.Contains(';mauinativeembedding;'))" />
+	</ItemGroup>
+
+	<!-- Uno.WinUI.Retarget rewrites the Windows builds of Windows App SDK packages for Uno; it is also what MauiEmbedding builds on. -->
+	<ItemGroup Condition="$(UnoFeatures.Contains(';retarget;'))">
+		<_UnoProjectSystemPackageReference Include="Uno.WinUI.Retarget" ProjectSystem="true" />
 	</ItemGroup>
 
 	<Import Project="$(MSBuildThisFileDirectory)Uno.Extensions.Implicit.Packages.ProjectSystem.targets" />
@@ -105,12 +126,12 @@
 		Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'desktop'" />
 	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.iOS.targets"
 		Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'" />
+	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.tvOS.targets"
+		Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'tvos'" />
 	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.Wasm.targets"
 		Condition=" '$(IsBrowserWasm)' == 'true' " />
 	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.WinAppSdk.targets"
 		Condition="$(TargetFramework.Contains('windows10'))" />
-	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.Legacy.targets"
-		Condition="($([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == '' AND $(TargetFramework) != '') OR ($([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' AND !$(TargetFramework.Contains('windows10')))" />
 	<Import Project="$(MSBuildThisFileDirectory)Uno.Implicit.Packages.ProjectSystem.Uno.targets"
 		Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == ''" />
 
@@ -137,7 +158,8 @@
 		<PackageReference Include="@(_UnoProjectSystemPackageReference)" Exclude="@(PackageReference)" />
 	</ItemGroup>
 
-	<ItemGroup Condition=" '$(PublishTrimmed)' == 'true' ">
+	<!-- iOS and tvOS only set PublishTrimmed inside a target, after these items are collected, so key off Optimize (Release) there -->
+	<ItemGroup Condition=" ('$(PublishTrimmed)' == 'true' OR (('$(IsIOS)' == 'true' OR '$(IsTvOS)' == 'true') AND '$(Optimize)' == 'true')) AND '$(UnoEnableDynamicObjectBinding)' != 'true' ">
 		<RuntimeHostConfigurationOption Include="Is_System_Dynamic_DynamicObject_Available" Value="false" Trim="true" />
 		<RuntimeHostConfigurationOption Include="Is_System_Dynamic_ExpandoObject_Available" Value="false" Trim="true" />
 	</ItemGroup>

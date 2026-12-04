@@ -40,10 +40,10 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		ApplicationHelper.AddWindow(window);
 	}
 
-	public event WindowSizeChangedEventHandler? SizeChanged;
-	public event WindowActivatedEventHandler? Activated;
+	public event TypedEventHandler<object, Microsoft.UI.Xaml.WindowSizeChangedEventArgs>? SizeChanged;
+	public event TypedEventHandler<object, Microsoft.UI.Xaml.WindowActivatedEventArgs>? Activated;
 	public event TypedEventHandler<object, WindowEventArgs>? Closed;
-	public event WindowVisibilityChangedEventHandler? VisibilityChanged;
+	public event TypedEventHandler<object, Microsoft.UI.Xaml.WindowVisibilityChangedEventArgs>? VisibilityChanged;
 
 	public void RaiseActivated(WindowActivatedEventArgs args)
 		=> Activated?.Invoke(Window, args);
@@ -54,7 +54,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 	public void RaiseSizeChanged(WindowSizeChangedEventArgs args)
 		=> SizeChanged?.Invoke(Window, args);
 
-	public void RaiseVisibilityChanged(VisibilityChangedEventArgs args)
+	public void RaiseVisibilityChanged(Microsoft.UI.Xaml.WindowVisibilityChangedEventArgs args)
 		=> VisibilityChanged?.Invoke(Window, args);
 
 	protected Window Window { get; }
@@ -65,14 +65,29 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 	public bool Visible => NativeWindowWrapper?.IsVisible ?? false;
 
+	private bool IsClosingCancellable =>
+		NativeWindowWrapper?.IsClosingCancellable ?? NativeWindowFactory.SupportsClosingCancellation;
+
 	public abstract UIElement? Content { get; set; }
 
 	public abstract XamlRoot? XamlRoot { get; }
 
 	public string Title
 	{
-		get => NativeWindowWrapper!.Title;
-		set => NativeWindowWrapper!.Title = value;
+		get => NativeWindowWrapper is { } wrapper ? wrapper.Title : Window.AppWindow.Title;
+		set
+		{
+			if (NativeWindowWrapper is { } wrapper)
+			{
+				wrapper.Title = value;
+			}
+			else
+			{
+				// No native window yet (or none at all for a hosted ALC window): AppWindow caches the
+				// title and applies it if a native window is attached later.
+				Window.AppWindow.Title = value;
+			}
+		}
 	}
 
 	public Rect Bounds => NativeWindowWrapper?.Bounds ?? default;
@@ -148,12 +163,12 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 			Window.AppWindow.RaiseClosing(e);
 
-			if (e.Cancel && NativeWindowFactory.SupportsClosingCancellation)
+			if (e.Cancel && IsClosingCancellable)
 			{
 				return;
 			}
 
-			if (e.Cancel && !NativeWindowFactory.SupportsClosingCancellation)
+			if (e.Cancel && !IsClosingCancellable)
 			{
 				if (this.Log().IsWarningEnabled())
 				{
@@ -250,6 +265,9 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		// (which will eventually be removed as a legacy API as well.
 		var coreWindowActivatedEventArgs = new Windows.UI.Core.WindowActivatedEventArgs(state);
 		CoreWindow?.OnActivated(coreWindowActivatedEventArgs);
+		InputActivationListener.SetStateForWindowId(
+			Window.AppWindow.Id,
+			state == CoreWindowActivationState.Deactivated ? InputActivationState.Deactivated : InputActivationState.Activated);
 		RaiseActivated(activatedEventArgs);
 		SystemThemeHelper.RefreshSystemTheme();
 		if (!FeatureConfiguration.DebugOptions.PreventKeyboardStateTrackerFromResettingOnWindowActivationChange)
@@ -290,7 +308,7 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 				// don't proceed to close if closing event has been handled
 				// _isClosing will get reset to false
 
-				if (!NativeWindowFactory.SupportsClosingCancellation)
+				if (!IsClosingCancellable)
 				{
 					if (this.Log().IsWarningEnabled())
 					{
@@ -367,10 +385,8 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 	private void RaiseWindowVisibilityChangedEvent(bool isVisible)
 	{
-		var args = new VisibilityChangedEventArgs() { Visible = isVisible };
-
-		CoreWindow?.OnVisibilityChanged(args);
-		RaiseVisibilityChanged(args);
+		CoreWindow?.OnVisibilityChanged(new VisibilityChangedEventArgs() { Visible = isVisible });
+		RaiseVisibilityChanged(new Microsoft.UI.Xaml.WindowVisibilityChangedEventArgs(isVisible));
 	}
 
 	public void NotifyContentLoaded()

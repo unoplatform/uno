@@ -21,10 +21,11 @@ using SwipeControl = Microsoft.UI.Xaml.Controls.SwipeControl;
 using SwipeMode = Microsoft.UI.Xaml.Controls.SwipeMode;
 using Uno.UI.Tests.Helpers;
 using System.Numerics;
+using Uno.UI.Extensions;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_XamlReader : Context
 	{
 		[TestInitialize]
@@ -147,7 +148,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 			var photoTemplateImage = photoTemplateContent.FindName("PhotoTemplateImage") as Image;
 			Assert.IsNotNull(photoTemplateImage);
 
-			var uriSourceExpression = photoTemplateImage.Source.GetBindingExpression(Microsoft.UI.Xaml.Media.Imaging.BitmapImage.UriSourceProperty);
+			var uriSourceExpression = photoTemplateImage.Source.GetBindingExpressionInternal(Microsoft.UI.Xaml.Media.Imaging.BitmapImage.UriSourceProperty);
 			Assert.IsNotNull(uriSourceExpression);
 			Assert.AreEqual("Thumbnail", uriSourceExpression.ParentBinding.Path.Path);
 		}
@@ -179,6 +180,27 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 			Assert.IsNotNull(grid);
 
 			Assert.AreEqual(42, Grid.GetRow(grid));
+		}
+
+		[TestMethod]
+		public void When_AutomationProperties_Are_Set()
+		{
+			var panel = (StackPanel)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+				"""
+				<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+					<TextBlock AutomationProperties.AutomationId="LiteralId" AutomationProperties.Name="Literal name" />
+					<TextBlock AutomationProperties.AutomationId="{Binding Id}" />
+				</StackPanel>
+				""");
+
+			var literal = (TextBlock)panel.Children[0];
+			Assert.AreEqual("LiteralId", Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(literal));
+			Assert.AreEqual("Literal name", Microsoft.UI.Xaml.Automation.AutomationProperties.GetName(literal));
+
+			var bound = (TextBlock)panel.Children[1];
+			var expression = bound.GetBindingExpression(Microsoft.UI.Xaml.Automation.AutomationProperties.AutomationIdProperty);
+			Assert.IsNotNull(expression);
+			Assert.AreEqual("Id", expression.ParentBinding.Path.Path);
 		}
 
 		[TestMethod]
@@ -375,8 +397,9 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 			var expression = textBlock.GetBindingExpression(TextBlock.WidthProperty);
 			Assert.IsNotNull(expression);
 			Assert.AreEqual("Width", expression.ParentBinding.Path.Path);
-			Assert.IsInstanceOfType(expression.ParentBinding.ElementName, typeof(ElementNameSubject));
-			Assert.AreEqual(stackPanel, ((ElementNameSubject)expression.ParentBinding.ElementName).ElementInstance);
+			Assert.AreEqual("rootPanel", expression.ParentBinding.ElementName);
+			Assert.IsNotNull(expression.ParentBinding.ElementNameSubject);
+			Assert.AreEqual(stackPanel, expression.ParentBinding.ElementNameSubject.ElementInstance);
 			Assert.AreEqual(42.0, textBlock.Width);
 		}
 
@@ -1241,7 +1264,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 			var app = UnitTestsApp.App.EnsureApplication();
 			app.HostView.Children.Add(r);
 
-			var SUT = r.FindFirstChild<TextBlock>();
+			var SUT = r.FindFirstDescendant<TextBlock>();
 
 			Assert.AreEqual("Sprong", SUT.Text);
 		}
@@ -1256,7 +1279,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 			var app = UnitTestsApp.App.EnsureApplication();
 			app.HostView.Children.Add(r);
 
-			var SUT = r.FindFirstChild<CheckBox>();
+			var SUT = r.FindFirstDescendant<CheckBox>();
 
 			Assert.IsFalse(SUT.IsChecked);
 
@@ -1274,7 +1297,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml_Markup.XamlReaderTests
 			var app = UnitTestsApp.App.EnsureApplication();
 			app.HostView.Children.Add(r);
 
-			var SUT = r.FindFirstChild<CheckBox>();
+			var SUT = r.FindFirstDescendant<CheckBox>();
 
 			Assert.IsFalse(SUT.IsChecked);
 
