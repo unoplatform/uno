@@ -18,6 +18,7 @@ public partial class Given_RichEditBox
 {
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformSensitive]
 	public async Task When_Bounded_Rich_Layout_Inherits_Visual_State_Foreground()
 	{
 		var normal = Microsoft.UI.Colors.Blue;

@@ -30,6 +30,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[RequiresFullWindow]
+		[PlatformSensitive]
 		public async Task When_TimePickerFlyout_Placed_Outside_Window()
 		{
 			var btn = new Button

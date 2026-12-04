@@ -2187,6 +2187,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Protected_Cut_And_Paste_Reject_Before_Side_Effects()
 		{
 			var SUT = new RichEditBox();
@@ -2486,6 +2487,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Forward_Gravity_Paste_At_Protected_Boundary_Is_Rejected()
 		{
 			var SUT = new RichEditBox();
@@ -3548,6 +3550,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_Cut_Handler_Moves_Selection_Copies_And_Deletes_Same_Span()
 		{
 			var SUT = new RichEditBox();
@@ -3574,6 +3577,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Async_Range_Paste_Uses_Rebased_Operation_Range()
 		{
 			var SUT = new RichEditBox();
@@ -3606,6 +3610,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Async_Selection_Paste_Becomes_ReadOnly_Before_Continuation()
 		{
 			var SUT = new RichEditBox();
@@ -3744,6 +3749,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_CanPaste_True_With_Text_On_Clipboard()
 		{
 			var SUT = new RichEditBox();
@@ -4497,6 +4503,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		// Android and UIKit clipboard backends do not expose custom RTF formats.
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformSensitive]
 		public async Task When_ClipboardCopyFormat_Controls_Rtf_Payload()
 		{
 			var SUT = new RichEditBox();
@@ -4690,6 +4697,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Selection_Paste_Programmatic_Raises_Paste()
 		{
 			// Mirrors VerifyProgrammaticSelectionPasteRaisesRichEditBoxEvent (~2004): Selection.Paste(0)
@@ -4847,6 +4855,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_Range_Copy_Puts_Text_On_Clipboard()
 		{
 			var SUT = new RichEditBox();
@@ -4867,6 +4876,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_Range_Copy_Empty_Is_NoOp()
 		{
 			var SUT = new RichEditBox();
@@ -4892,6 +4902,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_Range_Cut_Removes_And_Copies()
 		{
 			var SUT = new RichEditBox();
@@ -4917,6 +4928,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_Range_Paste_Replaces_Range()
 		{
 			var SUT = new RichEditBox();
@@ -4946,6 +4958,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformSensitive]
 		public async Task When_Range_CanPaste_Reflects_Clipboard()
 		{
 			var SUT = new RichEditBox();

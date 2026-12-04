@@ -1893,6 +1893,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_SurrogatePair_Copy()
 		{
 #if __SKIA__
@@ -1935,6 +1936,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Flaky on Skia.iOS uno-private#795
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_CRLF()
 		{
 #if __SKIA__
@@ -2166,6 +2168,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_ContextMenu_Copy()
 		{
 #if __SKIA__
@@ -2768,6 +2771,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(FlowDirection.LeftToRight, TextAlignment.DetectFromContent, "مرحبا", "R")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "abc", "L")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "مرحبا", "R")]
+		[PlatformSensitive]
 		public async Task When_FlowDirection_Then_TextAlignment_Is_Relative_To_It(FlowDirection flowDirection, TextAlignment? alignment, string text, string expectedSide)
 		{
 			var SUT = CreateRedTextBlock(flowDirection, alignment);
@@ -2781,6 +2785,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
 		[DataRow("Link")]
 		[DataRow("رابط")]
+		[PlatformSensitive]
 		public async Task When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start(string text)
 		{
 			var SUT = CreateRedTextBlock(FlowDirection.RightToLeft, alignment: null);
@@ -2796,6 +2801,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[PlatformSensitive]
 		public async Task When_FlowDirection_Changes_Then_Text_Moves_To_Start()
 		{
 			var SUT = CreateRedTextBlock(FlowDirection.LeftToRight, alignment: null);
@@ -2812,6 +2818,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(FlowDirection.RightToLeft, "aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz", "L")]
 		[DataRow(FlowDirection.RightToLeft, "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم", "R")]
 		[DataRow(FlowDirection.LeftToRight, "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم", "R")]
+		[PlatformSensitive]
 		public async Task When_Justify_Then_Last_Line_Follows_Text_Direction(FlowDirection flowDirection, string text, string expectedLastLineSide)
 		{
 			const int lineHeight = 40;
@@ -2840,6 +2847,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(FlowDirection.LeftToRight, null, "abc", "L")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.Left, "abc", "R")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.Right, "abc", "L")]
+		[PlatformSensitive]
 		public async Task When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It(FlowDirection flowDirection, TextAlignment? alignment, string text, string expectedSide)
 		{
 			var SUT = new TextBox

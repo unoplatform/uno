@@ -160,6 +160,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Uncapped_FullSizeDesired()
 		{
 			var SUT = new MyContentDialog(unconstrained: true)

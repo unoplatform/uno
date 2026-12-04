@@ -121,6 +121,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformSensitive]
 	public async Task When_Twenty_Thousand_Rich_Fragments_Render_Without_Unbounded_Inlines()
 	{
 		const int runCount = 20_000;
@@ -313,6 +314,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformSensitive]
 	public async Task When_Seeded_Randomized_Rich_Visual_Stress_Remains_Consistent()
 	{
 		const int seed = 0x524542;

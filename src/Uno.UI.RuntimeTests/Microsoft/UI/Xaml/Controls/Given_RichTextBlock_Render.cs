@@ -378,6 +378,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		[DataRow(TextTrimming.CharacterEllipsis)]
 		[DataRow(TextTrimming.WordEllipsis)]
+		[PlatformSensitive]
 		public async Task When_RightToLeft_Control_Trims_Latin_Text(TextTrimming trimming)
 		{
 			// RichTextBlock detects its reading order from content, so Latin text still ends with the ellipsis on the right.
