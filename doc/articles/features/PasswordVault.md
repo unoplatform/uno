@@ -69,8 +69,9 @@ package name.
 
 ### [**Linux (Skia)**](#tab/Linux)
 
-The Linux implementation stores the serialized vault in the user's Secret
-Service collection through `libsecret`. The target computer must provide
+The Linux implementation, used by the X11, Wayland and framebuffer hosts,
+stores the serialized vault in the user's Secret Service collection through
+`libsecret`. The target computer must provide
 `libsecret-1.so.0`, a D-Bus user session, and an
 `org.freedesktop.secrets` provider such as GNOME Keyring or KeePassXC.
 
@@ -103,11 +104,19 @@ implements:
 | `FindAllByResource` / `FindAllByUserName` | Case **sensitive** |
 | `Add` for an existing resource/user pair | Replaces the entry, including the stored casing of the user name |
 | `Remove` | Matches on resource and user name only; the password is ignored |
-| `Remove` of an absent credential | Throws |
 | Missing item | Throws with `HResult` `0x80070490` (`HRESULT_FROM_WIN32(ERROR_NOT_FOUND)`) |
 | `RetrieveAll` on an empty vault | Returns an empty list |
-| `null` or empty arguments | Throw `ArgumentException` |
 | Reads | Always observe writes made by other vault instances and processes |
+
+The Windows (Skia), macOS and Linux implementations also match the following
+Windows behaviors. Android and iOS keep their previous behavior until the next
+major release:
+
+| Behavior | Windows (Skia), macOS, Linux | Android, iOS |
+|----------|------------------------------|--------------|
+| `Remove` of an absent credential | Throws | Does nothing |
+| `null` or empty arguments | Throw `ArgumentException` | Are not validated |
+| Credential store that cannot be read, or vault data that cannot be parsed | Throws `InvalidOperationException`, so no later write replaces the stored vault | Reads as an empty vault |
 
 Known differences:
 
