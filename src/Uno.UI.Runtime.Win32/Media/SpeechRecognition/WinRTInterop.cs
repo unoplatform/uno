@@ -173,6 +173,21 @@ internal static unsafe partial class WinRTInterop
 		return result;
 	}
 
+	// Getter returning a 64-bit value (INT64, or a DateTime/TimeSpan in 100ns ticks).
+	internal static long GetInt64(nint obj, int slot)
+	{
+		long result;
+		Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, long*, int>)Vtbl(obj)[slot])(obj, &result));
+		return result;
+	}
+
+	internal static double GetDouble(nint obj, int slot)
+	{
+		double result;
+		Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<nint, double*, int>)Vtbl(obj)[slot])(obj, &result));
+		return result;
+	}
+
 	internal static string GetString(nint obj, int slot)
 	{
 		nint hstring;

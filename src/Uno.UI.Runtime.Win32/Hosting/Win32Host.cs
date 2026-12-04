@@ -117,7 +117,7 @@ public class Win32Host : UnoPlatformHost, IApplicationHost
 		ApiExtensibility.Register(typeof(ITextBoxNotificationsProviderSingleton), _ => Win32TextBoxNotificationsProviderSingleton.Instance);
 		ApiExtensibility.Register(typeof(IImeTextBoxExtension), _ => Win32ImeTextBoxExtension.Instance);
 		ApiExtensibility.Register<XamlRoot>(typeof(INativeOpenGLWrapper), xamlRoot => new Win32NativeOpenGLWrapper(xamlRoot));
-		ApiExtensibility.Register(typeof(ISpeechRecognizerExtension), _ => new Win32SpeechRecognizerExtension());
+		ApiExtensibility.Register(typeof(ISpeechRecognizerExtension), owner => new Win32SpeechRecognizerExtension(owner as SpeechRecognizer));
 
 		AccessibilityRouter.EnsureInitialized();
 		// A Win32 bridge is enabled as soon as its window exists.

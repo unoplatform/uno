@@ -22,4 +22,14 @@ public class Given_SpeechRecognizer
 
 		recognizer.Dispose();
 	}
+
+	// Exercises the WinRT statics of the Win32 backend; speech packs may not be installed on the machine.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	public void When_Languages_Queried_Then_No_Exception()
+	{
+		Assert.IsNotNull(SpeechRecognizer.SystemSpeechLanguage);
+		Assert.IsNotNull(SpeechRecognizer.SupportedTopicLanguages);
+		Assert.IsNotNull(SpeechRecognizer.SupportedGrammarLanguages);
+	}
 }

@@ -19,21 +19,21 @@ The following features of `Windows.Media.SpeechRecognition.SpeechRecognizer` are
 |--------------------------------------------|-----|---------|--------------|----------------|-------------|-------------------------------|
 | SpeechRecognizer()                         | X   | X       | X            | X              | X           |                               |
 | SpeechRecognizer(Language)                 | X   | X       | X            | X              | X           |                               |
-| Constraints                                | -   | -       | X            | -              | -           | macOS: list and topic constraints, see [macOS behavior](#macos-behavior) |
-| ContinuousRecognitionSession               | -   | -       | X            | -              | -           |                               |
+| Constraints                                | -   | -       | X            | X              | -           | macOS, Windows: list and topic constraints, see [macOS behavior](#macos-behavior) and [Windows behavior](#windows-behavior) |
+| ContinuousRecognitionSession               | -   | -       | X            | X              | -           |                               |
 | CurrentLanguage                            | X   | X       | X            | X              | X           |                               |
 | State                                      | X   | X       | X            | X              | X           |                               |
-| SupportedGrammarLanguages                  | -   | -       | X            | -              | -           |                               |
-| SupportedTopicLanguages                    | -   | -       | X            | -              | -           |                               |
-| SystemSpeechLanguage                       | -   | -       | X            | -              | -           |                               |
+| SupportedGrammarLanguages                  | -   | -       | X            | X              | -           |                               |
+| SupportedTopicLanguages                    | -   | -       | X            | X              | -           |                               |
+| SystemSpeechLanguage                       | -   | -       | X            | X              | -           |                               |
 | Timeouts                                   | X   | X       | X            | X              | X           |                               |
 | UIOptions                                  | X   | X       | X            | X              | X           | Not used                      |
-| CompileConstraintsAsync()                  | X   | X       | X            | X              | X           | iOS, Android, WebAssembly: always returns Success (implemented to meet WinUI constraint that requires `CompileConstraintsAsync()` to be called before `RecognizeAsync()`). macOS: returns `TopicLanguageNotSupported` for unsupported languages, and `GrammarCompilationFailure` for unsupported constraints |
+| CompileConstraintsAsync()                  | X   | X       | X            | X              | X           | iOS, Android, WebAssembly: always returns Success (implemented to meet WinUI constraint that requires `CompileConstraintsAsync()` to be called before `RecognizeAsync()`). macOS, Windows: return `TopicLanguageNotSupported` for unsupported languages, and `GrammarCompilationFailure` for unsupported constraints |
 | Dispose()                                  | X   | X       | X            | X              | X           |                               |
 | RecognizeAsync()                           | X   | X       | X            | X              | X           |                               |
 | RecognizeWithUIAsync()                     | -   | -       | -            | -              | -           |                               |
 | StopRecognitionAsync()                     | X   | X       | X            | X              | X           |                               |
-| TrySetSystemSpeechLanguageAsync(Language)  | -   | -       | X            | -              | -           | macOS: always returns `false`, apps can't change the system speech language |
+| TrySetSystemSpeechLanguageAsync(Language)  | -   | -       | X            | X              | -           | macOS, Windows: always returns `false`, apps can't change the system speech language |
 | HypothesisGenerated                        | X   | X       | X            | X              | X           |                               |
 | RecognitionQualityDegrading                | -   | -       | X            | -              | -           | macOS: estimated from the microphone level |
 | StateChanged                               | X   | X       | X            | X              | X           |                               |
@@ -87,9 +87,8 @@ The Win32 host uses the Windows speech engine (`Windows.Media.SpeechRecognition`
 
 * Windows 10 or later is required.
 * The speech language pack for the requested language must be installed (**Settings > Time & language > Speech**).
-* Dictation uses the online speech service: **Online speech recognition** must be turned on in **Settings > Privacy & security > Speech**. Otherwise `RecognizeAsync()` fails with HRESULT `0x80045509` (speech privacy policy not accepted), as it does on WinUI.
+* Dictation uses the online speech service: **Online speech recognition** must be turned on in **Settings > Privacy & security > Speech**.
 * Desktop apps must be allowed to use the microphone (**Settings > Privacy & security > Microphone**).
-* As on WinUI, `HypothesisGenerated` and `StateChanged` are raised on a background thread.
 
 ### Linux (Skia)
 
@@ -125,10 +124,21 @@ On macOS, speech recognition follows the WinUI behavior described in the Microso
 * While a continuous session is paused, audio is still captured (up to 30 seconds) and recognized after `Resume()`.
 * Events are raised on the UI thread when recognition is started from it.
 
+## Windows behavior
+
+On Windows (Skia), Uno applies the WinUI behavior on top of the Windows speech engine, which recognizes each phrase:
+
+* `State`, `Timeouts`, result statuses, constraints and continuous sessions behave as described in [macOS behavior](#macos-behavior).
+* The engine detects the end of a phrase itself, using `Timeouts`. After speech was detected, `StopRecognitionAsync()` returns once the engine has finished the phrase.
+* The engine always uses dictation: the commands of a `SpeechRecognitionListConstraint` are matched against the dictated text, and the scenario of a `SpeechRecognitionTopicConstraint` isn't used.
+* The engine doesn't report the microphone level: `RecognitionQualityDegrading` isn't raised, and `SoundStarted` is only reported together with `SpeechDetected`.
+* When **Online speech recognition** is off, the result has the `Unknown` status and the cause is logged, where WinUI throws a `COMException` with `HResult` `0x80045509`. When microphone access is denied, the status is `MicrophoneUnavailable`.
+* Events are raised on the UI thread when recognition is started from it.
+
 ## Limitation
 
 On iOS, Android and WebAssembly, only `Text`, `Alternates`, and `GetAlternates(uint maxAlternates)` are implemented in `Windows.Media.SpeechRecognition.SpeechRecognitionResult`, and `RawConfidence` is only provided on WebAssembly.
 
-On macOS, `RecognizeWithUIAsync()`, `RulePath` and `SemanticInterpretation` aren't supported. Apple limits each recognition to about one minute of audio; continuous recognition starts a new recognition for each phrase.
+On macOS and Windows, `RecognizeWithUIAsync()`, `RulePath` and `SemanticInterpretation` aren't supported. On macOS, Apple limits each recognition to about one minute of audio; continuous recognition starts a new recognition for each phrase.
 
 On WebAssembly specifically, availability is browser-dependent. If speech recognition is not available in the current browser, `RecognizeAsync()` fails with an `InvalidOperationException`.
