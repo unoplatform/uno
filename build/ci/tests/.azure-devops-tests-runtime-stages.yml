@@ -387,4 +387,160 @@ stages:
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
+# NativeAOT publishes are native executables, so each OS builds its own, on its own agents.
+- stage: runtime_tests_skia_linux_nativeaot
+  displayName: Tests - Desktop Linux (NativeAOT)
+  # Master only, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  dependsOn:
+    - Setup
 
+  jobs:
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+      runtimeIdentifier: 'linux-x64'
+      agentOS: 'linux'
+      vmImage: '${{ parameters.vmLinuxImage }}'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      runSnapshotTests: false
+      jobPrefix: 'Skia_Linux_NativeAOT'
+      testRunTitle: 'Linux (NativeAOT) Skia Runtime Tests'
+      testResultLabel: '-nativeaot'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      runSnapshotTests: false
+      jobPrefix: 'Skia_Linux_NativeAOT_WebGpu'
+      renderer: 'WebGPU'
+      testRunTitle: 'Linux (NativeAOT) WebGPU Runtime Tests'
+      testResultLabel: '-webgpu-nativeaot'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useXvfb: 'false'
+      runSnapshotTests: false
+      jobPrefix: 'Skia_Linux_NativeAOT_Framebuffer'
+      testRunTitle: 'Linux Framebuffer (NativeAOT) Skia Runtime Tests'
+      testResultLabel: '-framebuffer-nativeaot'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+- stage: runtime_tests_skia_macos_nativeaot
+  displayName: Tests - Desktop macOS (NativeAOT)
+  # Master only, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  dependsOn:
+    - Setup
+
+  jobs:
+  # Each lane's agent architecture: the Skia lane runs on the flat-rate Intel agents, the WebGPU one on Apple silicon.
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_osx_x64'
+      runtimeIdentifier: 'osx-x64'
+      agentOS: 'macos'
+      vmImage: 'macOS-26'
+
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_osx_arm64'
+      runtimeIdentifier: 'osx-arm64'
+      agentOS: 'macos'
+      vmImage: '${{ parameters.vmMacImage }}'
+      useGitHubHostedPool: true
+
+  - template: .azure-devops-tests-desktop-macos.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useFlatRatePool: true
+      jobName: 'Skia_macos_NativeAOT_Runtime_Tests'
+      testResultLabel: '-nativeaot'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-osx-x64'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_x64'
+
+  - template: .azure-devops-tests-desktop-macos.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_macos_NativeAOT_WebGpu_Runtime_Tests'
+      renderer: 'WebGPU'
+      testResultLabel: '-webgpu-nativeaot'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-osx-arm64'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_arm64'
+
+- stage: runtime_tests_skia_windows_nativeaot
+  displayName: Tests - Desktop Windows (NativeAOT)
+  # Master only, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  dependsOn:
+    - Setup
+
+  jobs:
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_win_x64'
+      runtimeIdentifier: 'win-x64'
+      agentOS: 'windows'
+      vmImage: '${{ parameters.vmImage }}'
+
+  - template: .azure-devops-tests-desktop-windows.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      artifactName: 'samplesapp-desktop-skia-nativeaot-win-x64'
+      nativeAot: true
+      testResultLabel: '-nativeaot'
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_win_x64'

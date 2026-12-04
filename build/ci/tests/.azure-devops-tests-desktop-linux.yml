@@ -16,6 +16,11 @@ parameters:
   testResultLabel: ''
   # 'WebGPU' runs the app on the WebGPU backend; the agents have no GPU, so wgpu uses Mesa's lavapipe software Vulkan.
   renderer: 'Skia'
+  # The app to test: the portable JIT build, or a NativeAOT publish (.azure-devops-tests-desktop-nativeaot-build.yml).
+  artifactName: 'samplesapp-desktop-skia'
+  nativeAot: false
+  # The NativeAOT build job, when it runs in the same stage.
+  dependsOn: ''
 
 jobs:
 
@@ -68,6 +73,8 @@ jobs:
   displayName: '${{ parameters.renderer }} Runtime Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
+  ${{ if ne(parameters.dependsOn, '') }}:
+    dependsOn: ${{ parameters.dependsOn }}
   ${{ if eq(parameters.renderer, 'WebGPU') }}:
     # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); on master nightly.
     condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))
@@ -76,7 +83,7 @@ jobs:
     vmImage: ${{ parameters.vmLinuxImage }}
 
   variables:
-    SamplesAppArtifactName: samplesapp-desktop-skia
+    SamplesAppArtifactName: ${{ parameters.artifactName }}
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
 
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
@@ -112,16 +119,18 @@ jobs:
       parameters:
         packages: 'weston libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri vlc libvlc-dev libgtk-3-dev libwebkit2gtk-4.1-dev'
 
-  - script: |
-      # Build source generators for hot reload runtime tests
-      # Used to build the hot reload test secondary app during runtime tests
-      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
-      dotnet build -c Debug
-      cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
-      dotnet build -c Debug
-      cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
-      dotnet build -c Debug
-    displayName: Build HR dependencies
+  # The ALC tests' secondary app; NativeAOT can't load it, and skips those tests.
+  - ${{ if ne(parameters.nativeAot, true) }}:
+    - script: |
+        # Build source generators for hot reload runtime tests
+        # Used to build the hot reload test secondary app during runtime tests
+        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.Tasks
+        dotnet build -c Debug
+        cd $(build.sourcesdirectory)/src/SourceGenerators/Uno.UI.SourceGenerators
+        dotnet build -c Debug
+        cd $(build.sourcesdirectory)/src/Uno.UI.RemoteControl.Host
+        dotnet build -c Debug
+      displayName: Build HR dependencies
 
   - script: |
       chmod +x build/test-scripts/linux-skia-runtime-tests.sh
@@ -131,6 +140,7 @@ jobs:
       SamplesAppArtifactPath: $(SamplesAppArtifactPath)
       SamplesAppArtifactName: $(SamplesAppArtifactName)
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
+      UNO_TEST_APP_NATIVE: ${{ lower(parameters.nativeAot) }}
       ${{ if eq(parameters.renderer, 'WebGPU') }}:
         UNO_WEBGPU: 1
         UNO_WEBGPU_LOG: warn
