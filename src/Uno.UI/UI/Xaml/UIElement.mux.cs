@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Media;
 using Uno.Collections;
 using Uno.Extensions;
 using Uno.UI.Extensions;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Core;
 using Uno.UI.Xaml.Input;
@@ -147,7 +148,16 @@ namespace Microsoft.UI.Xaml
 			// identity-based checks (HasKeyboardFocusImpl, SetFocusHelper) work correctly.
 			if (Visibility != Visibility.Collapsed && isPopupOpen)
 			{
-				return _uiElementAutomationPeer ??= OnCreateAutomationPeerInternal();
+				if (_uiElementAutomationPeer is null && OnCreateAutomationPeerInternal() is { } peer)
+				{
+					// Like WinUI's first automatic-property pass (m_fireUIAPropertyChanges), record the current values
+					// without raising: otherwise a peer created while its owner is disabled keeps the default
+					// IsEnabled=true and never reports the owner being re-enabled.
+					peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: false);
+					_uiElementAutomationPeer = peer;
+				}
+
+				return _uiElementAutomationPeer;
 			}
 			else
 			{
@@ -838,13 +848,6 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-#if __SKIA__
-		// Reused per-thread so the automation/IsOffscreen path doesn't allocate a native SKPath per call.
-		// GetTotalClipPath rewinds it at the root, so no explicit reset is needed here.
-		[ThreadStatic]
-		private static SkiaSharp.SKPath? _globalBoundsClipScratch;
-#endif
-
 		internal Rect GetGlobalBoundsWithOptions(bool ignoreClipping, bool ignoreClippingOnScrollContentPresenters, bool useTargetInformation)
 			=> GetGlobalBoundsWithOptions(
 				ignoreClipping,
@@ -881,9 +884,7 @@ namespace Microsoft.UI.Xaml
 				// wrongly considered on-screen (IsOffscreen == false).
 				// TODO: ignoreClippingOnScrollContentPresenters is not yet honored separately. Every caller
 				// currently passes false, so the full ancestor clip (including ScrollContentPresenters) applies.
-				var clipPath = _globalBoundsClipScratch ??= new SkiaSharp.SKPath();
-				Visual.GetTotalClipPath(clipPath, skipPostPaintingClipping);
-				var clip = clipPath.Bounds;
+				var clip = Visual.GetTotalClipRectInRootCoordinates(skipPostPaintingClipping);
 
 				var left = Math.Max(globalBounds.Left, clip.Left);
 				var top = Math.Max(globalBounds.Top, clip.Top);
@@ -922,6 +923,9 @@ namespace Microsoft.UI.Xaml
 		}
 
 		private UIElementFlag _uiElementFlags;
+
+		// The element Enter/Leave walk tracks its own bit, separate from DependencyObject.IsProcessingEnterLeave.
+		internal bool IsProcessingElementEnterLeave => (_uiElementFlags & UIElementFlag.IsProcessingEnterLeave) != 0;
 
 		// NOTE: This should actually be on DependencyObject, not UIElement.
 		// We'll be able to do it once DependencyObject is a class instead of an interface.
@@ -1940,7 +1944,7 @@ namespace Microsoft.UI.Xaml
 				typeof(bool),
 				typeof(UIElement),
 				new FrameworkPropertyMetadata(
-					defaultValue: false,
+					defaultValue: BoolBoxes.False,
 					propertyChangedCallback: OnCanBeScrollAnchorChangedStatic));
 
 		/// <summary>

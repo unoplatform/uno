@@ -1,5 +1,4 @@
-﻿using CommonServiceLocator;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Moq;
 using Uno.Extensions;
 using Uno.UI.DataBinding;
@@ -24,7 +23,7 @@ using System.Diagnostics;
 
 namespace Uno.UI.Tests.BinderTests.Propagation
 {
-	[TestClass]
+	[UITestClass]
 	public partial class Given_DependencyProperty_Propagation
 	{
 		[TestInitialize]
@@ -378,6 +377,40 @@ namespace Uno.UI.Tests.BinderTests.Propagation
 		}
 
 		[TestMethod]
+		public void When_Store_Populated_Then_Owner_Collected()
+		{
+			// The property details collection holds its owning DependencyObject strongly, so the two
+			// form a reference cycle. That is only safe while the collection never escapes its owner:
+			// the cycle is then unreachable as a unit and the tracing GC reclaims it whole. This pins
+			// that invariant - if the collection (or a closure capturing it) is ever handed to a
+			// longer-lived structure, the owner stops being collectable and this fails.
+			WeakReference ownerWR, childWR;
+
+			void Create()
+			{
+				var owner = new MyObject();
+				var child = new SubObject();
+
+				// Populate the store, and give the owner an inheriting child so it also mints the
+				// pooled self weak reference - the other per-instance state this branch made lazy.
+				owner.SubObject = child;
+				owner.DataContext = new object();
+
+				ownerWR = new WeakReference(owner);
+				childWR = new WeakReference(child);
+			}
+
+			Create();
+
+			GC.Collect(2, GCCollectionMode.Forced);
+			GC.WaitForPendingFinalizers();
+			GC.Collect(2, GCCollectionMode.Forced);
+
+			Assert.IsNull(ownerWR.Target);
+			Assert.IsNull(childWR.Target);
+		}
+
+		[TestMethod]
 		public void When_ControlTemplate_And_Animation()
 		{
 			var SUT = new ContentControl() { Tag = 42 };
@@ -391,7 +424,7 @@ namespace Uno.UI.Tests.BinderTests.Propagation
 				var t1 = new VisualTransition();
 				var sb = new Storyboard();
 				anim = new DoubleAnimation();
-				anim.SetBinding(DoubleAnimation.ToProperty, new Binding() { Path = "Tag", RelativeSource = RelativeSource.TemplatedParent });
+				anim.SetBindingInternal(DoubleAnimation.ToProperty, new Binding() { Path = "Tag", RelativeSource = RelativeSource.TemplatedParent });
 				sb.Children.Add(anim);
 				t1.Storyboard = sb;
 				vg.Transitions.Add(t1);

@@ -12,7 +12,7 @@ namespace Uno.UI.Tests.Windows_Security.Credentials;
 /// The expectations below were captured from the Windows implementation of
 /// <c>Windows.Security.Credentials.PasswordVault</c> running in a desktop .NET app on Windows 11.
 /// </summary>
-[TestClass]
+[UITestClass]
 public class Given_PasswordVault
 {
 	// HRESULT_FROM_WIN32(ERROR_NOT_FOUND), the HRESULT the Windows vault reports for a missing item.

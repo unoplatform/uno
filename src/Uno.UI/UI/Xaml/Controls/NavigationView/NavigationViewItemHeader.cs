@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference NavigationViewItemHeader.cpp, commit bac7a9c33
+// MUX reference NavigationViewItemHeader.cpp
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -31,14 +31,13 @@ public partial class NavigationViewItemHeader : NavigationViewItemBase
 		var splitView = GetSplitView();
 		if (splitView != null)
 		{
-			var isPaneOpenToken = splitView.RegisterPropertyChangedCallback(
+			// Uno specific: registered weakly, as WinUI's handler doesn't own the header, so the SplitView doesn't root it once removed.
+			m_splitViewIsPaneOpenChangedRevoker.Disposable = splitView.RegisterDisposablePropertyChangedCallback(
 				SplitView.IsPaneOpenProperty,
-				OnSplitViewPropertyChanged);
-			m_splitViewIsPaneOpenChangedRevoker.Disposable = Disposable.Create(() => splitView.UnregisterPropertyChangedCallback(SplitView.IsPaneOpenProperty, isPaneOpenToken));
-			var displayModeToken = splitView.RegisterPropertyChangedCallback(
+				(s, e) => OnSplitViewPropertyChanged(s, e.Property));
+			m_splitViewDisplayModeChangedRevoker.Disposable = splitView.RegisterDisposablePropertyChangedCallback(
 				SplitView.DisplayModeProperty,
-				OnSplitViewPropertyChanged);
-			m_splitViewDisplayModeChangedRevoker.Disposable = Disposable.Create(() => splitView.UnregisterPropertyChangedCallback(SplitView.DisplayModeProperty, displayModeToken));
+				(s, e) => OnSplitViewPropertyChanged(s, e.Property));
 
 			UpdateIsClosedCompact();
 		}

@@ -97,12 +97,24 @@ namespace Windows.UI.Input
 			/// </summary>
 			public InertiaProcessor? Inertia => _inertia;
 
+			/// <summary>
+			/// Timestamp (in microseconds) of the pointer samples behind the update being raised.
+			/// This is input time, unlike a clock read taken while dispatching the event on the UI thread.
+			/// </summary>
+			internal ulong CurrentTimestampInMicroseconds => _head.Timestamp;
+
 			public GestureSettings Settings => _settings;
 			public bool IsTranslateXEnabled => _isTranslateXEnabled;
 			public bool IsTranslateYEnabled => _isTranslateYEnabled;
 			public bool IsRotateEnabled => _isRotateEnabled;
 			public bool IsScaleEnabled => _isScaleEnabled;
 			public bool IsDraggingEnabled => _isDraggingEnable;
+
+			/// <summary>
+			/// Indicates that this manipulation is coasting, i.e. it no longer has any active pointer and is only
+			/// running its inertia. Any new pointer press will abort it (cf. <see cref="TryAdd"/>).
+			/// </summary>
+			public bool IsCoasting => _status is ManipulationStatus.Inertia;
 
 			internal static void AddPointer(GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint pointer)
 			{
@@ -420,6 +432,7 @@ namespace Windows.UI.Input
 						break;
 
 					case ManipulationStatus.Started when pointerAdded:
+					case ManipulationStatus.Started when _recognizer.ReportsUnquantizedDeltas:
 					case ManipulationStatus.Started when changeSet.Delta.IsSignificant(_deltaThresholds):
 					case ManipulationStatus.Inertia: // No IsSignificant check for inertia, we prefer smooth animations!
 						CommitChanges(changeSet);

@@ -4,14 +4,19 @@
 
 		static _isReady: boolean;
 
-		public static init(isReady : Promise<boolean>) {
+		public static initialize() {
+			const exports = (<any>globalThis).DotnetExports?.UnoUIDispatching?.Uno.UI.Dispatching.NativeDispatcher;
 
-			isReady.then(() => {
-				NativeDispatcher._dispatcherCallback = (<any>globalThis).DotnetExports.UnoUIDispatching.Uno.UI.Dispatching.NativeDispatcher.DispatcherCallback;
+			if (!exports) {
+				throw new Error("NativeDispatcher.initialize() was called before CoreApplication.initializeExports().");
+			}
 
-				NativeDispatcher.WakeUp(true);
-				NativeDispatcher._isReady = true;
-			});;
+			NativeDispatcher._dispatcherCallback = (<any>globalThis).Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled()
+				? exports.DispatcherCallbackAsync
+				: exports.DispatcherCallback;
+
+			NativeDispatcher.WakeUp(true);
+			NativeDispatcher._isReady = true;
 		}
 
 		// Queues a dispatcher callback on the event loop

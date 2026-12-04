@@ -57,9 +57,33 @@ namespace Microsoft.UI.Xaml
 
 		private static readonly IEventProvider _trace = Tracing.Get(DependencyObjectTraceProvider.Id);
 
-		private bool _isDisposed;
+		// Created on first use, so data-only objects (Binding, Setter, ...) that never touch a DP don't pay for it.
+		private DependencyPropertyDetailsCollection? _properties;
 
-		private readonly DependencyPropertyDetailsCollection _properties;
+		private DependencyPropertyDetailsCollection Properties
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get => _properties ?? CreateProperties();
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private DependencyPropertyDetailsCollection CreateProperties()
+		{
+			var properties = new DependencyPropertyDetailsCollection(this, _dataContextProperty);
+			if (_bindingsSuspended)
+			{
+				properties.SuspendBindings();
+			}
+
+			return _properties = properties;
+		}
+
+		// Null for a non-FrameworkElement owner, which has no DataContext property.
+		private DependencyPropertyDetails? DataContextPropertyDetails
+			=> _dataContextProperty is null ? null : Properties.DataContextPropertyDetails;
+
+		private DependencyPropertyDetails?[] AllPropertyDetails
+			=> _properties?.GetAllDetails() ?? Array.Empty<DependencyPropertyDetails?>();
 		private ResourceBindingCollection? _resourceBindings;
 		private ThemeResourceMap? _themeResources;
 
@@ -79,11 +103,11 @@ namespace Microsoft.UI.Xaml
 		private InheritedPropertiesDisposable? _inheritedProperties;
 		private ManagedWeakReference? _parentRef;
 		private object? _hardParentRef;
-		private readonly Dictionary<DependencyProperty, ManagedWeakReference> _inheritedForwardedProperties = new Dictionary<DependencyProperty, ManagedWeakReference>(DependencyPropertyComparer.Default);
+		private Dictionary<DependencyProperty, ManagedWeakReference>? _inheritedForwardedProperties;
 		private Stack<DependencyPropertyValuePrecedences?>? _overriddenPrecedences;
 
 		private static long _propertyChangedToken;
-		private readonly Dictionary<long, IDisposable> _propertyChangedTokens = new Dictionary<long, IDisposable>();
+		private Dictionary<long, IDisposable>? _propertyChangedTokens;
 
 		private bool _registeringInheritedProperties;
 		private bool _unregisteringInheritedProperties;
@@ -99,8 +123,6 @@ namespace Microsoft.UI.Xaml
 		/// The theme last to apply theme bindings on this object and its children.
 		/// </summary>
 		private SpecializedResourceDictionary.ResourceKey? _themeLastUsed;
-
-		internal bool IsDisposed => _isDisposed;
 
 		private InheritedPropertiesDisposable? InheritedProperties
 		{
@@ -196,7 +218,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		internal void ClonePropertiesToAnotherStoreForHotReload(DependencyObject otherStore)
 		{
-			_properties.CloneToForHotReload(otherStore._properties, this, otherStore);
+			_properties?.CloneToForHotReload(otherStore.Properties, this, otherStore);
 		}
 
 		public DependencyObject()
@@ -221,7 +243,13 @@ namespace Microsoft.UI.Xaml
 			_originalObjectType = effectiveOwner.GetType();
 			_dataContextProperty = effectiveOwner is FrameworkElement ? FrameworkElement.DataContextProperty : null;
 
-			_properties = new DependencyPropertyDetailsCollection(SelfWeakReference, _dataContextProperty);
+			// FrameworkTemplate and Style have no DataContext in WinUI and are usually shared (resources), so they
+			// must never cache an inherited DataContext, whichever path (bindable child, collection item, parent
+			// propagation) delivers it: the shared instance would keep that DataContext alive.
+			if (IsDataContextIsolatedValue(effectiveOwner))
+			{
+				_inheritanceContextEnabled = false;
+			}
 
 			__InitializeBinder();
 
@@ -234,13 +262,9 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		// Every DependencyObject is finalizable so pooled weak references and property details are
-		// returned when it is collected without an explicit teardown. BinderDispose is idempotent and
-		// guards against the finalizer/dispatcher race.
-		~DependencyObject()
-		{
-			BinderDispose();
-		}
+		// DependencyObject is deliberately not finalizable: it is the most-instantiated type in the
+		// framework, and nothing it owns needs finalization. The pooled weak handles it rents are freed
+		// by ManagedGCHandle's own finalizer, and the property details it holds are plain managed state.
 
 		/// <summary>
 		/// Determines if the dependency object automatically registers for inherited
@@ -302,7 +326,7 @@ namespace Microsoft.UI.Xaml
 				return GetValueFromMethodCall(property);
 			}
 
-			if (_properties.DataContextPropertyDetails?.Property == property)
+			if (DataContextPropertyDetails?.Property == property)
 			{
 				// Historically, we didn't have this fast path for default value.
 				// We add this to maintain the original behavior in GetValue(DependencyPropertyDetails) overload.
@@ -310,7 +334,7 @@ namespace Microsoft.UI.Xaml
 				TryRegisterInheritedProperties(force: true);
 			}
 
-			DependencyPropertyDetails? propertyDetails = _properties.FindPropertyDetails(property);
+			DependencyPropertyDetails? propertyDetails = _properties?.FindPropertyDetails(property);
 			if (propertyDetails is null)
 			{
 				// Performance: Avoid force-creating DependencyPropertyDetails when not needed.
@@ -329,7 +353,7 @@ namespace Microsoft.UI.Xaml
 		/// <returns></returns>
 		internal object? ReadLocalValueInternal(DependencyProperty property)
 		{
-			var details = _properties.FindPropertyDetails(property);
+			var details = _properties?.FindPropertyDetails(property);
 			if (property == _dataContextProperty)
 			{
 				TryRegisterInheritedProperties(force: true);
@@ -355,7 +379,7 @@ namespace Microsoft.UI.Xaml
 
 		internal object? ReadInheritedValueOrDefaultValue(DependencyProperty property)
 		{
-			var details = _properties.FindPropertyDetails(property);
+			var details = _properties?.FindPropertyDetails(property);
 			if (property == _dataContextProperty)
 			{
 				TryRegisterInheritedProperties(force: true);
@@ -398,7 +422,7 @@ namespace Microsoft.UI.Xaml
 
 		private (ModifiedValue? modifiedValue, DependencyPropertyDetails? details) GetModifiedValue(DependencyProperty property)
 		{
-			var details = _properties.FindPropertyDetails(property);
+			var details = _properties?.FindPropertyDetails(property);
 			if (details is null)
 			{
 				return (null, null);
@@ -414,7 +438,7 @@ namespace Microsoft.UI.Xaml
 				return GetValueFromMethodCall(propertyDetails.Property);
 			}
 
-			if (propertyDetails == _properties.DataContextPropertyDetails)
+			if (propertyDetails == DataContextPropertyDetails)
 			{
 				TryRegisterInheritedProperties(force: true);
 			}
@@ -430,7 +454,7 @@ namespace Microsoft.UI.Xaml
 			Debug.Assert(property.Metadata is FrameworkPropertyMetadata);
 			var propMethodCall = Unsafe.As<FrameworkPropertyMetadata>(property.Metadata).PropMethodCall;
 			Debug.Assert(propMethodCall is not null);
-			return propMethodCall(ActualInstance!, isGet: true, valueToSet: null);
+			return propMethodCall(ActualInstance, isGet: true, valueToSet: null);
 		}
 
 		private void SetValueViaMethodCall(DependencyProperty property, object? value)
@@ -439,7 +463,7 @@ namespace Microsoft.UI.Xaml
 			Debug.Assert(property.Metadata is FrameworkPropertyMetadata);
 			var propMethodCall = Unsafe.As<FrameworkPropertyMetadata>(property.Metadata).PropMethodCall;
 			Debug.Assert(propMethodCall is not null);
-			_ = propMethodCall(ActualInstance!, isGet: false, valueToSet: value);
+			_ = propMethodCall(ActualInstance, isGet: false, valueToSet: value);
 		}
 
 		/// <summary>
@@ -461,7 +485,7 @@ namespace Microsoft.UI.Xaml
 		{
 			// There is no need to force-create property details here.
 			// If it's not yet created, then simply the precedence is DefaultValue
-			return _properties.FindPropertyDetails(property)?.CurrentHighestValuePrecedence ?? DependencyPropertyValuePrecedences.DefaultValue;
+			return _properties?.FindPropertyDetails(property)?.CurrentHighestValuePrecedence ?? DependencyPropertyValuePrecedences.DefaultValue;
 		}
 
 		/// <summary>
@@ -595,106 +619,103 @@ namespace Microsoft.UI.Xaml
 
 			var actualInstanceAlias = ActualInstance;
 
-			if (actualInstanceAlias != null)
+			var overrideDisposable = ApplyPrecedenceOverride(ref precedence);
+
+			try
 			{
-				var overrideDisposable = ApplyPrecedenceOverride(ref precedence);
-
-				try
+				if ((value == DependencyProperty.UnsetValue) && precedence == DependencyPropertyValuePrecedences.DefaultValue)
 				{
-					if ((value == DependencyProperty.UnsetValue) && precedence == DependencyPropertyValuePrecedences.DefaultValue)
-					{
-						throw new InvalidOperationException("The default value must be a valid value");
-					}
-
-					ValidatePropertyOwner(property);
-
-					// Resolve the stack once for the instance, for performance.
-					propertyDetails ??= _properties.GetPropertyDetails(property);
-
-					if (precedence <= DependencyPropertyValuePrecedences.Local)
-					{
-						TryClearBinding(value, propertyDetails);
-					}
-
-					if (!_inheritanceContextEnabled && precedence == DependencyPropertyValuePrecedences.Inheritance)
-					{
-						value = DependencyProperty.UnsetValue;
-					}
-
-					var previousValue = GetValue(propertyDetails);
-					var previousPrecedence = GetCurrentHighestValuePrecedence(propertyDetails);
-
-					// Coercion must be applied before we set the new value
-					// see https://github.com/unoplatform/uno/pull/12884
-					ApplyCoercion(actualInstanceAlias, propertyDetails, previousValue, value, precedence);
-
-					SetValueInternal(value, precedence, propertyDetails);
-
-					if (!isPersistentResourceBinding && !_isSettingPersistentResourceBinding)
-					{
-						// If a non-theme value is being set, clear any theme binding so it's not overwritten if the theme changes.
-						_resourceBindings?.ClearBinding(property, precedence);
-						_themeResources?.Clear(property, precedence);
-					}
-
-					// Value may or may not have changed based on the precedence
-					var newValue = GetValue(propertyDetails);
-					var newPrecedence = GetCurrentHighestValuePrecedence(propertyDetails);
-
-					if (property == _dataContextProperty)
-					{
-						OnDataContextChanged(value, newValue, precedence);
-					}
-
-					TryApplyDataContextOnPrecedenceChange(property, propertyDetails, previousValue, previousPrecedence, newValue, newPrecedence);
-
-					TryUpdateInheritedAttachedProperty(property, propertyDetails);
-
-					if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
-					{
-						var name = (SelfWeakReference.Target as IFrameworkElement)?.Name ?? SelfWeakReference.Target?.GetType().Name;
-						var hashCode = SelfWeakReference.Target?.GetHashCode();
-
-						this.Log().Debug(
-							$"SetValue on [{name}/{hashCode:X8}] for [{property.Name}] to [{newValue}] (req:{value} reqp:{precedence} p:{previousValue} pp:{previousPrecedence} np:{newPrecedence})"
-						);
-					}
-
-					RaiseCallbacks(actualInstanceAlias, propertyDetails, previousValue, previousPrecedence, newValue, newPrecedence);
-
-					// MUX Reference: CDependencyObject::UpdateEffectiveValue — PropertySystem.cpp:1893-1898,
-					// commit fc2f82117: after a direct SetValue is applied (and its theme reference cleared
-					// above), notify the new value of the theme that was applied to the property owner, so a
-					// DO value set on an already-themed owner carries the owner's theme.
-					//   // If this DP had an associated theme reference, clear it because a new value has been set.
-					//   ClearThemeResource(args.m_pDP);
-					//   if (m_theme != Theming::Theme::None)
-					//   {
-					//       IFC_RETURN(NotifyPropertyValueOfThemeChange(args.m_pDP, pEffectiveValue));
-					//   }
-					// The persistent-resource-binding flags are the ValueOperationFromSetValue analog (theme
-					// reference re-application is excluded, like WinUI's modified-value branch). The set-time
-					// Enter (UpdateAutoParent → EnterObjectProperty) covers logical-child properties; this
-					// covers the DO-valued properties WinUI notifies that carry no logical-child metadata
-					// (e.g. brushes). DataContext is excluded — Uno's core inherits user data through it,
-					// which WinUI's core property system never carries.
-					if (_theme != Theme.None
-						&& !isPersistentResourceBinding
-						&& !_isSettingPersistentResourceBinding
-						&& property != _dataContextProperty)
-					{
-						NotifyPropertyValueOfThemeChange(property, newValue);
-					}
+					throw new InvalidOperationException("The default value must be a valid value");
 				}
-				finally
+
+				ValidatePropertyOwner(property);
+
+				// Resolve the stack once for the instance, for performance.
+				propertyDetails ??= Properties.GetPropertyDetails(property);
+
+				if (precedence <= DependencyPropertyValuePrecedences.Local)
 				{
-					overrideDisposable?.Dispose();
+					TryClearBinding(value, propertyDetails);
+				}
+
+				if (!_inheritanceContextEnabled && precedence == DependencyPropertyValuePrecedences.Inheritance)
+				{
+					value = DependencyProperty.UnsetValue;
+				}
+
+				var previousValue = GetValue(propertyDetails);
+				var previousPrecedence = GetCurrentHighestValuePrecedence(propertyDetails);
+
+				// Coercion must be applied before we set the new value
+				// see https://github.com/unoplatform/uno/pull/12884
+				ApplyCoercion(actualInstanceAlias, propertyDetails, previousValue, value, precedence);
+
+				SetValueInternal(value, precedence, propertyDetails);
+
+				if (value == DependencyProperty.UnsetValue)
+				{
+					ReapplyKeptCoercion(actualInstanceAlias, propertyDetails);
+				}
+
+				if (!isPersistentResourceBinding && !_isSettingPersistentResourceBinding)
+				{
+					// If a non-theme value is being set, clear any theme binding so it's not overwritten if the theme changes.
+					_resourceBindings?.ClearBinding(property, precedence);
+					_themeResources?.Clear(property, precedence);
+				}
+
+				// Value may or may not have changed based on the precedence
+				var newValue = GetValue(propertyDetails);
+				var newPrecedence = GetCurrentHighestValuePrecedence(propertyDetails);
+
+				if (property == _dataContextProperty)
+				{
+					OnDataContextChanged(value, newValue, precedence);
+				}
+
+				TryApplyDataContextOnPrecedenceChange(property, propertyDetails, previousValue, previousPrecedence, newValue, newPrecedence);
+
+				TryUpdateInheritedAttachedProperty(property, propertyDetails);
+
+				if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+				{
+					var name = (this as IFrameworkElement)?.Name ?? GetType().Name;
+					var hashCode = GetHashCode();
+
+					this.Log().Debug(
+						$"SetValue on [{name}/{hashCode:X8}] for [{property.Name}] to [{newValue}] (req:{value} reqp:{precedence} p:{previousValue} pp:{previousPrecedence} np:{newPrecedence})"
+					);
+				}
+
+				RaiseCallbacks(actualInstanceAlias, propertyDetails, previousValue, previousPrecedence, newValue, newPrecedence);
+
+				// MUX Reference: CDependencyObject::UpdateEffectiveValue — PropertySystem.cpp:1893-1898,
+				// commit fc2f82117: after a direct SetValue is applied (and its theme reference cleared
+				// above), notify the new value of the theme that was applied to the property owner, so a
+				// DO value set on an already-themed owner carries the owner's theme.
+				//   // If this DP had an associated theme reference, clear it because a new value has been set.
+				//   ClearThemeResource(args.m_pDP);
+				//   if (m_theme != Theming::Theme::None)
+				//   {
+				//       IFC_RETURN(NotifyPropertyValueOfThemeChange(args.m_pDP, pEffectiveValue));
+				//   }
+				// The persistent-resource-binding flags are the ValueOperationFromSetValue analog (theme
+				// reference re-application is excluded, like WinUI's modified-value branch). The set-time
+				// Enter (UpdateAutoParent → EnterObjectProperty) covers logical-child properties; this
+				// covers the DO-valued properties WinUI notifies that carry no logical-child metadata
+				// (e.g. brushes). DataContext is excluded — Uno's core inherits user data through it,
+				// which WinUI's core property system never carries.
+				if (_theme != Theme.None
+					&& !isPersistentResourceBinding
+					&& !_isSettingPersistentResourceBinding
+					&& property != _dataContextProperty)
+				{
+					NotifyPropertyValueOfThemeChange(property, newValue);
 				}
 			}
-			else
+			finally
 			{
-				// The store has lost its current instance, renove it from its parent.
-				Parent = null;
+				overrideDisposable?.Dispose();
 			}
 		}
 
@@ -741,7 +762,7 @@ namespace Microsoft.UI.Xaml
 						&& !ReferenceEquals(childProviderClearNewValue.Parent, ActualInstance))
 					{
 						// Sets the DataContext of the new precedence value
-						childProviderClearNewValue.RestoreInheritedDataContext(GetHighestValueFromDetails(_properties.DataContextPropertyDetails!));
+						childProviderClearNewValue.RestoreInheritedDataContext(GetHighestValueFromDetails(DataContextPropertyDetails!));
 					}
 				}
 
@@ -752,7 +773,7 @@ namespace Microsoft.UI.Xaml
 						&& !ReferenceEquals(childProviderSet.Parent, ActualInstance))
 					{
 						// Sets the DataContext of the new precedence value
-						childProviderSet.RestoreInheritedDataContext(GetHighestValueFromDetails(_properties.DataContextPropertyDetails!));
+						childProviderSet.RestoreInheritedDataContext(GetHighestValueFromDetails(DataContextPropertyDetails!));
 					}
 
 					if (previousValue is DependencyObject childProviderSetNewValue)
@@ -767,7 +788,7 @@ namespace Microsoft.UI.Xaml
 		// The inherited (mentor/parent) DataContext value as this store currently holds it: a FrameworkElement owner
 		// keeps it under its DataContextProperty; a non-FE owner has no DataContextProperty and caches it.
 		internal object? GetInheritedDataContextValue()
-			=> _dataContextProperty is { } dcProperty ? GetValue(dcProperty) : _properties.InheritedDataContext;
+			=> _dataContextProperty is { } dcProperty ? GetValue(dcProperty) : _properties?.InheritedDataContext;
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		internal void ClearInheritedDataContext()
@@ -798,7 +819,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		private static void TryClearBinding(object? value, DependencyPropertyDetails propertyDetails)
+		private void TryClearBinding(object? value, DependencyPropertyDetails propertyDetails)
 		{
 			if (object.ReferenceEquals(value, DependencyProperty.UnsetValue))
 			{
@@ -807,7 +828,7 @@ namespace Microsoft.UI.Xaml
 
 				if (!hasTemplatedParentBinding)
 				{
-					propertyDetails.ClearBinding();
+					Properties.ClearBinding(propertyDetails);
 				}
 			}
 		}
@@ -819,7 +840,7 @@ namespace Microsoft.UI.Xaml
 				// Add inheritable attached properties to the inherited forwarded
 				// properties, so they can be automatically propagated when a child
 				// store is late added.
-				_inheritedForwardedProperties[property] = SelfWeakReference;
+				(_inheritedForwardedProperties ??= new Dictionary<DependencyProperty, ManagedWeakReference>(DependencyPropertyComparer.Default))[property] = SelfWeakReference;
 			}
 		}
 
@@ -871,6 +892,25 @@ namespace Microsoft.UI.Xaml
 				// The base value and the coerced value are the same. Remove any existing coercion.
 				SetValueInternal(DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Coercion, propertyDetails);
 			}
+		}
+
+		/// <summary>
+		/// Clearing a layer drops the coercion (see <see cref="ApplyCoercion"/>). A property marked
+		/// <see cref="FrameworkPropertyMetadataOptions.KeepCoercedWhenEquals"/> (e.g. IsEnabled suppressed by a
+		/// command's CanExecute) is coerced again against the base value that remains.
+		/// </summary>
+		private void ReapplyKeptCoercion(DependencyObject actualInstanceAlias, DependencyPropertyDetails propertyDetails)
+		{
+			var property = propertyDetails.Property;
+			if (property.Metadata.CoerceValueCallback is null
+				|| property.Metadata is not FrameworkPropertyMetadata { Options: var options }
+				|| (options & FrameworkPropertyMetadataOptions.KeepCoercedWhenEquals) == 0)
+			{
+				return;
+			}
+
+			var (baseValue, basePrecedence) = GetBaseValue(property);
+			ApplyCoercion(actualInstanceAlias, propertyDetails, GetValue(propertyDetails), baseValue, basePrecedence);
 		}
 
 		internal void CoerceValue(DependencyProperty property)
@@ -945,7 +985,7 @@ namespace Microsoft.UI.Xaml
 			if (FeatureConfiguration.DependencyProperty.ValidatePropertyOwnerOnReadWrite)
 			{
 				var isFrameworkElement = _originalObjectType.Is(typeof(FrameworkElement));
-				var isMixinFrameworkElement = SelfWeakReference.Target is IFrameworkElement && !isFrameworkElement;
+				var isMixinFrameworkElement = this is IFrameworkElement && !isFrameworkElement;
 
 				if (
 					!_originalObjectType.Is(property.OwnerType)
@@ -969,14 +1009,14 @@ namespace Microsoft.UI.Xaml
 
 			var registration = RegisterPropertyChangedCallback(property, (PropertyChangedCallback)((s, e) => callback((DependencyObject)s, property)));
 
-			_propertyChangedTokens.Add(_propertyChangedToken, registration);
+			(_propertyChangedTokens ??= new Dictionary<long, IDisposable>()).Add(_propertyChangedToken, registration);
 
 			return _propertyChangedToken;
 		}
 
 		internal void UnregisterPropertyChangedCallbackInternal(DependencyProperty property, long token)
 		{
-			if (_propertyChangedTokens.TryGetValue(token, out var registration))
+			if (_propertyChangedTokens is not null && _propertyChangedTokens.TryGetValue(token, out var registration))
 			{
 				registration.Dispose();
 
@@ -986,7 +1026,7 @@ namespace Microsoft.UI.Xaml
 
 		internal IDisposable RegisterPropertyChangedCallback(DependencyProperty property, PropertyChangedCallback callback, DependencyPropertyDetails? propertyDetails = null)
 		{
-			propertyDetails ??= _properties.GetPropertyDetails(property);
+			propertyDetails ??= Properties.GetPropertyDetails(property);
 
 			if (ReferenceEquals(callback.Target, ActualInstance))
 			{
@@ -1026,7 +1066,7 @@ namespace Microsoft.UI.Xaml
 				WeakReferenceReturnDisposable releaseWeakDelegate,
 				IDisposable callbackManagerCookie,
 				ManagedWeakReference doStoreRef)
-				: base(callback.Target, doStoreRef.CloneWeakReference())
+				: base(callback.Target, doStoreRef.Target)
 			{
 				_callback = callback;
 				_releaseWeakDelegate = releaseWeakDelegate;
@@ -1093,7 +1133,7 @@ namespace Microsoft.UI.Xaml
 				WeakReferenceReturnDisposable weakCallbackRelease,
 				ManagedWeakReference instanceRef,
 				ExplicitPropertyChangedCallback callback)
-				: base(callback.Target, instanceRef.CloneWeakReference())
+				: base(callback.Target, instanceRef.Target)
 			{
 				_weakCallback = weakCallback;
 				_weakCallbackRelease = weakCallbackRelease;
@@ -1132,28 +1172,14 @@ namespace Microsoft.UI.Xaml
 			_genericCallbacks = _genericCallbacks.Add(handler);
 		}
 
-		private readonly struct InheritedPropertyChangedCallbackDisposable : IDisposable
-		{
-			public InheritedPropertyChangedCallbackDisposable(ManagedWeakReference objectStoreWeak, DependencyObject childStore)
-			{
-				ChildStore = childStore;
-				ObjectStoreWeak = objectStoreWeak;
-			}
-
-			private readonly DependencyObject ChildStore;
-			private readonly ManagedWeakReference ObjectStoreWeak;
-
-			public void Dispose()
-				=> CleanupInheritedPropertyChangedCallback(ObjectStoreWeak, ChildStore);
-		}
-
 		/// <summary>
 		/// Register for changes all dependency properties changes notifications for the specified instance.
 		/// </summary>
-		/// <param name="instance">The instance for which to observe properties changes</param>
-		/// <param name="callback">The callback</param>
-		/// <returns>A disposable that will unregister the callback when disposed.</returns>
-		private InheritedPropertyChangedCallbackDisposable RegisterInheritedPropertyChangedCallback(DependencyObject childStore)
+		/// <param name="childStore">The child store to propagate inherited properties to</param>
+		/// <returns>
+		/// This store's weak reference, which <see cref="CleanupInheritedPropertyChangedCallback"/> takes to unregister the child.
+		/// </returns>
+		private ManagedWeakReference RegisterInheritedPropertyChangedCallback(DependencyObject childStore)
 		{
 			_childrenStores = _childrenStores.Add(childStore);
 
@@ -1166,12 +1192,9 @@ namespace Microsoft.UI.Xaml
 
 			PropagateInheritedProperties(childStore);
 
-			// This weak reference ensure that the disposable will not link
-			// the caller and the callee, in the same way "newValueActionWeak"
-			// does not link the callee to the caller.
-			var objectStoreWeak = SelfWeakReference;
-
-			return new InheritedPropertyChangedCallbackDisposable(objectStoreWeak, childStore);
+			// A weak reference, so the parent does not keep the child alive, in the same way
+			// "newValueActionWeak" does not link the callee to the caller.
+			return SelfWeakReference;
 		}
 
 		private static void CleanupInheritedPropertyChangedCallback(ManagedWeakReference objectStoreWeak, DependencyObject childStore)
@@ -1221,7 +1244,7 @@ namespace Microsoft.UI.Xaml
 				var instanceRef = SelfWeakReference;
 
 				return new RegisterParentChangedCallbackConditionalDisposable(
-					instanceRef.CloneWeakReference(),
+					this,
 					instanceRef,
 					weakCallbackRef,
 					weakCallback,
@@ -1244,7 +1267,7 @@ namespace Microsoft.UI.Xaml
 			private ParentChangedCallback _callback;
 
 			public RegisterParentChangedCallbackConditionalDisposable(
-				WeakReference conditionSource,
+				object conditionSource,
 				ManagedWeakReference doStoreRef,
 				ManagedWeakReference weakCallbackRef,
 				ParentChangedCallback weakCallback,
@@ -1284,7 +1307,7 @@ namespace Microsoft.UI.Xaml
 
 		internal (object? value, DependencyPropertyValuePrecedences precedence) GetBaseValue(DependencyProperty property)
 		{
-			var details = _properties.FindPropertyDetails(property);
+			var details = _properties?.FindPropertyDetails(property);
 			if (property == _dataContextProperty)
 			{
 				TryRegisterInheritedProperties(force: true);
@@ -1328,12 +1351,12 @@ namespace Microsoft.UI.Xaml
 		internal object GetDefaultValue(DependencyProperty dp)
 		{
 			var actualInstance = ActualInstance;
-			var defaultValue = dp.GetDefaultValue(actualInstance, actualInstance?.GetType());
+			var defaultValue = dp.GetDefaultValue(actualInstance, actualInstance.GetType());
 			if (GetCurrentHighestValuePrecedence(dp) == DependencyPropertyValuePrecedences.DefaultValue &&
 				// This should be for OnDemand DPs in general which we don't yet support
 				dp == UIElement.KeyboardAcceleratorsProperty)
 			{
-				_properties.GetPropertyDetails(dp).SetValue(defaultValue, DependencyPropertyValuePrecedences.Local);
+				Properties.GetPropertyDetails(dp).SetValue(defaultValue, DependencyPropertyValuePrecedences.Local);
 			}
 
 			return defaultValue;
@@ -1346,7 +1369,7 @@ namespace Microsoft.UI.Xaml
 
 		internal DependencyPropertyDetails GetPropertyDetails(DependencyProperty property)
 		{
-			return _properties.GetPropertyDetails(property);
+			return Properties.GetPropertyDetails(property);
 		}
 
 		// Keep a list of inherited properties that have been updated so they can be reset.
@@ -1381,7 +1404,9 @@ namespace Microsoft.UI.Xaml
 			// FrameworkElement's value and it cascades to its bindable children — without storing a DataContext on it.
 			if (_dataContextProperty is null && parentProperty.UniqueId == _parentDataContextProperty.UniqueId)
 			{
-				ApplyDataContext(newValue == DependencyProperty.UnsetValue ? null : newValue);
+				// Same inheritance-context gate as SetInheritedDataContext: a store that opted out (FrameworkTemplate,
+				// Style, a value shared by several owners) must not cache the parent's DataContext either.
+				ApplyDataContext(!_inheritanceContextEnabled || newValue == DependencyProperty.UnsetValue ? null : newValue);
 				return;
 			}
 
@@ -1402,9 +1427,16 @@ namespace Microsoft.UI.Xaml
 			}
 			else
 			{
-				// Always update the inherited properties with the new value, the instance
-				// may change if a far ancestor changed.
-				_inheritedForwardedProperties[parentProperty] = sourceInstance;
+				if (newValue == DependencyProperty.UnsetValue)
+				{
+					_inheritedForwardedProperties?.Remove(parentProperty);
+				}
+				else
+				{
+					// Always update the inherited properties with the new value, the instance
+					// may change if a far ancestor changed.
+					(_inheritedForwardedProperties ??= new Dictionary<DependencyProperty, ManagedWeakReference>(DependencyPropertyComparer.Default))[parentProperty] = sourceInstance;
+				}
 
 				// If not, propagate the DP down to the child listeners, if any.
 				var localChildrenStores = _childrenStores;
@@ -1429,7 +1461,7 @@ namespace Microsoft.UI.Xaml
 					// these cases may be required in case the
 					// graph is built in reverse (such as with the
 					// XamlReader)
-					|| _properties.HasBindings
+					|| _properties is { HasBindings: true }
 					|| _childrenStores.Count != 0
 				)
 			)
@@ -1457,18 +1489,20 @@ namespace Microsoft.UI.Xaml
 
 		private readonly struct InheritedPropertiesDisposable : IDisposable
 		{
-			private readonly IDisposable _inheritedPropertiesCallback;
+			// Two references, no nested IDisposable: this lives inline on every DependencyObject, and an
+			// IDisposable field would box the parent callback's state on every registration.
+			private readonly ManagedWeakReference _parentStoreWeak;
 			private readonly DependencyObject _owner;
 
-			public InheritedPropertiesDisposable(DependencyObject owner, IDisposable inheritedPropertiesCallback)
+			public InheritedPropertiesDisposable(DependencyObject owner, ManagedWeakReference parentStoreWeak)
 			{
 				_owner = owner;
-				_inheritedPropertiesCallback = inheritedPropertiesCallback;
+				_parentStoreWeak = parentStoreWeak;
 			}
 
 			public void Dispose()
 			{
-				_inheritedPropertiesCallback.Dispose();
+				CleanupInheritedPropertyChangedCallback(_parentStoreWeak, _owner);
 				_owner.CleanupInheritedProperties();
 			}
 		}
@@ -1490,13 +1524,13 @@ namespace Microsoft.UI.Xaml
 			//    - By forcing a property update notification down to a DependencyObject's children when the parent is set.
 
 			// Subscribe to the parent's notifications
-			var inheritedPropertiesCallback = parentProvider
+			var parentStoreWeak = parentProvider
 				.RegisterInheritedPropertyChangedCallback(this);
 
 			// Force propagation for inherited properties defined on the current instance.
 			PropagateInheritedProperties();
 
-			return new InheritedPropertiesDisposable(this, inheritedPropertiesCallback);
+			return new InheritedPropertiesDisposable(this, parentStoreWeak);
 		}
 
 		private void CleanupInheritedProperties()
@@ -1505,24 +1539,20 @@ namespace Microsoft.UI.Xaml
 			{
 				_unregisteringInheritedProperties = true;
 
-				_inheritedForwardedProperties.Clear();
-
-				if (ActualInstance != null)
+				if (_updatedProperties is not null)
 				{
-					if (_updatedProperties is not null)
+					foreach (var dp in _updatedProperties)
 					{
-						foreach (var dp in _updatedProperties)
-						{
-							SetValue(dp, DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Inheritance);
-						}
-					}
-
-
-					if (_dataContextProperty is { } dataContextProperty)
-					{
-						SetValue(dataContextProperty, DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Inheritance);
+						SetValue(dp, DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Inheritance);
 					}
 				}
+
+				if (_dataContextProperty is { } dataContextProperty)
+				{
+					SetValue(dataContextProperty, DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Inheritance);
+				}
+
+				ResetForwardedInheritedProperties();
 			}
 			finally
 			{
@@ -1530,12 +1560,46 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		/// <summary>
+		/// Clears the values this store forwarded to its children for properties it doesn't define (e.g. a Grid
+		/// forwarding IsEnabled), as their source is no longer an ancestor once this store is detached.
+		/// </summary>
+		private void ResetForwardedInheritedProperties()
+		{
+			var forwardedProperties = _inheritedForwardedProperties;
+			if (forwardedProperties is not { Count: > 0 })
+			{
+				return;
+			}
+
+			// Detached while iterating, as the child callbacks may re-enter this store.
+			_inheritedForwardedProperties = null;
+
+			var actualInstanceAlias = ActualInstance;
+			var localChildrenStores = _childrenStores;
+			for (var storeIndex = 0; storeIndex < localChildrenStores.Count; storeIndex++)
+			{
+				var child = localChildrenStores[storeIndex];
+				foreach (var forwarded in forwardedProperties)
+				{
+					// Inheritable attached properties set on this store are sourced from itself: they are not stale.
+					if (!ReferenceEquals(forwarded.Value.Target, actualInstanceAlias))
+					{
+						child.OnParentPropertyChangedCallback(forwarded.Value, forwarded.Key, DependencyProperty.UnsetValue);
+					}
+				}
+			}
+
+			forwardedProperties.Clear();
+			_inheritedForwardedProperties ??= forwardedProperties;
+		}
+
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private (DependencyProperty? localProperty, DependencyPropertyDetails? propertyDetails) GetLocalPropertyDetails(DependencyProperty property)
 		{
 			if (_parentDataContextProperty.UniqueId == property.UniqueId)
 			{
-				return (_dataContextProperty, _properties.DataContextPropertyDetails);
+				return (_dataContextProperty, DataContextPropertyDetails);
 			}
 			else
 			{
@@ -1544,7 +1608,7 @@ namespace Microsoft.UI.Xaml
 
 				if (localProperty != null)
 				{
-					var propertyDetails = _properties.GetPropertyDetails(localProperty);
+					var propertyDetails = Properties.GetPropertyDetails(localProperty);
 
 					if (localProperty.IsInherited)
 					{
@@ -1555,7 +1619,7 @@ namespace Microsoft.UI.Xaml
 					&& property.IsInherited
 				)
 				{
-					return (property, _properties.GetPropertyDetails(property));
+					return (property, Properties.GetPropertyDetails(property));
 				}
 			}
 
@@ -1575,7 +1639,7 @@ namespace Microsoft.UI.Xaml
 			|| property == Controls.TextBlock.ForegroundProperty
 			|| property == Controls.IconElement.ForegroundProperty
 			|| property == Controls.ContentPresenter.ForegroundProperty
-			|| property == Controls.RichTextBlock.ForegroundProperty
+			|| property.IsRichTextBlockProperty(nameof(Controls.RichTextBlock.Foreground))
 			|| property == Documents.TextElement.ForegroundProperty;
 
 		/// <summary>
@@ -1586,34 +1650,116 @@ namespace Microsoft.UI.Xaml
 			FrameworkElement? resourceContextProvider = null,
 			ResourceDictionary? containingDictionary = null)
 		{
-			if (containingDictionary is not null)
+			foreach (var dictionary in EnumerateResourceDictionaries(includeAppResources, resourceContextProvider, containingDictionary))
 			{
-				yield return containingDictionary;
+				yield return dictionary;
+			}
+		}
+
+		/// <summary>
+		/// Allocation-free counterpart of <see cref="GetResourceDictionaries"/>, for the lookups that run
+		/// per theme reference and per implicit-style resolution.
+		/// </summary>
+		internal ResourceDictionaryWalker EnumerateResourceDictionaries(
+			bool includeAppResources,
+			FrameworkElement? resourceContextProvider = null,
+			ResourceDictionary? containingDictionary = null)
+			=> new(
+				// for non-FE, favor context provider over actual-instance
+				ActualInstance as FrameworkElement ?? resourceContextProvider ?? ActualInstance,
+				includeAppResources,
+				containingDictionary);
+
+		/// <summary>
+		/// Walks the ResourceDictionaries in scope, nearest first: the containing dictionary, then each
+		/// ancestor's non-empty Resources, then the application resources.
+		/// </summary>
+		internal struct ResourceDictionaryWalker : IDisposable
+		{
+			private readonly bool _includeAppResources;
+			private ResourceDictionary? _containingDictionary;
+			private DependencyObject? _candidate;
+			private FrameworkElement? _advanceFrom;
+			private bool _appResourcesVisited;
+			private ResourceDictionary? _current;
+
+			internal ResourceDictionaryWalker(DependencyObject? candidate, bool includeAppResources, ResourceDictionary? containingDictionary)
+			{
+				_candidate = candidate;
+				_includeAppResources = includeAppResources;
+				_containingDictionary = containingDictionary;
+				_advanceFrom = null;
+				_appResourcesVisited = false;
+				_current = null;
 			}
 
-			// for non-FE, favor context provider over actual-instance
-			var candidate = ActualInstance as FrameworkElement ?? resourceContextProvider ?? ActualInstance;
-			while (candidate is not null)
+			public bool MoveNext()
 			{
-				if (candidate is FrameworkElement fe)
+				if (_containingDictionary is { } containingDictionary)
 				{
-					if (fe.TryGetResources() is { IsEmpty: false }) // It's legal (if pointless) on UWP to set Resources to null from user code, so check
+					_containingDictionary = null;
+					_current = containingDictionary;
+					return true;
+				}
+
+				// Read the parent only once the consumer has used the dictionary, as the iterator does: a
+				// lazily materialised resource can run arbitrary XAML initialization from the loop body.
+				if (_advanceFrom is { } previous)
+				{
+					_candidate = previous.Parent;
+					_advanceFrom = null;
+				}
+
+				while (_candidate is not null)
+				{
+					if (_candidate is FrameworkElement fe)
 					{
-						yield return fe.Resources;
-					}
+						if (fe.TryGetResources() is { IsEmpty: false }) // It's legal (if pointless) on UWP to set Resources to null from user code, so check
+						{
+							_advanceFrom = fe;
+							_current = fe.Resources;
+							return true;
+						}
 
-					candidate = fe.Parent;
+						_candidate = fe.Parent;
+					}
+					else
+					{
+						_candidate = VisualTreeHelper.GetParent(_candidate);
+					}
 				}
-				else
+
+				if (_includeAppResources && !_appResourcesVisited)
 				{
-					candidate = VisualTreeHelper.GetParent(candidate);
+					_appResourcesVisited = true;
+
+					if (Application.Current is { } application)
+					{
+						// In the case of StaticResource resolution we skip Application.Resources because we assume these were already checked at initialize-time.
+						_current = application.Resources;
+						return true;
+					}
 				}
+
+				_current = null;
+				return false;
 			}
 
-			if (includeAppResources && Application.Current != null)
+			public readonly ResourceDictionary Current => _current!;
+
+			public readonly ResourceDictionaryWalker GetEnumerator() => this;
+
+			/// <summary>
+			/// Clears the references the walk accumulated. Every call site stops at the first match, and an
+			/// early exit otherwise leaves the ancestor and dictionary it stopped on rooted in the
+			/// enumerator's stack slot. foreach calls this from a finally, so they don't outlive the loop.
+			/// </summary>
+			public void Dispose()
 			{
-				// In the case of StaticResource resolution we skip Application.Resources because we assume these were already checked at initialize-time.
-				yield return Application.Current.Resources;
+				_containingDictionary = null;
+				_candidate = null;
+				_advanceFrom = null;
+				_current = null;
 			}
 		}
 
@@ -1622,7 +1768,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		internal Style? GetImplicitStyle(in SpecializedResourceDictionary.ResourceKey styleKey)
 		{
-			foreach (var dict in GetResourceDictionaries(includeAppResources: true))
+			foreach (var dict in EnumerateResourceDictionaries(includeAppResources: true))
 			{
 				if (dict.TryGetValue(styleKey, out var style, shouldCheckSystem: false))
 				{
@@ -1672,6 +1818,13 @@ namespace Microsoft.UI.Xaml
 			if (childStore != null)
 			{
 				Propagate(childStore);
+
+				// A non-FE store keeps its DataContext outside the property table: a child joining after it arrived
+				// (e.g. the second Setter of a lazily-built VisualState) gets the cached one.
+				if (_dataContextProperty is null && _properties?.InheritedDataContext is { } inheritedDataContext)
+				{
+					CallChildCallback(childStore, instanceRef, FrameworkElement.DataContextProperty, inheritedDataContext);
+				}
 			}
 			else
 			{
@@ -1688,7 +1841,7 @@ namespace Microsoft.UI.Xaml
 
 		private void PropagateInheritedNonLocalProperties(DependencyObject? childStore)
 		{
-			if (_inheritedForwardedProperties.Count == 0)
+			if (_inheritedForwardedProperties is null || _inheritedForwardedProperties.Count == 0)
 			{
 				// Avoid unnecessary AncestorsDictionary allocation and ActualInstance resolution.
 				return;
@@ -1706,7 +1859,7 @@ namespace Microsoft.UI.Xaml
 			// call to IsAncestor.
 			var actualInstanceAlias = ActualInstance;
 
-			foreach (var sourceInstanceProperties in _inheritedForwardedProperties)
+			foreach (var sourceInstanceProperties in _inheritedForwardedProperties!)
 			{
 
 				if (
@@ -1815,7 +1968,7 @@ namespace Microsoft.UI.Xaml
 			return isAncestor;
 		}
 
-		internal DependencyObject? ActualInstance => this;
+		internal DependencyObject ActualInstance => this;
 
 		/// <summary>
 		/// Creates a weak delegate for the specified PropertyChangedCallback callback.
@@ -1942,9 +2095,6 @@ namespace Microsoft.UI.Xaml
 		{
 			var propertyMetadata = property.Metadata;
 
-			// We can reuse the weak reference, otherwise capture the weak reference to this instance.
-			var instanceRef = SelfWeakReference;
-
 			if (propertyMetadata is FrameworkPropertyMetadata frameworkPropertyMetadata)
 			{
 				if (frameworkPropertyMetadata.Options.HasLogicalChild())
@@ -1976,9 +2126,15 @@ namespace Microsoft.UI.Xaml
 				if (frameworkPropertyMetadata.Options.HasInherits())
 				{
 					var localChildrenStores = _childrenStores;
-					for (var storeIndex = 0; storeIndex < localChildrenStores.Count; storeIndex++)
+					if (localChildrenStores.Count > 0)
 					{
-						CallChildCallback(localChildrenStores[storeIndex], instanceRef, property, newValue);
+						// Minted only once we know there is an inheriting child: a leaf object never
+						// reaches this and so never rents a weak self-handle.
+						var instanceRef = SelfWeakReference;
+						for (var storeIndex = 0; storeIndex < localChildrenStores.Count; storeIndex++)
+						{
+							CallChildCallback(localChildrenStores[storeIndex], instanceRef, property, newValue);
+						}
 					}
 				}
 			}
@@ -2033,10 +2189,14 @@ namespace Microsoft.UI.Xaml
 
 			// Raise the property change for generic handlers
 			var currentCallbacks = _genericCallbacks.Data;
-			for (var callbackIndex = 0; callbackIndex < currentCallbacks.Length; callbackIndex++)
+			if (currentCallbacks.Length > 0)
 			{
-				var callback = currentCallbacks[callbackIndex];
-				callback.Invoke(instanceRef, property, eventArgs);
+				var instanceRef = SelfWeakReference;
+				for (var callbackIndex = 0; callbackIndex < currentCallbacks.Length; callbackIndex++)
+				{
+					var callback = currentCallbacks[callbackIndex];
+					callback.Invoke(instanceRef, property, eventArgs);
+				}
 			}
 
 			// Cleanup to avoid leaks
@@ -2166,9 +2326,10 @@ namespace Microsoft.UI.Xaml
 					// Coercion/Animation values ARE stored in ModifiedValue; GetEffectiveValue works.
 					SetValueViaMethodCall(propertyDetails.Property, propertyDetails.GetEffectiveValue());
 				}
-				else if (value != DependencyProperty.UnsetValue)
+				else if (value != DependencyProperty.UnsetValue && precedence == highestPrecedence)
 				{
 					// Base value: pass incoming value directly, avoiding store-then-read-back.
+					// A write below the current precedence (a Style value under a Local one) leaves the backing field alone.
 					SetValueViaMethodCall(propertyDetails.Property, value);
 				}
 				// else: ClearValue (UnsetValue) where ReevaluateBaseValue already called
@@ -2201,7 +2362,11 @@ namespace Microsoft.UI.Xaml
 		/// <param name="previousValue">The previous value</param>
 		/// <param name="newValue">The new value</param>
 		/// <returns>True if different, otherwise false</returns>
-		/// <remarks>This comparison uses value for value types, references for reference types.</remarks>
+		/// <remarks>
+		/// This comparison uses value for value types, references for reference types. Callers depend on
+		/// that: coercions that return a shared box per constant stay value-equal here, so a ReferenceEquals
+		/// fast path would change change-detection for them.
+		/// </remarks>
 		internal static bool AreDifferent(object? previousValue, object? newValue)
 		{
 			if (newValue is ValueType || newValue is string)
@@ -2232,17 +2397,13 @@ namespace Microsoft.UI.Xaml
 			if (_parentChangedCallbacks.Data.Length != 0)
 			{
 				var actualInstanceAlias = ActualInstance;
+				var args = new DependencyObjectParentChangedEventArgs(previousParent, value);
 
-				if (actualInstanceAlias != null)
+				var currentCallbacks = _parentChangedCallbacks.Data;
+				for (var parentCallbackIndex = 0; parentCallbackIndex < currentCallbacks.Length; parentCallbackIndex++)
 				{
-					var args = new DependencyObjectParentChangedEventArgs(previousParent, value);
-
-					var currentCallbacks = _parentChangedCallbacks.Data;
-					for (var parentCallbackIndex = 0; parentCallbackIndex < currentCallbacks.Length; parentCallbackIndex++)
-					{
-						var handler = currentCallbacks[parentCallbackIndex];
-						handler.Invoke(actualInstanceAlias, null, args);
-					}
+					var handler = currentCallbacks[parentCallbackIndex];
+					handler.Invoke(actualInstanceAlias, null, args);
 				}
 			}
 
@@ -2295,8 +2456,6 @@ namespace Microsoft.UI.Xaml
 			if (FeatureConfiguration.DependencyObject.IsStoreHardReferenceEnabled)
 			{
 				_hardParentRef = Parent;
-
-				_properties.TryEnableHardReferences();
 			}
 		}
 
@@ -2308,8 +2467,6 @@ namespace Microsoft.UI.Xaml
 			if (FeatureConfiguration.DependencyObject.IsStoreHardReferenceEnabled)
 			{
 				_hardParentRef = null;
-
-				_properties.DisableHardReferences();
 			}
 		}
 

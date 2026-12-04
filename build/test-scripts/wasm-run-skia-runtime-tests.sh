@@ -24,14 +24,21 @@ rawurlencode() {
 # For Skia-WASM, SamplesApp is set up so that when saving files, it
 # sends a POST request at HOSTNAME:PORT+1 where HOSTNAME and PORT are
 # the hostname and port of the server that serves the SamplesApp
-python -m http.server 8000 -d "$SAMPLESAPPARTIFACTPATH" &
+# SharedArrayBuffer (WebAssembly threading) needs the app served with COOP/COEP headers.
+if [ "${UNO_TEST_CROSS_ORIGIN_ISOLATED:-}" = "true" ]; then
+    python $BUILD_SOURCESDIRECTORY/build/test-scripts/skia-browserwasm-isolated-server.py 8000 "$SAMPLESAPPARTIFACTPATH" &
+else
+    python -m http.server 8000 -d "$SAMPLESAPPARTIFACTPATH" &
+fi
 python $BUILD_SOURCESDIRECTORY/build/test-scripts/skia-browserwasm-file-creation-server.py 8001 &
 sleep 10
 
-export RESULTS_FILE="$BUILD_SOURCESDIRECTORY/build/skia-browserwasm-runtime-tests-results.xml"
+# A label (e.g. -webgpu) keeps a variant lane's results and retry list apart from the default lane's.
+export UNO_TEST_RESULT_LABEL=${UNO_TEST_RESULT_LABEL:-}
+export RESULTS_FILE="$BUILD_SOURCESDIRECTORY/build/skia-browserwasm${UNO_TEST_RESULT_LABEL}-runtime-tests-results.xml"
 export RESULTS_CANARY_FILE="$RESULTS_FILE.canary"
 export UITEST_RUNTIME_TEST_GROUP=${UITEST_RUNTIME_TEST_GROUP:-}
-export UNO_TESTS_FAILED_LIST=$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/failed-tests-skia-wasm-runtimetests-$UITEST_RUNTIME_TEST_GROUP-chromium.txt
+export UNO_TESTS_FAILED_LIST=$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/failed-tests-skia-wasm${UNO_TEST_RESULT_LABEL}-runtimetests-$UITEST_RUNTIME_TEST_GROUP-chromium.txt
 
 ## The pipeline arms this as "false" before the dependency install; flipping it here tells the
 ## publish tasks the test step actually started, so they only report a missing results file
@@ -65,6 +72,21 @@ UITEST_RUNTIME_TESTS_FILTER_ENCODED=$ENCODED_RESULT
 
 RUNTIME_TESTS_URL="http://localhost:8000/?--runtime-tests=${RESULTS_FILE_ENCODED}&--runtime-tests-group=${UITEST_RUNTIME_TEST_GROUP}&--runtime-tests-group-count=${UITEST_RUNTIME_TEST_GROUP_COUNT}&--runtime-test-filter=${UITEST_RUNTIME_TESTS_FILTER_ENCODED}"
 
+# UNO_* variables for the app (e.g. UNO_WEBGPU=1 selects the WebGPU backend), read from the URL at startup.
+export UNO_TEST_APP_ENVIRONMENT=${UNO_TEST_APP_ENVIRONMENT:-}
+if [ -n "$UNO_TEST_APP_ENVIRONMENT" ]; then
+    RUNTIME_TESTS_URL="${RUNTIME_TESTS_URL}&env=${UNO_TEST_APP_ENVIRONMENT}"
+fi
+export UNO_TEST_CHROME_FLAGS=${UNO_TEST_CHROME_FLAGS:-}
+# Browser window and virtual screen size, WIDTHxHEIGHT.
+export UNO_TEST_BROWSER_SIZE=${UNO_TEST_BROWSER_SIZE:-1920x1080}
+
+# The software-rendered lanes scale with cores, and Chrome needs a writable profile; record both.
+echo "Agent: $(nproc) cores, user=$(id -un), HOME=${HOME:-unset}, shm: $(df -h /dev/shm 2>/dev/null | tail -1)"
+
+# Chrome's output, kept to detect a runtime abort while waiting for the results.
+CHROME_LOG="$RESULTS_FILE.chrome.log"
+
 TRY_COUNT=0
 
 while [ $TRY_COUNT -lt 5 ]; do
@@ -91,7 +113,7 @@ while [ $TRY_COUNT -lt 5 ]; do
     # --no-first-run/--no-default-browser-check/--disable-search-engine-choice-screen stop the first-run
     # experience from swallowing the command-line URL on the agent's brand-new profile: without them
     # chrome starts but never navigates, so the canary never appears.
-    xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' sh -c '{ fluxbox >/dev/null 2>&1 & } ; google-chrome --enable-logging=stderr --no-sandbox --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --window-size=1920,1080 "$1"' _ "${RUNTIME_TESTS_URL}" &
+    xvfb-run --auto-servernum --server-args="-screen 0 ${UNO_TEST_BROWSER_SIZE}x24" sh -c '{ fluxbox >/dev/null 2>&1 & } ; google-chrome --enable-logging=stderr --no-sandbox --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required --window-size=$3 $2 "$1"' _ "${RUNTIME_TESTS_URL}" "${UNO_TEST_CHROME_FLAGS}" "${UNO_TEST_BROWSER_SIZE/x/,}" 2>&1 | tee "$CHROME_LOG" &
 
     # wait one minute for the canary file to be created, otherwise fail the script.
     # This may happen if xvfb-run of chrome fails to start
@@ -118,13 +140,18 @@ if ! test -f "$RESULTS_CANARY_FILE"; then
 fi
 
 # Bound the wait: if the browser started (the canary exists) but the run never produces a
-# results file, this loop otherwise spins until the 60-minute job timeout kills the job, which
+# results file, this loop otherwise spins until the job timeout kills the job, which
 # reports as an opaque agent timeout rather than as a stalled test run.
-RESULTS_WAIT_SECONDS=2100
+RESULTS_WAIT_SECONDS=$(( ${UNO_TEST_RESULTS_TIMEOUT_MINUTES:-35} * 60 ))
 WAITED=0
 while ! test -f "$RESULTS_FILE"; do
     if [ $WAITED -ge $RESULTS_WAIT_SECONDS ]; then
-        echo "##vso[task.logissue type=error]UNOBLD005: The runtime tests did not produce $RESULTS_FILE within $((RESULTS_WAIT_SECONDS / 60)) minutes. The app started (the canary file exists) but the run never completed."
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD005: The runtime tests did not produce $RESULTS_FILE within $((RESULTS_WAIT_SECONDS / 60)) minutes. The app started (the canary file exists) but the run never completed.")
+        exit 1
+    fi
+    # A failed Mono assertion aborts the runtime: the results file will never be written.
+    if RUNTIME_ABORT=$(grep -a -F -m1 '[MONO] * Assertion at' "$CHROME_LOG"); then
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime aborted during the runtime tests: $RUNTIME_ABORT")
         exit 1
     fi
     sleep 10
@@ -140,7 +167,7 @@ echo "Running NUnitTransformTool"
 dotnet run fail-empty $RESULTS_FILE
 
 if [ $? -eq 0 ]; then
-	dotnet run list-failed $RESULTS_FILE $UNO_TESTS_FAILED_LIST
+	dotnet run list-failed $RESULTS_FILE $UNO_TESTS_FAILED_LIST --report
 fi
 
 popd

@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference dxaml\xcp\dxaml\lib\ScrollBar_Partial.cpp, tag winui3/release/1.6.5, commit 444ec52426
+// MUX Reference dxaml\xcp\dxaml\lib\ScrollBar_Partial.cpp
 
 using System;
 using DirectUI;
@@ -34,8 +34,10 @@ public partial class ScrollBar
 		DefaultStyleKey = typeof(ScrollBar);
 
 		SizeChanged += OnSizeChanged;
-		Loaded += ReAttachEvents;
-		Unloaded += DetachEvents;
+
+		// TODO Uno: NOT PORTED - Uno has no UISettings.AutoHideScrollBarsChanged notification yet.
+		// DXamlCore::GetCurrent()->RegisterForChangeVisualStateOnDynamicScrollbarsSettingChanged(this);
+		// (and UnregisterFromDynamicScrollbarsSettingChanged in the destructor)
 	}
 
 	internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
@@ -128,7 +130,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementHorizontalLargeIncrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_HORIZONTALLARGEINCREASE");
 					AutomationProperties.SetName(m_tpElementHorizontalLargeIncrease as RepeatButton, strAutomationName);
@@ -140,7 +142,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementHorizontalSmallIncrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_HORIZONTALSMALLINCREASE");
 					AutomationProperties.SetName(m_tpElementHorizontalSmallIncrease, strAutomationName);
@@ -153,7 +155,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementHorizontalLargeDecrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_HORIZONTALLARGEDECREASE");
 					AutomationProperties.SetName(m_tpElementHorizontalLargeDecrease, strAutomationName);
@@ -166,7 +168,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementHorizontalSmallDecrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_HORIZONTALSMALLDECREASE");
 					AutomationProperties.SetName(m_tpElementHorizontalSmallDecrease, strAutomationName);
@@ -179,7 +181,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementHorizontalThumb);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_HORIZONTALTHUMB");
 					AutomationProperties.SetName(m_tpElementHorizontalThumb, strAutomationName);
@@ -196,7 +198,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementVerticalLargeIncrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_VERTICALALLARGEINCREASE");
 					AutomationProperties.SetName(m_tpElementVerticalLargeIncrease, strAutomationName);
@@ -210,7 +212,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementVerticalSmallIncrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_VERTICALSMALLINCREASE");
 					AutomationProperties.SetName(m_tpElementVerticalSmallIncrease, strAutomationName);
@@ -223,7 +225,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementVerticalLargeDecrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_VERTICALLARGEDECREASE");
 					AutomationProperties.SetName(m_tpElementVerticalLargeDecrease, strAutomationName);
@@ -236,7 +238,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementVerticalSmallDecrease);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_VERTICALSMALLDECREASE");
 					AutomationProperties.SetName(m_tpElementVerticalSmallDecrease, strAutomationName);
@@ -249,7 +251,7 @@ public partial class ScrollBar
 			{
 				strAutomationName = AutomationProperties.GetName(m_tpElementVerticalThumb);
 
-				if (strAutomationName == null)
+				if (string.IsNullOrEmpty(strAutomationName))
 				{
 					strAutomationName = DXamlCore.Current.GetLocalizedResourceString("UIA_SCROLLBAR_VERTICALTHUMB");
 					AutomationProperties.SetName(m_tpElementVerticalThumb as Thumb, strAutomationName);
@@ -339,17 +341,13 @@ public partial class ScrollBar
 		}
 	}
 
-	private static void ReAttachEvents(object snd, RoutedEventArgs args) // OnLoaded
-	{
-		if (snd is ScrollBar sb)
-		{
-			sb.DetachEvents(); // Do not double listen events!
-			sb.AttachEvents();
-		}
-	}
-
 	private void AttachEvents()
 	{
+		// Uno specific: WinUI has every interactive part ignore touch, as the bar is only an indicator there.
+		// A bar which opted into touch thumb dragging keeps them responsive. This is also the only place the
+		// flag can be honoured reliably, as the parts are re-attached whenever the template is (re)applied.
+		var ignoreTouchInput = !IsTouchThumbDragEnabled;
+
 		if (m_tpElementHorizontalThumb != null || m_tpElementVerticalThumb != null)
 		{
 			if (m_tpElementHorizontalThumb != null)
@@ -360,7 +358,7 @@ public partial class ScrollBar
 				m_ElementHorizontalThumbDragDeltaToken.Disposable = Disposable.Create(() => m_tpElementHorizontalThumb.DragDelta -= OnThumbDragDelta);
 				m_tpElementHorizontalThumb.DragCompleted += OnThumbDragCompleted;
 				m_ElementHorizontalThumbDragCompletedToken.Disposable = Disposable.Create(() => m_tpElementHorizontalThumb.DragCompleted -= OnThumbDragCompleted);
-				m_tpElementHorizontalThumb.IgnoreTouchInput = true;
+				m_tpElementHorizontalThumb.IgnoreTouchInput = ignoreTouchInput;
 			}
 
 			if (m_tpElementVerticalThumb != null)
@@ -371,7 +369,7 @@ public partial class ScrollBar
 				m_ElementVerticalThumbDragDeltaToken.Disposable = Disposable.Create(() => m_tpElementVerticalThumb.DragDelta -= OnThumbDragDelta);
 				m_tpElementVerticalThumb.DragCompleted += OnThumbDragCompleted;
 				m_ElementVerticalThumbDragCompletedToken.Disposable = Disposable.Create(() => m_tpElementVerticalThumb.DragCompleted -= OnThumbDragCompleted);
-				m_tpElementVerticalThumb.IgnoreTouchInput = true;
+				m_tpElementVerticalThumb.IgnoreTouchInput = ignoreTouchInput;
 			}
 		}
 
@@ -381,14 +379,14 @@ public partial class ScrollBar
 			{
 				m_tpElementHorizontalLargeDecrease.Click += LargeDecrement;
 				m_ElementHorizontalLargeDecreaseClickToken.Disposable = Disposable.Create(() => m_tpElementHorizontalLargeDecrease.Click -= LargeDecrement);
-				m_tpElementHorizontalLargeDecrease.IgnoreTouchInput = true;
+				m_tpElementHorizontalLargeDecrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 
 			if (m_tpElementVerticalLargeDecrease != null)
 			{
 				m_tpElementVerticalLargeDecrease.Click += LargeDecrement;
 				m_ElementVerticalLargeDecreaseClickToken.Disposable = Disposable.Create(() => m_tpElementVerticalLargeDecrease.Click -= LargeDecrement);
-				m_tpElementVerticalLargeDecrease.IgnoreTouchInput = true;
+				m_tpElementVerticalLargeDecrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 		}
 
@@ -398,14 +396,14 @@ public partial class ScrollBar
 			{
 				m_tpElementHorizontalLargeIncrease.Click += LargeIncrement;
 				m_ElementHorizontalLargeIncreaseClickToken.Disposable = Disposable.Create(() => m_tpElementHorizontalLargeIncrease.Click -= LargeIncrement);
-				m_tpElementHorizontalLargeIncrease.IgnoreTouchInput = true;
+				m_tpElementHorizontalLargeIncrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 
 			if (m_tpElementVerticalLargeIncrease != null)
 			{
 				m_tpElementVerticalLargeIncrease.Click += LargeIncrement;
 				m_ElementVerticalLargeIncreaseClickToken.Disposable = Disposable.Create(() => m_tpElementVerticalLargeIncrease.Click -= LargeIncrement);
-				m_tpElementVerticalLargeIncrease.IgnoreTouchInput = true;
+				m_tpElementVerticalLargeIncrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 		}
 
@@ -415,14 +413,14 @@ public partial class ScrollBar
 			{
 				m_tpElementHorizontalSmallDecrease.Click += SmallDecrement;
 				m_ElementHorizontalSmallDecreaseClickToken.Disposable = Disposable.Create(() => m_tpElementHorizontalSmallDecrease.Click -= SmallDecrement);
-				m_tpElementHorizontalSmallDecrease.IgnoreTouchInput = true;
+				m_tpElementHorizontalSmallDecrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 
 			if (m_tpElementVerticalSmallDecrease != null)
 			{
 				m_tpElementVerticalSmallDecrease.Click += SmallDecrement;
 				m_ElementVerticalSmallDecreaseClickToken.Disposable = Disposable.Create(() => m_tpElementVerticalSmallDecrease.Click -= SmallDecrement);
-				m_tpElementVerticalSmallDecrease.IgnoreTouchInput = true;
+				m_tpElementVerticalSmallDecrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 		}
 
@@ -432,14 +430,14 @@ public partial class ScrollBar
 			{
 				m_tpElementHorizontalSmallIncrease.Click += SmallIncrement;
 				m_ElementHorizontalSmallIncreaseClickToken.Disposable = Disposable.Create(() => m_tpElementHorizontalSmallIncrease.Click -= SmallIncrement);
-				m_tpElementHorizontalSmallIncrease.IgnoreTouchInput = true;
+				m_tpElementHorizontalSmallIncrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 
 			if (m_tpElementVerticalSmallIncrease != null)
 			{
 				m_tpElementVerticalSmallIncrease.Click += SmallIncrement;
 				m_ElementVerticalSmallIncreaseClickToken.Disposable = Disposable.Create(() => m_tpElementVerticalSmallIncrease.Click -= SmallIncrement);
-				m_tpElementVerticalSmallIncrease.IgnoreTouchInput = true;
+				m_tpElementVerticalSmallIncrease.IgnoreTouchInput = ignoreTouchInput;
 			}
 		}
 	}
@@ -559,7 +557,6 @@ public partial class ScrollBar
 			return;
 		}
 
-		// Uno Specific: Performance optimization - only load half of the template if orientation is fixed.
 		base.ChangeVisualState(bUseTransitions);
 
 		var scrollingIndicator = IndicatorMode;
@@ -605,7 +602,6 @@ public partial class ScrollBar
 		// were added in RS4. Since Expanded can exist without ExpandedWithoutAnimation (and the same for collapsed)
 		// each time we try to transition  to a *WithoutAnimation state we need to check to make sure the transition was
 		// successful. If it was not we fallback to the appropriate expanded or collapsed state.
-		// No Quirks are required since these are new states and if the states are not present then they are no-op.
 		// UseTransitions is always true since the delay behavior is defined in the transitions when
 		// animations are enabled. When animations are disabled, the framework does not run transitions.
 		if (!IsConscious())
@@ -662,9 +658,11 @@ public partial class ScrollBar
 		// on the ScrollViewer and ScrollContentPresenter that will keep to ask ScrollBar for updating
 		// the track length continuously which is a layout cycle crash.
 		//
-		if (m_isUsingActualSizeAsExtent
-			&& (IsMeasureDirty || IsArrangeDirty) // TODO Uno: Should also check IsOnMeasureDirtyPath and IsOnArrangeDirtyPath
-		)
+		if ((m_isUsingActualSizeAsExtent) &&
+			(IsMeasureDirty ||
+			IsMeasureDirtyPath ||
+			IsArrangeDirty ||
+			IsArrangeDirtyPath))
 		{
 			var viewport = ViewportSize;
 
@@ -1097,18 +1095,11 @@ public partial class ScrollBar
 		out double pTouchIndicatorLength)
 	{
 		double result = double.NaN;
-		bool hideThumb = trackLength <= 0.0;
+		bool hideThumb = DoubleUtil.LessThanOrClose(trackLength, 0.0);
 		bool mouseIndicatorLengthWasSet = false;
 		bool touchIndicatorLengthWasSet = false;
 		pMouseIndicatorLength = 0.0;
 		pTouchIndicatorLength = 0.0;
-
-		// Uno workaround: If the scrollbar is smaller than the min size of the thumb,
-		//		we will try to set the visibility collapsed and then request to 'HideThumb',
-		//		which will drive uno to fall in an infinite layout cycle.
-		//		We instead cache the value and apply it only at the end.
-		double? m_tpElementHorizontalThumbWidth = default, m_tpElementVerticalThumbHeight = default, m_tpElementHorizontalPanningThumbWidth = default, m_tpElementVerticalPanningThumbHeight = default;
-		Visibility? m_tpElementHorizontalThumbVisibility = default, m_tpElementVerticalThumbVisibility = default, m_tpElementHorizontalPanningThumbVisibility = default, m_tpElementVerticalPanningThumbVisibility = default;
 
 		if (!hideThumb)
 		{
@@ -1142,8 +1133,8 @@ public partial class ScrollBar
 				}
 				else
 				{
-					m_tpElementHorizontalThumbVisibility = Visibility.Visible;
-					m_tpElementHorizontalThumbWidth = result;
+					m_tpElementHorizontalThumb.Visibility = Visibility.Visible;
+					m_tpElementHorizontalThumb.Width = result;
 					mouseIndicatorLengthWasSet = true;
 				}
 			}
@@ -1166,8 +1157,8 @@ public partial class ScrollBar
 				}
 				else
 				{
-					m_tpElementVerticalThumbVisibility = Visibility.Visible;
-					m_tpElementVerticalThumbHeight = result;
+					m_tpElementVerticalThumb.Visibility = Visibility.Visible;
+					m_tpElementVerticalThumb.Height = result;
 					mouseIndicatorLengthWasSet = true;
 				}
 			}
@@ -1200,8 +1191,8 @@ public partial class ScrollBar
 				}
 				else
 				{
-					m_tpElementHorizontalPanningThumbVisibility = Visibility.Visible;
-					m_tpElementHorizontalPanningThumbWidth = result;
+					m_tpElementHorizontalPanningThumb.Visibility = Visibility.Visible;
+					m_tpElementHorizontalPanningThumb.Width = result;
 					touchIndicatorLengthWasSet = true;
 				}
 			}
@@ -1223,8 +1214,8 @@ public partial class ScrollBar
 				}
 				else
 				{
-					m_tpElementVerticalPanningThumbVisibility = Visibility.Visible;
-					m_tpElementVerticalPanningThumbHeight = result;
+					m_tpElementVerticalPanningThumb.Visibility = Visibility.Visible;
+					m_tpElementVerticalPanningThumb.Height = result;
 					touchIndicatorLengthWasSet = true;
 				}
 			}
@@ -1255,18 +1246,9 @@ public partial class ScrollBar
 				m_tpElementVerticalPanningThumb.Visibility = Visibility.Collapsed;
 			}
 		}
-		else
-		{
-			// Uno workaround: Apply the cached values
-			if (m_tpElementHorizontalThumbWidth.HasValue) m_tpElementHorizontalThumb.Width = m_tpElementHorizontalThumbWidth.Value;
-			if (m_tpElementVerticalThumbHeight.HasValue) m_tpElementVerticalThumb.Height = m_tpElementVerticalThumbHeight.Value;
-			if (m_tpElementHorizontalPanningThumbWidth.HasValue) m_tpElementHorizontalPanningThumb.Width = m_tpElementHorizontalPanningThumbWidth.Value;
-			if (m_tpElementVerticalPanningThumbHeight.HasValue) m_tpElementVerticalPanningThumb.Height = m_tpElementVerticalPanningThumbHeight.Value;
-			if (m_tpElementHorizontalThumbVisibility.HasValue) m_tpElementHorizontalThumb.Visibility = m_tpElementHorizontalThumbVisibility.Value;
-			if (m_tpElementVerticalThumbVisibility.HasValue) m_tpElementVerticalThumb.Visibility = m_tpElementVerticalThumbVisibility.Value;
-			if (m_tpElementHorizontalPanningThumbVisibility.HasValue) m_tpElementHorizontalPanningThumb.Visibility = m_tpElementHorizontalPanningThumbVisibility.Value;
-			if (m_tpElementVerticalPanningThumbVisibility.HasValue) m_tpElementVerticalPanningThumb.Visibility = m_tpElementVerticalPanningThumbVisibility.Value;
-		}
+
+		// TODO Uno: NOT PORTED - Uno has no layout cycle warning contexts (CUIElement::StoreLayoutCycleWarningContext).
+		// StoreLayoutCycleWarningContext(trackLength, repeatButtonsLength, minimum, maximum, mouseIndicatorSize, touchIndicatorSize, mouseMinSize, touchMinSize, actualSize);
 	}
 
 	// during a SemanticZoomOperation we want to be able to block the scrollbar
@@ -1293,6 +1275,7 @@ public partial class ScrollBar
 
 		// If somebody is calling this when not dragging, are they confused?
 		var dragging = IsDragging;
+		global::System.Diagnostics.Debug.Assert(dragging);
 
 		m_dragValue += delta;
 	}
@@ -1305,7 +1288,11 @@ public partial class ScrollBar
 
 		if (roundValue)
 		{
-			value = LayoutRound(value);
+			float valueF = (float)value;
+
+			valueF = (float)LayoutRound(valueF);
+
+			value = valueF;
 		}
 
 		return roundValue;

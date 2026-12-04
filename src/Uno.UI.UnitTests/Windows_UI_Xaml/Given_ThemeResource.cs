@@ -8,16 +8,18 @@ using Uno.UI.Tests.App.Xaml;
 using Uno.UI.Tests.Helpers;
 using Uno.UI.Tests.Windows_UI_Xaml.Controls;
 using Windows.Foundation;
+using Microsoft.UI;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using AwesomeAssertions.Execution;
 using Microsoft.UI.Xaml.Shapes;
+using Uno.UI.Extensions;
 
 namespace Uno.UI.Tests.Windows_UI_Xaml
 {
-	[TestClass]
+	[UITestClass]
 	public class Given_ThemeResource
 	{
 		[TestInitialize]
@@ -653,7 +655,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			var app = UnitTestsApp.App.EnsureApplication();
 			app.HostView.Children.Add(page);
 
-			var tb = ViewExtensions.FindFirstChild<TextBlock>(page.SubjectToggleButton);
+			var tb = page.SubjectToggleButton.FindFirstDescendant<TextBlock>();
 			AssertEx.AssertHasColor(tb.Foreground, Colors.Black);
 			Assert.AreEqual(DependencyPropertyValuePrecedences.Animations, tb.GetCurrentHighestValuePrecedence(TextBlock.ForegroundProperty));
 
@@ -683,7 +685,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			var app = UnitTestsApp.App.EnsureApplication();
 			app.HostView.Children.Add(page);
 
-			var ellipse = ViewExtensions.FindFirstChild<Ellipse>(page.SubjectToggleButton);
+			var ellipse = page.SubjectToggleButton.FindFirstDescendant<Ellipse>();
 
 			AssertEx.AssertHasColor(ellipse.Stroke, Colors.DarkGreen);
 

@@ -11,7 +11,7 @@ using Uno.UI.Foldable;
 using Windows.UI.ViewManagement;
 using Uno.UI;
 using Uno.UI.Hosting;
-using Uno.UI.Runtime.Skia.Android;
+using Uno.UI.Runtime.Android;
 
 [assembly: UsesFeature("android.software.leanback", Required = false)]
 [assembly: UsesFeature("android.hardware.touchscreen", Required = false)]
@@ -86,20 +86,55 @@ namespace SamplesApp.Droid
 			}
 		}
 
-		protected override UnoPlatformHost CreateHost() =>
-			UnoPlatformHostBuilder.Create()
+		protected override UnoPlatformHost CreateHost()
+		{
+			// `adb shell setprop debug.uno.samples.renderer vulkan|gl|software` picks the render view for the next launch.
+			switch (GetSystemProperty("debug.uno.samples.renderer"))
+			{
+				case "vulkan":
+					FeatureConfiguration.Rendering.UseVulkanOnSkiaAndroid = true;
+					break;
+				case "gl":
+					FeatureConfiguration.Rendering.UseVulkanOnSkiaAndroid = false;
+					FeatureConfiguration.Rendering.UseOpenGLOnSkiaAndroid = true;
+					break;
+				case "software":
+					FeatureConfiguration.Rendering.UseVulkanOnSkiaAndroid = false;
+					FeatureConfiguration.Rendering.UseOpenGLOnSkiaAndroid = false;
+					break;
+			}
+
+			var builder = UnoPlatformHostBuilder.Create()
 				.App(() => new App())
-				.UseAndroid()
-				.Build();
+				.UseAndroid();
+
+			// Register the drawing backend + content seams, as every other head does. Without this the
+			// builder has no renderer, font provider, image decoder or geometry engine and Build() throws.
+			global::SamplesApp.DrawingBackendConfiguration.Configure(builder);
+
+			return builder.Build();
+		}
+
+		private static string GetSystemProperty(string name)
+		{
+			try
+			{
+				using var systemProperties = Java.Lang.Class.ForName("android.os.SystemProperties");
+				using var get = systemProperties.GetMethod("get", Java.Lang.Class.FromType(typeof(Java.Lang.String)));
+				return get?.Invoke(null, new Java.Lang.String(name))?.ToString() is { Length: > 0 } value ? value : null;
+			}
+			catch (Java.Lang.Throwable)
+			{
+				return null;
+			}
+		}
 
 		public override void OnCreate()
 		{
 			base.OnCreate();
 
-			// Initialize Android-specific extensions.
-			// These would be generally registered automatically by App.xaml generator,
-			// but in our case it runs in context of SamplesApp.Skia, which does not reference
-			// this Android-specific addin.
+			// Registered by hand because the App.xaml generator does not see these
+			// Android-only add-ins.
 			ApiExtensibility.Register(typeof(IStoreContextExtension), o => new global::Uno.UI.GooglePlay.StoreContextExtension(o));
 			ApiExtensibility.Register(typeof(INativeHingeAngleSensor), o => new FoldableHingeAngleSensor(o));
 			ApiExtensibility.Register(typeof(IApplicationViewSpanningRects), o => new FoldableApplicationViewSpanningRects(o));

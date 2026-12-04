@@ -5,10 +5,10 @@ using System.Collections.Generic;
 using System.Text;
 using Uno.UI;
 using Uno.UI.Extensions;
+using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
-using View = Microsoft.UI.Xaml.UIElement;
 
 namespace Microsoft.UI.Xaml.Controls
 {
@@ -17,13 +17,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region BackgroundSizing DepedencyProperty
 		[GeneratedDependencyProperty(DefaultValue = default(BackgroundSizing), ChangedCallback = true)]
-		public static DependencyProperty BackgroundSizingProperty { get; } = CreateBackgroundSizingProperty();
-
-		public BackgroundSizing BackgroundSizing
-		{
-			get => GetBackgroundSizingValue();
-			set => SetBackgroundSizingValue(value);
-		}
+		public partial BackgroundSizing BackgroundSizing { get; set; }
 
 		private void OnBackgroundSizingChanged(DependencyPropertyChangedEventArgs e)
 		{
@@ -33,16 +27,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region BorderBrush DependencyProperty
 
-		public Brush BorderBrush
-		{
-			get => GetBorderBrushValue();
-			set => SetBorderBrushValue(value);
-		}
+		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnBorderBrushPropertyChanged), Options = FrameworkPropertyMetadataOptions.ValueInheritsDataContext)]
+		public partial Brush BorderBrush { get; set; }
 
 		private static Brush GetBorderBrushDefaultValue() => SolidColorBrushHelper.Transparent;
-
-		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnBorderBrushPropertyChanged), Options = FrameworkPropertyMetadataOptions.ValueInheritsDataContext)]
-		public static DependencyProperty BorderBrushProperty { get; } = CreateBorderBrushProperty();
 
 		private void OnBorderBrushPropertyChanged(Brush oldValue, Brush newValue)
 		{
@@ -54,16 +42,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region BorderThickness DependencyProperty
 
-		public Thickness BorderThickness
-		{
-			get => GetBorderThicknessValue();
-			set => SetBorderThicknessValue(value);
-		}
-
-		private static Thickness GetBorderThicknessDefaultValue() => Thickness.Empty;
-
 		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnBorderThicknessPropertyChanged), Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty BorderThicknessProperty { get; } = CreateBorderThicknessProperty();
+		public partial Thickness BorderThickness { get; set; }
+
+		private static Thickness GetBorderThicknessDefaultValue() => default(Thickness);
 
 		private void OnBorderThicknessPropertyChanged(Thickness oldValue, Thickness newValue)
 		{
@@ -75,16 +57,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region Padding DependencyProperty
 
-		public Thickness Padding
-		{
-			get => GetPaddingValue();
-			set => SetPaddingValue(value);
-		}
-
-		private static Thickness GetPaddingDefaultValue() => Thickness.Empty;
-
 		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnPaddingPropertyChanged), Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty PaddingProperty { get; } = CreatePaddingProperty();
+		public partial Thickness Padding { get; set; }
+
+		private static Thickness GetPaddingDefaultValue() => default(Thickness);
 
 		private void OnPaddingPropertyChanged(Thickness oldValue, Thickness newValue)
 		{
@@ -96,16 +72,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region CornerRadius DependencyProperty
 
-		public CornerRadius CornerRadius
-		{
-			get => GetCornerRadiusValue();
-			set => SetCornerRadiusValue(value);
-		}
-
-		private static CornerRadius GetCornerRadiusDefaultValue() => CornerRadius.None;
-
 		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnCornerRadiusPropertyChanged))]
-		public static DependencyProperty CornerRadiusProperty { get; } = CreateCornerRadiusProperty();
+		public partial CornerRadius CornerRadius { get; set; }
+
+		private static CornerRadius GetCornerRadiusDefaultValue() => default(CornerRadius);
 
 		private void OnCornerRadiusPropertyChanged(CornerRadius oldValue, CornerRadius newValue)
 		{
@@ -116,12 +86,10 @@ namespace Microsoft.UI.Xaml.Controls
 		#endregion
 
 		#region Row Property
-		[GeneratedDependencyProperty(DefaultValue = 0, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), Attached = true, ChangedCallback = true)]
-		public static DependencyProperty RowProperty { get; } = CreateRowProperty();
+		[GeneratedDependencyProperty(DefaultValue = 0, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), ChangedCallback = true)]
+		public static partial int GetRow(FrameworkElement element);
 
-		public static int GetRow(View view) => GetRowValue(view);
-
-		public static void SetRow(View view, int row) => SetRowValue(view, row);
+		public static partial void SetRow(FrameworkElement element, int value);
 
 		private static void OnRowChanged(DependencyObject instance, DependencyPropertyChangedEventArgs args)
 		{
@@ -133,12 +101,10 @@ namespace Microsoft.UI.Xaml.Controls
 		#endregion
 
 		#region Column Property
-		[GeneratedDependencyProperty(DefaultValue = 0, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), Attached = true, ChangedCallback = true)]
-		public static DependencyProperty ColumnProperty { get; } = CreateColumnProperty();
+		[GeneratedDependencyProperty(DefaultValue = 0, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), ChangedCallback = true)]
+		public static partial int GetColumn(FrameworkElement element);
 
-		public static int GetColumn(View view) => GetColumnValue(view);
-
-		public static void SetColumn(View view, int column) => SetColumnValue(view, column);
+		public static partial void SetColumn(FrameworkElement element, int value);
 
 		private static void OnColumnChanged(DependencyObject instance, DependencyPropertyChangedEventArgs args)
 		{
@@ -151,19 +117,17 @@ namespace Microsoft.UI.Xaml.Controls
 		#endregion
 
 		#region RowSpan Property
-		[GeneratedDependencyProperty(DefaultValue = 1, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), Attached = true, ChangedCallback = true)]
-		public static DependencyProperty RowSpanProperty { get; } = CreateRowSpanProperty();
+		[GeneratedDependencyProperty(DefaultValue = 1, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), ChangedCallback = true)]
+		public static partial int GetRowSpan(FrameworkElement element);
 
-		public static int GetRowSpan(View view) => GetRowSpanValue(view as UIElement);
-
-		public static void SetRowSpan(View view, int rowSpan)
+		public static void SetRowSpan(FrameworkElement element, int value)
 		{
-			if (rowSpan <= 0)
+			if (value <= 0)
 			{
-				throw new ArgumentException("The value must be above zero", nameof(rowSpan));
+				throw new ArgumentException("The value must be above zero", nameof(value));
 			}
 
-			SetRowSpanValue(view as UIElement, rowSpan);
+			SetRowSpanValue(element, value);
 		}
 
 		private static void OnRowSpanChanged(DependencyObject instance, DependencyPropertyChangedEventArgs args)
@@ -176,19 +140,17 @@ namespace Microsoft.UI.Xaml.Controls
 		#endregion
 
 		#region ColumnSpan Property
-		[GeneratedDependencyProperty(DefaultValue = 1, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), Attached = true, ChangedCallback = true)]
-		public static DependencyProperty ColumnSpanProperty { get; } = CreateColumnSpanProperty();
+		[GeneratedDependencyProperty(DefaultValue = 1, Options = FrameworkPropertyMetadataOptions.AffectsMeasure, AttachedBackingFieldOwner = typeof(UIElement), ChangedCallback = true)]
+		public static partial int GetColumnSpan(FrameworkElement element);
 
-		public static int GetColumnSpan(View view) => GetColumnSpanValue(view as UIElement);
-
-		public static void SetColumnSpan(View view, int columnSpan)
+		public static void SetColumnSpan(FrameworkElement element, int value)
 		{
-			if (columnSpan <= 0)
+			if (value <= 0)
 			{
-				throw new ArgumentException("The value must be above zero", nameof(columnSpan));
+				throw new ArgumentException("The value must be above zero", nameof(value));
 			}
 
-			SetColumnSpanValue(view as UIElement, columnSpan);
+			SetColumnSpanValue(element, value);
 		}
 
 		private static void OnColumnSpanChanged(DependencyObject instance, DependencyPropertyChangedEventArgs args)
@@ -203,7 +165,7 @@ namespace Microsoft.UI.Xaml.Controls
 		public double RowSpacing
 		{
 			get => (double)GetValue(RowSpacingProperty);
-			set => SetValue(RowSpacingProperty, value);
+			set => SetValue(RowSpacingProperty, Boxer.Box(value));
 		}
 
 		public static DependencyProperty RowSpacingProperty { get; } =
@@ -211,13 +173,13 @@ namespace Microsoft.UI.Xaml.Controls
 			"RowSpacing", typeof(double),
 			typeof(Grid),
 			new FrameworkPropertyMetadata(
-				default(double),
+				DoubleBoxes.Zero,
 				FrameworkPropertyMetadataOptions.AffectsMeasure));
 
 		public double ColumnSpacing
 		{
 			get => (double)GetValue(ColumnSpacingProperty);
-			set => SetValue(ColumnSpacingProperty, value);
+			set => SetValue(ColumnSpacingProperty, Boxer.Box(value));
 		}
 
 		public static DependencyProperty ColumnSpacingProperty { get; } =
@@ -225,7 +187,7 @@ namespace Microsoft.UI.Xaml.Controls
 			"ColumnSpacing", typeof(double),
 			typeof(Grid),
 			new FrameworkPropertyMetadata(
-				default(double),
+				DoubleBoxes.Zero,
 				FrameworkPropertyMetadataOptions.AffectsMeasure));
 	}
 }

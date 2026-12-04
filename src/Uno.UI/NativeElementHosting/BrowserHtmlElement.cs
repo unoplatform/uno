@@ -11,10 +11,41 @@ using System.Threading.Tasks;
 using System.Xml.Linq;
 using Uno.Extensions;
 using Uno.Foundation;
+using Uno.Foundation.Logging;
 using Uno.UI.Xaml;
 using System.Collections.Generic;
+using Uno.UI.Dispatching;
 
 namespace Uno.UI.NativeElementHosting;
+
+/// <summary>
+/// Defines how input originating from a <see cref="BrowserHtmlElement"/> is routed on Skia WebAssembly.
+/// Only scroll and pan gestures are affected; taps, focus, text selection and keyboard input always
+/// remain native.
+/// </summary>
+/// <remarks>
+/// The numeric values are a wire format: they are mirrored onto the hosted element as
+/// <c>data-uno-native-input-policy</c>, matched by <c>uno.css</c> and by the <c>NativeElementInputPolicy</c>
+/// enum in <c>BrowserPointerInputSource.ts</c>. Keep all four in sync.
+/// </remarks>
+public enum BrowserHtmlElementInputPolicy
+{
+	/// <summary>
+	/// Native HTML owns all input. This is the default behavior.
+	/// </summary>
+	NativeOnly = 0,
+
+	/// <summary>
+	/// A scrollable native element consumes the gesture first, then transfers whatever it could not
+	/// consume at its boundary to the enclosing Uno Platform <see cref="Microsoft.UI.Xaml.Controls.ScrollViewer"/>.
+	/// A gesture over non-scrollable native content goes to the ScrollViewer directly.
+	/// </summary>
+	/// <remarks>
+	/// Content hosted in an <c>iframe</c> stays native-only: pointer events do not cross the frame
+	/// boundary, so its scroll residual cannot be observed.
+	/// </remarks>
+	Negotiated = 1,
+}
 
 /// <summary>
 /// A managed handle to a DOM HTMLElement.
@@ -22,6 +53,7 @@ namespace Uno.UI.NativeElementHosting;
 public sealed partial class BrowserHtmlElement : IDisposable
 {
 	private GCHandle? _gcHandle;
+	private DomRemovalOnCollect? _domRemovalOnCollect;
 
 	internal nint UnoElementId { get; }
 
@@ -31,6 +63,25 @@ public sealed partial class BrowserHtmlElement : IDisposable
 	public string ElementId { get; }
 
 	internal bool IsOwner { get; }
+
+	private BrowserHtmlElementInputPolicy _inputPolicy;
+
+	/// <summary>
+	/// Gets or sets the input policy used when this element is hosted in the Skia WebAssembly renderer.
+	/// Defaults to <see cref="BrowserHtmlElementInputPolicy.NativeOnly"/>.
+	/// </summary>
+	public BrowserHtmlElementInputPolicy InputPolicy
+	{
+		get => _inputPolicy;
+		set
+		{
+			if (_inputPolicy != value)
+			{
+				_inputPolicy = value;
+				OnInputPolicyChanged(value);
+			}
+		}
+	}
 
 	private BrowserHtmlElement(bool isOwner)
 	{
@@ -225,6 +276,20 @@ public sealed partial class BrowserHtmlElement : IDisposable
 	public void Dispose()
 		=> DisposeNative();
 
+	/// <summary>
+	/// Removes the element from the DOM once this wrapper is garbage collected. Used for elements the framework creates
+	/// on behalf of a control, which application code cannot dispose (e.g. the WebView2 iframe).
+	/// </summary>
+	/// <remarks>
+	/// The deferred removal finds the element by <see cref="ElementId"/>, so it relies on ids never being reused: the weak
+	/// handle they are built from is never freed. It never happens while <see cref="RegisterHtmlEventHandler"/> handlers
+	/// are registered, because their JS proxy keeps this wrapper alive.
+	/// </remarks>
+	internal void RemoveFromDomWhenCollected()
+		=> _domRemovalOnCollect ??= new DomRemovalOnCollect(ElementId);
+
+	partial void OnInputPolicyChanged(BrowserHtmlElementInputPolicy value);
+
 	partial void DisposeNative();
 
 	// Handlers need to be wrapped in a class to be passed to JSInterop
@@ -343,6 +408,14 @@ public sealed partial class BrowserHtmlElement : IDisposable
 		}
 	}
 
+	[JSExport]
+	private static Task<bool> DispatchEventNativeElementMethodAsync(
+		[JSMarshalAs<JSType.Any>] object owner,
+		string eventName,
+		[JSMarshalAs<JSType.Any>] object eventWrapper,
+		JSObject payload)
+		=> Task.FromResult(DispatchEventNativeElementMethod(owner, eventName, eventWrapper, payload));
+
 	private void RegisterHtmlEventHandlerNative(string eventName, EventHandler<JSObject> handler)
 	{
 		var wrapper = new EventWrapper(handler);
@@ -360,9 +433,46 @@ public sealed partial class BrowserHtmlElement : IDisposable
 		}
 	}
 
+	partial void OnInputPolicyChanged(BrowserHtmlElementInputPolicy value)
+		=> NativeMethods.SetInputPolicy(ElementId, UnoElementId, (int)value);
+
 	partial void DisposeNative()
 	{
+		_domRemovalOnCollect?.Cancel();
 		NativeMethods.DisposeHtmlElement(ElementId);
+	}
+
+	// The finalizer lives on this sentinel rather than on BrowserHtmlElement, so only the elements the framework opts in
+	// are removed on collection: application-created elements keep their explicit Dispose() contract.
+	private sealed class DomRemovalOnCollect(string elementId)
+	{
+		public void Cancel() => GC.SuppressFinalize(this);
+
+		~DomRemovalOnCollect()
+		{
+			try
+			{
+				// The DOM is only reachable from the UI thread, and finalizers may run on another one.
+				NativeDispatcher.Main.Enqueue(Remove, NativeDispatcherPriority.Idle);
+			}
+			catch (Exception)
+			{
+				// An exception escaping a finalizer ends the process, while a missed removal only leaks the element.
+			}
+		}
+
+		private void Remove()
+		{
+			try
+			{
+				NativeMethods.DisposeHtmlElement(elementId);
+				typeof(BrowserHtmlElement).LogTrace()?.Trace($"Removed the collected element {elementId} from the DOM.");
+			}
+			catch (JSException e)
+			{
+				typeof(BrowserHtmlElement).LogWarn()?.Warn($"Failed to remove the collected element {elementId} from the DOM: {e.Message}");
+			}
+		}
 	}
 
 	internal static void Initialize()
@@ -402,6 +512,9 @@ public sealed partial class BrowserHtmlElement : IDisposable
 
 		[JSImport($"globalThis.Uno.UI.NativeElementHosting.BrowserHtmlElement.setContentHtml")]
 		internal static partial void SetContentHtml(string elementId, string html);
+
+		[JSImport($"globalThis.Uno.UI.NativeElementHosting.BrowserHtmlElement.setInputPolicy")]
+		internal static partial void SetInputPolicy(string elementId, nint unoElementId, int value);
 
 		[JSImport($"globalThis.Uno.UI.NativeElementHosting.BrowserHtmlElement.registerNativeHtmlEvent")]
 		internal static partial void RegisterNativeHtmlEvent(
