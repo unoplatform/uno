@@ -1063,6 +1063,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Exif_Rotated_MsAppx()
 		{
@@ -1102,6 +1103,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Exif_Rotated_MsAppData()
 		{
