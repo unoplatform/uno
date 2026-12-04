@@ -2461,6 +2461,8 @@ public class Given_ElementTheme
 	}
 
 	[TestMethod]
+	// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_Page_Theme_Changes_TextBox_Focused_BorderBrush_Updates()
 	{
 		// Exact user repro: Page.RequestedTheme changes, then TextBox is focused.
