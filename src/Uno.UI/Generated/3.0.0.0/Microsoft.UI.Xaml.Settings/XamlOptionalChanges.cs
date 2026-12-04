@@ -7,7 +7,6 @@ namespace Microsoft.UI.Xaml.Settings;
 #endif
 public partial class XamlOptionalChanges
 {
-	// Skipping already declared method Microsoft.UI.Xaml.Settings.XamlOptionalChanges.XamlOptionalChanges()
 	// Skipping already declared method Microsoft.UI.Xaml.Settings.XamlOptionalChanges.EnableChange(Microsoft.UI.Xaml.Settings.XamlChangeId)
 	// Skipping already declared method Microsoft.UI.Xaml.Settings.XamlOptionalChanges.DisableChange(Microsoft.UI.Xaml.Settings.XamlChangeId)
 	// Skipping already declared method Microsoft.UI.Xaml.Settings.XamlOptionalChanges.IsChangeEnabled(Microsoft.UI.Xaml.Settings.XamlChangeId)
