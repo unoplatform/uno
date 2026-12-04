@@ -36,7 +36,16 @@ USE_WESTON=${2:-false}
 sudo chmod a+rw /dev/dri/card* 2>/dev/null || true
 sudo chmod a+rw /dev/fb* 2>/dev/null || true
 
+# A NativeAOT publish is a native executable; the JIT build runs through the dotnet host.
+if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
+	export APP_COMMAND="./SamplesApp"
+else
+	export APP_COMMAND="dotnet SamplesApp.dll"
+fi
+
 cd "$SamplesAppArtifactPath"
+# Pipeline artifacts don't keep the executable bit.
+[ "${UNO_TEST_APP_NATIVE:-false}" = "true" ] && chmod +x ./SamplesApp
 if [ "$USE_WESTON" = "true" ]; then
 	# Keep the compositor and all clients isolated from the agent's desktop session.
 	XDG_RUNTIME_DIR="$(mktemp -d)"
@@ -113,9 +122,9 @@ if [ "$USE_WESTON" = "true" ]; then
 	# Without EGL the host falls back to software rendering, which this lane is not meant to cover.
 	grep -q "won negotiation on context kind 'OpenGLES'" "$RUNTIME_LOG"
 elif [ "$USE_XVFB" = "true" ]; then
-	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
+	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; $APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
 else
-	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE || true
+	$APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE || true
 fi
 
 ## Export the failed tests list for reuse in a pipeline retry
