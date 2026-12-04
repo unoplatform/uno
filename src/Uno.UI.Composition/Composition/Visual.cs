@@ -43,14 +43,15 @@ namespace Microsoft.UI.Composition
 			get => _transformMatrix;
 			set
 			{
+				var oldValue = _transformMatrix;
 				if (SetProperty(ref _transformMatrix, value))
 				{
-					OnTransformMatrixChanged(value);
+					OnTransformMatrixChanged(oldValue, value);
 				}
 			}
 		}
 
-		partial void OnTransformMatrixChanged(Matrix4x4 value);
+		partial void OnTransformMatrixChanged(Matrix4x4 oldValue, Matrix4x4 newValue);
 
 		public Vector3 Offset
 		{
@@ -65,7 +66,6 @@ namespace Microsoft.UI.Composition
 		}
 
 		partial void OnOffsetChanged(Vector3 value);
-		partial void OnTranslationChanged();
 
 		internal Vector3 ArrangeOffset
 		{
@@ -375,7 +375,6 @@ namespace Microsoft.UI.Composition
 				_ = Properties.TryGetVector3("Translation", out var translation);
 				Properties.InsertVector3("Translation", UpdateVector3(subPropertyName, translation, propertyValue));
 				Compositor.InvalidateRender(this, translationOnly: true);
-				OnTranslationChanged();
 			}
 			else
 			{

@@ -433,10 +433,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		get => _anchorPoint;
 		set
 		{
-			if (SetProperty(ref _anchorPoint, value))
-			{
-				VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
-			}
+			SetProperty(ref _anchorPoint, value);
 		}
 	}
 
@@ -468,28 +465,33 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	partial void OnSizeChanged(Vector2 value)
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
-	// A RenderTransform on any element — including one pruned from the accessibility tree — changes
-	// where its descendants are on screen, so it has to refresh accessibility geometry just like an
-	// offset or size change does.
-	partial void OnTransformMatrixChanged(Matrix4x4 value)
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
-
-	// The "Translation" property feeds GetTotalOffset, so changing it moves the rendered subtree too.
-	partial void OnTranslationChanged()
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+	// A RenderTransform on any element, including one pruned from the accessibility tree, moves its descendants on
+	// screen. A new translation alone moves them all by the same amount, like an offset does.
+	partial void OnTransformMatrixChanged(Matrix4x4 oldValue, Matrix4x4 newValue)
+	{
+		if (oldValue with { M41 = 0, M42 = 0, M43 = 0 } == newValue with { M41 = 0, M42 = 0, M43 = 0 })
+		{
+			VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		}
+		else
+		{
+			VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+		}
+	}
 
 	partial void OnScaleChanged(Vector3 value)
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
 
 	partial void OnOrientationChanged(Quaternion value)
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
 
 	partial void OnRotationAngleChanged(float value)
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
 
 	partial void OnRotationAxisChanged(Vector3 value)
-		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
 
+	// The center of a scale or rotation only moves the subtree.
 	partial void OnCenterPointChanged(Vector3 value)
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 

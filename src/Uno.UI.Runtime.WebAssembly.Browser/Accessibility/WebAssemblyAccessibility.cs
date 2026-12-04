@@ -49,6 +49,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		UIElementAccessibilityHelper.ExternalOnChildRemoved = (parent, child) => RouteChildRemoved(parent, child);
 		UIElementAccessibilityHelper.ExternalOnTextControlStateChanged = element => RouteTextControlStateChanged(element);
 		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = visual => RouteVisualOffsetOrSizeChanged(visual);
+		VisualAccessibilityHelper.ExternalOnVisualTransformChanged = visual => RouteVisualTransformChanged(visual);
 		AutomationPeer.AutomationPeerListener = this;
 	}
 
@@ -970,6 +971,16 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					QueueSemanticPositioning(changedElement, wholeSubtree: false);
 				}
 			}
+		}
+	}
+
+	protected override void OnVisualTransformChanged(Visual visual)
+	{
+		// Semantic nodes are axis-aligned boxes without a CSS transform: the DOM nesting carries a translation to the
+		// nodes below, but not a scale or rotation, which changes the box of every one of them.
+		if (IsAccessibilityEnabled && visual is ContainerVisual { Owner.Target: UIElement element })
+		{
+			QueueSemanticPositioning(element, wholeSubtree: true);
 		}
 	}
 
