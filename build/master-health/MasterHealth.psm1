@@ -1,0 +1,715 @@
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# The project GUID, not its name: anonymous REST calls only resolve with the GUID.
+$script:AdoProject = 'uno-platform/1dd81cbd-cb35-41de-a570-b0df3571a196'
+$script:AdoApi = "https://dev.azure.com/$script:AdoProject/_apis"
+$script:AdoTestApi = "https://vstmr.dev.azure.com/$script:AdoProject/_apis"
+$script:AdoBuildWeb = "https://dev.azure.com/$script:AdoProject/_build/results?buildId="
+$script:DefinitionId = 5 # Uno.UI - CI
+$script:MarkerPrefix = '<!-- master-health '
+$script:FlakyMarker = '<!-- master-health-flaky -->'
+
+# Messages that point at the agent, network or hosting rather than at the code.
+$script:InfraPatterns = @(
+	'Free disk space .* lower than'
+	'No space left on device'
+	'No route to host'
+	'Could not resolve host'
+	'Name or service not known'
+	'Connection reset by peer'
+	'lost communication with the server'
+	'We stopped hearing from agent'
+	'The agent did not connect'
+	'Git fetch failed'
+	'fatal: unable to access'
+	'Unable to load the service index'
+	'Response status code does not indicate success: 5\d\d'
+	'An error occurred while sending the request'
+)
+
+#region helpers
+
+function Get-Prop {
+	param($Object, [Parameter(Mandatory)][string]$Name, $Default = $null)
+	if ($null -eq $Object) { return $Default }
+	if ($Object -is [System.Collections.IDictionary]) {
+		if ($Object.Contains($Name) -and $null -ne $Object[$Name]) { return $Object[$Name] }
+		return $Default
+	}
+	$p = $Object.PSObject.Properties[$Name]
+	if ($p -and $null -ne $p.Value) { $p.Value } else { $Default }
+}
+
+function Add-Unique {
+	param($List, $Item)
+	if ($null -ne $Item -and "$Item" -ne '' -and -not $List.Contains($Item)) { $List.Add($Item) }
+}
+
+function New-StringList { , [System.Collections.Generic.List[string]]::new() }
+
+function Test-InfraMessage {
+	param([Parameter(Position = 0)][AllowEmptyString()][AllowNull()][string]$Message)
+	foreach ($p in $script:InfraPatterns) {
+		if ($Message -match $p) { return $true }
+	}
+	$false
+}
+
+function ConvertTo-TestName {
+	param([string]$Name)
+	$Name -replace '\(\)$', ''
+}
+
+function Get-ShortTestName {
+	param([string]$Name)
+	$open = $Name.IndexOf('(')
+	$plain = if ($open -ge 0) { $Name.Substring(0, $open) } else { $Name }
+	$suffix = if ($open -ge 0) { $Name.Substring($open) } else { '' }
+	$parts = $plain -split '\.'
+	if ($parts.Count -ge 2) { "$($parts[-2]).$($parts[-1])$suffix" } else { $Name }
+}
+
+# Sharded runs are named "<platform> Runtime Tests <n>"; the shard is noise for a reader.
+function Get-PlatformName {
+	param([string]$RunName)
+	$RunName -replace '\s+\d+$', ''
+}
+
+# Keeps text inside a fenced block from closing it.
+function ConvertTo-FencedText {
+	param([AllowEmptyString()][string]$Text, [int]$Max = 4000)
+	$t = $Text -replace '```', "'''"
+	if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max) + "`n…(truncated)" }
+	"``````text`n$($t.TrimEnd())`n``````"
+}
+
+# Agent or log text must not ping anyone when posted here.
+function ConvertTo-SafeMarkdown {
+	param([Parameter(Position = 0)][AllowEmptyString()][string]$Text)
+	$parts = [regex]::Split($Text, '(```[\s\S]*?```|`[^`\n]*`)')
+	$out = for ($i = 0; $i -lt $parts.Count; $i++) {
+		if ($i % 2 -eq 1) { $parts[$i]; continue }
+		[regex]::Replace($parts[$i], '(?<![\w`/.@])@([A-Za-z0-9][A-Za-z0-9-]*(?:/[A-Za-z0-9._-]+)?)', '`@$1`')
+	}
+	-join $out
+}
+
+function Limit-Text {
+	param([AllowEmptyString()][string]$Text, [int]$Max)
+	if ($Text.Length -le $Max) { return $Text }
+	$Text.Substring(0, $Max) + "`n`n_…truncated; see the workflow run for the rest._"
+}
+
+#endregion
+
+#region failure model
+
+function New-Failure {
+	param([string]$Signature, [string]$Kind)
+	[pscustomobject]@{
+		Signature = $Signature
+		Kind      = $Kind          # test | task | job
+		TestName  = $null
+		StageName = $null
+		PhaseName = $null
+		TaskName  = $null
+		Phases    = New-StringList
+		Platforms = New-StringList
+		Jobs      = New-StringList
+		Messages  = New-StringList
+		Results   = [System.Collections.Generic.List[object]]::new()
+		Logs      = [System.Collections.Generic.List[object]]::new()
+		IsInfra   = $false
+	}
+}
+
+function Get-ErrorMessages {
+	param($Record, [switch]$All)
+	@(Get-Prop $Record 'issues' @()) |
+		Where-Object { $All -or (Get-Prop $_ 'type') -eq 'error' } |
+		ForEach-Object { "$(Get-Prop $_ 'message' '')".Trim() } |
+		Where-Object { $_ }
+}
+
+function Test-TestRunnerTask {
+	param([string]$Name)
+	$Name -match '^Run\b.*\bTests?\b' -or $Name -like 'Publish*'
+}
+
+# Turns one build's timeline and failed test results into failure signatures that are
+# stable from build to build: a test name, or a phase plus the step that failed in it.
+function Get-BuildFailures {
+	param([Parameter(Mandatory)]$Timeline, [object[]]$FailedResults = @(), [hashtable]$Runs = @{})
+
+	$records = @(Get-Prop $Timeline 'records' @())
+	$byId = @{}
+	foreach ($r in $records) { $byId["$($r.id)"] = $r }
+	$failures = [ordered]@{}
+	$jobsWithTests = @{}
+
+	foreach ($result in @($FailedResults)) {
+		if ("$(Get-Prop $result 'automatedTestStorage' '')" -like '*-screenshots') { continue }
+		$run = $Runs["$(Get-Prop $result 'runId')"]
+		$ref = Get-Prop $run 'pipelineReference'
+		$stage = Get-Prop (Get-Prop $ref 'stageReference') 'stageName'
+		if ($stage -eq 'test_finalization') { continue }
+		$phase = Get-Prop (Get-Prop $ref 'phaseReference') 'phaseName'
+		$job = Get-Prop (Get-Prop $ref 'jobReference') 'jobName'
+		$phaseId = if ($stage -and $phase) { "$stage.$phase" } else { $null }
+		if ($phaseId -and $job) { $jobsWithTests["$phaseId.$job"] = $true }
+
+		$name = ConvertTo-TestName (Get-Prop $result 'automatedTestName' (Get-Prop $result 'testCaseTitle' ''))
+		if (-not $name) { continue }
+		$sig = "test:$name"
+		if (-not $failures.Contains($sig)) {
+			$f = New-Failure $sig 'test'
+			$f.TestName = $name
+			$failures[$sig] = $f
+		}
+		$f = $failures[$sig]
+		$platform = Get-PlatformName (Get-Prop $run 'name' "Test run $(Get-Prop $result 'runId')")
+		Add-Unique $f.Phases $phaseId
+		Add-Unique $f.Platforms $platform
+		$f.Results.Add([pscustomobject]@{ RunId = Get-Prop $result 'runId'; ResultId = Get-Prop $result 'id'; Platform = $platform })
+	}
+
+	foreach ($job in @($records | Where-Object { $_.type -eq 'Job' -and $_.result -eq 'failed' })) {
+		$phaseRec = $byId["$($job.parentId)"]
+		$stageRec = if ($phaseRec) { $byId["$($phaseRec.parentId)"] } else { $null }
+		$jobId = "$(Get-Prop $job 'identifier' '')"
+		$phaseId = Get-Prop $phaseRec 'identifier' ($jobId -replace '\.[^.]+$', '')
+
+		$tasks = @($records | Where-Object { $_.type -eq 'Task' -and "$($_.parentId)" -eq "$($job.id)" -and $_.result -eq 'failed' })
+		if ($jobsWithTests.ContainsKey($jobId)) {
+			# The failed tests are the signal; the steps that ran and published them only echo it.
+			$tasks = @($tasks | Where-Object { -not (Test-TestRunnerTask $_.name) })
+			if ($tasks.Count -eq 0) { continue }
+		}
+		else {
+			# A publish step usually fails because an earlier step produced nothing to publish.
+			$primary = @($tasks | Where-Object { $_.name -notlike 'Publish*' })
+			if ($primary.Count -gt 0) { $tasks = $primary }
+		}
+
+		# A job with no failed step (a timeout, a lost agent) is reported as the job itself.
+		$units = [System.Collections.Generic.List[object]]::new()
+		if ($tasks.Count -gt 0) { $units.AddRange($tasks) } else { $units.Add($null) }
+		foreach ($task in $units) {
+			$sig = if ($task) { "task:$phaseId|$($task.name)" } else { "job:$phaseId" }
+			if (-not $failures.Contains($sig)) {
+				$f = New-Failure $sig $(if ($task) { 'task' } else { 'job' })
+				$f.StageName = Get-Prop $stageRec 'name'
+				$f.PhaseName = Get-Prop $phaseRec 'name' $job.name
+				$f.TaskName = if ($task) { $task.name } else { $null }
+				Add-Unique $f.Phases $phaseId
+				$failures[$sig] = $f
+			}
+			$f = $failures[$sig]
+			Add-Unique $f.Jobs $job.name
+			$source = if ($task) { $task } else { $job }
+			foreach ($m in @(Get-ErrorMessages $source) + @(Get-ErrorMessages $job)) { Add-Unique $f.Messages $m }
+			if (@(Get-ErrorMessages $source -All) + @(Get-ErrorMessages $job -All) | Where-Object { Test-InfraMessage $_ }) { $f.IsInfra = $true }
+			$logId = Get-Prop (Get-Prop $source 'log') 'id'
+			if ($logId) { $f.Logs.Add([pscustomobject]@{ LogId = $logId; Job = $job.name }) }
+		}
+	}
+
+	@($failures.Values)
+}
+
+function Get-RanPhases {
+	param($Timeline)
+	@(Get-Prop $Timeline 'records' @()) |
+		Where-Object { $_.type -eq 'Phase' -and $_.result -in 'succeeded', 'succeededWithIssues', 'partiallySucceeded', 'failed' } |
+		ForEach-Object { "$(Get-Prop $_ 'identifier' '')" } |
+		Where-Object { $_ }
+}
+
+function New-BuildSnapshot {
+	param([Parameter(Mandatory)]$Build, [Parameter(Mandatory)]$Timeline, [object[]]$FailedResults = @(), [hashtable]$Runs = @{})
+	$failures = @(Get-BuildFailures -Timeline $Timeline -FailedResults $FailedResults -Runs $Runs)
+	[pscustomobject]@{
+		Id         = [int]$Build.id
+		Number     = "$($Build.buildNumber)"
+		Sha        = "$($Build.sourceVersion)"
+		Url        = "$script:AdoBuildWeb$($Build.id)"
+		FinishTime = "$(Get-Prop $Build 'finishTime' '')"
+		Result     = "$($Build.result)"
+		Failures   = $failures
+		Signatures = @($failures | ForEach-Object Signature)
+		RanPhases  = @(Get-RanPhases $Timeline)
+	}
+}
+
+function Test-HasSignature {
+	param($Build, [string]$Signature)
+	@(Get-Prop $Build 'Signatures' @()) -contains $Signature
+}
+
+# A failure counts once it shows up in the newest builds in a row: two for code, three for
+# infrastructure, which flickers more and is less often ours to fix.
+function Get-ConfirmedFailures {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [int]$Consecutive = 2, [int]$InfraConsecutive = 3)
+	if ($Builds.Count -eq 0) { return }
+	foreach ($f in @($Builds[0].Failures)) {
+		$need = if ($f.IsInfra) { $InfraConsecutive } else { $Consecutive }
+		$streak = @()
+		foreach ($b in $Builds) {
+			if (-not (Test-HasSignature $b $f.Signature)) { break }
+			$streak += $b.Id
+		}
+		if ($streak.Count -ge $need) {
+			$f | Add-Member -NotePropertyName FailingBuilds -NotePropertyValue $streak -Force -PassThru
+		}
+	}
+}
+
+function Test-PhasesRan {
+	param($Build, [string[]]$Phases)
+	$ran = @(Get-Prop $Build 'RanPhases' @())
+	foreach ($p in $Phases) { if ($ran -notcontains $p) { return $false } }
+	$true
+}
+
+# The newest failing build of the streak's start, and the build before it where the same
+# phases ran without the failure. Between their commits is where the break came in.
+function Get-SuspectRange {
+	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure)
+	$firstBad = $null
+	foreach ($b in $Builds) {
+		if (Test-HasSignature $b $Failure.Signature) { $firstBad = $b; continue }
+		if (-not $firstBad) { continue }
+		if (Test-PhasesRan $b @($Failure.Phases)) { return [pscustomobject]@{ FirstBad = $firstBad; Good = $b } }
+		break
+	}
+	[pscustomobject]@{ FirstBad = $firstBad; Good = $null }
+}
+
+function Test-Recovered {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
+	if ($Builds.Count -lt $Clean) { return $false }
+	for ($i = 0; $i -lt $Clean; $i++) {
+		if (Test-HasSignature $Builds[$i] $Signature) { return $false }
+		if (-not (Test-PhasesRan $Builds[$i] $Phases)) { return $false }
+	}
+	$true
+}
+
+#endregion
+
+#region issue text
+
+function Format-IssueTitle {
+	param([Parameter(Mandatory, Position = 0)]$Failure)
+	$prefix = if ($Failure.IsInfra) { 'Master CI infra' } else { 'Master CI' }
+	$what = switch ($Failure.Kind) {
+		'test' { "$(Get-ShortTestName $Failure.TestName) fails ($(@($Failure.Platforms) -join ', '))" }
+		'task' { "$($Failure.StageName) > $($Failure.PhaseName) > $($Failure.TaskName) fails" }
+		default { "$($Failure.StageName) > $($Failure.PhaseName) job fails" }
+	}
+	$title = "${prefix}: $what"
+	if ($title.Length -gt 200) { $title = $title.Substring(0, 197) + '...' }
+	$title
+}
+
+function Format-IssueMarker {
+	param($Failure)
+	$json = [ordered]@{ signature = $Failure.Signature; phases = @($Failure.Phases) } | ConvertTo-Json -Compress
+	"$script:MarkerPrefix$($json -replace '-->', '-->') -->"
+}
+
+function Read-IssueMarker {
+	param([Parameter(Position = 0)][AllowEmptyString()][AllowNull()][string]$Body)
+	$m = [regex]::Match("$Body", [regex]::Escape($script:MarkerPrefix) + '(\{.*?\}) -->')
+	if (-not $m.Success) { return $null }
+	try { $m.Groups[1].Value | ConvertFrom-Json } catch { $null }
+}
+
+function Format-BuildLink {
+	param($Build)
+	"[$($Build.Number)]($($Build.Url)) (``$("$($Build.Sha)".Substring(0, [Math]::Min(10, "$($Build.Sha)".Length)))``)"
+}
+
+function Format-IssueBody {
+	param(
+		[Parameter(Mandatory)]$Failure,
+		[Parameter(Mandatory)][object[]]$Builds,
+		$Range,
+		[object[]]$Evidence = @(),
+		[string]$RunUrl,
+		[string]$Repo = 'unoplatform/uno')
+
+	$failing = @($Builds | Where-Object { Test-HasSignature $_ $Failure.Signature })
+	$streak = @(Get-Prop $Failure 'FailingBuilds' @($failing | ForEach-Object Id)).Count
+	$lines = [System.Collections.Generic.List[string]]::new()
+	$lines.Add('> [!CAUTION]')
+	$lines.Add("> ``master`` CI failed on this in the last **$streak consecutive** builds. Latest: $(Format-BuildLink $Builds[0]).")
+	$lines.Add('')
+
+	switch ($Failure.Kind) {
+		'test' {
+			$lines.Add("**Failing runtime test:** ``$($Failure.TestName)``")
+			$lines.Add('')
+			$lines.Add("**Platforms:** $(@($Failure.Platforms) -join ', ')")
+		}
+		default {
+			$lines.Add("**Stage:** $($Failure.StageName)")
+			$lines.Add('')
+			$lines.Add("**Phase:** $($Failure.PhaseName) (jobs: $(@($Failure.Jobs) -join ', '))")
+			if ($Failure.TaskName) {
+				$lines.Add('')
+				$lines.Add("**Failing step:** $($Failure.TaskName)")
+			}
+		}
+	}
+	$lines.Add('')
+	if ($Failure.IsInfra) {
+		$lines.Add('**Classified as infrastructure** (agent, network or disk). Check the pool and the hosted images before the code.')
+		$lines.Add('')
+	}
+
+	$lines.Add('### Where it broke')
+	$lines.Add('')
+	if ($Range -and $Range.Good -and $Range.FirstBad) {
+		$lines.Add("Last good: $(Format-BuildLink $Range.Good). First failing: $(Format-BuildLink $Range.FirstBad).")
+		$lines.Add('')
+		$lines.Add("Suspect commits: https://github.com/$Repo/compare/$($Range.Good.Sha)...$($Range.FirstBad.Sha)")
+	}
+	else {
+		$lines.Add("It failed in every build checked, so the change that broke it is older than $(Format-BuildLink $Builds[-1]).")
+	}
+	$lines.Add('')
+	$lines.Add('Failing builds, newest first:')
+	foreach ($b in $failing) { $lines.Add("- $(Format-BuildLink $b)") }
+	$lines.Add('')
+
+	$messages = @($Failure.Messages | Where-Object { $_ -notmatch "^(PowerShell|Bash|Cmd) exited with code" })
+	if ($messages.Count -gt 0) {
+		$lines.Add('### Errors reported by Azure DevOps')
+		$lines.Add('')
+		$lines.Add((ConvertTo-FencedText (($messages | Select-Object -First 10) -join "`n") -Max 3000))
+		$lines.Add('')
+	}
+
+	if (@($Evidence).Count -gt 0) {
+		$lines.Add($(if ($Failure.Kind -eq 'test') { '### Test failure' } else { '### Log excerpt' }))
+		$lines.Add('')
+		foreach ($e in $Evidence) {
+			$lines.Add("<details open><summary>$([System.Net.WebUtility]::HtmlEncode($e.Label))</summary>")
+			$lines.Add('')
+			$lines.Add((ConvertTo-FencedText $e.Text))
+			$lines.Add('')
+			$lines.Add('</details>')
+			$lines.Add('')
+		}
+	}
+
+	$lines.Add('---')
+	$by = if ($RunUrl) { "[master health workflow]($RunUrl)" } else { 'master health workflow' }
+	$lines.Add("_Filed by the $by. It refreshes this issue while the failure continues and closes it once master passes again._")
+	$lines.Add('')
+	$lines.Add((Format-IssueMarker $Failure))
+	Limit-Text ($lines -join "`n") 60000
+}
+
+function Get-LogExcerpt {
+	param([string[]]$Lines = @(), [int]$TailLines = 30, [int]$MaxErrorLines = 40, [int]$Max = 6000)
+	$clean = @($Lines | ForEach-Object { $_ -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z ', '' })
+	$tailStart = [Math]::Max(0, $clean.Count - $TailLines)
+	$errors = for ($i = 0; $i -lt $tailStart; $i++) {
+		if ($clean[$i] -match '(?i)\berror\b|##\[error\]|\bfail(ed|ure)?\b|exception') { $clean[$i] }
+	}
+	$errors = @($errors | Select-Object -Last $MaxErrorLines)
+	$parts = @()
+	if ($errors.Count -gt 0) { $parts += $errors; $parts += '…' }
+	$parts += $clean[$tailStart..($clean.Count - 1)]
+	$text = $parts -join "`n"
+	if ($text.Length -gt $Max) { $text = '…' + $text.Substring($text.Length - $Max) }
+	$text
+}
+
+#endregion
+
+#region publishing decisions
+
+function Select-IssueActions {
+	param(
+		[AllowEmptyCollection()][object[]]$Confirmed = @(),
+		[AllowEmptyCollection()][object[]]$OpenIssues = @(),
+		[AllowEmptyCollection()][object[]]$ClosedIssues = @(),
+		[AllowEmptyCollection()][object[]]$Builds = @(),
+		[int]$MaxNew = 5,
+		[int]$RecoveryBuilds = 2)
+
+	$open = @{}
+	foreach ($i in $OpenIssues) {
+		$m = Read-IssueMarker (Get-Prop $i 'body' '')
+		if ($m -and -not $open.ContainsKey($m.signature)) { $open[$m.signature] = [pscustomobject]@{ Issue = $i; Marker = $m } }
+	}
+
+	$closed = @{}
+	foreach ($i in $ClosedIssues) {
+		$m = Read-IssueMarker (Get-Prop $i 'body' '')
+		if ($m -and -not $closed.ContainsKey($m.signature)) { $closed[$m.signature] = [int]$i.number }
+	}
+
+	$created = 0
+	foreach ($c in $Confirmed) {
+		if ($open.ContainsKey($c.signature)) {
+			[pscustomobject]@{ Action = 'update'; Number = [int]$open[$c.signature].Issue.number; Signature = $c.signature; Confirmed = $c }
+		}
+		elseif ($closed.ContainsKey($c.signature)) {
+			[pscustomobject]@{ Action = 'reopen'; Number = $closed[$c.signature]; Signature = $c.signature; Confirmed = $c }
+		}
+		elseif ($created -lt $MaxNew) {
+			$created++
+			[pscustomobject]@{ Action = 'create'; Number = $null; Signature = $c.signature; Confirmed = $c }
+		}
+		else {
+			[pscustomobject]@{ Action = 'skip'; Number = $null; Signature = $c.signature; Confirmed = $c }
+		}
+	}
+
+	$confirmedSigs = @($Confirmed | ForEach-Object signature)
+	foreach ($entry in $open.Values) {
+		$sig = $entry.Marker.signature
+		if ($confirmedSigs -contains $sig) { continue }
+		if (Test-Recovered -Builds $Builds -Signature $sig -Phases @(Get-Prop $entry.Marker 'phases' @()) -Clean $RecoveryBuilds) {
+			[pscustomobject]@{ Action = 'close'; Number = [int]$entry.Issue.number; Signature = $sig; Confirmed = $null }
+		}
+	}
+}
+
+function Get-FixReportOutcome {
+	param([Parameter(Position = 0)][AllowEmptyString()][AllowNull()][string]$Text)
+	$m = [regex]::Match("$Text", '(?im)^\s*outcome:\s*(fixed|analysis-only|gave-up)\s*$')
+	if ($m.Success) { $m.Groups[1].Value.ToLowerInvariant() } else { 'missing' }
+}
+
+#endregion
+
+#region flaky tests
+
+function Get-TestObservations {
+	param([Parameter(Mandatory)]$Build, [object[]]$FailedResults = @(), [hashtable]$Runs = @{})
+	$branch = Get-SourceBranch $Build
+	$date = [datetime](Get-Prop $Build 'finishTime' ([datetime]::UtcNow))
+	foreach ($f in @(Get-BuildFailures -Timeline ([pscustomobject]@{ records = @() }) -FailedResults $FailedResults -Runs $Runs)) {
+		foreach ($r in @($f.Results | Group-Object Platform | ForEach-Object { $_.Group[0] })) {
+			[pscustomobject]@{ Test = $f.TestName; Branch = $branch; BuildId = [int]$Build.id; Platform = $r.Platform; Date = $date; RunId = $r.RunId; ResultId = $r.ResultId }
+		}
+	}
+}
+
+# Counts distinct source branches, not builds: a PR that breaks a test and is re-queued ten
+# times is one broken branch, not a flaky test.
+function Get-FlakyTests {
+	param([AllowEmptyCollection()][object[]]$Observations = @(), [int]$MinBranches = 3, [string[]]$Exclude = @())
+	$Observations | Group-Object Test | ForEach-Object {
+		if ($Exclude -contains $_.Name) { return }
+		$branches = @($_.Group.Branch | Sort-Object -Unique)
+		if ($branches.Count -lt $MinBranches) { return }
+		$last = $_.Group | Sort-Object Date -Descending | Select-Object -First 1
+		[pscustomobject]@{
+			Test        = $_.Name
+			Branches    = $branches.Count
+			Builds      = @($_.Group.BuildId | Sort-Object -Unique).Count
+			Platforms   = @($_.Group.Platform | Sort-Object -Unique)
+			OnMaster    = $branches -contains 'master'
+			LastBuildId = $last.BuildId
+			LastDate    = $last.Date
+		}
+	} | Sort-Object @{ Expression = 'Branches'; Descending = $true }, @{ Expression = 'Builds'; Descending = $true }, Test
+}
+
+function Format-FlakyReport {
+	param(
+		[AllowEmptyCollection()][object[]]$Flaky = @(),
+		[hashtable]$Errors = @{},
+		[int]$Days = 7,
+		[int]$BuildCount,
+		[int]$MinBranches = 3,
+		[int]$MaxRows = 60,
+		[string]$RunUrl)
+
+	$lines = [System.Collections.Generic.List[string]]::new()
+	$lines.Add("Runtime tests that failed on at least **$MinBranches different branches** in the last $Days days ($BuildCount ``Uno.UI - CI`` builds). Updated weekly. The previous week's table is in this issue's edit history.")
+	$lines.Add('')
+	$lines.Add('A failure here means the test failed all 3 in-harness attempts in that build. Tests already tracked by an open master-health issue are left out.')
+	$lines.Add('')
+	if (@($Flaky).Count -eq 0) {
+		$lines.Add('_Nothing crossed the threshold this week._ 🎉')
+	}
+	else {
+		$lines.Add('| Test | Branches | Builds | Platforms | Last failure | Sample error |')
+		$lines.Add('|---|---:|---:|---|---|---|')
+		foreach ($f in @($Flaky | Select-Object -First $MaxRows)) {
+			$err = "$($Errors[$f.Test])" -split "`n" | Select-Object -First 1
+			$err = ($err -replace '\|', '\|' -replace '`', "'").Trim()
+			if ($err.Length -gt 140) { $err = $err.Substring(0, 137) + '...' }
+			$master = if ($f.OnMaster) { ' (incl. master)' } else { '' }
+			$lines.Add("| ``$(Get-ShortTestName $f.Test)``<br><sub>$($f.Test -replace '\|', '\|')</sub> | $($f.Branches)$master | $($f.Builds) | $(@($f.Platforms) -join '<br>') | [$($f.LastBuildId)]($script:AdoBuildWeb$($f.LastBuildId)) | $err |")
+		}
+		$more = @($Flaky).Count - $MaxRows
+		if ($more -gt 0) { $lines.Add(''); $lines.Add("_…and $more more; see the workflow run summary._") }
+	}
+	$lines.Add('')
+	$lines.Add('---')
+	$by = if ($RunUrl) { "[flaky tests workflow]($RunUrl)" } else { 'flaky tests workflow' }
+	$lines.Add("_Generated by the $by._")
+	$lines.Add('')
+	$lines.Add($script:FlakyMarker)
+	Limit-Text ($lines -join "`n") 60000
+}
+
+#endregion
+
+#region Azure DevOps (anonymous REST)
+
+function Invoke-AdoRequest {
+	param([Parameter(Mandatory, Position = 0)][string]$Uri, [int]$Attempts = 4)
+	for ($i = 1; ; $i++) {
+		$code = 0
+		try {
+			$resp = Invoke-WebRequest -Uri $Uri -MaximumRedirection 0 -SkipHttpErrorCheck -ErrorAction Stop
+			$code = [int]$resp.StatusCode
+			if ($code -eq 200) { return $resp }
+		}
+		catch {
+			if ($i -ge $Attempts) { throw }
+		}
+		if ($code -in 301, 302, 401, 403, 404 -or $i -ge $Attempts) { throw "GET $Uri failed: HTTP $code" }
+		Start-Sleep -Seconds ([Math]::Min(60, 5 * $i))
+	}
+}
+
+function Invoke-AdoJson {
+	param([Parameter(Mandatory, Position = 0)][string]$Uri)
+	(Invoke-AdoRequest $Uri).Content | ConvertFrom-Json -Depth 64
+}
+
+function Get-AdoBuilds {
+	param([string]$Branch, [int]$Top = 10, [Nullable[datetime]]$MinTime)
+	$q = "definitions=$script:DefinitionId&statusFilter=completed&queryOrder=finishTimeDescending&`$top=$Top&api-version=7.1"
+	if ($Branch) { $q += "&branchName=$([uri]::EscapeDataString($Branch))" }
+	if ($MinTime) { $q += "&minTime=$([uri]::EscapeDataString($MinTime.ToUniversalTime().ToString('o')))" }
+	@((Invoke-AdoJson "$script:AdoApi/build/builds?$q").value)
+}
+
+function Get-AdoTimeline {
+	param([Parameter(Mandatory)][int]$BuildId)
+	Invoke-AdoJson "$script:AdoApi/build/builds/$BuildId/timeline?api-version=7.1"
+}
+
+function Get-AdoFailedResults {
+	param([Parameter(Mandatory)][int]$BuildId)
+	$all = [System.Collections.Generic.List[object]]::new()
+	$token = $null
+	do {
+		$uri = "$script:AdoTestApi/testresults/resultsbybuild?buildId=$BuildId&outcomes=Failed&`$top=1000&api-version=7.1-preview.1"
+		if ($token) { $uri += "&continuationToken=$([uri]::EscapeDataString($token))" }
+		$resp = Invoke-AdoRequest $uri
+		foreach ($v in @(($resp.Content | ConvertFrom-Json -Depth 64).value)) { if ($v) { $all.Add($v) } }
+		$token = @($resp.Headers['x-ms-continuationtoken']) | Select-Object -First 1
+	} while ($token)
+	$all.ToArray()
+}
+
+$script:RunCache = @{}
+function Get-AdoTestRun {
+	param([Parameter(Mandatory)][string]$RunId)
+	if (-not $script:RunCache.ContainsKey($RunId)) {
+		$script:RunCache[$RunId] = Invoke-AdoJson "$script:AdoApi/test/runs/$RunId`?api-version=7.1"
+	}
+	$script:RunCache[$RunId]
+}
+
+function Get-AdoTestResult {
+	param([Parameter(Mandatory)][string]$RunId, [Parameter(Mandatory)][string]$ResultId)
+	Invoke-AdoJson "$script:AdoApi/test/Runs/$RunId/results/$ResultId`?api-version=7.1"
+}
+
+function Get-AdoLog {
+	param([Parameter(Mandatory)][int]$BuildId, [Parameter(Mandatory)][int]$LogId)
+	"$((Invoke-AdoRequest "$script:AdoApi/build/builds/$BuildId/logs/$LogId`?api-version=7.1").Content)" -split "`r?`n"
+}
+
+function Get-RunsForResults {
+	param([object[]]$Results = @())
+	$runs = @{}
+	foreach ($id in @($Results | Where-Object { "$(Get-Prop $_ 'automatedTestStorage' '')" -notlike '*-screenshots' } | ForEach-Object { "$($_.runId)" } | Sort-Object -Unique)) {
+		$runs[$id] = Get-AdoTestRun $id
+	}
+	$runs
+}
+
+function Get-BuildSnapshot {
+	param([Parameter(Mandatory)]$Build)
+	$timeline = Get-AdoTimeline $Build.id
+	$results = if ($Build.result -eq 'succeeded') { @() } else { @(Get-AdoFailedResults $Build.id) }
+	New-BuildSnapshot -Build $Build -Timeline $timeline -FailedResults $results -Runs (Get-RunsForResults $results)
+}
+
+function Get-FailureEvidence {
+	param([Parameter(Mandatory)]$Failure, [Parameter(Mandatory)]$Build, [int]$Max = 3)
+	if ($Failure.Kind -eq 'test') {
+		foreach ($r in @($Failure.Results | Group-Object Platform | ForEach-Object { $_.Group[0] } | Select-Object -First $Max)) {
+			$text = try {
+				$d = Get-AdoTestResult "$($r.RunId)" "$($r.ResultId)"
+				@("$(Get-Prop $d 'errorMessage' '')", "$(Get-Prop $d 'stackTrace' '')") -join "`n"
+			}
+			catch { "(could not fetch the result: $($_.Exception.Message))" }
+			[pscustomobject]@{ Label = $r.Platform; Text = $text.Trim() }
+		}
+		return
+	}
+	foreach ($l in @($Failure.Logs | Select-Object -First ([Math]::Min($Max, 2)))) {
+		$text = try { Get-LogExcerpt -Lines (Get-AdoLog $Build.Id $l.LogId) }
+		catch { "(could not fetch the log: $($_.Exception.Message))" }
+		[pscustomobject]@{ Label = "$($l.Job) - $($Failure.TaskName ?? 'job log')"; Text = $text }
+	}
+}
+
+function Get-SourceBranch {
+	param($Build)
+	$pr = Get-Prop (Get-Prop $Build 'triggerInfo') 'pr.sourceBranch'
+	$branch = if ($pr) { $pr } else { "$($Build.sourceBranch)" }
+	$branch -replace '^refs/heads/', ''
+}
+
+#endregion
+
+#region GitHub
+
+function Invoke-Gh {
+	param([Parameter(Mandatory)][string[]]$GhArgs)
+	$out = & gh @GhArgs
+	if ($LASTEXITCODE -ne 0) { throw "gh $($GhArgs[0..1] -join ' ') failed ($LASTEXITCODE)" }
+	$out
+}
+
+function Write-BodyFile {
+	param([string]$Body)
+	$file = Join-Path ([System.IO.Path]::GetTempPath()) "master-health-$([guid]::NewGuid().ToString('N')).md"
+	[System.IO.File]::WriteAllText($file, $Body)
+	$file
+}
+
+function Write-Summary {
+	param([string]$Line)
+	if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $Line }
+	Write-Host $Line
+}
+
+function Set-Output {
+	param([string]$Name, [string]$Value)
+	if ($env:GITHUB_OUTPUT) {
+		$delimiter = "EOF_$([guid]::NewGuid().ToString('N'))"
+		Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value @("$Name<<$delimiter", $Value, $delimiter)
+	}
+}
+
+#endregion
+
+Export-ModuleMember -Function *
