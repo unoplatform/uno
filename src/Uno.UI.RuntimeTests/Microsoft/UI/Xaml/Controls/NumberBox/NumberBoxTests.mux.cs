@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -104,23 +105,33 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/6908")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		// On Windows the regional format comes from GetUserDefaultLocaleName, which CurrentCulture does not override.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaIslands)]
 		public void VerifyDefaultNumberFormatterUsesRegionalSettings()
 		{
-#if HAS_UNO
 			RunOnUIThread.Execute(() =>
 			{
-				var numberBox = new NumberBox();
-				var formatter = numberBox.NumberFormatter as DecimalFormatter;
-				Assert.IsNotNull(formatter, "Default NumberFormatter should be a DecimalFormatter.");
-				var expectedLanguage = GlobalizationPreferences.Languages[0].Split('_')[0];
+				var originalCulture = CultureInfo.CurrentCulture;
+				try
+				{
+					CultureInfo.CurrentCulture = new CultureInfo("de-DE");
 
-				Assert.AreEqual(expectedLanguage, formatter.Languages[0]);
-				Assert.AreEqual(GlobalizationPreferences.HomeGeographicRegion, formatter.GeographicRegion);
-				Assert.AreEqual(1, formatter.IntegerDigits);
-				Assert.AreEqual(0, formatter.FractionDigits);
+					var numberBox = new NumberBox();
+					var formatter = numberBox.NumberFormatter as DecimalFormatter;
+					Assert.IsNotNull(formatter, "Default NumberFormatter should be a DecimalFormatter.");
+
+					Assert.AreEqual("de-DE", formatter.Languages[0]);
+					Assert.AreEqual(GlobalizationPreferences.HomeGeographicRegion, formatter.GeographicRegion);
+					Assert.AreEqual(1, formatter.IntegerDigits);
+					Assert.AreEqual(0, formatter.FractionDigits);
+					Assert.AreEqual("1234,5", formatter.FormatDouble(1234.5));
+					Assert.AreEqual(1234.5, formatter.ParseDouble("1234,5"));
+				}
+				finally
+				{
+					CultureInfo.CurrentCulture = originalCulture;
+				}
 			});
-#endif
 		}
 
 		[TestMethod]

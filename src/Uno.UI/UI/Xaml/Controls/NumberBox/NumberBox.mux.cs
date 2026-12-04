@@ -91,11 +91,10 @@ partial class NumberBox
 	private DecimalFormatter GetRegionalSettingsAwareDecimalFormatter()
 	{
 		DecimalFormatter formatter = null;
-		var languages = GlobalizationPreferences.Languages;
-		if (languages.Count > 0)
-		{
-			var currentLocale = languages[0];
 
+		var currentLocale = GetUserDefaultLocaleName();
+		if (!string.IsNullOrEmpty(currentLocale))
+		{
 			// GetUserDefaultLocaleName may return an invalid bcp47 language tag with trailing non-BCP47 friendly characters,
 			// which if present would start with an underscore, for example sort order
 			// (see https://msdn.microsoft.com/en-us/library/windows/desktop/dd373814(v=vs.85).aspx).
