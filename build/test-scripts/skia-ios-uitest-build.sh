@@ -18,3 +18,16 @@ if [ "$_NATIVEAOT" == "true" ]; then
 fi
 
 dotnet build -f "$_TFM" -c Release "-p:UnoTargetFrameworkOverride=$_TFM" -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true ${_EXTRA_ARGS[@]+"${_EXTRA_ARGS[@]}"} /bl:$BUILD_ARTIFACTSTAGINGDIRECTORY/$_BINLOG_NAME.binlog
+
+if [ "$_NATIVEAOT" == "true" ]; then
+	# _IsPublishing is an SDK internal: if it stops triggering NativeAOT, the .app ships managed assemblies again.
+	_APP_DIR=$(find bin/Release/$_TFM -type d -name 'SamplesApp.app' -print -quit)
+	if [ -z "$_APP_DIR" ]; then
+		echo "##vso[task.logissue type=error]SamplesApp.app not found under bin/Release/$_TFM"
+		exit 1
+	fi
+	if [ -n "$(find "$_APP_DIR" -name 'SamplesApp.dll')" ]; then
+		echo "##vso[task.logissue type=error]$_APP_DIR contains SamplesApp.dll: the build didn't run NativeAOT"
+		exit 1
+	fi
+fi
