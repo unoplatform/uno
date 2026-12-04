@@ -70,7 +70,7 @@ internal partial class Win32WindowWrapper : INativeOverlappedPresenter
 		// SIZE_MAXSHOW and SIZE_MAXHIDE describe other windows.
 		if (wParam.Value <= SizeMaximized && wParam.Value != _lastWindowSizeChange)
 		{
-			// The window state changed: published with the geometry that follows, after the scale and before the size.
+			// The window state changed: published with the geometry that follows.
 			StagePresenterChange();
 			_lastWindowSizeChange = wParam.Value;
 		}

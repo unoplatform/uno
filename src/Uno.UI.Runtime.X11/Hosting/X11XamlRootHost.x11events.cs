@@ -218,6 +218,13 @@ internal partial class X11XamlRootHost
 						case XEventName.ConfigureNotify:
 							RaiseConfigureCallback();
 							break;
+						case XEventName.PropertyNotify:
+							if (@event.PropertyEvent.atom == X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE))
+							{
+								// EWMH state and geometry can arrive as separate X events.
+								RaiseConfigureCallback();
+							}
+							break;
 						case XEventName.FocusIn:
 							QueueAction(this, () =>
 							{

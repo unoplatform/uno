@@ -9,11 +9,13 @@ internal class MacOSNativeOverlappedPresenter : INativeOverlappedPresenter
 {
 	private readonly MacOSWindowNative _window;
 	private readonly Action _onBorderAndTitleBarChanged;
+	private readonly Action _onGeometryChanged;
 
-	public MacOSNativeOverlappedPresenter(MacOSWindowNative window, Action onBorderAndTitleBarChanged)
+	public MacOSNativeOverlappedPresenter(MacOSWindowNative window, Action onBorderAndTitleBarChanged, Action onGeometryChanged)
 	{
 		_window = window;
 		_onBorderAndTitleBarChanged = onBorderAndTitleBarChanged;
+		_onGeometryChanged = onGeometryChanged;
 	}
 
 	// The handle is read on each call: it's zero once the window has closed, and the NSWindow is freed soon after.
@@ -29,11 +31,17 @@ internal class MacOSNativeOverlappedPresenter : INativeOverlappedPresenter
 		? (OverlappedPresenterState)NativeUno.uno_window_get_overlapped_presenter_state(handle)
 		: OverlappedPresenterState.Restored;
 
-	public void Maximize() => WithHandle(NativeUno.uno_window_maximize);
+	public void Maximize() => ChangeState(NativeUno.uno_window_maximize);
 
-	public void Minimize(bool activateWindow) => WithHandle(handle => NativeUno.uno_window_minimize(handle, activateWindow));
+	public void Minimize(bool activateWindow) => ChangeState(handle => NativeUno.uno_window_minimize(handle, activateWindow));
 
-	public void Restore(bool activateWindow) => WithHandle(handle => NativeUno.uno_window_restore(handle, activateWindow));
+	public void Restore(bool activateWindow) => ChangeState(handle => NativeUno.uno_window_restore(handle, activateWindow));
+
+	private void ChangeState(Action<nint> action) => WithHandle(handle =>
+	{
+		action(handle);
+		_onGeometryChanged();
+	});
 
 	public void SetBorderAndTitleBar(bool hasBorder, bool hasTitleBar) => WithHandle(handle =>
 	{

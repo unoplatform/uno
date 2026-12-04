@@ -318,6 +318,9 @@ internal static partial class NativeUno
 	internal static partial void uno_window_close(nint window);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial void uno_window_get_content_size(nint window, out double width, out double height);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_window_get_position(nint window, out double x, out double y);
 
 	[LibraryImport("libUnoNativeMac.dylib")]

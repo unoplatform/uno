@@ -3,6 +3,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Uno.Disposables;
+using Uno.UI.Dispatching;
 using Uno.UI.UI.Input.Internal;
 using Uno.UI.Xaml.Controls;
 using Windows.Foundation;
@@ -15,39 +16,44 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 {
 	private readonly MacOSWindowNative _nativeWindow;
 	private readonly NonClientRegionSet _nonClientRegions = new();
-	private Size _hostSize;
-	private Point _hostPosition;
+	private bool _geometryUpdateQueued;
+	private OverlappedPresenterState _presenterState = OverlappedPresenterState.Restored;
 
 	public MacOSWindowWrapper(MacOSWindowNative nativeWindow, Window window, XamlRoot xamlRoot, Size initialSize) : base(window, xamlRoot)
 	{
 		_nativeWindow = nativeWindow;
-		// The physical sizes and position below are derived from it.
-		RasterizationScale = (float)nativeWindow.Host.RasterizationScale;
-
 		nativeWindow.Host.Closing += OnWindowClosing;
-		nativeWindow.Host.RasterizationScaleChanged += Host_RasterizationScaleChanged;
+		nativeWindow.Host.RasterizationScaleChanged += (_, _) => QueueGeometryUpdate();
 		nativeWindow.Host.ActivationChanged += (_, e) => OnNativeActivationChanged(e.IsActive, e.ByPointer);
-		nativeWindow.Host.SizeChanged += (_, s) =>
-		{
-			OnHostSizeChanged(s);
-			// e.g. the traffic lights leave the content in full screen
-			UpdateTitleBarInsets();
-		};
+		nativeWindow.Host.SizeChanged += (_, _) => QueueGeometryUpdate();
+		nativeWindow.Host.PositionChanged += (_, _) => QueueGeometryUpdate();
 		nativeWindow.Host.NonClientHitTest = HitTestNonClient;
 		window.AppWindow.TitleBar.Changed += (_, _) => UpdateTitleBar();
-		OnHostSizeChanged(initialSize);
-		nativeWindow.Host.PositionChanged += (_, s) => OnHostPositionChanged(s.X, s.Y);
-		// the initial event occurred before the managed side was ready to handle it
-		NativeUno.uno_window_get_position(nativeWindow.Handle, out var x, out var y);
-		OnHostPositionChanged(x, y);
+		PublishGeometry(initialSize);
 	}
 
-	private void Host_RasterizationScaleChanged(object? sender, EventArgs args)
+	private void QueueGeometryUpdate()
 	{
-		RasterizationScale = (float)_nativeWindow.Host.RasterizationScale;
-		OnHostSizeChanged(_hostSize);
-		OnHostPositionChanged(_hostPosition.X, _hostPosition.Y);
-		UpdateTitleBarInsets();
+		// AppKit can invoke the move, resize and backing-scale callbacks in the same frame change.
+		if (!_geometryUpdateQueued)
+		{
+			_geometryUpdateQueued = true;
+			NativeDispatcher.Main.Enqueue(() =>
+			{
+				_geometryUpdateQueued = false;
+				RefreshWindowGeometry();
+			});
+		}
+	}
+
+	private void RefreshWindowGeometry()
+	{
+		if (_nativeWindow.Handle is var handle && handle != nint.Zero)
+		{
+			NativeUno.uno_window_get_content_size(handle, out var width, out var height);
+			PublishGeometry(new Size(width, height));
+			UpdateTitleBarInsets();
+		}
 	}
 
 	internal override bool HasNativeCaptionButtons => true;
@@ -123,6 +129,7 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 	internal protected override void Activate()
 	{
 		NativeUno.uno_window_activate(_nativeWindow.Handle);
+		RefreshWindowGeometry();
 	}
 
 	protected override void CloseCore()
@@ -189,26 +196,30 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 		return true;
 	}
 
-	private void OnHostPositionChanged(double x, double y)
+	private void PublishGeometry(Size size)
 	{
-		_hostPosition = new Point(x, y);
-		// in physical pixels
-		var sx = (int)(x * RasterizationScale);
-		var sy = (int)(y * RasterizationScale);
-		Position = new PointInt32(sx, sy);
-	}
+		var scale = (float)_nativeWindow.Host.RasterizationScale;
+		StageRasterizationScale(scale);
+		NativeUno.uno_window_get_position(_nativeWindow.Handle, out var x, out var y);
+		StagePosition(new PointInt32((int)(x * scale), (int)(y * scale)));
 
-	private void OnHostSizeChanged(Size size)
-	{
-		_hostSize = size;
 		var bounds = new Rect(default, size);
-		// in logical pixels
-		SetBoundsAndVisibleBounds(bounds, bounds);
-		// in physical pixels
-		int w = (int)(size.Width * RasterizationScale);
-		int h = (int)(size.Height * RasterizationScale);
-		var fullSize = new SizeInt32(w, h);
-		SetSizes(fullSize, fullSize);
+		var fullSize = new SizeInt32((int)(size.Width * scale), (int)(size.Height * scale));
+		StageSizes(fullSize, fullSize);
+		StageVisibleBounds(bounds);
+		StageBounds(bounds);
+
+		if (Window?.AppWindow.Presenter is OverlappedPresenter { Native: MacOSNativeOverlappedPresenter presenter })
+		{
+			var state = presenter.State;
+			if (_presenterState != state)
+			{
+				_presenterState = state;
+				StagePresenterChange();
+			}
+		}
+
+		PublishChanges();
 	}
 
 	private void OnWindowClosing(object? sender, CancelEventArgs e)
@@ -225,7 +236,7 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 
 	protected override IDisposable ApplyOverlappedPresenter(OverlappedPresenter presenter)
 	{
-		presenter.SetNative(new MacOSNativeOverlappedPresenter(_nativeWindow, UpdateTitleBar));
+		presenter.SetNative(new MacOSNativeOverlappedPresenter(_nativeWindow, UpdateTitleBar, RefreshWindowGeometry));
 		return Disposable.Create(() => presenter.SetNative(null));
 	}
 

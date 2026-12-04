@@ -197,15 +197,14 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 #if __SKIA__
 		XamlRoot?.InvalidateMeasure(); //TODO:MZ: Should notify before or after?
 #endif
-		var windowSizeChanged = new WindowSizeChangedEventArgs(size);
-		// There are two "versions" of WindowSizeChangedEventArgs in Uno currently
-		// when using WinUI, we need to use "legacy" version to work with CoreWindow
-		// (which will eventually be removed as a legacy API as well.
-		var coreWindowSizeChangedEventArgs = new Windows.UI.Core.WindowSizeChangedEventArgs(size);
+		RaiseSizeChanged(new WindowSizeChangedEventArgs(size));
 
-		RaiseSizeChanged(windowSizeChanged);
-
-		XamlRoot?.RaiseChangedEvent();
+		// NativeWindowWrapperBase publishes the corresponding island change after SizeChanged.
+		// The initial size and wrappers outside that path still need a direct notification.
+		if (sender is not NativeWindowWrapperBase || XamlRoot?.VisualTree.ContentRoot.CompositionContent is null)
+		{
+			XamlRoot?.RaiseChangedEvent();
+		}
 	}
 
 	private void OnNativeVisibleBoundsChanged(object? sender, Rect args) => SetVisibleBoundsFromNative();

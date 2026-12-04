@@ -338,6 +338,90 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27227")]
+	// X11 CI does not reliably supply a maximizing window manager (#21194).
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaMacOS)]
+	public async Task When_Maximized_And_Restored_Window_Changes_Are_Published_In_Order()
+	{
+		var content = new Grid();
+		var window = new Window { Content = content };
+		var appWindow = window.AppWindow;
+		var presenter = (OverlappedPresenter)appWindow.Presenter;
+		var isWayland = RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaWayland;
+		try
+		{
+			var requestedSize = new SizeInt32(400, 300);
+			appWindow.Resize(requestedSize);
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => appWindow.Size.Equals(requestedSize)));
+			await ActivateAndWaitForBounds(window, () => { });
+
+			await UITestHelper.WaitForRender(frameCount: 2, timeoutMS: 5000);
+
+			var root = content.XamlRoot;
+			var events = new List<string>();
+			var snapshot = (appWindow.Size, appWindow.ClientSize, appWindow.Position, presenter.State, window.Bounds, RootSize: root.Size);
+			void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+			{
+				if (events.Count == 0)
+				{
+					snapshot = (sender.Size, sender.ClientSize, sender.Position, presenter.State, window.Bounds, root.Size);
+				}
+				events.Add($"AppWindow(size: {args.DidSizeChange}, position: {args.DidPositionChange}, presenter: {args.DidPresenterChange})");
+			}
+			void OnWindowSizeChanged(object sender, WindowSizeChangedEventArgs args) => events.Add("Window.SizeChanged");
+			void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => events.Add("XamlRoot.Changed");
+
+			appWindow.Changed += OnAppWindowChanged;
+			window.SizeChanged += OnWindowSizeChanged;
+			root.Changed += OnXamlRootChanged;
+			try
+			{
+				await CheckTransition(presenter.Maximize, OverlappedPresenterState.Maximized);
+				await CheckTransition(presenter.Restore, OverlappedPresenterState.Restored);
+			}
+			finally
+			{
+				appWindow.Changed -= OnAppWindowChanged;
+				window.SizeChanged -= OnWindowSizeChanged;
+				root.Changed -= OnXamlRootChanged;
+			}
+
+			async Task CheckTransition(Action changeState, OverlappedPresenterState expectedState)
+			{
+				events.Clear();
+				var previousPosition = appWindow.Position;
+				var previousSize = root.Size;
+				changeState();
+				await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => presenter.State == expectedState && root.Size != previousSize));
+				// Give queued native callbacks an opportunity to report any duplicate changes.
+				await UITestHelper.WaitForRender(frameCount: 2, timeoutMS: 5000);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var positionChanged = !appWindow.Position.Equals(previousPosition);
+				if (isWayland)
+				{
+					Assert.IsFalse(positionChanged, "xdg-shell does not report toplevel position.");
+				}
+
+				var trace = $"State {expectedState}: {string.Join(" -> ", events)}";
+				Console.WriteLine(trace);
+				CollectionAssert.AreEqual(new[]
+				{
+					$"AppWindow(size: True, position: {positionChanged}, presenter: False)",
+					"AppWindow(size: False, position: False, presenter: True)",
+					"Window.SizeChanged",
+					"XamlRoot.Changed",
+				}, events, trace);
+				Assert.AreEqual((appWindow.Size, appWindow.ClientSize, appWindow.Position, expectedState, window.Bounds, root.Size), snapshot);
+			}
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
 	// Wayland: the compositor decides the mapped size; When_Resize_Before_Activate_Then_Maximize covers it.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWayland)]
 	public async Task When_First_Activation_Observes_Applied_Bounds()
@@ -689,7 +773,7 @@ public class Given_AppWindow
 				generation, layout, (double)scale, 0u, 1, states, string.Empty, false, null, 0L, true
 			});
 			var presenterChanges = 0;
-			var sizeNotifications = new List<string>();
+			var notifications = new List<string>();
 			var observedScale = 0.0;
 			var observedBounds = default(Windows.Foundation.Rect);
 			var observedClientSize = default(SizeInt32);
@@ -698,6 +782,7 @@ public class Given_AppWindow
 				if (args.DidPresenterChange)
 				{
 					presenterChanges++;
+					notifications.Add("Presenter");
 					observedScale = root.RasterizationScale;
 					observedBounds = window.Bounds;
 					observedClientSize = window.AppWindow.ClientSize;
@@ -705,23 +790,25 @@ public class Given_AppWindow
 				if (args.DidSizeChange)
 				{
 					Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
-					Assert.AreEqual(1, presenterChanges, "Presenter notification must precede size notifications.");
-					sizeNotifications.Add("AppWindowSize");
+					Assert.AreEqual(0, presenterChanges, "AppWindow geometry must be reported before the presenter notification.");
+					notifications.Add("AppWindowSize");
 				}
 			};
 			window.SizeChanged += (_, _) =>
 			{
 				Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
-				Assert.AreEqual(1, presenterChanges, "Presenter notification must precede size notifications.");
-				sizeNotifications.Add("WindowSize");
+				Assert.AreEqual(1, presenterChanges, "Presenter notification must precede Window.SizeChanged.");
+				notifications.Add("WindowSize");
 			};
+
+			root.Changed += (_, _) => notifications.Add("XamlRoot");
 
 			// Inject one combined configure without relying on compositor-specific output scale controls.
 			// No serial means the synthetic snapshot cannot submit a compositor buffer.
 			applyConfigure.Invoke(wrapper, new[] { configuration });
 
 			Assert.AreEqual(1, presenterChanges);
-			CollectionAssert.AreEqual(new[] { "AppWindowSize", "WindowSize" }, sizeNotifications);
+			CollectionAssert.AreEqual(new[] { "AppWindowSize", "Presenter", "WindowSize", "XamlRoot" }, notifications);
 			Assert.AreEqual((double)scale, observedScale, "Presenter observers must see the configured XamlRoot scale.");
 			Assert.AreEqual(new Windows.Foundation.Rect(0, 0, 400, 300), observedBounds);
 			Assert.IsTrue(Math.Abs(observedBounds.Width * observedScale - observedClientSize.Width) <= 1);

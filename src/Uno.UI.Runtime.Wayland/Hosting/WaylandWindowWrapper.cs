@@ -397,18 +397,16 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		}
 	});
 
-	// Returns whether the presenter state changed; OverlappedPresenter notifies AppWindow for its own calls.
-	internal bool Minimize()
+	internal void Minimize()
 	{
-		// The compositor ignores the request when it does not support minimizing.
-		if ((_capabilities & WaylandWindowCapabilities.Minimize) == 0)
+		// xdg-shell has no minimized configure, so the accepted request changes our local state.
+		if ((_capabilities & WaylandWindowCapabilities.Minimize) != 0 && !_minimizeRequested)
 		{
-			return false;
+			_minimizeRequested = true;
+			Post(() => _toplevel.SetMinimized());
+			StagePresenterChange();
+			PublishChanges();
 		}
-		var stateChanged = !_minimizeRequested;
-		_minimizeRequested = true;
-		Post(() => _toplevel.SetMinimized());
-		return stateChanged;
 	}
 
 	internal void Restore(bool activateWindow)
@@ -474,13 +472,7 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		}
 	}
 
-	void IWaylandDecorationsOwner.Minimize() => _connection.PostToUI(() =>
-	{
-		if (Minimize())
-		{
-			Window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
-		}
-	});
+	void IWaylandDecorationsOwner.Minimize() => _connection.PostToUI(Minimize);
 
 	void IWaylandDecorationsOwner.RequestClose() => _connection.PostToUI(RequestClose);
 
@@ -867,7 +859,13 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 			return;
 		}
 		_uiStateGeneration = configuration.Generation;
-		ApplyConfigurationPresenter(configuration);
+		// The separate state callback can overtake a resize while a frame is in flight.
+		// Leave presenter transitions that change the geometry to ApplyConfigurationUI.
+		if (configuration.Configured && HasAppliedGeometry(configuration) && StageConfigurationPresenter(configuration))
+		{
+			StagePresenterChange();
+			PublishChanges();
+		}
 		if (_closed)
 		{
 			return;
@@ -889,10 +887,12 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 			return;
 		}
 		var layout = configuration.Layout;
+		var changes = StageConfigure(layout.ContentWidth, layout.ContentHeight, layout.TitleBarHeight, configuration.Scale);
 		var stateConfiguration = !_activation.HasAppliedConfigure && _initialConfigurationState is { Configured: true } initial && initial.Generation > configuration.Generation
 			? initial : configuration;
-		var changes = StageConfigure(layout.ContentWidth, layout.ContentHeight, layout.TitleBarHeight, configuration.Scale);
-		var presenterChanged = configuration.Configured && StageConfigurationPresenter(stateConfiguration);
+		var presenterConfiguration = stateConfiguration != configuration && HasAppliedGeometry(stateConfiguration)
+			? stateConfiguration : configuration;
+		var presenterChanged = configuration.Configured && StageConfigurationPresenter(presenterConfiguration);
 		NotifyConfigure(changes, configuration.Generation, presenterChanged);
 		// A provisional snapshot cannot become presentable when a later dispatch configure arrives.
 		if (configuration.CanPresent && !_closed)
@@ -914,12 +914,13 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		}
 	}
 
-	private void ApplyConfigurationPresenter(WaylandWindowConfiguration configuration)
+	private bool HasAppliedGeometry(WaylandWindowConfiguration configuration)
 	{
-		if (StageConfigurationPresenter(configuration))
-		{
-			NotifyPresenterChanged();
-		}
+		var layout = configuration.Layout;
+		var geometry = WaylandWindowGeometry.Create(layout.ContentWidth, layout.ContentHeight, layout.TitleBarHeight, configuration.Scale);
+		return RasterizationScale == geometry.Scale
+			&& Bounds.Size == new Size(geometry.Width, geometry.Height)
+			&& Size.Equals(new SizeInt32(geometry.BufferWidth, geometry.OuterHeight));
 	}
 
 	private bool StageConfigurationPresenter(WaylandWindowConfiguration configuration)
@@ -931,8 +932,6 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		_uiPresenterGeneration = configuration.Generation;
 		return StageStates(configuration.States);
 	}
-
-	private void NotifyPresenterChanged() => Window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
 
 	private bool StageStates(WaylandToplevelStates states)
 	{

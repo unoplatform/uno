@@ -32,6 +32,7 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 	private const IntPtr RootEventsMask =
 		(IntPtr)EventMask.ExposureMask |
 		(IntPtr)EventMask.StructureNotifyMask |
+		(IntPtr)EventMask.PropertyChangeMask |
 		(IntPtr)EventMask.VisibilityChangeMask |
 		(IntPtr)EventMask.KeyPressMask |
 		(IntPtr)EventMask.KeyReleaseMask |

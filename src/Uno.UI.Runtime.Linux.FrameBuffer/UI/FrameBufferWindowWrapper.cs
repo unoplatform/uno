@@ -97,12 +97,15 @@ internal class FrameBufferWindowWrapper : NativeWindowWrapperBase
 	private void ApplyBounds()
 	{
 		var state = CurrentDisplayState;
-		var scale = RasterizationScale = (float)DisplayInformation.GetForCurrentViewSafe().RawPixelsPerViewPixel;
+		var scale = (float)DisplayInformation.GetForCurrentViewSafe().RawPixelsPerViewPixel;
+		StageRasterizationScale(scale);
 		var orientedSize = state.OrientedSize;
 		var bounds = new Rect(0, 0, orientedSize.Width / scale, orientedSize.Height / scale);
-		SetBoundsAndVisibleBounds(bounds, bounds);
+		StageBounds(bounds);
+		StageVisibleBounds(bounds);
 		var fullSize = new SizeInt32((int)orientedSize.Width, (int)orientedSize.Height);
-		SetSizes(fullSize, fullSize);
+		StageSizes(fullSize, fullSize);
+		PublishChanges();
 		FrameBufferPointerInputSource.Instance.MousePosition = bounds.GetCenter();
 	}
 

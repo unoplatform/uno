@@ -13,6 +13,12 @@ public partial class ContentIslandStateChangedEventArgs
 
 	internal static ContentIslandStateChangedEventArgs ActualSizeChange { get; } = new() { DidActualSizeChange = true };
 
+	internal static ContentIslandStateChangedEventArgs SizeAndScaleChange { get; } = new()
+	{
+		DidActualSizeChange = true,
+		DidRasterizationScaleChange = true,
+	};
+
 	internal static ContentIslandStateChangedEventArgs SiteVisibleChange { get; } = new() { DidSiteVisibleChange = true };
 
 	/// <summary>

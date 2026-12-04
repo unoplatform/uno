@@ -588,6 +588,13 @@ bool uno_window_set_system_backdrop(NSWindow *window, int material)
     return true;
 }
 
+void uno_window_get_content_size(UNOWindow *window, double *width, double *height)
+{
+    CGSize size = [window contentRectForFrameRect:window.frame].size;
+    *width = size.width;
+    *height = size.height;
+}
+
 void uno_window_get_position(NSWindow *window, double *x, double *y)
 {
     NSPoint position = uno_window_top_left(window);
@@ -1965,6 +1972,7 @@ NSOperatingSystemVersion _osVersion;
     NSLog(@"UNOWindow %p windowDidMiniaturize %@", self, notification);
 #endif
     self.overlappedPresenterState = OverlappedPresenterStateMinimized;
+    [self notifyTitleBarLayoutChanged];
 }
 
 - (void)windowDidDeminiaturize:(NSNotification *)notification {
@@ -1972,6 +1980,7 @@ NSOperatingSystemVersion _osVersion;
     NSLog(@"UNOWindow %p windowDidDeminiaturize %@", self, notification);
 #endif
     self.overlappedPresenterState = OverlappedPresenterStateRestored;
+    [self notifyTitleBarLayoutChanged];
 }
 
 - (BOOL)windowShouldZoom:(NSWindow *)window toFrame:(NSRect)newFrame {
@@ -1979,15 +1988,11 @@ NSOperatingSystemVersion _osVersion;
     return window.collectionBehavior != (NSWindowCollectionBehaviorFullScreenAuxiliary|NSWindowCollectionBehaviorFullScreenNone|NSWindowCollectionBehaviorFullScreenDisallowsTiling);
 }
 
-- (void) performZoom:(id) sender {
-    [super performZoom:sender];
-    self.overlappedPresenterState = OverlappedPresenterStateMaximized;
-}
-
 - (void) zoom:(id) sender {
     // this call is a toggle
     self.overlappedPresenterState = self.isZoomed ? OverlappedPresenterStateRestored : OverlappedPresenterStateMaximized;
     [super zoom:sender];
+    [self notifyTitleBarLayoutChanged];
 }
 
 - (void)windowDidMove:(NSNotification *)notification {
