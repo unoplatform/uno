@@ -1,0 +1,70 @@
+parameters:
+  XAML_FLAVOR_BUILD: ''
+  jobName: ''
+  # The runtime identifier to publish for. NativeAOT compiles for the agent's OS, so the pool must match it.
+  runtimeIdentifier: ''
+  # 'linux', 'macos' or 'windows'.
+  agentOS: ''
+  # A Microsoft-hosted image, or for 'macos' with useGitHubHostedPool, a GitHub-hosted one.
+  vmImage: ''
+  useGitHubHostedPool: false
+
+jobs:
+- job: ${{ parameters.jobName }}
+  displayName: 'Build Samples App (${{ parameters.runtimeIdentifier }})'
+  timeoutInMinutes: 90
+  cancelTimeoutInMinutes: 0
+
+  ${{ if eq(parameters.useGitHubHostedPool, true) }}:
+    pool:
+      name: 'GitHub-hosted Agents'
+      vmImage: ${{ parameters.vmImage }}
+  ${{ else }}:
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+  variables:
+    CombinedConfiguration: Release|Any CPU
+    CI_Build: true
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+    SamplesAppArtifactName: samplesapp-desktop-skia-nativeaot-${{ parameters.runtimeIdentifier }}
+
+  steps:
+  - checkout: self
+    clean: true
+
+  - template: ../templates/gitversion.yml
+  - template: ../templates/dotnet-install.yml
+
+  # ILC links with clang and needs zlib's headers.
+  - ${{ if eq(parameters.agentOS, 'linux') }}:
+    - bash: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      displayName: Install NativeAOT prerequisites
+
+  # On macOS, Uno.UI.Runtime.MacOS builds libUnoNativeMac.dylib with Xcode, and the publish puts it next to the app.
+  - pwsh: >
+      dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj
+      -c Release
+      -f $(netCurrentTargetFramework)-desktop
+      -r ${{ parameters.runtimeIdentifier }}
+      -p:UnoTargetFrameworkOverride=$(netCurrentTargetFramework)-desktop
+      -p:SkiaPublishAot=true
+      -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true
+      /bl:$(build.artifactstagingdirectory)/logs/build-desktop-nativeaot-${{ parameters.runtimeIdentifier }}.binlog
+    displayName: Build Desktop (NativeAOT) Skia Head
+
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish Desktop (NativeAOT) Binaries'
+    retryCountOnTaskFailure: 3
+    inputs:
+      targetPath: $(build.sourcesdirectory)/src/SamplesApp/SamplesApp/bin/Release/$(netCurrentTargetFramework)-desktop/${{ parameters.runtimeIdentifier }}/publish
+      artifactName: $(SamplesAppArtifactName)
+
+  - task: PublishBuildArtifacts@1
+    displayName: 'Publish build logs'
+    retryCountOnTaskFailure: 3
+    condition: always()
+    inputs:
+      PathtoPublish: $(build.artifactstagingdirectory)/logs
+      ArtifactName: $(SamplesAppArtifactName)-logs
+      ArtifactType: Container
