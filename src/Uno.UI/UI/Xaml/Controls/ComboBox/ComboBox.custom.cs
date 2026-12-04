@@ -377,7 +377,7 @@ public partial class ComboBox : Selector
 		}
 	}
 
-	internal bool TryHandleKeyDown(KeyRoutedEventArgs args, ComboBoxItem? focusedContainer)
+	internal bool TryHandleKeyDown(KeyRoutedEventArgs args)
 	{
 		if (!IsEnabled)
 		{
