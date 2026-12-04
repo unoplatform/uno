@@ -19,7 +19,9 @@ public partial class PasswordVault
 	// HRESULT_FROM_WIN32(ERROR_NOT_FOUND): the HRESULT the Windows vault reports for a missing item.
 	private const int ElementNotFoundHResult = unchecked((int)0x80070490);
 
-	private static readonly object PersistenceGate = new();
+	// Orders this process' writers. Native-store writers take it only once they hold the cross-process lock, so
+	// waiting for another process never holds it up. Readers never take it: they only need Load().
+	private static readonly object WriteGate = new();
 	private readonly IPersister _persister;
 
 	// UWP has no per-instance cache: every read observes the writes of other vaults and processes.
@@ -86,10 +88,9 @@ public partial class PasswordVault
 			throw new ArgumentException("Invalid credential argument", nameof(credential));
 		}
 
-		lock (PersistenceGate)
+		using var processLock = (_persister as INativeStorePersister)?.AcquireWriteLock();
+		lock (WriteGate)
 		{
-			using var persistenceLock =
-				(_persister as INativeStorePersister)?.AcquireWriteLock();
 			var capture = Load();
 			var updated = capture.Remove(credential, Comparer.Instance);
 
@@ -109,10 +110,9 @@ public partial class PasswordVault
 			throw new ArgumentException("Invalid credential argument", nameof(credential));
 		}
 
-		lock (PersistenceGate)
+		using var processLock = (_persister as INativeStorePersister)?.AcquireWriteLock();
+		lock (WriteGate)
 		{
-			using var persistenceLock =
-				(_persister as INativeStorePersister)?.AcquireWriteLock();
 			var capture = Load();
 			var existing = capture.FirstOrDefault(c => Comparer.Instance.Equals(c, credential));
 

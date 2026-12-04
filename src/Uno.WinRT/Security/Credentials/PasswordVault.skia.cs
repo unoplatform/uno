@@ -121,7 +121,7 @@ partial class PasswordVault
 			}
 
 			throw new PasswordVaultUnavailableException(
-				"Another process kept the PasswordVault write lock for too long.",
+				"Another writer kept the PasswordVault write lock for too long.",
 				lastError!);
 		}
 

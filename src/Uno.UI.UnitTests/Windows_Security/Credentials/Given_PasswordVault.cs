@@ -2,6 +2,8 @@
 
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.Foundation.Extensibility;
 using Windows.Security.Credentials;
@@ -220,9 +222,36 @@ public class Given_PasswordVault
 		CollectionAssert.AreEqual(new byte[Extension.LastReadBuffer!.Length], Extension.LastReadBuffer);
 	}
 
+	[TestMethod]
+	public void When_AWriterIsBusy_Then_ReadsDoNotWaitForIt()
+	{
+		new PasswordVault().Add(new PasswordCredential("resource", "user", "secret"));
+		using var release = new ManualResetEventSlim();
+		using var writerIsReading = Extension.BlockNextRead(release);
+
+		var writer = Task.Run(() => new PasswordVault().Add(new PasswordCredential("other", "user", "secret")));
+		try
+		{
+			Assert.IsTrue(writerIsReading.Wait(TimeSpan.FromSeconds(10)), "The writer never read the store.");
+
+			var read = Task.Run(() => new PasswordVault().Retrieve("resource", "user"));
+			Assert.IsTrue(read.Wait(TimeSpan.FromSeconds(10)), "The read waited for the busy writer.");
+			Assert.AreEqual("secret", read.Result.Password);
+		}
+		finally
+		{
+			release.Set();
+		}
+
+		writer.GetAwaiter().GetResult();
+		Assert.AreEqual(2, new PasswordVault().RetrieveAll().Count);
+	}
+
 	private sealed class TestPasswordVaultExtension : IPasswordVaultExtension
 	{
 		private byte[]? _data;
+		private ManualResetEventSlim? _nextReadRelease;
+		private ManualResetEventSlim? _nextReadEntered;
 
 		internal Exception? ReadError { get; set; }
 
@@ -241,6 +270,12 @@ public class Given_PasswordVault
 				throw ReadError;
 			}
 
+			if (Interlocked.Exchange(ref _nextReadRelease, null) is { } release)
+			{
+				_nextReadEntered!.Set();
+				release.Wait();
+			}
+
 			return LastReadBuffer = _data?.ToArray();
 		}
 
@@ -257,9 +292,19 @@ public class Given_PasswordVault
 			_data = data.ToArray();
 		}
 
+		// The next Read() signals the returned event, then waits for the release.
+		internal ManualResetEventSlim BlockNextRead(ManualResetEventSlim release)
+		{
+			_nextReadEntered = new ManualResetEventSlim();
+			_nextReadRelease = release;
+			return _nextReadEntered;
+		}
+
 		internal void Reset()
 		{
 			_data = null;
+			_nextReadRelease = null;
+			_nextReadEntered = null;
 			ReadError = null;
 			WriteError = null;
 			WriteCount = 0;
