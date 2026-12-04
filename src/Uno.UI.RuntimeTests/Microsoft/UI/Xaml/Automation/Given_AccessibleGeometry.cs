@@ -19,6 +19,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper;
 #endif
 
@@ -623,23 +624,12 @@ public class Given_AccessibleGeometry
 	[DataRow(1, true)]
 	[DataRow(100, true)]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
-	public async Task When_Scroll_Then_Each_Semantic_Descendant_Is_Positioned_Once(int depth, bool horizontal)
+	public async Task When_Semantic_Scroll_Port_Scrolls_Then_No_Semantic_Descendant_Is_Repositioned(int depth, bool horizontal)
 	{
 #if HAS_UNO
 		await EnsureAccessibilityEnabledAsync();
 
-		var nodes = new List<Grid>(depth);
-		for (var i = 0; i < depth; i++)
-		{
-			var node = new Grid { Width = 600, Height = 600 };
-			AutomationProperties.SetName(node, $"Scroll Geometry {i}");
-			if (nodes.Count > 0)
-			{
-				nodes[^1].Children.Add(node);
-			}
-			nodes.Add(node);
-		}
-
+		var nodes = CreateNamedChain(depth, "Scroll Geometry", size: 600);
 		var scrollViewer = new ScrollViewer
 		{
 			Width = 240,
@@ -653,6 +643,16 @@ public class Given_AccessibleGeometry
 		var viewChanges = 0;
 		void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs args) => viewChanges++;
 
+		async Task ScrollTo(double offset)
+		{
+			Assert.IsTrue(scrollViewer.ChangeView(horizontal ? offset : null, horizontal ? null : offset, null, disableAnimation: true));
+			await UITestHelper.WaitFor(
+				() => Math.Abs((horizontal ? scrollViewer.HorizontalOffset : scrollViewer.VerticalOffset) - offset) < 0.5,
+				timeoutMS: 5000,
+				message: "The ScrollViewer did not scroll.");
+			await UITestHelper.WaitForIdle();
+		}
+
 		try
 		{
 			await UITestHelper.Load(scrollViewer);
@@ -661,25 +661,24 @@ public class Given_AccessibleGeometry
 				timeoutMS: 5000,
 				message: "Timed out waiting for the nested semantic nodes.");
 			await UITestHelper.WaitForIdle();
+			Assert.IsTrue(SemanticElementExists(scrollViewer.Presenter!), "The scroll port must have a semantic node for this scenario.");
 			Assert.IsTrue((horizontal ? scrollViewer.ScrollableWidth : scrollViewer.ScrollableHeight) > 30);
+
+			// The first view change positions the content once, for the port's initial zoom factor.
+			await ScrollTo(10);
 
 			scrollViewer.ViewChanged += OnViewChanged;
 			StartSemanticGeometryCounts(nodes);
-			Assert.IsTrue(scrollViewer.ChangeView(horizontal ? 30 : null, horizontal ? null : 30, null, disableAnimation: true));
-			await UITestHelper.WaitFor(
-				() => viewChanges > 0 && Math.Abs((horizontal ? scrollViewer.HorizontalOffset : scrollViewer.VerticalOffset) - 30) < 0.5,
-				timeoutMS: 5000,
-				message: "The ScrollViewer did not raise its real scroll notification.");
-			await UITestHelper.WaitForIdle();
+			await ScrollTo(30);
 
 			var counts = ReadSemanticGeometryCounts();
-			Console.WriteLine($"Scroll geometry: {depth} nodes, horizontal={horizontal}, {viewChanges} view changes, {counts.Sum()} positioning writes; per-node counts: {string.Join(",", counts)}");
-			Assert.AreEqual(1, viewChanges, "This unanimated scroll must exercise one shared scroll traversal.");
+			Console.WriteLine($"Semantic port scroll geometry: {depth} nodes, horizontal={horizontal}, {viewChanges} view changes, {counts.Sum()} positioning writes; per-node counts: {string.Join(",", counts)}");
+			Assert.IsTrue(viewChanges > 0, "The ScrollViewer did not raise its scroll notification.");
 			Assert.AreEqual(depth, counts.Length);
-			Assert.AreEqual(depth, counts.Sum(), "The shared scroll traversal must position each semantic node exactly once.");
 			for (var i = 0; i < nodes.Count; i++)
 			{
-				Assert.AreEqual(1, counts[i], $"Semantic node {i} was not positioned exactly once.");
+				// The native scroller applies the scroll offset, and its children stay in content coordinates.
+				Assert.AreEqual(0, counts[i], $"Semantic node {i} must not be repositioned by a scroll.");
 				AssertSemanticRectMatchesLayout(nodes[i]);
 			}
 		}
@@ -694,6 +693,204 @@ public class Given_AccessibleGeometry
 			{
 				WindowHelper.WindowContent = null;
 			}
+		}
+#endif
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(1, false)]
+	[DataRow(100, false)]
+	[DataRow(1, true)]
+	[DataRow(100, true)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Scroll_Port_Without_Semantic_Node_Scrolls_Then_Each_Semantic_Descendant_Is_Positioned_Once(int depth, bool horizontal)
+	{
+#if HAS_UNO
+		await EnsureAccessibilityEnabledAsync();
+
+		// Without a semantic node, the port has no native scroller: the scroll re-emit walk repositions every
+		// semantic node, and nothing else may reposition them again (e.g. the scroll's "Translation" change).
+		var nodes = CreateNamedChain(depth, "Scroll Geometry", size: 600);
+		var scrollPresenter = new ScrollPresenter
+		{
+			Width = 240,
+			Height = 120,
+			ContentOrientation = horizontal ? ScrollingContentOrientation.Horizontal : ScrollingContentOrientation.Vertical,
+			Content = nodes[0]
+		};
+		AutomationProperties.SetAccessibilityView(scrollPresenter, AccessibilityView.Raw);
+		var viewChanges = 0;
+		void OnViewChanged(ScrollPresenter sender, object args) => viewChanges++;
+
+		try
+		{
+			await UITestHelper.Load(new Grid { Children = { scrollPresenter } });
+			await UITestHelper.WaitFor(
+				() => nodes.All(SemanticElementExists),
+				timeoutMS: 5000,
+				message: "Timed out waiting for the nested semantic nodes.");
+			await UITestHelper.WaitForIdle();
+			Assert.IsFalse(SemanticElementExists(scrollPresenter), "The Raw scroll port must not have a semantic node for this scenario.");
+			Assert.IsTrue((horizontal ? scrollPresenter.ScrollableWidth : scrollPresenter.ScrollableHeight) > 30);
+
+			scrollPresenter.ViewChanged += OnViewChanged;
+			StartSemanticGeometryCounts(nodes);
+			scrollPresenter.ScrollTo(horizontal ? 30 : 0, horizontal ? 0 : 30, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
+			await UITestHelper.WaitFor(
+				() => viewChanges > 0 && Math.Abs((horizontal ? scrollPresenter.HorizontalOffset : scrollPresenter.VerticalOffset) - 30) < 0.5,
+				timeoutMS: 5000,
+				message: "The ScrollPresenter did not raise its scroll notification.");
+			await UITestHelper.WaitForIdle();
+
+			var counts = ReadSemanticGeometryCounts();
+			Console.WriteLine($"Scroll geometry: {depth} nodes, horizontal={horizontal}, {viewChanges} view changes, {counts.Sum()} positioning writes; per-node counts: {string.Join(",", counts)}");
+			Assert.AreEqual(depth, counts.Length);
+			for (var i = 0; i < nodes.Count; i++)
+			{
+				Assert.AreEqual(viewChanges, counts[i], $"Each scroll re-emit must position semantic node {i} exactly once.");
+				AssertSemanticRectMatchesLayout(nodes[i]);
+			}
+		}
+		finally
+		{
+			scrollPresenter.ViewChanged -= OnViewChanged;
+			try
+			{
+				StopSemanticGeometryCounts();
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+#endif
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(1, "Resize")]
+	[DataRow(100, "Resize")]
+	[DataRow(100, "Shift")]
+	[DataRow(100, "Translate")]
+	[DataRow(100, "Scale")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Nested_Chain_Geometry_Changes_Then_Each_Semantic_Node_Is_Positioned_At_Most_Once(int depth, string change)
+	{
+#if HAS_UNO
+		await EnsureAccessibilityEnabledAsync();
+
+		// Each node stretches inside the previous one, so resizing the host resizes every node in one layout pass.
+		var nodes = CreateNamedChain(depth, "Chain Geometry");
+		var pruned = new Border { Child = nodes[0] };
+		var host = new Grid
+		{
+			Width = 640,
+			Height = 640,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Children = { pruned }
+		};
+
+		try
+		{
+			await UITestHelper.Load(new Grid { Children = { host } });
+			await UITestHelper.WaitFor(
+				() => nodes.All(SemanticElementExists),
+				timeoutMS: 5000,
+				message: "Timed out waiting for the nested semantic nodes.");
+			await UITestHelper.WaitForIdle();
+			Assert.IsFalse(SemanticElementExists(host), "The host must be pruned for this scenario.");
+			Assert.IsFalse(SemanticElementExists(pruned), "The Border must be pruned for this scenario.");
+			StartSemanticGeometryCounts(nodes);
+
+			switch (change)
+			{
+				case "Resize":
+					host.Width = 680;
+					break;
+				case "Shift":
+					host.Margin = new Thickness(20, 30, 0, 0);
+					break;
+				case "Translate":
+					pruned.RenderTransform = new TranslateTransform { X = 15, Y = 25 };
+					break;
+				case "Scale":
+					pruned.RenderTransform = new ScaleTransform { ScaleX = 1.5, ScaleY = 1.5 };
+					break;
+			}
+			await UITestHelper.WaitForIdle();
+
+			var counts = ReadSemanticGeometryCounts();
+			Console.WriteLine($"Chain geometry ({change}): {depth} nodes, {counts.Sum()} positioning writes; per-node counts: {string.Join(",", counts)}");
+
+			// A move reaches the nodes below the first semantic node through the DOM nesting, while a resize or a
+			// scale changes the rect of every node.
+			var movesFirstNodeOnly = change is "Shift" or "Translate";
+			for (var i = 0; i < nodes.Count; i++)
+			{
+				Assert.AreEqual(movesFirstNodeOnly && i > 0 ? 0 : 1, counts[i], $"Semantic node {i} was not positioned the expected number of times.");
+				AssertSemanticRectMatchesLayout(nodes[i]);
+			}
+		}
+		finally
+		{
+			try
+			{
+				StopSemanticGeometryCounts();
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+#endif
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	public async Task When_Rotated_Semantic_Parent_Is_Resized_Then_Child_Rect_Follows()
+	{
+#if HAS_UNO
+		await EnsureAccessibilityEnabledAsync();
+
+		// The child keeps its size and offset, so it reports no change of its own, but the box of its rotated
+		// parent grows away from the parent's origin.
+		var child = CreateNamedButton("Rotated Child", 60, 30, new Thickness(10, 20, 0, 0));
+		var parent = new Grid
+		{
+			Width = 200,
+			Height = 100,
+			Margin = new Thickness(250, 50, 0, 0),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			RenderTransform = new RotateTransform { Angle = 90 },
+			Children = { child }
+		};
+		AutomationProperties.SetName(parent, "Rotated Parent");
+
+		try
+		{
+			await UITestHelper.Load(new Grid { Children = { parent } });
+			await UITestHelper.WaitFor(
+				() => SemanticElementExists(parent) && SemanticElementExists(child),
+				timeoutMS: 5000,
+				message: "Timed out waiting for both semantic nodes.");
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual(GetSemanticElementId(parent), GetSemanticParentId(child));
+			AssertSemanticRectMatchesLayout(parent);
+			AssertSemanticRectMatchesLayout(child);
+
+			parent.Height = 160;
+			await UITestHelper.WaitForIdle();
+
+			AssertSemanticRectMatchesLayout(parent);
+			AssertSemanticRectMatchesLayout(child);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
 		}
 #endif
 	}
@@ -733,12 +930,13 @@ public class Given_AccessibleGeometry
 			Assert.IsTrue(SemanticElementExists(rootElement));
 
 			var instance = GetWebAssemblyAccessibilityInstance();
-			var refresh = instance.GetType().GetMethod("UpdateSemanticSubtreeGeometry", BindingFlags.Instance | BindingFlags.NonPublic);
+			var refresh = instance.GetType().GetMethod("QueueSemanticPositioning", BindingFlags.Instance | BindingFlags.NonPublic);
 			Assert.IsNotNull(refresh);
 
-			// Exercise the startup sweep without a size/offset notification repairing the stale root first.
+			// Exercise the whole-tree sweep queued at startup, without a size/offset notification repairing the stale root first.
 			InvokeBrowserJs($"(function(){{const e = document.getElementById('{rootId}'); e.dataset.geometryTestStyle = e.style.cssText; e.style.left = '53px'; e.style.top = '71px'; e.style.width = '1px'; e.style.height = '1px'; return 'ok';}})()");
-			refresh.Invoke(instance, new object[] { rootElement });
+			refresh.Invoke(instance, new object[] { rootElement, true });
+			await UITestHelper.WaitForIdle();
 
 			AssertSemanticRectMatchesLayout(rootElement);
 			Assert.IsTrue(SemanticElementHasAttribute(button, "hidden"), "A geometry sweep must not reveal a composition-hidden semantic node.");
@@ -1232,6 +1430,33 @@ public class Given_AccessibleGeometry
 			Assert.AreEqual(bounds.X - hostBounds.X, rect.X - hostRect.X, Tolerance, $"Option {index} must use the listbox bbox origin on X during {stage}.");
 			Assert.AreEqual(bounds.Y - hostBounds.Y, rect.Y - hostRect.Y, Tolerance, $"Option {index} must use the listbox bbox origin on Y during {stage}.");
 		}
+	}
+
+	private static List<Grid> CreateNamedChain(int depth, string name, double? size = null)
+	{
+		var nodes = new List<Grid>(depth);
+		for (var i = 0; i < depth; i++)
+		{
+			var node = new Grid();
+			if (size is { } s)
+			{
+				node.Width = s;
+				node.Height = s;
+			}
+			else
+			{
+				node.Margin = new Thickness(1);
+			}
+
+			AutomationProperties.SetName(node, $"{name} {i}");
+			if (nodes.Count > 0)
+			{
+				nodes[^1].Children.Add(node);
+			}
+			nodes.Add(node);
+		}
+
+		return nodes;
 	}
 
 	private static void StartSemanticGeometryCounts(IReadOnlyList<FrameworkElement> elements)
