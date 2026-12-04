@@ -7,22 +7,8 @@ namespace Microsoft.UI.Xaml.Controls;
 #endif
 public partial class ListBox : global::Microsoft.UI.Xaml.Controls.Primitives.Selector
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty SelectionModeProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(SelectionMode), typeof(global::Microsoft.UI.Xaml.Controls.SelectionMode),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListBox),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.Controls.SelectionMode)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty SingleSelectionFollowsFocusProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(SingleSelectionFollowsFocus), typeof(bool),
-		typeof(global::Microsoft.UI.Xaml.Controls.ListBox),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.BoolBoxes.False));
-#endif
+	// Skipping already declared property SelectionModeProperty
+	// Skipping already declared property SingleSelectionFollowsFocusProperty
 	// Skipping already declared property SelectedItems
 	// Skipping already declared property SelectionMode
 	// Skipping already declared property SingleSelectionFollowsFocus
