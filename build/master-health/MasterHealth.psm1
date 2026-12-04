@@ -726,7 +726,7 @@ function Get-AdoLog {
 function Get-RunsForResults {
 	param([object[]]$Results = @())
 	$runs = @{}
-	foreach ($id in @($Results | Where-Object { "$(Get-Prop $_ 'automatedTestStorage' '')" -notlike '*-screenshots' } | ForEach-Object { "$($_.runId)" } | Sort-Object -Unique)) {
+	foreach ($id in @($Results | Where-Object { $_ -and "$(Get-Prop $_ 'automatedTestStorage' '')" -notlike '*-screenshots' } | ForEach-Object { "$($_.runId)" } | Sort-Object -Unique)) {
 		$runs[$id] = Get-AdoTestRun $id
 	}
 	$runs
@@ -735,7 +735,7 @@ function Get-RunsForResults {
 function Get-BuildSnapshot {
 	param([Parameter(Mandatory)]$Build)
 	$timeline = Get-AdoTimeline $Build.id
-	$results = if ($Build.result -eq 'succeeded') { @() } else { @(Get-AdoFailedResults $Build.id) }
+	$results = @(if ($Build.result -ne 'succeeded') { Get-AdoFailedResults $Build.id })
 	New-BuildSnapshot -Build $Build -Timeline $timeline -FailedResults $results -Runs (Get-RunsForResults $results)
 }
 
@@ -769,6 +769,14 @@ function Get-SourceBranch {
 #endregion
 
 #region GitHub
+
+# A matrix needs a flat JSON array; -AsArray on an array input nests it in a second one.
+function ConvertTo-JsonArray {
+	param([AllowEmptyCollection()][object[]]$Items = @())
+	if ($Items.Count -eq 0) { return '[]' }
+	ConvertTo-Json -InputObject $Items -Compress -Depth 5
+}
+
 
 function Invoke-Gh {
 	param([Parameter(Mandatory)][string[]]$GhArgs)

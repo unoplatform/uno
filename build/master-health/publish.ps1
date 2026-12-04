@@ -61,5 +61,5 @@ foreach ($a in $actions) {
 }
 
 $selected = @($fixes | Select-Object -First $MaxFixes)
-Set-Output 'fixes' (ConvertTo-Json -InputObject $selected -Compress -AsArray -Depth 5)
+Set-Output 'fixes' (ConvertTo-JsonArray $selected)
 Set-Output 'has_fixes' $(if ($selected.Count -gt 0) { 'true' } else { 'false' })
