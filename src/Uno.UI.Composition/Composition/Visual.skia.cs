@@ -701,6 +701,11 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			}
 			else
 			{
+				if ((visual._flags & VisualFlags.FollowsContentGeneration) != 0)
+				{
+					visual.SyncContentGeneration();
+				}
+
 				var contentChanged = (visual._flags & VisualFlags.PaintDirty) != 0;
 				if (contentChanged)
 				{
@@ -767,7 +772,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			else if (!visual._enablePictureCollapsingOptimization
 					 || visual._framesSinceSubtreeNotChanged < visual._pictureCollapsingOptimizationFrameThreshold
 					 || !applyChildOptimization
-					 || visual.GetSubTreeVisualCount() < visual._pictureCollapsingOptimizationVisualCountThreshold)
+					 || visual.GetSubTreeVisualCount() < visual._pictureCollapsingOptimizationVisualCountThreshold
+					 || visual.SubtreeFollowsContentGeneration())
 			{
 				var childCullRect = visual.NarrowCullRect(cullRect);
 				foreach (var child in visual.GetChildrenInRenderOrder())
@@ -1405,7 +1411,49 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <remarks>You should NOT mutate the list returned by this method.</remarks>
 	internal List<Visual> GetChildrenInRenderOrderTestingOnly() => GetChildrenInRenderOrder();
 
-	internal virtual int GetSubTreeVisualCount() => 1;
+	internal bool HasCollapsedChildrenForTesting => _childrenContent is not null;
+
+	internal int GetSubTreeVisualCount() => GetSubtreeState() & SubtreeCountMask;
+
+	/// <summary>
+	/// Whether this visual or one of its descendants follows a <see cref="ContentGeneration"/>. Such a subtree is never
+	/// collapsed into one picture: its visuals are culled one by one, and a picture would replay all of them unculled.
+	/// </summary>
+	internal bool SubtreeFollowsContentGeneration() => (GetSubtreeState() & SubtreeFollowsContentGenerationBit) != 0;
+
+	// The subtree's visual count, with SubtreeFollowsContentGenerationBit set when the subtree holds a visual that
+	// follows a content generation. A container caches it; see ContainerVisual.GetSubtreeState.
+	private protected const int SubtreeFollowsContentGenerationBit = 1 << 30;
+	private protected const int SubtreeCountMask = SubtreeFollowsContentGenerationBit - 1;
+
+	internal virtual int GetSubtreeState() => (_flags & VisualFlags.FollowsContentGeneration) != 0 ? 1 | SubtreeFollowsContentGenerationBit : 1;
+
+	private protected bool FollowsContentGeneration => (_flags & VisualFlags.FollowsContentGeneration) != 0;
+
+	// Set once, before the visual has a parent (the ancestors' cached subtree state doesn't track a later change).
+	private protected void SetFollowsContentGeneration()
+	{
+		global::System.Diagnostics.Debug.Assert(Parent is null, "Set before the visual is added to a parent.");
+		_flags |= VisualFlags.FollowsContentGeneration;
+	}
+
+	// Only called on visuals with VisualFlags.FollowsContentGeneration, so other visuals pay no virtual call.
+	private protected virtual void SyncContentGeneration()
+	{
+	}
+
+	/// <summary>
+	/// Drops the recording, so the next render walk that reaches this visual records it again. Unlike
+	/// <see cref="InvalidatePaint"/>, it leaves the ancestors' pictures and shadow caches alone: whoever invalidated a
+	/// whole generation of visuals has done that once for all of them.
+	/// </summary>
+	private protected void DiscardContentForNewGeneration()
+	{
+		_content?.Dispose();
+		_content = null;
+		InvalidatePaintedArea();
+		_flags |= VisualFlags.PaintDirty;
+	}
 
 	/// <summary>
 	/// Creates a new <see cref="PaintingSession"/> set up with the local coordinates and opacity.
@@ -1468,5 +1516,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		// Unlike ChildrenSKPictureInvalid this is NOT set by the matrix-dirty cascade of a pure ancestor move
 		// (e.g. scrolling): shadow caches are local-space, so only relative changes inside the subtree matter.
 		ShadowCacheInvalid = 64,
+
+		// The content also goes stale when the visual's ContentGeneration moves on (see ContentGenerationVisual).
+		FollowsContentGeneration = 128,
 	}
 }
