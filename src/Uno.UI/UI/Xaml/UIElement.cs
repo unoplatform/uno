@@ -1695,18 +1695,7 @@ namespace Microsoft.UI.Xaml
 			var visual = view.Visual;
 			if (visual.Parent == Visual)
 			{
-				Visual next = null;
-				for (var i = newIndex + 1; i < _children.Count; i++)
-				{
-					var candidate = _children[i].Visual;
-					if (candidate != visual && candidate.Parent == Visual)
-					{
-						next = candidate;
-						break;
-					}
-				}
-
-				Visual.Children.Move(visual, next);
+				Visual.Children.Move(visual, FindChildVisualFrom(newIndex + 1, visual));
 			}
 
 			InvalidateMeasure();
