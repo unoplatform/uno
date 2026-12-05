@@ -810,7 +810,7 @@ public class Given_InputPane
 			var occludedTop = WindowHeight * 0.6;
 			if (occludedTop < calendarHeight + 20)
 			{
-				Assert.Inconclusive($"The area above the keyboard ({occludedTop:F1}) is too short for the calendar ({calendarHeight:F1}).");
+				Assert.Fail($"Test setup: the area above the keyboard ({occludedTop:F1}) is too short for the calendar ({calendarHeight:F1}).");
 			}
 
 			// Half the calendar's height of room above and below the picker, and none beside it.
