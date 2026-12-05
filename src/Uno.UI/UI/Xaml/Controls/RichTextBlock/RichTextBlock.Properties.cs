@@ -628,13 +628,9 @@ namespace Microsoft.UI.Xaml.Controls
 			DependencyProperty.Register(
 				nameof(SelectedText), typeof(string),
 				typeof(RichTextBlock),
-				new FrameworkPropertyMetadata(string.Empty));
+				new FrameworkPropertyMetadata(string.Empty) { PropMethodCall = SelectedTextCache.PropertyMethod });
 
-		public string SelectedText
-		{
-			get => (string)GetValue(SelectedTextProperty);
-			private set => SetValue(SelectedTextProperty, value);
-		}
+		public string SelectedText => (string)GetValue(SelectedTextProperty);
 
 		#endregion
 

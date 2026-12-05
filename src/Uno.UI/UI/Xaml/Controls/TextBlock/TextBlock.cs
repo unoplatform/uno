@@ -46,7 +46,7 @@ using Microsoft.UI.Xaml.Internal;
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, ISelectedTextSource
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
@@ -2009,7 +2009,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
-			SelectedText = Text[start..end];
+			SelectedTextCache.OnSelectionChanged(this, SelectedTextProperty);
 
 			if (start == end)
 			{
@@ -2109,12 +2109,18 @@ namespace Microsoft.UI.Xaml.Controls
 			DependencyProperty.Register(
 				nameof(SelectedText), typeof(string),
 				typeof(TextBlock),
-				new FrameworkPropertyMetadata(string.Empty));
+				new FrameworkPropertyMetadata(string.Empty) { PropMethodCall = SelectedTextCache.PropertyMethod });
 
-		public string SelectedText
+		public string SelectedText => (string)this.GetValue(SelectedTextProperty);
+
+		bool ISelectedTextSource.HasSelection => Selection.start != Selection.end;
+
+		string ISelectedTextSource.BuildSelectedText()
 		{
-			get => (string)this.GetValue(SelectedTextProperty);
-			private set => this.SetValue(SelectedTextProperty, value);
+			var text = Text ?? string.Empty;
+			var start = Math.Min(Math.Min(Selection.start, Selection.end), text.Length);
+			var end = Math.Min(Math.Max(Selection.start, Selection.end), text.Length);
+			return text[start..end];
 		}
 		#endregion
 

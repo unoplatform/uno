@@ -457,6 +457,32 @@ namespace Microsoft.UI.Xaml
 			return propMethodCall(ActualInstance, isGet: true, valueToSet: null);
 		}
 
+		// Whether a change of the property reaches anything: a callback on it or on every property, or a binding on it.
+		internal bool HasPropertyChangedListeners(DependencyProperty property)
+			=> _genericCallbacks.Data.Length > 0
+				|| property.Metadata.HasPropertyChanged
+				|| _properties?.FindPropertyDetails(property) is { } details && (details.HasPropertyChangedCallbacks || details.GetBinding() is not null);
+
+		// Raises the change of a property-method property, whose value the store doesn't hold, as a set would.
+		internal void NotifyComputedPropertyChanged(DependencyProperty property, object? oldValue, object? newValue)
+		{
+			Debug.Assert(property.IsPropMethodCall);
+			// Nothing to lay out, inherit, parent or copy to a backing field: InvokeCallbacks only raises the change.
+			Debug.Assert(property.Metadata is FrameworkPropertyMetadata { Options: FrameworkPropertyMetadataOptions.None, BackingFieldUpdateCallback: null });
+
+			if (AreDifferent(oldValue, newValue))
+			{
+				InvokeCallbacks(
+					ActualInstance,
+					property,
+					Properties.GetPropertyDetails(property),
+					oldValue,
+					DependencyPropertyValuePrecedences.Local,
+					newValue,
+					DependencyPropertyValuePrecedences.Local);
+			}
+		}
+
 		private void SetValueViaMethodCall(DependencyProperty property, object? value)
 		{
 			Debug.Assert(property.IsPropMethodCall);
