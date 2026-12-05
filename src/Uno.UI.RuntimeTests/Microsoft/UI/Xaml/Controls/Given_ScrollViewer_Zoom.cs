@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -581,9 +582,13 @@ public class Given_ScrollViewer_Zoom
 			Assert.AreEqual(1600, horizontalOffset!.Value, 1, "The request should snap against the snap points and extent at zoom 2");
 #endif
 
+			var reportedOffsets = new List<double>();
+			sut.ViewChanged += (_, _) => reportedOffsets.Add(sut.HorizontalOffset);
+
 			sut.ChangeView(1530, null, zoomInSameChangeView ? 2.0f : null, disableAnimation: true);
 			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
 			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.HorizontalOffset - 1600) < 1, timeoutMS: 3000, message: "HorizontalOffset should settle on the snap point 1600");
+			Assert.IsFalse(reportedOffsets.Exists(o => Math.Abs(o - 800) < 1), $"ViewChanged should never report the wrong snap point 800 (reported: {string.Join(", ", reportedOffsets)})");
 		}
 		finally
 		{
