@@ -51,7 +51,14 @@ export NSZombieEnabled=YES
 CRASH_REPORTS_MARKER=$(mktemp)
 
 set +e
-dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+# A NativeAOT publish is a native executable; the JIT build runs through the dotnet host.
+if [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
+	# Pipeline artifacts don't keep the executable bit.
+	chmod +x ./SamplesApp
+	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE
+else
+	dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+fi
 APP_EXIT_CODE=$?
 set -e
 
