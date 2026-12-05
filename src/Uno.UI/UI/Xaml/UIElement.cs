@@ -1663,6 +1663,17 @@ namespace Microsoft.UI.Xaml
 				_children.Insert(newIndex, view);
 			}
 
+			// Children are drawn in collection order, so the visual moves with the element, next to its new neighbour
+			// (like AddChild places it). Moving it in place keeps it attached, so its animations are not stopped.
+			if (newIndex + 1 < _children.Count)
+			{
+				Visual.Children.MoveBelow(view.Visual, _children[newIndex + 1].Visual);
+			}
+			else if (newIndex > 0)
+			{
+				Visual.Children.MoveAbove(view.Visual, _children[newIndex - 1].Visual);
+			}
+
 			InvalidateMeasure();
 		}
 
