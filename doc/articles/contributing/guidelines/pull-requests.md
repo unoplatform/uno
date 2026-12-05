@@ -70,6 +70,18 @@ When opening a PR, you'll see the description is filled by a template. Make sure
 - Small, focused PRs with tests get reviewed first. Keep unrelated changes in a separate PR.
 - Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).
 
+### How many PRs you can have open
+
+Each author can have at most **10** pull requests ready for review at a time. We plan to lower this to 5 once the review queue is back under control.
+
+Reviewers can only work through so many PRs, and when a few authors hold most of the open ones, everyone else's PRs wait longer. The cap keeps the queue fair and pushes each of us to get PRs finished before starting new ones.
+
+- **Drafts don't count.** Open as many drafts as you like, and mark one ready when another merges.
+- **Stacked PRs don't count.** A PR whose base is another open PR's branch (for example, created with [`gh stack`](https://gh.io/stacks)) is not counted or capped; the stack counts once, through its bottom PR.
+- **Bots are exempt** (Dependabot, backport bots).
+
+The PR intake bot (the checklist comment on every PR) enforces the cap: a PR marked ready past it goes back to draft, with a comment listing your ready PRs. When you are over the cap, your oldest 10 ready PRs stay ready and newer ones go to draft.
+
 ### Using AI tools
 
 AI tools are welcome, but you must understand and be able to explain every change you submit, and pull requests or issues opened by autonomous agents are closed. See the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) for details.

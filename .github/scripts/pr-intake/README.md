@@ -56,8 +56,11 @@ To avoid flapping:
 | `public-api-docs` | Docs for new Uno API | yes | no |
 | `forbidden-files` | No forbidden files | yes | yes |
 | `target-branch` | Targets `master`, `release/*`, or another open PR's branch | yes | yes |
+| `author-cap` | Author has at most `readyPrCap` (10) ready PRs | no | yes |
 | `mergeable` | No merge conflicts | no | yes |
 | `ci` | CI green | no | no |
+
+`author-cap`: counts the author's open, non-draft PRs that target `master` or `release/*` (one GraphQL search). Drafts and stacked PRs (based on another PR's branch) don't count and aren't capped, so a stack counts once, through its bottom PR. When over the cap, the oldest `readyPrCap` PRs (by number) pass and newer ones fail, so turning enforcement on drafts an author's newest PRs rather than all of them. It can't be waived; stacking or drafting is the way past it. Bots never reach it (they are exempt from the whole dashboard). Other PRs aren't re-evaluated when one merges; the author marks the draft ready again, which re-runs the checks.
 
 `public-api-docs` heuristic: looks at added lines in `src/**/*.cs` (not `Generated/`, tests, samples or source generators) for `public` types or members (not `override`). It reads the file's `namespace`; `Microsoft.*` and `Windows.*` are WinUI surface documented by Microsoft and are ignored. Anything else needs a change under `doc/`, or a waiver.
 
