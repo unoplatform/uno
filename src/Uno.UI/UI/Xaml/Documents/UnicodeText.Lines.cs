@@ -116,7 +116,7 @@ internal readonly partial struct UnicodeText
 		var clusterIndex = prefixSummedWidths.BinarySearch(localX);
 		clusterIndex = clusterIndex < 0 ? Math.Min(~clusterIndex, prefixSummedWidths.Length - 1) : Math.Min(clusterIndex + 1, prefixSummedWidths.Length - 1);
 
-		var cluster = _clusters[line.clusterStart + clusterIndex];
+		var cluster = GetCluster(line.clusterStart + clusterIndex);
 		if (cluster.start >= contentEnd)
 		{
 			// The line break, which has no caret stop of its own.
@@ -161,7 +161,7 @@ internal readonly partial struct UnicodeText
 
 		var atEnd = index >= contentEnd;
 		var clusterIndex = GetClusterIndexAt(Math.Clamp(atEnd ? contentEnd - 1 : index, line.start, contentEnd - 1));
-		ref readonly var cluster = ref _clusters[clusterIndex];
+		var cluster = GetCluster(clusterIndex);
 		var left = GetClusterLeft(lineIndex, clusterIndex);
 		var clusterLength = Math.Max(1, cluster.end - cluster.start);
 		var fraction = atEnd ? 1 : (float)Math.Clamp(index - cluster.start, 0, clusterLength) / clusterLength;
@@ -197,7 +197,7 @@ internal readonly partial struct UnicodeText
 		var x = alignmentOffset;
 		for (var index = line.clusterStart; index <= line.clusterLast; index++)
 		{
-			ref readonly var cluster = ref _clusters[index];
+			var cluster = GetCluster(index);
 			var right = alignmentOffset + _prefixSummedWidths[index];
 			if (cluster.start < end && cluster.end > start)
 			{
@@ -231,9 +231,10 @@ internal readonly partial struct UnicodeText
 		var x = alignmentOffset;
 		for (var index = line.clusterStart; index <= line.clusterLast; index++)
 		{
-			if (GetInlineObject(_clusters[index], _inlineObjects) is { } inlineObject)
+			var cluster = GetCluster(index);
+			if (GetInlineObject(cluster, _inlineObjects) is { } inlineObject)
 			{
-				objects.Add((_clusters[index].start, new Rect(x, top + GetInlineObjectTop(inlineObject, line.lineHeight, line.baselineOffset), inlineObject.Width, inlineObject.Height)));
+				objects.Add((cluster.start, new Rect(x, top + GetInlineObjectTop(inlineObject, line.lineHeight, line.baselineOffset), inlineObject.Width, inlineObject.Height)));
 			}
 			x = alignmentOffset + _prefixSummedWidths[index];
 		}

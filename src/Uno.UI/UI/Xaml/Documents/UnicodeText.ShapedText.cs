@@ -142,8 +142,8 @@ internal readonly partial struct UnicodeText
 			out FreshShaping? fresh)
 			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 
-		/// <summary>The clusters in logical order, for a layout to copy and break into lines.</summary>
-		internal ReadOnlySpan<Cluster> Clusters => _clusters ?? throw new InvalidOperationException("Text shaped once keeps no clusters.");
+		/// <summary>The clusters in logical order, which a layout copies to break into lines, and reads but never changes.</summary>
+		internal Cluster[] Clusters => _clusters ?? throw new InvalidOperationException("Text shaped once keeps no clusters.");
 
 		internal List<int> GetLineOpportunityBreaks(TextWrapping textWrapping, TextTrimming textTrimming)
 		{

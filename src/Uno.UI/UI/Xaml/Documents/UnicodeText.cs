@@ -162,9 +162,20 @@ internal readonly partial struct UnicodeText : IParsedText
 		float BaselineOffset,
 		bool Outline);
 
-	// [clusterStart, clusterLast]: the line's clusters, in the clusters the constructor breaks into lines, then in _clusters.
+	// [clusterStart, clusterLast]: the line's clusters, in the clusters the constructor breaks into lines, then among the
+	// lines' clusters (see _clusters).
 	private record struct Line(int start, int end, int clusterStart, int clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false);
 	private readonly record struct TextDecorationDrawInfo(float X1, float X2, float Y, float Thickness, float FontSize, Color Color, global::Microsoft.UI.Text.UnderlineType Style);
+
+	// One of a shaping's clusters at its place in a layout's line, with the width and direction it has there; a negative
+	// cluster is the complement of one of the layout's ellipses. Fields, as a first layout runs unoptimized code, where
+	// each property is a call.
+	private struct PlacedCluster
+	{
+		public int cluster;
+		public float width;
+		public bool rtl;
+	}
 
 	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
 	private record struct Glyph(ushort GlyphId, float XAdvance, float XOffset, float YOffset);
@@ -172,7 +183,7 @@ internal readonly partial struct UnicodeText : IParsedText
 	// Run formatting (spacing, hidden, baseline offset, outline) is reached through runIndex rather than copied into
 	// every cluster, mirroring WinUI where an LsRun points at its shared TextRunProperties. -1 means no run (ellipsis).
 	// [glyphStart, glyphEnd) are indices in the shaping's glyphs, or in the layout's ellipsis glyphs for an ellipsis.
-	// A layout's cluster has its line, and its place in it, from its index in _clusters.
+	// A layout's cluster has its line, and its place in it, from its index among the lines' clusters.
 	private record struct Cluster(
 		int start,
 		int end,
@@ -239,9 +250,12 @@ internal readonly partial struct UnicodeText : IParsedText
 	private static readonly Dictionary<string, HashSet<IFontCacheUpdateListener>> _fontFamilyToListeners = new();
 	private readonly string _text;
 	private readonly List<(float prefixSummedHeight, Line line)> _xyTable;
-	// The clusters of the lines, one line after another, each line's in visual order.
+	// The clusters of the lines, one line after another, each line's in visual order; read with GetCluster. A layout of
+	// a shaping it can reuse shares the shaping's clusters, in logical order, and places them with _placements.
 	private readonly Cluster[] _clusters;
-	// For each of _clusters, the width of its line up to it, it included.
+	private readonly PlacedCluster[]? _placements;
+	private readonly List<Cluster>? _ellipses;
+	// For each of the lines' clusters, the width of its line up to it, it included.
 	private readonly float[] _prefixSummedWidths;
 	private readonly TextAlignment _textAlignment;
 	private readonly FontDetails _defaultFontDetails;
@@ -266,7 +280,8 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly global::System.Runtime.CompilerServices.StrongBox<List<int>?> _wordBoundaries;
 
 	private List<int> WordBoundaries => _wordBoundaries.Value ??= _text.Length == 0 ? [] : GetWords(_text);
-	// The index in _clusters of each cluster, in logical order, which is the text's: a line's come after the line before.
+	// The index among the lines' clusters of each one, in logical order, which is the text's: a line's come after the
+	// line before.
 	private readonly int[] _clustersInLogicalOrder;
 	// The shaping's, shared by its layouts; the glyphs of this layout's ellipses are kept apart, null without one.
 	private readonly List<Glyph> _glyphs;
@@ -381,6 +396,8 @@ internal readonly partial struct UnicodeText : IParsedText
 				|| endingParagraphLayout is not null;
 			_xyTable = [];
 			_clusters = [];
+			_placements = null;
+			_ellipses = null;
 			_prefixSummedWidths = [];
 			_inlineObjects = null;
 			_tabLeaders = null;
@@ -419,7 +436,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		_glyphs = shaped.Glyphs;
 		// Line breaking changes the clusters (tab widths, justification), so the layout breaks a pooled copy into lines (a
-		// fresh shaping's own buffer), and keeps the clusters of the lines in an array of its own, in visual order.
+		// fresh shaping's own buffer), then keeps the clusters of the lines in visual order (see _clusters).
 		Cluster[] clusterBreaks;
 		int clusterBreakCount;
 		if (fresh is { } freshShaping)
@@ -431,7 +448,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			var shapedClusters = shaped.Clusters;
 			clusterBreakCount = shapedClusters.Length;
 			clusterBreaks = ArrayPool<Cluster>.Shared.Rent(clusterBreakCount);
-			shapedClusters.CopyTo(clusterBreaks);
+			shapedClusters.AsSpan().CopyTo(clusterBreaks);
 		}
 
 		if (resumeIndex > 0 && resumeIndex < _text.Length)
@@ -905,7 +922,11 @@ internal readonly partial struct UnicodeText : IParsedText
 		{
 			keptClusterCount += line.clusterLast - line.clusterStart + (line.hasEllipsis ? 2 : 1);
 		}
-		var clusters = new Cluster[keptClusterCount];
+		// Only the line breaking changes clusters, and only their width, so a layout of a shaping it can reuse places the
+		// shaping's clusters rather than copy them; a shaping used once is the layout's own.
+		var sharedClusters = _shapedText?.Clusters;
+		var clusters = sharedClusters is null ? new Cluster[keptClusterCount] : null;
+		var placements = sharedClusters is null ? null : new PlacedCluster[keptClusterCount];
 		var clustersInLogicalOrder = new int[keptClusterCount];
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
@@ -966,7 +987,8 @@ internal readonly partial struct UnicodeText : IParsedText
 			// The line's clusters in logical order, and its ellipsis.
 			var logicalClusters = clusterBreaks.AsSpan(line.clusterStart, line.clusterLast - line.clusterStart + 1);
 			var clusterCount = logicalClusters.Length;
-			Cluster? ellipsisValue = line.hasEllipsis ? ellipses![ellipsisIndex++] : null;
+			var lineEllipsis = line.hasEllipsis ? ellipsisIndex++ : -1;
+			Cluster? ellipsisValue = line.hasEllipsis ? ellipses![lineEllipsis] : null;
 			var lineClusterCount = clusterCount + (line.hasEllipsis ? 1 : 0);
 			lines[lineIndex] = line with { clusterStart = lineStart, clusterLast = lineStart + lineClusterCount - 1 };
 
@@ -974,10 +996,20 @@ internal readonly partial struct UnicodeText : IParsedText
 			{
 				// Pure-LTR line: visual order == logical order, so the ICU line-BiDi reordering is an identity. Shaping
 				// leaves every cluster left-to-right.
-				logicalClusters.CopyTo(clusters.AsSpan(lineStart));
+				if (placements is null)
+				{
+					logicalClusters.CopyTo(clusters!.AsSpan(lineStart));
+				}
+				else
+				{
+					for (var index = 0; index < clusterCount; index++)
+					{
+						placements[lineStart + index] = new() { cluster = line.clusterStart + index, width = logicalClusters[index].width };
+					}
+				}
 				if (ellipsisValue is { } ltrEllipsis)
 				{
-					clusters[lineStart + clusterCount] = ltrEllipsis with { rtl = false };
+					PlaceEllipsis(clusters, placements, lineStart + clusterCount, ltrEllipsis with { rtl = false }, lineEllipsis);
 				}
 				for (var indexInLine = 0; indexInLine < lineClusterCount; indexInLine++)
 				{
@@ -1050,16 +1082,22 @@ internal readonly partial struct UnicodeText : IParsedText
 			{
 				var logicalIndex = visualOrder[position];
 				visualPositions[logicalIndex] = position + visualStart;
-				var cluster = logicalClusters[logicalIndex];
-				clusters[lineStart + position + visualStart] = cluster with
+				ref readonly var cluster = ref logicalClusters[logicalIndex];
+				var rtl = levelsSpan[ToBidiIndex(textToBidi, cluster.start) - bidiLineStart] % 2 == 1;
+				var place = lineStart + position + visualStart;
+				if (placements is null)
 				{
-					rtl = levelsSpan[ToBidiIndex(textToBidi, cluster.start) - bidiLineStart] % 2 == 1,
-				};
+					clusters![place] = cluster with { rtl = rtl };
+				}
+				else
+				{
+					placements[place] = new() { cluster = line.clusterStart + logicalIndex, width = cluster.width, rtl = rtl };
+				}
 			}
 			var ellipsisPosition = lineRtl ? 0 : clusterCount;
 			if (ellipsisValue is { } ellipsis)
 			{
-				clusters[lineStart + ellipsisPosition] = ellipsis;
+				PlaceEllipsis(clusters, placements, lineStart + ellipsisPosition, ellipsis, lineEllipsis);
 			}
 
 			for (var logicalIndex = 0; logicalIndex < clusterCount; logicalIndex++)
@@ -1078,6 +1116,18 @@ internal readonly partial struct UnicodeText : IParsedText
 		clusterBreaks.AsSpan(0, clusterBreakCount).Clear();
 		ArrayPool<Cluster>.Shared.Return(clusterBreaks);
 
+		static void PlaceEllipsis(Cluster[]? clusters, PlacedCluster[]? placements, int place, in Cluster ellipsis, int ellipsisIndex)
+		{
+			if (placements is null)
+			{
+				clusters![place] = ellipsis;
+			}
+			else
+			{
+				placements[place] = new() { cluster = ~ellipsisIndex, width = ellipsis.width, rtl = ellipsis.rtl };
+			}
+		}
+
 		_xyTable = new List<(float prefixSummedHeight, Line line)>(lines.Count);
 		var prefixSummedWidths = new float[keptClusterCount];
 		float prefixSummedHeight = 0;
@@ -1089,13 +1139,15 @@ internal readonly partial struct UnicodeText : IParsedText
 			float sumUntilAfterCluster = 0;
 			for (var index = line.clusterStart; index <= line.clusterLast; index++)
 			{
-				sumUntilAfterCluster += clusters[index].width;
+				sumUntilAfterCluster += placements is null ? clusters![index].width : placements[index].width;
 				prefixSummedWidths[index] = sumUntilAfterCluster;
 			}
 
 			_xyTable.Add((prefixSummedHeight, line));
 		}
-		_clusters = clusters;
+		_clusters = sharedClusters ?? clusters!;
+		_placements = placements;
+		_ellipses = placements is null ? null : ellipses;
 		_clustersInLogicalOrder = clustersInLogicalOrder;
 		_prefixSummedWidths = prefixSummedWidths;
 
@@ -2034,7 +2086,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 
 			var visualIndex = _clustersInLogicalOrder[clusterIndex];
-			ref readonly var cluster = ref _clusters[visualIndex];
+			var cluster = GetCluster(visualIndex);
 			while (highlighterSlices[highlighterIndex].End <= cluster.start)
 			{
 				highlighterIndex++;
@@ -2508,7 +2560,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				runBreakIndex++;
 			}
 
-			var font = _clusters[line.clusterStart].fontDetails.FontHandle;
+			var font = GetCluster(line.clusterStart).fontDetails.FontHandle;
 			DrawParagraphMarker(
 				session,
 				layout,
@@ -2522,7 +2574,7 @@ internal readonly partial struct UnicodeText : IParsedText
 	}
 
 	// The index in _clustersInLogicalOrder of a line's first cluster, or of the end for the line after the last: a line's
-	// clusters take the same places there as in _clusters.
+	// clusters take the same places there as among the lines' clusters.
 	private int GetFirstClusterOfLine(int lineIndex)
 		=> lineIndex < _lines.Count ? _lines[lineIndex].clusterStart : _clustersInLogicalOrder.Length;
 
@@ -2935,7 +2987,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		var clusterIndex = GetClusterIndexAt(index);
-		ref readonly var cluster = ref _clusters[clusterIndex];
+		var cluster = GetCluster(clusterIndex);
 		var characterRect = GetClusterRect(clusterIndex);
 		var clusterLength = Math.Max(1, cluster.end - cluster.start);
 		var logicalOffset = Math.Clamp(index - cluster.start, 0, clusterLength);
@@ -2967,17 +3019,41 @@ internal readonly partial struct UnicodeText : IParsedText
 			kind);
 	}
 
-	private Cluster GetClusterAt(int index) => _clusters[GetClusterIndexAt(index)];
+	private Cluster GetClusterAt(int index) => GetCluster(GetClusterIndexAt(index));
 
-	// The index in _clusters of the last cluster that starts at or before the index: the logical order sorts the clusters
-	// by their start.
+	// One of the lines' clusters (see _clusters).
+	private Cluster GetCluster(int index)
+	{
+		if (_placements is not { } placements)
+		{
+			return _clusters[index];
+		}
+
+		var placed = placements[index];
+		var cluster = placed.cluster >= 0 ? _clusters[placed.cluster] : _ellipses![~placed.cluster];
+		return cluster with { width = placed.width, rtl = placed.rtl };
+	}
+
+	private int GetClusterStart(int index)
+	{
+		if (_placements is not { } placements)
+		{
+			return _clusters[index].start;
+		}
+
+		var cluster = placements[index].cluster;
+		return cluster >= 0 ? _clusters[cluster].start : _ellipses![~cluster].start;
+	}
+
+	// The index among the lines' clusters of the last cluster that starts at or before the index: the logical order sorts
+	// the clusters by their start.
 	private int GetClusterIndexAt(int index)
 	{
 		var (low, high) = (0, _clustersInLogicalOrder.Length - 1);
 		while (low <= high)
 		{
 			var middle = low + ((high - low) >> 1);
-			var start = _clusters[_clustersInLogicalOrder[middle]].start;
+			var start = GetClusterStart(_clustersInLogicalOrder[middle]);
 			if (start == index)
 			{
 				return _clustersInLogicalOrder[middle];
@@ -2996,7 +3072,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		return _clustersInLogicalOrder[Math.Max(0, low - 1)];
 	}
 
-	// The line that holds one of _clusters: the lines hold them one after another.
+	// The line that holds one of the lines' clusters: the lines hold them one after another.
 	private int GetLineOfCluster(int clusterIndex)
 	{
 		var (low, high) = (0, _lines.Count - 1);
@@ -3029,7 +3105,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		var unalignedX = clusterIndex == line.clusterStart
 			? (IsLineRightToLeft(line) ? line.width : 0)
 			: _prefixSummedWidths[clusterIndex - 1];
-		return new Rect(alignmentOffset + unalignedX, y, _clusters[clusterIndex].width, line.lineHeight);
+		var width = _placements is { } placements ? placements[clusterIndex].width : _clusters[clusterIndex].width;
+		return new Rect(alignmentOffset + unalignedX, y, width, line.lineHeight);
 	}
 
 	public double GetBaselineForIndex(int index)
@@ -3172,7 +3249,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			clusterIndex = ~clusterIndex;
 		}
 
-		var cluster = _clusters[line.clusterStart + clusterIndex];
+		var cluster = GetCluster(line.clusterStart + clusterIndex);
 		var right = prefixSummedWidths[clusterIndex];
 		var left = right - cluster.width;
 		var closerToLeftEdge = p.X - GetAlignmentOffsetForLine(line) - left < right - (p.X - GetAlignmentOffsetForLine(line));
@@ -3304,7 +3381,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		var x = alignmentOffset;
 		for (var index = line.clusterStart; index <= line.clusterLast; index++)
 		{
-			ref readonly var cluster = ref _clusters[index];
+			var cluster = GetCluster(index);
 			var clusterGlyphs = GetGlyphs(cluster);
 			var glyphs = new ushort[clusterGlyphs.Length];
 			for (var i = 0; i < glyphs.Length; i++)
