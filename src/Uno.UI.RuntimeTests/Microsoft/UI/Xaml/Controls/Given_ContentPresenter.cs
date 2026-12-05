@@ -475,6 +475,9 @@ public partial class Given_ContentPresenter
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24354")]
+	// On WinUI the presenter keeps showing the old content after the content changes, and once a layout is forced it
+	// has no child at all. Uno shows the new content's template.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	public async Task When_ContentTemplate_Bound_To_Content_And_Content_Changed()
 	{
 		var SUT = new ContentPresenter();
