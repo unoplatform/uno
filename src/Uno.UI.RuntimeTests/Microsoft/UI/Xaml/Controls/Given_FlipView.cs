@@ -21,6 +21,7 @@ using Windows.UI.Input.Preview.Injection;
 using Uno.Extensions;
 using Windows.Foundation;
 using Uno.UI.DevTools.Input;
+using Uno.UI.Extensions;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
@@ -493,6 +494,57 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26373")]
+		[DataRow(false, false)]
+		[DataRow(false, true)]
+		[DataRow(true, false)]
+		[DataRow(true, true)]
+		public async Task When_Detached_And_ItemsSource_Mutated(bool explicitWidth, bool insertAtStart)
+		{
+			var items = new ObservableCollection<string>(Enumerable.Range(0, 5).Select(i => "i" + i));
+			var root = new ContentControl();
+			WindowHelper.WindowContent = root;
+			await WindowHelper.WaitForIdle();
+
+			var flipView = new FlipView { ItemsSource = items };
+			if (explicitWidth)
+			{
+				flipView.Width = 300;
+			}
+
+			root.Content = flipView;
+			await WindowHelper.WaitForLoaded(flipView);
+			flipView.SelectedIndex = 2;
+			await WindowHelper.WaitForIdle();
+
+			root.Content = null;
+			await WindowHelper.WaitForIdle();
+
+			if (insertAtStart)
+			{
+				items.Insert(0, "new");
+			}
+			else
+			{
+				items.Add("new");
+			}
+
+			Assert.AreEqual("i2", flipView.SelectedItem);
+
+			// Once back in the tree, the view must be scrolled to the selected item.
+			root.Content = flipView;
+			await WindowHelper.WaitForLoaded(flipView);
+
+			var scrollViewer = flipView.FindFirstDescendant<ScrollViewer>("ScrollingHost");
+			Assert.IsNotNull(scrollViewer);
+			await UITestHelper.WaitFor(
+				() => scrollViewer.ViewportWidth > 0 && Math.Abs(scrollViewer.HorizontalOffset - flipView.SelectedIndex * scrollViewer.ViewportWidth) < 1,
+				timeoutMS: 2000,
+				"FlipView did not scroll to the selected item after being re-attached");
+			Assert.AreEqual("i2", flipView.SelectedItem);
+		}
+
 #if HAS_UNO
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
@@ -566,6 +618,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
 			await WindowHelper.WaitFor(() => flipView.SelectedIndex, 0, messageBuilder: index => $"SelectedIndex should not move before the first item, was {index} after settling", timeoutMS: 5000);
 			Assert.AreEqual(0, flipView.SelectedIndex, "SelectedIndex should not move before the first item");
+		}
+
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26373")]
+		public async Task When_Detached_While_Navigation_Buttons_Shown()
+		{
+			var flipView = new FlipView
+			{
+				Width = 100,
+				Height = 100,
+				Items = { new Border(), new Border(), new Border() },
+			};
+			var root = new Border { Width = 200, Height = 200, Child = flipView };
+			var rect = await UITestHelper.Load(root);
+
+			var nextButton = flipView.FindFirstDescendant<Button>("NextButtonHorizontal");
+			Assert.IsNotNull(nextButton);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			var mouse = injector.GetMouse();
+			mouse.MoveTo(rect.X + 50, rect.Y + 50);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Visibility.Visible, nextButton.Visibility, "Hovering should show the navigation buttons");
+
+			mouse.MoveTo(rect.X + 150, rect.Y + 150);
+			await WindowHelper.WaitForIdle();
+
+			root.Child = null;
+			await WindowHelper.WaitForIdle();
+			root.Child = flipView;
+			await WindowHelper.WaitForLoaded(flipView);
+
+			// The buttons must start hidden again, so that the next hover creates and starts a new fade-out timer.
+			Assert.AreEqual(Visibility.Collapsed, nextButton.Visibility, "Navigation buttons should be hidden after re-attach");
+
+			mouse.MoveTo(rect.X + 50, rect.Y + 50);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Visibility.Visible, nextButton.Visibility, "Hovering after re-attach should show the navigation buttons");
 		}
 
 		[TestMethod]
