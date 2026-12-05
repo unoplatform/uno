@@ -1,10 +1,14 @@
 ﻿using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
@@ -576,6 +580,444 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[Timeout(120_000)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24748")]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.Left)]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.Right)]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.Center)]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Left)]
+		public async Task When_Click_On_Drawn_Short_Line_Hyperlink_Raises_Click(FlowDirection flowDirection, TextAlignment textAlignment)
+			=> await AssertClickOnDrawnHyperlink(flowDirection, textAlignment, "Link");
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24748")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs an Arabic fallback font, which only Windows is known to have here.
+		public async Task When_RightToLeft_Click_On_Drawn_Arabic_Hyperlink_Raises_Click()
+			=> await AssertClickOnDrawnHyperlink(FlowDirection.RightToLeft, TextAlignment.Left, "رابط");
+
+		// A line shorter than the control sits on one side, on the right for right-to-left. A click on the link where it is
+		// drawn raises its Click. So does a click on the empty space beside a line that holds only the link, on either side:
+		// as WinUI's HitTestLink, the point maps to the nearest text position, which is in the link (measured on WinUI for
+		// LTR Left, Right and Center and for RTL). The cursor is a hand wherever a click would activate the link.
+		private static async Task AssertClickOnDrawnHyperlink(FlowDirection flowDirection, TextAlignment textAlignment, string text)
+		{
+			var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red), UnderlineStyle = UnderlineStyle.None };
+			hyperlink.Inlines.Add(new Run { Text = text });
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(hyperlink);
+			var SUT = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = flowDirection, TextAlignment = textAlignment, TextWrapping = TextWrapping.NoWrap };
+			SUT.Blocks.Add(paragraph);
+			var host = CreateWhiteHost(SUT);
+
+			var clicks = 0;
+			hyperlink.Click += (_, _) => clicks++;
+
+			try
+			{
+				await UITestHelper.Load(host);
+
+				var ink = await GetInkBounds(host);
+				var bounds = host.GetAbsoluteBounds();
+				var drawnOnRight = (flowDirection == FlowDirection.RightToLeft) != (textAlignment == TextAlignment.Right);
+				if (textAlignment != TextAlignment.Center)
+				{
+					Assert.IsTrue(
+						drawnOnRight ? ink.Left > bounds.X + bounds.Width / 2 : ink.Right < bounds.X + bounds.Width / 2,
+						$"Precondition: the link should be drawn on the {(drawnOnRight ? "right" : "left")} (ink {ink}, control {bounds})");
+				}
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				var y = ink.Y + ink.Height / 2;
+
+				async Task Click(Point point, int expected, string where)
+				{
+					mouse.MoveTo(new Point(point.X, bounds.Bottom + 50));
+					await WindowHelper.WaitForIdle();
+					mouse.MoveTo(point);
+					await WindowHelper.WaitForIdle();
+					Assert.AreEqual(InputSystemCursorShape.Hand, SUT.CalculatedFinalCursor, $"The cursor should be a hand {where}");
+					mouse.Press();
+					mouse.Release();
+					await WindowHelper.WaitForIdle();
+					Assert.AreEqual(expected, clicks, $"A click {where} should raise the link's Click event");
+				}
+
+				await Click(new Point(ink.X + ink.Width / 2, y), 1, "on the drawn link");
+
+				// The empty space beside the line, where there is some.
+				var expected = 1;
+				if (ink.Left - bounds.Left > 20)
+				{
+					await Click(new Point((bounds.Left + ink.Left) / 2, y), ++expected, "left of the line");
+				}
+				if (bounds.Right - ink.Right > 20)
+				{
+					await Click(new Point((ink.Right + bounds.Right) / 2, y), ++expected, "right of the line");
+				}
+
+				mouse.MoveTo(new Point(bounds.X, bounds.Bottom + 50));
+				await WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Click_Right_Of_Line_After_Plain_Text_Does_Not_Raise_Click()
+		{
+			// Not measured on WinUI, but it follows from the same mapping: right of the line "Link more text", the nearest
+			// position is the end of the plain run, which is not in the link.
+			var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red), UnderlineStyle = UnderlineStyle.None };
+			hyperlink.Inlines.Add(new Run { Text = "Link" });
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(hyperlink);
+			paragraph.Inlines.Add(new Run { Text = " more text" });
+			var SUT = new RichTextBlock { Width = 300, FontSize = 24, TextWrapping = TextWrapping.NoWrap };
+			SUT.Blocks.Add(paragraph);
+			var host = CreateWhiteHost(SUT);
+
+			var clicks = 0;
+			hyperlink.Click += (_, _) => clicks++;
+
+			try
+			{
+				await UITestHelper.Load(host);
+				var bounds = host.GetAbsoluteBounds();
+				var ink = await GetInkBounds(host);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.Right - 10, ink.Y + ink.Height / 2));
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(InputSystemCursorShape.IBeam, SUT.CalculatedFinalCursor, "Right of the plain text, the cursor should not be a hand");
+				mouse.Press();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(0, clicks, "A click right of the plain text should not raise the link's Click event");
+
+				mouse.MoveTo(new Point(ink.X + ink.Width / 2, ink.Y + ink.Height / 2));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(1, clicks, "A click on the drawn link should raise its Click event");
+
+				mouse.MoveTo(new Point(bounds.X, bounds.Bottom + 50));
+				await WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24748")]
+		public async Task When_RightToLeft_PointerDrag_Over_Drawn_Short_Line_Selects_It()
+		{
+			var SUT = new RichTextBlock
+			{
+				Width = 300,
+				FontSize = 24,
+				FlowDirection = FlowDirection.RightToLeft,
+				TextWrapping = TextWrapping.NoWrap,
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "Hello" });
+			SUT.Blocks.Add(paragraph);
+			var host = CreateWhiteHost(SUT);
+
+			try
+			{
+				await UITestHelper.Load(host);
+
+				var ink = await GetInkBounds(host);
+				var midY = ink.Y + ink.Height / 2;
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+
+				// From just before the drawn word to just past it.
+				mouse.MoveTo(new Point(ink.Left - 3, midY));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				await WindowHelper.WaitForIdle();
+				mouse.MoveTo(new Point(ink.Right + 3, midY));
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Hello", SUT.SelectedText, "Dragging across the drawn word should select exactly that word");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Overflow_Hyperlink_Rtl()
+		{
+			// The link lands in the overflow of a right-to-left master; a click where it is drawn raises its Click.
+			var master = new RichTextBlock { Width = 300, Height = 30, FontSize = 24, FlowDirection = FlowDirection.RightToLeft };
+			var first = new Paragraph();
+			first.Inlines.Add(new Run { Text = "First" });
+			master.Blocks.Add(first);
+			var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red), UnderlineStyle = UnderlineStyle.None };
+			hyperlink.Inlines.Add(new Run { Text = "Link" });
+			var second = new Paragraph();
+			second.Inlines.Add(hyperlink);
+			master.Blocks.Add(second);
+			var overflow = new RichTextBlockOverflow { Width = 300, Height = 60 };
+			master.OverflowContentTarget = overflow;
+			var panel = new StackPanel();
+			panel.Children.Add(master);
+			panel.Children.Add(overflow);
+			var host = CreateWhiteHost(panel);
+
+			var clicks = 0;
+			hyperlink.Click += (_, _) => clicks++;
+
+			try
+			{
+				await UITestHelper.Load(host);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link is in the overflow");
+
+				var ink = await GetInkBounds(host);
+				// ActualWidth is the width of the text, as in WinUI.
+				var bounds = overflow.TransformToVisual(null).TransformBounds(new Rect(0, 0, overflow.Width, overflow.Height));
+				Assert.IsTrue(ink.Top >= bounds.Top && ink.Left > bounds.X + bounds.Width / 2, $"Precondition: the link is drawn on the right of the overflow (ink {ink}, overflow {bounds})");
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(ink.X + ink.Width / 2, ink.Y + ink.Height / 2));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Clicking the drawn link should raise its Click event");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Hover_Changes_Colour()
+		{
+			// The pointer-over brush replaces the link's foreground, which only repaints: a brush colors what is drawn.
+			var hyperlink = new Hyperlink { UnderlineStyle = UnderlineStyle.None };
+			hyperlink.Inlines.Add(new Run { Text = "Link text" });
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(hyperlink);
+			var SUT = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = FlowDirection.RightToLeft, TextWrapping = TextWrapping.NoWrap };
+			SUT.Blocks.Add(paragraph);
+			var host = CreateWhiteHost(SUT);
+
+			try
+			{
+				await UITestHelper.Load(host);
+				var bounds = host.GetAbsoluteBounds();
+				var before = await UITestHelper.ScreenShot(host);
+				var normal = ((SolidColorBrush)hyperlink.Foreground).Color;
+				var linkInk = ImageAssert.GetColorBounds(before, normal, tolerance: 60);
+				Assert.IsTrue(linkInk.Width > 0, "Precondition: the link is drawn in its foreground");
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				var layoutUpdates = 0;
+				void OnLayoutUpdated(object? sender, object e) => layoutUpdates++;
+				SUT.LayoutUpdated += OnLayoutUpdated;
+				RawBitmap during;
+				Windows.UI.Color hover;
+				try
+				{
+					mouse.MoveTo(new Point(bounds.X + linkInk.X + linkInk.Width / 2, bounds.Y + linkInk.Y + linkInk.Height / 2));
+					await WindowHelper.WaitForIdle();
+					hover = ((SolidColorBrush)hyperlink.Foreground).Color;
+					during = await UITestHelper.ScreenShot(host);
+				}
+				finally
+				{
+					SUT.LayoutUpdated -= OnLayoutUpdated;
+				}
+
+				Assert.AreNotEqual(normal, hover, "Precondition: the pointer-over brush has another colour");
+				// Anti-aliased edges of one colour can come close to the other, so compare how much of the ink takes it.
+				var hoverBefore = CountPixels(before, hover);
+				var hoverDuring = CountPixels(during, hover);
+				Assert.IsTrue(hoverDuring > 20 && hoverDuring > 3 * hoverBefore, $"The link should be drawn in its pointer-over colour {hover} ({hoverBefore} pixels before, {hoverDuring} during)");
+				Assert.AreEqual(0, layoutUpdates, "The hover should repaint without a layout pass");
+
+				mouse.MoveTo(new Point(bounds.X + 5, bounds.Bottom + 50));
+				await WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private static int CountPixels(RawBitmap bitmap, Windows.UI.Color color)
+		{
+			var count = 0;
+			for (var y = 0; y < bitmap.Height; y++)
+			{
+				for (var x = 0; x < bitmap.Width; x++)
+				{
+					var pixel = bitmap.GetPixel(x, y);
+					if (Math.Abs(pixel.R - color.R) + Math.Abs(pixel.G - color.G) + Math.Abs(pixel.B - color.B) <= 10)
+					{
+						count++;
+					}
+				}
+			}
+
+			return count;
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Rtl_Selection_Flyout_Near_Selection()
+		{
+			// WinUI's TextSelectionManager shows the selection flyout at the release point, in the owner's own coordinates (mirrored
+			// in right-to-left), and leaves the rest to the flyout's placement. So the flyout lands where the same flyout shown at
+			// that point on the RichTextBlock lands, whichever side the placement puts it on.
+			var SUT = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = FlowDirection.RightToLeft, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "Hello world" });
+			SUT.Blocks.Add(paragraph);
+			var flyout = new Flyout { Content = new Border { Width = 40, Height = 20 } };
+			SUT.SelectionFlyout = flyout;
+			var host = CreateWhiteHost(SUT);
+
+			try
+			{
+				await UITestHelper.Load(host);
+				var ink = await GetInkBounds(host);
+				// Near the start of the drawn text, far from the control's origin (its right edge in right-to-left).
+				var touch = new Point(ink.X + 10, ink.Y + ink.Height / 2);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var finger = injector.GetFinger();
+				finger.Press(touch);
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+
+				SUT.SelectAll();
+				finger.Press(touch);
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+				await Task.Delay(200);
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(flyout.IsOpen, "The selection flyout should open after a touch release over the selection");
+				var selectionFlyoutBounds = GetFlyoutPresenterBounds(flyout);
+				flyout.Hide();
+				await WindowHelper.WaitForIdle();
+
+				var touchInSUT = SUT.TransformToVisual(null).Inverse.TransformPoint(touch);
+				flyout.ShowAt(SUT, new FlyoutShowOptions { Position = touchInSUT, ShowMode = FlyoutShowMode.Transient });
+				await WindowHelper.WaitForIdle();
+				var expected = GetFlyoutPresenterBounds(flyout);
+
+				Assert.AreEqual(expected.Left, selectionFlyoutBounds.Left, 1, $"The selection flyout ({selectionFlyoutBounds}) should open at the touch ({touch}), as a flyout shown there does ({expected})");
+				Assert.AreEqual(expected.Right, selectionFlyoutBounds.Right, 1, $"The selection flyout ({selectionFlyoutBounds}) should open at the touch ({touch}), as a flyout shown there does ({expected})");
+			}
+			finally
+			{
+				flyout.Hide();
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private static Rect GetFlyoutPresenterBounds(Flyout flyout)
+		{
+			var content = (FrameworkElement)flyout.Content;
+			return ((content.Parent as FrameworkElement) ?? content).GetAbsoluteBounds();
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_ShiftF10_Context_Menu_At_Pointer(FlowDirection flowDirection)
+		{
+			// Shift+F10 raises ContextMenuOpening at the last pointer position, in window coordinates.
+			var SUT = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = flowDirection, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red), Margin = new Thickness(30, 20, 0, 0) };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "Hello world" });
+			SUT.Blocks.Add(paragraph);
+			var host = CreateWhiteHost(SUT);
+			Point? opening = null;
+			SUT.ContextMenuOpening += (_, e) =>
+			{
+				opening = new Point(e.CursorLeft, e.CursorTop);
+				e.Handled = true;
+			};
+
+			try
+			{
+				await UITestHelper.Load(host);
+				var ink = await GetInkBounds(host);
+				var touch = new Point(ink.X + ink.Width / 2, ink.Y + ink.Height / 2);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using (var finger = injector.GetFinger())
+				{
+					finger.Press(touch);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+
+				SUT.Focus(FocusState.Programmatic);
+				SUT.SelectAll();
+				await WindowHelper.WaitForIdle();
+				SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.F10, VirtualKeyModifiers.Shift));
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsNotNull(opening, "Shift+F10 should raise ContextMenuOpening");
+				Assert.AreEqual(touch.X, opening!.Value.X, 2, "The menu's x should be the last pointer position's");
+				Assert.AreEqual(touch.Y, opening.Value.Y, 2, "The menu's y should be the last pointer position's");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private static Border CreateWhiteHost(UIElement child) => new()
+		{
+			Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+			Child = child,
+		};
+
+		// The bounds of the red ink in window coordinates.
+		private static async Task<Rect> GetInkBounds(FrameworkElement host)
+		{
+			var shot = await UITestHelper.ScreenShot(host);
+			var ink = ImageAssert.GetColorBounds(shot, Microsoft.UI.Colors.Red, tolerance: 60);
+			Assert.IsTrue(ink.Width > 0, "Precondition: the text should be drawn");
+
+			var bounds = host.GetAbsoluteBounds();
+			return new Rect(bounds.X + ink.X, bounds.Y + ink.Y, ink.Width, ink.Height);
+		}
+
+
 		#endregion
 
 		[TestMethod]
@@ -646,6 +1088,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var hyperlink = new Hyperlink();
 			hyperlink.Inlines.Add(new Run { Text = "CLICKMECLICKME" });
 			second.Inlines.Add(hyperlink);
+			// Wraps to the overflow's second line, where the release lands: on text, but not on the link. Empty space
+			// beside or below a link resolves through the text view, which may land in the link (as WinUI's HitTestLink).
+			second.Inlines.Add(new Run { Text = " plain" });
 			master.Blocks.Add(second);
 
 			var overflow = new RichTextBlockOverflow { Width = 200, Height = 120 };
@@ -670,7 +1115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var bounds = overflow.GetAbsoluteBounds();
 				var onLink = new Point(bounds.X + 12, bounds.Y + 10);
-				var offLink = new Point(bounds.X + 12, bounds.Y + 100);
+				var offLink = new Point(bounds.X + 12, bounds.Y + 37);
 
 				mouse.MoveTo(onLink);
 				await WindowHelper.WaitForIdle();
@@ -758,5 +1203,373 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		#region Content changed after load
+
+		// As in WinUI, a RichTextBlock and an overflow take pointer input over their bounds whatever their content,
+		// so content arriving after load is reachable without anything to refresh.
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Hyperlink_Added_After_Load_Lands_In_Overflow(bool nestedInSpan)
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsFalse(master.HasOverflowContent, "Precondition: nothing overflows at load");
+
+				var link = CreateLink(out var paragraph, nestedInSpan);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link lands in the overflow");
+
+				var bounds = overflow.GetAbsoluteBounds();
+				var onLink = new Point(bounds.X + 12, bounds.Y + 10);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(onLink);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(InputSystemCursorShape.Hand, overflow.CalculatedFinalCursor, "The pointer over the link should show the hand");
+
+				mouse.Press();
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Clicking the link in the overflow should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Added_After_Load_Lands_In_Second_Overflow()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			overflow.MaxLines = 1;
+			var second = new RichTextBlockOverflow { Width = 200, Height = 120 };
+			overflow.OverflowContentTarget = second;
+			root.Children.Add(second);
+
+			try
+			{
+				await UITestHelper.Load(root);
+
+				var middle = new Paragraph();
+				middle.Inlines.Add(new Run { Text = "Middle" });
+				master.Blocks.Add(middle);
+				var link = CreateLink(out var paragraph, nestedInSpan: false);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(overflow.HasOverflowContent, "Precondition: the link lands in the second overflow");
+
+				await ClickAt(second, 12, 10);
+
+				Assert.AreEqual(1, clicks, "Clicking the link in the second overflow should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Pushed_Into_Overflow_By_Resize()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			master.Width = 400;
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "CLICKME" });
+			var clicks = 0;
+			link.Click += (_, _) => clicks++;
+			((Paragraph)master.Blocks[0]).Inlines.Add(new Run { Text = " " });
+			((Paragraph)master.Blocks[0]).Inlines.Add(link);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsFalse(master.HasOverflowContent, "Precondition: the link fits in the master at load");
+
+				// Too narrow for both words: the link wraps to the overflow's first line.
+				master.Width = 80;
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the resize pushes the link into the overflow");
+
+				await ClickAt(overflow, 12, 10);
+
+				Assert.AreEqual(1, clicks, "Clicking the link pushed into the overflow should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Added_After_Load_To_Empty_Master()
+		{
+			var master = new RichTextBlock { Width = 200, FontSize = 20 };
+			var root = new StackPanel { Width = 200, Height = 100 };
+			root.Children.Add(master);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.AreEqual(0, master.Blocks.Count, "Precondition: the master is empty at load");
+
+				var link = CreateLink(out var paragraph, nestedInSpan: false);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+
+				await ClickAt(master, 12, 10);
+
+				Assert.AreEqual(1, clicks, "Clicking a link added to an empty RichTextBlock should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Moves_Back_From_Overflow_To_Master()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			var link = CreateLink(out var paragraph, nestedInSpan: false);
+			master.Blocks.Add(paragraph);
+			var clicks = 0;
+			link.Click += (_, _) => clicks++;
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link starts in the overflow");
+
+				master.Blocks.RemoveAt(0);
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(master.HasOverflowContent, "Precondition: the link moves back to the master");
+
+				await ClickAt(overflow, 12, 10);
+				Assert.AreEqual(0, clicks, "The overflow no longer shows the link");
+
+				await ClickAt(master, 12, 10);
+				Assert.AreEqual(1, clicks, "Clicking the link back in the master should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Added_After_Load_In_Overflow_Is_Exposed_And_Keyboard_Activated()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+
+			try
+			{
+				await UITestHelper.Load(root);
+
+				var link = CreateLink(out var paragraph, nestedInSpan: false);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link lands in the overflow");
+
+				var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(overflow);
+				Assert.IsTrue(
+					peer.GetChildren()?.OfType<Microsoft.UI.Xaml.Automation.Peers.HyperlinkAutomationPeer>().Any() ?? false,
+					"The overflow's automation peer should expose the link it shows");
+
+				Assert.IsTrue(link.Focus(FocusState.Keyboard), "The link should take keyboard focus");
+				await WindowHelper.WaitForIdle();
+
+				var keyboard = WindowHelper.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;
+				keyboard.OnKeyTestingOnly(new global::Windows.UI.Core.KeyEventArgs("test", VirtualKey.Enter, VirtualKeyModifiers.None, new global::Windows.UI.Core.CorePhysicalKeyStatus()), true);
+				await WindowHelper.WaitForIdle();
+				keyboard.OnKeyTestingOnly(new global::Windows.UI.Core.KeyEventArgs("test", VirtualKey.Enter, VirtualKeyModifiers.None, new global::Windows.UI.Core.CorePhysicalKeyStatus()), false);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Enter on the focused link should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Empty_Element_Takes_Pointer_Input(bool isOverflow)
+		{
+			// CRichTextBlock/CRichTextBlockOverflow::HitTestLocalInternal hit the inner bounds, empty or not, so the
+			// element covers what is behind it and gets the press, the right-click and its ContextFlyout.
+			var master = new RichTextBlock { Width = 200, FontSize = 20 };
+			var overflow = new RichTextBlockOverflow();
+			FrameworkElement target;
+			if (isOverflow)
+			{
+				var first = new Paragraph();
+				first.Inlines.Add(new Run { Text = "First" });
+				master.Blocks.Add(first);
+				master.OverflowContentTarget = overflow;
+				target = overflow;
+			}
+			else
+			{
+				target = master;
+			}
+
+			var behind = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.White) };
+			target.Width = 200;
+			target.Height = 100;
+			var cell = new Grid { Width = 200, Height = 100 };
+			cell.Children.Add(behind);
+			cell.Children.Add(target);
+			var root = new StackPanel();
+			if (isOverflow)
+			{
+				root.Children.Add(master);
+			}
+			root.Children.Add(cell);
+
+			var flyout = new Flyout { Content = new Border { Width = 40, Height = 20 } };
+			target.ContextFlyout = flyout;
+			var targetPresses = 0;
+			var behindPresses = 0;
+			target.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => targetPresses++), handledEventsToo: true);
+			behind.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => behindPresses++), handledEventsToo: true);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(isOverflow ? !master.HasOverflowContent : master.Blocks.Count == 0, "Precondition: the element is empty");
+
+				await ClickAt(target, 100, 50);
+				Assert.AreEqual(1, targetPresses, "The empty element should get the press");
+				Assert.AreEqual(0, behindPresses, "The element behind should not get the press");
+
+				var bounds = target.GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.X + 100, bounds.Y + 50));
+				await WindowHelper.WaitForIdle();
+				mouse.PressRight();
+				mouse.ReleaseRight();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(flyout.IsOpen, "A right-click on the empty element should open its ContextFlyout");
+			}
+			finally
+			{
+				flyout.Hide();
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Overflow_Is_Clicked_Below_Its_Text()
+		{
+			// A click on the empty part of an overflow that hosts content reaches the master's selection: a caret.
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			AddParagraph(master, "Wonderful sunny");
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the second paragraph is in the overflow");
+				master.SelectAll();
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(string.IsNullOrEmpty(master.SelectedText), "Precondition: everything is selected");
+
+				await ClickAt(overflow, 20, 100);
+
+				Assert.AreEqual("", master.SelectedText, "A click below the overflow's text should leave a caret");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private static void AddParagraph(RichTextBlock master, string text)
+		{
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = text });
+			master.Blocks.Add(paragraph);
+		}
+
+		private static (RichTextBlock Master, RichTextBlockOverflow Overflow, StackPanel Root) CreateMasterWithOverflow()
+		{
+			// MaxLines=1 keeps the first paragraph in the master, so the next one starts at the overflow's top-left.
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			var first = new Paragraph();
+			first.Inlines.Add(new Run { Text = "First" });
+			master.Blocks.Add(first);
+
+			var overflow = new RichTextBlockOverflow { Width = 200, Height = 120 };
+			master.OverflowContentTarget = overflow;
+
+			var root = new StackPanel();
+			root.Children.Add(master);
+			root.Children.Add(overflow);
+			return (master, overflow, root);
+		}
+
+		private static Hyperlink CreateLink(out Paragraph paragraph, bool nestedInSpan)
+		{
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "CLICKMECLICKME" });
+			paragraph = new Paragraph();
+			if (nestedInSpan)
+			{
+				var span = new Span();
+				span.Inlines.Add(link);
+				paragraph.Inlines.Add(span);
+			}
+			else
+			{
+				paragraph.Inlines.Add(link);
+			}
+
+			return link;
+		}
+
+		private static async Task ClickAt(FrameworkElement element, double x, double y)
+		{
+			var bounds = element.GetAbsoluteBounds();
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.MoveTo(new Point(bounds.X + x, bounds.Y + y));
+			await WindowHelper.WaitForIdle();
+			mouse.Press();
+			await WindowHelper.WaitForIdle();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+		}
+
+		#endregion
 	}
 }
