@@ -1786,6 +1786,243 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 #endif
 
+		// MUX Reference FlyoutBase_partial.cpp, FlyoutBase::Open and PerformPlacement: a full presenter is given the area as its
+		// Width and Height. Native WinUI: a stretched presenter without a MaxWidth/MaxHeight gets the window's size.
+		[TestMethod]
+		public async Task When_Full_Then_Presenter_Is_Given_The_Area_As_Its_Size()
+		{
+			var flyout = new Flyout
+			{
+				Placement = FlyoutPlacementMode.Full,
+				Content = new Border { Child = new TextBlock { Text = "Full" } },
+				FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
+				{
+					Setters =
+					{
+						new Setter(FrameworkElement.MaxWidthProperty, double.PositiveInfinity),
+						new Setter(FrameworkElement.MaxHeightProperty, double.PositiveInfinity),
+						new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch),
+						new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Stretch),
+					},
+				},
+			};
+
+			var presenter = await OpenForPresenter(flyout);
+			try
+			{
+				var area = TestServices.WindowHelper.XamlRoot.Size;
+				Assert.AreEqual(area.Width, presenter.Width, 0.01, "Width");
+				Assert.AreEqual(area.Height, presenter.Height, 0.01, "Height");
+				Assert.AreEqual(area.Width, presenter.ActualWidth, 0.01, "ActualWidth");
+				Assert.AreEqual(area.Height, presenter.ActualHeight, 0.01, "ActualHeight");
+			}
+			finally
+			{
+				await CloseFlyout(flyout);
+			}
+		}
+
+		// FlyoutBase::CalculatePlacementPrivate: a full presenter is given the area up to its MaxWidth/MaxHeight, centered.
+		[TestMethod]
+		public async Task When_Full_With_Max_Size_Then_Presenter_Is_Given_The_Max_Size_Centered()
+		{
+			var flyout = new Flyout
+			{
+				Placement = FlyoutPlacementMode.Full,
+				Content = new Border { Child = new TextBlock { Text = "Full" } },
+				FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
+				{
+					Setters =
+					{
+						new Setter(FrameworkElement.MaxWidthProperty, 300.0),
+						new Setter(FrameworkElement.MaxHeightProperty, 200.0),
+					},
+				},
+			};
+
+			var presenter = await OpenForPresenter(flyout);
+			try
+			{
+				// Centered in the visible bounds, which leave a phone's status and navigation bars out.
+				var area = GetVisibleBounds();
+				var scale = TestServices.WindowHelper.XamlRoot.RasterizationScale;
+				var position = presenter.TransformToVisual(null).TransformPoint(default);
+				Assert.AreEqual(300, presenter.Width, 0.01, "Width");
+				Assert.AreEqual(200, presenter.Height, 0.01, "Height");
+				Assert.AreEqual(area.X + (area.Width - 300) / 2, position.X, 1 / scale, "X");
+				Assert.AreEqual(area.Y + (area.Height - 200) / 2, position.Y, 1 / scale, "Y");
+			}
+			finally
+			{
+				await CloseFlyout(flyout);
+			}
+		}
+
+		// A presenter wider than the window is measured at its own width, so it fits on no side, and PerformPlacement gives it
+		// the window's width (native WinUI: Width set to the window's width).
+		[TestMethod]
+		public async Task When_Content_Wider_Than_Window_Then_Presenter_Width_Is_The_Window_Width()
+		{
+			var area = TestServices.WindowHelper.XamlRoot.Size;
+			var flyout = new Flyout
+			{
+				Placement = FlyoutPlacementMode.Bottom,
+				Content = new Border { Width = area.Width * 1.5, Height = 50 },
+				FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
+				{
+					Setters = { new Setter(FrameworkElement.MaxWidthProperty, double.PositiveInfinity) },
+				},
+			};
+
+			var presenter = await OpenForPresenter(flyout);
+			try
+			{
+				Assert.AreEqual(area.Width, presenter.Width, 0.01, "Width");
+				Assert.AreEqual(area.Width, presenter.ActualWidth, 0.01, "ActualWidth");
+			}
+			finally
+			{
+				await CloseFlyout(flyout);
+			}
+		}
+
+		// The presenter is measured with an infinite size; a virtualizing ItemsRepeater in it must still only realize what its
+		// placed size shows (native WinUI: 67 at 100 %, 87 at 125 %, in a window about 730 dip high).
+		[TestMethod]
+		public async Task When_ItemsRepeater_In_Presenter_Without_MaxHeight_Then_It_Virtualizes()
+		{
+			var repeater = new ItemsRepeater { ItemsSource = Enumerable.Range(0, 10000).Select(i => $"Item {i}").ToList() };
+			var flyout = new Flyout
+			{
+				Placement = FlyoutPlacementMode.Bottom,
+				Content = new ScrollViewer { Content = repeater },
+				FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
+				{
+					Setters = { new Setter(FrameworkElement.MaxHeightProperty, double.PositiveInfinity) },
+				},
+			};
+
+			var presenter = await OpenForPresenter(flyout);
+			try
+			{
+				var realized = VisualTreeHelper.GetChildrenCount(repeater);
+				Assert.IsTrue(realized < 500, $"{realized} items realized in a presenter {presenter.ActualHeight} high");
+				Assert.IsTrue(presenter.ActualHeight <= TestServices.WindowHelper.XamlRoot.Size.Height, $"presenter {presenter.ActualHeight} high");
+			}
+			finally
+			{
+				await CloseFlyout(flyout);
+			}
+		}
+
+		// FlyoutBase::Open sets the presenter's Width and Height to NaN, so a size from the presenter style has no effect on an
+		// opened flyout, while its MinWidth still does (native WinUI: a 200 x 100 content in a style of 300 x 200 gives 225.6 x 124.8).
+		[TestMethod]
+		public async Task When_Presenter_Style_Sets_Width_And_Height_Then_The_Opened_Presenter_Ignores_Them()
+		{
+			var content = new Border { Width = 200, Height = 100 };
+			var flyout = new Flyout
+			{
+				Placement = FlyoutPlacementMode.Bottom,
+				Content = content,
+				FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
+				{
+					Setters =
+					{
+						new Setter(FrameworkElement.WidthProperty, 300.0),
+						new Setter(FrameworkElement.HeightProperty, TestServices.WindowHelper.XamlRoot.Size.Height * 2),
+						new Setter(FrameworkElement.MinWidthProperty, 250.0),
+					},
+				},
+			};
+
+			var presenter = await OpenForPresenter(flyout);
+			try
+			{
+				Assert.IsTrue(double.IsNaN(presenter.Width), $"Width {presenter.Width}");
+				Assert.IsTrue(double.IsNaN(presenter.Height), $"Height {presenter.Height}");
+				Assert.AreEqual(250, presenter.ActualWidth, 1 / TestServices.WindowHelper.XamlRoot.RasterizationScale, "ActualWidth (MinWidth)");
+				Assert.IsTrue(presenter.ActualHeight < 200, $"ActualHeight {presenter.ActualHeight}");
+			}
+			finally
+			{
+				await CloseFlyout(flyout);
+			}
+		}
+
+		// FlyoutBase::ResizeToFit doesn't shrink a presenter below its MinHeight: when that fits on neither side of the target,
+		// the presenter keeps its height, clamped to the visible bounds (native WinUI: the window's height), and its placement settles.
+		[TestMethod]
+		public async Task When_MinHeight_Fits_On_No_Side_Then_Presenter_Takes_The_Window_Height()
+		{
+			var area = TestServices.WindowHelper.XamlRoot.Size;
+			var flyout = new Flyout
+			{
+				Placement = FlyoutPlacementMode.Bottom,
+				Content = new Border { Width = 200, Height = area.Height * 1.5 },
+				FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter))
+				{
+					Setters =
+					{
+						new Setter(FrameworkElement.MaxHeightProperty, double.PositiveInfinity),
+						new Setter(FrameworkElement.MinHeightProperty, Math.Round(area.Height * 0.7)),
+					},
+				},
+			};
+
+			// Halfway down the window, so the room on either side is below the MinHeight.
+			var presenter = await OpenForPresenter(flyout, area.Height * 0.45);
+			try
+			{
+				// ResizeToFit clamps it to the visible bounds, which leave a phone's status and navigation bars out.
+				var tolerance = 1 / TestServices.WindowHelper.XamlRoot.RasterizationScale;
+				var visibleHeight = GetVisibleBounds().Height;
+				Assert.AreEqual(visibleHeight, presenter.ActualHeight, tolerance, "ActualHeight");
+
+				presenter.UpdateLayout();
+				await TestServices.WindowHelper.WaitForIdle();
+				Assert.AreEqual(visibleHeight, presenter.ActualHeight, tolerance, "ActualHeight after another layout pass");
+			}
+			finally
+			{
+				await CloseFlyout(flyout);
+			}
+		}
+
+		private static Rect GetVisibleBounds()
+#if HAS_UNO
+			=> TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds;
+#else
+			=> new Rect(default, TestServices.WindowHelper.XamlRoot.Size);
+#endif
+
+		private static async Task<FlyoutPresenter> OpenForPresenter(Flyout flyout, double targetTop = 0)
+		{
+			var target = new Button
+			{
+				Content = "Open",
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Top,
+				Margin = new Thickness(0, targetTop, 0, 0),
+			};
+			TestServices.WindowHelper.WindowContent = target;
+			await TestServices.WindowHelper.WaitForLoaded(target);
+
+			// Uno keeps flyouts inside the window. An unconstrained WinUI flyout gets its own window and is placed within the monitor.
+			flyout.ShouldConstrainToRootBounds = true;
+			flyout.ShowAt(target);
+			FlyoutPresenter presenter = null;
+			await TestServices.WindowHelper.WaitFor(() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(target.XamlRoot).LastOrDefault()?.Child as FlyoutPresenter) is { IsLoaded: true });
+			await TestServices.WindowHelper.WaitForIdle();
+			return presenter;
+		}
+
+		private static async Task CloseFlyout(Flyout flyout)
+		{
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitFor(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).Any());
+		}
+
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
