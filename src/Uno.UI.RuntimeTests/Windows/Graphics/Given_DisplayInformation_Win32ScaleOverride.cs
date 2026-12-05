@@ -19,6 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Graphics;
 /// <summary>
 /// The Win32 host reads <c>UNO_DISPLAY_SCALE_OVERRIDE</c> once at startup, so this test checks a process started
 /// with it, and is inconclusive otherwise.
+/// The window capture is checked only when the software renderer draws it.
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
@@ -67,6 +68,12 @@ public class Given_DisplayInformation_Win32ScaleOverride
 		GetClientRect(hwnd, out var clientRect).Should().BeTrue();
 		((double)clientRect.Right).Should().BeApproximately(xamlRoot.Size.Width * scale, 1);
 		((double)clientRect.Bottom).Should().BeApproximately(xamlRoot.Size.Height * scale, 1);
+
+		// PrintWindow never showed the Border with the Vulkan or OpenGL backend, and does with the software one.
+		if (Microsoft.UI.Composition.Compositor.GetSharedCompositor().IsSoftwareRenderer is not true)
+		{
+			Assert.Inconclusive("The window capture is checked only with the software renderer: start SamplesApp with UNO_WIN32_RENDERER=Software to check it.");
+		}
 
 		// What Windows shows of the window has the Border at its logical bounds times the override, in pixels.
 		var origin = border.TransformToVisual(null).TransformPoint(default);
