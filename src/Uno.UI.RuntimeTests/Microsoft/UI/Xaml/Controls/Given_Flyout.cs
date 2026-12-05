@@ -573,7 +573,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var visibleBounds = xamlRoot.VisualTree.VisibleBounds;
 				if (presenter.ActualHeight > visibleBounds.Height)
 				{
-					Assert.Inconclusive($"The visible area ({visibleBounds.Height} tall) is shorter than the calendar ({presenter.ActualHeight} tall).");
+					Assert.Fail($"Test setup: the visible area ({visibleBounds.Height} tall) is shorter than the calendar ({presenter.ActualHeight} tall).");
 				}
 
 				// As in WinUI, the calendar isn't made smaller to fit the room below the picker. WinUI's calendar flyout isn't constrained to the
