@@ -359,6 +359,176 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		// A line break in composed text is stored as the box stores any other: CR LF becomes one CR in a multi-line box,
+		// and a single-line box keeps the first line. The composition's range must follow what was stored, or the commit
+		// replaces the text after it. The rows use \r and \n spelled out, so the test names stay readable.
+		[TestMethod]
+		[DataRow(true, "", "x\\r\\ny")]
+		[DataRow(true, "", "\\r\\nx")]
+		[DataRow(true, "", "x\\r\\n")]
+		[DataRow(true, "", "\\r\\n")]
+		[DataRow(true, "", "x\\r\\ny\\r\\nz")]
+		[DataRow(true, "", "x\\ry")]
+		[DataRow(true, "", "\\rx")]
+		[DataRow(true, "", "x\\r")]
+		[DataRow(true, "", "x\\ny")]
+		[DataRow(true, "", "\\nx")]
+		[DataRow(true, "", "x\\n")]
+		[DataRow(true, "q", "x\\r\\ny")]
+		[DataRow(true, "q\\rr", "x\\r\\ny")]
+		[DataRow(false, "", "x\\r\\ny")]
+		[DataRow(false, "", "x\\ny")]
+		[DataRow(false, "q", "x\\r\\ny")]
+		[DataRow(false, "", "b\\nz")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26797")]
+		public async Task When_Ime_Composition_Holds_Line_Break(bool acceptsReturn, string selected, string composition)
+		{
+			selected = UnescapeLineBreaks(selected);
+			composition = UnescapeLineBreaks(composition);
+			var SUT = new TextBox { AcceptsReturn = acceptsReturn, Text = "a" + selected + "b" };
+			await UITestHelper.Load(SUT);
+
+			// What the box stores when the same text comes through Text.
+			var reference = new TextBox { AcceptsReturn = acceptsReturn, Text = "a" + composition + "b" };
+			var expected = reference.Text;
+
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, SUT.Text.Length - 2);
+			var ime = (IImeSessionHost)SUT.Core;
+
+			ime.OnImeCompositionStarted();
+			ime.OnImeCompositionUpdated(composition, composition.Length, 0, textAlreadyApplied: false);
+
+			Assert.AreEqual(expected, SUT.Text, "after the update");
+			// A single-line box drops the text after the composition, so there the composition runs to the end.
+			var storedComposition = acceptsReturn ? expected[1..^1] : expected[1..];
+			Assert.AreEqual(1, SUT.Core.CompositionStartIndex);
+			Assert.AreEqual(storedComposition.Length, SUT.Core.CompositionLength, "the composition's range must cover what it stored");
+
+			var endedLength = -1;
+			SUT.TextCompositionEnded += (_, e) => endedLength = e.Length;
+			ime.OnImeCompositionCompleted(composition, textAlreadyApplied: false);
+
+			Assert.AreEqual(expected, SUT.Text, "after the commit");
+			if (acceptsReturn)
+			{
+				Assert.AreEqual(expected.Length - 1, SUT.SelectionStart, "the caret must follow the composition");
+				Assert.AreEqual(expected.Length - 2, endedLength);
+			}
+		}
+
+		// MaxLength refuses an update, so the box still holds the previous composition: the commit must replace that.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26797")]
+		public async Task When_Ime_Composition_Update_Is_Refused_By_MaxLength()
+		{
+			var SUT = new TextBox { AcceptsReturn = true, MaxLength = 4, Text = "ab" };
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, 0);
+			var ime = (IImeSessionHost)SUT.Core;
+
+			ime.OnImeCompositionStarted();
+			ime.OnImeCompositionUpdated("x", 1, 0, textAlreadyApplied: false);
+			Assert.AreEqual("axb", SUT.Text);
+
+			ime.OnImeCompositionUpdated("x\ry", 3, 0, textAlreadyApplied: false);
+			Assert.AreEqual("axb", SUT.Text, "MaxLength refuses the update");
+			Assert.AreEqual(1, SUT.Core.CompositionLength, "the box still holds the previous composition");
+
+			ime.OnImeCompositionCompleted("x\r", textAlreadyApplied: false);
+			Assert.AreEqual("ax\rb", SUT.Text);
+			Assert.AreEqual(3, SUT.SelectionStart);
+		}
+
+		// A handler that rewrites the text after the composition (here, an uppercasing one) leaves no suffix to measure
+		// against: the composition's range must still cover only what it stored.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26797")]
+		public async Task When_Ime_Composition_Holds_CRLF_And_Handler_Rewrites_Text()
+		{
+			var SUT = new TextBox { AcceptsReturn = true, Text = "ab" };
+			SUT.TextChanging += (sender, _) =>
+			{
+				var upper = sender.Text.ToUpperInvariant();
+				if (upper != sender.Text)
+				{
+					sender.Text = upper;
+				}
+			};
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, 0);
+			var ime = (IImeSessionHost)SUT.Core;
+
+			ime.OnImeCompositionStarted();
+			ime.OnImeCompositionUpdated("x\r\ny", 4, 0, textAlreadyApplied: false);
+			Assert.AreEqual("AX\rYB", SUT.Text);
+			Assert.AreEqual(3, SUT.Core.CompositionLength);
+
+			ime.OnImeCompositionCompleted("x\r\ny", textAlreadyApplied: false);
+			Assert.AreEqual("AX\rYB", SUT.Text);
+		}
+
+		// The resolved part of a composition holding a CR LF is measured as stored, so the underline starts after it.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26797")]
+		public async Task When_Ime_Resolved_Part_Holds_CRLF()
+		{
+			var SUT = new TextBox { AcceptsReturn = true, Text = "ab" };
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, 0);
+			var ime = (IImeSessionHost)SUT.Core;
+
+			ime.OnImeCompositionStarted();
+			ime.OnImeCompositionUpdated("x\r\nyz", 5, resolvedLength: 4, textAlreadyApplied: false);
+
+			Assert.AreEqual("ax\ryzb", SUT.Text);
+			Assert.AreEqual(4, SUT.Core.CompositionUnderlineStart, "the underline starts after the resolved \"x\\ry\"");
+			Assert.AreEqual(1, SUT.Core.CompositionUnderlineLength);
+
+			ime.OnImeCompositionCompleted("x\r\nyz", textAlreadyApplied: false);
+		}
+
+		// A partial commit with a CR LF in either part, or split across them: the part still composing must cover what
+		// it stored.
+		[TestMethod]
+		[DataRow("x\\r\\n", "y")]
+		[DataRow("x", "\\r\\ny")]
+		[DataRow("x\\r\\n", "y\\r\\nz")]
+		[DataRow("x\\r", "\\ny")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26797")]
+		public async Task When_Ime_Partial_Commit_Holds_CRLF(string committed, string composing)
+		{
+			committed = UnescapeLineBreaks(committed);
+			composing = UnescapeLineBreaks(composing);
+			var storedCommitted = NormalizeLineBreaks(committed);
+			var storedComposing = NormalizeLineBreaks(committed + composing)[storedCommitted.Length..];
+
+			var SUT = new TextBox { AcceptsReturn = true, Text = "ab" };
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, 0);
+			var ime = (IImeSessionHost)SUT.Core;
+
+			ime.OnImeCompositionStarted();
+			ime.OnImeCompositionUpdated(committed + composing, (committed + composing).Length, 0, textAlreadyApplied: false);
+			ime.OnImeCompositionPartiallyCommitted(committed, composing, composing.Length, 0, textAlreadyApplied: false);
+
+			Assert.AreEqual("a" + storedCommitted + storedComposing + "b", SUT.Text);
+			Assert.AreEqual(1 + storedCommitted.Length, SUT.Core.CompositionStartIndex);
+			Assert.AreEqual(storedComposing.Length, SUT.Core.CompositionLength);
+
+			ime.OnImeCompositionCompleted("w", textAlreadyApplied: false);
+			Assert.AreEqual("a" + storedCommitted + "wb", SUT.Text);
+			Assert.AreEqual(2 + storedCommitted.Length, SUT.SelectionStart);
+		}
+
+		private static string UnescapeLineBreaks(string value) => value.Replace("\\r", "\r").Replace("\\n", "\n");
+
+		private static string NormalizeLineBreaks(string value) => value.Replace("\r\n", "\r").Replace("\n", "\r");
+
 		// Samsung Keyboard sends Backspace as a key without a physical code. The browser applies it, as it applies the
 		// keyboard's other edits, and the TextBox follows the input: an edit made by the TextBox would leave the
 		// keyboard's own copy of the text stale, and its next suggestion would replace the wrong range.
