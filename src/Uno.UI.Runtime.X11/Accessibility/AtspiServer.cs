@@ -24,7 +24,7 @@ internal sealed class AtspiServer
 	/// </summary>
 	public interface IWriteTarget
 	{
-		bool Invoke(AtspiNode node);
+		bool DoAction(AtspiNode node, AtspiAction action);
 		bool GrabFocus(AtspiNode node);
 		bool SetRangeValue(AtspiNode node, double value);
 		bool SetText(AtspiNode node, string text);
@@ -514,16 +514,19 @@ internal sealed class AtspiServer
 
 		private void Action(MethodContext context, AtspiNode node, string member)
 		{
+			var actions = node.Actions;
 			switch (member)
 			{
 				case AtspiDbus.GetNActionsMethod:
-					ReplyInt32(context, Actionable(node) ? 1 : 0);
+					ReplyInt32(context, actions.Count);
 					break;
 				case AtspiDbus.GetActionNameMethod:
 				case AtspiDbus.GetLocalizedActionNameMethod:
-					_ = context.Request.GetBodyReader().ReadInt32();
-					ReplyString(context, AtspiDbus.StringSignature, ActionName(node));
-					break;
+					{
+						var index = context.Request.GetBodyReader().ReadInt32();
+						ReplyString(context, AtspiDbus.StringSignature, index >= 0 && index < actions.Count ? AtspiActionMap.GetName(actions[index]) : AtspiDbus.EmptyString);
+						break;
+					}
 				case AtspiDbus.GetActionDescriptionMethod:
 				case AtspiDbus.GetActionKeyBindingMethod:
 					_ = context.Request.GetBodyReader().ReadInt32();
@@ -534,9 +537,8 @@ internal sealed class AtspiServer
 					break;
 				case AtspiDbus.DoActionMethod:
 					{
-						// Only action 0 exists; another index must not activate the control.
 						var index = context.Request.GetBodyReader().ReadInt32();
-						ReplyBool(context, index == 0 && Actionable(node) && _server._writeTarget.Invoke(node));
+						ReplyBool(context, index >= 0 && index < actions.Count && _server._writeTarget.DoAction(node, actions[index]));
 						break;
 					}
 				default:
@@ -784,17 +786,7 @@ internal sealed class AtspiServer
 		}
 
 		private static bool Actionable(AtspiNode node)
-			=> node.HasToggle || node.Selectable || node.RoleName is "push button" or "combo box";
-
-		private static string ActionName(AtspiNode node)
-			=> node.Selectable ? "select" : node.RoleName switch
-			{
-				"push button" => "click",
-				"check box" => "toggle",
-				"radio button" => "toggle",
-				"combo box" => "expand or collapse",
-				_ => "activate",
-			};
+			=> node.Actions.Count > 0;
 
 		private static bool HasSelectableChildren(AtspiNode node)
 			=> node.Children.Exists(c => c.Selectable);
@@ -803,10 +795,10 @@ internal sealed class AtspiServer
 		{
 			using var writer = context.CreateReplyWriter(AtspiDbus.ActionsSignature);
 			var array = writer.WriteArrayStart(DBusType.Struct);
-			if (Actionable(node))
+			foreach (var action in node.Actions)
 			{
 				writer.WriteStructureStart();
-				writer.WriteString(ActionName(node));
+				writer.WriteString(AtspiActionMap.GetName(action));
 				writer.WriteString(AtspiDbus.EmptyString);
 				writer.WriteString(AtspiDbus.EmptyString);
 			}
@@ -1005,7 +997,7 @@ internal sealed class AtspiServer
 					break;
 				case (AtspiDbus.ActionInterface, AtspiDbus.NActionsProperty):
 					// libatspi reads NActions as a property (int), not only via GetNActions.
-					writer.WriteVariantInt32(Actionable(node) ? 1 : 0);
+					writer.WriteVariantInt32(node.Actions.Count);
 					break;
 				default:
 					writer.WriteVariantString(AtspiDbus.EmptyString);

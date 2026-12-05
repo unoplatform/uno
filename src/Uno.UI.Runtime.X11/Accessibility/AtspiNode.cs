@@ -40,6 +40,9 @@ internal sealed class AtspiNode
 	public bool Expanded { get; set; }
 	public bool Selectable { get; set; }
 	public bool Selected { get; set; }
+	// A radio button's SelectionItem state, published as checked (see AtspiPeerMapper).
+	public bool SelectedIsChecked { get; set; }
+	public IReadOnlyList<AtspiAction> Actions { get; set; } = [];
 	public bool HasRange { get; set; }
 	public double Min { get; set; }
 	public double Max { get; set; }

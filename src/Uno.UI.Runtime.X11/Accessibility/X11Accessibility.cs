@@ -475,7 +475,7 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 	{
 		var peer = element.GetOrCreateAutomationPeer();
 		var (role, roleName) = peer is not null
-			? GetPeerRole(peer)
+			? AtspiPeerMapper.GetRole(peer)
 			: (39u, "panel");
 
 		var node = new AtspiNode
@@ -484,7 +484,7 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 			Handle = element.Visual.Handle,
 			Role = role,
 			RoleName = roleName,
-			Name = ResolveName(peer),
+			Name = AtspiPeerMapper.ResolveName(peer),
 			Parent = parent,
 			Enabled = peer?.IsEnabled() ?? true,
 			Focusable = peer?.IsKeyboardFocusable() ?? false,
@@ -494,7 +494,7 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 
 		if (peer is not null)
 		{
-			PopulateNodeFromPeer(node, peer);
+			AtspiPeerMapper.PopulateNode(node, peer);
 
 			// Like GTK labels, static text implements Text, so screen readers can review it
 			// by word and character instead of as one opaque name.
@@ -616,105 +616,6 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 		}
 	}
 
-	private static void PopulateNodeFromPeer(AtspiNode node, AutomationPeer peer)
-	{
-		var attributes = AriaMapper.GetAriaAttributes(peer);
-
-		node.Description = attributes.Description;
-		node.HeadingLevel = attributes.Level ?? 0;
-		node.Landmark = attributes.LandmarkRole;
-		node.Required = attributes.Required;
-		node.PositionInSet = attributes.PositionInSet ?? 0;
-		node.SizeOfSet = attributes.SizeOfSet ?? 0;
-		ApplyStructuralRole(node);
-
-		try
-		{
-			if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggleProvider)
-			{
-				node.HasToggle = true;
-				node.Checked = toggleProvider.ToggleState == ToggleState.On;
-				node.Indeterminate = toggleProvider.ToggleState == ToggleState.Indeterminate;
-
-				// ToggleButton and ToggleSwitch are Button-typed; as push buttons screen readers
-				// would never say whether they are on.
-				if (node.Role == AtspiRoleMap.PushButtonRoleId)
-				{
-					(node.Role, node.RoleName) = (AtspiRoleMap.ToggleButtonRoleId, AtspiRoleMap.ToggleButtonRoleName);
-				}
-			}
-
-			if (peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider rangeProvider)
-			{
-				node.HasRange = true;
-				node.Min = rangeProvider.Minimum;
-				node.Max = rangeProvider.Maximum;
-				node.Val = rangeProvider.Value;
-				node.ReadOnly = rangeProvider.IsReadOnly;
-			}
-
-			if (peer.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
-			{
-				// A password's text is never published, as in the base class: the mask leaks its length,
-				// and an edit applied to the mask would overwrite the real password.
-				var isPassword = peer.IsPassword();
-				node.HasText = true;
-				node.Text = isPassword ? "" : valueProvider.Value ?? "";
-				node.ReadOnly = valueProvider.IsReadOnly;
-				node.Editable = !valueProvider.IsReadOnly && !isPassword;
-			}
-
-			if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expandProvider)
-			{
-				node.Expandable = true;
-				node.Expanded = expandProvider.ExpandCollapseState is ExpandCollapseState.Expanded or ExpandCollapseState.PartiallyExpanded;
-			}
-
-			if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider selectionItemProvider)
-			{
-				node.Selectable = true;
-				node.Selected = selectionItemProvider.IsSelected;
-			}
-			else if (attributes.Selected is { } ariaSelected)
-			{
-				// ListViewItem/ListBoxItem peers are container peers without the
-				// SelectionItem pattern; AriaMapper still resolves their selected state.
-				node.Selectable = true;
-				node.Selected = ariaSelected;
-			}
-
-			if (!node.HasToggle && attributes.Checked is not null)
-			{
-				node.HasToggle = true;
-				node.Checked = attributes.Checked == "true";
-			}
-		}
-		catch
-		{
-			// Some peers throw when queried before fully initialized; the attributes
-			// above were captured already and are refreshed on property changes.
-		}
-	}
-
-	private static (uint Id, string Name) GetPeerRole(AutomationPeer peer)
-		=> peer.IsPassword()
-			? (AtspiRoleMap.PasswordTextRoleId, AtspiRoleMap.PasswordTextRoleName)
-			: AtspiRoleMap.GetRole(peer.GetAutomationControlType());
-
-	// Headings and landmarks have dedicated AT-SPI roles; screen readers navigate by
-	// role (e.g. Orca's H key), so a "level" attribute on a label is not enough.
-	private static void ApplyStructuralRole(AtspiNode node)
-	{
-		if (node.HeadingLevel > 0)
-		{
-			(node.Role, node.RoleName) = (AtspiRoleMap.HeadingRoleId, AtspiRoleMap.HeadingRoleName);
-		}
-		else if (!string.IsNullOrEmpty(node.Landmark))
-		{
-			(node.Role, node.RoleName) = (AtspiRoleMap.LandmarkRoleId, AtspiRoleMap.LandmarkRoleName);
-		}
-	}
-
 	private void PopulateComboBoxItems(AtspiNode comboNode, ComboBox comboBox)
 	{
 		comboNode.Expandable = true;
@@ -742,7 +643,7 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 				Path = itemElement is not null
 					? GetOrCreatePath(itemElement.Visual.Handle)
 					: GetOrCreateItemPath(comboNode.Handle, index),
-				Name = (itemElement?.Content ?? item)?.ToString() ?? $"item {index}",
+				Name = AtspiPeerMapper.GetComboBoxItemName(comboBox, item, index),
 				Role = itemRole,
 				RoleName = itemRoleName,
 				Enabled = (comboBox.ContainerFromIndex(index) as ComboBoxItem ?? itemElement)?.IsEnabled ?? true,
@@ -750,6 +651,7 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 				Selectable = true,
 				Selected = index == comboBox.SelectedIndex,
 				ItemIndex = index,
+				Actions = AtspiActionMap.GetActions(invoke: false, toggle: false, expandCollapse: false, select: true),
 			};
 			// Data-only items have no ComboBoxItem container (Handle stays 0); they are
 			// reached by path via the combo's children and driven through the parent's
@@ -794,22 +696,6 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 			_itemPathsByComboIndex[(comboHandle, index)] = path;
 		}
 		return path;
-	}
-
-	private static string ResolveName(AutomationPeer? peer)
-	{
-		if (peer is null)
-		{
-			return string.Empty;
-		}
-
-		var label = ResolveLabel(peer);
-		if (!string.IsNullOrEmpty(label))
-		{
-			return label;
-		}
-
-		return peer.GetName() ?? string.Empty;
 	}
 
 	protected override void OnChildAdded(UIElement parent, UIElement child, int? index)
@@ -1154,9 +1040,11 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 	{
 		if (_nodesByHandle.TryGetValue(handle, out var node))
 		{
-			node.Selected = selected;
-			_server?.EmitStateChanged(node, "selected", selected ? 1 : 0);
-			if (node.Parent is { } parentNode)
+			var state = AtspiPeerMapper.ApplySelected(node, selected);
+			_server?.EmitStateChanged(node, state, selected ? 1 : 0);
+
+			// A radio button is checked, not selected: no Selection container changed.
+			if (!node.SelectedIsChecked && node.Parent is { } parentNode)
 			{
 				_server?.EmitSelectionChanged(parentNode);
 			}
@@ -1201,9 +1089,9 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 	{
 		if (_elementsByHandle.TryGetValue(handle, out var element) && element.GetOrCreateAutomationPeer() is { } peer)
 		{
-			(node.Role, node.RoleName) = GetPeerRole(peer);
+			(node.Role, node.RoleName) = AtspiPeerMapper.GetRole(peer);
 		}
-		ApplyStructuralRole(node);
+		AtspiPeerMapper.ApplyStructuralRole(node);
 		_server?.EmitPropertyChange(node, "accessible-role", (int)node.Role);
 	}
 
@@ -1373,9 +1261,10 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 			}
 		});
 
-	bool AtspiServer.IWriteTarget.Invoke(AtspiNode node)
+	bool AtspiServer.IWriteTarget.DoAction(AtspiNode node, AtspiAction action)
 	{
-		if (node.Selectable && node.Parent is { } parentNode && parentNode.RoleName == "combo box")
+		// Data-only combo items have no element of their own; the combo selects them.
+		if (action == AtspiAction.Select && node.Parent is { } parentNode && parentNode.RoleName == "combo box")
 		{
 			return ((AtspiServer.IWriteTarget)this).SelectChild(parentNode, node.ItemIndex);
 		}
@@ -1385,7 +1274,7 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 			return false;
 		}
 
-		return TryEnqueueWrite(element, () => InvokeOnUiThread(element));
+		return TryEnqueueWrite(element, () => DoActionOnUiThread(element, action));
 	}
 
 	bool AtspiServer.IWriteTarget.GrabFocus(AtspiNode node)
@@ -1528,36 +1417,32 @@ internal sealed class X11Accessibility : SkiaAccessibilityBase, AtspiServer.IWri
 		}
 	}
 
-	private static void InvokeOnUiThread(UIElement element)
+	// The pattern is re-read live: the node's action list is a snapshot of the last rebuild.
+	private static void DoActionOnUiThread(UIElement element, AtspiAction action)
 	{
 		var peer = element.GetOrCreateAutomationPeer();
-		if (peer is null)
+		switch (action)
 		{
-			return;
-		}
-
-		if (peer.GetPattern(PatternInterface.Invoke) is IInvokeProvider invokeProvider)
-		{
-			invokeProvider.Invoke();
-		}
-		else if (peer.GetPattern(PatternInterface.Toggle) is IToggleProvider toggleProvider)
-		{
-			toggleProvider.Toggle();
-		}
-		else if (peer.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expandCollapseProvider)
-		{
-			if (expandCollapseProvider.ExpandCollapseState == ExpandCollapseState.Expanded)
-			{
-				expandCollapseProvider.Collapse();
-			}
-			else
-			{
-				expandCollapseProvider.Expand();
-			}
-		}
-		else if (peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider selectionItemProvider)
-		{
-			selectionItemProvider.Select();
+			case AtspiAction.Click when peer?.GetPattern(PatternInterface.Invoke) is IInvokeProvider invokeProvider:
+				invokeProvider.Invoke();
+				break;
+			case AtspiAction.Toggle when peer?.GetPattern(PatternInterface.Toggle) is IToggleProvider toggleProvider:
+				toggleProvider.Toggle();
+				break;
+			case AtspiAction.ExpandCollapse when peer?.GetPattern(PatternInterface.ExpandCollapse) is IExpandCollapseProvider expandCollapseProvider:
+				if (expandCollapseProvider.ExpandCollapseState == ExpandCollapseState.Expanded)
+				{
+					expandCollapseProvider.Collapse();
+				}
+				else if (expandCollapseProvider.ExpandCollapseState != ExpandCollapseState.LeafNode)
+				{
+					expandCollapseProvider.Expand();
+				}
+				break;
+			case AtspiAction.Select:
+				// Container peers (ListViewItem) lack SelectionItem; this falls back to the owning Selector.
+				SelectItemOnUiThread(element);
+				break;
 		}
 	}
 
