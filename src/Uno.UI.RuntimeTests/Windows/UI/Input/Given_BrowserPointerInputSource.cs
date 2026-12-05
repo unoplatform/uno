@@ -1,14 +1,20 @@
 #nullable enable
 
 using System;
-using Microsoft.UI.Input;
-using PointerEventArgs = global::Windows.UI.Core.PointerEventArgs;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+using Microsoft.UI;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 using Windows.UI.Core;
+using PointerEventArgs = global::Windows.UI.Core.PointerEventArgs;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Input;
 
@@ -56,6 +62,99 @@ public class Given_BrowserPointerInputSource
 
 		Assert.AreNotEqual(firstDown.CurrentPoint.PointerId, secondDown.CurrentPoint.PointerId, "Both touches were reported as the same pointer.");
 		Assert.AreEqual(firstDown.CurrentPoint.PointerId, firstUp.CurrentPoint.PointerId, "The touch changed pointer between down and up.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	public async Task When_Wheel_Not_Handled_Then_Default_Not_Prevented()
+	{
+		AssertWheelResultIsSynchronous();
+
+		var target = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) };
+		await UITestHelper.Load(target);
+
+		Assert.IsFalse(DispatchWheel(target, ctrlKey: false), "An unhandled wheel must keep its default so the host page can scroll.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	public async Task When_Wheel_Handled_Then_Default_Prevented()
+	{
+		AssertWheelResultIsSynchronous();
+
+		var target = new ScrollViewer
+		{
+			Width = 100,
+			Height = 100,
+			Content = new Border { Height = 1000, Background = new SolidColorBrush(Colors.Red) },
+		};
+		await UITestHelper.Load(target);
+
+		Assert.IsTrue(DispatchWheel(target, ctrlKey: false), "A wheel that scrolled the ScrollViewer must not also scroll the page.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	[DataRow(true, false, DisplayName = "Browser zoom enabled => ctrl+wheel zooms the page")]
+	[DataRow(false, true, DisplayName = "Browser zoom disabled => ctrl+wheel is blocked")]
+	public async Task When_Ctrl_Wheel_Not_Handled_Then_Default_Follows_Browser_Zoom(bool isBrowserZoomEnabled, bool expectedPrevented)
+	{
+		AssertWheelResultIsSynchronous();
+
+		var target = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) };
+		await UITestHelper.Load(target);
+
+		var wasEnabled = InvokeJs("globalThis.Uno.UI.Runtime.BrowserInputHelper.isBrowserZoomEnabled.toString()");
+		try
+		{
+			InvokeJs($"(function(){{globalThis.Uno.UI.Runtime.BrowserInputHelper.setBrowserZoomEnabled({(isBrowserZoomEnabled ? "true" : "false")}); return 'ok';}})()");
+
+			Assert.AreEqual(expectedPrevented, DispatchWheel(target, ctrlKey: true));
+		}
+		finally
+		{
+			InvokeJs($"(function(){{globalThis.Uno.UI.Runtime.BrowserInputHelper.setBrowserZoomEnabled({wasEnabled}); return 'ok';}})()");
+		}
+	}
+
+	// Returns whether the runtime called preventDefault() on the wheel event.
+	private static bool DispatchWheel(FrameworkElement target, bool ctrlKey)
+	{
+		var (x, y) = GetCenter(target);
+
+		return InvokeJs(
+			"(function(){" +
+			$"const evt = new WheelEvent('wheel', {{ bubbles: true, cancelable: true, clientX: {x}, clientY: {y}, deltaY: 100, deltaMode: 0, ctrlKey: {(ctrlKey ? "true" : "false")} }});" +
+			"document.getElementById('uno-canvas').dispatchEvent(evt);" +
+			"return evt.defaultPrevented.toString();" +
+			"})()") == "true";
+	}
+
+	private static void AssertWheelResultIsSynchronous()
+	{
+		if (InvokeJs("globalThis.Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled().toString()") == "true")
+		{
+			Assert.Inconclusive("With WASM threading the managed result arrives after the event is dispatched, so the default is always prevented.");
+		}
+	}
+
+	private static (string X, string Y) GetCenter(FrameworkElement element)
+	{
+		var center = element.TransformToVisual(null).TransformPoint(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+
+		return (center.X.ToString(CultureInfo.InvariantCulture), center.Y.ToString(CultureInfo.InvariantCulture));
+	}
+
+	private static string InvokeJs(string javascript)
+	{
+#if HAS_UNO
+		return global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(javascript);
+#else
+		throw new NotSupportedException("JavaScript is only available in the browser.");
+#endif
 	}
 
 	private static PointerEventArgs RaiseNativePointerEvent(byte @event, int buttons, int buttonUpdate, Windows.Devices.Input.PointerDeviceType deviceType, double pointerId)

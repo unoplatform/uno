@@ -153,11 +153,15 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 
 					if (wheelDeltaX is not 0)
 					{
+						var isVerticalHandled = args.Handled;
+
 						properties = GetProperties(pointerType, isInRange, (HtmlPointerButtonsState)buttons, (HtmlPointerButtonUpdate)buttonUpdate, wheel: (true, wheelDeltaX), pressure);
 						point = new PointerPoint(frameId, ts, pointerDevice, pointerIdentifier.Id, position, position, isInContact, properties);
 						args = new PointerEventArgs(point, keyModifiers);
 
 						that.PointerWheelChanged?.Invoke(that, args);
+
+						args.Handled |= isVerticalHandled;
 					}
 
 					break;
