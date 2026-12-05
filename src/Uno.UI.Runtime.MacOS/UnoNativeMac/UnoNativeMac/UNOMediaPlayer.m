@@ -147,6 +147,30 @@ void uno_mediaplayer_set_source(UNOMediaPlayer *media, NSURL *url)
     NSLog(@"uno_mediaplayer_set_source %p item %p url %@", media, item, url);
 #endif
     [media.player replaceCurrentItemWithPlayerItem: item];
+    // observed from here, not from `play`, so a source that is never played still reports that it opened
+    [media observeItem:item];
+}
+
+void uno_mediaplayer_clear_source(UNOMediaPlayer *media)
+{
+#if DEBUG_MEDIAPLAYER
+    NSLog(@"uno_mediaplayer_clear_source %p", media);
+#endif
+    // the cleared item must not report anything later, such as opening, nor leave a rate a new item would start with
+    [media.player pause];
+    [media observeItem:nil];
+    [media.player replaceCurrentItemWithPlayerItem:nil];
+}
+
+void uno_mediaplayer_dispose(UNOMediaPlayer *media)
+{
+    // leaving the `players` set may release the last reference: keep it until this call returns
+    __attribute__((objc_precise_lifetime)) UNOMediaPlayer *keepAlive = media;
+    (void)keepAlive;
+#if DEBUG_MEDIAPLAYER
+    NSLog(@"uno_mediaplayer_dispose %p", media);
+#endif
+    [media dispose];
 }
 
 void uno_mediaplayer_set_source_path(UNOMediaPlayer *media, const char *path)
@@ -218,25 +242,6 @@ void uno_mediaplayer_play(UNOMediaPlayer *media)
     NSLog(@"uno_mediaplayer_play %p", media);
 #endif
     AVPlayer *player = media.player;
-    AVPlayerItem *item = player.currentItem;
-
-    void* ctx = (__bridge void * _Nullable)(player);
-    @try {
-        [item removeObserver:media forKeyPath:@"duration" context:ctx];
-        [item removeObserver:media forKeyPath:@"status" context:ctx];
-        [item removeObserver:media forKeyPath:@"loadedTimeRanges" context:ctx];
-    }
-    @catch(...) {
-        // NSRangeException is thrown if not yet observed
-    }
-
-    item.seekingWaitsForVideoCompositionRendering = true;
-    // Adapt pitch to prevent "metallic echo" when changing playback rate
-    item.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmTimeDomain;
-
-    [item addObserver:media forKeyPath:@"duration" options:NSKeyValueObservingOptionInitial context:ctx];
-    [item addObserver:media forKeyPath:@"status" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:ctx];
-    [item addObserver:media forKeyPath:@"loadedTimeRanges" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:ctx];
 
     // Before macOS 13, iOS 16, tvOS 16, and watchOS 9, you can only call this method on the main thread or queue.
     // ref: https://developer.apple.com/documentation/avfoundation/avplayer/play()?language=objc
@@ -300,10 +305,17 @@ void uno_mediaplayer_set_view(UNOMediaPlayer *media, UNOMediaPlayerView *view, N
 }
 
 static NSMutableSet<UNOMediaPlayer*> *players;
+static void *UNOMediaPlayerItemContext = &UNOMediaPlayerItemContext;
+
+@interface UNOMediaPlayer ()
+
+@property (nonatomic, strong, nullable) AVPlayerItem* observedItem;
+@property (nonatomic, strong, nullable) id timeObserver;
+@property (nonatomic) BOOL disposed;
+
+@end
 
 @implementation UNOMediaPlayer : NSObject
-
-id timeObserver;
 
 + (void)initialize {
     players = [[NSMutableSet alloc] initWithCapacity:10];
@@ -333,9 +345,9 @@ id timeObserver;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(playBackDidFinish:) name:AVPlayerItemDidPlayToEndTimeNotification object:self.player.currentItem];
 
     __weak typeof(self) wself = self;
-    timeObserver = [self.player addPeriodicTimeObserverForInterval:CMTimeMake(1, 4) queue:dispatch_get_main_queue() usingBlock:^(CMTime time) {
+    self.timeObserver = [self.player addPeriodicTimeObserverForInterval:CMTimeMake(1, 4) queue:dispatch_get_main_queue() usingBlock:^(CMTime time) {
         __strong typeof(wself) self = wself;
-        if (self && self.player.currentItem) {
+        if (self && !self.disposed && self.player.currentItem) {
             // call back into managed to update position
             double position = self.player.currentTime.value / self.player.currentTime.timescale;
             uno_mediaplayer_get_periodic_position_update_callback()(self, position);
@@ -354,15 +366,81 @@ id timeObserver;
 #if DEBUG_MEDIAPLAYER
     NSLog(@"UNOMediaPlayer %p dealloc", self);
 #endif
-    [self.player removeTimeObserver:timeObserver];
+    [self observeItem:nil];
+    if (self.timeObserver) {
+        [self.player removeTimeObserver:self.timeObserver];
+    }
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemFailedToPlayToEndTimeNotification object:self.player];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemPlaybackStalledNotification object:self.player];
     [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:self.player];
     [players removeObject:self];
 }
 
+- (void)onMainThread:(void (^)(void))block {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
+
+- (void)dispose {
+    if (self.disposed) {
+        return;
+    }
+    // queued observations and notifications check this, so nothing reaches the managed player once it is gone
+    self.disposed = YES;
+    [self.player pause];
+    [self observeItem:nil];
+    [self.player replaceCurrentItemWithPlayerItem:nil];
+    if (self.timeObserver) {
+        [self.player removeTimeObserver:self.timeObserver];
+        self.timeObserver = nil;
+    }
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    [self.videoLayer removeObserver:self forKeyPath:@"videoRect" context:(__bridge void * _Nullable)(self.videoLayer)];
+    [self.player removeObserver:self forKeyPath:@"rate" context:(__bridge void * _Nullable)(self.player)];
+    [players removeObject:self];
+}
+
+- (void)observeItem:(nullable AVPlayerItem*)item {
+    AVPlayerItem* previous = self.observedItem;
+    if (previous == item) {
+        return;
+    }
+    if (previous) {
+        [previous removeObserver:self forKeyPath:@"duration" context:UNOMediaPlayerItemContext];
+        [previous removeObserver:self forKeyPath:@"status" context:UNOMediaPlayerItemContext];
+        [previous removeObserver:self forKeyPath:@"loadedTimeRanges" context:UNOMediaPlayerItemContext];
+    }
+    self.observedItem = item;
+    if (item) {
+        item.seekingWaitsForVideoCompositionRendering = true;
+        // Adapt pitch to prevent "metallic echo" when changing playback rate
+        item.audioTimePitchAlgorithm = AVAudioTimePitchAlgorithmTimeDomain;
+
+        [item addObserver:self forKeyPath:@"duration" options:NSKeyValueObservingOptionInitial context:UNOMediaPlayerItemContext];
+        [item addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:UNOMediaPlayerItemContext];
+        [item addObserver:self forKeyPath:@"loadedTimeRanges" options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:UNOMediaPlayerItemContext];
+    }
+}
+
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary<NSString *,id> *)change context:(void *)context
 {
+    // the managed callbacks below may dispose this player, which can release its last reference: keep it until we return
+    __attribute__((objc_precise_lifetime)) UNOMediaPlayer *keepAlive = self;
+    (void)keepAlive;
+    // AVFoundation may report from its own threads; the managed side updates the UI from these callbacks.
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [self observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        });
+        return;
+    }
+    // a change queued above can arrive after the item was replaced, or the player disposed
+    if (self.disposed || (context == UNOMediaPlayerItemContext && object != self.observedItem)) {
+        return;
+    }
     if ([keyPath isEqualToString:@"duration"]) {
         CMTime duration = self.player.currentItem.duration;
         if (!CMTIME_IS_INDEFINITE(duration)) {
@@ -393,8 +471,7 @@ id timeObserver;
             NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> isVideo %s", keyPath, self.isVideo ? "TRUE" : "FALSE");
 #endif
 
-            AVPlayerStatus status = player.status;
-            if (item.status == AVPlayerItemStatusFailed || status == AVPlayerStatusFailed) {
+            if (item.status == AVPlayerItemStatusFailed || player.status == AVPlayerStatusFailed) {
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> OnMediaFailed", keyPath);
 #endif
@@ -402,16 +479,14 @@ id timeObserver;
                 return;
             }
 
-            if (status == AVPlayerStatusReadyToPlay) {
+            // The item's status, not the player's: the player stays ready once its first item was, so a later source
+            // would be reported as opened before it loaded.
+            if (item.status == AVPlayerItemStatusReadyToPlay) {
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> rate %g", keyPath, player.rate);
 #endif
                 // callback managed with `rate` since other conditions are based on managed data
                 uno_mediaplayer_get_ready_to_play_callback()(self, self.player.rate);
-             }
-
-            // the player's status might have changed in the previous callback (e.g. if play was called)
-            if (player.status == AVPlayerStatusReadyToPlay) {
 #if DEBUG_MEDIAPLAYER
                 NSLog(@"UNOMediaPlayer.observeValueForKeyPath keyPath:%@ -> MediaOpened", keyPath);
 #endif
@@ -467,24 +542,43 @@ id timeObserver;
 }
 
 - (void) playBackDidFinish:(NSNotification*)notification {
+    // registered before there was an item, so this hears every player's items
+    // item notifications may be posted on any thread, and the managed side updates the UI from them
+    [self onMainThread:^{
+        if (self.disposed || notification.object != self.player.currentItem) {
+            return;
+        }
 #if DEBUG_MEDIAPLAYER
-    NSLog(@"playBackDidFinish");
+        NSLog(@"playBackDidFinish");
 #endif
-    uno_mediaplayer_get_on_media_ended()(self);
+        uno_mediaplayer_get_on_media_ended()(self);
+    }];
 }
 
 - (void) playBackDidFailed:(NSNotification*)notification {
+    // item notifications may be posted on any thread, and the managed side updates the UI from them
+    [self onMainThread:^{
+        if (self.disposed || notification.object != self.player.currentItem) {
+            return;
+        }
 #if DEBUG_MEDIAPLAYER
-    NSLog(@"playBackDidFailed");
+        NSLog(@"playBackDidFailed");
 #endif
-    uno_mediaplayer_get_on_media_failed()(self);
+        uno_mediaplayer_get_on_media_failed()(self);
+    }];
 }
 
 - (void) playBackDidStall:(NSNotification*)notification {
+    // item notifications may be posted on any thread, and the managed side updates the UI from them
+    [self onMainThread:^{
+        if (self.disposed || notification.object != self.player.currentItem) {
+            return;
+        }
 #if DEBUG_MEDIAPLAYER
-    NSLog(@"playBackDidStall");
+        NSLog(@"playBackDidStall");
 #endif
-    uno_mediaplayer_get_on_media_stalled()(self);
+        uno_mediaplayer_get_on_media_stalled()(self);
+    }];
 }
 
 @end

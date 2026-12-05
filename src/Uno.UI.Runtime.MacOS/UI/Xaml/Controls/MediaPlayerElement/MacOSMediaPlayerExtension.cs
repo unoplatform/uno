@@ -152,6 +152,29 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			}
 			_player = null!;
 		}
+
+		// The native player observes its item from the moment a source is set: without this, an item that opens or
+		// fails after the managed player is gone would call back into it.
+		var native = _nativePlayer;
+		_nativePlayer = 0;
+		if (native != 0)
+		{
+			// AppKit and `_natives` are main-thread only, and this can run on the finalizer thread.
+			if (NativeDispatcher.Main.HasThreadAccess)
+			{
+				DisposeNative(native);
+			}
+			else
+			{
+				NativeDispatcher.Main.Enqueue(() => DisposeNative(native));
+			}
+		}
+
+		static void DisposeNative(nint native)
+		{
+			_natives.Remove(native);
+			NativeUno.uno_mediaplayer_dispose(native);
+		}
 	}
 
 	public void Initialize()
@@ -207,9 +230,14 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 
 			if (_uri is null)
 			{
+				// The cleared item must not report anything later, such as opening.
+				NativeUno.uno_mediaplayer_clear_source(_nativePlayer);
 				_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
 				return;
 			}
+
+			// Before the native source is set: the new item reports its status from there on, possibly at once.
+			_player.PlaybackSession.PlaybackState = MediaPlaybackState.Opening;
 
 			var uri = _uri;
 			if (!uri.IsAbsoluteUri || uri.Scheme.Length == 0)
@@ -238,8 +266,6 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			{
 				NativeUno.uno_mediaplayer_set_source_uri(_nativePlayer, _uri.ToString());
 			}
-
-			_player.PlaybackSession.PlaybackState = MediaPlaybackState.Opening;
 		}
 	}
 
@@ -345,8 +371,8 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 	{
 		if (_natives.TryGetValue(handle, out var weak))
 		{
-			weak.TryGetTarget(out var player);
-			return player;
+			// A player disposed off the main thread is unmapped only once the main thread gets to it.
+			return weak.TryGetTarget(out var player) && player._player is not null ? player : null;
 		}
 
 		if (typeof(MacOSMediaPlayerExtension).Log().IsEnabled(LogLevel.Error))
@@ -478,6 +504,13 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 			{
 				player.Events?.RaiseMediaEnded();
 				media_player.PlaybackSession.PlaybackState = MediaPlaybackState.None;
+
+				// The app may have disposed the player from MediaEnded or the state change: nothing is left to advance.
+				if (player._player is null)
+				{
+					return;
+				}
+
 				if (media_player is { IsLoopingEnabled: false, IsLoopingAllEnabled: false })
 				{
 					media_player.NextTrack();
@@ -511,7 +544,11 @@ internal class MacOSMediaPlayerExtension : IMediaPlayerExtension
 		var player = GetMediaPlayer(handle);
 		if (player is not null)
 		{
+			// Read first: an app may dispose the player from its MediaFailed handler.
+			var session = player._player.PlaybackSession;
 			player.Events?.RaiseMediaFailed(MediaPlayerError.Unknown, null, null);
+			// As the other players do: a failed source is neither opening nor playing.
+			session.PlaybackState = MediaPlaybackState.None;
 		}
 	}
 
