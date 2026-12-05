@@ -979,13 +979,18 @@ internal readonly partial struct UnicodeText : IParsedText
 			ICU.CheckErrorCode<ICU.ubidi_getLevels>(getLevelsErrorCode);
 			var levelsSpan = new Span<byte>(levels.ToPointer(), bidiLineLimit - bidiLineStart);
 
-			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(bidiLineLimit - bidiLineStart);
-			using var logicalToVisualMapDisposable = new DisposableStruct<int[]>(static logicalToVisualMap => ArrayPool<int>.Shared.Return(logicalToVisualMap), logicalToVisualMap);
-
-			fixed (int* logicalToVisualMapPtr = logicalToVisualMap)
+			// Levels that are all even read in logical order, and all odd in reverse: of the reversals UAX #9 rule L2 makes
+			// at each level, one at an even level takes the same characters as the odd one beside it. Only a line of both
+			// directions needs ICU's map.
+			var levelParity = levelsSpan.IsEmpty ? 0 : levelsSpan[0] & 1;
+			var bothDirections = false;
+			for (var index = 1; index < levelsSpan.Length; index++)
 			{
-				ICU.GetMethod<ICU.ubidi_getLogicalMap>()(lineBidi, (IntPtr)logicalToVisualMapPtr, out var getLogicalMapErrorCode);
-				ICU.CheckErrorCode<ICU.ubidi_getLogicalMap>(getLogicalMapErrorCode);
+				if ((levelsSpan[index] & 1) != levelParity)
+				{
+					bothDirections = true;
+					break;
+				}
 			}
 
 			// The line's nodes in list order, which is the logical order until they are written, the ellipsis's last.
@@ -1005,16 +1010,33 @@ internal readonly partial struct UnicodeText : IParsedText
 			// The ellipsis ends the line on its side: a right-to-left line starts with it.
 			var visualStart = ellipsisCluster is not null && lineRtl ? 1 : 0;
 
-			// Sorted by the visual index of each cluster's first character (distinct for distinct clusters), visualOrder
-			// holds the logical index of the cluster at each visual position; visualPositions is its inverse.
+			// visualOrder holds the logical index of the cluster at each visual position; visualPositions is its inverse.
 			var visualPositions = ArrayPool<int>.Shared.Rent(clusterCount);
 			var visualOrder = ArrayPool<int>.Shared.Rent(clusterCount);
-			for (var index = 0; index < clusterCount; index++)
+			if (bothDirections)
 			{
-				visualPositions[index] = logicalToVisualMap[ToBidiIndex(textToBidi, logicalClusters[index].start) - bidiLineStart];
-				visualOrder[index] = index;
+				// Sorted by the visual index of each cluster's first character, distinct for distinct clusters.
+				var logicalToVisualMap = ArrayPool<int>.Shared.Rent(bidiLineLimit - bidiLineStart);
+				fixed (int* logicalToVisualMapPtr = logicalToVisualMap)
+				{
+					ICU.GetMethod<ICU.ubidi_getLogicalMap>()(lineBidi, (IntPtr)logicalToVisualMapPtr, out var getLogicalMapErrorCode);
+					ICU.CheckErrorCode<ICU.ubidi_getLogicalMap>(getLogicalMapErrorCode);
+				}
+				for (var index = 0; index < clusterCount; index++)
+				{
+					visualPositions[index] = logicalToVisualMap[ToBidiIndex(textToBidi, logicalClusters[index].start) - bidiLineStart];
+					visualOrder[index] = index;
+				}
+				ArrayPool<int>.Shared.Return(logicalToVisualMap);
+				visualPositions.AsSpan(0, clusterCount).Sort(visualOrder.AsSpan(0, clusterCount));
 			}
-			visualPositions.AsSpan(0, clusterCount).Sort(visualOrder.AsSpan(0, clusterCount));
+			else
+			{
+				for (var position = 0; position < clusterCount; position++)
+				{
+					visualOrder[position] = levelParity == 0 ? position : clusterCount - 1 - position;
+				}
+			}
 			for (var position = 0; position < clusterCount; position++)
 			{
 				var logicalIndex = visualOrder[position];
