@@ -121,9 +121,19 @@ internal sealed class SkiaFontFace
 		return new HbBlob(handle.AddrOfPinnedObject(), bytes.Length, HarfBuzzSharp.MemoryMode.ReadOnly, handle.Free);
 	}
 
+	// Whether the face has the sfnt tables HarfBuzz shapes with. A Type 1 or bitmap font opened through FreeType has none,
+	// and GetTableTags throws for it.
+	internal static bool HasFontTables(SKTypeface typeface)
+		=> typeface.TryGetTableTags(out var tags) && tags is { Length: > 0 };
+
 	private static bool HasColorTables(SKTypeface typeface)
 	{
-		foreach (var tag in typeface.GetTableTags())
+		if (!typeface.TryGetTableTags(out var tags) || tags is null)
+		{
+			return false;
+		}
+
+		foreach (var tag in tags)
 		{
 			if (tag == _colrTag || tag == _cbdtTag || tag == _sbixTag || tag == _svgTag)
 			{
