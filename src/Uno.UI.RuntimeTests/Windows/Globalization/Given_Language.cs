@@ -4,6 +4,7 @@ using Windows.Globalization;
 namespace Uno.UI.RuntimeTests.Tests.Windows_Globalization;
 
 [TestClass]
+[RunsOnUIThread]
 public class Given_Language
 {
 	[TestMethod]
