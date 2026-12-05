@@ -582,6 +582,7 @@ public class Given_Visual_Damage
 	[TestMethod]
 	[RunsOnUIThread]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26952")]
 	public async Task When_Child_Is_Moved_Then_Its_Area_Is_Damaged()
 	{
 #if __SKIA__
