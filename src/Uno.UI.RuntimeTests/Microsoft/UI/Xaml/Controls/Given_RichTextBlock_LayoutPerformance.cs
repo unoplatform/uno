@@ -26,8 +26,6 @@ public class Given_RichTextBlock_LayoutPerformance
 	[DataRow(512, true, true, true)]
 	public async Task When_Measuring_And_Arranging_Warm_Layout(int runCount, bool mixedDirection, bool resize, bool distinctRuns)
 	{
-		const int warmupCount = 12;
-		const int sampleCount = 31;
 		var block = new RichTextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap };
 		var paragraph = new Paragraph();
 		var text = mixedDirection ? "Uno Platform שלום مرحبا 123 " : "Uno Platform rich text layout 123 ";
@@ -40,6 +38,31 @@ public class Given_RichTextBlock_LayoutPerformance
 		}
 		block.Blocks.Add(paragraph);
 
+		await MeasureWarm(block, resize, FormattableString.Invariant($"runs={runCount}, mixedDirection={mixedDirection}, resize={resize}, distinctRuns={distinctRuns}"));
+	}
+
+	// Hebrew and Arabic in a right-to-left block: each line reads in one direction.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26833")]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Measuring_And_Arranging_Warm_Right_To_Left_Layout(bool resize)
+	{
+		var block = new RichTextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, FlowDirection = FlowDirection.RightToLeft };
+		var paragraph = new Paragraph();
+		for (var i = 0; i < 512; i++)
+		{
+			paragraph.Inlines.Add(new Run { Text = "שלום עולם مرحبا بالعالم " });
+		}
+		block.Blocks.Add(paragraph);
+
+		await MeasureWarm(block, resize, FormattableString.Invariant($"runs=512, rightToLeft=True, resize={resize}"));
+	}
+
+	private static async Task MeasureWarm(RichTextBlock block, bool resize, string description)
+	{
+		const int warmupCount = 12;
+		const int sampleCount = 31;
 		var host = new Grid();
 		host.Children.Add(block);
 		try
@@ -68,7 +91,7 @@ public class Given_RichTextBlock_LayoutPerformance
 			Array.Sort(allocated);
 			Assert.IsTrue(block.DesiredSize.Height > block.FontSize);
 			Console.WriteLine(FormattableString.Invariant(
-				$"RichTextBlock warm measure and arrange, runs={runCount}, mixedDirection={mixedDirection}, resize={resize}, distinctRuns={distinctRuns}: median={elapsed[sampleCount / 2]:F3} ms, managed UI-thread allocation={allocated[sampleCount / 2]} B"));
+				$"RichTextBlock warm measure and arrange, {description}: median={elapsed[sampleCount / 2]:F3} ms, managed UI-thread allocation={allocated[sampleCount / 2]} B"));
 		}
 		finally
 		{
