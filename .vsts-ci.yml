@@ -22,6 +22,15 @@ trigger:
     - 'build/.markdownlint.json'
     # WinUI port sync tooling, baselines and reports; nothing in this pipeline uses them
     - build/winui-sync/
+
+# Runs the lanes gated on NightlyLanesEnabled, which master's push builds skip.
+schedules:
+- cron: '0 2 * * *'
+  displayName: Nightly
+  branches:
+    include:
+    - master
+  always: false
     
 pr: 
   branches:
@@ -79,6 +88,10 @@ variables:
 
   netCurrentTargetFramework: 'net11.0'
   netPreviousTargetFramework: 'net10.0'
+
+  # Costly lanes that don't gate merges (NativeAOT, WebGPU, WASM Threads, iOS TestFlight) run on master in the nightly and
+  # manual builds only. Other branches run them on every push; pull requests run them when their test scope asks for them.
+  NightlyLanesEnabled: $[and(ne(variables['Build.Reason'], 'PullRequest'), or(ne(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'Schedule', 'Manual')))]
 
 stages:
 - template: build/ci/.azure-devops-stages.yml
