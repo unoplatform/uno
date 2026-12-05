@@ -258,14 +258,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region FontStretch Dependency Property
 
-		public FontStretch FontStretch
-		{
-			get => GetFontStretchValue();
-			set => SetFontStretchValue(value);
-		}
-
 		[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnFontStretchChanged), DefaultValue = FontStretch.Normal, Options = FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure)]
-		public static DependencyProperty FontStretchProperty { get; } = CreateFontStretchProperty();
+		public partial FontStretch FontStretch { get; set; }
 
 		private void OnFontStretchChanged()
 		{
@@ -699,14 +693,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region TextAlignment Dependency Property
 
-		public new TextAlignment TextAlignment
-		{
-			get => GetTextAlignmentValue();
-			set => SetTextAlignmentValue(value);
-		}
-
 		[GeneratedDependencyProperty(DefaultValue = TextAlignment.Left, ChangedCallback = true, Options = FrameworkPropertyMetadataOptions.AffectsArrange, ChangedCallbackName = nameof(OnTextAlignmentChanged))]
-		public static DependencyProperty TextAlignmentProperty { get; } = CreateTextAlignmentProperty();
+		public new partial TextAlignment TextAlignment { get; set; }
 
 		private void OnTextAlignmentChanged()
 		{
@@ -1431,6 +1419,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		protected override AutomationPeer OnCreateAutomationPeer() => new TextBlockAutomationPeer(this);
 
+		// MUX Reference TextBlock_Partial.cpp, commit d505d1ddf
+		internal override string GetPlainText() => Text;
+
 		public override string GetAccessibilityInnerText() => Text;
 
 		// This approximates UWP behavior
@@ -1634,7 +1625,21 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal ITextBoxViewHost? OwningTextBox { get; init; }
 
-		internal bool IsSpellCheckEnabled { get; set; }
+		private bool _isSpellCheckEnabled;
+
+		internal bool IsSpellCheckEnabled
+		{
+			get => _isSpellCheckEnabled;
+			set
+			{
+				if (_isSpellCheckEnabled != value)
+				{
+					_isSpellCheckEnabled = value;
+					// The corrections are computed with the layout.
+					InvalidateMeasure();
+				}
+			}
+		}
 
 		private float _defaultTabStop = 48;
 
@@ -1736,7 +1741,9 @@ namespace Microsoft.UI.Xaml.Controls
 					Foreground,
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
-					out size);
+					out size,
+					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
+					previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{
@@ -1817,9 +1824,25 @@ namespace Microsoft.UI.Xaml.Controls
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
 			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
 				&& !(ParsedText is UnicodeText parsed && parsed.IsLayoutValidFor(availableSizeWithoutPadding));
-			if (sizeChanged || _lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
+			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+			}
+			else if (sizeChanged)
+			{
+				if (CustomTextLayout is null
+					&& ParsedText is UnicodeText measured
+					&& measured.TryReuseForSize(availableSizeWithoutPadding, out var reused))
+				{
+					// Typically a block arranged at its desired width, narrower than the width it was measured with: its lines
+					// break as they did in measure, so it keeps that layout and only takes the new size, for alignment.
+					ParsedText = reused;
+					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
+				}
+				else
+				{
+					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+				}
 			}
 
 			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);
@@ -2324,6 +2347,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		void ITextSelectionGripperHost.OnGripperPressed() => DismissSelectionFlyoutForPointerPress();
 
+		void ITextSelectionGripperHost.OnGripperPointerLost() { }
+
 		// Dismiss the selection flyout (the floating copy bar) when a touch interaction begins, so it
 		// doesn't linger next to a context menu opened on the same gesture.
 		internal void DismissSelectionFlyoutForPointerPress() => TextControlFlyoutHelper.CloseIfOpen(SelectionFlyout);
@@ -2343,8 +2368,11 @@ namespace Microsoft.UI.Xaml.Controls
 		// Both grippers sit on the current selection's edges, so tapping either one keeps the selection and
 		// re-shows the grippers/flyout — there's no insertion handle (or editable caret) to re-place, so press
 		// and anchorIndex are unused here.
-		void ITextSelectionGripperHost.OnGripperTapped(Microsoft.UI.Input.PointerPoint press, int anchorIndex)
-			=> ShowGrippers();
+		bool ITextSelectionGripperHost.OnGripperTapped(Microsoft.UI.Input.PointerPoint press, int anchorIndex)
+		{
+			ShowGrippers();
+			return true;
+		}
 		#endregion
 		#endregion
 

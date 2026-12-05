@@ -57,13 +57,7 @@ partial class TextBox
 	}
 
 	[GeneratedDependencyProperty(DefaultValue = false)]
-	public static DependencyProperty CanPasteClipboardContentProperty { get; } = CreateCanPasteClipboardContentProperty();
-
-	public bool CanPasteClipboardContent
-	{
-		get => GetCanPasteClipboardContentValue();
-		private set => SetCanPasteClipboardContentValue(value);
-	}
+	public partial bool CanPasteClipboardContent { get; private set; }
 
 	bool ITextBoxHost.CanPasteClipboardContent
 	{
@@ -159,5 +153,10 @@ partial class TextBox
 
 	internal (CaretWithStemAndThumb start, CaretWithStemAndThumb end)? VisibleGrippersForTesting => _core.VisibleGrippersForTesting;
 
+	// Test hook: whether the Uno-drawn text loupe is painted (the platform one, when there is one, is not).
+	internal bool IsManagedLoupeShowing => _core.IsManagedLoupeShowing;
+
 	internal static IDisposable SetImeExtensionForTesting(IImeTextBoxExtension extension) => TextBoxCore.SetImeExtensionForTesting(extension);
+
+	internal static IDisposable SetNotificationsProviderForTesting(ITextBoxNotificationsProviderSingleton provider) => TextBoxCore.SetNotificationsProviderForTesting(provider);
 }

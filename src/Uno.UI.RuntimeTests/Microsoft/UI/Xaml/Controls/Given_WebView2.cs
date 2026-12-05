@@ -10,11 +10,6 @@ using System.Runtime.CompilerServices;
 using Uno.UI.RuntimeTests.Helpers;
 using Combinatorial.MSTest;
 
-
-#if !HAS_UNO_WINUI && !WINAPPSDK
-using Microsoft.UI.Xaml.Controls;
-#endif
-
 #if HAS_UNO
 using Uno.UI.Xaml.Controls;
 #endif
@@ -24,7 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 #if !HAS_UNO || __SKIA__
 [RunsOnUIThread]
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.SkiaFrameBuffer)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWayland)]
 public class Given_WebView2
 {
 	[TestMethod]
@@ -203,7 +198,16 @@ public class Given_WebView2
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaWin32)] // Temporarily disabled due to #11997
-	public async Task When_ExecuteScriptAsync_String_Double_Quote()
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26294")]
+	[DataRow(@"'hello ""world""'", @"""hello \""world\""""")]
+	[DataRow(@"'line 1\nline 2'", @"""line 1\nline 2""")]
+	[DataRow(@"'C:\\temp'", @"""C:\\temp""")]
+	[DataRow(@"'tab\t, carriage return\r, backspace\b, form feed\f'", @"""tab\t, carriage return\r, backspace\b, form feed\f""")]
+	[DataRow(@"'null\u0000, start of heading\u0001'", @"""null\u0000, start of heading\u0001""")]
+	[DataRow(@"'a/b'", @"""a/b""")]
+	[DataRow(@"JSON.stringify({ text: 'a\nb' })", @"""{\""text\"":\""a\\nb\""}""")]
+	[DataRow(@"eval({ path: 'a/b' })", @"{""path"":""a/b""}")]
+	public async Task When_ExecuteScriptAsync_String_With_Escapes(string script, string expectedJson)
 	{
 		async Task Do()
 		{
@@ -213,16 +217,22 @@ public class Given_WebView2
 			webView.Height = 200;
 			border.Child = webView;
 			TestServices.WindowHelper.WindowContent = border;
-			bool navigated = false;
-			await TestServices.WindowHelper.WaitForLoaded(border);
-			await webView.EnsureCoreWebView2Async();
-			webView.NavigationCompleted += (sender, e) => navigated = true;
-			webView.NavigateToString("<html></html>");
-			await TestServices.WindowHelper.WaitFor(() => navigated, 3000);
+			try
+			{
+				bool navigated = false;
+				await TestServices.WindowHelper.WaitForLoaded(border);
+				await webView.EnsureCoreWebView2Async();
+				webView.NavigationCompleted += (sender, e) => navigated = true;
+				webView.NavigateToString("<html></html>");
+				await TestServices.WindowHelper.WaitFor(() => navigated, 3000);
 
-			var script = $"'hello \"world\"'.toString()";
-			var result = await webView.ExecuteScriptAsync(script);
-			Assert.AreEqual("\"hello \\\"world\\\"\"", result);
+				var result = await webView.ExecuteScriptAsync(script);
+				Assert.AreEqual(expectedJson, result);
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
 		}
 
 		await TestHelper.RetryAssert(Do, 3);
@@ -364,6 +374,53 @@ public class Given_WebView2
 
 		await TestHelper.RetryAssert(Do, 3);
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	public async Task When_Secondary_Windows_Closed_Then_WebView_Still_Works()
+	{
+		// A closed NSWindow used to be freed mid-close, and a later WKWebView attach crashed the process.
+		for (var i = 0; i < 3; i++)
+		{
+			var secondary = new global::Microsoft.UI.Xaml.Window();
+			try
+			{
+				var secondaryButton = new Button { Content = "Secondary" };
+				secondary.Content = secondaryButton;
+
+				var activated = false;
+				secondary.Activated += (_, _) => activated = true;
+				secondary.Activate();
+				await TestServices.WindowHelper.WaitFor(() => activated);
+				await TestServices.WindowHelper.WaitForLoaded(secondaryButton);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				secondary.Close();
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+		}
+
+		for (var i = 0; i < 3; i++)
+		{
+			var border = new Border();
+			var webView = new WebView2 { Width = 200, Height = 200 };
+			border.Child = webView;
+			TestServices.WindowHelper.WindowContent = border;
+			await TestServices.WindowHelper.WaitForLoaded(border);
+			await webView.EnsureCoreWebView2Async();
+
+			var navigated = false;
+			webView.NavigationCompleted += (_, _) => navigated = true;
+			webView.NavigateToString("<html></html>");
+			await TestServices.WindowHelper.WaitFor(() => navigated, 3000);
+
+			Assert.AreEqual("2", await webView.ExecuteScriptAsync("1 + 1"));
+		}
+	}
+#endif
 
 	[TestMethod]
 	// Fails on iOS https://github.com/unoplatform/uno/issues/9080

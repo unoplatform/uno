@@ -325,7 +325,7 @@ namespace Uno.UI
 			ApplyResource(owner, property, new SpecializedResourceDictionary.ResourceKey(resourceKey), updateReason, context, null);
 		}
 
-		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
+		[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Owner and property types are kept by the generated BindableMetadata")]
 		internal static void ApplyResource(DependencyObject owner, DependencyProperty property, SpecializedResourceDictionary.ResourceKey specializedKey, ResourceUpdateReason updateReason, object context, DependencyPropertyValuePrecedences? precedence)
 		{
 			var isThemeResource = (updateReason & ResourceUpdateReason.ThemeResource) != 0;
@@ -537,11 +537,9 @@ namespace Uno.UI
 
 			if (scope != null)
 			{
-				var dictionaries = (scope.Target as DependencyObject)?.GetResourceDictionaries(true);
-
-				if (dictionaries != null)
+				if (scope.Target is DependencyObject dependencyObject)
 				{
-					foreach (var dict in dictionaries)
+					foreach (var dict in dependencyObject.EnumerateResourceDictionaries(includeAppResources: true))
 					{
 						if (dict.TryGetValue(resourceKey, out value, out providingDictionary, shouldCheckSystem: false))
 						{
@@ -1513,6 +1511,81 @@ namespace Uno.UI
 			{
 				UpdateHighContrastResourcesCore(mergedDictionary, resources, restoreDefaults, visited);
 			}
+		}
+
+		private static readonly string[] _accentThemeKeys = ["Default", "Light", "HighContrast"];
+		private static ResourceDictionary _accentColorDictionary;
+
+		/// <summary>
+		/// Applies the accent entries of FrameworkTheming's color and brush list to the system resources.
+		/// </summary>
+		/// <remarks>
+		/// MUX's CCoreServices::UpdateColorAndBrushResources writes every entry into a dedicated system colors
+		/// dictionary. Uno's system resources are per-theme XAML values instead, and its Win32 system colors are
+		/// only live under high contrast (see <see cref="UpdateSystemColorAndBrushResources(IReadOnlyList{ColorAndBrushResourceInfo}, bool)"/>).
+		/// The accent entries, the only ones that keep their own alpha, apply in every theme. Must run after
+		/// the high contrast pass, which can restore stale accent values into the HighContrast dictionary.
+		/// </remarks>
+		internal static void UpdateSystemAccentColorAndBrushResources(IReadOnlyList<ColorAndBrushResourceInfo> resources)
+		{
+			if (FindAccentColorDictionary() is not { } accentDictionary)
+			{
+				return;
+			}
+
+			foreach (var themeKey in _accentThemeKeys)
+			{
+				if (!accentDictionary.TryGetThemeDictionary(themeKey, out var themeDictionary))
+				{
+					continue;
+				}
+
+				foreach (var resource in resources)
+				{
+					if (resource.OverrideAlpha)
+					{
+						continue;
+					}
+
+					var color = Color.FromArgb(
+						(byte)(resource.RgbValue >> 24),
+						(byte)(resource.RgbValue >> 16),
+						(byte)(resource.RgbValue >> 8),
+						(byte)resource.RgbValue);
+
+					themeDictionary[resource.ColorKey] = color;
+
+					// Like MUX, the brush is recreated rather than mutated: {ThemeResource} users re-resolve
+					// during the theme walk, {StaticResource} users keep the previous brush.
+					if (resource.BrushKey is { } brushKey)
+					{
+						themeDictionary[brushKey] = new SolidColorBrush(color);
+					}
+				}
+			}
+
+			accentDictionary.InvalidateNotFoundCache(true);
+		}
+
+		private static ResourceDictionary FindAccentColorDictionary()
+		{
+			if (_accentColorDictionary is not null)
+			{
+				return _accentColorDictionary;
+			}
+
+			for (var mergedIndex = 0; mergedIndex < MasterDictionary.MergedDictionaries.Count; mergedIndex++)
+			{
+				var merged = MasterDictionary.MergedDictionaries[mergedIndex];
+
+				if (merged.TryGetThemeDictionary("Default", out var themeDictionary)
+					&& themeDictionary.ContainsKeyLocal("SystemAccentColor"))
+				{
+					return _accentColorDictionary = merged;
+				}
+			}
+
+			return null;
 		}
 
 		private sealed class HighContrastResourceState

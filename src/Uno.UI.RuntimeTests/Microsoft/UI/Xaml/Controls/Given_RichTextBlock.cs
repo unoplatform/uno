@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 using Microsoft.UI.Text;
 using Windows.UI.Text;
@@ -193,6 +194,44 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.IsTrue(SUT.ActualHeight > singleLine.ActualHeight,
 				"With LineBreak, height should be greater than single line");
+		}
+
+		// Each paragraph is clipped to its own box, and same-colour glyphs are drawn in batches: the second paragraph
+		// must not be clipped or culled by the first one's box, also when the first one is out of view.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow(0)]
+		[DataRow(-30)]
+		public async Task When_Two_Paragraphs_Same_Color(int offset)
+		{
+			var SUT = new RichTextBlock
+			{
+				Width = 300,
+				FontSize = 20,
+				Foreground = new SolidColorBrush(Colors.Red),
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				RenderTransform = new TranslateTransform { Y = offset },
+			};
+			SUT.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Hello world." } } });
+			SUT.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Second one" } } });
+			var host = new Grid { Width = 340, Height = 120, Background = new SolidColorBrush(Colors.White), Children = { SUT } };
+
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+
+			var screenshot = await UITestHelper.ScreenShot(host);
+			var lineHeight = SUT.ActualHeight / 2;
+			if (offset == 0)
+			{
+				ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 2, 300, (int)lineHeight - 4), Colors.Red, tolerance: 10);
+			}
+
+			// Line heights differ per font, so the second line can start above the host on WinUI.
+			var secondTop = Math.Max(0, (int)(lineHeight + offset) + 2);
+			var secondBottom = (int)(2 * lineHeight + offset) - 2;
+			ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, secondTop, 300, secondBottom - secondTop), Colors.Red, tolerance: 10);
 		}
 
 		#endregion

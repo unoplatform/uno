@@ -6,6 +6,7 @@ using System.Text;
 using Microsoft.UI.Xaml.Input;
 using Windows.UI.Core;
 using System.Threading.Tasks;
+using Uno.Foundation.Logging;
 using Uno.UI;
 using Uno.UI.Xaml.Core;
 using Microsoft.UI.Xaml.Automation;
@@ -62,8 +63,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// </summary>
 		internal bool ShouldHandlePressed { get; set; } = true;
 
-		// Workaround for the fact that ListViewBaseItem exists internally on WinUI, but isn't included in the public API
-		private bool IsListViewBaseItem => this is ListViewItem || this is GridViewItem;
+		private bool IsListViewBaseItem => this is ListViewBaseItem;
 
 		/// <remarks>
 		/// Ensure that the ContentControl will create its children even
@@ -77,6 +77,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private uint _goToStateRequest;
 		private TimeSpan _pauseStateUpdateUntil;
 		private bool _canRaiseClickOnPointerRelease;
+		private (PointerIdentifier Pointer, ulong Timestamp) _clickPress;
 
 		protected SelectorItem()
 		{
@@ -94,11 +95,65 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			AddHandler(PointerCaptureLostEvent, _onPointerExitedOrCanceled, handledEventsToo: true);
 		}
 
+		/// <summary>
+		/// ContainerContentChanging arguments held back until this container has its template,
+		/// see <see cref="ListViewBase.ContainerPreparedForItem"/>.
+		/// </summary>
+		internal (object Item, int Index)? PendingContainerContentChanging { get; set; }
+
 		protected override void OnApplyTemplate()
 		{
 			base.OnApplyTemplate();
 
 			UpdateVisualStates(useTransitions: IsLoaded);
+		}
+
+		private protected override void OnContentTemplateRootChanged()
+		{
+			base.OnContentTemplateRootChanged();
+
+			// The materialized item template is what ContainerContentChanging handlers work with.
+			// The root can be reported while this container's own template is still being loaded,
+			// before it is attached: that report is picked up by the measure that follows.
+			if (ContentTemplateRoot is not null && TemplatedRoot is not null)
+			{
+				RaisePendingContainerContentChanging();
+			}
+		}
+
+		protected override global::Windows.Foundation.Size MeasureOverride(global::Windows.Foundation.Size availableSize)
+		{
+			// The template is applied right before this measure.
+			if (ContentTemplateRoot is not null)
+			{
+				RaisePendingContainerContentChanging();
+			}
+
+			// Fallback for a template that never reports a root (no ContentPresenter, or Template is null).
+			// Not raised here: a ContentPresenter without explicit Content/ContentTemplate bindings only gets
+			// them on its Loaded, after this measure, so give it until the queued callback to report.
+			if (PendingContainerContentChanging is not null && !_pendingContainerContentChangingFallbackQueued)
+			{
+				_pendingContainerContentChangingFallbackQueued = true;
+				_ = DispatcherQueue.TryEnqueue(() =>
+				{
+					_pendingContainerContentChangingFallbackQueued = false;
+					RaisePendingContainerContentChanging();
+				});
+			}
+
+			return base.MeasureOverride(availableSize);
+		}
+
+		private bool _pendingContainerContentChangingFallbackQueued;
+
+		private void RaisePendingContainerContentChanging()
+		{
+			if (PendingContainerContentChanging is { } pending)
+			{
+				PendingContainerContentChanging = null;
+				(ItemsControl.ItemsControlFromItemContainer(this) as ListViewBase)?.RaiseContainerContentChanging(pending.Item, this, pending.Index);
+			}
 		}
 
 		private protected Selector Selector => ItemsControl.ItemsControlFromItemContainer(this) as Selector;
@@ -132,14 +187,22 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			Selector?.NotifyListItemSelected(this, oldIsSelected, newIsSelected);
 
+			if (IsListViewBaseItem)
+			{
+				// MUX Reference SelectorItem_Partial.cpp, line 77
+				ChangeVisualState(true);
+			}
+
 			// Raise IsSelected property changed event for accessibility (WinUI parity).
 			// Screen readers use this to announce selection state changes.
 			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged))
 			{
+				// A ListBoxItem's container peer carries the event too: Uno never recycles ListBox
+				// containers, so its IsSelected always belongs to the item it shows.
 				var peer = GetOrCreateAutomationPeer();
-				if (peer is Automation.Peers.SelectorItemAutomationPeer selectorItemPeer)
+				if (peer is Automation.Peers.SelectorItemAutomationPeer or Automation.Peers.ListBoxItemAutomationPeer)
 				{
-					selectorItemPeer.RaisePropertyChangedEvent(
+					peer.RaisePropertyChangedEvent(
 						Automation.SelectionItemPatternIdentifiers.IsSelectedProperty,
 						oldIsSelected,
 						newIsSelected);
@@ -189,6 +252,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateVisualStates(bool useTransitions)
 		{
+			if (IsListViewBaseItem)
+			{
+				// ListViewBaseItem drives its states through ChangeVisualState.
+				return;
+			}
+
 			if (GetTemplateRoot() is { })
 			{
 				UpdateCommonStates(useTransitions);
@@ -199,6 +268,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateCommonStates(bool useTransitions, bool isMouse = false, ManipulationUpdateKind manipulationUpdate = ManipulationUpdateKind.None)
 		{
+			if (IsListViewBaseItem)
+			{
+				return;
+			}
+
 			// On Windows, the pressed state appears only after a few, and won't appear at all if you quickly start to scroll with the finger.
 			// So here we make sure to delay the beginning of a manipulation to match this behavior (and avoid flickering when scrolling)
 			// We also make sure that when user taps (Enter->Pressed->Move*->Release->Exit) on the item, he is able to see the pressed (selected) state.
@@ -277,6 +351,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateDisabledStates(bool useTransitions)
 		{
+			if (IsListViewBaseItem)
+			{
+				return;
+			}
+
 			// TODO: This may need to be adjusted later when we remove the Visual State mixins.
 			var state = IsEnabled ? DisabledStates.Enabled : DisabledStates.Disabled;
 			VisualStateManager.GoToState(this, state, useTransitions);
@@ -284,6 +363,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal void UpdateMultiSelectStates(bool useTransitions)
 		{
+			if (IsListViewBaseItem)
+			{
+				// ListViewBaseItem drives its states through ChangeVisualState.
+				return;
+			}
+
 			if (Selector is ListViewBase { SelectionMode: ListViewSelectionMode.Multiple, IsMultiSelectCheckBoxEnabled: true })
 			{
 				// We can safely always go to multiselect state
@@ -386,11 +471,17 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		{
 			if (ShouldHandlePressed
 				&& IsItemClickEnabled
-				&& args.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+				&& args.GetCurrentPoint(null) is { Properties.IsLeftButtonPressed: true } point)
 			{
 				// Note: We do allow PointerCaptureResult.AlreadyCaptured as if element has been flagged as CanDrag
 				//		 (common in ListView that do allow re-ordering ;) ),
 				//		 the pointer might have already been captured for this SelectorItem.
+
+				// Another finger does not replace the press which armed the click: its release decides whether it was a hold.
+				if (!_canRaiseClickOnPointerRelease || _clickPress.Pointer == point.Pointer)
+				{
+					_clickPress = (point.Pointer, point.Timestamp);
+				}
 
 				_canRaiseClickOnPointerRelease = true;
 			}
@@ -414,17 +505,45 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				Focus(FocusState.Pointer);
 
 				var update = ManipulationUpdateKind.End;
-				if (_canRaiseClickOnPointerRelease)
+
+				// Another finger's release leaves the click armed: only the release of the press which armed it raises it.
+				if (_canRaiseClickOnPointerRelease && args.Pointer.UniqueId == _clickPress.Pointer)
 				{
 					_canRaiseClickOnPointerRelease = false;
 
-					update = ManipulationUpdateKind.Clicked;
-					Selector?.OnItemClicked(this, args.KeyModifiers);
+					if (!IsListViewBaseItemHold(args))
+					{
+						update = ManipulationUpdateKind.Clicked;
+						Selector?.OnItemClicked(this, args.KeyModifiers);
+					}
 				}
 
 				args.Handled = ShouldHandlePressed;
 				UpdateCommonStatesWithoutNeedsLayout(true, (PointerDeviceType)args.Pointer.PointerDeviceType, update);
 			}
+		}
+
+		// WinUI's ListViewBaseItem runs its tap interaction (ItemClick and selection) only when a Tapped follows (ListViewBaseItem_Partial.cpp, OnPointerReleased),
+		// while a touch or pen hold is followed by a RightTapped. ListBoxItem and ComboBoxItem still select on a hold.
+		// TODO Uno: Use args.GestureFollowing once implemented (it is always None for now): https://github.com/unoplatform/uno/issues/25673
+		private bool IsListViewBaseItemHold(PointerRoutedEventArgs args)
+		{
+			if (!IsListViewBaseItem
+				|| !Uno.WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold
+				|| (PointerDeviceType)args.Pointer.PointerDeviceType is not (PointerDeviceType.Touch or PointerDeviceType.Pen))
+			{
+				return false;
+			}
+
+			var release = args.GetCurrentPoint(null);
+			var isHold = Microsoft.UI.Input.GestureRecognizer.IsHold(release.Pointer, _clickPress.Timestamp, release.Timestamp);
+
+			if (isHold && this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug($"{release.Pointer} hold of {release.Timestamp - _clickPress.Timestamp} µs on {this}: no ItemClick nor selection.");
+			}
+
+			return isHold;
 		}
 
 		/// <inheritdoc />
@@ -438,19 +557,50 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		protected override void OnGotFocus(RoutedEventArgs e)
 		{
 			base.OnGotFocus(e);
-			ChangeVisualState(true);
+
+			if (!IsListViewBaseItem)
+			{
+				ChangeVisualState(true);
+			}
 
 			if (Selector is ListViewBase lvb)
 			{
 				var index = lvb.IndexFromContainer(this);
 				lvb.FocusedIndexContainerItem = (index, this, lvb.ItemFromIndex(index));
 			}
+
+			NotifySelectorOfFocusChange(e);
 		}
 
 		protected override void OnLostFocus(RoutedEventArgs e)
 		{
 			base.OnLostFocus(e);
-			ChangeVisualState(true);
+
+			if (!IsListViewBaseItem)
+			{
+				ChangeVisualState(true);
+			}
+
+			NotifySelectorOfFocusChange(e);
+		}
+
+		// Like the FocusChanged of WinUI's SelectorItem subclasses; only ListViewBaseItem also reports focus changes inside its content.
+		private void NotifySelectorOfFocusChange(RoutedEventArgs e)
+		{
+			if (Selector is not { } selector
+				|| (!IsListViewBaseItem && e.OriginalSource != this))
+			{
+				return;
+			}
+
+			if (HasFocus())
+			{
+				selector.ItemFocused(this);
+			}
+			else
+			{
+				selector.ItemUnfocused(this);
+			}
 		}
 
 		private IDisposable InterceptSetNeedsLayout()
@@ -458,81 +608,30 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			return null;
 		}
 
-		private protected override void ChangeVisualState(bool useTransitions)
+		// MUX Reference SelectorItem_Partial.cpp, lines 105-148, tag winui3/release/2.5.1
+		// Change to the correct visual state for the SelectorItem.
+		private protected override void ChangeVisualState(
+			// true to use transitions when updating the visual state, false
+			// to snap directly to the new visual state.
+			bool bUseTransitions)
 		{
-			// !!!!!! WARNING: This method is actually not used (at least on skia and wasm) !!!!!!
-			// cf. UpdateCommonStates instead ...
+			// Update the VisualStates of parent classes
+			base.ChangeVisualState(bUseTransitions);
 
-			base.ChangeVisualState(useTransitions);
+			// And batch the changes of the VisualStates for SelectorItem and derived classes
+			ChangeVisualStateWithContext(bUseTransitions);
+		}
 
-			if (IsListViewBaseItem)
-			{
-				var criteria = new ListViewBaseItemVisualStatesCriteria();
-
-				criteria.isEnabled = IsEnabled;
-				criteria.isSelected = IsSelected;
-				criteria.focusState = FocusState;
-
-				// Pressed state should be handled whether it's mouse or touch
-				// m_inCheckboxPressedForTouch is not used because it is part of the 8.1 template
-				criteria.isPressed = IsPointerPressed;
-				criteria.isPointerOver = IsPointerOver;
-				//criteria.isDragVisualCaptured = m_dragVisualCaptured; // Uno TODO
-
-				if (Selector is ListViewBase spListView)
-				{
-					criteria.isDragging = spListView.IsInDragDrop();
-					criteria.isDraggedOver = spListView.IsDragOverItem(this);
-					criteria.dragItemsCount = spListView.DragItemsCount();
-					criteria.isItemDragPrimary = spListView.IsContainerDragDropOwner(this);
-
-					// Holding gesture will show drag visual
-					criteria.canDrag = spListView.CanDragItems;
-					criteria.canReorder = spListView.CanReorderItems;
-					if (spListView.GetIsHolding())
-					{
-						criteria.isHolding = true;
-						// Uno TODO
-						//if (m_isHolding)
-						//{
-						//	criteria.isItemDragPrimary = true;
-						//}
-					}
-
-					criteria.isMultiSelect = spListView.IsMultiSelectCheckBoxEnabled;
-
-					var selectionMode = spListView.SelectionMode;
-
-					// if the ListView selection mode is None, we should appear as not Selected
-					criteria.isSelected &= (selectionMode != ListViewSelectionMode.None);
-
-					// Read-only mode
-					{
-						bool isItemClickEnabled = false;
-
-						isItemClickEnabled = spListView.IsItemClickEnabled;
-
-						if (selectionMode == ListViewSelectionMode.None && !isItemClickEnabled)
-						{
-							criteria.isPressed = false;
-							criteria.isPointerOver = false;
-						}
-					}
-
-					if (criteria.isMultiSelect)
-					{
-
-						criteria.isMultiSelect &= spListView.SelectionMode == ListViewSelectionMode.Multiple;
-					}
-
-					criteria.isInsideListView = true;
-
-					foreach (var state in VisualStatesHelper.GetValidVisualStatesListViewBaseItem(criteria))
-					{
-						GoToState(useTransitions, state);
-					}
-				}
-			}
+		// Change to the correct visual state for the SelectorItem using
+		// an existing VisualStateManagerBatchContext
+		private protected virtual void ChangeVisualStateWithContext(
+			// true to use transitions when updating the visual state, false
+			// to snap directly to the new visual state.
+			bool bUseTransitions)
+		{
+			// DataVirtualization state group
+			// TODO Uno: no data placeholders (m_isPlaceholder / m_isUIPlaceholder), so always DataAvailable.
+			GoToState(bUseTransitions, "DataAvailable");
 		}
 	}
 }
