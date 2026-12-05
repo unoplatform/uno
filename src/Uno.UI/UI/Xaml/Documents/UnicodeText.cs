@@ -7,6 +7,7 @@ using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Text;
@@ -3487,19 +3488,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		{
 			// Once loaded, the symbols font takes the codepoints it has, even from a fallback returned below.
 			fontPending = true;
-			if (!_fontFamilyToListeners.TryGetValue(FeatureConfiguration.Font.SymbolsFont, out var fontFamilyListeners))
-			{
-				fontFamilyListeners = new();
-				_fontFamilyToListeners[FeatureConfiguration.Font.SymbolsFont] = fontFamilyListeners;
-			}
-			if (fontFamilyListeners.Add(fontListener))
-			{
-				symbolsFontTask.loadedTask.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
-				{
-					fontFamilyListeners.Remove(fontListener);
-					fontListener.Invalidate();
-				}));
-			}
+			InvalidateWhenLoaded(_fontFamilyToListeners, FeatureConfiguration.Font.SymbolsFont, symbolsFontTask.loadedTask, fontListener);
 		}
 
 		// The provider resolves installed fonts synchronously and defers only when a fallback must be fetched (browser
@@ -3512,21 +3501,27 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		fontPending = true;
-		if (!_codepointToListeners.TryGetValue(codepoint, out var codepointListeners))
+		InvalidateWhenLoaded(_codepointToListeners, codepoint, fallbackFontTask, fontListener);
+		return null;
+	}
+
+	// Kept out of GetFallbackFont: a lambda there allocates its closure on every call, not only when a font is loading.
+	private static void InvalidateWhenLoaded<TKey>(Dictionary<TKey, HashSet<IFontCacheUpdateListener>> listenersByKey, TKey key, Task loading, IFontCacheUpdateListener fontListener)
+		where TKey : notnull
+	{
+		if (!listenersByKey.TryGetValue(key, out var listeners))
 		{
-			codepointListeners = new();
-			_codepointToListeners[codepoint] = codepointListeners;
+			listeners = new();
+			listenersByKey[key] = listeners;
 		}
-		if (codepointListeners.Add(fontListener))
+		if (listeners.Add(fontListener))
 		{
-			fallbackFontTask.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
+			loading.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
 			{
-				codepointListeners.Remove(fontListener);
+				listeners.Remove(fontListener);
 				fontListener.Invalidate();
 			}));
 		}
-
-		return null;
 	}
 
 	// A lone surrogate shows up when an inline boundary splits a pair or a pair arrives one code unit at a time

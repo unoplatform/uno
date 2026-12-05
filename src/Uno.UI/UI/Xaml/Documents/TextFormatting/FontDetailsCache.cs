@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Uno.Extensions;
@@ -38,6 +39,9 @@ internal static class FontDetailsCache
 	private static Dictionary<FontEntry, (FontDetails details, Task<FontDetails> loadedTask)> _fonts = new();
 	private static Dictionary<FontEntry, (FontDetails details, Task<FontDetails> loadedTask)> _previousFonts = new();
 	private static readonly object _fontCacheGate = new();
+
+	private static readonly ConditionalWeakTable<IFont, Task<FontDetails?>> _fallbackDetails = new();
+	private static readonly Task<FontDetails?> _noFallback = Task.FromResult<FontDetails?>(null);
 
 	// Loaded URI font files, keyed by the manifest-resolved uri (which is the source uri when there is no
 	// manifest). An IFont bakes the size, so a new size of an already-loaded file must resolve synchronously —
@@ -274,8 +278,7 @@ internal static class FontDetailsCache
 		var match = FontProvider.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
 		if (match.IsCompletedSuccessfully)
 		{
-			var font = match.Result;
-			return Task.FromResult(font is null ? null : FontDetails.Create(font, fontSize));
+			return match.Result is { } font ? GetFallbackDetails(font, fontSize) : _noFallback;
 		}
 
 		return Awaited(match, fontSize);
@@ -295,5 +298,19 @@ internal static class FontDetailsCache
 
 			return font is null ? null : FontDetails.Create(font, fontSize);
 		}
+	}
+
+	// Text asks for the fallback of each character its font lacks, and the provider answers with the font it keeps for
+	// it: the details are kept with that font, so a lookup allocates nothing.
+	private static Task<FontDetails?> GetFallbackDetails(IFont font, float fontSize)
+	{
+		if (_fallbackDetails.TryGetValue(font, out var details) && details.Result!.FontSize == fontSize)
+		{
+			return details;
+		}
+
+		details = Task.FromResult<FontDetails?>(FontDetails.Create(font, fontSize));
+		_fallbackDetails.AddOrUpdate(font, details);
+		return details;
 	}
 }
