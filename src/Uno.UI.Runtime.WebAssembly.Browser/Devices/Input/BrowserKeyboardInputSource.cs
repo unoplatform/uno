@@ -37,11 +37,12 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		bool alt,
 		bool meta,
 		string code,
-		string key)
+		string key,
+		bool repeat)
 	{
 		if (_log.IsEnabled(LogLevel.Debug))
 		{
-			_log.Debug($"Native Keyboard Event: down={down}, ctrl={ctrl}, shift={shift}, alt={alt}, meta={meta}, code={code}, key={key}");
+			_log.Debug($"Native Keyboard Event: down={down}, ctrl={ctrl}, shift={shift}, alt={alt}, meta={meta}, code={code}, key={key}, repeat={repeat}");
 		}
 
 		// Ensure that the async context is set properly, since we're raising
@@ -58,6 +59,8 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 			{
 				ScanCode = 0, // not implemented
 				RepeatCount = 1,
+				// An auto-repeat reports the key as already down, like a WM_KEYDOWN on Windows.
+				WasKeyDown = repeat,
 			},
 
 			unicodeKey: GetUnicodeKey(key));
@@ -88,9 +91,10 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		bool alt,
 		bool meta,
 		string code,
-		string key)
+		string key,
+		bool repeat)
 	{
-		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key);
+		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat);
 
 		return Task.CompletedTask;
 	}

@@ -1747,14 +1747,10 @@ NSOperatingSystemVersion _osVersion;
                 } else {
                     // IME didn't handle this key (arrow, backspace, tab, etc.)
                     // Fall through to normal key processing
-                    unsigned short scanCode = event.keyCode;
-                    UniChar unicode = get_unicode(event);
-                    handled = uno_get_window_key_down_callback()(self, get_virtual_key(scanCode), get_modifiers(event.modifierFlags), scanCode, unicode);
+                    handled = [self processKey:event];
                 }
             } else {
-                unsigned short scanCode = event.keyCode;
-                UniChar unicode = get_unicode(event);
-                handled = uno_get_window_key_down_callback()(self, get_virtual_key(scanCode), get_modifiers(event.modifierFlags), scanCode, unicode);
+                handled = [self processKey:event];
             }
 #if DEBUG
             NSLog(@"NSEventTypeKeyDown: %@ window %p imeActive %s handled? %s", event, self, imeActive ? "true" : "false", handled ? "true" : "false");
@@ -1762,11 +1758,9 @@ NSOperatingSystemVersion _osVersion;
             break;
         }
         case NSEventTypeKeyUp: {
-            unsigned short scanCode = event.keyCode;
-            UniChar unicode = get_unicode(event);
-            handled = uno_get_window_key_up_callback()(self, get_virtual_key(scanCode), get_modifiers(event.modifierFlags), scanCode, unicode);
+            handled = [self processKey:event];
 #if DEBUG
-            NSLog(@"NSEventTypeKeyUp: %@ window %p unicode %d handled? %s", event, self, unicode, handled ? "true" : "false");
+            NSLog(@"NSEventTypeKeyUp: %@ window %p handled? %s", event, self, handled ? "true" : "false");
 #endif
             break;
         }
@@ -1894,6 +1888,17 @@ NSOperatingSystemVersion _osVersion;
     }
 }
 
+- (BOOL)processKey:(NSEvent*)event {
+    unsigned short scanCode = event.keyCode;
+    UniChar unicode = get_unicode(event);
+    VirtualKey key = get_virtual_key(scanCode);
+    VirtualKeyModifiers mods = get_modifiers(event.modifierFlags);
+    if (event.type == NSEventTypeKeyDown) {
+        return uno_get_window_key_down_callback()(self, key, mods, scanCode, unicode, event.isARepeat) != 0;
+    }
+    return uno_get_window_key_up_callback()(self, key, mods, scanCode, unicode, false) != 0;
+}
+
 - (BOOL)processModifiers:(NSEventModifierFlags)candidate event:(NSEvent*)event {
     NSEventModifierFlags flags = event.modifierFlags;
     bool down = (_previousFlags & candidate) == 0 && (flags & candidate) != 0;
@@ -1912,10 +1917,10 @@ NSOperatingSystemVersion _osVersion;
 
     bool handled = false;
     if (down) {
-        handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode);
+        handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode, false);
     }
     if (up) {
-        handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode);
+        handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode, false);
     }
 #if DEBUG
     NSLog(@"NSEventTypeFlagsChanged: down: %s up: %s", down ? "TRUE" : "false", up ? "TRUE" : "false");
