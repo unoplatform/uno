@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
@@ -195,6 +196,50 @@ public class Given_BackgroundTransition
 
 		ImageAssert.HasColorAt(bitmap, new Point(bitmap.Width / 2, bitmap.Height / 2), Microsoft.UI.Colors.Blue, tolerance: 20);
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27050")]
+	public async Task When_Many_Transitions_End_Together()
+	{
+		// Every finished transition must be dropped in the frame where it ends.
+		const int TransitionCount = 100;
+		var duration = TimeSpan.FromMilliseconds(100);
+
+		var panel = new StackPanel();
+		for (var i = 0; i < TransitionCount; i++)
+		{
+			panel.Children.Add(new Border
+			{
+				Width = 4,
+				Height = 4,
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Red),
+				BackgroundTransition = new BrushTransition { Duration = duration },
+			});
+		}
+
+		await UITestHelper.Load(panel);
+
+		var compositor = ElementCompositionPreview.GetElementVisual(panel).Compositor;
+
+		// Transitions started by earlier tests must have ended first: the count is global to the compositor.
+		await UITestHelper.WaitFor(() => compositor.PendingBackgroundTransitionsCount == 0, timeoutMS: 5000);
+
+		foreach (Border border in panel.Children)
+		{
+			border.Background = new SolidColorBrush(Microsoft.UI.Colors.Blue);
+		}
+
+		Assert.AreEqual(TransitionCount, compositor.PendingBackgroundTransitionsCount);
+
+		// Let every transition end, then give the compositor a couple of frames to drop them.
+		await Task.Delay(duration * 3);
+		await UITestHelper.WaitForRender();
+		await UITestHelper.WaitForRender();
+
+		Assert.AreEqual(0, compositor.PendingBackgroundTransitionsCount);
+	}
+#endif
 
 	private static bool AreClose(Color actual, Color expected, byte tolerance)
 		=> Math.Abs(actual.R - expected.R) <= tolerance

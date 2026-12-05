@@ -165,6 +165,9 @@ public partial class Compositor
 		}
 	}
 
+	// Number of background (brush) transitions still tracked by the compositor. Used by runtime tests.
+	internal int PendingBackgroundTransitionsCount => _backgroundTransitions.Count;
+
 	internal void DeactivateBackgroundTransition(BorderVisual visual)
 	{
 		for (var current = _backgroundTransitions.First; current != null; current = current.Next)
@@ -302,8 +305,11 @@ public partial class Compositor
 #endif
 
 		var transitionsCount = _backgroundTransitions.Count;
-		for (var current = _backgroundTransitions.First; current != null; current = current.Next)
+		for (var current = _backgroundTransitions.First; current != null;)
 		{
+			// Read Next before a possible Remove: Remove unlinks the node and clears its Next,
+			// which would end the loop after the first finished transition.
+			var next = current.Next;
 			var transition = current.Value;
 			var transitionVisual = transition.Visual;
 
@@ -313,6 +319,8 @@ public partial class Compositor
 			{
 				_backgroundTransitions.Remove(current);
 			}
+
+			current = next;
 		}
 
 		if ((target is not null && _runningTargets.ContainsKey(target)) || transitionsCount > 0)
