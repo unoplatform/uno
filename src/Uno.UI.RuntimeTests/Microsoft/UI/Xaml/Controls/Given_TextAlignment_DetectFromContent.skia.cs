@@ -1,8 +1,12 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
+using Uno.UI;
+using Uno.UI.Extensions;
 using Uno.UI.Helpers;
 using Windows.Foundation;
 using Windows.System;
@@ -14,6 +18,50 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 public partial class Given_TextAlignment_DetectFromContent
 {
+	// Until the fonts of every TextBlock under the host have loaded (the bundled one, and the fallbacks of the characters it
+	// lacks) and no layout follows: a font that arrives later lays the text out again, and moves its ink.
+	internal static async Task WaitForFonts(FrameworkElement host)
+	{
+		var blocks = host.EnumerateDescendants().OfType<TextBlock>().ToArray();
+		foreach (var block in blocks)
+		{
+			var size = (float)block.FontSize;
+			var (weight, stretch, style) = (block.FontWeight, block.FontStretch, block.FontStyle);
+			var primary = await FontDetailsCache.GetFont(block.FontFamily?.Source, size, weight, stretch, style).loadedTask;
+			await IgnoreFailure(FontDetailsCache.GetFont(FeatureConfiguration.Font.SymbolsFont, size, weight, stretch, style).loadedTask);
+			var text = string.Concat(block.Inlines.TraversedTree.leafTree.Select(inline => inline.GetText()));
+			foreach (var rune in text.EnumerateRunes())
+			{
+				if (!primary.FontHandle.ContainsGlyph(rune.Value))
+				{
+					await IgnoreFailure(FontDetailsCache.GetFontForCodepoint(rune.Value, size, weight, stretch, style));
+				}
+			}
+		}
+
+		var stablePasses = 0;
+		for (var i = 0; i < 100 && stablePasses < 3; i++)
+		{
+			var versions = blocks.Select(block => block.TextLayoutVersion).ToArray();
+			await Task.Delay(50);
+			await WindowHelper.WaitForIdle();
+			stablePasses = versions.SequenceEqual(blocks.Select(block => block.TextLayoutVersion)) ? stablePasses + 1 : 0;
+		}
+
+		Assert.AreEqual(3, stablePasses, "The text kept being laid out again after its fonts loaded.");
+
+		static async Task IgnoreFailure<T>(Task<T> task)
+		{
+			try
+			{
+				await task;
+			}
+			catch
+			{
+			}
+		}
+	}
+
 	// Typed one character at a time through the TextBox's key handling, as a keyboard layout delivers it.
 	private static async Task Type(TextBox box, string text)
 	{
@@ -26,15 +74,16 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
-	[DataRow("25", "left", " שלום", "right", FlowDirection.LeftToRight)]
-	[DataRow("25", "left", " שלום", "right", FlowDirection.RightToLeft)]
-	[DataRow("(", "left", "שלום)", "right", FlowDirection.LeftToRight)]
+	[DataRow("25", "left", " " + Arabic, "right", FlowDirection.LeftToRight)]
+	[DataRow("25", "left", " " + Arabic, "right", FlowDirection.RightToLeft)]
+	[DataRow("(", "left", Arabic + ")", "right", FlowDirection.LeftToRight)]
 	[DataRow("123", "left", "", "left", FlowDirection.RightToLeft)]
 	[DataRow("… ", "left", "abc", "left", FlowDirection.RightToLeft)]
 	public async Task When_Typed_Into_Empty_TextBox(string first, string firstSide, string rest, string finalSide, FlowDirection flowDirection)
 	{
-		// Measured on WinUI by setting the text one character longer each time: the text moves to the right as soon as
-		// its first strong character is right to left.
+		// Measured on WinUI by setting the text one character longer each time, with a left-to-right keyboard: the text
+		// moves to the right as soon as its first strong character is right to left.
+		using var _ = TextBoxCore.SetKeyboardRightToLeftForTesting(false);
 		var sut = Box(flowDirection, TextAlignment.DetectFromContent);
 
 		try

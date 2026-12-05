@@ -20,12 +20,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 // character: digits and neutrals don't count. Measured on WinUI, read here from the colour of the ink:
 // - a TextBlock reads its first paragraph, and falls back to its FlowDirection's start;
 // - a TextBox reads its whole text, and falls back to the left (left to right).
-// Every line of the text takes that one alignment.
+// Every line of the text takes that one alignment. The right-to-left text is Arabic in a bundled font, so every target
+// draws it.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 public partial class Given_TextAlignment_DetectFromContent
 {
+	internal const string Arabic = "\u0645\u0631\u062D\u0628\u0627";
+
+	internal static FontFamily ArabicFont => new("ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf");
+
 	internal readonly record struct InkSpan(int Min, int Max)
 	{
 		public override string ToString() => $"{Min}..{Max}";
@@ -34,15 +38,15 @@ public partial class Given_TextAlignment_DetectFromContent
 	private static bool IsInk(Color pixel, Color color)
 		=> pixel.A > 128 && Math.Abs(pixel.R - color.R) + Math.Abs(pixel.G - color.G) + Math.Abs(pixel.B - color.B) < 90;
 
-	// The ink of each line in a colour (red by default), from top to bottom (rows with ink, split at gaps of more than
-	// six rows, so the dot of a '!' stays with its line).
+	// The ink of each line in a colour (red by default), from top to bottom: rows with ink, split at gaps of three rows or
+	// more. A span under seven rows tall (the dot of a '!', the dots of an Arabic letter) joins the nearer of its
+	// neighbours, so lines set close together (Arabic letters reach far below the baseline) still count apart.
 	internal static async Task<List<InkSpan>> InkLines(FrameworkElement host, Color? color = null)
 	{
 		var ink = color ?? Colors.Red;
 		await WindowHelper.WaitForIdle();
 		var bitmap = await UITestHelper.ScreenShot(host);
-		var lines = new List<InkSpan>();
-		int min = int.MaxValue, max = -1, lastRow = -10;
+		var spans = new List<(int Top, int Bottom, int Min, int Max)>();
 		for (var y = 0; y < bitmap.Height; y++)
 		{
 			int rowMin = int.MaxValue, rowMax = -1;
@@ -58,18 +62,36 @@ public partial class Given_TextAlignment_DetectFromContent
 			{
 				continue;
 			}
-			if (y > lastRow + 7 && max >= 0)
+			if (spans.Count > 0 && y - spans[^1].Bottom <= 3)
 			{
-				lines.Add(new InkSpan(min, max));
-				(min, max) = (int.MaxValue, -1);
+				var last = spans[^1];
+				spans[^1] = (last.Top, y, Math.Min(last.Min, rowMin), Math.Max(last.Max, rowMax));
 			}
-			(min, max, lastRow) = (Math.Min(min, rowMin), Math.Max(max, rowMax), y);
+			else
+			{
+				spans.Add((y, y, rowMin, rowMax));
+			}
 		}
-		if (max >= 0)
+
+		for (var i = 0; i < spans.Count && spans.Count > 1;)
 		{
-			lines.Add(new InkSpan(min, max));
+			var span = spans[i];
+			if (span.Bottom - span.Top >= 6)
+			{
+				i++;
+				continue;
+			}
+
+			var gapBefore = i > 0 ? span.Top - spans[i - 1].Bottom : int.MaxValue;
+			var gapAfter = i < spans.Count - 1 ? spans[i + 1].Top - span.Bottom : int.MaxValue;
+			var into = gapBefore <= gapAfter ? i - 1 : i + 1;
+			var other = spans[into];
+			spans[into] = (Math.Min(other.Top, span.Top), Math.Max(other.Bottom, span.Bottom), Math.Min(other.Min, span.Min), Math.Max(other.Max, span.Max));
+			spans.RemoveAt(i);
+			i = Math.Max(0, Math.Min(i, into));
 		}
-		return lines;
+
+		return spans.Select(span => new InkSpan(span.Min, span.Max)).ToList();
 	}
 
 	internal static async Task<Grid> Load(FrameworkElement element)
@@ -79,6 +101,9 @@ public partial class Given_TextAlignment_DetectFromContent
 		element.VerticalAlignment = VerticalAlignment.Top;
 		host.Children.Add(element);
 		await UITestHelper.Load(host);
+#if HAS_UNO
+		await WaitForFonts(host);
+#endif
 		return host;
 	}
 
@@ -88,6 +113,7 @@ public partial class Given_TextAlignment_DetectFromContent
 		{
 			Width = 300,
 			FontSize = 20,
+			FontFamily = ArabicFont,
 			FlowDirection = flowDirection,
 			TextAlignment = alignment,
 			Foreground = new SolidColorBrush(Colors.Red),
@@ -121,19 +147,19 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
-	[DataRow("25 שלום", FlowDirection.LeftToRight, "right")]
-	[DataRow("25 שלום", FlowDirection.RightToLeft, "right")]
-	[DataRow("(שלום)", FlowDirection.LeftToRight, "right")]
-	[DataRow("!? שלום", FlowDirection.LeftToRight, "right")]
+	[DataRow("25 " + Arabic, FlowDirection.LeftToRight, "right")]
+	[DataRow("25 " + Arabic, FlowDirection.RightToLeft, "right")]
+	[DataRow("(" + Arabic + ")", FlowDirection.LeftToRight, "right")]
+	[DataRow("!? " + Arabic, FlowDirection.LeftToRight, "right")]
 	[DataRow("123", FlowDirection.LeftToRight, "left")]
 	[DataRow("123", FlowDirection.RightToLeft, "right")]
 	[DataRow("… abc", FlowDirection.RightToLeft, "left")]
-	[DataRow("123\nשלום", FlowDirection.LeftToRight, "left,left")]
-	[DataRow("שלום\n123", FlowDirection.LeftToRight, "right,right")]
-	[DataRow("abc\nשלום", FlowDirection.RightToLeft, "left,left")]
+	[DataRow("123\n" + Arabic, FlowDirection.LeftToRight, "left,left")]
+	[DataRow(Arabic + "\n123", FlowDirection.LeftToRight, "right,right")]
+	[DataRow("abc\n" + Arabic, FlowDirection.RightToLeft, "left,left")]
 	public async Task When_TextBlock(string text, FlowDirection flowDirection, string sides)
 	{
-		var sut = new TextBlock { Width = 300, FontSize = 20, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Text = text, Foreground = new SolidColorBrush(Colors.Red) };
+		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Text = text, Foreground = new SolidColorBrush(Colors.Red) };
 
 		try
 		{
@@ -147,17 +173,17 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
-	[DataRow("25 שלום", FlowDirection.LeftToRight, "right")]
-	[DataRow("25 שלום", FlowDirection.RightToLeft, "right")]
-	[DataRow("(שלום)", FlowDirection.LeftToRight, "right")]
-	[DataRow("!? שלום", FlowDirection.RightToLeft, "right")]
+	[DataRow("25 " + Arabic, FlowDirection.LeftToRight, "right")]
+	[DataRow("25 " + Arabic, FlowDirection.RightToLeft, "right")]
+	[DataRow("(" + Arabic + ")", FlowDirection.LeftToRight, "right")]
+	[DataRow("!? " + Arabic, FlowDirection.RightToLeft, "right")]
 	[DataRow("123", FlowDirection.LeftToRight, "left")]
 	[DataRow("123", FlowDirection.RightToLeft, "left")]
 	[DataRow("!?", FlowDirection.RightToLeft, "left")]
 	[DataRow("… abc", FlowDirection.RightToLeft, "left")]
-	[DataRow("123\rשלום", FlowDirection.LeftToRight, "right,right")]
-	[DataRow("שלום\rabc", FlowDirection.LeftToRight, "right,right")]
-	[DataRow("abc\r25 שלום", FlowDirection.RightToLeft, "left,left")]
+	[DataRow("123\r" + Arabic, FlowDirection.LeftToRight, "right,right")]
+	[DataRow(Arabic + "\rabc", FlowDirection.LeftToRight, "right,right")]
+	[DataRow("abc\r25 " + Arabic, FlowDirection.RightToLeft, "left,left")]
 	public async Task When_TextBox(string text, FlowDirection flowDirection, string sides)
 	{
 		var sut = Box(flowDirection, TextAlignment.DetectFromContent, multiline: text.Contains('\r'));
@@ -200,8 +226,8 @@ public partial class Given_TextAlignment_DetectFromContent
 	{
 		// An explicit alignment is relative to the FlowDirection, whatever the content.
 		var box = Box(flowDirection, TextAlignment.Left);
-		box.Text = "25 שלום";
-		var block = new TextBlock { Width = 300, FontSize = 20, FlowDirection = flowDirection, TextAlignment = TextAlignment.Left, Text = "25 שלום", Foreground = new SolidColorBrush(Colors.Red) };
+		box.Text = "25 " + Arabic;
+		var block = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.Left, Text = "25 " + Arabic, Foreground = new SolidColorBrush(Colors.Red) };
 
 		try
 		{
@@ -218,7 +244,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	public async Task When_TextBlock_Default()
 	{
 		// A TextBlock's default alignment is Left, not DetectFromContent, so its content doesn't move it.
-		var sut = new TextBlock { Width = 300, FontSize = 20, Text = "25 שלום", Foreground = new SolidColorBrush(Colors.Red) };
+		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, Text = "25 " + Arabic, Foreground = new SolidColorBrush(Colors.Red) };
 		Assert.AreEqual(TextAlignment.Left, sut.TextAlignment);
 
 		try
@@ -244,8 +270,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	{
 		// "!? ", a break, then Arabic. A TextBlock set through Text reads its first paragraph, which a line feed, a carriage
 		// return, U+2029 or U+0085 ends (not U+2028); a TextBlock built from inlines reads all of it, LineBreak included.
-		var sut = new TextBlock { Width = 300, FontSize = 20, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
-		const string Arabic = "\u0645\u0631\u062D\u0628\u0627";
+		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
 		switch (content)
 		{
 			case "inline LineBreak":
@@ -303,14 +328,17 @@ public partial class Given_TextAlignment_DetectFromContent
 	public async Task When_RichEditBox_Keeps_Its_Rule(FlowDirection flowDirection)
 	{
 		// WinUI's RichEditBox puts DetectFromContent text at the left whatever it holds (measured). Its own alignment rule
-		// is unchanged here, and gives the same for a digit-led Hebrew text.
-		var sut = new RichEditBox { Width = 300, FontSize = 20, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, BorderThickness = new Thickness(0), IsSpellCheckEnabled = false };
+		// is unchanged here, and gives the same for a digit-led Arabic text.
+		var sut = new RichEditBox { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, BorderThickness = new Thickness(0), IsSpellCheckEnabled = false };
 
 		try
 		{
 			var host = await Load(sut);
-			sut.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "25 שלום");
+			sut.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "25 " + Arabic);
 			sut.Document.GetRange(0, 8).CharacterFormat.ForegroundColor = Colors.Red;
+#if HAS_UNO
+			await WaitForFonts(host);
+#endif
 			AssertSides(await InkLines(host), "left", $"RichEditBox, {flowDirection}");
 		}
 		finally
@@ -333,7 +361,7 @@ public partial class Given_TextAlignment_DetectFromContent
 		// every Text set puts it there; inlines of the app's own, a CharacterSpacing of its own other than 0 and Clip
 		// trimming take it off (measured). "!? ", a line feed, then Arabic, left to right.
 		var text = "!? \n\u0645\u0631\u062D\u0628\u0627";
-		var sut = new TextBlock { Width = 300, FontSize = 20, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
+		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
 		switch (content)
 		{
 			case "Text":
