@@ -1985,6 +1985,10 @@ NSOperatingSystemVersion _osVersion;
 }
 
 - (void) zoom:(id) sender {
+    // a vetoed zoom (e.g. maximizing is disabled) must not stage the presenter state
+    if (![self windowShouldZoom:self toFrame:self.frame]) {
+        return;
+    }
     // this call is a toggle
     self.overlappedPresenterState = self.isZoomed ? OverlappedPresenterStateRestored : OverlappedPresenterStateMaximized;
     [super zoom:sender];
