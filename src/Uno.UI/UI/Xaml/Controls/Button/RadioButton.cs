@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using Uno.Disposables;
-using Uno.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace Microsoft.UI.Xaml.Controls
@@ -52,28 +51,19 @@ namespace Microsoft.UI.Xaml.Controls
 				new FrameworkPropertyMetadata(null)
 			);
 
-		// WinUI registers a button at construction and unregisters it when its peer is destroyed. Uno has no
-		// deterministic destruction, so leaving a live tree stands in for it, including trees discarded before Loaded.
-		// Unlike WinUI, buttons in a removed subtree thus stop grouping with each other until they enter a live tree again.
-		internal override void EnterImpl(EnterParams @params, int depth)
+		private protected override void OnLoaded()
 		{
-			base.EnterImpl(@params, depth);
+			base.OnLoaded();
 
-			if (@params.IsLive)
-			{
-				UnregisterSafe(this);
-				Register((string)GetValue(GroupNameProperty) ?? "", this);
-			}
+			UnregisterSafe(this);
+			Register((string)GetValue(GroupNameProperty) ?? "", this);
 		}
 
-		internal override void LeaveImpl(LeaveParams @params)
+		private protected override void OnUnloaded()
 		{
-			base.LeaveImpl(@params);
+			base.OnUnloaded();
 
-			if (@params.IsLive)
-			{
-				Unregister((string)GetValue(GroupNameProperty) ?? "", this);
-			}
+			Unregister((string)GetValue(GroupNameProperty) ?? "", this);
 		}
 	}
 }
