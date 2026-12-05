@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Silk.NET.WebGPU;
 using Buffer = Silk.NET.WebGPU.Buffer;
 using Uno.UI.Composition.Drawing;
+using Uno.Foundation.Logging;
 using Windows.Graphics.Effects.Interop;
 using Windows.Foundation;
 using WColor = Windows.UI.Color;
@@ -151,9 +152,13 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 		}
 	}
 
-	/// <summary>A buffer for this frame only.</summary>
-	public Buffer* Rent(int byteSize, BufferUsage usage)
+	/// <summary>A buffer for this frame only, or null past <see cref="MaxBufferBytes"/> or <paramref name="maxBytes"/>.</summary>
+	public Buffer* Rent(int byteSize, BufferUsage usage, long maxBytes = long.MaxValue)
 	{
+		if (TooLarge(byteSize, Math.Min(maxBytes, MaxBufferBytes)))
+		{
+			return null;
+		}
 		lock (_gate)
 		{
 			var e = Take(byteSize, usage);
@@ -165,6 +170,10 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 	/// <summary>A buffer kept until <see cref="Return"/>.</summary>
 	public Buffer* RentHeld(int byteSize, BufferUsage usage)
 	{
+		if (TooLarge(byteSize, MaxBufferBytes))
+		{
+			return null;
+		}
 		lock (_gate)
 		{
 			var e = Take(byteSize, usage);
@@ -183,6 +192,33 @@ internal sealed unsafe class WebGpuBufferPool : IDisposable
 			Push(e);
 			return true;
 		}
+	}
+
+	// WebGPU's default maxBufferSize, which the device is created with. A larger buffer fails validation and wgpu-native
+	// aborts the process at the submit, so it is refused instead and its draws skipped. Settable for tests.
+	internal static long MaxBufferBytes { get; set; } = 256L << 20;
+
+	// WebGPU's default maxStorageBufferBindingSize, also what the device has. A storage buffer bound whole binds its
+	// size class, and past this limit its bind group fails validation, with the same abort. Settable for tests.
+	internal static long MaxStorageBindingBytes { get; set; } = 128L << 20;
+	private static bool _tooLargeLogged;
+
+	private static bool TooLarge(int byteSize, long limit)
+	{
+		// The raw size first: SizeClass overflows past 1 GiB.
+		if (byteSize <= limit && SizeClass(byteSize) <= limit)
+		{
+			return false;
+		}
+		if (!_tooLargeLogged)
+		{
+			_tooLargeLogged = true;
+			if (typeof(WebGpuBufferPool).Log().IsEnabled(LogLevel.Warning))
+			{
+				typeof(WebGpuBufferPool).Log().Warn($"A {byteSize}-byte buffer is past the {limit}-byte limit: its draws are skipped.");
+			}
+		}
+		return true;
 	}
 
 	// Powers of two up to 64 KB; above, four classes per doubling, so a held buffer (kept for a recording's lifetime)
