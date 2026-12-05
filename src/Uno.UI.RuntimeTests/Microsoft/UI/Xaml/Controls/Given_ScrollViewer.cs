@@ -3709,6 +3709,27 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		// A bring-into-view without animation starts from the current offsets, as on WinUI (ScrollContentPresenter::MakeVisibleImpl):
+		// the element at x 20 is visible at offset 0, so nothing is requested and the pending scroll goes on to 1000.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Without_Animation_Before_Scroll_Moves()
+		{
+			var (sv, near, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				near.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		// And during a scroll that has moved: the element is brought into view (before and after this change).
 		[TestMethod]
 		[RequiresScaling(1f)]
