@@ -1,18 +1,21 @@
-# Reads the newest completed master builds of Uno.UI - CI and writes the confirmed failures,
+# Reads the newest completed master builds of Uno.UI - CI, plus the newest nightlies for the
+# lanes only they run, and writes the confirmed failures,
 # with their issue text, to $OutDir/state.json and $OutDir/evidence/<key>.md.
 # Read-only: it only calls the anonymous Azure DevOps REST API.
 param(
 	[Parameter(Mandatory)][string]$OutDir,
 	[int]$BuildCount = 6,
+	[int]$NightlyCount = 3,
 	[string]$RunUrl,
 	[string]$Repo = 'unoplatform/uno')
 
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $OutDir 'evidence') | Out-Null
 
-$builds = @(Get-AdoBuilds -Branch 'refs/heads/master' -Top ($BuildCount * 2) |
-		Where-Object { $_.result -in 'succeeded', 'partiallySucceeded', 'failed' } |
-		Select-Object -First $BuildCount)
+$finished = { $_.result -in 'succeeded', 'partiallySucceeded', 'failed' }
+$recent = @(Get-AdoBuilds -Branch 'refs/heads/master' -Top ($BuildCount * 2) | Where-Object $finished | Select-Object -First $BuildCount)
+$nightly = @(Get-AdoBuilds -Branch 'refs/heads/master' -Reason 'schedule' -Top ($NightlyCount * 2) | Where-Object $finished | Select-Object -First $NightlyCount)
+$builds = @(Select-HealthBuilds -Recent $recent -Nightly $nightly)
 
 $snapshots = @(foreach ($b in $builds) {
 		Write-Host "Reading build $($b.buildNumber) ($($b.id)): $($b.result)"
@@ -22,7 +25,8 @@ $snapshots = @(foreach ($b in $builds) {
 $confirmed = @(Get-ConfirmedFailures -Builds $snapshots)
 $items = @(foreach ($f in $confirmed) {
 		$range = Get-SuspectRange -Builds $snapshots -Failure $f
-		$evidence = @(Get-FailureEvidence -Failure $f -Build $snapshots[0])
+		$newestFailing = Get-NewestFailingBuild -Builds $snapshots -Failure $f
+	$evidence = @(Get-FailureEvidence -Failure $f -Build $newestFailing)
 		$body = Format-IssueBody -Failure $f -Builds $snapshots -Range $range -Evidence $evidence -RunUrl $RunUrl -Repo $Repo
 		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($f.Signature))
 		$key = [Convert]::ToHexString($hash).Substring(0, 12).ToLowerInvariant()
@@ -37,6 +41,7 @@ $items = @(foreach ($f in $confirmed) {
 			body      = $body
 			goodSha   = if ($range.Good) { $range.Good.Sha } else { $null }
 			badSha    = if ($range.FirstBad) { $range.FirstBad.Sha } else { $null }
+			lastFailedQueued = $newestFailing.QueueTime
 		}
 	})
 

@@ -49,7 +49,7 @@ foreach ($a in $actions) {
 			else { Write-Summary "- #$($a.Number) unchanged" }
 		}
 		'close' {
-			$latest = @($state.builds | Select-Object -First 2 | ForEach-Object { "[$($_.Number)]($($_.Url))" }) -join ' and '
+			$latest = @($a.RecoveredBuilds | ForEach-Object { "[$($_.Number)]($($_.Url))" }) -join ' and '
 			$body = "``master`` builds $latest ran this without the failure, so the master health workflow is closing it. It reopens the issue if the failure comes back."
 			Invoke-Gh @('issue', 'comment', "$($a.Number)", '--body', $body) | Out-Null
 			Invoke-Gh @('issue', 'close', "$($a.Number)", '--reason', 'completed') | Out-Null
