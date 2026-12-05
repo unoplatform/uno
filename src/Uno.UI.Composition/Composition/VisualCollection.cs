@@ -67,6 +67,39 @@ namespace Microsoft.UI.Composition
 		}
 		partial void InsertBelowPartial(Visual newChild, Visual sibling);
 
+		/// <summary>
+		/// Moves a child of this collection directly below <paramref name="sibling"/>, or to the top when it is null.
+		/// Unlike a remove and an insert, the child stays attached, so its animations keep running.
+		/// </summary>
+		internal void Move(Visual child, Visual sibling)
+		{
+			if (ReferenceEquals(child, sibling))
+			{
+				return;
+			}
+
+			var oldIndex = _visuals.IndexOf(child);
+			if (oldIndex < 0)
+			{
+				throw new ArgumentException("The child is not in this collection.", nameof(child));
+			}
+
+			var newIndex = sibling is null ? _visuals.Count - 1 : IndexOfSibling(sibling);
+			if (newIndex > oldIndex && sibling is not null)
+			{
+				// The sibling moves down one place when the child leaves from below it.
+				newIndex--;
+			}
+
+			_visuals.RemoveAt(oldIndex);
+			_visuals.Insert(newIndex, child);
+
+			if (newIndex != oldIndex)
+			{
+				CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Move, child, newIndex, oldIndex));
+			}
+		}
+
 		private int IndexOfSibling(Visual sibling)
 		{
 			var index = _visuals.IndexOf(sibling);
