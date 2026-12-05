@@ -1,6 +1,5 @@
 #nullable enable
 
-using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -797,11 +796,10 @@ public class Given_TextBox_Paste
 		}
 	}
 
-	private static async Task<TextBox> LoadFocused(string text, int maxLength, bool acceptsReturn = false, Action<TextBox>? configure = null)
+	private static async Task<TextBox> LoadFocused(string text, int maxLength, bool acceptsReturn = false)
 	{
 		// Text before MaxLength, the order XAML applies them in when Text comes first.
 		var SUT = new TextBox { Width = 200, AcceptsReturn = acceptsReturn, Text = text, MaxLength = maxLength };
-		configure?.Invoke(SUT);
 		await UITestHelper.Load(SUT);
 
 		SUT.Focus(FocusState.Programmatic);
