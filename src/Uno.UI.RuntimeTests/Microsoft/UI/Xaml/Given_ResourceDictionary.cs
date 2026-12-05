@@ -406,6 +406,67 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				appResources.Remove(Key);
 			}
 		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
+		[DataRow("indexer", DisplayName = "Theme dictionary set through the indexer")]
+		[DataRow("lazy", DisplayName = "Lazy theme dictionary read through the indexer")]
+		[DataRow("copyFrom", DisplayName = "Lazy theme dictionary copied from another dictionary")]
+		public void When_Framework_Theme_Dictionary_Not_Looked_Up_Then_App_Value(string setup)
+		{
+			// A framework theme dictionary is one from the moment it is put in ThemeDictionaries, as on WinUI
+			// (CResourceDictionary::Add): its resources take the application's value of a key without a theme lookup first.
+			const string Key = "Given_ResourceDictionary_FrameworkThemeOverride_Padding";
+			var appValue = new Thickness(11, 5, 11, 6);
+			var ownValue = new Thickness(8, 4, 8, 5);
+			var appResources = Application.Current.Resources;
+			appResources[Key] = appValue;
+
+			try
+			{
+				ResourceDictionary CreateThemeDictionary()
+				{
+					var themeDictionary = new ResourceDictionary { IsSystemDictionary = true, [Key] = ownValue };
+					// The shape of XAML-generated code: a lazy style whose setter resolves the {StaticResource} when the style is first read.
+					themeDictionary["Style"] = new WeakResourceInitializer(themeDictionary, _ => new Style(typeof(Button))
+					{
+						Setters =
+						{
+							new Setter(Control.PaddingProperty, (Thickness)ResourceResolverSingleton.Instance.ResolveResourceStatic(Key, typeof(Thickness), context: null)),
+						},
+					});
+					return themeDictionary;
+				}
+
+				var dictionary = new ResourceDictionary { IsSystemDictionary = true };
+				ResourceDictionary light;
+				switch (setup)
+				{
+					case "indexer":
+						light = CreateThemeDictionary();
+						dictionary.ThemeDictionaries["Light"] = light;
+						break;
+					case "lazy":
+						dictionary.ThemeDictionaries["Light"] = new WeakResourceInitializer(dictionary, _ => CreateThemeDictionary());
+						light = (ResourceDictionary)dictionary.ThemeDictionaries["Light"];
+						break;
+					default:
+						var source = new ResourceDictionary { IsSystemDictionary = true };
+						source.ThemeDictionaries["Light"] = new WeakResourceInitializer(source, _ => CreateThemeDictionary());
+						dictionary.CopyFrom(source);
+						light = (ResourceDictionary)dictionary.ThemeDictionaries["Light"];
+						break;
+				}
+
+				var setter = (Setter)((Style)light["Style"]).Setters[0];
+
+				Assert.AreEqual(appValue, setter.Value);
+			}
+			finally
+			{
+				appResources.Remove(Key);
+			}
+		}
 #endif
 	}
 }
