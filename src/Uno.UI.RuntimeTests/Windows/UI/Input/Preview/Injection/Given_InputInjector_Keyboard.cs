@@ -527,6 +527,7 @@ public class Given_InputInjector_Keyboard
 			Key(VirtualKey.O), KeyUp(VirtualKey.O),
 		});
 		await TestServices.WindowHelper.WaitForIdle();
+		await UITestHelper.WaitFor(() => textBox.Text.Length >= 3, message: "Injected characters were not committed to the TextBox.");
 
 		Assert.AreEqual("uno", textBox.Text);
 	}
