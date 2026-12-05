@@ -229,7 +229,8 @@ namespace Microsoft.UI.Composition
 			{
 				point = CombinedTransformMatrix.Inverse().Transform(point);
 
-				if (FillBrush is { } && geometryWithTransformations.FillContains(new Vector2((float)point.X, (float)point.Y)))
+				// The fill area is the one painted: it excludes the figures that are not filled (PathFigure.IsFilled = false).
+				if (FillBrush is { } && _fillGeometryWithTransformations is { } fillGeometry && fillGeometry.FillContains(new Vector2((float)point.X, (float)point.Y)))
 				{
 					return true;
 				}

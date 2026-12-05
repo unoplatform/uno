@@ -1013,6 +1013,59 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 
 #if HAS_UNO
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27278")]
+#if !__SKIA__
+		[Ignore("Only skia accurately hittests shapes")]
+#endif
+		public async Task When_PathFigure_Not_Filled_HitTesting()
+		{
+			static Path CreatePath(string name, bool isFilled, Brush fill)
+			{
+				var figure = new PathFigure { StartPoint = new Point(10, 10), IsClosed = false, IsFilled = isFilled };
+				figure.Segments.Add(new BezierSegment { Point1 = new Point(10, 160), Point2 = new Point(190, 160), Point3 = new Point(190, 10) });
+				var geometry = new PathGeometry();
+				geometry.Figures.Add(figure);
+
+				return new Path
+				{
+					Name = name,
+					Data = geometry,
+					Stroke = new SolidColorBrush(Colors.RoyalBlue),
+					StrokeThickness = 4,
+					Fill = fill,
+					Width = 200,
+					Height = 170,
+				};
+			}
+
+			var unfilledRed = CreatePath("UnfilledRed", isFilled: false, new SolidColorBrush(Colors.Red));
+			var unfilledTransparent = CreatePath("UnfilledTransparent", isFilled: false, new SolidColorBrush(Colors.Transparent));
+			var filledTransparent = CreatePath("FilledTransparent", isFilled: true, new SolidColorBrush(Colors.Transparent));
+
+			var root = new StackPanel { Name = "Root", Background = new SolidColorBrush(Colors.Transparent), Spacing = 10 };
+			root.Children.Add(unfilledRed);
+			root.Children.Add(unfilledTransparent);
+			root.Children.Add(filledTransparent);
+
+			await UITestHelper.Load(root);
+
+			static string HitName(FrameworkElement element, Point local)
+				=> (VisualTreeHelper.HitTest(element.TransformToVisual(null).TransformPoint(local), TestServices.WindowHelper.XamlRoot?.VisualTree.RootElement).element as FrameworkElement)?.Name ?? string.Empty;
+
+			// Inside the curve, away from the stroke.
+			var interior = new Point(100, 60);
+			// On the stroke, at the bottom of the curve.
+			var stroke = new Point(100, 122.5);
+
+			Assert.AreEqual("Root", HitName(unfilledRed, interior), "The interior of an unfilled figure must not be hit.");
+			Assert.AreEqual("Root", HitName(unfilledTransparent, interior), "The interior of an unfilled figure must not be hit.");
+			Assert.AreEqual("FilledTransparent", HitName(filledTransparent, interior));
+			Assert.AreEqual("UnfilledRed", HitName(unfilledRed, stroke), "The stroke of an unfilled figure must be hit.");
+		}
+#endif
+
+#if HAS_UNO
+		[TestMethod]
 #if !__SKIA__
 		[Ignore("Only skia accurately hittests shapes")]
 #endif
