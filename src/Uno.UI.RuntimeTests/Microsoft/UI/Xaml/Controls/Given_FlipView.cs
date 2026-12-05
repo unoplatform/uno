@@ -624,6 +624,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26373")]
+		public async Task When_Detached_While_Navigation_Buttons_Shown()
+		{
+			var flipView = new FlipView
+			{
+				Width = 100,
+				Height = 100,
+				Items = { new Border(), new Border(), new Border() },
+			};
+			var root = new Border { Width = 200, Height = 200, Child = flipView };
+			var rect = await UITestHelper.Load(root);
+
+			var nextButton = flipView.FindFirstDescendant<Button>("NextButtonHorizontal");
+			Assert.IsNotNull(nextButton);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			var mouse = injector.GetMouse();
+			mouse.MoveTo(rect.X + 50, rect.Y + 50);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Visibility.Visible, nextButton.Visibility, "Hovering should show the navigation buttons");
+
+			mouse.MoveTo(rect.X + 150, rect.Y + 150);
+			await WindowHelper.WaitForIdle();
+
+			root.Child = null;
+			await WindowHelper.WaitForIdle();
+			root.Child = flipView;
+			await WindowHelper.WaitForLoaded(flipView);
+
+			// The buttons must start hidden again, so that the next hover creates and starts a new fade-out timer.
+			Assert.AreEqual(Visibility.Collapsed, nextButton.Visibility, "Navigation buttons should be hidden after re-attach");
+
+			mouse.MoveTo(rect.X + 50, rect.Y + 50);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(Visibility.Visible, nextButton.Visibility, "Hovering after re-attach should show the navigation buttons");
+		}
+
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
 		public async Task When_TouchMoveLessThanHalfItem_Then_DoNotFlip()
 		{
 			var flipView = new FlipView()

@@ -443,6 +443,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_buttonsFadeOutTimerSubscription.Disposable = null;
 			// Same for the buttons fade-out timer: let EnsureButtonsFadeOutTimer create a new one.
 			m_tpButtonsFadeOutTimer = null;
+			m_showNavigationButtons = false;
 		}
 
 		ButtonBase CreateButtonClickEventHandler(string buttonName, RoutedEventHandler eventHandler)
