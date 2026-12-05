@@ -720,35 +720,35 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
-	}
 
-	internal class RecordingItemTemplateSelector : DataTemplateSelector
-	{
-		public DataTemplate Template { get; set; }
-
-		public int NullItemCalls { get; private set; }
-
-		public int DefaultTemplateCalls { get; private set; }
-
-		public List<object> Items { get; } = new();
-
-		protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+		private class RecordingItemTemplateSelector : DataTemplateSelector
 		{
-			if (item is null)
+			public DataTemplate Template { get; set; }
+
+			public int NullItemCalls { get; private set; }
+
+			public int DefaultTemplateCalls { get; private set; }
+
+			public List<object> Items { get; } = new();
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
 			{
-				NullItemCalls++;
-				return null;
-			}
+				if (item is null)
+				{
+					NullItemCalls++;
+					return null;
+				}
 
 #if HAS_UNO
-			if (container is ContentPresenter { IsUsingDefaultTemplate: true })
-			{
-				DefaultTemplateCalls++;
-			}
+				if (container is ContentPresenter { IsUsingDefaultTemplate: true })
+				{
+					DefaultTemplateCalls++;
+				}
 #endif
 
-			Items.Add(item);
-			return Template;
+				Items.Add(item);
+				return Template;
+			}
 		}
 	}
 
