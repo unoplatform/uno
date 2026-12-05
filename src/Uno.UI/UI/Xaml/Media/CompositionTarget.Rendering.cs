@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
+using DirectUI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Controls;
 using Uno.Extensions;
@@ -164,6 +165,8 @@ public partial class CompositionTarget
 	private IGeometry? _lastNativeClipPath;
 	private float _lastRasterizationScale = 1;
 	private IGeometry? _lastScaledNativeClipPath;
+	// Weak: only compared by identity, so it must not keep a swapchain the host has torn down alive.
+	private readonly WeakReference<ISwapChain?> _lastSwapChain = new(null);
 
 	// only set on the UI thread and under _frameGate, only read under _frameGate
 	// UNO_FORCE_FULL_REPAINT=1 disables damage-clipped partial repaints (benchmarking: measures true full-frame cost).
@@ -518,7 +521,16 @@ public partial class CompositionTarget
 				ReturnFrame(lastRenderedFrame);
 				return lastRenderedFrame.nativeElementClipPath;
 			}
-			var resized = _lastCanvasSize != xamlRootBounds || _lastRasterizationScale != rasterizationScale;
+			// A new swapchain at the same size (an Android surface re-created on resume) holds none of the previous
+			// frame's pixels, whatever its PreservesContents says, so it is repainted whole like a resize.
+			var swapChainRecreated = !_lastSwapChain.TryGetTarget(out var lastSwapChain) || lastSwapChain != swapChain;
+			if (swapChainRecreated)
+			{
+				_lastSwapChain.SetTarget(swapChain);
+			}
+			// Tolerance, not exact equality: DPI scales are floats, and a sub-epsilon difference is not a resize.
+			var scaleChanged = !DoubleUtil.AreWithinTolerance(_lastRasterizationScale, rasterizationScale, 0.0001);
+			var resized = swapChainRecreated || _lastCanvasSize != xamlRootBounds || scaleChanged;
 			if (resized)
 			{
 				_lastCanvasSize = xamlRootBounds;
