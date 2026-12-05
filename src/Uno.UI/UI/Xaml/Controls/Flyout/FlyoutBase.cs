@@ -1410,8 +1410,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				{
 					if (m_isPositionedAtPoint)
 					{
-						// Like WinUI, only right-to-left opens towards the other side of the point when the presenter doesn't fit on the
-						// left (e.g. a menu opened close to the left edge of the window). Left-to-right is clamped below.
+						// Like WinUI's non-windowed branch, only right-to-left opens towards the other side of the point when the
+						// presenter doesn't fit on its left. Left-to-right is clamped below.
 						horizontalOffset += Math.Min(presenterSize.Width, availableWindowRect.X + availableWindowRect.Width - (horizontalOffset + presenterSize.Width));
 					}
 				}
