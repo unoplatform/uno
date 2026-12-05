@@ -110,6 +110,11 @@ jobs:
       failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
+  - template: ../templates/publish-runtime-tests-metrics.yml
+    parameters:
+      resultsFile: '$(build.sourcesdirectory)/build/skia-windows-runtime-tests-results.xml'
+      lane: 'skia-windows'
+
   - task: PublishBuildArtifacts@1
     condition: always()
     displayName: Publish Failed Tests Results
@@ -233,6 +238,11 @@ jobs:
       # The run step's list-failed --report fails the job and annotates each failed test.
       failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
+
+  - template: ../templates/publish-runtime-tests-metrics.yml
+    parameters:
+      resultsFile: '$(build.sourcesdirectory)/build/skia-windows-webgpu-runtime-tests-results.xml'
+      lane: 'skia-windows-webgpu'
 
   - task: PublishBuildArtifacts@1
     condition: always()
