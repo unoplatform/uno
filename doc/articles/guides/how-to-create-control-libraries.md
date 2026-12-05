@@ -59,6 +59,56 @@ You can find the [full ControlLibrary sample code](https://github.com/unoplatfor
    <myControlLib:MyTemplatedControl />
    ```
 
+## Adding a bindable Command property
+
+If your templated control contains a `Button` that should run a command from the consumer's view model, expose an `ICommand` dependency property and pass it to the template's button. The button handles `CanExecuteChanged`, updates its enabled state without overwriting an explicit `IsEnabled="False"`, and detaches its command handler when it leaves the visual tree. You do not need to subscribe to `CanExecuteChanged` in the outer control for this case.
+
+Add the property to `MyTemplatedControl` (the classic `DependencyProperty.Register` form shown here is the recommended approach for library code; Uno's dependency-property source generator is internal to the Uno.UI codebase):
+
+```csharp
+using System.Windows.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+public partial class MyTemplatedControl : Control
+{
+    public ICommand Command
+    {
+        get => (ICommand)GetValue(CommandProperty);
+        set => SetValue(CommandProperty, value);
+    }
+
+    public static readonly DependencyProperty CommandProperty =
+        DependencyProperty.Register(
+            nameof(Command),
+            typeof(ICommand),
+            typeof(MyTemplatedControl),
+            new PropertyMetadata(null));
+}
+```
+
+In the control template in `Generic.xaml`, bind the inner button's `Command` to that property on the templated control:
+
+```xml
+<Style TargetType="local:MyTemplatedControl">
+    <Setter Property="Template">
+        <Setter.Value>
+            <ControlTemplate TargetType="local:MyTemplatedControl">
+                <Button Content="Save" Command="{TemplateBinding Command}" />
+            </ControlTemplate>
+        </Setter.Value>
+    </Setter>
+</Style>
+```
+
+You can then bind the property from the consuming page (the page must expose a `ViewModel` property that the command lives on):
+
+```xml
+<myControlLib:MyTemplatedControl Command="{x:Bind ViewModel.SaveCommand}" />
+```
+
+Do not assign `IsEnabled = Command.CanExecute(...)` on the outer control to mirror the command state: that would overwrite an `IsEnabled` value set by the consumer. `ButtonBase` already subscribes to `CanExecuteChanged` and detaches on unload, so the outer control only needs to hook the event itself when it must react for a purpose beyond the template button.
+
 ## Moving the control style in a separate resource dictionary
 
 Placing XAML styles in different files can be useful to make the XAML more readable and easier to browse.
