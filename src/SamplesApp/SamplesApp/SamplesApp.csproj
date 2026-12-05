@@ -316,6 +316,13 @@
 	<PropertyGroup Condition="'$(_Platform)' == 'browserwasm' AND '$(UnoWasmAot)' == 'true'">
 		<RunAOTCompilation>true</RunAOTCompilation>
 		<PublishTrimmed>true</PublishTrimmed>
+		<!-- Left to the interpreter with the profile in Platforms/WebAssembly/aot.profile:
+		     - Array.GetGenericValueImpl<T>: the AOT compiler emits its icall wrapper for some Uno.UI structs in both Uno.UI
+		       and aot-instances, and the link fails on the duplicate symbols.
+		     - RichEditTextDocument.WriteStreamBytes: compiled, its exception-filtered catch runs in the interpreter, and the
+		       stream rollback it calls faults with "memory access out of bounds" (Given_RichEditBox). Drop this entry
+		       once https://github.com/unoplatform/uno/issues/26822 is fixed. -->
+		<WasmShellAOTProfileExcludedMethods>System\.Array\.GetGenericValueImpl;Microsoft\.UI\.Text\.RichEditTextDocument\.WriteStreamBytes</WasmShellAOTProfileExcludedMethods>
 	</PropertyGroup>
 	<!-- Interpreted under AOT: the cross-compiler runs out of memory on the giant ones, the Windows-compat shims reference
 	     assemblies absent from the publish set, and the rest is sample/test infrastructure off the render path. The
@@ -324,12 +331,6 @@
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.Graph.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\SamplesApp.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Uno.UI.RuntimeTests.dll" />
-		<!-- HarfBuzz reaches back into managed code through DelegateProxies.ReferenceTableProxyImplementation
-		     while creating a font; AOT-compiled, that native-to-managed wrapper does not match what HarfBuzz
-		     calls, and the app dies during startup with "function signature mismatch" (symbolicated stack:
-		     hb_font_create -> hb_font_set_variations -> the proxy wrapper). Shaping stays fast regardless:
-		     the work is in native hb, and only the thin managed binding is interpreted. -->
-		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\HarfBuzzSharp.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\AwesomeAssertions.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.CodeAnalysis.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.CodeAnalysis.CSharp.dll" />
