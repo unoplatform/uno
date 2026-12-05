@@ -120,9 +120,10 @@ public partial class ScrollContentPresenter
 			(float)viewportWidth,
 			(float)viewportHeight);
 
-		// Compared as ChangeView compares: with the target of an animated scroll that hasn't moved the view yet, so a request
-		// for where the view still is replaces that scroll (WinUI's bring-into-view goes through ChangeViewInternal).
-		var (zoomedHorizontalOffset, zoomedVerticalOffset) = Scroller.GetChangeViewReferenceOffsets();
+		// Compared with the view the minimal change started from. An animated request goes through ChangeView, as WinUI's goes
+		// through ChangeViewInternal; a non-animated one scrolls only when it differs from the current offsets, as WinUI's
+		// SetHorizontalOffsetPrivate/SetVerticalOffsetPrivate (ScrollContentPresenter::MakeVisibleImpl).
+		var (zoomedHorizontalOffset, zoomedVerticalOffset) = GetBringIntoViewReferenceOffsets(args.AnimationDesired);
 
 		if (targetZoomedHorizontalOffset != zoomedHorizontalOffset ||
 			targetZoomedVerticalOffset != zoomedVerticalOffset)
@@ -150,6 +151,12 @@ public partial class ScrollContentPresenter
 			args.Handled = true;
 		}
 	}
+
+	// The view a bring-into-view request computes its minimal change from. As in WinUI's ScrollContentPresenter::MakeVisibleImpl:
+	// an animated request starts from the target of an animated scroll that hasn't moved the view yet, a non-animated one
+	// from the current offsets.
+	private (double horizontal, double vertical) GetBringIntoViewReferenceOffsets(bool animationDesired)
+		=> animationDesired ? Scroller.GetChangeViewReferenceOffsets() : (Scroller.HorizontalOffset, Scroller.VerticalOffset);
 
 	private void ComputeBringIntoViewTargetOffsets(
 		UIElement content,
@@ -204,9 +211,7 @@ public partial class ScrollContentPresenter
 			targetHeight = viewportHeight / zoomFactor;
 		}
 
-		// The minimal change is computed from the view the ScrollViewer is heading to: the target of an animated scroll that
-		// hasn't moved the view yet (as WinUI, measured), otherwise the current offsets.
-		var (zoomedHorizontalOffset, zoomedVerticalOffset) = Scroller.GetChangeViewReferenceOffsets();
+		var (zoomedHorizontalOffset, zoomedVerticalOffset) = GetBringIntoViewReferenceOffsets(requestEventArgs.AnimationDesired);
 
 		double targetZoomedHorizontalOffsetTmp = ComputeZoomedOffsetWithMinimalChange(
 			zoomedHorizontalOffset,
