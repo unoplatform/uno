@@ -22,6 +22,10 @@ namespace Microsoft.UI.Xaml.Documents.RichTextServices;
 /// <para>
 /// The lines are kept with the layout, so a measure that changes nothing allocates none.
 /// </para>
+/// <para>
+/// A layout keeps its shaping, which doesn't depend on the width. A layout at another width, a twin or another page's
+/// layout reuses it when the paragraph's content and formatting are unchanged, so it only breaks the lines again.
+/// </para>
 /// </remarks>
 internal sealed class UnicodeParagraphLayout
 {
@@ -86,7 +90,8 @@ internal sealed class UnicodeParagraphLayout
 		UnicodeParagraphLayout? @base,
 		TextTrimming trimming,
 		double trimmingWidth,
-		int? forcedEllipsisLine)
+		int? forcedEllipsisLine,
+		UnicodeParagraphLayout? shapingSource)
 	{
 		LayoutKey = key;
 		_inlines = inlines;
@@ -108,7 +113,7 @@ internal sealed class UnicodeParagraphLayout
 			_textLengths[i] = inlines[i].GetText().Length;
 		}
 
-		Text = Build(forcedEllipsisLine);
+		Text = Build(forcedEllipsisLine, shapingSource);
 		_firstLineEnd = Text.GetLineInfo(0).End;
 	}
 
@@ -146,7 +151,8 @@ internal sealed class UnicodeParagraphLayout
 		return line;
 	}
 
-	public static UnicodeParagraphLayout Create(in Key key, IUnicodeParagraphSource source, TextParagraphProperties properties)
+	/// <param name="shapingSource">A layout of the same paragraph, whose shaping is reused if it is still valid.</param>
+	public static UnicodeParagraphLayout Create(in Key key, IUnicodeParagraphSource source, TextParagraphProperties properties, UnicodeParagraphLayout? shapingSource = null)
 	{
 		var inlines = source.GetLeafInlines();
 
@@ -171,7 +177,7 @@ internal sealed class UnicodeParagraphLayout
 
 		if (placeholders is null || containers is null)
 		{
-			return new UnicodeParagraphLayout(key, inlines, properties, source, [], [], [], _noObjects, nodeLength == 0, null, TextTrimming.None, key.WrappingWidth, null);
+			return new UnicodeParagraphLayout(key, inlines, properties, source, [], [], [], _noObjects, nodeLength == 0, null, TextTrimming.None, key.WrappingWidth, null, shapingSource);
 		}
 
 		var nodePositions = new int[placeholders.Count];
@@ -193,10 +199,11 @@ internal sealed class UnicodeParagraphLayout
 			null,
 			TextTrimming.None,
 			key.WrappingWidth,
-			null);
+			null,
+			shapingSource);
 	}
 
-	private UnicodeText Build(int? forcedEllipsisLine)
+	private UnicodeText Build(int? forcedEllipsisLine, UnicodeParagraphLayout? shapingSource)
 	{
 		var options = new UnicodeTextOptions
 		{
@@ -230,7 +237,9 @@ internal sealed class UnicodeParagraphLayout
 			alignmentIncludesTrailingWhitespace: false,
 			ignoreTrailingCharacterSpacing: true,
 			out _,
-			options: options);
+			options: options,
+			// Never null, so that this layout keeps its shaping for the next one.
+			previousLayout: shapingSource is { } previous ? previous.Text : ParsedText.Empty);
 	}
 
 	/// <summary>
@@ -332,7 +341,8 @@ internal sealed class UnicodeParagraphLayout
 			null,
 			TextTrimming.None,
 			LayoutKey.WrappingWidth,
-			null);
+			null,
+			this);
 	}
 
 	/// <summary>Drops the lines formatted for a page's paragraph that is deleted, in this layout and its twins.</summary>
@@ -398,7 +408,8 @@ internal sealed class UnicodeParagraphLayout
 			this,
 			style,
 			width,
-			forced ? line : null);
+			forced ? line : null,
+			this);
 		twins.Insert(0, created);
 		return created;
 	}

@@ -39,6 +39,12 @@ internal sealed class UnicodeTextRunCache : TextRunCache
 		return null;
 	}
 
+	/// <summary>
+	/// The most recently used layout, of any page and width. All of them lay out the same paragraph, so a new layout reuses
+	/// its shaping when the content is unchanged.
+	/// </summary>
+	public UnicodeParagraphLayout? MostRecent => _layouts.Count > 0 ? _layouts[0] : null;
+
 	// Replaces the layout of the same page's paragraph, whatever its width.
 	public void Add(UnicodeParagraphLayout layout)
 	{
