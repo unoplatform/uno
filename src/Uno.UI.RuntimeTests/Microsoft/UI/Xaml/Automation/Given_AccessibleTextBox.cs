@@ -1024,6 +1024,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			var range = textProvider!.DocumentRange;
 			var moved = range.Move(TextUnit.Word, 1);
 			Assert.AreEqual(1, moved, "Moving by one word must report one unit moved.");
+			StringAssert.Contains(range.GetText(-1), "beta", "Moving a non-empty range must span the word it moved to.");
 
 			range.ExpandToEnclosingUnit(TextUnit.Word);
 			var word = range.GetText(-1);
@@ -1035,9 +1036,71 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word()
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+		public async Task When_TextBlock_Range_Moved_By_Paragraph_Then_It_Stays()
 		{
-			var textBlock = new TextBlock { Text = "alpha beta" };
+			var textBlock = new TextBlock { Text = "one\ntwo\nthree" };
+			await UITestHelper.Load(textBlock);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
+			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider, "A TextBlock must expose the Text pattern.");
+
+			var range = textProvider!.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 3);
+			Assert.AreEqual("one", range.GetText(-1));
+
+			// The whole TextBlock is one paragraph, so there's no other paragraph to move to.
+			Assert.AreEqual(0, range.Move(TextUnit.Paragraph, 1));
+			Assert.AreEqual("one", range.GetText(-1));
+			Assert.AreEqual(0, range.Move(TextUnit.Paragraph, -1));
+			Assert.AreEqual("one", range.GetText(-1));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+		public async Task When_Range_Moved_By_Character_Then_Surrogate_Pairs_Stay_Whole()
+		{
+			var emoji = "\U0001F600";
+			var textBlock = new TextBlock { Text = "a" + emoji + "b" };
+			await UITestHelper.Load(textBlock);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
+			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider, "A TextBlock must expose the Text pattern.");
+
+			var range = textProvider!.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			range.ExpandToEnclosingUnit(TextUnit.Character);
+			Assert.AreEqual("a", range.GetText(-1));
+
+			Assert.AreEqual(1, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual(emoji, range.GetText(-1));
+
+			var character = range.Clone();
+			character.MoveEndpointByRange(TextPatternRangeEndpoint.End, character, TextPatternRangeEndpoint.Start);
+			character.ExpandToEnclosingUnit(TextUnit.Character);
+			Assert.AreEqual(emoji, character.GetText(-1), "A character must span the whole surrogate pair.");
+
+			Assert.AreEqual(1, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual("b", range.GetText(-1));
+			Assert.AreEqual(0, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual("b", range.GetText(-1));
+			Assert.AreEqual(-1, range.Move(TextUnit.Character, -1));
+			Assert.AreEqual(emoji, range.GetText(-1));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(1, "alpha")]
+		[DataRow(13, "gamma")]
+		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word(int offset, string expected)
+		{
+			var textBlock = new TextBlock { Text = "alpha beta gamma delta" };
 			await UITestHelper.Load(textBlock);
 
 			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
@@ -1045,14 +1108,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.IsNotNull(textProvider);
 
 			var range = textProvider!.DocumentRange.Clone();
-			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, 1);
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, offset);
 			range.MoveEndpointByRange(
 				TextPatternRangeEndpoint.End,
 				range,
 				TextPatternRangeEndpoint.Start);
 			range.ExpandToEnclosingUnit(TextUnit.Word);
 
-			Assert.AreEqual("alpha", range.GetText(-1).Trim());
+			Assert.AreEqual(expected, range.GetText(-1).Trim());
 		}
 
 		[TestMethod]
