@@ -1070,7 +1070,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private void UpdateSemanticPositioning(UIElement element, bool wholeSubtree, Dictionary<UIElement, bool> pending, HashSet<IntPtr> positioned)
 	{
 		// A hidden node keeps its geometry until it is shown again: positioning it would reveal it.
-		if (!element.IsActiveInVisualTree || IsPrunedAsHidden(element) || !element.Visual.IsVisible)
+		// The root of the tree is never active in the visual tree, and its walk covers every queued element below it.
+		var isRoot = element.Visual.Handle == _rootElementHandle;
+		if ((!isRoot && !element.IsActiveInVisualTree) || IsPrunedAsHidden(element) || !element.Visual.IsVisible)
 		{
 			return;
 		}
