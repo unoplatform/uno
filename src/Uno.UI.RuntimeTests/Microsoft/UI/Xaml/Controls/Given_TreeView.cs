@@ -731,6 +731,209 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			Assert.AreEqual(1, listControl.SelectedIndex);
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26386")]
+		public async Task When_SelectedItem_Set_With_ItemsSource_Before_Load()
+		{
+			var source = new ObservableCollection<string>(new[] { "x", "y", "z" });
+			var treeView = new TreeView { Width = 300, Height = 400, ItemsSource = source };
+			var selectionChanges = new List<(object[] Added, object[] Removed)>();
+			void OnSelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs e) =>
+				selectionChanges.Add((e.AddedItems.ToArray(), e.RemovedItems.ToArray()));
+			treeView.SelectionChanged += OnSelectionChanged;
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				treeView.SelectedItem = "y";
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("y", treeView.SelectedNode?.Content);
+				Assert.AreEqual(1, treeView.SelectedNodes.Count);
+				Assert.AreEqual(1, treeView.SelectedItems.Count);
+				Assert.AreEqual(1, selectionChanges.Count);
+				CollectionAssert.AreEqual(new object[] { "y" }, selectionChanges[0].Added);
+				CollectionAssert.AreEqual(Array.Empty<object>(), selectionChanges[0].Removed);
+
+				source.Remove("y");
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsNull(treeView.SelectedItem);
+				Assert.AreEqual(0, treeView.SelectedNodes.Count);
+				Assert.AreEqual(0, treeView.SelectedItems.Count);
+				Assert.AreEqual(2, selectionChanges.Count);
+				CollectionAssert.AreEqual(Array.Empty<object>(), selectionChanges[1].Added);
+				CollectionAssert.AreEqual(new object[] { "y" }, selectionChanges[1].Removed);
+			}
+			finally
+			{
+				treeView.SelectionChanged -= OnSelectionChanged;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		public async Task When_SelectedItem_Value_Type_With_ItemsSource_Before_Load()
+		{
+			var treeView = new TreeView { Width = 300, Height = 400, ItemsSource = new[] { 1, 2, 3 } };
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				treeView.SelectedItem = 2;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(2, treeView.SelectedNode?.Content);
+				Assert.AreEqual(1, treeView.SelectedNodes.Count);
+				Assert.AreEqual(1, treeView.SelectedItems.Count);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		public async Task When_SelectedItem_Equal_Object_With_ItemsSource_Before_Load()
+		{
+			var first = new string(new[] { 'x' });
+			var second = new string(new[] { 'x' });
+			var treeView = new TreeView { Width = 300, Height = 400, ItemsSource = new[] { first, second } };
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				treeView.SelectedItem = second;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreNotSame(first, second);
+				Assert.AreSame(second, treeView.SelectedNode?.Content);
+				Assert.AreEqual(1, treeView.SelectedNodes.Count);
+				Assert.AreEqual(1, treeView.SelectedItems.Count);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+#if HAS_UNO
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#elif HAS_UNO && !HAS_UNO_WINUI
+		[Ignore("Fails on UWP branch as mixing WUX and MUX types causes errors.")]
+#endif
+		public async Task When_DragItemsCompleted_Duplicate_Uses_Whole_Tree_Parent()
+		{
+			var duplicate = new TestTreeNodeModel("duplicate");
+			var hiddenParent = new TestTreeNodeModel("hidden")
+			{
+				duplicate,
+			};
+			var treeView = new TreeView
+			{
+				Width = 300,
+				Height = 400,
+				ItemTemplate = TreeViewItemTemplate,
+				ItemsSource = new ObservableCollection<TestTreeNodeModel>
+				{
+					hiddenParent,
+					duplicate,
+				},
+			};
+			object newParentItem = null;
+			var dragCompleted = false;
+			treeView.DragItemsCompleted += (_, args) =>
+			{
+				newParentItem = args.NewParentItem;
+				dragCompleted = true;
+			};
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				var hiddenParentNode = treeView.RootNodes[0];
+				var visibleDuplicateNode = treeView.RootNodes[1];
+				hiddenParent.IsExpanded = false;
+				treeView.Collapse(hiddenParentNode);
+				await WindowHelper.WaitForIdle();
+
+				var visibleDuplicateContainer = (TreeViewItem)treeView.ContainerFromNode(visibleDuplicateNode);
+				Assert.IsNotNull(visibleDuplicateContainer);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				var bounds = visibleDuplicateContainer.GetAbsoluteBoundsRect();
+
+				mouse.Press(bounds.GetMidX(), bounds.GetMidY());
+				await WindowHelper.WaitForIdle();
+				mouse.MoveBy(0, 16);
+				await WindowHelper.WaitForIdle();
+				mouse.MoveBy(20, 20);
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(dragCompleted);
+				Assert.AreSame(hiddenParent, newParentItem);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+#endif
+
+		[TestMethod]
+		public async Task When_SelectedItem_Duplicate_Prefers_Visible_Node()
+		{
+			var duplicate = new TestTreeNodeModel("duplicate");
+			var hiddenParent = new TestTreeNodeModel("hidden")
+			{
+				duplicate,
+			};
+			var treeView = new TreeView
+			{
+				Width = 300,
+				Height = 400,
+				ItemTemplate = TreeViewItemTemplate,
+				ItemsSource = new ObservableCollection<TestTreeNodeModel>
+				{
+					hiddenParent,
+					duplicate,
+				},
+			};
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				var hiddenParentNode = treeView.RootNodes[0];
+				var hiddenDuplicateNode = hiddenParentNode.Children[0];
+				var visibleDuplicateNode = treeView.RootNodes[1];
+				Assert.AreSame(duplicate, hiddenDuplicateNode.Content);
+				Assert.AreSame(duplicate, visibleDuplicateNode.Content);
+
+				hiddenParent.IsExpanded = false;
+				treeView.Collapse(hiddenParentNode);
+				await WindowHelper.WaitForIdle();
+
+				treeView.SelectedItem = duplicate;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreSame(visibleDuplicateNode, treeView.SelectedNode);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO
 		[TestMethod]
 		[RequiresFullWindow]
