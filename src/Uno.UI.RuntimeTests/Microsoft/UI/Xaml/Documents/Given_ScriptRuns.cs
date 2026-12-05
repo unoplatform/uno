@@ -42,6 +42,7 @@ public partial class Given_ScriptRuns
 	[DataRow("\u0652", DisplayName = "Sukun")]
 	[DataRow("\u0651\u064E", DisplayName = "Shadda and fatha")]
 	[DataRow("\u0670", DisplayName = "Superscript alef")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Arabic_Letters_Carry_Marks_Then_They_Join(string mark)
 	{
 		// The marks have no advance, so joined letters measure the same with and without them; letters shaped
@@ -55,6 +56,7 @@ public partial class Given_ScriptRuns
 	[DataRow(TextControl.TextBlock)]
 	[DataRow(TextControl.RichTextBlock)]
 	[DataRow(TextControl.TextBox)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Arabic_Letters_Carry_Marks_In_Control_Then_They_Join(TextControl control)
 	{
 		var widths = await MeasureAsync(control, Beh + Beh, Beh + "\u064E" + Beh + "\u064E");
@@ -63,6 +65,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Lam_Alef_Carries_Mark_Then_Ligature_Forms()
 	{
 		var widths = await MeasureAsync(TextControl.TextBlock, "\u0644\u0627", "\u0644\u064E\u0627");
@@ -71,6 +74,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Tatweel_Between_Arabic_Letters_Then_They_Join()
 	{
 		var widths = await MeasureAsync(TextControl.TextBlock, Beh + Beh, Tatweel, Beh + Tatweel + Beh);
@@ -79,6 +83,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Zero_Width_Joiner_Between_Arabic_Letters_Then_They_Join()
 	{
 		var widths = await MeasureAsync(TextControl.TextBlock, Beh + Beh, Beh + "\u200D" + Beh);
@@ -87,6 +92,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Zero_Width_Non_Joiner_Between_Arabic_Letters_Then_They_Stay_Apart()
 	{
 		var widths = await MeasureAsync(TextControl.TextBlock, Beh, Beh + "\u200C" + Beh);
@@ -98,6 +104,7 @@ public partial class Given_ScriptRuns
 	[DataRow("P", ".")]
 	[DataRow("T", ",")]
 	[DataRow("L", "\"")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Letter_Touches_Punctuation_Then_Pair_Is_Kerned(string letter, string punctuation)
 	{
 		// Roboto kerns these pairs by 4 to 6.5 px at 40 px. Punctuation shares its word's run, so the kerning applies.
@@ -109,6 +116,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Space_Precedes_Word_Then_Pair_Is_Kerned()
 	{
 		// Roboto kerns a space against 'T' (0.78 px at 40 px) and doesn't kern 'A'. The space shapes with the word after
@@ -123,6 +131,7 @@ public partial class Given_ScriptRuns
 	// Needs a system colour emoji font, as on Windows, macOS, iOS and Android. Linux images don't reliably have one, and
 	// the browser has no emoji fallback font yet.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Element_Font_Has_Joiner_Then_Emoji_Sequence_Stays_Whole()
 	{
 		// Noto Sans Arabic maps U+200D but no emoji: the joiners must stay in the emoji font with the people they join,
@@ -147,6 +156,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Letter_Carries_Combining_Accent_Then_It_Draws_As_Precomposed()
 	{
 		// Shaped with its letter, the accent is placed by the font (here, composed into the letter's own glyph).
@@ -166,6 +176,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Marked_Arabic_Spans_Lines_Then_Each_Line_Joins()
 	{
 		var family = new FontFamily(NotoSansArabic);
@@ -186,6 +197,7 @@ public partial class Given_ScriptRuns
 	[DataRow("a\r\n\u0301", DisplayName = "Combining acute after CRLF")]
 	[DataRow("a\u2029\u200D", DisplayName = "Zero width joiner after a paragraph separator")]
 	[DataRow("\u0628\n\u064E\u0628", DisplayName = "Fatha at the start of a line")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Mark_Starts_A_Line_Then_Text_Takes_Two_Lines(string text)
 	{
 		// A mark stays in the run of the character before it, but a run ends at a hard line break: in the break's run, the
