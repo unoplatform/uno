@@ -719,7 +719,7 @@ public class Given_AccessibleGeometry
 			ContentOrientation = horizontal ? ScrollingContentOrientation.Horizontal : ScrollingContentOrientation.Vertical,
 			Content = nodes[0]
 		};
-		AutomationProperties.SetAccessibilityView(scrollPresenter, AccessibilityView.Raw);
+		AutomationProperties.SetAccessibilityView(scrollPresenter, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
 		var viewChanges = 0;
 		void OnViewChanged(ScrollPresenter sender, object args) => viewChanges++;
 
