@@ -1898,6 +1898,86 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)] // Apple keyboard layouts have no AltGr
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26845")]
+		// Characters from the Polish (Programmer) and Hungarian layouts.
+		[DataRow(VirtualKey.Z, 'ż')]
+		[DataRow(VirtualKey.Y, '>')]
+		[DataRow(VirtualKey.X, 'ź')]
+		[DataRow(VirtualKey.C, 'ć')]
+		[DataRow(VirtualKey.V, '@')]
+		[DataRow(VirtualKey.B, '{')]
+		[DataRow(VirtualKey.I, 'Í')]
+		[DataRow(VirtualKey.U, '€')]
+		public async Task When_AltGr_Character_Shares_Shortcut_Key_Then_It_Is_Typed(VirtualKey key, char character)
+		{
+			if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)
+			{
+				// WASM in a browser on an Apple device reports as SkiaWasm, so the attribute can't exclude it.
+				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
+			}
+
+			var SUT = new RichEditBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				await TypeAsync(SUT, "abc");
+				// AltGr is reported as Ctrl+Alt.
+				RaiseKey(SUT, key, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu, character);
+				await WindowHelper.WaitForIdle();
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual("abc" + character, text);
+				Assert.AreEqual(4, SUT.Document.Selection.StartPosition);
+				var format = SUT.Document.GetRange(3, 4).CharacterFormat;
+				Assert.AreEqual(FormatEffect.Off, format.Bold);
+				Assert.AreEqual(FormatEffect.Off, format.Italic);
+				Assert.AreEqual(UnderlineType.None, format.Underline);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)] // Apple keyboard layouts have no AltGr
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26845")]
+		public async Task When_Ctrl_Alt_Z_Has_No_Character_Then_It_Does_Not_Undo()
+		{
+			if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)
+			{
+				// WASM in a browser on an Apple device reports as SkiaWasm, so the attribute can't exclude it.
+				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
+			}
+
+			var SUT = new RichEditBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				await TypeAsync(SUT, "abc");
+				RaiseKey(SUT, VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu);
+				await WindowHelper.WaitForIdle();
+
+				GetTextWithoutFinalEop(SUT.Document, out var text);
+				Assert.AreEqual("abc", text);
+				Assert.IsTrue(SUT.Document.CanUndo());
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_Enter_Inserts_Paragraph_Break()
 		{
 			var SUT = new RichEditBox();

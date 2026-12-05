@@ -1159,6 +1159,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var text = Text;
 		var shift = args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 		var ctrl = args.KeyboardModifiers.HasFlag(_platformCtrlKey);
+		var command = DeviceTargetHelper.IsCommandShortcut(args.KeyboardModifiers);
 		switch (args.Key)
 		{
 			case VirtualKey.Escape:
@@ -1167,10 +1168,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 					args.Handled = true;
 				}
 				return;
-			case VirtualKey.Z when ctrl:
-			case VirtualKey.Y when ctrl:
+			case VirtualKey.Z when command:
+			case VirtualKey.Y when command:
 			case VirtualKey.Delete when !IsReadOnly:
-			case VirtualKey.A when ctrl:
+			case VirtualKey.A when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
@@ -1276,32 +1277,33 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var text = Text;
 		var shift = args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 		var ctrl = args.KeyboardModifiers.HasFlag(_platformCtrlKey);
+		var command = DeviceTargetHelper.IsCommandShortcut(args.KeyboardModifiers);
 		// Text commands: always return from this switch, never break
 		switch (args.Key)
 		{
-			case VirtualKey.Z when ctrl:
+			case VirtualKey.Z when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
 					Undo();
 				}
 				return;
-			case VirtualKey.Y when ctrl:
+			case VirtualKey.Y when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
 					Redo();
 				}
 				return;
-			case VirtualKey.X when ctrl:
+			case VirtualKey.X when command:
 				CutSelectionToClipboard();
 				return;
-			case VirtualKey.V when ctrl:
+			case VirtualKey.V when command:
 			case VirtualKey.Insert when shift:
 				PasteFromClipboard(); // async so doesn't actually do anything right now
 				return;
-			case VirtualKey.C when ctrl:
-			case VirtualKey.Insert when ctrl:
+			case VirtualKey.C when command:
+			case VirtualKey.Insert when command:
 				CopySelectionToClipboard();
 				return;
 			case VirtualKey.Escape:
@@ -1372,7 +1374,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			case VirtualKey.Delete when !IsReadOnly:
 				KeyDownDelete(args, ref text, ctrl, shift, ref selectionStart, ref selectionLength);
 				break;
-			case VirtualKey.A when ctrl:
+			case VirtualKey.A when command:
 				if (!HasPointerCapture)
 				{
 					args.Handled = true;
