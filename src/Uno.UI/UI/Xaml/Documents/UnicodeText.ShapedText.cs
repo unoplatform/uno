@@ -214,9 +214,11 @@ internal readonly partial struct UnicodeText
 			var inlineStates = reusableInlineCount >= 0 ? new InlineState[reusableInlineCount] : null;
 			var stringBuilder = new StringBuilder();
 			var hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
-			var runBreaks = new List<RunBreak>();
-			var scriptBreaks = new List<int>();
-			var fontBreaks = new List<(int end, FontDetails fontDetails)>();
+			// An inline takes a run, and at least a script and a font change.
+			var inlineCount = Math.Max(reusableInlineCount, 0);
+			var runBreaks = new List<RunBreak>(inlineCount);
+			var scriptBreaks = new List<int>(inlineCount);
+			var fontBreaks = new List<(int end, FontDetails fontDetails)>(inlineCount);
 			var allAscii = true;
 			var allRunsLtr = true;
 			string? singleInlineText = null;
