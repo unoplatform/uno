@@ -49,6 +49,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 	/// </summary>
 	/// <remarks>This field does not need synchronized since it's set only once at the beginning of the process.</remarks>
 	private static bool _isRunning;
+	private static bool _isSplashScreenRemoved;
 
 	/// <summary>
 	/// Creates a host for a Uno Skia FrameBuffer application.
@@ -69,6 +70,19 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 	protected override void Initialize() { }
 
 	protected async override Task InitializeAsync()
+	{
+		try
+		{
+			await InitializeOnceAsync();
+		}
+		catch (Exception e)
+		{
+			ReportStartupFailure(e);
+			throw;
+		}
+	}
+
+	private async Task InitializeOnceAsync()
 	{
 		if (!_isInitialized)
 		{
@@ -156,6 +170,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 		catch (Exception e)
 		{
 			Console.WriteLine($"App failed to initialize: {e}");
+			ReportStartupFailure(e);
 
 			throw;
 		}
@@ -167,7 +182,40 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 		Window.CurrentSafe?.RootElement?.XamlRoot?.InvalidateOverlays();
 	}
 
-	internal void RemoveSplashScreen() => NativeMethods.RemoveLoading();
+	internal void RemoveSplashScreen()
+	{
+		_isSplashScreenRemoved = true;
+		NativeMethods.RemoveLoading();
+	}
+
+	/// <summary>
+	/// Replaces the loading screen with a failure notice when start-up fails before the first frame.
+	/// </summary>
+	/// <remarks>
+	/// The exception's text is shown only in a Debug build: a Release app must not show stack traces to its users.
+	/// Callers still report the exception as before; this only makes the failure visible without the developer tools.
+	/// </remarks>
+	internal static void ReportStartupFailure(Exception exception)
+	{
+		if (_isSplashScreenRemoved)
+		{
+			return;
+		}
+
+		try
+		{
+			NativeMethods.ShowStartupFailure(IsDebugBuild ? exception.ToString() : null);
+		}
+		catch (Exception e)
+		{
+			// The original exception is what matters: don't replace it with this one.
+			typeof(WebAssemblyBrowserHost).Log().Error("Unable to show the start-up failure.", e);
+		}
+	}
+
+	// The bootstrapper sets it to True when the app is built without optimizations, as a Debug build is.
+	private static bool IsDebugBuild
+		=> string.Equals(Environment.GetEnvironmentVariable("UNO_BOOTSTRAP_DEBUGGER_ENABLED"), "True", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// Reports a protocol activation carried in the page's query string.
@@ -206,6 +254,8 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 		public static partial void PersistBootstrapperLoader();
 		[JSImport("globalThis.Uno.UI.Runtime.WebAssemblyWindowWrapper.removeLoading")]
 		public static partial void RemoveLoading();
+		[JSImport("globalThis.Uno.UI.Runtime.WebAssemblyWindowWrapper.showStartupFailure")]
+		public static partial void ShowStartupFailure(string? details);
 
 		[JSImport("globalThis.Uno.UI.Runtime.WebAssemblyWindowWrapper.getSearchParams")]
 		public static partial string GetSearchParams();

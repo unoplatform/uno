@@ -16,6 +16,7 @@
 		private static readonly unoPersistentLoaderClassName = "uno-persistent-loader";
 		private static readonly loadingElementId = "uno-loading";
 		private static readonly unoKeepLoaderClassName = "uno-keep-loader";
+		private static readonly startupFailureClassName = "uno-startup-failure";
 
 		private static assemblyExports: any;
 
@@ -223,6 +224,52 @@
 					bootstrapperLoader.parentElement.removeChild(bootstrapperLoader);
 				}
 			}
+		}
+
+		/**
+		 * Turns the loading screen into a failure notice, so a start-up that will never draw doesn't leave the
+		 * splash up forever with the reason only in the console. Removing the loading screen removes it too.
+		 */
+		public static showStartupFailure(details: string | null) {
+			// A bootstrapper with a failure screen of its own shows that one: a single message and a single announcement.
+			const bootstrapper = (globalThis as any).Uno?.WebAssembly?.Bootstrap?.Bootstrapper;
+			if (typeof bootstrapper?.showFailure === "function") {
+				bootstrapper.showFailure(details ?? undefined);
+				return;
+			}
+
+			if (document.getElementsByClassName(WebAssemblyWindowWrapper.startupFailureClassName).length > 0) {
+				return;
+			}
+
+			let host = (document.getElementsByClassName(WebAssemblyWindowWrapper.unoPersistentLoaderClassName)[0]
+				?? document.getElementById(WebAssemblyWindowWrapper.loadingElementId)) as HTMLElement | null;
+
+			if (!host) {
+				// The page has no loading screen of its own, or it is already gone.
+				host = document.createElement("div");
+				host.id = WebAssemblyWindowWrapper.loadingElementId;
+				document.body.appendChild(host);
+			}
+
+			// The bootstrapper's own error look: its progress bar gives way to a warning sign.
+			host.setAttribute("loading-alert", "error");
+
+			const notice = document.createElement("div");
+			notice.className = WebAssemblyWindowWrapper.startupFailureClassName;
+			notice.setAttribute("role", "alert");
+
+			const message = document.createElement("p");
+			message.textContent = "This application failed to start.";
+			notice.appendChild(message);
+
+			if (details) {
+				const detailsElement = document.createElement("pre");
+				detailsElement.textContent = details;
+				notice.appendChild(detailsElement);
+			}
+
+			host.appendChild(notice);
 		}
 
 		public static getInstance(owner: any): WebAssemblyWindowWrapper {
