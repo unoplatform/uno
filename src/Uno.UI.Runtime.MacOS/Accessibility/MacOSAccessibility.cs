@@ -42,6 +42,10 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 	private nint _modalTriggerHandle;
 	private WeakReference<UIElement>? _rootElement;
 
+	// Detach actions for the ContentDialogs whose Opened/Closed events drive the modal state. A dialog re-enters the
+	// tree on every show, so it must be subscribed only once; weak so a closed dialog is not kept alive.
+	private readonly ConditionalWeakTable<ContentDialog, Action> _trackedDialogs = new();
+
 	/// <summary>
 	/// Registers the process-wide native callbacks. Must be called once from
 	/// <c>MacOSHost</c> static construction before any window is created.
@@ -397,6 +401,7 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		{
 			_isCreatingAOM = false;
 		}
+
 		Control.OnIsFocusableChangedCallback = UpdateIsFocusable;
 	}
 
@@ -582,6 +587,7 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 
 		var handle = child.Visual.Handle;
 		AddAccessibilityElement(parentHandle, child, null);
+		TryRegisterModalDialog(child);
 		foreach (var childChild in child.GetChildren())
 		{
 			BuildAccessibilityTreeRecursive(handle, childChild);
@@ -1069,6 +1075,12 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		_activeModalHandle = nint.Zero;
 		_modalTriggerHandle = nint.Zero;
 
+		foreach (var (_, detach) in _trackedDialogs)
+		{
+			detach();
+		}
+		_trackedDialogs.Clear();
+
 		if (windowHandle != nint.Zero)
 		{
 			try
@@ -1089,9 +1101,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 
 	private void TryRegisterModalDialog(UIElement element)
 	{
-		if (element is ContentDialog dialog)
+		if (element is ContentDialog dialog && !_trackedDialogs.TryGetValue(dialog, out _))
 		{
-			dialog.Opened += (s, e) =>
+			void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
 			{
 				if (!IsAccessibilityEnabled)
 				{
@@ -1110,9 +1122,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				{
 					AnnounceAssertive(dialogTitle);
 				}
-			};
+			}
 
-			dialog.Closed += (s, e) =>
+			void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
 			{
 				if (!IsAccessibilityEnabled)
 				{
@@ -1125,16 +1137,12 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				{
 					NativeUno.uno_accessibility_set_focused(_modalTriggerHandle);
 				}
-				else
+				else if (_rootElement is not null && _rootElement.TryGetTarget(out var rootElement))
 				{
-					var rootElement = Microsoft.UI.Xaml.Window.CurrentSafe?.RootElement;
-					if (rootElement is not null)
+					var firstFocusable = FindFirstFocusableChild(rootElement);
+					if (firstFocusable is not null)
 					{
-						var firstFocusable = FindFirstFocusableChild(rootElement);
-						if (firstFocusable is not null)
-						{
-							NativeUno.uno_accessibility_set_focused(firstFocusable.Visual.Handle);
-						}
+						NativeUno.uno_accessibility_set_focused(firstFocusable.Visual.Handle);
 					}
 				}
 
@@ -1142,7 +1150,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				_modalTriggerHandle = nint.Zero;
 
 				ResetAnnouncementTracking();
-			};
+			}
+
+			dialog.Opened += OnOpened;
+			dialog.Closed += OnClosed;
+			_trackedDialogs.AddOrUpdate(dialog, () =>
+			{
+				dialog.Opened -= OnOpened;
+				dialog.Closed -= OnClosed;
+			});
 		}
 	}
 }

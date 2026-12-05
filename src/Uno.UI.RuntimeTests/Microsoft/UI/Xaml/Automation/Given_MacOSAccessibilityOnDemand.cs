@@ -84,6 +84,51 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27154")]
+	public async Task When_ContentDialog_Shown_Repeatedly_Then_Modal_Handlers_Subscribed_Once()
+	{
+		var window = new Window();
+		try
+		{
+			var root = new Grid();
+			window.Content = root;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(root);
+
+			var accessibility = GetAccessibility(root.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			Assert.IsTrue(IsTreeInitialized(accessibility));
+
+			var dialog = new ContentDialog { Title = "Dialog", Content = "Content", CloseButtonText = "Close", XamlRoot = root.XamlRoot };
+			var opened = false;
+			var closed = false;
+			dialog.Opened += (_, _) => opened = true;
+			dialog.Closed += (_, _) => closed = true;
+
+			for (var i = 0; i < 3; i++)
+			{
+				opened = closed = false;
+				_ = dialog.ShowAsync();
+				await TestServices.WindowHelper.WaitFor(() => opened);
+				dialog.Hide();
+				await TestServices.WindowHelper.WaitFor(() => closed);
+			}
+
+			// The test's own handler plus the accessibility bridge's.
+			Assert.AreEqual(2, GetInvocationCount(dialog, nameof(ContentDialog.Opened)), "Opened handlers after 3 shows");
+			Assert.AreEqual(2, GetInvocationCount(dialog, nameof(ContentDialog.Closed)), "Closed handlers after 3 shows");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
 	private static nint FindByRole(nint element, string role)
 	{
 		// Only walk Uno's own nodes; touching AppKit's title bar proxies destabilizes later window teardown.
@@ -110,6 +155,9 @@ public class Given_MacOSAccessibilityOnDemand
 
 		return nint.Zero;
 	}
+
+	private static int GetInvocationCount(object target, string eventName)
+		=> (target.GetType().GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target) as Delegate)?.GetInvocationList().Length ?? 0;
 
 	private static string? GetString(nint nsString)
 		=> nsString == nint.Zero ? null : Marshal.PtrToStringUTF8(objc_msgSend(nsString, sel_registerName("UTF8String")));
