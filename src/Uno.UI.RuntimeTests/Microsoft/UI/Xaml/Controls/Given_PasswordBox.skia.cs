@@ -10,6 +10,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_PasswordBox
 {
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25073")]
+	public async Task When_Focused_In_Browser_Then_Input_Has_Valid_Autocomplete()
+	{
+		var SUT = new PasswordBox { Width = 200 };
+		await UITestHelper.Load(SUT);
+
+		SUT.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// The autocomplete IDL attribute only exposes valid autofill tokens and is empty for anything else.
+		string autocomplete = null;
+		await TestServices.WindowHelper.WaitFor(() =>
+		{
+			autocomplete = global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
+				"(function(){const input = document.getElementById('uno-input'); return input && input.type === 'password' ? input.autocomplete : 'missing';})()");
+			return autocomplete != "missing";
+		});
+
+		Assert.AreEqual("current-password", autocomplete);
+	}
+
+	[TestMethod]
 	public async Task When_Display_Text_Changes_Selection_Survives()
 	{
 		var SUT = new PasswordBox { Password = "0123456789", Width = 200 };
