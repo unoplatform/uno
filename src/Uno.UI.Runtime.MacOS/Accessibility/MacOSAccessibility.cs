@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.Helpers;
@@ -397,6 +398,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		{
 			_isCreatingAOM = false;
 		}
+
+		// Focus changes are only pushed while the tree exists. Like WinUI's CUIAWindow::GetFocus, take the
+		// current focus from the FocusManager so an element focused before the first query is reported.
+		if (rootElement.XamlRoot is { } xamlRoot && FocusManager.GetFocusedElement(xamlRoot) is UIElement focusedElement)
+		{
+			SetNativeFocus(focusedElement.Visual.Handle);
+			TrackFocusedElement(focusedElement);
+		}
+
 		Control.OnIsFocusableChangedCallback = UpdateIsFocusable;
 	}
 
