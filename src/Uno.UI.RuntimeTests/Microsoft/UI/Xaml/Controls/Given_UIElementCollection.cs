@@ -60,6 +60,7 @@ public class Given_UIElementCollection
 	// Red covers 0-40 and green 20-60, so the element on top owns the 20-40 overlap.
 	[TestMethod]
 	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26952")]
 	[DataRow(1, 0, null, null)]
 	[DataRow(0, 1, null, null)]
 	[DataRow(1, 0, 1, 1)]
