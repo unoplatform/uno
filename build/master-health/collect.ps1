@@ -1,4 +1,5 @@
-# Reads the newest completed master builds of Uno.UI - CI and writes the confirmed failures,
+# Reads the newest completed master builds of Uno.UI - CI, plus the newest nightlies for the
+# lanes only they run, and writes the confirmed failures,
 # with their issue sections, to $OutDir/state.json and $OutDir/evidence/<key>.md.
 # Read-only: it only calls the anonymous Azure DevOps REST API.
 param(
@@ -8,15 +9,17 @@ param(
 	# for it to count as intermittent.
 	[int]$LaneCheckBuilds = 25,
 	[int]$MinLanePasses = 2,
+	[int]$NightlyCount = 3,
 	[string]$RunUrl,
 	[string]$Repo = 'unoplatform/uno')
 
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $OutDir 'evidence') | Out-Null
 
-$builds = @(Get-AdoBuilds -Branch 'refs/heads/master' -Top ($BuildCount * 2) |
-		Where-Object { $_.result -in 'succeeded', 'partiallySucceeded', 'failed' } |
-		Select-Object -First $BuildCount)
+$finished = { $_.result -in 'succeeded', 'partiallySucceeded', 'failed' }
+$recent = @(Get-AdoBuilds -Branch 'refs/heads/master' -Top ($BuildCount * 2) | Where-Object $finished | Select-Object -First $BuildCount)
+$nightly = @(Get-AdoBuilds -Branch 'refs/heads/master' -Reason 'schedule' -Top ($NightlyCount * 2) | Where-Object $finished | Select-Object -First $NightlyCount)
+$builds = @(Select-HealthBuilds -Recent $recent -Nightly $nightly)
 
 $snapshots = @(foreach ($b in $builds) {
 		Write-Host "Reading build $($b.buildNumber) ($($b.id)): $($b.result)"
@@ -55,7 +58,7 @@ $items = @(foreach ($g in $groups) {
 		# Only tests: a green phase doesn't show that a failed step (e.g. signing, skipped on PRs) ran.
 		$onlyTests = @($g.Failures | Where-Object Kind -NE 'test').Count -eq 0
 		$intermittent = $onlyTests -and $passes -and $passes.Passed -ge $MinLanePasses
-		$evidence = @(Get-FailureEvidence -Failure $f -Build $snapshots[0])
+		$evidence = @(Get-FailureEvidence -Failure $f -Build (Get-NewestFailingBuild -Builds $snapshots -Failure $f))
 		$details = Format-BreakDetails -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -Repo $Repo -LanePasses $(if ($intermittent) { $passes })
 		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes((Get-AttemptId ([pscustomobject]@{ phases = @($f.Phases) }) $f.Signature)))
 		$key = [Convert]::ToHexString($hash).Substring(0, 12).ToLowerInvariant()
