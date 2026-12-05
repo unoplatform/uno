@@ -1,0 +1,2200 @@
+diff --git a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_InlineUIContainer.cs b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_InlineUIContainer.cs
+index 05696e49485..693be32793f 100644
+--- a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_InlineUIContainer.cs
++++ b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_InlineUIContainer.cs
+@@ -192,6 +192,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 			Assert.IsTrue(offset.Y > 0, $"Expected the child to wrap onto a second line, but Y was {offset.Y}.");
+ 		}
+ 
++		[TestMethod]
++		public async Task When_Inline_Object_Moves_Between_Linked_Columns()
++		{
++			var child = CreateChild(90, 20);
++			var master = CreateSUT(child, before: "AAAA ", after: " Z");
++			master.Width = 100;
++			master.MaxLines = 1;
++			master.TextWrapping = TextWrapping.Wrap;
++			var overflow = new RichTextBlockOverflow { Width = 140, Height = 100 };
++			master.OverflowContentTarget = overflow;
++			var host = new StackPanel();
++			host.Children.Add(master);
++			host.Children.Add(overflow);
++
++			try
++			{
++				await UITestHelper.Load(host);
++				await WindowHelper.WaitForIdle();
++				Assert.AreEqual(overflow, VisualTreeHelper.GetParent(child));
++
++				master.Width = 250;
++				await WindowHelper.WaitForIdle();
++				Assert.AreEqual(master, VisualTreeHelper.GetParent(child));
++			}
++			finally
++			{
++				WindowHelper.WindowContent = null;
++			}
++		}
++
+ 		[TestMethod]
+ 		public async Task When_Height_Shrinks_At_Same_Width()
+ 		{
+@@ -265,7 +295,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 
+ #if __SKIA__
+ 			var paragraphNode = SUT.GetPageNode()?.GetFirstChild() as Microsoft.UI.Xaml.Documents.BlockLayout.ParagraphNode;
+-			Assert.IsNotNull(paragraphNode?.GetParsedText()?.RenderLines[0].CollapsingSymbol, "The overflowing line should be collapsed with an ellipsis");
++			Assert.IsTrue(paragraphNode?.GetParsedText() is Microsoft.UI.Xaml.Documents.RichTextServices.HostedObjectLayout hosted
++				&& hosted.Text.HasEllipsis(0), "The overflowing line should be collapsed with an ellipsis");
+ #endif
+ 		}
+ 	}
+diff --git a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Render.cs b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Render.cs
+index 7ed0f4ac8c9..b9f5b03ef22 100644
+--- a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Render.cs
++++ b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Render.cs
+@@ -279,7 +279,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 
+ 		[TestMethod]
+ 		[RequiresScaling(1f)]
+-		public async Task When_CharacterEllipsis_Trims_And_Reports()
++		public async Task When_Paragraph_Alignment_Overrides_Control_Alignment()
++		{
++			var block = new RichTextBlock { Width = 240, FontSize = 24, TextAlignment = TextAlignment.Left };
++			var paragraph = new Paragraph { TextAlignment = TextAlignment.Right };
++			paragraph.Inlines.Add(new Run { Text = "Right", Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red) });
++			block.Blocks.Add(paragraph);
++
++			var host = new Border { Width = 240, Height = 80, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Child = block };
++			try
++			{
++				WindowHelper.WindowContent = host;
++				await WindowHelper.WaitForLoaded(host);
++				await WindowHelper.WaitForIdle();
++
++				var shot = await UITestHelper.ScreenShot(host);
++				ImageAssert.HasColorInRectangle(shot, new Rectangle(160, 0, 80, 60), Microsoft.UI.Colors.Red, tolerance: 24);
++				ImageAssert.DoesNotHaveColorInRectangle(shot, new Rectangle(0, 0, 80, 60), Microsoft.UI.Colors.Red, tolerance: 24);
++			}
++			finally
++			{
++				WindowHelper.WindowContent = null;
++			}
++		}
++
++		[TestMethod]
++		[RequiresScaling(1f)]
++		[DataRow(TextTrimming.CharacterEllipsis)]
++		[DataRow(TextTrimming.WordEllipsis)]
++		[DataRow(TextTrimming.Clip)]
++		public async Task When_Single_Line_Trimming_Clips_Paint_And_Reports(TextTrimming trimming)
+ 		{
+ 			// TextLine.Collapse was a no-op, so trimming never produced an ellipsis and IsTextTrimmed
+ 			// stayed false however narrow the control got.
+@@ -288,7 +317,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 				Width = 120,
+ 				FontSize = 24,
+ 				TextWrapping = TextWrapping.NoWrap,
+-				TextTrimming = TextTrimming.CharacterEllipsis,
++				TextTrimming = trimming,
+ 				HorizontalAlignment = HorizontalAlignment.Left,
+ 				VerticalAlignment = VerticalAlignment.Top,
+ 				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+diff --git a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_TextPointer.cs b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_TextPointer.cs
+index bf4d2ec5d00..0bca62feca0 100644
+--- a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_TextPointer.cs
++++ b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_TextPointer.cs
+@@ -102,6 +102,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 			}
+ 		}
+ 
++		[TestMethod]
++		public async Task When_RightToLeft_Run_Hit_Test_Follows_Visual_Order()
++		{
++			var block = new RichTextBlock
++			{
++				Width = 240,
++				FontSize = 24,
++				FlowDirection = FlowDirection.LeftToRight,
++				TextAlignment = TextAlignment.Left,
++			};
++			var paragraph = new Paragraph();
++			paragraph.Inlines.Add(new Run { Text = "אבגדהוזחט" });
++			block.Blocks.Add(paragraph);
++
++			try
++			{
++				await UITestHelper.Load(block);
++
++				var y = block.ActualHeight / 2;
++				var left = block.GetPositionFromPoint(new Point(12, y));
++				var right = block.GetPositionFromPoint(new Point(66, y));
++
++				Assert.IsNotNull(left);
++				Assert.IsNotNull(right);
++				Assert.IsTrue(left.Offset > right.Offset, "Visually rightward hits must move backward in a Hebrew run.");
++			}
++			finally
++			{
++				WindowHelper.WindowContent = null;
++			}
++		}
++
+ 		[TestMethod]
+ 		public async Task When_GetCharacterRect_Returns_Bounds()
+ 		{
+diff --git a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SkiaTextFormatter.skia.cs b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SkiaTextFormatter.skia.cs
+index da2be4a6e18..408047ffe2a 100644
+--- a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SkiaTextFormatter.skia.cs
++++ b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_SkiaTextFormatter.skia.cs
+@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
+ using Microsoft.UI.Xaml.Documents;
+ using Microsoft.UI.Xaml.Documents.RichTextServices;
+ using Microsoft.UI.Xaml.Documents.TextFormatting;
++using Microsoft.UI.Xaml.Media;
+ using Microsoft.VisualStudio.TestTools.UnitTesting;
+ using Windows.Foundation;
+ using Windows.UI.Text;
+@@ -23,22 +24,27 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 	{
+ 		// A minimal TextSource that feeds the Skia formatter the same inputs the
+ 		// real ParagraphTextSource will (the leaf inlines + resolved settings).
+-		private sealed class TestParagraphSource : TextSource, ISkiaParagraphSource
++		private sealed class TestParagraphSource : TextSource, ISkiaParagraphSource, UnicodeText.IFontCacheUpdateListener
+ 		{
+ 			private readonly Inline[] _inlines;
+ 
+-			public TestParagraphSource(Inline[] inlines, float defaultLineHeight)
++			public TestParagraphSource(Inline[] inlines, bool cacheLayout = true)
+ 			{
+ 				_inlines = inlines;
+-				DefaultLineHeight = defaultLineHeight;
++				LayoutCache = cacheLayout ? new() : null;
+ 			}
+ 
+ 			public Inline[] GetLeafInlines() => _inlines;
+-			public float DefaultLineHeight { get; }
++			public SkiaTextFormatter.ParagraphLayoutCache? LayoutCache { get; }
++			public (UnicodeText.IFontCacheUpdateListener Listener, Brush? Foreground, TextAlignment Alignment, bool CanCollapse) GetUnicodeLayoutDefaults()
++				=> (this, null, TextAlignment.Left, false);
++			void UnicodeText.IFontCacheUpdateListener.Invalidate()
++			{
++			}
+ 			public float LineHeight => 0;
+ 			public LineStackingStrategy LineStackingStrategy => LineStackingStrategy.MaxHeight;
+ 
+-			public (ObjectRun Run, ObjectRunMetrics Metrics)? FormatInlineObject(InlineUIContainer container, float paragraphWidth) => null;
++			public (ObjectRun Run, ObjectRunMetrics Metrics)? FormatInlineObject(InlineUIContainer container, uint characterIndex, float paragraphWidth) => null;
+ 
+ 			public override TextRun GetTextRun(uint characterIndex) => throw new NotSupportedException();
+ 			public override IEmbeddedElementHost? GetEmbeddedElementHost() => null;
+@@ -62,24 +68,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 				var inlines = paragraph.Inlines.TraversedTree.leafTree;
+ 				var (defaultFont, _) = FontDetailsCache.GetFont(SUT.FontFamily?.Source, (float)SUT.FontSize, SUT.FontWeight, SUT.FontStretch, SUT.FontStyle);
+ 
+-				var source = new TestParagraphSource(inlines, defaultFont.FontSize);
++				var source = new TestParagraphSource(inlines);
+ 				var runProperties = new TextRunProperties(defaultFont, SUT.FontSize, false, false, 0, null, CultureInfo.CurrentCulture, CultureInfo.CurrentCulture);
+ 				var paragraphProperties = new TextParagraphProperties(FlowDirection.LeftToRight, runProperties, 0, TextWrapping.Wrap, TextLineBounds.Full, TextAlignment.Left);
+ 
+ 				var wrappingWidth = SUT.ActualWidth;
+ 
+ 				// Oracle: a direct single-pass parse of the same inputs.
+-				var expected = ParsedText.ParseText(
++				var expected = new UnicodeText(
+ 					new Size(wrappingWidth, double.PositiveInfinity),
+ 					inlines,
+-					defaultFont.FontSize,
++					defaultFont,
+ 					maxLines: 0,
+ 					lineHeight: 0,
+ 					LineStackingStrategy.MaxHeight,
+ 					paragraphProperties.TextLineBounds,
++					FlowDirection.LeftToRight,
+ 					TextAlignment.Left,
+ 					TextWrapping.Wrap,
+-					FlowDirection.LeftToRight,
++					TextTrimming.None,
++					isSpellCheckEnabled: false,
++					source,
++					includeTrailingWhitespaceInMeasurement: false,
++					defaultTabStop: 0,
++					endingParagraphLayout: null,
++					endingParagraphAlignment: null,
++					defaultForeground: null,
++					alignmentIncludesTrailingWhitespace: false,
++					ignoreTrailingCharacterSpacing: false,
+ 					out _);
+ 
+ 				// The formatter must vend exactly those lines via the FormatLine loop.
+@@ -93,13 +109,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 				}
+ 				while (previousBreak is not null);
+ 
+-				Assert.IsTrue(expected.RenderLines.Count > 1, "Expected the text to wrap onto multiple lines");
+-				Assert.AreEqual(expected.RenderLines.Count, lines.Count, "Formatter should vend one TextLine per RenderLine");
++				Assert.IsTrue(expected.VisualLineCount > 1, "Expected the text to wrap onto multiple lines");
++				Assert.AreEqual(expected.VisualLineCount, lines.Count, "Formatter should vend one TextLine per visual line");
+ 
+ 				for (var i = 0; i < lines.Count; i++)
+ 				{
+-					Assert.AreEqual(expected.RenderLines[i].WidthWithoutTrailingSpaces, lines[i].Width, 0.01, $"Width mismatch at line {i}");
+-					Assert.AreEqual(expected.RenderLines[i].Height, lines[i].Height, 0.01, $"Height mismatch at line {i}");
++					Assert.AreEqual(expected.GetLineMetrics(i).WidthWithoutTrailingWhitespace, lines[i].Width, 0.01, $"Width mismatch at line {i}");
++					Assert.AreEqual(expected.GetVisualLine(i).Bounds.Height, lines[i].Height, 0.01, $"Height mismatch at line {i}");
+ 				}
+ 
+ 				// The continuation token terminates on the last line and advances otherwise.
+@@ -135,14 +151,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 				var inlines = paragraph.Inlines.TraversedTree.leafTree;
+ 				var (defaultFont, _) = FontDetailsCache.GetFont(SUT.FontFamily?.Source, (float)SUT.FontSize, SUT.FontWeight, SUT.FontStretch, SUT.FontStyle);
+ 
+-				var source = new TestParagraphSource(inlines, defaultFont.FontSize);
++				var source = new TestParagraphSource(inlines);
+ 				var runProperties = new TextRunProperties(defaultFont, SUT.FontSize, false, false, 0, null, CultureInfo.CurrentCulture, CultureInfo.CurrentCulture);
+ 				var wrap = new TextParagraphProperties(FlowDirection.LeftToRight, runProperties, 0, TextWrapping.Wrap, TextLineBounds.Full, TextAlignment.Left);
+ 				var noWrap = new TextParagraphProperties(FlowDirection.LeftToRight, runProperties, 0, TextWrapping.NoWrap, TextLineBounds.Full, TextAlignment.Left);
+ 
+ 				var wrappingWidth = SUT.ActualWidth;
+ 
+-				Assert.IsNotNull(SkiaTextFormatter.Instance.FormatLine(source, 0, wrappingWidth, wrap, null, null).TextLineBreak, "Precondition: the text wraps");
++				var wrapped = (SkiaTextLine)SkiaTextFormatter.Instance.FormatLine(source, 0, wrappingWidth, wrap, null, null);
++				Assert.IsNotNull(wrapped.TextLineBreak, "Precondition: the text wraps");
++				var reused = (SkiaTextLine)SkiaTextFormatter.Instance.FormatLine(source, 0, wrappingWidth, wrap, null, null);
++				Assert.AreSame(wrapped.ParsedText, reused.ParsedText);
+ 				Assert.IsNull(SkiaTextFormatter.Instance.FormatLine(source, 0, wrappingWidth, noWrap, null, null).TextLineBreak, "NoWrap at the same width must format a single line");
+ 			}
+ 			finally
+@@ -151,6 +170,55 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 			}
+ 		}
+ 
++		[TestMethod]
++		public async Task When_Resize_Reuses_Only_Equivalent_Lines()
++		{
++			var block = new RichTextBlock { Width = 160 };
++			var paragraph = new Paragraph();
++			paragraph.Inlines.Add(new Run { Text = "Latin שלום مرحبا 123 words\tand a newline\nfollowed by another line." });
++			block.Blocks.Add(paragraph);
++
++			try
++			{
++				WindowHelper.WindowContent = block;
++				await WindowHelper.WaitForLoaded(block);
++
++				var inlines = paragraph.Inlines.TraversedTree.leafTree;
++				var font = inlines[0].FontInfo;
++				var runProperties = new TextRunProperties(font, block.FontSize, false, false, 0, null, CultureInfo.CurrentCulture, CultureInfo.CurrentCulture);
++				var properties = new TextParagraphProperties(FlowDirection.LeftToRight, runProperties, 0, TextWrapping.Wrap, TextLineBounds.Full, TextAlignment.Left);
++				var cached = new TestParagraphSource(inlines);
++				var uncached = new TestParagraphSource(inlines, cacheLayout: false);
++				IParsedText? previous = null;
++				var cacheHits = 0;
++
++				for (var width = 92.0; width <= 160; width += 0.75)
++				{
++					var reflow = (SkiaTextLine)SkiaTextFormatter.Instance.FormatLine(cached, 0, width, properties, null, null);
++					var fresh = (SkiaTextLine)SkiaTextFormatter.Instance.FormatLine(uncached, 0, width, properties, null, null);
++					var actual = reflow.ParsedText;
++					var expected = fresh.ParsedText;
++					Assert.AreEqual(expected.VisualLineCount, actual.VisualLineCount, $"Width {width}");
++					for (var line = 0; line < expected.VisualLineCount; line++)
++					{
++						Assert.AreEqual(expected.GetVisualLine(line), actual.GetVisualLine(line), $"Width {width}, line {line}");
++					}
++
++					if (ReferenceEquals(previous, actual))
++					{
++						cacheHits++;
++					}
++					previous = actual;
++				}
++
++				Assert.IsTrue(cacheHits > 0, "Equivalent widths should reuse a layout.");
++			}
++			finally
++			{
++				WindowHelper.WindowContent = null;
++			}
++		}
++
+ 		[TestMethod]
+ 		public async Task When_Clusters_Span_Several_Code_Units()
+ 		{
+@@ -170,7 +238,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 				var inlines = paragraph.Inlines.TraversedTree.leafTree;
+ 				var (defaultFont, _) = FontDetailsCache.GetFont(SUT.FontFamily?.Source, (float)SUT.FontSize, SUT.FontWeight, SUT.FontStretch, SUT.FontStyle);
+ 
+-				var source = new TestParagraphSource(inlines, defaultFont.FontSize);
++				var source = new TestParagraphSource(inlines);
+ 				var runProperties = new TextRunProperties(defaultFont, SUT.FontSize, false, false, 0, null, CultureInfo.CurrentCulture, CultureInfo.CurrentCulture);
+ 				var paragraphProperties = new TextParagraphProperties(FlowDirection.LeftToRight, runProperties, 0, TextWrapping.Wrap, TextLineBounds.Full, TextAlignment.Left);
+ 				var wrappingWidth = SUT.ActualWidth;
+@@ -194,6 +262,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+ 				var resumed = SkiaTextFormatter.Instance.FormatLine(source, lines[0].Length, wrappingWidth, paragraphProperties, null, null);
+ 				Assert.AreEqual(lines[1].Length, resumed.Length, "A line resumed at the second line's first character should match it");
+ 
++				var narrower = (SkiaTextLine)SkiaTextFormatter.Instance.FormatLine(source, lines[0].Length, wrappingWidth / 2, paragraphProperties, null, null);
++				var narrowerLine = narrower.ParsedText.GetVisualLine(narrower.LineIndex);
++				Assert.AreEqual((int)lines[0].Length, narrowerLine.Start, "A narrower continuation should start at the inherited break");
++
+ 				// "a" is at 0, the surrogate pair at 1-2 and "b" at 3.
+ 				var first = lines[0];
+ 				Assert.AreEqual(new CharacterHit(1, 2), first.GetNextCaretCharacterHit(new CharacterHit(1, 0)), "Moving forward over the pair should cover both code units");
+diff --git a/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlock.mux.cs b/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlock.mux.cs
+index 223a40c0de1..ded8aa3b52b 100644
+--- a/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlock.mux.cs
++++ b/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlock.mux.cs
+@@ -51,7 +51,7 @@ namespace Microsoft.UI.Xaml.Controls
+ 		/// Layout data for a single paragraph within the RichTextBlock.
+ 		/// </summary>
+ 		internal record struct ParagraphLayout(
+-			ParsedText ParsedText,
++			IParsedText ParsedText,
+ 			float YOffset,
+ 			int GlobalCharOffset,
+ 			Size Size,
+@@ -384,6 +384,7 @@ namespace Microsoft.UI.Xaml.Controls
+ 			var drawingSession = session.Session;
+ 			drawingSession.Save();
+ 			drawingSession.Translate((float)Padding.Left, (float)Padding.Top);
++			var viewportWidth = TextTrimming == TextTrimming.Clip ? ActualWidth - Padding.Left - Padding.Right : double.PositiveInfinity;
+ 
+ 			for (int p = 0; p < _paragraphLayouts.Count; p++)
+ 			{
+@@ -394,7 +395,8 @@ namespace Microsoft.UI.Xaml.Controls
+ 				// The engine arranges only the lines that fit (MaxLines, or the slice handed to a linked
+ 				// overflow), but ParsedText renders the whole paragraph in one call. Clip to the arranged
+ 				// slice so the lines the page node left out are not overdrawn.
+-				drawingSession.ClipRect(new Rect(0, 0, layout.Size.Width, layout.Size.Height));
++				var clipWidth = Math.Min(layout.Size.Width, Math.Max(0, viewportWidth - layout.Margin.Left - layout.Margin.Right));
++				drawingSession.ClipRect(new Rect(0, 0, clipWidth, layout.Size.Height));
+ 
+ 				// Build highlighters for this paragraph (including selection)
+ 				var paragraphHighlighters = GetParagraphHighlighters(layout, layout.BlockIndex);
+@@ -574,7 +576,7 @@ namespace Microsoft.UI.Xaml.Controls
+ 		}
+ 		partial void OnForegroundChangedPartial() => InvalidateInlineAndRequireRepaint();
+ 
+-		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
++		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateContent();
+ 
+ 		partial void OnSelectionChanged()
+ 		{
+diff --git a/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.Input.cs b/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.Input.cs
+index 3f4ffaff3a9..fce3f147adf 100644
+--- a/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.Input.cs
++++ b/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.Input.cs
+@@ -149,7 +149,7 @@ partial class RichTextBlockOverflow
+ 				// reach the paragraph's own coordinate space.
+ 				var localPoint = new Point(
+ 					adjustedPoint.X - layout.Margin.Left,
+-					adjustedPoint.Y - layout.YOffset + layout.ParsedText.GetLineTop(layout.FirstLine));
++					adjustedPoint.Y - layout.YOffset + layout.ParsedText.GetVisualLine(layout.FirstLine).Bounds.Y);
+ 
+ 				return layout.ParsedText.GetHyperlinkAt(localPoint);
+ 			}
+diff --git a/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.mux.cs b/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.mux.cs
+index 66d7e52822b..26a18f5496c 100644
+--- a/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.mux.cs
++++ b/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/RichTextBlockOverflow.mux.cs
+@@ -449,6 +449,7 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
+ 		var drawingSession = session.Session;
+ 		drawingSession.Save();
+ 		drawingSession.Translate((float)Padding.Left, (float)Padding.Top);
++		var viewportWidth = _pMaster?.TextTrimming == TextTrimming.Clip ? ActualWidth - Padding.Left - Padding.Right : double.PositiveInfinity;
+ 
+ 		foreach (var layout in _paragraphLayouts)
+ 		{
+@@ -457,7 +458,8 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
+ 
+ 			// ParsedText renders the whole paragraph, so clip to the slice this link arranged; otherwise
+ 			// the lines belonging to the previous or next link in the chain are overdrawn.
+-			drawingSession.ClipRect(new Rect(0, 0, layout.Size.Width, layout.Size.Height));
++			var clipWidth = Math.Min(layout.Size.Width, Math.Max(0, viewportWidth - layout.Margin.Left - layout.Margin.Right));
++			drawingSession.ClipRect(new Rect(0, 0, clipWidth, layout.Size.Height));
+ 
+ 			// TODO Uno (Stage 9 overflow selection): apply selection/text-highlighters to the overflow's
+ 			// content slice (the master's TextSelectionManager owns selection across the whole chain).
+diff --git a/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphNode.cs b/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphNode.cs
+index c11bf14ae92..056c8859dba 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphNode.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphNode.cs
+@@ -78,10 +78,8 @@ internal sealed partial class ParagraphNode : BlockNode, IEmbeddedElementHost
+ 		return baselineOffset;
+ 	}
+ 
+-	// The whole-paragraph ParsedText for this node (shared by all its lines), or null if
+-	// not yet formatted. Used by the render paint-walk (RichTextVisual.Paint draws the
+-	// paragraph once via ParsedText.Draw at the node's arranged offset).
+-	internal ParsedText? GetParsedText()
++	// RichTextVisual paints the shared paragraph layout at this node's arranged offset.
++	internal IParsedText? GetParsedText()
+ 		=> (m_lines.Count > 0 && m_lines[0].Line is SkiaTextLine line) ? line.ParsedText : null;
+ 
+ 	// Number of formatted lines in this paragraph (after MaxLines limiting), used by the control
+@@ -296,7 +294,7 @@ internal sealed partial class ParagraphNode : BlockNode, IEmbeddedElementHost
+ 
+ 		// If the detected paragraph direction doesn't align with specificed paragraph direction,
+ 		// the logical coordinate must be adjusted to match the visual coordinate.
+-		if (pTextLine!.AlignmentFollowsReadingOrder)
++		if (pTextLine!.AlignmentFollowsReadingOrder || pTextLine is SkiaTextLine)
+ 		{
+ 			characterDistance = (float)(linePixel.X - lineMetrics.Rect.X);
+ 		}
+@@ -386,7 +384,7 @@ internal sealed partial class ParagraphNode : BlockNode, IEmbeddedElementHost
+ 
+ 				// If the detected paragraph direction doesn't align with specificed paragraph direction,
+ 				// the logical coordinate must be adjusted to match the visual coordinate.
+-				if (pTextLine.AlignmentFollowsReadingOrder)
++			if (pTextLine.AlignmentFollowsReadingOrder || pTextLine is SkiaTextLine)
+ 				{
+ 					rect.X += (contentOffset.X + lineMetrics.Rect.X);
+ 				}
+@@ -993,6 +991,12 @@ internal sealed partial class ParagraphNode : BlockNode, IEmbeddedElementHost
+ 		TextLine pTextLine,
+ 		float paragraphWidth)
+ 	{
++		// UnicodeText has already resolved physical alignment and reading order for painting.
++		if (pTextLine is SkiaTextLine)
++		{
++			return (float)pTextLine.Start;
++		}
++
+ 		float lineOffset = 0.0f;
+ 		float lineWidth = (float)pTextLine.Width;
+ 		TextAlignment lineAlignment = textAlignment;
+diff --git a/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphTextSource.cs b/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphTextSource.cs
+index b869cc63b88..7527a712e5e 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphTextSource.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/BlockLayout/ParagraphTextSource.cs
+@@ -10,6 +10,7 @@ using System.Globalization;
+ using Microsoft.UI.Xaml.Documents;
+ using Microsoft.UI.Xaml.Controls;
+ using Microsoft.UI.Xaml.Documents.RichTextServices;
++using Microsoft.UI.Xaml.Media;
+ using Windows.UI.Text;
+ using static Microsoft.UI.Xaml.Controls._Tracing;
+ 
+@@ -24,11 +25,12 @@ namespace Microsoft.UI.Xaml.Documents.BlockLayout;
+ //
+ //---------------------------------------------------------------------------
+ // NOTE (Uno): ParagraphTextSource must implement BOTH the WinUI TextSource contract
+-// AND the Uno-specific ISkiaParagraphSource bridge that feeds the Skia ParsedText
+-// engine (SkiaTextFormatter reads GetLeafInlines/DefaultLineHeight/LineHeight/
+-// LineStackingStrategy off this same object).
++// AND the Uno-specific ISkiaParagraphSource bridge that supplies the inlines
++// and paragraph settings to SkiaTextFormatter.
+ internal sealed class ParagraphTextSource : TextSource, ISkiaParagraphSource
+ {
++	private SkiaTextFormatter.ParagraphLayoutCache? _layoutCache;
++
+ #pragma warning disable IDE0051 // Unused here as well, kept for 1:1 parity with ParagraphTextSource.cpp
+ 	private const char UNICODE_CARRIAGE_RETURN = '\u000D';
+ 	private const char UNICODE_LINE_FEED = '\u000A';
+@@ -202,53 +204,43 @@ internal sealed class ParagraphTextSource : TextSource, ISkiaParagraphSource
+ 	// TODO Uno (integrate): BlockLayoutHelpers::GetFontContext — returns the CFontContext for the owner.
+ 	// (removed) GetFontContext — run-model helper, Stage 4
+ 
+-	#region ISkiaParagraphSource (Uno bridge to the Skia ParsedText engine)
+-
+-	// TODO Uno (integrate): ISkiaParagraphSource feeds the Skia text formatter. These members
+-	// project the same paragraph/inline content GetTextRun walks above into the whole-paragraph
+-	// input ParsedText expects (leaf inlines + line metrics). Wire them to the leaf inline list of
+-	// m_pParagraph (or the TextBlock inlines) and to BlockLayoutHelpers line-stacking info.
++	#region ISkiaParagraphSource
+ 
+ 	Inline[] ISkiaParagraphSource.GetLeafInlines()
+ 		=> m_pParagraph?.Inlines.TraversedTree.leafTree ?? Array.Empty<Inline>();
+ 
++	SkiaTextFormatter.ParagraphLayoutCache? ISkiaParagraphSource.LayoutCache
++		=> m_pContentOwner is RichTextBlock { OverflowContentTarget: null } ? _layoutCache ??= new() : null;
++
++	(UnicodeText.IFontCacheUpdateListener Listener, Brush? Foreground, TextAlignment Alignment, bool CanCollapse) ISkiaParagraphSource.GetUnicodeLayoutDefaults()
++	{
++		var trimming = BlockLayoutHelpers.GetTextTrimming(m_pContentOwner);
++		var foreground = m_pContentOwner is RichTextBlock rich ? rich.Foreground : ((TextBlock)m_pContentOwner).Foreground;
++		BlockLayoutHelpers.GetTextAlignment(m_pParagraph, m_pContentOwner, out var alignment);
++		return ((UnicodeText.IFontCacheUpdateListener)m_pContentOwner, foreground, alignment,
++			trimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis);
++	}
++
+ 	// Mirrors the InlineUIContainer branch of ParagraphTextSource::GetTextRun: an open-nesting
+ 	// InlineUIContainer yields a PageHostedObjectRun, whose Format measures the child against the
+ 	// embedded element host and caches its size and baseline on the container.
+-	(ObjectRun Run, ObjectRunMetrics Metrics)? ISkiaParagraphSource.FormatInlineObject(InlineUIContainer pUIContainer, float paragraphWidth)
++	(ObjectRun Run, ObjectRunMetrics Metrics)? ISkiaParagraphSource.FormatInlineObject(InlineUIContainer pUIContainer, uint characterIndex, float paragraphWidth)
+ 	{
+-		uint characterIndex = 0;
+-
+-		foreach (var inline in ((ISkiaParagraphSource)this).GetLeafInlines())
+-		{
+-			if (ReferenceEquals(inline, pUIContainer))
+-			{
+-				TextRunProperties pTextProperties = new(
+-					pUIContainer.FontInfo,
+-					pUIContainer.FontSize,
+-					(pUIContainer.TextDecorations & TextDecorations.Underline) != 0,
+-					(pUIContainer.TextDecorations & TextDecorations.Strikethrough) != 0,
+-					pUIContainer.CharacterSpacing,
+-					new WeakReference<DependencyObject>(pUIContainer),
+-					CultureInfo.CurrentCulture,
+-					CultureInfo.CurrentCulture);
+-
+-				PageHostedObjectRun pTextRun = new(pUIContainer, characterIndex, pTextProperties);
+-				pTextRun.Format(this, paragraphWidth, default, out var metrics);
+-
+-				return (pTextRun, metrics);
+-			}
+-
+-			// InlineUIContainer only has 2 positions - Open/Close.
+-			characterIndex += inline is InlineUIContainer ? 2u : (uint)inline.GetText().Length;
+-		}
+-
+-		return null;
++		TextRunProperties pTextProperties = new(
++			pUIContainer.FontInfo,
++			pUIContainer.FontSize,
++			(pUIContainer.TextDecorations & TextDecorations.Underline) != 0,
++			(pUIContainer.TextDecorations & TextDecorations.Strikethrough) != 0,
++			pUIContainer.CharacterSpacing,
++			new WeakReference<DependencyObject>(pUIContainer),
++			CultureInfo.CurrentCulture,
++			CultureInfo.CurrentCulture);
++
++		PageHostedObjectRun pTextRun = new(pUIContainer, characterIndex, pTextProperties);
++		pTextRun.Format(this, paragraphWidth, default, out var metrics);
++		return (pTextRun, metrics);
+ 	}
+ 
+-	float ISkiaParagraphSource.DefaultLineHeight
+-		=> (float)((m_pContentOwner as Microsoft.UI.Xaml.Controls.RichTextBlock)?.FontSize ?? 14.0);
+-
+ 	float ISkiaParagraphSource.LineHeight
+ 	{
+ 		get
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/ISkiaParagraphSource.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/ISkiaParagraphSource.cs
+index d6a5d297a56..9ee74e3ca91 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/ISkiaParagraphSource.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/ISkiaParagraphSource.cs
+@@ -3,22 +3,20 @@
+ 
+ #nullable enable
+ 
++using Microsoft.UI.Xaml.Media;
++
+ namespace Microsoft.UI.Xaml.Documents.RichTextServices;
+ 
+ /// <summary>
+-/// Uno-specific bridge between a <see cref="TextSource"/> and the Skia
+-/// <see cref="ParsedText"/> engine. WinUI feeds the line formatter character
+-/// runs one at a time; Uno's ParsedText lays out a whole paragraph in a single
+-/// pass from its leaf inlines, so the Uno text source exposes that input here.
++/// Supplies the leaf inlines and resolved paragraph properties used by the
++/// Skia formatter to lay out a whole paragraph.
+ /// </summary>
+ internal interface ISkiaParagraphSource
+ {
+-	// The pre-order leaf inlines of the paragraph, as consumed by ParsedText.
+ 	Inline[] GetLeafInlines();
+ 
+-	// The default line height (the default font's size), used when the paragraph
+-	// is empty.
+-	float DefaultLineHeight { get; }
++	(UnicodeText.IFontCacheUpdateListener Listener, Brush? Foreground, TextAlignment Alignment, bool CanCollapse) GetUnicodeLayoutDefaults();
++	SkiaTextFormatter.ParagraphLayoutCache? LayoutCache => null;
+ 
+ 	// The resolved line height for the paragraph (0 = automatic).
+ 	float LineHeight { get; }
+@@ -29,5 +27,5 @@ internal interface ISkiaParagraphSource
+ 	// Creates and formats the ObjectRun of an InlineUIContainer, measuring its child against the embedded element host.
+ 	// Like WinUI's GetTextRun it is only called for objects the layout reaches, so a continuation never formats (and
+ 	// re-hosts) the objects of a previous link.
+-	(ObjectRun Run, ObjectRunMetrics Metrics)? FormatInlineObject(InlineUIContainer container, float paragraphWidth);
++	(ObjectRun Run, ObjectRunMetrics Metrics)? FormatInlineObject(InlineUIContainer container, uint characterIndex, float paragraphWidth);
+ }
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextFormatter.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextFormatter.cs
+index 6e1d6e0ad53..aa2e50758f0 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextFormatter.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextFormatter.cs
+@@ -4,22 +4,17 @@
+ 
+ #nullable enable
+ 
++using System;
++using System.Collections.Generic;
++using Microsoft.UI.Xaml.Documents.TextFormatting;
++using Microsoft.UI.Xaml.Media;
+ using Windows.Foundation;
+ 
+ namespace Microsoft.UI.Xaml.Documents.RichTextServices;
+ 
+ /// <summary>
+-/// Skia implementation of <see cref="TextFormatter"/> over the Uno ParsedText
+-/// engine.
+-///
+-/// WinUI's FormatLine produces one line at a time and threads an opaque
+-/// TextLineBreak continuation token between calls. ParsedText instead lays out
+-/// the whole paragraph in a single pass into a list of RenderLines. This adapter
+-/// reconciles the two (plan "Strategy B"): a FormatLine without a previous break
+-/// runs ParseText from the current inputs, then each call vends the next
+-/// RenderLine as a <see cref="SkiaTextLine"/> and mints a
+-/// <see cref="SkiaTextLineBreak"/> carrying that layout and the following line
+-/// index (null on the last line, which terminates the caller's loop).
++/// Adapts Uno's whole-paragraph layout to WinUI's one-line-at-a-time formatter.
++/// Each break carries the shared layout and the index of the next line.
+ /// </summary>
+ internal sealed class SkiaTextFormatter : TextFormatter
+ {
+@@ -36,42 +31,184 @@ internal sealed class SkiaTextFormatter : TextFormatter
+ 	{
+ 		var previousBreak = previousLineBreak as SkiaTextLineBreak;
+ 
+-		ParsedText parsed;
++		IParsedText parsed;
++		CollapsibleParagraph? collapsible = null;
+ 		int index;
+ 		if (previousBreak is not null && ReferenceEquals(previousBreak.TextSource, textSource) && previousBreak.WrappingWidth == wrappingWidth)
+ 		{
+ 			// A continuation resumes its own pass.
+ 			parsed = previousBreak.ParsedText;
++			collapsible = previousBreak.Collapsible;
+ 			index = previousBreak.NextLineIndex;
+ 		}
+ 		else
+ 		{
+ 			// Another source (an overflow's paragraph, which also hosts its inline objects) or width re-formats.
+ 			// Line ordinals don't carry across layouts, so resume at the character break as LsCreateLine does.
+-			parsed = Parse((ISkiaParagraphSource)textSource, wrappingWidth, textParagraphProperties, (int)firstCharIndex, out index);
++			var source = (ISkiaParagraphSource)textSource;
++			var inlines = source.GetLeafInlines();
++			var defaults = source.GetUnicodeLayoutDefaults();
++			var hasObjects = Array.Exists(inlines, static inline => inline is InlineUIContainer);
++			var cache = firstCharIndex == 0 && !defaults.CanCollapse && !hasObjects ? source.LayoutCache : null;
++			var key = new LayoutKey(wrappingWidth, textParagraphProperties.FlowDirection, defaults.Alignment, textParagraphProperties.TextWrapping,
++				textParagraphProperties.TextLineBounds, textParagraphProperties.DefaultTextRunProperties.FontTypeface, defaults.Foreground,
++				source.LineHeight, source.LineStackingStrategy);
++			if (cache?.Get(key) is { } cached)
++			{
++				parsed = cached;
++				index = 0;
++			}
++			else
++			{
++				var resumeAt = previousBreak?.ParsedText is HostedObjectLayout previousObjects
++					? previousObjects.Text.GetVisualLine(previousBreak.NextLineIndex).Start
++					: (int)firstCharIndex;
++				var (entries, hostedMetrics) = hasObjects ? MeasureObjects(source, inlines, wrappingWidth, resumeAt) : default;
++				var unicode = CreateUnicodeText(source, inlines, textParagraphProperties, defaults.Listener, defaults.Foreground, defaults.Alignment, wrappingWidth, resumeAt, hostedMetrics: hostedMetrics, trackWidthReuse: cache is not null);
++				parsed = entries is null ? unicode : new HostedObjectLayout(unicode, entries);
++				cache?.Remember(key, parsed);
++				if (defaults.CanCollapse)
++				{
++					collapsible = CreateCollapsibleParagraph(parsed, source, inlines, textParagraphProperties, defaults.Listener, defaults.Foreground, defaults.Alignment, wrappingWidth, resumeAt, entries, hostedMetrics);
++				}
++
++				index = resumeAt == 0 ? 0 : unicode.GetLineAt(resumeAt).lineIndex;
++			}
++		}
++
++		var nextBreak = index + 1 < parsed.VisualLineCount ? new SkiaTextLineBreak(textSource, parsed, wrappingWidth, index + 1, collapsible) : null;
++		return new SkiaTextLine(parsed, GetUnicodeText(parsed), index, nextBreak, textParagraphProperties, collapsible);
++	}
++
++	internal static UnicodeText GetUnicodeText(IParsedText layout)
++		=> layout is HostedObjectLayout hosted ? hosted.Text : (UnicodeText)layout;
++
++	private static (List<HostedObjectLayout.Entry> Entries, Dictionary<int, InlineObjectInfo> Metrics) MeasureObjects(
++		ISkiaParagraphSource source, Inline[] inlines, double width, int resumeAt)
++	{
++		var entries = new List<HostedObjectLayout.Entry>();
++		var metrics = new Dictionary<int, InlineObjectInfo>();
++		var index = 0;
++		uint characterIndex = 0;
++		foreach (var inline in inlines)
++		{
++			if (inline is InlineUIContainer container)
++			{
++				var (run, size) = index >= resumeAt ? source.FormatInlineObject(container, characterIndex, (float)width) ?? default : default;
++				entries.Add(new(index, container, run, size));
++				metrics.Add(index++, new InlineObjectInfo(null, null, size.Width, size.Height, size.Baseline,
++					global::Microsoft.UI.Text.VerticalCharacterAlignment.Baseline));
++				characterIndex += 2;
++			}
++			else
++			{
++				var length = inline.GetText().Length;
++				index += length;
++				characterIndex += (uint)length;
++			}
++		}
++		return (entries, metrics);
++	}
++	internal readonly record struct LayoutKey(double Width, FlowDirection Direction, TextAlignment Alignment, TextWrapping Wrapping,
++		TextLineBounds Bounds, FontDetails Font, Brush? Foreground, float LineHeight, LineStackingStrategy Stacking);
++
++	// Paragraph nodes survive width-only remeasure. Content invalidation recreates the nodes.
++	internal sealed class ParagraphLayoutCache
++	{
++		private (LayoutKey Key, IParsedText? Layout) _current;
++		private (LayoutKey Key, IParsedText? Layout) _previous;
++
++		internal IParsedText? Get(LayoutKey key)
++		{
++			if (Matches(_current, key))
++			{
++				return _current.Layout;
++			}
++			if (Matches(_previous, key))
++			{
++				(_current, _previous) = (_previous, _current);
++				return _current.Layout;
++			}
++
++			return null;
+ 		}
+ 
+-		var lines = parsed.RenderLines;
+-		var renderLine = lines[index];
+-		var nextBreak = index + 1 < lines.Count ? new SkiaTextLineBreak(textSource, parsed, wrappingWidth, index + 1) : null;
++		private static bool Matches((LayoutKey Key, IParsedText? Layout) entry, LayoutKey key)
++			=> entry.Layout is not null && (entry.Key == key || (entry.Key with { Width = key.Width }) == key
++				&& entry.Layout is UnicodeText text && text.CanReuseAtWidth(key.Width));
+ 
+-		return new SkiaTextLine(parsed, renderLine, index, nextBreak, textParagraphProperties);
++		internal void Remember(LayoutKey key, IParsedText layout)
++		{
++			_previous = _current;
++			_current = (key, layout);
++		}
+ 	}
++	private static CollapsibleParagraph CreateCollapsibleParagraph(
++		IParsedText layout, ISkiaParagraphSource source, Inline[] inlines, TextParagraphProperties properties,
++		UnicodeText.IFontCacheUpdateListener listener, Brush? foreground, TextAlignment alignment, double width, int resumeAt,
++		IReadOnlyList<HostedObjectLayout.Entry>? entries, Dictionary<int, InlineObjectInfo>? hostedMetrics)
++		=> new(layout, collapses =>
++		{
++			var text = CreateUnicodeText(source, inlines, properties, listener, foreground, alignment, width, resumeAt, collapses, hostedMetrics);
++			return entries is null ? text : new HostedObjectLayout(text, entries);
++		});
++
++	internal sealed class CollapsibleParagraph(IParsedText layout, Func<IReadOnlyDictionary<int, UnicodeText.LineCollapse>, IParsedText> format)
++	{
++		private readonly Dictionary<int, UnicodeText.LineCollapse> _collapses = new();
++
++		internal IParsedText Layout { get; private set; } = layout;
+ 
+-	private static ParsedText Parse(ISkiaParagraphSource source, double wrappingWidth, TextParagraphProperties textParagraphProperties, int resumeCharIndex, out int resumeLineIndex)
+-		=> ParsedText.ParseText(
+-			new Size(wrappingWidth, double.PositiveInfinity),
+-			source.GetLeafInlines(),
+-			source.DefaultLineHeight,
+-			maxLines: 0, // Format every line; paging / MaxLines is applied by the layout tree.
++		internal UnicodeText Collapse(int line, UnicodeText.LineCollapse collapse)
++		{
++			_collapses[line] = collapse;
++			var result = format(_collapses);
++			Layout = result;
++			return GetUnicodeText(result);
++		}
++	}
++
++	private static UnicodeText CreateUnicodeText(
++		ISkiaParagraphSource source, Inline[] inlines, TextParagraphProperties properties,
++		UnicodeText.IFontCacheUpdateListener listener, Brush? foreground, TextAlignment alignment,
++		double width, int resumeAt, IReadOnlyDictionary<int, UnicodeText.LineCollapse>? collapses = null,
++		Dictionary<int, InlineObjectInfo>? hostedMetrics = null, bool trackWidthReuse = false)
++	{
++		if (properties.FlowDirection == FlowDirection.RightToLeft)
++		{
++			alignment = alignment switch
++			{
++				TextAlignment.Left => TextAlignment.Right,
++				TextAlignment.Right => TextAlignment.Left,
++				_ => alignment,
++			};
++		}
++
++		return new UnicodeText(
++			new Size(width, double.PositiveInfinity),
++			inlines,
++			properties.DefaultTextRunProperties.FontTypeface,
++			maxLines: 0,
+ 			source.LineHeight,
+ 			source.LineStackingStrategy,
+-			textParagraphProperties.TextLineBounds,
+-			textParagraphProperties.TextAlignment,
+-			textParagraphProperties.TextWrapping,
+-			textParagraphProperties.FlowDirection,
++			properties.TextLineBounds,
++			properties.FlowDirection,
++			alignment == TextAlignment.DetectFromContent ? null : alignment,
++			properties.TextWrapping,
++			TextTrimming.None,
++			isSpellCheckEnabled: false,
++			listener,
++			includeTrailingWhitespaceInMeasurement: false,
++			defaultTabStop: 0,
++			endingParagraphLayout: null,
++			endingParagraphAlignment: null,
++			foreground,
++			alignmentIncludesTrailingWhitespace: false,
++			ignoreTrailingCharacterSpacing: false,
+ 			out _,
+-			resumeCharIndex,
+-			out resumeLineIndex,
+-			container => source.FormatInlineObject(container, (float)wrappingWidth));
++			resumeAt: resumeAt,
++			lineCollapses: collapses,
++			hostedObjects: hostedMetrics,
++			trackWidthReuse: trackWidthReuse);
++	}
+ }
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLine.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLine.cs
+index 8dbbcc29aaa..78e1e6a9dbf 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLine.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLine.cs
+@@ -7,22 +7,16 @@
+ using System;
+ using System.Collections.Generic;
+ using Windows.Foundation;
+-using Microsoft.UI.Xaml.Documents.TextFormatting;
+-using Uno.UI.Composition.Drawing;
+ 
+ namespace Microsoft.UI.Xaml.Documents.RichTextServices;
+ 
+ /// <summary>
+-/// Skia implementation of <see cref="TextLine"/>. Wraps a single ParsedText
+-/// <see cref="RenderLine"/> and projects its metrics onto the WinUI TextLine
+-/// surface. Glyph rendering of the paragraph goes through ParsedText.Draw, so
+-/// per-line drawing, caret navigation and collapsing are filled in by later
+-/// stages.
++/// Projects one line of a shared paragraph layout onto the WinUI TextLine contract.
+ /// </summary>
+ internal sealed class SkiaTextLine : TextLine
+ {
+-	private readonly ParsedText _parsedText;
+-	private readonly RenderLine _renderLine;
++	private readonly IParsedText _layout;
++	private readonly SkiaTextFormatter.CollapsibleParagraph? _collapsible;
+ 	private readonly int _lineIndex;
+ 	private readonly TextParagraphProperties _paragraphProperties;
+ 
+@@ -33,345 +27,86 @@ internal sealed class SkiaTextLine : TextLine
+ 	private readonly float _lineTop;
+ 
+ 	public SkiaTextLine(
+-		ParsedText parsedText,
+-		RenderLine renderLine,
++		IParsedText layout,
++		UnicodeText unicode,
+ 		int lineIndex,
+ 		SkiaTextLineBreak? lineBreak,
+-		TextParagraphProperties paragraphProperties)
++		TextParagraphProperties paragraphProperties,
++		SkiaTextFormatter.CollapsibleParagraph? collapsible = null)
+ 	{
+-		_parsedText = parsedText;
+-		_renderLine = renderLine;
++		_layout = layout;
++		_collapsible = collapsible;
+ 		_lineIndex = lineIndex;
+ 		_paragraphProperties = paragraphProperties;
+ 		m_pTextLineBreak = lineBreak;
+ 
+-		m_width = renderLine.WidthWithoutTrailingSpaces;
+-		m_widthIncludingTrailingWhitespace = renderLine.Width;
+-		m_height = renderLine.Height;
+-		m_textHeight = renderLine.Height;
+-
+-		// RenderLine.BaselineOffsetY is measured upwards from the line bottom and
+-		// is negative above the baseline; TextLine.Baseline is measured downwards
+-		// from the line top, so Baseline = Height + BaselineOffsetY.
+-		m_baseline = renderLine.Height + renderLine.BaselineOffsetY;
+-		m_textBaseline = m_baseline;
+-
+-		var alignment = parsedText.TextAlignment;
+-		if (parsedText.FlowDirection == FlowDirection.RightToLeft)
+-		{
+-			alignment = alignment switch
+-			{
+-				TextAlignment.Left => TextAlignment.Right,
+-				TextAlignment.Right => TextAlignment.Left,
+-				_ => alignment,
+-			};
+-		}
+-
+-		// WinUI justifies inside line formatting, so a justified wrapped line's own width is
+-		// already the column width (LsTextLine.cpp:1197-1201). ParsedText justifies at draw time
+-		// by spreading the spaces, so the width has to be restated here or the paragraph reports
+-		// - and is arranged at - the unjustified width.
+-		if (alignment == TextAlignment.Justify && renderLine.Wraps)
+-		{
+-			var columnWidth = (float)parsedText.AvailableSize.Width;
+-			if (columnWidth > m_width)
+-			{
+-				m_width = columnWidth;
+-				m_widthIncludingTrailingWhitespace = Math.Max(m_widthIncludingTrailingWhitespace, columnWidth);
+-			}
+-		}
+-
+-		var (lineOffset, _) = renderLine.GetOffsets((float)parsedText.AvailableSize.Width, alignment);
+-		m_start = lineOffset;
+-
+-		ComputeCharacterCounts(renderLine, out m_length, out m_trailingWhitespaceLength, out m_newlineLength);
+-
+-		// ParagraphTextSource::GetTextRun always yields an EndOfParagraphRun for the paragraph terminator,
+-		// so even a content-free paragraph formats a line of non-zero length. ParsedText has no such run,
+-		// and PageNode::MeasureCore reads a zero-length child as "no content fit" and breaks the page -
+-		// which silently drops every later paragraph.
+-		if (m_length == 0 && parsedText.IsEmpty && parsedText.LineCount == 1)
+-		{
+-			m_length = 1;
+-		}
+-
+-		m_dependentLength = 0;
+-		m_overhangLeading = 0;
+-		m_overhangTrailing = 0;
+-
+-		// Alignment follows reading order when the detected paragraph direction matches the one
+-		// specified on the paragraph properties.
+-		m_alignmentFollowsReadingOrder = DetectedDirection(parsedText) == paragraphProperties.FlowDirection;
+-
+-		var intervals = parsedText.GetLineIntervals();
+-		_startIndex = lineIndex < intervals.Count ? intervals[lineIndex].start : 0;
+-
+-		float top = 0;
+-		var renderLines = parsedText.RenderLines;
+-		for (var i = 0; i < lineIndex && i < renderLines.Count; i++)
+-		{
+-			top += renderLines[i].Height;
+-		}
+-		_lineTop = top;
++		var line = layout.GetVisualLine(lineIndex);
++		var (width, trailingWhitespaceLength, newlineLength) = unicode.GetLineMetrics(lineIndex);
++		_startIndex = line.Start;
++		_lineTop = (float)line.Bounds.Y;
++		m_start = line.Bounds.X;
++		m_width = width;
++		m_widthIncludingTrailingWhitespace = line.Bounds.Width;
++		m_height = m_textHeight = line.Bounds.Height;
++		m_baseline = m_textBaseline = line.Baseline - line.Bounds.Y;
++		// EndOfParagraphRun gives a content-free paragraph a position in the block tree.
++		m_length = (uint)(line.Length == 0 && lineIndex == 0 && layout.VisualLineCount == 1 ? 1 : line.Length);
++		m_trailingWhitespaceLength = (uint)trailingWhitespaceLength;
++		m_newlineLength = (uint)newlineLength;
++		m_alignmentFollowsReadingOrder = DetectedDirection(layout) == paragraphProperties.FlowDirection;
+ 	}
+ 
+-	private static FlowDirection DetectedDirection(ParsedText parsedText)
++	private static FlowDirection DetectedDirection(IParsedText parsedText)
+ 		=> parsedText.IsBaseDirectionRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+ 
+ 	// One past this line's last character, in the same space as _startIndex.
+ 	private int LineEndIndex => _startIndex + (int)m_length;
+ 
+-	// The render line this text line wraps.
+-	internal RenderLine RenderLine => _renderLine;
+-
+-	// The whole-paragraph ParsedText this line was vended from. All SkiaTextLines of a
+-	// paragraph share one ParsedText (the SkiaTextFormatter cache); the render path
+-	// (RichTextVisual.Paint) draws the paragraph once via ParsedText.Draw.
+-	internal ParsedText ParsedText => _parsedText;
++	// RichTextVisual uses the shared layout to paint the arranged paragraph slice.
++	internal IParsedText ParsedText => _collapsible?.Layout ?? _layout;
+ 
+ 	// The zero-based index of this line within its paragraph.
+ 	internal int LineIndex => _lineIndex;
+ 
+-	// Counts UTF-16 code units like ParsedText.GetLineIntervals, so that character offsets reported by the
+-	// layout tree line up with ParsedText hit-testing.
+-	private static void ComputeCharacterCounts(
+-		RenderLine line,
+-		out uint length,
+-		out uint trailingWhitespaceLength,
+-		out uint newlineLength)
+-	{
+-		uint total = 0;
+-		uint trailing = 0;
+-		uint newline = 0;
+-
+-		var spans = line.SegmentSpans;
+-		for (var i = 0; i < spans.Count; i++)
+-		{
+-			var span = spans[i];
+-			total += (uint)span.CharacterLengthWithNewLine;
+-
+-			if (i == spans.Count - 1)
+-			{
+-				trailing = (uint)span.TrailingSpaces;
+-				newline = span.EndsInNewLine ? (uint)span.Segment.LineBreakLength : 0;
+-			}
+-		}
+-
+-		length = total;
+-		trailingWhitespaceLength = trailing;
+-		newlineLength = newline;
+-	}
+-
+-	// Adds the containers of every embedded object on this line to the given set.
+ 	internal void CollectInlineObjects(HashSet<InlineUIContainer> containers)
+ 	{
+-		foreach (var segmentSpan in _renderLine.SegmentSpans)
++		if (ParsedText is HostedObjectLayout hosted)
+ 		{
+-			if (segmentSpan.Segment.Inline is InlineUIContainer container && segmentSpan.Segment.IsInlineObject)
++			foreach (var entry in hosted.GetObjects(_lineIndex))
+ 			{
+-				containers.Add(container);
++				containers.Add(entry.Container);
+ 			}
+ 		}
+ 	}
+ 
+-	//------------------------------------------------------------------------
+-	//  Summary:
+-	//      Positions the embedded inline objects of this line. Glyph layout is fixed once
+-	//      ParsedText has run, so only object runs need arranging.
+-	//------------------------------------------------------------------------
+ 	public override void Arrange(Rect bounds)
+ 	{
+-		var x = (float)bounds.X;
+-		if (_renderLine is { CollapsingSymbol: { } symbol, CollapsingSymbolLeads: true })
++		if (ParsedText is HostedObjectLayout hosted)
+ 		{
+-			x += symbol.Width;
+-		}
+-
+-		foreach (var segmentSpan in _renderLine.RenderOrderedSegmentSpans)
+-		{
+-			if (segmentSpan.Segment.ObjectRun is { } objectRun)
++			var layout = hosted.Text;
++			foreach (var entry in hosted.GetObjects(_lineIndex))
+ 			{
+-				// Align the object's ascent to the line's ascent, so its baseline sits on the line's baseline.
+-				var objectTop = (float)bounds.Y + (m_baseline - segmentSpan.Segment.ObjectMetrics.Baseline);
+-				objectRun.Arrange(new Point(x, objectTop));
++				var rect = layout.GetRectForIndex(entry.Index);
++				entry.Run!.Arrange(new Point(bounds.X + rect.X - m_start, bounds.Y + m_baseline - entry.Metrics.Baseline));
+ 			}
+-
+-			x += segmentSpan.Width;
+ 		}
+ 	}
+ 
+ 	public override void Draw(TextDrawingContext drawingContext, Point origin, double viewportWidth)
+-		=> throw new NotSupportedException(
+-			"TODO Uno (Stage 6): per-line drawing. Paragraph rendering currently goes through ParsedText.Draw.");
++		=> throw new NotSupportedException("RichTextBlock paints the arranged paragraph slice in RichTextVisual.");
+ 
+-	// TextLine::Collapse — trims the line's glyphs to fit collapsingWidth once the symbol is accounted
+-	// for, then hangs the symbol off the RenderLine so the paragraph paints it after the kept glyphs.
+ 	public override TextLine Collapse(double collapsingWidth, TextTrimming collapsingStyle, TextCollapsingSymbol? collapsingSymbol)
+ 	{
+-		if (_collapsed ||
+-			collapsingSymbol is not TextCollapsingCharacters symbol ||
++		if (_collapsed || _collapsible is null || collapsingSymbol is not TextCollapsingCharacters symbol ||
+ 			collapsingStyle is not (TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis))
+ 		{
+ 			return this;
+ 		}
+ 
+-		// LsTextLine::FormatCollapsed - the formatting width excludes the symbol and never goes negative.
+-		var available = Math.Max(0f, (float)(collapsingWidth - symbol.Width));
+-
+-		// Line Services formats the collapsed line from its first character, so the logical end is what goes.
+-		var kept = TrimSpansToWidth(_renderLine.SegmentSpans, available, collapsingStyle);
+-		if (kept is null)
+-		{
+-			// Everything fits; nothing to collapse.
+-			return this;
+-		}
+-
+-		var collapsed = _renderLine.CollapseTo(kept, ShapeSymbol(symbol), symbolLeads: _parsedText.IsReadingOrderRightToLeft());
+-
+-		_parsedText.ReplaceRenderLine(_lineIndex, collapsed);
+-
+-		return new SkiaTextLine(_parsedText, collapsed, _lineIndex, null, _paragraphProperties) { _collapsed = true };
+-	}
+-
+-	// Returns the spans to keep, or null when the line already fits. CharacterEllipsis cuts at the last
+-	// glyph that fits; WordEllipsis then backs up to the end of the previous word. Line Services never
+-	// formats an empty line, so a line with no room keeps its first cluster and overflows.
+-	private static List<RenderSegmentSpan>? TrimSpansToWidth(
+-		IReadOnlyList<RenderSegmentSpan> spans,
+-		float available,
+-		TextTrimming collapsingStyle)
+-	{
+-		var kept = new List<RenderSegmentSpan>();
+-		var width = 0f;
+-
+-		foreach (var span in spans)
+-		{
+-			if (width + span.Width <= available)
+-			{
+-				width += span.Width;
+-				kept.Add(span);
+-				continue;
+-			}
+-
+-			// This span is where the line runs out of room. Keep as many of its glyphs as fit.
+-			if (span.Segment.IsInlineObject)
+-			{
+-				// An object never breaks: as in WinUI, the collapsed line keeps the one that overflows.
+-				kept.Add(span);
+-				return kept;
+-			}
+-
+-			var glyphs = span.Segment.Glyphs;
+-			var keptGlyphs = 0;
+-			var keptWidth = 0f;
+-
+-			for (var i = 0; i < span.GlyphsLength; i++)
+-			{
+-				var advance = GetGlyphAdvance(glyphs[span.GlyphsStart + i], span.CharacterSpacing);
+-				if (width + keptWidth + advance > available)
+-				{
+-					break;
+-				}
+-
+-				keptWidth += advance;
+-				keptGlyphs++;
+-			}
+-
+-			// A cluster is never split.
+-			while (keptGlyphs > 0 && keptGlyphs < span.GlyphsLength && glyphs[span.GlyphsStart + keptGlyphs].Cluster == glyphs[span.GlyphsStart + keptGlyphs - 1].Cluster)
+-			{
+-				keptGlyphs--;
+-				keptWidth -= GetGlyphAdvance(glyphs[span.GlyphsStart + keptGlyphs], span.CharacterSpacing);
+-			}
+-
+-			if (collapsingStyle == TextTrimming.WordEllipsis)
+-			{
+-				// Back up to the end of the previous word so the ellipsis does not cut mid-word.
+-				var wordEnd = keptGlyphs;
+-				while (wordEnd > 0 && !IsBreakOpportunity(span, wordEnd - 1))
+-				{
+-					wordEnd--;
+-				}
+-
+-				if (wordEnd > 0)
+-				{
+-					keptWidth = 0f;
+-					for (var i = 0; i < wordEnd; i++)
+-					{
+-						keptWidth += GetGlyphAdvance(glyphs[span.GlyphsStart + i], span.CharacterSpacing);
+-					}
+-
+-					keptGlyphs = wordEnd;
+-				}
+-			}
+-
+-			if (keptGlyphs == 0 && kept.Count == 0)
+-			{
+-				if (span.GlyphsLength == 0)
+-				{
+-					kept.Add(span);
+-					return kept;
+-				}
+-
+-				var cluster = glyphs[span.GlyphsStart].Cluster;
+-				do
+-				{
+-					keptWidth += GetGlyphAdvance(glyphs[span.GlyphsStart + keptGlyphs], span.CharacterSpacing);
+-					keptGlyphs++;
+-				}
+-				while (keptGlyphs < span.GlyphsLength && glyphs[span.GlyphsStart + keptGlyphs].Cluster == cluster);
+-			}
+-
+-			if (keptGlyphs > 0)
+-			{
+-				kept.Add(span with
+-				{
+-					GlyphsLength = keptGlyphs,
+-					CharacterLength = span.GetCharacterOffset(keptGlyphs),
+-					TrailingSpaces = 0,
+-					Width = keptWidth,
+-					WidthWithoutTrailingSpaces = keptWidth,
+-				});
+-			}
+-
+-			// The line did not fit, so it is collapsed even when no glyph of this span survives.
+-			return kept;
+-		}
+-
+-		return null;
+-	}
+-
+-	private static float GetGlyphAdvance(GlyphInfo glyph, float characterSpacing)
+-		=> glyph.AdvanceX > 0 ? glyph.AdvanceX + characterSpacing : glyph.AdvanceX;
+-
+-	private static bool IsBreakOpportunity(RenderSegmentSpan span, int index)
+-	{
+-		var text = span.Segment.Text;
+-		var offset = span.Segment.GetCharacterOffset(span.GlyphsStart + index);
+-		return offset >= 0 && offset < text.Length && char.IsWhiteSpace(text[offset]);
+-	}
+-
+-	private static CollapsedLineSymbol ShapeSymbol(TextCollapsingCharacters symbol)
+-	{
+-		var font = symbol.FontDetails;
+-		Span<char> text = stackalloc char[1];
+-		text[0] = symbol.CollapsingChar;
+-
+-		// GlyphRun advances are already in pixels at the font's size, so no text scale is applied here.
+-		var run = font.FontHandle.Shape(text, TextDirection.LeftToRight);
+-
+-		var glyphs = new ushort[run.Count];
+-		var advances = new float[run.Count];
+-		var width = 0f;
+-
+-		for (var i = 0; i < run.Count; i++)
+-		{
+-			glyphs[i] = run.Glyphs[i];
+-			advances[i] = run.Advances[i];
+-			width += advances[i];
+-		}
+-
+-		return new CollapsedLineSymbol(font, glyphs, advances, width);
++		var layout = _collapsible.Collapse(_lineIndex, new UnicodeText.LineCollapse((float)collapsingWidth, collapsingStyle, symbol.FontDetails, (float)symbol.Width));
++		return layout.HasEllipsis(_lineIndex)
++			? new SkiaTextLine(_collapsible.Layout, layout, _lineIndex, null, _paragraphProperties, _collapsible) { _collapsed = true }
++			: this;
+ 	}
+ 
+ 	private bool _collapsed;
+@@ -379,14 +114,14 @@ internal sealed class SkiaTextLine : TextLine
+ 	public override bool HasCollapsed => _collapsed;
+ 
+ 	// Conservative: assume clusters may span multiple characters (surrogate pairs,
+-	// combining marks). Caret navigation re-derives clusters from the segment data.
++	// combining marks). Caret navigation uses the shaped clusters.
+ 	public override bool HasMultiCharacterClusters => true;
+ 
+ 	// Gets the character hit corresponding to the specified distance from the beginning of the line.
+ 	public override CharacterHit GetCharacterHitFromDistance(double distance)
+ 	{
+-		var point = new Point(m_start + distance, _lineTop + _renderLine.Height / 2.0);
+-		var index = _parsedText.GetIndexAt(point, ignoreEndingNewLine: false, extendedSelection: false);
++		var point = new Point(m_start + distance, _lineTop + m_height / 2.0);
++		var index = _layout.GetIndexAt(point, ignoreEndingNewLine: false, extendedSelection: true);
+ 
+ 		return new CharacterHit(Math.Clamp(index, _startIndex, LineEndIndex), 0);
+ 	}
+@@ -401,15 +136,18 @@ internal sealed class SkiaTextLine : TextLine
+ 		}
+ 
+ 		var index = Math.Clamp(characterHit.FirstCharacterIndex + characterHit.TrailingLength, _startIndex, LineEndIndex);
+-		return _parsedText.GetRectForIndex(index).X - m_start;
++		return _layout.GetRectForIndex(index).X - m_start;
+ 	}
+ 
++	private (int Start, int Length) GetCaretStop(int index)
++		=> _layout is HostedObjectLayout hosted ? hosted.GetCaretStop(index) : ((UnicodeText)_layout).GetCaretStop(index);
++
+ 	// Returns the leading edge of the nearest preceding cluster. If there is no previous character,
+ 	// the return value is exactly equal to characterHit. On input a non-zero trailing length means
+ 	// characterHit references the trailing edge of the indicated cluster.
+ 	public override CharacterHit GetPreviousCaretCharacterHit(CharacterHit characterHit)
+ 	{
+-		var (stopStart, _) = _parsedText.GetCaretStop(characterHit.FirstCharacterIndex);
++		var (stopStart, _) = GetCaretStop(characterHit.FirstCharacterIndex);
+ 
+ 		// From a leading edge exactly at a caret stop, move to the leading edge of the preceding cluster.
+ 		if (characterHit.TrailingLength == 0 && stopStart == characterHit.FirstCharacterIndex)
+@@ -419,7 +157,7 @@ internal sealed class SkiaTextLine : TextLine
+ 				return characterHit;
+ 			}
+ 
+-			(stopStart, _) = _parsedText.GetCaretStop(stopStart - 1);
++			(stopStart, _) = GetCaretStop(stopStart - 1);
+ 		}
+ 
+ 		return new CharacterHit(stopStart, 0);
+@@ -430,12 +168,12 @@ internal sealed class SkiaTextLine : TextLine
+ 	// the trailing edge of the returned cluster.
+ 	public override CharacterHit GetNextCaretCharacterHit(CharacterHit characterHit)
+ 	{
+-		var (stopStart, stopLength) = _parsedText.GetCaretStop(characterHit.FirstCharacterIndex);
++		var (stopStart, stopLength) = GetCaretStop(characterHit.FirstCharacterIndex);
+ 
+ 		// From the trailing edge of a caret stop, move to the trailing edge of the following cluster.
+ 		if (characterHit.TrailingLength != 0 && characterHit.FirstCharacterIndex + characterHit.TrailingLength == stopStart + stopLength)
+ 		{
+-			(stopStart, stopLength) = _parsedText.GetCaretStop(stopStart + stopLength);
++			(stopStart, stopLength) = GetCaretStop(stopStart + stopLength);
+ 		}
+ 
+ 		if (stopStart >= LineEndIndex)
+@@ -466,8 +204,8 @@ internal sealed class SkiaTextLine : TextLine
+ 
+ 		for (var i = start; i < end;)
+ 		{
+-			var rect = _parsedText.GetRectForIndex(i);
+-			var (stopStart, stopLength) = _parsedText.GetCaretStop(i);
++			var rect = _layout.GetRectForIndex(i);
++			var (stopStart, stopLength) = GetCaretStop(i);
+ 			i = Math.Max(i + 1, stopStart + stopLength);
+ 
+ 			var left = rect.X - m_start;
+@@ -496,7 +234,7 @@ internal sealed class SkiaTextLine : TextLine
+ 		return bounds.ToArray();
+ 	}
+ 
+-	public override FlowDirection GetDetectedParagraphDirection() => DetectedDirection(_parsedText);
++	public override FlowDirection GetDetectedParagraphDirection() => DetectedDirection(_layout);
+ 
+ 	public override FlowDirection GetParagraphDirection() => _paragraphProperties.FlowDirection;
+ }
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLineBreak.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLineBreak.cs
+index c947dae8041..e2ea14d8191 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLineBreak.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/SkiaTextLineBreak.cs
+@@ -13,19 +13,21 @@ namespace Microsoft.UI.Xaml.Documents.RichTextServices;
+ /// </summary>
+ internal sealed class SkiaTextLineBreak : TextLineBreak
+ {
+-	public SkiaTextLineBreak(TextSource textSource, ParsedText parsedText, double wrappingWidth, int nextLineIndex)
++	public SkiaTextLineBreak(TextSource textSource, IParsedText parsedText, double wrappingWidth, int nextLineIndex, SkiaTextFormatter.CollapsibleParagraph? collapsible)
+ 	{
+ 		TextSource = textSource;
+ 		ParsedText = parsedText;
+ 		WrappingWidth = wrappingWidth;
+ 		NextLineIndex = nextLineIndex;
++		Collapsible = collapsible;
+ 	}
+ 
+ 	public TextSource TextSource { get; }
+ 
+-	public ParsedText ParsedText { get; }
++	public IParsedText ParsedText { get; }
+ 
+ 	public double WrappingWidth { get; }
+ 
+ 	public int NextLineIndex { get; }
++	internal SkiaTextFormatter.CollapsibleParagraph? Collapsible { get; }
+ }
+diff --git a/src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs b/src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs
+index 4c888d529c7..32f708f8c1f 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/UnicodeText.cs
+@@ -66,6 +66,8 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		void Invalidate();
+ 	}
+ 
++	internal readonly record struct LineCollapse(float Width, TextTrimming Trimming, FontDetails Font, float SymbolWidth);
++
+ 	internal sealed class ShapingCache
+ 	{
+ 		private const int MaxEntries = 512;
+@@ -152,7 +154,11 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		float BaselineOffset,
+ 		bool Outline);
+ 
+-	private record struct Line(int start, int end, LinkedListNode<Cluster> clusterStart, LinkedListNode<Cluster> clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false);
++	private record struct Line(int start, int end, LinkedListNode<Cluster> clusterStart, LinkedListNode<Cluster> clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false)
++	{
++		internal int FirstLogicalClusterIndex { get; set; }
++		internal float? CollapseWidth { get; set; }
++	}
+ 	private readonly record struct TextDecorationDrawInfo(float X1, float X2, float Y, float Thickness, float FontSize, Color Color, global::Microsoft.UI.Text.UnderlineType Style);
+ 
+ 	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
+@@ -242,7 +248,6 @@ internal readonly partial struct UnicodeText : IParsedText
+ 	private readonly global::System.Runtime.CompilerServices.StrongBox<List<int>?> _wordBoundaries = new();
+ 
+ 	private List<int> WordBoundaries => _wordBoundaries.Value ??= _text.Length == 0 ? [] : GetWords(_text);
+-	private readonly List<LinkedListNode<Cluster>> _clustersInLogicalOrder;
+ 	private readonly LinkedList<Glyph> _glyphs;
+ 	private readonly List<(int end, FlowDirection direction)> _bidiBreaks;
+ 	private readonly List<RunBreak> _runBreaks;
+@@ -253,6 +258,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 	private readonly Size _availableSize;
+ 	private readonly bool _layoutUsesAvailableWidth;
+ 	private readonly bool _layoutUsesAvailableHeight;
++	private readonly (float Minimum, float Maximum)? _equivalentWidthRange;
+ 
+ 	internal unsafe UnicodeText(
+ 		Size availableSize,
+@@ -277,7 +283,11 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		bool ignoreTrailingCharacterSpacing,
+ 		out Size calculatedSize,
+ 		ShapingCache? shapingCache = null,
+-		bool suppressEndingNewLineLine = false)
++		bool suppressEndingNewLineLine = false,
++		int resumeAt = 0,
++		IReadOnlyDictionary<int, LineCollapse>? lineCollapses = null,
++		Dictionary<int, InlineObjectInfo>? hostedObjects = null,
++		bool trackWidthReuse = false)
+ 	{
+ 		CI.Assert(maxLines >= 0);
+ 		_endingParagraphLayout = endingParagraphLayout;
+@@ -296,14 +306,14 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		var allRunsLtr = true;
+ 		string? singleInlineText = null;
+ 		var nonEmptyInlines = 0;
+-		Dictionary<int, InlineObjectInfo>? inlineObjects = null;
++		Dictionary<int, InlineObjectInfo>? inlineObjects = hostedObjects;
+ 		List<(int end, TextAlignment alignment)>? paragraphAlignments = null;
+ 		List<(int end, ParagraphLayoutInfo layout)>? paragraphLayouts = null;
+ 		var hasBaselineOffsets = false;
+ 
+ 		foreach (var inline in inlines)
+ 		{
+-			var inlineText = inline.GetText();
++			var inlineText = hostedObjects is not null && inline is InlineUIContainer ? "\uFFFC" : inline.GetText();
+ 			if (string.IsNullOrEmpty(inlineText))
+ 			{
+ 				continue;
+@@ -435,7 +445,6 @@ internal readonly partial struct UnicodeText : IParsedText
+ 			_indexToCluster = [];
+ 			_inlineObjects = null;
+ 			_tabLeaders = null;
+-			_clustersInLogicalOrder = [];
+ 			_glyphs = [];
+ 			_bidiBreaks = [];
+ 			return;
+@@ -446,7 +455,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		// NoWrap ASCII text without mandatory breaks never consults intermediate line-break opportunities
+ 		// (no wrapping decisions, single line), so the ICU pass is skipped. Word trimming picks its ellipsis
+ 		// position from the same list, so it still needs the real boundaries.
+-		if (allAscii && textWrapping is TextWrapping.NoWrap && textTrimming is not TextTrimming.WordEllipsis && IsAsciiWithoutLineBreaks(_text))
++		if (allAscii && textWrapping is TextWrapping.NoWrap && textTrimming is not TextTrimming.WordEllipsis && lineCollapses is null && IsAsciiWithoutLineBreaks(_text))
+ 		{
+ 			lineOpportunityBreaks.Add(_text.Length);
+ 		}
+@@ -454,6 +463,14 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		{
+ 			AppendBoundaries(/* Line */ 2, _text, 0, lineOpportunityBreaks);
+ 		}
++		if (resumeAt > 0 && resumeAt < _text.Length)
++		{
++			var boundary = lineOpportunityBreaks.BinarySearch(resumeAt);
++			if (boundary < 0)
++			{
++				lineOpportunityBreaks.Insert(~boundary, resumeAt);
++			}
++		}
+ 
+ 		_bidiBreaks = new List<(int end, FlowDirection direction)>();
+ 		var trivialLtr = allAscii && allRunsLtr && flowDirection is FlowDirection.LeftToRight && paragraphLayouts is null;
+@@ -609,6 +626,10 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		}
+ 
+ 		Dictionary<int, global::Microsoft.UI.Text.TabLeader>? tabLeaders = null;
++		var trackWidth = trackWidthReuse && !_rtl && textAlignment == TextAlignment.Left
++			&& textWrapping != TextWrapping.NoWrap && paragraphLayouts is null && paragraphAlignments is null;
++		var minimumWidth = 0f;
++		var maximumWidth = float.PositiveInfinity;
+ 		var lines = new List<Line>();
+ 		{ // line breaking
+ 			float lineWidth = 0;
+@@ -736,7 +757,13 @@ internal readonly partial struct UnicodeText : IParsedText
+ 						maxHeightFontDetailsInChunkUnderTest = currentClusterBreak.Value.fontDetails;
+ 					}
+ 
+-					if (textWrapping is TextWrapping.Wrap && chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth > effectiveAvailableWidth)
++					var chunkContentWidth = chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth;
++					if (trackWidth && textWrapping is TextWrapping.Wrap)
++					{
++						TrackWidthComparison(chunkContentWidth, effectiveAvailableWidth, ref minimumWidth, ref maximumWidth);
++					}
++
++					if (textWrapping is TextWrapping.Wrap && chunkContentWidth > effectiveAvailableWidth)
+ 					{
+ 						// The chunk being built can't fit on an empty line on its own — we have to break mid-chunk.
+ 						// If it can fit on a line, then it will be moved as a whole to the next line during the
+@@ -807,7 +834,13 @@ internal readonly partial struct UnicodeText : IParsedText
+ 					// WinUI can always break after tabs, even in scenarios where ICU doesn't consider it a line break opportunity, so we follow suit
+ 					if (currentClusterBreak.Value.end == lineOpportunityBreaks[lineOpportunityBreakIndex] || currentClusterBreak.Value.containsTab)
+ 					{
+-						if (lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth > effectiveAvailableWidth)
++						var candidateWidth = lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth;
++						if (trackWidth && currentLineEnd != -1)
++						{
++							TrackWidthComparison(candidateWidth, effectiveAvailableWidth, ref minimumWidth, ref maximumWidth);
++						}
++
++						if (candidateWidth > effectiveAvailableWidth)
+ 						{
+ 							if (textWrapping is not TextWrapping.NoWrap && currentLineEnd != -1)
+ 							{
+@@ -857,7 +890,9 @@ internal readonly partial struct UnicodeText : IParsedText
+ 							}
+ 						}
+ 
+-						if (IsLineBreak(_text, currentClusterBreak.Value.end))
++						// Overflow may pick a different width but starts at the preceding page's
++						// break. Keep the prefix for shaping and paragraph-relative positions.
++						if (currentLineEnd == resumeAt || IsLineBreak(_text, currentLineEnd))
+ 						{
+ 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine, lines.Count == 0, false);
+ 							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+@@ -935,10 +970,30 @@ internal readonly partial struct UnicodeText : IParsedText
+ 					- GetParagraphLeftInset(trimPl, line.isFirstLineOfParagraph)
+ 					- GetParagraphRightInset(trimPl, line.isFirstLineOfParagraph))
+ 				: (float)availableSize.Width;
+-			if (textTrimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis && (line.widthWithoutTrailingSpaces > trimAvailableWidth || isEarlyLastLine))
++			var trimming = textTrimming;
++			var collapseRequested = false;
++			FontDetails? trimFont = null;
++			LinkedListNode<Cluster>? overflowingHostedObject = null;
++			if (lineCollapses is not null && lineCollapses.TryGetValue(lineIndex, out var collapse))
++			{
++				collapseRequested = true;
++				trimming = collapse.Trimming;
++				trimAvailableWidth = collapse.Width;
++				trimFont = collapse.Font;
++				if (hostedObjects is not null)
++				{
++					overflowingHostedObject = GetOverflowingHostedObject(line, Math.Max(0, collapse.Width - collapse.SymbolWidth), hostedObjects);
++				}
++			}
++
++			if (trimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis && (line.widthWithoutTrailingSpaces > trimAvailableWidth || isEarlyLastLine || collapseRequested))
+ 			{
+ 				IEnumerable<LinkedListNode<Cluster>> possibleTrimPoints;
+-				if (textTrimming is TextTrimming.WordEllipsis)
++				if (overflowingHostedObject is not null)
++				{
++					possibleTrimPoints = [overflowingHostedObject];
++				}
++				else if (trimming is TextTrimming.WordEllipsis)
+ 				{
+ 					(possibleTrimPoints, nextTrimPointLookupStart) = EnumeratePossibleWordTrimmingBreaks(line, lineOpportunityBreaks, nextTrimPointLookupStart);
+ 				}
+@@ -970,7 +1025,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 						lastClusterIncludedInLine = lastClusterIncludedInLine.Previous!;
+ 					}
+ 
+-					var trimFontDetails = trimPoint.Value.fontDetails;
++					var trimFontDetails = trimFont ?? trimPoint.Value.fontDetails;
+ 					if (!trimFontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
+ 					{
+ 						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener) ?? trimFontDetails;
+@@ -1012,7 +1067,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 							-1,
+ 							-1);
+ 						var ellipsisNode = trimPoint.List!.AddAfter(trimPoint, ellipsisCluster);
+-						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end };
++						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end, CollapseWidth = collapseRequested ? trimAvailableWidth : null };
+ 						break;
+ 					}
+ 				}
+@@ -1043,11 +1098,14 @@ internal readonly partial struct UnicodeText : IParsedText
+ 
+ 		float maxLineWidth = 0;
+ 		Dictionary<(IFont font, string text), MarkerShape>? markerShapes = null;
+-		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>();
+-		_clustersInLogicalOrder = new();
++		// Every shaped cluster has a line when layout ran to completion without trimming.
++		var clusterIndexCapacity = !endedEarly && textTrimming == TextTrimming.None ? clusterBreaks.Count : 0;
++		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>(clusterIndexCapacity);
+ 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
+ 		{
+ 			var line = lines[lineIndex];
++			line.FirstLogicalClusterIndex = _indexToCluster.Count;
++			lines[lineIndex] = line;
+ 			var paragraphLeft = line.paragraphLayout is { } widthLayout
+ 				? GetParagraphLeftInset(widthLayout, line.isFirstLineOfParagraph)
+ 				: 0;
+@@ -1070,7 +1128,6 @@ internal readonly partial struct UnicodeText : IParsedText
+ 			{
+ 				node.Value = node.Value with { lineIndex = lineIndex };
+ 				_indexToCluster.Add((node.Value.start, node.Value.end, node));
+-				_clustersInLogicalOrder.Add(node);
+ 				if (node == line.clusterLast)
+ 				{
+ 					break;
+@@ -1231,6 +1288,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		}
+ 		calculatedSize = new Size(maxLineWidth, finalHeight);
+ 		_availableSize = availableSize;
++		_equivalentWidthRange = trackWidth ? (minimumWidth, maximumWidth) : null;
+ 		_layoutUsesAvailableWidth = textWrapping != TextWrapping.NoWrap
+ 			|| textTrimming != TextTrimming.None
+ 			|| _rtl
+@@ -1241,6 +1299,21 @@ internal readonly partial struct UnicodeText : IParsedText
+ 			|| endingParagraphLayout is not null;
+ 	}
+ 
++	private static void TrackWidthComparison(float contentWidth, float availableWidth, ref float minimum, ref float maximum)
++	{
++		if (contentWidth > availableWidth)
++		{
++			maximum = Math.Min(maximum, contentWidth);
++		}
++		else
++		{
++			minimum = Math.Max(minimum, contentWidth);
++		}
++	}
++
++	internal bool CanReuseAtWidth(double width)
++		=> _equivalentWidthRange is { } range && (float)width >= range.Minimum && (float)width < range.Maximum;
++
+ 	/// <summary>
+ 	/// Whether laying the same text out in <paramref name="availableSize"/> would give this exact result, because the
+ 	/// dimensions that differ from the size this was parsed with are not ones the layout depends on.
+@@ -1267,23 +1340,38 @@ internal readonly partial struct UnicodeText : IParsedText
+ 	{
+ 		for (var i = line.clusterLast; ; i = i.Previous!)
+ 		{
++			yield return i;
++
+ 			if (i == line.clusterStart)
+ 			{
+ 				yield break;
+ 			}
++		}
++	}
+ 
+-			yield return i;
++	private static LinkedListNode<Cluster>? GetOverflowingHostedObject(Line line, float availableWidth, Dictionary<int, InlineObjectInfo> hostedObjects)
++	{
++		var width = 0f;
++		for (var node = line.clusterStart; node != line.clusterLast.Next; node = node.Next!)
++		{
++			width += node.Value.width;
++			if (width > availableWidth)
++			{
++				// Line Services retains the inline object when it crosses the collapse edge.
++				return hostedObjects.ContainsKey(node.Value.start) ? node : null;
++			}
+ 		}
++		return null;
+ 	}
+ 
+ 	private static (IEnumerable<LinkedListNode<Cluster>> possibleTrimPoints, int nextLookupStart) EnumeratePossibleWordTrimmingBreaks(Line line, List<int> lineBreakOpportunities, int lineBreakOpportunitiesLookupStart)
+ 	{
+ 		var possibleTrimPoints = new Stack<LinkedListNode<Cluster>>();
+ 		var currentCluster = line.clusterStart;
+-		for (var currentlineBreakOpportunity = lineBreakOpportunities[lineBreakOpportunitiesLookupStart];
+-			 lineBreakOpportunitiesLookupStart < lineBreakOpportunities.Count && (currentlineBreakOpportunity = lineBreakOpportunities[lineBreakOpportunitiesLookupStart]) <= line.end;
++		for (; lineBreakOpportunitiesLookupStart < lineBreakOpportunities.Count && lineBreakOpportunities[lineBreakOpportunitiesLookupStart] <= line.end;
+ 			 lineBreakOpportunitiesLookupStart++)
+ 		{
++			var currentlineBreakOpportunity = lineBreakOpportunities[lineBreakOpportunitiesLookupStart];
+ 			while (currentCluster.Value.end < currentlineBreakOpportunity)
+ 			{
+ 				currentCluster = currentCluster.Next!;
+@@ -1295,7 +1383,29 @@ internal readonly partial struct UnicodeText : IParsedText
+ 			}
+ 		}
+ 
+-		return (possibleTrimPoints, lineBreakOpportunitiesLookupStart);
++		return (EnumerateWordThenCharacterTrimmingBreaks(line, possibleTrimPoints), lineBreakOpportunitiesLookupStart);
++	}
++
++	private static IEnumerable<LinkedListNode<Cluster>> EnumerateWordThenCharacterTrimmingBreaks(Line line, Stack<LinkedListNode<Cluster>> wordBreaks)
++	{
++		var lastCharacterCandidate = line.clusterLast;
++		foreach (var wordBreak in wordBreaks)
++		{
++			yield return wordBreak;
++
++			if (wordBreak == line.clusterStart)
++			{
++				yield break;
++			}
++
++			lastCharacterCandidate = wordBreak.Previous!;
++		}
++
++		// If the first word cannot fit with the ellipsis, try its individual clusters.
++		foreach (var characterBreak in EnumeratePossibleCharacterTrimmingBreaks(line with { clusterLast = lastCharacterCandidate }))
++		{
++			yield return characterBreak;
++		}
+ 	}
+ 
+ 	// Walks the intersection of run, script, bidi and font breaks without materializing a list of shaping runs.
+@@ -1516,26 +1626,32 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		return path.Build();
+ 	}
+ 
+-	// firstLine/lineCount exist for paragraphs broken across a page break. TextBlock never pages, so
+-	// they are always the full range here.
+ 	public void Draw(UIElement owner, in Visual.PaintingSession session,
+ 		(int index, CompositionBrush brush, float thickness)? caret, // null to skip drawing a caret
+ 		IEnumerable<TextHighlighter> highlighters,
+ 		(int startIndex, int length)? compositionRange,
+ 		int firstLine = 0,
+ 		int lineCount = int.MaxValue)
+-	{
+-		global::System.Diagnostics.Debug.Assert(firstLine == 0 && lineCount == int.MaxValue, "TextBlock does not page its content.");
+-		Draw(owner, session, caret, highlighters, compositionRange, false, null);
+-	}
++		=> Draw(owner, session, caret, highlighters, compositionRange, false, null, firstLine, lineCount);
+ 
+ 	internal void Draw(UIElement owner, in Visual.PaintingSession session,
+ 		(int index, CompositionBrush brush, float thickness)? caret,
+ 		IEnumerable<TextHighlighter> highlighters,
+ 		(int startIndex, int length)? compositionRange,
+ 		bool suppressBackplate,
+-		Color? foregroundOverride)
++		Color? foregroundOverride,
++		int firstLine = 0,
++		int lineCount = int.MaxValue)
+ 	{
++		var endLine = firstLine + Math.Min(lineCount, VisualLineCount - firstLine);
++		if (firstLine >= endLine)
++		{
++			return;
++		}
++
++		var firstCluster = firstLine < _lines.Count ? _lines[firstLine].FirstLogicalClusterIndex : _indexToCluster.Count;
++		var endCluster = endLine < _lines.Count ? _lines[endLine].FirstLogicalClusterIndex : _indexToCluster.Count;
++		var sliceTop = firstLine == 0 ? 0 : (float)GetVisualLine(firstLine).Bounds.Y;
+ 		var useHighContrastAdjustment = owner.UseHighContrastAdjustment();
+ 		var effectiveOpacity = useHighContrastAdjustment && session.Opacity > 0
+ 			? 1f
+@@ -1579,17 +1695,19 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		var highlighterSlices = highlighterSlicer.GetSegments();
+ 		var highlighterIndex = 0;
+ 		Rect? pendingHighContrastBackplate = null;
+-		for (var clusterIndex = 0; clusterIndex < _clustersInLogicalOrder.Count; clusterIndex++)
++		for (var clusterIndex = firstCluster; clusterIndex < endCluster; clusterIndex++)
+ 		{
+-			var cluster = _clustersInLogicalOrder[clusterIndex];
+-			while (highlighterSlices[highlighterIndex].End <= cluster.Value.start)
++			var cluster = _indexToCluster[clusterIndex].cluster;
++			// A minimum-width collapsed line can keep its only cluster before the ellipsis.
++			var styleIndex = Math.Min(cluster.Value.start, _text.Length - 1);
++			while (highlighterSlices[highlighterIndex].End <= styleIndex)
+ 			{
+ 				highlighterIndex++;
+ 			}
+ 
+ 			var highlighter = highlighterSlices[highlighterIndex];
+ 
+-			while (_runBreaks[runBreakIndex].end <= cluster.Value.start)
++			while (_runBreaks[runBreakIndex].end <= styleIndex)
+ 			{
+ 				runBreakIndex++;
+ 			}
+@@ -1597,7 +1715,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 			// Word boundaries only place spell-check squiggles; computing them runs ICU word breaking on the first draw.
+ 			if (_corrections is not null)
+ 			{
+-				while (WordBoundaries[wordBoundariesIndex] <= cluster.Value.start)
++				while (WordBoundaries[wordBoundariesIndex] <= styleIndex)
+ 				{
+ 					wordBoundariesIndex++;
+ 				}
+@@ -1605,7 +1723,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 
+ 			var lineIndex = cluster.Value.lineIndex;
+ 			var line = _lines[lineIndex];
+-			var y = GetLineContentTop(lineIndex);
++			var y = GetLineContentTop(lineIndex) - sliceTop;
+ 			var unalignedX = cluster.Value.indexInLine == 0
+ 				? 0
+ 				: _xyTable[lineIndex].prefixSummedWidths[cluster.Value.indexInLine - 1].sumUntilAfterCluster;
+@@ -1870,7 +1988,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 						? new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX - caretThickness, y), new Point(cluster.Value.width + alignmentOffset + unalignedX, y + line.lineHeight))
+ 						: new Rect(new Point(alignmentOffset + unalignedX, y), new Point(alignmentOffset + unalignedX + caretThickness, y + line.lineHeight));
+ 				}
+-				else if (_endingNewLineLineHeight is null && caretIndex >= cluster.Value.start && clusterIndex == _clustersInLogicalOrder.Count - 1)
++				else if (_endingNewLineLineHeight is null && caretIndex >= cluster.Value.start && clusterIndex == _indexToCluster.Count - 1)
+ 				{
+ 					caretRect = cluster.Value.rtl
+ 						? new Rect(new Point(alignmentOffset + unalignedX - caretThickness, y), new Point(alignmentOffset + unalignedX, y + line.lineHeight))
+@@ -1916,7 +2034,10 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		// Draw paragraph list markers on the first visual line of each paragraph
+ 		DrawParagraphMarkers(
+ 			session,
+-			foregroundOverride ?? (useHighContrastAdjustment ? WithOpacity(highContrastForeground, effectiveOpacity) : null));
++			foregroundOverride ?? (useHighContrastAdjustment ? WithOpacity(highContrastForeground, effectiveOpacity) : null),
++			firstLine,
++			endLine,
++			sliceTop);
+ 
+ 		if (inlineObjectImages is not null)
+ 		{
+@@ -1941,10 +2062,10 @@ internal readonly partial struct UnicodeText : IParsedText
+ 					color, 1);
+ 		}
+ 
+-		if (caretRect is null && caret?.index == _text.Length) // ending new line or empty text
++		if (endLine == VisualLineCount && caretRect is null && caret?.index == _text.Length) // ending new line or empty text
+ 		{
+ 			var alignmentOffset = GetAlignmentOffsetForLine(null);
+-			var top = _endingLineContentTop;
++			var top = _endingLineContentTop - sliceTop;
+ 			var height = _endingNewLineLineHeight ?? _defaultFontDetails.LineHeight;
+ 			caretRect = IsLineRightToLeft(null)
+ 				? new Rect(new Point(alignmentOffset - caret.Value.thickness, top), new Point(alignmentOffset, top + height))
+@@ -1957,10 +2078,10 @@ internal readonly partial struct UnicodeText : IParsedText
+ 		}
+ 	}
+ 
+-	private void DrawParagraphMarkers(in Visual.PaintingSession session, Color? foregroundOverride)
++	private void DrawParagraphMarkers(in Visual.PaintingSession session, Color? foregroundOverride, int firstLine, int endLine, float sliceTop)
+ 	{
+ 		var runBreakIndex = 0;
+-		for (var lineIndex = 0; lineIndex < _lines.Count; lineIndex++)
++		for (var lineIndex = firstLine; lineIndex < Math.Min(endLine, _lines.Count); lineIndex++)
+ 		{
+ 			var line = _lines[lineIndex];
+ 			if (!line.isFirstLineOfParagraph
+@@ -1980,12 +2101,12 @@ internal readonly partial struct UnicodeText : IParsedText
+ 				layout,
+ 				font,
+ 				(float)_availableSize.Width,
+-				GetLineContentTop(lineIndex) + line.baselineOffset,
++				GetLineContentTop(lineIndex) - sliceTop + line.baselineOffset,
+ 				_runBreaks[runBreakIndex].foreground,
+ 				foregroundOverride);
+ 		}
+ 
+-		if (_endingNewLineLineHeight is not null
++		if (endLine > _lines.Count && _endingNewLineLineHeight is not null
+ 			&& _endingParagraphLayout is { MarkerText.Length: > 0 } endingLayout)
+ 		{
+ 			DrawParagraphMarker(
+@@ -1993,7 +2114,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 				endingLayout,
+ 				_defaultFontDetails.FontHandle,
+ 				(float)_availableSize.Width,
+-				_endingLineContentTop + _endingLineBaselineOffset,
++				_endingLineContentTop - sliceTop + _endingLineBaselineOffset,
+ 				_defaultForeground,
+ 				foregroundOverride);
+ 		}
+@@ -2472,6 +2593,42 @@ internal readonly partial struct UnicodeText : IParsedText
+ 
+ 	public int VisualLineCount => Math.Max(1, _lines.Count + (_endingNewLineLineHeight is null ? 0 : 1));
+ 
++	internal bool HasEllipsis(int lineIndex) => lineIndex < _lines.Count && _lines[lineIndex].hasEllipsis;
++	internal int GetVisibleLineEnd(int lineIndex)
++		=> lineIndex < _lines.Count && _lines[lineIndex] is { } line
++			? line.hasEllipsis ? (IsLineRightToLeft(line) ? line.clusterStart : line.clusterLast).Value.start : line.end
++			: _text.Length;
++
++	internal (float WidthWithoutTrailingWhitespace, int TrailingWhitespaceLength, int NewlineLength) GetLineMetrics(int lineIndex)
++	{
++		if (lineIndex >= _lines.Count)
++		{
++			return default;
++		}
++
++		var line = _lines[lineIndex];
++		var newlineLength = TrailingCRLFInLine(line);
++		var end = line.end - newlineLength;
++		var position = end;
++		while (position > line.start && char.IsWhiteSpace(_text[position - 1]))
++		{
++			position--;
++		}
++
++		return (line.widthWithoutTrailingSpaces, end - position, newlineLength);
++	}
++
++	internal (int Start, int Length) GetCaretStop(int index)
++	{
++		if (index < 0 || index >= _text.Length || _indexToCluster.Count == 0)
++		{
++			return (index, 1);
++		}
++
++		var cluster = GetClusterAt(index).Value;
++		return (cluster.start, cluster.end - cluster.start);
++	}
++
+ 	public TextVisualLineInfo GetVisualLine(int lineIndex)
+ 	{
+ 		if ((uint)lineIndex >= (uint)VisualLineCount)
+@@ -2746,7 +2903,7 @@ internal readonly partial struct UnicodeText : IParsedText
+ 	private float GetAlignmentOffsetForLine(Line? line)
+ 	{
+ 		var (lineWidth, lineWidthWithoutTrailingSpaces) = line is null ? (0, 0) : (line.Value.width, line.Value.widthWithoutTrailingSpaces);
+-		var totalWidth = (float)_availableSize.Width;
++		var totalWidth = line?.CollapseWidth ?? (float)_availableSize.Width;
+ 		var textAlignment = line?.textAlignment ?? _endingParagraphAlignment ?? _textAlignment;
+ 
+ 		// Paragraph indent adjustments: left indent shifts the content area right,
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/HostedObjectLayout.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/HostedObjectLayout.cs
+new file mode 100644
+index 00000000000..69212c04833
+--- /dev/null
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Skia/HostedObjectLayout.cs
+@@ -0,0 +1,123 @@
++#nullable enable
++
++using System.Collections.Generic;
++using Microsoft.UI.Composition;
++using Uno.UI.Composition.Drawing;
++using Windows.Foundation;
++using Windows.UI;
++
++namespace Microsoft.UI.Xaml.Documents.RichTextServices;
++
++// Hosted elements occupy a cluster in the layout while the text view counts only their surrounding text.
++internal sealed class HostedObjectLayout(UnicodeText text, IReadOnlyList<HostedObjectLayout.Entry> objects) : IParsedText
++{
++	internal readonly record struct Entry(int Index, InlineUIContainer Container, ObjectRun? Run, ObjectRunMetrics Metrics);
++
++	internal UnicodeText Text => text;
++
++	internal int ToTextIndex(int index)
++	{
++		if (index < 0)
++		{
++			return index;
++		}
++
++		return index - CountObjectsBefore(index, flattened: false, includeBoundary: false);
++	}
++
++	internal int ToLayoutIndex(int index, bool afterObjects = true)
++		=> index + CountObjectsBefore(index, flattened: true, includeBoundary: afterObjects);
++
++	private int CountObjectsBefore(int index, bool flattened, bool includeBoundary)
++	{
++		var first = 0;
++		var end = objects.Count;
++		while (first < end)
++		{
++			var middle = first + (end - first) / 2;
++			var objectIndex = objects[middle].Index - (flattened ? middle : 0);
++			if (objectIndex < index || (includeBoundary && objectIndex == index))
++			{
++				first = middle + 1;
++			}
++			else
++			{
++				end = middle;
++			}
++		}
++		return first;
++	}
++
++	internal IEnumerable<Entry> GetObjects(int lineIndex)
++	{
++		var line = text.GetVisualLine(lineIndex);
++		var end = text.GetVisibleLineEnd(lineIndex);
++		for (var i = CountObjectsBefore(line.Start, flattened: false, includeBoundary: false); i < objects.Count && objects[i].Index < end; i++)
++		{
++			var entry = objects[i];
++			if (entry.Run is not null)
++			{
++				yield return entry;
++			}
++		}
++	}
++
++	internal (int Start, int Length) GetCaretStop(int index)
++	{
++		var (start, length) = text.GetCaretStop(ToLayoutIndex(index));
++		return (ToTextIndex(start), ToTextIndex(start + length) - ToTextIndex(start));
++	}
++
++	public int VisualLineCount => text.VisualLineCount;
++	public bool IsBaseDirectionRightToLeft => text.IsBaseDirectionRightToLeft;
++	public float FirstLineBaseline => text.FirstLineBaseline;
++
++	public Rect GetRectForIndex(int index) => text.GetRectForIndex(ToLayoutIndex(index));
++	public TextGeometryPositionInfo GetGeometryPosition(int index) => text.GetGeometryPosition(ToLayoutIndex(index));
++	public double GetBaselineForIndex(int index) => text.GetBaselineForIndex(ToLayoutIndex(index));
++	public Hyperlink? GetHyperlinkAt(Point point) => text.GetHyperlinkAt(point);
++	public int GetIndexAt(Point point, bool ignoreEndingNewLine, bool extendedSelection)
++		=> ToTextIndex(text.GetIndexAt(point, ignoreEndingNewLine, extendedSelection));
++
++	public TextVisualLineInfo GetVisualLine(int lineIndex)
++	{
++		var line = text.GetVisualLine(lineIndex);
++		return line with { Start = ToTextIndex(line.Start), Length = ToTextIndex(line.Start + line.Length) - ToTextIndex(line.Start) };
++	}
++
++	public (int start, int length) GetWordAt(int index, bool right)
++	{
++		var (start, length) = text.GetWordAt(ToLayoutIndex(index), right);
++		return (ToTextIndex(start), ToTextIndex(start + length) - ToTextIndex(start));
++	}
++
++	public (int start, int length, bool firstLine, bool lastLine, int lineIndex) GetLineAt(int index)
++	{
++		var (start, length, first, last, lineIndex) = text.GetLineAt(ToLayoutIndex(index));
++		return (ToTextIndex(start), ToTextIndex(start + length) - ToTextIndex(start), first, last, lineIndex);
++	}
++
++	public void Draw(UIElement owner, in Visual.PaintingSession session, (int index, CompositionBrush brush, float thickness)? caret,
++		IEnumerable<TextHighlighter> highlighters, (int startIndex, int length)? compositionRange, int firstLine = 0, int lineCount = int.MaxValue)
++		=> text.Draw(owner, session, caret, TranslateHighlighters(highlighters), compositionRange, firstLine, lineCount);
++
++	private IEnumerable<TextHighlighter> TranslateHighlighters(IEnumerable<TextHighlighter> highlighters)
++	{
++		foreach (var highlighter in highlighters)
++		{
++			var translated = new TextHighlighter { Background = highlighter.Background, Foreground = highlighter.Foreground };
++			foreach (var range in highlighter.Ranges)
++			{
++				var start = ToLayoutIndex(range.StartIndex);
++				var end = ToLayoutIndex(range.StartIndex + range.Length, afterObjects: false);
++				if (end > start)
++				{
++					translated.Ranges.Add(new TextRange { StartIndex = start, Length = end - start });
++				}
++			}
++			yield return translated;
++		}
++	}
++
++	public void DrawSpellCheckSquiggles(IDrawingSession session, Color color) => text.DrawSpellCheckSquiggles(session, color);
++}
+diff --git a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_LayoutPerformance.cs b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_LayoutPerformance.cs
+new file mode 100644
+index 00000000000..4b2d02b6571
+--- /dev/null
++++ b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_LayoutPerformance.cs
+@@ -0,0 +1,149 @@
++#nullable enable
++
++using System;
++using System.Diagnostics;
++using System.Threading.Tasks;
++using Microsoft.UI.Xaml;
++using Microsoft.UI.Xaml.Controls;
++using Microsoft.UI.Xaml.Documents;
++using Private.Infrastructure;
++using Windows.Foundation;
++
++namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
++
++[TestClass]
++[RunsOnUIThread]
++public class Given_RichTextBlock_LayoutPerformance
++{
++	[TestMethod]
++	[DataRow(16, false, false)]
++	[DataRow(512, false, false)]
++	[DataRow(512, true, false)]
++	[DataRow(512, false, true)]
++	[DataRow(512, true, true)]
++	public async Task MeasureAndArrange(int runCount, bool mixedDirection, bool resize)
++	{
++		const int warmupCount = 12;
++		const int sampleCount = 31;
++		var block = new RichTextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap };
++		var paragraph = new Paragraph();
++		var text = mixedDirection ? "Uno Platform שלום مرحبا 123 " : "Uno Platform rich text layout 123 ";
++		for (var i = 0; i < runCount; i++)
++		{
++			paragraph.Inlines.Add(new Run { Text = text });
++		}
++		block.Blocks.Add(paragraph);
++
++		var host = new Grid();
++		host.Children.Add(block);
++		try
++		{
++			TestServices.WindowHelper.WindowContent = host;
++			await TestServices.WindowHelper.WaitForLoaded(host);
++			await TestServices.WindowHelper.WaitForIdle();
++
++			for (var i = 0; i < warmupCount; i++)
++			{
++				MeasureAndArrange(block, i, resize);
++			}
++
++			var elapsed = new double[sampleCount];
++			var allocated = new long[sampleCount];
++			for (var i = 0; i < sampleCount; i++)
++			{
++				var bytesBefore = GC.GetAllocatedBytesForCurrentThread();
++				var started = Stopwatch.GetTimestamp();
++				MeasureAndArrange(block, i + warmupCount, resize);
++				elapsed[i] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
++				allocated[i] = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
++			}
++
++			Array.Sort(elapsed);
++			Array.Sort(allocated);
++			Assert.IsTrue(block.DesiredSize.Height > block.FontSize);
++			Console.WriteLine(FormattableString.Invariant(
++				$"RichTextBlock layout, runs={runCount}, mixedDirection={mixedDirection}, resize={resize}: median={elapsed[sampleCount / 2]:F3} ms, allocated={allocated[sampleCount / 2]} B"));
++		}
++		finally
++		{
++			TestServices.WindowHelper.WindowContent = null;
++		}
++	}
++
++	[TestMethod]
++	[DataRow(16, TextTrimming.None)]
++	[DataRow(16, TextTrimming.CharacterEllipsis)]
++	[DataRow(64, TextTrimming.CharacterEllipsis)]
++	[DataRow(64, TextTrimming.WordEllipsis)]
++	public async Task FirstLayoutOfHardBreakLines(int lineCount, TextTrimming trimming)
++	{
++		const int warmupCount = 4;
++		const int sampleCount = 15;
++		const double width = 120;
++		var host = new Grid { MinHeight = 1, MinWidth = 1 };
++		var elapsed = new double[sampleCount];
++		var allocated = new long[sampleCount];
++
++		try
++		{
++			TestServices.WindowHelper.WindowContent = host;
++			await TestServices.WindowHelper.WaitForLoaded(host);
++			await TestServices.WindowHelper.WaitForIdle();
++
++			for (var i = -warmupCount; i < sampleCount; i++)
++			{
++				var block = new RichTextBlock
++				{
++					Width = width,
++					FontSize = 16,
++					TextWrapping = TextWrapping.NoWrap,
++					TextTrimming = trimming,
++				};
++				var paragraph = new Paragraph();
++				for (var line = 0; line < lineCount; line++)
++				{
++					if (line > 0)
++					{
++						paragraph.Inlines.Add(new LineBreak());
++					}
++					paragraph.Inlines.Add(new Run { Text = "Uno Platform rich text layout 123 שלום مرحبا" });
++				}
++				block.Blocks.Add(paragraph);
++				host.Children.Add(block);
++
++				var bytesBefore = GC.GetAllocatedBytesForCurrentThread();
++				var started = Stopwatch.GetTimestamp();
++				block.Measure(new Size(width, double.PositiveInfinity));
++				block.Arrange(new Rect(0, 0, width, block.DesiredSize.Height));
++				var time = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
++				var bytes = GC.GetAllocatedBytesForCurrentThread() - bytesBefore;
++
++				Assert.IsTrue(block.ActualHeight > lineCount * 8, "The block should lay out all hard-break lines.");
++				Assert.AreEqual(trimming != TextTrimming.None, block.IsTextTrimmed);
++				host.Children.Remove(block);
++				if (i >= 0)
++				{
++					elapsed[i] = time;
++					allocated[i] = bytes;
++				}
++			}
++
++			Array.Sort(elapsed);
++			Array.Sort(allocated);
++			Console.WriteLine(FormattableString.Invariant(
++				$"RichTextBlock first layout, lines={lineCount}, trimming={trimming}: median={elapsed[sampleCount / 2]:F3} ms, allocated={allocated[sampleCount / 2]} B"));
++		}
++		finally
++		{
++			TestServices.WindowHelper.WindowContent = null;
++		}
++	}
++
++	private static void MeasureAndArrange(RichTextBlock block, int iteration, bool resize)
++	{
++		// Vary the layout constraint while keeping the document and fonts warm.
++		var width = resize ? 400d + iteration * 9 : iteration % 2 == 0 ? 480d : 520d;
++		block.Measure(new Size(width, double.PositiveInfinity));
++		block.Arrange(new Rect(0, 0, width, block.DesiredSize.Height));
++	}
++}

@@ -1,0 +1,176 @@
+diff --git a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Layout.skia.cs b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Layout.skia.cs
+index a4cd76c41f4..9f24a75f3b3 100644
+--- a/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Layout.skia.cs
++++ b/src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/Given_RichTextBlock_Layout.skia.cs
+@@ -192,6 +192,34 @@ public class Given_RichTextBlock_Layout
+ 		}
+ 	}
+ 
++	[TestMethod]
++	public async Task When_Resized_Reuses_Shaped_Glyphs()
++	{
++		var sut = new RichTextBlock { Width = 300, FontSize = 20, TextWrapping = TextWrapping.Wrap };
++		sut.Blocks.Add(P(R(string.Concat(Enumerable.Repeat("Uno Platform שלום مرحبا 123 ", 8)))));
++
++		try
++		{
++			await Show(sut, 340, 600);
++			var node = (ParagraphNode)sut.GetPageNode()!.GetFirstChild()!;
++			var cache = (UnicodeTextRunCache)node.TextRunCacheForTests!;
++			var shapeCount = cache.ShapingCache.ShapeOperationCount;
++			var originalHeight = sut.ActualHeight;
++			Assert.IsGreaterThan(0L, shapeCount);
++
++			sut.Width = 130;
++			await WindowHelper.WaitForIdle();
++
++			Assert.IsGreaterThan(originalHeight, sut.ActualHeight);
++			Assert.AreSame(cache, ((ParagraphNode)sut.GetPageNode()!.GetFirstChild()!).TextRunCacheForTests);
++			Assert.AreEqual(shapeCount, cache.ShapingCache.ShapeOperationCount);
++		}
++		finally
++		{
++			WindowHelper.WindowContent = null;
++		}
++	}
++
+ 	[TestMethod]
+ 	public async Task When_Resized_Keeps_Only_Current_Widths()
+ 	{
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeParagraphLayout.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeParagraphLayout.cs
+index a0e9207c1d1..2b9635e7dc9 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeParagraphLayout.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeParagraphLayout.cs
+@@ -41,6 +41,7 @@ internal sealed class UnicodeParagraphLayout
+ 	private readonly Inline[] _inlines;
+ 	private readonly TextParagraphProperties _properties;
+ 	private readonly IUnicodeParagraphSource _source;
++	private readonly UnicodeText.ShapingCache? _shapingCache;
+ 
+ 	// The engine index of each placeholder, and its container, in text order.
+ 	private readonly int[] _placeholders;
+@@ -86,12 +87,14 @@ internal sealed class UnicodeParagraphLayout
+ 		UnicodeParagraphLayout? @base,
+ 		TextTrimming trimming,
+ 		double trimmingWidth,
+-		int? forcedEllipsisLine)
++		int? forcedEllipsisLine,
++		UnicodeText.ShapingCache? shapingCache)
+ 	{
+ 		LayoutKey = key;
+ 		_inlines = inlines;
+ 		_properties = properties;
+ 		_source = source;
++		_shapingCache = shapingCache;
+ 		_placeholders = placeholders;
+ 		_containers = containers;
+ 		_placeholderNodePositions = placeholderNodePositions;
+@@ -146,7 +149,11 @@ internal sealed class UnicodeParagraphLayout
+ 		return line;
+ 	}
+ 
+-	public static UnicodeParagraphLayout Create(in Key key, IUnicodeParagraphSource source, TextParagraphProperties properties)
++	public static UnicodeParagraphLayout Create(
++		in Key key,
++		IUnicodeParagraphSource source,
++		TextParagraphProperties properties,
++		UnicodeText.ShapingCache? shapingCache)
+ 	{
+ 		var inlines = source.GetLeafInlines();
+ 
+@@ -171,7 +178,7 @@ internal sealed class UnicodeParagraphLayout
+ 
+ 		if (placeholders is null || containers is null)
+ 		{
+-			return new UnicodeParagraphLayout(key, inlines, properties, source, [], [], [], _noObjects, nodeLength == 0, null, TextTrimming.None, key.WrappingWidth, null);
++			return new UnicodeParagraphLayout(key, inlines, properties, source, [], [], [], _noObjects, nodeLength == 0, null, TextTrimming.None, key.WrappingWidth, null, shapingCache);
+ 		}
+ 
+ 		var nodePositions = new int[placeholders.Count];
+@@ -193,7 +200,8 @@ internal sealed class UnicodeParagraphLayout
+ 			null,
+ 			TextTrimming.None,
+ 			key.WrappingWidth,
+-			null);
++			null,
++			shapingCache);
+ 	}
+ 
+ 	private UnicodeText Build(int? forcedEllipsisLine)
+@@ -230,6 +238,7 @@ internal sealed class UnicodeParagraphLayout
+ 			alignmentIncludesTrailingWhitespace: false,
+ 			ignoreTrailingCharacterSpacing: true,
+ 			out _,
++			shapingCache: _shapingCache,
+ 			options: options);
+ 	}
+ 
+@@ -332,7 +341,8 @@ internal sealed class UnicodeParagraphLayout
+ 			null,
+ 			TextTrimming.None,
+ 			LayoutKey.WrappingWidth,
+-			null);
++			null,
++			_shapingCache);
+ 	}
+ 
+ 	/// <summary>Drops the lines formatted for a page's paragraph that is deleted, in this layout and its twins.</summary>
+@@ -398,7 +408,8 @@ internal sealed class UnicodeParagraphLayout
+ 			this,
+ 			style,
+ 			width,
+-			forced ? line : null);
++			forced ? line : null,
++			_shapingCache);
+ 		twins.Insert(0, created);
+ 		return created;
+ 	}
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextFormatter.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextFormatter.cs
+index 47a4af0d4f8..b254250265a 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextFormatter.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextFormatter.cs
+@@ -63,7 +63,7 @@ internal sealed class UnicodeTextFormatter : TextFormatter
+ 			}
+ 			else
+ 			{
+-				layout = UnicodeParagraphLayout.Create(key, source, textParagraphProperties);
++				layout = UnicodeParagraphLayout.Create(key, source, textParagraphProperties, cache?.ShapingCache);
+ 				cache?.Add(layout);
+ 			}
+ 
+@@ -123,7 +123,7 @@ internal sealed class UnicodeTextFormatter : TextFormatter
+ 		UnicodeTextRunCache? cache)
+ 	{
+ 		var key = CreateKey(textSource, wrappingWidth, 0, properties);
+-		var layout = cache?.Find(key) ?? UnicodeParagraphLayout.Create(key, source, properties);
++		var layout = cache?.Find(key) ?? UnicodeParagraphLayout.Create(key, source, properties, cache?.ShapingCache);
+ 		return layout.ToEngineStart(nodeIndex);
+ 	}
+ 
+diff --git a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextRunCache.cs b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextRunCache.cs
+index 31312cd7805..372e3e818d4 100644
+--- a/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextRunCache.cs
++++ b/src/Uno.UI/UI/Xaml/Documents/RichTextServices/Unicode/UnicodeTextRunCache.cs
+@@ -18,6 +18,9 @@ internal sealed class UnicodeTextRunCache : TextRunCache
+ {
+ 	// Most recently used first.
+ 	private readonly List<UnicodeParagraphLayout> _layouts = new();
++	private UnicodeText.ShapingCache? _shapingCache;
++
++	internal UnicodeText.ShapingCache ShapingCache => _shapingCache ??= new();
+ 
+ 	public UnicodeParagraphLayout? Find(in UnicodeParagraphLayout.Key key)
+ 	{
+@@ -71,7 +74,11 @@ internal sealed class UnicodeTextRunCache : TextRunCache
+ 		}
+ 	}
+ 
+-	public override void Clear() => _layouts.Clear();
++	public override void Clear()
++	{
++		_layouts.Clear();
++		_shapingCache = null;
++	}
+ 
+ 	internal int CountForTests => _layouts.Count;
+ 

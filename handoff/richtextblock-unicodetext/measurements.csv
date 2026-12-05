@@ -1,0 +1,205 @@
+experiment,revision,process,workload,median_ms,managed_ui_thread_bytes,trimmed_samples
+migration,5c979ec924f,1,"first measure and arrange, lines=16, trimming=None",0.465,80648,0/15
+migration,5c979ec924f,1,"first measure and arrange, lines=16, trimming=CharacterEllipsis",0.675,104040,15/15
+migration,5c979ec924f,1,"first measure and arrange, lines=64, trimming=None",2.987,461096,0/15
+migration,5c979ec924f,1,"first measure and arrange, lines=64, trimming=CharacterEllipsis",4.717,702216,15/15
+migration,5c979ec924f,1,"first measure and arrange, lines=64, trimming=WordEllipsis",4.695,702216,15/15
+migration,5c979ec924f,1,"warm measure and arrange, runs=16, mixedDirection=False, resize=False",0.072,20504,
+migration,5c979ec924f,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=False",23.995,4204712,
+migration,5c979ec924f,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False",2.673,3589136,
+migration,5c979ec924f,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=True",2.924,2446792,
+migration,5c979ec924f,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True",2.134,1795296,
+migration,5c979ec924f,2,"first measure and arrange, lines=16, trimming=None",0.454,80648,0/15
+migration,5c979ec924f,2,"first measure and arrange, lines=16, trimming=CharacterEllipsis",0.666,104040,15/15
+migration,5c979ec924f,2,"first measure and arrange, lines=64, trimming=None",3.084,461096,0/15
+migration,5c979ec924f,2,"first measure and arrange, lines=64, trimming=CharacterEllipsis",6.176,702216,15/15
+migration,5c979ec924f,2,"first measure and arrange, lines=64, trimming=WordEllipsis",4.840,702216,15/15
+migration,5c979ec924f,2,"warm measure and arrange, runs=16, mixedDirection=False, resize=False",0.092,20504,
+migration,5c979ec924f,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=False",14.857,3623952,
+migration,5c979ec924f,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False",2.663,3589136,
+migration,5c979ec924f,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=True",2.770,2446792,
+migration,5c979ec924f,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True",1.969,1795296,
+migration,5c979ec924f,3,"first measure and arrange, lines=16, trimming=None",0.454,80648,0/15
+migration,5c979ec924f,3,"first measure and arrange, lines=16, trimming=CharacterEllipsis",0.663,104040,15/15
+migration,5c979ec924f,3,"first measure and arrange, lines=64, trimming=None",3.012,461096,0/15
+migration,5c979ec924f,3,"first measure and arrange, lines=64, trimming=CharacterEllipsis",5.146,702216,15/15
+migration,5c979ec924f,3,"first measure and arrange, lines=64, trimming=WordEllipsis",4.896,702216,15/15
+migration,5c979ec924f,3,"warm measure and arrange, runs=16, mixedDirection=False, resize=False",0.092,20504,
+migration,5c979ec924f,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=False",29.775,4012952,
+migration,5c979ec924f,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False",2.680,3589136,
+migration,5c979ec924f,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=True",2.716,2446792,
+migration,5c979ec924f,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True",1.942,1795296,
+migration,ce5cc79f9e4,1,"first measure and arrange, lines=16, trimming=None",0.586,228384,0/15
+migration,ce5cc79f9e4,1,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.039,401992,15/15
+migration,ce5cc79f9e4,1,"first measure and arrange, lines=64, trimming=None",2.007,902256,0/15
+migration,ce5cc79f9e4,1,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.550,1591816,15/15
+migration,ce5cc79f9e4,1,"first measure and arrange, lines=64, trimming=WordEllipsis",3.265,1594888,15/15
+migration,ce5cc79f9e4,1,"warm measure and arrange, runs=16, mixedDirection=False, resize=False",0.190,156112,
+migration,ce5cc79f9e4,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=False",6.704,4941200,
+migration,ce5cc79f9e4,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False",11.353,4305696,
+migration,ce5cc79f9e4,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=True",7.147,4870608,
+migration,ce5cc79f9e4,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True",8.396,4330344,
+migration,ce5cc79f9e4,2,"first measure and arrange, lines=16, trimming=None",0.564,228384,0/15
+migration,ce5cc79f9e4,2,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.032,401992,15/15
+migration,ce5cc79f9e4,2,"first measure and arrange, lines=64, trimming=None",1.965,902256,0/15
+migration,ce5cc79f9e4,2,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.665,1591816,15/15
+migration,ce5cc79f9e4,2,"first measure and arrange, lines=64, trimming=WordEllipsis",3.259,1594888,15/15
+migration,ce5cc79f9e4,2,"warm measure and arrange, runs=16, mixedDirection=False, resize=False",0.185,156112,
+migration,ce5cc79f9e4,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=False",6.559,4941200,
+migration,ce5cc79f9e4,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False",11.594,4297760,
+migration,ce5cc79f9e4,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=True",11.840,4870608,
+migration,ce5cc79f9e4,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True",8.100,4330344,
+migration,ce5cc79f9e4,3,"first measure and arrange, lines=16, trimming=None",0.584,228384,0/15
+migration,ce5cc79f9e4,3,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.032,401992,15/15
+migration,ce5cc79f9e4,3,"first measure and arrange, lines=64, trimming=None",1.979,902256,0/15
+migration,ce5cc79f9e4,3,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.687,1591816,15/15
+migration,ce5cc79f9e4,3,"first measure and arrange, lines=64, trimming=WordEllipsis",3.259,1594888,15/15
+migration,ce5cc79f9e4,3,"warm measure and arrange, runs=16, mixedDirection=False, resize=False",0.186,156112,
+migration,ce5cc79f9e4,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=False",7.300,4941200,
+migration,ce5cc79f9e4,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False",11.241,4305384,
+migration,ce5cc79f9e4,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=True",8.947,4870608,
+migration,ce5cc79f9e4,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True",8.617,4330344,
+shaping-cache,ab03bc71d81,1,"first measure and arrange, lines=16, trimming=None",0.591,228664,0/15
+shaping-cache,ab03bc71d81,1,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.107,402272,15/15
+shaping-cache,ab03bc71d81,1,"first measure and arrange, lines=64, trimming=None",2.079,902536,0/15
+shaping-cache,ab03bc71d81,1,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.689,1592096,15/15
+shaping-cache,ab03bc71d81,1,"first measure and arrange, lines=64, trimming=WordEllipsis",3.369,1595168,15/15
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.199,156112,
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",10.852,4941200,
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",11.575,4303672,
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",8.675,4870608,
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",7.762,4330344,
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",6.181,4753392,
+shaping-cache,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.850,4793288,
+shaping-cache,ab03bc71d81,2,"first measure and arrange, lines=16, trimming=None",0.590,228664,0/15
+shaping-cache,ab03bc71d81,2,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.060,402272,15/15
+shaping-cache,ab03bc71d81,2,"first measure and arrange, lines=64, trimming=None",2.015,902536,0/15
+shaping-cache,ab03bc71d81,2,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.644,1592096,15/15
+shaping-cache,ab03bc71d81,2,"first measure and arrange, lines=64, trimming=WordEllipsis",3.347,1595168,15/15
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.195,156112,
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",10.366,4941200,
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",10.889,4297704,
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",7.120,4870608,
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",8.922,4330344,
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",6.247,4753368,
+shaping-cache,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.623,4793288,
+shaping-cache,ab03bc71d81,3,"first measure and arrange, lines=16, trimming=None",0.600,228664,0/15
+shaping-cache,ab03bc71d81,3,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.089,402272,15/15
+shaping-cache,ab03bc71d81,3,"first measure and arrange, lines=64, trimming=None",2.068,902536,0/15
+shaping-cache,ab03bc71d81,3,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.654,1592096,15/15
+shaping-cache,ab03bc71d81,3,"first measure and arrange, lines=64, trimming=WordEllipsis",3.415,1595168,15/15
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.199,156112,
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",8.016,4941200,
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",11.259,4297880,
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",9.153,4870608,
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",7.906,4330344,
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",5.593,4753384,
+shaping-cache,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",5.310,4793288,
+shaping-cache,shaping-cache-patch,1,"first measure and arrange, lines=16, trimming=None",0.683,232720,0/15
+shaping-cache,shaping-cache-patch,1,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.202,406336,15/15
+shaping-cache,shaping-cache-patch,1,"first measure and arrange, lines=64, trimming=None",2.240,906592,0/15
+shaping-cache,shaping-cache-patch,1,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.929,1596160,15/15
+shaping-cache,shaping-cache-patch,1,"first measure and arrange, lines=64, trimming=WordEllipsis",4.021,1599232,15/15
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.252,156120,
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",12.901,4941208,
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",12.215,4302848,
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",9.836,4870616,
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",8.631,4330352,
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",6.992,4759440,
+shaping-cache,shaping-cache-patch,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.675,4793296,
+shaping-cache,shaping-cache-patch,2,"first measure and arrange, lines=16, trimming=None",0.710,232720,0/15
+shaping-cache,shaping-cache-patch,2,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.198,406336,15/15
+shaping-cache,shaping-cache-patch,2,"first measure and arrange, lines=64, trimming=None",2.267,906592,0/15
+shaping-cache,shaping-cache-patch,2,"first measure and arrange, lines=64, trimming=CharacterEllipsis",4.005,1596160,15/15
+shaping-cache,shaping-cache-patch,2,"first measure and arrange, lines=64, trimming=WordEllipsis",3.617,1599232,15/15
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.223,156120,
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",11.024,4941208,
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",12.448,4305008,
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",8.536,4870616,
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",9.226,4330352,
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",6.905,4753424,
+shaping-cache,shaping-cache-patch,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.679,4793296,
+shaping-cache,shaping-cache-patch,3,"first measure and arrange, lines=16, trimming=None",0.695,232720,0/15
+shaping-cache,shaping-cache-patch,3,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.200,406336,15/15
+shaping-cache,shaping-cache-patch,3,"first measure and arrange, lines=64, trimming=None",2.311,906592,0/15
+shaping-cache,shaping-cache-patch,3,"first measure and arrange, lines=64, trimming=CharacterEllipsis",4.368,1596160,15/15
+shaping-cache,shaping-cache-patch,3,"first measure and arrange, lines=64, trimming=WordEllipsis",3.813,1599232,15/15
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.230,156120,
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",8.655,4941208,
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",10.930,4301472,
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",9.903,4870616,
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",8.533,4330352,
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",5.675,4753376,
+shaping-cache,shaping-cache-patch,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.922,4793296,
+glyph-buffer,ab03bc71d81,1,"first measure and arrange, lines=16, trimming=None",0.612,228664,0/15
+glyph-buffer,ab03bc71d81,1,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.074,402272,15/15
+glyph-buffer,ab03bc71d81,1,"first measure and arrange, lines=64, trimming=None",2.042,902536,0/15
+glyph-buffer,ab03bc71d81,1,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.593,1592096,15/15
+glyph-buffer,ab03bc71d81,1,"first measure and arrange, lines=64, trimming=WordEllipsis",3.272,1595168,15/15
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.191,156112,
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",11.261,4941200,
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",11.854,4297792,
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",8.916,4870608,
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",8.229,4330344,
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",6.763,4753368,
+glyph-buffer,ab03bc71d81,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",5.426,4793304,
+glyph-buffer,ab03bc71d81,2,"first measure and arrange, lines=16, trimming=None",0.620,228664,0/15
+glyph-buffer,ab03bc71d81,2,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.071,402272,15/15
+glyph-buffer,ab03bc71d81,2,"first measure and arrange, lines=64, trimming=None",2.060,902536,0/15
+glyph-buffer,ab03bc71d81,2,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.800,1592096,15/15
+glyph-buffer,ab03bc71d81,2,"first measure and arrange, lines=64, trimming=WordEllipsis",3.379,1595168,15/15
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.199,156112,
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",11.392,4941200,
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",11.495,4297704,
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",5.484,4870608,
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",8.982,4330344,
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",9.572,4756976,
+glyph-buffer,ab03bc71d81,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",5.248,4793288,
+glyph-buffer,ab03bc71d81,3,"first measure and arrange, lines=16, trimming=None",0.594,228664,0/15
+glyph-buffer,ab03bc71d81,3,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.058,402272,15/15
+glyph-buffer,ab03bc71d81,3,"first measure and arrange, lines=64, trimming=None",2.018,902536,0/15
+glyph-buffer,ab03bc71d81,3,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.566,1592096,15/15
+glyph-buffer,ab03bc71d81,3,"first measure and arrange, lines=64, trimming=WordEllipsis",3.336,1595168,15/15
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.194,156112,
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",10.184,4941200,
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",11.639,4297752,
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",8.752,4870608,
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",8.793,4330344,
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",5.340,4757408,
+glyph-buffer,ab03bc71d81,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.715,4793288,
+glyph-buffer,76239af6f28,1,"first measure and arrange, lines=16, trimming=None",0.559,194168,0/15
+glyph-buffer,76239af6f28,1,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.036,354648,15/15
+glyph-buffer,76239af6f28,1,"first measure and arrange, lines=64, trimming=None",2.022,764360,0/15
+glyph-buffer,76239af6f28,1,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.402,1401240,15/15
+glyph-buffer,76239af6f28,1,"first measure and arrange, lines=64, trimming=WordEllipsis",3.200,1404312,15/15
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.181,130016,
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",7.822,4105632,
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",9.956,3609592,
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",6.936,4035040,
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",6.803,3642232,
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",7.158,3991528,
+glyph-buffer,76239af6f28,1,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",6.624,4031448,
+glyph-buffer,76239af6f28,2,"first measure and arrange, lines=16, trimming=None",0.585,194168,0/15
+glyph-buffer,76239af6f28,2,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.032,354648,15/15
+glyph-buffer,76239af6f28,2,"first measure and arrange, lines=64, trimming=None",2.025,764360,0/15
+glyph-buffer,76239af6f28,2,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.674,1401240,15/15
+glyph-buffer,76239af6f28,2,"first measure and arrange, lines=64, trimming=WordEllipsis",3.278,1404312,15/15
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.184,130016,
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",4.417,4105632,
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",11.272,3609592,
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",4.447,4035040,
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",6.659,3642232,
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",5.937,3991768,
+glyph-buffer,76239af6f28,2,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",4.342,4031448,
+glyph-buffer,76239af6f28,3,"first measure and arrange, lines=16, trimming=None",0.580,194168,0/15
+glyph-buffer,76239af6f28,3,"first measure and arrange, lines=16, trimming=CharacterEllipsis",1.038,354648,15/15
+glyph-buffer,76239af6f28,3,"first measure and arrange, lines=64, trimming=None",1.994,764360,0/15
+glyph-buffer,76239af6f28,3,"first measure and arrange, lines=64, trimming=CharacterEllipsis",3.453,1401240,15/15
+glyph-buffer,76239af6f28,3,"first measure and arrange, lines=64, trimming=WordEllipsis",3.263,1404312,15/15
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=16, mixedDirection=False, resize=False, distinctRuns=False",0.187,130016,
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=False, distinctRuns=False",6.871,4105632,
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=False",10.050,3609592,
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=512, mixedDirection=False, resize=True, distinctRuns=False",7.184,4035040,
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=False",6.022,3642232,
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=False, distinctRuns=True",6.041,3993080,
+glyph-buffer,76239af6f28,3,"warm measure and arrange, runs=512, mixedDirection=True, resize=True, distinctRuns=True",3.395,4031448,
