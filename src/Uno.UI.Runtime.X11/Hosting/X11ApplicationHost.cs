@@ -125,6 +125,7 @@ public partial class X11ApplicationHost : UnoPlatformHost, IApplicationHost, IDi
 		ApiExtensibility.Register(typeof(ISystemThemeHelperExtension), _ => LinuxSystemThemeHelper.Instance);
 		ApiExtensibility.Register(typeof(IAccentColorExtension), _ => LinuxAccentColorExtension.Instance);
 		ApiExtensibility.Register(typeof(ITextScaleFactorExtension), _ => LinuxTextScaleFactorExtension.Instance);
+		X11AppTaskInfoExtension.Register();
 
 		if (Type.GetType("Uno.UI.MediaPlayer.X11.X11MediaPlayerPresenterExtension, Uno.UI.MediaPlayer.X11") is { } mediaPresenterExtensionType
 			&& Type.GetType("Uno.UI.MediaPlayer.X11.SharedMediaPlayerExtension, Uno.UI.MediaPlayer.X11") is { } mediaExtensionType)
