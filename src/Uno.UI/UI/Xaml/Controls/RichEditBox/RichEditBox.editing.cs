@@ -1343,9 +1343,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			// During BatchDisplayUpdates the logical document/selection may advance while the DisplayBlock
-			// intentionally still contains the previous text. Clamp only the rendered range until the batch
-			// is applied; the TOM selection remains unchanged.
-			var displayedLength = displayBlock.Text?.Length ?? 0;
+			// intentionally still shows the previous text. Clamp only the rendered range until the batch
+			// is applied; the TOM selection remains unchanged. The display block holds no text of its own
+			// (its layout reads the document), so the clamp is the length last rendered.
+			var displayedLength = _renderedTextLength;
 			var renderedStart = Math.Clamp(_selection.start, 0, displayedLength);
 			var renderedEnd = Math.Clamp(_selection.start + _selection.length, renderedStart, displayedLength);
 			displayBlock.Selection = new TextBlock.Range(renderedStart, renderedEnd);
@@ -1368,10 +1369,14 @@ namespace Microsoft.UI.Xaml.Controls
 				displayBlock.RenderCaret = null;
 			}
 
-			((IBlock)displayBlock).Invalidate(false);
+			// A banded display block's Selection and RenderCaret setters record again only their bands.
+			if (TextBandHost.Find(displayBlock.Visual) is null)
+			{
+				((IBlock)displayBlock).Invalidate(false);
 
-			var visual = displayBlock.Visual;
-			visual.Compositor.InvalidateRender(visual);
+				var visual = displayBlock.Visual;
+				visual.Compositor.InvalidateRender(visual);
+			}
 		}
 
 		/// <summary>
