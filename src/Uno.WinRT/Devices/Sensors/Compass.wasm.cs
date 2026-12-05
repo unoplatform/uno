@@ -130,7 +130,7 @@ public partial class Compass
 
 		var data = new CompassReading(
 			azimuthInDegrees,
-			double.NaN,
+			null,
 			new DateTimeOffset(DateTime.Now));
 
 		OnReadingChanged(data);
