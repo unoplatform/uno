@@ -29,6 +29,8 @@ internal readonly partial struct UnicodeText
 		// Null when the result can't be reused (see IsReusable).
 		private readonly InlineState[]? _inlineStates;
 		private readonly FlowDirection _flowDirection;
+		// Whether each paragraph takes its base direction from its runs (a RichEditBox's right-to-left flags).
+		private readonly bool _paragraphDirectionFromRuns;
 		// ICU's line and word boundaries depend on the UI culture, and font fallback tries the symbols font first.
 		private readonly string _cultureName;
 		private readonly string _symbolsFont;
@@ -45,6 +47,8 @@ internal readonly partial struct UnicodeText
 		internal readonly List<(int end, TextAlignment alignment)>? ParagraphAlignments;
 		internal readonly List<(int end, ParagraphLayoutInfo layout)>? ParagraphLayouts;
 		internal readonly bool HasBaselineOffsets;
+		// The hard line breaks, a lower bound of the line count that sizes a layout's line list.
+		internal readonly int HardLineBreaks;
 		// ASCII in a left-to-right paragraph of left-to-right runs: a single left-to-right bidi run, without ICU.
 		internal readonly bool TrivialLtr;
 		internal readonly bool Rtl;
@@ -61,6 +65,7 @@ internal readonly partial struct UnicodeText
 		private ShapedText(
 			InlineState[]? inlineStates,
 			FlowDirection flowDirection,
+			bool paragraphDirectionFromRuns,
 			string cultureName,
 			string symbolsFont,
 			bool allAscii,
@@ -72,6 +77,7 @@ internal readonly partial struct UnicodeText
 			List<(int end, TextAlignment alignment)>? paragraphAlignments,
 			List<(int end, ParagraphLayoutInfo layout)>? paragraphLayouts,
 			bool hasBaselineOffsets,
+			int hardLineBreaks,
 			bool trivialLtr,
 			bool rtl,
 			List<(int end, FlowDirection direction)> bidiBreaks,
@@ -80,6 +86,7 @@ internal readonly partial struct UnicodeText
 		{
 			_inlineStates = inlineStates;
 			_flowDirection = flowDirection;
+			_paragraphDirectionFromRuns = paragraphDirectionFromRuns;
 			_cultureName = cultureName;
 			_symbolsFont = symbolsFont;
 			_allAscii = allAscii;
@@ -91,6 +98,7 @@ internal readonly partial struct UnicodeText
 			ParagraphAlignments = paragraphAlignments;
 			ParagraphLayouts = paragraphLayouts;
 			HasBaselineOffsets = hasBaselineOffsets;
+			HardLineBreaks = hardLineBreaks;
 			TrivialLtr = trivialLtr;
 			Rtl = rtl;
 			BidiBreaks = bidiBreaks;
@@ -113,27 +121,31 @@ internal readonly partial struct UnicodeText
 			ShapedText? previous,
 			Inline[] inlines,
 			FlowDirection flowDirection,
+			bool paragraphDirectionFromRuns,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
 			out FreshShaping? fresh)
 		{
-			if (previous is not null && previous.Matches(inlines, flowDirection))
+			if (previous is not null && previous.Matches(inlines, flowDirection, paragraphDirectionFromRuns))
 			{
 				fresh = null;
 				return previous;
 			}
 
-			return Create(inlines, inlines.Length, flowDirection, fontListener, shapingCache, out fresh);
+			return Create(inlines, inlines.Length, flowDirection, paragraphDirectionFromRuns, fontListener, shapingCache, inlineContainers: null, resumeIndex: 0, out fresh);
 		}
 
 		/// <summary>Shapes text that won't be reused (the inlines may be streamed).</summary>
 		internal static ShapedText CreateOnce(
 			IEnumerable<Inline> inlines,
 			FlowDirection flowDirection,
+			bool paragraphDirectionFromRuns,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
+			int resumeIndex,
 			out FreshShaping? fresh)
-			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, out fresh);
+			=> Create(inlines, reusableInlineCount: -1, flowDirection, paragraphDirectionFromRuns, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
@@ -164,10 +176,11 @@ internal readonly partial struct UnicodeText
 			return _lineOpportunityBreaks;
 		}
 
-		private bool Matches(Inline[] inlines, FlowDirection flowDirection)
+		private bool Matches(Inline[] inlines, FlowDirection flowDirection, bool paragraphDirectionFromRuns)
 		{
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
+				|| _paragraphDirectionFromRuns != paragraphDirectionFromRuns
 				|| inlines.Length != _inlineStates.Length
 				|| !string.Equals(_cultureName, CultureInfo.CurrentUICulture.Name, StringComparison.Ordinal)
 				|| !string.Equals(_symbolsFont, FeatureConfiguration.Font.SymbolsFont, StringComparison.Ordinal))
@@ -187,19 +200,28 @@ internal readonly partial struct UnicodeText
 		}
 
 		/// <param name="reusableInlineCount">The number of inlines, to keep what was read from them; -1 not to.</param>
+		/// <param name="inlineContainers">Measures each InlineUIContainer, held as a placeholder; null to skip them.</param>
+		/// <param name="resumeIndex">An InlineUIContainer before it was laid out by a previous layout, and isn't measured.</param>
 		private static ShapedText Create(
 			IEnumerable<Inline> inlines,
 			int reusableInlineCount,
 			FlowDirection flowDirection,
+			bool paragraphDirectionFromRuns,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			Func<InlineUIContainer, InlineObjectInfo?>? inlineContainers,
+			int resumeIndex,
 			out FreshShaping? fresh)
 		{
 			fresh = null;
 			var cultureName = CultureInfo.CurrentUICulture.Name;
 			var symbolsFont = FeatureConfiguration.Font.SymbolsFont;
 			var inlineStates = reusableInlineCount >= 0 ? new InlineState[reusableInlineCount] : null;
-			var stringBuilder = new StringBuilder();
+			// Only a text of several inlines is built: a single run's text is used as is, so it is never copied.
+			StringBuilder? stringBuilder = null;
+			string? pendingText = null;
+			var textLength = 0;
+			var hardLineBreaks = 0;
 			var hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
 			var runBreaks = new List<RunBreak>();
 			var scriptBreaks = new List<int>();
@@ -228,12 +250,41 @@ internal readonly partial struct UnicodeText
 				var inlineText = state.Text;
 				if (string.IsNullOrEmpty(inlineText))
 				{
+					// An InlineUIContainer has no text, so it is checked here, off the path every run of text takes.
+					if (inlineContainers is not null && inline is InlineUIContainer container)
+					{
+						singleInlineText = ++nonEmptyInlines == 1 ? ObjectReplacementCharacter : null;
+						allAscii = false;
+						allRunsLtr &= flowDirection is FlowDirection.LeftToRight;
+						stringBuilder ??= new StringBuilder();
+						if (pendingText is not null)
+						{
+							stringBuilder.Append(pendingText);
+							pendingText = null;
+						}
+						inlineObjects = AppendInlineContainer(container, inlineContainers, resumeIndex, flowDirection, stringBuilder, inlineObjects, scriptBreaks, fontBreaks, runBreaks);
+						textLength = stringBuilder.Length;
+					}
 					continue;
 				}
 
 				singleInlineText = ++nonEmptyInlines == 1 ? inlineText : null;
-				var inlineStart = stringBuilder.Length;
-				stringBuilder.Append(inlineText);
+				var inlineStart = textLength;
+				if (stringBuilder is null && pendingText is null)
+				{
+					pendingText = inlineText;
+				}
+				else
+				{
+					stringBuilder ??= new StringBuilder(textLength + inlineText.Length);
+					if (pendingText is not null)
+					{
+						stringBuilder.Append(pendingText);
+						pendingText = null;
+					}
+					stringBuilder.Append(inlineText);
+				}
+				textLength += inlineText.Length;
 				if (state.InlineObject is { } inlineObject)
 				{
 					(inlineObjects ??= new())[inlineStart] = inlineObject;
@@ -260,6 +311,10 @@ internal readonly partial struct UnicodeText
 					if (codepoint < 0x80)
 					{
 						newScript = char.IsAsciiLetter((char)codepoint) ? 25 : 0;
+						if (codepoint == '\r' || codepoint == '\n' && (i == 0 || inlineText[i - 1] != '\r'))
+						{
+							hardLineBreaks++;
+						}
 					}
 					else
 					{
@@ -282,9 +337,10 @@ internal readonly partial struct UnicodeText
 						// A character several scripts share (Common or Inherited, e.g. tatweel, the Arabic comma, combining
 						// marks) stays in the run's fallback font: a font change mid-word splits the shaping run and breaks
 						// joining. A letter of its own script still gets the fallback for that script.
-						if (newScript is UScriptCommon or UScriptInherited
-							&& currentFontDetails != state.FontInfo
-							&& currentFontDetails.FontHandle.ContainsGlyph(codepoint))
+						if (IsDefaultIgnorable(codepoint)
+							|| (newScript is UScriptCommon or UScriptInherited
+								&& currentFontDetails != state.FontInfo
+								&& currentFontDetails.FontHandle.ContainsGlyph(codepoint)))
 						{
 							newFontDetails = currentFontDetails;
 						}
@@ -327,14 +383,14 @@ internal readonly partial struct UnicodeText
 				}
 			}
 
-			var text = singleInlineText ?? stringBuilder.ToString();
+			var text = singleInlineText ?? stringBuilder?.ToString() ?? "";
 			var bidiBreaks = new List<(int end, FlowDirection direction)>();
 			var glyphs = new LinkedList<Glyph>();
-			var trivialLtr = allAscii && allRunsLtr && flowDirection is FlowDirection.LeftToRight && paragraphLayouts is null;
+			var trivialLtr = allAscii && allRunsLtr && (flowDirection is FlowDirection.LeftToRight || paragraphDirectionFromRuns) && paragraphLayouts is null;
 			if (text.Length == 0)
 			{
 				return new ShapedText(
-					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, [], text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
+					inlineStates, flowDirection, paragraphDirectionFromRuns, cultureName, symbolsFont, allAscii, [], text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets, hardLineBreaks,
 					trivialLtr, flowDirection is FlowDirection.RightToLeft, bidiBreaks, TextAlignment.Left, glyphs);
 			}
 
@@ -355,7 +411,7 @@ internal readonly partial struct UnicodeText
 				}
 				else
 				{
-					paragraphBiDi = ParagraphBiDi.Create(text, runBreaks, flowDirection);
+					paragraphBiDi = ParagraphBiDi.Create(text, runBreaks, flowDirection, paragraphDirectionFromRuns);
 					var bidi = paragraphBiDi.Handle;
 					var runCount = ICU.GetMethod<ICU.ubidi_countRuns>()(bidi, out var countRunsErrorCode);
 					ICU.CheckErrorCode<ICU.ubidi_countRuns>(countRunsErrorCode);
@@ -364,6 +420,15 @@ internal readonly partial struct UnicodeText
 					{
 						var level = ICU.GetMethod<ICU.ubidi_getVisualRun>()(bidi, bidiRunIndex, out var logicalStart, out var length);
 						CI.Assert(level is UBIDI_LTR or UBIDI_RTL);
+						if (paragraphBiDi.TextToBidi is { } textToBidi)
+						{
+							var start = ToTextIndex(textToBidi, text.Length, logicalStart);
+							(logicalStart, length) = (start, ToTextIndex(textToBidi, text.Length, logicalStart + length) - start);
+							if (length == 0)
+							{
+								continue; // only embedding characters of ours
+							}
+						}
 						bidiBreaks.Add((logicalStart + length, level is UBIDI_RTL ? FlowDirection.RightToLeft : FlowDirection.LeftToRight));
 
 						if (alignmentFromText is null && logicalStart == 0)
@@ -372,7 +437,10 @@ internal readonly partial struct UnicodeText
 							alignmentFromText = (level is UBIDI_RTL) != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left;
 						}
 					}
+					SortInTextOrder(bidiBreaks);
 				}
+
+				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
 
 				var clusterBreaks = new LinkedList<Cluster>();
 				foreach (var shapingRun in new ShapingRunEnumerator(runBreaks, scriptBreaks, bidiBreaks, fontBreaks))
@@ -491,7 +559,7 @@ internal readonly partial struct UnicodeText
 				fresh = new FreshShaping(paragraphBiDi, clusterBreaks);
 				handedOver = true;
 				return new ShapedText(
-					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
+					inlineStates, flowDirection, paragraphDirectionFromRuns, cultureName, symbolsFont, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets, hardLineBreaks,
 					trivialLtr, rtl, bidiBreaks, alignmentFromText ?? (rtl != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left), glyphs);
 			}
 			finally
@@ -580,50 +648,330 @@ internal readonly partial struct UnicodeText
 		}
 	}
 
-	/// <summary>An open ICU paragraph bidi, with the text and embedding levels it reads pinned; disposing it closes the bidi, then releases them.</summary>
+	/// <summary>
+	/// An open ICU paragraph bidi, with the text and levels it reads pinned; disposing it closes the bidi, then releases them.
+	/// </summary>
+	/// <remarks>
+	/// As on WinUI, only a run whose direction differs from the control's is embedded, and the bidi control characters in
+	/// the text are always honored. An embedding-levels array would make ICU ignore those characters, so a differing run is
+	/// embedded the way WinUI hands it to its line layout: an LRE or RLE before it and a PDF after it, in a copy of the text
+	/// that only ICU reads. <see cref="TextToBidi"/> maps each index in the text (and its length) to its index in that copy;
+	/// it is null when no run differs and ICU reads the text as it is.
+	/// </remarks>
 	private readonly struct ParagraphBiDi : IDisposable
 	{
-		private readonly byte[]? _embeddingLevels;
+		private readonly char[]? _bidiText;
+		private readonly byte[]? _levels;
 		private readonly GCHandle _textPin;
-		private readonly GCHandle _embeddingLevelsPin;
+		private readonly GCHandle _levelsPin;
 
-		private ParagraphBiDi(IntPtr handle, byte[] embeddingLevels, GCHandle textPin, GCHandle embeddingLevelsPin)
+		private ParagraphBiDi(IntPtr handle, char[]? bidiText, byte[]? levels, int[]? textToBidi, GCHandle textPin, GCHandle levelsPin)
 		{
 			Handle = handle;
-			_embeddingLevels = embeddingLevels;
+			_bidiText = bidiText;
+			_levels = levels;
+			TextToBidi = textToBidi;
 			_textPin = textPin;
-			_embeddingLevelsPin = embeddingLevelsPin;
+			_levelsPin = levelsPin;
 		}
 
 		internal IntPtr Handle { get; }
 
-		internal static ParagraphBiDi Create(string text, List<RunBreak> runBreaks, FlowDirection flowDirection)
+		/// <summary>Rented from the pool, possibly longer than the text's length + 1; null when ICU reads the text itself.</summary>
+		internal int[]? TextToBidi { get; }
+
+		internal static ParagraphBiDi Create(string text, List<RunBreak> runBreaks, FlowDirection flowDirection, bool paragraphDirectionFromRuns)
 		{
-			var embeddingLevels = ArrayPool<byte>.Shared.Rent(text.Length);
-			GCHandle textPin = default, embeddingLevelsPin = default;
+			if (paragraphDirectionFromRuns)
+			{
+				return CreateRunDirected(text, runBreaks);
+			}
+
+			var paraLevel = flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR;
+			var anyRunDiffers = false;
+			foreach (var run in runBreaks)
+			{
+				anyRunDiffers |= run.direction != flowDirection;
+			}
+
+			char[]? bidiText = null;
+			int[]? textToBidi = null;
+			var length = text.Length;
 			try
 			{
-				// ICU reads the text and the levels through the pointers setPara stores until the bidi is closed, so they
-				// stay pinned until then.
-				textPin = GCHandle.Alloc(text, GCHandleType.Pinned);
-				embeddingLevelsPin = GCHandle.Alloc(embeddingLevels, GCHandleType.Pinned);
-				for (int i = 0; i < runBreaks.Count; i++)
+				var firstInformationSeparator = text.AsSpan().IndexOfAnyInRange('\u001C', '\u001E');
+				if (!anyRunDiffers && firstInformationSeparator >= 0)
 				{
-					var (start, count) = i == 0 ? (0, runBreaks[0].end) : (runBreaks[i - 1].end, runBreaks[i].end - runBreaks[i - 1].end);
-					var direction = runBreaks[i].direction;
-					var level = flowDirection is FlowDirection.LeftToRight
-						? (direction is FlowDirection.LeftToRight ? 0 : 1)
-						: (direction is FlowDirection.RightToLeft ? 1 : 2); // 2 and not 0 because embedding must increase nesting level when switching direction inside RTL paragraph
-					Array.Fill(embeddingLevels, (byte)level, start, count);
+					bidiText = ArrayPool<char>.Shared.Rent(text.Length);
+					text.CopyTo(0, bidiText, 0, text.Length);
+				}
+				else if (anyRunDiffers)
+				{
+					const char LRE = '\u202A', RLE = '\u202B', PDF = '\u202C';
+					textToBidi = ArrayPool<int>.Shared.Rent(text.Length + 1);
+					// At most an opening character per run and per paragraph separator, and a PDF per run.
+					bidiText = ArrayPool<char>.Shared.Rent(2 * text.Length + 2 * runBreaks.Count);
+					length = 0;
+					var runStart = 0;
+					foreach (var run in runBreaks)
+					{
+						var differs = run.direction != flowDirection;
+						var opening = run.direction is FlowDirection.RightToLeft ? RLE : LRE;
+						var open = false;
+						for (var i = runStart; i < run.end; i++)
+						{
+							var c = text[i];
+							// A paragraph separator ends every embedding (UAX #9 X8), so the run's embedding is opened again
+							// after each one, never between the two halves of a CRLF.
+							if (differs && !open && !(c == '\n' && i > 0 && text[i - 1] == '\r'))
+							{
+								bidiText[length++] = opening;
+								open = true;
+							}
+							textToBidi[i] = length;
+							bidiText[length++] = c;
+							if (open && IsParagraphSeparator(c) && !(c == '\r' && i + 1 < text.Length && text[i + 1] == '\n'))
+							{
+								open = false;
+							}
+						}
+						if (open && !(text[run.end - 1] == '\r' && run.end < text.Length && text[run.end] == '\n'))
+						{
+							bidiText[length++] = PDF;
+						}
+						runStart = run.end;
+					}
+					textToBidi[text.Length] = length;
 				}
 
-				_ = ICU.CreateBiDiAndSetPara(text, 0, text.Length, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR, out var bidi, embeddingLevels);
-				return new ParagraphBiDi(bidi, embeddingLevels, textPin, embeddingLevelsPin);
+				if (firstInformationSeparator >= 0)
+				{
+					ReplaceInformationSeparators(bidiText!.AsSpan(0, length));
+				}
 			}
 			catch
 			{
-				new ParagraphBiDi(IntPtr.Zero, embeddingLevels, textPin, embeddingLevelsPin).Dispose();
+				new ParagraphBiDi(IntPtr.Zero, bidiText, null, textToBidi, default, default).Dispose();
 				throw;
+			}
+
+			return Open(bidiText ?? (object)text, 0, length, paraLevel, bidiText, null, textToBidi);
+		}
+
+		// A RichEditBox paragraph's base direction is its right-to-left flag, never detected from the text, and a run of
+		// neutrals in a right-to-left paragraph resolves as RichEdit resolves it, not as UAX #9 does: left to right when
+		// left-to-right text is next to it on either side, right to left only between right-to-left text and the paragraph's
+		// ends (measured on WinUI). That is the left-to-right resolution of the paragraph with a right-to-left mark at each end,
+		// so ICU resolves the text once on a left-to-right base with those marks, the levels of the right-to-left paragraphs
+		// are raised to sit on a right-to-left base (0 becomes 2), and ICU lays them out as given. Each paragraph also starts
+		// with a mark of its direction, which ICU's detection reads as the paragraph's base. TextToBidi is as in Create: null
+		// when every paragraph is left to right and ICU reads the text as it is.
+		private static ParagraphBiDi CreateRunDirected(string text, List<RunBreak> runBreaks)
+		{
+			var anyRightToLeft = false;
+			foreach (var run in runBreaks)
+			{
+				anyRightToLeft |= run.direction is FlowDirection.RightToLeft;
+			}
+			if (!anyRightToLeft)
+			{
+				if (text.AsSpan().IndexOfAnyInRange('\u001C', '\u001E') < 0)
+				{
+					return Open(text, 0, text.Length, (byte)UBIDI_LTR, null, null, null);
+				}
+
+				var copy = ArrayPool<char>.Shared.Rent(text.Length);
+				text.CopyTo(0, copy, 0, text.Length);
+				ReplaceInformationSeparators(copy.AsSpan(0, text.Length));
+				return Open(copy, 0, text.Length, (byte)UBIDI_LTR, copy, null, null);
+			}
+
+			const char LRM = '\u200E', RLM = '\u200F';
+			const byte UBIDI_LEVEL_OVERRIDE = 0x80, UBIDI_MAX_EXPLICIT_LEVEL = 125;
+			var textToBidi = ArrayPool<int>.Shared.Rent(text.Length + 1);
+			// An opening mark per paragraph and a closing one per right-to-left paragraph.
+			var bidiText = ArrayPool<char>.Shared.Rent(3 * text.Length + 2);
+			var rightToLeftParagraph = ArrayPool<bool>.Shared.Rent(bidiText.Length);
+			byte[]? levels = null;
+			// Once the paragraph bidi holds them, the text, its map and the levels are returned when it is disposed.
+			var handedOver = false;
+			try
+			{
+				var length = 0;
+				// The right-to-left paragraphs that hold bidi controls, as (start, length) in bidiText.
+				List<(int Start, int Length)>? controlParagraphs = null;
+				var runIndex = 0;
+				for (var start = 0; start < text.Length;)
+				{
+					while (runBreaks[runIndex].end <= start)
+					{
+						runIndex++;
+					}
+					var rightToLeft = runBreaks[runIndex].direction is FlowDirection.RightToLeft;
+					var end = start;
+					while (end < text.Length && !IsParagraphSeparator(text[end]))
+					{
+						end++;
+					}
+					var next = end == text.Length ? end : end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+					// The closing mark goes before the trailing whitespace, which UAX #9 L1 puts at the paragraph's level.
+					var contentEnd = end;
+					while (rightToLeft && contentEnd > start && IsTrailingWhitespace(text[contentEnd - 1]))
+					{
+						contentEnd--;
+					}
+
+					var paragraphStart = length;
+					var hasControls = false;
+					bidiText[length++] = rightToLeft ? RLM : LRM;
+					for (var i = start; i < next; i++)
+					{
+						if (rightToLeft && i == contentEnd)
+						{
+							bidiText[length++] = RLM;
+						}
+						hasControls |= rightToLeft && text[i] is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
+						textToBidi[i] = length;
+						// RichEdit leaves a wrapped line's trailing space beside its text, where UAX #9 L1 would move it to the
+						// line's far end: ICU reads the spaces of a right-to-left paragraph as another neutral (class ON), which
+						// resolves as a space does but which L1 leaves where it is.
+						bidiText[length++] = rightToLeft && i < contentEnd && text[i] == ' ' ? '\u00B7' : text[i];
+					}
+					if (rightToLeft && contentEnd == next)
+					{
+						bidiText[length++] = RLM;
+					}
+					rightToLeftParagraph.AsSpan(paragraphStart, length - paragraphStart).Fill(rightToLeft);
+					if (hasControls)
+					{
+						(controlParagraphs ??= new()).Add((paragraphStart, length - paragraphStart));
+					}
+					start = next;
+				}
+				textToBidi[text.Length] = length;
+				ReplaceInformationSeparators(bidiText.AsSpan(0, length));
+
+				levels = ArrayPool<byte>.Shared.Rent(length);
+				using (var leftToRight = Open(bidiText, 0, length, (byte)UBIDI_LTR, null, null, null))
+				{
+					var resolved = ICU.GetMethod<ICU.ubidi_getLevels>()(leftToRight.Handle, out var errorCode);
+					ICU.CheckErrorCode<ICU.ubidi_getLevels>(errorCode);
+					unsafe
+					{
+						var resolvedLevels = new ReadOnlySpan<byte>((void*)resolved, length);
+						for (var i = 0; i < length; i++)
+						{
+							var level = resolvedLevels[i];
+							levels[i] = (byte)((rightToLeftParagraph[i] && level == 0 ? 2 : level) | UBIDI_LEVEL_OVERRIDE);
+						}
+					}
+				}
+
+				// The left-to-right pass would misplace the user's embeddings in a right-to-left paragraph: such a paragraph
+				// resolves as UAX #9 does, on its own right-to-left base.
+				for (var p = 0; p < (controlParagraphs?.Count ?? 0); p++)
+				{
+					var (paragraphStart, paragraphLength) = controlParagraphs![p];
+					using var paragraph = Open(bidiText, paragraphStart, paragraphLength, (byte)UBIDI_RTL, null, null, null);
+					var resolved = ICU.GetMethod<ICU.ubidi_getLevels>()(paragraph.Handle, out var errorCode);
+					ICU.CheckErrorCode<ICU.ubidi_getLevels>(errorCode);
+					unsafe
+					{
+						var resolvedLevels = new ReadOnlySpan<byte>((void*)resolved, paragraphLength);
+						for (var i = 0; i < paragraphLength; i++)
+						{
+							if (resolvedLevels[i] > UBIDI_MAX_EXPLICIT_LEVEL)
+							{
+								// Too deep to give as a level: the whole text resolves as UAX #9 does, each paragraph on its base.
+								ArrayPool<byte>.Shared.Return(levels);
+								levels = null;
+								handedOver = true;
+								return Open(bidiText, 0, length, UBIDI_DEFAULT_LTR, bidiText, null, textToBidi);
+							}
+							levels[paragraphStart + i] = (byte)(resolvedLevels[i] | UBIDI_LEVEL_OVERRIDE);
+						}
+					}
+				}
+
+				handedOver = true;
+				return Open(bidiText, 0, length, UBIDI_DEFAULT_LTR, bidiText, levels, textToBidi);
+			}
+			finally
+			{
+				ArrayPool<bool>.Shared.Return(rightToLeftParagraph);
+				if (!handedOver)
+				{
+					ArrayPool<char>.Shared.Return(bidiText);
+					ArrayPool<int>.Shared.Return(textToBidi);
+					if (levels is not null)
+					{
+						ArrayPool<byte>.Shared.Return(levels);
+					}
+				}
+			}
+
+			// The characters UAX #9 L1 resets at the end of a paragraph: whitespace, segment separators and isolate controls.
+			static bool IsTrailingWhitespace(char c)
+				=> c is '\t' or '\u000B' or (>= '\u001C' and <= '\u001F') or (>= '\u2066' and <= '\u2069')
+					|| char.IsWhiteSpace(c) && !IsParagraphSeparator(c);
+		}
+
+		/// <summary>
+		/// Opens ICU's bidi on <paramref name="length"/> characters of <paramref name="text"/> (a string or a char array) from
+		/// <paramref name="start"/>, with <paramref name="levels"/> if any. ICU reads the text and the levels through the
+		/// pointers setPara stores until the bidi is closed, so both stay pinned until then. The pooled arrays given as
+		/// <paramref name="ownedText"/>, <paramref name="levels"/> and <paramref name="textToBidi"/> are returned when it is
+		/// disposed, or if opening fails.
+		/// </summary>
+		private static ParagraphBiDi Open(object text, int start, int length, byte paraLevel, char[]? ownedText, byte[]? levels, int[]? textToBidi)
+		{
+			GCHandle textPin = default, levelsPin = default;
+			var bidi = IntPtr.Zero;
+			try
+			{
+				textPin = GCHandle.Alloc(text, GCHandleType.Pinned);
+				if (levels is not null)
+				{
+					levelsPin = GCHandle.Alloc(levels, GCHandleType.Pinned);
+				}
+
+				bidi = ICU.GetMethod<ICU.ubidi_open>()();
+				ICU.GetMethod<ICU.ubidi_setPara>()(
+					bidi,
+					textPin.AddrOfPinnedObject() + start * sizeof(char),
+					length,
+					paraLevel,
+					levels is null ? IntPtr.Zero : levelsPin.AddrOfPinnedObject(),
+					out var setParaErrorCode);
+				if (setParaErrorCode > 0)
+				{
+					throw new InvalidOperationException($"{nameof(ICU.ubidi_setPara)} failed with error code {setParaErrorCode}");
+				}
+
+				return new ParagraphBiDi(bidi, ownedText, levels, textToBidi, textPin, levelsPin);
+			}
+			catch
+			{
+				new ParagraphBiDi(bidi, ownedText, levels, textToBidi, textPin, levelsPin).Dispose();
+				throw;
+			}
+		}
+
+		// The characters that end an ICU paragraph: those of bidi class B, except U+001C-U+001E (see ReplaceInformationSeparators).
+		private static bool IsParagraphSeparator(char c) => c is '\n' or '\r' or '\u0085' or '\u2029';
+
+		// ICU starts a new paragraph at every character of bidi class B, and ubidi_setLine rejects a line that crosses
+		// one. U+001C-U+001E are of that class but end no line, here or on WinUI, which keeps the paragraph's direction
+		// past them, but resets each to the paragraph's level, splitting the embedding around it. ICU reads them as
+		// U+001F, a segment separator (class S), which does the same, so every ICU paragraph ends at a hard line break.
+		private static void ReplaceInformationSeparators(Span<char> text)
+		{
+			for (var i = 0; i < text.Length; i++)
+			{
+				if (text[i] is >= '\u001C' and <= '\u001E')
+				{
+					text[i] = '\u001F';
+				}
 			}
 		}
 
@@ -639,14 +987,24 @@ internal readonly partial struct UnicodeText
 				_textPin.Free();
 			}
 
-			if (_embeddingLevelsPin.IsAllocated)
+			if (_levelsPin.IsAllocated)
 			{
-				_embeddingLevelsPin.Free();
+				_levelsPin.Free();
 			}
 
-			if (_embeddingLevels is not null)
+			if (_bidiText is not null)
 			{
-				ArrayPool<byte>.Shared.Return(_embeddingLevels);
+				ArrayPool<char>.Shared.Return(_bidiText);
+			}
+
+			if (_levels is not null)
+			{
+				ArrayPool<byte>.Shared.Return(_levels);
+			}
+
+			if (TextToBidi is not null)
+			{
+				ArrayPool<int>.Shared.Return(TextToBidi);
 			}
 		}
 	}
