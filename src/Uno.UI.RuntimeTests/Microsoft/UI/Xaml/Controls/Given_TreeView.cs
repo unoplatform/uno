@@ -820,6 +820,75 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 			}
 		}
 
+#if HAS_UNO
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#elif HAS_UNO && !HAS_UNO_WINUI
+		[Ignore("Fails on UWP branch as mixing WUX and MUX types causes errors.")]
+#endif
+		public async Task When_DragItemsCompleted_Duplicate_Uses_Whole_Tree_Parent()
+		{
+			var duplicate = new TestTreeNodeModel("duplicate");
+			var hiddenParent = new TestTreeNodeModel("hidden")
+			{
+				duplicate,
+			};
+			var treeView = new TreeView
+			{
+				Width = 300,
+				Height = 400,
+				ItemTemplate = TreeViewItemTemplate,
+				ItemsSource = new ObservableCollection<TestTreeNodeModel>
+				{
+					hiddenParent,
+					duplicate,
+				},
+			};
+			object newParentItem = null;
+			var dragCompleted = false;
+			treeView.DragItemsCompleted += (_, args) =>
+			{
+				newParentItem = args.NewParentItem;
+				dragCompleted = true;
+			};
+
+			try
+			{
+				await UITestHelper.Load(treeView);
+
+				var hiddenParentNode = treeView.RootNodes[0];
+				var visibleDuplicateNode = treeView.RootNodes[1];
+				hiddenParent.IsExpanded = false;
+				treeView.Collapse(hiddenParentNode);
+				await WindowHelper.WaitForIdle();
+
+				var visibleDuplicateContainer = (TreeViewItem)treeView.ContainerFromNode(visibleDuplicateNode);
+				Assert.IsNotNull(visibleDuplicateContainer);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				var bounds = visibleDuplicateContainer.GetAbsoluteBoundsRect();
+
+				mouse.Press(bounds.GetMidX(), bounds.GetMidY());
+				await WindowHelper.WaitForIdle();
+				mouse.MoveBy(0, 16);
+				await WindowHelper.WaitForIdle();
+				mouse.MoveBy(20, 20);
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(dragCompleted);
+				Assert.AreSame(hiddenParent, newParentItem);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+#endif
+
 		[TestMethod]
 		public async Task When_SelectedItem_Duplicate_Prefers_Visible_Node()
 		{

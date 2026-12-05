@@ -342,7 +342,9 @@ public partial class TreeView : Control
 		{
 			if (listControl != null && items != null && items.Count > 0)
 			{
-				var draggedNode = listControl.NodeFromItem(items[0]);
+				var item = items[0];
+				// WinUI uses the whole-tree search here, not the visible-rows-first lookup.
+				var draggedNode = listControl.IsContentMode ? GetAssociatedNode(item) : item as TreeViewNode;
 				if (draggedNode != null)
 				{
 					var parentNode = draggedNode.Parent;
