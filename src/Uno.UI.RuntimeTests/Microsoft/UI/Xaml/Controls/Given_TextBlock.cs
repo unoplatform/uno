@@ -1594,6 +1594,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsFalse(flyout.IsOpen, "a tap on the selection while the flyout shows should hide it");
 				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the tap must keep the selection");
 
+				// Uno-specific: on WinUI, a touch tap inside a selection only shows the grippers (TextSelectionManager.cpp).
 				await Task.Delay(600);
 				Tap();
 				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "tapping the selection again shows the flyout");
