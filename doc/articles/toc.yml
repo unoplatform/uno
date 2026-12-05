@@ -425,6 +425,8 @@
             href: uno-development/uno-internals-wasm.md
           - name: macOS
             href: uno-development/uno-internals-macos.md
+          - name: Wayland protocols
+            href: uno-development/uno-internals-wayland-protocols.md
           - name: DependencyProperty backing generator
             href: uno-development/Internal-DependencyProperty-Generator.md
           - name: x:Bind in Uno Platform
