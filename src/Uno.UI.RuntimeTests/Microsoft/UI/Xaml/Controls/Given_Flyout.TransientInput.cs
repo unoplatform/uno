@@ -18,6 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// These tests inject the mouse: on native WinUI that would take over the real pointer.
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[DataRow(FlyoutShowMode.Transient, true)]
 		[DataRow(FlyoutShowMode.TransientWithDismissOnPointerMoveAway, true)]
@@ -45,6 +46,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[DataRow(FlyoutShowMode.Standard)]
 		[DataRow(FlyoutShowMode.Transient)]
@@ -82,6 +84,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Flyout_Transient_Then_Standard_Press_Does_Not_Pass_Through()
@@ -112,6 +115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Flyout_ShowMode_Becomes_Standard_While_Open()
@@ -139,6 +143,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Transient_Flyout_In_ContentDialog_Dismissed_By_Press()
@@ -175,6 +180,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Transient_Flyout_In_Flyout_Dismissed_By_Press()
@@ -211,6 +217,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[DataRow(FlyoutShowMode.TransientWithDismissOnPointerMoveAway, true)]
 		[DataRow(FlyoutShowMode.Transient, false)]
@@ -245,6 +252,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[DataRow(false)]
 		[DataRow(true)]
@@ -278,6 +286,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Pointer_Captured_In_Flyout_Moves_Away()
@@ -307,6 +316,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Transient_Flyout_Right_Click_Opens_Context_Menu_Under()
@@ -340,6 +350,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Transient_Flyout_In_Standard_Flyout_Press_Outside_Both()

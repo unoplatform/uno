@@ -1608,6 +1608,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		// Injects touch, which would take over the real pointer on WinUI.
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_IsTextSelectionEnabled_Touch_Tap_On_Selection_Toggles_Flyout()

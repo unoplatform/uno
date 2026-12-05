@@ -968,6 +968,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[Timeout(120_000)]
 		public async Task When_Touch_Tap_On_Selection_Toggles_Flyout()
 		{

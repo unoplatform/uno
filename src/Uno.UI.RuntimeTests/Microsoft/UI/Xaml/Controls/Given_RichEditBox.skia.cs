@@ -772,6 +772,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		public async Task When_Mouse_Drags_In_A_Row_Each_Selects()
 		{
 			// A mouse selection opens the SelectionFlyout in a transient show mode. The next press, next to the flyout,
