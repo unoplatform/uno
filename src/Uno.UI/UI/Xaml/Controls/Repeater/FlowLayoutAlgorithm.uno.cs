@@ -10,6 +10,21 @@ namespace Microsoft.UI.Xaml.Controls;
 // getter/setter helpers so the .mux.cs port reads close to the C++ source.
 partial class FlowLayoutAlgorithm
 {
+	internal int RealizedElementCount => m_elementManager.GetRealizedElementCount;
+
+	internal int FirstRealizedDataIndex
+	{
+		get
+		{
+			if (RealizedElementCount == 0)
+			{
+				return -1;
+			}
+
+			return IsVirtualizingContext() ? m_elementManager.GetFirstRealizedDataIndex : 0;
+		}
+	}
+
 	private ScrollOrientation _scrollOrientation;
 
 	ScrollOrientation OrientationBasedMeasures.ScrollOrientation
