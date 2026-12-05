@@ -18,7 +18,15 @@ namespace Uno.Storage.Streams.Internal
 		{
 			_url = url;
 			_securityScope = _url.BeginSecurityScopedAccess();
-			_innerStream = streamBuilder();
+			try
+			{
+				_innerStream = streamBuilder();
+			}
+			catch
+			{
+				_securityScope.Dispose();
+				throw;
+			}
 		}
 
 		public override bool CanRead => _innerStream.CanRead;
