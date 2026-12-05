@@ -204,7 +204,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var displayBlock = contentElement.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.AreEqual("Rendered content", displayBlock.Text);
+			Assert.AreEqual("Rendered content", SUT.GetRenderedTextForTesting());
 		}
 
 		[TestMethod]
@@ -469,7 +469,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.AreEqual("Howdy World", displayBlock.Text);
+			Assert.AreEqual("Howdy World", SUT.GetRenderedTextForTesting());
 		}
 #endif
 
@@ -1128,7 +1128,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.AreEqual("Hi there", displayBlock.Text);
+			Assert.AreEqual("Hi there", SUT.GetRenderedTextForTesting());
 		}
 #endif
 
@@ -1346,7 +1346,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.AreEqual("Hello", displayBlock.Text);
+			Assert.AreEqual("Hello", SUT.GetRenderedTextForTesting());
 		}
 #endif
 
@@ -1593,12 +1593,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.AreEqual("Hello World", displayBlock.Text);
+			Assert.AreEqual("Hello World", SUT.GetRenderedTextForTesting());
 
 			// The bold prefix and the plain remainder become two distinct inline runs.
-			Assert.AreEqual(2, displayBlock.Inlines.Count);
-			var first = displayBlock.Inlines[0] as Run;
-			var second = displayBlock.Inlines[1] as Run;
+			var runs = SUT.GetRenderedRunsForTesting();
+			Assert.HasCount(2, runs);
+			var first = runs[0];
+			var second = runs[1];
 			Assert.IsNotNull(first);
 			Assert.IsNotNull(second);
 			Assert.AreEqual("Hello", first.Text);
@@ -1627,10 +1628,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.AreEqual("Hello", displayBlock.Text);
+			Assert.AreEqual("Hello", SUT.GetRenderedTextForTesting());
 
 			// No inline should carry bold once the formatting is removed.
-			foreach (var inline in displayBlock.Inlines)
+			foreach (var inline in SUT.GetRenderedRunsForTesting())
 			{
 				if (inline is Run run)
 				{
@@ -1661,7 +1662,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
 
-			var run = displayBlock.Inlines[0] as Run;
+			var run = SUT.GetRenderedRunsForTesting()[0];
 			Assert.IsNotNull(run);
 			Assert.AreEqual("Hello", run.Text);
 			Assert.IsTrue(run.TextDecorations.HasFlag(global::Windows.UI.Text.TextDecorations.Underline));

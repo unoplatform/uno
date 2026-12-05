@@ -412,7 +412,7 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		InvalidateTextBoxRender();
 	}
 
-	private void InvalidateTextBoxRender() => TextBoxView?.DisplayBlock.InvalidateInlines(false);
+	private void InvalidateTextBoxRender() => TextBoxView?.DisplayBlock.InvalidateComposition();
 
 	/// <summary>
 	/// Installs a fake IME extension for testing. The extension's events are
