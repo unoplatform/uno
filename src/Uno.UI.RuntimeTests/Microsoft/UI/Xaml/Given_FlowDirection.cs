@@ -956,6 +956,7 @@ public class Given_FlowDirection
 		=> element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[DataRow(FlowDirection.LeftToRight)]
@@ -1003,6 +1004,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[DataRow(FlyoutPlacementMode.Left, FlowDirection.LeftToRight)]
@@ -1059,6 +1061,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[DataRow(FlowDirection.LeftToRight, FlyoutPlacementMode.Left)]
@@ -1112,14 +1115,64 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Flyout_Shown_At_Point_Near_Left_Edge(FlowDirection flowDirection)
+	{
+		// Right opens on the left of the point in right-to-left. When it doesn't fit there, it opens towards the right of the
+		// point, like WinUI, instead of being moved to the left edge of the window. Left-to-right opens there anyway.
+		using var _ = UITestHelper.ResetWindowContent();
+		var content = new Border { Width = 80, Height = 40, Background = new SolidColorBrush(Colors.Red) };
+		var flyout = new Flyout { Content = content, Placement = FlyoutPlacementMode.Right };
+		var target = new Border { Width = 200, Height = 200, Background = new SolidColorBrush(Colors.LightGray), FlowDirection = flowDirection, HorizontalAlignment = HorizontalAlignment.Left };
+		var root = new Grid { Children = { target } };
+
+		TestServices.WindowHelper.WindowContent = root;
+		await TestServices.WindowHelper.WaitForLoaded(target);
+
+		// 20 from the left edge of the window, whichever flow direction the target has.
+		var position = new Point(flowDirection is FlowDirection.LeftToRight ? 20 : 180, 100);
+		flyout.ShowAt(target, new FlyoutShowOptions { Position = position });
+
+		try
+		{
+			await TestServices.WindowHelper.WaitForLoaded(content);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var presenter = content.FindFirstParent<FlyoutPresenter>();
+			Assert.IsNotNull(presenter);
+			var bounds = GetVisualBounds(presenter);
+			var rootBounds = GetVisualBounds(root);
+			var expectedPoint = target.TransformToVisual(null).TransformPoint(position);
+
+			Assert.AreEqual(rootBounds.Left + 20, expectedPoint.X, 2, "The point should be near the left edge of the window.");
+			Assert.IsTrue(bounds.Width > 20, $"Test setup: the flyout ({bounds.Width} wide) must not fit on the left of the point.");
+			// Moved inside the window instead, its left edge would be on the window's.
+			Assert.AreEqual(expectedPoint.X, bounds.Left, 2, "The flyout should open towards the right of the point.");
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24422")]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	// On WinUI a MenuFlyout is always a windowed popup, which flips against the monitor rather than the window, so it
+	// doesn't flip at the window's edge there. Uno's popups are never windowed: a menu takes the window's branch, as
+	// When_Flyout_Shown_At_Point_Near_Left_Edge does on both.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_MenuFlyout_Shown_At_Point_Near_Left_Edge(FlowDirection flowDirection)
 	{
 		// A menu that doesn't fit on the left of its point opens towards the right of it, instead of being moved to the left edge of the window.
-		// Left-to-right opens there anyway; right-to-left flips there, like WinUI.
+		// Left-to-right opens there anyway; right-to-left flips there.
 		using var _ = UITestHelper.ResetWindowContent();
 		var flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "First item" }, new MenuFlyoutItem { Text = "Second item" } } };
 		var target = new Border { Width = 200, Height = 200, Background = new SolidColorBrush(Colors.LightGray), FlowDirection = flowDirection, HorizontalAlignment = HorizontalAlignment.Left };
