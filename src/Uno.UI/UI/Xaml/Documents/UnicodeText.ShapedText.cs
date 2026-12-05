@@ -271,7 +271,7 @@ internal readonly partial struct UnicodeText
 				}
 
 				var currentFontDetails = state.FontInfo;
-				int currentScript = 0;
+				var runScript = UScriptCommon;
 				for (int i = 0, codepointLength; i < inlineText.Length; i += codepointLength)
 				{
 					FontDetails newFontDetails;
@@ -280,24 +280,23 @@ internal readonly partial struct UnicodeText
 					// ASCII shortcut: the whole ASCII range is Latin letters (USCRIPT_LATIN=25) or Script=Common (0),
 					// so the per-character ICU P/Invoke — a dominant cost of re-laying-out short labels — is skippable.
 					int newScript;
+					bool isHardLineBreak;
 					if (codepoint < 0x80)
 					{
 						newScript = char.IsAsciiLetter((char)codepoint) ? 25 : 0;
+						isHardLineBreak = codepoint is '\n' or '\v' or '\f' or '\r';
 					}
 					else
 					{
 						allAscii = false;
 						newScript = ICU.GetMethod<ICU.uscript_getScript>()(codepoint, out var errorCode);
 						ICU.CheckErrorCode<ICU.uscript_getScript>(errorCode);
+						isHardLineBreak = codepoint is 0x85 or 0x2028 or 0x2029;
 					}
 
-					if (newScript != currentScript)
+					if (StartsShapingRun(ref runScript, newScript, isHardLineBreak) && i != 0)
 					{
-						currentScript = newScript;
-						if (i != 0)
-						{
-							scriptBreaks.Add(inlineStart + i);
-						}
+						scriptBreaks.Add(inlineStart + i);
 					}
 
 					if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
@@ -408,8 +407,6 @@ internal readonly partial struct UnicodeText
 					}
 					SortInTextOrder(bidiBreaks);
 				}
-
-				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
 
 				// A cluster takes at least one character, so the buffer holds them all; AddCluster grows it otherwise.
 				var clusterBreaks = ArrayPool<Cluster>.Shared.Rent(text.Length);

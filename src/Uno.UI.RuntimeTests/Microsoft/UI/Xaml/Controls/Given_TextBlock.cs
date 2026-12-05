@@ -315,6 +315,44 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[DataRow("T.")]
+		[DataRow("L\"")]
+		[DataRow("\"A")]
+		public async Task When_Letter_Meets_Punctuation_Then_The_Pair_Is_Kerned(string pair)
+		{
+			// Punctuation (Script=Common) is shaped with the letters around it, so the font's kerning between them applies.
+			var font = new FontFamily("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf#Roboto");
+			TextBlock Block(string text) => new TextBlock { Text = text, FontFamily = font, FontSize = 100, HorizontalAlignment = HorizontalAlignment.Left };
+			var together = Block(pair);
+			var first = Block(pair[..1]);
+			var second = Block(pair[1..]);
+			await UITestHelper.Load(new StackPanel { Children = { together, first, second } });
+
+			// Roboto loads asynchronously, and kerns each of these pairs by at least 5 px at this size.
+			await UITestHelper.WaitFor(
+				() => first.ActualWidth > 0 && together.ActualWidth < first.ActualWidth + second.ActualWidth - 3,
+				10000,
+				$"\"{pair}\" ({together.ActualWidth}) should be kerned, narrower than its characters apart ({first.ActualWidth} + {second.ActualWidth}).");
+		}
+
+		[TestMethod]
+		public async Task When_Arabic_Letters_Carry_Vowel_Marks_Then_They_Stay_Joined()
+		{
+			// The vowel marks (Script=Inherited) are shaped with the letters around them: the letters keep their joining forms,
+			// and the marks take no width of their own.
+			var font = new FontFamily("ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf#Noto Sans Arabic");
+			var SUT = new TextBlock { Text = "بَبْب", FontFamily = font, FontSize = 48, HorizontalAlignment = HorizontalAlignment.Left };
+			var expected = new TextBlock { Text = "ببب", FontFamily = font, FontSize = 48, HorizontalAlignment = HorizontalAlignment.Left };
+			await UITestHelper.Load(new StackPanel { Children = { expected, SUT } });
+
+			// Unjoined letters are much wider.
+			await UITestHelper.WaitFor(
+				() => expected.ActualWidth > 0 && Math.Abs(SUT.ActualWidth - expected.ActualWidth) < 1,
+				10000,
+				$"With vowel marks ({SUT.ActualWidth}), the word should be as wide as without them ({expected.ActualWidth}).");
+		}
+
+		[TestMethod]
 		public async Task Check_TextDecorations_Binding()
 		{
 			var SUT = new TextDecorationsBinding();

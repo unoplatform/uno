@@ -1362,75 +1362,37 @@ internal readonly partial struct UnicodeText : IParsedText
 		return false;
 	}
 
-	private static readonly global::System.Buffers.SearchValues<char> _hardLineBreaks = global::System.Buffers.SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
-
-	// A line ends only at a cluster's end, and HarfBuzz joins a continuation character (a combining mark, a variation
-	// selector, a tag character) to the cluster before it, even a line break's; the line would then run past ICU's paragraph
-	// end. Continuations aren't ASCII, so a run is ended after a hard break wherever a non-ASCII character follows it
-	// (where that character's script differs from the break's, the run already ends there).
-	private static void EndShapingRunsAtHardBreaks(string text, bool allAscii, List<int> scriptBreaks)
+	// A shaping run takes one script, as DirectWrite assigns them: a Common or Inherited character (a space, punctuation, a
+	// combining mark, a joiner) joins the run it's in, and a run of only those takes the next script. A hard line break is a
+	// run of its own, as HarfBuzz would join a mark after it to its cluster, past ICU's paragraph end.
+	private static bool StartsShapingRun(ref int runScript, int script, bool isHardLineBreak)
 	{
-		if (allAscii)
+		if (isHardLineBreak)
 		{
-			return;
+			var startsRun = runScript != HardLineBreakRun;
+			runScript = HardLineBreakRun;
+			return startsRun;
 		}
 
-		List<int>? runEnds = null;
-		var start = 0;
-		int index;
-		while (start < text.Length && (index = text.AsSpan(start).IndexOfAny(_hardLineBreaks)) >= 0)
+		if (script is UScriptCommon or UScriptInherited)
 		{
-			var end = start + index + 1;
-			if (text[end - 1] == '\r' && end < text.Length && text[end] == '\n')
+			if (runScript != HardLineBreakRun)
 			{
-				end++;
+				return false;
 			}
-			if (end < text.Length && text[end] >= 0x80 && !_hardLineBreaks.Contains(text[end]))
-			{
-				(runEnds ??= new()).Add(end);
-			}
-			start = end;
+
+			runScript = UScriptCommon;
+			return true;
 		}
 
-		if (runEnds is not null)
+		if (runScript == script)
 		{
-			MergeSortedBreaks(scriptBreaks, runEnds);
-		}
-	}
-
-	// Merges two ascending lists into the first one, in one pass, keeping each position once.
-	// In place, from the back: breaks grows by added's count and fills from its end, then closes the gap a shared
-	// position leaves.
-	private static void MergeSortedBreaks(List<int> breaks, List<int> added)
-	{
-		var i = breaks.Count - 1;
-		var j = added.Count - 1;
-		CollectionsMarshal.SetCount(breaks, breaks.Count + added.Count);
-		var merged = CollectionsMarshal.AsSpan(breaks);
-		var k = merged.Length;
-		while (j >= 0)
-		{
-			if (i >= 0 && merged[i] >= added[j])
-			{
-				if (merged[i] == added[j])
-				{
-					j--;
-				}
-				merged[--k] = merged[i--];
-			}
-			else
-			{
-				merged[--k] = added[j--];
-			}
+			return false;
 		}
 
-		// merged[0..i] were in place already; the rest starts at k.
-		var gap = k - (i + 1);
-		if (gap > 0)
-		{
-			merged[k..].CopyTo(merged[(i + 1)..]);
-			CollectionsMarshal.SetCount(breaks, breaks.Count - gap);
-		}
+		var endsScript = runScript != UScriptCommon;
+		runScript = script;
+		return endsScript;
 	}
 
 	// Printable ASCII (plus tab) has no mandatory line breaks and needs no ICU break analysis for NoWrap text.
@@ -3573,6 +3535,9 @@ internal readonly partial struct UnicodeText : IParsedText
 	// ICU UScriptCode values.
 	private const int UScriptCommon = 0;
 	private const int UScriptInherited = 1;
+
+	// The script of a shaping run of hard line breaks, which no ICU UScriptCode takes.
+	private const int HardLineBreakRun = -2;
 
 	// The characters HarfBuzz hides in any font (its is_default_ignorable, src/hb-unicode.hh, 14.4.0, the version
 	// HarfBuzzSharp ships, less U+180B-U+180E): a font that lacks one still shapes it as a blank, so it

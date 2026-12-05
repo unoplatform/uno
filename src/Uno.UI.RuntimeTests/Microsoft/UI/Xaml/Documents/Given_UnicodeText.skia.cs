@@ -264,5 +264,22 @@ public class Given_UnicodeText
 			timeoutMS: 10000,
 			message: $"U+{codepoint:X4} should take a glyph's width: it still measured no wider than \"ab\" after 10 s");
 	}
+
+	[TestMethod]
+	[DataRow("éx", 2)] // COMBINING ACUTE ACCENT
+	[DataRow("ẍy", 2)] // COMBINING DIAERESIS
+	[DataRow("ậb", 3)] // COMBINING DOT BELOW and COMBINING CIRCUMFLEX ACCENT, as Vietnamese stacks them
+	[DataRow("b‍c", 2)] // ZERO WIDTH JOINER
+	public async Task When_Inherited_Character_Follows_Letter_Then_It_Shapes_With_It(string text, int firstClusterEnd)
+	{
+		// A combining mark or a joiner (Script=Inherited) is shaped with the letter before it, which HarfBuzz then attaches it
+		// to (or composes it with) in one cluster. Shaped apart, the mark would sit where its glyph's own offset puts it.
+		var textBlock = new TextBlock { Text = text, FontSize = 24 };
+		await UITestHelper.Load(textBlock, x => x.IsLoaded);
+
+		var clusters = ((UnicodeText)textBlock.ParsedText).GetLineForTests(0).Clusters;
+		Assert.AreEqual(0, clusters[0].Start);
+		Assert.AreEqual(firstClusterEnd, clusters[0].End, $"The first cluster of {Escape(text)} should end after its marks.");
+	}
 }
 #endif

@@ -329,21 +329,6 @@ public partial class Given_UnicodeTextOptions
 	}
 
 	[TestMethod]
-	[DataRow(new[] { 1, 4, 9 }, new[] { 2, 3, 10 }, new[] { 1, 2, 3, 4, 9, 10 })]
-	[DataRow(new[] { 1, 4, 9 }, new[] { 4, 9 }, new[] { 1, 4, 9 })]
-	[DataRow(new[] { 5, 6 }, new[] { 1, 2, 5 }, new[] { 1, 2, 5, 6 })]
-	[DataRow(new int[0], new[] { 3, 7 }, new[] { 3, 7 })]
-	[DataRow(new[] { 3, 7 }, new int[0], new[] { 3, 7 })]
-	public void When_Breaks_Merge(int[] breaks, int[] added, int[] expected)
-	{
-		// Two ascending lists of break positions merge into the first, in order, keeping each position once.
-		var merged = new List<int>(breaks);
-		typeof(UnicodeText).GetMethod("MergeSortedBreaks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-			.Invoke(null, [merged, new List<int>(added)]);
-		CollectionAssert.AreEqual(expected, merged);
-	}
-
-	[TestMethod]
 	public void When_Continuation_Follows_Hard_Break()
 	{
 		// HarfBuzz joins a combining mark, a variation selector, a joiner or a tag character to the character before it,
