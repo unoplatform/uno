@@ -1057,6 +1057,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	/// (via ApplyTemplate), but Content can arrive earlier as soon as the control template is materialized.
 	/// Resolve what that hook-up will provide rather than materializing a throwaway ImplicitTextBlock placeholder
 	/// before the first measure.
+	/// Calling the selector speculatively means it runs twice per container (here and once hooked up); fine for cached templates.
 	/// </summary>
 	private DataTemplate ResolveTemplateFromPendingSelectorHookUp()
 	{
