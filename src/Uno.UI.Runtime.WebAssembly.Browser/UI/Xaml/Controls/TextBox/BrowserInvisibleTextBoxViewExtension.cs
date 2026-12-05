@@ -121,24 +121,30 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		return Task.CompletedTask;
 	}
 
+	/// <param name="clipboardText">The pasted text, or null when the clipboard has no text (an image, for instance).</param>
 	[JSExport]
-	private static void OnNativePaste(string clipboardText) => RunFromNative(() =>
+	private static void OnNativePaste(string? clipboardText) => RunFromNative(() =>
 	{
 		var xamlRoot = WebAssemblyWindowWrapper.Instance.XamlRoot;
 		// We are expecting this to be called only when the TextBox is focused, as it's the result of an interaction with the native HTML input.
 		switch (FocusManager.GetFocusedElement(xamlRoot!))
 		{
 			case ITextBoxHost { Core: { } core }:
-				core.PasteFromClipboard(clipboardText);
+				// With no text to paste, the selection stays, as on WinUI.
+				if (clipboardText is not null)
+				{
+					core.PasteFromClipboard(clipboardText);
+				}
 				break;
 			case RichEditBox richEditBox:
-				richEditBox.PasteFromClipboard(clipboardText);
+				// RichEditBox still raises Paste for it.
+				richEditBox.PasteFromClipboard(clipboardText ?? string.Empty);
 				break;
 		}
 	});
 
 	[JSExport]
-	private static Task OnNativePasteAsync(string clipboardText)
+	private static Task OnNativePasteAsync(string? clipboardText)
 	{
 		OnNativePaste(clipboardText);
 
