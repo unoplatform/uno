@@ -24,11 +24,11 @@ node --test ".github/scripts/**/*.test.js"
 
 ## How the dashboard behaves
 
-- Runs on PR events (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`), on `/intake` comments, when a `Uno.UI - CI` / `Uno.UI - docs` check run completes, and on manual `workflow_dispatch`.
+- Runs on PR events (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`), on `/intake` comments, when a `Uno.UI - CI` / `Uno.UI - docs` check run completes, when a review is submitted (through `pr-intake-review.yml`, see below), and on manual `workflow_dispatch`.
 - Posts one comment per PR (found again via `<!-- pr-intake:dashboard -->`, and only if a bot wrote it) and updates it in place.
 - Sets the `pr-intake` commit status: `failure` if any non-waived check fails, `pending` if any is still pending, otherwise `success`.
 - Bot authors (`type: Bot`, plus `config.exemptAuthors`) get a `success` status and no comment.
-- A `check_run` event only refreshes an existing dashboard; the PR event creates it. This avoids two concurrent runs creating two comments.
+- `check_run` and `workflow_run` events only refresh an existing dashboard; the PR event creates it. This avoids two concurrent runs creating two comments.
 
 ### Drafting
 
@@ -57,10 +57,15 @@ To avoid flapping:
 | `forbidden-files` | No forbidden files | yes | yes |
 | `target-branch` | Targets `master`, `release/*`, or another open PR's branch | yes | yes |
 | `author-cap` | Author has at most `readyPrCap` (10) ready PRs | no | yes |
+| `changes-requested` | No change request newer than the last **Ready for review** | no | yes |
 | `mergeable` | No merge conflicts | no | yes |
 | `ci` | CI green | no | no |
 
 `author-cap`: counts the author's open, non-draft PRs that target `master` or `release/*` (one GraphQL search). Drafts and stacked PRs (based on another PR's branch) don't count and aren't capped, so a stack counts once, through its bottom PR. When over the cap, the oldest `readyPrCap` PRs (by number) pass and newer ones fail, so turning enforcement on drafts an author's newest PRs rather than all of them. It can't be waived; stacking or drafting is the way past it. Bots never reach it (they are exempt from the whole dashboard). Other PRs aren't re-evaluated when one merges; the author marks the draft ready again, which re-runs the checks.
+
+`changes-requested`: fails when a reviewer's latest verdict (approve, request changes or dismissed; comments don't count, bots are ignored) is "changes requested" and it was submitted after the PR was last marked ready for review. So a change request drafts the PR (when enforcing), and clicking **Ready for review** clears it until someone requests changes again. Not waivable: a maintainer can dismiss the review instead.
+
+Reviews reach the dashboard through a relay, because a `pull_request_review` event from a fork gets a read-only token and no secrets. `pr-intake-review.yml` runs on `pull_request_review` with no permissions and does nothing but finish; its completion triggers `workflow_run` in `pr-intake.yml`, which runs in the base repository, finds the PR by the run's head SHA (fork PRs aren't listed on the run) and re-reads the reviews and timeline through the API. Nothing produced by the relay run is trusted: a fork can change the relay in its own PR, and the worst it can do is make the dashboard re-evaluate a PR. The `ready_for_review` event itself counts as "marked ready now", so a PR can't be re-drafted from the old review before the timeline catches up.
 
 `public-api-docs` heuristic: looks at added lines in `src/**/*.cs` (not `Generated/`, tests, samples or source generators) for `public` types or members (not `override`). It reads the file's `namespace`; `Microsoft.*` and `Windows.*` are WinUI surface documented by Microsoft and are ignored. Anything else needs a change under `doc/`, or a waiver.
 
@@ -107,6 +112,8 @@ module.exports = {
 | `ctx.stackParent` | `{ number }` when the base branch is another open PR's head |
 | `ctx.getFileContent(path)` | head-revision file content (cached), or `null` |
 | `ctx.github`, `ctx.repo` | Octokit and `{ owner, repo }` for checks that need more data |
+| `ctx.event` | `{ name, action }` of the triggering event |
+| `ctx.now` | ISO time of the run |
 | `ctx.config` | `config.js` |
 
 A check that throws is reported as pending, so it can't draft PRs by mistake.
