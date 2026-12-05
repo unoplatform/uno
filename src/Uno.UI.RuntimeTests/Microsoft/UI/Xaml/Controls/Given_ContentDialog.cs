@@ -206,9 +206,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26173")]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
 		public async Task When_DefaultButton_Not_Set()
 		{
+			using var _ = ThemeHelper.UseApplicationLightTheme();
+
 			var SUT = new MyContentDialog
 			{
 				Title = "Dialog title",
@@ -239,9 +243,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26173")]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
 		public async Task When_DefaultButton_Set()
 		{
+			using var _ = ThemeHelper.UseApplicationLightTheme();
+
 			var SUT = new MyContentDialog
 			{
 				Title = "Dialog title",
