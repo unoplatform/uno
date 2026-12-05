@@ -139,7 +139,15 @@ internal readonly partial struct UnicodeText
 
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
-			=> new(_clusters ?? throw new InvalidOperationException("Text shaped once has no clusters to copy."));
+		{
+			var clusters = _clusters ?? throw new InvalidOperationException("Text shaped once has no clusters to copy.");
+			var copy = new LinkedList<Cluster>();
+			foreach (ref readonly var cluster in clusters.AsSpan())
+			{
+				copy.AddLast(cluster);
+			}
+			return copy;
+		}
 
 		internal List<int> GetLineOpportunityBreaks(TextWrapping textWrapping, TextTrimming textTrimming)
 		{

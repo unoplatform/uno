@@ -868,8 +868,10 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		float maxLineWidth = 0;
 		Dictionary<(IFont font, string text), MarkerShape>? markerShapes = null;
-		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>();
-		_clustersInLogicalOrder = new();
+		// Sized for the clusters of the lines kept: a layout that ended early keeps only some of the text's.
+		var keptClusterCount = endedEarly ? CountClusters(lines[0].clusterStart, lines[^1].clusterLast) : clusterBreaks.Count;
+		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>(keptClusterCount);
+		_clustersInLogicalOrder = new(keptClusterCount);
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -921,6 +923,16 @@ internal readonly partial struct UnicodeText : IParsedText
 			maxLineWidth = Math.Max(maxLineWidth, endingWidth);
 		}
 
+		// One line bidi object (ICU reuses it for each ubidi_setLine) and one cluster buffer serve every line's reordering.
+		var lineBidi = trivialLtr ? IntPtr.Zero : ICU.GetMethod<ICU.ubidi_open>()();
+		using var lineBidiDisposable = new DisposableStruct<IntPtr>(static bidi =>
+		{
+			if (bidi != IntPtr.Zero)
+			{
+				ICU.GetMethod<ICU.ubidi_close>()(bidi);
+			}
+		}, lineBidi);
+		var nodes = trivialLtr ? null : new List<LinkedListNode<Cluster>>();
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -944,10 +956,8 @@ internal readonly partial struct UnicodeText : IParsedText
 			// character: an embedding character that follows may belong to the next paragraph.
 			var bidiLineStart = ToBidiIndex(textToBidi, line.start);
 			var bidiLineLimit = limit > line.start ? ToBidiIndex(textToBidi, limit - 1) + 1 : bidiLineStart;
-			var lineBidi = ICU.GetMethod<ICU.ubidi_open>()();
 			ICU.GetMethod<ICU.ubidi_setLine>()(bidi, bidiLineStart, bidiLineLimit, lineBidi, out var setLineErrorCode);
 			ICU.CheckErrorCode<ICU.ubidi_setLine>(setLineErrorCode);
-			using var lineBidiDisposable = new DisposableStruct<IntPtr>(static bidi => ICU.GetMethod<ICU.ubidi_close>()(bidi), lineBidi);
 
 			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(bidiLineLimit - bidiLineStart);
 			using var logicalToVisualMapDisposable = new DisposableStruct<int[]>(static logicalToVisualMap => ArrayPool<int>.Shared.Return(logicalToVisualMap), logicalToVisualMap);
@@ -964,7 +974,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			var clusterBeforeBegin = line.clusterStart.Previous;
 
-			var nodes = new List<LinkedListNode<Cluster>>();
+			nodes!.Clear();
 			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
 			{
 				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[ToBidiIndex(textToBidi, clusterNode.Value.start) - bidiLineStart] % 2 == 1 };
@@ -980,9 +990,14 @@ internal readonly partial struct UnicodeText : IParsedText
 				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = lineRtl ? 0 : nodes.Count };
 			}
 
-			var lineTextToBidi = textToBidi; // captured instead of textToBidi, which would put a closure on every layout
-			nodes.Sort((node1, node2) => logicalToVisualMap[ToBidiIndex(lineTextToBidi, node1.Value.start) - bidiLineStart]
-				.CompareTo(logicalToVisualMap[ToBidiIndex(lineTextToBidi, node2.Value.start) - bidiLineStart]));
+			// Into visual order, by the visual index of each cluster's first character (distinct for distinct clusters).
+			var visualIndices = ArrayPool<int>.Shared.Rent(nodes.Count);
+			for (var index = 0; index < nodes.Count; index++)
+			{
+				visualIndices[index] = logicalToVisualMap[ToBidiIndex(textToBidi, nodes[index].Value.start) - bidiLineStart];
+			}
+			visualIndices.AsSpan(0, nodes.Count).Sort(CollectionsMarshal.AsSpan(nodes));
+			ArrayPool<int>.Shared.Return(visualIndices);
 
 			for (var index = 0; index < nodes.Count; index++)
 			{
@@ -1218,6 +1233,17 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	private static void ThrowForcedEllipsisLineBeforeResume(int forcedEllipsisLine, int firstResumedLine)
 		=> throw new ArgumentOutOfRangeException("options", $"{nameof(UnicodeTextOptions.ForcedEllipsisLine)} {forcedEllipsisLine} is before the first resumed line, {firstResumedLine}.");
+
+	// The number of clusters from first to last, both included.
+	private static int CountClusters(LinkedListNode<Cluster> first, LinkedListNode<Cluster> last)
+	{
+		var count = 1;
+		for (var node = first; node != last; node = node.Next!)
+		{
+			count++;
+		}
+		return count;
+	}
 
 	private static bool IsClusterEnd(LinkedList<Cluster> clusters, int index)
 	{
