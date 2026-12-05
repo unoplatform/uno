@@ -284,6 +284,8 @@ namespace Microsoft.UI.Xaml
 
 		internal bool ContainsKeyLocal(object key) => _values.ContainsKey(new ResourceKey(key));
 
+		internal bool ContainsKeyLocal(in ResourceKey key) => _values.ContainsKey(key);
+
 		public bool ContainsKey(object key, bool shouldCheckSystem)
 		{
 			return ContainsKey(new ResourceKey(key), shouldCheckSystem);
@@ -516,6 +518,7 @@ namespace Microsoft.UI.Xaml
 				if (value is ResourceDictionary newDictionary)
 				{
 					newDictionary._parent = this;
+					MarkIfThemeDictionary(newDictionary);
 					ResourceDictionaryValueChange?.Invoke(this, EventArgs.Empty);
 				}
 				else if (value is DependencyObject provider)
@@ -529,6 +532,28 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Pushes the scope a lazy resource is built in, marked when it is one of Uno.UI's implicit styles.
+		/// </summary>
+		/// <remarks>
+		/// WinUI builds its implicit framework styles apart from the framework's other resources (SplitGenericXaml), so only
+		/// their lookups reach the Application.Resources override (CResourceDictionary::GetKeyFromGlobalThemeResourceNoRef).
+		/// </remarks>
+		private bool TryPushMaterializationScope(in ResourceKey key, LazyInitializer lazyInitializer)
+		{
+			var isFrameworkImplicitStyle = IsSystemDictionary && key.TypeKey is not null;
+			var hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
+			var scope = hasEmptyCurrentScope ? ResourceResolver.CurrentScope : lazyInitializer.CurrentScope;
+
+			if (!hasEmptyCurrentScope || scope.IsFrameworkImplicitStyle != isFrameworkImplicitStyle)
+			{
+				ResourceResolver.PushNewScope(scope with { IsFrameworkImplicitStyle = isFrameworkImplicitStyle });
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		/// If retrieved element is a <see cref="LazyInitializer"/> stub, materialize the actual object and replace the stub.
 		/// </summary>
 		private void TryMaterializeLazy(in ResourceKey key, ref object value)
@@ -536,7 +561,7 @@ namespace Microsoft.UI.Xaml
 			if (value is LazyInitializer lazyInitializer)
 			{
 				object newValue = null;
-				bool hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
+				var pushedScope = false;
 
 				// A lazy resource living in a theme sub-dictionary (e.g. the Light ApplicationPageBackgroundThemeBrush
 				// whose Color is a {StaticResource SolidBackgroundFillColorBase}) bakes its nested {StaticResource}/
@@ -570,10 +595,7 @@ namespace Microsoft.UI.Xaml
 						Themes.Active = themeKey;
 					}
 
-					if (!hasEmptyCurrentScope)
-					{
-						ResourceResolver.PushNewScope(lazyInitializer.CurrentScope);
-					}
+					pushedScope = TryPushMaterializationScope(key, lazyInitializer);
 
 					// Lazy initialized resources must also resolve using the current dictionary
 					// In previous versions of Uno (4 and earlier), this used to not be needed because all ResourceDictionary
@@ -589,8 +611,9 @@ namespace Microsoft.UI.Xaml
 				{
 					value = newValue;
 					_values[key] = newValue; // If Initializer threw an exception this will push null, to avoid running buggy initialization again and again (and avoid surfacing initializer to consumer code)
-					if (newValue is ResourceDictionary)
+					if (newValue is ResourceDictionary newDictionary)
 					{
+						MarkIfThemeDictionary(newDictionary);
 						ResourceDictionaryValueChange?.Invoke(this, EventArgs.Empty);
 					}
 					else if (newValue is DependencyObject storeProvider)
@@ -604,7 +627,7 @@ namespace Microsoft.UI.Xaml
 						ResourceResolver.PopSourceFromScope();
 					}
 
-					if (!hasEmptyCurrentScope)
+					if (pushedScope)
 					{
 						ResourceResolver.PopScope();
 					}
@@ -725,6 +748,20 @@ namespace Microsoft.UI.Xaml
 		internal bool IsHighContrast { get; private set; }
 
 		internal void MarkIsHighContrast() => IsHighContrast = true;
+
+		/// <summary>
+		/// True for a dictionary that was put in another dictionary's ThemeDictionaries.
+		/// </summary>
+		internal bool IsThemeDictionary { get; private set; }
+
+		// MUX Reference: CResourceDictionary::Add marks a dictionary added to a ThemeDictionaries collection.
+		private void MarkIfThemeDictionary(ResourceDictionary dictionary)
+		{
+			if (_parent?._themeDictionaries == this)
+			{
+				dictionary.IsThemeDictionary = true;
+			}
+		}
 
 		// MUX Reference: CResourceDictionary::GetKeyFromThemeDictionariesNoRef (Resources.cpp:644-685), commit fc2f82117 —
 		// ensures the active theme dictionary, then looks the key up in it.
@@ -942,6 +979,10 @@ namespace Microsoft.UI.Xaml
 				{
 					value = new LazyInitializer(ResourceResolver.CurrentScope, lazy.Initializer);
 				}
+				else if (value is ResourceDictionary dictionary)
+				{
+					MarkIfThemeDictionary(dictionary);
+				}
 
 				_values.Add(key, value);
 			}
@@ -983,12 +1024,7 @@ namespace Microsoft.UI.Xaml
 
 					try
 					{
-						bool hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
-						if (!hasEmptyCurrentScope)
-						{
-							ResourceResolver.PushNewScope(lazyInitializer.CurrentScope);
-							pushedScope = true;
-						}
+						pushedScope = TryPushMaterializationScope(kvp.Key, lazyInitializer);
 
 						if (!FeatureConfiguration.ResourceDictionary.IncludeUnreferencedDictionaries)
 						{
@@ -997,6 +1033,10 @@ namespace Microsoft.UI.Xaml
 						}
 
 						value = lazyInitializer.Initializer();
+						if (value is ResourceDictionary dictionary)
+						{
+							MarkIfThemeDictionary(dictionary);
+						}
 					}
 					catch
 					{
