@@ -6190,6 +6190,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Native iOS: a selection handle sits over its selection, so tapping it toggles the edit menu like a tap on the
 		// selection. The tap that hides the menu reaches the handle once the transient menu has already closed.
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		public async Task When_Touch_Tap_On_Handle_Toggles_Flyout_iOS()
 		{
 			using var _ = new DisposableAction(() =>
