@@ -459,6 +459,30 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 #endif
 
+		[TestMethod]
+		public async Task When_Element_With_Xaml_Event_Outlives_Control()
+		{
+			var (control, button) = CreateControlWithXamlEvent();
+
+			for (var i = 0; i < 10 && control.IsAlive; i++)
+			{
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+				await Task.Yield();
+			}
+
+			Assert.IsFalse(control.IsAlive, "The handler set in XAML keeps the control alive.");
+			GC.KeepAlive(button);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static (WeakReference Control, Button Button) CreateControlWithXamlEvent()
+		{
+			var control = new XamlEvent_Leak_UserControl();
+
+			return (new WeakReference(control), (Button)control.FindName("namedButton"));
+		}
+
 		[Flags]
 		public enum LeakTestStyles
 		{
