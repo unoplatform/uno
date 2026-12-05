@@ -313,6 +313,38 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Reads Uno's layout engine.
+	public async Task When_Line_Ends_In_Spaces_Around_Differing_Run_Start()
+	{
+#if HAS_UNO
+		// The line ends with a run's trailing space and the leading space of a right-to-left run whose embedding opens
+		// between them. As at any line end (see above), both take the paragraph's level, so they read left to right.
+		const string first = "abc مرحبا 123";
+		var probe = new TextBlock { FontSize = 24, Text = first };
+		probe.Measure(new global::Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+		var sut = CreateTextBlock(FlowDirection.LeftToRight, R(first + " ", Colors.Black), R(" שלום end", Colors.Blue, FlowDirection.RightToLeft));
+		sut.TextWrapping = TextWrapping.Wrap;
+		sut.Width = probe.DesiredSize.Width + 20;
+
+		try
+		{
+			await Show(sut);
+			var layout = (UnicodeText)sut.ParsedText;
+			Assert.AreEqual(first.Length + 2, layout.GetLineInfo(0).End, "Precondition: the first line ends after both spaces.");
+			var carets = Enumerable.Range(first.Length, 3).Select(index => layout.GetCaretX(0, index)).ToArray();
+
+			Assert.IsTrue(carets[0] < carets[1] && carets[1] < carets[2], $"The carets before, between and after the spaces should go from left to right: {string.Join(", ", carets)}.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
+	[TestMethod]
 	public async Task When_Differing_Run_Spans_Paragraph_Separator()
 	{
 		// The run's left-to-right embedding covers its second paragraph too: the dots stay right of "cd" although

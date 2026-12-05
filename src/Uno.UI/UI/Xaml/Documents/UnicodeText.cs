@@ -973,6 +973,12 @@ internal readonly partial struct UnicodeText : IParsedText
 			ICU.GetMethod<ICU.ubidi_setLine>()(bidi, bidiLineStart, bidiLineLimit, lineBidi, out var setLineErrorCode);
 			ICU.CheckErrorCode<ICU.ubidi_setLine>(setLineErrorCode);
 
+			// Read before the map: ubidi_getLevels sets the whitespace that ends the line to the paragraph's level (UAX #9
+			// L1), and a map read before it can leave that whitespace out of order when an embedding opens inside it.
+			var levels = ICU.GetMethod<ICU.ubidi_getLevels>()(lineBidi, out var getLevelsErrorCode);
+			ICU.CheckErrorCode<ICU.ubidi_getLevels>(getLevelsErrorCode);
+			var levelsSpan = new Span<byte>(levels.ToPointer(), bidiLineLimit - bidiLineStart);
+
 			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(bidiLineLimit - bidiLineStart);
 			using var logicalToVisualMapDisposable = new DisposableStruct<int[]>(static logicalToVisualMap => ArrayPool<int>.Shared.Return(logicalToVisualMap), logicalToVisualMap);
 
@@ -981,10 +987,6 @@ internal readonly partial struct UnicodeText : IParsedText
 				ICU.GetMethod<ICU.ubidi_getLogicalMap>()(lineBidi, (IntPtr)logicalToVisualMapPtr, out var getLogicalMapErrorCode);
 				ICU.CheckErrorCode<ICU.ubidi_getLogicalMap>(getLogicalMapErrorCode);
 			}
-
-			var levels = ICU.GetMethod<ICU.ubidi_getLevels>()(lineBidi, out var getLevelsErrorCode);
-			ICU.CheckErrorCode<ICU.ubidi_getLevels>(getLevelsErrorCode);
-			var levelsSpan = new Span<byte>(levels.ToPointer(), bidiLineLimit - bidiLineStart);
 
 			// The line's nodes in list order, which is the logical order until they are written, the ellipsis's last.
 			nodes!.Clear();
