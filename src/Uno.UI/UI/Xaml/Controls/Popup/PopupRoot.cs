@@ -207,8 +207,10 @@ internal partial class PopupRoot : Canvas
 	// MUX Reference: CPopup::ShouldPopupRootNotifyThemeChange (lines 3628-3640)
 	// An AppBar gets theme change notification from its owner page.
 	// A parented popup gets theme change notification from its parent.
-	// (Uno has no ApplicationBarService; a popup parented to PopupRoot itself counts as
-	// non-parented, matching WinUI where only Popup.Child — never the Popup — parents to PopupRoot.)
+	// (A popup parented to PopupRoot itself counts as non-parented, matching WinUI where only
+	// Popup.Child — never the Popup — parents to PopupRoot.)
+	// TODO Uno: WinUI also skips the ApplicationBarService popup (IsApplicationBarService), but Uno's
+	// Page does not forward theme changes to its app bars, so that popup is still notified here.
 	private static bool ShouldPopupRootNotifyThemeChange(Popup popup)
 		=> VisualTreeHelper.GetParent(popup) is null or PopupRoot;
 

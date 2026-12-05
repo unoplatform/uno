@@ -5697,10 +5697,30 @@
 	     Major.Minor), so the 6.7 set above is no longer consulted for packages that have a 7.0 stable.
 	     Only the breaking changes merged after the 7.0 release go here. -->
 	<IgnoreSet baseVersion="7.0">
+	  <Fields>
+		  <!-- AppBar port: the Uno-only protected state-group backing field gave way to the port's private m_tpDisplayModesStateGroup, which is what WinUI keeps too. -->
+		  <Member fullName="System.WeakReference`1&lt;Microsoft.UI.Xaml.VisualStateGroup&gt; Microsoft.UI.Xaml.Controls.AppBar::m_tpDisplayModesStateGroupRef" reason="Removed the Uno-only protected AppBar.m_tpDisplayModesStateGroupRef field; the port holds the state group privately (AppBar WinUI port)" />
+	  </Fields>
 	  <Properties>
+		  <Member fullName="Microsoft.UI.Xaml.DependencyProperty Microsoft.UI.Xaml.Controls.Primitives.AppBarTemplateSettings::HiddenRootMarginProperty()" reason="Narrowed AppBarTemplateSettings.HiddenRootMarginProperty to internal; WinUI has no such DP and its siblings were already internal" />
+		  <!-- AppBar port: Uno-only implementation members narrowed to match WinUI's AppBar IDL (accessors paired in <Methods> below). -->
+		  <Member fullName="System.Double Microsoft.UI.Xaml.Controls.AppBar::ContentHeight()" reason="Narrowed the Uno-only AppBar.ContentHeight helper to private protected; the WinUI AppBar IDL has no such member (AppBar WinUI port)" />
+		  <Member fullName="Microsoft.UI.Xaml.DependencyProperty Microsoft.UI.Xaml.Controls.AppBar::TemplateSettingsProperty()" reason="Narrowed AppBar.TemplateSettingsProperty to private; the WinUI AppBar IDL exposes no TemplateSettings DP (AppBar WinUI port)" />
 		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout::DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 	  </Properties>
 	  <Methods>
+		  <Member fullName="Microsoft.UI.Xaml.DependencyProperty Microsoft.UI.Xaml.Controls.Primitives.AppBarTemplateSettings.get_HiddenRootMarginProperty()" reason="Narrowed AppBarTemplateSettings.HiddenRootMarginProperty to internal; WinUI has no such DP and its siblings were already internal" />
+		  <!-- AppBar port: Uno-only implementation members narrowed to match WinUI's AppBar IDL, which exposes none of them. Paired with the <Properties>/<Fields> entries. -->
+		  <Member fullName="System.Double Microsoft.UI.Xaml.Controls.AppBar.get_ContentHeight()" reason="Narrowed the Uno-only AppBar.ContentHeight helper to private protected; the WinUI AppBar IDL has no such member (AppBar WinUI port)" />
+		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.AppBar.ContainsElement(Microsoft.UI.Xaml.DependencyObject pElement)" reason="Narrowed AppBar.ContainsElement to internal; it is a DirectUI implementation detail with no WinUI IDL surface (AppBar WinUI port)" />
+		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.AppBar.TryDismissInlineAppBar()" reason="Narrowed AppBar.TryDismissInlineAppBar to internal; it is a DirectUI implementation detail with no WinUI IDL surface (AppBar WinUI port)" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.AppBar.RestoreSavedFocusImpl(Microsoft.UI.Xaml.DependencyObject savedFocusedElement, Microsoft.UI.Xaml.FocusState savedFocusState)" reason="Narrowed AppBar.RestoreSavedFocusImpl to private protected; it is a DirectUI implementation detail with no WinUI IDL surface (AppBar WinUI port)" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.AppBar.GetTemplatePart(System.String name, T&amp; element)" reason="Removed the Uno-only AppBar.GetTemplatePart helper; the port resolves template parts itself and the WinUI AppBar IDL has no such member (AppBar WinUI port)" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.AppBar.set_TemplateSettings(Microsoft.UI.Xaml.Controls.Primitives.AppBarTemplateSettings value)" reason="Made AppBar.TemplateSettings get-only, as the WinUI AppBar IDL declares it (AppBar WinUI port)" />
+		  <Member fullName="Microsoft.UI.Xaml.DependencyProperty Microsoft.UI.Xaml.Controls.AppBar.get_TemplateSettingsProperty()" reason="Narrowed AppBar.TemplateSettingsProperty to private; the WinUI AppBar IDL exposes no TemplateSettings DP (AppBar WinUI port)" />
+		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.AppBar.GetShouldOpenUp()" reason="Narrowed AppBar.GetShouldOpenUp to private protected so CommandBar can override it; the WinUI AppBar IDL has no such member (AppBar WinUI port)" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.AppBar.GetVerticalOffsetNeededToOpenUp(System.Double&amp; neededOffset, System.Boolean&amp; opensWindowed)" reason="Removed the Uno-only AppBar.GetVerticalOffsetNeededToOpenUp virtual; WinUI decides the open direction in AppBar/CommandBar::GetShouldOpenUp and has no such member (AppBar WinUI port)" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.CommandBar.GetVerticalOffsetNeededToOpenUp(System.Double&amp; neededOffset, System.Boolean&amp; opensWindowed)" reason="Removed the Uno-only CommandBar.GetVerticalOffsetNeededToOpenUp override; the overflow height now feeds CommandBar::GetShouldOpenUp as it does in WinUI (AppBar WinUI port)" />
 		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout.get_DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.StackLayout.set_DisableVirtualization(System.Boolean value)" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 		  <!-- Legacy WASM interop whose JavaScript (AsyncInteropHelper, MonoSupport) shipped only with the DOM heads removed in 7.0; it could no longer run. -->
