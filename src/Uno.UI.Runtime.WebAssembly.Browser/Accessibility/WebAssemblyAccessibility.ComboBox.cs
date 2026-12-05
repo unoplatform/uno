@@ -140,6 +140,10 @@ internal partial class WebAssemblyAccessibility
 		return true;
 	}
 
+	private static bool IsDropDownOption(UIElement element)
+		=> element is ComboBoxItem item &&
+			ItemsControl.ItemsControlFromItemContainer(item) is ComboBox { IsDropDownOpen: true };
+
 	/// <summary>
 	/// True when <paramref name="element"/> is a ComboBox whose open dropdown holds the XAML focus.
 	/// </summary>

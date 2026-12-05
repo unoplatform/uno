@@ -3474,7 +3474,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 						this.Log().Trace($"[A11y] AUTOMATION EVENT: AutomationFocusChanged handle={focusElement.Visual.Handle} element={focusElement.GetType().Name}");
 					}
 
-					if (HasSemanticElement(focusElement.Visual.Handle))
+					// An option of an open dropdown never takes DOM focus: the focus synchronizer keeps it on the head.
+					if (HasSemanticElement(focusElement.Visual.Handle) && !IsDropDownOption(focusElement))
 					{
 						NativeMethods.FocusSemanticElement(focusElement.Visual.Handle);
 						mirroredFocusElement = focusElement;
