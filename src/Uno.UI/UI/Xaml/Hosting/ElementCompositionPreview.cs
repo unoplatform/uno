@@ -73,6 +73,18 @@ public partial class ElementCompositionPreview
 	}
 
 #if __SKIA__
+	/// <summary>
+	/// Retrieves the custom Microsoft.UI.Composition.Visual previously set by a call to <see cref="SetElementChildVisual"/>.
+	/// </summary>
+	/// <param name="element">The element to retrieve the child Visual from.</param>
+	/// <returns>The Visual set by <see cref="SetElementChildVisual"/>, or <c>null</c> if none is set.</returns>
+	public static Visual? GetElementChildVisual(UIElement element)
+		=> element.Visual.Children.FirstOrDefault(v => v.Comment == ChildVisualName) is Composition.ContainerVisual cv
+			? cv.Children.FirstOrDefault()
+			: null;
+#endif
+
+#if __SKIA__
 	public static void SetIsTranslationEnabled(UIElement element, bool value)
 	{
 		element.Visual.IsTranslationEnabled = value;
