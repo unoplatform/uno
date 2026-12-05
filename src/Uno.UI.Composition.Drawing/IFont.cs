@@ -98,6 +98,12 @@ public interface IFont
 	/// <summary>Whether this font has a glyph for <paramref name="codepoint"/>.</summary>
 	bool ContainsGlyph(int codepoint);
 
+	/// <summary>
+	/// Whether this backend draws some of the font's glyphs in colour, as for an emoji font (from a colour table such as COLR).
+	/// False by default.
+	/// </summary>
+	bool HasColorGlyphs => false;
+
 	/// <summary>The glyph's horizontal advance in pixels at this font's size.</summary>
 	float GetGlyphAdvance(ushort glyph);
 
