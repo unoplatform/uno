@@ -288,6 +288,23 @@ public class Given_VisualCollection
 		Assert.AreSame(panel.Visual, x.Visual.Parent);
 	}
 
+	// An index past the end throws before the element's visual leaves the panel that still lists it.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26955")]
+	public async Task When_Insert_Index_Out_Of_Range_Then_Visual_Stays()
+	{
+		var x = new Border { Width = 10, Height = 10 };
+		var first = new StackPanel { Children = { x } };
+		var second = new StackPanel();
+		await UITestHelper.Load(new StackPanel { Children = { first, second } });
+
+		Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => second.Children.Insert(1, x));
+
+		CollectionAssert.AreEqual(new UIElement[] { x }, first.Children.ToArray());
+		Assert.AreEqual(0, second.Children.Count);
+		Assert.AreSame(first.Visual, x.Visual.Parent);
+	}
+
 #endif
 	private static void Insert(ContainerVisual target, InsertMethod method, Visual visual, Visual sibling)
 	{
