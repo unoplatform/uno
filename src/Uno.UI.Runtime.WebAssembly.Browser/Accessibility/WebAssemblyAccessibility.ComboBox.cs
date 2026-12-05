@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -179,9 +180,9 @@ internal partial class WebAssemblyAccessibility
 			return name;
 		}
 
-		// The containers are only created once the dropdown opens. Until then, name the item
-		// the way WinUI names an item peer without a container.
-		var text = FrameworkElement.GetStringFromObject(selectedItem);
+		// The containers are only created once the dropdown opens. Until then, use the text the
+		// head displays, which honors DisplayMemberPath.
+		var text = comboBox.GetSelectedValueTextForAutomation();
 		return string.IsNullOrEmpty(text) ? null : text;
 	}
 
@@ -243,7 +244,16 @@ internal partial class WebAssemblyAccessibility
 
 		var totalCount = comboBox.Items.Count;
 		var offset = GetOffsetRelativeToSemanticParent(item, region.ContainerHandle);
-		var label = item.GetOrCreateAutomationPeer()?.GetName() ?? string.Empty;
+		var itemPeer = item.GetOrCreateAutomationPeer();
+		if (itemPeer is not null &&
+			comboBox.GetOrCreateAutomationPeer() is ComboBoxAutomationPeer comboBoxPeer &&
+			comboBoxPeer.CreateItemAutomationPeer(comboBox.Items[index]) is { } itemDataPeer)
+		{
+			// Semantic realization bypasses the automation child walk, so establish the same
+			// container-to-data-peer route before exposing the option.
+			itemPeer.EventsSource = itemDataPeer;
+		}
+		var label = itemPeer?.GetName() ?? string.Empty;
 		var selected = comboBox.AutomationPeerIsSelected(index, comboBox.ItemFromIndex(index));
 
 		// The head, not the listbox, carries this combobox's aria-activedescendant: it follows the
@@ -259,7 +269,8 @@ internal partial class WebAssemblyAccessibility
 			ownsSelection: true,
 			selectable: true,
 			selected,
-			active: false);
+			active: false,
+			automationId: AutomationProperties.GetAutomationId(item));
 	}
 
 	/// <summary>
