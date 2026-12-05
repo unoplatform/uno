@@ -5,7 +5,7 @@ parameters:
 jobs:
 - job: iOS_TestFlight
   displayName: 'Build Samples App - TestFlight'
-  condition: startsWith(variables['Build.SourceBranch'], 'refs/heads/master')
+  condition: and(startsWith(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['NightlyLanesEnabled'], 'true'))
   # The Release build alone takes 40-50 min, so the 60 min default cancelled it mid-build.
   timeoutInMinutes: 90
   cancelTimeoutInMinutes: 0
@@ -110,7 +110,7 @@ jobs:
   displayName: 'Publish iOS Testflight Skia'
   environment: 'Uno UI TestFlight'
   # A custom condition drops the implicit succeeded(); without it a failed build still publishes and misreports a missing artifact.
-  condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/heads/master'))
+  condition: and(succeeded(), startsWith(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['NightlyLanesEnabled'], 'true'))
   cancelTimeoutInMinutes: 0
   dependsOn: iOS_TestFlight
   pool:
