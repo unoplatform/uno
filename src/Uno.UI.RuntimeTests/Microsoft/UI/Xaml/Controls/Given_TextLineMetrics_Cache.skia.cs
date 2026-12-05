@@ -30,6 +30,7 @@ public class Given_TextLineMetrics_Cache
 	[DataRow(TextLineBounds.TrimToBaseline)]
 	[DataRow(TextLineBounds.TrimToCapHeight)]
 	[DataRow(TextLineBounds.Tight)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 	public async Task When_TextLineBounds_Changes_With_The_Shaping_Kept(TextLineBounds textLineBounds)
 	{
 		await LoadFontAsync(LineGapFontFamily);
@@ -66,6 +67,7 @@ public class Given_TextLineMetrics_Cache
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 	public async Task When_Regular_Face_Loads_After_A_Bold_Run_Was_Shaped()
 	{
 		// A bold run's line takes its family's regular face. While that face loads, a stand-in measures the line; once it has
