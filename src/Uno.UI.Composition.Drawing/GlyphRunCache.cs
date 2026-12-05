@@ -15,11 +15,14 @@ namespace Uno.UI.Composition.Drawing;
 public sealed class GlyphRunCache
 {
 	private const int MaxEntries = 4096;
-	private const int MaxTextLength = 32;
+	private const int MaxTextLength = 64;
+
+	// A run's arrays grow with its text, so the text a map holds bounds its memory, to what 4096 runs of 32 characters take.
+	private const int MaxCachedLength = 4096 * 32;
 
 	// One map per (direction, ligatures) combination so the text alone can key each map. Cleared when full:
 	// crude, but O(1) amortized and the working set re-fills within a frame or two.
-	private readonly Dictionary<string, GlyphRun>?[] _maps = new Dictionary<string, GlyphRun>?[4];
+	private readonly Map?[] _maps = new Map?[4];
 
 	private static int MapIndex(TextDirection direction, bool enableLigatures)
 		=> (direction is TextDirection.RightToLeft ? 2 : 0) + (enableLigatures ? 1 : 0);
@@ -45,15 +48,26 @@ public sealed class GlyphRunCache
 			return;
 		}
 
-		var map = _maps[MapIndex(direction, enableLigatures)] ??= new(StringComparer.Ordinal);
+		var map = _maps[MapIndex(direction, enableLigatures)] ??= new();
 		lock (map)
 		{
-			if (map.Count >= MaxEntries)
+			if (map.Count >= MaxEntries || map.CachedLength + text.Length > MaxCachedLength)
 			{
 				map.Clear();
+				map.CachedLength = 0;
 			}
 
 			map[text.ToString()] = run;
+			map.CachedLength += text.Length;
+		}
+	}
+
+	private sealed class Map : Dictionary<string, GlyphRun>
+	{
+		public int CachedLength;
+
+		public Map() : base(StringComparer.Ordinal)
+		{
 		}
 	}
 }
