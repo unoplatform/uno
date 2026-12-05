@@ -18,6 +18,7 @@ public class Given_Win32DisplayScale
 	private static readonly (int Width, int Height) LaunchSize = (1024, 768);
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[DataRow("1", 1f)]
 	[DataRow("1.5", 1.5f)]
 	[DataRow("2", 2f)]
@@ -30,6 +31,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[DataRow(null)]
 	[DataRow("")]
 	[DataRow("abc")]
@@ -44,6 +46,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[DataRow(1e-45f, 0.25f)]
 	[DataRow(0.1f, 0.25f)]
 	[DataRow(0.25f, 0.25f)]
@@ -56,6 +59,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[DataRow(96u, 96f)]
 	[DataRow(120u, 120f)]
 	[DataRow(144u, 144f)]
@@ -65,6 +69,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[DataRow(120u, 1f, 96f)]
 	[DataRow(96u, 1.5f, 144f)]
 	[DataRow(96u, 2f, 192f)]
@@ -75,6 +80,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[DataRow(0.25f, 24u)]
 	[DataRow(1f, 96u)]
 	[DataRow(1.25f, 120u)]
@@ -86,6 +92,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	public void When_Override_Is_Fractional_Then_Resolution_Scale_Is_Rounded()
 	{
 		var raw = Win32DisplayScale.GetLogicalDpi(96, 1.15f) / 96.0;
@@ -95,6 +102,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	public void When_No_Override_Then_Resolution_Scale_Is_Truncated_As_Before()
 	{
 		Assert.AreEqual(125, Win32DisplayScale.GetResolutionScalePercent(null, 120 / 96.0));
@@ -102,6 +110,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	public void When_Override_1_On_120_Dpi_Then_Client_Area_Is_That_Of_96_Dpi()
 	{
 		var size = Win32DisplayScale.GetWindowSizeForOverride(LaunchSize, 1f, Frame96, Frame120);
@@ -111,6 +120,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	public void When_Override_1_On_144_Dpi_Then_Client_Area_Is_That_Of_96_Dpi()
 	{
 		var size = Win32DisplayScale.GetWindowSizeForOverride(LaunchSize, 1f, Frame96, Frame144);
@@ -120,6 +130,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	public void When_Override_1_5_On_96_Dpi_Then_Client_Area_Is_That_Of_144_Dpi()
 	{
 		var size = Win32DisplayScale.GetWindowSizeForOverride(LaunchSize, 1.5f, Frame144, Frame96);
@@ -129,6 +140,7 @@ public class Given_Win32DisplayScale
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	public void When_Override_Equals_Monitor_Scale_Then_Size_Is_What_Windows_Scaling_Gives()
 	{
 		// Without an override, the window is resized to its launch size times the monitor's scale.
