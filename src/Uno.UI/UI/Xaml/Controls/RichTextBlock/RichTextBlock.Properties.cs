@@ -13,6 +13,7 @@ using Windows.UI.Text;
 using Windows.Foundation;
 using Microsoft.UI.Input;
 using Uno;
+using Uno.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Helpers.Boxes;
 
@@ -404,6 +405,20 @@ namespace Microsoft.UI.Xaml.Controls
 					LineStackingStrategy.MaxHeight,
 					FrameworkPropertyMetadataOptions.AffectsMeasure,
 					propertyChangedCallback: (s, e) => ((RichTextBlock)s).InvalidateRichTextBlock()));
+
+		#endregion
+
+		#region TextReadingOrder Dependency Property
+
+		/// <summary>
+		/// Gets or sets a value that indicates how the reading order of each paragraph is determined: from its content
+		/// (the default), or from the <see cref="FrameworkElement.FlowDirection"/>.
+		/// </summary>
+		// CRichTextBlock::CRichTextBlock defaults it to DetectFromContent, and a change invalidates the content.
+		[GeneratedDependencyProperty(DefaultValue = TextReadingOrder.DetectFromContent, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
+		public partial TextReadingOrder TextReadingOrder { get; set; }
+
+		private void OnTextReadingOrderChanged() => InvalidateRichTextBlock();
 
 		#endregion
 
