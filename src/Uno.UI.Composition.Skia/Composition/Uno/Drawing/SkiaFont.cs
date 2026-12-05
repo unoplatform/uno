@@ -59,7 +59,7 @@ internal sealed class SkiaFont : IFont
 	public ushort GetGlyphIndex(int codepoint) => _font.GetGlyph(codepoint);
 
 	public bool ContainsGlyph(int codepoint)
-		=> (uint)codepoint < 128 ? _face.ContainsAsciiGlyph(codepoint, _font) : _font.ContainsGlyph(codepoint);
+		=> _face.ContainsGlyph(codepoint, _font);
 
 	public float GetGlyphAdvance(ushort glyph)
 	{

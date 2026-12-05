@@ -26,7 +26,9 @@ internal sealed class SkiaFontFace
 
 	private readonly object _hbGate = new();
 	private HbFont? _hbFont;
-	private ulong[]? _asciiCoverage;
+	// Per block of 256 codepoints of the Basic Multilingual Plane, the ones the typeface has a glyph for; a block stays
+	// null until one of its codepoints is asked for.
+	private ulong[]?[]? _coverage;
 
 	public SkiaFontFace(SKTypeface typeface)
 	{
@@ -64,25 +66,48 @@ internal sealed class SkiaFontFace
 		}
 	}
 
-	// Text layout probes coverage per character (a SkiaSharp P/Invoke), which dominates short-label re-layout.
-	public bool ContainsAsciiGlyph(int codepoint, SKFont font)
+	// Text layout probes coverage per character (a SkiaSharp P/Invoke), which dominates short-label re-layout. A block of
+	// the Basic Multilingual Plane is probed in one call, the first time one of its codepoints is asked for.
+	public bool ContainsGlyph(int codepoint, SKFont font)
 	{
-		var coverage = Volatile.Read(ref _asciiCoverage);
-		if (coverage is null)
+		if ((uint)codepoint > 0xFFFF)
 		{
-			coverage = new ulong[2];
-			for (var c = 0; c < 128; c++)
-			{
-				if (font.ContainsGlyph(c))
-				{
-					coverage[c >> 6] |= 1UL << (c & 63);
-				}
-			}
-
-			Volatile.Write(ref _asciiCoverage, coverage);
+			return font.ContainsGlyph(codepoint);
 		}
 
-		return (coverage[codepoint >> 6] & (1UL << (codepoint & 63))) != 0;
+		var blocks = Volatile.Read(ref _coverage);
+		if (blocks is null)
+		{
+			Interlocked.CompareExchange(ref _coverage, new ulong[]?[256], null);
+			blocks = _coverage!;
+		}
+
+		var block = Volatile.Read(ref blocks[codepoint >> 8]) ?? ProbeBlock(blocks, codepoint >> 8, font);
+		var index = codepoint & 0xFF;
+		return (block[index >> 6] & (1UL << (index & 63))) != 0;
+	}
+
+	private static ulong[] ProbeBlock(ulong[]?[] blocks, int blockIndex, SKFont font)
+	{
+		Span<int> codepoints = stackalloc int[256];
+		Span<ushort> glyphs = stackalloc ushort[256];
+		for (var index = 0; index < codepoints.Length; index++)
+		{
+			codepoints[index] = (blockIndex << 8) | index;
+		}
+
+		font.GetGlyphs(codepoints, glyphs);
+		var block = new ulong[4];
+		for (var index = 0; index < glyphs.Length; index++)
+		{
+			if (glyphs[index] != 0)
+			{
+				block[index >> 6] |= 1UL << (index & 63);
+			}
+		}
+
+		Volatile.Write(ref blocks[blockIndex], block);
+		return block;
 	}
 
 	public byte[]? ReadTable(uint tag)
