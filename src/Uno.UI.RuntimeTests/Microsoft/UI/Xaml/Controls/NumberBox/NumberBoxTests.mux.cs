@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -13,6 +14,8 @@ using Microsoft.UI.Xaml.Automation;
 using MUXControlsTestApp;
 using Private.Infrastructure;
 using System.Threading.Tasks;
+using Windows.Globalization.NumberFormatting;
+using Windows.System.UserProfile;
 
 namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 {
@@ -65,6 +68,66 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 			});
 
 			return;
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23884")]
+		public void VerifySelectionFlyoutPropagates()
+		{
+			var numberBox = SetupNumberBox();
+			TextBox textBox = null;
+
+			RunOnUIThread.Execute(() =>
+			{
+				Content.UpdateLayout();
+
+				textBox = TestUtilities.FindDescendents<TextBox>(numberBox).Where(e => e.Name == "InputBox").Single();
+				Assert.IsNotNull(numberBox.SelectionFlyout, "NumberBox should have a default SelectionFlyout (TextControlCommandBarSelectionFlyout).");
+				Assert.AreSame(numberBox.SelectionFlyout, textBox.SelectionFlyout, "The default SelectionFlyout should match between NumberBox and its inner TextBox.");
+
+				var customFlyout = new Flyout();
+				numberBox.SelectionFlyout = customFlyout;
+				Content.UpdateLayout();
+
+				Assert.AreSame(customFlyout, textBox.SelectionFlyout, "Setting a custom SelectionFlyout on NumberBox should propagate to the inner TextBox.");
+
+				numberBox.SelectionFlyout = null;
+				Content.UpdateLayout();
+
+				Assert.IsNull(textBox.SelectionFlyout, "Clearing SelectionFlyout on NumberBox should propagate to the inner TextBox.");
+			});
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/6908")]
+		// On Windows the regional format comes from GetUserDefaultLocaleName, which CurrentCulture does not override.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaIslands)]
+		public void VerifyDefaultNumberFormatterUsesRegionalSettings()
+		{
+			RunOnUIThread.Execute(() =>
+			{
+				var originalCulture = CultureInfo.CurrentCulture;
+				try
+				{
+					CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+					var numberBox = new NumberBox();
+					var formatter = numberBox.NumberFormatter as DecimalFormatter;
+					Assert.IsNotNull(formatter, "Default NumberFormatter should be a DecimalFormatter.");
+
+					Assert.AreEqual("de-DE", formatter.Languages[0]);
+					Assert.AreEqual(GlobalizationPreferences.HomeGeographicRegion, formatter.GeographicRegion);
+					Assert.AreEqual(1, formatter.IntegerDigits);
+					Assert.AreEqual(0, formatter.FractionDigits);
+					Assert.AreEqual("1234,5", formatter.FormatDouble(1234.5));
+					Assert.AreEqual(1234.5, formatter.ParseDouble("1234,5"));
+				}
+				finally
+				{
+					CultureInfo.CurrentCulture = originalCulture;
+				}
+			});
 		}
 
 		[TestMethod]
