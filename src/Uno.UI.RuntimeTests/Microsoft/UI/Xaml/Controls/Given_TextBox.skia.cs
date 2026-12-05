@@ -12228,6 +12228,65 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(button, focusedElement, "Tab should move focus to the next control (button)");
 		}
 
+		// The squiggle layer is set on the content element before that element is templated, so the template's visuals
+		// are added after it: the layer still has to be drawn above them.
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_SpellCheck_Squiggle_Host_Templated_Then_Squiggles_Drawn_Above_Template()
+		{
+			Microsoft.UI.Xaml.Documents.UnicodeText.SpellCheckingServiceOverrideForTesting = new AllWordsMisspelledService();
+			try
+			{
+				var SUT = new TextBox
+				{
+					Width = 200,
+					Text = "word",
+					IsSpellCheckEnabled = true,
+					Foreground = new SolidColorBrush(Colors.Black),
+					Background = new SolidColorBrush(Colors.White),
+					BorderThickness = new Thickness(0),
+				};
+
+				await UITestHelper.Load(SUT);
+
+				// An opaque background on the template's root hides whatever is drawn under the template.
+				var scrollViewer = SUT.FindVisualChildByType<ScrollViewer>();
+				var templateRoot = VisualTreeHelper.GetChild(scrollViewer, 0) as Border;
+				Assert.IsNotNull(templateRoot, "Test setup: the content element's template root should be a Border.");
+				templateRoot.Background = new SolidColorBrush(Colors.White);
+				await UITestHelper.WaitForIdle();
+
+				Assert.IsNotNull(
+					FindTextAndSquiggleRows(await UITestHelper.ScreenShot(SUT)).highestSquiggleRow,
+					"the squiggle layer should be drawn above the content element's template");
+			}
+			finally
+			{
+				Microsoft.UI.Xaml.Documents.UnicodeText.SpellCheckingServiceOverrideForTesting = null;
+			}
+		}
+
+		private sealed class AllWordsMisspelledService : Microsoft.UI.Xaml.Documents.ISpellCheckingService
+		{
+			public List<(int correctionStart, int correctionEnd)?> SpellCheck(List<int> wordBoundaries, string text)
+			{
+				var corrections = new List<(int correctionStart, int correctionEnd)?>(wordBoundaries.Count);
+				var start = 0;
+				foreach (var end in wordBoundaries)
+				{
+					var word = text.Substring(start, end - start);
+					var trimmed = word.Trim();
+					var offset = word.IndexOf(trimmed, StringComparison.Ordinal);
+					corrections.Add(trimmed.Length > 0 ? (offset, offset + trimmed.Length) : null);
+					start = end;
+				}
+
+				return corrections;
+			}
+
+			public (int replaceIndexStart, int replaceIndexEnd, List<string> suggestions)? GetSpellCheckSuggestions(string text, List<int> wordBoundaries, int correctionStart, int correctionEnd) => null;
+		}
+
 		private class TextBoxFeatureConfigDisposable : IDisposable
 		{
 			private bool _hideCaret;
