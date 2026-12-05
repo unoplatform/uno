@@ -625,15 +625,7 @@ public class Given_ItemsRepeater_FastScroll
 			await LoadAsync(sut);
 			await ScrollInStepsAsync(sut, 2400);
 
-			var before = EnumerateRepeaterChildren(sut.Repeater)
-				.Where(child => child.DataContext is ItemModel && child.ActualHeight > 0 && child.ActualOffset.Y > -1000)
-				.Select(child =>
-				{
-					var item = (ItemModel)child.DataContext;
-					return (item.Id, Y: child.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y);
-				})
-				.ToArray();
-			before.Should().NotBeEmpty("scrolling to the middle of the list must leave realized items to observe");
+			var before = CaptureRealizedRepeaterLocalY(sut);
 
 			var nextId = sut.Source.Count;
 			for (var i = 0; i < 20; i++)
@@ -644,16 +636,33 @@ public class Given_ItemsRepeater_FastScroll
 			sut.Repeater.UpdateLayout();
 			await TestServices.WindowHelper.WaitForIdle();
 
-			foreach (var beforeItem in before)
-			{
-				var element = EnumerateRepeaterChildren(sut.Repeater)
-					.FirstOrDefault(child => child.DataContext is ItemModel item && item.Id == beforeItem.Id);
-				element.Should().NotBeNull($"item {beforeItem.Id} must remain realized after appending past the end");
+			AssertRealizedItemsKeepRepeaterLocalY(sut, before, "appending past the end");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
 
-				var afterY = element!.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y;
-				afterY.Should().BeApproximately(beforeItem.Y, OffsetTolerance,
-					$"appending past the end must not release the held extent origin and move realized item {beforeItem.Id}");
-			}
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_ItemAboveViewportIsReplacedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
+	{
+		var sut = CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
+		try
+		{
+			await LoadAsync(sut);
+			await ScrollInStepsAsync(sut, 2400);
+
+			var before = CaptureRealizedRepeaterLocalY(sut);
+			var replaced = sut.Source[0];
+			sut.Source[0] = new ItemModel(1000, replaced.Height, ColorForIndex(1000));
+
+			sut.Repeater.UpdateLayout();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			AssertRealizedItemsKeepRepeaterLocalY(sut, before, "replacing an item above the viewport");
 		}
 		finally
 		{
@@ -1024,6 +1033,37 @@ public class Given_ItemsRepeater_FastScroll
 			await TestServices.WindowHelper.WaitForIdle();
 			sut.Repeater.UpdateLayout();
 			await TestServices.WindowHelper.WaitForIdle();
+		}
+	}
+
+	private static (int Id, double Y)[] CaptureRealizedRepeaterLocalY(SutHandle sut)
+	{
+		var realized = EnumerateRepeaterChildren(sut.Repeater)
+			.Where(child => child.DataContext is ItemModel && child.ActualHeight > 0 && child.ActualOffset.Y > -1000)
+			.Select(child =>
+			{
+				var item = (ItemModel)child.DataContext;
+				return (item.Id, Y: child.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y);
+			})
+			.ToArray();
+		realized.Should().NotBeEmpty("scrolling to the middle of the list must leave realized items to observe");
+		return realized;
+	}
+
+	private static void AssertRealizedItemsKeepRepeaterLocalY(
+		SutHandle sut,
+		(int Id, double Y)[] before,
+		string changeDescription)
+	{
+		foreach (var beforeItem in before)
+		{
+			var element = EnumerateRepeaterChildren(sut.Repeater)
+				.FirstOrDefault(child => child.DataContext is ItemModel item && item.Id == beforeItem.Id);
+			element.Should().NotBeNull($"item {beforeItem.Id} must remain realized after {changeDescription}");
+
+			var afterY = element!.TransformToVisual(sut.Repeater).TransformPoint(new Point(0, 0)).Y;
+			afterY.Should().BeApproximately(beforeItem.Y, OffsetTolerance,
+				$"{changeDescription} must not release the held extent origin and move realized item {beforeItem.Id}");
 		}
 	}
 
