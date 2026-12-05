@@ -64,13 +64,20 @@ public interface IFont
 	void BuildGlyphRun(IGeometryFactory geometry, ReadOnlySpan<ushort> glyphs, ReadOnlySpan<Vector2> positions, float baselineY, IList<GlyphRunElement> elements);
 
 	// Metrics in pixels at this font's size, baseline-relative: Ascent <= 0 (above), Descent >= 0 (below),
-	// so line height = Descent - Ascent.
+	// so a line is Descent - Ascent + LineGap high.
 
 	/// <summary>Distance from the baseline to the top of the text, negative (above the baseline).</summary>
 	float Ascent { get; }
 
 	/// <summary>Distance from the baseline to the bottom of the text, positive (below the baseline).</summary>
 	float Descent { get; }
+
+	/// <summary>
+	/// The extra space the font asks for between lines (its line gap), zero or positive. WinUI adds it below the
+	/// descent of every line, so it is part of the line height. A backend that doesn't implement it reports 0, and its
+	/// lines are then ascent + descent high.
+	/// </summary>
+	float LineGap => 0;
 
 	/// <summary>
 	/// Distance from the baseline to the top of a flat capital, positive (above the baseline). Not derivable from
