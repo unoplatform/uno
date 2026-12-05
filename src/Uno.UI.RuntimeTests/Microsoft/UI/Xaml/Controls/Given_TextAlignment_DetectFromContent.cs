@@ -157,6 +157,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[DataRow("123\n" + Arabic, FlowDirection.LeftToRight, "left,left")]
 	[DataRow(Arabic + "\n123", FlowDirection.LeftToRight, "right,right")]
 	[DataRow("abc\n" + Arabic, FlowDirection.RightToLeft, "left,left")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextBlock(string text, FlowDirection flowDirection, string sides)
 	{
 		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Text = text, Foreground = new SolidColorBrush(Colors.Red) };
@@ -184,6 +185,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[DataRow("123\r" + Arabic, FlowDirection.LeftToRight, "right,right")]
 	[DataRow(Arabic + "\rabc", FlowDirection.LeftToRight, "right,right")]
 	[DataRow("abc\r25 " + Arabic, FlowDirection.RightToLeft, "left,left")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextBox(string text, FlowDirection flowDirection, string sides)
 	{
 		var sut = Box(flowDirection, TextAlignment.DetectFromContent, multiline: text.Contains('\r'));
@@ -222,6 +224,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight, "left")]
 	[DataRow(FlowDirection.RightToLeft, "right")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextAlignment_Set_Explicitly(FlowDirection flowDirection, string side)
 	{
 		// An explicit alignment is relative to the FlowDirection, whatever the content.
@@ -241,6 +244,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextBlock_Default()
 	{
 		// A TextBlock's default alignment is Left, not DetectFromContent, so its content doesn't move it.
@@ -266,6 +270,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[DataRow("Text with U+0085", FlowDirection.LeftToRight, "left,left")]
 	[DataRow("Text with U+2028", FlowDirection.LeftToRight, "right,right")]
 	[DataRow("Text with a line feed", FlowDirection.RightToLeft, "right,right")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextBlock_Line_Breaks(string content, FlowDirection flowDirection, string sides)
 	{
 		// "!? ", a break, then Arabic. A TextBlock set through Text reads its first paragraph, which a line feed, a carriage
@@ -307,6 +312,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight, "left")]
 	[DataRow(FlowDirection.RightToLeft, "right")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_PasswordBox_Keeps_Its_Place(FlowDirection flowDirection, string side)
 	{
 		// A PasswordBox has no TextAlignment on WinUI: its dots sit at the start of its FlowDirection (measured).
@@ -325,6 +331,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_RichEditBox_Keeps_Its_Rule(FlowDirection flowDirection)
 	{
 		// WinUI's RichEditBox puts DetectFromContent text at the left whatever it holds (measured). Its own alignment rule
@@ -355,6 +362,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[DataRow("an app's Run, then Text", "left,left")]
 	[DataRow("Text, then its Run edited", "right,right")]
 	[DataRow("a Run, then the same Text", "left,left")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextBlock_Text_Mode(string content, string sides)
 	{
 		// WinUI reads the first paragraph only while the TextBlock is on its plain-text path (CTextBlock::ResolveTextMode):
