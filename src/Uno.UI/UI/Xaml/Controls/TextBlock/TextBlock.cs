@@ -75,6 +75,9 @@ namespace Microsoft.UI.Xaml.Controls
 		private Action _foregroundChanged;
 
 		private Run _reusableRun;
+		private bool _characterSpacingOptsOutOfFastPath;
+		private bool _hasComplexContent;
+		private bool _settingTextFromInlines;
 		private bool _skipInlinesChangedTextSetter;
 		private Range _selection;
 
@@ -201,7 +204,19 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (!_skipInlinesChangedTextSetter)
 				{
-					Text = _inlinesText;
+					// CTextBlock::OnContentChanged: inlines of the app's own make the content complex; setting Text makes it
+					// plain again (below, in OnTextChanged).
+					_settingTextFromInlines = true;
+					try
+					{
+						Text = _inlinesText;
+					}
+					finally
+					{
+						_settingTextFromInlines = false;
+					}
+
+					_hasComplexContent |= Inlines.Count > 0;
 				}
 
 				if (removed is null || inserted is null)
@@ -354,13 +369,28 @@ namespace Microsoft.UI.Xaml.Controls
 				)
 			);
 
-		internal static object CoerceText(DependencyObject dependencyObject, object baseValue, DependencyPropertyValuePrecedences _) =>
-			baseValue is string
+		internal static object CoerceText(DependencyObject dependencyObject, object baseValue, DependencyPropertyValuePrecedences _)
+		{
+			// Any Text set makes the content plain, the same value included and whatever sets it (CTextBlock::OnPropertySetImpl
+			// runs for every set). The coercion runs for every set too, where the changed callback runs only for a new value.
+			if (dependencyObject is TextBlock { _hasComplexContent: true, _settingTextFromInlines: false } textBlock)
+			{
+				textBlock._hasComplexContent = false;
+				textBlock.InvalidateTextBlock();
+			}
+
+			return baseValue is string
 				? baseValue
 				: string.Empty;
+		}
 
 		protected virtual void OnTextChanged(string oldValue, string newValue)
 		{
+			if (!_settingTextFromInlines)
+			{
+				_hasComplexContent = false;
+			}
+
 			UpdateInlines(newValue);
 
 #if __SKIA__
@@ -860,17 +890,27 @@ namespace Microsoft.UI.Xaml.Controls
 				new FrameworkPropertyMetadata(
 					defaultValue: IntBoxes.Zero,
 					options: FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure,
-					propertyChangedCallback: (s, e) => ((TextBlock)s).OnCharacterSpacingChanged()
+					propertyChangedCallback: (s, e) => ((TextBlock)s).OnCharacterSpacingChanged(e)
 				)
 			);
 
-		private void OnCharacterSpacingChanged()
+		private void OnCharacterSpacingChanged(DependencyPropertyChangedEventArgs e)
 		{
+			// CTextBlock::OnPropertySetImpl: only the TextBlock's own value (set or cleared) updates the opt-out, not an inherited
+			// change.
+			if (!IsInheritedOrDefault(e.NewPrecedence) || !IsInheritedOrDefault(e.OldPrecedence))
+			{
+				_characterSpacingOptsOutOfFastPath = CharacterSpacing != 0;
+			}
+
 			OnCharacterSpacingChangedPartial();
 			InvalidateTextBlock();
 		}
 
 		partial void OnCharacterSpacingChangedPartial();
+
+		private static bool IsInheritedOrDefault(DependencyPropertyValuePrecedences precedence)
+			=> precedence is DependencyPropertyValuePrecedences.Inheritance or DependencyPropertyValuePrecedences.DefaultValue;
 
 		#endregion
 
@@ -964,6 +1004,24 @@ namespace Microsoft.UI.Xaml.Controls
 		/// have not been initialized and don't need to be synchronized.
 		/// </summary>
 		private bool UseInlinesFastPath => _inlines == null;
+
+		// The direction a TextBox's text last aligned to, which it keeps while it has no strong character.
+		private bool _textBoxContentRightToLeft;
+
+		// A TextBox sets the direction its empty text takes (TextBoxCore.UpdateCaretParagraphDirection).
+		internal void SetTextBoxContentRightToLeft(bool rightToLeft)
+		{
+			if (_textBoxContentRightToLeft != rightToLeft)
+			{
+				_textBoxContentRightToLeft = rightToLeft;
+				InvalidateTextBlock();
+			}
+		}
+
+		// CTextBlock::ResolveTextMode: plain text takes DirectWrite's path, which reads the first paragraph for
+		// TextAlignment.DetectFromContent; inlines of the app's own, a local CharacterSpacing or Clip trimming take the full
+		// path, which reads all of it.
+		private bool UsesPlainTextPath => !_hasComplexContent && !_characterSpacingOptsOutOfFastPath && TextTrimming != TextTrimming.Clip;
 
 		private void UpdateInlines(string text)
 		{
@@ -1730,6 +1788,14 @@ namespace Microsoft.UI.Xaml.Controls
 					TextLineBounds,
 					FlowDirection,
 					adjustedTextAlignment,
+					OwningTextBox switch
+					{
+						null => UsesPlainTextPath ? ContentAlignmentRule.FirstParagraph : ContentAlignmentRule.WholeText,
+						// A PasswordBox has no TextAlignment on WinUI; its masked text keeps its place.
+						TextBoxCore { Owner: PasswordBox } => ContentAlignmentRule.FirstRun,
+						TextBoxCore => _textBoxContentRightToLeft ? ContentAlignmentRule.TextBoxRightToLeft : ContentAlignmentRule.TextBox,
+						_ => ContentAlignmentRule.FirstRun,
+					},
 					TextWrapping,
 					TextTrimming,
 					IsSpellCheckEnabled,
@@ -1744,6 +1810,11 @@ namespace Microsoft.UI.Xaml.Controls
 					out size,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
+
+			if (ret is UnicodeText { ContentRightToLeft: { } contentRightToLeft } && OwningTextBox is TextBoxCore)
+			{
+				_textBoxContentRightToLeft = contentRightToLeft;
+			}
 
 			if (isTextBoxOwned)
 			{
