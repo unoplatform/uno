@@ -84,6 +84,8 @@ namespace Uno.UI
 
 		private static readonly Logger _log = typeof(ResourceResolver).Log();
 
+		private static readonly HashSet<string> _typeMismatchWarnedKeys = new();
+
 		private static readonly Stack<XamlScope> _scopeStack;
 
 		/// <summary>
@@ -566,8 +568,6 @@ namespace Uno.UI
 		/// <summary>
 		/// Tries to retrieve a resource from the dictionaries in the current parse scope, such as the dictionary that declares a template.
 		/// </summary>
-		private static readonly HashSet<string> _typeMismatchWarnedKeys = new();
-
 		private static bool TryScopedRetrieval(in SpecializedResourceDictionary.ResourceKey resourceKey, out object value)
 		{
 			foreach (var source in CurrentScope.Sources)
