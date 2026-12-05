@@ -23,6 +23,42 @@ public partial class CompositionTarget
 {
 	internal static (bool invertNativeElementClipPath, bool applyScalingToNativeElementClipPath) FrameRenderingOptions { get; set; } = (false, true);
 
+	/// <summary>
+	/// Set by a host that masks each native element on its own: each recorded frame then also carries every native
+	/// element's own visible area, handed to the host with the frame in <see cref="PresentedNativeElementRegions"/>.
+	/// </summary>
+	internal static bool CollectNativeElementRegions { get; set; }
+
+	// Only read and set from the native rendering thread, like the clip geometry fields below.
+	private FrameHold? _presentedRegionsFrame;
+	private float _presentedRegionsScale;
+	private List<(Visual Visual, IGeometry Region)>? _presentedNativeElementRegions;
+
+	/// <summary>
+	/// Releases the areas of the last present. For a host closing its window, once its presenting thread has stopped.
+	/// </summary>
+	internal void ReleasePresentedNativeElementRegions()
+	{
+		if (_presentedNativeElementRegions is { } presented)
+		{
+			foreach (var (_, region) in presented)
+			{
+				region.Release();
+			}
+		}
+
+		_presentedNativeElementRegions = null;
+		_presentedRegionsFrame = null;
+		PresentedNativeElementRegions = null;
+	}
+
+	/// <summary>
+	/// The native element areas of the frame the last <see cref="OnNativePlatformFrameRequested"/> presented, scaled as
+	/// its returned clip is, or null when that call presented no frame or <see cref="CollectNativeElementRegions"/> is off.
+	/// Owned by this target and valid until the next call on the same thread.
+	/// </summary>
+	internal List<(Visual Visual, IGeometry Region)>? PresentedNativeElementRegions { get; private set; }
+
 	// Per-window backend factory: each CompositionTarget presents through the factory bound to its OWN window's
 	// graphics context. This must be per-window (not a process-wide static) because a GRContext is bound to the
 	// context it was created on (e.g. one GL/Vulkan context per X11 window), so a single renderer cannot be shared
@@ -325,6 +361,7 @@ public partial class CompositionTarget
 			: null;
 		IGeometry path;
 		List<Visual> nativeVisualsInZOrder;
+		var nativeElementRegions = CollectNativeElementRegions ? new List<(Visual Visual, IGeometry Region)>() : null;
 		try
 		{
 			(path, nativeVisualsInZOrder) = FrameRenderHelper.RecordFrame(
@@ -333,7 +370,8 @@ public partial class CompositionTarget
 				(float)bounds.Height,
 				rootElement.Visual,
 				FrameRenderingOptions.invertNativeElementClipPath,
-				frameDamage);
+				frameDamage,
+				nativeElementRegions);
 		}
 		finally
 		{
@@ -380,7 +418,7 @@ public partial class CompositionTarget
 
 			frameDamage.ClampTo(frameRect);
 
-			_lastRenderedFrame = (new FrameHold(frame) { Sequence = ++_recordSequence }, path, frameDamage.Detach(damageScale));
+			_lastRenderedFrame = (new FrameHold(frame) { Sequence = ++_recordSequence, NativeElementRegions = nativeElementRegions }, path, frameDamage.Detach(damageScale));
 		}
 
 		_fpsHelper.OnFrameRecorded();
@@ -468,6 +506,7 @@ public partial class CompositionTarget
 	{
 		presentDamage = null;
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)}");
+		PresentedNativeElementRegions = null;
 		var phaseDrawT0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
 
 		// Before borrowing the frame: if the backend was replaced, this drops the frame recorded for the old one.
@@ -603,6 +642,13 @@ public partial class CompositionTarget
 
 			// This frame's damage is now presented; drop it so Render's carry-forward doesn't re-damage it next frame.
 			lastRenderedFrame.damage = null;
+
+			// While the frame is still borrowed: once returned, the UI thread may release it and its areas.
+			if (lastRenderedFrame.frame.NativeElementRegions is { } regions)
+			{
+				PresentNativeElementRegions(lastRenderedFrame.frame, regions, FrameRenderingOptions.applyScalingToNativeElementClipPath ? rasterizationScale : 1);
+			}
+
 			ReturnFrame(lastRenderedFrame);
 
 			if (_logFramePhases)
@@ -629,6 +675,37 @@ public partial class CompositionTarget
 		}
 	}
 
+
+	// Copies the frame's areas at the present's scale, once per frame: the copies are this target's own, so they stay
+	// valid for the host after the UI thread releases the frame.
+	private void PresentNativeElementRegions(FrameHold frame, List<(Visual Visual, IGeometry Region)> regions, float scale)
+	{
+		if (ReferenceEquals(_presentedRegionsFrame, frame) && _presentedRegionsScale == scale && _presentedNativeElementRegions is { } current)
+		{
+			PresentedNativeElementRegions = current;
+			return;
+		}
+
+		if (_presentedNativeElementRegions is { } previous)
+		{
+			foreach (var (_, region) in previous)
+			{
+				region.Release();
+			}
+		}
+
+		var matrix = Matrix3x2.CreateScale(scale, scale);
+		var presented = new List<(Visual Visual, IGeometry Region)>(regions.Count);
+		foreach (var (visual, region) in regions)
+		{
+			presented.Add((visual, region.Transform(matrix)));
+		}
+
+		_presentedRegionsFrame = frame;
+		_presentedRegionsScale = scale;
+		_presentedNativeElementRegions = presented;
+		PresentedNativeElementRegions = presented;
+	}
 
 	private void ReturnFrame((FrameHold frame, IGeometry nativeElementClipPath, Rect[]? damage) frame)
 	{
@@ -725,6 +802,9 @@ public partial class CompositionTarget
 
 		public long Sequence { get; init; }
 
+		/// <summary>Each native element's own visible area, when <see cref="CollectNativeElementRegions"/> is set.</summary>
+		public List<(Visual Visual, IGeometry Region)>? NativeElementRegions { get; init; }
+
 		public void Retain()
 		{
 			lock (_gate)
@@ -747,6 +827,7 @@ public partial class CompositionTarget
 			if (dispose)
 			{
 				Record.Dispose();
+				ReleaseNativeElementRegions();
 			}
 		}
 
@@ -763,6 +844,18 @@ public partial class CompositionTarget
 			if (dispose)
 			{
 				Record.Dispose();
+				ReleaseNativeElementRegions();
+			}
+		}
+
+		private void ReleaseNativeElementRegions()
+		{
+			if (NativeElementRegions is { } regions)
+			{
+				foreach (var (_, region) in regions)
+				{
+					region.Release();
+				}
 			}
 		}
 

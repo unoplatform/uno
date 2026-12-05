@@ -436,7 +436,7 @@ internal static partial class NativeUno
 
 	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
 	[return: MarshalAs(UnmanagedType.I1)]
-	internal static partial bool uno_window_clip_svg(nint window, string? svg);
+	internal static partial bool uno_window_clip_view_svg(nint window, nint view, string? svg);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_window_resign_native_first_responder(nint window);
