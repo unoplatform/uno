@@ -559,6 +559,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Style_Leaves_Padding_Unset()
 		{
 			// The default style's {StaticResource ButtonPadding} takes the application's value (XamlControlsResources: 11,5,11,6), as on WinUI.

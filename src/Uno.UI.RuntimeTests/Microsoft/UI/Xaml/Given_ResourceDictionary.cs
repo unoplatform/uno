@@ -330,6 +330,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		[DataRow("framework", true, "app", DisplayName = "Framework dictionary, key in app resources: app value")]
 		[DataRow("framework", false, "own", DisplayName = "Framework dictionary, key not in app resources: own value")]
 		[DataRow("other", true, "own", DisplayName = "App or library dictionary: own value")]
