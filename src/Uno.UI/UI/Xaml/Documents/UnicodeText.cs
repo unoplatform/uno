@@ -2157,12 +2157,14 @@ internal readonly partial struct UnicodeText : IParsedText
 				var end = Math.Clamp(wordStart + correction.correctionEnd, start, wordEnd);
 				if (end > start)
 				{
-					var suggestions = GetSpellCheckSuggestions(start, end)?.suggestions;
+					var word = _text.Substring(start, end - start);
 					annotations.Add(new RichEditSpellingAnnotationInfo(
 						start,
 						end,
-						_text.Substring(start, end - start),
-						suggestions is { Count: > 0 } ? suggestions.ToArray() : Array.Empty<string>()));
+						word,
+						SpellCheckingService is { } service
+							? new LazySpellingSuggestions(service, word)
+							: Array.Empty<string>()));
 				}
 			}
 
