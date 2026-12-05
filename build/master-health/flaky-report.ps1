@@ -42,7 +42,8 @@ if (-not $DryRun) {
 	$excludeSteps = @($tracked | Where-Object { $_ -notlike 'test:*' })
 }
 
-$flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $excludeTests)
+$nightlyBuilds = @($builds | Where-Object { Test-NightlyBuild $_ }).Count
+$flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $excludeTests -NightlyBuilds $nightlyBuilds)
 $errors = @{}
 foreach ($f in @($flaky | Select-Object -First $MaxRows)) {
 	$sample = $observations | Where-Object { (Get-TestMethod $_.Test) -eq $f.Test } | Sort-Object Date -Descending | Select-Object -First 1
@@ -57,7 +58,7 @@ foreach ($s in @($steps | Where-Object LastLogId | Select-Object -First $MaxStep
 	catch { Write-Warning "No log for $($s.Signature): $($_.Exception.Message)" }
 }
 
-$reportArgs = @{ Flaky = $flaky; Errors = $errors; Steps = $steps; StepLogs = $stepLogs; Days = $Days; BuildCount = $builds.Count; MinBranches = $MinBranches; MinCommits = $MinCommits; RunUrl = $RunUrl }
+$reportArgs = @{ Flaky = $flaky; Errors = $errors; Steps = $steps; StepLogs = $stepLogs; Days = $Days; BuildCount = $builds.Count; NightlyBuilds = $nightlyBuilds; MinBranches = $MinBranches; MinCommits = $MinCommits; RunUrl = $RunUrl }
 $body = Format-FlakyReport @reportArgs -MaxRows $MaxRows
 Write-Summary (Format-FlakyReport @reportArgs -MaxRows 1000)
 if ($DryRun) { return }

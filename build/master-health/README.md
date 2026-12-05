@@ -4,9 +4,9 @@ Two scheduled GitHub workflows that watch `Uno.UI - CI` in Azure DevOps. They re
 
 ## Master Health (`.github/workflows/master-health.yml`, every 2 hours)
 
-1. **collect** reads the newest 6 completed `master` builds. For each failed job it records either the failed runtime tests (by fully-qualified name and platform, from the build's test results) or the step that failed, with the error Azure DevOps reported. Screenshot comparisons are ignored; they never fail a build.
-2. A failure is **confirmed** once it appears in the 2 newest builds in a row (3 for infrastructure: disk, network, lost agents). One flaky run never files anything.
-3. **publish** files one `priority/urgent` issue per confirmed failure, labelled `master-health`. A hidden marker in the body holds its signature: the test name, or the phase and step. Later runs refresh that issue instead of filing a duplicate. They close it once the 2 newest builds ran the same phases without the failure, and reopen it if the failure returns. At most 5 new issues per run.
+1. **collect** reads the newest 6 completed `master` builds, plus the newest 3 nightlies: the costly lanes gated on `NightlyLanesEnabled` (NativeAOT, WebGPU, WebAssembly Threads, iOS TestFlight) run on `master` only in the nightly build. For each failed job it records either the failed runtime tests (by fully-qualified name and platform, from the build's test results) or the step that failed, with the error Azure DevOps reported. Screenshot comparisons are ignored; they never fail a build.
+2. A failure is **confirmed** once it appears in the 2 newest builds in a row (3 for infrastructure: disk, network, lost agents). Only builds that ran the failing phase count, so the push builds between two nightlies neither confirm nor clear a failure in a nightly-only lane. One flaky run never files anything.
+3. **publish** files one `priority/urgent` issue per confirmed failure, labelled `master-health`. A hidden marker in the body holds its signature: the test name, or the phase and step. Later runs refresh that issue instead of filing a duplicate. They close it once the 2 newest builds that ran the same phases did so without the failure, and reopen it if the failure returns. At most 5 new issues per run.
 4. **fix** runs Claude Sonnet on up to 2 new non-infra issues per run, capped at $5 each. It works from the evidence file, the suspect commit range and the repository. It may edit `src/` only, and may run two fixed build commands. **fix-publish** opens a draft PR (`closes #N`) when the agent reports a fix and its patch passes `Test-SyncPatchPaths`. Otherwise it comments the agent's analysis on the issue.
 
 Run it by hand with `workflow_dispatch`; `dry_run` only writes the run summary.
@@ -15,7 +15,7 @@ Run it by hand with `workflow_dispatch`; `dry_run` only writes the run summary.
 
 Reads every `Uno.UI - CI` build of the last 7 days, PR builds included, and the earlier attempts of retried jobs. It writes one rolling issue labelled `flaky-tests-report`, rewritten each week, with two lists. Anything already tracked by an open `master-health` issue is left out.
 
-- **Runtime tests**, ranked by the number of **distinct source branches** they failed on. A PR that breaks a test and is re-queued ten times is one broken branch, not a flaky test. Tests that failed on at least 3 branches are listed.
+- **Runtime tests**, ranked by the number of **distinct source branches** they failed on. A PR that breaks a test and is re-queued ten times is one broken branch, not a flaky test. Tests that failed on at least 3 branches are listed. Nightly-only lanes never run on other branches, so a test that failed in at least 2 of the week's nightlies, but not in all of them, is listed too.
 - **CI steps** that failed with no failed test to explain them: a test run that crashed (`SIGABRT`, exit code 134), hung or timed out, or a flaky build step. A step is listed when it failed and then passed on the **same commit**, through a retry or a re-queued build. A retry always runs the same commit, so a step that passes on retry is flaky by definition, while a PR that really breaks a step fails it on every attempt, so it never counts. Each entry has the job names, the step's error and a log excerpt from its last failure.
 
 A recorded failure means the test failed all 3 in-harness attempts in that build.
