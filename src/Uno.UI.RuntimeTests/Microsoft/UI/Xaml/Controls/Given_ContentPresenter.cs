@@ -474,6 +474,7 @@ public partial class Given_ContentPresenter
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24354")]
 	public async Task When_ContentTemplate_Bound_To_Content_And_Content_Changed()
 	{
 		var SUT = new ContentPresenter();
