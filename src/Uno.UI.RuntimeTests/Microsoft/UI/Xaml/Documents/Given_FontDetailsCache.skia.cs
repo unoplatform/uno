@@ -171,6 +171,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		}
 
 		[TestMethod]
+		public async Task When_Fallback_Requested_Again_Then_Same_Details()
+		{
+			const int Codepoint = 0xE000;
+			var original = FontProvider.Current;
+			var font = await LoadAssetFont();
+			FontProvider.Current = new CharacterProvider(original, Codepoint, font);
+			try
+			{
+				Task<FontDetails?> Request(float size) => FontDetailsCache.GetFontForCodepoint(Codepoint, size, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+
+				var first = Request(14f);
+				var again = Request(14f);
+				var larger = Request(20f);
+				var back = Request(14f);
+
+				// Shaping asks for each character its font lacks: the details of a font it already got are reused.
+				Assert.AreSame(first, again);
+				Assert.AreSame(font, first.Result!.FontHandle);
+				Assert.AreEqual(14f, first.Result.FontSize);
+				Assert.AreEqual(20f, larger.Result!.FontSize);
+				Assert.AreEqual(14f, back.Result!.FontSize);
+				Assert.AreEqual(first.Result, back.Result);
+			}
+			finally
+			{
+				FontProvider.Current = original;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_Many_Sizes_Requested_Then_Old_Fonts_Collectable()
 		{
 			var oldest = RequestFontAndTrack(5000f);
@@ -239,6 +269,25 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 
 			public ValueTask<IFont?> MatchCharacterAsync(int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 				=> inner.MatchCharacterAsync(codepoint, weight, stretch, style, fontSize);
+
+			public IFont GetDefaultFont(FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+				=> inner.GetDefaultFont(weight, stretch, style, fontSize);
+		}
+
+		// Resolves one codepoint to one font, whatever the size, as a provider caching its fallbacks would.
+		private sealed class CharacterProvider(IFontProvider inner, int codepoint, IFont font) : IFontProvider
+		{
+			public IFont? CreateFont(byte[] data, string? familyNameHint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+				=> inner.CreateFont(data, familyNameHint, weight, stretch, style, fontSize);
+
+			public IFont? MatchFamily(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+				=> inner.MatchFamily(familyName, weight, stretch, style, fontSize);
+
+			public ValueTask<IFont?> MatchFamilyAsync(string familyName, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+				=> inner.MatchFamilyAsync(familyName, weight, stretch, style, fontSize);
+
+			public ValueTask<IFont?> MatchCharacterAsync(int value, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+				=> value == codepoint ? new(font) : inner.MatchCharacterAsync(value, weight, stretch, style, fontSize);
 
 			public IFont GetDefaultFont(FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 				=> inner.GetDefaultFont(weight, stretch, style, fontSize);
