@@ -216,6 +216,19 @@ Describe 'Get-ConfirmedFailures' {
 	It 'confirms nothing from a single build' {
 		@(Get-ConfirmedFailures -Builds @((New-SampleSnapshot 1))) | Should -BeNullOrEmpty
 	}
+
+	It 'skips builds that did not run the failing phase, like push builds between nightlies' {
+		$noPhase = 'p1', 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'
+		$builds = @((New-SampleSnapshot 4 -Without $noPhase), (New-SampleSnapshot 3), (New-SampleSnapshot 2 -Without $noPhase), (New-SampleSnapshot 1))
+		$c = @(Get-ConfirmedFailures -Builds $builds | Where-Object Kind -EQ 'task')
+		$c.Count | Should -Be 1
+		$c[0].FailingBuilds | Should -Be @(3, 1)
+	}
+
+	It 'does not confirm when a build that ran the phase passed in between' {
+		$builds = @((New-SampleSnapshot 3), (New-SampleSnapshot 2 -Without 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'), (New-SampleSnapshot 1))
+		@(Get-ConfirmedFailures -Builds $builds | Where-Object Kind -EQ 'task') | Should -BeNullOrEmpty
+	}
 }
 
 Describe 'Get-SuspectRange' {
@@ -236,6 +249,17 @@ Describe 'Get-SuspectRange' {
 		$r = Get-SuspectRange -Builds $builds -Failure $f
 		$r.FirstBad.Id | Should -Be 3
 		$r.Good | Should -BeNullOrEmpty
+	}
+
+	It 'looks past builds that did not run the phase' {
+		$noPhase = 'p1', 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'
+		$builds = @(
+			(New-SampleSnapshot 5), (New-SampleSnapshot 4 -Without $noPhase), (New-SampleSnapshot 3),
+			(New-SampleSnapshot 2 -Without $noPhase), (New-SampleSnapshot 1 -Without 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'))
+		$f = $builds[0].Failures | Where-Object Kind -EQ 'task'
+		$r = Get-SuspectRange -Builds $builds -Failure $f
+		$r.FirstBad.Id | Should -Be 3
+		$r.Good.Id | Should -Be 1
 	}
 }
 
@@ -262,6 +286,12 @@ Describe 'Test-Recovered' {
 
 	It 'is false without enough builds' {
 		Test-Recovered -Builds @((New-SampleSnapshot 3 -Without 'tests')) -Signature $sig -Phases $phases | Should -BeFalse
+	}
+
+	It 'counts only the builds that ran the phase' {
+		$builds = @((New-SampleSnapshot 4 -Without 'tests', 'p2'), (New-SampleSnapshot 3 -Without 'tests'), (New-SampleSnapshot 2 -Without 'tests', 'p2'), (New-SampleSnapshot 1 -Without 'tests'))
+		Test-Recovered -Builds $builds -Signature $sig -Phases $phases | Should -BeTrue
+		@(Get-BuildsThatRan -Builds $builds -Phases $phases).Id | Should -Be @(3, 1)
 	}
 }
 
@@ -293,6 +323,14 @@ Describe 'Issue text' {
 		$marker = Read-IssueMarker $body
 		$marker.signature | Should -Be $test.Signature
 		$marker.phases | Should -Be @('runtime_tests_skia_macos.Build')
+	}
+
+	It 'links the newest build that ran the failing phase, not a newer one that skipped it' {
+		$noTests = @((New-SampleSnapshot 4 -Without 'tests', 'p2'), (New-SampleSnapshot 3), (New-SampleSnapshot 2 -Without 'tests', 'p2'), (New-SampleSnapshot 1))
+		$f = @(Get-ConfirmedFailures -Builds $noTests | Where-Object Kind -EQ 'test')[0]
+		$body = Format-IssueBody -Failure $f -Builds $noTests -Range (Get-SuspectRange -Builds $noTests -Failure $f)
+		$body | Should -BeLike '*2 consecutive* builds that ran it. Latest: `[7.1-dev.3`]*'
+		Get-NewestFailingBuild -Builds $noTests -Failure $f | ForEach-Object Id | Should -Be 3
 	}
 
 	It 'reads no marker from an unrelated body' {
@@ -363,6 +401,22 @@ Describe 'Select-IssueActions' {
 		$a.Number | Should -Be @(9)
 	}
 
+	It 'judges a reopen by the newest failing build, not the newest build' {
+		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
+		$c = New-Confirmed 'back'
+		$c | Add-Member -NotePropertyName lastFailedQueued -NotePropertyValue '2026-12-04T02:00:00Z'
+		$builds = @((New-StateBuild 3 @() -Ran @() -QueueTime '2026-12-04T11:00:00Z'), (New-StateBuild 2 @('back') -QueueTime '2026-12-04T02:00:00Z'))
+		$a = @(Select-IssueActions -Confirmed @($c) -ClosedIssues @($closed) -Builds $builds)
+		$a.Action | Should -Be @('pending')
+	}
+
+	It 'closes on the newest builds that ran the phase, skipping the rest' {
+		$builds = @((New-StateBuild 3 @() -Ran @()), (New-StateBuild 2 @()), (New-StateBuild 1 @() -Ran @()), (New-StateBuild 0 @()))
+		$a = @(Select-IssueActions -Confirmed @() -OpenIssues @((New-OpenIssue 6 'nightly')) -Builds $builds)
+		$a.Action | Should -Be @('close')
+		@($a[0].RecoveredBuilds).Id | Should -Be @(2, 0)
+	}
+
 	It 'caps the number of new issues' {
 		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'a'), (New-Confirmed 'b'), (New-Confirmed 'c')) -OpenIssues @() -Builds @() -MaxNew 2)
 		@($a | Where-Object Action -EQ 'create').Count | Should -Be 2
@@ -397,6 +451,18 @@ Describe 'Get-FlakyTests' {
 		$f.Test | Should -Be @('Ns.C.M')
 		$f[0].Cases | Should -Be @('(a, 1)', '(b)')
 		$f[0].Branches | Should -Be 3
+	}
+
+	It 'counts a test that failed in some but not all nightlies, wherever else it ran' {
+		$nightly = { param($Test, $Build) (New-Obs $Test 'master' $Build) | Add-Member -NotePropertyName Nightly -NotePropertyValue $true -PassThru }
+		$obs = @(
+			(& $nightly 'Nightly.Flaky' 1); (& $nightly 'Nightly.Flaky' 3)
+			(& $nightly 'Nightly.Broken' 1); (& $nightly 'Nightly.Broken' 2); (& $nightly 'Nightly.Broken' 3)
+			(& $nightly 'Nightly.Once' 2)
+		)
+		$f = @(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyBuilds 3)
+		$f.Test | Should -Be @('Nightly.Flaky')
+		$f[0].Nightlies | Should -Be 2
 	}
 
 	It 'skips excluded tests, whatever their data row' {
@@ -464,6 +530,13 @@ Describe 'Format-FlakyReport' {
 		$report | Should -Not -BeLike '*Foo.Bar*'
 	}
 
+	It 'explains the nightly criterion and counts failed nightlies' {
+		$nightly = [pscustomobject]@{ Test = 'Ns.Class.Aot'; Cases = @(); Branches = 1; Builds = 2; Nightlies = 2; Platforms = @('Android Skia Runtime Tests'); OnMaster = $true; LastBuildId = 9; LastBranch = 'master'; LastDate = [datetime]'2026-12-01' }
+		$r = Format-FlakyReport -Flaky @($nightly) -Days 7 -BuildCount 300 -NightlyBuilds 7
+		$r | Should -BeLike '*or in at least 2 of the 7 nightly builds (but not all of them)*'
+		$r | Should -BeLike '*<summary><b>1. Class.Aot</b> · 1 branch ★ · 2 builds · 2/7 nightlies</summary>*'
+	}
+
 	It 'caps the entries and keeps the marker' {
 		$report | Should -Not -BeLike '*Class.Test4*'
 		$report | Should -BeLike '*2 more*'
@@ -500,6 +573,11 @@ Describe 'Get-TestObservations' {
 		$o[0].Branch | Should -Be 'dev/x'
 		$o[0].Platform | Should -Be 'macOS Skia Runtime Tests'
 		$o[0].BuildId | Should -Be 7
+	}
+
+	It 'marks observations from scheduled builds as nightly' {
+		$build = [pscustomobject]@{ id = 8; reason = 'schedule'; sourceBranch = 'refs/heads/master'; finishTime = '2026-12-01T00:00:00Z' }
+		@(Get-TestObservations -Build $build -FailedResults (New-SampleResults) -Runs (New-SampleRuns))[0].Nightly | Should -BeTrue
 	}
 }
 
@@ -710,5 +788,14 @@ Describe 'Get-BuildFailures first failed step' {
 			New-Rec 't' 'j' 'Task' 'Checkout unoplatform/uno@refs/pull/27010/merge to s' -Result 'failed'
 		)
 		(Get-BuildFailures -Timeline $t)[0].TaskName | Should -Be 'Checkout unoplatform/uno@refs/pull/N/merge to s'
+	}
+}
+
+Describe 'Select-HealthBuilds' {
+	It 'merges push and nightly builds newest first, without duplicates' {
+		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
+		$recent = @((& $b 5 '2026-12-05T09:00:00Z'), (& $b 4 '2026-12-05T08:00:00Z'), (& $b 3 '2026-12-05T02:00:00Z'))
+		$nightly = @((& $b 3 '2026-12-05T02:00:00Z'), (& $b 1 '2026-12-04T02:00:00Z'))
+		@(Select-HealthBuilds -Recent $recent -Nightly $nightly).id | Should -Be @(5, 4, 3, 1)
 	}
 }
