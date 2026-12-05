@@ -290,6 +290,10 @@ public partial class Given_ExpressionAnimation
 
 		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out translation));
 		Assert.AreEqual(Vector3.Zero, translation);
+
+		// Disabling translation leaves the entry in place, as on WinUI.
+		ElementCompositionPreview.SetIsTranslationEnabled(border, false);
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out _));
 	}
 
 	[TestMethod]
