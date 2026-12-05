@@ -19,7 +19,7 @@ using Windows.UI.Shell.Tasks;
 
 namespace Uno.UI.Tests.Windows_UI_Shell_Tasks;
 
-[TestClass]
+[UITestClass]
 [DoNotParallelize]
 public class Given_AppTaskInfo
 {
