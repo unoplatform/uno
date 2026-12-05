@@ -19,6 +19,7 @@ stages:
         README.md
         README/**
         build/**
+        src/Directory.Packages.props
         src/Uno.Sdk/packages.json
 
     - template: templates/gitversion-run.yml
@@ -45,10 +46,6 @@ stages:
       inputs:
         pwsh: true
         filePath: build/ci/scripts/determine-test-scope.ps1
-
-- template: setup/.azure-devops-master-health.yml
-  parameters:
-    vmImage: '$(linuxVMImage)'
 
 - stage: binaries_build_native_macos
   displayName: Build - Native Binaries

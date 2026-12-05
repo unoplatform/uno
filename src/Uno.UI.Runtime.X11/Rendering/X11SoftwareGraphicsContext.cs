@@ -58,7 +58,7 @@ internal sealed class X11SoftwareGraphicsContext : ISwapChain
 		return _target;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (_xImage == IntPtr.Zero)
 		{

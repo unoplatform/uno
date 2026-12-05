@@ -29,6 +29,7 @@ internal class Program
 			WriteOption("--log-level, -l <level>", "Set the log level (Trace, Debug, Information, Warning, Error, Critical, None). Default is Information.");
 			WriteOption("--file-log, -fl <path>", "Enable file logging to the provided file path (supports {Date} token). Required path argument.");
 			WriteOption("--solution-dir <path>", "Explicit solution root when priming tools without client-provided roots");
+			WriteOption("--solution <path>", "The .sln/.slnx to work with, wherever it is; takes precedence over --solution-dir. start, stop, disco and health use its workspace; MCP mode serves it (uno_app_select_solution can change it)");
 			Console.WriteLine();
 			Console.WriteLine("Disco options:");
 			WriteOption("--json", "Emit JSON output");

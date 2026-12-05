@@ -81,6 +81,13 @@ then
 	sdk_install 'extras;android;m2repository'
 	sdk_install "system-images;android-28;google_apis_playstore;$EMU_ARCH"
 	sdk_install "system-images;android-$ANDROID_SIMULATOR_APILEVEL;google_apis_playstore;$EMU_ARCH"
+	IMAGE_REVISION=$(grep -h "Pkg.Revision" "$ANDROID_HOME/system-images/android-$ANDROID_SIMULATOR_APILEVEL/google_apis_playstore/$EMU_ARCH/source.properties" | cut -d= -f2 | cut -d. -f1 || true)
+	echo "System image android-$ANDROID_SIMULATOR_APILEVEL revision: $IMAGE_REVISION"
+	# Before revision 7, the API 36 image's Vulkan driver crashes the app partway through the run (#25655).
+	if [[ "$ANDROID_SIMULATOR_APILEVEL" == "36" && "${IMAGE_REVISION:-0}" -lt 7 ]]; then
+		(set +x; echo "##vso[task.logissue type=error]The android-36 system image is revision ${IMAGE_REVISION:-unknown}; revision 7 or later is required (#25655).")
+		exit 1
+	fi
 
 	# Create emulator
 	echo "no" | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n "$AVD_NAME" --abi $EMU_ARCH -k "system-images;android-$ANDROID_SIMULATOR_APILEVEL;google_apis_playstore;$EMU_ARCH" --sdcard 128M --force
@@ -155,7 +162,7 @@ $ANDROID_HOME/platform-tools/adb shell pm grant $UNO_UITEST_APP_ID android.permi
 # `am start`, relaunching the Activity in the middle of the test run. Let the queues drain first.
 sleep 5
 if ! timeout 180 $ANDROID_HOME/platform-tools/adb shell am wait-for-broadcast-idle; then
-	echo "##vso[task.logissue type=warning]The broadcast queues were not idle after 180s; starting the app anyway."
+	(set +x; echo "##vso[task.logissue type=warning]The broadcast queues were not idle after 180s; starting the app anyway.")
 fi
 
 # Resolve the launcher activity from the installed package instead of hardcoding it. The Java
@@ -172,6 +179,10 @@ if [[ "$UNO_UITEST_ACTIVITY" != */* ]]; then
 fi
 
 echo "Resolved launcher activity: $UNO_UITEST_ACTIVITY"
+
+# A dialog that took window focus since the launcher check would keep the keyboard from ever showing.
+$ANDROID_HOME/platform-tools/adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
+echo "Focused window before launch: $($ANDROID_HOME/platform-tools/adb shell dumpsys window | grep -m1 mCurrentFocus | tr -d '\r')"
 
 # start the android app using environment variables using adb
 $ANDROID_HOME/platform-tools/adb shell am start \
@@ -225,13 +236,13 @@ while [[ $SECONDS -lt $END_TIME ]]; do
 
     # A NativeAOT app can outlive its own fatal exception, so the process check above never fires
     if $ANDROID_HOME/platform-tools/adb logcat -d -b crash | grep "Process: $UNO_UITEST_APP_ID," > /dev/null; then
-        echo "##vso[task.logissue type=error]The app crashed, see the FATAL EXCEPTION in the device log."
+        (set +x; echo "##vso[task.logissue type=error]The app crashed, see the FATAL EXCEPTION in the device log.")
         break
     fi
 done
 
 if [[ $SECONDS -ge $END_TIME ]]; then
-	echo "##vso[task.logissue type=error]The test run did not finish within ${TIMEOUT}s."
+	(set +x; echo "##vso[task.logissue type=error]The test run did not finish within ${TIMEOUT}s.")
 fi
 
 $ANDROID_HOME/platform-tools/adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH $UITEST_RUNTIME_AUTOSTART_RESULT_FILENAME || echo "ERROR: could not adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH"
@@ -254,7 +265,7 @@ echo "Running NUnitTransformTool"
 dotnet run fail-empty $UITEST_RUNTIME_AUTOSTART_RESULT_LOCAL_PATH
 
 if [ $? -eq 0 ]; then
-	dotnet run list-failed $UITEST_RUNTIME_AUTOSTART_RESULT_LOCAL_PATH $UNO_TESTS_FAILED_LIST
+	dotnet run list-failed $UITEST_RUNTIME_AUTOSTART_RESULT_LOCAL_PATH $UNO_TESTS_FAILED_LIST --report
 fi
 
 popd
