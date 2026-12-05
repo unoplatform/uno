@@ -995,6 +995,20 @@ VirtualKey get_virtual_key(unsigned short keyCode)
     }
 }
 
+// A flags-changed event is about the modifier that changed. Synthesized ones often leave keyCode at 0, which is
+// kVK_ANSI_A, so only trust keyCode to tell the left and right keys apart.
+static VirtualKey get_modifier_virtual_key(NSEventModifierFlags candidate, unsigned short keyCode)
+{
+    VirtualKey key = get_virtual_key(keyCode);
+    switch (candidate) {
+        case NSEventModifierFlagShift: return key == VirtualKeyRightShift ? key : VirtualKeyShift;
+        case NSEventModifierFlagControl: return key == VirtualKeyRightControl ? key : VirtualKeyControl;
+        case NSEventModifierFlagOption: return key == VirtualKeyRightMenu ? key : VirtualKeyMenu;
+        case NSEventModifierFlagCommand: return VirtualKeyLeftWindows;
+        default: return key;
+    }
+}
+
 // FIXME: based on uno/src/Uno.WinRT/System/VirtualKeyHelper.macOS.cs where only Shift and Control are considered ?!?
 // https://learn.microsoft.com/en-us/uwp/api/windows.system.virtualkeymodifiers?view=winrt-22621
 VirtualKeyModifiers get_modifiers(NSEventModifierFlags mods)
@@ -1905,9 +1919,8 @@ NSOperatingSystemVersion _osVersion;
     UniChar unicode = 0;
     if (down || up) {
         scanCode = event.keyCode;
-        key = get_virtual_key(scanCode);
+        key = get_modifier_virtual_key(candidate, scanCode);
         mod = get_modifiers(candidate);
-        unicode = get_unicode(event);
     }
 
     bool handled = false;
