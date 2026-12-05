@@ -215,7 +215,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 	/// <summary>
 	/// Nothing this visual or its subtree paints may reach the frame. Kept in one place so the paint
-	/// walks below cannot drift apart on which suppression reasons they honor.
+	/// walks below, and the native element walk, cannot drift apart on which suppression reasons they honor.
 	/// </summary>
 	private bool IsRenderSuppressed => Opacity == 0f || !IsVisible || IsArrangePending;
 
@@ -821,7 +821,9 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder)
 	{
-		if (this is { Opacity: 0 } or { IsVisible: false } || clipFromParent.IsEmpty)
+		// A native element must not show where the paint walks draw nothing, e.g. under an element its parent
+		// hasn't arranged, which keeps its stale offset and size.
+		if (IsRenderSuppressed || clipFromParent.IsEmpty)
 		{
 			return clipPath;
 		}
