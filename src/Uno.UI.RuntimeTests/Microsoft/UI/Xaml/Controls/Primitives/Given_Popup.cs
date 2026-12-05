@@ -51,6 +51,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 		}
 
 		[TestMethod]
+		public void When_LightDismissOverlayMode_Default()
+		{
+			var popup = new Popup();
+			Assert.AreEqual(LightDismissOverlayMode.Off, popup.LightDismissOverlayMode);
+		}
+
+		[TestMethod]
 		public void When_Closed_Immediately()
 		{
 			var popup = new Popup();
