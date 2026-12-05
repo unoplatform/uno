@@ -18,6 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 	public class Given_FrameworkStyleBasedOnFluent
 	{
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_MenuFlyout_Has_Long_Item()
 		{
 			// The built-in MenuFlyoutPresenter style is BasedOn DefaultMenuFlyoutPresenterStyle: Fluent's sets no MaxWidth (456 before).
@@ -46,6 +47,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_AppBar_Shows_Ellipsis_Button()
 		{
 			// The AppBar template's ExpandButton uses {StaticResource EllipsisButton}, which XamlControlsResources redefines.
