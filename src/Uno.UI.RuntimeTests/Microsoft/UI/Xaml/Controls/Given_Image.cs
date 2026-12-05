@@ -307,7 +307,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			TestServices.WindowHelper.WindowContent = img;
 			await TestServices.WindowHelper.WaitForIdle();
-			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 3000);
+			// The image is downloaded, so allow for a slow CI network (DNS, TLS, CDN) before failing.
+			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 30000);
 
 			Assert.IsGreaterThan(0, img.ActualHeight);
 		}
