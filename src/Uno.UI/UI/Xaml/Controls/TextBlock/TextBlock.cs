@@ -46,7 +46,7 @@ using Microsoft.UI.Xaml.Internal;
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, IScrollContentOffsetObserver
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
@@ -1513,6 +1513,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					_parsedText = value;
 					Visual.Compositor.InvalidateRender(Visual);
+					OwningTextBox?.OnDisplayBlockParsedTextChanged();
 				}
 			}
 		}
@@ -1625,6 +1626,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal ITextBoxViewHost? OwningTextBox { get; init; }
 
+		void IScrollContentOffsetObserver.OnScrollOffsetApplied() => OwningTextBox?.OnDisplayBlockScrolled();
+
 		private bool _isSpellCheckEnabled;
 
 		internal bool IsSpellCheckEnabled
@@ -1680,7 +1683,20 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
 			}
-			ParsedText = ParseText(availableSizeWithoutPadding, out var desiredSize);
+			// Unwrapped, untrimmed text breaks into the same lines and has the same size at any width, which only places the
+			// lines (alignment, right-to-left). An unbounded measure, as a horizontally scrolling viewer gives, lays it out at the
+			// width it was last laid out at, the arrange's, so the arrange keeps it instead of laying the text out again.
+			var layoutSize = availableSizeWithoutPadding;
+			if (double.IsPositiveInfinity(layoutSize.Width)
+				&& TextWrapping == TextWrapping.NoWrap
+				&& TextTrimming == TextTrimming.None
+				&& _lastParsedTextCreationValues.availableSize.Width is var lastWidth
+				&& double.IsFinite(lastWidth))
+			{
+				layoutSize.Width = lastWidth;
+			}
+
+			ParsedText = ParseText(layoutSize, out var desiredSize);
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
 			_textLayoutVersion++;
 
@@ -1823,7 +1839,7 @@ namespace Microsoft.UI.Xaml.Controls
 			// A size change only counts in a dimension the layout used: a single left-aligned line is arranged at any height.
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
 			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
-				&& !(ParsedText is UnicodeText parsed && parsed.IsLayoutValidFor(availableSizeWithoutPadding));
+				&& !ParsedText.IsLayoutValidFor(availableSizeWithoutPadding);
 			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
