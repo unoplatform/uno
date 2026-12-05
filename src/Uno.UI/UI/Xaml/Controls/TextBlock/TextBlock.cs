@@ -87,6 +87,12 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (_selection != value)
 				{
+					if (_selection == default)
+					{
+						// A selection is reset by the next text change, which Text can't defer any more.
+						ApplyPendingText();
+					}
+
 					_selection = value;
 					OnSelectionChanged();
 				}
@@ -106,8 +112,6 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			IFrameworkElementHelper.Initialize(this);
 			UpdateLastUsedTheme();
-
-			_hyperlinks.CollectionChanged += HyperlinksOnCollectionChanged;
 
 			InitializeProperties();
 
@@ -186,6 +190,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (updateText)
 			{
+				var deferText = false;
 				if (knownText is not null)
 				{
 					_inlinesText = knownText;
@@ -194,19 +199,29 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					_inlinesText = run.Text;
 				}
+				else if (!_skipInlinesChangedTextSetter && CanDeferText())
+				{
+					// Building the whole text on each change made adding N inlines cost N copies of it. Nothing can see
+					// the change, so the text is built when anything next looks Text up (GetPendingValue).
+					DeferText();
+					deferText = true;
+				}
 				else
 				{
-					_inlinesText = string.Concat(Inlines.Select(InlineExtensions.GetText));
+					_inlinesText = BuildInlinesText();
 				}
 
-				if (!_skipInlinesChangedTextSetter)
+				if (!_skipInlinesChangedTextSetter && !deferText)
 				{
+					// An observer that came without looking Text up (an automation client) gets the change from the last
+					// value anything read, as no one saw the deferred ones.
+					ClearPendingValue(TextProperty);
 					Text = _inlinesText;
 				}
 
 				if (removed is null || inserted is null)
 				{
-					UpdateHyperlinks();
+					InvalidateHyperlinks();
 				}
 				else
 				{
@@ -1194,7 +1209,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private static readonly PointerEventHandler OnPointerEntered = (sender, e) =>
 		{
-			if (sender is not TextBlock { HasHyperlink: true } that)
+			if (sender is not TextBlock that || !that.EnsureHasHyperlinks())
 			{
 				return;
 			}
@@ -1211,7 +1226,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private static readonly PointerEventHandler OnPointerExit = (sender, e) =>
 		{
-			if (sender is not TextBlock { HasHyperlink: true } that)
+			if (sender is not TextBlock that || !that.EnsureHasHyperlinks())
 			{
 				return;
 			}
@@ -1222,6 +1237,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private bool AbortHyperlinkCaptures(Pointer pointer)
 		{
+			EnsureHyperlinks();
 			var aborted = false;
 			foreach (var hyperlink in _hyperlinks.ToList()) // .ToList() : for a strange reason on WASM the collection gets modified
 			{
@@ -1235,17 +1251,60 @@ namespace Microsoft.UI.Xaml.Controls
 			return aborted;
 		}
 
-		private readonly ObservableCollection<Hyperlink> _hyperlinks = new();
+		private readonly List<Hyperlink> _hyperlinks = new();
 		// Lazy: almost no TextBlock contains a hyperlink.
 		private HashSet<Hyperlink> _hyperlinkSet;
-
-		private void HyperlinksOnCollectionChanged(object sender, NotifyCollectionChangedEventArgs e) => RecalculateSubscribeToPointerEvents();
+		private bool _hyperlinksDirty;
 
 		private void RecalculateSubscribeToPointerEvents()
 		{
-			SubscribeToPointerEvents = HasHyperlink
+			SubscribeToPointerEvents = EnsureHasHyperlinks()
 				|| IsTextSelectionEnabled
 				;
+		}
+
+		// The links are found again on first use or at the next measure: a scan of the whole content per change made
+		// adding N inlines cost N scans.
+		private void InvalidateHyperlinks()
+		{
+			HyperlinkOver = null;
+			ReleaseRemovedHyperlinks();
+			_hyperlinksDirty = true;
+
+			// A link added can't be hit before the measure that lays it out, which finds it; a TextBlock whose last link
+			// left stops taking pointer input at once, as when the list was rebuilt on every change.
+			if (_hyperlinks.Count == 0)
+			{
+				SubscribeToPointerEvents = IsTextSelectionEnabled;
+			}
+		}
+
+		// Every reader of the list calls this, and so does the measure, so that the pointer subscription follows new
+		// content before input can reach it.
+		private void EnsureHyperlinks()
+		{
+			if (_hyperlinksDirty)
+			{
+				_hyperlinksDirty = false;
+				UpdateHyperlinks();
+			}
+		}
+
+		// A link that left the content loses its pointer state at once, as when the list was rebuilt on every change: the
+		// rebuild now waits for the next read or measure, which a TextBlock that isn't laid out again never gets. Only the
+		// links of the last built list are checked, so this never costs more than that rebuild did.
+		private void ReleaseRemovedHyperlinks()
+		{
+			for (var i = _hyperlinks.Count - 1; i >= 0; i--)
+			{
+				var hyperlink = _hyperlinks[i];
+				if (!ReferenceEquals(hyperlink.GetContainingFrameworkElement(), this))
+				{
+					hyperlink.AbortAllPointerState();
+					_hyperlinks.RemoveAt(i);
+					_hyperlinkSet?.Remove(hyperlink);
+				}
+			}
 		}
 
 		private void UpdateHyperlinks()
@@ -1254,7 +1313,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (UseInlinesFastPath) // i.e. no Inlines
 			{
-				if (HasHyperlink)
+				if (_hyperlinks.Count > 0)
 				{
 					// Make sure to clear the pressed state of removed hyperlinks
 					foreach (var hyperlink in _hyperlinks)
@@ -1267,6 +1326,7 @@ namespace Microsoft.UI.Xaml.Controls
 					_hyperlinkSet?.Clear();
 				}
 
+				RecalculateSubscribeToPointerEvents();
 				return;
 			}
 
@@ -1274,19 +1334,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var previousHyperLinks = _hyperlinkSet is { Count: > 0 } ? new HashSet<Hyperlink>(_hyperlinkSet) : null;
 			_hyperlinks.Clear();
 			_hyperlinkSet?.Clear();
-			foreach (var inline in Inlines.TraversedTree.preorderTree)
-			{
-				if (inline is not Hyperlink hyperlink)
-				{
-					continue;
-				}
-
-				if ((_hyperlinkSet ??= new()).Add(hyperlink))
-				{
-					_hyperlinks.Add(hyperlink);
-				}
-				previousHyperLinks?.Remove(hyperlink);
-			}
+			AddHyperlinks(Inlines, previousHyperLinks);
 
 			// Make sure to clear the pressed state of removed hyperlinks
 			if (previousHyperLinks is not null)
@@ -1296,10 +1344,40 @@ namespace Microsoft.UI.Xaml.Controls
 					removed.AbortAllPointerState();
 				}
 			}
+
+			RecalculateSubscribeToPointerEvents();
+		}
+
+		// In document order, as the preorder tree lists them, without building that tree.
+		private void AddHyperlinks(InlineCollection inlines, HashSet<Hyperlink> previousHyperLinks)
+		{
+			for (var i = 0; i < inlines.Count; i++)
+			{
+				if (inlines[i] is Span span)
+				{
+					if (span is Hyperlink hyperlink)
+					{
+						if ((_hyperlinkSet ??= new()).Add(hyperlink))
+						{
+							_hyperlinks.Add(hyperlink);
+						}
+						previousHyperLinks?.Remove(hyperlink);
+					}
+
+					AddHyperlinks(span.Inlines, previousHyperLinks);
+				}
+			}
 		}
 
 		private void UpdateHyperlinks(IReadOnlyList<Inline> removed, IReadOnlyList<Inline> inserted)
 		{
+			if (_hyperlinksDirty)
+			{
+				// The pending rebuild sees this change too.
+				InvalidateHyperlinks();
+				return;
+			}
+
 			HyperlinkOver = null;
 			List<Hyperlink> changedHyperlinks = null;
 			foreach (var inline in removed)
@@ -1333,6 +1411,8 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 				}
 			}
+
+			RecalculateSubscribeToPointerEvents();
 		}
 
 		private static void CollectHyperlinks(Inline inline, ref List<Hyperlink> hyperlinks)
@@ -1350,16 +1430,15 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private bool HasHyperlink
+		// Rebuilds the list first when the content changed, which can also change the pointer subscription.
+		private bool EnsureHasHyperlinks()
 		{
-			get
-			{
-				var hasHyperlink = _hyperlinks.Count > 0;
+			EnsureHyperlinks();
+			var hasHyperlink = _hyperlinks.Count > 0;
 
-				global::System.Diagnostics.Debug.Assert(!(!hasHyperlink && HyperlinkOver is not null));
+			global::System.Diagnostics.Debug.Assert(!(!hasHyperlink && HyperlinkOver is not null));
 
-				return hasHyperlink;
-			}
+			return hasHyperlink;
 		}
 
 		private bool SubscribeToPointerEvents
@@ -1583,7 +1662,6 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			UpdateLastUsedTheme();
 
-			_hyperlinks.CollectionChanged += HyperlinksOnCollectionChanged;
 			((ObservableCollection<TextHighlighter>)TextHighlighters).CollectionChanged += OnTextHighlightersChanged;
 
 			Tapped += static (s, e) => ((TextBlock)s).OnTapped(e);
@@ -1674,6 +1752,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 		protected override Size MeasureOverride(Size availableSize)
 		{
+			EnsureHyperlinks();
+
 			var padding = Padding;
 			var availableSizeWithoutPadding = availableSize.Subtract(padding).AtLeastZero();
 			if (ParsedText is MathParsedText)
