@@ -127,9 +127,8 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 	{
 		var (windowSize, visibleBounds) = GetVisualBounds();
 
-		SetBoundsAndVisibleBounds(new Rect(default, windowSize), visibleBounds);
 		var size = new Windows.Graphics.SizeInt32((int)(windowSize.Width * RasterizationScale), (int)(windowSize.Height * RasterizationScale));
-		SetSizes(size, size);
+		SetGeometry(size, size, new Rect(default, windowSize), visibleBounds);
 		ApplySystemOverlaysTheming();
 
 		if (_previousTrueVisibleBounds != visibleBounds)

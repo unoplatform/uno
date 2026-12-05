@@ -149,11 +149,8 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		get => _position;
 		set
 		{
-			if (!_position.Equals(value))
-			{
-				_position = value;
-				_window?.AppWindow.OnAppWindowChanged(new AppWindowChangedEventArgs() { DidPositionChange = true });
-			}
+			StagePosition(value);
+			PublishChanges();
 		}
 	}
 
@@ -167,8 +164,28 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		PublishChanges();
 	}
 
+	/// <summary>
+	/// Stages the new window and client size, and the bounds and visible bounds, then raises their events once.
+	/// </summary>
+	protected void SetGeometry(SizeInt32 size, SizeInt32 clientSize, Rect bounds, Rect visibleBounds)
+	{
+		StageSizes(size, clientSize);
+		StageVisibleBounds(visibleBounds);
+		StageBounds(bounds);
+		PublishChanges();
+	}
+
 	// A native change that moves several values (a configure, WM_SIZE, a DPI change) stages them all, then publishes
 	// once, so every observer sees the complete new state.
+	protected void StagePosition(PointInt32 position)
+	{
+		if (!_position.Equals(position))
+		{
+			_position = position;
+			_staged |= StagedChanges.Position;
+		}
+	}
+
 	protected void StageBounds(Rect bounds)
 	{
 		if (_bounds != bounds)
@@ -210,23 +227,36 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 	protected void StagePresenterChange() => _staged |= StagedChanges.Presenter;
 
 	/// <summary>
-	/// Raises the events of the staged changes in a fixed order: scale, presenter, size, visible bounds, bounds.
+	/// Raises the events of the staged changes once each, in WinUI's order: AppWindow.Changed for the size and position,
+	/// then for the presenter, then the visible bounds and Window.SizeChanged, and XamlRoot.Changed last.
 	/// </summary>
 	protected void PublishChanges()
 	{
 		var staged = _staged;
 		_staged = StagedChanges.None;
+		if (staged == StagedChanges.None)
+		{
+			return;
+		}
+
+		// The scale reaches the XamlRoot before any handler runs, but its Changed event is held back and raised once,
+		// with the size change, at the end.
+		using var xamlRootChanged = XamlRoot?.VisualTree.ContentRoot.DeferXamlRootChanged();
 		if ((staged & StagedChanges.Scale) != 0)
 		{
 			RaiseContentIslandStateChanged(ContentIslandStateChangedEventArgs.RasterizationScaleChange);
 		}
+		if ((staged & (StagedChanges.Size | StagedChanges.Position)) != 0)
+		{
+			_window?.AppWindow.OnAppWindowChanged(new AppWindowChangedEventArgs()
+			{
+				DidSizeChange = (staged & StagedChanges.Size) != 0,
+				DidPositionChange = (staged & StagedChanges.Position) != 0,
+			});
+		}
 		if ((staged & StagedChanges.Presenter) != 0)
 		{
 			_window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
-		}
-		if ((staged & StagedChanges.Size) != 0)
-		{
-			_window?.AppWindow.OnAppWindowChanged(new AppWindowChangedEventArgs() { DidSizeChange = true });
 		}
 		if ((staged & StagedChanges.VisibleBounds) != 0)
 		{
@@ -248,6 +278,7 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		Size = 4,
 		VisibleBounds = 8,
 		Bounds = 16,
+		Position = 32,
 	}
 
 	public DispatcherQueue DispatcherQueue => throw new NotImplementedException();

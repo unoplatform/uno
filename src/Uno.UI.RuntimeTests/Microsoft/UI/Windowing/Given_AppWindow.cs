@@ -689,39 +689,40 @@ public class Given_AppWindow
 				generation, layout, (double)scale, 0u, 1, states, string.Empty, false, null, 0L, true
 			});
 			var presenterChanges = 0;
-			var sizeNotifications = new List<string>();
+			var events = new List<string>();
 			var observedScale = 0.0;
 			var observedBounds = default(Windows.Foundation.Rect);
 			var observedClientSize = default(SizeInt32);
 			window.AppWindow.Changed += (_, args) =>
 			{
+				if (args.DidSizeChange)
+				{
+					// Staged: the presenter state is already the configured one, though its own event comes next.
+					Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
+					events.Add("AppWindowSize");
+				}
 				if (args.DidPresenterChange)
 				{
 					presenterChanges++;
 					observedScale = root.RasterizationScale;
 					observedBounds = window.Bounds;
 					observedClientSize = window.AppWindow.ClientSize;
-				}
-				if (args.DidSizeChange)
-				{
-					Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
-					Assert.AreEqual(1, presenterChanges, "Presenter notification must precede size notifications.");
-					sizeNotifications.Add("AppWindowSize");
+					events.Add("Presenter");
 				}
 			};
 			window.SizeChanged += (_, _) =>
 			{
 				Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
-				Assert.AreEqual(1, presenterChanges, "Presenter notification must precede size notifications.");
-				sizeNotifications.Add("WindowSize");
+				events.Add("WindowSize");
 			};
+			root.Changed += (_, _) => events.Add("XamlRoot");
 
 			// Inject one combined configure without relying on compositor-specific output scale controls.
 			// No serial means the synthetic snapshot cannot submit a compositor buffer.
 			applyConfigure.Invoke(wrapper, new[] { configuration });
 
 			Assert.AreEqual(1, presenterChanges);
-			CollectionAssert.AreEqual(new[] { "AppWindowSize", "WindowSize" }, sizeNotifications);
+			CollectionAssert.AreEqual(new[] { "AppWindowSize", "Presenter", "WindowSize", "XamlRoot" }, events);
 			Assert.AreEqual((double)scale, observedScale, "Presenter observers must see the configured XamlRoot scale.");
 			Assert.AreEqual(new Windows.Foundation.Rect(0, 0, 400, 300), observedBounds);
 			Assert.IsTrue(Math.Abs(observedBounds.Width * observedScale - observedClientSize.Width) <= 1);
@@ -737,6 +738,150 @@ public class Given_AppWindow
 			window.Close();
 		}
 #endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Maximized_Then_Each_Event_Is_Raised_Once_In_Order()
+	{
+		AssertPositioningSupport();
+
+		await RecordStateChange(
+			overlapped => overlapped.Maximize(),
+			OverlappedPresenterState.Maximized,
+			["AppWindow.Size+Position", "AppWindow.Presenter", "Window.SizeChanged", "XamlRoot.Changed"]);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Restored_Then_Each_Event_Is_Raised_Once_In_Order()
+	{
+		AssertPositioningSupport();
+
+#if WINAPPSDK
+		// WinUI raises no presenter change on restore; Uno does, so an app can update its maximize/restore button.
+		string[] expected = ["AppWindow.Size+Position", "Window.SizeChanged", "XamlRoot.Changed"];
+#else
+		string[] expected = ["AppWindow.Size+Position", "AppWindow.Presenter", "Window.SizeChanged", "XamlRoot.Changed"];
+#endif
+		await RecordStateChange(
+			overlapped => overlapped.Restore(),
+			OverlappedPresenterState.Restored,
+			expected,
+			maximizeFirst: true);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_Resized_Then_Each_Event_Is_Raised_Once_In_Order()
+	{
+		AssertSizingSupport();
+
+		var content = new Grid();
+		var window = new Window { Content = content };
+		try
+		{
+			await ActivateAndWaitForBounds(window, () => { });
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var events = RecordEvents(window, content.XamlRoot, out var firstObserved);
+			var target = new SizeInt32(window.AppWindow.Size.Width - 40, window.AppWindow.Size.Height - 30);
+			window.AppWindow.Resize(target);
+			await TestServices.WindowHelper.WaitFor(() => events.Contains("XamlRoot.Changed"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { "AppWindow.Size", "Window.SizeChanged", "XamlRoot.Changed" }, events);
+			Assert.AreEqual(target, firstObserved.Size, "The first handler sees the new AppWindow size.");
+			Assert.AreEqual(window.Bounds, firstObserved.Bounds, "The first handler sees the new window bounds.");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	private async Task RecordStateChange(Action<OverlappedPresenter> change, OverlappedPresenterState state, string[] expected, bool maximizeFirst = false)
+	{
+		var content = new Grid();
+		var window = new Window { Content = content };
+		var overlapped = (OverlappedPresenter)window.AppWindow.Presenter;
+		try
+		{
+			await ActivateAndWaitForBounds(window, () => { });
+			window.AppWindow.Resize(new SizeInt32(640, 480));
+			await TestServices.WindowHelper.WaitFor(() => window.AppWindow.Size.Width == 640);
+			if (maximizeFirst)
+			{
+				overlapped.Maximize();
+				await TestServices.WindowHelper.WaitFor(() => overlapped.State == OverlappedPresenterState.Maximized);
+			}
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var events = RecordEvents(window, content.XamlRoot, out var firstObserved);
+			change(overlapped);
+			await TestServices.WindowHelper.WaitFor(() => overlapped.State == state && events.Contains("XamlRoot.Changed"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(expected, events, string.Join(", ", events));
+			Assert.AreEqual(state, firstObserved.State, "The first handler sees the new presenter state.");
+			Assert.AreEqual(window.AppWindow.Size, firstObserved.Size, "The first handler sees the new AppWindow size.");
+			Assert.AreEqual(window.Bounds, firstObserved.Bounds, "The first handler sees the new window bounds.");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	private static List<string> RecordEvents(Window window, XamlRoot xamlRoot, out FirstObserved firstObserved)
+	{
+		var events = new List<string>();
+		var first = new FirstObserved();
+		firstObserved = first;
+		void Observe()
+		{
+			if (!first.Seen)
+			{
+				first.Seen = true;
+				first.State = ((OverlappedPresenter)window.AppWindow.Presenter).State;
+				first.Size = window.AppWindow.Size;
+				first.Bounds = window.Bounds;
+			}
+		}
+
+		window.AppWindow.Changed += (_, args) =>
+		{
+			Observe();
+			if (args.DidSizeChange || args.DidPositionChange)
+			{
+				events.Add(args.DidSizeChange && args.DidPositionChange ? "AppWindow.Size+Position"
+					: args.DidSizeChange ? "AppWindow.Size" : "AppWindow.Position");
+			}
+			if (args.DidPresenterChange)
+			{
+				events.Add("AppWindow.Presenter");
+			}
+		};
+		window.SizeChanged += (_, _) =>
+		{
+			Observe();
+			events.Add("Window.SizeChanged");
+		};
+		xamlRoot.Changed += (_, _) =>
+		{
+			Observe();
+			events.Add("XamlRoot.Changed");
+		};
+		return events;
+	}
+
+	// What the first window event handler saw.
+	private sealed class FirstObserved
+	{
+		public bool Seen;
+		public OverlappedPresenterState State;
+		public SizeInt32 Size;
+		public Windows.Foundation.Rect Bounds;
 	}
 
 	/// <summary>Records the initial activation sequence, including focus callbacks queued while content loads.</summary>
