@@ -326,13 +326,9 @@ namespace Microsoft.UI.Xaml.Controls
 						}
 					}
 				}
-				else
-				{
-					if (!groupNameExists)
-					{
-						throw new InvalidOperationException("Trying to update RadioButton group which does not exist.");
-					}
-				}
+				// WinUI treats a missing named group as an error (IFCEXPECT_RETURN(!groupNameExists)), since it keeps a
+				// button registered until its peer is destroyed. Uno unregisters a button when it is unloaded, so a
+				// checked button can be missing from the table whatever its group, and then there is nothing to uncheck.
 			}
 		}
 
