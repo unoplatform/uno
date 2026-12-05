@@ -72,6 +72,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(TextLineBounds.TrimToCapHeight)]
 		[DataRow(TextLineBounds.TrimToBaseline)]
 		[DataRow(TextLineBounds.Tight)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_TextLineBounds(TextLineBounds textLineBounds)
 		{
 			const double fontSize = 20;
@@ -101,6 +102,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(true, LineStackingStrategy.BlockLineHeight, 0.5)]
 		[DataRow(true, LineStackingStrategy.BaselineToBaseline, 2.0)]
 		[DataRow(true, LineStackingStrategy.BaselineToBaseline, 0.5)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_LineHeight_And_LineStackingStrategy(bool richTextBlock, LineStackingStrategy strategy, double lineHeightFactor)
 		{
 			const double fontSize = 20;
@@ -160,6 +162,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(LineStackingStrategy.BaselineToBaseline, 0.5, 3, 2)]
 		[DataRow(LineStackingStrategy.BlockLineHeight, 2.0, 3, 2)]
 		[DataRow(LineStackingStrategy.BlockLineHeight, 0.5, 3, 1)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_MaxLines_Cuts_The_Text(LineStackingStrategy strategy, double lineHeightFactor, int lines, int maxLines)
 		{
 			const double fontSize = 20;
@@ -190,6 +193,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Runs of other fonts and sizes on one line: the line takes the tallest ascent and the tallest descent
 		// (with its line gap) of its runs.
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_Runs_Of_Different_Sizes_Share_A_Line()
 		{
 			var metrics = FontMetrics.Parse(await ReadAppFileAsync(LineGapFont));
@@ -212,6 +216,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// shorter than the declared font without its gap and taller with it, so the line stays the declared font's.
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_Fallback_Font_Has_A_Line_Gap()
 		{
 #if HAS_UNO
@@ -238,6 +243,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_Line_Is_Centered_In_Taller_Box()
 		{
 			const double fontSize = 24;
@@ -260,6 +266,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[DataRow(16.0)]
 		[DataRow(32.0)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_Control_Hosts_A_Line(double fontSize)
 		{
 			var metrics = FontMetrics.Parse(await ReadAppFileAsync(LineGapFont));
