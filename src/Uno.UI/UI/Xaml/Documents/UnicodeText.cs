@@ -332,7 +332,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		// The size of an InlineUIContainer is measured when shaping, so a shaping that holds one isn't reused.
 		if (previousLayout is not null && inlines is Inline[] inlineArray && inlineContainers is null)
 		{
-			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, fontListener, shapingCache, out fresh);
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, fontListener, shapingCache, options.PreviousLayoutIsCurrent, out fresh);
 			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else

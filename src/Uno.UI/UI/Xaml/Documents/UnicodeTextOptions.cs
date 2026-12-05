@@ -46,4 +46,11 @@ internal readonly record struct UnicodeTextOptions
 	/// character, as before.
 	/// </summary>
 	public Func<InlineUIContainer, InlineObjectInfo?>? InlineContainers { get; init; }
+
+	/// <summary>
+	/// Whether the caller knows the previous layout was made from the inlines' current content and formatting, as a cache
+	/// that every content change empties does. Its shaping is then reused without reading each inline's formatting again:
+	/// only the inlines themselves, the flow direction, the culture and the symbols font are compared.
+	/// </summary>
+	public bool PreviousLayoutIsCurrent { get; init; }
 }

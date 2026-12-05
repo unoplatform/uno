@@ -186,6 +186,67 @@ public class Given_RichTextBlock_ShapingCache
 		}
 	}
 
+	// An overflow page lays the paragraph out from the master's layouts: after a content change, from the new content.
+	[TestMethod]
+	[DataRow("Text")]
+	[DataRow("FontSize")]
+	[DataRow("Foreground")]
+	public async Task When_Content_Changes_Overflow_Lays_Out_New_Content(string change)
+	{
+		(StackPanel panel, RichTextBlock master, RichTextBlockOverflow overflow, Run run) Create()
+		{
+			var run = R(string.Join(" ", Enumerable.Repeat(Mixed + "The quick brown fox.", 6)), Colors.Blue);
+			var master = new RichTextBlock { Width = 200, Height = 60, FontSize = 20 };
+			master.Blocks.Add(P(run));
+			var overflow = new RichTextBlockOverflow { Width = 160, Height = 300 };
+			master.OverflowContentTarget = overflow;
+			var panel = new StackPanel();
+			panel.Children.Add(master);
+			panel.Children.Add(overflow);
+			return (panel, master, overflow, run);
+		}
+
+		void Apply(Run run)
+		{
+			switch (change)
+			{
+				case "Text": run.Text = string.Join(" ", Enumerable.Repeat("Pack my box שלום with five dozen jugs.", 7)); break;
+				case "FontSize": run.FontSize = 24; break;
+				case "Foreground": run.Foreground = new SolidColorBrush(Colors.Green); break;
+				default: throw new ArgumentOutOfRangeException(nameof(change), change, null);
+			}
+		}
+
+		var (panel, master, overflow, run) = Create();
+		try
+		{
+			await WarmFonts(AllText + "Pack my box שלום with five dozen jugs.", 20, 24);
+			var (host, _) = await Show(panel, 240, 400);
+			var shaped = Layout(master.GetPageNode()!);
+			Assert.IsTrue(Layout(overflow.GetPageNode()!).Text.SharesShapingWith(shaped.Text), "Precondition: the overflow reuses the master's shaping");
+
+			Apply(run);
+			await WindowHelper.WaitForIdle();
+			var masterLayout = Layout(master.GetPageNode()!);
+			var overflowLines = GetRecordedLines(overflow.GetPageNode()!);
+			Assert.AreEqual(change == "Foreground", masterLayout.Text.SharesShapingWith(shaped.Text), "Only a brush change should keep the shaping");
+			Assert.IsTrue(overflowLines[0].Line.Layout.Text.SharesShapingWith(masterLayout.Text), "The overflow should lay out the master's current content");
+			var actualLines = Describe(overflowLines);
+			var actualBitmap = await Capture(host);
+			WindowHelper.WindowContent = null;
+
+			var fresh = Create();
+			Apply(fresh.run);
+			var (_, freshBitmap) = await Show(fresh.panel, 240, 400);
+			Assert.AreEqual(string.Join("\n", Describe(GetRecordedLines(fresh.overflow.GetPageNode()!))), string.Join("\n", actualLines), "The overflow's lines should be those of a new overflow with the same content");
+			await ImageAssert.AreEqualAsync(actualBitmap, freshBitmap);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	[TestMethod]
 	public async Task When_Paragraph_Holds_Object_Width_Change_Lays_Out()
 	{
@@ -209,7 +270,7 @@ public class Given_RichTextBlock_ShapingCache
 	}
 
 	// A change to the content between two layouts at different widths: the second must be the layout a new RichTextBlock
-	// with the changed content makes, never one reusing a stale shaping.
+	// with the changed content makes, never one reusing a stale shaping. A brush change keeps the layouts, and the shaping.
 	[TestMethod]
 	[DataRow("None")]
 	[DataRow("Text")]
@@ -225,9 +286,36 @@ public class Given_RichTextBlock_ShapingCache
 	[DataRow("AddRun")]
 	[DataRow("RemoveRun")]
 	[DataRow("BlockFontSize")]
-	public async Task When_Content_Changes_Between_Widths(string change)
+	public Task When_Content_Changes_Between_Widths(string change)
+		=> ChangeContentThenWidth(change, TextTrimming.None, paintInBetween: true);
+
+	// The same with a trimmed last line, which is read from a twin of the paragraph's layout.
+	[TestMethod]
+	[DataRow("None")]
+	[DataRow("Text")]
+	[DataRow("FontSize")]
+	[DataRow("Foreground")]
+	public Task When_Content_Changes_Between_Widths_Of_Trimmed_Text(string change)
+		=> ChangeContentThenWidth(change, TextTrimming.CharacterEllipsis, paintInBetween: true);
+
+	// The width changes in the same layout pass as the content: the new layout is made before the page paints.
+	[TestMethod]
+	[DataRow("Text")]
+	[DataRow("FontSize")]
+	[DataRow("Foreground")]
+	public Task When_Content_Changes_With_Width(string change)
+		=> ChangeContentThenWidth(change, TextTrimming.None, paintInBetween: false);
+
+	private async Task ChangeContentThenWidth(string change, TextTrimming trimming, bool paintInBetween)
 	{
-		RichTextBlock CreateBlock(double width) => new() { Width = width, FontSize = 18, TextWrapping = TextWrapping.Wrap };
+		RichTextBlock CreateBlock(double width) => new()
+		{
+			Width = width,
+			FontSize = 18,
+			TextWrapping = TextWrapping.Wrap,
+			TextTrimming = trimming,
+			MaxLines = trimming == TextTrimming.None ? 0 : 2,
+		};
 		Paragraph CreateParagraph(out Run changed)
 		{
 			changed = R("The quick brown fox jumps مرحبا بالعالم over", Colors.Blue);
@@ -263,17 +351,33 @@ public class Given_RichTextBlock_ShapingCache
 		try
 		{
 			await WarmFonts(AllText, 18, 22, 26);
-			await Show(sut, 360, 400);
+			var (host, _) = await Show(sut, 360, 400);
 			sut.Width = 280;
 			await WindowHelper.WaitForIdle();
 			var shaped = Layout(sut.GetPageNode()!);
 			Assert.IsTrue(shaped.Text.KeepsShaping, "Precondition: the layout keeps its shaping");
 
+			if (trimming != TextTrimming.None)
+			{
+				var trimmed = GetRecordedLines(sut.GetPageNode()!)[^1].Line;
+				Assert.IsTrue(trimmed.HasCollapsed && !ReferenceEquals(trimmed.Layout, trimmed.Layout.Base), "Precondition: the last line is trimmed, from a twin");
+			}
+
 			Apply(sut, paragraph, run);
-			await WindowHelper.WaitForIdle();
+			if (paintInBetween)
+			{
+				// The page paints with the new brushes, which the layouts take as they draw.
+				await WindowHelper.WaitForIdle();
+				await Capture(host);
+			}
 			sut.Width = 220;
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(change == "None", Layout(sut.GetPageNode()!).Text.SharesShapingWith(shaped.Text), "Only a layout of unchanged content should reuse the shaping");
+			var records = GetRecordedLines(sut.GetPageNode()!);
+			Assert.AreEqual(change is "None" or "Foreground", records[0].Line.Layout.Text.SharesShapingWith(shaped.Text), "Only a layout of unchanged content (but for its brushes) should reuse the shaping");
+			foreach (var record in records)
+			{
+				Assert.IsTrue(record.Line.Layout.Text.SharesShapingWith(records[0].Line.Layout.Text), "A trimmed line's twin should reuse its base's shaping");
+			}
 
 			await AssertMatchesFreshLayout(
 				sut,

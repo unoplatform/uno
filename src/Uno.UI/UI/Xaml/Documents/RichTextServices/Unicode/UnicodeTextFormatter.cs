@@ -63,7 +63,8 @@ internal sealed class UnicodeTextFormatter : TextFormatter
 			}
 			else
 			{
-				layout = UnicodeParagraphLayout.Create(key, source, textParagraphProperties, GetShapingSource(cache, token));
+				var shapingSource = GetShapingSource(cache, token, out var shapingSourceIsCurrent);
+				layout = UnicodeParagraphLayout.Create(key, source, textParagraphProperties, shapingSource, shapingSourceIsCurrent);
 				cache?.Add(layout);
 			}
 
@@ -123,14 +124,24 @@ internal sealed class UnicodeTextFormatter : TextFormatter
 		UnicodeTextRunCache? cache)
 	{
 		var key = CreateKey(textSource, wrappingWidth, 0, properties);
-		var layout = cache?.Find(key) ?? UnicodeParagraphLayout.Create(key, source, properties, GetShapingSource(cache, token: null));
+		var layout = cache?.Find(key) ?? UnicodeParagraphLayout.Create(key, source, properties, GetShapingSource(cache, token: null, out var shapingSourceIsCurrent), shapingSourceIsCurrent);
 		return layout.ToEngineStart(nodeIndex);
 	}
 
 	// A layout of the paragraph whose shaping a new layout may reuse: the one this page is resized from, the previous
-	// page's, or another page's. The shaping checks that it was made from the same content.
-	private static UnicodeParagraphLayout? GetShapingSource(UnicodeTextRunCache? cache, UnicodeTextLineBreak? token)
-		=> cache?.MostRecent ?? token?.Layout.Base;
+	// page's, or another page's. The shaping checks that it was made from the same content, unless it is current: the run
+	// cache holds layouts of the current content only, as every content change empties it.
+	private static UnicodeParagraphLayout? GetShapingSource(UnicodeTextRunCache? cache, UnicodeTextLineBreak? token, out bool isCurrent)
+	{
+		if (cache?.MostRecent is { } recent)
+		{
+			isCurrent = true;
+			return recent;
+		}
+
+		isCurrent = false;
+		return token?.Layout.Base;
+	}
 
 	private static UnicodeParagraphLayout.Key CreateKey(TextSource textSource, double wrappingWidth, int resumeIndex, TextParagraphProperties properties)
 		=> new(

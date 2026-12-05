@@ -91,7 +91,8 @@ internal sealed class UnicodeParagraphLayout
 		TextTrimming trimming,
 		double trimmingWidth,
 		int? forcedEllipsisLine,
-		UnicodeParagraphLayout? shapingSource)
+		UnicodeParagraphLayout? shapingSource,
+		bool shapingSourceIsCurrent)
 	{
 		LayoutKey = key;
 		_inlines = inlines;
@@ -113,7 +114,7 @@ internal sealed class UnicodeParagraphLayout
 			_textLengths[i] = inlines[i].GetText().Length;
 		}
 
-		Text = Build(forcedEllipsisLine, shapingSource);
+		Text = Build(forcedEllipsisLine, shapingSource, shapingSourceIsCurrent);
 		_firstLineEnd = Text.GetLineInfo(0).End;
 	}
 
@@ -152,7 +153,11 @@ internal sealed class UnicodeParagraphLayout
 	}
 
 	/// <param name="shapingSource">A layout of the same paragraph, whose shaping is reused if it is still valid.</param>
-	public static UnicodeParagraphLayout Create(in Key key, IUnicodeParagraphSource source, TextParagraphProperties properties, UnicodeParagraphLayout? shapingSource = null)
+	/// <param name="shapingSourceIsCurrent">
+	/// Whether <paramref name="shapingSource"/> lays out the paragraph's current content, as the layouts of a run cache do,
+	/// so that its shaping is reused without reading the inlines' formatting again.
+	/// </param>
+	public static UnicodeParagraphLayout Create(in Key key, IUnicodeParagraphSource source, TextParagraphProperties properties, UnicodeParagraphLayout? shapingSource = null, bool shapingSourceIsCurrent = false)
 	{
 		var inlines = source.GetLeafInlines();
 
@@ -177,7 +182,7 @@ internal sealed class UnicodeParagraphLayout
 
 		if (placeholders is null || containers is null)
 		{
-			return new UnicodeParagraphLayout(key, inlines, properties, source, [], [], [], _noObjects, nodeLength == 0, null, TextTrimming.None, key.WrappingWidth, null, shapingSource);
+			return new UnicodeParagraphLayout(key, inlines, properties, source, [], [], [], _noObjects, nodeLength == 0, null, TextTrimming.None, key.WrappingWidth, null, shapingSource, shapingSourceIsCurrent);
 		}
 
 		var nodePositions = new int[placeholders.Count];
@@ -200,10 +205,11 @@ internal sealed class UnicodeParagraphLayout
 			TextTrimming.None,
 			key.WrappingWidth,
 			null,
-			shapingSource);
+			shapingSource,
+			shapingSourceIsCurrent);
 	}
 
-	private UnicodeText Build(int? forcedEllipsisLine, UnicodeParagraphLayout? shapingSource)
+	private UnicodeText Build(int? forcedEllipsisLine, UnicodeParagraphLayout? shapingSource, bool shapingSourceIsCurrent)
 	{
 		var options = new UnicodeTextOptions
 		{
@@ -211,6 +217,9 @@ internal sealed class UnicodeParagraphLayout
 			TrimmingWidth = Trimming == TextTrimming.None ? null : (float)TrimmingWidth,
 			ForcedEllipsisLine = forcedEllipsisLine,
 			InlineContainers = _containers.Length == 0 ? null : GetInlineObjectInfo,
+			// A brush change keeps the layouts, so the source takes the current brushes first: the shaping it shares
+			// holds them.
+			PreviousLayoutIsCurrent = shapingSourceIsCurrent && shapingSource is not null && shapingSource.UpdateForegrounds(_source.ForegroundVersion),
 		};
 
 		return new UnicodeText(
@@ -342,7 +351,8 @@ internal sealed class UnicodeParagraphLayout
 			TextTrimming.None,
 			LayoutKey.WrappingWidth,
 			null,
-			this);
+			this,
+			shapingSourceIsCurrent: false);
 	}
 
 	/// <summary>Drops the lines formatted for a page's paragraph that is deleted, in this layout and its twins.</summary>
@@ -409,7 +419,8 @@ internal sealed class UnicodeParagraphLayout
 			style,
 			width,
 			forced ? line : null,
-			this);
+			this,
+			shapingSourceIsCurrent: true);
 		twins.Insert(0, created);
 		return created;
 	}

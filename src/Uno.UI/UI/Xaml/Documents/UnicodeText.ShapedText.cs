@@ -109,15 +109,20 @@ internal readonly partial struct UnicodeText
 		/// Returns <paramref name="previous"/> if it was shaped from the same inputs, otherwise shapes the text again.
 		/// <paramref name="fresh"/> is set after shaping text that isn't empty, and the caller owns it.
 		/// </summary>
+		/// <param name="previousIsCurrent">
+		/// The caller knows <paramref name="previous"/> was shaped from the inlines' current formatting (see
+		/// <see cref="UnicodeTextOptions.PreviousLayoutIsCurrent"/>), so it isn't read again.
+		/// </param>
 		internal static ShapedText GetOrCreate(
 			ShapedText? previous,
 			Inline[] inlines,
 			FlowDirection flowDirection,
 			IFontCacheUpdateListener fontListener,
 			ShapingCache? shapingCache,
+			bool previousIsCurrent,
 			out FreshShaping? fresh)
 		{
-			if (previous is not null && previous.Matches(inlines, flowDirection))
+			if (previous is not null && previous.Matches(inlines, flowDirection, previousIsCurrent))
 			{
 				fresh = null;
 				return previous;
@@ -174,7 +179,7 @@ internal readonly partial struct UnicodeText
 			return _lineOpportunityBreaks;
 		}
 
-		private bool Matches(Inline[] inlines, FlowDirection flowDirection)
+		private bool Matches(Inline[] inlines, FlowDirection flowDirection, bool formattingIsCurrent)
 		{
 			if (_inlineStates is null
 				|| _flowDirection != flowDirection
@@ -187,7 +192,10 @@ internal readonly partial struct UnicodeText
 
 			for (var i = 0; i < inlines.Length; i++)
 			{
-				if (InlineState.Read(inlines[i], flowDirection) != _inlineStates[i])
+				// Reading an inline's state costs a dozen property reads, as much as the rest of a layout for short runs.
+				if (formattingIsCurrent
+					? !ReferenceEquals(inlines[i], _inlineStates[i].Inline)
+					: InlineState.Read(inlines[i], flowDirection) != _inlineStates[i])
 				{
 					return false;
 				}
