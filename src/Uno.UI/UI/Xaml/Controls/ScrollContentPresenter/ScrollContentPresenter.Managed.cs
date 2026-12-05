@@ -39,6 +39,18 @@ namespace Microsoft.UI.Xaml.Controls
 		// The animated scroll in flight, from its start until it has stopped (having published its final offsets).
 		private CompositionAnimation? _runningScrollAnimation;
 
+		// Whether the animated scroll in flight has published offsets other than its start: until then the view is still where it was.
+		private bool _runningScrollAnimationMoved;
+
+		/// <summary>
+		/// The target of an animated scroll that hasn't moved the view yet (its offsets are already the presenter's).
+		/// </summary>
+		internal bool TryGetPendingScrollTarget(out double horizontalOffset, out double verticalOffset)
+		{
+			(horizontalOffset, verticalOffset) = (HorizontalOffset, VerticalOffset);
+			return _runningScrollAnimation is not null && !_runningScrollAnimationMoved;
+		}
+
 		private bool _isInManipulation;
 
 		/// <summary>
@@ -576,7 +588,16 @@ namespace Microsoft.UI.Xaml.Controls
 						return;
 					}
 
-					Updated(GetAnimatedHorizontalOffset(), GetAnimatedVerticalOffset(), true);
+					var animatedHorizontalOffset = GetAnimatedHorizontalOffset();
+					var animatedVerticalOffset = GetAnimatedVerticalOffset();
+
+					// The first frames can still publish the start offsets, which leave the view where it was.
+					if (_runningScrollAnimation == scrollAnimation && IsAwayFromStart(animatedHorizontalOffset, animatedVerticalOffset))
+					{
+						_runningScrollAnimationMoved = true;
+					}
+
+					Updated(animatedHorizontalOffset, animatedVerticalOffset, true);
 				}
 				void OnStopped(object? _, EventArgs __)
 				{
@@ -613,6 +634,7 @@ namespace Microsoft.UI.Xaml.Controls
 				double GetAnimatedHorizontalOffset() => Between(Math.Round(-visual.AnchorPoint.X + centeringOffsetX), start.X, horizontalOffset);
 				double GetAnimatedVerticalOffset() => Between(Math.Round(-visual.AnchorPoint.Y + centeringOffsetY), start.Y, verticalOffset);
 				static double Between(double value, double from, double to) => Math.Clamp(value, Math.Min(from, to), Math.Max(from, to));
+				bool IsAwayFromStart(double animatedHorizontalOffset, double animatedVerticalOffset) => animatedHorizontalOffset != start.X || animatedVerticalOffset != start.Y;
 
 				scrollAnimation.Stopped += OnStopped;
 
@@ -620,6 +642,7 @@ namespace Microsoft.UI.Xaml.Controls
 				visual.StartAnimation(nameof(Visual.AnchorPoint), scrollAnimation);
 				_isReplacingScrollAnimation = false;
 				_runningScrollAnimation = scrollAnimation;
+				_runningScrollAnimationMoved = false;
 
 				// After StartAnimation, so it runs after the handler that applies the frame's value, not before it.
 				scrollAnimation.AnimationFrame += OnFrame;
