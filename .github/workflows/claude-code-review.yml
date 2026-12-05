@@ -1,117 +1,133 @@
-# This workflow runs an AI agent over pull requests. PR titles, descriptions,
-# and diffs are ATTACKER-CONTROLLED and can carry prompt injection. Two
-# disclosures inform this file:
-#   - "Comment and Control": a crafted comment hijacks the agent into dumping
-#     CI secrets via recon (`/proc`, env) + an outbound channel.
-#   - RyotaK / GMO Flatt Security (CVSS 7.8, fixed in claude-code-action
-#     v1.0.94): a `*[bot]` actor could bypass the action's write-permission
-#     check, then prompt-injection read `/proc/self/environ` to steal the
-#     OIDC request token (ACTIONS_ID_TOKEN_REQUEST_TOKEN) and exchange it for
-#     a privileged GitHub App token — a supply-chain compromise.
-# The defenses here, in order of importance:
-#   1. Trigger gate (`if:` below) — runs only for repo members, never forks
-#      or outside contributors. This is enforced by US, not by the action's
-#      internal (historically bypassable) actor check, so the "any [bot] can
-#      open a PR" delivery vector is closed regardless of the action version.
-#   2. Tool allowlist (`--allowedTools`) — a hijacked agent has NO tool that
-#      can read env/files/`/proc` or reach the network. It can only post PR
-#      comments. Allowlisting beats blocklisting: there is no `cat`/`head`/
-#      `env`/`cat /proc/*/environ`/`curl`/`git push` to abuse. Do not widen.
-#   3. Least privilege — NO `id-token: write`: without it the OIDC request
-#      token does not exist in this job, so the RyotaK escalation has nothing
-#      to steal. We keep it off by passing `github_token: ${{ github.token }}`
-#      to the action (see the step below), which makes it use the job's
-#      auto-scoped, per-job Actions token instead of minting a GitHub App token
-#      via OIDC. DO NOT re-add `id-token: write` to "fix" the bot identity —
-#      that silently restores the RyotaK primitive. Minimal scopes, credentials
-#      not persisted, only the Anthropic key + GITHUB_TOKEN are exposed.
-#   4. Pinned, patched action — must be >= v1.0.94 (see the `uses:` note).
-#   5. Trusted prompt — REVIEW.md is loaded from the BASE branch, never the
-#      PR head, and PR title/body are NEVER interpolated into the prompt.
-# If you change any of these, you are changing the security posture.
+# Privileged half of the AI first-pass review. Covers every PR, forks included.
+#
+# PR titles, descriptions and diffs are ATTACKER-CONTROLLED and can carry
+# prompt injection. Prior art this design answers:
+#   - "Comment and Control": a crafted comment hijacks an agent into dumping
+#     CI secrets via recon (`/proc`, env) plus an outbound channel.
+#   - RyotaK / GMO Flatt Security (claude-code-action < v1.0.94): prompt
+#     injection read `/proc/self/environ` to steal the OIDC request token.
+#
+# Flow: `AI Review Collect` (pull_request, no secrets, fork-rewritable) uploads
+# `{number, head_sha}`. This workflow_run job, which always runs this file and
+# the scripts from the DEFAULT branch, then:
+#   1. Treats the artifact as untrusted: parses it with strict limits and only
+#      uses the PR number after checking the PR's head SHA and head repo match
+#      the triggering run (values GitHub sets, not the PR author).
+#   2. Never checks out or runs PR code. The diff is fetched from the API as
+#      data; nothing from the PR or the artifact reaches a shell (no `run:`
+#      step reads it; github-script passes values as JS strings).
+#   3. Calls the Claude Messages API directly with NO tools: the model only
+#      returns JSON, so a hijacked model has nothing to read, run or send. The
+#      API key lives only in the review step's env and never in the prompt.
+#   4. Posts the output itself, constrained: one `COMMENT` review per head SHA
+#      (never approve / request changes), sanitized (no HTML, images,
+#      @-mentions or #refs), length-capped, inline comments only on diff lines.
+#   5. Least privilege: no `id-token`, no `contents: write`; checkout does not
+#      persist credentials. Third-party-free: only `actions/*`, pinned by SHA.
+#   6. Gates: drafts, `pr-reviewer-muted` label, size limit (one short comment),
+#      daily budget overall and per author (an artifact ledger that only
+#      default-branch runs count toward; see budget.js).
+# Settings: repo variables AI_REVIEW_DAILY_BUDGET (default 40, 0 disables),
+# AI_REVIEW_DAILY_PER_AUTHOR (5), AI_REVIEW_MAX_CHANGED_LINES (1500),
+# AI_REVIEW_MAX_CHANGED_FILES (100), AI_REVIEW_MODEL (claude-sonnet-5-5).
+# Logic and tests: .github/scripts/ai-review.
+# If you change any of the above, you are changing the security posture.
 
 name: Claude Code Review
 
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+  workflow_run:
+    workflows: [AI Review Collect]
+    types: [completed]
 
-# Least privilege: the agent can comment on the PR and read the repo, nothing
-# more. The action would default to OIDC (GitHub App) auth, but we pass
-# `github_token: ${{ github.token }}` so it uses this scoped, per-job Actions
-# token instead — so NO `id-token: write` is needed (and must stay off; see the
-# header note). No `contents: write` either.
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
+
+concurrency:
+  group: ai-review-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
 
 jobs:
   review:
-    # Only run for repo users (owners/members/collaborators), never for
-    # forks or outside/first-time contributors — keeps the review key off
-    # untrusted code and stops the "anyone who can open a PR" delivery vector.
-    # Drafts are skipped; `ready_for_review` triggers the first review.
     if: >
-      !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+      github.repository == 'unoplatform/uno' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/ai-review-collect.yml' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Advisory check: a flaky agent run must not turn the PR red. This flag
-    # greens the run, the step flags below green the PR check.
+    # Advisory: a flaky model call must not page anyone.
     continue-on-error: true
+    permissions:
+      actions: read          # download the PR reference, read the budget ledger
+      contents: read
+      pull-requests: write   # post the review / size-skip comment
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
+      - name: Checkout scripts and review rules (default branch)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
-          # Don't leave the GITHUB_TOKEN in .git/config where a hijacked
-          # agent could reuse it for git operations.
+          ref: ${{ github.sha }}
           persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/ai-review
+            REVIEW.md
+            AGENTS.md
+          sparse-checkout-cone-mode: false
 
-      - name: Load review prompt
-        id: review_prompt
+      - name: Download untrusted PR reference
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo 'prompt<<PROMPT_EOF_8a3f'
-            echo "REPO: ${{ github.repository }}"
-            echo "PR NUMBER: ${{ github.event.pull_request.number }}"
-            echo ""
-            gh api "repos/${{ github.repository }}/contents/REVIEW.md?ref=${{ github.base_ref }}" \
-              --jq '.content' | base64 -d
-            echo 'PROMPT_EOF_8a3f'
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Claude Code Review
-        id: review
-        if: steps.review_prompt.outcome == 'success'
-        continue-on-error: true
-        # SECURITY: pinned to a full commit SHA (not the mutable `@v1` tag) so a
-        # repointed/compromised tag can't pull unexpected action code — the
-        # supply-chain risk the RyotaK disclosure centers on. Dependabot
-        # (github-actions ecosystem in .github/dependabot.yml) bumps this.
-        # Must stay >= v1.0.94, which fixes that disclosure: checkHumanActor in
-        # agent mode, env scrubbing for child processes, a `gh` wrapper that
-        # blocks exfil URL patterns (`gh ... view https://attacker/<secret>`),
-        # run-summary disabled by default, and ignoring issues/comments edited
-        # after trigger.
-        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_CODEREVIEW_KEY }}
-          # Use the job's scoped Actions token instead of OIDC/GitHub App auth,
-          # so `id-token: write` is not required (the action skips the OIDC
-          # token exchange entirely when github_token is provided).
-          github_token: ${{ github.token }}
-          track_progress: true
-          prompt: ${{ steps.review_prompt.outputs.prompt }}
-          claude_args: |
-            --model "claude-sonnet-5-5"
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,mcp__github_comment__update_claude_comment,Bash(gh pr diff:*),Bash(gh pr view:*)"
+          name: ai-review-pr
+          path: ${{ runner.temp }}/ai-review-in
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
 
-      - name: Report failure as a warning
-        if: always() && steps.review.outcome != 'success'
+      - name: Validate and gate
+        id: gate
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          AI_REVIEW_ARTIFACT_DIR: ${{ runner.temp }}/ai-review-in
+          AI_REVIEW_DAILY_BUDGET: ${{ vars.AI_REVIEW_DAILY_BUDGET }}
+          AI_REVIEW_DAILY_PER_AUTHOR: ${{ vars.AI_REVIEW_DAILY_PER_AUTHOR }}
+          AI_REVIEW_MAX_CHANGED_LINES: ${{ vars.AI_REVIEW_MAX_CHANGED_LINES }}
+          AI_REVIEW_MAX_CHANGED_FILES: ${{ vars.AI_REVIEW_MAX_CHANGED_FILES }}
+        with:
+          script: |
+            const { gate } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ai-review/run.js`);
+            await gate({ github, context, core });
+
+      # Spend is recorded before the model call, so failed calls count too.
+      - name: Prepare budget ledger entry
+        if: steps.gate.outputs.review == 'true'
         run: |
-          echo "::warning title=Claude Code Review did not complete::The review step reported '${{ steps.review.outcome }}' - see the job log. This check is advisory and does not block the PR."
+          mkdir -p "$RUNNER_TEMP/ai-review-spend"
+          echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ai-review-spend/run"
+
+      - name: Record spend (daily total)
+        if: steps.gate.outputs.review == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.spend_total_name }}
+          path: ${{ runner.temp }}/ai-review-spend/run
+          retention-days: 2
+
+      - name: Record spend (per author)
+        if: steps.gate.outputs.review == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.gate.outputs.spend_author_name }}
+          path: ${{ runner.temp }}/ai-review-spend/run
+          retention-days: 2
+
+      - name: Review
+        if: steps.gate.outputs.review == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_CODEREVIEW_KEY }}
+          AI_REVIEW_PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
+          AI_REVIEW_HEAD_SHA: ${{ steps.gate.outputs.head_sha }}
+          AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
+        with:
+          script: |
+            const { review } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ai-review/run.js`);
+            await review({ github, context, core });
