@@ -23,6 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		private const string Ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"";
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Page_Defines_Key_Read_By_Implicit_Framework_Style()
 		{
 			// The built-in RepeatButton style reads {StaticResource ButtonPadding}: the application's value, never the page's.
@@ -45,6 +46,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_App_Defines_Theme_Key_Read_By_Keyed_Framework_Style()
 		{
 			// FlyoutPickerTitleTextBlockStyle reads TextStyleLargeFontSize, which the framework has in its theme dictionaries.
@@ -65,6 +67,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Page_Defines_Theme_Key_Read_By_Keyed_Framework_Style()
 		{
 			var root = (Grid)XamlReader.Load($"""
@@ -82,6 +85,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_App_Defines_Theme_Key_Read_By_Framework_Theme_Value()
 		{
 			// SystemControlBackgroundChromeBlackLowBrush, in the framework's theme dictionaries, reads {StaticResource SystemChromeBlackLowColor}.
@@ -103,6 +107,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Page_Defines_Theme_Key_Read_By_Framework_Theme_Value()
 		{
 			var root = (Grid)XamlReader.Load($"""
@@ -120,6 +125,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_App_Defines_Key_Read_By_Keyed_Framework_Style()
 		{
 			// HeaderTextBlockStyle is BasedOn="{StaticResource BaseTextBlockStyle}", a top-level framework key: the framework's own.
@@ -148,6 +154,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Page_Defines_Key_Read_By_Keyed_Framework_Style()
 		{
 			var root = (Grid)XamlReader.Load($"""
@@ -167,6 +174,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Keyed_Framework_Style_Is_Based_On_A_Key_Fluent_Defines()
 		{
 			// SubheaderTextBlockStyle is BasedOn="{StaticResource BaseTextBlockStyle}", which XamlControlsResources also defines
@@ -179,6 +187,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_App_Defines_Lightweight_Styling_Key()
 		{
 			var color = ColorHelper.FromArgb(255, 0x0A, 0x0B, 0x0C);
@@ -199,6 +208,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
 		public async Task When_Page_Defines_Lightweight_Styling_Key()
 		{
 			var root = (Grid)XamlReader.Load($"""
