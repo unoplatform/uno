@@ -3501,5 +3501,378 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			finger.Release();
 		}
+
+		// While an animated ChangeView hasn't moved the view yet, a request is compared with its target, as on WinUI
+		// (ScrollViewer::ChangeViewInternal compares with the pending target until the scroll's first frame): a request for
+		// where the view still is replaces the scroll.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Back_To_Start_Before_Scroll_Moves()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				Assert.IsTrue(sv.ChangeView(0, null, null, false), "the request replaces the pending scroll");
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(0, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A repeat of a pending scroll's target is not a change (WinUI returns false); the scroll goes on to it.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow(false)]
+		[DataRow(true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Repeats_Pending_Target(bool disableAnimation)
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				Assert.IsFalse(sv.ChangeView(1000, null, null, disableAnimation), "the same target again");
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Another target replaces a pending scroll (before and after this comparison changed).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Retargets_Pending_Scroll()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				Assert.IsTrue(sv.ChangeView(500, null, null, false));
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(500, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// The scroll's first ViewChanged can still report its start: a request for it is compared with the target then, and
+		// replaces the scroll (on WinUI the first ViewChanged has moved already, and the start is a change from there too).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_Back_To_Start_At_First_ViewChanged()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				sv.ChangeView(1000, null, null, true);
+				await WaitForScrollToEnd(sv);
+				bool? result = null;
+				void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e)
+				{
+					sv.ViewChanged -= OnViewChanged;
+					result = sv.ChangeView(1000, null, null, false);
+				}
+				sv.ViewChanged += OnViewChanged;
+				Assert.IsTrue(sv.ChangeView(0, null, null, false));
+				await WindowHelper.WaitFor(() => result is not null, 2000, "the scroll's first ViewChanged");
+				Assert.IsTrue(result, "back to the start, at the first ViewChanged");
+				await WaitForScrollEndingAt(sv, 1000);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Once the scroll has moved, a request is compared with the current offset, as on WinUI: asking for it is not a
+		// change, and the scroll goes on to its target.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_To_Current_Offset_While_Scrolling()
+		{
+			var (sv, _, _, _) = await LoadRetargetScroller();
+			try
+			{
+				sv.ChangeView(1000, null, null, true);
+				await WaitForScrollToEnd(sv);
+				Assert.IsTrue(sv.ChangeView(0, null, null, false));
+				await WindowHelper.WaitFor(() => sv.HorizontalOffset < 1000, 2000, "the scroll has moved");
+				var at = sv.HorizontalOffset;
+				Assert.IsTrue(at > 0 && at < 1000, $"the request is made mid-scroll (offset {at})");
+				Assert.IsFalse(sv.ChangeView(sv.HorizontalOffset, null, null, false), "the current offset, mid-scroll");
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(0, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A request for the current offset on a viewer that isn't scrolling replaces the intent of an earlier request: once
+		// the content has shrunk (clamping the offset) and grown back, the view stays where it was (WinUI).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow(false, true)]
+		[DataRow(false, false)]
+		[DataRow(true, true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_ChangeView_To_Current_Offset_Then_Content_Regrows(bool vertical, bool disableAnimation)
+		{
+			var panel = new Canvas { Width = vertical ? 100 : 3000, Height = vertical ? 3000 : 100, Background = new SolidColorBrush(Microsoft.UI.Colors.LightGray) };
+			var sv = new ScrollViewer
+			{
+				Width = vertical ? 100 : 200,
+				Height = vertical ? 200 : 100,
+				HorizontalScrollMode = vertical ? ScrollMode.Disabled : ScrollMode.Enabled,
+				HorizontalScrollBarVisibility = vertical ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Visible,
+				VerticalScrollMode = vertical ? ScrollMode.Enabled : ScrollMode.Disabled,
+				VerticalScrollBarVisibility = vertical ? ScrollBarVisibility.Visible : ScrollBarVisibility.Disabled,
+				Content = panel,
+			};
+			double Offset() => vertical ? sv.VerticalOffset : sv.HorizontalOffset;
+			bool ChangeView(double offset, bool noAnimation) => vertical ? sv.ChangeView(null, offset, null, noAnimation) : sv.ChangeView(offset, null, null, noAnimation);
+			void Resize(double length)
+			{
+				if (vertical)
+				{
+					panel.Height = length;
+				}
+				else
+				{
+					panel.Width = length;
+				}
+			}
+			try
+			{
+				await UITestHelper.Load(sv);
+				ChangeView(2800, true);
+				await WaitForScrollToEnd(sv);
+				Resize(2000);
+				await WindowHelper.WaitFor(() => Offset() == 1800, 2000, "clamped by the shrink");
+				Assert.IsFalse(ChangeView(Offset(), disableAnimation), "the current offset");
+				await WaitForScrollToEnd(sv);
+				Resize(3000);
+				await WindowHelper.WaitForIdle();
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1800, Offset(), 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A bring-into-view request before a pending scroll moves computes its minimal change from the scroll's target, as on
+		// WinUI: the element at x 20 lands at the left edge of the target view (20), rather than keeping the view at 1000.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Before_Scroll_Moves()
+		{
+			var (sv, near, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				near.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(20, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// An element already visible at the pending scroll's target needs no change: the scroll goes on to it (WinUI).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Visible_At_Pending_Target()
+		{
+			var (sv, _, middle, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				middle.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A bring-into-view without animation starts from the current offsets, as on WinUI (ScrollContentPresenter::MakeVisibleImpl):
+		// the element at x 20 is visible at offset 0, so nothing is requested and the pending scroll goes on to 1000.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_Without_Animation_Before_Scroll_Moves()
+		{
+			var (sv, near, _, _) = await LoadRetargetScroller();
+			try
+			{
+				Assert.IsTrue(sv.ChangeView(1000, null, null, false));
+				near.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(1000, sv.HorizontalOffset, 0.5);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// And during a scroll that has moved: the element is brought into view (before and after this change).
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_BringIntoView_While_Scrolling()
+		{
+			var (sv, _, _, far) = await LoadRetargetScroller();
+			try
+			{
+				sv.ChangeView(1000, null, null, true);
+				await WaitForScrollToEnd(sv);
+				sv.ChangeView(0, null, null, false);
+				await WindowHelper.WaitFor(() => sv.HorizontalOffset < 1000, 2000, "the scroll has moved");
+				var at = sv.HorizontalOffset;
+				Assert.IsTrue(at > 0 && at < 1000, $"the request is made mid-scroll (offset {at})");
+				far.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+				await WaitForScrollEndingAt(sv, 2350);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// Selecting the end of a long line, then its start, in the same tick: the box ends at the start (WinUI). The second
+		// scroll asks for offset 0, where the view still is while the first scroll hasn't moved it.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27044")]
+		public async Task When_TextBox_Selects_End_Then_Start()
+		{
+			const string text = "The quick brown fox jumps over the lazy dog, again and again, until the end";
+			var box = new TextBox { Text = text, Width = 200, FontSize = 20 };
+			try
+			{
+				await UITestHelper.Load(box);
+				var sv = box.FindVisualChildByType<ScrollViewer>();
+				box.Focus(FocusState.Programmatic);
+				await WaitForScrollToEnd(sv);
+				box.Select(text.Length, 0);
+				box.Select(0, 0);
+				await WaitForScrollToEnd(sv);
+				Assert.AreEqual(0, sv.HorizontalOffset, 0.5, $"the caret at the start is in view (scrollable {sv.ScrollableWidth})");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A 200-wide ScrollViewer over 3000 px, with elements at x 20 (visible at offset 0), 1100 (visible at 1000) and 2500.
+		// It returns once the viewer animates a ChangeView: WinUI applies the requests on a viewer that has just loaded at
+		// once, without the animation whose pending target these tests are about.
+		private static async Task<(ScrollViewer sv, Border near, Border middle, Border far)> LoadRetargetScroller()
+		{
+			var panel = new Canvas { Width = 3000, Height = 100, Background = new SolidColorBrush(Microsoft.UI.Colors.LightGray) };
+			var near = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var middle = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var far = new Border { Width = 50, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Green) };
+			Canvas.SetLeft(near, 20);
+			Canvas.SetLeft(middle, 1100);
+			Canvas.SetLeft(far, 2500);
+			panel.Children.Add(near);
+			panel.Children.Add(middle);
+			panel.Children.Add(far);
+			var sv = new ScrollViewer
+			{
+				Width = 200,
+				Height = 100,
+				HorizontalScrollMode = ScrollMode.Enabled,
+				HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+				VerticalScrollMode = ScrollMode.Disabled,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+				Content = panel,
+			};
+			await UITestHelper.Load(sv);
+			await WindowHelper.WaitForIdle();
+
+			for (var attempt = 1; ; attempt++)
+			{
+				var animated = false;
+				void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e) => animated |= e.IsIntermediate;
+				sv.ViewChanged += OnViewChanged;
+				sv.ChangeView(100, null, null, false);
+				await WaitForScrollToEnd(sv);
+				sv.ViewChanged -= OnViewChanged;
+				sv.ChangeView(0, null, null, true);
+				await WaitForScrollToEnd(sv);
+				if (animated)
+				{
+					return (sv, near, middle, far);
+				}
+				Assert.IsTrue(attempt < 20, "the viewer never animated a ChangeView");
+			}
+		}
+
+		// Until the offset reaches the expected end, then until the scroll has ended there. For a request that replaces a scroll
+		// that has moved: WinUI can raise the replaced scroll's final ViewChanged a few frames before the new scroll's first one.
+		private static async Task WaitForScrollEndingAt(ScrollViewer scrollViewer, double expected)
+		{
+			await WindowHelper.WaitFor(() => scrollViewer.HorizontalOffset, expected, offset => $"the scroll ends at {expected} (offset {offset})", (offset, end) => Math.Abs(offset - end) < 0.5, 3000);
+			await WaitForScrollToEnd(scrollViewer);
+			Assert.AreEqual(expected, scrollViewer.HorizontalOffset, 0.5);
+		}
+
+		// Until the scroll that has started, if any, has ended: the viewer's final ViewChanged, not followed by another
+		// scroll. When nothing scrolls within a second, nothing was going to.
+		private static async Task WaitForScrollToEnd(ScrollViewer scrollViewer)
+		{
+			var (any, ended) = (false, false);
+			void OnViewChanged(object sender, ScrollViewerViewChangedEventArgs e) => (any, ended) = (true, !e.IsIntermediate);
+			scrollViewer.ViewChanged += OnViewChanged;
+			try
+			{
+				var started = DateTime.UtcNow;
+				while (DateTime.UtcNow - started < TimeSpan.FromSeconds(5))
+				{
+					await WindowHelper.WaitForIdle();
+					if (ended || (!any && DateTime.UtcNow - started > TimeSpan.FromSeconds(1)))
+					{
+						await UITestHelper.WaitForRender();
+						await WindowHelper.WaitForIdle();
+						if (ended || !any)
+						{
+							return;
+						}
+					}
+					await Task.Delay(16);
+				}
+				Assert.Fail($"the scroll didn't end (offset {scrollViewer.HorizontalOffset})");
+			}
+			finally
+			{
+				scrollViewer.ViewChanged -= OnViewChanged;
+			}
+		}
 	}
 }
