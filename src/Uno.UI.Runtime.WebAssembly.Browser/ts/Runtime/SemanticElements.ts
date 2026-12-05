@@ -815,17 +815,7 @@ namespace Uno.UI.Runtime {
 			Accessibility.updateElementFocusability(element, isFocusable);
 
 			element.value = value;
-			const maxLen = value.length;
-			const initialSelectionStart = Math.max(0, Math.min(selectionStart, maxLen));
-			const initialSelectionEnd = Math.max(initialSelectionStart, Math.min(selectionEnd, maxLen));
-			try {
-				element.setSelectionRange(
-					initialSelectionStart,
-					initialSelectionEnd,
-					selectionIsBackward ? 'backward' : 'forward');
-			} catch {
-				// Some browsers/input types may reject selection updates before focus.
-			}
+			this.setTextSelection(element, selectionStart, selectionEnd, selectionIsBackward);
 			const spellcheck = isSpellCheckEnabled && !password;
 			element.spellcheck = spellcheck;
 			element.setAttribute('spellcheck', String(spellcheck));
@@ -842,6 +832,62 @@ namespace Uno.UI.Runtime {
 			// moves focus to the semantic element instead of the invisible TextBox <input>.
 			BrowserInvisibleTextBoxViewExtension.attachTextInputKeyHandlers(element, multiline);
 
+			let passwordEdit: { value: string; start: number; end: number } | null = null;
+			let composingPassword = false;
+			let suppressPasswordInput = false;
+			const capturePasswordEdit = () => {
+				passwordEdit = {
+					value: element.value,
+					start: element.selectionStart ?? 0,
+					end: element.selectionEnd ?? 0
+				};
+			};
+			const synchronizeText = () => {
+				let value = element.value;
+				const start = element.selectionStart ?? 0;
+				const end = element.selectionEnd ?? start;
+				const backward = element.selectionDirection === 'backward';
+				let replacementStart = -1;
+				let replacementLength = -1;
+				if (passwordEdit) {
+					// Preserve the managed password outside the edit; DOM bullets are not its text.
+					const previous = passwordEdit;
+					const prefixLimit = Math.min(previous.start, start);
+					const suffixLimit = Math.min(previous.value.length - previous.end, value.length - end);
+					let prefix = 0;
+					let suffix = 0;
+					while (prefix < prefixLimit && previous.value[prefix] === value[prefix]) {
+						prefix++;
+					}
+					while (suffix < suffixLimit &&
+						previous.value[previous.value.length - suffix - 1] === value[value.length - suffix - 1]) {
+						suffix++;
+					}
+					replacementStart = prefix;
+					replacementLength = previous.value.length - prefix - suffix;
+					value = value.substring(prefix, value.length - suffix);
+				}
+				passwordEdit = null;
+				if (callbacks.onTextInput) {
+					callbacks.onTextInput(handle, value, start, end, backward, replacementStart, replacementLength);
+				}
+			};
+
+			if (password) {
+				element.addEventListener('beforeinput', (event: InputEvent) => {
+					if (!composingPassword) {
+						if (!event.inputType.toLowerCase().includes('composition')) {
+							suppressPasswordInput = false;
+						}
+						capturePasswordEdit();
+					}
+				});
+				element.addEventListener('compositionstart', () => {
+					capturePasswordEdit();
+					composingPassword = true;
+				});
+			}
+
 			element.addEventListener('paste', (event: ClipboardEvent) => {
 				const source = event.clipboardData?.getData('text') ?? '';
 				if (WebAssemblyThreading.isThreadingEnabled()) {
@@ -856,20 +902,20 @@ namespace Uno.UI.Runtime {
 
 			// Input event handler for text changes (T050)
 			element.addEventListener('input', (ev: Event) => {
+				if (password && (composingPassword || suppressPasswordInput)) {
+					if (suppressPasswordInput) {
+						suppressPasswordInput = false;
+						passwordEdit = null;
+					}
+					return;
+				}
+
 				// Intermediate IME readings are not edits; compositionend reports the committed value once.
 				if ((ev as InputEvent).isComposing) {
 					return;
 				}
 
-				if (callbacks.onTextInput) {
-					callbacks.onTextInput(
-						handle,
-						element.value,
-						element.selectionStart ?? 0,
-						element.selectionEnd ?? 0,
-						element.selectionDirection === 'backward'
-					);
-				}
+				synchronizeText();
 			});
 
 			element.addEventListener('select', () => {
@@ -897,15 +943,11 @@ namespace Uno.UI.Runtime {
 				if (SemanticElements.composingHandle === handle) {
 					SemanticElements.composingHandle = 0;
 				}
-				if (callbacks.onTextInput) {
-					callbacks.onTextInput(
-						handle,
-						element.value,
-						element.selectionStart ?? 0,
-						element.selectionEnd ?? 0,
-						element.selectionDirection === 'backward'
-					);
+				if (password) {
+					composingPassword = false;
+					suppressPasswordInput = true;
 				}
+				synchronizeText();
 			});
 
 			this.appendToParent(element, parentHandle, index);
@@ -1057,8 +1099,30 @@ namespace Uno.UI.Runtime {
 			}
 		}
 
+		// Accepts either an ordered range with an explicit direction, or a directed (anchor, caret) pair
+		// where anchor > caret means a backward selection.
+		private static setTextSelection(
+			element: HTMLInputElement | HTMLTextAreaElement,
+			selectionAnchor: number,
+			selectionCaret: number,
+			selectionIsBackward: boolean = false): boolean {
+			const maxLen = element.value.length;
+			const anchor = Math.max(0, Math.min(selectionAnchor, maxLen));
+			const caret = Math.max(0, Math.min(selectionCaret, maxLen));
+			try {
+				element.setSelectionRange(
+					Math.min(anchor, caret),
+					Math.max(anchor, caret),
+					selectionIsBackward || anchor > caret ? 'backward' : 'forward');
+				return true;
+			} catch {
+				// Some input types may reject selection updates before focus.
+				return false;
+			}
+		}
+
 		/**
-		 * Updates the value of a text input element.
+		 * Updates the value and directed selection of a text input element.
 		 */
 		public static updateTextBoxValue(
 			handle: number,
@@ -1078,18 +1142,8 @@ namespace Uno.UI.Runtime {
 				// Negative sentinel from C# means "do not touch selection".
 				// This preserves the browser-managed caret for browser-originated a11y text input.
 				if (selectionStart >= 0 && selectionEnd >= 0) {
-					// Validate selection range to prevent exceptions
-					const maxLen = value.length;
-					const start = Math.max(0, Math.min(selectionStart, maxLen));
-					const end = Math.max(start, Math.min(selectionEnd, maxLen));
-					try {
-						element.setSelectionRange(
-							start,
-							end,
-							selectionIsBackward ? 'backward' : 'forward');
+					if (this.setTextSelection(element, selectionStart, selectionEnd, selectionIsBackward)) {
 						BrowserInvisibleTextBoxViewExtension.countFocusedInputWrite(element);
-					} catch {
-						// Some input types (e.g., password in some browsers) don't support setSelectionRange
 					}
 				}
 			}
@@ -1483,6 +1537,9 @@ namespace Uno.UI.Runtime {
 			});
 			// WAI-ARIA tree item keyboard pattern
 			element.addEventListener('keydown', (e) => {
+				if (e.target !== element) {
+					return;
+				}
 				const currentExpanded = element.getAttribute('aria-expanded');
 				if (e.key === 'Enter' || e.key === ' ') {
 					e.preventDefault();
@@ -1499,7 +1556,8 @@ namespace Uno.UI.Runtime {
 					} else if (currentExpanded === 'true') {
 						// Move to first child
 						e.preventDefault();
-						const firstChild = element.querySelector('[role="treeitem"]') as HTMLElement;
+						const firstChild = SemanticElements.getNavigableTreeItems(element.closest('[role="tree"]'))
+							.find(item => item !== element && element.contains(item));
 						if (firstChild) {
 							firstChild.focus();
 						}
@@ -1522,7 +1580,7 @@ namespace Uno.UI.Runtime {
 				} else if (e.key === 'ArrowDown') {
 					// Move to next visible tree item
 					e.preventDefault();
-					const allItems = Array.from(element.closest('[role="tree"]')?.querySelectorAll('[role="treeitem"]') ?? []) as HTMLElement[];
+					const allItems = SemanticElements.getNavigableTreeItems(element.closest('[role="tree"]'));
 					const currentIndex = allItems.indexOf(element);
 					if (currentIndex >= 0 && currentIndex < allItems.length - 1) {
 						allItems[currentIndex + 1].focus();
@@ -1530,7 +1588,7 @@ namespace Uno.UI.Runtime {
 				} else if (e.key === 'ArrowUp') {
 					// Move to previous visible tree item
 					e.preventDefault();
-					const allItems = Array.from(element.closest('[role="tree"]')?.querySelectorAll('[role="treeitem"]') ?? []) as HTMLElement[];
+					const allItems = SemanticElements.getNavigableTreeItems(element.closest('[role="tree"]'));
 					const currentIndex = allItems.indexOf(element);
 					if (currentIndex > 0) {
 						allItems[currentIndex - 1].focus();
@@ -1538,21 +1596,44 @@ namespace Uno.UI.Runtime {
 				} else if (e.key === 'Home') {
 					// Move to first tree item
 					e.preventDefault();
-					const firstItem = element.closest('[role="tree"]')?.querySelector('[role="treeitem"]') as HTMLElement;
+					const firstItem = SemanticElements.getNavigableTreeItems(element.closest('[role="tree"]'))[0];
 					if (firstItem) {
 						firstItem.focus();
 					}
 				} else if (e.key === 'End') {
 					// Move to last tree item
 					e.preventDefault();
-					const allItems = element.closest('[role="tree"]')?.querySelectorAll('[role="treeitem"]');
-					if (allItems && allItems.length > 0) {
-						(allItems[allItems.length - 1] as HTMLElement).focus();
+					const allItems = SemanticElements.getNavigableTreeItems(element.closest('[role="tree"]'));
+					if (allItems.length > 0) {
+						allItems[allItems.length - 1].focus();
 					}
 				}
 			});
 
 			this.appendToParent(element, parentHandle, index);
+		}
+
+		private static getNavigableTreeItems(tree: Element | null): HTMLElement[] {
+			if (!tree) {
+				return [];
+			}
+
+			return Array.from(tree.querySelectorAll<HTMLElement>('[role="treeitem"]')).filter(item => {
+				if (item.closest('[role="tree"]') !== tree) {
+					return false;
+				}
+
+				for (let ancestor: HTMLElement | null = item; ancestor; ancestor = ancestor.parentElement) {
+					const style = getComputedStyle(ancestor);
+					if (ancestor.hidden || ancestor.getAttribute('aria-hidden') === 'true' ||
+						style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' ||
+						(ancestor !== item && ancestor.matches('[role="treeitem"][aria-expanded="false"]'))) {
+						return false;
+					}
+				}
+
+				return true;
+			});
 		}
 
 		/**
@@ -1915,7 +1996,8 @@ namespace Uno.UI.Runtime {
 			ownsSelection: boolean,
 			selectable: boolean,
 			selected: boolean,
-			active: boolean
+			active: boolean,
+			automationId: string
 		): void {
 			SemanticElements.scheduleVirtualizedMutation(() => {
 				const container = document.getElementById(`uno-semantics-${containerHandle}`);
@@ -1929,9 +2011,8 @@ namespace Uno.UI.Runtime {
 				if (existingItem) {
 					existingItem.setAttribute('aria-posinset', String(index + 1));
 					existingItem.setAttribute('aria-setsize', String(totalCount));
-					if (label) {
-						existingItem.setAttribute('aria-label', label);
-					}
+					SemanticElements.setAriaStringAttribute(existingItem, 'aria-label', label);
+					SemanticElements.setAriaStringAttribute(existingItem, 'xamlautomationid', automationId);
 					// Ensure item is inside the correct container
 					if (existingItem.parentElement !== container) {
 						container.appendChild(existingItem);
@@ -1949,6 +2030,7 @@ namespace Uno.UI.Runtime {
 				// aria-posinset is 1-based, index is 0-based
 				element.setAttribute('aria-posinset', String(index + 1));
 				element.setAttribute('aria-setsize', String(totalCount));
+				SemanticElements.setAriaStringAttribute(element, 'xamlautomationid', automationId);
 				element.tabIndex = -1;
 				element.style.pointerEvents = 'none';
 
