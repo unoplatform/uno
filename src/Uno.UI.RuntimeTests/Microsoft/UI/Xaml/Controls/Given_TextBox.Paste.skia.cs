@@ -82,8 +82,6 @@ public class Given_TextBox_Paste
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
 	[DataRow("0123", "e\u0301x", "0123e", DisplayName = "Room for a letter, not its combining mark")]
 	[DataRow("012", "e\u0301x", "012e\u0301", DisplayName = "Room for a letter and its combining mark")]
-	[DataRow("0", "\U0001F468\u200D\U0001F469x", "0\U0001F468\u200D", DisplayName = "Room for half a joined emoji")]
-	[DataRow("01", "\U0001F468\u200D\U0001F469x", "01\U0001F468\u200D", DisplayName = "Room for less than half a joined emoji")]
 	public async Task When_Pasted_Text_Is_Shortened_Within_A_Grapheme(string text, string pasted, string expectedText)
 	{
 		try
@@ -101,6 +99,16 @@ public class Given_TextBox_Paste
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// The layout crash these rows hit on macOS is fixed by #27040: the exclusion goes when that is merged.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+	[DataRow("0", "\U0001F468\u200D\U0001F469x", "0\U0001F468\u200D", DisplayName = "Room for half a joined emoji")]
+	[DataRow("01", "\U0001F468\u200D\U0001F469x", "01\U0001F468\u200D", DisplayName = "Room for less than half a joined emoji")]
+	public Task When_Pasted_Text_Is_Shortened_Within_A_Joined_Emoji(string text, string pasted, string expectedText)
+		=> When_Pasted_Text_Is_Shortened_Within_A_Grapheme(text, pasted, expectedText);
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
