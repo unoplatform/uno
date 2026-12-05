@@ -111,22 +111,19 @@ internal readonly partial struct UnicodeText
 			return beforeLine != info.RightToLeft ? (line.start, 0) : GetLineEndHit(line.start, contentEnd);
 		}
 
-		var prefixSummedWidths = _xyTable[lineIndex].prefixSummedWidths;
+		var prefixSummedWidths = GetPrefixSummedWidths(line);
 		var localX = x - info.AlignmentOffset;
-		var clusterIndex = prefixSummedWidths.BinarySearch(
-			(localX, null!),
-			Comparer<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)>.Create(
-				static (a, b) => a.sumUntilAfterCluster.CompareTo(b.sumUntilAfterCluster)));
-		clusterIndex = clusterIndex < 0 ? Math.Min(~clusterIndex, prefixSummedWidths.Count - 1) : Math.Min(clusterIndex + 1, prefixSummedWidths.Count - 1);
+		var clusterIndex = prefixSummedWidths.BinarySearch(localX);
+		clusterIndex = clusterIndex < 0 ? Math.Min(~clusterIndex, prefixSummedWidths.Length - 1) : Math.Min(clusterIndex + 1, prefixSummedWidths.Length - 1);
 
-		var cluster = prefixSummedWidths[clusterIndex].cluster.Value;
+		var cluster = _clusters[line.clusterStart + clusterIndex];
 		if (cluster.start >= contentEnd)
 		{
 			// The line break, which has no caret stop of its own.
 			return GetLineEndHit(line.start, contentEnd);
 		}
 
-		var right = prefixSummedWidths[clusterIndex].sumUntilAfterCluster;
+		var right = prefixSummedWidths[clusterIndex];
 		var left = right - cluster.width;
 		var onLeftHalf = localX - left < right - localX;
 		return onLeftHalf != cluster.rtl ? (cluster.start, 0) : (cluster.start, cluster.end - cluster.start);
@@ -139,7 +136,7 @@ internal readonly partial struct UnicodeText
 			return (lineStart, 0);
 		}
 
-		var last = GetClusterAt(contentEnd - 1).Value;
+		var last = GetClusterAt(contentEnd - 1);
 		return (last.start, contentEnd - last.start);
 	}
 
@@ -163,8 +160,7 @@ internal readonly partial struct UnicodeText
 		}
 
 		var atEnd = index >= contentEnd;
-		var node = GetClusterAt(Math.Clamp(atEnd ? contentEnd - 1 : index, line.start, contentEnd - 1));
-		var cluster = node.Value;
+		var cluster = GetClusterAt(Math.Clamp(atEnd ? contentEnd - 1 : index, line.start, contentEnd - 1));
 		var left = GetClusterLeft(lineIndex, cluster);
 		var clusterLength = Math.Max(1, cluster.end - cluster.start);
 		var fraction = atEnd ? 1 : (float)Math.Clamp(index - cluster.start, 0, clusterLength) / clusterLength;
@@ -179,7 +175,7 @@ internal readonly partial struct UnicodeText
 			return (_text.Length, _text.Length);
 		}
 
-		var cluster = GetClusterAt(Math.Max(0, index)).Value;
+		var cluster = GetClusterAt(Math.Max(0, index));
 		return (cluster.start, cluster.end);
 	}
 
@@ -195,12 +191,13 @@ internal readonly partial struct UnicodeText
 			return spans;
 		}
 
-		var alignmentOffset = GetAlignmentOffsetForLine(_lines[lineIndex]);
+		var line = _lines[lineIndex];
+		var alignmentOffset = GetAlignmentOffsetForLine(line);
 		var x = alignmentOffset;
-		foreach (var (sumUntilAfterCluster, node) in _xyTable[lineIndex].prefixSummedWidths)
+		for (var index = line.clusterStart; index <= line.clusterLast; index++)
 		{
-			var cluster = node.Value;
-			var right = alignmentOffset + sumUntilAfterCluster;
+			ref readonly var cluster = ref _clusters[index];
+			var right = alignmentOffset + _prefixSummedWidths[index];
 			if (cluster.start < end && cluster.end > start)
 			{
 				if (spans.Count > 0 && spans[^1] is { } previous && previous.RightToLeft == cluster.rtl && previous.Right == x)
@@ -231,13 +228,13 @@ internal readonly partial struct UnicodeText
 		var top = GetLineContentTop(lineIndex);
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
 		var x = alignmentOffset;
-		foreach (var (sumUntilAfterCluster, node) in _xyTable[lineIndex].prefixSummedWidths)
+		for (var index = line.clusterStart; index <= line.clusterLast; index++)
 		{
-			if (GetInlineObject(node.Value, _inlineObjects) is { } inlineObject)
+			if (GetInlineObject(_clusters[index], _inlineObjects) is { } inlineObject)
 			{
-				objects.Add((node.Value.start, new Rect(x, top + GetInlineObjectTop(inlineObject, line.lineHeight, line.baselineOffset), inlineObject.Width, inlineObject.Height)));
+				objects.Add((_clusters[index].start, new Rect(x, top + GetInlineObjectTop(inlineObject, line.lineHeight, line.baselineOffset), inlineObject.Width, inlineObject.Height)));
 			}
-			x = alignmentOffset + sumUntilAfterCluster;
+			x = alignmentOffset + _prefixSummedWidths[index];
 		}
 
 		return objects;
@@ -245,5 +242,5 @@ internal readonly partial struct UnicodeText
 
 	private float GetClusterLeft(int lineIndex, in Cluster cluster)
 		=> GetAlignmentOffsetForLine(_lines[lineIndex])
-			+ (cluster.indexInLine == 0 ? 0 : _xyTable[lineIndex].prefixSummedWidths[cluster.indexInLine - 1].sumUntilAfterCluster);
+			+ (cluster.indexInLine == 0 ? 0 : _prefixSummedWidths[_lines[lineIndex].clusterStart + cluster.indexInLine - 1]);
 }

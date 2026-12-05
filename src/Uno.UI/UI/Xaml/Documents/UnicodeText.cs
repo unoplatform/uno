@@ -161,7 +161,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		float BaselineOffset,
 		bool Outline);
 
-	private record struct Line(int start, int end, LinkedListNode<Cluster> clusterStart, LinkedListNode<Cluster> clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false);
+	// [clusterStart, clusterLast]: the line's clusters, in the clusters the constructor breaks into lines, then in _clusters.
+	private record struct Line(int start, int end, int clusterStart, int clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false);
 	private readonly record struct TextDecorationDrawInfo(float X1, float X2, float Y, float Thickness, float FontSize, Color Color, global::Microsoft.UI.Text.UnderlineType Style);
 
 	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
@@ -237,8 +238,11 @@ internal readonly partial struct UnicodeText : IParsedText
 	private static readonly Dictionary<int, HashSet<IFontCacheUpdateListener>> _codepointToListeners = new();
 	private static readonly Dictionary<string, HashSet<IFontCacheUpdateListener>> _fontFamilyToListeners = new();
 	private readonly string _text;
-	private readonly List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)> _xyTable;
-	private readonly List<(int start, int end, LinkedListNode<Cluster> cluster)> _indexToCluster;
+	private readonly List<(float prefixSummedHeight, Line line)> _xyTable;
+	// The clusters of the lines, one line after another, each line's in visual order.
+	private readonly Cluster[] _clusters;
+	// For each of _clusters, the width of its line up to it, it included.
+	private readonly float[] _prefixSummedWidths;
 	private readonly TextAlignment _textAlignment;
 	private readonly FontDetails _defaultFontDetails;
 	private readonly List<Line> _lines;
@@ -262,7 +266,8 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly global::System.Runtime.CompilerServices.StrongBox<List<int>?> _wordBoundaries;
 
 	private List<int> WordBoundaries => _wordBoundaries.Value ??= _text.Length == 0 ? [] : GetWords(_text);
-	private readonly List<LinkedListNode<Cluster>> _clustersInLogicalOrder;
+	// The index in _clusters of each cluster, in logical order, which is the text's: a line's come after the line before.
+	private readonly int[] _clustersInLogicalOrder;
 	// The shaping's, shared by its layouts; the glyphs of this layout's ellipses are kept apart, null without one.
 	private readonly List<Glyph> _glyphs;
 	private readonly List<Glyph>? _ellipsisGlyphs;
@@ -375,7 +380,8 @@ internal readonly partial struct UnicodeText : IParsedText
 				|| endingParagraphAlignment is not null
 				|| endingParagraphLayout is not null;
 			_xyTable = [];
-			_indexToCluster = [];
+			_clusters = [];
+			_prefixSummedWidths = [];
 			_inlineObjects = null;
 			_tabLeaders = null;
 			_clustersInLogicalOrder = [];
@@ -412,12 +418,16 @@ internal readonly partial struct UnicodeText : IParsedText
 		ParagraphBidiResolvedForTests?.Invoke(_text.Length);
 
 		_glyphs = shaped.Glyphs;
-		// Line breaking changes the clusters (tab widths, line indices, bidi order, ellipsis), so each layout has its own.
-		var clusterBreaks = fresh?.Clusters ?? shaped.CopyClusters();
+		// Line breaking changes the clusters (tab widths, justification), so the layout breaks a copy into lines, and keeps
+		// the clusters of the lines in an array of its own, in visual order.
+		ReadOnlySpan<Cluster> shapedClusters = fresh is { } freshShaping ? CollectionsMarshal.AsSpan(freshShaping.Clusters) : shaped.Clusters;
+		var clusterBreakCount = shapedClusters.Length;
+		var clusterBreaks = ArrayPool<Cluster>.Shared.Rent(clusterBreakCount);
+		shapedClusters.CopyTo(clusterBreaks);
 
 		if (resumeIndex > 0 && resumeIndex < _text.Length)
 		{
-			ValidateResumeIndex(_text, clusterBreaks, resumeIndex);
+			ValidateResumeIndex(_text, clusterBreaks.AsSpan(0, clusterBreakCount), resumeIndex);
 		}
 
 		Dictionary<int, global::Microsoft.UI.Text.TabLeader>? tabLeaders = null;
@@ -430,7 +440,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			float lineWidth = 0;
 			float lineWidthWithoutTrailingSpaces = 0;
 			int currentLineEnd = -1;
-			LinkedListNode<Cluster>? currentLineClusterLast = null;
+			var currentLineClusterLast = -1;
 			FontDetails? maxHeightFontDetailsInCurrentLine = null;
 			// a "chunk" is a contiguous sequence of clusters with no line breaking opportunities that is being tested as a potential addition to the current line.
 			float chunkUnderTestWidth = 0;
@@ -451,8 +461,9 @@ internal readonly partial struct UnicodeText : IParsedText
 				var pl = paragraphLayouts[0].layout;
 				effectiveAvailableWidth = GetEffectiveAvailableWidth(pl, firstLine: true);
 			}
-			LinkedListNode<Cluster>? currentClusterBreak = clusterBreaks.First!;
-			(float width, global::Microsoft.UI.Text.TabLeader leader) GetTabMetrics(float currentX, LinkedListNode<Cluster> tabCluster)
+			var currentClusterBreak = 0;
+			// The clusters are passed, not captured: the loop below would read a captured local from memory.
+			(float width, global::Microsoft.UI.Text.TabLeader leader) GetTabMetrics(float currentX, Cluster[] clusters, int clusterEnd, int tabCluster)
 			{
 				var layout = paragraphLayouts is not null && paragraphLayouts.Count > 0
 					? paragraphLayouts[paragraphLayoutIndex].layout
@@ -465,9 +476,9 @@ internal readonly partial struct UnicodeText : IParsedText
 					{
 						var fieldWidth = tab.Alignment switch
 						{
-							global::Microsoft.UI.Text.TabAlignment.Center => (fullFieldWidth ??= MeasureFollowingTabField(tabCluster, stopAtDecimal: false)) / 2,
-							global::Microsoft.UI.Text.TabAlignment.Right => fullFieldWidth ??= MeasureFollowingTabField(tabCluster, stopAtDecimal: false),
-							global::Microsoft.UI.Text.TabAlignment.Decimal => decimalFieldWidth ??= MeasureFollowingTabField(tabCluster, stopAtDecimal: true),
+							global::Microsoft.UI.Text.TabAlignment.Center => (fullFieldWidth ??= MeasureFollowingTabField(clusters, clusterEnd, tabCluster, stopAtDecimal: false)) / 2,
+							global::Microsoft.UI.Text.TabAlignment.Right => fullFieldWidth ??= MeasureFollowingTabField(clusters, clusterEnd, tabCluster, stopAtDecimal: false),
+							global::Microsoft.UI.Text.TabAlignment.Decimal => decimalFieldWidth ??= MeasureFollowingTabField(clusters, clusterEnd, tabCluster, stopAtDecimal: true),
 							_ => 0,
 						};
 						var width = tab.Position - currentX - fieldWidth;
@@ -481,28 +492,29 @@ internal readonly partial struct UnicodeText : IParsedText
 				return (((int)(currentX / tabStopWidth) + 1) * tabStopWidth - currentX, global::Microsoft.UI.Text.TabLeader.Spaces);
 			}
 
-			float MeasureFollowingTabField(LinkedListNode<Cluster> tabCluster, bool stopAtDecimal)
+			float MeasureFollowingTabField(Cluster[] clusters, int clusterEnd, int tabCluster, bool stopAtDecimal)
 			{
 				var width = 0f;
 				var count = 0;
 				// Bound lookahead so malformed or very large documents cannot turn one tab into an
 				// unbounded layout scan. Bar tabs use left-tab placement because UnicodeText has no
 				// independent paragraph-rule primitive.
-				for (var node = tabCluster.Next; node is not null && count++ < 4096; node = node.Next)
+				for (var index = tabCluster + 1; index < clusterEnd && count++ < 4096; index++)
 				{
-					if (node.Value.containsTab || IsLineBreak(text, node.Value.end))
+					ref readonly var cluster = ref clusters[index];
+					if (cluster.containsTab || IsLineBreak(text, cluster.end))
 					{
 						break;
 					}
 					if (stopAtDecimal)
 					{
-						var clusterText = text.AsSpan(node.Value.start, node.Value.end - node.Value.start);
+						var clusterText = text.AsSpan(cluster.start, cluster.end - cluster.start);
 						if (clusterText.IndexOfAny('.', ',') >= 0)
 						{
 							break;
 						}
 					}
-					width += node.Value.width;
+					width += cluster.width;
 				}
 				return width;
 			}
@@ -524,19 +536,20 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 			for (var lineOpportunityBreakIndex = 0; lineOpportunityBreakIndex < lineOpportunityBreaks.Count; lineOpportunityBreakIndex++)
 			{
-				while (currentClusterBreak?.Value.end <= lineOpportunityBreaks[lineOpportunityBreakIndex])
+				while (currentClusterBreak < clusterBreakCount && clusterBreaks[currentClusterBreak].end <= lineOpportunityBreaks[lineOpportunityBreakIndex])
 				{
+					ref var currentCluster = ref clusterBreaks[currentClusterBreak];
 					var oldValues = (chunkUnderTestWidth, chunkUnderTestTrailingSpaceWidth, maxHeightFontDetailsInChunkUnderTest, chunkUnderTestContainsOnlyWhitespace);
 
-					var tabMetrics = currentClusterBreak.Value.containsTab
-						? GetTabMetrics(lineWidth + chunkUnderTestWidth, currentClusterBreak)
+					var tabMetrics = currentCluster.containsTab
+						? GetTabMetrics(lineWidth + chunkUnderTestWidth, clusterBreaks, clusterBreakCount, currentClusterBreak)
 						: default;
-					var clusterWidth = currentClusterBreak.Value.containsTab
+					var clusterWidth = currentCluster.containsTab
 						? tabMetrics.width
-						: currentClusterBreak.Value.width;
+						: currentCluster.width;
 
 					chunkUnderTestWidth += clusterWidth;
-					if (currentClusterBreak.Value is { containsOnlyWhitespace: true, containsTab: false })
+					if (currentCluster is { containsOnlyWhitespace: true, containsTab: false })
 					{
 						chunkUnderTestTrailingSpaceWidth += clusterWidth;
 					}
@@ -545,15 +558,15 @@ internal readonly partial struct UnicodeText : IParsedText
 						chunkUnderTestTrailingSpaceWidth = 0;
 					}
 
-					chunkUnderTestContainsOnlyWhitespace &= currentClusterBreak.Value is { containsOnlyWhitespace: true, containsTab: false };
+					chunkUnderTestContainsOnlyWhitespace &= currentCluster is { containsOnlyWhitespace: true, containsTab: false };
 
-					if (maxHeightFontDetailsInChunkUnderTest is null || maxHeightFontDetailsInChunkUnderTest.LineHeight < currentClusterBreak.Value.fontDetails.LineHeight)
+					if (maxHeightFontDetailsInChunkUnderTest is null || maxHeightFontDetailsInChunkUnderTest.LineHeight < currentCluster.fontDetails.LineHeight)
 					{
-						maxHeightFontDetailsInChunkUnderTest = currentClusterBreak.Value.fontDetails;
+						maxHeightFontDetailsInChunkUnderTest = currentCluster.fontDetails;
 					}
 
 					// The text before the resume index was laid out by a previous layout, so it never wraps here.
-					var beforeResumeIndex = resumeIndex > 0 && currentClusterBreak.Value.end <= resumeIndex;
+					var beforeResumeIndex = resumeIndex > 0 && currentCluster.end <= resumeIndex;
 					if (textWrapping is TextWrapping.Wrap && !beforeResumeIndex && IsGreater(chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, effectiveAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
 						// The chunk being built can't fit on an empty line on its own — we have to break mid-chunk.
@@ -563,7 +576,7 @@ internal readonly partial struct UnicodeText : IParsedText
 						{
 							// If anything is already committed on the current line, flush it first so the chunk starts on a fresh line.
 							var (currentLineH, currentLineB) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, currentLineH, currentLineB));
+							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? 0 : lines[^1].clusterLast + 1, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, currentLineH, currentLineB));
 							UpdateEffectiveWidthAfterLine(currentLineEnd);
 						}
 
@@ -571,21 +584,21 @@ internal readonly partial struct UnicodeText : IParsedText
 						float widthWithoutTrailingSpaces;
 						FontDetails fontDetails;
 						int end;
-						LinkedListNode<Cluster> clusterLast;
+						int clusterLast;
 						if (oldValues.maxHeightFontDetailsInChunkUnderTest is null) // this cluster is the only cluster in the chunk
 						{
 							width = chunkUnderTestWidth;
 							widthWithoutTrailingSpaces = chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth;
 							fontDetails = maxHeightFontDetailsInChunkUnderTest;
-							end = currentClusterBreak.Value.end;
+							end = currentCluster.end;
 							clusterLast = currentClusterBreak;
-							if (currentClusterBreak.Value.containsTab)
+							if (currentCluster.containsTab)
 							{
 								// commit the final computed width of this tab stop
-								currentClusterBreak.Value = currentClusterBreak.Value with { width = clusterWidth };
+								currentCluster.width = clusterWidth;
 								if (tabMetrics.leader != global::Microsoft.UI.Text.TabLeader.Spaces)
 								{
-									(tabLeaders ??= new())[currentClusterBreak.Value.start] = tabMetrics.leader;
+									(tabLeaders ??= new())[currentCluster.start] = tabMetrics.leader;
 								}
 							}
 						}
@@ -594,17 +607,17 @@ internal readonly partial struct UnicodeText : IParsedText
 							width = oldValues.chunkUnderTestWidth;
 							widthWithoutTrailingSpaces = oldValues.chunkUnderTestWidth - oldValues.chunkUnderTestTrailingSpaceWidth;
 							fontDetails = oldValues.maxHeightFontDetailsInChunkUnderTest!;
-							end = currentClusterBreak.Value.start;
-							clusterLast = currentClusterBreak.Previous!;
+							end = currentCluster.start;
+							clusterLast = currentClusterBreak - 1;
 						}
 
 						var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, fontDetails, lines.Count == 0, false);
-						lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, end, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, clusterLast, width, widthWithoutTrailingSpaces, h, b));
+						lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, end, lines.Count == 0 ? 0 : lines[^1].clusterLast + 1, clusterLast, width, widthWithoutTrailingSpaces, h, b));
 						UpdateEffectiveWidthAfterLine(end);
 						lineWidth = 0;
 						lineWidthWithoutTrailingSpaces = 0;
 						currentLineEnd = -1;
-						currentLineClusterLast = null;
+						currentLineClusterLast = -1;
 						maxHeightFontDetailsInCurrentLine = null;
 						chunkUnderTestWidth = 0;
 						chunkUnderTestTrailingSpaceWidth = 0;
@@ -613,7 +626,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 						if (oldValues.maxHeightFontDetailsInChunkUnderTest is null)
 						{
-							currentClusterBreak = currentClusterBreak.Next!;
+							currentClusterBreak++;
 							continue;
 						}
 						lineOpportunityBreakIndex--;
@@ -623,7 +636,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					// cannot break line mid cluster, so only consider this a line break opportunity if the cluster ends with a line break opportunity
 					// A mandatory line break cannot occur mid cluster
 					// WinUI can always break after tabs, even in scenarios where ICU doesn't consider it a line break opportunity, so we follow suit
-					if (currentClusterBreak.Value.end == lineOpportunityBreaks[lineOpportunityBreakIndex] || currentClusterBreak.Value.containsTab)
+					if (currentCluster.end == lineOpportunityBreaks[lineOpportunityBreakIndex] || currentCluster.containsTab)
 					{
 						// The width only matters, and so only narrows the reuse range, where the line can break.
 						if (textWrapping is not TextWrapping.NoWrap
@@ -632,24 +645,24 @@ internal readonly partial struct UnicodeText : IParsedText
 							&& IsGreater(lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, effectiveAvailableWidth, ref minWidth, ref maxWidthExclusive))
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? 0 : lines[^1].clusterLast + 1, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
 							UpdateEffectiveWidthAfterLine(currentLineEnd);
 							lineWidth = 0;
 							lineWidthWithoutTrailingSpaces = 0;
 							maxHeightFontDetailsInCurrentLine = null;
 							currentLineEnd = -1;
-							currentLineClusterLast = null;
-							if (currentClusterBreak.Value.containsTab) // each "chunk" contains at most one tab, and always at the end
+							currentLineClusterLast = -1;
+							if (currentCluster.containsTab) // each "chunk" contains at most one tab, and always at the end
 							{
 								// recalculate the width of the tab
 								chunkUnderTestWidth -= clusterWidth;
-								tabMetrics = GetTabMetrics(chunkUnderTestWidth, currentClusterBreak);
+								tabMetrics = GetTabMetrics(chunkUnderTestWidth, clusterBreaks, clusterBreakCount, currentClusterBreak);
 								clusterWidth = tabMetrics.width;
 								chunkUnderTestWidth += clusterWidth;
 							}
 						}
 
-						currentLineEnd = currentClusterBreak.Value.end;
+						currentLineEnd = currentCluster.end;
 						currentLineClusterLast = currentClusterBreak;
 						lineWidth += chunkUnderTestWidth;
 						if (!chunkUnderTestContainsOnlyWhitespace)
@@ -666,49 +679,49 @@ internal readonly partial struct UnicodeText : IParsedText
 						chunkUnderTestContainsOnlyWhitespace = true;
 						maxHeightFontDetailsInChunkUnderTest = null;
 
-						if (currentClusterBreak.Value.containsTab) // each "chunk" contains at most one tab, and always at the end
+						if (currentCluster.containsTab) // each "chunk" contains at most one tab, and always at the end
 						{
 							// commit the final computed width of this tab stop
-							currentClusterBreak.Value = currentClusterBreak.Value with { width = clusterWidth };
+							currentCluster.width = clusterWidth;
 							if (tabMetrics.leader != global::Microsoft.UI.Text.TabLeader.Spaces)
 							{
-								(tabLeaders ??= new())[currentClusterBreak.Value.start] = tabMetrics.leader;
+								(tabLeaders ??= new())[currentCluster.start] = tabMetrics.leader;
 							}
 						}
 
 						// The text end is flushed below, as the last line.
-						if (IsLineBreak(_text, currentClusterBreak.Value.end)
-							|| (currentClusterBreak.Value.end == resumeIndex && resumeIndex < _text.Length))
+						if (IsLineBreak(_text, currentCluster.end)
+							|| (currentCluster.end == resumeIndex && resumeIndex < _text.Length))
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine, lines.Count == 0, false);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? 0 : lines[^1].clusterLast + 1, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
 							UpdateEffectiveWidthAfterLine(currentLineEnd);
 							lineWidth = 0;
 							lineWidthWithoutTrailingSpaces = 0;
 							maxHeightFontDetailsInCurrentLine = null;
 							currentLineEnd = -1;
-							currentLineClusterLast = null;
+							currentLineClusterLast = -1;
 						}
 
-						if (currentClusterBreak.Value.end == _text.Length && currentLineEnd != -1)
+						if (currentCluster.end == _text.Length && currentLineEnd != -1)
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine ?? defaultFontDetails, lines.Count == 0, true);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? 0 : lines[^1].clusterLast + 1, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
 						}
 					}
 
-					currentClusterBreak = currentClusterBreak.Next;
+					currentClusterBreak++;
 				}
 			}
 		}
 
 		if (shaped.HasBaselineOffsets)
 		{
-			AdjustLinesForBaselineOffsets(lines, _runBreaks);
+			AdjustLinesForBaselineOffsets(lines, clusterBreaks, _runBreaks);
 		}
 		if (inlineObjects is not null)
 		{
-			AdjustLinesForInlineObjects(lines, inlineObjects);
+			AdjustLinesForInlineObjects(lines, clusterBreaks, inlineObjects);
 		}
 		if (paragraphAlignments is not null)
 		{
@@ -720,9 +733,9 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 		if (ignoreTrailingCharacterSpacing)
 		{
-			RemoveTrailingCharacterSpacing(lines, _text, _runBreaks, inlineObjects);
+			RemoveTrailingCharacterSpacing(lines, clusterBreaks, _text, _runBreaks, inlineObjects);
 		}
-		ApplyParagraphJustification(lines, _text, (float)availableSize.Width, textAlignment!.Value);
+		ApplyParagraphJustification(lines, clusterBreaks, _text, (float)availableSize.Width, textAlignment!.Value);
 
 		var firstResumedLine = 0;
 		while (resumeIndex > 0 && firstResumedLine < lines.Count && lines[firstResumedLine].start < resumeIndex)
@@ -748,6 +761,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		int nextTrimPointLookupStart = 0;
 		var endedEarly = false;
 		List<Glyph>? ellipsisGlyphs = null;
+		// The ellipsis of each line that has one, in line order: it follows the line's last cluster.
+		List<Cluster>? ellipses = null;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -763,7 +778,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				|| lineIndex == forcedEllipsisLine;
 
 			var lineWidth = line.width;
-			LinkedListNode<Cluster> lastClusterIncludedInLine = line.clusterLast;
+			var lastClusterIncludedInLine = line.clusterLast;
 			var trimAvailableWidth = line.paragraphLayout is { } trimPl
 				? Math.Max(0, trimmingWidth
 					- GetParagraphLeftInset(trimPl, line.isFirstLineOfParagraph)
@@ -773,10 +788,10 @@ internal readonly partial struct UnicodeText : IParsedText
 				&& lineIndex >= firstResumedLine // the unwrapped lines of a previous layout
 				&& (isEarlyLastLine || IsGreater(line.widthWithoutTrailingSpaces, trimAvailableWidth, ref minWidth, ref maxWidthExclusive)))
 			{
-				IEnumerable<LinkedListNode<Cluster>> possibleTrimPoints;
+				IEnumerable<int> possibleTrimPoints;
 				if (textTrimming is TextTrimming.WordEllipsis)
 				{
-					(possibleTrimPoints, nextTrimPointLookupStart) = EnumeratePossibleWordTrimmingBreaks(line, lineOpportunityBreaks, nextTrimPointLookupStart);
+					(possibleTrimPoints, nextTrimPointLookupStart) = EnumeratePossibleWordTrimmingBreaks(line, clusterBreaks, lineOpportunityBreaks, nextTrimPointLookupStart);
 				}
 				else
 				{
@@ -791,9 +806,9 @@ internal readonly partial struct UnicodeText : IParsedText
 					hasMore = enumerator.MoveNext();
 
 					// don't add ellipsis after white space, include the whitespace in the trimmed-out portion instead
-					while (trimPoint.Value is { containsOnlyWhitespace: true, containsTab: false } && trimPoint.Value.start > line.start)
+					while (clusterBreaks[trimPoint] is { containsOnlyWhitespace: true, containsTab: false } && clusterBreaks[trimPoint].start > line.start)
 					{
-						trimPoint = trimPoint.Previous!;
+						trimPoint--;
 						if (hasMore && enumerator.Current == trimPoint)
 						{
 							hasMore = enumerator.MoveNext();
@@ -802,11 +817,11 @@ internal readonly partial struct UnicodeText : IParsedText
 
 					while (lastClusterIncludedInLine != trimPoint)
 					{
-						lineWidth -= lastClusterIncludedInLine.Value.width;
-						lastClusterIncludedInLine = lastClusterIncludedInLine.Previous!;
+						lineWidth -= clusterBreaks[lastClusterIncludedInLine].width;
+						lastClusterIncludedInLine--;
 					}
 
-					var trimFontDetails = trimPoint.Value.fontDetails;
+					var trimFontDetails = clusterBreaks[trimPoint].fontDetails;
 					if (!trimFontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
 					{
 						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? trimFontDetails;
@@ -820,14 +835,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					}
 					if (!hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
-						(trimPoint, lineWidth) = KeepOverflowingObject(inlineObjects, line, trimPoint, lineWidth);
-						var clusterEnd = line.clusterLast.Next;
-						for (var clusterNode = trimPoint.Next; clusterNode is not null && clusterNode != clusterEnd;)
-						{
-							var next = clusterNode.Next;
-							clusterBreaks.Remove(clusterNode);
-							clusterNode = next;
-						}
+						(trimPoint, lineWidth) = KeepOverflowingObject(inlineObjects, line, clusterBreaks, trimPoint, lineWidth);
 
 						ellipsisGlyphs ??= new List<Glyph>(trimGlyphRun.Count);
 						var ellipsisGlyphStart = ellipsisGlyphs.Count;
@@ -837,7 +845,7 @@ internal readonly partial struct UnicodeText : IParsedText
 						}
 
 						var ellipsisCluster = new Cluster(
-							trimPoint.Value.end,
+							clusterBreaks[trimPoint].end,
 							isEarlyLastLine ? _text.Length : line.end,
 							ellipsisGlyphStart,
 							ellipsisGlyphs.Count,
@@ -850,8 +858,8 @@ internal readonly partial struct UnicodeText : IParsedText
 							line.paragraphLayout?.RightToLeft ?? _rtl,
 							-1,
 							-1);
-						var ellipsisNode = trimPoint.List!.AddAfter(trimPoint, ellipsisCluster);
-						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end };
+						(ellipses ??= []).Add(ellipsisCluster);
+						lines[lineIndex] = line = line with { clusterLast = trimPoint, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end };
 						break;
 					}
 				}
@@ -883,10 +891,15 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		float maxLineWidth = 0;
 		Dictionary<(IFont font, string text), MarkerShape>? markerShapes = null;
-		// Sized for the clusters of the lines kept: a layout that ended early keeps only some of the text's.
-		var keptClusterCount = endedEarly ? CountClusters(lines[0].clusterStart, lines[^1].clusterLast) : clusterBreaks.Count;
-		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>(keptClusterCount);
-		_clustersInLogicalOrder = new(keptClusterCount);
+		// The clusters of the lines kept: a layout that ended early keeps only some of the text's, and a trimmed line
+		// keeps some of its own and an ellipsis.
+		var keptClusterCount = 0;
+		foreach (ref readonly var line in CollectionsMarshal.AsSpan(lines))
+		{
+			keptClusterCount += line.clusterLast - line.clusterStart + (line.hasEllipsis ? 2 : 1);
+		}
+		var clusters = new Cluster[keptClusterCount];
+		var clustersInLogicalOrder = new int[keptClusterCount];
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -897,7 +910,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			var measuredLineRight = paragraphLeft + (includeTrailingWhitespaceInMeasurement ? line.width : line.widthWithoutTrailingSpaces) + paragraphRight;
 			if (line is { isFirstLineOfParagraph: true, paragraphLayout: { IsList: true, MarkerText.Length: > 0 } markerLayout })
 			{
-				var markerBounds = GetMarkerShape(ref markerShapes, line.clusterStart.Value.fontDetails.FontHandle, markerLayout.MarkerText).Ink;
+				var markerBounds = GetMarkerShape(ref markerShapes, clusterBreaks[line.clusterStart].fontDetails.FontHandle, markerLayout.MarkerText).Ink;
 				var markerAnchor = GetParagraphMarkerAnchor(markerLayout, (float)availableSize.Width);
 				var markerRight = markerLayout.MarkerAlignment switch
 				{
@@ -928,8 +941,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			maxLineWidth = Math.Max(maxLineWidth, endingWidth);
 		}
 
-		// Each line's clusters, into visual order. The line keeps its nodes, and the clusters are moved between them: moving
-		// the nodes would relink every one. Each cluster is written once, and the logical-order tables point where it lands.
+		// Each line's clusters, into visual order: each is written once, and the logical-order table points where it lands.
 		// One line bidi object (ICU reuses it for each ubidi_setLine) and one set of buffers serve every line.
 		var lineBidi = trivialLtr ? IntPtr.Zero : ICU.GetMethod<ICU.ubidi_open>()();
 		using var lineBidiDisposable = new DisposableStruct<IntPtr>(static bidi =>
@@ -939,32 +951,33 @@ internal readonly partial struct UnicodeText : IParsedText
 				ICU.GetMethod<ICU.ubidi_close>()(bidi);
 			}
 		}, lineBidi);
-		var nodes = trivialLtr ? null : new List<LinkedListNode<Cluster>>();
-		var logicalClusters = trivialLtr ? null : new List<Cluster>();
+		var ellipsisIndex = 0;
+		var lineStart = 0;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
+			// The line's clusters in logical order, and its ellipsis.
+			var logicalClusters = clusterBreaks.AsSpan(line.clusterStart, line.clusterLast - line.clusterStart + 1);
+			var clusterCount = logicalClusters.Length;
+			Cluster? ellipsisValue = line.hasEllipsis ? ellipses![ellipsisIndex++] : null;
+			var lineClusterCount = clusterCount + (line.hasEllipsis ? 1 : 0);
+			lines[lineIndex] = line with { clusterStart = lineStart, clusterLast = lineStart + lineClusterCount - 1 };
 
 			if (trivialLtr)
 			{
-				// Pure-LTR line: visual order == logical order, so the ICU line-BiDi reordering is an identity
-				// relink — only the per-cluster line metadata needs assigning.
-				var trivialIndex = 0;
-				for (var node = line.clusterStart; ; node = node.Next!)
+				// Pure-LTR line: visual order == logical order, so the ICU line-BiDi reordering is an identity — only the
+				// per-cluster line metadata needs assigning.
+				for (var indexInLine = 0; indexInLine < lineClusterCount; indexInLine++)
 				{
-					node.Value = node.Value with { rtl = false, lineIndex = lineIndex, indexInLine = trivialIndex++ };
-					_indexToCluster.Add((node.Value.start, node.Value.end, node));
-					_clustersInLogicalOrder.Add(node);
-					if (node == line.clusterLast)
-					{
-						break;
-					}
+					var cluster = indexInLine < clusterCount ? logicalClusters[indexInLine] : ellipsisValue!.Value;
+					clusters[lineStart + indexInLine] = cluster with { rtl = false, lineIndex = lineIndex, indexInLine = indexInLine };
+					clustersInLogicalOrder[lineStart + indexInLine] = lineStart + indexInLine;
 				}
+				lineStart += lineClusterCount;
 				continue;
 			}
 			var lineRtl = line.paragraphLayout?.RightToLeft ?? _rtl;
-			var ellipsisCluster = line.hasEllipsis ? line.clusterLast : null;
-			var limit = line.hasEllipsis ? line.clusterLast.Value.start : line.clusterLast.Value.end;
+			var limit = ellipsisValue?.start ?? logicalClusters[^1].end;
 			// ubidi_setLine rejects a line that crosses an ICU paragraph. Each of those ends at a hard line break (see
 			// ParagraphBiDi.Create), so a line lies in one, and in ICU's copy the line ends right after its last
 			// character: an embedding character that follows may belong to the next paragraph.
@@ -993,22 +1006,8 @@ internal readonly partial struct UnicodeText : IParsedText
 				}
 			}
 
-			// The line's nodes in list order, which is the logical order until they are written, the ellipsis's last.
-			nodes!.Clear();
-			logicalClusters!.Clear();
-			for (var (clusterNode, end) = (line.clusterStart, ellipsisCluster ?? line.clusterLast.Next); clusterNode != end; clusterNode = clusterNode.Next!)
-			{
-				nodes.Add(clusterNode);
-				logicalClusters.Add(clusterNode.Value);
-			}
-			var clusterCount = nodes.Count;
-			var ellipsisValue = ellipsisCluster?.Value;
-			if (ellipsisCluster is not null)
-			{
-				nodes.Add(ellipsisCluster);
-			}
 			// The ellipsis ends the line on its side: a right-to-left line starts with it.
-			var visualStart = ellipsisCluster is not null && lineRtl ? 1 : 0;
+			var visualStart = line.hasEllipsis && lineRtl ? 1 : 0;
 
 			// visualOrder holds the logical index of the cluster at each visual position; visualPositions is its inverse.
 			var visualPositions = ArrayPool<int>.Shared.Rent(clusterCount);
@@ -1042,7 +1041,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				var logicalIndex = visualOrder[position];
 				visualPositions[logicalIndex] = position + visualStart;
 				var cluster = logicalClusters[logicalIndex];
-				nodes[position + visualStart].Value = cluster with
+				clusters[lineStart + position + visualStart] = cluster with
 				{
 					rtl = levelsSpan[ToBidiIndex(textToBidi, cluster.start) - bidiLineStart] % 2 == 1,
 					lineIndex = lineIndex,
@@ -1052,49 +1051,45 @@ internal readonly partial struct UnicodeText : IParsedText
 			var ellipsisPosition = lineRtl ? 0 : clusterCount;
 			if (ellipsisValue is { } ellipsis)
 			{
-				nodes[ellipsisPosition].Value = ellipsis with { lineIndex = lineIndex, indexInLine = ellipsisPosition };
+				clusters[lineStart + ellipsisPosition] = ellipsis with { lineIndex = lineIndex, indexInLine = ellipsisPosition };
 			}
 
 			for (var logicalIndex = 0; logicalIndex < clusterCount; logicalIndex++)
 			{
-				var node = nodes[visualPositions[logicalIndex]];
-				_indexToCluster.Add((logicalClusters[logicalIndex].start, logicalClusters[logicalIndex].end, node));
-				_clustersInLogicalOrder.Add(node);
+				clustersInLogicalOrder[lineStart + logicalIndex] = lineStart + visualPositions[logicalIndex];
 			}
-			if (ellipsisValue is { } ellipsisInLogicalOrder)
+			if (line.hasEllipsis)
 			{
-				_indexToCluster.Add((ellipsisInLogicalOrder.start, ellipsisInLogicalOrder.end, nodes[ellipsisPosition]));
-				_clustersInLogicalOrder.Add(nodes[ellipsisPosition]);
+				clustersInLogicalOrder[lineStart + clusterCount] = lineStart + ellipsisPosition;
 			}
 			ArrayPool<int>.Shared.Return(visualPositions);
 			ArrayPool<int>.Shared.Return(visualOrder);
+			lineStart += lineClusterCount;
 		}
+		// The references the copy holds are cleared, so the pool doesn't keep fonts alive.
+		clusterBreaks.AsSpan(0, clusterBreakCount).Clear();
+		ArrayPool<Cluster>.Shared.Return(clusterBreaks);
 
-		_xyTable = new List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>(lines.Count);
+		_xyTable = new List<(float prefixSummedHeight, Line line)>(lines.Count);
+		var prefixSummedWidths = new float[keptClusterCount];
 		float prefixSummedHeight = 0;
 		for (var lineIdx = 0; lineIdx < lines.Count; lineIdx++)
 		{
 			var line = lines[lineIdx];
 			prefixSummedHeight += GetLineBlockHeight(line);
 
-			// Sized exactly and holding node references (not cluster copies): this table is built for every line of
-			// every TextBlock layout, so growth reallocations and duplicated clusters dominated its cost.
-			var clusterCount = 0;
-			for (var (node, end) = (line.clusterStart, line.clusterLast.Next); node != end; node = node.Next!)
-			{
-				clusterCount++;
-			}
-
-			var prefixSummedWidths = new List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)>(clusterCount);
 			float sumUntilAfterCluster = 0;
-			for (var (node, end) = (line.clusterStart, line.clusterLast.Next); node != end; node = node.Next!)
+			for (var index = line.clusterStart; index <= line.clusterLast; index++)
 			{
-				sumUntilAfterCluster += node.Value.width;
-				prefixSummedWidths.Add((sumUntilAfterCluster, node));
+				sumUntilAfterCluster += clusters[index].width;
+				prefixSummedWidths[index] = sumUntilAfterCluster;
 			}
 
-			_xyTable.Add((prefixSummedHeight, prefixSummedWidths, line));
+			_xyTable.Add((prefixSummedHeight, line));
 		}
+		_clusters = clusters;
+		_clustersInLogicalOrder = clustersInLogicalOrder;
+		_prefixSummedWidths = prefixSummedWidths;
 
 		_lines = lines;
 		_firstResumedLine = Math.Min(firstResumedLine, lines.Count);
@@ -1261,7 +1256,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		=> throw new ArgumentOutOfRangeException("options", $"{nameof(UnicodeTextOptions.ResumeIndex)} {resumeIndex} is outside the text (length {length}).");
 
 	// A previous layout never starts a line inside a cluster, or between the two halves of a CRLF.
-	private static void ValidateResumeIndex(string text, LinkedList<Cluster> clusters, int resumeIndex)
+	private static void ValidateResumeIndex(string text, ReadOnlySpan<Cluster> clusters, int resumeIndex)
 	{
 		if (!IsClusterEnd(clusters, resumeIndex) || (text[resumeIndex - 1] == '\r' && text[resumeIndex] == '\n'))
 		{
@@ -1272,22 +1267,15 @@ internal readonly partial struct UnicodeText : IParsedText
 	private static void ThrowForcedEllipsisLineBeforeResume(int forcedEllipsisLine, int firstResumedLine)
 		=> throw new ArgumentOutOfRangeException("options", $"{nameof(UnicodeTextOptions.ForcedEllipsisLine)} {forcedEllipsisLine} is before the first resumed line, {firstResumedLine}.");
 
-	// The number of clusters from first to last, both included.
-	private static int CountClusters(LinkedListNode<Cluster> first, LinkedListNode<Cluster> last)
+	private static bool IsClusterEnd(ReadOnlySpan<Cluster> clusters, int index)
 	{
-		var count = 1;
-		for (var node = first; node != last; node = node.Next!)
+		foreach (ref readonly var cluster in clusters)
 		{
-			count++;
-		}
-		return count;
-	}
-
-	private static bool IsClusterEnd(LinkedList<Cluster> clusters, int index)
-	{
-		for (var node = clusters.First; node is not null && node.Value.start < index; node = node.Next)
-		{
-			if (node.Value.end == index)
+			if (cluster.start >= index)
+			{
+				break;
+			}
+			if (cluster.end == index)
 			{
 				return true;
 			}
@@ -1382,7 +1370,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	// Line Services never breaks an object, so a collapsed line keeps the object it overflows at, and the ellipsis follows it.
 	// Returns the values rather than taking them by reference, so the constructor's locals stay out of memory.
-	private static (LinkedListNode<Cluster> trimPoint, float lineWidth) KeepOverflowingObject(Dictionary<int, InlineObjectInfo>? inlineObjects, Line line, LinkedListNode<Cluster> trimPoint, float lineWidth)
+	private static (int trimPoint, float lineWidth) KeepOverflowingObject(Dictionary<int, InlineObjectInfo>? inlineObjects, Line line, Cluster[] clusters, int trimPoint, float lineWidth)
 	{
 		if (inlineObjects is null)
 		{
@@ -1391,15 +1379,15 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		// The whitespace the trim moved back over sits before the object, so the object is still where the line ran out.
 		var width = 0f;
-		for (var node = trimPoint; node != line.clusterLast && node.Next is { } next; node = next)
+		for (var next = trimPoint + 1; next <= line.clusterLast; next++)
 		{
-			width += next.Value.width;
-			if (inlineObjects.ContainsKey(next.Value.start))
+			width += clusters[next].width;
+			if (inlineObjects.ContainsKey(clusters[next].start))
 			{
 				return (next, lineWidth + width);
 			}
 
-			if (!next.Value.containsOnlyWhitespace)
+			if (!clusters[next].containsOnlyWhitespace)
 			{
 				break;
 			}
@@ -1408,9 +1396,9 @@ internal readonly partial struct UnicodeText : IParsedText
 		return (trimPoint, lineWidth);
 	}
 
-	private static IEnumerable<LinkedListNode<Cluster>> EnumeratePossibleCharacterTrimmingBreaks(Line line)
+	private static IEnumerable<int> EnumeratePossibleCharacterTrimmingBreaks(Line line)
 	{
-		for (var i = line.clusterLast; ; i = i.Previous!)
+		for (var i = line.clusterLast; ; i--)
 		{
 			if (i == line.clusterStart)
 			{
@@ -1428,20 +1416,20 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 	}
 
-	private static (IEnumerable<LinkedListNode<Cluster>> possibleTrimPoints, int nextLookupStart) EnumeratePossibleWordTrimmingBreaks(Line line, List<int> lineBreakOpportunities, int lineBreakOpportunitiesLookupStart)
+	private static (IEnumerable<int> possibleTrimPoints, int nextLookupStart) EnumeratePossibleWordTrimmingBreaks(Line line, Cluster[] clusters, List<int> lineBreakOpportunities, int lineBreakOpportunitiesLookupStart)
 	{
-		var possibleTrimPoints = new Stack<LinkedListNode<Cluster>>();
+		var possibleTrimPoints = new Stack<int>();
 		var currentCluster = line.clusterStart;
 		for (var currentlineBreakOpportunity = lineBreakOpportunities[lineBreakOpportunitiesLookupStart];
 			 lineBreakOpportunitiesLookupStart < lineBreakOpportunities.Count && (currentlineBreakOpportunity = lineBreakOpportunities[lineBreakOpportunitiesLookupStart]) <= line.end;
 			 lineBreakOpportunitiesLookupStart++)
 		{
-			while (currentCluster.Value.end < currentlineBreakOpportunity)
+			while (clusters[currentCluster].end < currentlineBreakOpportunity)
 			{
-				currentCluster = currentCluster.Next!;
+				currentCluster++;
 			}
 
-			if (currentCluster.Value.end == currentlineBreakOpportunity)
+			if (clusters[currentCluster].end == currentlineBreakOpportunity)
 			{
 				possibleTrimPoints.Push(currentCluster);
 			}
@@ -2005,7 +1993,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		// With explicit lines, the clusters of one line after another, each line at its own place.
 		var lineDrawIndex = -1;
 		var previousLineStart = -1;
-		var lineClustersEnd = lines is null ? _clustersInLogicalOrder.Count : 0;
+		var lineClustersEnd = lines is null ? _clustersInLogicalOrder.Length : 0;
 		LineDraw lineDraw = default;
 		LineDraw? endingLineDraw = null;
 		for (var clusterIndex = 0; ; clusterIndex++)
@@ -2034,15 +2022,15 @@ internal readonly partial struct UnicodeText : IParsedText
 				break;
 			}
 
-			var cluster = _clustersInLogicalOrder[clusterIndex];
-			while (highlighterSlices[highlighterIndex].End <= cluster.Value.start)
+			ref readonly var cluster = ref _clusters[_clustersInLogicalOrder[clusterIndex]];
+			while (highlighterSlices[highlighterIndex].End <= cluster.start)
 			{
 				highlighterIndex++;
 			}
 
 			var highlighter = highlighterSlices[highlighterIndex];
 
-			while (_runBreaks[runBreakIndex].end <= cluster.Value.start)
+			while (_runBreaks[runBreakIndex].end <= cluster.start)
 			{
 				runBreakIndex++;
 			}
@@ -2050,22 +2038,22 @@ internal readonly partial struct UnicodeText : IParsedText
 			// Word boundaries only place spell-check squiggles; computing them runs ICU word breaking on the first draw.
 			if (_corrections is not null)
 			{
-				while (WordBoundaries[wordBoundariesIndex] <= cluster.Value.start)
+				while (WordBoundaries[wordBoundariesIndex] <= cluster.start)
 				{
 					wordBoundariesIndex++;
 				}
 			}
 
-			var lineIndex = cluster.Value.lineIndex;
+			var lineIndex = cluster.lineIndex;
 			var line = _lines[lineIndex];
 			if (lineIndex != cachedLineIndex)
 			{
 				(cachedLineIndex, cachedLineTop, cachedLineAlignment) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
 			}
 			var y = cachedLineTop;
-			var unalignedX = cluster.Value.indexInLine == 0
+			var unalignedX = cluster.indexInLine == 0
 				? 0
-				: _xyTable[lineIndex].prefixSummedWidths[cluster.Value.indexInLine - 1].sumUntilAfterCluster;
+				: _prefixSummedWidths[_clustersInLogicalOrder[clusterIndex] - 1];
 			// The x of the line's left edge, and the band its fills and caret cover.
 			float alignmentOffset, bandTop, bandHeight;
 			if (lines is null)
@@ -2078,13 +2066,13 @@ internal readonly partial struct UnicodeText : IParsedText
 				(alignmentOffset, bandTop, bandHeight) = (cachedLineAlignment + lineDraw.Translation.X, lineDraw.BandTop, lineDraw.BandHeight);
 			}
 			var positionAcc = new Vector2(unalignedX + alignmentOffset, y + line.baselineOffset);
-			var fontDetails = cluster.Value.fontDetails;
-			var clusterHidden = GetRunHidden(cluster.Value, _runBreaks);
-			var clusterBaselineOffset = GetRunBaselineOffset(cluster.Value, _runBreaks);
-			var shouldRenderCluster = !clusterHidden && !cluster.Value.containsTab
-				&& (!cluster.Value.containsOnlyWhitespace || FeatureConfiguration.TextBlock.RenderWhiteSpace);
+			var fontDetails = cluster.fontDetails;
+			var clusterHidden = GetRunHidden(cluster, _runBreaks);
+			var clusterBaselineOffset = GetRunBaselineOffset(cluster, _runBreaks);
+			var shouldRenderCluster = !clusterHidden && !cluster.containsTab
+				&& (!cluster.containsOnlyWhitespace || FeatureConfiguration.TextBlock.RenderWhiteSpace);
 
-			if (!clusterHidden && GetInlineObject(cluster.Value, _inlineObjects) is { } inlineObject)
+			if (!clusterHidden && GetInlineObject(cluster, _inlineObjects) is { } inlineObject)
 			{
 				if (inlineObject.Image is { } image)
 				{
@@ -2102,7 +2090,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			else if (shouldRenderCluster)
 			{
 				var color = GetForegroundColor(_runBreaks[runBreakIndex].foreground);
-				var key = (PackColor(color), GetRunOutline(cluster.Value, _runBreaks));
+				var key = (PackColor(color), GetRunOutline(cluster, _runBreaks));
 				if (lastBatch is not { } batch
 					|| lastBatchKey.color != key.Item1
 					|| lastBatchKey.outline != key.Item2
@@ -2122,8 +2110,8 @@ internal readonly partial struct UnicodeText : IParsedText
 				var glyphs = batch.Glyphs;
 				var positions = batch.Positions;
 
-				var characterSpacing = GetClusterCharacterSpacing(cluster.Value, _runBreaks, _text);
-				foreach (ref readonly var glyph in GetGlyphs(cluster.Value))
+				var characterSpacing = GetClusterCharacterSpacing(cluster, _runBreaks, _text);
+				foreach (ref readonly var glyph in GetGlyphs(cluster))
 				{
 					glyphs.Add(glyph.GlyphId);
 					positions.Add(new Vector2(positionAcc.X + glyph.XOffset, positionAcc.Y + glyph.YOffset - clusterBaselineOffset));
@@ -2132,14 +2120,14 @@ internal readonly partial struct UnicodeText : IParsedText
 				positionAcc.X += characterSpacing;
 			}
 			else if (!clusterHidden
-				&& cluster.Value.containsTab
-				&& GetTabLeader(cluster.Value) is var tabLeader
+				&& cluster.containsTab
+				&& GetTabLeader(cluster) is var tabLeader
 				&& tabLeader != global::Microsoft.UI.Text.TabLeader.Spaces
-				&& cluster.Value.width > 0)
+				&& cluster.width > 0)
 			{
 				(tabLeaders ??= new()).Add((
 					unalignedX + alignmentOffset,
-					unalignedX + alignmentOffset + cluster.Value.width,
+					unalignedX + alignmentOffset + cluster.width,
 					positionAcc.Y,
 					GetForegroundColor(_runBreaks[runBreakIndex].foreground),
 					fontDetails,
@@ -2161,7 +2149,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			// rects always overlap by 1 px, preventing antialiased-edge seams.
 			var backgroundRect = new Rect(
 				new Point(MathF.Floor(unalignedX + alignmentOffset), MathF.Floor(bandTop)),
-				new Point(MathF.Floor(unalignedX + alignmentOffset + cluster.Value.width) + 1, MathF.Floor(bandTop + bandHeight) + 1));
+				new Point(MathF.Floor(unalignedX + alignmentOffset + cluster.width) + 1, MathF.Floor(bandTop + bandHeight) + 1));
 			if (!clusterHidden && !useHighContrastAdjustment && _runBreaks[runBreakIndex].background is { } characterBackground)
 			{
 				FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
@@ -2223,7 +2211,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			if (!clusterHidden && _corrections?[wordBoundariesIndex] is { } correction)
 			{
 				var correctionIndexBase = wordBoundariesIndex == 0 ? 0 : WordBoundaries[wordBoundariesIndex - 1];
-				if (correctionIndexBase + correction.correctionStart <= cluster.Value.start && correctionIndexBase + correction.correctionEnd >= cluster.Value.end)
+				if (correctionIndexBase + correction.correctionStart <= cluster.start && correctionIndexBase + correction.correctionEnd >= cluster.end)
 				{
 					// Only widen this word's underline span here; one continuous squiggly per word is
 					// built and drawn after the cluster loop. Building a small zigzag per cluster
@@ -2237,7 +2225,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					var amplitude = SpellCheckSquigglyAmplitudeScale * scale;
 					var underlineY = y + line.baselineOffset + fontDetails.FontHandle.Descent + amplitude + scale / 2;
 					var underlineLeftX = unalignedX + alignmentOffset;
-					var underlineRightX = underlineLeftX + cluster.Value.width;
+					var underlineRightX = underlineLeftX + cluster.width;
 					spellCheckUnderlines[(wordBoundariesIndex, lineIndex, scale)] =
 						spellCheckUnderlines.TryGetValue((wordBoundariesIndex, lineIndex, scale), out var span)
 							? (Math.Min(span.left, underlineLeftX), Math.Max(span.right, underlineRightX), underlineY)
@@ -2248,12 +2236,12 @@ internal readonly partial struct UnicodeText : IParsedText
 			if (!clusterHidden && compositionRange is var (compStart, compLen) && compLen > 0)
 			{
 				var compEnd = compStart + compLen;
-				if (cluster.Value.start < compEnd && cluster.Value.end > compStart)
+				if (cluster.start < compEnd && cluster.end > compStart)
 				{
 					// Place the underline just below the baseline
 					var underlineY = y + line.baselineOffset + fontDetails.FontSize / 6.0f;
 					var underlineLeftX = unalignedX + alignmentOffset;
-					var underlineRightX = underlineLeftX + cluster.Value.width;
+					var underlineRightX = underlineLeftX + cluster.width;
 					var foreColor = useHighContrastAdjustment
 						? WithOpacity(
 							highlighter.Value.background is not null
@@ -2271,7 +2259,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					? global::Microsoft.UI.Text.UnderlineType.Single
 					: global::Microsoft.UI.Text.UnderlineType.None);
 			var hasUnderline = underline is not global::Microsoft.UI.Text.UnderlineType.None and not global::Microsoft.UI.Text.UnderlineType.Undefined
-				&& (underline != global::Microsoft.UI.Text.UnderlineType.Words || !cluster.Value.containsOnlyWhitespace);
+				&& (underline != global::Microsoft.UI.Text.UnderlineType.Words || !cluster.containsOnlyWhitespace);
 			if (!clusterHidden && (runDecorations != TextDecorations.None || hasUnderline))
 			{
 				// Underline/strikethrough are filled rects whose top edge sits at baseline + the font's
@@ -2301,7 +2289,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				}
 
 				var decorationLeftX = Math.Max(unalignedX + alignmentOffset, contentLeftX);
-				var decorationRightX = Math.Min(unalignedX + alignmentOffset + cluster.Value.width, contentRightX);
+				var decorationRightX = Math.Min(unalignedX + alignmentOffset + cluster.width, contentRightX);
 
 				if (decorationRightX > decorationLeftX)
 				{
@@ -2353,17 +2341,17 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			if (caret is var (caretIndex, _, caretThickness))
 			{
-				if (caretIndex >= cluster.Value.start && caretIndex < cluster.Value.end)
+				if (caretIndex >= cluster.start && caretIndex < cluster.end)
 				{
-					caretRect = cluster.Value.rtl
-						? new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX - caretThickness, bandTop), new Point(cluster.Value.width + alignmentOffset + unalignedX, bandTop + bandHeight))
+					caretRect = cluster.rtl
+						? new Rect(new Point(cluster.width + alignmentOffset + unalignedX - caretThickness, bandTop), new Point(cluster.width + alignmentOffset + unalignedX, bandTop + bandHeight))
 						: new Rect(new Point(alignmentOffset + unalignedX, bandTop), new Point(alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
 				}
-				else if (_endingNewLineLineHeight is null && caretIndex >= cluster.Value.start && clusterIndex == _clustersInLogicalOrder.Count - 1)
+				else if (_endingNewLineLineHeight is null && caretIndex >= cluster.start && clusterIndex == _clustersInLogicalOrder.Length - 1)
 				{
-					caretRect = cluster.Value.rtl
+					caretRect = cluster.rtl
 						? new Rect(new Point(alignmentOffset + unalignedX - caretThickness, bandTop), new Point(alignmentOffset + unalignedX, bandTop + bandHeight))
-						: new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX, bandTop), new Point(cluster.Value.width + alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
+						: new Rect(new Point(cluster.width + alignmentOffset + unalignedX, bandTop), new Point(cluster.width + alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
 				}
 			}
 		}
@@ -2501,7 +2489,7 @@ internal readonly partial struct UnicodeText : IParsedText
 				runBreakIndex++;
 			}
 
-			var font = line.clusterStart.Value.fontDetails.FontHandle;
+			var font = _clusters[line.clusterStart].fontDetails.FontHandle;
 			DrawParagraphMarker(
 				session,
 				layout,
@@ -2514,24 +2502,10 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 	}
 
-	// The index in _clustersInLogicalOrder of a line's first cluster, or of the end for the line after the last.
+	// The index in _clustersInLogicalOrder of a line's first cluster, or of the end for the line after the last: a line's
+	// clusters take the same places there as in _clusters.
 	private int GetFirstClusterOfLine(int lineIndex)
-	{
-		var (low, high) = (0, _clustersInLogicalOrder.Count);
-		while (low < high)
-		{
-			var middle = (low + high) / 2;
-			if (_clustersInLogicalOrder[middle].Value.lineIndex < lineIndex)
-			{
-				low = middle + 1;
-			}
-			else
-			{
-				high = middle;
-			}
-		}
-		return low;
-	}
+		=> lineIndex < _lines.Count ? _lines[lineIndex].clusterStart : _clustersInLogicalOrder.Length;
 
 	private sealed record MarkerShape(ushort[] Glyphs, Vector2[] Positions, Rect Ink);
 
@@ -2941,7 +2915,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			return new TextGeometryPositionInfo(caretRect, caretRect, finalKind);
 		}
 
-		var cluster = GetClusterAt(index).Value;
+		var cluster = GetClusterAt(index);
 		var characterRect = GetClusterRect(cluster);
 		var clusterLength = Math.Max(1, cluster.end - cluster.start);
 		var logicalOffset = Math.Clamp(index - cluster.start, 0, clusterLength);
@@ -2973,22 +2947,35 @@ internal readonly partial struct UnicodeText : IParsedText
 			kind);
 	}
 
-	private LinkedListNode<Cluster> GetClusterAt(int index)
+	// The last cluster that starts at or before the index: the logical order sorts the clusters by their start.
+	private Cluster GetClusterAt(int index)
 	{
-		var clusterIndex = _indexToCluster.BinarySearch(
-			(index, index, null!),
-			Comparer<(int start, int end, LinkedListNode<Cluster> cluster)>.Create(static (a, b) => a.start.CompareTo(b.start)));
-
-		if (clusterIndex < 0)
+		var (low, high) = (0, _clustersInLogicalOrder.Length - 1);
+		while (low <= high)
 		{
-			clusterIndex = ~clusterIndex - 1;
+			var middle = low + ((high - low) >> 1);
+			var start = _clusters[_clustersInLogicalOrder[middle]].start;
+			if (start == index)
+			{
+				return _clusters[_clustersInLogicalOrder[middle]];
+			}
+
+			if (start < index)
+			{
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle - 1;
+			}
 		}
 
-		return _indexToCluster[Math.Max(0, clusterIndex)].cluster;
+		return _clusters[_clustersInLogicalOrder[Math.Max(0, low - 1)]];
 	}
 
-	private Rect GetClusterRect(LinkedListNode<Cluster> clusterNode)
-		=> GetClusterRect(clusterNode.Value);
+	// The width of a line's clusters up to each one, in visual order.
+	private ReadOnlySpan<float> GetPrefixSummedWidths(in Line line)
+		=> _prefixSummedWidths.AsSpan(line.clusterStart, line.clusterLast - line.clusterStart + 1);
 
 	private Rect GetClusterRect(Cluster cluster)
 	{
@@ -2999,7 +2986,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		var y = GetLineContentTop(lineIndex);
 		var unalignedX = indexInLine == 0
 			? (IsLineRightToLeft(line) ? line.width : 0)
-			: _xyTable[lineIndex].prefixSummedWidths[indexInLine - 1].sumUntilAfterCluster;
+			: _prefixSummedWidths[line.clusterStart + indexInLine - 1];
 		return new Rect(alignmentOffset + unalignedX, y, cluster.width, line.lineHeight);
 	}
 
@@ -3104,8 +3091,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		else
 		{
 			lineIndex = _xyTable.BinarySearch(
-				((float)p.Y, null!, default),
-				Comparer<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>.Create(
+				((float)p.Y, default),
+				Comparer<(float prefixSummedHeight, Line line)>.Create(
 					static (a, b) => a.prefixSummedHeight.CompareTo(b.prefixSummedHeight)));
 
 			if (lineIndex < 0)
@@ -3135,19 +3122,16 @@ internal readonly partial struct UnicodeText : IParsedText
 				: -1;
 		}
 
-		var prefixSummedWidths = _xyTable[lineIndex].prefixSummedWidths;
-		var clusterIndex = prefixSummedWidths.BinarySearch(
-			((float)p.X - GetAlignmentOffsetForLine(line), null!),
-			Comparer<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)>.Create(
-				static (a, b) => a.sumUntilAfterCluster.CompareTo(b.sumUntilAfterCluster)));
+		var prefixSummedWidths = GetPrefixSummedWidths(line);
+		var clusterIndex = prefixSummedWidths.BinarySearch((float)p.X - GetAlignmentOffsetForLine(line));
 
 		if (clusterIndex < 0)
 		{
 			clusterIndex = ~clusterIndex;
 		}
 
-		var cluster = prefixSummedWidths[clusterIndex].cluster.Value;
-		var right = prefixSummedWidths[clusterIndex].sumUntilAfterCluster;
+		var cluster = _clusters[line.clusterStart + clusterIndex];
+		var right = prefixSummedWidths[clusterIndex];
 		var left = right - cluster.width;
 		var closerToLeftEdge = p.X - GetAlignmentOffsetForLine(line) - left < right - (p.X - GetAlignmentOffsetForLine(line));
 		var index = cluster.rtl
@@ -3276,20 +3260,17 @@ internal readonly partial struct UnicodeText : IParsedText
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
 		var clusters = new List<ClusterForTests>();
 		var x = alignmentOffset;
-		for (var node = line.clusterStart; ; node = node.Next!)
+		for (var index = line.clusterStart; index <= line.clusterLast; index++)
 		{
-			var clusterGlyphs = GetGlyphs(node.Value);
+			ref readonly var cluster = ref _clusters[index];
+			var clusterGlyphs = GetGlyphs(cluster);
 			var glyphs = new ushort[clusterGlyphs.Length];
 			for (var i = 0; i < glyphs.Length; i++)
 			{
 				glyphs[i] = clusterGlyphs[i].GlyphId;
 			}
-			clusters.Add(new(node.Value.start, node.Value.end, node.Value.rtl, x, node.Value.width, glyphs));
-			x += node.Value.width;
-			if (node == line.clusterLast)
-			{
-				break;
-			}
+			clusters.Add(new(cluster.start, cluster.end, cluster.rtl, x, cluster.width, glyphs));
+			x += cluster.width;
 		}
 		return new(line.start, line.end, line.width, line.widthWithoutTrailingSpaces, line.lineHeight, line.baselineOffset, line.hasEllipsis, clusters.ToArray());
 	}
@@ -3618,7 +3599,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 	}
 
-	private static void AdjustLinesForInlineObjects(List<Line> lines, Dictionary<int, InlineObjectInfo> inlineObjects)
+	private static void AdjustLinesForInlineObjects(List<Line> lines, Cluster[] clusters, Dictionary<int, InlineObjectInfo> inlineObjects)
 	{
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
@@ -3626,9 +3607,9 @@ internal readonly partial struct UnicodeText : IParsedText
 			var minTop = 0f;
 			var maxBottom = line.lineHeight;
 			var (objectsTop, objectsBottom, onlyObjects) = (float.MaxValue, float.MinValue, true);
-			for (var node = line.clusterStart; ; node = node.Next!)
+			for (var index = line.clusterStart; index <= line.clusterLast; index++)
 			{
-				if (GetInlineObject(node.Value, inlineObjects) is { } inlineObject)
+				if (GetInlineObject(clusters[index], inlineObjects) is { } inlineObject)
 				{
 					var top = GetInlineObjectTop(inlineObject, line.lineHeight, line.baselineOffset);
 					minTop = Math.Min(minTop, top);
@@ -3638,11 +3619,6 @@ internal readonly partial struct UnicodeText : IParsedText
 				else
 				{
 					onlyObjects = false;
-				}
-
-				if (node == line.clusterLast)
-				{
-					break;
 				}
 			}
 
@@ -3663,26 +3639,21 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 	}
 
-	private static void AdjustLinesForBaselineOffsets(List<Line> lines, List<RunBreak> runBreaks)
+	private static void AdjustLinesForBaselineOffsets(List<Line> lines, Cluster[] clusters, List<RunBreak> runBreaks)
 	{
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
 			var minTop = 0f;
 			var maxBottom = line.lineHeight;
-			for (var node = line.clusterStart; ; node = node.Next!)
+			for (var index = line.clusterStart; index <= line.clusterLast; index++)
 			{
-				var nodeBaselineOffset = GetRunBaselineOffset(node.Value, runBreaks);
-				if (nodeBaselineOffset != 0)
+				var clusterBaselineOffset = GetRunBaselineOffset(clusters[index], runBreaks);
+				if (clusterBaselineOffset != 0)
 				{
-					var font = node.Value.fontDetails.FontHandle;
-					minTop = Math.Min(minTop, line.baselineOffset + font.Ascent - nodeBaselineOffset);
-					maxBottom = Math.Max(maxBottom, line.baselineOffset + font.Descent - nodeBaselineOffset);
-				}
-
-				if (node == line.clusterLast)
-				{
-					break;
+					var font = clusters[index].fontDetails.FontHandle;
+					minTop = Math.Min(minTop, line.baselineOffset + font.Ascent - clusterBaselineOffset);
+					maxBottom = Math.Max(maxBottom, line.baselineOffset + font.Descent - clusterBaselineOffset);
 				}
 			}
 
@@ -3740,7 +3711,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 	}
 
-	private static void RemoveTrailingCharacterSpacing(List<Line> lines, string text, List<RunBreak> runBreaks, Dictionary<int, InlineObjectInfo>? inlineObjects)
+	private static void RemoveTrailingCharacterSpacing(List<Line> lines, Cluster[] clusters, string text, List<RunBreak> runBreaks, Dictionary<int, InlineObjectInfo>? inlineObjects)
 	{
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
@@ -3751,34 +3722,35 @@ internal readonly partial struct UnicodeText : IParsedText
 				continue;
 			}
 
-			var terminalCluster = line.clusterLast;
-			while (terminalCluster is not null && terminalCluster.Value.start >= contentEnd)
+			var terminalIndex = line.clusterLast;
+			while (terminalIndex >= line.clusterStart && clusters[terminalIndex].start >= contentEnd)
 			{
-				terminalCluster = terminalCluster == line.clusterStart ? null : terminalCluster.Previous;
+				terminalIndex--;
 			}
 
-			if (terminalCluster is null
-				|| terminalCluster.Value.containsTab
-				|| GetInlineObject(terminalCluster.Value, inlineObjects) is not null
-				|| GetRunHidden(terminalCluster.Value, runBreaks)
-				|| GetClusterCharacterSpacing(terminalCluster.Value, runBreaks, text) == 0)
+			if (terminalIndex < line.clusterStart
+				|| clusters[terminalIndex].containsTab
+				|| GetInlineObject(clusters[terminalIndex], inlineObjects) is not null
+				|| GetRunHidden(clusters[terminalIndex], runBreaks)
+				|| GetClusterCharacterSpacing(clusters[terminalIndex], runBreaks, text) == 0)
 			{
 				continue;
 			}
 
-			var spacing = GetClusterCharacterSpacing(terminalCluster.Value, runBreaks, text);
-			terminalCluster.Value = terminalCluster.Value with { width = terminalCluster.Value.width - spacing };
+			ref var terminalCluster = ref clusters[terminalIndex];
+			var spacing = GetClusterCharacterSpacing(terminalCluster, runBreaks, text);
+			terminalCluster.width -= spacing;
 			lines[lineIndex] = line with
 			{
 				width = line.width - spacing,
-				widthWithoutTrailingSpaces = terminalCluster.Value.containsOnlyWhitespace
+				widthWithoutTrailingSpaces = terminalCluster.containsOnlyWhitespace
 					? line.widthWithoutTrailingSpaces
 					: line.widthWithoutTrailingSpaces - spacing,
 			};
 		}
 	}
 
-	private static void ApplyParagraphJustification(List<Line> lines, string text, float totalWidth, TextAlignment defaultAlignment)
+	private static void ApplyParagraphJustification(List<Line> lines, Cluster[] clusters, string text, float totalWidth, TextAlignment defaultAlignment)
 	{
 		if (!float.IsFinite(totalWidth))
 		{
@@ -3806,17 +3778,14 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			var nonTrailingEnd = line.end - TrailingWhitespaceLength(text, line);
 			var stretchableCharacters = 0;
-			for (var node = line.clusterStart; ; node = node.Next!)
+			for (var index = line.clusterStart; index <= line.clusterLast; index++)
 			{
-				if (node.Value.end <= line.end
-					&& node.Value is { containsOnlyWhitespace: true, containsTab: false }
-					&& node.Value.end <= nonTrailingEnd)
+				ref readonly var cluster = ref clusters[index];
+				if (cluster.end <= line.end
+					&& cluster is { containsOnlyWhitespace: true, containsTab: false }
+					&& cluster.end <= nonTrailingEnd)
 				{
-					stretchableCharacters += node.Value.end - node.Value.start;
-				}
-				if (node == line.clusterLast)
-				{
-					break;
+					stretchableCharacters += cluster.end - cluster.start;
 				}
 			}
 			if (stretchableCharacters == 0)
@@ -3824,17 +3793,14 @@ internal readonly partial struct UnicodeText : IParsedText
 				continue;
 			}
 
-			for (var node = line.clusterStart; ; node = node.Next!)
+			for (var index = line.clusterStart; index <= line.clusterLast; index++)
 			{
-				if (node.Value is { containsOnlyWhitespace: true, containsTab: false }
-					&& node.Value.end <= nonTrailingEnd)
+				ref var cluster = ref clusters[index];
+				if (cluster is { containsOnlyWhitespace: true, containsTab: false }
+					&& cluster.end <= nonTrailingEnd)
 				{
-					var share = extraWidth * (node.Value.end - node.Value.start) / stretchableCharacters;
-					node.Value = node.Value with { width = node.Value.width + share };
-				}
-				if (node == line.clusterLast)
-				{
-					break;
+					var share = extraWidth * (cluster.end - cluster.start) / stretchableCharacters;
+					cluster.width += share;
 				}
 			}
 

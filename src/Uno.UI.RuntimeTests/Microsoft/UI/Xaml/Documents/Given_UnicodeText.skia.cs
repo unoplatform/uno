@@ -202,11 +202,10 @@ public class Given_UnicodeText
 	{
 		var text = (UnicodeText)textBlock.ParsedText;
 		var flags = BindingFlags.NonPublic | BindingFlags.Instance;
-		var clusters = (System.Collections.IEnumerable)typeof(UnicodeText).GetField("_clustersInLogicalOrder", flags)!.GetValue(text)!;
+		var clusters = (System.Collections.IEnumerable)typeof(UnicodeText).GetField("_clusters", flags)!.GetValue(text)!;
 		var fonts = new object?[textBlock.Text.Length];
-		foreach (var node in clusters)
+		foreach (var cluster in clusters)
 		{
-			var cluster = node.GetType().GetProperty("Value")!.GetValue(node)!;
 			var start = (int)cluster.GetType().GetProperty("start")!.GetValue(cluster)!;
 			var end = (int)cluster.GetType().GetProperty("end")!.GetValue(cluster)!;
 			var font = cluster.GetType().GetProperty("fontDetails")!.GetValue(cluster);
