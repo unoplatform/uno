@@ -331,8 +331,9 @@ namespace Microsoft.UI.Xaml.Controls
 				//Handle selection
 				switch (SelectionMode)
 				{
+					// Like WinUI, None only blocks selection by the user: setting IsSelected on a container still
+					// selects its item, with single selection (ListViewBase::get_CanSelectMultiple is false for None).
 					case ListViewSelectionMode.None:
-						break;
 					case ListViewSelectionMode.Single:
 						if (_changingSelectedIndex)
 						{
@@ -1272,15 +1273,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal override bool IsSelected(int index)
 		{
-			if (SelectionMode == ListViewSelectionMode.None)
-			{
-				return false;
-			}
-			else if (DataSourceAsSelectionInfo is { } info)
+			if (DataSourceAsSelectionInfo is { } info)
 			{
 				return info.IsSelected(index);
 			}
-			else if (SelectionMode == ListViewSelectionMode.Single)
+			else if (SelectionMode is ListViewSelectionMode.Single or ListViewSelectionMode.None)
 			{
 				return index == SelectedIndex;
 			}
