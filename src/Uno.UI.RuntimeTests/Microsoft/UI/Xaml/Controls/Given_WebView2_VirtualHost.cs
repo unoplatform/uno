@@ -198,6 +198,35 @@ public class Given_WebView2_VirtualHost
 	}
 
 	[TestMethod]
+	public async Task When_Page_Served_It_Is_A_Secure_Context()
+	{
+		var (webView, host) = await CreateWebViewAsync();
+		var messages = CollectStringMessages(webView);
+
+		// Blazor and most SPA frameworks need a secure context (crypto.subtle) and working storage, as on https.
+		host.Add("index.html", "text/html", """
+			<html><body><script>
+				var storage;
+				try {
+					localStorage.setItem('uno', 'ok');
+					storage = localStorage.getItem('uno');
+				} catch (e) {
+					storage = 'throws';
+				}
+				chrome.webview.postMessage([
+					window.isSecureContext,
+					typeof (window.crypto && window.crypto.subtle),
+					storage
+				].join('|'));
+			</script></body></html>
+			""");
+		webView.CoreWebView2.Navigate(Origin + "index.html");
+
+		await TestServices.WindowHelper.WaitFor(() => messages.Count > 0, TimeoutMS);
+		Assert.AreEqual("true|object|ok", messages[0]);
+	}
+
+	[TestMethod]
 	public async Task When_Navigation_Stops_A_Pending_Deferral_Late_Response_Is_Ignored()
 	{
 		var (webView, host) = await CreateWebViewAsync();
