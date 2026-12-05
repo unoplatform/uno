@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Combinatorial.MSTest;
 using AwesomeAssertions;
@@ -184,6 +185,33 @@ public class Given_AppWindow
 		finally
 		{
 			appWindow.Changed -= OnChanged;
+			newWindow.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27130")]
+	public async Task When_Resize_Before_Activate_After_First_Frame()
+	{
+		AssertSizingSupport();
+
+		var newWindow = new Window { Content = new Grid() };
+		var appWindow = newWindow.AppWindow;
+		try
+		{
+			// Keep the UI thread busy so a render thread can draw the hidden window at its initial size before the resize.
+			Thread.Sleep(500);
+
+			var requestedSize = new SizeInt32(600, 400);
+			appWindow.Resize(requestedSize);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} before activation");
+
+			await ActivateAndWaitForBounds(newWindow, () =>
+				Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} after activation"));
+		}
+		finally
+		{
 			newWindow.Close();
 		}
 	}

@@ -185,9 +185,14 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			// UpdateWindowSize raises SizeChanged into the managed tree, so it must run on the UI thread.
 			NativeDispatcher.Main.Enqueue(() =>
 			{
-				var scale = (float)_xamlRoot.RasterizationScale;
-				UpdateWindowSize(nativeWidth / scale, nativeHeight / scale);
-				_initializationCompleted = SizeChanged is not null;
+				// Read the size again: the one this frame was drawn at can predate a resize applied since then
+				// (e.g. AppWindow.Resize before Activate), which must not be reverted.
+				if (_nativeWindow.Handle != 0 && NativeUno.uno_window_get_drawable_size(_nativeWindow.Handle, out var width, out var height))
+				{
+					var scale = (float)_xamlRoot.RasterizationScale;
+					UpdateWindowSize(width / scale, height / scale);
+					_initializationCompleted = SizeChanged is not null;
+				}
 
 				// Nothing else will ask for the next frame while we are still bootstrapping, and the
 				// request is paced, so this cannot spin.
