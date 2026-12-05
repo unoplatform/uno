@@ -1402,7 +1402,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
 		{
 #if __SKIA__
-			return ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
+			// Most text has no link: skip resolving the character under the pointer.
+			return HasHyperlink ? ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position) : null;
 #else
 			return null;
 #endif
