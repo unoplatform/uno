@@ -268,7 +268,8 @@ internal readonly partial struct UnicodeText
 						ICU.CheckErrorCode<ICU.uscript_getScript>(errorCode);
 					}
 
-					if (scriptRuns.StartsRun(codepoint, newScript))
+					var startsRun = scriptRuns.StartsRun(codepoint, newScript);
+					if (startsRun)
 					{
 						scriptBreaks.Add(inlineStart + i);
 					}
@@ -300,8 +301,22 @@ internal readonly partial struct UnicodeText
 						if (i != 0)
 						{
 							fontBreaks.Add((inlineStart + i, currentFontDetails));
+							startsRun = true;
 						}
 						currentFontDetails = newFontDetails;
+					}
+
+					// After the font is known: a run that a script or font change ends here isn't one that passes the bound.
+					if (startsRun)
+					{
+						scriptRuns.RestartRun(i);
+					}
+					else
+					{
+						while (scriptRuns.NextCut(inlineText, i, codepointLength, out var cut))
+						{
+							scriptBreaks.Add(inlineStart + cut);
+						}
 					}
 				}
 
