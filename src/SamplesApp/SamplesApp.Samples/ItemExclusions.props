@@ -78,6 +78,5 @@
 		<Compile Remove="$(MSBuildThisFileDirectory)Microsoft\UI\Composition\SculpturesInWords\SculpturesInWords.xaml.cs" />
 		<Compile Remove="$(MSBuildThisFileDirectory)Microsoft\UI\Composition\SculpturesInWords\MeshCanvas.cs" />
 		<Compile Remove="$(MSBuildThisFileDirectory)Microsoft\UI\Composition\SculpturesInWords\SculptureCanvas.cs" />
->>>>>>> 33b475925698f66f2156ae1f3e97d0d001af89b8
 	</ItemGroup>
 </Project>
