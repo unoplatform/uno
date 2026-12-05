@@ -177,14 +177,21 @@ internal readonly partial struct UnicodeText : IParsedText
 		public bool rtl;
 	}
 
-	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
-	private record struct Glyph(ushort GlyphId, float XAdvance, float XOffset, float YOffset);
+	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape). Fields, like Cluster's.
+	private struct Glyph(ushort GlyphId, float XAdvance, float XOffset, float YOffset)
+	{
+		public ushort GlyphId = GlyphId;
+		public float XAdvance = XAdvance;
+		public float XOffset = XOffset;
+		public float YOffset = YOffset;
+	}
 
 	// Run formatting (spacing, hidden, baseline offset, outline) is reached through runIndex rather than copied into
 	// every cluster, mirroring WinUI where an LsRun points at its shared TextRunProperties. -1 means no run (ellipsis).
 	// [glyphStart, glyphEnd) are indices in the shaping's glyphs, or in the layout's ellipsis glyphs for an ellipsis.
 	// A layout's cluster has its line, and its place in it, from its index among the lines' clusters.
-	private record struct Cluster(
+	// Fields, as a first layout runs unoptimized code, where each property is a call.
+	private struct Cluster(
 		int start,
 		int end,
 		int glyphStart,
@@ -197,6 +204,18 @@ internal readonly partial struct UnicodeText : IParsedText
 		bool containsTab,
 		bool rtl)
 	{
+		public int start = start;
+		public int end = end;
+		public int glyphStart = glyphStart;
+		public int glyphEnd = glyphEnd;
+		public float glyphAdvance = glyphAdvance;
+		public FontDetails fontDetails = fontDetails;
+		public float width = width;
+		public int runIndex = runIndex;
+		public bool containsOnlyWhitespace = containsOnlyWhitespace;
+		public bool containsTab = containsTab;
+		public bool rtl = rtl;
+
 		// The cluster of the glyphs from glyphStart to the end of glyphs.
 		public static Cluster Create(
 			string _text,

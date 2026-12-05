@@ -206,9 +206,9 @@ public class Given_UnicodeText
 		var fonts = new object?[textBlock.Text.Length];
 		foreach (var cluster in clusters)
 		{
-			var start = (int)cluster.GetType().GetProperty("start")!.GetValue(cluster)!;
-			var end = (int)cluster.GetType().GetProperty("end")!.GetValue(cluster)!;
-			var font = cluster.GetType().GetProperty("fontDetails")!.GetValue(cluster);
+			var start = (int)cluster.GetType().GetField("start")!.GetValue(cluster)!;
+			var end = (int)cluster.GetType().GetField("end")!.GetValue(cluster)!;
+			var font = cluster.GetType().GetField("fontDetails")!.GetValue(cluster);
 			for (var i = start; i < end; i++)
 			{
 				fonts[i] = font;
