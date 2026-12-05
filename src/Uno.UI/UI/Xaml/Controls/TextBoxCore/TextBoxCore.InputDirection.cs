@@ -10,7 +10,8 @@ namespace Microsoft.UI.Xaml.Controls;
 // direction when the box gets focus, when the input language changes and when TextAlignment changes, only while
 // TextAlignment is DetectFromContent (TextBoxBase.cpp, CTextBoxBase::UpdateKeyboardLCID, UpdateCaretParagraphDirection,
 // SetParagraphDirectionIfEmpty). Uno's hosts don't report an input-language change. Where the platform doesn't tell the
-// keyboard's direction, left to right stands in for it. Text set through the API doesn't reset it, as on WinUI.
+// keyboard's direction (all but Windows), the box's FlowDirection stands in for it: an app laid out right to left is most
+// likely typed into right to left. Text set through the API doesn't reset it, as on WinUI.
 internal sealed partial class TextBoxCore
 {
 	private static bool _hasKeyboardRightToLeftForTesting;
@@ -54,6 +55,6 @@ internal sealed partial class TextBoxCore
 			return;
 		}
 
-		TextBoxView?.DisplayBlock.SetTextBoxContentRightToLeft(GetKeyboardRightToLeft() ?? false);
+		TextBoxView?.DisplayBlock.SetTextBoxContentRightToLeft(GetKeyboardRightToLeft() ?? (Owner.FlowDirection is FlowDirection.RightToLeft));
 	}
 }

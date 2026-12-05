@@ -180,6 +180,33 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
+	[DataRow(FlowDirection.LeftToRight, "left")]
+	[DataRow(FlowDirection.RightToLeft, "right")]
+	public async Task When_Keyboard_Direction_Unknown(FlowDirection flowDirection, string side)
+	{
+		// Where the platform doesn't tell the keyboard's direction (all but Windows), an empty box that gets focus takes its
+		// FlowDirection's: the caret sits at the right of a right-to-left box, and a digit typed first stays there.
+		using var _ = TextBoxCore.SetKeyboardRightToLeftForTesting(null);
+		var sut = Box(flowDirection, TextAlignment.DetectFromContent);
+
+		try
+		{
+			var host = await Load(sut);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(side, CaretX(sut, host) < 150 ? "left" : "right", $"Empty: the caret ({CaretX(sut, host)})");
+			Assert.AreEqual(flowDirection is FlowDirection.RightToLeft, ((UnicodeText)sut.TextBoxView!.DisplayBlock.ParsedText!).ContentRightToLeft, "Empty: the content's direction");
+
+			await Type(sut, "1");
+			AssertSides(await InkLines(host), side, "After \"1\"", focused: true);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Text_Mode_Changes_With_The_Shaping_Kept()
 	{
 		// The first paragraph has no strong character, the whole text a right-to-left one. Clip trimming takes the block off
