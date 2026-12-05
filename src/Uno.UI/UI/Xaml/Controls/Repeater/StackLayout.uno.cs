@@ -68,6 +68,12 @@ partial class StackLayout
 			return true;
 		}
 
+		// A same-size Replace keeps the number of items before the realized range, so the held origin is still valid.
+		if (args.Action == NotifyCollectionChangedAction.Replace && args.OldItems?.Count == args.NewItems?.Count)
+		{
+			return false;
+		}
+
 		return IsChangeIndexBeforeRealizedRange(args.OldStartingIndex, firstRealizedDataIndex)
 			|| IsChangeIndexBeforeRealizedRange(args.NewStartingIndex, firstRealizedDataIndex);
 	}
