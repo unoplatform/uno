@@ -10,6 +10,7 @@ using Tmds.DBus.Protocol;
 using Uno.Foundation.Logging;
 using Uno.UI.Runtime.X11.DBus;
 using Windows.ApplicationModel;
+using DBusNotifications = Uno.UI.Runtime.X11.DBus.Notifications;
 using DBusProxy = Uno.UI.Runtime.X11.DBus.DBus;
 
 namespace Uno.UI.Runtime.X11;
@@ -524,7 +525,7 @@ internal sealed class LinuxAppNotificationManagerBackend : IAppNotificationManag
 		private LinuxAppNotificationNativeStateSession? _nativeState;
 		private int _isDisposed;
 
-		public ConnectionContext(DBusConnection connection, DBusProxy bus, Notifications notifications, IReadOnlySet<string> capabilities, string serverOwner)
+		public ConnectionContext(DBusConnection connection, DBusProxy bus, DBusNotifications notifications, IReadOnlySet<string> capabilities, string serverOwner)
 		{
 			Connection = connection;
 			Bus = bus;
@@ -537,7 +538,7 @@ internal sealed class LinuxAppNotificationManagerBackend : IAppNotificationManag
 
 		public DBusProxy Bus { get; }
 
-		public Notifications Notifications { get; }
+		public DBusNotifications Notifications { get; }
 
 		public IReadOnlySet<string> Capabilities { get; }
 
