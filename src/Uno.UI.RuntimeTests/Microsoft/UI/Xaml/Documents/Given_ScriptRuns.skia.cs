@@ -297,6 +297,7 @@ public partial class Given_ScriptRuns
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Token_Passes_Cache_Length_Then_It_Is_Cut_At_Punctuation()
 	{
 		// A token without spaces longer than the glyph run cache keeps (32 characters) is cut wherever punctuation follows a
@@ -362,6 +363,7 @@ public partial class Given_ScriptRuns
 	[DataRow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "", DisplayName = "A 40-letter word stays whole")]
 	[DataRow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.", "", DisplayName = "32 characters stay whole")]
 	[DataRow("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.b", "31", DisplayName = "33 characters are cut")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	[DataRow("Apple,Red,12\nBanana,Yellow,7\nCherry,Dark,30\n", "", DisplayName = "Short lines of a long text without spaces stay whole")]
 	[DataRow("Name:\nEmail:\nPhone:\nAddress:\nCity:\nCountry:\n", "", DisplayName = "Short labels on lines of their own stay whole")]
 	[DataRow("path/to/some/where/over/thirty/two\nab.cd", "4,7,12,18,23,30", DisplayName = "Only the long line is cut")]
