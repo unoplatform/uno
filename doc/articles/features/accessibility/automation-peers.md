@@ -63,7 +63,7 @@ Each platform applies its own pruning strategy. For example, WASM prunes structu
 
 - **Win32** — Peers are exposed as UIAutomation provider nodes. Narrator and other UIAutomation clients query the tree directly.
 - **macOS** — Each peer becomes an `NSAccessibilityElement` that VoiceOver can discover.
-- **Linux (X11)** — Each peer becomes a node served on the AT-SPI2 bus, which Orca and other AT-SPI clients query over D-Bus. Raw elements and popup wrappers are flattened into their parent.
+- **Linux (X11)** — The tree served on the AT-SPI2 bus, which Orca and other AT-SPI clients query over D-Bus, follows the visual tree: each element becomes a node described by its automation peer (name, role, states and patterns). A peer's own `GetChildrenCore` and `EventsSource` don't reshape this tree yet. Raw elements and popup wrappers are flattened into their parent. Each of the Invoke, Toggle, ExpandCollapse and SelectionItem patterns a peer implements becomes an AT-SPI action, and a radio button's selection is reported as checked.
 - **WASM** — Each peer produces a hidden DOM element with appropriate ARIA attributes (`role`, `aria-label`, `aria-checked`, etc.).
 
 ## See also

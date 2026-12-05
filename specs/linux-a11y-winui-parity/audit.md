@@ -13,6 +13,9 @@ where the bridge bypasses them.
 **Evidence level:** this is a **code-review assessment** only. Nothing was compiled or run against Orca or Accerciser for
 this audit. The validation plan at the end lists the runtime checks each fix needs.
 
+**Status:** C2, C3, D1, F3 and the `LeafNode` part of C8 have since been fixed. Line references below are to the baseline.
+[`handover.md`](handover.md) lists what changed and what remains.
+
 [mux]: https://github.com/microsoft/microsoft-ui-xaml/tree/63a885f3d686cad8348ede1115110efa6a08a52d/dxaml/xcp
 
 ---
@@ -171,6 +174,7 @@ The code is `Name = (itemElement?.Content ?? item)?.ToString() ?? $"item {index}
 
 WinUI names the item through `ItemAutomationPeer` (the container peer's name, then `GetStringFromObject(item)`). *Fix:* expose the
 `ComboBoxAutomationPeer` children (A1); in the meantime use the item peer's `GetName()`.
+*Status: fixed* with the same chain, in `AtspiPeerMapper.GetComboBoxItemName`. The children are still built by the bridge (A1).
 
 **C3 · Medium · RC: a RadioButton's checked state goes stale.**
 `RadioButtonAutomationPeer` exposes only `SelectionItem` (`RadioButtonAutomationPeer.cs:20-32`, matching WinUI). The node's
@@ -179,6 +183,8 @@ touches `Checked` or emits `checked` (`:1153-1164`).
 
 When the user arrows through a radio group, Orca reads `GetState` and hears the old checked state until the next rebuild.
 *Fix:* for the radio-button role, map `IsSelected` onto `CHECKED` (not `SELECTED`) on both the build and update paths.
+*Status: fixed* (`AtspiPeerMapper.PopulateNode` / `ApplySelected`). A radio button is `CHECKABLE` / `CHECKED`, not `SELECTABLE`, and emits
+`state-changed:checked`.
 
 **C4 · Medium · RC: the role mapping covers 15 of 42 control types.**
 Everything else falls back to `panel` (`AtspiRoleMap.cs:35-53`). The index documentation calls this out for menus, trees and tooltips
@@ -230,7 +236,7 @@ Win32 already serves all of these (`Win32RawElementProvider.cs:364-368`).
 | `INVALID_ENTRY` | `!IsDataValidForForm()`. `AriaMapper` computes `Invalid`, but it is never published. |
 | `MULTISELECTABLE` | `ISelectionProvider.CanSelectMultiple` |
 | `HORIZONTAL` / `VERTICAL` | `peer.GetOrientation()` |
-| `COLLAPSED` | `ExpandCollapseState.Collapsed`. Also, `LeafNode` should not be `EXPANDABLE`. |
+| `COLLAPSED` | `ExpandCollapseState.Collapsed`. Also, `LeafNode` should not be `EXPANDABLE` (*fixed*). |
 | `HAS_POPUP` | `AriaMapper.HasPopup`: ComboBox, DropDownButton, SplitButton, menu items |
 | `SELECTABLE_TEXT` | TextBlock / RichTextBlock with `IsTextSelectionEnabled` |
 | `FOCUSABLE` / `FOCUSED` | should come from `IsKeyboardFocusable()` / `HasKeyboardFocus()` on query (B1) |
@@ -262,9 +268,12 @@ activated** from Orca. *Fix:* build the action list from the patterns, one actio
 |---|---|
 | Invoke | `click` |
 | Toggle | `toggle` |
-| ExpandCollapse | `expand` / `collapse` |
+| ExpandCollapse | `expand or collapse` (one action that flips the state; the name the combo box already used) |
 | SelectionItem | `select` |
 | ScrollItem | Component `ScrollTo` |
+
+*Status: fixed* (`AtspiActionMap`), except ScrollItem. Index 0, the default action, is the first of Invoke, Toggle,
+ExpandCollapse and SelectionItem.
 
 **D2 · High · RC: the Text interface ignores the ported `ITextProvider`.**
 AT-SPI Text is served from the `Value` string with custom segmentation (`AtspiTextSegmentation.cs`).
@@ -359,6 +368,7 @@ and per-event advise counts. The AT-SPI equivalent is `org.a11y.atspi.Registry.G
 - **F1 · Positive:** gating on `org.a11y.Status` (`AtspiEnablement.cs`) matches GTK and Qt. Consider an opt-in override (an environment variable or `FeatureConfiguration`) for automation tooling on headless CI.
 - **F2 · Medium:** test coverage is thin. There are two unit-test files (role map and segmentation, 132 lines). No runtime or integration test exercises the AT-SPI tree, whereas Win32 has `Given_Win32Accessibility`.
 - **F3 · Low:** the documentation states that on every Skia target, including Linux, "the accessibility tree is built from automation peers" (`automation-peers.md:55-66`). That is not true for X11 today (A1).
+  *Status: fixed;* the Linux bullet now describes the visual-tree walk.
 
 ---
 
