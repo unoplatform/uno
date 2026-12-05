@@ -120,6 +120,7 @@ public class Given_VisualCollection
 
 	// WinUI throws E_INVALIDARG and changes nothing, also for a second insert into the same collection.
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26955")]
 	[DataRow(InsertMethod.AtTop, false)]
 	[DataRow(InsertMethod.AtBottom, false)]
 	[DataRow(InsertMethod.Above, false)]
@@ -144,6 +145,7 @@ public class Given_VisualCollection
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26955")]
 	public async Task When_Visual_Removed_Then_Inserted_Elsewhere()
 	{
 		var (first, firstChildren) = await CreateContainer(2);
@@ -168,6 +170,7 @@ public class Given_VisualCollection
 
 	// SetElementChildVisual doesn't throw: a visual that is already in a tree stays where it is.
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26955")]
 	[DataRow(ChildVisualReuse.SameElementTwice)]
 	[DataRow(ChildVisualReuse.OtherElement)]
 	[DataRow(ChildVisualReuse.AlreadyInContainer)]
@@ -230,6 +233,7 @@ public class Given_VisualCollection
 	// Both outcomes are valid: once the collections refuse an element that already has a parent (as WinUI does), nothing
 	// moves; until then the element moves to where it was put last. Either way no visual collection sees a parented visual.
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26955")]
 	[DataRow(ElementReuse.InsertedFromAnotherPanel)]
 	[DataRow(ElementReuse.IndexerSetToSibling)]
 	[DataRow(ElementReuse.AddedTwice)]
