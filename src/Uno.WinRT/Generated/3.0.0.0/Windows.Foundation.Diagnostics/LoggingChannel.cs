@@ -7,16 +7,7 @@ namespace Windows.Foundation.Diagnostics;
 #endif
 public partial class LoggingChannel : global::Windows.Foundation.Diagnostics.ILoggingChannel, global::System.IDisposable, global::Windows.Foundation.Diagnostics.ILoggingTarget
 {
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public bool Enabled
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Foundation.Diagnostics.LoggingChannel", "Enabled");
-		}
-	}
-#endif
+	// Skipping already declared property Enabled
 #if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
 	public global::System.Guid Id

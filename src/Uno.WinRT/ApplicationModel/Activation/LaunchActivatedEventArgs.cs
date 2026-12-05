@@ -59,4 +59,12 @@ public sealed partial class LaunchActivatedEventArgs : ILaunchActivatedEventArgs
 	/// Indicates whether the app was pre-launched.
 	/// </summary>
 	public bool PrelaunchActivated => false; // No platform other than UWP supports prelaunch yet.
+
+	/// <summary>
+	/// Gets the user that the app was activated for.
+	/// </summary>
+	/// <remarks>
+	/// Uno has a single user: the one running the process.
+	/// </remarks>
+	public global::Windows.System.User User { get; } = global::Windows.System.User.Current;
 }
