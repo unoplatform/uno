@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.UI.Content;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Windowing.Native;
 using Microsoft.UI.Xaml;
 using Uno.Disposables;
 using Uno.Foundation.Logging;
