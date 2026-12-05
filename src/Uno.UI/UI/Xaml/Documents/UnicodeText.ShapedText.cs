@@ -100,10 +100,10 @@ internal readonly partial struct UnicodeText
 
 		/// <summary>
 		/// What a fresh shaping hands to the layout that asked for it, so that layout doesn't build them again: the open
-		/// paragraph bidi (default for <see cref="TrivialLtr"/> text), which the layout disposes, and the clusters, which
-		/// text shaped once doesn't keep.
+		/// paragraph bidi (default for <see cref="TrivialLtr"/> text), which the layout disposes, and the clusters in a
+		/// pooled buffer, which the layout breaks into lines and returns to <see cref="ArrayPool{T}.Shared"/>.
 		/// </summary>
-		internal readonly record struct FreshShaping(ParagraphBiDi BiDi, List<Cluster> Clusters);
+		internal readonly record struct FreshShaping(ParagraphBiDi BiDi, Cluster[] Clusters, int ClusterCount);
 
 		/// <summary>
 		/// Returns <paramref name="previous"/> if it was shaped from the same inputs, otherwise shapes the text again.
@@ -409,8 +409,9 @@ internal readonly partial struct UnicodeText
 
 				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
 
-				// A cluster takes at least one character.
-				var clusterBreaks = new List<Cluster>(text.Length);
+				// A cluster takes at least one character, so the buffer holds them all; AddCluster grows it otherwise.
+				var clusterBreaks = ArrayPool<Cluster>.Shared.Rent(text.Length);
+				var clusterCount = 0;
 				foreach (var shapingRun in new ShapingRunEnumerator(runBreaks, scriptBreaks, bidiBreaks, fontBreaks))
 				{
 					var direction = shapingRun.direction is FlowDirection.RightToLeft ? TextDirection.RightToLeft : TextDirection.LeftToRight;
@@ -450,12 +451,12 @@ internal readonly partial struct UnicodeText
 							{
 								if (index > 0 && clusters[index] != clusters[index - 1])
 								{
-									clusterBreaks.Add(Cluster.Create(
+									AddCluster(ref clusterBreaks, ref clusterCount, Cluster.Create(
 										text,
-										clusterBreaks.Count > 0 ? clusterBreaks[^1].end : 0,
+										clusterCount > 0 ? clusterBreaks[clusterCount - 1].end : 0,
 										shapingRun.start + clusters[index],
 										glyphs,
-										clusterBreaks.Count > 0 ? clusterBreaks[^1].glyphEnd : 0,
+										clusterCount > 0 ? clusterBreaks[clusterCount - 1].glyphEnd : 0,
 										shapingRun.fontDetails,
 										shapingRun.runIndex,
 										run.characterSpacing,
@@ -470,12 +471,12 @@ internal readonly partial struct UnicodeText
 							{
 								if (index < count - 1 && clusters[index] != clusters[index + 1])
 								{
-									clusterBreaks.Add(Cluster.Create(
+									AddCluster(ref clusterBreaks, ref clusterCount, Cluster.Create(
 										text,
-										clusterBreaks.Count > 0 ? clusterBreaks[^1].end : 0,
+										clusterCount > 0 ? clusterBreaks[clusterCount - 1].end : 0,
 										shapingRun.start + clusters[index],
 										glyphs,
-										clusterBreaks.Count > 0 ? clusterBreaks[^1].glyphEnd : 0,
+										clusterCount > 0 ? clusterBreaks[clusterCount - 1].glyphEnd : 0,
 										shapingRun.fontDetails,
 										shapingRun.runIndex,
 										run.characterSpacing,
@@ -485,12 +486,12 @@ internal readonly partial struct UnicodeText
 							}
 						}
 
-						clusterBreaks.Add(Cluster.Create(
+						AddCluster(ref clusterBreaks, ref clusterCount, Cluster.Create(
 							text,
-							clusterBreaks.Count > 0 ? clusterBreaks[^1].end : 0,
+							clusterCount > 0 ? clusterBreaks[clusterCount - 1].end : 0,
 							shapingRun.end,
 							glyphs,
-							clusterBreaks.Count > 0 ? clusterBreaks[^1].glyphEnd : 0,
+							clusterCount > 0 ? clusterBreaks[clusterCount - 1].glyphEnd : 0,
 							shapingRun.fontDetails,
 							shapingRun.runIndex,
 							run.characterSpacing,
@@ -500,7 +501,7 @@ internal readonly partial struct UnicodeText
 
 				if (inlineObjects is not null)
 				{
-					foreach (ref var cluster in CollectionsMarshal.AsSpan(clusterBreaks))
+					foreach (ref var cluster in clusterBreaks.AsSpan(0, clusterCount))
 					{
 						if (cluster.end == cluster.start + 1 && inlineObjects.TryGetValue(cluster.start, out var inlineObject))
 						{
@@ -516,14 +517,14 @@ internal readonly partial struct UnicodeText
 				Cluster[]? reusableClusters = null;
 				if (inlineStates is not null && !fontPending)
 				{
-					reusableClusters = clusterBreaks.ToArray();
+					reusableClusters = clusterBreaks.AsSpan(0, clusterCount).ToArray();
 				}
 				else
 				{
 					inlineStates = null;
 				}
 
-				fresh = new FreshShaping(paragraphBiDi, clusterBreaks);
+				fresh = new FreshShaping(paragraphBiDi, clusterBreaks, clusterCount);
 				handedOver = true;
 				return new ShapedText(
 					inlineStates, flowDirection, cultureName, symbolsFont, allAscii, reusableClusters, text, hyperlinkRanges, runBreaks, inlineObjects, paragraphAlignments, paragraphLayouts, hasBaselineOffsets,
@@ -536,6 +537,19 @@ internal readonly partial struct UnicodeText
 					paragraphBiDi.Dispose();
 				}
 			}
+		}
+
+		private static void AddCluster(ref Cluster[] clusters, ref int count, in Cluster cluster)
+		{
+			if (count == clusters.Length)
+			{
+				var larger = ArrayPool<Cluster>.Shared.Rent(count * 2);
+				clusters.AsSpan(0, count).CopyTo(larger);
+				clusters.AsSpan(0, count).Clear();
+				ArrayPool<Cluster>.Shared.Return(clusters);
+				clusters = larger;
+			}
+			clusters[count++] = cluster;
 		}
 	}
 

@@ -418,12 +418,21 @@ internal readonly partial struct UnicodeText : IParsedText
 		ParagraphBidiResolvedForTests?.Invoke(_text.Length);
 
 		_glyphs = shaped.Glyphs;
-		// Line breaking changes the clusters (tab widths, justification), so the layout breaks a copy into lines, and keeps
-		// the clusters of the lines in an array of its own, in visual order.
-		ReadOnlySpan<Cluster> shapedClusters = fresh is { } freshShaping ? CollectionsMarshal.AsSpan(freshShaping.Clusters) : shaped.Clusters;
-		var clusterBreakCount = shapedClusters.Length;
-		var clusterBreaks = ArrayPool<Cluster>.Shared.Rent(clusterBreakCount);
-		shapedClusters.CopyTo(clusterBreaks);
+		// Line breaking changes the clusters (tab widths, justification), so the layout breaks a pooled copy into lines (a
+		// fresh shaping's own buffer), and keeps the clusters of the lines in an array of its own, in visual order.
+		Cluster[] clusterBreaks;
+		int clusterBreakCount;
+		if (fresh is { } freshShaping)
+		{
+			(clusterBreaks, clusterBreakCount) = (freshShaping.Clusters, freshShaping.ClusterCount);
+		}
+		else
+		{
+			var shapedClusters = shaped.Clusters;
+			clusterBreakCount = shapedClusters.Length;
+			clusterBreaks = ArrayPool<Cluster>.Shared.Rent(clusterBreakCount);
+			shapedClusters.CopyTo(clusterBreaks);
+		}
 
 		if (resumeIndex > 0 && resumeIndex < _text.Length)
 		{
