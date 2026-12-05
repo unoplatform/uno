@@ -153,6 +153,17 @@ namespace Windows.UI.Input
 				var isTapGesture = IsTapGesture(LeftButton, this);
 				if (isTapGesture)
 				{
+					// Returning before the single tap is recorded also prevents the hold from starting a double-tap.
+					if (_recognizer.SuppressesTapOnHold && PointerType is PointerDeviceType.Touch or PointerDeviceType.Pen && IsHeld())
+					{
+						if (_recognizer._log.IsEnabled(LogLevel.Debug))
+						{
+							_recognizer._log.Debug($"{_recognizer.Owner}: {PointerType} hold of {Up!.Timestamp - Down.Timestamp} µs (holding: {_holdingState}) is not a tap.");
+						}
+
+						return false;
+					}
+
 					// Note: Up cannot be 'null' here!
 					_recognizer._lastSingleTap = (PointerIdentifier, Up!.Timestamp, Up.Position);
 
@@ -219,9 +230,21 @@ namespace Windows.UI.Input
 					StopHoldingTimer();
 
 					_holdingState = HoldingState.Started;
+					if (_recognizer.SuppressesTapOnHold)
+					{
+						_lastHeldPress = (Down.Pointer, Down.Timestamp);
+					}
+
 					_recognizer.Holding?.Invoke(_recognizer, new HoldingEventArgs(Down.PointerId, PointerType, Down.Position, HoldingState.Started));
 				}
 			}
+
+			// Holding and Tapped are mutually exclusive: once Holding was raised for the press, by this or another UIElement recognizer, it is a hold.
+			private bool IsHeld()
+				=> Up is { } up
+					&& (_recognizer.SuppressesTapOnHold
+						? _holdingState is not null || IsHold(Down.Pointer, Down.Timestamp, up.Timestamp)
+						: IsLongPress(Down, up));
 
 			private void TryEndHolding(HoldingState state)
 			{
@@ -246,24 +269,86 @@ namespace Windows.UI.Input
 
 			private void StartHoldingTimer()
 			{
+				// Keeps the timer and its PendingHolds entry one-to-one.
+				StopHoldingTimer();
+
 				_holdingTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
 				_holdingTimer.Interval = TimeSpan.FromMicroseconds(HoldMinDelayMicroseconds);
 				_holdingTimer.State = this;
 				_holdingTimer.Tick += OnHoldingTimerTick;
 				_holdingTimer.Start();
+				PendingHolds.Add(this);
 			}
 
 			private void StopHoldingTimer()
 			{
-				_holdingTimer?.Stop();
-				_holdingTimer = null;
+				if (_holdingTimer is { } timer)
+				{
+					timer.Stop();
+					_holdingTimer = null;
+					PendingHolds.Remove(this);
+				}
 			}
 
 			private static void OnHoldingTimerTick(DispatcherQueueTimer timer, object _)
 			{
-				timer.Stop();
-				((Gesture)timer.State).TryUpdateHolding(timeElapsed: true);
+				var gesture = (Gesture)timer.State;
+
+#if IS_UNO_UI_PROJECT
+				// Each element which listens to Holding runs its own timer for the press, and they can tick in any order.
+				// Like WinUI, the hold must be raised once, bubbling from the deepest element (which prevents its ancestors' hold).
+				foreach (var deeper in GetDescendantHoldsOfSamePress(gesture))
+				{
+					deeper.OnHoldingTimeElapsed();
+				}
+#endif
+
+				gesture.OnHoldingTimeElapsed();
 			}
+
+			private void OnHoldingTimeElapsed()
+			{
+				StopHoldingTimer();
+				TryUpdateHolding(timeElapsed: true);
+			}
+
+#if IS_UNO_UI_PROJECT
+			// The pending holds of the same press owned by descendants of the gesture's owner, deepest first.
+			private static Gesture[] GetDescendantHoldsOfSamePress(Gesture gesture)
+			{
+				if (PendingHolds.Count < 2 || gesture._recognizer.Owner is not global::Microsoft.UI.Xaml.UIElement owner)
+				{
+					return [];
+				}
+
+				return PendingHolds
+					.Where(other => other != gesture
+						&& other.PointerIdentifier == gesture.PointerIdentifier
+						&& other.Down.Timestamp == gesture.Down.Timestamp)
+					.Select(other => (other, depth: GetDepthBelow(other._recognizer.Owner as global::Microsoft.UI.Xaml.UIElement, owner)))
+					.Where(x => x.depth > 0)
+					.OrderByDescending(x => x.depth)
+					.Select(x => x.other)
+					.ToArray();
+			}
+
+			// The number of levels between the ancestor and the element, 0 if the element is not one of its descendants.
+			private static int GetDepthBelow(global::Microsoft.UI.Xaml.UIElement? element, global::Microsoft.UI.Xaml.UIElement ancestor)
+			{
+				var depth = 0;
+				for (var current = element; current is not null; current = global::Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current) as global::Microsoft.UI.Xaml.UIElement)
+				{
+					if (current == ancestor)
+					{
+						return depth;
+					}
+
+					depth++;
+				}
+
+				return 0;
+			}
+#endif
 			#endregion
 
 			#region Gestures recognition (static helpers that defines the actual gestures behavior)
@@ -331,7 +416,7 @@ namespace Windows.UI.Input
 				{
 					case PointerDeviceType.Touch:
 						var isLeftTap = IsTapGesture(LeftButton, points);
-						if (isLeftTap && IsLongPress(points.Down, points.Up!))
+						if (isLeftTap && points.IsHeld())
 						{
 							isLongPress = true;
 							return true;
@@ -347,7 +432,7 @@ namespace Windows.UI.Input
 						}
 
 						// Some pens does not have a barrel button, so we also allow long press (and anyway it's the UWP behavior)
-						if (IsTapGesture(LeftButton, points) && IsLongPress(points.Down, points.Up!))
+						if (IsTapGesture(LeftButton, points) && points.IsHeld())
 						{
 							isLongPress = true;
 							return true;
@@ -372,7 +457,7 @@ namespace Windows.UI.Input
 			}
 
 			private static bool IsLongPress(global::Microsoft.UI.Input.PointerPoint down, global::Microsoft.UI.Input.PointerPoint current)
-				=> current.Timestamp - down.Timestamp > HoldMinDelayMicroseconds;
+				=> GestureRecognizer.IsLongPress(down.Timestamp, current.Timestamp);
 			#endregion
 		}
 	}

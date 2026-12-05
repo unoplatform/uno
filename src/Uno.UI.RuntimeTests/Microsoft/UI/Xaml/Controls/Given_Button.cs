@@ -301,6 +301,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 #endif
 
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Touch_Hold_Without_ContextFlyout_Then_Click()
+		{
+			var SUT = new Button { Content = "text" };
+			var clickCount = 0;
+			SUT.Click += (_, _) => clickCount++;
+
+			await UITestHelper.Load(SUT);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			// Unlike a ListViewItem, a Button clicks on a touch hold which opens no menu: WinUI's ButtonBase clicks on the
+			// unhandled RightTapped, while Uno clicks on the release as it doesn't implement GestureFollowing yet.
+			await finger.Hold(SUT.GetAbsoluteCenter());
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, clickCount);
+		}
+
 #if HAS_UNO
 		[TestMethod]
 		public async Task When_Button_Flyout_TemplateBinding()
@@ -407,6 +430,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await TestServices.WindowHelper.WaitForIdle();
 
 			return (firstButton, secondButton);
+		}
+
+		[TestMethod]
+		[DataRow(true)]
+		[DataRow(false)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26613")]
+		public async Task When_Moved_Then_CanExecute_False_Button_Stays_Disabled(bool moveParentPanel)
+		{
+			var hostA = new UserControl { IsEnabled = true };
+			var hostB = new UserControl();
+			var button = new Button { Content = "cmd", Command = new DelegateCommand(canExecute: _ => false) };
+			var panel = new Grid();
+			FrameworkElement moved = moveParentPanel ? panel : button;
+			if (moveParentPanel)
+			{
+				panel.Children.Add(button);
+			}
+
+			hostA.Content = moved;
+			TestServices.WindowHelper.WindowContent = new StackPanel { Children = { hostA, hostB } };
+			await TestServices.WindowHelper.WaitForLoaded(button);
+			Assert.IsFalse(button.IsEnabled, "Button whose command can't execute, before the move");
+
+			hostA.Content = null;
+			hostB.Content = moved;
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(button.IsEnabled, "Button whose command can't execute, after the move");
 		}
 
 		public class IsExecutingCommand : ICommand

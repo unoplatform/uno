@@ -6,15 +6,65 @@ uid: Uno.Development.MigratingFromPreviousReleases
 
 To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.Development.UpgradeUnoNuget).
 
+## Uno Platform 7.1
+
+### Removal of `StackLayout.DisableVirtualization`
+
+`StackLayout.DisableVirtualization` was an Uno Platform-only inverse of `IsVirtualizationEnabled`, and WinUI has no such property. It has been removed so `StackLayout` matches the WinUI API. Replace `layout.DisableVirtualization = value` with `layout.IsVirtualizationEnabled = !value`.
+
+This change is tracked by [issue #26577](https://github.com/unoplatform/uno/issues/26577).
+
+### `Uno.WinUI.GooglePlay` no longer references Play Core
+
+`Uno.WinUI.GooglePlay` (the `GooglePlay` Uno Feature) now depends on `Xamarin.Google.Android.Play.Review` instead of the deprecated `Xamarin.Google.Android.Play.Core`, which Google Play Console flags as incompatible with `targetSdkVersion` 34 and higher. No code change is needed for [in-app reviews](xref:Uno.Features.StoreContext).
+
+If your app used other Play Core APIs, such as in-app updates or Play Asset/Feature Delivery, and relied on `Uno.WinUI.GooglePlay` to bring in `Xamarin.Google.Android.Play.Core`, reference the matching split package instead (for example `Xamarin.Google.Android.Play.App.Update`). See [Google's migration guide](https://developer.android.com/guide/playcore#playcore-migration).
+
+This change is tracked by [issue #24948](https://github.com/unoplatform/uno/issues/24948).
+
+### Visual tree helpers moved to `Uno.UI.Extras`
+
+The visual tree helpers in the `Uno.UI.Extensions` namespace (`TreeGraph`, `FindFirstAncestor`, `FindFirstDescendant`, `EnumerateDescendants`, ...) and `PrettyPrint` moved from `Uno.UI` to `Uno.UI.Extras`, which ships in the `Uno.WinUI` package. They are now public on every target, WinAppSDK included, and the `ViewExtensions` class is renamed `VisualTreeExtensions`. The namespace doesn't change, so calls written as extension methods, such as `element.TreeGraph()`, compile as before. Libraries that call them need to be recompiled, since the types moved to another assembly.
+
+The other changes are:
+
+- Calls that name the class: `ViewExtensions.TreeGraph(element)` becomes `VisualTreeExtensions.TreeGraph(element)`, and `using static Uno.UI.Extensions.ViewExtensions;` becomes `using static Uno.UI.Extensions.VisualTreeExtensions;`.
+- `Uno.UI.ViewExtensions.EnumerateAllChildren(maxDepth)` is now `VisualTreeExtensions.EnumerateRawDescendants(maxDepth)`, in the `Uno.UI.Extensions` namespace. It no longer stops at 20 levels by default; pass `maxDepth: 20` to keep that limit. The overload that takes a selector is removed; filter the result with LINQ instead. Unlike `EnumerateDescendants`, it also returns the placeholders that `x:Load` leaves for elements not loaded yet.
+- `GetVisualAncestry()` is removed. Use `EnumerateVisualTreeAncestors().OfType<UIElement>()`, which follows `VisualTreeHelper.GetParent`: from a list item, it also returns the list's panel and `ScrollViewer`.
+- `AsNativeView()` is removed. Use `element as DependencyObject`.
+- `FindFirstAncestorOrThrow` and `FindFirstDescendantOrThrow` throw `InvalidOperationException` instead of `Exception`, and `T` must be a reference type. Code that catches `Exception` still works.
+- `TreeGraph()` without a describer now lists only the values that differ from their defaults (`VisualTreeExtensions.DescribeLayout`). Pass `VisualTreeExtensions.DescribeVisual` for borders, backgrounds and visual states.
+- `TryGetDpValue` is now public. It returns `false` when the property's value isn't of the requested type, instead of throwing.
+- `PrettyPrint.FormatObject` is renamed `FormatValue`, and `PrettyPrint.FormatData` is removed. Use `o?.GetType().Name` instead.
+- `UIElement.ShowLocalVisualTree()`, which only existed in Debug builds of Uno Platform, is removed. Use `TreeGraph()`.
+- `BinderReferenceHolder.GetInactiveChildViewBinders()` and `GetInactiveChildInstancesOfType<T>()` are removed. They threw `NotImplementedException` as soon as a tracked view was active.
+
+See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree) for how to use `TreeGraph`.
+
 ## Uno Platform 7.0
 
 Uno Platform 7.0 is the Skia-unification major release: Skia is the rendering engine on every
 target, the native Android, iOS/UIKit and WebAssembly DOM renderers are retired, and the public
-API surface is realigned with WinUI. It carries the breaking changes deferred since 2022, so
-plan for a recompile of every Uno-dependent library rather than a drop-in package bump.
+API surface is realigned with WinUI.
 
-**[Read the full "Migrating to Uno Platform 7.0" guide](xref:Uno.Development.MigratingToUno7)**
-for the removed APIs, type-hierarchy changes, behavioral changes and the migration checklist.
+**[Follow the "Migrating to Uno Platform 7.0" guide](xref:Uno.Development.MigratingToUno7)**
+for the upgrade steps. It links to the removed APIs, type-hierarchy changes, behavioral changes and the full migration checklist.
+
+Uno Themes, Uno Toolkit and Uno Extensions also move to a new major with 7.0. See their upgrade notes: [Uno Themes 9](xref:Uno.Themes.Material.Migration#upgrading-to-uno-themes-v9), [Uno Toolkit 11](xref:Toolkit.Migration#upgrading-to-uno-toolkit-110) and [Uno Extensions 8](xref:Uno.Extensions.Migration#upgrading-to-extensions-80).
+
+### .NET 11
+
+Uno Platform 7.0 supports **.NET 11**. .NET 10 remains the default for new projects, and you can create .NET 11 projects with the project wizard or the CLI (`dotnet new unoapp -tfm net11.0`).
+
+- Use the latest Uno Platform 7.0 service release: the first 7.0 releases were built against .NET 11 release candidates.
+- Moving to .NET 11 requires the **.NET 11 SDK** along with:
+  - **Visual Studio** — [Visual Studio 2026](https://visualstudio.microsoft.com/) version **18.12** or later.
+  - **Visual Studio Code** — the latest version of [Visual Studio Code](https://code.visualstudio.com/Download) and the [C# Dev Kit](https://marketplace.visualstudio.com/items?itemName=ms-dotnettools.csdevkit) extension.
+  - **Rider** — version **2026.3** or later.
+- On .NET 11, Android and iOS apps run on the CoreCLR runtime instead of Mono, so Mono-specific build properties no longer apply.
+- To migrate your project to .NET 11, see our [migration guide](xref:Uno.Development.MigratingFromNet10ToNet11).
+
+For an up-to-date list of **known issues** when using **.NET 11** with Uno Platform, please refer to our [Health Status page](https://aka.platform.uno/health-status).
 
 ## Uno Platform 6.6
 
@@ -41,6 +91,21 @@ This change was introduced in [PR #22377](https://github.com/unoplatform/uno/pul
 On the Linux Framebuffer target, the default mouse wheel scroll direction is now inverted from the raw device values, so scrolling behaves consistently with the other targets. If your app relied on the previous direction, call `ReverseMouseWheel()` on the Framebuffer host builder to restore it.
 
 This change was introduced in [PR #22924](https://github.com/unoplatform/uno/pull/22924).
+
+### Element-level theming on Skia and WebAssembly
+
+Uno Platform 6.6 implements WinUI-compatible element-level theming on the Skia and WebAssembly targets. Setting `FrameworkElement.RequestedTheme` — including on the root element, which is what `Uno.Toolkit.UI.SystemThemeHelper.SetApplicationTheme`/`SetRootTheme` do — now themes that element's subtree only, exactly as it does on WinUI.
+
+Previously, setting the root element's `RequestedTheme` also switched the application-level theme (an Uno-specific behavior WinUI never had). After upgrading:
+
+- `Application.Current.RequestedTheme` no longer changes when a root element's theme is set. It keeps reporting the application-level theme, which follows the OS unless set in the `Application` constructor.
+- Programmatic resource lookups (`ResourceDictionary` indexer/`TryGetValue`, or helpers such as the Community Toolkit's `FindResource`) keep resolving `ThemeDictionaries` against the application-level theme, matching WinUI. The UI itself still updates: `{ThemeResource}` references inside the themed subtree re-resolve against the element theme.
+
+If your code — tests in particular — needs the theme-specific value of a resource, read the effective value from an element in the themed subtree (`element.ActualTheme`, or a theme-bound property such as a control's `Foreground`), or query the theme dictionary explicitly, for example `(ResourceDictionary)resources.ThemeDictionaries["Dark"]`.
+
+The native Android and native iOS UI targets retain the previous behavior.
+
+This change was introduced in [PR #22803](https://github.com/unoplatform/uno/pull/22803).
 
 ### Uno.Extensions MVUX bindable generation tool
 
@@ -194,6 +259,9 @@ In your project, you may need to add the following lines (or uncomment them if y
     <WindowsSdkPackageVersion>10.0.19041.38</WindowsSdkPackageVersion>
 </PropertyGroup>
 ```
+
+> [!NOTE]
+> When you migrate to Uno Platform 7.0, remove this property: the `Uno.Sdk` picks the Windows SDK projection, and `.38` can fail with `CS1705`. See [The Windows SDK projection is picked by the `Uno.Sdk`](xref:Uno.Development.MigratingToUno7.ProjectSetup#the-windows-sdk-projection-is-picked-by-the-unosdk).
 
 Additionally, you may also get the following error message:
 

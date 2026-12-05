@@ -37,6 +37,19 @@ public partial class BindingTests
 	}
 
 	[TestMethod]
+	public async Task When_Binding_Setter_Values_In_VisualState()
+	{
+		var SUT = new VisualStateSetterBindingsPage();
+		await UITestHelper.Load(SUT);
+
+		VisualStateManager.GoToState(SUT, "SideVisible", useTransitions: false);
+		await UITestHelper.WaitForIdle();
+
+		Assert.AreEqual(0.5, SUT.Side.Opacity, "First setter binding");
+		Assert.AreEqual(new GridLength(120), SUT.SideColumn.Width, "Second setter binding");
+	}
+
+	[TestMethod]
 	public async Task When_BindingShouldBeAppliedOnPropertyChangedEvent()
 	{
 		var SUT = new BindingShouldBeAppliedOnPropertyChangedEvent();
@@ -130,6 +143,25 @@ public partial class BindingTests
 
 		var myBtn = SUT.myBtn;
 		myBtn.DataContext = "Hello";
+		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)myBtn.Foreground).Color);
+
+		using (ThemeHelper.UseDarkTheme())
+		{
+			Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)myBtn.Foreground).Color);
+		}
+
+		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)myBtn.Foreground).Color);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_FallbackValueThemeResource_Binding_Set_Again()
+	{
+		var SUT = new FallbackValueThemeResource();
+		await UITestHelper.Load(SUT);
+
+		var myBtn = SUT.myBtn;
+		myBtn.SetBinding(Control.ForegroundProperty, myBtn.GetBindingExpression(Control.ForegroundProperty).ParentBinding);
 		Assert.AreEqual(Microsoft.UI.Colors.Red, ((SolidColorBrush)myBtn.Foreground).Color);
 
 		using (ThemeHelper.UseDarkTheme())

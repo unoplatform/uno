@@ -218,7 +218,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 	/// </summary>
 	internal Win32RawElementProvider? GetOrCreateProvider(UIElement element)
 	{
-		if (!IsAccessibilityEnabled || Volatile.Read(ref _providerCleanupDepth) > 0)
+		if (!IsAccessibilityEnabled)
 		{
 			return null;
 		}
@@ -226,6 +226,11 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 		if (TryGetLiveProvider(element, out var existing))
 		{
 			return existing;
+		}
+
+		if (IsCleaningUpProviders)
+		{
+			return FindLiveProviderForCachedPeer(element);
 		}
 
 		var peer = element.GetOrCreateAutomationPeer();
@@ -275,7 +280,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 
 	internal Win32RawElementProvider? GetProvider(UIElement element)
 	{
-		if (!IsAccessibilityEnabled || Volatile.Read(ref _providerCleanupDepth) > 0)
+		if (!IsAccessibilityEnabled)
 		{
 			return null;
 		}
@@ -283,6 +288,11 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 		if (TryGetLiveProvider(element, out var provider))
 		{
 			return provider;
+		}
+
+		if (IsCleaningUpProviders)
+		{
+			return FindLiveProviderForCachedPeer(element);
 		}
 
 		var peer = element.GetOrCreateAutomationPeer();
@@ -302,9 +312,14 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 
 	private Win32RawElementProvider? GetOrCreateProviderForResolvedPeer(AutomationPeer resolvedPeer)
 	{
-		if (!IsAccessibilityEnabled || Volatile.Read(ref _providerCleanupDepth) > 0)
+		if (!IsAccessibilityEnabled)
 		{
 			return null;
+		}
+
+		if (IsCleaningUpProviders)
+		{
+			return FindLiveProviderForResolvedPeer(resolvedPeer);
 		}
 
 		// Fast path: already have a provider keyed by this exact peer.
@@ -358,6 +373,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			_liveProviders.TryAdd(provider, 0);
 			RegisterProviderOwner(element, provider);
 			_peerProviders.AddOrUpdate(canonicalPeer, provider);
+			SeedAutomaticPropertyBaseline(canonicalPeer);
 
 			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
@@ -375,6 +391,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			var provider = new Win32RawElementProvider(element, _hwnd, isRoot: false, this, resolvedPeer, isVirtualPeer: true);
 			_liveProviders.TryAdd(provider, 0);
 			_peerProviders.AddOrUpdate(resolvedPeer, provider);
+			SeedAutomaticPropertyBaseline(resolvedPeer);
 
 			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
@@ -383,6 +400,31 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 
 			return provider;
 		}
+	}
+
+	// UiaDisconnectProvider calls back into the provider it disconnects (e.g. Navigate(Parent)), so lookups
+	// made during CleanupProviders must find connected providers without creating or registering any.
+	private bool IsCleaningUpProviders => Volatile.Read(ref _providerCleanupDepth) > 0;
+
+	private Win32RawElementProvider? FindLiveProviderForCachedPeer(UIElement element)
+		=> element.CachedAutomationPeer is { } peer
+			? FindLiveProviderForResolvedPeer(peer.ResolveProviderPeer(resolveEventsSource: true))
+			: null;
+
+	private Win32RawElementProvider? FindLiveProviderForResolvedPeer(AutomationPeer resolvedPeer)
+	{
+		if (TryGetLiveProvider(resolvedPeer, out var byPeer))
+		{
+			return byPeer;
+		}
+
+		// Same match as the element-keyed reuse in GetOrCreateProviderForResolvedPeer, so a virtual
+		// peer never resolves to the provider of the element that hosts it.
+		return resolvedPeer.TryGetProviderOwner(out var owner)
+			&& TryGetLiveProvider(owner, out var byOwner)
+			&& byOwner.RepresentsPeer(resolvedPeer)
+				? byOwner
+				: null;
 	}
 
 	private void RegisterProviderOwner(UIElement owner, Win32RawElementProvider provider)
@@ -951,7 +993,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 	{
 		try
 		{
-			_ = Win32UIAutomationInterop.UiaRaiseStructureChangedEvent(provider, type, runtimeId);
+			_ = Win32UIAutomationInterop.UiaRaiseStructureChangedEvent(provider, type, runtimeId, runtimeId?.Length ?? 0);
 		}
 		catch (Exception ex)
 		{
@@ -998,6 +1040,39 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 		}
 
 		return null;
+	}
+
+	// A peer with no provider can't deliver events (NotifyPropertyChangedEvent drops them), so layout skips it;
+	// its baseline is refreshed when the provider is created (SeedAutomaticPropertyBaseline).
+	// Keep in step with the lookup NotifyPropertyChangedEvent delivers through: this gate may skip a peer only
+	// when that lookup finds no provider, and is deliberately looser for EventsSource peers (see below).
+	protected override bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer)
+	{
+		// A peer that reports through another peer's provider (EventsSource) can't be seeded: nothing lists
+		// the peers pointing at a source. Keep evaluating it on every arrange.
+		if (!ReferenceEquals(peer.ResolveProviderPeer(resolveEventsSource: true), peer))
+		{
+			return true;
+		}
+
+		return FindExistingProviderForPeer(peer) is not null;
+	}
+
+	// Refreshes the baseline raising nothing, so a client reading the new provider is notified of the next
+	// change only. UIA calls providers on the UI thread (UseComThreading), so this runs inline; IsOffscreen
+	// reads the visual tree, so anywhere else it is queued.
+	private void SeedAutomaticPropertyBaseline(AutomationPeer peer)
+	{
+		if (!_dispatcherQueue.HasThreadAccess)
+		{
+			_dispatcherQueue.TryEnqueue(() => SeedAutomaticPropertyBaseline(peer));
+			return;
+		}
+
+		if (!IsDisposed)
+		{
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: false);
+		}
 	}
 
 	// ──────────────────────────────────────────────────────────────
@@ -1064,6 +1139,7 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 			ExplicitType: nativeType));
 	}
 
+	// Delivery lookup: CanReceiveAutomaticPropertyChanges must never skip a peer this finds a provider for.
 	public override void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
 	{
 		if (!IsAccessibilityEnabled)
