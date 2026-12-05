@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Uno.Foundation.Logging;
 using Uno.Helpers;
 
 namespace Uno.UI.Runtime;
@@ -330,8 +331,22 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			return;
 		}
 
-		ReemitDescendantPositions(scrollSource);
+		OnScrollSourceViewChanged(scrollSource);
 	}
+
+	/// <summary>
+	/// Called when a subscribed ScrollViewer / ScrollPresenter changed its view. Platforms that position
+	/// nodes in screen coordinates re-emit every descendant; platforms that nest nodes in a native
+	/// scroller can narrow it to the nodes that actually moved.
+	/// </summary>
+	protected virtual void OnScrollSourceViewChanged(UIElement scrollSource)
+		=> ReemitDescendantPositions(scrollSource);
+
+	/// <summary>
+	/// Whether <see cref="OnSizeOrOffsetChanged"/> is being called by the scroll re-emit walk, which visits every
+	/// descendant of the scrolled element, rather than by an actual offset or size change.
+	/// </summary>
+	protected bool IsReemittingDescendantPositions { get; private set; }
 
 	// Called on the UI thread from the scroll notification path only; the shared stack is
 	// reused to avoid per-scroll allocations and is not safe for re-entrant use.
@@ -343,18 +358,26 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			_reemitStack.Push(child);
 		}
 
-		while (_reemitStack.Count > 0)
+		IsReemittingDescendantPositions = true;
+		try
 		{
-			var child = _reemitStack.Pop();
-			if (child.Visual is ContainerVisual childVisual)
+			while (_reemitStack.Count > 0)
 			{
-				OnSizeOrOffsetChanged(childVisual);
-			}
+				var child = _reemitStack.Pop();
+				if (child.Visual is ContainerVisual childVisual)
+				{
+					OnSizeOrOffsetChanged(childVisual);
+				}
 
-			foreach (var descendant in child.GetChildren())
-			{
-				_reemitStack.Push(descendant);
+				foreach (var descendant in child.GetChildren())
+				{
+					_reemitStack.Push(descendant);
+				}
 			}
+		}
+		finally
+		{
+			IsReemittingDescendantPositions = false;
 		}
 	}
 
@@ -421,7 +444,10 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 
 			foreach (var owner in owners)
 			{
-				owner.CachedAutomationPeer?.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+				if (owner.CachedAutomationPeer is { } peer && ShouldRaiseAutomaticPropertyChanges(peer))
+				{
+					peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+				}
 			}
 		}
 		finally
@@ -430,6 +456,35 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 			_spareAutomaticPropertyOwners = owners;
 		}
 	}
+
+	// Lets a platform skip peers whose events no client can receive. An override that returns false must
+	// refresh the peer's baseline (RaiseAutomaticPropertyChanges with firePropertyChangedEvents: false)
+	// before it starts returning true, or the first change is compared with a stale value.
+	protected virtual bool CanReceiveAutomaticPropertyChanges(AutomationPeer peer) => true;
+
+	// The gate calls peer code (EventsSource, GetParent), so like RaiseAutomaticPropertyChanges it must not
+	// throw into layout. On a failure, raise as before.
+	private bool ShouldRaiseAutomaticPropertyChanges(AutomationPeer peer)
+	{
+		try
+		{
+			return CanReceiveAutomaticPropertyChanges(peer);
+		}
+		catch (Exception ex) when (ex is not OutOfMemoryException)
+		{
+			// The first failure is visible by default, later ones (once per peer per flush) only at Debug.
+			var level = _hasLoggedGateFailure ? LogLevel.Debug : LogLevel.Warning;
+			_hasLoggedGateFailure = true;
+			if (this.Log().IsEnabled(level))
+			{
+				this.Log().Log(level, $"CanReceiveAutomaticPropertyChanges failed for {peer.GetType().Name}, raising anyway: {ex}");
+			}
+
+			return true;
+		}
+	}
+
+	private bool _hasLoggedGateFailure;
 
 	// ──────────────────────────────────────────────────────────────
 	//  Shared: IAutomationPeerListener — Property change routing
@@ -590,6 +645,31 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		OnAccessibilityViewChanged(element, oldValue, newValue);
 	}
 
+	public void NotifyOwnerPropertyChanged(
+		UIElement element,
+		AutomationProperty automationProperty,
+		object oldValue,
+		object newValue)
+	{
+		if (_isDisposed || !IsAccessibilityEnabled)
+		{
+			return;
+		}
+
+		OnOwnerPropertyChanged(element, automationProperty, oldValue, newValue);
+	}
+
+	/// <summary>
+	/// An attached automation property changed on an element without an automation peer.
+	/// </summary>
+	protected virtual void OnOwnerPropertyChanged(
+		UIElement element,
+		AutomationProperty automationProperty,
+		object oldValue,
+		object newValue)
+	{
+	}
+
 	public virtual void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId)
 	{
 		if (_isDisposed || !IsAccessibilityEnabled)
@@ -731,7 +811,10 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 		// which re-evaluates IsEnabled/IsOffscreen/Name/ItemStatus and raises PropertyChanged
 		// for any that changed. Platform subclasses that maintain a provider-level children
 		// cache (Win32) additionally drop it; see Win32Accessibility.NotifyInvalidatePeer.
-		peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+		if (ShouldRaiseAutomaticPropertyChanges(peer))
+		{
+			peer.RaiseAutomaticPropertyChanges(firePropertyChangedEvents: true);
+		}
 	}
 
 	public virtual bool ListenerExistsHelper(AutomationEvents eventId)

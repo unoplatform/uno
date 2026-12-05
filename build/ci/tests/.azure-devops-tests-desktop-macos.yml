@@ -10,6 +10,8 @@ parameters:
   testResultLabel: ''
   # 'WebGPU' runs the app on the WebGPU backend (Metal).
   renderer: 'Skia'
+  # Runs on the flat-rate Intel agents instead of the per-minute Apple silicon pool. The job has no Xcode step.
+  useFlatRatePool: false
 
 jobs:
 
@@ -21,9 +23,13 @@ jobs:
     # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); master runs it always.
     condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))
 
-  pool:
-    name: 'GitHub-hosted Agents'
-    vmImage: ${{ parameters.vmMacImage }}
+  ${{ if eq(parameters.useFlatRatePool, true) }}:
+    pool:
+      vmImage: 'macOS-26'
+  ${{ else }}:
+    pool:
+      name: 'GitHub-hosted Agents'
+      vmImage: ${{ parameters.vmMacImage }}
 
   variables:
     SamplesAppArtifactName: samplesapp-desktop-skia
@@ -75,10 +81,11 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'macOS ${{ parameters.renderer }} Runtime Tests'
+      testRunTitle: 'macOS (JIT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-macos${{ parameters.testResultLabel }}-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1

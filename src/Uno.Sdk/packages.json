@@ -15,6 +15,7 @@
 			"Uno.WinUI.Runtime.Linux.FrameBuffer",
 			"Uno.WinUI.Runtime.MacOS",
 			"Uno.WinUI.Runtime.Win32",
+			"Uno.WinUI.Runtime.Wayland",
 			"Uno.WinUI.Runtime.X11",
 			"Uno.WinUI.Runtime.Android",
 			"Uno.WinUI.Runtime.AppleUIKit",
@@ -79,7 +80,7 @@
 	},
 	{
 		"group": "settings",
-		"version": "2.0.1",
+		"version": "2.0.6",
 		"packages": [
 			"Uno.Settings.DevServer"
 		]
@@ -92,8 +93,16 @@
 		]
 	},
 	{
+		"group": "hottesting",
+		"version": "0.1.0-dev.210",
+		"packages": [
+			"Uno.HotTesting",
+			"Uno.HotTesting.Extensions"
+		]
+	},
+	{
 		"group": "SkiaSharp",
-		"version": "4.156.0",
+		"version": "4.158.1",
 		"packages": [
 			"SkiaSharp.Skottie",
 			"SkiaSharp.Views.WinUI",
@@ -108,7 +117,7 @@
 	},
 	{
 		"group": "HarfBuzzSharp",
-		"version": "14.4.0.100",
+		"version": "15.0.0.1",
 		"packages": [
 			"HarfBuzzSharp.NativeAssets.Android",
 			"HarfBuzzSharp.NativeAssets.iOS",
@@ -341,7 +350,7 @@
 	},
 	{
 		"group": "Extensions",
-		"version": "8.0.1",
+		"version": "8.1.0-dev.42",
 		"packages": [
 			"Uno.Extensions.Authentication.WinUI",
 			"Uno.Extensions.Authentication.MSAL.WinUI",
@@ -352,6 +361,7 @@
 			"Uno.Extensions.Http.WinUI",
 			"Uno.Extensions.Http.Refit",
 			"Uno.Extensions.Http.Kiota",
+			"Uno.Extensions.Aspire",
 			"Uno.Extensions.Localization.WinUI",
 			"Uno.Extensions.Logging.WinUI",
 			"Uno.Extensions.Maui.WinUI",
