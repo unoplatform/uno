@@ -160,8 +160,9 @@ internal readonly partial struct UnicodeText
 		}
 
 		var atEnd = index >= contentEnd;
-		var cluster = GetClusterAt(Math.Clamp(atEnd ? contentEnd - 1 : index, line.start, contentEnd - 1));
-		var left = GetClusterLeft(lineIndex, cluster);
+		var clusterIndex = GetClusterIndexAt(Math.Clamp(atEnd ? contentEnd - 1 : index, line.start, contentEnd - 1));
+		ref readonly var cluster = ref _clusters[clusterIndex];
+		var left = GetClusterLeft(lineIndex, clusterIndex);
 		var clusterLength = Math.Max(1, cluster.end - cluster.start);
 		var fraction = atEnd ? 1 : (float)Math.Clamp(index - cluster.start, 0, clusterLength) / clusterLength;
 		return cluster.rtl ? left + cluster.width * (1 - fraction) : left + cluster.width * fraction;
@@ -240,7 +241,7 @@ internal readonly partial struct UnicodeText
 		return objects;
 	}
 
-	private float GetClusterLeft(int lineIndex, in Cluster cluster)
+	private float GetClusterLeft(int lineIndex, int clusterIndex)
 		=> GetAlignmentOffsetForLine(_lines[lineIndex])
-			+ (cluster.indexInLine == 0 ? 0 : _prefixSummedWidths[_lines[lineIndex].clusterStart + cluster.indexInLine - 1]);
+			+ (clusterIndex == _lines[lineIndex].clusterStart ? 0 : _prefixSummedWidths[clusterIndex - 1]);
 }
