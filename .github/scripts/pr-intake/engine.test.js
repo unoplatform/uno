@@ -99,41 +99,41 @@ test('parseCommands finds trigger lines outside code fences', () => {
 	]);
 });
 
-function apply(body, access, state = emptyState()) {
-	const outcomes = applyCommands(parseCommands(body, '/intake'), {
+async function apply(body, access, state = emptyState()) {
+	const outcomes = await applyCommands(parseCommands(body, '/intake'), {
 		commands: COMMANDS, checks: CHECKS, state, actor: 'alice', actorAccess: access, now: '2026-12-02T00:00:00Z', trigger: '/intake',
 	});
 	return { outcomes, state };
 }
 
-test('ignore/unignore by the author', () => {
+test('ignore/unignore by the author', async () => {
 	const author = { isAuthor: true, isWriter: false };
-	const { outcomes, state } = apply('/intake ignore "Issue linked" "Docs tooling, no issue"', author);
+	const { outcomes, state } = await apply('/intake ignore "Issue linked" "Docs tooling, no issue"', author);
 	assert.ok(outcomes[0].ok);
 	assert.deepEqual(state.waivers['issue-linked'], { reason: 'Docs tooling, no issue', by: 'alice', at: '2026-12-02T00:00:00Z' });
-	const undo = apply('/intake unignore issue-linked', author, state);
+	const undo = await apply('/intake unignore issue-linked', author, state);
 	assert.ok(undo.outcomes[0].ok);
 	assert.deepEqual(undo.state.waivers, {});
 });
 
-test('ignore: maintainers may, others may not', () => {
-	assert.ok(apply('/intake ignore title "ok"', { isAuthor: false, isWriter: true }).outcomes[0].ok);
-	const denied = apply('/intake ignore title "ok"', { isAuthor: false, isWriter: false });
+test('ignore: maintainers may, others may not', async () => {
+	assert.ok((await apply('/intake ignore title "ok"', { isAuthor: false, isWriter: true })).outcomes[0].ok);
+	const denied = await apply('/intake ignore title "ok"', { isAuthor: false, isWriter: false });
 	assert.ok(!denied.outcomes[0].ok);
 	assert.deepEqual(denied.state.waivers, {});
 });
 
-test('ignore: rejects unknown, non-waivable and reason-less requests', () => {
+test('ignore: rejects unknown, non-waivable and reason-less requests', async () => {
 	const author = { isAuthor: true, isWriter: false };
-	assert.match(apply('/intake ignore "nope" "x"', author).outcomes[0].message, /Unknown check/);
-	assert.match(apply('/intake ignore "CI green" "flaky"', author).outcomes[0].message, /can't be ignored/);
-	assert.match(apply('/intake ignore title', author).outcomes[0].message, /reason/);
-	assert.match(apply('/intake unignore title', author).outcomes[0].message, /not ignored/);
-	assert.match(apply('/intake frobnicate', author).outcomes[0].message, /Unknown command/);
+	assert.match((await apply('/intake ignore "nope" "x"', author)).outcomes[0].message, /Unknown check/);
+	assert.match((await apply('/intake ignore "CI green" "flaky"', author)).outcomes[0].message, /can't be ignored/);
+	assert.match((await apply('/intake ignore title', author)).outcomes[0].message, /reason/);
+	assert.match((await apply('/intake unignore title', author)).outcomes[0].message, /not ignored/);
+	assert.match((await apply('/intake frobnicate', author)).outcomes[0].message, /Unknown command/);
 });
 
-test('ignore: long reasons are truncated', () => {
-	const { state } = apply(`/intake ignore title "${'x'.repeat(1000)}"`, { isAuthor: true, isWriter: false });
+test('ignore: long reasons are truncated', async () => {
+	const { state } = await apply(`/intake ignore title "${'x'.repeat(1000)}"`, { isAuthor: true, isWriter: false });
 	assert.equal(state.waivers.title.reason.length, 300);
 });
 
