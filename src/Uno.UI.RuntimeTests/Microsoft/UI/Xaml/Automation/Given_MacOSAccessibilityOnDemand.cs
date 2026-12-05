@@ -84,6 +84,52 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25249")]
+	public async Task When_Text_Has_CR_Line_Breaks_Then_Native_Lines_Follow_Them()
+	{
+		var window = new Window();
+		try
+		{
+			var textBox = new TextBox { AcceptsReturn = true, Text = "line one\rline two\r\nline three" };
+			window.Content = textBox;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var textArea = FindByRole(windowHandle, "AXTextArea");
+			Assert.AreNotEqual(nint.Zero, textArea, "the multi-line TextBox must be exposed as a native text area");
+
+			var value = GetString(objc_msgSend(textArea, sel_registerName("accessibilityValue")))!;
+			var lineStarts = new[] { 0, value.IndexOf("line two", StringComparison.Ordinal), value.IndexOf("line three", StringComparison.Ordinal) };
+			Assert.IsTrue(lineStarts[1] > 0 && lineStarts[2] > lineStarts[1], $"unexpected native value '{value}'");
+
+			// Like NSTextView, each line range includes its terminator.
+			var rangeForLine = sel_registerName("accessibilityRangeForLine:");
+			var lineForIndex = sel_registerName("accessibilityLineForIndex:");
+			for (var line = 0; line < 3; line++)
+			{
+				var end = line < 2 ? lineStarts[line + 1] : value.Length;
+				var range = objc_msgSend_range_nint(textArea, rangeForLine, line);
+				Assert.AreEqual(lineStarts[line], (int)range.Location, $"AXRangeForLine({line}).location");
+				Assert.AreEqual(end - lineStarts[line], (int)range.Length, $"AXRangeForLine({line}).length");
+				Assert.AreEqual(line, (int)objc_msgSend_nint(textArea, lineForIndex, lineStarts[line] + 1), $"AXLineForIndex inside line {line}");
+			}
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
 	private static nint FindByRole(nint element, string role)
 	{
 		// Only walk Uno's own nodes; touching AppKit's title bar proxies destabilizes later window teardown.
@@ -140,7 +186,20 @@ public class Given_MacOSAccessibilityOnDemand
 	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
 	private static extern nint objc_msgSend_index(nint receiver, nint selector, nuint index);
 
+	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+	private static extern nint objc_msgSend_nint(nint receiver, nint selector, nint arg);
+
+	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+	private static extern NSRange objc_msgSend_range_nint(nint receiver, nint selector, nint arg);
+
 	[DllImport("/usr/lib/libobjc.A.dylib")]
 	private static extern nint object_getClassName(nint obj);
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NSRange
+	{
+		public nuint Location;
+		public nuint Length;
+	}
 }
 #endif

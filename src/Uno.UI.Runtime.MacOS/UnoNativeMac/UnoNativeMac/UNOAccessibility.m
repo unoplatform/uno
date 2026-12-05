@@ -827,27 +827,21 @@ UNOAccessibilityContext * _Nullable uno_a11y_context_for_window(NSWindow *window
 
 - (NSArray<NSValue *> *)uno_lineRanges {
 	NSString *text = [self uno_textContent];
-	if (text.length == 0) {
-		return @[[NSValue valueWithRange:NSMakeRange(0, 0)]];
-	}
 
+	// Like NSTextView, a line includes its terminator, and a trailing terminator starts an empty last line.
+	// Uno's text controls break lines with \r (like WinUI), so this must not look for \n alone.
 	NSMutableArray<NSValue *> *ranges = [NSMutableArray array];
 	NSUInteger start = 0;
-	while (start <= text.length) {
-		NSRange searchRange = NSMakeRange(start, text.length - start);
-		NSRange newlineRange = [text rangeOfString:@"\n" options:0 range:searchRange];
-		NSUInteger end = newlineRange.location == NSNotFound ? text.length : newlineRange.location;
+	NSUInteger contentsEnd = 0;
+	while (start < text.length) {
+		NSUInteger end = 0;
+		[text getLineStart:NULL end:&end contentsEnd:&contentsEnd forRange:NSMakeRange(start, 0)];
 		[ranges addObject:[NSValue valueWithRange:NSMakeRange(start, end - start)]];
+		start = end;
+	}
 
-		if (newlineRange.location == NSNotFound) {
-			break;
-		}
-
-		start = newlineRange.location + 1;
-		if (start == text.length) {
-			[ranges addObject:[NSValue valueWithRange:NSMakeRange(start, 0)]];
-			break;
-		}
+	if (text.length == 0 || contentsEnd < text.length) {
+		[ranges addObject:[NSValue valueWithRange:NSMakeRange(text.length, 0)]];
 	}
 
 	return ranges;
