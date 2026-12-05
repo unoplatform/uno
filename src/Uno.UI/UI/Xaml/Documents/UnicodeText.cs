@@ -908,16 +908,6 @@ internal readonly partial struct UnicodeText : IParsedText
 				measuredLineRight = Math.Max(measuredLineRight, (float)markerRight);
 			}
 			maxLineWidth = Math.Max(maxLineWidth, measuredLineRight);
-			for (var node = line.clusterStart; ; node = node.Next!)
-			{
-				node.Value = node.Value with { lineIndex = lineIndex };
-				_indexToCluster.Add((node.Value.start, node.Value.end, node));
-				_clustersInLogicalOrder.Add(node);
-				if (node == line.clusterLast)
-				{
-					break;
-				}
-			}
 		}
 		if (hasEndingParagraphLine)
 		{
@@ -938,7 +928,9 @@ internal readonly partial struct UnicodeText : IParsedText
 			maxLineWidth = Math.Max(maxLineWidth, endingWidth);
 		}
 
-		// One line bidi object (ICU reuses it for each ubidi_setLine) and one cluster buffer serve every line's reordering.
+		// Each line's clusters, into visual order. The line keeps its nodes, and the clusters are moved between them: moving
+		// the nodes would relink every one. Each cluster is written once, and the logical-order tables point where it lands.
+		// One line bidi object (ICU reuses it for each ubidi_setLine) and one set of buffers serve every line.
 		var lineBidi = trivialLtr ? IntPtr.Zero : ICU.GetMethod<ICU.ubidi_open>()();
 		using var lineBidiDisposable = new DisposableStruct<IntPtr>(static bidi =>
 		{
@@ -948,6 +940,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 		}, lineBidi);
 		var nodes = trivialLtr ? null : new List<LinkedListNode<Cluster>>();
+		var logicalClusters = trivialLtr ? null : new List<Cluster>();
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -957,9 +950,15 @@ internal readonly partial struct UnicodeText : IParsedText
 				// Pure-LTR line: visual order == logical order, so the ICU line-BiDi reordering is an identity
 				// relink — only the per-cluster line metadata needs assigning.
 				var trivialIndex = 0;
-				for (var (clusterNode, end) = (line.clusterStart, line.clusterLast.Next); clusterNode != end; clusterNode = clusterNode.Next!)
+				for (var node = line.clusterStart; ; node = node.Next!)
 				{
-					clusterNode!.Value = clusterNode.Value with { rtl = false, indexInLine = trivialIndex++ };
+					node.Value = node.Value with { rtl = false, lineIndex = lineIndex, indexInLine = trivialIndex++ };
+					_indexToCluster.Add((node.Value.start, node.Value.end, node));
+					_clustersInLogicalOrder.Add(node);
+					if (node == line.clusterLast)
+					{
+						break;
+					}
 				}
 				continue;
 			}
@@ -987,64 +986,64 @@ internal readonly partial struct UnicodeText : IParsedText
 			ICU.CheckErrorCode<ICU.ubidi_getLevels>(getLevelsErrorCode);
 			var levelsSpan = new Span<byte>(levels.ToPointer(), bidiLineLimit - bidiLineStart);
 
-			var clusterBeforeBegin = line.clusterStart.Previous;
-
+			// The line's nodes in list order, which is the logical order until they are written, the ellipsis's last.
 			nodes!.Clear();
-			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
+			logicalClusters!.Clear();
+			for (var (clusterNode, end) = (line.clusterStart, ellipsisCluster ?? line.clusterLast.Next); clusterNode != end; clusterNode = clusterNode.Next!)
 			{
-				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[ToBidiIndex(textToBidi, clusterNode.Value.start) - bidiLineStart] % 2 == 1 };
-				var next = clusterNode.Next;
 				nodes.Add(clusterNode);
-				clusterBreaks.Remove(clusterNode);
-				clusterNode = next;
+				logicalClusters.Add(clusterNode.Value);
 			}
-
+			var clusterCount = nodes.Count;
+			var ellipsisValue = ellipsisCluster?.Value;
 			if (ellipsisCluster is not null)
 			{
-				clusterBreaks.Remove(ellipsisCluster);
-				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = lineRtl ? 0 : nodes.Count };
+				nodes.Add(ellipsisCluster);
+			}
+			// The ellipsis ends the line on its side: a right-to-left line starts with it.
+			var visualStart = ellipsisCluster is not null && lineRtl ? 1 : 0;
+
+			// Sorted by the visual index of each cluster's first character (distinct for distinct clusters), visualOrder
+			// holds the logical index of the cluster at each visual position; visualPositions is its inverse.
+			var visualPositions = ArrayPool<int>.Shared.Rent(clusterCount);
+			var visualOrder = ArrayPool<int>.Shared.Rent(clusterCount);
+			for (var index = 0; index < clusterCount; index++)
+			{
+				visualPositions[index] = logicalToVisualMap[ToBidiIndex(textToBidi, logicalClusters[index].start) - bidiLineStart];
+				visualOrder[index] = index;
+			}
+			visualPositions.AsSpan(0, clusterCount).Sort(visualOrder.AsSpan(0, clusterCount));
+			for (var position = 0; position < clusterCount; position++)
+			{
+				var logicalIndex = visualOrder[position];
+				visualPositions[logicalIndex] = position + visualStart;
+				var cluster = logicalClusters[logicalIndex];
+				nodes[position + visualStart].Value = cluster with
+				{
+					rtl = levelsSpan[ToBidiIndex(textToBidi, cluster.start) - bidiLineStart] % 2 == 1,
+					lineIndex = lineIndex,
+					indexInLine = position + visualStart,
+				};
+			}
+			var ellipsisPosition = lineRtl ? 0 : clusterCount;
+			if (ellipsisValue is { } ellipsis)
+			{
+				nodes[ellipsisPosition].Value = ellipsis with { lineIndex = lineIndex, indexInLine = ellipsisPosition };
 			}
 
-			// Into visual order, by the visual index of each cluster's first character (distinct for distinct clusters).
-			var visualIndices = ArrayPool<int>.Shared.Rent(nodes.Count);
-			for (var index = 0; index < nodes.Count; index++)
+			for (var logicalIndex = 0; logicalIndex < clusterCount; logicalIndex++)
 			{
-				visualIndices[index] = logicalToVisualMap[ToBidiIndex(textToBidi, nodes[index].Value.start) - bidiLineStart];
+				var node = nodes[visualPositions[logicalIndex]];
+				_indexToCluster.Add((logicalClusters[logicalIndex].start, logicalClusters[logicalIndex].end, node));
+				_clustersInLogicalOrder.Add(node);
 			}
-			visualIndices.AsSpan(0, nodes.Count).Sort(CollectionsMarshal.AsSpan(nodes));
-			ArrayPool<int>.Shared.Return(visualIndices);
-
-			for (var index = 0; index < nodes.Count; index++)
+			if (ellipsisValue is { } ellipsisInLogicalOrder)
 			{
-				var clusterNode = nodes[index];
-				clusterNode.Value = clusterNode.Value with { indexInLine = index + (ellipsisCluster is not null && lineRtl ? 1 : 0) };
-				var anchorNode = index == 0 ? clusterBeforeBegin : nodes[index - 1];
-				if (anchorNode is null)
-				{
-					clusterBreaks.AddFirst(clusterNode);
-				}
-				else
-				{
-					clusterBreaks.AddAfter(anchorNode, clusterNode);
-				}
+				_indexToCluster.Add((ellipsisInLogicalOrder.start, ellipsisInLogicalOrder.end, nodes[ellipsisPosition]));
+				_clustersInLogicalOrder.Add(nodes[ellipsisPosition]);
 			}
-
-			var newFirstNode = nodes[0];
-			var newLastNode = nodes[^1];
-			if (ellipsisCluster is not null)
-			{
-				if (!lineRtl)
-				{
-					clusterBreaks.AddAfter(nodes[^1], ellipsisCluster);
-					newLastNode = ellipsisCluster;
-				}
-				else
-				{
-					clusterBreaks.AddBefore(nodes[0], ellipsisCluster);
-					newFirstNode = ellipsisCluster;
-				}
-			}
-			lines[lineIndex] = line = line with { clusterStart = newFirstNode, clusterLast = newLastNode };
+			ArrayPool<int>.Shared.Return(visualPositions);
+			ArrayPool<int>.Shared.Return(visualOrder);
 		}
 
 		_xyTable = new List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>(lines.Count);
