@@ -246,6 +246,37 @@ public class Given_BrowserHtmlElement
 
 		Assert.IsNull(result);
 	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24304")]
+	public async Task When_Negotiated_Line_Wheel_Then_Scrolls_By_Lines()
+	{
+		var owner = new ContentControl() { Width = 200, Height = 200 };
+		var SUT = BrowserHtmlElement.CreateHtmlElement("div");
+		SUT.InputPolicy = BrowserHtmlElementInputPolicy.Negotiated;
+		SUT.SetHtmlContent("<div id='scroller' style='height: 150px; overflow-y: auto;'><div style='height: 2000px;'></div></div>");
+		owner.Content = SUT;
+
+		try
+		{
+			WindowHelper.WindowContent = owner;
+			await WindowHelper.WaitForLoaded(owner);
+
+			// Firefox reports wheel notches in lines: one line must scroll more than one CSS pixel.
+			var scrollTop = SUT.ExecuteJavascript(
+				"const scroller = element.querySelector('#scroller');" +
+				"const rect = scroller.getBoundingClientRect();" +
+				"scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 10, deltaY: 1, deltaMode: WheelEvent.DOM_DELTA_LINE }));" +
+				"return scroller.scrollTop.toString();");
+
+			Assert.IsTrue(double.Parse(scrollTop, System.Globalization.CultureInfo.InvariantCulture) > 1, $"A one-line wheel scrolled the native element by {scrollTop}px.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
 
 #endif
