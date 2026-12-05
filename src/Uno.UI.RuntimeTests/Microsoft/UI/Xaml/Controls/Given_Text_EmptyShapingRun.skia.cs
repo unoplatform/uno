@@ -35,6 +35,7 @@ public class Given_Text_EmptyShapingRun
 	[DataRow("00AD", DisplayName = "Soft hyphen")]
 	[DataRow("200F", DisplayName = "Right-to-left mark")]
 	[DataRow("E007F", DisplayName = "Cancel tag")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
 	public async Task When_Text_Ends_In_A_Character_Shaped_To_Nothing(string codepoint)
 	{
 		var ignorable = FromHex(codepoint);
@@ -79,6 +80,7 @@ public class Given_Text_EmptyShapingRun
 	[DataRow("FE0F", DisplayName = "Emoji variation selector")]
 	[DataRow("00AD", DisplayName = "Soft hyphen")]
 	[DataRow("E007F", DisplayName = "Cancel tag")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
 	public async Task When_A_Character_Is_Shaped_To_Nothing_It_Draws_Nothing(string codepoint)
 	{
 		var ignorable = FromHex(codepoint);
@@ -94,6 +96,7 @@ public class Given_Text_EmptyShapingRun
 	[DataRow("200D", DisplayName = "Zero width joiner")]
 	[DataRow("FE0F", DisplayName = "Emoji variation selector")]
 	[DataRow("00AD", DisplayName = "Soft hyphen")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
 	public async Task When_A_Character_Shaped_To_Nothing_Is_In_The_Middle_The_Next_Character_Keeps_Its_Place(string codepoint)
 	{
 		await LoadNoSpaceFont();
@@ -122,6 +125,7 @@ public class Given_Text_EmptyShapingRun
 	[DataRow("301", DisplayName = "Combining mark without a base")]
 	[DataRow("D83D", DisplayName = "Unpaired high surrogate")]
 	[DataRow("DC68", DisplayName = "Unpaired low surrogate")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
 	public async Task When_Text_Ends_In_A_Cut_Sequence(string codepoints)
 	{
 		var sequence = FromHex(codepoints);
@@ -138,6 +142,7 @@ public class Given_Text_EmptyShapingRun
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
 	public async Task When_Width_Changes_The_Reused_Shaping_Keeps_The_Empty_Run()
 	{
 		await LoadNoSpaceFont();
