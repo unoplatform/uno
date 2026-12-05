@@ -18,6 +18,7 @@ using Uno.Foundation.Extensibility;
 using Uno.Logging;
 using Uno.UI.NativeElementHosting;
 using Uno.UI.Runtime;
+using Uno.UI.Runtime.X11;
 using Uno.UI.Xaml.Controls;
 using WebKit;
 using Action = System.Action;
@@ -37,7 +38,13 @@ namespace Uno.UI.WebView.X11;
 
 public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebViewProvider
 {
-	INativeWebView INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter) => new X11NativeWebView(coreWebView2, contentPresenter);
+	INativeWebView? INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter)
+	{
+		// The add-in can be registered under another Linux host (XWayland provides DISPLAY to Wayland apps).
+		return Microsoft.UI.Xaml.Application.Current?.Host is X11ApplicationHost
+			? new X11NativeWebView(coreWebView2, contentPresenter)
+			: null;
+	}
 }
 
 public class X11NativeWebView : INativeWebView
@@ -213,7 +220,16 @@ public class X11NativeWebView : INativeWebView
 
 	~X11NativeWebView()
 	{
-		RunOnGtkThread(() => _window.Close());
+		// _window is null when the constructor threw (e.g. WebKitGTK missing), and then there may be no GTK thread at
+		// all. Never wait on the GTK thread here: a blocked finalizer stalls every finalizer in the process.
+		if (_window is { } window)
+		{
+			GLib.Idle.Add(() =>
+			{
+				window.Close();
+				return false;
+			});
+		}
 	}
 
 	public string DocumentTitle => RunOnGtkThread(() => _webview.Title);

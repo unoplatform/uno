@@ -3,15 +3,15 @@
 		private static _exports: any;
 		private static _imeExports: any;
 		private static readonly isMacOS = navigator?.platform.toUpperCase().includes('MAC') ?? false;
-		// iPadOS 13+ reports itself as a Mac, so touch support is what tells it apart from macOS Safari.
-		private static readonly isIOS = /iP(ad|hone|od)/.test(navigator?.platform ?? "")
-			|| (navigator?.platform === "MacIntel" && (navigator.maxTouchPoints ?? 0) > 1);
 
 		// iOS WebKit scrolls the page to reveal the focused editable, on focus and on every keyboard frame
 		// change. The page is position:fixed, so that scroll pans the whole canvas and shifts hit-testing by
 		// the same amount. Off-screen there is nothing to reveal; the TextBox draws its own caret, selection
 		// and grippers, so the input's position and size are unused there.
-		private static readonly keepsInputOffscreen = BrowserInvisibleTextBoxViewExtension.isIOS;
+		// A getter, so this class doesn't depend on the order the runtime scripts are emitted in.
+		private static get keepsInputOffscreen(): boolean {
+			return BrowserInputHelper.isIOS;
+		}
 		private static readonly offscreenTop = "-10000px";
 
 		// The InputPane drives the bring-into-view of the focused TextBox; the browser's own scroll-to-focus
@@ -37,18 +37,36 @@
 		// a blur immediately followed by a focus is a TextBox-to-TextBox move, and detaching
 		// would needlessly dismiss the soft keyboard (see blur).
 		private static detachGeneration: number = 0;
-		private static isInSelectionChange: boolean;
 		private static acceptsReturn: boolean;
 		private static isComposing: boolean;
+		// Set once the composition changes the text: Gboard marks an existing word as composing (to offer
+		// corrections) without editing it, and the TextBox must not treat that word as new composition text.
+		private static isCompositionReported: boolean;
+		private static compositionText: string = "";
 		private static compositionStart: number = 0;
-		private static suppressNextInput: boolean;
+		private static pendingCompositionStart: number = -1;
+		// The TextBox's text, set while the browser owns the value during a composition (see setText).
+		private static pendingText: string | null = null;
+		// The input's value as last synced with the TextBox, either way. A commit the browser applied without an input
+		// event yet leaves the value ahead of it.
+		private static syncedValue: string | null = null;
+		// Counts the UI thread's writes to the focused input (text, selection), by the TextBox or by accessibility for
+		// the semantic input. A notification queued for the UI thread carries the count it was taken at, so the TextBox
+		// can tell it is behind one of them (see getSelectionState).
+		private static pushGeneration: number = 0;
 		private static enterHandledByKeyDown: boolean;
 		private static compositionGeneration: number = 0;
 
 		private static waitingAsyncOnSelectionChange: boolean;
+		private static waitingSelectionValue: string;
 		private static nextSelectionStart: number;
 		private static nextSelectionEnd: number;
 		private static nextSelectionDirection: "forward" | "backward" | "none";
+
+		// Single ordered chain for all JS→managed text interop in MT mode.
+		// Guarantees callbacks reach managed code in the exact order the browser dispatched the events.
+		// Not used in ST mode.
+		private static interopQueue: Promise<any> = Promise.resolve();
 
 		// Android soft keyboards report all key events with keyCode 229 ("Unidentified").
 		// Text changes are synced via the oninput handler instead.
@@ -64,6 +82,16 @@
 			BrowserInvisibleTextBoxViewExtension._exports.OnNativePaste(source);
 		}
 
+		public static onNativePasteAsync(source: string): void {
+			BrowserInvisibleTextBoxViewExtension.initialize();
+			BrowserInvisibleTextBoxViewExtension.enqueue(async () => {
+				const sourceLimit = await BrowserInvisibleTextBoxViewExtension._exports.GetNativePasteSourceLimitAsync();
+
+				await BrowserInvisibleTextBoxViewExtension._exports.OnNativePasteAsync(
+					source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
+			});
+		}
+
 		public static initialize() {
 			if (BrowserInvisibleTextBoxViewExtension._exports == undefined) {
 				const browserExports = WebAssemblyWindowWrapper.getAssemblyExports();
@@ -74,26 +102,93 @@
 				BrowserInvisibleTextBoxViewExtension.installTrailingClickGuard();
 
 				document.onselectionchange = () => {
-					let input = document.activeElement;
+					const input = document.activeElement;
 					if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
-						BrowserInvisibleTextBoxViewExtension.isInSelectionChange = true;
-
-						if (BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange) {
-							BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange = false;
+						const restoresSelection = BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange
+							&& BrowserInvisibleTextBoxViewExtension.isAssignedValueCaret(input);
+						BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange = false;
+						if (restoresSelection) {
 							input.setSelectionRange(BrowserInvisibleTextBoxViewExtension.nextSelectionStart, BrowserInvisibleTextBoxViewExtension.nextSelectionEnd, BrowserInvisibleTextBoxViewExtension.nextSelectionDirection);
-						}
-						else {
-							if (input.selectionDirection == "backward") {
-								BrowserInvisibleTextBoxViewExtension._exports.OnSelectionChanged(input.selectionEnd, input.selectionStart - input.selectionEnd);
-							} else {
-								BrowserInvisibleTextBoxViewExtension._exports.OnSelectionChanged(input.selectionStart, input.selectionEnd - input.selectionStart);
-							}
+							return;
 						}
 
-						BrowserInvisibleTextBoxViewExtension.isInSelectionChange = false;
+						const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
+						if (WebAssemblyThreading.isThreadingEnabled()) {
+							// Runs later on the UI thread; carries the write count so a notification older than a TextBox write is dropped.
+							const generation = BrowserInvisibleTextBoxViewExtension.pushGeneration;
+							BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnSelectionChangedAsync(start, length, generation));
+						} else {
+							BrowserInvisibleTextBoxViewExtension._exports.OnSelectionChanged(start, length);
+						}
 					}
 				}
 			}
+		}
+
+		public static enqueue(work: () => any): void {
+			// catch() keeps the chain alive if one notification rejects.
+			BrowserInvisibleTextBoxViewExtension.interopQueue =
+				BrowserInvisibleTextBoxViewExtension.interopQueue.then(work).catch(() => { });
+		}
+
+		// Resolves once the UI thread has applied every queued notification, including those a notification queues.
+		public static async whenInteropIdle(): Promise<void> {
+			let tail: Promise<any>;
+			do {
+				tail = BrowserInvisibleTextBoxViewExtension.interopQueue;
+				await tail;
+			} while (tail !== BrowserInvisibleTextBoxViewExtension.interopQueue);
+		}
+
+		private static selectionOf(input: HTMLInputElement | HTMLTextAreaElement): [number, number] {
+			const backward = input.selectionDirection == "backward";
+			const start = backward ? input.selectionEnd : input.selectionStart;
+			const length = backward ? input.selectionStart - input.selectionEnd : input.selectionEnd - input.selectionStart;
+			return [start, length];
+		}
+
+		// [pushGeneration, start, length] of the focused input (the hidden one, or the semantic one under
+		// accessibility), or empty. The UI thread applies the input's notifications later than the browser
+		// sends them, and may have written to the input in between.
+		public static getSelectionState(): number[] {
+			const input = BrowserInvisibleTextBoxViewExtension.focusedInput();
+			if (input == null) {
+				return [];
+			}
+			const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
+			return [BrowserInvisibleTextBoxViewExtension.pushGeneration, start, length];
+		}
+
+		private static focusedInput(): HTMLInputElement | HTMLTextAreaElement | null {
+			const active = document.activeElement;
+			return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement ? active : null;
+		}
+
+		// Counts a write to the focused semantic input: like the hidden input's, it raises its own selectionchange.
+		public static countFocusedInputWrite(input: HTMLInputElement | HTMLTextAreaElement): void {
+			if (document.activeElement === input) {
+				BrowserInvisibleTextBoxViewExtension.pushGeneration++;
+			}
+		}
+
+		public static getValue(): string {
+			return (BrowserInvisibleTextBoxViewExtension.focusedInput() ?? BrowserInvisibleTextBoxViewExtension.inputElement)?.value ?? "";
+		}
+
+		// Assigning the value moves the caret to its end, which the pending restore undoes. Chrome fires no
+		// selectionchange for that, so the restore can still be pending when the user or the IME moves on.
+		private static isAssignedValueCaret(input: HTMLInputElement | HTMLTextAreaElement) {
+			const end = input.value.length;
+			return input.value === BrowserInvisibleTextBoxViewExtension.waitingSelectionValue
+				&& input.selectionStart === end
+				&& input.selectionEnd === end;
+		}
+
+		// A modified deletion (Shift+Delete cuts in Chromium) keeps going through the TextBox.
+		private static isSoftKeyboardDeletion(ev: KeyboardEvent) {
+			return ev.code === ""
+				&& (ev.key === "Backspace" || ev.key === "Delete")
+				&& !ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey;
 		}
 
 		// Neutralizes the touch-only, WebKit-internal race that dismisses the soft keyboard right
@@ -101,15 +196,22 @@
 		// events, but per the Pointer Events spec that does NOT suppress the compatibility
 		// mouse events touch browsers synthesize, so the trailing mousedown still reaches the
 		// canvas and blurs #uno-input. We can't preventDefault it from the pointer path, so we
-		// intercept the mouse event itself, scoped to the single tap that just focused the input.
+		// intercept the mouse event itself, scoped to a touch/pen tap that focused the input or landed
+		// while it was focused.
 		private static installTrailingClickGuard() {
-			// Any new pointer gesture disarms a stale flag, so only the mouse events synthesized
-			// from the very tap that focused the input are ever swallowed. Also records the pointer
+			// Every new pointer gesture re-decides the flag, so only the mouse events synthesized from
+			// a tap the guard covers are ever swallowed. Also records the pointer
 			// type: the bug is exclusive to touch/pen, where the compat mousedown is deferred until
 			// after focus. With a mouse, mousedown precedes focus, so there is nothing to guard.
 			document.addEventListener("pointerdown", (ev: PointerEvent) => {
 				BrowserInvisibleTextBoxViewExtension.lastPointerType = ev.pointerType;
-				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = false;
+				// A touch while the input already has focus (a tap that moves the caret in the focused TextBox)
+				// gets the same deferred compat mousedown, which blurs the input and dismisses the keyboard, so
+				// every other tap would close it. No focusin fires to arm the guard for that tap: arm it here.
+				// A tap that moves focus elsewhere is still honored, since managed code blurs the input itself.
+				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick =
+					(ev.pointerType === "touch" || ev.pointerType === "pen")
+					&& document.activeElement?.id === UnoDomIds.input;
 			}, { capture: true });
 
 			// focusin bubbles (unlike focus), so a single document-level listener catches the
@@ -139,8 +241,7 @@
 			BrowserInvisibleTextBoxViewExtension.acceptsReturn = acceptsReturn;
 			// A previous input may have been removed mid-composition without a compositionend;
 			// never carry that state over to a fresh element.
-			BrowserInvisibleTextBoxViewExtension.isComposing = false;
-			BrowserInvisibleTextBoxViewExtension.suppressNextInput = false;
+			BrowserInvisibleTextBoxViewExtension.resetComposition();
 			const input = document.createElement(acceptsReturn && !isPasswordBox ? "textarea" : "input");
 			// The keydown/keyup handlers capture acceptsReturn by closure; record it so canRetarget
 			// only reuses the element when the captured behavior still matches.
@@ -173,97 +274,222 @@
 			input.style.top = BrowserInvisibleTextBoxViewExtension.keepsInputOffscreen ? BrowserInvisibleTextBoxViewExtension.offscreenTop : "0px";
 			input.style.left = "0px";
 			input.value = text;
+			BrowserInvisibleTextBoxViewExtension.pushGeneration++;
 
 			input.setAttribute("inputmode", inputMode);
 			input.setAttribute("enterkeyhint", enterKeyHint);
 
+			let activeCompositionGeneration = 0;
+			// A replaced input, or a composition superseded by invalidateComposition, must not reach the TextBox that
+			// now owns the shared input.
+			const isActiveComposition = () => input === BrowserInvisibleTextBoxViewExtension.inputElement
+				&& activeCompositionGeneration === BrowserInvisibleTextBoxViewExtension.compositionGeneration;
+
+			// The input's value is the source of truth for the text, composition included: browsers apply the
+			// composition to the value themselves, and event order around compositionend varies by browser.
 			input.oninput = ev => {
-				// During IME composition, text state is managed by the composition event path.
-				// The oninput event still fires but we must skip the normal text sync.
-				// Also suppress the final input event after compositionend (browser fires input after compositionend).
-				if (BrowserInvisibleTextBoxViewExtension.isComposing || BrowserInvisibleTextBoxViewExtension.suppressNextInput) {
-					BrowserInvisibleTextBoxViewExtension.suppressNextInput = false;
-					return;
-				}
 				let input = ev.target as HTMLInputElement;
-				if (input.selectionDirection == "backward") {
-					BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, input.selectionEnd, input.selectionStart - input.selectionEnd);
-				} else {
-					BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, input.selectionStart, input.selectionEnd - input.selectionStart);
-				}
-			};
-
-			input.onpaste = ev => {
-				const source = ev.clipboardData.getData("text");
-				const sourceLimit = BrowserInvisibleTextBoxViewExtension._exports.GetNativePasteSourceLimit();
-				BrowserInvisibleTextBoxViewExtension._exports.OnNativePaste(
-					source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
-				ev.preventDefault();
-			};
-
-			// C# drives focus one-way (StartEntry/EndEntry call focus()/blur()), so a blur the
-			// browser initiates on its own — e.g. tapping outside, or the touch-synthesized
-			// mousedown in issue 1 — is otherwise invisible to the FocusManager and LostFocus
-			// never fires. Report only those; managed-initiated blurs set suppressBlurNotification.
-			input.addEventListener("blur", () => {
-				if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification) {
+				if (input !== BrowserInvisibleTextBoxViewExtension.inputElement) {
+					// A replaced input would push its text into the TextBox that now owns the shared input.
 					return;
 				}
-				BrowserInvisibleTextBoxViewExtension._exports.OnNativeBlur();
-			});
+				if (BrowserInvisibleTextBoxViewExtension.isComposing && isActiveComposition()) {
+					BrowserInvisibleTextBoxViewExtension.syncCompositionFromInput(input);
+				} else {
+					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input);
+				}
+			};
 
-			// Handle Enter key from Android virtual keyboards which don't fire keydown events.
-			// Android keyboards typically fire beforeinput with inputType "insertLineBreak" or "insertParagraph" instead.
-			input.addEventListener("beforeinput", (ev: InputEvent) => {
-				if ((ev.inputType === "insertLineBreak" || ev.inputType === "insertParagraph") && !BrowserInvisibleTextBoxViewExtension.acceptsReturn) {
+			if (WebAssemblyThreading.isThreadingEnabled()) {
+				input.onpaste = ev => {
 					ev.preventDefault();
 
-					BrowserInvisibleTextBoxViewExtension._exports.OnEnterKeyPressed();
-				}
-			});
+					BrowserInvisibleTextBoxViewExtension.onNativePasteAsync(ev.clipboardData.getData("text"));
+				};
+
+				input.addEventListener("blur", (ev: FocusEvent) => {
+					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification
+						|| BrowserInvisibleTextBoxViewExtension.isMovingToOwnSemanticInput(ev)) {
+						return;
+					}
+
+					// Captured now: by the time the UI thread applies it, another TextBox may own the input.
+					const ownerHandle = BrowserInvisibleTextBoxViewExtension.currentHandle;
+					BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnNativeBlurAsync(ownerHandle));
+				});
+
+				// See below.
+				input.addEventListener("beforeinput", (ev: InputEvent) => {
+					if ((ev.inputType === "insertLineBreak" || ev.inputType === "insertParagraph") && !BrowserInvisibleTextBoxViewExtension.acceptsReturn) {
+						ev.preventDefault();
+
+						BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnEnterKeyPressedAsync());
+					}
+				});
+			} else {
+				input.onpaste = ev => {
+					const source = ev.clipboardData.getData("text");
+					const sourceLimit = BrowserInvisibleTextBoxViewExtension._exports.GetNativePasteSourceLimit();
+					BrowserInvisibleTextBoxViewExtension._exports.OnNativePaste(
+						source.length > sourceLimit ? source.substring(0, sourceLimit) : source);
+					ev.preventDefault();
+				};
+
+				// C# drives focus one-way (StartEntry/EndEntry call focus()/blur()), so a blur the
+				// browser initiates on its own — e.g. tapping outside, or the touch-synthesized
+				// mousedown in issue 1 — is otherwise invisible to the FocusManager and LostFocus
+				// never fires. Report only those; managed-initiated blurs set suppressBlurNotification.
+				input.addEventListener("blur", (ev: FocusEvent) => {
+					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification
+						|| BrowserInvisibleTextBoxViewExtension.isMovingToOwnSemanticInput(ev)) {
+						return;
+					}
+					BrowserInvisibleTextBoxViewExtension._exports.OnNativeBlur();
+				});
+
+				// Handle Enter key from Android virtual keyboards which don't fire keydown events.
+				// Android keyboards typically fire beforeinput with inputType "insertLineBreak" or "insertParagraph" instead.
+				input.addEventListener("beforeinput", (ev: InputEvent) => {
+					if ((ev.inputType === "insertLineBreak" || ev.inputType === "insertParagraph") && !BrowserInvisibleTextBoxViewExtension.acceptsReturn) {
+						ev.preventDefault();
+
+						BrowserInvisibleTextBoxViewExtension._exports.OnEnterKeyPressed();
+					}
+				});
+			}
 
 			BrowserInvisibleTextBoxViewExtension.attachTextInputKeyHandlers(input, acceptsReturn);
 
-			let activeCompositionGeneration = 0;
 			input.addEventListener("compositionstart", () => {
+				if (input !== BrowserInvisibleTextBoxViewExtension.inputElement) {
+					return;
+				}
 				activeCompositionGeneration = ++BrowserInvisibleTextBoxViewExtension.compositionGeneration;
+				BrowserInvisibleTextBoxViewExtension.resetComposition();
+				// The IME now drives the selection; a restore pending from an earlier value assignment is stale.
+				BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange = false;
 				BrowserInvisibleTextBoxViewExtension.isComposing = true;
 				BrowserInvisibleTextBoxViewExtension.compositionStart = input.selectionStart ?? 0;
-				BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionStarted();
+				BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
 			});
 
 			input.addEventListener("compositionupdate", (ev: CompositionEvent) => {
-				if (activeCompositionGeneration !== BrowserInvisibleTextBoxViewExtension.compositionGeneration) {
+				if (!isActiveComposition()) {
 					return;
 				}
-				// Use input.selectionStart for cursor position when available,
-				// as the IME may place the caret within the preedit string.
-				const selectionStart = input.selectionStart;
-				const cursorPosition = selectionStart === null
-					? ev.data.length
-					: Math.max(0, Math.min(
-						selectionStart - BrowserInvisibleTextBoxViewExtension.compositionStart,
-						ev.data.length));
-				BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionUpdated(ev.data, cursorPosition);
+				BrowserInvisibleTextBoxViewExtension.compositionText = ev.data ?? "";
+				// Chromium selects the range the composition replaces before dispatching this event, which locates a
+				// re-composed word; reportComposition validates it against the applied text.
+				if (input.selectionStart !== null && input.selectionEnd !== null) {
+					BrowserInvisibleTextBoxViewExtension.pendingCompositionStart = Math.min(input.selectionStart, input.selectionEnd);
+				}
 			});
 
 			input.addEventListener("compositionend", (ev: CompositionEvent) => {
-				if (activeCompositionGeneration !== BrowserInvisibleTextBoxViewExtension.compositionGeneration) {
+				if (!isActiveComposition()) {
 					return;
 				}
-				BrowserInvisibleTextBoxViewExtension.isComposing = false;
-				// The browser fires an input event after compositionend with the committed text.
-				// Suppress it to avoid double-inserting — the commit is handled by OnCompositionCompleted.
-				BrowserInvisibleTextBoxViewExtension.suppressNextInput = true;
-				if (ev.data.length > 0) {
-					BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCompleted(ev.data);
-				} else {
-					BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCanceled();
+				// Firefox dispatches the commit's input event after compositionend. The committed value still belongs
+				// to the composition: the TextBox ends it with its final text, and RichEditBox keeps one undo step.
+				if (input.value !== BrowserInvisibleTextBoxViewExtension.syncedValue) {
+					BrowserInvisibleTextBoxViewExtension.syncCompositionFromInput(input);
+				}
+
+				const wasReported = BrowserInvisibleTextBoxViewExtension.isCompositionReported;
+				const textDiffers = BrowserInvisibleTextBoxViewExtension.pendingText !== null;
+				BrowserInvisibleTextBoxViewExtension.resetComposition();
+				if (wasReported) {
+					const data = ev.data;
+					if (WebAssemblyThreading.isThreadingEnabled()) {
+						BrowserInvisibleTextBoxViewExtension.enqueue(() => data.length > 0
+							? BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCompletedAsync(data)
+							: BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCanceledAsync());
+					} else if (data.length > 0) {
+						BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCompleted(data);
+					} else {
+						BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionCanceled();
+					}
+				}
+				if (textDiffers) {
+					// The TextBox re-applies its edits (a TextChanging filter, MaxLength) to the committed value and
+					// pushes the result to the input.
+					BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input);
 				}
 			});
 
 			document.body.appendChild(input);
 			BrowserInvisibleTextBoxViewExtension.inputElement = input;
+		}
+
+		// Tells the TextBox which part of the input's value is being composed. The composition is applied to the
+		// value by the browser and synced as text, so this only places the composition range (and its underline).
+		private static reportComposition(input: HTMLInputElement | HTMLTextAreaElement) {
+			const text = BrowserInvisibleTextBoxViewExtension.compositionText;
+			if (!BrowserInvisibleTextBoxViewExtension.isCompositionReported && text.length === 0) {
+				return;
+			}
+
+			const value = input.value;
+			const caret = input.selectionStart ?? value.length;
+			const pending = BrowserInvisibleTextBoxViewExtension.pendingCompositionStart;
+			BrowserInvisibleTextBoxViewExtension.pendingCompositionStart = -1;
+			const known = BrowserInvisibleTextBoxViewExtension.compositionStart;
+			// Outside Chromium the selection may not mark the replaced range, and repeated text could match it, so a
+			// composition keeps the start it was first reported at.
+			const candidates = BrowserInvisibleTextBoxViewExtension.isCompositionReported
+				? [known, pending, caret - text.length]
+				: [pending, known, caret - text.length];
+			const start = candidates.find(s => s >= 0 && value.startsWith(text, s)) ?? Math.min(known, value.length);
+			BrowserInvisibleTextBoxViewExtension.compositionStart = start;
+
+			const starts = !BrowserInvisibleTextBoxViewExtension.isCompositionReported;
+			BrowserInvisibleTextBoxViewExtension.isCompositionReported = true;
+			const cursorPosition = Math.max(0, Math.min(caret - start, text.length));
+			if (WebAssemblyThreading.isThreadingEnabled()) {
+				BrowserInvisibleTextBoxViewExtension.enqueue(async () => {
+					if (starts) {
+						await BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionStartedAsync();
+					}
+					await BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionUpdatedAsync(text, cursorPosition, start);
+				});
+			} else {
+				if (starts) {
+					BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionStarted();
+				}
+				BrowserInvisibleTextBoxViewExtension._imeExports.OnCompositionUpdated(text, cursorPosition, start);
+			}
+		}
+
+		private static syncCompositionFromInput(input: HTMLInputElement | HTMLTextAreaElement) {
+			// Before the text sync, so the TextBox knows the change belongs to the composition.
+			BrowserInvisibleTextBoxViewExtension.reportComposition(input);
+			BrowserInvisibleTextBoxViewExtension.syncTextFromInput(input);
+		}
+
+		private static syncTextFromInput(input: HTMLInputElement | HTMLTextAreaElement) {
+			BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
+			const [start, length] = BrowserInvisibleTextBoxViewExtension.selectionOf(input);
+			if (WebAssemblyThreading.isThreadingEnabled()) {
+				const value = input.value;
+				const generation = BrowserInvisibleTextBoxViewExtension.pushGeneration;
+				BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChangedAsync(value, start, length, generation));
+			} else {
+				BrowserInvisibleTextBoxViewExtension._exports.OnInputTextChanged(input.value, start, length);
+			}
+		}
+
+		// Every composition field except compositionGeneration, which superseded composition events are checked against.
+		private static resetComposition() {
+			BrowserInvisibleTextBoxViewExtension.isComposing = false;
+			BrowserInvisibleTextBoxViewExtension.isCompositionReported = false;
+			BrowserInvisibleTextBoxViewExtension.compositionText = "";
+			BrowserInvisibleTextBoxViewExtension.pendingCompositionStart = -1;
+			BrowserInvisibleTextBoxViewExtension.pendingText = null;
+		}
+
+		// A textarea normalizes line breaks to \n, and an input strips them.
+		private static asInputValue(input: HTMLInputElement | HTMLTextAreaElement, text: string) {
+			return input instanceof HTMLTextAreaElement ? text.replace(/\r\n?/g, "\n") : text.replace(/[\r\n]/g, "");
 		}
 
 		// Applies the same keydown/keyup guards used on the invisible <input> to any text input
@@ -313,6 +539,14 @@
 					return;
 				}
 
+				// Some soft keyboards (Samsung Keyboard) send Backspace and Delete as keys without a physical code. The
+				// browser applies them too: an edit made by the TextBox would leave the keyboard's own copy of the text
+				// stale, and its next suggestion would replace the wrong range.
+				if (BrowserInvisibleTextBoxViewExtension.isSoftKeyboardDeletion(ev)) {
+					ev.stopPropagation();
+					return;
+				}
+
 				ev.preventDefault();
 			});
 
@@ -333,14 +567,22 @@
 					&& !BrowserInvisibleTextBoxViewExtension.enterHandledByKeyDown
 					&& !ev.isComposing) {
 					ev.preventDefault();
-					BrowserInvisibleTextBoxViewExtension._exports.OnEnterKeyPressed();
+					// OnEnterKeyPressed raises both KeyDown and KeyUp: the document listener must not raise another KeyUp.
+					ev.stopPropagation();
+					if (WebAssemblyThreading.isThreadingEnabled()) {
+						BrowserInvisibleTextBoxViewExtension.enqueue(() => BrowserInvisibleTextBoxViewExtension._exports.OnEnterKeyPressedAsync());
+					} else {
+						BrowserInvisibleTextBoxViewExtension._exports.OnEnterKeyPressed();
+					}
 				}
 
 				if (ev.key === "Enter" || ev.keyCode === 13) {
 					BrowserInvisibleTextBoxViewExtension.enterHandledByKeyDown = false;
 				}
 
-				if (BrowserInvisibleTextBoxViewExtension.isComposing || ev.keyCode === BrowserInvisibleTextBoxViewExtension.ANDROID_IME_KEYCODE) {
+				if (BrowserInvisibleTextBoxViewExtension.isComposing
+					|| ev.keyCode === BrowserInvisibleTextBoxViewExtension.ANDROID_IME_KEYCODE
+					|| BrowserInvisibleTextBoxViewExtension.isSoftKeyboardDeletion(ev)) {
 					ev.stopPropagation();
 				}
 			});
@@ -464,13 +706,19 @@
 		// blur dispatch synchronously inside the window: detachCore blurs explicitly before
 		// removing, and the swap path in focus() focuses the successor (implicitly blurring the
 		// old input) before removing it.
-		private static runSuppressingBlur(action: () => void) {
+		public static runSuppressingBlur(action: () => void) {
 			BrowserInvisibleTextBoxViewExtension.suppressBlurNotification = true;
 			try {
 				action();
 			} finally {
 				BrowserInvisibleTextBoxViewExtension.suppressBlurNotification = false;
 			}
+		}
+
+		// The accessibility layer moving focus to the owner's semantic input hands it the entry: the TextBox keeps focus.
+		private static isMovingToOwnSemanticInput(ev: FocusEvent): boolean {
+			const handle = BrowserInvisibleTextBoxViewExtension.currentHandle;
+			return handle !== 0 && (ev.relatedTarget as HTMLElement | null)?.id === `uno-semantics-${handle}`;
 		}
 
 		private static detachCore() {
@@ -518,15 +766,19 @@
 		public static setText(text: string) {
 			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
 			if (input != null) {
-				// During IME composition the browser manages the hidden input's value.
-				// Overwriting it would destroy the native composition state and cursor.
-				if (BrowserInvisibleTextBoxViewExtension.isComposing) {
+				// While a composition edits the text, the browser owns the value: overwriting it would destroy the
+				// composition. A TextBox text that differs from it (an app edit, MaxLength) is reconciled once it ends.
+				if (BrowserInvisibleTextBoxViewExtension.isCompositionReported) {
+					BrowserInvisibleTextBoxViewExtension.pendingText = BrowserInvisibleTextBoxViewExtension.asInputValue(input, text) === input.value ? null : text;
 					return;
 				}
+				BrowserInvisibleTextBoxViewExtension.pendingText = null;
 
 				// input could be null beccause we could call setText without focusing first
 
-				if (input.value != text) {
+				// Compared as the input holds it (a textarea's \n for the TextBox's \r): assigning an equivalent value
+				// would look like an outside edit to the keyboard.
+				if (BrowserInvisibleTextBoxViewExtension.asInputValue(input, text) !== input.value) {
 					// When setting input.value, the browser will try to set the selection to the end, which isn't what we want.
 					// The browser doesn't raise onselectionchange synchronously though, so we set a flag that we're waiting
 					// for a future selection change that is the result of setting value.
@@ -539,26 +791,34 @@
 					BrowserInvisibleTextBoxViewExtension.nextSelectionEnd = input.selectionEnd;
 					BrowserInvisibleTextBoxViewExtension.nextSelectionDirection = input.selectionDirection;
 					input.value = text;
+					BrowserInvisibleTextBoxViewExtension.pushGeneration++;
+					BrowserInvisibleTextBoxViewExtension.waitingSelectionValue = input.value;
+					BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
 				}
 			}
 		}
 
 		public static replaceText(start: number, length: number, replacement: string) {
 			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
-			if (input == null || BrowserInvisibleTextBoxViewExtension.isComposing) {
+			if (input == null || BrowserInvisibleTextBoxViewExtension.isCompositionReported) {
 				return;
 			}
 
 			start = Math.max(0, Math.min(start, input.value.length));
 			const end = Math.max(start, Math.min(start + length, input.value.length));
 			input.setRangeText(replacement, start, end, "preserve");
+			BrowserInvisibleTextBoxViewExtension.pushGeneration++;
+			BrowserInvisibleTextBoxViewExtension.syncedValue = input.value;
 		}
 
 		public static invalidateComposition() {
-			const wasComposing = BrowserInvisibleTextBoxViewExtension.isComposing;
+			// The TextBox ended the composition, so its text wins over the value the composition left.
+			const text = BrowserInvisibleTextBoxViewExtension.pendingText;
 			BrowserInvisibleTextBoxViewExtension.compositionGeneration++;
-			BrowserInvisibleTextBoxViewExtension.isComposing = false;
-			BrowserInvisibleTextBoxViewExtension.suppressNextInput = wasComposing;
+			BrowserInvisibleTextBoxViewExtension.resetComposition();
+			if (text !== null) {
+				BrowserInvisibleTextBoxViewExtension.setText(text);
+			}
 		}
 
 		public static restartComposition() {
@@ -599,23 +859,26 @@
 			}
 		}
 
-		public static updateSelection(start: number, length: number, direction: "forward" | "backward") {
-			// During IME composition the browser manages the hidden input's selection.
-			if (BrowserInvisibleTextBoxViewExtension.isComposing) {
+		// syncingFromNative: the TextBox is applying a change the input reported, so this echoes the input's own state.
+		public static updateSelection(start: number, length: number, direction: "forward" | "backward", syncingFromNative: boolean) {
+			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+
+			// While a composition edits the text, only a caret the user moved elsewhere (a tap) is pushed, which
+			// lets the IME commit the composition. Echoes of the input's own selection would disturb it.
+			if (BrowserInvisibleTextBoxViewExtension.isCompositionReported
+				&& (syncingFromNative || (input?.selectionStart === start && input?.selectionEnd === start + length))) {
 				return;
 			}
-			if (!BrowserInvisibleTextBoxViewExtension.isInSelectionChange) {
-				const input = BrowserInvisibleTextBoxViewExtension.inputElement;
 
-				// See comment in setText.
-				if (BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange) {
-					BrowserInvisibleTextBoxViewExtension.nextSelectionStart = start;
-					BrowserInvisibleTextBoxViewExtension.nextSelectionEnd = start + length;
-					BrowserInvisibleTextBoxViewExtension.nextSelectionDirection = direction;
-				}
-
-				input?.setSelectionRange(start, start + length, direction);
+			// See comment in setText.
+			if (BrowserInvisibleTextBoxViewExtension.waitingAsyncOnSelectionChange) {
+				BrowserInvisibleTextBoxViewExtension.nextSelectionStart = start;
+				BrowserInvisibleTextBoxViewExtension.nextSelectionEnd = start + length;
+				BrowserInvisibleTextBoxViewExtension.nextSelectionDirection = direction;
 			}
+
+			BrowserInvisibleTextBoxViewExtension.pushGeneration++;
+			input?.setSelectionRange(start, start + length, direction);
 		}
 	}
 }

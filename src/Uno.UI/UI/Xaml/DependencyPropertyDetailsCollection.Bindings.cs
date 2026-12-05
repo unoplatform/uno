@@ -150,7 +150,7 @@ namespace Microsoft.UI.Xaml
 			if (GetPropertyDetails(dependencyProperty) is DependencyPropertyDetails details)
 			{
 				// Clear previous binding, to avoid erroneously pushing two-way value to it
-				details.ClearBinding();
+				ClearBinding(details);
 
 				var bindingExpression =
 					new BindingExpression(
@@ -161,6 +161,11 @@ namespace Microsoft.UI.Xaml
 
 				details.SetBinding(bindingExpression);
 				_bindings = _bindings.Add(bindingExpression);
+
+				if (global::Uno.UI.FeatureConfiguration.InputValidation.IsEnabled)
+				{
+					global::Microsoft.UI.Xaml.Controls.Control.OnValidationBindingSet(Owner, dependencyProperty, bindingExpression);
+				}
 
 				if (!Equals(binding.RelativeSource, RelativeSource.TemplatedParent))
 				{
@@ -190,6 +195,23 @@ namespace Microsoft.UI.Xaml
 						ApplyBinding(bindingExpression, _inheritedDataContext);
 					}
 				}
+			}
+		}
+
+		/// <summary>
+		/// Disposes the binding of <paramref name="details"/> and forgets it, so a disposed expression never takes part in later walks.
+		/// </summary>
+		internal void ClearBinding(DependencyPropertyDetails details)
+		{
+			var previous = details.GetBinding();
+			details.ClearBinding();
+
+			if (previous is not null)
+			{
+				var remaining = _bindings.Remove(previous);
+
+				// HasBindings compares against the Empty instance.
+				_bindings = remaining.Data.Length == 0 ? ImmutableList<BindingExpression>.Empty : remaining;
 			}
 		}
 

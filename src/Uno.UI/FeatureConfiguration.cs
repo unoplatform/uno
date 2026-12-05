@@ -95,6 +95,30 @@ namespace Uno.UI
 			public static bool AutoEnableAccessibility { get; set; }
 		}
 
+		public static class AccentColor
+		{
+			/// <summary>
+			/// Override the system accent color. Shade variants are derived using the Windows algorithm.
+			/// Set to null to revert to the OS accent color (or default blue if unavailable).
+			/// </summary>
+			public static Windows.UI.Color? OverrideAccentColor
+			{
+				get => Uno.Helpers.Theming.AccentColorHelper.OverrideAccentColor;
+				set => Uno.Helpers.Theming.AccentColorHelper.SetOverrideAccentColor(value);
+			}
+
+			/// <summary>
+			/// When deriving shades from a single accent color (<see cref="OverrideAccentColor"/>, or the OS accent on
+			/// platforms that only expose one color), also adjust the accent's lightness the way Windows does for a
+			/// color picked in its Settings. Defaults to false, which keeps the accent exactly as provided.
+			/// </summary>
+			public static bool NormalizeAccentColor
+			{
+				get => Uno.Helpers.Theming.AccentColorHelper.NormalizeAccentColor;
+				set => Uno.Helpers.Theming.AccentColorHelper.SetNormalizeAccentColor(value);
+			}
+		}
+
 		public static class ComboBox
 		{
 			/// <summary>
@@ -230,6 +254,22 @@ namespace Uno.UI
 			/// On platforms that support caching BitmapImage assets, this enables caching.
 			/// </summary>
 			public static bool EnableBitmapImageCache { get; set; } = true;
+
+			/// <summary>
+			/// The memory, in bytes, that decoded images nothing displays may keep (0 or more). Such an image keeps its pixels
+			/// for 1 second, as on WinUI, in case it is displayed again; past this limit the oldest are released first, at the
+			/// end of the next layout pass, and with 0 every one of them is. An image counts 4 bytes per pixel of its decoded
+			/// frames and of the texture drawn from it; images shared through the bitmap cache are not counted.
+			/// </summary>
+			/// <remarks>
+			/// Defaults: 128 MB on desktop, 64 MB on Android, iOS and tvOS, 32 MB on WebAssembly (its memory is capped at 2 GB
+			/// and never shrinks). Set it to the app's memory budget: a higher limit keeps more recently shown images ready, a
+			/// lower one frees them sooner. Uno decodes an image in full unless DecodePixelWidth or DecodePixelHeight is set.
+			/// </remarks>
+			public static long MaxUndisplayedImageBytes { get; set; } =
+				OperatingSystem.IsBrowser() ? 32L * 1024 * 1024
+				: OperatingSystem.IsAndroid() || OperatingSystem.IsIOS() || OperatingSystem.IsTvOS() ? 64L * 1024 * 1024
+				: 128L * 1024 * 1024;
 		}
 
 		public static class BindingExpression
@@ -320,6 +360,20 @@ namespace Uno.UI
 			/// on iOS versions prior to 26.
 			/// </remarks>
 			public static bool DisableNumberPadPopover { get; set; }
+
+			/// <summary>
+			/// When set to <see langword="true"/> (the default), dragging the caret or a selection handle by touch on
+			/// iOS shows the system text magnifier (<c>UITextLoupeSession</c>, iOS 17+).
+			/// </summary>
+			/// <remarks>This is currently an iOS Skia-only feature and has no effect on other platforms.</remarks>
+			public static bool UseNativeTextLoupe { get; set; } = true;
+
+			/// <summary>
+			/// When set to <see langword="true"/> (the default), dragging the caret or a selection handle by touch under the
+			/// iOS text-selection convention shows an Uno-drawn magnifier on hosts with no system one: the browser (Safari on
+			/// iPad) and iOS before 17. It is never shown when the system text magnifier is.
+			/// </summary>
+			public static bool UseManagedTextLoupe { get; set; } = true;
 		}
 
 		public static class ScrollViewer
@@ -377,7 +431,7 @@ namespace Uno.UI
 			/// Enables the platform-native developer tools for the <see cref="WebView2"/> control.
 			/// </summary>
 			/// <remarks>
-			/// <para>Defaults to <c>true</c> in DEBUG builds and <c>false</c> in RELEASE builds.</para>
+			/// <para>Defaults to <c>false</c>.</para>
 			/// <para>Per-platform behavior:</para>
 			/// <list type="bullet">
 			///   <item><description>Windows / Linux (Skia): toggles Chromium DevTools (right-click "Inspect" / F12).</description></item>
@@ -422,6 +476,20 @@ namespace Uno.UI
 			/// </remarks>
 			public static string AdditionalBrowserArguments { get; set; }
 
+			/// <summary>
+			/// Determines if the content of the <see cref="Microsoft.UI.Xaml.Controls.WebView2"/> is loaded in a
+			/// credentialless iframe, so cross-origin pages can be embedded when the application is cross-origin isolated
+			/// (for example when WebAssembly threading is enabled), without requiring those pages to opt in through
+			/// CORP/COEP headers.
+			/// </summary>
+			/// <remarks>
+			/// <para><b>WebAssembly only.</b> The embedded content runs in an ephemeral context without cookies, storage
+			/// or credentials, so it behaves as a logged-out session. The attribute is ignored by browsers that do not
+			/// support it.</para>
+			/// <para>When <c>null</c> (the default), the iframe is credentialless only when WebAssembly threading is
+			/// enabled. Set to <c>true</c> to always use a credentialless iframe, or to <c>false</c> to never use one.</para>
+			/// </remarks>
+			public static bool? Credentialless { get; set; }
 		}
 
 		public static class Xaml
@@ -575,6 +643,32 @@ namespace Uno.UI
 #else
 				global::System.Diagnostics.Debugger.IsAttached;
 #endif
+		}
+
+		/// <summary>
+		/// Configuration for input validation, i.e. the transport of
+		/// <see cref="System.ComponentModel.INotifyDataErrorInfo"/> errors from a binding source to the
+		/// control bound to it.
+		/// </summary>
+		public static class InputValidation
+		{
+			/// <summary>
+			/// Enables input validation application-wide. Defaults to false, so applications that never validate
+			/// pay nothing for the machinery on the binding registration path.
+			/// </summary>
+			/// <remarks>
+			/// Must be set before the first binding is registered, which for XAML-declared bindings means before
+			/// <c>InitializeComponent</c> runs on the first page. Enabling it does not by itself validate
+			/// anything: each control opts in through the <c>Uno.UI.Xaml.Controls.Validation.Mode</c> attached property.
+			/// </remarks>
+			public static bool IsEnabled { get; set; }
+
+			/// <summary>
+			/// The type-to-property map the transport reads to decide which dependency property of a control
+			/// carries its input. Populated on demand from <see cref="InputValidationPropertyAttribute"/>, and
+			/// writable so that a control which cannot carry the attribute can be registered from outside Uno.
+			/// </summary>
+			public static InputValidationPropertyMap ValidationProperties { get; } = new();
 		}
 
 		/// <summary>
