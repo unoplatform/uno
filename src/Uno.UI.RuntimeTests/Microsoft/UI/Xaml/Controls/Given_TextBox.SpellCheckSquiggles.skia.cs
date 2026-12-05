@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using MUXControlsTestApp.Utilities;
 using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
@@ -816,20 +817,33 @@ public partial class Given_TextBox
 			await WindowHelper.WaitForIdle();
 		}
 
+		// The keystroke, its layout and a draw of the box, all inside the window on this thread. A frame isn't waited for in
+		// it: it would also count whatever else the window does then, which varies from about 0 to 1.8 MB.
 		static async Task<long> MeasureKeystrokeBytes(string text, bool spellCheck)
 		{
 			var box = CreateSquiggleBox(text, multiline: true);
 			box.IsSpellCheckEnabled = spellCheck;
 			await LoadSquiggleRoot(box);
 			await UITestHelper.WaitForRender();
+			var bitmap = new RenderTargetBitmap();
+			await bitmap.RenderAsync(box);
 			var fewest = long.MaxValue;
 			for (var i = 0; i < 4; i++)
 			{
 				var before = GC.GetAllocatedBytesForCurrentThread();
 				box.Text += " ok";
+				box.UpdateLayout();
+				var draw = bitmap.RenderAsync(box);
+				var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+				if (!OperatingSystem.IsBrowser())
+				{
+					// The browser reads the pixels back asynchronously; the desktop draws before RenderAsync returns.
+					Assert.AreEqual(global::Windows.Foundation.AsyncStatus.Completed, draw.Status, "the box was drawn inside the window");
+				}
+				await draw;
+				fewest = Math.Min(fewest, bytes);
 				await WindowHelper.WaitForIdle();
 				await UITestHelper.WaitForRender();
-				fewest = Math.Min(fewest, GC.GetAllocatedBytesForCurrentThread() - before);
 			}
 			WindowHelper.WindowContent = null;
 			await WindowHelper.WaitForIdle();
