@@ -24,7 +24,7 @@ node --test ".github/scripts/**/*.test.js"
 
 ## How the dashboard behaves
 
-- Runs on PR events (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`), on `/intake` comments, when a `Uno.UI - CI` / `Uno.UI - docs` check run completes, when a review is submitted (through `pr-intake-review.yml`, see below), and on manual `workflow_dispatch`.
+- Runs on PR events (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`, `labeled`, `unlabeled`), on `/intake` comments, when a `Uno.UI - CI` / `Uno.UI - docs` check run completes, when a review is submitted (through `pr-intake-review.yml`, see below), and on manual `workflow_dispatch`.
 - Posts one comment per PR (found again via `<!-- pr-intake:dashboard -->`, and only if a bot wrote it) and updates it in place.
 - Sets the `pr-intake` commit status: `failure` if any non-waived check fails, `pending` if any is still pending, otherwise `success`.
 - Bot authors (`type: Bot`, plus `config.exemptAuthors`) get a `success` status and no comment.
@@ -54,6 +54,7 @@ To avoid flapping:
 | `title` | Conventional Commit title | yes | yes |
 | `tests-changed` | Test or sample included (primary type bug fix or feature) | yes | yes |
 | `public-api-docs` | Docs for new Uno API | yes | no |
+| `design-gate` | Large changes have a `design-approved` issue | no | yes |
 | `forbidden-files` | No forbidden files | yes | yes |
 | `target-branch` | Targets `master`, `release/*`, or another open PR's branch | yes | yes |
 | `author-cap` | Author has at most `readyPrCap` (10) ready PRs | no | yes |
@@ -66,6 +67,8 @@ To avoid flapping:
 `changes-requested`: fails when a reviewer's latest verdict (approve, request changes or dismissed; comments don't count, bots are ignored) is "changes requested" and it was submitted after the PR was last marked ready for review. So a change request drafts the PR (when enforcing), and clicking **Ready for review** clears it until someone requests changes again. Not waivable: a maintainer can dismiss the review instead.
 
 Reviews reach the dashboard through a relay, because a `pull_request_review` event from a fork gets a read-only token and no secrets. `pr-intake-review.yml` runs on `pull_request_review` with no permissions and does nothing but finish; its completion triggers `workflow_run` in `pr-intake.yml`, which runs in the base repository, finds the PR by the run's head SHA (fork PRs aren't listed on the run) and re-reads the reviews and timeline through the API. Nothing produced by the relay run is trusted: a fork can change the relay in its own PR, and the worst it can do is make the dashboard re-evaluate a PR. The `ready_for_review` event itself counts as "marked ready now", so a PR can't be re-drafted from the old review before the timeline catches up.
+
+`design-gate`: a PR needs design approval when it has more than `designGate.maxChangedLines` (1000) changed lines (added + deleted), adds a top-level directory under `src/` (checked against the base branch), or adds public API outside the WinUI namespaces (the `public-api-docs` heuristic). Not counted toward the size: `Generated/`, `*.g.cs`, source generator golden files (`Out/`), screenshot `ExpectedResults/`, `src/Uno.UI.RuntimeTests/MUX/`, test files whose diff adds a `MUX Reference` header (ported tests), and docs. Approval is the `design-approved` label on a linked issue (`#N`, `owner/repo#N` or an issue URL, first 5 references) or on the PR itself. If a linked issue can't be read with the workflow token (a private repository), the check is skipped with a note instead of failing, so a maintainer confirms it by hand or labels the PR. Not waivable: the PR label is the override, and only people who can label PRs can add it. Adding the label re-runs the dashboard (`labeled`); a label added to the *issue* doesn't, so run `/intake recheck` afterwards.
 
 `public-api-docs` heuristic: looks at added lines in `src/**/*.cs` (not `Generated/`, tests, samples or source generators) for `public` types or members (not `override`). It reads the file's `namespace`; `Microsoft.*` and `Windows.*` are WinUI surface documented by Microsoft and are ignored. Anything else needs a change under `doc/`, or a waiver.
 

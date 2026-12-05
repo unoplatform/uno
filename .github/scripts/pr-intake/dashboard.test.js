@@ -307,3 +307,19 @@ test('marking the PR ready again after a changes-requested review does not re-dr
 	assert.equal(outcome.results.find(r => r.id === 'changes-requested').status, 'pass');
 	assert.equal(github.calls.graphql.length, 0);
 });
+
+test('enforced: a large PR without design approval is drafted; the PR label lets it through', async () => {
+	const files = [{ filename: 'src/Uno.UI/Big.cs', status: 'modified', additions: 1500, deletions: 0, patch: '' }, 'src/Uno.UI.RuntimeTests/T.cs'];
+	const pr = makePr();
+	const github = fakeGitHub({ pr, files });
+	github.rest.issues.get = async () => ({ data: { labels: [{ name: 'kind/bug' }] } });
+	const [outcome] = await runWith(github, prEvent(pr), { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(outcome.results.find(r => r.id === 'design-gate').status, 'fail');
+	assert.deepEqual(github.calls.graphql, [{ id: 'PR_node' }]);
+
+	const labelled = makePr({ labels: [{ name: 'design-approved' }] });
+	const ok = fakeGitHub({ pr: labelled, files });
+	const [passed] = await runWith(ok, prEvent(labelled), { PR_INTAKE_ENFORCE: 'true' });
+	assert.equal(passed.results.find(r => r.id === 'design-gate').status, 'pass');
+	assert.equal(ok.calls.graphql.length, 0);
+});
