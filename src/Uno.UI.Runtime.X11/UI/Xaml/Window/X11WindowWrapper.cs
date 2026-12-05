@@ -20,6 +20,7 @@ internal class X11WindowWrapper : NativeWindowWrapperBase
 {
 	private readonly X11XamlRootHost _host;
 	private readonly XamlRoot _xamlRoot;
+	private OverlappedPresenterState _presenterState = OverlappedPresenterState.Restored;
 
 	internal X11WindowWrapper(Window window, XamlRoot xamlRoot) : base(window, xamlRoot)
 	{
@@ -284,23 +285,36 @@ internal class X11WindowWrapper : NativeWindowWrapperBase
 
 		// (0, 0) is inside the window's own X border, while a move places its outer corner. Without a reparenting
 		// frame this reads the client window, whose border is 0.
-		Position = new PointInt32 { X = rootx - windowAttrs.border_width, Y = rooty - windowAttrs.border_width };
-		var fullSize = new SizeInt32 { Width = windowAttrs.width, Height = windowAttrs.height };
-		StageSizes(fullSize, fullSize);
+		StagePosition(new PointInt32(rootx - windowAttrs.border_width, rooty - windowAttrs.border_width));
 
 		XWindowAttributes windowAttrs2 = default;
 		_ = XLib.XGetWindowAttributes(display, window, ref windowAttrs2);
+
+		var fullSize = new SizeInt32(windowAttrs.width, windowAttrs.height);
+		var clientSize = new SizeInt32(windowAttrs2.width, windowAttrs2.height);
+		StageSizes(fullSize, clientSize);
 
 		var scale = RasterizationScale > 0 ? RasterizationScale : _xamlRoot.RasterizationScale;
 		var newWindowSize = new Size(windowAttrs2.width / scale, windowAttrs2.height / scale);
 		var bounds = new Rect(default, newWindowSize);
 		StageVisibleBounds(bounds);
 		StageBounds(bounds);
-		PublishChanges();
+		if (Window?.AppWindow.Presenter is OverlappedPresenter { Native: X11NativeOverlappedPresenter presenter })
+		{
+			var state = presenter.ReadState();
+			if (_presenterState != state)
+			{
+				_presenterState = state;
+				StagePresenterChange();
+			}
+		}
 
-		// copy the root window dimensions to the top window
+		// Copy the client dimensions to the top window before invoking callbacks that may close it.
 		_ = XLib.XResizeWindow(display, _host.TopX11Window.Window, windowAttrs2.width, windowAttrs2.height);
+		PublishChanges();
 	}
+
+	internal OverlappedPresenterState PresenterState => _presenterState;
 
 	internal void SetFullScreenMode(bool on)
 	{

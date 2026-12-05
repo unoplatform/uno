@@ -718,8 +718,8 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			StageBounds(bounds);
 		}
 
+		StagePosition(new PointInt32(windowRect.left, windowRect.top));
 		PublishChanges();
-		Position = new PointInt32(windowRect.left, windowRect.top);
 	}
 
 	public override object NativeWindow => new Win32NativeWindow(_hwnd);

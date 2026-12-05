@@ -26,6 +26,8 @@ internal interface INativeAppWindow
 
 	DispatcherQueue DispatcherQueue { get; }
 
+	bool TryDeferWindowChange(Action change);
+
 	void Destroy();
 
 	void Hide();

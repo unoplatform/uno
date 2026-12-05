@@ -1,11 +1,14 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Generic;
 using Microsoft.UI.Content;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Windowing.Native;
 using Microsoft.UI.Xaml;
 using Uno.Disposables;
 using Uno.Foundation.Logging;
+using Uno.UI.Dispatching;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI.Core;
@@ -32,6 +35,8 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 	private protected Window? _window;
 	private float _rasterizationScale;
 	private StagedChanges _staged;
+	private bool _publishingChanges;
+	private List<Action>? _deferredWindowChanges;
 	private readonly SerialDisposable _presenterSubscription = new SerialDisposable();
 
 	protected NativeWindowWrapperBase(Window window, XamlRoot xamlRoot) : this()
@@ -149,11 +154,8 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		get => _position;
 		set
 		{
-			if (!_position.Equals(value))
-			{
-				_position = value;
-				_window?.AppWindow.OnAppWindowChanged(new AppWindowChangedEventArgs() { DidPositionChange = true });
-			}
+			StagePosition(value);
+			PublishChanges();
 		}
 	}
 
@@ -187,6 +189,15 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		}
 	}
 
+	protected void StagePosition(PointInt32 position)
+	{
+		if (!_position.Equals(position))
+		{
+			_position = position;
+			_staged |= StagedChanges.Position;
+		}
+	}
+
 	protected void StageSizes(SizeInt32 size, SizeInt32 clientSize)
 	{
 		if (!Size.Equals(size) || !ClientSize.Equals(clientSize))
@@ -209,33 +220,87 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 
 	protected void StagePresenterChange() => _staged |= StagedChanges.Presenter;
 
+	bool INativeAppWindow.TryDeferWindowChange(Action change)
+	{
+		if (!_publishingChanges)
+		{
+			return false;
+		}
+
+		(_deferredWindowChanges ??= new()).Add(change);
+		return true;
+	}
+
 	/// <summary>
-	/// Raises the events of the staged changes in a fixed order: scale, presenter, size, visible bounds, bounds.
+	/// Publishes geometry, presenter, window size and XAML root changes in WinUI order.
 	/// </summary>
 	protected void PublishChanges()
 	{
+		var wasPublishingChanges = _publishingChanges;
+		_publishingChanges = true;
+		try
+		{
+			PublishStagedChanges();
+		}
+		finally
+		{
+			_publishingChanges = wasPublishingChanges;
+			if (!wasPublishingChanges && _deferredWindowChanges is { } changes)
+			{
+				_deferredWindowChanges = null;
+				// Let the current native transition finish delivering its callbacks before starting the next one.
+				foreach (var change in changes)
+				{
+					NativeDispatcher.Main.Enqueue(change);
+				}
+			}
+		}
+	}
+
+	private void PublishStagedChanges()
+	{
 		var staged = _staged;
 		_staged = StagedChanges.None;
-		if ((staged & StagedChanges.Scale) != 0)
+
+		var scaleChanged = (staged & StagedChanges.Scale) != 0;
+		var boundsChanged = (staged & StagedChanges.Bounds) != 0;
+		var contentRoot = XamlRoot?.VisualTree.ContentRoot;
+		if (scaleChanged)
 		{
-			RaiseContentIslandStateChanged(ContentIslandStateChangedEventArgs.RasterizationScaleChange);
-		}
-		if ((staged & StagedChanges.Presenter) != 0)
-		{
-			_window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
-		}
-		if ((staged & StagedChanges.Size) != 0)
-		{
-			_window?.AppWindow.OnAppWindowChanged(new AppWindowChangedEventArgs() { DidSizeChange = true });
+			// Update the scale before notifying AppWindow. The island raises XamlRoot.Changed at the end.
+			contentRoot?.VisualTree.RootScale?.UpdateSystemScale();
 		}
 		if ((staged & StagedChanges.VisibleBounds) != 0)
 		{
 			VisibleBoundsChanged?.Invoke(this, _visibleBounds);
 		}
-		if ((staged & StagedChanges.Bounds) != 0)
+
+		var appWindow = _window?.AppWindow;
+		var sizeChanged = (staged & StagedChanges.Size) != 0;
+		var positionChanged = (staged & StagedChanges.Position) != 0;
+		if (appWindow is not null && (sizeChanged || positionChanged))
+		{
+			appWindow.OnAppWindowChanged(new AppWindowChangedEventArgs()
+			{
+				DidSizeChange = sizeChanged,
+				DidPositionChange = positionChanged,
+			});
+		}
+		if ((staged & StagedChanges.Presenter) != 0)
+		{
+			appWindow?.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
+		}
+		if (boundsChanged)
 		{
 			SizeChanged?.Invoke(this, _bounds.Size);
-			RaiseContentIslandStateChanged(ContentIslandStateChangedEventArgs.ActualSizeChange);
+		}
+		if (scaleChanged || boundsChanged)
+		{
+			RaiseContentIslandStateChanged(scaleChanged && boundsChanged
+				? ContentIslandStateChangedEventArgs.SizeAndScaleChange
+				: scaleChanged
+					? ContentIslandStateChangedEventArgs.RasterizationScaleChange
+					: ContentIslandStateChangedEventArgs.ActualSizeChange);
 		}
 	}
 
@@ -248,6 +313,7 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		Size = 4,
 		VisibleBounds = 8,
 		Bounds = 16,
+		Position = 32,
 	}
 
 	public DispatcherQueue DispatcherQueue => throw new NotImplementedException();

@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Content;
+using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Core;
 using Windows.Foundation;
 
@@ -14,7 +15,9 @@ public sealed partial class XamlRoot
 	/// <summary>
 	/// Gets the width and height of the content area.
 	/// </summary>
-	public Size Size => VisualTree.Size;
+	public Size Size => HostWindow?.NativeWrapper is NativeWindowWrapperBase wrapper && wrapper.XamlRoot == this
+		? wrapper.Bounds.Size
+		: VisualTree.Size;
 
 	/// <summary>
 	/// Gets a value that represents the number of raw (physical) pixels for each view pixel.

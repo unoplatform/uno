@@ -4,7 +4,6 @@ using System.Linq;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Windowing.Native;
 using Uno.Disposables;
-using Uno.Foundation.Logging;
 namespace Uno.UI.Runtime.X11;
 
 internal class X11NativeOverlappedPresenter(X11Window x11Window, X11WindowWrapper wrapper) : INativeOverlappedPresenter
@@ -73,8 +72,18 @@ internal class X11NativeOverlappedPresenter(X11Window x11Window, X11WindowWrappe
 		// https://stackoverflow.com/a/30256233
 		using var lockDiposable = X11Helper.XLock(x11Window.Display);
 
-		var shouldActivate = activateWindow;
-		shouldActivate |= GetWMState().Contains(X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_HIDDEN));
+		var state = ReadState();
+		if (state == OverlappedPresenterState.Maximized)
+		{
+			X11Helper.SetWMHints(
+				x11Window,
+				X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE),
+				0,
+				X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_MAXIMIZED_HORZ),
+				X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_MAXIMIZED_VERT));
+		}
+
+		var shouldActivate = activateWindow || state == OverlappedPresenterState.Minimized;
 		if (!shouldActivate)
 		{
 			XWindowAttributes attributes = default;
@@ -88,30 +97,25 @@ internal class X11NativeOverlappedPresenter(X11Window x11Window, X11WindowWrappe
 		}
 	}
 
-	public OverlappedPresenterState State
+	public OverlappedPresenterState State => wrapper.PresenterState;
+
+	internal OverlappedPresenterState ReadState()
 	{
-		get
+		using var xLock = X11Helper.XLock(x11Window.Display);
+		var states = GetWMState();
+		var minimized = X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_HIDDEN);
+		var maximizedHorizontal = X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_MAXIMIZED_HORZ);
+		var maximizedVertical = X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_MAXIMIZED_VERT);
+
+		if (states.Contains(minimized))
 		{
-			using var _1 = X11Helper.XLock(x11Window.Display);
-
-			var minimized = X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_HIDDEN);
-			var maximizedHorizontal = X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_MAXIMIZED_HORZ);
-			var maximizedVertical = X11Helper.GetAtom(x11Window.Display, X11Helper._NET_WM_STATE_MAXIMIZED_VERT);
-
-			foreach (var atom in GetWMState())
-			{
-				if (atom == minimized)
-				{
-					return OverlappedPresenterState.Minimized;
-				}
-				else if (atom == maximizedHorizontal || atom == maximizedVertical) // maybe should we require both to be considered "maximized"?
-				{
-					return OverlappedPresenterState.Maximized;
-				}
-			}
-
-			return OverlappedPresenterState.Restored;
+			return OverlappedPresenterState.Minimized;
 		}
+		if (states.Contains(maximizedHorizontal) || states.Contains(maximizedVertical))
+		{
+			return OverlappedPresenterState.Maximized;
+		}
+		return OverlappedPresenterState.Restored;
 	}
 
 	private unsafe IntPtr[] GetWMState()
@@ -136,11 +140,7 @@ internal class X11NativeOverlappedPresenter(X11Window x11Window, X11WindowWrappe
 
 		if (actualType == X11Helper.None)
 		{
-			if (this.Log().IsEnabled(LogLevel.Error))
-			{
-				this.Log().Error($"Couldn't get {nameof(OverlappedPresenterState)}: {X11Helper._NET_WM_STATE} does not exist on the window. Make sure you use an EWMH-compliant WM.");
-			}
-
+			// A restored or not-yet-mapped window can have no state property.
 			return Array.Empty<IntPtr>();
 		}
 
