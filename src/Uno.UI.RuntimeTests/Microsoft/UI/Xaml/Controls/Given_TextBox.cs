@@ -62,6 +62,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(UpdateSourceTrigger.LostFocus, false)]
 		[DataRow(UpdateSourceTrigger.Default, true)]
 		[DataRow(UpdateSourceTrigger.LostFocus, true)]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_TwoWay_Text_Binding(UpdateSourceTrigger trigger, bool xBind)
 		{
 			var SUT = new When_TwoWay_Text_Binding();
@@ -354,6 +356,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectionStart_Set()
 		{
 			var textBox = new TextBox
@@ -389,6 +393,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Focus_Changes_SelectionStart_Preserved()
 		{
 			var textBox = new TextBox
@@ -465,6 +471,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectedText_StartZero()
 		{
 			var textBox = new TextBox
@@ -488,6 +496,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectedText_EndOfText()
 		{
 			var textBox = new TextBox
@@ -507,6 +517,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectedText_MiddleOfText()
 		{
 			var textBox = new TextBox
@@ -527,6 +539,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_SelectedText_AllTextToEmpty()
 		{
 			var textBox = new TextBox
@@ -649,6 +663,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_ReadOnly_Toggled_Repeatedly()
 		{
 			var textBox = new TextBox
@@ -835,6 +851,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_Focus_Moves_Away_Before_GotFocus_Then_Not_Brought_Into_View()
 		{
 			var tb = new TextBox();
