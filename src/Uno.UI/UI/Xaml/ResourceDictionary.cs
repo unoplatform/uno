@@ -132,7 +132,6 @@ namespace Microsoft.UI.Xaml
 			if (_themeDictionaries?.TryGetValue(themeKey, out var value, shouldCheckSystem: false) == true
 				&& value is ResourceDictionary dictionary)
 			{
-				dictionary.IsThemeDictionary = true;
 				themeDictionary = dictionary;
 				return true;
 			}
@@ -519,6 +518,7 @@ namespace Microsoft.UI.Xaml
 				if (value is ResourceDictionary newDictionary)
 				{
 					newDictionary._parent = this;
+					MarkIfThemeDictionary(newDictionary);
 					ResourceDictionaryValueChange?.Invoke(this, EventArgs.Empty);
 				}
 				else if (value is DependencyObject provider)
@@ -611,8 +611,9 @@ namespace Microsoft.UI.Xaml
 				{
 					value = newValue;
 					_values[key] = newValue; // If Initializer threw an exception this will push null, to avoid running buggy initialization again and again (and avoid surfacing initializer to consumer code)
-					if (newValue is ResourceDictionary)
+					if (newValue is ResourceDictionary newDictionary)
 					{
+						MarkIfThemeDictionary(newDictionary);
 						ResourceDictionaryValueChange?.Invoke(this, EventArgs.Empty);
 					}
 					else if (newValue is DependencyObject storeProvider)
@@ -749,9 +750,18 @@ namespace Microsoft.UI.Xaml
 		internal void MarkIsHighContrast() => IsHighContrast = true;
 
 		/// <summary>
-		/// True for a dictionary held in another dictionary's ThemeDictionaries, once it has been looked up there.
+		/// True for a dictionary that was put in another dictionary's ThemeDictionaries.
 		/// </summary>
 		internal bool IsThemeDictionary { get; private set; }
+
+		// MUX Reference: CResourceDictionary::Add marks a dictionary added to a ThemeDictionaries collection.
+		private void MarkIfThemeDictionary(ResourceDictionary dictionary)
+		{
+			if (_parent?._themeDictionaries == this)
+			{
+				dictionary.IsThemeDictionary = true;
+			}
+		}
 
 		// MUX Reference: CResourceDictionary::GetKeyFromThemeDictionariesNoRef (Resources.cpp:644-685), commit fc2f82117 —
 		// ensures the active theme dictionary, then looks the key up in it.
@@ -914,11 +924,6 @@ namespace Microsoft.UI.Xaml
 			object dict = null;
 			if (_themeDictionaries?.TryGetValue(theme, out dict, shouldCheckSystem: false) ?? false)
 			{
-				if (dict is ResourceDictionary themeDictionary)
-				{
-					themeDictionary.IsThemeDictionary = true;
-				}
-
 				return dict as ResourceDictionary;
 			}
 
@@ -974,6 +979,10 @@ namespace Microsoft.UI.Xaml
 				{
 					value = new LazyInitializer(ResourceResolver.CurrentScope, lazy.Initializer);
 				}
+				else if (value is ResourceDictionary dictionary)
+				{
+					MarkIfThemeDictionary(dictionary);
+				}
 
 				_values.Add(key, value);
 			}
@@ -1024,6 +1033,10 @@ namespace Microsoft.UI.Xaml
 						}
 
 						value = lazyInitializer.Initializer();
+						if (value is ResourceDictionary dictionary)
+						{
+							MarkIfThemeDictionary(dictionary);
+						}
 					}
 					catch
 					{
