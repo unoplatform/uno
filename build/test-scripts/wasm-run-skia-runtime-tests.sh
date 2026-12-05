@@ -61,7 +61,11 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ]; then
 		echo "Tests to run: $UNO_TESTS_FAILED_LIST"
 	fi
 else
-    export UITEST_RUNTIME_TESTS_FILTER=""
+	export UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/pr-runtime-tests-scope.sh`
+	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
+		echo "Pull request: running only the tests that reach platform code"
+		UITEST_RUNTIME_TESTS_FILTER=${UITEST_RUNTIME_TESTS_FILTER//=/!}
+	fi
 fi
 
 rawurlencode "$RESULTS_FILE"

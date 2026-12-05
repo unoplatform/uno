@@ -156,6 +156,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_SpellCheck_Squiggle_Is_Below_Descenders()
 		{

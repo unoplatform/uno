@@ -47,10 +47,16 @@ jobs:
 
   strategy:
     matrix:
-      ${{ each group in parameters.testGroups }}:
-        'Runtime Tests ${{ group }}':
-          UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
+      # Pull requests run one group: each extra one mostly pays for another browser start and app load.
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        'Runtime Tests':
+          UITEST_RUNTIME_TEST_GROUP: 0
+          UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+      ${{ else }}:
+        ${{ each group in parameters.testGroups }}:
+          'Runtime Tests ${{ group }}':
+            UITEST_RUNTIME_TEST_GROUP: ${{ group }}
+            UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
 
   variables:
     SamplesAppArtifactName: $[ dependencies.${{ parameters.buildJobName }}.outputs['set_samples_artifact.SamplesAppArtifactName'] ]
@@ -120,7 +126,10 @@ jobs:
   - task: PublishTestResults@2
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
-      testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+        testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests'
+      ${{ else }}:
+        testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-browserwasm${{ parameters.testResultLabel }}-runtime-tests-results.xml'
       # The run step's list-failed --report fails the job and annotates each failed test.

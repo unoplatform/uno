@@ -22,6 +22,7 @@ using Colors = Microsoft.UI.Colors;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
+[PlatformSensitive]
 public class Given_Window
 {
 	[TestCleanup]
@@ -727,6 +728,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_From_Xaml()
 	{

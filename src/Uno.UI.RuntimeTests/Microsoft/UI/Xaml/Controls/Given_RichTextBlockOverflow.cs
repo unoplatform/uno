@@ -239,6 +239,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Overflow_Detached_Stops_Painting()
 		{
@@ -271,6 +272,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Master_Content_Removed_Overflow_Stops_Painting()
 		{
@@ -541,6 +543,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		[DataRow("Selection")]
 		[DataRow("Highlighter")]

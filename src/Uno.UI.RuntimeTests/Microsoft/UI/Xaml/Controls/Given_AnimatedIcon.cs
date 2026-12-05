@@ -20,6 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 public partial class Given_AnimatedIcon
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[DataRow(nameof(AnimatedAcceptVisualSource))]
 	[DataRow(nameof(AnimatedBackVisualSource))]
 	[DataRow(nameof(AnimatedChevronDownSmallVisualSource))]

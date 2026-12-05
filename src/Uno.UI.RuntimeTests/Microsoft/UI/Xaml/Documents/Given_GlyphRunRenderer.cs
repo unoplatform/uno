@@ -17,6 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_GlyphRunRenderer
 {
 #if __SKIA__

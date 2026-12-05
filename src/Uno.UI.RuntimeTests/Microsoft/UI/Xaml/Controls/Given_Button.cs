@@ -131,6 +131,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private const DynamicallyAccessedMemberTypes ActivatorRequirements = DynamicallyAccessedMemberTypes.PublicParameterlessConstructor;
 
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow(typeof(Button))]
 		[DataRow(typeof(ToggleButton))]
 		[DataRow(typeof(RepeatButton))]

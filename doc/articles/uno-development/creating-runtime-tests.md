@@ -85,6 +85,24 @@ The `RuntimeTestPlatforms` enum includes the following platforms:
 
 When using platform exclusions, always add a comment or issue reference explaining why the test is excluded, to help track and resolve platform-specific issues.
 
+For a test that only runs on some platforms, use `[PlatformCondition]` rather than an `Assert.Inconclusive` behind an `OperatingSystem` check at the start of the test. Pull requests pick their tests from the attributes (see below), so a test that skips itself at run time can end up running on no pull request.
+
+### Platform-sensitive tests on pull requests
+
+To keep pull request builds short, every runtime test runs on Win32, but the other lanes (desktop on macOS and Linux, WebAssembly, Android, iOS) skip the tests that exercise the shared UI layer: the `Windows_UI_Xaml*`, `Microsoft_UI_Xaml*` and MUX test namespaces. The UI layer is the same managed code on every target, so a pass on Win32 covers it. Those lanes still run tests outside these namespaces, and tests that Win32 doesn't run. CI builds of `master`, pull requests into release branches, and pull requests labeled `ci/run-all-tests` run every test everywhere.
+
+Mark a test with `[PlatformSensitive]` (on the method or the class) when it depends on the platform even though it lives in a shared namespace: rendering and pixel checks (every test taking a screenshot), windowing, text input and IME, fonts, accessibility, or native hosting.
+
+```csharp
+[TestMethod]
+[PlatformSensitive]
+public async Task When_Border_Has_Rounded_Corners()
+{
+    var bitmap = await UITestHelper.ScreenShot(border);
+    ImageAssert.HasColorAt(bitmap, 5, 5, Colors.Red);
+}
+```
+
 ### Helpers
 
 A number of helper methods are available to set up a state for testing common UI scenarios.
