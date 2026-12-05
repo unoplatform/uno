@@ -92,11 +92,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
 		public async Task When_Empty_Paragraph_Height_Uses_Paragraph_Font()
 		{
 			// The font is set on the Paragraph only; the RichTextBlock keeps its default family and size.
-			const string RobotoAsset = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf";
+			const string RobotoAsset = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf#Roboto";
 			const double ParagraphFontSize = 40;
 			var roboto = new FontFamily(RobotoAsset);
 
@@ -151,6 +152,153 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				WindowHelper.WindowContent = null;
 			}
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Paragraph_Font_Loads_Later()
+		{
+#if HAS_UNO
+			const double ParagraphFontSize = 40;
+			var roboto = new FontFamily("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf#Roboto");
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(roboto, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The Roboto font failed to load.");
+
+			// Fonts are cached per uri, so a copy of Roboto under a new path is guaranteed not to be loaded yet.
+			var coldFontPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"uno-26395-{Guid.NewGuid():N}.ttf");
+			var robotoFile = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf"));
+			await robotoFile.CopyAsync(
+				await Windows.Storage.StorageFolder.GetFolderFromPathAsync(System.IO.Path.GetDirectoryName(coldFontPath)),
+				System.IO.Path.GetFileName(coldFontPath));
+			var coldRoboto = new FontFamily(new Uri(coldFontPath).AbsoluteUri + "#Roboto");
+
+			static RichTextBlock Create(FontFamily paragraphFontFamily, params Inline[] inlines)
+			{
+				var paragraph = new Paragraph { FontSize = ParagraphFontSize };
+				if (paragraphFontFamily is not null)
+				{
+					paragraph.FontFamily = paragraphFontFamily;
+				}
+
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+
+				var richTextBlock = new RichTextBlock();
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			}
+
+			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
+			{
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { richTextBlock },
+				};
+				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+				return richTextBlock.ActualHeight;
+			}
+
+			try
+			{
+				var defaultFamilyLine = await MeasureHeight(Create(null, new Run { Text = "x" }));
+				var robotoLine = await MeasureHeight(Create(roboto, new Run { Text = "x" }));
+				Assert.IsTrue(Math.Abs(defaultFamilyLine - robotoLine) > 1,
+					$"Expected Roboto ({robotoLine}) and the default font ({defaultFamilyLine}) to have different line heights");
+
+				var SUT = Create(coldRoboto);
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { SUT },
+				};
+
+				// The first layout starts the font load, so it can only use the fallback font.
+				SUT.UpdateLayout();
+				var whileLoading = SUT.ActualHeight;
+				Assert.IsTrue(Math.Abs(whileLoading - robotoLine) > 1, $"Expected the font to still be loading on the first layout (height {whileLoading})");
+
+				await WindowHelper.WaitFor(
+					() => Math.Abs(SUT.ActualHeight - robotoLine) < 0.5,
+					timeoutMS: 5000,
+					message: $"Expected the empty paragraph to take Roboto's line height ({robotoLine}) once the font loaded, got {SUT.ActualHeight}");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+				try
+				{
+					System.IO.File.Delete(coldFontPath);
+				}
+				catch (Exception ex)
+				{
+					// Best effort: the loaded font may keep the file open.
+					Console.WriteLine($"Failed to delete '{coldFontPath}': {ex.Message}");
+				}
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Height_Matches_One_Line_With_Text_Scale()
+		{
+#if HAS_UNO
+			static RichTextBlock Create(params Inline[] inlines)
+			{
+				var paragraph = new Paragraph();
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+
+				var richTextBlock = new RichTextBlock();
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			}
+
+			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
+			{
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { richTextBlock },
+				};
+				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+				return richTextBlock.ActualHeight;
+			}
+
+			var originalOverride = FeatureConfiguration.Font.TextScaleFactor;
+			try
+			{
+				var unscaledLine = await MeasureHeight(Create(new Run { Text = "x" }));
+
+				FeatureConfiguration.Font.TextScaleFactor = 1.5;
+
+				var oneLine = await MeasureHeight(Create(new Run { Text = "x" }));
+				var emptyParagraph = await MeasureHeight(Create());
+
+				Assert.IsTrue(oneLine > unscaledLine + 1, $"Expected the text scale to apply ({oneLine} vs {unscaledLine} unscaled)");
+				Assert.AreEqual(oneLine, emptyParagraph, 0.5, "Empty paragraph");
+			}
+			finally
+			{
+				FeatureConfiguration.Font.TextScaleFactor = originalOverride;
+				WindowHelper.WindowContent = null;
+			}
+#else
+			await Task.CompletedTask;
+#endif
 		}
 
 		[TestMethod]
