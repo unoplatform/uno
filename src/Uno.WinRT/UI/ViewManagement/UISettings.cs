@@ -61,7 +61,8 @@ namespace Windows.UI.ViewManagement
 		/// Occurs when color values have changed.
 		/// </summary>
 		/// <remarks>
-		/// Adding a handler starts observing the system theme, so the event is raised even when no
+		/// Adding a handler starts observing the system theme and accent color, so the event is raised for the
+		/// light/dark, accent color and high contrast changes the platform reports, even when no
 		/// <c>Application</c> has been initialized.
 		/// </remarks>
 		public event TypedEventHandler<UISettings, object> ColorValuesChanged
@@ -70,6 +71,7 @@ namespace Windows.UI.ViewManagement
 			{
 				_colorValuesChanged += value;
 				SystemThemeHelper.ObserveThemeChanges();
+				AccentColorHelper.ObserveChanges();
 			}
 			remove => _colorValuesChanged -= value;
 		}
