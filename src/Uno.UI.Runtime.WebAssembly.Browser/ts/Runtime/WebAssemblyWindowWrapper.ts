@@ -263,6 +263,12 @@
 			this.onResize(this.owner, rect.width, rect.height, globalThis.devicePixelRatio);
 		}
 
+		// The ratio can change without a "resize" (emulated scale, Safari moving to a display of another density).
+		// Dispatch globally: BrowserRenderer sizes the canvas from this event as well.
+		public static onDevicePixelRatioChanged() {
+			window.dispatchEvent(new Event("resize"));
+		}
+
 		public static setCursor(cssCursor: string) {
 			document.body.style.cursor = cssCursor;
 		}

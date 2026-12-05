@@ -40,7 +40,9 @@ internal partial class WebAssemblyWindowWrapper : NativeWindowWrapperBase
 
 		_instance._displayInformation = DisplayInformation.GetForCurrentView();
 		_instance.RasterizationScale = (float)_instance._displayInformation.RawPixelsPerViewPixel;
-		_instance._displayInformation.DpiChanged += (_, _) => _instance.RasterizationScale = (float)_instance._displayInformation.RawPixelsPerViewPixel;
+		// Refreshes the canvas and the window size along with RasterizationScale: the browser does not always raise
+		// a resize when only the ratio changes, and the canvas would keep the old one.
+		_instance._displayInformation.DpiChanged += (_, _) => NativeMethods.OnDevicePixelRatioChanged();
 		_instance._inputPane = InputPane.GetForCurrentView();
 	}
 
