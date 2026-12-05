@@ -79,6 +79,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[DataRow("(", "left", Arabic + ")", "right", FlowDirection.LeftToRight)]
 	[DataRow("123", "left", "", "left", FlowDirection.RightToLeft)]
 	[DataRow("… ", "left", "abc", "left", FlowDirection.RightToLeft)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_Typed_Into_Empty_TextBox(string first, string firstSide, string rest, string finalSide, FlowDirection flowDirection)
 	{
 		// Measured on WinUI by setting the text one character longer each time, with a left-to-right keyboard: the text
@@ -128,6 +129,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_Typed_Then_Deleted(FlowDirection flowDirection)
 	{
 		// Typed through the box's key handling, focused, with a left-to-right keyboard. Measured on WinUI by setting the
@@ -182,6 +184,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight, "left")]
 	[DataRow(FlowDirection.RightToLeft, "right")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_Keyboard_Direction_Unknown(FlowDirection flowDirection, string side)
 	{
 		// Where the platform doesn't tell the keyboard's direction (all but Windows), an empty box that gets focus takes its
@@ -207,6 +210,7 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_Text_Mode_Changes_With_The_Shaping_Kept()
 	{
 		// The first paragraph has no strong character, the whole text a right-to-left one. Clip trimming takes the block off
