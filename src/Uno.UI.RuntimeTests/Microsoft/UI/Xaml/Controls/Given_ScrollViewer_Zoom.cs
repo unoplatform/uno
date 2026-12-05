@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
@@ -477,47 +479,121 @@ public class Given_ScrollViewer_Zoom
 	}
 
 	[TestMethod]
-	public async Task When_Zoomed_ExtentSize_Does_Not_Change()
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26426")]
+	[DataRow(2f)]
+	[DataRow(4f)]
+	[DataRow(0.5f)]
+	public async Task When_Zoomed_Extent_Scales_With_ZoomFactor(float zoomFactor)
 	{
-		// ExtentWidth/ExtentHeight represent the logical content size
-		// They should NOT change when zoom changes
-		var content = new Border
+		var sut = new ScrollViewer
 		{
-			Width = 500,
-			Height = 500,
-			Background = new SolidColorBrush(Colors.Purple)
+			Width = 300,
+			Height = 300,
+			ZoomMode = ZoomMode.Enabled,
+			MinZoomFactor = 0.5f,
+			MaxZoomFactor = 4.0f,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+			Content = new Border
+			{
+				Width = 400,
+				Height = 400,
+				Background = new SolidColorBrush(Colors.Purple)
+			}
 		};
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = sut;
+			await TestServices.WindowHelper.WaitForLoaded(sut);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(400, sut.ExtentWidth, 1, "ExtentWidth at zoom 1");
+			Assert.AreEqual(400, sut.ExtentHeight, 1, "ExtentHeight at zoom 1");
+
+			sut.ChangeView(null, null, zoomFactor, disableAnimation: true);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - zoomFactor) < 0.01f);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(400 * zoomFactor, sut.ExtentWidth, 1, "ExtentWidth should be the zoomed content width");
+			Assert.AreEqual(400 * zoomFactor, sut.ExtentHeight, 1, "ExtentHeight should be the zoomed content height");
+			Assert.AreEqual(Math.Max(0, sut.ExtentWidth - sut.ViewportWidth), sut.ScrollableWidth, 1, "ScrollableWidth should be ExtentWidth - ViewportWidth");
+			Assert.AreEqual(Math.Max(0, sut.ExtentHeight - sut.ViewportHeight), sut.ScrollableHeight, 1, "ScrollableHeight should be ExtentHeight - ViewportHeight");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26426")]
+	// Covers Uno's snapping of ChangeView requests; not checked against WinUI.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Zoomed_ChangeView_Snaps_To_Zoomed_SnapPoints(bool zoomInSameChangeView)
+	{
+		// Ten 100px items: at zoom 2 the snap points are 0, 200, ..., 1800 and the scrollable width is 1800.
+		var panel = new StackPanel { Orientation = Orientation.Horizontal };
+		for (var i = 0; i < 10; i++)
+		{
+			panel.Children.Add(new Border
+			{
+				Width = 100,
+				Height = 100,
+				Background = new SolidColorBrush(i % 2 == 0 ? Colors.Teal : Colors.Orange)
+			});
+		}
 
 		var sut = new ScrollViewer
 		{
 			Width = 200,
 			Height = 200,
 			ZoomMode = ZoomMode.Enabled,
-			MinZoomFactor = 0.25f,
+			MinZoomFactor = 0.5f,
 			MaxZoomFactor = 4.0f,
-			Content = content
+			HorizontalScrollMode = ScrollMode.Enabled,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+			HorizontalSnapPointsType = SnapPointsType.Mandatory,
+			HorizontalSnapPointsAlignment = SnapPointsAlignment.Near,
+			Content = panel
 		};
 
-		TestServices.WindowHelper.WindowContent = sut;
-		await TestServices.WindowHelper.WaitForLoaded(sut);
-		await TestServices.WindowHelper.WaitForIdle();
+		try
+		{
+			TestServices.WindowHelper.WindowContent = sut;
+			await TestServices.WindowHelper.WaitForLoaded(sut);
+			await TestServices.WindowHelper.WaitForIdle();
 
-		var initialExtentWidth = sut.ExtentWidth;
-		var initialExtentHeight = sut.ExtentHeight;
+			if (!zoomInSameChangeView)
+			{
+				sut.ChangeView(null, null, 2.0f, disableAnimation: true);
+				await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
 
-		// Zoom to 2.0
-		sut.ChangeView(null, null, 2.0f, disableAnimation: true);
-		await TestServices.WindowHelper.WaitForIdle();
+#if HAS_UNO
+			// The snap ChangeView applies right away, before any layout pass or delayed snap can correct it.
+			double? horizontalOffset = 1530;
+			double? verticalOffset = null;
+			sut.AdjustOffsetsForSnapPoints(ref horizontalOffset, ref verticalOffset, zoomInSameChangeView ? 2.0f : null);
+			Assert.AreEqual(1600, horizontalOffset!.Value, 1, "The request should snap against the snap points and extent at zoom 2");
+#endif
 
-		Assert.AreEqual(initialExtentWidth, sut.ExtentWidth, 1, "ExtentWidth should not change with zoom");
-		Assert.AreEqual(initialExtentHeight, sut.ExtentHeight, 1, "ExtentHeight should not change with zoom");
+			var reportedOffsets = new List<double>();
+			sut.ViewChanged += (_, _) => reportedOffsets.Add(sut.HorizontalOffset);
 
-		// Zoom to 0.5
-		sut.ChangeView(null, null, 0.5f, disableAnimation: true);
-		await TestServices.WindowHelper.WaitForIdle();
-
-		Assert.AreEqual(initialExtentWidth, sut.ExtentWidth, 1, "ExtentWidth should not change with zoom");
-		Assert.AreEqual(initialExtentHeight, sut.ExtentHeight, 1, "ExtentHeight should not change with zoom");
+			sut.ChangeView(1530, null, zoomInSameChangeView ? 2.0f : null, disableAnimation: true);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.HorizontalOffset - 1600) < 1, timeoutMS: 3000, message: "HorizontalOffset should settle on the snap point 1600");
+			Assert.IsFalse(reportedOffsets.Exists(o => Math.Abs(o - 800) < 1), $"ViewChanged should never report the wrong snap point 800 (reported: {string.Join(", ", reportedOffsets)})");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
 	}
 
 	[TestMethod]
