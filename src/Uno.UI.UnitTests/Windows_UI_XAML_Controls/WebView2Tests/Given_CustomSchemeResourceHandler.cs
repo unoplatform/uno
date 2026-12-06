@@ -235,8 +235,12 @@ public class Given_CustomSchemeResourceHandler
 		{
 			var map = new WebViewVirtualHostMap();
 			map.SetHost("appassets.example", folder);
-			var handler = new CustomSchemeResourceHandler((_, _) => true, args =>
-				args.Response = Response(200, "Content-Type: text/plain", "from handler")) { Map = map };
+			var handler = new CustomSchemeResourceHandler(
+				(_, _) => true,
+				args => args.Response = Response(200, "Content-Type: text/plain", "from handler"))
+			{
+				Map = map,
+			};
 
 			var response = await handler.HandleAsync(Request("uno-app://appassets.example/index.html"), CancellationToken.None);
 
