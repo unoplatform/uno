@@ -1,7 +1,7 @@
 <Project>
 	<PropertyGroup>
 		<!-- Required for C# Hot Reload -->
-		<UseInterpreter Condition="$(UseInterpreter) == '' AND '$(Optimize)' != 'true'">True</UseInterpreter>
+		<UseInterpreter Condition="$(UseInterpreter) == '' AND '$(Optimize)' != 'true' AND '$(UseMonoRuntime)' != 'false'">True</UseInterpreter>
 
 		<MonoAndroidResourcePrefix Condition="$(MonoAndroidResourcePrefix) == ''">$(AndroidProjectFolder)Resources</MonoAndroidResourcePrefix>
 		<MonoAndroidAssetsPrefix Condition="$(MonoAndroidAssetsPrefix) == ''">$(AndroidProjectFolder)Assets</MonoAndroidAssetsPrefix>
