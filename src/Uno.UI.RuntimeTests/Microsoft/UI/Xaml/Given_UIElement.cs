@@ -407,6 +407,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25004")]
+		public async Task When_Click_NonFocusable_Area_Then_KeyDown_Reaches_Window_Content()
+		{
+			var textBox = new TextBox { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			var border = new Border
+			{
+				Width = 200,
+				Height = 100,
+				Margin = new Thickness(0, 100, 0, 0),
+				Background = new SolidColorBrush(Microsoft.UI.Colors.Orange),
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			await UITestHelper.Load(new Grid { Children = { textBox, border } });
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.Press(border.GetAbsoluteBoundsRect().GetCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+			mouse.Release();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var windowContent = TestServices.WindowHelper.XamlRoot.Content;
+			object keyDownSource = null;
+			var handler = new KeyEventHandler((s, e) => keyDownSource ??= e.OriginalSource);
+			windowContent.AddHandler(UIElement.KeyDownEvent, handler, handledEventsToo: true);
+			try
+			{
+				await TapKey(VirtualKey.Shift);
+			}
+			finally
+			{
+				windowContent.RemoveHandler(UIElement.KeyDownEvent, handler);
+			}
+
+			Assert.IsNotNull(keyDownSource, "KeyDown did not reach the window content.");
+			if (FocusManager.GetFocusedElement(TestServices.WindowHelper.XamlRoot) is null)
+			{
+				Assert.AreSame(windowContent, keyDownSource);
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_PreviewKeyDown_Basic()
 		{
 			StackPanel sp2, sp3;
