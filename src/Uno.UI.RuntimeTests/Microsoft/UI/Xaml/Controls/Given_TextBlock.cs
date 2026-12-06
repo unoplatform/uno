@@ -1496,6 +1496,113 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+
+#if HAS_UNO
+		// The text changes in the middle of a mouse drag: the drag, and the selection it would restore, belong to the old text.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27289")]
+		[DataRow("Text", false)]
+		[DataRow("Text", true)]
+		[DataRow("TextEmpty", false)]
+		[DataRow("Inlines", false)]
+		[DataRow("RunText", false)]
+		[DataRow("CaptureLost", false)]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Text_Changes_During_PointerDrag(string change, bool rightToLeft)
+		{
+			var (oldText, newText) = rightToLeft ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", change == "TextEmpty" ? "" : "hi");
+			var run = new Run { Text = oldText };
+			var sut = new TextBlock { FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, IsTextSelectionEnabled = true, HorizontalAlignment = HorizontalAlignment.Left, };
+			sut.Inlines.Add(run);
+			var bounds = await UITestHelper.Load(sut);
+
+			if (change == "CaptureLost")
+			{
+				sut.SelectAll();
+			}
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			var y = bounds.GetCenter().Y;
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - 2 : bounds.X + 2, y));
+			mouse.Press();
+			mouse.MoveTo(bounds.GetCenter());
+			Assert.AreNotEqual(0, sut.Selection.end - sut.Selection.start);
+
+			switch (change)
+			{
+				case "Inlines":
+					sut.Inlines.Clear();
+					sut.Inlines.Add(new Run { Text = newText });
+					break;
+				case "RunText":
+					run.Text = newText;
+					break;
+				default:
+					sut.Text = newText;
+					break;
+			}
+
+			if (change == "CaptureLost")
+			{
+				sut.ReleasePointerCaptures();
+			}
+			else
+			{
+				mouse.MoveTo(new Point(rightToLeft ? bounds.X + 2 : bounds.Right - 2, y));
+			}
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(new TextBlock.Range(0, 0), sut.Selection);
+			Assert.AreEqual("", sut.SelectedText);
+		}
+#endif
+#if HAS_UNO
+		// The text gets shorter, and a gesture lands near the old end before the next measure rebuilds the layout, which
+		// still describes the old text: the selection it makes has to stay inside the new text.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27289")]
+		[DataRow("DoubleClick", false)]
+		[DataRow("DoubleClick", true)]
+		[DataRow("TouchTap", false)]
+		[DataRow("TouchTap", true)]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Text_Changes_Then_Gesture_Before_Measure(string gesture, bool rightToLeft)
+		{
+			var (oldText, newText) = rightToLeft ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", "hello");
+			var sut = new TextBlock { Text = oldText, FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, IsTextSelectionEnabled = true, HorizontalAlignment = HorizontalAlignment.Left, };
+			var bounds = await UITestHelper.Load(sut);
+			var nearOldEnd = new Point(rightToLeft ? bounds.X + 3 : bounds.Right - 3, bounds.GetCenter().Y);
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+
+			sut.Text = newText;
+			if (gesture == "TouchTap")
+			{
+				using var finger = injector.GetFinger();
+				finger.Press(nearOldEnd);
+				finger.Release();
+			}
+			else
+			{
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(nearOldEnd);
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+			}
+			await WindowHelper.WaitForIdle();
+
+			var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+			Assert.IsTrue(end <= newText.Length, $"The selection {sut.Selection} is past the text '{newText}'.");
+			Assert.AreEqual(newText[start..end], sut.SelectedText);
+		}
+#endif
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
