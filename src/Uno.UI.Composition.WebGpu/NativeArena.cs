@@ -114,9 +114,6 @@ internal static unsafe class NativeChunkPool
 	private static readonly Stack<nint>[] s_free = CreateClasses();
 	private static readonly int[] s_maxPooled = { 8192, 2048, 512, 128, 32 };
 
-	// Debug aid: freed memory is overwritten with NaNs, so a read through a stale pointer shows up as missing clips.
-	private static readonly bool s_poison = Environment.GetEnvironmentVariable("UNO_WEBGPU_ARENA_POISON") == "1";
-
 	private static Stack<nint>[] CreateClasses()
 	{
 		var classes = new Stack<nint>[Classes];
@@ -170,11 +167,6 @@ internal static unsafe class NativeChunkPool
 
 	internal static void Return(void* chunk, nuint size)
 	{
-		if (s_poison)
-		{
-			new Span<byte>(chunk, (int)size).Fill(0xFF);
-		}
-
 		var c = ClassOf(size);
 		if (c >= 0)
 		{

@@ -39,6 +39,7 @@ partial class RootScale
 	/// element is valid while this is unchanged.</summary>
 	internal static int ScaleEpoch => s_scaleEpoch;
 
+	// Not atomic: like the trees and scales it tracks, it only changes on the UI thread.
 	private static int s_scaleEpoch;
 
 	internal static void BumpScaleEpoch() => s_scaleEpoch++;

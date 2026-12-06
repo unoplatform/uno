@@ -1411,7 +1411,7 @@ namespace Microsoft.UI.Xaml
 				return _layoutRoundingScale;
 			}
 
-			// An element in no tree yet rounds at 1 without remembering it: joining one changes no epoch by itself.
+			// An element in no tree yet rounds at 1 and remembers nothing, so it looks again once it is in one.
 			if (RootScale.TryGetRasterizationScaleForElement(this, out var scale))
 			{
 				_layoutRoundingScale = scale;
