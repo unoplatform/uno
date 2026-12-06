@@ -1674,6 +1674,93 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(640, SUT.HorizontalOffset, 0.5);
 		}
+
+		[TestMethod]
+#if !UNO_HAS_MANAGED_SCROLL_PRESENTER
+		[Ignore("We're only testing managed scrollers.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27096")]
+		public async Task When_Overscroll_Trimmed_Then_No_Offset_Intent_Armed()
+		{
+			Border content;
+			var SUT = new ScrollViewer
+			{
+				Height = 300,
+				Width = 100,
+				Content = content = new Border { Height = 1000, Width = 100 }
+			};
+
+			await UITestHelper.Load(SUT);
+
+			SUT.ChangeView(null, 700, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+
+			var scp = SUT.FindVisualChildByType<ScrollContentPresenter>();
+
+			// A touch press drops the offset intent armed by the ChangeView above.
+			SUT.ClearOffsetIntents();
+
+			// 700 + 400 overflows the 1000 extent, so the offset is trimmed to 600.
+			SUT.Height = 400;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(600, SUT.VerticalOffset, 0.5, "trim");
+
+			// The finger keeps dragging the content.
+			scp.Set(verticalOffset: 200, isTouch: true);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(200, SUT.VerticalOffset, 0.5, "drag");
+
+			content.Height = 2000;
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(200, SUT.VerticalOffset, 0.5, "offset snapped back to the trimmed value");
+		}
+
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27096")]
+		public async Task When_Overscroll_Trimmed_During_Touch_Drag_Then_Drag_Not_Reverted()
+		{
+			Border content;
+			var SUT = new ScrollViewer
+			{
+				Height = 300,
+				Width = 100,
+				IsScrollInertiaEnabled = false,
+				Content = content = new Border { Height = 1000, Width = 100, Background = new SolidColorBrush(Colors.Red) }
+			};
+
+			var bounds = await UITestHelper.Load(SUT);
+
+			SUT.ChangeView(null, 700, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(700, SUT.VerticalOffset, 0.5);
+
+			var input = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available on this platform.");
+			using var finger = input.GetFinger();
+
+			finger.Press(new Point(bounds.X + 50, bounds.Y + 100));
+
+			// The viewport grows while the finger is down: 700 + 400 overflows the 1000 extent, so the offset is trimmed to 600.
+			SUT.Height = 400;
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(600, SUT.VerticalOffset, 0.5, "trim");
+
+			finger.MoveBy(0, 400, steps: 20);
+			finger.Release();
+			await WindowHelper.WaitForIdle();
+
+			var draggedOffset = SUT.VerticalOffset;
+			Assert.IsLessThan(450, draggedOffset, $"drag did not scroll (offset {draggedOffset})");
+
+			// e.g. an incremental "load more" growing the content
+			content.Height = 2000;
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(draggedOffset, SUT.VerticalOffset, 0.5, "offset snapped back to the trimmed value");
+		}
 #endif
 
 #if HAS_UNO // uses internal ToMatrix
