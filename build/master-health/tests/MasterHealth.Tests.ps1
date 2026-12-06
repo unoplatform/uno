@@ -717,8 +717,9 @@ Describe 'Breaks vs flickers' {
 			$f
 		}
 		function New-LaneBuild {
-			param($Id, [object[]]$Failures = @(), [string[]]$Ran = @('linux.Skia', 'linux.WebGpu'), $QueueTime = '2026-12-05T10:00:00Z')
-			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; QueueTime = $QueueTime; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran }
+			param($Id, [object[]]$Failures = @(), [string[]]$Ran = @('linux.Skia', 'linux.WebGpu'), $QueueTime = '2026-12-05T10:00:00Z', [string[]]$Passed)
+			if ($null -eq $Passed) { $Passed = @($Ran | Where-Object { $p = $_; @($Failures | Where-Object { @($_.Phases) -contains $p }).Count -eq 0 }) }
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; QueueTime = $QueueTime; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = $Passed }
 		}
 	}
 
@@ -746,6 +747,38 @@ Describe 'Breaks vs flickers' {
 		$p.Ran | Should -Be 2
 		$p.Passed | Should -Be 1
 		$p.Builds.Id | Should -Be @(10)
+	}
+
+	It 'ignores a lane that failed before running its tests' {
+		$setupFailed = New-LaneBuild 10 @() -Passed @('linux.Skia') -QueueTime '2026-12-05T12:00:00Z'
+		$p = Get-LanePasses -Signatures @('test:x') -Phases @('linux.WebGpu') -Builds @($setupFailed)
+		$p.Ran | Should -Be 0
+	}
+
+	It 'counts a lane whose only failures are other tests' {
+		$other = New-LaneBuild 10 @((New-LaneFailure 'test:other' 'linux.WebGpu'))
+		(Get-LanePasses -Signatures @('test:x') -Phases @('linux.WebGpu') -Builds @($other)).Passed | Should -Be 1
+	}
+
+	It 'recovers over the newest builds that ran the lane, ignoring other lanes' {
+		$builds = @(
+			(New-LaneBuild 4 @((New-LaneFailure 'test:x' 'mac.Skia')) -Ran @('mac.Skia')),
+			(New-LaneBuild 3 @() -Ran @('mac.Skia')),
+			(New-LaneBuild 2),
+			(New-LaneBuild 1))
+		Test-Recovered -Builds $builds -Signature 'test:x' -Phases @('linux.WebGpu') | Should -BeTrue
+		Test-Recovered -Builds @($builds[0], $builds[2]) -Signature 'test:x' -Phases @('linux.WebGpu') | Should -BeFalse
+	}
+
+	It 'groups failures without a last good build only within one test class' {
+		$a = New-LaneFailure 'N.Given_A.When_1' 'linux.WebGpu'
+		$b = New-LaneFailure 'N.Given_A.When_2' 'linux.WebGpu'
+		$c = New-LaneFailure 'N.Given_B.When_1' 'linux.WebGpu'
+		$all = @($a, $b, $c)
+		$builds = @((New-LaneBuild 2 $all), (New-LaneBuild 1 $all))
+		$groups = @(Group-ConfirmedFailures -Failures $all -Builds $builds)
+		$groups.Count | Should -Be 2
+		@($groups[0].Failures).Count | Should -Be 2
 	}
 
 	It 'titles an intermittent failure as flaky' {
@@ -778,7 +811,7 @@ Describe 'Status issue' {
 		$p.Action | Should -Be 'create'
 		$p.Breaks.Count | Should -Be 3
 		$p.Fixes.key | Should -Be @('kx', 'ky')
-		$p.Attempted | Should -Be @('x', 'y')
+		$p.Attempted | Should -Be @('a.b|x', 'a.b|y')
 	}
 
 	It 'does not open an issue for intermittent failures alone' {
@@ -786,12 +819,12 @@ Describe 'Status issue' {
 	}
 
 	It 'rewrites the open issue and attempts only breaks it has not attempted' {
-		$open = New-StatusIssue 5 -Breaks @((New-Break 'x')) -Attempted @('x')
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x')) -Attempted @('a.b|x', 'a.b|gone')
 		$p = Select-StatusAction -Confirmed @((New-Break 'x'), (New-Break 'y', 'w')) -OpenIssues @($open)
 		$p.Action | Should -Be 'update'
 		$p.Number | Should -Be 5
 		$p.Fixes.key | Should -Be @('ky')
-		$p.Attempted | Should -Be @('x', 'y', 'w')
+		$p.Attempted | Should -Be @('a.b|x', 'a.b|y', 'a.b|w')
 	}
 
 	It 'keeps a break that is no longer confirmed until its lane passes twice' {
@@ -799,6 +832,20 @@ Describe 'Status issue' {
 		$p = Select-StatusAction -OpenIssues @($open) -Builds @((New-StateBuild 2 @('x')), (New-StateBuild 1))
 		$p.Action | Should -Be 'update'
 		$p.Lingering.title | Should -Be @('Master CI: x fails')
+	}
+
+	It 'keeps the members of a break that have not recovered yet' {
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x', 'y'))
+		$p = Select-StatusAction -Confirmed @((New-Break 'x')) -OpenIssues @($open) -Builds @((New-StateBuild 2 @('x')), (New-StateBuild 1 @('x', 'y')))
+		$p.Lingering.signatures | Should -Be @('y')
+	}
+
+	It 'attempts a fix again when the same test breaks in another lane' {
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x')) -Attempted @('a.b|x')
+		$other = New-Break 'x'
+		$other.phases = @('c.d')
+		$p = Select-StatusAction -Confirmed @($other) -OpenIssues @($open)
+		$p.Fixes.Count | Should -Be 1
 	}
 
 	It 'closes once every break passed again' {
@@ -810,7 +857,7 @@ Describe 'Status issue' {
 
 	It 'starts a new issue with a clean fix history' {
 		$p = Select-StatusAction -Confirmed @((New-Break 'x'))
-		$p.Attempted | Should -Be @('x')
+		$p.Attempted | Should -Be @('a.b|x')
 	}
 
 	It 'closes per-failure issues from before and extra status issues' {
@@ -830,6 +877,16 @@ Describe 'Status issue' {
 		@($marker.breaks).Count | Should -Be 2
 		$marker.breaks[0].signatures | Should -Be @('x')
 		$marker.attempted | Should -Be @('x')
+	}
+
+	It 'never cuts the marker, however long the breaks are' {
+		$huge = New-Break @(1..400 | ForEach-Object { "test:Uno.UI.RuntimeTests.Tests.Some.Long.Namespace.Given_Something.When_Case_$_" })
+		$huge.details = 'x' * 70000
+		$body = Format-StatusBody -Breaks @($huge, (New-Break 'y'))
+		$body.Length | Should -BeLessOrEqual 65000
+		$marker = Read-StatusMarker $body
+		@($marker.breaks).Count | Should -Be 2
+		@($marker.breaks[0].signatures).Count | Should -Be 50
 	}
 
 	It 'keeps a title with --> from closing the marker' {
