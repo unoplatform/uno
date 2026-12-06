@@ -14,8 +14,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.DevTools.Input;
+using Uno.UI.Xaml.Controls;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI.Core;
 using Windows.UI.Input.Preview.Injection;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Input_Preview_Injection;
@@ -594,6 +596,54 @@ public class Given_InputInjector_Keyboard
 		Assert.IsTrue(up!.KeyStatus.WasKeyDown);
 		Assert.IsTrue(up.KeyStatus.IsKeyReleased);
 		Assert.IsTrue(up.KeyStatus.IsExtendedKey);
+	}
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27284")]
+	public async Task When_Closed_Window_Still_Activated_Keys_Reach_Main_Window()
+	{
+		if (!NativeWindowFactory.SupportsMultipleWindows)
+		{
+			Assert.Inconclusive("This test requires multi-window support.");
+		}
+
+		var injector = GetInjector();
+		var textBox = new TextBox();
+		await UITestHelper.Load(textBox);
+
+		var mainWindow = TestServices.WindowHelper.CurrentTestWindow;
+		var mainWrapper = (NativeWindowWrapperBase)mainWindow.NativeWrapper!;
+		var originalState = mainWrapper.ActivationState;
+
+		var secondary = new Window { Content = new Border() };
+		var activated = false;
+		secondary.Activated += (_, _) => activated = true;
+		secondary.Activate();
+		await TestServices.WindowHelper.WaitFor(() => activated);
+
+		var secondaryWrapper = (NativeWindowWrapperBase)secondary.NativeWrapper!;
+		secondary.Close();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		try
+		{
+			// Pin the states seen on X11 without a window manager instead of relying on OS focus:
+			// the closed window never got FocusOut and the main window never got focus back.
+			secondaryWrapper.ActivationState = CoreWindowActivationState.CodeActivated;
+			mainWrapper.ActivationState = CoreWindowActivationState.Deactivated;
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Tap(injector, VirtualKey.A);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("a", textBox.Text);
+		}
+		finally
+		{
+			mainWrapper.ActivationState = originalState;
+			GC.KeepAlive(secondary);
+		}
 	}
 }
 #endif
