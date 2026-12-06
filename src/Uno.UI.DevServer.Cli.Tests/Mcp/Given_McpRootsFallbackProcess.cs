@@ -15,8 +15,8 @@ public class Given_McpRootsFallbackProcess
 		var cliDllPath = GetCliDllPath();
 		var workspaceDirectory = GetTemplateWorkspaceDirectory();
 		var port = GetFreeTcpPort();
-		var stdout = new StringBuilder();
-		var stderr = new StringBuilder();
+		var stdout = new ProcessOutput();
+		var stderr = new ProcessOutput();
 		Process? process = null;
 
 		try
@@ -78,8 +78,8 @@ public class Given_McpRootsFallbackProcess
 		var solutionPath = Directory.EnumerateFiles(workspaceDirectory, "*.slnx").FirstOrDefault()
 			?? Directory.EnumerateFiles(workspaceDirectory, "*.sln").First();
 		var port = GetFreeTcpPort();
-		var stdout = new StringBuilder();
-		var stderr = new StringBuilder();
+		var stdout = new ProcessOutput();
+		var stderr = new ProcessOutput();
 		Process? process = null;
 
 		try
@@ -132,7 +132,7 @@ public class Given_McpRootsFallbackProcess
 		}
 	}
 
-	private static Process StartMcpProxy(string cliDllPath, string workingDirectory, int port, StringBuilder stdout, StringBuilder stderr)
+	private static Process StartMcpProxy(string cliDllPath, string workingDirectory, int port, ProcessOutput stdout, ProcessOutput stderr)
 	{
 		var startInfo = new ProcessStartInfo("dotnet")
 		{
@@ -249,7 +249,7 @@ public class Given_McpRootsFallbackProcess
 		return condition();
 	}
 
-	private static async Task WaitForInitializeResponseAsync(StringBuilder stdout)
+	private static async Task WaitForInitializeResponseAsync(ProcessOutput stdout)
 	{
 		var initialized = await WaitUntilAsync(
 			() => stdout.ToString().Contains("\"id\":1", StringComparison.Ordinal),
@@ -341,5 +341,28 @@ public class Given_McpRootsFallbackProcess
 		}
 
 		throw new DirectoryNotFoundException("Unable to locate the SolutionTemplate workspace used by the DevServer CLI integration tests.");
+	}
+
+	// The output handlers run on thread-pool threads while the test polls the content.
+	private sealed class ProcessOutput
+	{
+		private readonly StringBuilder _builder = new();
+		private readonly Lock _gate = new();
+
+		public void AppendLine(string line)
+		{
+			lock (_gate)
+			{
+				_builder.AppendLine(line);
+			}
+		}
+
+		public override string ToString()
+		{
+			lock (_gate)
+			{
+				return _builder.ToString();
+			}
+		}
 	}
 }
