@@ -20,23 +20,26 @@ $snapshots = @(foreach ($b in $builds) {
 	})
 
 $confirmed = @(Get-ConfirmedFailures -Builds $snapshots)
-$items = @(foreach ($f in $confirmed) {
-		$range = Get-SuspectRange -Builds $snapshots -Failure $f
+$items = @(foreach ($g in @(Group-ConfirmedFailures -Failures $confirmed -Builds $snapshots)) {
+		$f = $g.Failures[0]
+		$related = @($g.Failures | Select-Object -Skip 1)
+		$range = $g.Range
 		$evidence = @(Get-FailureEvidence -Failure $f -Build $snapshots[0])
-		$body = Format-IssueBody -Failure $f -Builds $snapshots -Range $range -Evidence $evidence -RunUrl $RunUrl -Repo $Repo
+		$body = Format-IssueBody -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -RunUrl $RunUrl -Repo $Repo
 		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($f.Signature))
 		$key = [Convert]::ToHexString($hash).Substring(0, 12).ToLowerInvariant()
 		[System.IO.File]::WriteAllText((Join-Path $OutDir "evidence/$key.md"), $body)
 		[pscustomobject]@{
-			key       = $key
-			signature = $f.Signature
-			kind      = $f.Kind
-			isInfra   = $f.IsInfra
-			phases    = @($f.Phases)
-			title     = Format-IssueTitle $f
-			body      = $body
-			goodSha   = if ($range.Good) { $range.Good.Sha } else { $null }
-			badSha    = if ($range.FirstBad) { $range.FirstBad.Sha } else { $null }
+			key        = $key
+			signature  = $f.Signature
+			signatures = @($g.Failures | ForEach-Object Signature)
+			kind       = $f.Kind
+			isInfra    = $f.IsInfra
+			phases     = @($f.Phases)
+			title      = Format-GroupTitle @($g.Failures)
+			body       = $body
+			goodSha    = if ($range.Good) { $range.Good.Sha } else { $null }
+			badSha     = if ($range.FirstBad) { $range.FirstBad.Sha } else { $null }
 		}
 	})
 
@@ -57,8 +60,8 @@ if ($items.Count -eq 0) {
 	Write-Summary 'No confirmed failures.'
 }
 else {
-	Write-Summary "### Confirmed failures ($($items.Count))"
-	foreach ($i in $items) { Write-Summary "- $($i.title)$(if ($i.isInfra) { ' _(infra)_' })" }
+	Write-Summary "### Confirmed failures ($($confirmed.Count) in $($items.Count) issue$(if ($items.Count -ne 1) { 's' }))"
+	foreach ($i in $items) { Write-Summary "- $($i.title)$(if ($i.isInfra) { ' _(infra)_' })$(if (@($i.signatures).Count -gt 1) { " ($(@($i.signatures).Count) failures)" })" }
 }
 if ($snapshots.Count -gt 0) {
 	$unconfirmed = @($snapshots[0].Failures | Where-Object { $confirmed.Signature -notcontains $_.Signature })

@@ -292,6 +292,24 @@ function Get-SuspectRange {
 	[pscustomobject]@{ FirstBad = $firstBad; Good = $null }
 }
 
+# Failures in the same lane that broke between the same two builds almost always share a
+# cause (one bad commit can fail dozens of tests), so they get one issue between them.
+function Group-ConfirmedFailures {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Failures, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds)
+	$groups = [ordered]@{}
+	foreach ($f in $Failures) {
+		$range = Get-SuspectRange -Builds $Builds -Failure $f
+		$firstBad = if ($range.FirstBad) { $range.FirstBad.Id } else { '' }
+		$good = if ($range.Good) { $range.Good.Id } else { '' }
+		$key = "$((@($f.Phases) | Sort-Object) -join ',')|$firstBad|$good|$($f.IsInfra)"
+		if (-not $groups.Contains($key)) {
+			$groups[$key] = [pscustomobject]@{ Failures = [System.Collections.Generic.List[object]]::new(); Range = $range }
+		}
+		$groups[$key].Failures.Add($f)
+	}
+	$groups.Values
+}
+
 function Test-Recovered {
 	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
 	if ($Builds.Count -lt $Clean) { return $false }
@@ -324,10 +342,36 @@ function Format-IssueTitle {
 	$title
 }
 
+function Format-GroupTitle {
+	param([Parameter(Mandatory, Position = 0)][object[]]$Failures)
+	if ($Failures.Count -eq 1) { return Format-IssueTitle $Failures[0] }
+	$prefix = if ($Failures[0].IsInfra) { 'Master CI infra' } else { 'Master CI' }
+	$tests = @($Failures | Where-Object Kind -EQ 'test')
+	$where = if ($tests.Count -gt 0) {
+		@($tests | ForEach-Object { $_.Platforms } | Select-Object -Unique) -join ', '
+	} else { $Failures[0].StageName }
+	$classes = @($tests | ForEach-Object { (Get-ShortTestName $_.TestName) -replace '\..*$', '' } | Select-Object -Unique)
+	$what = if ($tests.Count -eq $Failures.Count -and $classes.Count -eq 1) {
+		"$($tests.Count) $($classes[0]) tests fail"
+	} elseif ($tests.Count -eq $Failures.Count) {
+		"$($tests.Count) tests fail"
+	} else { "$($Failures.Count) steps and tests fail" }
+	$title = "${prefix}: $what ($where)"
+	if ($title.Length -gt 200) { $title = $title.Substring(0, 197) + '...' }
+	$title
+}
+
 function Format-IssueMarker {
-	param($Failure)
-	$json = [ordered]@{ signature = $Failure.Signature; phases = @($Failure.Phases) } | ConvertTo-Json -Compress
+	param($Failure, [object[]]$Related = @())
+	$sigs = @(@($Failure) + @($Related) | ForEach-Object Signature)
+	$json = [ordered]@{ signature = $Failure.Signature; signatures = $sigs; phases = @($Failure.Phases) } | ConvertTo-Json -Compress
 	"$script:MarkerPrefix$($json -replace '-->', '-->') -->"
+}
+
+function Get-MarkerSignatures {
+	param($Marker)
+	if (-not $Marker) { return @() }
+	@(Get-Prop $Marker 'signatures' @($Marker.signature))
 }
 
 function Read-IssueMarker {
@@ -349,7 +393,8 @@ function Format-IssueBody {
 		$Range,
 		[object[]]$Evidence = @(),
 		[string]$RunUrl,
-		[string]$Repo = 'unoplatform/uno')
+		[string]$Repo = 'unoplatform/uno',
+		[object[]]$Related = @())
 
 	$failing = @($Builds | Where-Object { Test-HasSignature $_ $Failure.Signature })
 	$streak = @(Get-Prop $Failure 'FailingBuilds' @($failing | ForEach-Object Id)).Count
@@ -377,6 +422,19 @@ function Format-IssueBody {
 	$lines.Add('')
 	if ($Failure.IsInfra) {
 		$lines.Add('**Classified as infrastructure** (agent, network or disk). Check the pool and the hosted images before the code.')
+		$lines.Add('')
+	}
+
+	if (@($Related).Count -gt 0) {
+		$lines.Add("### Failing alongside it ($(@($Related).Count))")
+		$lines.Add('')
+		$lines.Add('These broke in the same lane between the same two builds, so they most likely share the cause. This issue tracks all of them.')
+		$lines.Add('')
+		foreach ($r in @($Related | Select-Object -First 100)) {
+			$name = if ($r.Kind -eq 'test') { "``$($r.TestName)``" } else { Format-StepName $r }
+			$lines.Add("- $name")
+		}
+		if (@($Related).Count -gt 100) { $lines.Add("- …and $(@($Related).Count - 100) more") }
 		$lines.Add('')
 	}
 
@@ -420,7 +478,7 @@ function Format-IssueBody {
 	$by = if ($RunUrl) { "[master health workflow]($RunUrl)" } else { 'master health workflow' }
 	$lines.Add("_Filed by the $by. It refreshes this issue while the failure continues and closes it once master passes again._")
 	$lines.Add('')
-	$lines.Add((Format-IssueMarker $Failure))
+	$lines.Add((Format-IssueMarker $Failure -Related $Related))
 	Limit-Text ($lines -join "`n") 60000
 }
 
@@ -453,35 +511,52 @@ function Select-IssueActions {
 		[int]$MaxNew = 5,
 		[int]$RecoveryBuilds = 2)
 
-	$open = @{}
-	foreach ($i in $OpenIssues) {
-		$m = Read-IssueMarker (Get-Prop $i 'body' '')
-		if ($m -and -not $open.ContainsKey($m.signature)) { $open[$m.signature] = [pscustomobject]@{ Issue = $i; Marker = $m } }
-	}
+	$openEntries = @(foreach ($i in $OpenIssues) {
+			$m = Read-IssueMarker (Get-Prop $i 'body' '')
+			if ($m) { [pscustomobject]@{ Number = [int]$i.number; Issue = $i; Marker = $m; Signatures = @(Get-MarkerSignatures $m) } }
+		})
+	$openEntries = @($openEntries | Sort-Object Number)
 
 	$closed = @{}
 	foreach ($i in $ClosedIssues) {
 		$m = Read-IssueMarker (Get-Prop $i 'body' '')
 		if (-not $m) { continue }
 		$at = ConvertTo-UtcDate (Get-Prop $i 'closedAt')
-		$known = $closed[$m.signature]
-		if (-not $known -or ($at -and (-not $known.ClosedAt -or $at -gt $known.ClosedAt))) {
-			$closed[$m.signature] = [pscustomobject]@{ Number = [int]$i.number; ClosedAt = $at }
+		foreach ($sig in @(Get-MarkerSignatures $m)) {
+			$known = $closed[$sig]
+			if (-not $known -or ($at -and (-not $known.ClosedAt -or $at -gt $known.ClosedAt))) {
+				$closed[$sig] = [pscustomobject]@{ Number = [int]$i.number; ClosedAt = $at }
+			}
 		}
 	}
 	# Confirmed failures are always in the newest build.
 	$newestQueued = if ($Builds.Count -gt 0) { ConvertTo-UtcDate (Get-Prop $Builds[0] 'QueueTime') } else { $null }
 
+	$handled = [System.Collections.Generic.HashSet[int]]::new()
 	$created = 0
 	foreach ($c in $Confirmed) {
-		if ($open.ContainsKey($c.signature)) {
-			[pscustomobject]@{ Action = 'update'; Number = [int]$open[$c.signature].Issue.number; Signature = $c.signature; Confirmed = $c }
+		$sigs = @(Get-Prop $c 'signatures' @($c.signature))
+		$hits = @($openEntries | Where-Object { $e = $_; @($sigs | Where-Object { $e.Signatures -contains $_ }).Count -gt 0 })
+		if ($hits.Count -gt 0) {
+			$free = @($hits | Where-Object { -not $handled.Contains($_.Number) })
+			# Every match already speaks for another group of this run.
+			if ($free.Count -eq 0) { continue }
+			$keep = $free[0]
+			[void]$handled.Add($keep.Number)
+			[pscustomobject]@{ Action = 'update'; Number = $keep.Number; Signature = $c.signature; Confirmed = $c }
+			foreach ($dup in @($free | Select-Object -Skip 1)) {
+				[void]$handled.Add($dup.Number)
+				[pscustomobject]@{ Action = 'duplicate'; Number = $dup.Number; DuplicateOf = $keep.Number; Signature = $c.signature; Confirmed = $c }
+			}
+			continue
 		}
-		elseif ($closed.ContainsKey($c.signature)) {
-			$match = $closed[$c.signature]
+
+		$match = @($sigs | ForEach-Object { $closed[$_] } | Where-Object { $_ } | Sort-Object { if ($_.ClosedAt) { $_.ClosedAt } else { [datetime]::MinValue } } -Descending | Select-Object -First 1)
+		if ($match.Count -gt 0) {
+			$m = $match[0]
 			# A build queued before the issue was closed cannot contain the fix that closed it.
-			$action = if ($match.ClosedAt -and $newestQueued -and $newestQueued -lt $match.ClosedAt) { 'pending' } else { 'reopen' }
-			[pscustomobject]@{ Action = $action; Number = $match.Number; Signature = $c.signature; Confirmed = $c }
+			$action = if ($m.ClosedAt -and $newestQueued -and $newestQueued -lt $m.ClosedAt) { 'pending' } else { 'reopen' }
+			[pscustomobject]@{ Action = $action; Number = $m.Number; Signature = $c.signature; Confirmed = $c }
 		}
 		elseif ($created -lt $MaxNew) {
 			$created++
@@ -492,12 +567,12 @@ function Select-IssueActions {
 		}
 	}
 
-	$confirmedSigs = @($Confirmed | ForEach-Object signature)
-	foreach ($entry in $open.Values) {
-		$sig = $entry.Marker.signature
-		if ($confirmedSigs -contains $sig) { continue }
-		if (Test-Recovered -Builds $Builds -Signature $sig -Phases @(Get-Prop $entry.Marker 'phases' @()) -Clean $RecoveryBuilds) {
-			[pscustomobject]@{ Action = 'close'; Number = [int]$entry.Issue.number; Signature = $sig; Confirmed = $null }
+	foreach ($entry in $openEntries) {
+		if ($handled.Contains($entry.Number)) { continue }
+		$phases = @(Get-Prop $entry.Marker 'phases' @())
+		$recovered = @($entry.Signatures | Where-Object { -not (Test-Recovered -Builds $Builds -Signature $_ -Phases $phases -Clean $RecoveryBuilds) }).Count -eq 0
+		if ($recovered) {
+			[pscustomobject]@{ Action = 'close'; Number = $entry.Number; Signature = $entry.Marker.signature; Confirmed = $null }
 		}
 	}
 }

@@ -9,7 +9,7 @@ param(
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 
 $state = Get-Content -LiteralPath (Join-Path $StateDir 'state.json') -Raw | ConvertFrom-Json -Depth 64
-$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,body,closedAt') | ConvertFrom-Json)
+$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,title,body,closedAt') | ConvertFrom-Json)
 $open = @($issues | Where-Object state -EQ 'OPEN')
 $closed = @($issues | Where-Object state -EQ 'CLOSED')
 $actions = @(Select-IssueActions -Confirmed @($state.confirmed) -OpenIssues $open -ClosedIssues $closed -Builds @($state.builds) -MaxNew $MaxNewIssues)
@@ -41,12 +41,21 @@ foreach ($a in $actions) {
 			Write-Summary "- Reopened #$($a.Number): $($c.title)"
 		}
 		'update' {
-			$current = "$(($open | Where-Object number -EQ $a.Number).body)"
-			if ($current.Trim() -ne "$($c.body)".Trim()) {
-				Invoke-Gh @('issue', 'edit', "$($a.Number)", '--body-file', (Write-BodyFile $c.body)) | Out-Null
+			$current = $open | Where-Object number -EQ $a.Number
+			$edit = @('issue', 'edit', "$($a.Number)")
+			if ("$($current.body)".Trim() -ne "$($c.body)".Trim()) { $edit += @('--body-file', (Write-BodyFile $c.body)) }
+			if ("$($current.title)" -ne "$($c.title)") { $edit += @('--title', $c.title) }
+			if ($edit.Count -gt 3) {
+				Invoke-Gh $edit | Out-Null
 				Write-Summary "- Refreshed #$($a.Number)"
 			}
 			else { Write-Summary "- #$($a.Number) unchanged" }
+		}
+		'duplicate' {
+			$body = "Same break as #$($a.DuplicateOf), which now tracks every failure that started in the same lane between the same two builds. Closing this one as a duplicate."
+			Invoke-Gh @('issue', 'comment', "$($a.Number)", '--body', $body) | Out-Null
+			Invoke-Gh @('issue', 'close', "$($a.Number)", '--reason', 'not planned') | Out-Null
+			Write-Summary "- Closed #$($a.Number) as a duplicate of #$($a.DuplicateOf)"
 		}
 		'close' {
 			$latest = @($state.builds | Select-Object -First 2 | ForEach-Object { "[$($_.Number)]($($_.Url))" }) -join ' and '
