@@ -26,13 +26,13 @@ $snapshots = @(foreach ($b in $builds) {
 $confirmed = @(Get-ConfirmedFailures -Builds $snapshots)
 $groups = @(Group-ConfirmedFailures -Failures $confirmed -Builds $snapshots)
 
-# PR and branch builds queued since the oldest break, to tell breaks from flickers.
+# PR builds queued since the oldest break, to tell breaks from flickers.
 $others = @()
 $firstBad = @($groups | ForEach-Object { if ($_.Range.FirstBad) { ConvertTo-UtcDate $_.Range.FirstBad.QueueTime } } | Sort-Object)
 if ($firstBad.Count -gt 0) {
 	$known = @($snapshots | ForEach-Object Id)
 	$others = @(Get-AdoBuilds -Top 60 -MinTime $firstBad[0] |
-			Where-Object { $_.sourceBranch -ne 'refs/heads/master' -and $_.result -in 'succeeded', 'partiallySucceeded', 'failed' -and $known -notcontains [int]$_.id } |
+			Where-Object { $_.sourceBranch -like 'refs/pull/*' -and $_.result -in 'succeeded', 'partiallySucceeded', 'failed' -and $known -notcontains [int]$_.id } |
 			Select-Object -First $LaneCheckBuilds |
 			ForEach-Object { Write-Host "Reading $($_.sourceBranch) build $($_.id) to check for flicker"; Get-BuildSnapshot $_ })
 }
@@ -42,7 +42,11 @@ $items = @(foreach ($g in $groups) {
 		$related = @($g.Failures | Select-Object -Skip 1)
 		$range = $g.Range
 		$sigs = @($g.Failures | ForEach-Object Signature)
-		$passes = if ($range.FirstBad) { Get-LanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $others -After $range.FirstBad.QueueTime }
+		$passes = if ($range.FirstBad) {
+			# Only PRs whose merge commit includes the break: older bases and other targets don't.
+			$after = @($others | Where-Object { Test-CommitContains -Base $range.FirstBad.Sha -Head $_.Sha -Repo $Repo })
+			Get-LanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $after -After $range.FirstBad.QueueTime
+		}
 		$intermittent = $passes -and $passes.Passed -ge $MinLanePasses
 		$evidence = @(Get-FailureEvidence -Failure $f -Build $snapshots[0])
 		$details = Format-BreakDetails -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -Repo $Repo -LanePasses $(if ($intermittent) { $passes })
@@ -67,7 +71,7 @@ $items = @(foreach ($g in $groups) {
 $state = [ordered]@{
 	runUrl      = $RunUrl
 	generatedAt = [datetime]::UtcNow.ToString('o')
-	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; QueueTime = $_.QueueTime; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases) } })
+	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; QueueTime = $_.QueueTime; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases); Failures = @($_.Failures | ForEach-Object { [ordered]@{ Signature = $_.Signature; Kind = $_.Kind; Phases = @($_.Phases) } }) } })
 	confirmed   = $items
 }
 $state | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $OutDir 'state.json') -Encoding utf8NoBOM

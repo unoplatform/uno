@@ -62,6 +62,9 @@ jobs:
 
       - name: Collect
         shell: pwsh
+        env:
+          # Read-only; checks whether a PR's merge commit includes the first failing commit.
+          GH_TOKEN: ${{ github.token }}
         run: >
           ./build/master-health/collect.ps1
           -OutDir "$env:RUNNER_TEMP/state"
@@ -114,7 +117,8 @@ jobs:
       - name: Publish
         id: publish
         shell: pwsh
-        run: ./build/master-health/publish.ps1 -StateDir "$env:RUNNER_TEMP/state"
+        # No fix attempts are recorded on a run that will not make them.
+        run: ./build/master-health/publish.ps1 -StateDir "$env:RUNNER_TEMP/state" -MaxFixes ${{ (github.event_name == 'schedule' || inputs.fix) && 2 || 0 }}
 
   fix:
     name: Fix attempt ${{ matrix.fix.key }}

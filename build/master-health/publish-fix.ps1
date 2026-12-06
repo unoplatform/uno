@@ -4,7 +4,7 @@
 param(
 	[Parameter(Mandatory)][string]$RepoRoot,
 	[Parameter(Mandatory)][int]$Issue,
-	# The break's key: one issue lists every break, so branches are per break.
+	# The break's key: one issue lists every break, so branches are per issue and break.
 	[Parameter(Mandatory)][string]$Key,
 	[Parameter(Mandatory)][string]$ArtifactDir,
 	[string]$BaseBranch = 'master',
@@ -38,7 +38,7 @@ else { $note = "The agent's patch did not apply to ``$BaseBranch``." }
 $safeReport = Limit-Text (ConvertTo-SafeMarkdown $(if ($report) { $report } else { '_The agent did not write a report._' })) 50000
 
 if ($files.Count -gt 0 -and $outcome -eq 'fixed') {
-	$branch = "master-health/fix-$Key"
+	$branch = "master-health/fix-$Issue-$Key"
 	$identity = @('-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com')
 	Invoke-Git $RepoRoot @('checkout', '-q', '-B', $branch) | Out-Null
 	Invoke-Git $RepoRoot ($identity + @('commit', '-q', '-m', "fix: Attempt to fix master CI failure (#$Issue)")) | Out-Null
