@@ -27,26 +27,11 @@ public partial class CoreWebView2
 	/// Gets the CoreWebView2Environment this CoreWebView2 was created from.
 	/// </summary>
 	/// <remarks>
-	/// An environment supplied to <c>WebView2.EnsureCoreWebView2Async(CoreWebView2Environment)</c> is returned on
-	/// every platform; otherwise one is only available when the native WebView reports its environment.
+	/// An environment is available on every platform, as on Windows, so <see cref="CoreWebView2Environment.CreateWebResourceResponse"/>
+	/// always works. Its members that describe the browser process fail individually where the native WebView cannot report them.
 	/// </remarks>
 	public CoreWebView2Environment Environment
-	{
-		get
-		{
-			if (_environment is not null)
-			{
-				return _environment;
-			}
-
-			if (_nativeWebView is not ISupportsWebViewEnvironmentInfo)
-			{
-				throw CapabilityUnavailable(CoreWebView2TypeName, nameof(Environment));
-			}
-
-			return _environment = new CoreWebView2Environment(this);
-		}
-	}
+		=> _environment ??= new CoreWebView2Environment(this);
 
 #nullable enable
 	/// <summary>
