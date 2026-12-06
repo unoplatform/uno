@@ -2210,6 +2210,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				Assert.Inconclusive("Drag and drop doesn't work in Uno islands.");
 			}
 
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
