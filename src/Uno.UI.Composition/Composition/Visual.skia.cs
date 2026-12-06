@@ -231,6 +231,16 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// </summary>
 	internal virtual bool PaintsWithinOwnSize => false;
 
+	/// <summary>
+	/// A local rect that bounds this visual's own painting (not its children's), for culling and the shadow walker;
+	/// false when unknown. By default its Size when it <see cref="PaintsWithinOwnSize"/>.
+	/// </summary>
+	private protected virtual bool TryGetLocalPaintBounds(out Rect bounds)
+	{
+		bounds = new Rect(0, 0, Math.Max(0f, Size.X), Math.Max(0f, Size.Y));
+		return PaintsWithinOwnSize;
+	}
+
 	// this is for effect brushes that apply an effect on an already-drawn area, so these need to be painted every frame.
 	internal virtual bool RequiresRepaintOnEveryFrame => false;
 
@@ -1173,14 +1183,14 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		// Skip optimization (scoped to THIS visual, not the subtree): if the visual's own painting is
 		// guaranteed to land inside the opaque silhouette, we can skip its TryAddShadowPaths call.
-		// PaintsWithinOwnSize lets Size act as an upper bound on its painting (intersected with the
+		// TryGetLocalPaintBounds (Size when PaintsWithinOwnSize) is an upper bound on its painting (intersected with the
 		// effective clip). When that's not available we fall back to the effective clip itself, which is
 		// a sound upper bound when present. Either way, this only short-circuits THIS visual's
 		// contribution — children are still walked, because the Size bound is per-visual, not per-subtree.
 		var canSkipOwnContribution = false;
-		if (visual is { PaintsWithinOwnSize: true, Size: { X: > 0, Y: > 0 } size })
+		if (visual.TryGetLocalPaintBounds(out var ownBounds) && ownBounds is { Width: > 0, Height: > 0 })
 		{
-			var sizeRect = GeometryFactory.Current.CreateRectangleGeometry(new Rect(0, 0, size.X, size.Y));
+			var sizeRect = GeometryFactory.Current.CreateRectangleGeometry(ownBounds);
 			var sizeCandidate = sizeRect.Transform(toRoot);
 			sizeRect.Release();
 			if (effectiveClip is not null)
@@ -1329,14 +1339,14 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			return true; // childless and paints nothing — nothing to render at all
 		}
 
-		if (!PaintsWithinOwnSize)
+		if (!TryGetLocalPaintBounds(out var localBounds))
 		{
 			return false;
 		}
 
 		// Under perspective the footprint is not the affine one, so culling against that approximation would
 		// drop content that is actually on screen.
-		if (!new Rect(0, 0, Math.Max(0f, Size.X), Math.Max(0f, Size.Y)).TryTransformBounds(TotalMatrix, out var bounds))
+		if (!localBounds.TryTransformBounds(TotalMatrix, out var bounds))
 		{
 			return false;
 		}

@@ -2647,6 +2647,24 @@ internal readonly partial struct UnicodeText : IParsedText
 			line?.end ?? _text.Length);
 	}
 
+	// The area the line backgrounds and highlights cover, as Draw rounds them, joined with the origin. A wrapped line
+	// keeps its trailing whitespace, which can reach past the available width, and a line can be shorter than its glyphs.
+	internal Rect GetLinesExtent()
+	{
+		float left = 0, top = 0, right = 0, bottom = 0;
+		for (var i = 0; i < _lines.Count; i++)
+		{
+			var line = _lines[i];
+			var offset = GetAlignmentOffsetForLine(line);
+			var y = GetLineContentTop(i);
+			left = Math.Min(left, MathF.Floor(offset));
+			right = Math.Max(right, MathF.Floor(offset + line.width) + 1);
+			top = Math.Min(top, MathF.Floor(y));
+			bottom = Math.Max(bottom, MathF.Floor(y + line.lineHeight) + 1);
+		}
+		return new Rect(left, top, right - left, bottom - top);
+	}
+
 	private float GetAlignmentOffsetForLine(Line? line)
 	{
 		var (lineWidth, lineWidthWithoutTrailingSpaces) = line is null ? (0, 0) : (line.Value.width, line.Value.widthWithoutTrailingSpaces);
