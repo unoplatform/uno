@@ -232,7 +232,7 @@ await webView.EnsureCoreWebView2Async(environment);
 
 ## Querying the environment and the profile (Windows)
 
-On Windows (Skia Desktop) a subset of `CoreWebView2Environment` and `CoreWebView2Profile` is implemented. On every other target these members throw `NotImplementedException`, as they did before.
+On Windows (Skia Desktop) a subset of `CoreWebView2Environment` and `CoreWebView2Profile` is implemented. On every other target these members throw `NotImplementedException`, as they did before. `CoreWebView2.Environment` itself is available on every target, so `CreateWebResourceResponse` can always be reached through it; only the members that describe the browser process throw.
 
 > [!NOTE]
 > This requires .NET 10 or later. An app targeting .NET 9 keeps the previous `NotImplementedException` behavior for all of the members below.
