@@ -104,13 +104,13 @@ internal sealed class WebViewVirtualHostMap
 	/// <c>https://&lt;virtual host&gt;/...</c> to <c>uno-app://&lt;virtual host&gt;/...</c>; any other URL is returned unchanged.
 	/// </summary>
 	public Uri ToNative(Uri uri)
-		=> IsVirtual(uri) ? new Uri(NativeScheme + uri.AbsoluteUri.Substring(PublicScheme.Length)) : uri;
+		=> IsVirtual(uri) ? new Uri(string.Concat(NativeScheme, uri.AbsoluteUri.AsSpan(PublicScheme.Length))) : uri;
 
 	/// <summary>
 	/// The inverse of <see cref="ToNative(Uri)"/>. A <see cref="NativeScheme"/> URL whose host is not virtual is returned unchanged.
 	/// </summary>
 	public Uri ToPublic(Uri uri)
-		=> IsNative(uri) ? new Uri(PublicScheme + uri.AbsoluteUri.Substring(NativeScheme.Length)) : uri;
+		=> IsNative(uri) ? new Uri(string.Concat(PublicScheme, uri.AbsoluteUri.AsSpan(NativeScheme.Length))) : uri;
 
 	/// <summary>
 	/// String form of <see cref="ToNative(Uri)"/>. Untranslated input, including non-URLs, comes back as the same string.
@@ -152,7 +152,7 @@ internal sealed class WebViewVirtualHostMap
 		var portSeparator = authority.IndexOf(':');
 		var host = portSeparator < 0 ? authority : authority.Substring(0, portSeparator);
 
-		return IsVirtualHost(host) ? NativeScheme + pattern.Substring(PublicScheme.Length) : pattern;
+		return IsVirtualHost(host) ? string.Concat(NativeScheme, pattern.AsSpan(PublicScheme.Length)) : pattern;
 	}
 
 	/// <summary>
@@ -185,6 +185,6 @@ internal sealed class WebViewVirtualHostMap
 	// Swaps the scheme in place so the rest of the string keeps its original form; null when it does not start with it.
 	private static string? SwapScheme(string uri, string from, string to)
 		=> uri.Length > from.Length && uri[from.Length] == ':' && uri.StartsWith(from, StringComparison.OrdinalIgnoreCase)
-			? to + uri.Substring(from.Length)
+			? string.Concat(to, uri.AsSpan(from.Length))
 			: null;
 }
