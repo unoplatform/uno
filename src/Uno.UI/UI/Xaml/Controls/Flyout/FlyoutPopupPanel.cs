@@ -38,8 +38,29 @@ internal partial class FlyoutBasePopupPanel : PopupPanel
 	// then sizes its presenter to the place it found for it (FlyoutBase::PerformPlacement, OnPresenterPlaced here).
 	// A flyout shown at a point isn't sized that way: WinUI caps its presenter's MaxWidth/MaxHeight at the available area
 	// (FlyoutBase::UpdateTargetPosition), which measuring it with that area does here.
+	// Uno: a presenter that can't be resized (CalendarDatePicker's) is measured with the area above the input pane, where WinUI's
+	// windowed popup has the whole monitor, so a calendar taller than the window shrinks into it and its month view scrolls.
 	private protected override Size GetChildMeasureSize(Size availableSize)
-		=> _flyout.IsTargetPositionSet ? availableSize : new Size(double.PositiveInfinity, double.PositiveInfinity);
+	{
+		if (_flyout.CanResizePresenter)
+		{
+			return new Size(double.PositiveInfinity, double.PositiveInfinity);
+		}
+
+		if (_flyout.IsTargetPositionSet)
+		{
+			return availableSize;
+		}
+
+		// Floored to the pixel grid: an area that isn't on it would otherwise round the presenter up past its edge.
+		var area = FlyoutBase.CalculateAvailableWindowRect(_flyout is MenuFlyout, Popup, Popup.PlacementTarget, false, default, FullPlacementRequested);
+		var scale = XamlRoot?.RasterizationScale ?? 1;
+		return new Size(FloorToPixels(Math.Min(availableSize.Width, area.Width), scale), FloorToPixels(Math.Min(availableSize.Height, area.Height), scale));
+	}
+
+	// The small tolerance keeps a size already on the grid from losing a pixel to floating-point error.
+	private static double FloorToPixels(double size, double scale)
+		=> double.IsFinite(size) ? Math.Floor(size * scale + 0.001) / scale : size;
 
 	protected override int PopupPlacementTargetMargin => 5;
 
