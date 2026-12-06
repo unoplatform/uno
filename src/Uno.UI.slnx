@@ -198,6 +198,10 @@
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
       <Build Solution="*|ARM64" Project="false" />
     </Project>
+    <Project Path="Uno.WinAppSDKSyncGenerator.Tests/Uno.WinAppSDKSyncGenerator.Tests.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Release" />
+      <Build Solution="*|ARM64" Project="false" />
+    </Project>
   </Folder>
   <Folder Name="/Uno.UI/">
     <Project Path="Uno.UI.Extras/Uno.UI.Extras.Generic.csproj">
