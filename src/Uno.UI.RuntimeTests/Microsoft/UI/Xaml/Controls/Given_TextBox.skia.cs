@@ -3949,6 +3949,90 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			public void NotifyTextEditTextChangedEvent(AutomationPeer peer, Microsoft.UI.Xaml.Automation.AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27155")]
+		public async Task When_MaxLength_Refuses_Input_Then_Notification_Is_Raised(bool usePasswordBox)
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+
+			Control SUT = usePasswordBox ? new PasswordBox { MaxLength = 3 } : new TextBox { MaxLength = 3 };
+			string GetText() => SUT is PasswordBox passwordBox ? passwordBox.Password : ((TextBox)SUT).Text;
+			void SetText(string text)
+			{
+				if (SUT is PasswordBox passwordBox)
+				{
+					passwordBox.Password = text;
+				}
+				else
+				{
+					((TextBox)SUT).Text = text;
+				}
+			}
+
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			var peer = SUT.GetOrCreateAutomationPeer();
+			Assert.IsNotNull(peer);
+
+			var listener = new NotificationListener();
+			var previous = AutomationPeer.TestAutomationPeerListener;
+			try
+			{
+				AutomationPeer.TestAutomationPeerListener = listener;
+
+				await KeyboardHelper.InputText("abc", SUT);
+				Assert.AreEqual("abc", GetText());
+				Assert.AreEqual(0, listener.Notifications.Count, "Input within MaxLength must not raise the notification.");
+
+				await KeyboardHelper.InputText("d", SUT);
+				Assert.AreEqual("abc", GetText());
+				Assert.AreEqual(1, listener.Notifications.Count);
+
+				var notification = listener.Notifications[0];
+				Assert.AreSame(peer, notification.Peer);
+				Assert.AreEqual(AutomationNotificationKind.ActionAborted, notification.Kind);
+				Assert.AreEqual(AutomationNotificationProcessing.MostRecent, notification.Processing);
+				Assert.IsFalse(string.IsNullOrEmpty(notification.DisplayString));
+				Assert.AreEqual(global::DirectUI.DXamlCore.Current.GetLocalizedResourceString("UIA_TEXT_MAX_CHARACTER_COUNT_REACHED"), notification.DisplayString);
+				Assert.AreEqual("MaxCharacterCountReached", notification.ActivityId);
+
+				SetText("abcdef");
+				Assert.AreEqual("abc", GetText());
+				Assert.AreEqual(1, listener.Notifications.Count, "A programmatic set must not raise the notification.");
+			}
+			finally
+			{
+				AutomationPeer.TestAutomationPeerListener = previous;
+			}
+		}
+
+		private sealed class NotificationListener : IAutomationPeerListener
+		{
+			public List<(AutomationPeer Peer, AutomationNotificationKind Kind, AutomationNotificationProcessing Processing, string DisplayString, string ActivityId)> Notifications { get; } = new();
+
+			public void NotifyInvalidatePeer(AutomationPeer peer) { }
+
+			public bool ListenerExistsHelper(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents eventId) => true;
+
+			public void OnAutomationEvent(AutomationPeer peer, Microsoft.UI.Xaml.Automation.Peers.AutomationEvents eventId) { }
+
+			public void NotifyAutomationEvent(AutomationPeer peer, Microsoft.UI.Xaml.Automation.Peers.AutomationEvents eventId) { }
+
+			public void NotifyStructureChangedEvent(AutomationPeer peer, AutomationStructureChangeType structureChangeType, AutomationPeer child) { }
+
+			public void NotifyPropertyChangedEvent(AutomationPeer peer, Microsoft.UI.Xaml.Automation.AutomationProperty automationProperty, object oldValue, object newValue) { }
+
+			public void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId)
+				=> Notifications.Add((peer, notificationKind, notificationProcessing, displayString, activityId));
+
+			public void NotifyTextEditTextChangedEvent(AutomationPeer peer, Microsoft.UI.Xaml.Automation.AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
+		}
+
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/18371")]

@@ -2,6 +2,7 @@
 
 using System;
 using System.Linq;
+using DirectUI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -775,6 +776,11 @@ internal sealed partial class TextBoxCore
 
 		if (MaxLength > 0 && baseString.Length > MaxLength)
 		{
+			if (_isInputModifyingText && baseString.Length > Text.Length)
+			{
+				RaiseMaxCharacterCountReached();
+			}
+
 			// Reject the new string if it's longer than the MaxLength
 #if __SKIA__
 			_pendingSelection = null;
@@ -852,6 +858,19 @@ internal sealed partial class TextBoxCore
 	internal void OnInputScopeChanged(InputScope newValue) => OnInputScopeChangedPartial(newValue);
 
 	internal void OnMaxLengthChanged(int newValue) => OnMaxLengthChangedPartial(newValue);
+
+	// MUX Reference TextBoxBase.cpp CTextBoxBase::TxNotify, EN_MAXTEXT
+	private void RaiseMaxCharacterCountReached()
+	{
+		if (Owner.CachedAutomationPeer is { } automationPeer)
+		{
+			automationPeer.RaiseNotificationEvent(
+				AutomationNotificationKind.ActionAborted,
+				AutomationNotificationProcessing.MostRecent,
+				DXamlCore.Current.GetLocalizedResourceString("UIA_TEXT_MAX_CHARACTER_COUNT_REACHED"),
+				"MaxCharacterCountReached");
+		}
+	}
 
 	internal void OnAcceptsReturnChanged(bool newValue)
 	{
