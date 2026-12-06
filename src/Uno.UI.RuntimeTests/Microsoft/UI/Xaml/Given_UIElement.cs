@@ -2197,6 +2197,86 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			}
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27148")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_DragLeave_From_Nested_Element_Then_Gets_Drop_Target_DragUIOverride()
+		{
+			if (TestServices.WindowHelper.IsXamlIsland)
+			{
+				Assert.Inconclusive("Drag and drop doesn't work in Uno islands.");
+			}
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			Rectangle source, child;
+			Border target;
+			var sp = new StackPanel
+			{
+				Children =
+				{
+					(source = new Rectangle
+					{
+						Width = 100,
+						Height = 100,
+						Fill = new SolidColorBrush(Microsoft.UI.Colors.LightCoral),
+						CanDrag = true
+					}),
+					(target = new Border
+					{
+						AllowDrop = true,
+						// The drop target is the Border, the element under the pointer is its child.
+						Child = child = new Rectangle
+						{
+							Width = 100,
+							Height = 100,
+							Fill = new SolidColorBrush(Microsoft.UI.Colors.LightBlue)
+						}
+					})
+				}
+			};
+
+			DragUIOverride overOverride = null;
+			var leaves = new System.Collections.Generic.List<(DragUIOverride uiOverride, string caption)>();
+			target.DragOver += (_, e) =>
+			{
+				e.AcceptedOperation = DataPackageOperation.Copy;
+				e.DragUIOverride.Caption = "Drop here";
+				overOverride = e.DragUIOverride;
+			};
+			target.DragLeave += (_, e) => leaves.Add((e.DragUIOverride, e.DragUIOverride.Caption));
+
+			await UITestHelper.Load(sp);
+
+			mouse.MoveTo(source.GetAbsoluteBoundsRect().GetCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+			mouse.Press();
+			await TestServices.WindowHelper.WaitForIdle();
+			for (int i = 1; i <= 10; i++)
+			{
+				mouse.MoveBy(0, (child.GetAbsoluteBoundsRect().GetMidY() - source.GetAbsoluteBoundsRect().GetMidY()) * 0.1);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+
+			Assert.IsNotNull(overOverride, "DragOver was not raised on the drop target");
+			Assert.IsEmpty(leaves);
+
+			// Leave the drop target straight from its child, so the stale branch starts at the child.
+			mouse.MoveTo(source.GetAbsoluteBoundsRect().GetCenter(), 1);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.HasCount(1, leaves);
+			Assert.AreSame(overOverride, leaves[0].uiOverride);
+			Assert.AreEqual("Drop here", leaves[0].caption);
+
+			mouse.Release();
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+
 		#endregion
 #endif
 	}

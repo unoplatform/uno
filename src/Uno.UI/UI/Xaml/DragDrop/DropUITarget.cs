@@ -125,7 +125,7 @@ namespace Microsoft.UI.Xaml
 				// We need to find the actual leaf drop target to fulfill the leaveArgs
 				var leafTarget = staleBranch
 					.EnumerateLeafToRoot()
-					.Select(elt => (isDragOver: _pendingDropTargets.TryGetValue(staleBranch.Leaf, out var dragState), elt, dragState))
+					.Select(elt => (isDragOver: _pendingDropTargets.TryGetValue(elt, out var dragState), elt, dragState))
 					.FirstOrDefault(t => t.isDragOver);
 
 				var leaveArgs = leafTarget.elt is null // Might happen if the element has been unloaded
