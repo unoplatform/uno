@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -10,7 +11,7 @@ using Windows.Foundation;
 
 namespace SamplesApp.Wasm.Windows_UI_Core
 {
-	[Sample("Windows.UI.Core", Name = "SetCursor", IsManualTest = true, Description = "Demonstrates use of CoreWindow.PointerCursor / CoreCursor / CoreCursorType")]
+	[Sample("Windows.UI.Core", Name = "SetCursor", IsManualTest = true, Description = "Demonstrates use of UIElement.ProtectedCursor / InputSystemCursor / InputSystemCursorShape")]
 	public sealed partial class SetCursor : Page
 	{
 		public SetCursor()
@@ -31,18 +32,13 @@ namespace SamplesApp.Wasm.Windows_UI_Core
 		{
 #if !__ANDROID__ && !__APPLE_UIKIT__
 			Box.SelectionChanged -= HandleSelection;
-
-			if (Microsoft.UI.Xaml.Window.Current is not null)
-			{
-				Microsoft.UI.Xaml.Window.Current.CoreWindow.PointerCursor = new global::Windows.UI.Core.CoreCursor(global::Windows.UI.Core.CoreCursorType.Arrow, 0);
-			}
 #endif
 		}
 
 		private void InitList()
 		{
 #if !__ANDROID__ && !__APPLE_UIKIT__
-			var _enumval = Enum.GetValues<global::Windows.UI.Core.CoreCursorType>();
+			var _enumval = Enum.GetValues<InputSystemCursorShape>();
 			Box.ItemsSource = _enumval;
 			Box.SelectedIndex = 0;
 
@@ -56,7 +52,8 @@ namespace SamplesApp.Wasm.Windows_UI_Core
 		{
 			Txt.Text = "Current selection : " + Box.SelectedItem.ToString();
 
-			Microsoft.UI.Xaml.Window.Current.CoreWindow.PointerCursor = new global::Windows.UI.Core.CoreCursor((global::Windows.UI.Core.CoreCursorType)Box.SelectedItem, 0);
+			// Window.Current and Window.CoreWindow are null in a WinUI 3 desktop app, the cursor is set per element instead.
+			ProtectedCursor = InputSystemCursor.Create((InputSystemCursorShape)Box.SelectedItem);
 		}
 
 		private void ResetTapped(object sender, TappedRoutedEventArgs e)
@@ -64,7 +61,7 @@ namespace SamplesApp.Wasm.Windows_UI_Core
 #if !__ANDROID__ && !__APPLE_UIKIT__
 			Txt.Text = "";
 
-			Microsoft.UI.Xaml.Window.Current.CoreWindow.PointerCursor = new global::Windows.UI.Core.CoreCursor(global::Windows.UI.Core.CoreCursorType.Arrow, 0);
+			ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Arrow);
 #endif
 		}
 	}
