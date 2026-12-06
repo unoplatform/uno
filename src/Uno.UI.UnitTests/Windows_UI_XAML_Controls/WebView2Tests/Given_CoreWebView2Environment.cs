@@ -291,6 +291,19 @@ public class Given_CoreWebView2Environment
 		Assert.AreEqual("folder", webView.CoreWebView2.Environment.UserDataFolder);
 	}
 
+	[TestMethod]
+	public void When_Native_Does_Not_Report_Environment()
+	{
+		var coreWebView = new WebView2().CoreWebView2;
+
+		var environment = coreWebView.Environment;
+
+		Assert.AreSame(environment, coreWebView.Environment);
+		var response = environment.CreateWebResourceResponse(CreateStream("body"), 200, "OK", "Content-Type: text/plain");
+		Assert.AreEqual(200, response.StatusCode);
+		Assert.ThrowsExactly<InvalidOperationException>(() => _ = environment.BrowserVersionString);
+	}
+
 	private static IRandomAccessStream CreateStream(string text)
 		=> new MemoryStream(Encoding.UTF8.GetBytes(text)).AsRandomAccessStream();
 }
