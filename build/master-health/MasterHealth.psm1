@@ -248,9 +248,18 @@ function New-BuildSnapshot {
 	}
 }
 
+# With phases, only a failure in one of those lanes counts: a test that fails on Linux in one
+# build and on macOS in the next is flickering, not broken.
 function Test-HasSignature {
-	param($Build, [string]$Signature)
-	@(Get-Prop $Build 'Signatures' @()) -contains $Signature
+	param($Build, [string]$Signature, [string[]]$Phases = @())
+	if (@(Get-Prop $Build 'Signatures' @()) -notcontains $Signature) { return $false }
+	$failures = @(Get-Prop $Build 'Failures' @())
+	# state.json builds carry signatures only.
+	if ($Phases.Count -eq 0 -or $failures.Count -eq 0) { return $true }
+	foreach ($f in $failures) {
+		if ($f.Signature -eq $Signature -and @($f.Phases | Where-Object { $Phases -contains $_ }).Count -gt 0) { return $true }
+	}
+	$false
 }
 
 # A failure counts once it shows up in the newest builds in a row: two for code, three for
@@ -262,7 +271,7 @@ function Get-ConfirmedFailures {
 		$need = if ($f.IsInfra) { $InfraConsecutive } else { $Consecutive }
 		$streak = @()
 		foreach ($b in $Builds) {
-			if (-not (Test-HasSignature $b $f.Signature)) { break }
+			if (-not (Test-HasSignature $b $f.Signature @($f.Phases))) { break }
 			$streak += $b.Id
 		}
 		if ($streak.Count -ge $need) {
@@ -284,7 +293,7 @@ function Get-SuspectRange {
 	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure)
 	$firstBad = $null
 	foreach ($b in $Builds) {
-		if (Test-HasSignature $b $Failure.Signature) { $firstBad = $b; continue }
+		if (Test-HasSignature $b $Failure.Signature @($Failure.Phases)) { $firstBad = $b; continue }
 		if (-not $firstBad) { continue }
 		if (Test-PhasesRan $b @($Failure.Phases)) { return [pscustomobject]@{ FirstBad = $firstBad; Good = $b } }
 		break
@@ -308,6 +317,19 @@ function Group-ConfirmedFailures {
 		$groups[$key].Failures.Add($f)
 	}
 	$groups.Values
+}
+
+# A real break fails every build that runs the lane on top of it. PR builds test a merge with
+# the current master, so ones queued after the first failing build that ran the lane cleanly
+# mean the failure comes and goes.
+function Get-LanePasses {
+	param([Parameter(Mandatory)][string[]]$Signatures, [Parameter(Mandatory)][string[]]$Phases, [AllowEmptyCollection()][object[]]$Builds = @(), [string]$After)
+	$since = ConvertTo-UtcDate $After
+	$ran = @($Builds | Where-Object {
+			(-not $since -or (ConvertTo-UtcDate (Get-Prop $_ 'QueueTime')) -gt $since) -and (Test-PhasesRan $_ $Phases)
+		})
+	$passed = @($ran | Where-Object { $b = $_; @($Signatures | Where-Object { Test-HasSignature $b $_ $Phases }).Count -eq 0 })
+	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
 }
 
 function Test-Recovered {
@@ -343,9 +365,10 @@ function Format-IssueTitle {
 }
 
 function Format-GroupTitle {
-	param([Parameter(Mandatory, Position = 0)][object[]]$Failures)
-	if ($Failures.Count -eq 1) { return Format-IssueTitle $Failures[0] }
-	$prefix = if ($Failures[0].IsInfra) { 'Master CI infra' } else { 'Master CI' }
+	param([Parameter(Mandatory, Position = 0)][object[]]$Failures, [switch]$Intermittent)
+	if ($Failures.Count -eq 1) { $title = Format-IssueTitle $Failures[0] }
+	else {
+		$prefix = if ($Failures[0].IsInfra) { 'Master CI infra' } else { 'Master CI' }
 	$tests = @($Failures | Where-Object Kind -EQ 'test')
 	$where = if ($tests.Count -gt 0) {
 		@($tests | ForEach-Object { $_.Platforms } | Select-Object -Unique) -join ', '
@@ -356,7 +379,9 @@ function Format-GroupTitle {
 	} elseif ($tests.Count -eq $Failures.Count) {
 		"$($tests.Count) tests fail"
 	} else { "$($Failures.Count) steps and tests fail" }
-	$title = "${prefix}: $what ($where)"
+		$title = "${prefix}: $what ($where)"
+	}
+	if ($Intermittent) { $title = $title -replace '^Master CI( infra)?:', 'Master CI flaky:' }
 	if ($title.Length -gt 200) { $title = $title.Substring(0, 197) + '...' }
 	$title
 }
@@ -394,14 +419,20 @@ function Format-IssueBody {
 		[object[]]$Evidence = @(),
 		[string]$RunUrl,
 		[string]$Repo = 'unoplatform/uno',
-		[object[]]$Related = @())
+		[object[]]$Related = @(),
+		$LanePasses)
 
-	$failing = @($Builds | Where-Object { Test-HasSignature $_ $Failure.Signature })
+	$failing = @($Builds | Where-Object { Test-HasSignature $_ $Failure.Signature @($Failure.Phases) })
 	$streak = @(Get-Prop $Failure 'FailingBuilds' @($failing | ForEach-Object Id)).Count
 	$lines = [System.Collections.Generic.List[string]]::new()
 	$lines.Add('> [!CAUTION]')
 	$lines.Add("> ``master`` CI failed on this in the last **$streak consecutive** builds. Latest: $(Format-BuildLink $Builds[0]).")
 	$lines.Add('')
+	if ($LanePasses -and $LanePasses.Passed -gt 0) {
+		$lines.Add('> [!NOTE]')
+		$lines.Add("> **Intermittent:** $($LanePasses.Passed) of the $($LanePasses.Ran) later builds that ran this lane passed, e.g. $(@($LanePasses.Builds | ForEach-Object { Format-BuildLink $_ }) -join ', '). Likely a flaky test or an environment-dependent bug rather than a break, so it gets no fix attempt.")
+		$lines.Add('')
+	}
 
 	switch ($Failure.Kind) {
 		'test' {
@@ -548,6 +579,12 @@ function Select-IssueActions {
 				[void]$handled.Add($dup.Number)
 				[pscustomobject]@{ Action = 'duplicate'; Number = $dup.Number; DuplicateOf = $keep.Number; Signature = $c.signature; Confirmed = $c }
 			}
+			continue
+		}
+
+		# Intermittent failures go to the weekly flaky report instead of a new urgent issue.
+		if (Get-Prop $c 'intermittent' $false) {
+			[pscustomobject]@{ Action = 'intermittent'; Number = $null; Signature = $c.signature; Confirmed = $c }
 			continue
 		}
 

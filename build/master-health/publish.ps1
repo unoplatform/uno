@@ -9,7 +9,7 @@ param(
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 
 $state = Get-Content -LiteralPath (Join-Path $StateDir 'state.json') -Raw | ConvertFrom-Json -Depth 64
-$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,title,body,closedAt') | ConvertFrom-Json)
+$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,title,body,closedAt,labels') | ConvertFrom-Json)
 $open = @($issues | Where-Object state -EQ 'OPEN')
 $closed = @($issues | Where-Object state -EQ 'CLOSED')
 $actions = @(Select-IssueActions -Confirmed @($state.confirmed) -OpenIssues $open -ClosedIssues $closed -Builds @($state.builds) -MaxNew $MaxNewIssues)
@@ -45,6 +45,7 @@ foreach ($a in $actions) {
 			$edit = @('issue', 'edit', "$($a.Number)")
 			if ("$($current.body)".Trim() -ne "$($c.body)".Trim()) { $edit += @('--body-file', (Write-BodyFile $c.body)) }
 			if ("$($current.title)" -ne "$($c.title)") { $edit += @('--title', $c.title) }
+			if ($c.intermittent -and @($current.labels | ForEach-Object name) -contains 'priority/urgent') { $edit += @('--remove-label', 'priority/urgent') }
 			if ($edit.Count -gt 3) {
 				Invoke-Gh $edit | Out-Null
 				Write-Summary "- Refreshed #$($a.Number)"
@@ -65,6 +66,7 @@ foreach ($a in $actions) {
 			Write-Summary "- Closed #$($a.Number) (recovered)"
 		}
 		'pending' { Write-Summary "- #$($a.Number) stays closed: the newest failing build was queued before it was closed, so it cannot contain the fix yet." }
+		'intermittent' { Write-Summary "- Not filed (passes in later builds, left to the flaky report): $($c.title)" }
 		'skip' { Write-Summary "- Not filed (more than $MaxNewIssues new failures in one run): $($c.title)" }
 	}
 }
