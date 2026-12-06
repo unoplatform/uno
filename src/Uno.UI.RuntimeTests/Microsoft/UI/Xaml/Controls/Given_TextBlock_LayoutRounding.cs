@@ -191,7 +191,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(1, clicks, "Click on the text");
 		}
 
-		// The same in a RichTextBlockOverflow, which keeps its own adjustment and hit-tests through its own text origin.
+		// The same in a RichTextBlockOverflow: its link is clicked where it's drawn, down to the box's last pixel row, which is
+		// in the link's line or snaps into it, as CRichTextBlock::HitTestLink snaps a point outside the lines into the nearest.
 		[TestMethod]
 		[RequiresScaling(1f)]
 #if !HAS_INPUT_INJECTOR
@@ -204,43 +205,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			hyperlink.Inlines.Add(new Run { Text = "Link text" });
 			hyperlink.Click += (_, _) => clicks++;
 			var SUT = CreateOverflow(14, rounding: true, padding: new Thickness(0, 10, 0, 0), secondParagraph: hyperlink);
-			var unrounded = new TextBlock { Text = "Link text", FontFamily = new FontFamily(OpenSans), FontSize = 14, UseLayoutRounding = false };
+			// The link's text alone, for its width: the overflow is wider than the link.
+			var linkText = new TextBlock { Text = "Link text", FontFamily = new FontFamily(OpenSans), FontSize = 14 };
 			var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
 			panel.Children.Add((RichTextBlock)SUT.Tag);
 			panel.Children.Add(SUT);
-			panel.Children.Add(unrounded);
+			panel.Children.Add(linkText);
 			WindowHelper.WindowContent = panel;
 			await WindowHelper.WaitForLoaded(panel);
 			await WindowHelper.WaitForIdle();
 
-			var textHeight = unrounded.DesiredSize.Height;
-			var adjustment = RoundUp(textHeight) - textHeight;
-			Assert.IsTrue(adjustment > 0.5, $"The test needs a rounding adjustment over half a pixel, got {adjustment:0.###}");
 			var origin = SUT.TransformToVisual(null).TransformPoint(new Point(0, 0));
-			Assert.AreEqual(Math.Round(origin.Y), origin.Y, 0.001, "The overflow sits on a whole pixel row");
-			var x = origin.X + unrounded.ActualWidth / 2;
-			var textTop = origin.Y + SUT.Padding.Top + adjustment;
-
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
 
-			// The link first: a press outside it starts a selection, which would make the next press a double click.
-			mouse.MoveTo(new Point(x, textTop + textHeight / 2));
+			// The middle of the link's line first: a press outside the link starts a selection, which would make the next press
+			// a double click.
+			mouse.MoveTo(new Point(origin.X + linkText.ActualWidth / 4, origin.Y + (SUT.Padding.Top + SUT.ActualHeight) / 2));
 			await WindowHelper.WaitForIdle();
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(1, clicks, "Click on the text");
+			Assert.AreEqual(1, clicks, "Click on the link");
 
-			// The pixel row above the first drawn row: inside the line without the adjustment, outside it with.
-			mouse.MoveTo(new Point(x, origin.Y + SUT.Padding.Top + 0.3));
+			// The box's last pixel row, across the link from the first press so the two aren't a double tap.
+			mouse.MoveTo(new Point(origin.X + linkText.ActualWidth * 3 / 4, origin.Y + SUT.ActualHeight - 0.5));
 			await WindowHelper.WaitForIdle();
 			mouse.Press();
 			await WindowHelper.WaitForIdle();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(1, clicks, "Click on the row above the text");
+			Assert.AreEqual(2, clicks, "Click on the box's last pixel row");
 		}
 
 		// A mouse selection in a padded TextBlock maps the pointer through the text origin: a drag from just inside the first
