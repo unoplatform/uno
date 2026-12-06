@@ -2008,7 +2008,9 @@ namespace Microsoft.UI.Xaml.Controls
 		void IBlock.Invalidate(bool updateText) => InvalidateInlineAndRequireRepaint();
 		string IBlock.GetText() => Text;
 
-		// Same as Text, but with each explicit LineBreak as a single "\n", so offsets match selection and layout.
+		// Uno specific: Text exports each explicit LineBreak as "\r\n", but layout and selection count it as one
+		// position. This keeps a single "\n" per LineBreak so selection offsets match layout;
+		// GetExportedTextOffset and GetFlatTextOffset map between the two.
 		internal string TextForSelection
 		{
 			get

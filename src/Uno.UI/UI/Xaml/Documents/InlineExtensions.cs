@@ -13,7 +13,7 @@ namespace Microsoft.UI.Xaml.Documents
 		/// Gets the combined text of all the leaf Inlines given a root Inline
 		/// </summary>
 		/// <param name="inline">The root Inline from which descend the leaf Inlines to combine</param>
-		/// <returns>The combined text of all the leaf Inlines (Run or LineBreak)</returns>
+		/// <returns>The combined text of all the leaf Inlines, with "\n" for each <see cref="LineBreak"/>. <see cref="GetPlainText"/> uses "\r\n" instead.</returns>
 		internal static string GetText(this Inline inline) => GetText(inline, useCrLf: false);
 
 		internal static string GetPlainText(this Inline inline) => GetText(inline, useCrLf: true);
