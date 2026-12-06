@@ -32,6 +32,7 @@
       "Uno.UI.Tests.ViewLibraryProps\\Uno.UI.Tests.ViewLibraryProps.csproj",
       "Uno.UI.Tests.ViewLibrary\\Uno.UI.Tests.ViewLibrary.csproj",
       "Uno.UI.UnitTests\\Uno.UI.UnitTests.csproj",
+      "Uno.WinAppSDKSyncGenerator.Tests\\Uno.WinAppSDKSyncGenerator.Tests.csproj",
       "Uno.UI.Extras\\Uno.UI.Extras.Generic.csproj",
       "Uno.UI\\Uno.UI.csproj",
       "Uno.WinRT\\Uno.WinRT.Reference.csproj"
