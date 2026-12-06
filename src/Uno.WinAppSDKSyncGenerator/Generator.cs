@@ -467,9 +467,11 @@ namespace Uno.WinAppSDKSyncGenerator
 
 			private readonly bool _emitNonSkiaDefines;
 
-			private ImplementedFor _implementedFor;
-			public ImplementedFor ImplementedFor => _implementedFor;
-			public ImplementedFor ImplementedForMain => ImplementedFor & ImplementedFor.Main;
+			/// <summary>
+			/// Whether the symbol lives in a library built once per flavor (the WinRT layer), rather than in the
+			/// single Skia build of the UI layer.
+			/// </summary>
+			public bool IsPerFlavorLibrary => _emitNonSkiaDefines;
 
 			public PlatformSymbols(
 				T androidType,
@@ -490,31 +492,24 @@ namespace Uno.WinAppSDKSyncGenerator
 				this.NetStdReferenceSymbol = netStdRerefenceType;
 				this.WasmSymbol = wasmType;
 				this.SkiaSymbol = skiaType;
+			}
 
-				if (IsImplemented(AndroidSymbol))
+			/// <summary>
+			/// The build flavors whose compilation defines the symbol in hand-written code, with the symbol there.
+			/// </summary>
+			public IEnumerable<(ImplementedFor flavor, T symbol)> GetDefinitions()
+			{
+				var all = new (ImplementedFor flavor, T symbol)[]
 				{
-					_implementedFor |= ImplementedFor.Android;
-				}
-				if (IsImplemented(IOSSymbol))
-				{
-					_implementedFor |= ImplementedFor.iOS;
-				}
-				if (IsImplemented(TvOSSymbol))
-				{
-					_implementedFor |= ImplementedFor.tvOS;
-				}
-				if (IsImplemented(NetStdReferenceSymbol))
-				{
-					_implementedFor |= ImplementedFor.NetStdReference;
-				}
-				if (IsImplemented(WasmSymbol))
-				{
-					_implementedFor |= ImplementedFor.WASM;
-				}
-				if (IsImplemented(SkiaSymbol))
-				{
-					_implementedFor |= ImplementedFor.Skia;
-				}
+					(ImplementedFor.Android, AndroidSymbol),
+					(ImplementedFor.iOS, IOSSymbol),
+					(ImplementedFor.tvOS, TvOSSymbol),
+					(ImplementedFor.NetStdReference, NetStdReferenceSymbol),
+					(ImplementedFor.WASM, WasmSymbol),
+					(ImplementedFor.Skia, SkiaSymbol),
+				};
+
+				return all.Where(d => !IsNotDefinedByUno(d.symbol));
 			}
 
 			public bool HasUndefined => GetRelevantPlatforms().Any(p => p.symbol is null);
@@ -587,15 +582,6 @@ namespace Uno.WinAppSDKSyncGenerator
 				}
 
 				return false;
-			}
-
-			private static bool IsImplemented(ISymbol symbol)
-			{
-				if (symbol == null) { return false; }
-				if (symbol.GetAttributes().Any(a => a.AttributeClass.Name == "NotImplementedAttribute")) { return false; }
-				if (IsNotDefinedByUno(symbol)) { return false; }
-
-				return true;
 			}
 		}
 
