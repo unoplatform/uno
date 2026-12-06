@@ -99,6 +99,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.AreEqual(1.75, RootScale.GetRasterizationScaleForElement(SUT), 0.001);
 
 				AssertArrangedAtLayoutWidth(SUT.TextBoxView.DisplayBlock, (ScrollViewer)SUT.ContentElement, $"A {SUT.Width} px box: ");
+				AssertNoInkBeyond(SUT.TextBoxView.DisplayBlock, SUT.Text, ((ScrollViewer)SUT.ContentElement).ViewportWidth);
 			}
 		}
 
@@ -129,7 +130,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		private static void AssertArrangedAtLayoutWidth(TextBlock block, ScrollViewer scrollViewer, string context)
 		{
-			Assert.AreEqual(block.TextLayoutWidth, block.RenderSize.Width, $"{context}The display block should be arranged at the width its text was laid out at.");
+			// Measure rounds the available width down to the pixel grid at each level (CFrameworkElement::MeasureCore), so the
+			// block can be arranged a few device pixels wider than its text was measured at, as on WinUI. Never narrower.
+			Assert.IsTrue(block.TextLayoutWidth <= block.RenderSize.Width, $"{context}The display block should be arranged no narrower than its text was laid out at ({block.TextLayoutWidth} px laid out, {block.RenderSize.Width} px arranged).");
 			Assert.IsTrue(block.RenderSize.Width <= scrollViewer.ViewportWidth, $"{context}The display block's {block.RenderSize.Width} px should fit the {scrollViewer.ViewportWidth} px viewport.");
 		}
 
