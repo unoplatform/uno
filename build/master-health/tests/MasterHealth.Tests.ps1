@@ -712,3 +712,97 @@ Describe 'Get-BuildFailures first failed step' {
 		(Get-BuildFailures -Timeline $t)[0].TaskName | Should -Be 'Checkout unoplatform/uno@refs/pull/N/merge to s'
 	}
 }
+
+Describe 'Grouped failures' {
+	BeforeAll {
+		function New-TestFailure {
+			param($Name, $Phase = 'linux.Build', $Platform = 'Linux Runtime Tests')
+			$f = New-Failure "test:$Name" 'test'
+			$f.TestName = $Name
+			$f.Phases.Add($Phase)
+			$f.Platforms.Add($Platform)
+			$f
+		}
+		function New-GroupBuild { param($Id, [string[]]$Sigs, [string[]]$Ran = @('linux.Build', 'mac.Build')) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Signatures = $Sigs; RanPhases = $Ran } }
+	}
+
+	It 'puts failures that broke in the same lane between the same builds in one group' {
+		$a = New-TestFailure 'N.Given_Keyboard.When_A'
+		$b = New-TestFailure 'N.Given_Keyboard.When_B'
+		$c = New-TestFailure 'N.Given_Other.When_C' -Phase 'mac.Build' -Platform 'macOS Runtime Tests'
+		$builds = @((New-GroupBuild 3 @($a.Signature, $b.Signature, $c.Signature)), (New-GroupBuild 2 @($a.Signature, $b.Signature, $c.Signature)), (New-GroupBuild 1 @()))
+		$groups = @(Group-ConfirmedFailures -Failures @($a, $b, $c) -Builds $builds)
+		$groups.Count | Should -Be 2
+		@($groups[0].Failures).Signature | Should -Be @($a.Signature, $b.Signature)
+		$groups[0].Range.Good.Id | Should -Be 1
+	}
+
+	It 'keeps failures that started in different builds apart' {
+		$a = New-TestFailure 'N.Given_Keyboard.When_A'
+		$b = New-TestFailure 'N.Given_Keyboard.When_B'
+		$builds = @((New-GroupBuild 3 @($a.Signature, $b.Signature)), (New-GroupBuild 2 @($a.Signature, $b.Signature)), (New-GroupBuild 1 @($a.Signature)), (New-GroupBuild 0 @()))
+		@(Group-ConfirmedFailures -Failures @($a, $b) -Builds $builds).Count | Should -Be 2
+	}
+
+	It 'titles a group by its shared test class' {
+		$title = Format-GroupTitle @((New-TestFailure 'N.Given_Keyboard.When_A'), (New-TestFailure 'N.Given_Keyboard.When_B'))
+		$title | Should -Be 'Master CI: 2 Given_Keyboard tests fail (Linux Runtime Tests)'
+	}
+
+	It 'titles a group of one like a single failure' {
+		$f = New-TestFailure 'N.Given_Keyboard.When_A'
+		Format-GroupTitle @($f) | Should -Be (Format-IssueTitle $f)
+	}
+
+	It 'lists the related failures and marks every signature' {
+		$a = New-TestFailure 'N.Given_Keyboard.When_A'
+		$b = New-TestFailure 'N.Given_Keyboard.When_B'
+		$builds = @((New-GroupBuild 2 @($a.Signature, $b.Signature)), (New-GroupBuild 1 @($a.Signature, $b.Signature)))
+		$body = Format-IssueBody -Failure $a -Related @($b) -Builds $builds
+		$body | Should -BeLike '*Failing alongside it (1)*N.Given_Keyboard.When_B*'
+		Get-MarkerSignatures (Read-IssueMarker $body) | Should -Be @($a.Signature, $b.Signature)
+	}
+
+	It 'reads the signature of a marker written before grouping' {
+		Get-MarkerSignatures (Read-IssueMarker '<!-- master-health {"signature":"test:x","phases":["a.b"]} -->') | Should -Be @('test:x')
+	}
+}
+
+Describe 'Select-IssueActions with groups' {
+	BeforeAll {
+		function New-Group { param([string[]]$Sigs) [pscustomobject]@{ signature = $Sigs[0]; signatures = $Sigs; isInfra = $false; phases = @('a.b'); title = 'T'; body = 'B'; key = 'k' } }
+		function New-Issue {
+			param($Number, [string[]]$Sigs, $ClosedAt)
+			$json = [ordered]@{ signature = $Sigs[0]; signatures = $Sigs; phases = @('a.b') } | ConvertTo-Json -Compress
+			[pscustomobject]@{ number = $Number; closedAt = $ClosedAt; body = "x`n<!-- master-health $json -->" }
+		}
+		function New-StateBuild { param($Id, [string[]]$Sigs) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = @('a.b') } }
+	}
+
+	It 'keeps the oldest open issue and closes the others as its duplicates' {
+		$a = @(Select-IssueActions -Confirmed @((New-Group 'x', 'y', 'z')) -OpenIssues @((New-Issue 12 'z'), (New-Issue 10 'x'), (New-Issue 11 'y')))
+		($a | Where-Object Action -EQ 'update').Number | Should -Be @(10)
+		($a | Where-Object Action -EQ 'duplicate').Number | Should -Be @(11, 12)
+		($a | Where-Object Action -EQ 'duplicate').DuplicateOf | Should -Be @(10, 10)
+		$a.Action | Should -Not -Contain 'create'
+	}
+
+	It 'files one issue for a new group' {
+		$a = @(Select-IssueActions -Confirmed @((New-Group 'x', 'y')))
+		$a.Action | Should -Be @('create')
+	}
+
+	It 'reopens a closed issue that tracked any member of the group' {
+		$a = @(Select-IssueActions -Confirmed @((New-Group 'x', 'y')) -ClosedIssues @((New-Issue 9 'y')))
+		$a.Action | Should -Be @('reopen')
+		$a.Number | Should -Be @(9)
+	}
+
+	It 'closes a grouped issue only once every member recovered' {
+		$issue = New-Issue 5 'x', 'y'
+		$partly = @((New-StateBuild 2 @('y')), (New-StateBuild 1 @('y')))
+		@(Select-IssueActions -OpenIssues @($issue) -Builds $partly) | Should -BeNullOrEmpty
+		$clean = @((New-StateBuild 2 @()), (New-StateBuild 1 @()))
+		(Select-IssueActions -OpenIssues @($issue) -Builds $clean).Action | Should -Be 'close'
+	}
+}
