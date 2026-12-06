@@ -1009,6 +1009,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 
 			// Uno places the presenter when its popup panel arranges, which resizes it again if needed (OnPresenterPlaced).
+			// A presenter that can't be resized is measured with the area above the pane (FlyoutBasePopupPanel), so measure it again.
+			if (!m_allowPresenterResizing)
+			{
+				_popup?.PopupPanel?.InvalidateMeasure();
+			}
+
 			_popup?.PopupPanel?.InvalidateArrange();
 		}
 

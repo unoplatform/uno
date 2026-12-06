@@ -802,12 +802,13 @@ public class Given_InputPane
 		}
 	}
 
-	// CalendarDatePicker opts out of the presenter resizing (DisablePresenterResizing), like in WinUI.
+	// CalendarDatePicker opts out of the presenter resizing (DisablePresenterResizing), like in WinUI: its presenter is never given a
+	// size. Uno measures it with the area above the keyboard instead (FlyoutBasePopupPanel), so it fits there.
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
-	public async Task When_CalendarDatePicker_Flyout_Does_Not_Fit_Then_Not_Resized()
+	public async Task When_CalendarDatePicker_Flyout_Does_Not_Fit_Then_Measured_With_Area_Not_Resized()
 	{
 		var picker = new CalendarDatePicker { VerticalAlignment = VerticalAlignment.Bottom };
 		var root = new Grid { Padding = new Thickness(16), Children = { picker } };
@@ -817,19 +818,22 @@ public class Given_InputPane
 		{
 			await UITestHelper.Load(root);
 
-			// The calendar is about 350px tall, so on a tall window the area above a keyboard at 30% of the height would still fit it.
+			// The calendar's own height, without a keyboard.
+			var naturalHeight = (await OpenCalendar(picker)).ActualHeight;
+			picker.IsCalendarOpen = false;
+			await WindowHelper.WaitFor(() => FindCalendarPresenter() is null, message: "The calendar flyout did not close.");
+			// A flyout reopened while its close is still pending doesn't open (ShowAtCore).
+			await Task.Delay(500);
+			await WindowHelper.WaitForIdle();
+
 			var occludedTop = OccludeBelow(inputPane, System.Math.Min(WindowHeight * 0.3, 200));
 			await WindowHelper.WaitForIdle();
 
-			picker.IsCalendarOpen = true;
-			FrameworkElement presenter = null;
-			await WindowHelper.WaitFor(
-				() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault()) is { ActualHeight: > 0 },
-				message: "The calendar flyout did not open.");
-			await WindowHelper.WaitForIdle();
-			await WindowHelper.WaitForIdle();
+			var presenter = await OpenCalendar(picker);
 
-			Assert.IsTrue(presenter.ActualHeight > occludedTop, $"Test setup: the calendar ({presenter.ActualHeight:F1}px) must be taller than the area above the keyboard ({occludedTop:F1}).");
+			// The setup: the calendar is taller than the area above the keyboard, so it must shrink to fit there.
+			Assert.IsTrue(occludedTop < naturalHeight, $"Test setup: the area above the keyboard ({occludedTop:F1}) must be shorter than the calendar ({naturalHeight:F1}px).");
+			Assert.IsTrue(presenter.ActualHeight <= occludedTop + 1, $"The calendar ({presenter.ActualHeight:F1}px) should fit the area above the keyboard ({occludedTop:F1}).");
 			// FlyoutBase::Open sets the presenter's Width and Height to NaN; a resized presenter would have a size instead.
 			Assert.IsTrue(double.IsNaN(presenter.Height), $"The calendar flyout presenter must not be given a height ({presenter.Height}).");
 			Assert.IsTrue(double.IsNaN(presenter.Width), $"The calendar flyout presenter must not be given a width ({presenter.Width}).");
@@ -840,6 +844,19 @@ public class Given_InputPane
 			VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).ToList().ForEach(p => p.IsOpen = false);
 			await ClearOcclusion(inputPane);
 		}
+
+		static async Task<FrameworkElement> OpenCalendar(CalendarDatePicker picker)
+		{
+			picker.IsCalendarOpen = true;
+			FrameworkElement presenter = null;
+			await WindowHelper.WaitFor(() => (presenter = FindCalendarPresenter()) is { ActualHeight: > 0 }, message: "The calendar flyout did not open.");
+			await WindowHelper.WaitForIdle();
+			await WindowHelper.WaitForIdle();
+			return presenter;
+		}
+
+		static FrameworkElement FindCalendarPresenter()
+			=> VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault();
 	}
 
 	private static (Grid Root, TextBox TopField, Button Button, Flyout Flyout, TextBox FlyoutField) BuildBottomFlyoutPage(

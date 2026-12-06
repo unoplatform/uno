@@ -68,6 +68,48 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		// What Uno departs from (FlyoutBasePopupPanel): WinUI measures CalendarDatePicker's presenter without a limit, so in a window
+		// shorter than the calendar it keeps its own height, whether its popup is windowed (the template's) or kept in the window.
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)]
+		public async Task When_CalendarDatePicker_In_Window_Shorter_Than_Calendar_Then_Keeps_Its_Height_On_WinUI(bool constrainToWindow)
+		{
+			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			var window = new Microsoft.UI.Xaml.Window { Content = new Grid { Children = { picker } } };
+			// At most 300 dip tall at any scale, against a calendar of about 350.
+			window.AppWindow.Resize(new Windows.Graphics.SizeInt32(520, 300));
+			window.Activate();
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(picker);
+				if (constrainToWindow)
+				{
+					var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(picker, 0);
+					FlyoutBase.GetAttachedFlyout(templateRoot).ShouldConstrainToRootBounds = true;
+				}
+
+				picker.IsCalendarOpen = true;
+				FrameworkElement presenter = null;
+				await TestServices.WindowHelper.WaitFor(
+					() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(picker.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault()) is { ActualHeight: > 0 },
+					message: "The calendar did not open.");
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var windowHeight = picker.XamlRoot.Size.Height;
+				Assert.IsTrue(windowHeight < 300.5, $"The window ({windowHeight}) should be shorter than the calendar.");
+				Assert.IsTrue(presenter.ActualHeight > windowHeight + 40, $"The calendar ({presenter.ActualHeight}) should keep its own height in the {windowHeight} dip window.");
+				Assert.AreEqual(presenter.DesiredSize.Height, presenter.ActualHeight, 1, "The calendar is arranged at the height it was measured at.");
+			}
+			finally
+			{
+				picker.IsCalendarOpen = false;
+				await TestServices.WindowHelper.WaitForIdle();
+				window.Close();
+			}
+		}
+
 #if HAS_UNO
 		// Date and time picker flyouts are hosted by the plain PopupPanel, which doesn't size the presenter to its place: they
 		// keep their own size whatever the placement, and the Width of their style on every later open.
@@ -358,6 +400,193 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await Close(flyout);
 			}
 		}
+
+		// A resizable flyout is measured without a limit, as by WinUI's CPopupRoot::MeasureOverride, and one shown at a point with
+		// the window, whose area FlyoutBase::UpdateTargetPosition caps it to.
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Resizable_Flyout_Opened_Then_Measured_Without_Limit_Or_At_Point_With_Window(bool atPoint)
+		{
+			var flyout = new Flyout { Content = new Border { Width = 120, Height = 60 } };
+			var target = await LoadTarget(VerticalAlignment.Center);
+			using var _ = ScreenHelper.OverrideVisibleBounds(new Thickness(0, 24, 0, 48), skipIfHasNativeUnsafeArea: false);
+			try
+			{
+				var presenter = await Open(flyout, target, atPoint ? new FlyoutShowOptions { Position = new Point(10, 10) } : null);
+				var measured = LayoutInformation.GetAvailableSize(presenter);
+
+				if (atPoint)
+				{
+					Assert.AreEqual(Window.Width, measured.Width, Pixel, $"Measured with {measured}");
+					Assert.AreEqual(Window.Height, measured.Height, Pixel, $"Measured with {measured}");
+				}
+				else
+				{
+					Assert.IsTrue(double.IsPositiveInfinity(measured.Width) && double.IsPositiveInfinity(measured.Height), $"Measured with {measured}");
+				}
+			}
+			finally
+			{
+				await Close(flyout);
+			}
+		}
+
+		// Uno: a presenter that can't be resized (CalendarDatePicker's) is measured with the visible area above the input pane, so a
+		// calendar taller than that shrinks into it and its month view scrolls. WinUI's windowed calendar has the whole monitor.
+		// A 261 dip area is off the pixel grid at 125, 150 and 175%: the presenter must still end inside it.
+		[TestMethod]
+		[RequiresFullWindow]
+		[DataRow("Bars", 1.0)]
+		[DataRow("Bars", 1.25)]
+		[DataRow("Bars", 1.5)]
+		[DataRow("Bars", 1.75)]
+		[DataRow("Keyboard", 1.0)]
+		[DataRow("KeyboardAfterOpen", 1.0)]
+		public async Task When_CalendarDatePicker_Taller_Than_Visible_Area_Then_Measured_With_It(string kind, double scale)
+		{
+			const double area = 261;
+			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			TestServices.WindowHelper.WindowContent = new Grid { Children = { picker } };
+			await TestServices.WindowHelper.WaitForLoaded(picker);
+			var rootScale = TestServices.WindowHelper.XamlRoot.VisualTree.RootScale;
+			var inputPane = InputPane.GetForCurrentView();
+			IDisposable bars = null;
+			try
+			{
+				if (scale != 1)
+				{
+					rootScale.SetTestOverride((float)scale);
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+
+				var calendarHeight = (await OpenCalendar(picker)).ActualHeight;
+				if (calendarHeight < area + 20 || Window.Height < calendarHeight + 1)
+				{
+					Assert.Inconclusive($"The calendar ({calendarHeight}) must be taller than the area ({area}) and fit the window ({Window.Height}).");
+				}
+
+				if (kind != "KeyboardAfterOpen")
+				{
+					await CloseCalendar(picker);
+				}
+
+				if (kind == "Bars")
+				{
+					bars = ScreenHelper.OverrideVisibleBounds(new Thickness(0, 24, 0, Window.Height - 24 - area), skipIfHasNativeUnsafeArea: false);
+				}
+				else
+				{
+					inputPane.OccludedRect = new Rect(0, area, Window.Width, Window.Height - area);
+				}
+
+				await TestServices.WindowHelper.WaitForIdle();
+				var presenter = kind == "KeyboardAfterOpen" ? FindCalendarPresenter() : await OpenCalendar(picker);
+				var measured = LayoutInformation.GetAvailableSize(presenter);
+
+				// It ends inside the area. Layout rounding in its template (each part's available size floored to the pixel grid, as
+				// WinUI 1.5's MeasureCore does) can leave it a few pixels shorter.
+				Assert.IsTrue(
+					presenter.ActualHeight <= area + 0.001 && presenter.ActualHeight >= area - 4,
+					$"The calendar ({presenter.ActualHeight}) should fit the area ({area}), at most a few pixels shorter.");
+				Assert.AreEqual(Math.Floor(area * scale) / scale, measured.Height, 0.001, $"The calendar should be measured with the area's height on the pixel grid (measured with {measured}).");
+				Assert.IsTrue(FindMonthView(presenter) is { ScrollableHeight: > 0 }, "The month view should scroll.");
+
+				if (kind == "KeyboardAfterOpen")
+				{
+					// Once the keyboard hides, the calendar takes its own height again.
+					inputPane.OccludedRect = default;
+					await TestServices.WindowHelper.WaitForIdle();
+					Assert.AreEqual(calendarHeight, presenter.ActualHeight, Pixel, "The calendar's height without the keyboard.");
+				}
+			}
+			finally
+			{
+				bars?.Dispose();
+				inputPane.OccludedRect = default;
+				await CloseCalendar(picker);
+				if (scale != 1)
+				{
+					rootScale.SetTestOverride(0f);
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+			}
+		}
+
+		// The same in a secondary window shorter than the calendar.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+		public async Task When_CalendarDatePicker_In_Window_Shorter_Than_Calendar_Then_Measured_With_It()
+		{
+			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+			var window = new Microsoft.UI.Xaml.Window { Content = new Grid { Children = { picker } } };
+			window.AppWindow.Resize(new Windows.Graphics.SizeInt32(520, 300));
+			if (TestServices.WindowHelper.CurrentTestWindow is Microsoft.UI.Xaml.Window main)
+			{
+				// On the test window's monitor, at its scale.
+				window.AppWindow.Move(new Windows.Graphics.PointInt32(main.AppWindow.Position.X + 40, main.AppWindow.Position.Y + 40));
+			}
+
+			window.Activate();
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(picker);
+				var visible = picker.XamlRoot.VisualTree.VisibleBounds;
+				var presenter = await OpenCalendar(picker);
+				var measured = LayoutInformation.GetAvailableSize(presenter);
+
+				Assert.IsTrue(visible.Height < 352, $"The window ({visible.Height}) should be shorter than the calendar.");
+				Assert.AreEqual(visible.Height, measured.Height, Pixel, $"The calendar should be measured with the window's height (measured with {measured}).");
+				Assert.IsTrue(presenter.ActualHeight <= visible.Height + Pixel, $"The calendar ({presenter.ActualHeight}) should fit the window ({visible.Height}).");
+				Assert.IsTrue(FindMonthView(presenter) is { ScrollableHeight: > 0 }, "The month view should scroll.");
+			}
+			finally
+			{
+				await CloseCalendar(picker);
+				window.Close();
+			}
+		}
+
+		private static async Task<FrameworkElement> OpenCalendar(CalendarDatePicker picker)
+		{
+			picker.IsCalendarOpen = true;
+			FrameworkElement presenter = null;
+			await TestServices.WindowHelper.WaitFor(() => (presenter = FindCalendarPresenter(picker.XamlRoot)) is { IsLoaded: true, ActualHeight: > 0 }, message: "The calendar did not open.");
+			await TestServices.WindowHelper.WaitForIdle();
+			return presenter;
+		}
+
+		private static async Task CloseCalendar(CalendarDatePicker picker)
+		{
+			picker.IsCalendarOpen = false;
+			await TestServices.WindowHelper.WaitFor(() => FindCalendarPresenter(picker.XamlRoot) is null, message: "The calendar did not close.");
+
+			// A flyout reopened while its close is still pending doesn't open (ShowAtCore).
+			await Task.Delay(500);
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		private static FrameworkElement FindCalendarPresenter(XamlRoot xamlRoot = null)
+			=> VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot ?? TestServices.WindowHelper.XamlRoot).Select(p => p.Child).OfType<FlyoutPresenter>().FirstOrDefault();
+
+		private static ScrollViewer FindMonthView(DependencyObject element)
+		{
+			for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+			{
+				var child = VisualTreeHelper.GetChild(element, i);
+				if (child is ScrollViewer { Name: "MonthViewScrollViewer" } monthView)
+				{
+					return monthView;
+				}
+
+				if (FindMonthView(child) is { } found)
+				{
+					return found;
+				}
+			}
+
+			return null;
+		}
 #endif
 
 		private static async Task<Button> LoadTarget(VerticalAlignment alignment)
@@ -368,9 +597,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			return target;
 		}
 
-		private static async Task<FrameworkElement> Open(FlyoutBase flyout, FrameworkElement target)
+		private static async Task<FrameworkElement> Open(FlyoutBase flyout, FrameworkElement target, FlyoutShowOptions options = null)
 		{
-			flyout.ShowAt(target);
+			if (options is null)
+			{
+				flyout.ShowAt(target);
+			}
+			else
+			{
+				flyout.ShowAt(target, options);
+			}
+
 			FrameworkElement presenter = null;
 			await TestServices.WindowHelper.WaitFor(() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(target.XamlRoot).LastOrDefault()?.Child as FrameworkElement) is { IsLoaded: true, ActualHeight: > 0 });
 			await TestServices.WindowHelper.WaitForIdle();
