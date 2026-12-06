@@ -47,7 +47,7 @@ public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebVie
 	}
 }
 
-public class X11NativeWebView : INativeWebView
+public partial class X11NativeWebView : INativeWebView
 {
 	[ThreadStatic] private static bool _isGtkThread;
 	private static readonly Exception? _initException;
@@ -178,6 +178,7 @@ public class X11NativeWebView : INativeWebView
 			_webview.LoadFailed += WebViewOnLoadFailed;
 			_webview.UserContentManager.RegisterScriptMessageHandler("unoWebView");
 			_webview.UserContentManager.ScriptMessageReceived += UserContentManagerOnScriptMessageReceived;
+			RegisterVirtualHostView();
 			_webview.AddNotification(WebViewNotificationHandler);
 			_window.Add(_webview);
 			_webview.ShowAll();
@@ -208,6 +209,9 @@ public class X11NativeWebView : INativeWebView
 			return gdk_x11_window_get_xid(_window.Window.Handle);
 		});
 
+		// Before the first navigation, which CoreWebView2 issues once this view is attached.
+		InitializeScripting();
+
 		presenter.Content = new X11NativeWindow(xid);
 		if (presenter.IsInLiveTree)
 		{
@@ -222,6 +226,8 @@ public class X11NativeWebView : INativeWebView
 	{
 		// _window is null when the constructor threw (e.g. WebKitGTK missing), and then there may be no GTK thread at
 		// all. Never wait on the GTK thread here: a blocked finalizer stalls every finalizer in the process.
+		UnregisterVirtualHostView();
+
 		if (_window is { } window)
 		{
 			GLib.Idle.Add(() =>
@@ -294,7 +300,9 @@ public class X11NativeWebView : INativeWebView
 
 	public void ProcessNavigation(Uri uri)
 	{
-		if (_coreWebView.HostToFolderMap.TryGetValue(uri.Host.ToLowerInvariant(), out var folderName))
+		// Virtual hosts arrive as uno-app:// URLs and are served by the scheme handler, mapped folders included.
+		if (!uri.Scheme.Equals(WebViewVirtualHostMap.NativeScheme, StringComparison.OrdinalIgnoreCase)
+			&& _coreWebView.HostToFolderMap.TryGetValue(uri.Host.ToLowerInvariant(), out var folderName))
 		{
 			var relativePath = uri.PathAndQuery;
 			var baseUrl = Package.Current.InstalledPath;
@@ -465,9 +473,19 @@ public class X11NativeWebView : INativeWebView
 	{
 		var result = args.JsResult;
 		var value = result.JsValue;
+		var raw = value.IsString ? value.ToString() : null;
 		var str = JsValueToString(value);
 		result.Dispose();
 		GC.SuppressFinalize(value); // see comments in ExecuteScriptAsync
+
+		if (TryGetBridgeMessage(raw, out var bridgeMessage))
+		{
+			// Read on the GTK thread, while the sending document is still current.
+			var source = _webview.Uri;
+			_presenter.DispatcherQueue.TryEnqueue(() => OnBridgeMessage(bridgeMessage, source));
+			return;
+		}
+
 		_presenter.DispatcherQueue.TryEnqueue(() =>
 		{
 			_coreWebView.RaiseWebMessageReceived(str);
