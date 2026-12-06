@@ -36,8 +36,7 @@ foreach ($b in $builds) {
 $excludeTests = @()
 $excludeSteps = @()
 if (-not $DryRun) {
-	$tracked = @(Invoke-Gh @('issue', 'list', '--state', 'open', '--label', 'master-health', '--limit', '300', '--json', 'body') | ConvertFrom-Json |
-			ForEach-Object { Get-MarkerSignatures (Read-IssueMarker $_.body) })
+	$tracked = @(Get-TrackedSignatures -OpenIssues @(Invoke-Gh @('issue', 'list', '--state', 'open', '--label', 'master-health', '--limit', '300', '--json', 'body') | ConvertFrom-Json))
 	$excludeTests = @($tracked | Where-Object { $_ -like 'test:*' } | ForEach-Object { $_.Substring(5) })
 	$excludeSteps = @($tracked | Where-Object { $_ -notlike 'test:*' })
 }

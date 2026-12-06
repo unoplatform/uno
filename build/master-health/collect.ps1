@@ -1,5 +1,5 @@
 # Reads the newest completed master builds of Uno.UI - CI and writes the confirmed failures,
-# with their issue text, to $OutDir/state.json and $OutDir/evidence/<key>.md.
+# with their issue sections, to $OutDir/state.json and $OutDir/evidence/<key>.md.
 # Read-only: it only calls the anonymous Azure DevOps REST API.
 param(
 	[Parameter(Mandatory)][string]$OutDir,
@@ -45,10 +45,10 @@ $items = @(foreach ($g in $groups) {
 		$passes = if ($range.FirstBad) { Get-LanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $others -After $range.FirstBad.QueueTime }
 		$intermittent = $passes -and $passes.Passed -ge $MinLanePasses
 		$evidence = @(Get-FailureEvidence -Failure $f -Build $snapshots[0])
-		$body = Format-IssueBody -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -RunUrl $RunUrl -Repo $Repo -LanePasses $(if ($intermittent) { $passes })
+		$details = Format-BreakDetails -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -Repo $Repo -LanePasses $(if ($intermittent) { $passes })
 		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($f.Signature))
 		$key = [Convert]::ToHexString($hash).Substring(0, 12).ToLowerInvariant()
-		[System.IO.File]::WriteAllText((Join-Path $OutDir "evidence/$key.md"), $body)
+		[System.IO.File]::WriteAllText((Join-Path $OutDir "evidence/$key.md"), $details)
 		[pscustomobject]@{
 			key        = $key
 			signature  = $f.Signature
@@ -58,13 +58,14 @@ $items = @(foreach ($g in $groups) {
 			isInfra    = $f.IsInfra
 			phases     = @($f.Phases)
 			title      = Format-GroupTitle @($g.Failures) -Intermittent:$intermittent
-			body       = $body
+			details    = $details
 			goodSha    = if ($range.Good) { $range.Good.Sha } else { $null }
 			badSha     = if ($range.FirstBad) { $range.FirstBad.Sha } else { $null }
 		}
 	})
 
 $state = [ordered]@{
+	runUrl      = $RunUrl
 	generatedAt = [datetime]::UtcNow.ToString('o')
 	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; QueueTime = $_.QueueTime; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases) } })
 	confirmed   = $items
@@ -81,8 +82,8 @@ if ($items.Count -eq 0) {
 	Write-Summary 'No confirmed failures.'
 }
 else {
-	Write-Summary "### Confirmed failures ($($confirmed.Count) in $($items.Count) issue$(if ($items.Count -ne 1) { 's' }))"
-	foreach ($i in $items) { Write-Summary "- $($i.title)$(if ($i.isInfra) { ' _(infra)_' })$(if (@($i.signatures).Count -gt 1) { " ($(@($i.signatures).Count) failures)" })$(if ($i.intermittent) { ' _(intermittent, not filed)_' })" }
+	Write-Summary "### Confirmed failures ($($confirmed.Count) in $($items.Count) group$(if ($items.Count -ne 1) { 's' }))"
+	foreach ($i in $items) { Write-Summary "- $($i.title)$(if ($i.isInfra) { ' _(infra)_' })$(if (@($i.signatures).Count -gt 1) { " ($(@($i.signatures).Count) failures)" })$(if ($i.intermittent) { ' _(intermittent)_' })" }
 }
 if ($snapshots.Count -gt 0) {
 	$unconfirmed = @($snapshots[0].Failures | Where-Object { $confirmed.Signature -notcontains $_.Signature })

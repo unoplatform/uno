@@ -9,6 +9,7 @@ $script:AdoBuildWeb = "https://dev.azure.com/$script:AdoProject/_build/results?b
 $script:DefinitionId = 5 # Uno.UI - CI
 $script:MarkerPrefix = '<!-- master-health '
 $script:FlakyMarker = '<!-- master-health-flaky -->'
+$script:StatusMarkerPrefix = '<!-- master-health-status '
 
 # Messages that point at the agent, network or hosting rather than at the code.
 $script:InfraPatterns = @(
@@ -386,19 +387,7 @@ function Format-GroupTitle {
 	$title
 }
 
-function Format-IssueMarker {
-	param($Failure, [object[]]$Related = @())
-	$sigs = @(@($Failure) + @($Related) | ForEach-Object Signature)
-	$json = [ordered]@{ signature = $Failure.Signature; signatures = $sigs; phases = @($Failure.Phases) } | ConvertTo-Json -Compress
-	"$script:MarkerPrefix$($json -replace '-->', '-->') -->"
-}
-
-function Get-MarkerSignatures {
-	param($Marker)
-	if (-not $Marker) { return @() }
-	@(Get-Prop $Marker 'signatures' @($Marker.signature))
-}
-
+# Per-failure issues from before the status issue carry this marker.
 function Read-IssueMarker {
 	param([Parameter(Position = 0)][AllowEmptyString()][AllowNull()][string]$Body)
 	$m = [regex]::Match("$Body", [regex]::Escape($script:MarkerPrefix) + '(\{.*?\}) -->')
@@ -411,26 +400,25 @@ function Format-BuildLink {
 	"[$($Build.Number)]($($Build.Url)) (``$("$($Build.Sha)".Substring(0, [Math]::Min(10, "$($Build.Sha)".Length)))``)"
 }
 
-function Format-IssueBody {
+# One break's section of the status issue, and the evidence file its fix attempt starts from.
+function Format-BreakDetails {
 	param(
 		[Parameter(Mandatory)]$Failure,
 		[Parameter(Mandatory)][object[]]$Builds,
 		$Range,
 		[object[]]$Evidence = @(),
-		[string]$RunUrl,
 		[string]$Repo = 'unoplatform/uno',
 		[object[]]$Related = @(),
-		$LanePasses)
+		$LanePasses,
+		[int]$Max = 60000)
 
 	$failing = @($Builds | Where-Object { Test-HasSignature $_ $Failure.Signature @($Failure.Phases) })
 	$streak = @(Get-Prop $Failure 'FailingBuilds' @($failing | ForEach-Object Id)).Count
 	$lines = [System.Collections.Generic.List[string]]::new()
-	$lines.Add('> [!CAUTION]')
-	$lines.Add("> ``master`` CI failed on this in the last **$streak consecutive** builds. Latest: $(Format-BuildLink $Builds[0]).")
+	$lines.Add("Failed in the last **$streak consecutive** ``master`` builds that ran it. Latest: $(Format-BuildLink $Builds[0]).")
 	$lines.Add('')
 	if ($LanePasses -and $LanePasses.Passed -gt 0) {
-		$lines.Add('> [!NOTE]')
-		$lines.Add("> **Intermittent:** $($LanePasses.Passed) of the $($LanePasses.Ran) later builds that ran this lane passed, e.g. $(@($LanePasses.Builds | ForEach-Object { Format-BuildLink $_ }) -join ', '). Likely a flaky test or an environment-dependent bug rather than a break, so it gets no fix attempt.")
+		$lines.Add("**Intermittent:** $($LanePasses.Passed) of the $($LanePasses.Ran) later builds that ran this lane passed, e.g. $(@($LanePasses.Builds | ForEach-Object { Format-BuildLink $_ }) -join ', '). Likely a flaky test or an environment-dependent bug rather than a break, so it gets no fix attempt.")
 		$lines.Add('')
 	}
 
@@ -505,12 +493,7 @@ function Format-IssueBody {
 		}
 	}
 
-	$lines.Add('---')
-	$by = if ($RunUrl) { "[master health workflow]($RunUrl)" } else { 'master health workflow' }
-	$lines.Add("_Filed by the $by. It refreshes this issue while the failure continues and closes it once master passes again._")
-	$lines.Add('')
-	$lines.Add((Format-IssueMarker $Failure -Related $Related))
-	Limit-Text ($lines -join "`n") 60000
+	Limit-Text ($lines -join "`n") $Max
 }
 
 function Get-LogExcerpt {
@@ -533,84 +516,152 @@ function Get-LogExcerpt {
 
 #region publishing decisions
 
-function Select-IssueActions {
+function Format-StatusMarker {
+	param([object[]]$Breaks = @(), [string[]]$Attempted = @())
+	$data = [ordered]@{
+		breaks    = @($Breaks | ForEach-Object { [ordered]@{ title = "$($_.title)"; signatures = @($_.signatures); phases = @($_.phases) } })
+		attempted = @($Attempted)
+	}
+	# EscapeHtml keeps a '-->' in a title from closing the comment.
+	"$script:StatusMarkerPrefix$($data | ConvertTo-Json -Compress -Depth 5 -EscapeHandling EscapeHtml) -->"
+}
+
+function Read-StatusMarker {
+	param([Parameter(Position = 0)][AllowEmptyString()][AllowNull()][string]$Body)
+	$m = [regex]::Match("$Body", [regex]::Escape($script:StatusMarkerPrefix) + '(\{.*?\}) -->')
+	if (-not $m.Success) { return $null }
+	try { $m.Groups[1].Value | ConvertFrom-Json } catch { $null }
+}
+
+function Get-ShortTitle {
+	param([Parameter(Position = 0)][string]$Title)
+	$Title -replace '^Master CI( infra| flaky)?: ', ''
+}
+
+function Format-StatusTitle {
+	param([Parameter(Mandatory)][object[]]$Breaks)
+	$first = Get-ShortTitle "$($Breaks[0].title)"
+	$more = if ($Breaks.Count -gt 1) { " (+$($Breaks.Count - 1) more)" } else { '' }
+	$title = "Master CI is failing: $first$more"
+	if ($title.Length -gt 200) { $title = $title.Substring(0, 197 - $more.Length) + '...' + $more }
+	$title
+}
+
+function Format-StatusBody {
+	param(
+		[object[]]$Breaks = @(),
+		[object[]]$Intermittent = @(),
+		[object[]]$Lingering = @(),
+		[string[]]$Attempted = @(),
+		[object[]]$Builds = @(),
+		[string]$RunUrl)
+	$lines = [System.Collections.Generic.List[string]]::new()
+	$count = if ($Breaks.Count -eq 1) { '1 break' } else { "$($Breaks.Count) breaks" }
+	$lines.Add('> [!CAUTION]')
+	$latest = if ($Builds.Count -gt 0) { " Latest build: $(Format-BuildLink $Builds[0])." } else { '' }
+	$lines.Add("> ``master`` CI is failing: **$count**.$latest")
+	$lines.Add('')
+	# Leave room for the lists and the marker under GitHub's 65536-character limit.
+	$each = if ($Breaks.Count -gt 0) { [Math]::Max(2000, [int](48000 / $Breaks.Count)) } else { 0 }
+	$i = 0
+	foreach ($b in $Breaks) {
+		$i++
+		$lines.Add("## $i. $(Get-ShortTitle $b.title)$(if ($b.isInfra) { ' _(infra)_' })")
+		$lines.Add('')
+		$lines.Add((Limit-Text "$($b.details)" $each))
+		$lines.Add('')
+	}
+	if ($Intermittent.Count -gt 0) {
+		$lines.Add("## Intermittent ($($Intermittent.Count))")
+		$lines.Add('')
+		$lines.Add('Failed in consecutive builds but passed in later builds of other branches, so they are left to the weekly flaky tests report and get no fix attempt.')
+		$lines.Add('')
+		foreach ($f in $Intermittent) { $lines.Add("- $(Get-ShortTitle $f.title)") }
+		$lines.Add('')
+	}
+	if ($Lingering.Count -gt 0) {
+		$lines.Add("## Waiting to recover ($($Lingering.Count))")
+		$lines.Add('')
+		$lines.Add('No longer confirmed, but their lanes have not passed in the 2 newest builds that ran them yet.')
+		$lines.Add('')
+		foreach ($l in $Lingering) { $lines.Add("- $(Get-ShortTitle $l.title)") }
+		$lines.Add('')
+	}
+	$lines.Add('---')
+	$by = if ($RunUrl) { "[master health workflow]($RunUrl)" } else { 'master health workflow' }
+	$lines.Add("_Maintained by the $by. It rewrites this issue on every run, closes it once every break has passed again, and opens a new one on the next failure._")
+	$lines.Add('')
+	$tracked = @($Breaks) + @($Lingering)
+	$lines.Add((Format-StatusMarker -Breaks $tracked -Attempted $Attempted))
+	Limit-Text ($lines -join "`n") 65000
+}
+
+function Test-BreakRecovered {
+	param($Break, [object[]]$Builds = @(), [int]$Clean = 2)
+	foreach ($sig in @($Break.signatures)) {
+		if (-not (Test-Recovered -Builds $Builds -Signature $sig -Phases @($Break.phases) -Clean $Clean)) { return $false }
+	}
+	$true
+}
+
+# One issue tracks every break on master while it lasts. Returns what publish should do with it,
+# the per-failure issues from before to close, and the new breaks to attempt a fix for.
+function Select-StatusAction {
 	param(
 		[AllowEmptyCollection()][object[]]$Confirmed = @(),
 		[AllowEmptyCollection()][object[]]$OpenIssues = @(),
-		[AllowEmptyCollection()][object[]]$ClosedIssues = @(),
 		[AllowEmptyCollection()][object[]]$Builds = @(),
-		[int]$MaxNew = 5,
+		[int]$MaxFixes = 2,
 		[int]$RecoveryBuilds = 2)
 
-	$openEntries = @(foreach ($i in $OpenIssues) {
-			$m = Read-IssueMarker (Get-Prop $i 'body' '')
-			if ($m) { [pscustomobject]@{ Number = [int]$i.number; Issue = $i; Marker = $m; Signatures = @(Get-MarkerSignatures $m) } }
+	$statusIssues = @($OpenIssues | Where-Object { Read-StatusMarker (Get-Prop $_ 'body' '') } | Sort-Object { [int]$_.number })
+	$legacy = @($OpenIssues | Where-Object { -not (Read-StatusMarker (Get-Prop $_ 'body' '')) -and (Read-IssueMarker (Get-Prop $_ 'body' '')) } | ForEach-Object { [int]$_.number })
+	$status = $statusIssues | Select-Object -First 1
+	$marker = if ($status) { Read-StatusMarker $status.body } else { $null }
+
+	$breaks = @($Confirmed | Where-Object { -not (Get-Prop $_ 'intermittent' $false) })
+	$intermittent = @($Confirmed | Where-Object { Get-Prop $_ 'intermittent' $false })
+	$current = @($Confirmed | ForEach-Object { @($_.signatures) })
+	$lingering = @(@(Get-Prop $marker 'breaks' @()) | Where-Object {
+			$prev = $_
+			@($prev.signatures | Where-Object { $current -contains $_ }).Count -eq 0 -and -not (Test-BreakRecovered -Break $prev -Builds $Builds -Clean $RecoveryBuilds)
 		})
-	$openEntries = @($openEntries | Sort-Object Number)
 
-	$closed = @{}
-	foreach ($i in $ClosedIssues) {
-		$m = Read-IssueMarker (Get-Prop $i 'body' '')
-		if (-not $m) { continue }
-		$at = ConvertTo-UtcDate (Get-Prop $i 'closedAt')
-		foreach ($sig in @(Get-MarkerSignatures $m)) {
-			$known = $closed[$sig]
-			if (-not $known -or ($at -and (-not $known.ClosedAt -or $at -gt $known.ClosedAt))) {
-				$closed[$sig] = [pscustomobject]@{ Number = [int]$i.number; ClosedAt = $at }
-			}
-		}
+	$action = if ($status) {
+		if ($breaks.Count -eq 0 -and $lingering.Count -eq 0) { 'close' } else { 'update' }
 	}
-	# Confirmed failures are always in the newest build.
-	$newestQueued = if ($Builds.Count -gt 0) { ConvertTo-UtcDate (Get-Prop $Builds[0] 'QueueTime') } else { $null }
+	elseif ($breaks.Count -gt 0) { 'create' }
+	else { 'none' }
 
-	$handled = [System.Collections.Generic.HashSet[int]]::new()
-	$created = 0
-	foreach ($c in $Confirmed) {
-		$sigs = @(Get-Prop $c 'signatures' @($c.signature))
-		$hits = @($openEntries | Where-Object { $e = $_; @($sigs | Where-Object { $e.Signatures -contains $_ }).Count -gt 0 })
-		if ($hits.Count -gt 0) {
-			$free = @($hits | Where-Object { -not $handled.Contains($_.Number) })
-			# Every match already speaks for another group of this run.
-			if ($free.Count -eq 0) { continue }
-			$keep = $free[0]
-			[void]$handled.Add($keep.Number)
-			[pscustomobject]@{ Action = 'update'; Number = $keep.Number; Signature = $c.signature; Confirmed = $c }
-			foreach ($dup in @($free | Select-Object -Skip 1)) {
-				[void]$handled.Add($dup.Number)
-				[pscustomobject]@{ Action = 'duplicate'; Number = $dup.Number; DuplicateOf = $keep.Number; Signature = $c.signature; Confirmed = $c }
-			}
-			continue
-		}
+	$attempted = [System.Collections.Generic.List[string]]::new()
+	if ($action -ne 'create') { foreach ($a in @(Get-Prop $marker 'attempted' @())) { $attempted.Add("$a") } }
+	$fixes = @(if ($action -in 'create', 'update') {
+			$breaks | Where-Object { -not $_.isInfra -and @($_.signatures | Where-Object { $attempted.Contains($_) }).Count -eq 0 } | Select-Object -First $MaxFixes
+		})
+	foreach ($f in $fixes) { foreach ($sig in @($f.signatures)) { $attempted.Add($sig) } }
 
-		# Intermittent failures go to the weekly flaky report instead of a new urgent issue.
-		if (Get-Prop $c 'intermittent' $false) {
-			[pscustomobject]@{ Action = 'intermittent'; Number = $null; Signature = $c.signature; Confirmed = $c }
-			continue
-		}
-
-		$match = @($sigs | ForEach-Object { $closed[$_] } | Where-Object { $_ } | Sort-Object { if ($_.ClosedAt) { $_.ClosedAt } else { [datetime]::MinValue } } -Descending | Select-Object -First 1)
-		if ($match.Count -gt 0) {
-			$m = $match[0]
-			# A build queued before the issue was closed cannot contain the fix that closed it.
-			$action = if ($m.ClosedAt -and $newestQueued -and $newestQueued -lt $m.ClosedAt) { 'pending' } else { 'reopen' }
-			[pscustomobject]@{ Action = $action; Number = $m.Number; Signature = $c.signature; Confirmed = $c }
-		}
-		elseif ($created -lt $MaxNew) {
-			$created++
-			[pscustomobject]@{ Action = 'create'; Number = $null; Signature = $c.signature; Confirmed = $c }
-		}
-		else {
-			[pscustomobject]@{ Action = 'skip'; Number = $null; Signature = $c.signature; Confirmed = $c }
-		}
+	[pscustomobject]@{
+		Action       = $action
+		Number       = if ($status) { [int]$status.number } else { $null }
+		Breaks       = $breaks
+		Intermittent = $intermittent
+		Lingering    = $lingering
+		Attempted    = @($attempted)
+		Fixes        = $fixes
+		Legacy       = $legacy
+		Duplicates   = @($statusIssues | Select-Object -Skip 1 | ForEach-Object { [int]$_.number })
 	}
+}
 
-	foreach ($entry in $openEntries) {
-		if ($handled.Contains($entry.Number)) { continue }
-		$phases = @(Get-Prop $entry.Marker 'phases' @())
-		$recovered = @($entry.Signatures | Where-Object { -not (Test-Recovered -Builds $Builds -Signature $_ -Phases $phases -Clean $RecoveryBuilds) }).Count -eq 0
-		if ($recovered) {
-			[pscustomobject]@{ Action = 'close'; Number = $entry.Number; Signature = $entry.Marker.signature; Confirmed = $null }
-		}
+# Signatures the status issue and any per-failure issue still track, for the flaky report to skip.
+function Get-TrackedSignatures {
+	param([AllowEmptyCollection()][object[]]$OpenIssues = @())
+	foreach ($i in $OpenIssues) {
+		$body = Get-Prop $i 'body' ''
+		$status = Read-StatusMarker $body
+		if ($status) { @(Get-Prop $status 'breaks' @()) | ForEach-Object { @($_.signatures) }; continue }
+		$legacy = Read-IssueMarker $body
+		if ($legacy) { @(Get-Prop $legacy 'signatures' @($legacy.signature)) }
 	}
 }
 
