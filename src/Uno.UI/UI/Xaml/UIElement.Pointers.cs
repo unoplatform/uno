@@ -715,10 +715,9 @@ namespace Microsoft.UI.Xaml
 
 		partial void RemoveContextMenuHandler(RoutedEvent routedEvent, int remainingHandlersCount, object handler)
 		{
-			// Note: We don't remove the gesture settings when unsubscribing because:
-			// 1. Other handlers might still need them (e.g., ContextFlyout)
-			// 2. The GestureRecognizer doesn't support removing individual settings easily
-			// 3. It's not harmful to keep them enabled
+			// The gesture settings stay on: other handlers might still need them (e.g., ContextFlyout). Left on, Hold and
+			// RightTap take those gestures from a parent that has a menu, so an element that can tell they're unused drops them
+			// with DisableUnusedContextMenuGestures.
 		}
 
 		partial void EnableContextMenuGestures()
@@ -727,6 +726,32 @@ namespace Microsoft.UI.Xaml
 			// Accessing GestureRecognizer creates it if needed, and the settings enable
 			// the gesture detection that triggers ContextRequested via ContextMenuProcessor.
 			GestureRecognizer.GestureSettings |= GestureSettings.RightTap | GestureSettings.Hold;
+		}
+
+		/// <summary>
+		/// Drops the gestures <see cref="EnsureContextMenuGesturesEnabled"/> enabled once neither a context menu nor a handler on this element needs them,
+		/// so a hold or right tap is recognized by the parent which has the menu.
+		/// </summary>
+		private protected void DisableUnusedContextMenuGestures()
+		{
+			if (!IsGestureRecognizerCreated
+				|| CountHandler(ContextRequestedEvent) != 0
+				|| (ContextFlyout is not null && this.IsDependencyPropertySet(ContextFlyoutProperty)))
+			{
+				return;
+			}
+
+			var unused = GestureSettings.None;
+			if (CountHandler(HoldingEvent) == 0)
+			{
+				unused |= GestureSettings.Hold;
+			}
+			if (CountHandler(RightTappedEvent) == 0)
+			{
+				unused |= GestureSettings.RightTap;
+			}
+
+			GestureRecognizer.GestureSettings &= ~unused;
 		}
 
 		partial void PrepareManagedGestureEventBubbling(RoutedEvent routedEvent, ref RoutedEventArgs args, ref BubblingMode bubblingMode)
