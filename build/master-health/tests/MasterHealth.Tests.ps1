@@ -280,23 +280,21 @@ Describe 'Issue text' {
 		Format-IssueTitle $task | Should -Be 'Master CI: Tests - Templates > DevServer CLI Tests > Run DevServer Tests fails'
 	}
 
-	It 'writes a body with the evidence and a marker it can read back' {
+	It 'writes break details with the evidence and the suspect range' {
 		$range = Get-SuspectRange -Builds $builds -Failure $test
 		$evidence = @([pscustomobject]@{ Label = 'macOS Skia Runtime Tests'; Text = "Assert failed`n``````nnot a fence" })
-		$body = Format-IssueBody -Failure $test -Builds $builds -Range $range -Evidence $evidence -RunUrl 'https://run' -Repo 'unoplatform/uno'
+		$body = Format-BreakDetails -Failure $test -Builds $builds -Range $range -Evidence $evidence -Repo 'unoplatform/uno'
 
 		$body | Should -BeLike '*Uno.UI.RuntimeTests.Tests.Given_ListViewItemPresenter.When_Selection*'
 		$body | Should -BeLike '*https://github.com/unoplatform/uno/compare/sha1...sha2*'
 		$body | Should -BeLike '*Assert failed*'
 		$body | Should -BeLike '*2 consecutive*'
 		([regex]::Matches($body, '(?m)^```')).Count % 2 | Should -Be 0
-		$marker = Read-IssueMarker $body
-		$marker.signature | Should -Be $test.Signature
-		$marker.phases | Should -Be @('runtime_tests_skia_macos.Build')
 	}
 
 	It 'reads no marker from an unrelated body' {
 		Read-IssueMarker 'Some issue' | Should -BeNullOrEmpty
+		Read-StatusMarker 'Some issue' | Should -BeNullOrEmpty
 	}
 }
 
@@ -313,60 +311,6 @@ Describe 'Get-LogExcerpt' {
 		$x | Should -BeLike '*more 50*'
 		$x | Should -Not -BeLike '*noise 10*'
 		$x | Should -Not -BeLike '*2026-12-04T*'
-	}
-}
-
-Describe 'Select-IssueActions' {
-	BeforeAll {
-		function New-Confirmed { param($Sig, $Infra = $false) [pscustomobject]@{ signature = $Sig; isInfra = $Infra; phases = @('a.b'); title = "T $Sig"; body = "B $Sig"; key = "k$Sig" } }
-		function New-OpenIssue { param($Number, $Sig, $ClosedAt) [pscustomobject]@{ number = $Number; closedAt = $ClosedAt; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
-		function New-StateBuild { param($Id, [string[]]$Sigs, [string[]]$Ran = @('a.b'), $QueueTime) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = $Ran; QueueTime = $QueueTime } }
-	}
-
-	It 'creates, updates and closes' {
-		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'new'), (New-Confirmed 'old')) -OpenIssues @((New-OpenIssue 5 'old'), (New-OpenIssue 6 'gone'), (New-OpenIssue 7 'pending')) -Builds @(
-				(New-StateBuild 2 @('new', 'old', 'pending') -Ran @('a.b')), (New-StateBuild 1 @('new', 'old')))
-		)
-		($a | Where-Object Action -EQ 'create').Signature | Should -Be @('new')
-		($a | Where-Object Action -EQ 'update').Number | Should -Be @(5)
-		($a | Where-Object Action -EQ 'close').Number | Should -Be @(6)
-		$a.Number | Should -Not -Contain 7
-	}
-
-	It 'reopens a closed issue instead of filing a duplicate' {
-		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -OpenIssues @() -ClosedIssues @((New-OpenIssue 9 'back')) -Builds @())
-		$a.Action | Should -Be @('reopen')
-		$a.Number | Should -Be @(9)
-	}
-
-	It 'waits instead of reopening when the failing build was queued before the close' {
-		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
-		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T09:00:00Z'), (New-StateBuild 1 @('back') -QueueTime '2026-12-04T07:00:00Z'))
-		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($closed) -Builds $builds)
-		$a.Action | Should -Be @('pending')
-		$a.Number | Should -Be @(9)
-	}
-
-	It 'reopens when the failing build was queued after the close' {
-		$closed = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
-		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T11:00:00Z'), (New-StateBuild 1 @('back') -QueueTime '2026-12-04T09:00:00Z'))
-		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($closed) -Builds $builds)
-		$a.Action | Should -Be @('reopen')
-	}
-
-	It 'judges against the most recently closed of several issues' {
-		$older = New-OpenIssue 8 'back' '2026-12-01T10:00:00Z'
-		$newer = New-OpenIssue 9 'back' '2026-12-04T10:00:00Z'
-		$builds = @((New-StateBuild 2 @('back') -QueueTime '2026-12-04T09:00:00Z'))
-		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'back')) -ClosedIssues @($older, $newer) -Builds $builds)
-		$a.Action | Should -Be @('pending')
-		$a.Number | Should -Be @(9)
-	}
-
-	It 'caps the number of new issues' {
-		$a = @(Select-IssueActions -Confirmed @((New-Confirmed 'a'), (New-Confirmed 'b'), (New-Confirmed 'c')) -OpenIssues @() -Builds @() -MaxNew 2)
-		@($a | Where-Object Action -EQ 'create').Count | Should -Be 2
-		@($a | Where-Object Action -EQ 'skip').Signature | Should -Be @('c')
 	}
 }
 
@@ -754,57 +698,13 @@ Describe 'Grouped failures' {
 		Format-GroupTitle @($f) | Should -Be (Format-IssueTitle $f)
 	}
 
-	It 'lists the related failures and marks every signature' {
+	It 'lists the related failures' {
 		$a = New-TestFailure 'N.Given_Keyboard.When_A'
 		$b = New-TestFailure 'N.Given_Keyboard.When_B'
 		$builds = @((New-GroupBuild 2 @($a.Signature, $b.Signature)), (New-GroupBuild 1 @($a.Signature, $b.Signature)))
-		$body = Format-IssueBody -Failure $a -Related @($b) -Builds $builds
-		$body | Should -BeLike '*Failing alongside it (1)*N.Given_Keyboard.When_B*'
-		Get-MarkerSignatures (Read-IssueMarker $body) | Should -Be @($a.Signature, $b.Signature)
+		Format-BreakDetails -Failure $a -Related @($b) -Builds $builds | Should -BeLike '*Failing alongside it (1)*N.Given_Keyboard.When_B*'
 	}
 
-	It 'reads the signature of a marker written before grouping' {
-		Get-MarkerSignatures (Read-IssueMarker '<!-- master-health {"signature":"test:x","phases":["a.b"]} -->') | Should -Be @('test:x')
-	}
-}
-
-Describe 'Select-IssueActions with groups' {
-	BeforeAll {
-		function New-Group { param([string[]]$Sigs) [pscustomobject]@{ signature = $Sigs[0]; signatures = $Sigs; isInfra = $false; phases = @('a.b'); title = 'T'; body = 'B'; key = 'k' } }
-		function New-Issue {
-			param($Number, [string[]]$Sigs, $ClosedAt)
-			$json = [ordered]@{ signature = $Sigs[0]; signatures = $Sigs; phases = @('a.b') } | ConvertTo-Json -Compress
-			[pscustomobject]@{ number = $Number; closedAt = $ClosedAt; body = "x`n<!-- master-health $json -->" }
-		}
-		function New-StateBuild { param($Id, [string[]]$Sigs) [pscustomobject]@{ Id = $Id; Signatures = $Sigs; RanPhases = @('a.b') } }
-	}
-
-	It 'keeps the oldest open issue and closes the others as its duplicates' {
-		$a = @(Select-IssueActions -Confirmed @((New-Group 'x', 'y', 'z')) -OpenIssues @((New-Issue 12 'z'), (New-Issue 10 'x'), (New-Issue 11 'y')))
-		($a | Where-Object Action -EQ 'update').Number | Should -Be @(10)
-		($a | Where-Object Action -EQ 'duplicate').Number | Should -Be @(11, 12)
-		($a | Where-Object Action -EQ 'duplicate').DuplicateOf | Should -Be @(10, 10)
-		$a.Action | Should -Not -Contain 'create'
-	}
-
-	It 'files one issue for a new group' {
-		$a = @(Select-IssueActions -Confirmed @((New-Group 'x', 'y')))
-		$a.Action | Should -Be @('create')
-	}
-
-	It 'reopens a closed issue that tracked any member of the group' {
-		$a = @(Select-IssueActions -Confirmed @((New-Group 'x', 'y')) -ClosedIssues @((New-Issue 9 'y')))
-		$a.Action | Should -Be @('reopen')
-		$a.Number | Should -Be @(9)
-	}
-
-	It 'closes a grouped issue only once every member recovered' {
-		$issue = New-Issue 5 'x', 'y'
-		$partly = @((New-StateBuild 2 @('y')), (New-StateBuild 1 @('y')))
-		@(Select-IssueActions -OpenIssues @($issue) -Builds $partly) | Should -BeNullOrEmpty
-		$clean = @((New-StateBuild 2 @()), (New-StateBuild 1 @()))
-		(Select-IssueActions -OpenIssues @($issue) -Builds $clean).Action | Should -Be 'close'
-	}
 }
 
 Describe 'Breaks vs flickers' {
@@ -858,27 +758,91 @@ Describe 'Breaks vs flickers' {
 		$f = New-LaneFailure 'test:x' 'linux.WebGpu'
 		$builds = @((New-LaneBuild 2 @($f)), (New-LaneBuild 1 @($f)))
 		$passes = [pscustomobject]@{ Ran = 5; Passed = 4; Builds = @((New-LaneBuild 7)) }
-		Format-IssueBody -Failure $f -Builds $builds -LanePasses $passes | Should -BeLike '*Intermittent:** 4 of the 5 later builds*n7*'
+		Format-BreakDetails -Failure $f -Builds $builds -LanePasses $passes | Should -BeLike '*Intermittent:** 4 of the 5 later builds*n7*'
 	}
 }
 
-Describe 'Select-IssueActions for intermittent failures' {
+Describe 'Status issue' {
 	BeforeAll {
-		function New-Flaky { param([string[]]$Sigs) [pscustomobject]@{ signature = $Sigs[0]; signatures = $Sigs; intermittent = $true; isInfra = $false; phases = @('a.b'); title = 'T'; body = 'B'; key = 'k' } }
-		function New-Issue { param($Number, $Sig) [pscustomobject]@{ number = $Number; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
+		function New-Break { param([string[]]$Sigs, $Title = "Master CI: $($Sigs[0]) fails", [switch]$Intermittent, [switch]$Infra) [pscustomobject]@{ key = "k$($Sigs[0])"; signature = $Sigs[0]; signatures = $Sigs; intermittent = [bool]$Intermittent; isInfra = [bool]$Infra; phases = @('a.b'); title = $Title; details = "Details of $($Sigs[0])"; goodSha = 'g'; badSha = 'b' } }
+		function New-StatusIssue {
+			param($Number, [object[]]$Breaks = @(), [string[]]$Attempted = @())
+			[pscustomobject]@{ number = $Number; title = 'Master CI is failing: x'; body = "x`n$(Format-StatusMarker -Breaks $Breaks -Attempted $Attempted)" }
+		}
+		function New-LegacyIssue { param($Number, $Sig) [pscustomobject]@{ number = $Number; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
+		function New-StateBuild { param($Id, [string[]]$Sigs = @()) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Signatures = $Sigs; RanPhases = @('a.b') } }
 	}
 
-	It 'files nothing new' {
-		(Select-IssueActions -Confirmed @((New-Flaky 'x'))).Action | Should -Be 'intermittent'
+	It 'opens one issue for every break and attempts the new ones' {
+		$p = Select-StatusAction -Confirmed @((New-Break 'x'), (New-Break 'y'), (New-Break 'z' -Infra))
+		$p.Action | Should -Be 'create'
+		$p.Breaks.Count | Should -Be 3
+		$p.Fixes.key | Should -Be @('kx', 'ky')
+		$p.Attempted | Should -Be @('x', 'y')
 	}
 
-	It 'still refreshes and folds the issues it already has' {
-		$a = @(Select-IssueActions -Confirmed @((New-Flaky 'x', 'y')) -OpenIssues @((New-Issue 4 'x'), (New-Issue 5 'y')))
-		($a | Where-Object Action -EQ 'update').Number | Should -Be @(4)
-		($a | Where-Object Action -EQ 'duplicate').Number | Should -Be @(5)
+	It 'does not open an issue for intermittent failures alone' {
+		(Select-StatusAction -Confirmed @((New-Break 'x' -Intermittent))).Action | Should -Be 'none'
 	}
 
-	It 'does not reopen a closed issue' {
-		(Select-IssueActions -Confirmed @((New-Flaky 'x')) -ClosedIssues @((New-Issue 9 'x'))).Action | Should -Be 'intermittent'
+	It 'rewrites the open issue and attempts only breaks it has not attempted' {
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x')) -Attempted @('x')
+		$p = Select-StatusAction -Confirmed @((New-Break 'x'), (New-Break 'y', 'w')) -OpenIssues @($open)
+		$p.Action | Should -Be 'update'
+		$p.Number | Should -Be 5
+		$p.Fixes.key | Should -Be @('ky')
+		$p.Attempted | Should -Be @('x', 'y', 'w')
+	}
+
+	It 'keeps a break that is no longer confirmed until its lane passes twice' {
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x'))
+		$p = Select-StatusAction -OpenIssues @($open) -Builds @((New-StateBuild 2 @('x')), (New-StateBuild 1))
+		$p.Action | Should -Be 'update'
+		$p.Lingering.title | Should -Be @('Master CI: x fails')
+	}
+
+	It 'closes once every break passed again' {
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x'))
+		$p = Select-StatusAction -Confirmed @((New-Break 'q' -Intermittent)) -OpenIssues @($open) -Builds @((New-StateBuild 2), (New-StateBuild 1))
+		$p.Action | Should -Be 'close'
+		$p.Fixes | Should -BeNullOrEmpty
+	}
+
+	It 'starts a new issue with a clean fix history' {
+		$p = Select-StatusAction -Confirmed @((New-Break 'x'))
+		$p.Attempted | Should -Be @('x')
+	}
+
+	It 'closes per-failure issues from before and extra status issues' {
+		$p = Select-StatusAction -Confirmed @((New-Break 'x')) -OpenIssues @((New-LegacyIssue 3 'x'), (New-StatusIssue 9 @((New-Break 'x'))), (New-StatusIssue 7 @((New-Break 'x'))))
+		$p.Number | Should -Be 7
+		$p.Legacy | Should -Be @(3)
+		$p.Duplicates | Should -Be @(9)
+	}
+
+	It 'writes a body with every break, the intermittent ones and a marker it can read back' {
+		$breaks = @((New-Break 'x' -Title 'Master CI: 2 Given_A tests fail (Linux)'), (New-Break 'y'))
+		$body = Format-StatusBody -Breaks $breaks -Intermittent @((New-Break 'q' -Title 'Master CI flaky: Given_B.When_C fails (WASM)' -Intermittent)) -Attempted @('x') -Builds @((New-StateBuild 1)) -RunUrl 'https://run'
+		$body | Should -BeLike '*failing: **2 breaks***'
+		$body | Should -BeLike '*## 1. 2 Given_A tests fail (Linux)*Details of x*## 2. y fails*Details of y*'
+		$body | Should -BeLike '*## Intermittent (1)*- Given_B.When_C fails (WASM)*'
+		$marker = Read-StatusMarker $body
+		@($marker.breaks).Count | Should -Be 2
+		$marker.breaks[0].signatures | Should -Be @('x')
+		$marker.attempted | Should -Be @('x')
+	}
+
+	It 'keeps a title with --> from closing the marker' {
+		$body = Format-StatusBody -Breaks @((New-Break 'x' -Title 'Master CI: a --> b fails'))
+		(Read-StatusMarker $body).breaks[0].title | Should -Be 'Master CI: a --> b fails'
+	}
+
+	It 'titles the issue after the first break' {
+		Format-StatusTitle @((New-Break 'x' -Title 'Master CI: 2 Given_A tests fail (Linux)'), (New-Break 'y')) | Should -Be 'Master CI is failing: 2 Given_A tests fail (Linux) (+1 more)'
+	}
+
+	It 'lists the signatures open issues track for the flaky report' {
+		$tracked = @(Get-TrackedSignatures -OpenIssues @((New-StatusIssue 5 @((New-Break 'x', 'y'))), (New-LegacyIssue 3 'z'), [pscustomobject]@{ number = 1; body = 'unrelated' }))
+		$tracked | Should -Be @('x', 'y', 'z')
 	}
 }
