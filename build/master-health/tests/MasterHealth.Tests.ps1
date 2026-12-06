@@ -806,3 +806,79 @@ Describe 'Select-IssueActions with groups' {
 		(Select-IssueActions -OpenIssues @($issue) -Builds $clean).Action | Should -Be 'close'
 	}
 }
+
+Describe 'Breaks vs flickers' {
+	BeforeAll {
+		function New-LaneFailure {
+			param($Sig, $Phase)
+			$f = New-Failure $Sig 'test'
+			$f.TestName = $Sig
+			$f.Phases.Add($Phase)
+			$f
+		}
+		function New-LaneBuild {
+			param($Id, [object[]]$Failures = @(), [string[]]$Ran = @('linux.Skia', 'linux.WebGpu'), $QueueTime = '2026-12-05T10:00:00Z')
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; QueueTime = $QueueTime; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran }
+		}
+	}
+
+	It 'does not count a failure in another lane' {
+		$b = New-LaneBuild 1 @((New-LaneFailure 'test:x' 'linux.Skia'))
+		Test-HasSignature $b 'test:x' @('linux.WebGpu') | Should -BeFalse
+		Test-HasSignature $b 'test:x' @('linux.Skia') | Should -BeTrue
+		Test-HasSignature ([pscustomobject]@{ Signatures = @('test:x') }) 'test:x' @('linux.WebGpu') | Should -BeTrue
+	}
+
+	It 'does not confirm a test that fails in a different lane each build' {
+		$builds = @(
+			(New-LaneBuild 2 @((New-LaneFailure 'test:x' 'linux.WebGpu'))),
+			(New-LaneBuild 1 @((New-LaneFailure 'test:x' 'linux.Skia'))))
+		@(Get-ConfirmedFailures -Builds $builds) | Should -BeNullOrEmpty
+	}
+
+	It 'counts later builds that ran the lane cleanly' {
+		$builds = @(
+			(New-LaneBuild 10 @() -QueueTime '2026-12-05T12:00:00Z'),
+			(New-LaneBuild 11 @((New-LaneFailure 'test:x' 'linux.WebGpu')) -QueueTime '2026-12-05T12:00:00Z'),
+			(New-LaneBuild 12 @() -Ran @('mac.Skia') -QueueTime '2026-12-05T12:00:00Z'),
+			(New-LaneBuild 13 @() -QueueTime '2026-12-05T08:00:00Z'))
+		$p = Get-LanePasses -Signatures @('test:x') -Phases @('linux.WebGpu') -Builds $builds -After '2026-12-05T10:00:00Z'
+		$p.Ran | Should -Be 2
+		$p.Passed | Should -Be 1
+		$p.Builds.Id | Should -Be @(10)
+	}
+
+	It 'titles an intermittent failure as flaky' {
+		$f = New-LaneFailure 'N.Given_Keyboard.When_A' 'linux.WebGpu'
+		$f.Platforms.Add('Linux WebGPU')
+		Format-GroupTitle @($f) -Intermittent | Should -Be 'Master CI flaky: Given_Keyboard.When_A fails (Linux WebGPU)'
+	}
+
+	It 'notes the passing builds in the body' {
+		$f = New-LaneFailure 'test:x' 'linux.WebGpu'
+		$builds = @((New-LaneBuild 2 @($f)), (New-LaneBuild 1 @($f)))
+		$passes = [pscustomobject]@{ Ran = 5; Passed = 4; Builds = @((New-LaneBuild 7)) }
+		Format-IssueBody -Failure $f -Builds $builds -LanePasses $passes | Should -BeLike '*Intermittent:** 4 of the 5 later builds*n7*'
+	}
+}
+
+Describe 'Select-IssueActions for intermittent failures' {
+	BeforeAll {
+		function New-Flaky { param([string[]]$Sigs) [pscustomobject]@{ signature = $Sigs[0]; signatures = $Sigs; intermittent = $true; isInfra = $false; phases = @('a.b'); title = 'T'; body = 'B'; key = 'k' } }
+		function New-Issue { param($Number, $Sig) [pscustomobject]@{ number = $Number; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
+	}
+
+	It 'files nothing new' {
+		(Select-IssueActions -Confirmed @((New-Flaky 'x'))).Action | Should -Be 'intermittent'
+	}
+
+	It 'still refreshes and folds the issues it already has' {
+		$a = @(Select-IssueActions -Confirmed @((New-Flaky 'x', 'y')) -OpenIssues @((New-Issue 4 'x'), (New-Issue 5 'y')))
+		($a | Where-Object Action -EQ 'update').Number | Should -Be @(4)
+		($a | Where-Object Action -EQ 'duplicate').Number | Should -Be @(5)
+	}
+
+	It 'does not reopen a closed issue' {
+		(Select-IssueActions -Confirmed @((New-Flaky 'x')) -ClosedIssues @((New-Issue 9 'x'))).Action | Should -Be 'intermittent'
+	}
+}
