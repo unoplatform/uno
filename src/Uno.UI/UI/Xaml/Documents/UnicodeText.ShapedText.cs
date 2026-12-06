@@ -58,7 +58,7 @@ internal readonly partial struct UnicodeText
 		// The alignment a layout with no explicit alignment takes from the text: the start edge of the first logical bidi
 		// run, relative to the flow direction.
 		internal readonly TextAlignment AlignmentFromText;
-		internal readonly LinkedList<Glyph> Glyphs;
+		internal readonly List<Glyph> Glyphs;
 		internal readonly StrongBox<List<int>?> WordBoundaries = new();
 
 		/// <summary>Whether a later layout can reuse this; text shaped once, or shaped while a font it needs loads, can't.</summary>
@@ -85,7 +85,7 @@ internal readonly partial struct UnicodeText
 			bool rtl,
 			List<(int end, FlowDirection direction)> bidiBreaks,
 			TextAlignment alignmentFromText,
-			LinkedList<Glyph> glyphs)
+			List<Glyph> glyphs)
 		{
 			_inlineStates = inlineStates;
 			_flowDirection = flowDirection;
@@ -395,7 +395,7 @@ internal readonly partial struct UnicodeText
 
 			var text = singleInlineText ?? stringBuilder?.ToString() ?? "";
 			var bidiBreaks = new List<(int end, FlowDirection direction)>();
-			var glyphs = new LinkedList<Glyph>();
+			var glyphs = new List<Glyph>(text.Length);
 			var trivialLtr = allAscii && allRunsLtr && (flowDirection is FlowDirection.LeftToRight || paragraphDirectionFromRuns) && paragraphLayouts is null && paragraphDirection is null or FlowDirection.LeftToRight;
 			if (text.Length == 0)
 			{
@@ -481,7 +481,7 @@ internal readonly partial struct UnicodeText
 					{
 						// Even though textRun is nonempty and fontDetails contains a font that can shape all the characters in it,
 						// shaping may still decide to yield 0 glyphs.
-						glyphs.AddLast(new Glyph(0, 0, 0, 0));
+						glyphs.Add(new Glyph(0, 0, 0, 0));
 					}
 					else
 					{
@@ -496,14 +496,14 @@ internal readonly partial struct UnicodeText
 										text,
 										clusterBreaks.Last?.Value.end ?? 0,
 										shapingRun.start + clusters[index],
-										clusterBreaks.Last?.Value.glyphLast?.Next ?? glyphs.First!,
-										glyphs.Last!,
+										glyphs,
+										clusterBreaks.Last?.Value.glyphEnd ?? 0,
 										shapingRun.fontDetails,
 										shapingRun.runIndex,
 										run.characterSpacing,
 										run.hidden));
 								}
-								glyphs.AddLast(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
+								glyphs.Add(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
 							}
 						}
 						else
@@ -516,14 +516,14 @@ internal readonly partial struct UnicodeText
 										text,
 										clusterBreaks.Last?.Value.end ?? 0,
 										shapingRun.start + clusters[index],
-										clusterBreaks.Last?.Value.glyphLast?.Next ?? glyphs.First!,
-										glyphs.Last!,
+										glyphs,
+										clusterBreaks.Last?.Value.glyphEnd ?? 0,
 										shapingRun.fontDetails,
 										shapingRun.runIndex,
 										run.characterSpacing,
 										run.hidden));
 								}
-								glyphs.AddLast(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
+								glyphs.Add(new Glyph(glyphRun.Glyphs[index], glyphRun.Advances[index], glyphRun.Offsets[index].X, glyphRun.Offsets[index].Y));
 							}
 						}
 
@@ -531,8 +531,8 @@ internal readonly partial struct UnicodeText
 							text,
 							clusterBreaks.Last?.Value.end ?? 0,
 							shapingRun.end,
-							clusterBreaks.Last?.Value.glyphLast?.Next ?? glyphs.First!,
-							glyphs.Last!,
+							glyphs,
+							clusterBreaks.Last?.Value.glyphEnd ?? 0,
 							shapingRun.fontDetails,
 							shapingRun.runIndex,
 							run.characterSpacing,
