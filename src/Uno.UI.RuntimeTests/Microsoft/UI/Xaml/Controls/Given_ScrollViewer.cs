@@ -1690,6 +1690,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Content = content = new Border { Height = 1000, Width = 100 }
 			};
 
+			using var _ = UITestHelper.ResetWindowContent();
 			await UITestHelper.Load(SUT);
 
 			SUT.ChangeView(null, 700, null, disableAnimation: true);
@@ -1732,6 +1733,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Content = content = new Border { Height = 1000, Width = 100, Background = new SolidColorBrush(Colors.Red) }
 			};
 
+			using var _ = UITestHelper.ResetWindowContent();
 			var bounds = await UITestHelper.Load(SUT);
 
 			SUT.ChangeView(null, 700, null, disableAnimation: true);
