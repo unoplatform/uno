@@ -1780,6 +1780,75 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+#if HAS_UNO
+		// The double-click lands in character `index`, at `fraction` of its width from where it starts (its right edge in
+		// right-to-left text): a quarter into the first character hits caret index 0, three quarters into it index 1.
+		// Each character is placed by measuring the text up to it: no row's prefix ends in a space, which a measure drops,
+		// except in a block of spaces only.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27286")]
+		[DataRow("hello uno world", false, 0, 0.25, "hello ")]
+		[DataRow("hello uno world", false, 0, 0.75, "hello ")]
+		[DataRow("hello uno world", false, 1, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 2, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 14, 0.5, "world")]
+		[DataRow("שלום עולם", true, 0, 0.25, "שלום ")]
+		[DataRow("שלום עולם", true, 0, 0.75, "שלום ")]
+		[DataRow("שלום עולם", true, 1, 0.5, "שלום ")]
+		[DataRow("שלום עולם", true, 8, 0.5, "עולם")]
+		[DataRow("     ", false, 0, 0.5, "     ")]
+		[DataRow("abc אבג", false, 0, 0.5, "abc ")]
+		[DataRow("אבג abc", true, 0, 0.5, "אבג ")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_DoubleTapped_Selects_Word_At_Any_Character(string text, bool rightToLeft, int index, double fraction, string expected)
+		{
+			var sut = new TextBlock
+			{
+				Text = text,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				sut.Width = 100; // Spaces alone measure to nothing.
+			}
+
+			var bounds = await UITestHelper.Load(sut);
+
+			// One line sized to its text, starting at its left edge, or at its right one in right-to-left text.
+			static double Measure(string prefix)
+			{
+				var block = new TextBlock { Text = prefix };
+				block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+				return block.DesiredSize.Width;
+			}
+			var (start, end) = (Measure(text[..index]), Measure(text[..(index + 1)]));
+			if (end <= start)
+			{
+				// Spaces only: place the character as if each space were 4 px wide, well inside the real ones.
+				(start, end) = (4.0 * index, 4.0 * (index + 1));
+			}
+			var fromStart = start + (end - start) * fraction;
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - fromStart : bounds.X + fromStart, bounds.GetCenter().Y));
+			await WindowHelper.WaitForIdle();
+
+			mouse.Press();
+			mouse.Release();
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
+#endif
+
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
