@@ -341,4 +341,48 @@ public class Given_CommandBarFlyout
 		}
 	}
 #endif
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27295")]
+	// WinUI's toggle template top-aligns the icon in NoPrimaryLabels (microsoft/microsoft-ui-xaml#10581).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	public async Task When_No_Primary_Labels_Toggle_Icons_Align_With_Button_Icons()
+	{
+		var appBarButton = new AppBarButton { Icon = new SymbolIcon(Symbol.Cut) };
+		var appBarToggleButton = new AppBarToggleButton { Icon = new SymbolIcon(Symbol.Bold) };
+		var flyout = new CommandBarFlyout();
+		flyout.PrimaryCommands.Add(appBarButton);
+		flyout.PrimaryCommands.Add(appBarToggleButton);
+
+		var button = new Button { Content = "Open CommandBarFlyout" };
+		FlyoutBase.SetAttachedFlyout(button, flyout);
+		await UITestHelper.Load(button);
+
+		try
+		{
+			FlyoutBase.ShowAttachedFlyout(button);
+			await TestServices.WindowHelper.WaitFor(() => flyout.IsOpen);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("NoPrimaryLabels", VisualStateManager.GetCurrentState(appBarToggleButton, "PrimaryLabelStates")?.Name);
+
+			var buttonIcon = (FrameworkElement)appBarButton.FindVisualChildByName("ContentViewbox");
+			var toggleIcon = (FrameworkElement)appBarToggleButton.FindVisualChildByName("ContentViewbox");
+			Assert.IsNotNull(buttonIcon);
+			Assert.IsNotNull(toggleIcon);
+
+			var buttonIconBounds = buttonIcon.GetAbsoluteBounds();
+			var toggleIconBounds = toggleIcon.GetAbsoluteBounds();
+			Assert.AreEqual(
+				buttonIconBounds.Y + buttonIconBounds.Height / 2,
+				toggleIconBounds.Y + toggleIconBounds.Height / 2,
+				1,
+				$"Toggle icon {toggleIconBounds} should be vertically centered like the button icon {buttonIconBounds}");
+		}
+		finally
+		{
+			flyout.Hide();
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+	}
 }
