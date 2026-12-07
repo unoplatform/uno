@@ -1208,6 +1208,29 @@ namespace Uno.UI.Runtime {
 			});
 		}
 
+		/**
+		 * Positions a realized item relative to its container and shows it. Its node may still be queued for
+		 * creation; positioning it directly would then find nothing and the update would be lost.
+		 */
+		public static updateVirtualizedItemPositioning(handle: number, width: number, height: number, x: number, y: number): void {
+			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'geometry', element => {
+				element.hidden = false;
+				element.style.left = `${x}px`;
+				element.style.top = `${y}px`;
+				element.style.width = `${width}px`;
+				element.style.height = `${height}px`;
+			});
+		}
+
+		/**
+		 * Hides a realized item. Shares the 'geometry' state with the positioning above, so the latest wins.
+		 */
+		public static hideVirtualizedItem(handle: number): void {
+			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'geometry', element => {
+				element.hidden = true;
+			});
+		}
+
 		public static updateVirtualizedAriaLive(handle: number, ariaLive: string): void {
 			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'live', () => {
 				Accessibility.updateAriaLive(handle, ariaLive);

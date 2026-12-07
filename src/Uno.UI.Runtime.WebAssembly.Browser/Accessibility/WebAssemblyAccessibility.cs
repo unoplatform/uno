@@ -691,6 +691,73 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private static string GetVirtualizedItemRole(UIElement container) => container is GridView ? "row" : "option";
 
+	private VirtualizedSemanticRegion? FindRegionOfRealizedItem(IntPtr handle)
+	{
+		foreach (var region in _virtualizedRegions)
+		{
+			if (region.ContainsRealizedHandle(handle))
+			{
+				return region;
+			}
+		}
+
+		return null;
+	}
+
+	private VirtualizedSemanticRegion? FindRegionOfContainer(IntPtr containerHandle)
+	{
+		foreach (var region in _virtualizedRegions)
+		{
+			if (region.ContainerHandle == containerHandle)
+			{
+				return region;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Positions the node of an item owned by a virtualized region, relative to the container node it is nested in.
+	/// An item of an ItemsRepeater that was Collapsed when it was realized has no node yet: it is emitted first.
+	/// </summary>
+	/// <param name="item">The element whose offset, size or visibility changed.</param>
+	/// <returns>Whether <paramref name="item"/> is owned by a region, and was positioned through it.</returns>
+	private bool TryPositionVirtualizedItem(UIElement item)
+	{
+		var handle = item.Visual.Handle;
+		var region = FindRegionOfRealizedItem(handle);
+		if (region is null && TryEmitShownRepeaterItem(item))
+		{
+			region = FindRegionOfRealizedItem(handle);
+		}
+
+		if (region is null || FindUIElementByHandle(item, region.ContainerHandle) is not { } container)
+		{
+			return false;
+		}
+
+		region.UpdateItemPositioning(handle, GetRectInSemanticParent(item, container));
+		return true;
+	}
+
+	/// <summary>
+	/// Emits a realized ItemsRepeater item that was skipped while it was Collapsed: showing it raises no
+	/// ElementPrepared, and the generic OnChildAdded path leaves region-owned items to their region.
+	/// </summary>
+	private bool TryEmitShownRepeaterItem(UIElement item)
+	{
+		if (item.GetParent() is not ItemsRepeater repeater
+			|| FindRegionOfContainer(repeater.Visual.Handle) is not { } region
+			|| ItemsRepeater.GetVirtualizationInfo(item) is not { IsRealized: true } info)
+		{
+			return false;
+		}
+
+		EmitRealizedItem(region, repeater.Visual.Handle, item, info.Index, repeater.ItemsSourceView?.Count ?? 0, GetVirtualizedItemRole(repeater));
+		return true;
+	}
+
 	/// <summary>
 	/// Emits a single realized virtualized item into its region — shared by the live
 	/// ElementPrepared/ContainerContentChanging handlers and the build-time backfill.
@@ -926,7 +993,14 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			if (isHidden)
 			{
-				NativeMethods.HideSemanticElement(containerVisual.Handle);
+				if (FindRegionOfRealizedItem(containerVisual.Handle) is { } itemRegion)
+				{
+					itemRegion.HideItem(containerVisual.Handle);
+				}
+				else
+				{
+					NativeMethods.HideSemanticElement(containerVisual.Handle);
+				}
 			}
 			else
 			{
@@ -954,6 +1028,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					{
 						UpdateNativeScrollOffsets(changedElement);
 					}
+				}
+
+				if (containerVisual.Owner?.Target is UIElement item && TryPositionVirtualizedItem(item))
+				{
+					return;
 				}
 
 				// T058: a previously-Collapsed element pruned at build/add time has no semantic node; now
