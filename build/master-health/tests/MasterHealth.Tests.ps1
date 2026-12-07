@@ -792,6 +792,23 @@ Describe 'Breaks vs flickers' {
 		Test-IndependentOfBreak -BreakFiles @('src/a.cs') -Comparison $null | Should -BeFalse
 	}
 
+	It 'confirms each lane of a failure on its own' {
+		$both = New-LaneFailure 'test:x' 'linux.Skia'
+		$both.Phases.Add('mac.Skia')
+		$builds = @(
+			(New-LaneBuild 3 @($both) -Ran @('linux.Skia', 'mac.Skia')),
+			(New-LaneBuild 2 @((New-LaneFailure 'test:x' 'linux.Skia'))),
+			(New-LaneBuild 1 @((New-LaneFailure 'test:x' 'mac.Skia')) -Ran @('mac.Skia')))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		$c.Count | Should -Be 1
+		@($c[0].Phases) | Should -Be @('linux.Skia')
+	}
+
+	It 'does not trust a truncated list of the files of the break' {
+		$clean = [pscustomobject]@{ files = @('src/other.cs') }
+		Test-IndependentOfBreak -BreakFiles @(1..300 | ForEach-Object { "f$_.cs" }) -Comparison $clean | Should -BeFalse
+	}
+
 	It 'groups failures without a last good build only within one test class' {
 		$a = New-LaneFailure 'N.Given_A.When_1' 'linux.WebGpu'
 		$b = New-LaneFailure 'N.Given_A.When_2' 'linux.WebGpu'
@@ -916,7 +933,26 @@ Describe 'Status issue' {
 		$body.Length | Should -BeLessOrEqual 65000
 		$marker = Read-StatusMarker $body
 		@($marker.breaks).Count | Should -Be 2
-		@($marker.breaks[0].signatures).Count | Should -Be 50
+		@($marker.breaks[0].signatures).Count | Should -Be 400
+	}
+
+	It 'keeps every signature of many large breaks within the size budget' {
+		$breaks = @(1..20 | ForEach-Object { $n = $_; New-Break @(1..50 | ForEach-Object { "test:Uno.UI.RuntimeTests.Tests.Some.Long.Namespace.Given_Group$n.When_Case_$_" }) })
+		$body = Format-StatusBody -Breaks $breaks
+		$body.Length | Should -BeLessOrEqual 65536
+		$marker = Read-StatusMarker $body
+		@($marker.breaks).Count | Should -Be 20
+		@($marker.breaks | ForEach-Object { @($_.signatures).Count } | Measure-Object -Sum).Sum | Should -Be 1000
+	}
+
+	It 'recovers a break whose signatures were shrunk to hashes' {
+		$sigs = @(1..400 | ForEach-Object { "test:Uno.UI.RuntimeTests.Tests.Some.Long.Namespace.Given_Something.When_Case_$_" })
+		$open = [pscustomobject]@{ number = 5; title = 't'; body = Format-StatusBody -Breaks @((New-Break $sigs)) }
+		$builds = @((New-StateBuild 2 @($sigs[0])), (New-StateBuild 1))
+		$p = Select-StatusAction -OpenIssues @($open) -Builds $builds
+		$p.Action | Should -Be 'update'
+		@($p.Lingering.signatures).Count | Should -Be 1
+		(Select-StatusAction -OpenIssues @($open) -Builds @((New-StateBuild 2), (New-StateBuild 1))).Action | Should -Be 'close'
 	}
 
 	It 'keeps a title with --> from closing the marker' {
