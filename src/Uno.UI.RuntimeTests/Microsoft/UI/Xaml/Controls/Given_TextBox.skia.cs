@@ -8179,7 +8179,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitFor(() => SUT.SelectionFlyout?.IsOpen == true, message: "the double-tap should open the selection toolbar");
 			}
 			SUT.SelectionFlyout?.Hide();
+			// Hide only starts the toolbar's close animation: its popup (and the focus bookkeeping done when it
+			// closes) would otherwise still be running during the drag.
+			await WindowHelper.WaitFor(() => SUT.SelectionFlyout?.IsOpen != true, message: "the selection toolbar should have closed");
 			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(expectedCaret, SUT.CaretMode, $"closing the selection toolbar must not disturb the touch caret (focus: {SUT.FocusState})");
 
 			await WaitForAndroidInputPanePositioning();
 
@@ -8215,7 +8219,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsTrue(
 				boxBounds.Bottom <= viewport.Top || boxBounds.Top >= viewport.Bottom,
 				$"the ScrollViewer must not scroll back to the focused TextBox (box {boxBounds}, viewport {viewport})");
-			Assert.AreEqual(expectedCaret, SUT.CaretMode, "scrolling away must not disturb the touch caret");
+			Assert.AreEqual(expectedCaret, SUT.CaretMode, $"scrolling away must not disturb the touch caret (focus: {SUT.FocusState}, toolbar open: {SUT.SelectionFlyout?.IsOpen})");
 		}
 
 		// Replacing content under a focused TextBox, as a page navigation does, hands focus to the next one a frame
