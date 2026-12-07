@@ -22,8 +22,8 @@ namespace Windows.Storage;
 
 partial class StorageFile
 {
-	// Staged files are in folders of their own, so that files with the same name don't clash. Whatever an earlier run left
-	// there (staged files that weren't saved or deleted, or a crash) is deleted before the first file of this run is staged.
+	// Staged files and the placeholders of picked files are in folders of their own, so that files with the same name don't clash. Whatever
+	// an earlier run left there (staged files that weren't saved or deleted, or a crash) is deleted before the first file of this run.
 	private static readonly Lazy<string> _exportPickerFolder = new(() =>
 	{
 		var folder = IOPath.Combine(IOPath.GetTempPath(), "Uno.FileSavePicker");
@@ -36,6 +36,33 @@ partial class StorageFile
 	/// with the system's export sheet.
 	/// </summary>
 	internal static StorageFile CreateForExportPicker(string fileName)
+	{
+		var (path, folder) = CreateExportPickerFile(fileName);
+		return new StorageFile(new ExportPickerStorageFile(path, folder));
+	}
+
+	/// <summary>
+	/// Shows the export sheet on an empty file named <paramref name="fileName"/>, which it moves to the place the user picks.
+	/// </summary>
+	/// <returns>The file at the picked place, or <see langword="null"/> when the user cancelled.</returns>
+	internal static async Task<StorageFile?> PickExportDestinationAsync(string fileName, CancellationToken ct)
+	{
+		var (path, folder) = CreateExportPickerFile(fileName);
+
+		try
+		{
+			var (status, url) = await ExportSheet.PresentAsync(path, move: true, ct);
+
+			return status == FileUpdateStatus.Complete && url is not null ? new StorageFile(new PickedDestinationFile(url)) : null;
+		}
+		finally
+		{
+			// The placeholder is gone after a pick, and is deleted with its folder after anything else.
+			ExportPickerStorageFile.TryDeleteFolder(folder);
+		}
+	}
+
+	private static (string Path, string Folder) CreateExportPickerFile(string fileName)
 	{
 		var folder = IOPath.Combine(_exportPickerFolder.Value, Guid.NewGuid().ToString("N"));
 		var path = IOPath.Combine(folder, fileName);
@@ -58,14 +85,20 @@ partial class StorageFile
 			throw;
 		}
 
-		return new StorageFile(new ExportPickerStorageFile(path, folder));
+		return (path, folder);
 	}
 
 	/// <summary>
-	/// Presents the export sheet for a file from <see cref="CreateForExportPicker"/>, or returns <see langword="null"/> for any other file.
+	/// Completes the updates of a file from the save picker: presents the export sheet for a staged file, and tells the file provider that a
+	/// picked file changed. Returns <see langword="null"/> for any other file.
 	/// </summary>
-	internal Task<FileUpdateStatus>? ExportAsync(CancellationToken ct)
-		=> (Implementation as ExportPickerStorageFile)?.ExportAsync(ct);
+	internal Task<FileUpdateStatus>? CompleteSavePickerUpdatesAsync(CancellationToken ct)
+		=> Implementation switch
+		{
+			ExportPickerStorageFile staged => staged.ExportAsync(ct),
+			PickedDestinationFile picked => picked.SyncAsync(ct),
+			_ => null,
+		};
 
 	/// <summary>
 	/// The file the save picker returns when no extension is registered: a local file staged in a folder of its own, which
@@ -145,7 +178,7 @@ partial class StorageFile
 				return FileUpdateStatus.Failed;
 			}
 
-			var status = await ExportSheet.PresentAsync(Path, ct);
+			var (status, _) = await ExportSheet.PresentAsync(Path, move: false, ct);
 
 			// Once saved, the content is where the user picked, so the staged copy is deleted, as the WebAssembly download picker releases
 			// its content once the download is triggered. After anything else, it is the only copy, so it stays.
@@ -193,14 +226,18 @@ partial class StorageFile
 	}
 
 	/// <summary>
-	/// Presents <see cref="UIDocumentPickerViewController"/> for exporting a copy of a file. Everything but <see cref="PresentAsync"/> and
-	/// <see cref="AskedFor"/> runs on the main thread.
+	/// Presents <see cref="UIDocumentPickerViewController"/> for exporting a file, as a copy or moved. Everything but <see cref="PresentAsync"/>
+	/// and <see cref="AskedFor"/> runs on the main thread.
 	/// </summary>
 	private sealed class ExportSheet
 	{
 		private static readonly TimeSpan _stallWarningTime = TimeSpan.FromSeconds(15);
 		private static readonly TimeSpan _watchInterval = TimeSpan.FromMilliseconds(250);
 		private static readonly TimeSpan _lateDelegateTime = TimeSpan.FromSeconds(1);
+
+		// After a move, the file is at the picked place, so a pick that ends without its URL leaves an empty file there. A delegate that is
+		// late then gets far longer, while the call can still be cancelled.
+		internal static TimeSpan LateMoveDelegateTime { get; set; } = TimeSpan.FromSeconds(30);
 
 		// Keeps the picker and its delegate alive until the sheet is gone: UIKit holds the delegate weakly.
 		private static readonly HashSet<ExportSheet> _shown = new();
@@ -211,20 +248,24 @@ partial class StorageFile
 
 		private static int _askedFor;
 		private static int _presentedCount;
+		private static int _movedWithoutUrl;
 
-		private readonly TaskCompletionSource<FileUpdateStatus> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly TaskCompletionSource<(FileUpdateStatus Status, NSUrl? Url)> _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 		private readonly TaskCompletionSource _gone = new();
 		private readonly string _path;
+		private readonly bool _move;
 		private readonly CancellationToken _ct;
 		private CancellationTokenRegistration _cancellation;
 		private NSUrl? _url;
 		private UIDocumentPickerViewController? _picker;
 		private bool _isPresented;
 		private bool _isDropped;
+		private bool _isWaitingForLateMove;
 
-		private ExportSheet(string path, CancellationToken ct)
+		private ExportSheet(string path, bool move, CancellationToken ct)
 		{
 			_path = path;
+			_move = move;
 			_ct = ct;
 		}
 
@@ -240,17 +281,18 @@ partial class StorageFile
 		/// <summary>Gets whether a sheet is shown.</summary>
 		public static bool IsShown => _shown.Any(sheet => sheet._isPresented);
 
+		/// <param name="move">Whether the file is moved to the picked place, rather than copied there.</param>
 		/// <returns>
-		/// <see cref="FileUpdateStatus.Complete"/> when the user saved the file, under its name or another one, and
-		/// <see cref="FileUpdateStatus.Incomplete"/> when they closed the sheet without saving it, or app code dismissed it, also with the
-		/// controller it was presented from. The task fails with
-		/// <see cref="InvalidOperationException"/> when the sheet can't be presented, also when UIKit drops its presentation.
+		/// <see cref="FileUpdateStatus.Complete"/> and the file's URL at the picked place when the user saved the file, under its name or
+		/// another one, and <see cref="FileUpdateStatus.Incomplete"/> when they closed the sheet without saving it, or app code dismissed it,
+		/// also with the controller it was presented from. The task fails with <see cref="InvalidOperationException"/> when the sheet can't be
+		/// presented, also when UIKit drops its presentation.
 		/// </returns>
-		public static Task<FileUpdateStatus> PresentAsync(string path, CancellationToken ct)
+		public static Task<(FileUpdateStatus Status, NSUrl? Url)> PresentAsync(string path, bool move, CancellationToken ct)
 		{
 			Interlocked.Increment(ref _askedFor);
 
-			var sheet = new ExportSheet(path, ct);
+			var sheet = new ExportSheet(path, move, ct);
 			NativeDispatcher.Main.Enqueue(sheet.Start);
 			return sheet._completion.Task;
 		}
@@ -284,7 +326,7 @@ partial class StorageFile
 				}
 
 				_url = NSUrl.FromFilename(_path);
-				_picker = new UIDocumentPickerViewController([_url], asCopy: true)
+				_picker = new UIDocumentPickerViewController([_url], asCopy: !_move)
 				{
 					ShouldShowFileExtensions = true,
 					Delegate = new PickerDelegate(this),
@@ -343,6 +385,7 @@ partial class StorageFile
 			}
 
 			_cancellation.Dispose();
+			WarnIfMovedWithoutUrl();
 
 			// Otherwise the sheet is closed once it appears, or isn't presented at all.
 			if (_isPresented)
@@ -352,9 +395,9 @@ partial class StorageFile
 		}
 
 		// The picker has closed itself when its delegate is called.
-		private void Finish(FileUpdateStatus status)
+		private void Finish(FileUpdateStatus status, NSUrl? url = null)
 		{
-			if (_completion.TrySetResult(status))
+			if (_completion.TrySetResult((status, url)))
 			{
 				_cancellation.Dispose();
 			}
@@ -457,11 +500,49 @@ partial class StorageFile
 		// before the call ends as Incomplete.
 		private async Task FinishGoneAsync()
 		{
-			await DelayAsync(_lateDelegateTime);
+			if (_move && !File.Exists(_path))
+			{
+				_isWaitingForLateMove = true;
+				await Task.WhenAny(_completion.Task, DelayAsync(LateMoveDelegateTime));
+				_isWaitingForLateMove = false;
+			}
+			else
+			{
+				await DelayAsync(_lateDelegateTime);
+			}
 
 			if (_shown.Contains(this))
 			{
-				Finish(FileUpdateStatus.Incomplete);
+				FinishCancelled();
+			}
+		}
+
+		// The picker reported a cancel, or its delegate never came.
+		private void FinishCancelled()
+		{
+			if (!_completion.Task.IsCompleted)
+			{
+				WarnIfMovedWithoutUrl();
+			}
+
+			Finish(FileUpdateStatus.Incomplete);
+		}
+
+		// A moved placeholder means the picker saved an empty file to the place the user picked, but the app gets no file to write.
+		private void WarnIfMovedWithoutUrl()
+		{
+			if (!_move || !_isPresented || File.Exists(_path))
+			{
+				return;
+			}
+
+			Interlocked.Increment(ref _movedWithoutUrl);
+
+			if (this.Log().IsEnabled(LogLevel.Warning))
+			{
+				this.Log().LogWarning(
+					$"The save sheet moved {IOPath.GetFileName(_path)} to the place the user picked, but the pick ended without it. An empty file " +
+					"may be left there, and may have replaced an existing file.");
 			}
 		}
 
@@ -563,26 +644,87 @@ partial class StorageFile
 		/// For the runtime tests: dismisses the shown export sheet through the controller it was presented from, which stays, as app code
 		/// that closes what is presented would.
 		/// </summary>
-		public static Task DismissShownThroughPresenter()
-			=> _shown.FirstOrDefault(sheet => sheet._isPresented)?._picker?.PresentingViewController is { } presenter
-				? presenter.DismissViewControllerAsync(true)
-				: throw new InvalidOperationException("No export sheet is shown.");
-
-		/// <summary>
-		/// For the runtime tests: closes the shown export sheet, then ends it with a status, as the picker does when the user is done.
-		/// </summary>
-		public static Task FinishShown(FileUpdateStatus status)
+		public static Task DismissShownThroughPresenter(string? movedTo)
 		{
 			if (_shown.FirstOrDefault(sheet => sheet._isPresented) is not { _picker.PresentingViewController: { } presenter } sheet)
 			{
 				throw new InvalidOperationException("No export sheet is shown.");
 			}
 
+			if (movedTo is not null)
+			{
+				File.Move(sheet._path, movedTo, overwrite: true);
+			}
+
+			return presenter.DismissViewControllerAsync(true);
+		}
+
+		/// <summary>For the runtime tests: gets whether the shown picker moves its file, as UIKit reports its mode.</summary>
+		public static bool? ShownMoves
+			=> _shown.FirstOrDefault(sheet => sheet._isPresented)?._picker?.DocumentPickerMode is { } mode ? mode == UIDocumentPickerMode.MoveToService : null;
+
+		/// <summary>For the runtime tests: gets whether a sheet whose picker is gone after a move waits for its late delegate.</summary>
+		public static bool IsWaitingForLateMove => _shown.Any(sheet => sheet._isWaitingForLateMove);
+
+		/// <summary>For the runtime tests: gets how many picks ended without a file after the picker moved it.</summary>
+		public static int MovedWithoutUrl => Volatile.Read(ref _movedWithoutUrl);
+
+		/// <summary>For the runtime tests: calls the delegate of the sheet that waits for it late, as the picker does after saving there.</summary>
+		public static void FinishLateMove(string destinationPath)
+		{
+			var sheet = _shown.FirstOrDefault(sheet => sheet._isWaitingForLateMove) ?? throw new InvalidOperationException("No export sheet waits.");
+			sheet.Finish(FileUpdateStatus.Complete, NSUrl.FromFilename(destinationPath));
+		}
+
+		/// <summary>For the runtime tests: gets the path of the file the shown export sheet saves.</summary>
+		public static string? ShownPath => _shown.FirstOrDefault(sheet => sheet._isPresented)?._path;
+
+		/// <summary>
+		/// For the runtime tests: closes the shown export sheet, then ends it with a status, as the picker does when the user is done. With
+		/// <paramref name="destinationPath"/>, the file is first moved or copied there, as the picker's mode says, replacing what is there,
+		/// as the picker does when the user saves to that place; with <see cref="FileUpdateStatus.Incomplete"/>, the picker then reports a
+		/// cancel anyway.
+		/// </summary>
+		public static Task FinishShown(FileUpdateStatus status, string? destinationPath)
+		{
+			if (_shown.FirstOrDefault(sheet => sheet._isPresented) is not { _picker.PresentingViewController: { } presenter } sheet)
+			{
+				throw new InvalidOperationException("No export sheet is shown.");
+			}
+
+			var moves = sheet._picker.DocumentPickerMode == UIDocumentPickerMode.MoveToService;
 			var finished = new TaskCompletionSource();
 			presenter.DismissViewController(true, () =>
 			{
-				sheet.Finish(status);
-				finished.TrySetResult();
+				try
+				{
+					if (destinationPath is not null)
+					{
+						if (moves)
+						{
+							File.Move(sheet._path, destinationPath, overwrite: true);
+						}
+						else
+						{
+							File.Copy(sheet._path, destinationPath, overwrite: true);
+						}
+					}
+
+					if (status == FileUpdateStatus.Incomplete)
+					{
+						sheet.FinishCancelled();
+					}
+					else
+					{
+						sheet.Finish(status, destinationPath is null ? null : NSUrl.FromFilename(destinationPath));
+					}
+
+					finished.TrySetResult();
+				}
+				catch (Exception ex)
+				{
+					finished.TrySetException(ex);
+				}
 			});
 
 			return finished.Task;
@@ -617,10 +759,10 @@ partial class StorageFile
 			public PickerDelegate(ExportSheet sheet) => _sheet = sheet;
 
 			// Also called when the sheet is swiped down.
-			public override void WasCancelled(UIDocumentPickerViewController controller) => _sheet.Finish(FileUpdateStatus.Incomplete);
+			public override void WasCancelled(UIDocumentPickerViewController controller) => _sheet.FinishCancelled();
 
 			public override void DidPickDocument(UIDocumentPickerViewController controller, NSUrl[] urls)
-				=> _sheet.Finish(urls.Length > 0 ? FileUpdateStatus.Complete : FileUpdateStatus.Incomplete);
+				=> _sheet.Finish(urls.Length > 0 ? FileUpdateStatus.Complete : FileUpdateStatus.Incomplete, urls.FirstOrDefault());
 		}
 	}
 }

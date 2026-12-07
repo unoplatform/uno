@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
+using Uno;
 using IOPath = System.IO.Path;
 
 namespace Windows.Storage.Pickers;
@@ -16,13 +18,15 @@ public partial class FileSavePicker
 	// A name can have 255 bytes, and a transacted write adds a suffix to it for its temporary file.
 	private static readonly int _maxFileNameBytes = 255 - Encoding.UTF8.GetByteCount(StorageStreamTransaction.TempFileSuffix);
 
-	// No iOS picker returns a new writable file before its content exists, so the file is staged in the temporary directory, and
-	// CachedFileManager.CompleteUpdatesAsync saves a copy of it with the system's export sheet.
-	private StorageFile PickExportFile(CancellationToken token)
+	// By default the export sheet moves an empty file to the place the user picks, as other platforms create the picked file. Otherwise the
+	// file is staged in the temporary directory, and CachedFileManager.CompleteUpdatesAsync saves a copy of it with the export sheet.
+	private async Task<StorageFile?> PickExportFileAsync(CancellationToken token)
 	{
 		token.ThrowIfCancellationRequested();
 
-		return StorageFile.CreateForExportPicker(GetExportFileName());
+		return WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode == IosFileSavePickerMode.ExportOnComplete
+			? StorageFile.CreateForExportPicker(GetExportFileName())
+			: await StorageFile.PickExportDestinationAsync(GetExportFileName(), token);
 	}
 
 	// Dots around the name are removed as well as whitespace, since Files hides names that start with a dot. As on Android, the first

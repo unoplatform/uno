@@ -34,7 +34,11 @@ namespace Windows.Storage
 		///	On most Uno Platform targets, this method immediately returns
 		///	success, as the file is already updated. In case of WASM using
 		///	the download file picker, this triggers the download file dialog.
-		///	On iOS, for a file from the built-in save picker, this presents
+		///	On iOS, for a file from the built-in save picker, this tells the
+		///	file provider that the file changed, and returns
+		///	<see cref="FileUpdateStatus.Failed"/> if the file no longer exists
+		///	or the provider can't be told. With
+		///	<see cref="Uno.IosFileSavePickerMode.ExportOnComplete"/>, it presents
 		///	the export sheet, which saves a copy of the file, and returns
 		///	<see cref="FileUpdateStatus.Incomplete"/> if the user closes it
 		///	without saving or the app dismisses it, also with the controller

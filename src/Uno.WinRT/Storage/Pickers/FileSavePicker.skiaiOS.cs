@@ -20,7 +20,7 @@ namespace Windows.Storage.Pickers
 			if (_fileSavePickerExtension == null)
 			{
 #if __IOS__
-				return PickExportFile(token);
+				return await PickExportFileAsync(token);
 #else
 				throw new NotSupportedException("FileSavePicker extension is not registered.");
 #endif
