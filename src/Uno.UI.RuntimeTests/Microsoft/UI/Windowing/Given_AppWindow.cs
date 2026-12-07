@@ -157,22 +157,22 @@ public class Given_AppWindow
 
 		var newWindow = new Window { Content = new Grid() };
 		var appWindow = newWindow.AppWindow;
-		AppWindowChangedEventArgs args = null;
-		void OnChanged(AppWindow s, AppWindowChangedEventArgs e)
+		// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
+		var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
+		var resized = false;
+		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
 		{
-			args = e;
+			resized |= args.DidSizeChange && sender.Size.Equals(adjustedSize);
 		}
 		appWindow.Changed += OnChanged;
-		var originalSize = appWindow.Size;
 		try
 		{
-			// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
-			var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
 			appWindow.Resize(adjustedSize);
-			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => args is not null));
-			Assert.IsTrue(args.DidSizeChange);
-			Assert.AreEqual(appWindow.Size, adjustedSize,
-				$"Expected appWindow.Size {{ Width={appWindow.Size.Width}, Height={appWindow.Size.Height} }} == adjustedSize {{ Width={adjustedSize.Width}, Height={adjustedSize.Height} }}");
+			// macOS reports sizes from asynchronous NSWindow/MTKView callbacks, so an earlier size change of the new
+			// window can be raised before the one for this resize.
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => resized, timeoutMS: 5000,
+				message: "AppWindow.Changed reporting the requested size"));
+			Assert.AreEqual(adjustedSize, appWindow.Size);
 
 			await ActivateAndWaitForBounds(newWindow, () =>
 			{
