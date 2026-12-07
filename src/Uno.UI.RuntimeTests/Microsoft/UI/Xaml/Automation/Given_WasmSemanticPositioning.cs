@@ -168,13 +168,49 @@ public class Given_WasmSemanticPositioning
 		shownFirst.Visibility = Visibility.Collapsed;
 		await UITestHelper.WaitForIdle();
 
-		await UITestHelper.WaitFor(() => GetSemanticElementRect(shownFirst) is not { Height: > 0 }, message: "The collapsed item's node should be hidden.");
+		await UITestHelper.WaitFor(() => SemanticElementExists(shownFirst) && SemanticElementHasAttribute(shownFirst, "hidden"), message: "The collapsed item's node should be kept and hidden.");
 		await AssertSemanticRectMatchesAsync(shownSecond);
+		await AssertSemanticRectMatchesAsync(following);
+
+		shownFirst.Visibility = Visibility.Visible;
+		await UITestHelper.WaitForIdle();
+
+		await AssertSemanticRectMatchesAsync(shownFirst);
+		Assert.IsFalse(SemanticElementHasAttribute(shownFirst, "hidden"), "The item shown again should not stay hidden.");
 		await AssertSemanticRectMatchesAsync(following);
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27342")]
+	public async Task When_ListView_Item_Is_Shown_Then_It_Is_Exposed_Where_Painted_In_List_Order()
+	{
+		await EnsureAccessibilityEnabledAsync();
+
+		var shown = new ListViewItem { Content = "Shown", Visibility = Visibility.Collapsed };
+		var following = new ListViewItem { Content = "Following" };
+		var listView = new ListView { Width = 300, Height = 300, Items = { new ListViewItem { Content = "First" }, shown, following } };
+		await UITestHelper.Load(new Grid { Width = 600, Height = 400, Children = { listView } });
+		await UITestHelper.WaitFor(() => SemanticElementExists(following), message: "The visible list items should be exposed.");
+
+		shown.Visibility = Visibility.Visible;
+		await UITestHelper.WaitForIdle();
+
+		await AssertSemanticRectMatchesAsync(shown);
+		await AssertSemanticRectMatchesAsync(following);
+		Assert.IsTrue(PrecedesInDom(shown, following), "The shown item should be read in list order.");
+	}
+
 	private static bool PrecedesInDom(UIElement first, UIElement second)
-		=> InvokeBrowserJs($"(function(){{const a = document.getElementById('{GetSemanticElementId(first)}'); const b = document.getElementById('{GetSemanticElementId(second)}'); return a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? '1' : '0'; }})()") == "1";
+	{
+		var script = $$"""
+			(function () {
+				const a = document.getElementById('{{GetSemanticElementId(first)}}');
+				const b = document.getElementById('{{GetSemanticElementId(second)}}');
+				return a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? '1' : '0';
+			})()
+			""";
+		return InvokeBrowserJs(script) == "1";
+	}
 
 	private static async Task AssertSemanticRectMatchesAsync(FrameworkElement element)
 	{
