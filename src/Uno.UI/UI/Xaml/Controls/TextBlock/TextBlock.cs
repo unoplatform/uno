@@ -1552,6 +1552,92 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal TextLayoutView LayoutView => new(ParsedText, Padding, RenderSize.Width, IsTextMirrored);
 
+		// Maps a rect of this block to the space of an editor ScrollViewer's horizontal offset, and back. The offset runs the
+		// way the ScrollViewer's content is drawn, and the rect the way this block is drawn: they run opposite ways when an odd
+		// number of flow-direction mirrors is applied from this block up to the ScrollViewer. The mirrors are read as applied,
+		// not predicted from the directions, so the scroll goes where the text is drawn even while a mirror is stale.
+		// The offset is the content's position in the presenter's own space, so the walk stops below the presenter: a mirror
+		// on it or above it maps the viewport onto itself. A block outside any presenter keeps its rect.
+		internal Rect ToScrollOffsetSpace(ScrollViewer scrollViewer, Rect rect)
+		{
+			var mirrored = false;
+			for (var element = (DependencyObject)this; element is not ScrollContentPresenter && element != scrollViewer; element = VisualTreeHelper.GetParent(element))
+			{
+				if (element is null)
+				{
+					return rect;
+				}
+
+				if (element is UIElement { IsFlowDirectionMirrorApplied: true })
+				{
+					mirrored = !mirrored;
+				}
+			}
+
+			if (mirrored)
+			{
+				rect.X = scrollViewer.ExtentWidth - rect.Right;
+			}
+
+			return rect;
+		}
+
+		// Whether an editor's ScrollViewer has a viewport laid out with this block's current text, so that a scroll to one
+		// of its rects lands where the rect will be drawn. Not while the box is collapsed, out of the tree or not arranged yet.
+		internal bool IsLaidOutIn(ScrollViewer scrollViewer)
+		{
+			if (!IsActiveInVisualTree
+				|| scrollViewer.ViewportWidth <= 0
+				|| IsMeasureDirty
+				|| IsArrangeDirty
+				|| scrollViewer.IsMeasureDirty
+				|| scrollViewer.IsArrangeDirty)
+			{
+				return false;
+			}
+
+			// A collapsed box keeps its last viewport and isn't laid out again until it shows.
+			for (var element = (DependencyObject)this; element is not null; element = VisualTreeHelper.GetParent(element))
+			{
+				if (element is UIElement { Visibility: not Visibility.Visible })
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		// The rect to scroll into view for the caret at index, the active end of a selection whose other end is otherEnd: the
+		// caret where it is drawn, and also the selected character beside it on the same line, so that the end of the
+		// highlight comes into view with the caret. Where the line runs one way that character is already on the side the view
+		// comes from, and the scroll is the caret's; in a bidirectional line it can be drawn on the far side of the caret.
+		internal Rect GetActiveEndRect(int index, int otherEnd, int textLength, double viewportWidth)
+		{
+			var view = LayoutView;
+			var caret = view.GetCaretRect(index, CaretThickness);
+			var neighbor = otherEnd < index ? index - 1 : index;
+			if (otherEnd == index || neighbor < 0 || neighbor >= textLength)
+			{
+				return caret;
+			}
+
+			var character = view.GetGeometryPosition(neighbor).CharacterRect;
+			if (character.Top < caret.Bottom && caret.Top < character.Bottom)
+			{
+				var both = caret;
+				both.Union(character);
+
+				// Wider than the viewport, the pair can't be shown whole, and the caret comes first.
+				if (both.Width + CaretThickness <= viewportWidth)
+				{
+					return both;
+				}
+			}
+
+			return caret;
+		}
+
 		private ParagraphLayoutInfo? _endingParagraphLayout;
 		internal ParagraphLayoutInfo? EndingParagraphLayout
 		{

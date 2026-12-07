@@ -60,10 +60,10 @@ internal readonly struct TextLayoutView
 	public double GetIndexX(int index) => ToElementX(Engine.GetRectForIndex(index).Left);
 
 	/// <summary>
-	/// The caret at <paramref name="index"/>, <paramref name="thickness"/> wide on the side the engine draws it. Mapping a
+	/// The caret at <paramref name="index"/>, <paramref name="thickness"/> wide, where the engine draws it. Mapping a
 	/// rect whose width is set afterwards would put a mirrored caret one thickness off its ink.
 	/// </summary>
-	public Rect GetCaretRect(int index, double thickness) => FromEngine(Engine.GetRectForIndex(index) with { Width = thickness });
+	public Rect GetCaretRect(int index, double thickness) => FromEngine(Engine.GetCaretRect(index, thickness));
 
 	/// <summary>The caret rect of <see cref="GetGeometryPosition"/>, <paramref name="thickness"/> wide, as <see cref="GetCaretRect"/>.</summary>
 	public Rect GetPositionCaretRect(int index, double thickness)

@@ -413,6 +413,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void OnUnloadedPartial()
 	{
+		// A scroll still waiting for its layout waits again once the box is back in the tree.
+		_host.Owner.LayoutUpdated -= OnLayoutUpdatedForScroll;
 		_textBoxNotificationsSingleton?.OnLeaveVisualTree(this);
 		EndImeSession();
 		DetachImeGeometryTracking();
@@ -429,8 +431,46 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		_clipboardChangeSubscription.Disposable = null;
 	}
 
+	private void ScrollAfterLayout()
+	{
+		if (!_scrollWaitsForLayout)
+		{
+			_scrollWaitsForLayout = true;
+			_host.Owner.LayoutUpdated += OnLayoutUpdatedForScroll;
+		}
+	}
+
+	private void OnLayoutUpdatedForScroll(object sender, object e)
+	{
+		if (_contentElement is ScrollViewer sv && TextBoxView is { } view && !view.DisplayBlock.IsLaidOutIn(sv))
+		{
+			return;
+		}
+
+		CancelScrollAfterLayout();
+		UpdateScrolling();
+	}
+
+	// A scroll evaluated on a laid-out box replaces the one that waits: the latest request wins.
+	private void CancelScrollAfterLayout()
+	{
+		if (_scrollWaitsForLayout)
+		{
+			_scrollWaitsForLayout = false;
+			_host.Owner.LayoutUpdated -= OnLayoutUpdatedForScroll;
+		}
+	}
+
 	partial void OnLoadedPartial()
 	{
+		_scrollLandsAtOnce = true;
+		if (_scrollWaitsForLayout)
+		{
+			_host.Owner.LayoutUpdated += OnLayoutUpdatedForScroll;
+		}
+
+		// Now rather than dispatched: Loaded follows the layout, and the frame drawn next then already shows the caret.
+		UpdateScrolling();
 		_textBoxNotificationsSingleton?.OnEnteredVisualTree(this);
 		if (_imeGeometryTrackingRequested)
 		{
@@ -1140,7 +1180,20 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				index = Math.Clamp(caretDragIndex, 0, Text.Length);
 			}
 
-			var caretRect = TextBoxView.DisplayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness);
+			var displayBlock = TextBoxView.DisplayBlock;
+			if (!displayBlock.IsLaidOutIn(sv))
+			{
+				// Measured on a layout without the text (collapsed, not arranged yet, before the text set's layout pass, or
+				// before a direction change is arranged), the target would be wrong: scroll after the layout that has it,
+				// landing at once or animating as this request would have.
+				ScrollAfterLayout();
+				return;
+			}
+
+			CancelScrollAfterLayout();
+			var landAtOnce = _scrollLandsAtOnce;
+			_scrollLandsAtOnce = false;
+			var caretRect = displayBlock.ToScrollOffsetSpace(sv, displayBlock.GetActiveEndRect(index, putSelectionEndInVisibleViewport && _caretDragPreviewIndex is null ? selectionStart : index, Text.Length, sv.ViewportWidth));
 
 			// Because the caret is only a single-pixel wide, and because screens can't draw in fractions of a pixel,
 			// we need to add Math.Ceiling to ensure that the caret is (fully) included in the visible viewport. This
@@ -1149,7 +1202,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 			var newVerticalOffset = verticalOffset.AtMost(caretRect.Top).AtLeast(caretRect.Bottom - sv.ViewportHeight);
 
-			sv.ChangeView(newHorizontalOffset, newVerticalOffset, null);
+			sv.ChangeView(newHorizontalOffset, newVerticalOffset, null, disableAnimation: landAtOnce);
 		}
 
 		// When the TextBox's internal scrolling is disabled, an outer ScrollViewer

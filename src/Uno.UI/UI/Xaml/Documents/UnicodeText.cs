@@ -2677,15 +2677,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			{
 				if (caretIndex >= cv.start && caretIndex < cv.end)
 				{
-					caretRect = cv.rtl
-						? new Rect(new Point(cv.width + alignmentOffset + unalignedX - caretThickness, bandTop), new Point(cv.width + alignmentOffset + unalignedX, bandTop + bandHeight))
-						: new Rect(new Point(alignmentOffset + unalignedX, bandTop), new Point(alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
+					caretRect = GetCaretRectBeside(new Rect(alignmentOffset + unalignedX, bandTop, cv.width, bandHeight), cv.rtl, after: false, caretThickness);
 				}
 				else if (_endingNewLineLineHeight is null && caretIndex >= cv.start && clusterIndex == _clustersInLogicalOrder.Count - 1)
 				{
-					caretRect = cv.rtl
-						? new Rect(new Point(alignmentOffset + unalignedX - caretThickness, bandTop), new Point(alignmentOffset + unalignedX, bandTop + bandHeight))
-						: new Rect(new Point(cv.width + alignmentOffset + unalignedX, bandTop), new Point(cv.width + alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
+					caretRect = GetCaretRectBeside(new Rect(alignmentOffset + unalignedX, bandTop, cv.width, bandHeight), cv.rtl, after: true, caretThickness);
 				}
 			}
 		}
@@ -2748,9 +2744,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			var (alignmentOffset, top, height) = endingLineDraw is { } ending
 				? (GetAlignmentOffsetForLine(null) + ending.Translation.X, ending.BandTop, ending.BandHeight)
 				: (GetAlignmentOffsetForLine(null), _endingLineContentTop, _endingNewLineLineHeight ?? _defaultFontDetails.LineHeight);
-			caretRect = IsLineRightToLeft(null)
-				? new Rect(new Point(alignmentOffset - caret.Value.thickness, top), new Point(alignmentOffset, top + height))
-				: new Rect(new Point(alignmentOffset, top), new Point(alignmentOffset + caret.Value.thickness, top + height));
+			caretRect = GetCaretRectBeside(new Rect(alignmentOffset, top, 0, height), IsLineRightToLeft(null), after: false, caret.Value.thickness);
 		}
 
 		if (caretRect is not null)
@@ -3319,30 +3313,75 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	{
 		index = Math.Min(index, _text.Length);
 
+		if (string.IsNullOrEmpty(_text))
+		{
+			return new Rect(
+				GetAlignmentOffsetForLine(null),
+				_endingLineContentTop,
+				0,
+				_endingNewLineLineHeight ?? _defaultFontDetails.LineHeight);
+		}
+
 		if (index == 0)
 		{
-			double alignmentOffset = string.IsNullOrEmpty(_text) ? GetAlignmentOffsetForLine(null) : GetAlignmentOffsetForLine(_lines[0]);
-			return new Rect(
-				alignmentOffset,
-				string.IsNullOrEmpty(_text) ? _endingLineContentTop : GetLineContentTop(0),
-				0,
-				string.IsNullOrEmpty(_text) ? _endingNewLineLineHeight ?? _defaultFontDetails.LineHeight : _lines[0].lineHeight);
+			// Where the caret of the first character is drawn: its leading edge, the right one in right-to-left text, wherever
+			// the line puts it (a line that starts right to left in a left-to-right paragraph starts mid-line).
+			var first = GetClusterAt(0).Value;
+			var rect = GetClusterRect(first);
+			return new Rect(first.rtl ? rect.Right : rect.Left, rect.Y, 0, rect.Height);
 		}
 
 		if (index == _text.Length)
 		{
-			var (alignmentOffset, lineWidth, height, y) = _endingNewLineLineHeight is { } endingNewLineLineHeight
-				? (GetAlignmentOffsetForLine(null), 0, endingNewLineLineHeight, _endingLineContentTop)
-				: (GetAlignmentOffsetForLine(_lines[^1]), _lines[^1].width, _lines[^1].lineHeight, GetLineContentTop(_lines.Count - 1));
-			return IsLineRightToLeft(_lines[^1]) ?
-				new Rect(alignmentOffset, y, 0, height) :
-				new Rect(alignmentOffset + lineWidth, y, 0, height);
+			if (_endingNewLineLineHeight is { } endingNewLineLineHeight)
+			{
+				return new Rect(GetAlignmentOffsetForLine(null), _endingLineContentTop, 0, endingNewLineLineHeight);
+			}
+
+			// After the last character: its trailing edge, as the caret is drawn there.
+			var last = GetClusterAt(index - 1).Value;
+			var rect = GetClusterRect(last);
+			return new Rect(last.rtl ? rect.Left : rect.Right, rect.Y, 0, rect.Height);
 		}
 		else
 		{
 			return GetClusterRect(GetClusterAt(index));
 		}
 	}
+
+	// Where the caret at an index is drawn, as Draw draws it: at the leading edge of the cluster that holds the index, after
+	// the text at the last cluster's trailing edge, and on an empty last line at its start.
+	public Rect GetCaretRect(int adjustedIndex, double thickness)
+	{
+		var index = Math.Clamp(adjustedIndex, 0, _text.Length);
+		if (index < _text.Length)
+		{
+			var cluster = GetClusterAt(index).Value;
+			return GetCaretRectBeside(GetClusterRect(cluster), cluster.rtl, after: false, thickness);
+		}
+
+		if (_text.Length > 0 && _endingNewLineLineHeight is null)
+		{
+			var last = GetClusterAt(index - 1).Value;
+			return GetCaretRectBeside(GetClusterRect(last), last.rtl, after: true, thickness);
+		}
+
+		return GetEndingLineCaretRect(thickness);
+	}
+
+	// The caret at a cluster's leading edge, or after it at its trailing edge, on the cluster's side of that edge.
+	private static Rect GetCaretRectBeside(Rect cluster, bool rtl, bool after, double thickness)
+	{
+		var x = rtl == after ? cluster.Left : cluster.Right;
+		return new Rect(rtl ? x - thickness : x, cluster.Y, thickness, cluster.Height);
+	}
+
+	private Rect GetEndingLineCaretRect(double thickness)
+		=> GetCaretRectBeside(
+			new Rect(GetAlignmentOffsetForLine(null), _endingLineContentTop, 0, _endingNewLineLineHeight ?? _defaultFontDetails.LineHeight),
+			IsLineRightToLeft(null),
+			after: false,
+			thickness);
 
 	public TextGeometryPositionInfo GetGeometryPosition(int adjustedIndex)
 	{
@@ -3353,6 +3392,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			var finalKind = TextGeometryPositionKind.Caret
 				| TextGeometryPositionKind.FinalEndOfParagraph
 				| TextGeometryPositionKind.TrailingEdge;
+			// The flag is the last line's direction, while the rect is the last character's trailing edge, which may run the other way.
 			if (_text.Length > 0 && IsLineRightToLeft(_lines[^1]))
 			{
 				finalKind |= TextGeometryPositionKind.RightToLeft;
@@ -3417,8 +3457,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var indexInLine = cluster.indexInLine;
 		var alignmentOffset = GetAlignmentOffsetForLine(line);
 		var y = GetLineContentTop(lineIndex);
+		// indexInLine counts from the line's left, in either direction, as the clusters are drawn.
 		var unalignedX = indexInLine == 0
-			? (IsLineRightToLeft(line) ? line.width : 0)
+			? 0
 			: _xyTable[lineIndex].prefixSummedWidths[indexInLine - 1].sumUntilAfterCluster;
 		return new Rect(alignmentOffset + unalignedX, y, cluster.width, line.lineHeight);
 	}

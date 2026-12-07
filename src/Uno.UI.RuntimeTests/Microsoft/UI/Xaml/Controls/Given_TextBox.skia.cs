@@ -7019,7 +7019,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var source = SUT.TextBoxView.DisplayBlock;
 			static double ScreenX(TextBlock block, int index)
 			{
-				var rect = block.ParsedText.GetRectForIndex(index);
+				var rect = block.ParsedText.GetCaretRect(index, TextBlock.CaretThickness);
 				return block.TransformToVisual(null).TransformPoint(new Point(rect.X, rect.Y + (rect.Height / 2))).X;
 			}
 
