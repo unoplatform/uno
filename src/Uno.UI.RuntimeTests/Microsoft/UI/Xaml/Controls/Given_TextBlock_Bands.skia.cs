@@ -165,12 +165,7 @@ public class Given_TextBlock_Bands
 
 			var boundary = parsed.GetVisualLine(32).Bounds.Top + textBlock.Padding.Top;
 			var window = new Windows.Foundation.Rect(0, Math.Max(0, boundary - 50), textBlock.ActualWidth, 100);
-			var padding = textBlock.Padding;
-			var oneRecording = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
-			{
-				session.Session.Translate((float)padding.Left, (float)padding.Top);
-				textBlock.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
-			});
+			var oneRecording = CreateOneRecording(textBlock);
 			oneRecording.Size = new Vector2((float)textBlock.ActualWidth, (float)textBlock.ActualHeight);
 
 			foreach (var scale in new[] { 1f, 1.25f, 1.5f })
@@ -472,8 +467,12 @@ public class Given_TextBlock_Bands
 			Assert.IsGreaterThanOrEqualTo((float)textBlock.ActualWidth, right, $"Band {band}'s box ends at {right}, the control at {textBlock.ActualWidth}.");
 			for (var line = band * 32; line < Math.Min(parsed.VisualLineCount, band * 32 + 32); line++)
 			{
-				var box = parsed.GetVisualLine(line).Bounds;
-				var (inkLeft, inkRight) = ((float)(textBlock.Padding.Left + box.Left), (float)(textBlock.Padding.Left + box.Right));
+				// The line in the element's own coordinates, found without the text view: right to left, the element is
+				// mirrored around its RenderSize and the engine's x starts after Padding.Right.
+				var bounds = parsed.GetVisualLine(line).Bounds;
+				var (inkLeft, inkRight) = textBlock.FlowDirection == FlowDirection.RightToLeft
+					? ((float)(textBlock.RenderSize.Width - textBlock.Padding.Right - bounds.Right), (float)(textBlock.RenderSize.Width - textBlock.Padding.Right - bounds.Left))
+					: ((float)(textBlock.Padding.Left + bounds.Left), (float)(textBlock.Padding.Left + bounds.Right));
 				Assert.IsLessThanOrEqualTo(inkLeft, left, $"Band {band}'s box starts at {left}, line {line} at {inkLeft}.");
 				Assert.IsGreaterThanOrEqualTo(inkRight, right, $"Band {band}'s box ends at {right}, line {line} at {inkRight}.");
 				reachesPastTheControl |= inkRight > textBlock.ActualWidth;
@@ -548,14 +547,19 @@ public class Given_TextBlock_Bands
 		Assert.AreEqual(textBlock.Visual.Children.Count, textBlock.BandVisualCountForTesting);
 	}
 
-	private static PaintVisual CreateOneRecording(TextBlock textBlock)
+	// One recording of the whole text, drawn as TextBlock.Draw draws it (through the text view) and placed under the
+	// element's own flow-direction flip, as the bands are.
+	private static Visual CreateOneRecording(TextBlock textBlock)
 	{
-		var padding = textBlock.Padding;
 		var oneRecording = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
 		{
-			session.Session.Translate((float)padding.Left, (float)padding.Top);
+			textBlock.LayoutView.PushContentTransform(session.Session);
 			textBlock.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
-		});
+			session.Session.Restore();
+		})
+		{
+			TransformMatrix = new Matrix4x4(textBlock.GetFlowDirectionTransform()),
+		};
 		oneRecording.Size = new Vector2((float)textBlock.ActualWidth, (float)textBlock.ActualHeight);
 		return oneRecording;
 	}
@@ -929,12 +933,7 @@ public class Given_TextBlock_Bands
 			int At(int line) => parsed.GetVisualLine(line).Start;
 			var boundary = parsed.GetVisualLine(32).Bounds.Top + textBlock.Padding.Top;
 			var window = new Windows.Foundation.Rect(0, boundary - 50, textBlock.ActualWidth, 100);
-			var padding = textBlock.Padding;
-			var oneRecording = new PaintVisual(textBlock.Visual.Compositor, (in Visual.PaintingSession session) =>
-			{
-				session.Session.Translate((float)padding.Left, (float)padding.Top);
-				textBlock.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
-			});
+			var oneRecording = CreateOneRecording(textBlock);
 			oneRecording.Size = new Vector2((float)textBlock.ActualWidth, (float)textBlock.ActualHeight);
 			var highlighter = new TextHighlighter { Background = new SolidColorBrush(Colors.Yellow) };
 			var brush = textBlock.Visual.Compositor.CreateColorBrush(Colors.Red);

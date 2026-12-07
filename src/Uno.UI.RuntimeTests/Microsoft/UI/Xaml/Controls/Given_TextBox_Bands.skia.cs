@@ -83,15 +83,16 @@ public class Given_TextBox_Bands
 		internal override bool PaintsWithinOwnSize => true;
 	}
 
-	// One recording of the whole layout: the stack's own draw, layer by layer over its blocks.
+	// One recording of the whole layout: the stack's own draw, layer by layer over its blocks, through the block's text
+	// view as TextBlock.Draw does.
 	internal static Visual OneRecording(TextBlock block)
 	{
-		var padding = block.Padding;
-		// Placed as the block's own visual is (a right-to-left box mirrors it).
+		// Placed as the block's own visual is (a right-to-left block is mirrored, and its view mirrors the text back).
 		return new PaintVisual(block.Visual.Compositor, (in Visual.PaintingSession session) =>
 		{
-			session.Session.Translate((float)padding.Left, (float)padding.Top);
+			block.LayoutView.PushContentTransform(session.Session);
 			block.DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
+			session.Session.Restore();
 		})
 		{
 			TransformMatrix = block.Visual.TransformMatrix,

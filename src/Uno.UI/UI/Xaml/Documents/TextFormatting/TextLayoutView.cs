@@ -69,6 +69,26 @@ internal readonly struct TextLayoutView
 	public Rect GetPositionCaretRect(int index, double thickness)
 		=> FromEngine(Engine.GetGeometryPosition(index).CaretRect with { Width = thickness });
 
+	/// <summary>
+	/// The bounds of the characters in [<paramref name="start"/>, <paramref name="end"/>), where their selection is drawn, or
+	/// the caret at <paramref name="start"/> when the range is empty. In bidirectional text a range's ends can be far from its
+	/// ink, so the characters are unioned, in the engine's coordinates and mapped once: the mapping keeps unions.
+	/// </summary>
+	public Rect GetRangeBounds(int start, int end)
+	{
+		var (left, right, top, bottom) = (double.PositiveInfinity, double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity);
+		for (var index = start; index < end; index++)
+		{
+			var current = Engine.GetGeometryPosition(index).CharacterRect;
+			(left, right) = (Math.Min(left, current.Left), Math.Max(right, current.Right));
+			(top, bottom) = (Math.Min(top, current.Top), Math.Max(bottom, current.Bottom));
+		}
+
+		return double.IsPositiveInfinity(left)
+			? GetGeometryPosition(start).CaretRect
+			: FromEngine(new Rect(left, top, right - left, bottom - top));
+	}
+
 	public TextGeometryPositionInfo GetGeometryPosition(int index)
 	{
 		var position = Engine.GetGeometryPosition(index);

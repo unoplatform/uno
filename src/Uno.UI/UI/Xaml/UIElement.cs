@@ -112,16 +112,9 @@ namespace Microsoft.UI.Xaml
 
 		internal Matrix3x2 GetFlowDirectionTransform()
 		{
-			var inMirroredSubtree = ShouldMirrorVisual();
-
-			// TextBlock lays its own content out for right-to-left: the engine emits glyphs in visual
-			// order and aligns the lines itself, so the element-level flip would mirror output that is
-			// already correct. WinUI cancels the flip with a second mirror inside its text drawing
-			// context; here it is suppressed instead. RichTextBlock and its overflows keep the flip and
-			// cancel it when painting (see RichTextPagePainter).
-			var isMirroredTextSurface = this is TextBlock { FlowDirection: FlowDirection.RightToLeft } && !TextBlock.MirrorsRightToLeftForTesting;
-
-			return inMirroredSubtree ^ isMirroredTextSurface
+			// Text elements are mirrored like any other, as in WinUI: their text is mirrored back where it is drawn and
+			// hit-tested (TextLayoutView for TextBlock, RichTextPagePainter for RichTextBlock and its overflows).
+			return ShouldMirrorVisual()
 				? new Matrix3x2(-1.0f, 0.0f, 0.0f, 1.0f, (float)RenderSize.Width, 0.0f)
 				: Matrix3x2.Identity;
 		}

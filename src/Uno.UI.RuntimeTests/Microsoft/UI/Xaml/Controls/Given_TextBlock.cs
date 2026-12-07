@@ -2581,7 +2581,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(root);
 
-			Assert.AreEqual(1, textblock.Visual.TotalMatrix.M11);
+			// As in WinUI, a right-to-left TextBlock is mirrored like any element (the window is left to right), whatever its
+			// ancestors; its text is mirrored back where it is drawn.
+			Assert.AreEqual(textblock.FlowDirection == FlowDirection.RightToLeft ? -1 : 1, textblock.Visual.TotalMatrix.M11);
 
 			FlowDirection Parse(char c) => c switch
 			{

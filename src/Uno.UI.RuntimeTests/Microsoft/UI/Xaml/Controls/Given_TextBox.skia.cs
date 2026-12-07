@@ -6965,8 +6965,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// The text under the caret is what the loupe centers on.
 			var textBlock = canvas.Children.OfType<TextBlock>().Single();
 			var caretRect = SUT.TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(SUT.SelectionStart);
-			var caretMiddle = new Point(caretRect.X, caretRect.Y + (caretRect.Height / 2));
-			var inLoupe = textBlock.TransformToVisual(canvas).TransformPoint(caretMiddle);
+			// Where the engine puts the caret in the copy, found without its text view.
+			var caretMiddle = TextPhysical.Point(textBlock, new Point(caretRect.X, caretRect.Y + (caretRect.Height / 2)));
+			var inLoupe = canvas.TransformToVisual(null).Inverse!.TransformPoint(caretMiddle);
 			Assert.AreEqual(canvas.Width / 2, inLoupe.X, 1.5, "the caret's text is horizontally centered in the loupe");
 			Assert.AreEqual(canvas.Height / 2, inLoupe.Y, 1.5, "the caret's text is vertically centered in the loupe");
 
@@ -7020,7 +7021,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			static double ScreenX(TextBlock block, int index)
 			{
 				var rect = block.ParsedText.GetCaretRect(index, TextBlock.CaretThickness);
-				return block.TransformToVisual(null).TransformPoint(new Point(rect.X, rect.Y + (rect.Height / 2))).X;
+				return TextPhysical.X(block, rect.X);
 			}
 
 			var caret = SUT.SelectionStart;
@@ -7364,7 +7365,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var displayBlock = textBox.TextBoxView.DisplayBlock;
 			var rect = displayBlock.ParsedText.GetRectForIndex(index);
-			return displayBlock.TransformToVisual(null).TransformPoint(new Point(rect.Left + 1, rect.Top + (rect.Height / 2)));
+			// One pixel into the character in the engine, placed physically without the text view.
+			return TextPhysical.Point(displayBlock, new Point(rect.Left + 1, rect.Top + (rect.Height / 2)));
 		}
 
 		// Injected touches continue from the previous gesture's timestamp (+1ms), so back-to-back taps from one injector
@@ -7787,7 +7789,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var displayBlock = textBox.TextBoxView.DisplayBlock;
 			var rect = displayBlock.ParsedText.GetRectForIndex(index);
-			return displayBlock.TransformToVisual(null).TransformPoint(new Point(rect.Left + rect.Width * fractionOfWidth, rect.Top + rect.Height / 2));
+			return TextPhysical.Point(displayBlock, new Point(rect.Left + rect.Width * fractionOfWidth, rect.Top + rect.Height / 2));
 		}
 
 		// Regression: tapping the single Android insertion handle re-sampled the finger point, which sits on the

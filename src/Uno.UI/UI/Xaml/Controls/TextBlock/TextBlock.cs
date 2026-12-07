@@ -1537,14 +1537,10 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		/// <summary>
-		/// Whether a right-to-left TextBlock keeps the element mirror, as in WinUI, with its text mirrored back at the engine
-		/// boundary (<see cref="TextLayoutView"/>). Off: the element mirror is cancelled for TextBlock
-		/// (<see cref="UIElement.GetFlowDirectionTransform"/>). Lets the mirrored convention be tested before it is the default.
+		/// Whether this TextBlock's own coordinates are mirrored, as in WinUI: a right-to-left element is mirrored, and its
+		/// text view maps its coordinates back for the engine, which lays out and draws physically.
 		/// </summary>
-		internal static bool MirrorsRightToLeftForTesting { get; set; }
-
-		/// <summary>Whether this TextBlock's own coordinates are mirrored, so its text view maps them back for the engine.</summary>
-		internal bool IsTextMirrored => MirrorsRightToLeftForTesting && FlowDirection == FlowDirection.RightToLeft;
+		internal bool IsTextMirrored => FlowDirection == FlowDirection.RightToLeft;
 
 		/// <summary>
 		/// The text in this element's coordinates: every hit-test, rect and draw of the text goes through it, so the padding
@@ -2046,6 +2042,9 @@ namespace Microsoft.UI.Xaml.Controls
 				return; // its bands draw the text
 			}
 
+#if DEBUG
+			RichTextPagePainter.CheckCompositionMirrors(this, new TextFlowMirror(RenderSize.Width, IsTextMirrored));
+#endif
 			LayoutView.PushContentTransform(session.Session);
 			DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
 			session.Session.Restore();

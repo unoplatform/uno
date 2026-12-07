@@ -285,7 +285,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		float lineHeight,
 		LineStackingStrategy lineStackingStrategy,
 		TextLineBounds textLineBounds,
-		FlowDirection flowDirection, // the caller must not be mirrored for it (see UIElement.GetFlowDirectionTransform)
+		FlowDirection flowDirection, // lines are laid out physically; a mirrored caller maps them back (TextLayoutView)
 		TextAlignment? textAlignment, // relative to flowDirection; null to determine from text.
 		TextWrapping textWrapping,
 		TextTrimming textTrimming,
@@ -3868,7 +3868,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	}
 
 	// WinUI mirrors a RightToLeft text element, so its Left/Right mean start/end. Lines here are laid out
-	// unmirrored (see UIElement.GetFlowDirectionTransform), so map them to visual sides.
+	// physically (the element's mirror is cancelled where they are drawn, TextLayoutView), so map them to visual sides.
 	// Paragraph alignments use the element's flow too, so uniform and mixed RichEditBox paragraphs agree.
 	private TextAlignment ToPhysicalAlignment(TextAlignment alignment)
 		=> _flowRightToLeft

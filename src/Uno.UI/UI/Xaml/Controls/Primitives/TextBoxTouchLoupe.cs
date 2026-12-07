@@ -156,7 +156,7 @@ internal sealed class TextBoxTouchLoupe
 		_text.LineHeight = source.LineHeight;
 		_text.LineStackingStrategy = source.LineStackingStrategy;
 		_text.Foreground = source.Foreground;
-		// Right-to-left text lays itself out in visual order, and a TextBlock in a left-to-right parent isn't mirrored.
+		// Right-to-left text lays itself out in visual order; the copy is mirrored around its own width (see Move).
 		_text.FlowDirection = source.FlowDirection;
 
 		_caret.Fill = source.Foreground;

@@ -136,9 +136,9 @@ public partial class Given_TextBox
 	// and down to a little below the line box.
 	private static List<Rect> GetSquiggleBoxes(TextBlock displayBlock, string text, WordPicker isMisspelled, UIElement root)
 	{
-		// Through the display block's text view: its padding and, when mirrored, its mirror.
-		var view = displayBlock.LayoutView;
-		var toRoot = displayBlock.TransformToVisual(root);
+		// The engine's rects placed physically, without the display block's text view.
+		var engine = displayBlock.ParsedText;
+		var fromWindow = root.TransformToVisual(null).Inverse!;
 		var boxes = new List<Rect>();
 		foreach (Match match in SquiggleWords().Matches(text))
 		{
@@ -147,13 +147,13 @@ public partial class Given_TextBox
 				continue;
 			}
 
-			var first = view.GetRectForIndex(match.Index);
-			var last = view.GetRectForIndex(match.Index + match.Length - 1);
+			var first = engine.GetRectForIndex(match.Index);
+			var last = engine.GetRectForIndex(match.Index + match.Length - 1);
 			var left = Math.Min(first.Left, last.Left);
 			var right = Math.Max(first.Right, last.Right);
 			var top = first.Top + first.Height / 2;
 			var bottom = first.Bottom + 6;
-			boxes.Add(toRoot.TransformBounds(new Rect(left, top, right - left, bottom - top)));
+			boxes.Add(fromWindow.TransformBounds(TextPhysical.Rect(displayBlock, new Rect(left, top, right - left, bottom - top))));
 		}
 		return boxes;
 	}
@@ -242,26 +242,6 @@ public partial class Given_TextBox
 	[DataRow(true, true, SquiggleTransform.OnText)]
 	public async Task When_Squiggles_Follow_Scroll(bool multiline, bool rightToLeft, SquiggleTransform transform)
 		=> await AssertSquigglesFollowScroll(multiline, rightToLeft, transform);
-
-	// The same with a right-to-left TextBox's text mirrored as in WinUI (its display block keeps the element mirror): the
-	// layer's placement takes the mirror from the text view.
-	[TestMethod]
-	[DataRow(false, SquiggleTransform.None)]
-	[DataRow(true, SquiggleTransform.None)]
-	[DataRow(true, SquiggleTransform.OnTextBox)]
-	[DataRow(true, SquiggleTransform.OnText)]
-	public async Task When_Mirrored_Squiggles_Follow_Scroll(bool multiline, SquiggleTransform transform)
-	{
-		TextBlock.MirrorsRightToLeftForTesting = true;
-		try
-		{
-			await AssertSquigglesFollowScroll(multiline, rightToLeft: true, transform);
-		}
-		finally
-		{
-			TextBlock.MirrorsRightToLeftForTesting = false;
-		}
-	}
 
 	private static async Task AssertSquigglesFollowScroll(bool multiline, bool rightToLeft, SquiggleTransform transform)
 	{

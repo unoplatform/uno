@@ -546,12 +546,13 @@ public class Given_TextBlock_IndexEdges
 	{
 		var presenter = box.FindVisualChildByType<ScrollContentPresenter>();
 		var block = presenter.FindVisualChildByType<TextBlock>();
-		var caret = block.TransformToVisual(presenter).TransformBounds(block.ParsedText.GetCaretRect(index, TextBlock.CaretThickness));
-		return (caret.Left, caret.Right, presenter.ActualWidth);
+		var caret = TextPhysical.Rect(block, block.ParsedText.GetCaretRect(index, TextBlock.CaretThickness));
+		var viewport = presenter.TransformToVisual(null).TransformBounds(new Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
+		return (caret.Left - viewport.Left, caret.Right - viewport.Left, presenter.ActualWidth);
 	}
 
-	// The length of the run of red highlight columns in the viewport whose left or right edge is within 2 px of x (in the
-	// presenter's space, which a right-to-left box mirrors); 0 when no run ends there. The screenshot is of the left-to-right
+	// The length of the run of red highlight columns in the viewport whose left or right edge is within 2 px of x (from the
+	// viewport's left on screen, as DrawnCaret gives it); 0 when no run ends there. The screenshot is of the left-to-right
 	// window content: one of a right-to-left element comes back in that element's own, mirrored, space.
 	private static async Task<int> HighlightRunEndingAt(Control box, double x)
 	{
@@ -561,7 +562,7 @@ public class Given_TextBlock_IndexEdges
 		var bitmap = await UITestHelper.ScreenShot(root);
 		var toRoot = presenter.TransformToVisual(root);
 		var view = toRoot.TransformBounds(new Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
-		x = toRoot.TransformPoint(new Point(x, 0)).X;
+		x += view.Left;
 		var (from, to) = ((int)Math.Ceiling(view.Left), Math.Min(bitmap.Width, (int)Math.Floor(view.Right)));
 		var red = new bool[to];
 		for (var column = from; column < to; column++)
@@ -670,11 +671,10 @@ public class Given_TextBlock_IndexEdges
 
 			// The first character drawn wholly inside the viewport, from where the text is on screen.
 			var block = box.FindVisualChildByType<TextBlock>();
-			var toRoot = block.TransformToVisual(null);
 			var viewport = scrollViewer.TransformToVisual(null).TransformBounds(new Rect(0, 0, scrollViewer.ViewportWidth, scrollViewer.ViewportHeight));
 			var firstShown = Enumerable.Range(0, text.Length).First(i =>
 			{
-				var rect = toRoot.TransformBounds(block.ParsedText.GetRectForIndex(i));
+				var rect = TextPhysical.Rect(block, block.ParsedText.GetRectForIndex(i));
 				return rect.Left >= viewport.Left - 0.5 && rect.Right <= viewport.Right + 0.5;
 			});
 
@@ -683,7 +683,7 @@ public class Given_TextBlock_IndexEdges
 
 			// The window may also take in a character just outside the viewport: the box's padding insets the text in its
 			// ScrollViewer, and the offset doesn't count that inset, in either direction.
-			var start = toRoot.TransformBounds(block.ParsedText.GetRectForIndex(range.StartPosition));
+			var start = TextPhysical.Rect(block, block.ParsedText.GetRectForIndex(range.StartPosition));
 			var outside = viewport.Left - start.Right;
 			Assert.IsTrue(
 				range.StartPosition <= firstShown && outside <= box.Padding.Left,
