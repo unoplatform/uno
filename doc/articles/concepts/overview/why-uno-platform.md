@@ -115,11 +115,9 @@ All of the above remains possible without needing to replicate the same design f
 
 Uno Platform controls come pre-built with the Fluent design system, so your app looks the same across all platforms. The [Uno Themes](xref:Uno.Themes.Overview) library is available to provide alternative styles for your controls and help with adapting them to the other design systems Material Design or Cupertino. All three design implementations take advantage of [theme resources](https://learn.microsoft.com/windows/apps/design/style/xaml-theme-resources), enabling out-of-the-box support for light and dark color modes.
 
-## Move forward gradually with Uno Islands
+## Bring your WPF apps forward
 
-We recognize that many developers have existing WPF applications they want to modernize, and offer such a path via [Uno Islands](xref:Uno.Tutorials.UnoIslands), which allows you to host modern Uno Platform content within WPF UI. This means you can start modernizing your application and bringing it cross-platform step by step, not just all at once!
-
-The _islands_ of hosted content enable any app to take advantage of modern WinUI controls, but preserve compatibility with its existing WPF experience. For example, an app using the list-details pattern can keep its robust, WPF-built details view while upgrading the list control to a WinUI `ListView`. Support for DataBinding between both contexts allows a seamless transition between the two.
+We recognize that many developers have existing WPF applications they want to modernize. Uno Platform uses WinUI XAML, which is close to WPF XAML, so much of an app's XAML structure, business logic, and view models can be reused when bringing it cross-platform. See [Migrating WPF Apps to Uno Platform](xref:Uno.Development.WPFMigration) and [WPF to WinUI XAML Equivalents Reference](xref:Uno.Development.WPFWinUIEquivalents) to plan the move.
 
 ## Native performance, never stuck
 
