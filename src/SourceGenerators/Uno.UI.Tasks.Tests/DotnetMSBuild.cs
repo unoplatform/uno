@@ -40,6 +40,30 @@ internal static class DotnetMSBuild
 		return new Result(process.ExitCode, stdout.Result, stderr.Result);
 	}
 
+	/// <summary>
+	/// Runs <paramref name="test"/> in a new temp directory, with empty <c>Directory.*</c> files so msbuild imports none
+	/// from above it. A failing test keeps the directory, and prints where, to rerun msbuild on its inputs.
+	/// </summary>
+	public static void WithTempDirectory(string prefix, Action<string> test)
+	{
+		var directory = Directory.CreateTempSubdirectory(prefix).FullName;
+		foreach (var name in (string[])["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"])
+		{
+			File.WriteAllText(Path.Join(directory, name), "<Project />");
+		}
+
+		try
+		{
+			test(directory);
+		}
+		catch
+		{
+			Console.WriteLine($"Test inputs kept in '{directory}'.");
+			throw;
+		}
+		TryDeleteDirectory(directory);
+	}
+
 	/// <summary>Deletes a test's scratch directory without letting a locked file hide the test's own failure.</summary>
 	public static void TryDeleteDirectory(string directory)
 	{

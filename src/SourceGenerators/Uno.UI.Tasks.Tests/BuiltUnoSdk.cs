@@ -1,5 +1,7 @@
 using System.Reflection;
 using System.Runtime.Versioning;
+using System.Xml.Linq;
+using Microsoft.Build.Framework;
 using Uno.Sdk.Tasks;
 
 namespace Uno.UI.Tasks.Tests;
@@ -36,5 +38,24 @@ internal static class BuiltUnoSdk
 	{
 		var version = new FrameworkName(AppContext.TargetFrameworkName!).Version;
 		return targetFramework.Replace("netX", $"net{version.Major}.{version.Minor}", StringComparison.Ordinal);
+	}
+
+	/// <summary>
+	/// <c>UsingTask</c>s that point the SDK targets at <see cref="TaskAssembly"/> rather than the packed
+	/// <c>targets/netstandard2.0</c> copy, which doesn't exist in the source tree. MSBuild keeps the first
+	/// <c>UsingTask</c> registered for a name, so put these before the SDK imports. The tasks run in a task host, as
+	/// <c>Uno.UI.Tasks.targets</c> runs its own, so msbuild never keeps the test output's copy loaded.
+	/// </summary>
+	public static IEnumerable<XElement> UsingTasks()
+	{
+		EnsurePackageManifest();
+		return _tasks.GetExportedTypes()
+			.Where(type => typeof(ITask).IsAssignableFrom(type) && !type.IsAbstract)
+			.Select(type => new XElement("UsingTask",
+				new XAttribute("TaskName", type.FullName!),
+				new XAttribute("AssemblyFile", TaskAssembly),
+				new XAttribute("TaskFactory", "TaskHostFactory"),
+				new XAttribute("Runtime", "CurrentRuntime"),
+				new XAttribute("Architecture", "CurrentArchitecture")));
 	}
 }
