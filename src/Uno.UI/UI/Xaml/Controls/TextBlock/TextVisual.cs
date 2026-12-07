@@ -42,10 +42,11 @@ namespace Microsoft.UI.Composition
 		internal override bool PaintsWithinOwnSize => true;
 
 		// Text is drawn from the parsed layout, which repaints when it changes (TextBlock.ParsedText), not from the
-		// arranged size: a block resized while its lines stay the same keeps its recording, as a move does.
+		// arranged size: a block resized while its lines stay the same keeps its recording, as a move does. Mirrored
+		// text is the exception: its layout view mirrors it back across the arranged width.
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 		{
-			if (propertyName is nameof(Size))
+			if (propertyName is nameof(Size) && TextOwner is not { IsTextMirrored: true })
 			{
 				Compositor.InvalidateRender(this, translationOnly: true);
 				return;

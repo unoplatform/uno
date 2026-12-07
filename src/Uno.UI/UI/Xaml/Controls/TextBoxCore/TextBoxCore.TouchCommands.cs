@@ -62,24 +62,9 @@ internal sealed partial class TextBoxCore
 			return false;
 		}
 
-		var view = displayBlock.LayoutView;
-		var startRect = view.GetRectForIndex(SelectionStart);
-		var endRect = view.GetRectForIndex(SelectionStart + SelectionLength);
-
-		Rect local;
-		if (Math.Abs(startRect.Top - endRect.Top) < 0.5)
-		{
-			var left = Math.Min(startRect.Left, endRect.Left);
-			var right = Math.Max(Math.Max(startRect.Left, endRect.Left), left + TextBlock.CaretThickness);
-			local = new Rect(left, startRect.Top, right - left, Math.Max(startRect.Height, endRect.Height));
-		}
-		else
-		{
-			// Several lines: the selection spans the full width between the first and the last line.
-			var top = Math.Min(startRect.Top, endRect.Top);
-			var bottom = Math.Max(startRect.Bottom, endRect.Bottom);
-			local = new Rect(0, top, Math.Max(displayBlock.ActualWidth, 1), bottom - top);
-		}
+		// Where the selection is drawn, on one line or several: in bidirectional text its ends can be far from its ink.
+		var local = displayBlock.LayoutView.GetRangeBounds(SelectionStart, SelectionStart + SelectionLength);
+		local.Width = Math.Max(local.Width, TextBlock.CaretThickness);
 
 		var selection = displayBlock.TransformToVisual(null).TransformBounds(local);
 		var owner = Owner.TransformToVisual(null).TransformBounds(new Rect(0, 0, Owner.ActualWidth, Owner.ActualHeight));

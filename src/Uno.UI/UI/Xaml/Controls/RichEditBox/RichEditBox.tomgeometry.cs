@@ -89,7 +89,7 @@ namespace Microsoft.UI.Xaml.Controls
 				(start, end) = (end, start);
 			}
 
-			var local = GetRangeRectInDisplaySpace(displayBlock, start, end);
+			var local = displayBlock.LayoutView.GetRangeBounds(start, end);
 			var kind = GetRangeGeometryKind(
 				displayBlock.ParsedText,
 				start,
@@ -305,38 +305,6 @@ namespace Microsoft.UI.Xaml.Controls
 				null,
 				disableAnimation: true);
 			return true;
-		}
-
-		private static Rect GetRangeRectInDisplaySpace(TextBlock displayBlock, int start, int end)
-		{
-			var view = displayBlock.LayoutView;
-			if (start == end)
-			{
-				return view.GetGeometryPosition(start).CaretRect;
-			}
-
-			// The union in the engine's coordinates, mapped once: the view's mapping keeps unions.
-			var parsed = view.Engine;
-
-			var left = double.PositiveInfinity;
-			var right = double.NegativeInfinity;
-			var top = double.PositiveInfinity;
-			var bottom = double.NegativeInfinity;
-			for (var index = start; index < end; index++)
-			{
-				var current = parsed.GetGeometryPosition(index).CharacterRect;
-				left = Math.Min(left, current.Left);
-				right = Math.Max(right, current.Right);
-				top = Math.Min(top, current.Top);
-				bottom = Math.Max(bottom, current.Bottom);
-			}
-
-			if (double.IsPositiveInfinity(left))
-			{
-				return view.GetGeometryPosition(start).CaretRect;
-			}
-
-			return view.FromEngine(new Rect(left, top, right - left, bottom - top));
 		}
 
 		private RichEditTextGeometryHitKind GetRangeGeometryKind(
