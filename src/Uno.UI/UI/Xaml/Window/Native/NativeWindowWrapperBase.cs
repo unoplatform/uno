@@ -318,6 +318,7 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		CloseCore();
 
 		IsVisible = false;
+		// The freeze below drops a late native deactivation, so raise it here (a no-op if the host already did).
 		ActivationState = CoreWindowActivationState.Deactivated;
 		_isClosed = true;
 	}
