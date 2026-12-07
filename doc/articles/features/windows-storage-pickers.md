@@ -466,6 +466,14 @@ The returned files are copies in the app's temporary folder, named after the pho
 
 Uno Platform never deletes these copies, but iOS can delete the contents of the temporary folder while the app isn't running. Copy the files you want to keep to another folder, such as `ApplicationData.Current.LocalFolder`.
 
+### Files in iCloud Drive
+
+A picked file in iCloud Drive can be offloaded (the user taps **Remove Download** in Files) and brought back. After that, iOS can refuse every change to the file's data with "File exists", while reading still works.
+
+When a change through a stream from `OpenAsync`, `OpenStreamForWriteAsync` or `FileIO` is refused that way, Uno replaces the file with a copy of itself, repeats the change and logs a warning. The copy is made inside the call that was refused, which can be the stream's `Dispose`, so for a large file that call takes as long as the copy.
+
+Writes through `PathIO`, or through `System.IO` on the file's `Path`, aren't repaired.
+
 ## File and folder names on iOS and macOS
 
 On iOS, a file or folder name from a picker can look the same on screen as the name typed in your app and still be a different string. For a file named `Résumé.txt`, `file.Name == "Résumé.txt"` is `false`. This is because iOS returns accented and composite characters in decomposed form, even when the name is stored composed on disk: `é` (U+00E9) comes back as `e` followed by a combining acute accent (U+0065 U+0301). Uno passes these names on as iOS reports them.
