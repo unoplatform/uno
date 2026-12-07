@@ -304,9 +304,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var img = new Image();
 			var SUT = new BitmapImage(new Uri(decoded_url));
 			img.Source = SUT;
+			var opened = TestServices.WindowHelper.WaitForOpened(SUT);
 
 			TestServices.WindowHelper.WindowContent = img;
-			await TestServices.WindowHelper.WaitForIdle();
+
+			// A cold HTTPS fetch on CI simulators can exceed a few seconds; ImageFailed surfaces real network errors.
+			try
+			{
+				await opened.WaitAsync(TimeSpan.FromSeconds(30));
+			}
+			catch (TimeoutException)
+			{
+				Assert.Fail($"Neither ImageOpened nor ImageFailed was raised within 30s for {decoded_url}.");
+			}
+
 			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 3000);
 
 			Assert.IsGreaterThan(0, img.ActualHeight);
