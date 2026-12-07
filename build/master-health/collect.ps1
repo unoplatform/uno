@@ -43,8 +43,13 @@ $items = @(foreach ($g in $groups) {
 		$range = $g.Range
 		$sigs = @($g.Failures | ForEach-Object Signature)
 		$passes = if ($range.FirstBad) {
-			# Only PRs whose merge commit includes the break: older bases and other targets don't.
-			$after = @($others | Where-Object { Test-CommitContains -Base $range.FirstBad.Sha -Head $_.Sha -Repo $Repo })
+			# Only PRs whose merge commit includes the break (older bases and other targets don't) and
+			# that leave the files it changed alone (a fix PR passes for the wrong reason).
+			$breakFiles = if ($range.Good) { (Get-CommitComparison -Base $range.Good.Sha -Head $range.FirstBad.Sha -Repo $Repo).files }
+			$after = @($others | Where-Object {
+					$c = Get-CommitComparison -Base $range.FirstBad.Sha -Head $_.Sha -Repo $Repo
+					$c -and $c.status -in 'ahead', 'identical' -and (Test-IndependentOfBreak -BreakFiles $breakFiles -Comparison $c)
+				})
 			Get-LanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $after -After $range.FirstBad.QueueTime
 		}
 		$intermittent = $passes -and $passes.Passed -ge $MinLanePasses
@@ -71,7 +76,7 @@ $items = @(foreach ($g in $groups) {
 $state = [ordered]@{
 	runUrl      = $RunUrl
 	generatedAt = [datetime]::UtcNow.ToString('o')
-	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; QueueTime = $_.QueueTime; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases); Failures = @($_.Failures | ForEach-Object { [ordered]@{ Signature = $_.Signature; Kind = $_.Kind; Phases = @($_.Phases) } }) } })
+	builds      = @($snapshots | ForEach-Object { [ordered]@{ Id = $_.Id; Number = $_.Number; Sha = $_.Sha; Url = $_.Url; QueueTime = $_.QueueTime; Result = $_.Result; Signatures = @($_.Signatures); RanPhases = @($_.RanPhases); PassedPhases = @($_.PassedPhases); Failures = @($_.Failures | ForEach-Object { [ordered]@{ Signature = $_.Signature; Kind = $_.Kind; Phases = @($_.Phases) } }) } })
 	confirmed   = $items
 }
 $state | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $OutDir 'state.json') -Encoding utf8NoBOM

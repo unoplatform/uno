@@ -332,9 +332,9 @@ function Test-LaneRanTests {
 	$passed = @(Get-Prop $Build 'PassedPhases' @())
 	$testPhases = @(@(Get-Prop $Build 'Failures' @()) | Where-Object Kind -EQ 'test' | ForEach-Object { @($_.Phases) })
 	foreach ($p in $Phases) {
-		if ($passed -contains $p -or $testPhases -contains $p) { return $true }
+		if ($passed -notcontains $p -and $testPhases -notcontains $p) { return $false }
 	}
-	$false
+	$Phases.Count -gt 0
 }
 
 # A real break fails every build that runs the lane on top of it. PR builds test a merge with
@@ -351,10 +351,11 @@ function Get-LanePasses {
 	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
 }
 
-# Recovered once the newest builds that ran the lane passed it; builds that skipped it don't count.
+# Recovered once the newest builds that ran the lane's tests passed it; builds that skipped it or
+# failed before its tests ran don't count.
 function Test-Recovered {
 	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
-	$ran = @($Builds | Where-Object { Test-PhasesRan $_ $Phases } | Select-Object -First $Clean)
+	$ran = @($Builds | Where-Object { Test-LaneRanTests $_ $Phases } | Select-Object -First $Clean)
 	if ($ran.Count -lt $Clean) { return $false }
 	foreach ($b in $ran) {
 		if (Test-HasSignature $b $Signature $Phases) { return $false }
@@ -638,10 +639,10 @@ function Select-StatusAction {
 
 	$breaks = @($Confirmed | Where-Object { -not (Get-Prop $_ 'intermittent' $false) })
 	$intermittent = @($Confirmed | Where-Object { Get-Prop $_ 'intermittent' $false })
-	$current = @($Confirmed | ForEach-Object { @($_.signatures) })
-	# Every earlier signature stays until it is confirmed again or its lane passes twice.
+	$current = @($Confirmed | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_ } })
+	# Every earlier signature stays until it is confirmed again in the same lane or that lane passes twice.
 	$lingering = @(foreach ($prev in @(Get-Prop $marker 'breaks' @())) {
-			$left = @($prev.signatures | Where-Object { $current -notcontains $_ -and -not (Test-Recovered -Builds $Builds -Signature $_ -Phases @($prev.phases) -Clean $RecoveryBuilds) })
+			$left = @($prev.signatures | Where-Object { $current -notcontains (Get-AttemptId $prev $_) -and -not (Test-Recovered -Builds $Builds -Signature $_ -Phases @($prev.phases) -Clean $RecoveryBuilds) })
 			if ($left.Count -gt 0) { [pscustomobject]@{ title = $prev.title; signatures = $left; phases = @($prev.phases) } }
 		})
 
@@ -1097,16 +1098,39 @@ function Get-SourceBranch {
 # A matrix needs a flat JSON array; -AsArray on an array input nests it in a second one.
 $script:ContainsCache = @{}
 
+# What GitHub says about $Head relative to $Base: its status and the files it changes. Only real
+# answers are cached; a failed call is reported and retried, never remembered as "no".
+function Get-CommitComparison {
+	param([Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][string]$Head, [string]$Repo = 'unoplatform/uno')
+	$key = "$Base...$Head"
+	if (-not $script:ContainsCache.ContainsKey($key)) {
+		$json = & gh api "repos/$Repo/compare/$key" --jq '{status: .status, files: [.files[].filename]}' 2>&1
+		if ($LASTEXITCODE -ne 0) {
+			Write-Warning "Could not compare $key ($LASTEXITCODE): $json"
+			return $null
+		}
+		$script:ContainsCache[$key] = "$json" | ConvertFrom-Json
+	}
+	$script:ContainsCache[$key]
+}
+
 # Whether $Head (e.g. a PR's merge commit) includes $Base. Unknown counts as no, which only
 # makes a failure less likely to pass as intermittent.
 function Test-CommitContains {
 	param([Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][string]$Head, [string]$Repo = 'unoplatform/uno')
-	$key = "$Base...$Head"
-	if (-not $script:ContainsCache.ContainsKey($key)) {
-		$status = try { "$(& gh api "repos/$Repo/compare/$key" --jq .status 2>$null)".Trim() } catch { '' }
-		$script:ContainsCache[$key] = $status -in 'ahead', 'identical'
-	}
-	$script:ContainsCache[$key]
+	$c = Get-CommitComparison -Base $Base -Head $Head -Repo $Repo
+	[bool]$c -and $c.status -in 'ahead', 'identical'
+}
+
+# A passing build only says the break is intermittent if it did not touch what broke: a PR that
+# fixes the regression passes too. Unknown files (no good build, failed or truncated compare)
+# count as touching.
+function Test-IndependentOfBreak {
+	param($BreakFiles, $Comparison)
+	if ($null -eq $BreakFiles -or -not $Comparison) { return $false }
+	$files = @($Comparison.files)
+	if ($files.Count -ge 300) { return $false }
+	@($files | Where-Object { @($BreakFiles) -contains $_ }).Count -eq 0
 }
 
 function ConvertTo-JsonArray {
