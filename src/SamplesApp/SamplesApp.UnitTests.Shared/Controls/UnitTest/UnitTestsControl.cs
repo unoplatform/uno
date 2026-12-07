@@ -56,6 +56,9 @@ namespace Uno.UI.Samples.Tests
 		private const StringComparison StrComp = StringComparison.InvariantCultureIgnoreCase;
 		private Task _runner;
 		private CancellationTokenSource _cts = new CancellationTokenSource();
+#if WINAPPSDK
+		private Button _focusSink; // Non-text focus target, see ClearTextControlFocusAsync
+#endif
 		private bool _testResultsAutoScroll = true;
 		private double _lastTestResultsScrollableHeight;
 #if DEBUG
@@ -1163,8 +1166,66 @@ namespace Uno.UI.Samples.Tests
 #endif
 			}
 
+#if WINAPPSDK
+			// Native WinUI can crash (null read in WinUIEdit!ShowGrippersCore, https://github.com/unoplatform/uno/issues/27020)
+			// when a TextBox/RichEditBox/PasswordBox gains or loses focus. Moving the focus here to a non-text element of the
+			// runner, while the control is still in the tree, makes such a crash happen in the test that focused it, instead
+			// of in the next test that replaces the window content.
+			async Task ClearTextControlFocusAsync()
+			{
+				var needsLayout = false;
+
+				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+				{
+					try
+					{
+						if (TestServices.WindowHelper.XamlRoot is { } xamlRoot
+							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox
+							&& _focusSink is null)
+						{
+							// A tiny invisible button, so that the focus has a deterministic non-text target.
+							_focusSink = new Button { Width = 1, Height = 1, Opacity = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+							ShellRunnerRoot.Children.Add(_focusSink);
+							needsLayout = true;
+						}
+					}
+					catch (Exception e)
+					{
+						_log?.Warn("Could not create the focus sink: " + e.Message);
+					}
+				});
+
+				if (needsLayout)
+				{
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+
+				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+				{
+					try
+					{
+						if (_focusSink is not null
+							&& TestServices.WindowHelper.XamlRoot is { } xamlRoot
+							&& FocusManager.GetFocusedElement(xamlRoot) is TextBox or RichEditBox or PasswordBox
+							&& !_focusSink.Focus(FocusState.Programmatic))
+						{
+							_log?.Warn("Could not move the focus away from the text control.");
+						}
+					}
+					catch (Exception e)
+					{
+						_log?.Warn("Could not clear the text control focus: " + e.Message);
+					}
+				});
+			}
+#endif
+
 			async Task GeneralCleanupAsync()
 			{
+#if WINAPPSDK
+				await ClearTextControlFocusAsync();
+#endif
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					CloseRemainingPopups();
