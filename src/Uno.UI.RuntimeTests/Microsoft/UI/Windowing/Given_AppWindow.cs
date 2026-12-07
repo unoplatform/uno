@@ -282,13 +282,13 @@ public class Given_AppWindow
 			var presenter = (OverlappedPresenter)appWindow.Presenter;
 			presenter.Maximize();
 			await ActivateAndWaitForBounds(newWindow, () => { });
-			// CodeActivated can precede the UI application of the compositor's maximize configure.
+			// CodeActivated can precede the UI application of the compositor's maximize configure, and the presenter
+			// state is published ahead of the configure's geometry (or by a 0x0 configure that keeps the floating size).
+			// A nonzero maximized configure then overrides the floating size requested before mapping.
 			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(
-				() => presenter.State == OverlappedPresenterState.Maximized,
-				timeoutMS: 5000, message: "Compositor maximize configure applied to the presenter"));
+				() => presenter.State == OverlappedPresenterState.Maximized && !appWindow.Size.Equals(requestedSize),
+				timeoutMS: 5000, message: "Compositor maximize configure applied to the presenter and size"));
 			Assert.AreEqual(OverlappedPresenterState.Maximized, presenter.State);
-			// A nonzero maximized configure overrides the floating size requested before mapping.
-			Assert.AreNotEqual(requestedSize, appWindow.Size);
 		}
 		finally
 		{
