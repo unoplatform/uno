@@ -88,17 +88,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// _semanticParentMap path), so focus/membership resolution must recognize it.
 	/// </summary>
 	private bool IsRealizedVirtualizedItem(IntPtr handle)
-	{
-		foreach (var region in _virtualizedRegions)
-		{
-			if (region.ContainsRealizedHandle(handle))
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
+		=> FindRegionOfRealizedItem(handle) is not null;
 
 	/// <summary>
 	/// Resolves a UIElement to the nearest handle that exists in the semantic DOM tree.
@@ -403,6 +393,21 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
+		// Showing a Collapsed container of a virtualized list is reported as an add, with no ElementPrepared or
+		// ContainerContentChanging to follow: the region takes the item. A new container isn't loaded yet.
+		if (_onChildAddedDepth == 0
+			&& child.IsLoaded
+			&& parent.IsActiveInVisualTree
+			&& !IsUnderCollapsedElement(parent)
+			&& TryUpdateVirtualizedItemMembership(child))
+		{
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"[A11y] OnChildAdded: shown item {child.GetType().Name} handle={child.Visual.Handle} handed to its region");
+			}
+			return;
+		}
+
 		// AddChild also fires while a subtree is still detached (XAML builds bottom-up) and for live parents under
 		// a Collapsed ancestor. A node emitted then hangs off the semantic root with zero geometry; attaching the
 		// subtree root, or showing the ancestor, replays every descendant through the recursion below instead.
@@ -704,57 +709,43 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		return null;
 	}
 
-	private VirtualizedSemanticRegion? FindRegionOfContainer(IntPtr containerHandle)
+	/// <summary>
+	/// The bounds of a realized item relative to its container node: the same geometry its later updates use.
+	/// </summary>
+	private static Windows.Foundation.Rect GetRealizedItemBounds(UIElement item, IntPtr containerHandle)
 	{
-		foreach (var region in _virtualizedRegions)
+		if (FindUIElementByHandle(item, containerHandle) is { } container)
 		{
-			if (region.ContainerHandle == containerHandle)
-			{
-				return region;
-			}
+			return GetRectInSemanticParent(item, container);
 		}
 
-		return null;
+		var offset = GetOffsetRelativeToSemanticParent(item, containerHandle);
+		return new Windows.Foundation.Rect(offset.X, offset.Y, item.Visual.Size.X, item.Visual.Size.Y);
 	}
 
 	/// <summary>
-	/// Positions the node of an item owned by a virtualized region, relative to the container node it is nested in.
-	/// An item of an ItemsRepeater that was Collapsed when it was realized has no node yet: it is emitted first.
+	/// Positions the node of an item owned by a virtualized region relative to the container node it is nested in,
+	/// never with its transform to the root.
 	/// </summary>
 	/// <param name="item">The element whose offset, size or visibility changed.</param>
-	/// <returns>Whether <paramref name="item"/> is owned by a region, and was positioned through it.</returns>
+	/// <returns>Whether <paramref name="item"/> is owned by a region.</returns>
 	private bool TryPositionVirtualizedItem(UIElement item)
 	{
 		var handle = item.Visual.Handle;
-		var region = FindRegionOfRealizedItem(handle);
-		if (region is null && TryEmitShownRepeaterItem(item))
-		{
-			region = FindRegionOfRealizedItem(handle);
-		}
-
-		if (region is null || FindUIElementByHandle(item, region.ContainerHandle) is not { } container)
+		if (FindRegionOfRealizedItem(handle) is not { } region)
 		{
 			return false;
 		}
 
-		region.UpdateItemPositioning(handle, GetRectInSemanticParent(item, container));
-		return true;
-	}
-
-	/// <summary>
-	/// Emits a realized ItemsRepeater item that was skipped while it was Collapsed: showing it raises no
-	/// ElementPrepared, and the generic OnChildAdded path leaves region-owned items to their region.
-	/// </summary>
-	private bool TryEmitShownRepeaterItem(UIElement item)
-	{
-		if (item.GetParent() is not ItemsRepeater repeater
-			|| FindRegionOfContainer(repeater.Visual.Handle) is not { } region
-			|| ItemsRepeater.GetVirtualizationInfo(item) is not { IsRealized: true } info)
+		if (FindUIElementByHandle(item, region.ContainerHandle) is { } container)
 		{
-			return false;
+			region.UpdateItemPositioning(handle, GetRectInSemanticParent(item, container));
+		}
+		else if (this.Log().IsEnabled(LogLevel.Trace))
+		{
+			this.Log().Trace($"[A11y] Realized item {item.GetType().Name} handle={handle} is not under its container {region.ContainerHandle}; not positioned");
 		}
 
-		EmitRealizedItem(region, repeater.Visual.Handle, item, info.Index, repeater.ItemsSourceView?.Count ?? 0, GetVirtualizedItemRole(repeater));
 		return true;
 	}
 
@@ -777,15 +768,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		var peer = itemElement.GetOrCreateAutomationPeer();
 		var label = peer?.GetName() ?? string.Empty;
-		var offset = GetOffsetRelativeToSemanticParent(itemElement, containerHandle);
+		var bounds = GetRealizedItemBounds(itemElement, containerHandle);
 		var state = GetRealizedItemState(itemElement, peer, index, listView);
 
 		region.OnItemRealized(
 			itemElement.Visual.Handle,
 			index,
 			totalCount,
-			offset.X, offset.Y,
-			itemElement.Visual.Size.X, itemElement.Visual.Size.Y,
+			(float)bounds.X, (float)bounds.Y,
+			(float)bounds.Width, (float)bounds.Height,
 			role, label,
 			ownsSelection: listView is not null,
 			state.Selectable, state.Selected, state.Active);

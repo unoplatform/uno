@@ -106,9 +106,7 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	}
 
 	/// <summary>
-	/// Places a realized item's node at <paramref name="bounds"/>, relative to the container node, and shows it.
-	/// Applied after any queued mutation that creates the node, so an update made right after the realization
-	/// is not lost or overwritten by the realization snapshot.
+	/// Places a realized item's node at <paramref name="bounds"/> and shows it, once any queued creation of the node has run.
 	/// </summary>
 	/// <param name="itemHandle">Handle of the realized item's visual.</param>
 	/// <param name="bounds">The item's bounds relative to the container.</param>
@@ -116,7 +114,7 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 		=> NativeMethods.UpdateVirtualizedItemPositioning(itemHandle, (float)bounds.Width, (float)bounds.Height, (float)bounds.X, (float)bounds.Y);
 
 	/// <summary>
-	/// Hides a realized item's node, ordered with <see cref="UpdateItemPositioning"/>: the latest of the two wins.
+	/// Hides a realized item's node; ordered with <see cref="UpdateItemPositioning"/>, the latest of the two wins.
 	/// </summary>
 	/// <param name="itemHandle">Handle of the realized item's visual.</param>
 	internal void HideItem(IntPtr itemHandle)
