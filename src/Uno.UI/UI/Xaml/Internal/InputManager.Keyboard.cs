@@ -40,6 +40,8 @@ partial class InputManager
 	bool IInputInjectorTarget.IsActive
 		=> ContentRoot.GetOwnerWindow() is { Visible: true } window
 			&& window.NativeWrapper?.ActivationState is not (null or CoreWindowActivationState.Deactivated);
+
+	bool IInputInjectorTarget.IsVisible => ContentRoot.GetOwnerWindow() is { Visible: true };
 	#endregion
 
 	internal sealed class KeyboardManager
