@@ -23,6 +23,10 @@ parameters:
   # How long a group may run before it is reported as stalled; the job timeout leaves room for the setup steps.
   resultsTimeoutMinutes: 60
   jobTimeoutInMinutes: 80
+  # Pull requests into master run in one group, and the ci/run-all-tests label (only known at run time) puts the
+  # whole suite in it: the full suite takes up to ~70 minutes there (#26904).
+  fullSuiteResultsTimeoutMinutes: 95
+  fullSuiteJobTimeoutInMinutes: 115
   # Overrides the job's run condition, e.g. to skip a lane on pull requests that don't need it.
   condition: ''
 
@@ -32,7 +36,10 @@ jobs:
 ##
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
-  timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
+  ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
+    timeoutInMinutes: ${{ parameters.fullSuiteJobTimeoutInMinutes }}
+  ${{ else }}:
+    timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
   cancelTimeoutInMinutes: 0
 
   ${{ if ne(parameters.vmLinuxPool, '') }}:
@@ -47,8 +54,9 @@ jobs:
 
   strategy:
     matrix:
-      # Pull requests run one group: each extra one mostly pays for another browser start and app load.
-      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+      # Pull requests into master run one group: each extra one mostly pays for another browser start and app load.
+      # Pull requests into other branches run the full suite (pr-runtime-tests-scope.sh), so they keep the groups.
+      ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
         'Runtime Tests':
           UITEST_RUNTIME_TEST_GROUP: 0
           UITEST_RUNTIME_TEST_GROUP_COUNT: 1
@@ -121,12 +129,13 @@ jobs:
       UNO_TEST_CHROME_FLAGS: ${{ parameters.chromeFlags }}
       UNO_TEST_BROWSER_SIZE: ${{ parameters.browserSize }}
       UNO_TEST_RESULTS_TIMEOUT_MINUTES: ${{ parameters.resultsTimeoutMinutes }}
+      UNO_TEST_FULL_SUITE_RESULTS_TIMEOUT_MINUTES: ${{ parameters.fullSuiteResultsTimeoutMinutes }}
       UNO_TEST_CROSS_ORIGIN_ISOLATED: ${{ lower(parameters.crossOriginIsolated) }}
 
   - task: PublishTestResults@2
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
-      ${{ if eq(variables['Build.Reason'], 'PullRequest') }}:
+      ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
         testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests'
       ${{ else }}:
         testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'

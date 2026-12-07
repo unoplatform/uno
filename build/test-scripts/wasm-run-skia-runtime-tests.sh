@@ -65,6 +65,9 @@ else
 	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
 		echo "Pull request: running only the tests that reach platform code"
 		UITEST_RUNTIME_TESTS_FILTER=${UITEST_RUNTIME_TESTS_FILTER//=/!}
+	elif [ "${UITEST_RUNTIME_TEST_GROUP_COUNT:-1}" = "1" ] && [ -n "${UNO_TEST_FULL_SUITE_RESULTS_TIMEOUT_MINUTES:-}" ]; then
+		# The whole suite in one group (e.g. a ci/run-all-tests pull request) outlasts the scoped run's limit.
+		UNO_TEST_RESULTS_TIMEOUT_MINUTES=$UNO_TEST_FULL_SUITE_RESULTS_TIMEOUT_MINUTES
 	fi
 fi
 
