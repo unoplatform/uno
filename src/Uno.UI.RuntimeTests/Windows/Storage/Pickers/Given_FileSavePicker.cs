@@ -14,8 +14,9 @@ using Windows.Storage.Provider;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Pickers;
 
-// These cover the iOS save picker that is used when no extension is registered. The export sheet itself needs a user, so the tests only
-// present it to cancel it, and wait for it to be gone before they end. Some present another sheet outside the export sheets' queue, which
+// These cover the iOS save picker that is used when no extension is registered, in its staged mode (ExportOnComplete); the default mode
+// is covered by Given_FileSavePicker_PickDestination. The export sheet itself needs a user, so the tests only present it to cancel it, or
+// end it as the user would, and wait for it to be gone before they end. Some present another sheet outside the export sheets' queue, which
 // makes UIKit drop the export sheet's presentation, or close the sheet, or dismiss the sheet as app code would. [GitHubWorkItem] is on each
 // test: it only applies to methods.
 [TestClass]
@@ -26,6 +27,18 @@ public class Given_FileSavePicker
 
 	// A name can have 255 bytes, and a transacted write adds ".tmp" to it for its temporary file.
 	private const int MaxNameBytes = 255 - 4;
+
+	private IosFileSavePickerMode _mode;
+
+	[TestInitialize]
+	public void Initialize()
+	{
+		_mode = WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode;
+		WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode = IosFileSavePickerMode.ExportOnComplete;
+	}
+
+	[TestCleanup]
+	public void Cleanup() => WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode = _mode;
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25667")]
@@ -360,6 +373,7 @@ public class Given_FileSavePicker
 			await FileIO.WriteTextAsync(file, "Hello, world!");
 			completion = CachedFileManager.CompleteUpdatesAsync(file);
 			await WaitUntilShownAsync();
+			Assert.AreEqual(false, StorageFile.IsExportSheetMoving, "The staged file's sheet doesn't export a copy.");
 			joined = CachedFileManager.CompleteUpdatesAsync(file);
 
 			await StorageFile.FinishExportSheet(FileUpdateStatus.Complete).WaitAsync(_sheetTimeout);
@@ -538,6 +552,71 @@ public class Given_FileSavePicker
 		finally
 		{
 			await EndAsync(file, completion, later);
+		}
+	}
+
+	// Only a file that has content and was never passed to CompleteUpdatesAsync is reported: the app was told about a cancelled sheet, and an
+	// empty file loses nothing.
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25667")]
+	public async Task When_A_Written_File_Was_Never_Completed_Then_The_Clean_Up_Warns_About_It_Once()
+	{
+		var forgotten = await PickAsync("Forgotten");
+		var cancelled = await PickAsync("Cancelled");
+		var empty = await PickAsync("Empty");
+		IAsyncOperation<FileUpdateStatus>? completion = null;
+
+		try
+		{
+			await FileIO.WriteTextAsync(forgotten, "Hello, world!");
+			await FileIO.WriteTextAsync(cancelled, "Hello, world!");
+
+			completion = CachedFileManager.CompleteUpdatesAsync(cancelled);
+			completion.Cancel();
+			await Assert.ThrowsAsync<OperationCanceledException>(async () => await completion);
+			await WaitUntilIdleAsync();
+
+			Assert.AreEqual(1, StorageFile.CleanUpSavePickerFolder());
+			Assert.IsFalse(File.Exists(forgotten.Path));
+			Assert.AreEqual(0, StorageFile.CleanUpSavePickerFolder());
+		}
+		finally
+		{
+			await EndAsync(forgotten, completion);
+			await cancelled.DeleteAsync();
+			await empty.DeleteAsync();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25667")]
+	public async Task When_The_Mode_Is_ExportOnComplete_Then_Picking_Shows_No_Sheet()
+	{
+		var askedFor = StorageFile.ExportSheetsAskedFor;
+		var picker = new FileSavePicker { SuggestedFileName = "Report" };
+		picker.FileTypeChoices.Add("Plain Text", new List<string> { ".txt" });
+		var pick = picker.PickSaveFileAsync();
+		StorageFile? file = null;
+
+		try
+		{
+			// Bounded, so that a pick that shows a sheet fails the test rather than waiting for a user.
+			file = await AsTask(pick).WaitAsync(_sheetTimeout);
+
+			Assert.AreEqual(askedFor, StorageFile.ExportSheetsAskedFor);
+			Assert.IsNotNull(file);
+			Assert.AreEqual("iosexportpicker", file.Provider.Id);
+		}
+		finally
+		{
+			pick.Cancel();
+			await WaitUntilIdleAsync();
+
+			if (file is not null)
+			{
+				await file.DeleteAsync();
+			}
 		}
 	}
 
