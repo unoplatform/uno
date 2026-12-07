@@ -12,26 +12,8 @@ public partial class CoreWebView2WebResourceResponseReceivedEventArgs
 	{
 	}
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.Web.WebView2.Core.CoreWebView2WebResourceRequest Request
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseReceivedEventArgs", "Request");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseView Response
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseReceivedEventArgs", "Response");
-		}
-	}
-#endif
+	// Skipping already declared Request
+	// Skipping already declared Response
 	// Forced skipping of method Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseReceivedEventArgs.Request.get
 	// Forced skipping of method Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponseReceivedEventArgs.Response.get
 }

@@ -163,6 +163,61 @@ public partial class CoreWebView2
 
 	public void Reload() => _nativeWebView?.Reload();
 
+	public event TypedEventHandler<CoreWebView2, CoreWebView2WebResourceResponseReceivedEventArgs>? WebResourceResponseReceived
+	{
+		add
+		{
+			if (_nativeWebView is not ISupportsWebResourceResponseReceived supports)
+			{
+				return;
+			}
+
+			if (_webResourceResponseHandler is null)
+			{
+				supports.WebResourceResponseReceived += OnNativeWebResourceResponseReceived;
+				supports.SetWebResourceResponseCapture(true);
+			}
+
+			_webResourceResponseHandler += value;
+		}
+		remove
+		{
+			if (_nativeWebView is not ISupportsWebResourceResponseReceived supports)
+			{
+				return;
+			}
+
+			_webResourceResponseHandler -= value;
+			if (_webResourceResponseHandler is null)
+			{
+				supports.WebResourceResponseReceived -= OnNativeWebResourceResponseReceived;
+				supports.SetWebResourceResponseCapture(false);
+			}
+		}
+	}
+
+	private TypedEventHandler<CoreWebView2, CoreWebView2WebResourceResponseReceivedEventArgs>? _webResourceResponseHandler;
+
+	private void OnNativeWebResourceResponseReceived(object? sender, WebResourceResponseInfo info)
+	{
+		var handler = _webResourceResponseHandler;
+		if (handler is null)
+		{
+			return;
+		}
+
+		void Raise() => handler.Invoke(this, new CoreWebView2WebResourceResponseReceivedEventArgs(info));
+
+		if (_owner.Dispatcher.HasThreadAccess)
+		{
+			Raise();
+		}
+		else
+		{
+			_ = _owner.Dispatcher.RunAsync(CoreDispatcherPriority.Normal, Raise);
+		}
+	}
+
 	public IAsyncOperation<string> AddScriptToExecuteOnDocumentCreatedAsync(string javaScript) =>
 		AsyncOperation.FromTask(ct =>
 		{

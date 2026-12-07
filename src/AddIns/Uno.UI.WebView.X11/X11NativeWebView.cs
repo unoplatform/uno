@@ -40,7 +40,7 @@ public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebVie
 	INativeWebView INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter) => new X11NativeWebView(coreWebView2, contentPresenter);
 }
 
-public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironmentInfo, ISupportsWebMessageApi
+public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironmentInfo, ISupportsWebMessageApi, ISupportsWebResourceResponseReceived
 {
 	[ThreadStatic] private static bool _isGtkThread;
 	private static readonly Exception? _initException;
@@ -467,6 +467,13 @@ public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironm
 		var value = result.JsValue;
 		var str = JsValueToString(value);
 		result.Dispose();
+
+		if (TryHandleResponseCapture(str))
+		{
+			// A captured response is the provider's own traffic, not a message for the page's host.
+			return;
+		}
+
 		GC.SuppressFinalize(value); // see comments in ExecuteScriptAsync
 		_presenter.DispatcherQueue.TryEnqueue(() =>
 		{
