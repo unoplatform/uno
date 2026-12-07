@@ -1,6 +1,5 @@
 #nullable enable
 
-using System.IO.Compression;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -54,14 +53,10 @@ public class Given_UnoSdkMauiEmbeddingVersions
 		WithDirectory(directory =>
 		{
 			var selection = Evaluate(directory, targetFramework, mauiVersion, lateOverride);
-			var feed = Directory.CreateDirectory(Path.Join(directory, "feed")).FullName;
-			WritePackage(feed, "Microsoft.Maui.Controls", "10.0.101");
-			WritePackage(feed, "Microsoft.Maui.Controls", "10.0.110");
-			WritePackage(feed, "Uno.Maui.Embedding", "1.0.0", embeddingMinimum);
-			new XDocument(new XElement("configuration",
-				new XElement("packageSources", new XElement("clear"), new XElement("add", new XAttribute("key", "fixture"), new XAttribute("value", feed))),
-				new XElement("fallbackPackageFolders", new XElement("clear"))))
-				.Save(Path.Join(directory, "NuGet.Config"));
+			var feed = new LocalPackageFeed(directory);
+			feed.WritePackage("Microsoft.Maui.Controls", "10.0.101");
+			feed.WritePackage("Microsoft.Maui.Controls", "10.0.110");
+			feed.WritePackage("Uno.Maui.Embedding", "1.0.0", ("Microsoft.Maui.Controls", $"[{embeddingMinimum},)"));
 
 			var framework = new FrameworkName(AppContext.TargetFrameworkName!).Version;
 			var tfm = $"net{framework.Major}.{framework.Minor}";
@@ -151,23 +146,6 @@ public class Given_UnoSdkMauiEmbeddingVersions
 		=> new XDocument(new XElement("Project", new XElement("ItemGroup", packages.Where(package => !string.IsNullOrEmpty(package.Version))
 			.Select(package => new XElement("PackageVersion", new XAttribute("Include", package.Id), new XAttribute("Version", package.Version!))))))
 			.Save(Path.Join(directory, "Directory.Packages.props"));
-
-	private static void WritePackage(string feed, string id, string version, string? controlsMinimum = null)
-	{
-		using var archive = ZipFile.Open(Path.Join(feed, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
-		var metadata = new XElement("metadata", new XElement("id", id), new XElement("version", version),
-			new XElement("authors", "Uno SDK test fixture"), new XElement("description", "Offline dependency resolution fixture"));
-		if (controlsMinimum is not null)
-		{
-			metadata.Add(new XElement("dependencies", new XElement("dependency", new XAttribute("id", "Microsoft.Maui.Controls"),
-				new XAttribute("version", $"[{controlsMinimum},)"))));
-		}
-		using (var stream = archive.CreateEntry(id + ".nuspec").Open())
-		{
-			new XDocument(new XElement("package", metadata)).Save(stream);
-		}
-		archive.CreateEntry("lib/netstandard2.0/_._");
-	}
 
 	private static void WithDirectory(Action<string> test)
 	{
