@@ -251,16 +251,29 @@ function New-BuildSnapshot {
 	}
 }
 
+# Compact stand-in for a signature, for state that would not fit the status issue otherwise.
+function Get-SignatureHash {
+	param([Parameter(Mandatory)][string]$Signature)
+	$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($Signature))
+	'#' + [Convert]::ToHexString($hash).Substring(0, 10).ToLowerInvariant()
+}
+
+function Test-SignatureMatch {
+	param([string]$Candidate, [string]$Signature)
+	if ($Signature.StartsWith('#')) { return (Get-SignatureHash $Candidate) -eq $Signature }
+	$Candidate -eq $Signature
+}
+
 # With phases, only a failure in one of those lanes counts: a test that fails on Linux in one
 # build and on macOS in the next is flickering, not broken.
 function Test-HasSignature {
 	param($Build, [string]$Signature, [string[]]$Phases = @())
-	if (@(Get-Prop $Build 'Signatures' @()) -notcontains $Signature) { return $false }
+	if (@(Get-Prop $Build 'Signatures' @() | Where-Object { Test-SignatureMatch "$_" $Signature }).Count -eq 0) { return $false }
 	$failures = @(Get-Prop $Build 'Failures' @())
 	# state.json builds carry signatures only.
 	if ($Phases.Count -eq 0 -or $failures.Count -eq 0) { return $true }
 	foreach ($f in $failures) {
-		if ($f.Signature -eq $Signature -and @($f.Phases | Where-Object { $Phases -contains $_ }).Count -gt 0) { return $true }
+		if ((Test-SignatureMatch $f.Signature $Signature) -and @($f.Phases | Where-Object { $Phases -contains $_ }).Count -gt 0) { return $true }
 	}
 	$false
 }
@@ -272,13 +285,25 @@ function Get-ConfirmedFailures {
 	if ($Builds.Count -eq 0) { return }
 	foreach ($f in @($Builds[0].Failures)) {
 		$need = if ($f.IsInfra) { $InfraConsecutive } else { $Consecutive }
-		$streak = @()
-		foreach ($b in $Builds) {
-			if (-not (Test-HasSignature $b $f.Signature @($f.Phases))) { break }
-			$streak += $b.Id
+		# One failure can span lanes; each lane has to repeat on its own to count.
+		$lanes = if (@($f.Phases).Count -gt 0) { @($f.Phases | ForEach-Object { , @($_) }) } else { , @() }
+		$confirmedLanes = @()
+		$best = @()
+		foreach ($lane in $lanes) {
+			$streak = @()
+			foreach ($b in $Builds) {
+				if (-not (Test-HasSignature $b $f.Signature $lane)) { break }
+				$streak += $b.Id
+			}
+			if ($streak.Count -ge $need) {
+				$confirmedLanes += $lane
+				if ($streak.Count -gt $best.Count) { $best = $streak }
+			}
 		}
-		if ($streak.Count -ge $need) {
-			$f | Add-Member -NotePropertyName FailingBuilds -NotePropertyValue $streak -Force -PassThru
+		if ($confirmedLanes.Count -gt 0) {
+			$c = $f.PSObject.Copy()
+			if (@($f.Phases).Count -gt 0) { $c.Phases = @($confirmedLanes | ForEach-Object { $_ }) }
+			$c | Add-Member -NotePropertyName FailingBuilds -NotePropertyValue $best -Force -PassThru
 		}
 	}
 }
@@ -536,15 +561,22 @@ function Get-LogExcerpt {
 
 #region publishing decisions
 
-# Bounded, so it always fits next to the text: a huge break keeps its first signatures.
+# Never drops a tracked signature (recovery depends on all of them). Over the budget they shrink
+# to short hashes instead; only the fix attempt history is trimmed.
 function Format-StatusMarker {
-	param([object[]]$Breaks = @(), [string[]]$Attempted = @(), [int]$MaxSignatures = 50)
-	$data = [ordered]@{
-		breaks    = @($Breaks | Select-Object -First 30 | ForEach-Object { [ordered]@{ title = "$($_.title)"; signatures = @($_.signatures | Select-Object -First $MaxSignatures); phases = @($_.phases) } })
-		attempted = @($Attempted | Select-Object -Last 300)
+	param([object[]]$Breaks = @(), [string[]]$Attempted = @(), [int]$Budget = 30000)
+	$build = {
+		param([bool]$Hash)
+		$data = [ordered]@{
+			breaks    = @($Breaks | ForEach-Object { [ordered]@{ title = "$($_.title)"; signatures = @($_.signatures | ForEach-Object { if ($Hash -and -not "$_".StartsWith('#')) { Get-SignatureHash "$_" } else { "$_" } }); phases = @($_.phases) } })
+			attempted = @($Attempted | Select-Object -Last 300)
+		}
+		# EscapeHtml keeps a '-->' in a title from closing the comment.
+		"$script:StatusMarkerPrefix$($data | ConvertTo-Json -Compress -Depth 5 -EscapeHandling EscapeHtml) -->"
 	}
-	# EscapeHtml keeps a '-->' in a title from closing the comment.
-	"$script:StatusMarkerPrefix$($data | ConvertTo-Json -Compress -Depth 5 -EscapeHandling EscapeHtml) -->"
+	$marker = & $build $false
+	if ($marker.Length -gt $Budget) { $marker = & $build $true }
+	$marker
 }
 
 function Read-StatusMarker {
@@ -614,7 +646,7 @@ function Format-StatusBody {
 	$lines.Add('')
 	$marker = Format-StatusMarker -Breaks (@($Breaks) + @($Lingering)) -Attempted $Attempted
 	# The marker goes last and is never cut: without it the next run would not find this issue.
-	(Limit-Text ($lines -join "`n") (65000 - $marker.Length - 2)) + "`n`n" + $marker
+	(Limit-Text ($lines -join "`n") ([Math]::Max(0, 65000 - $marker.Length - 2))) + "`n`n" + $marker
 }
 
 function Get-AttemptId {
@@ -639,7 +671,7 @@ function Select-StatusAction {
 
 	$breaks = @($Confirmed | Where-Object { -not (Get-Prop $_ 'intermittent' $false) })
 	$intermittent = @($Confirmed | Where-Object { Get-Prop $_ 'intermittent' $false })
-	$current = @($Confirmed | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_ } })
+	$current = @($Confirmed | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_; Get-AttemptId $b (Get-SignatureHash "$_") } })
 	# Every earlier signature stays until it is confirmed again in the same lane or that lane passes twice.
 	$lingering = @(foreach ($prev in @(Get-Prop $marker 'breaks' @())) {
 			$left = @($prev.signatures | Where-Object { $current -notcontains (Get-AttemptId $prev $_) -and -not (Test-Recovered -Builds $Builds -Signature $_ -Phases @($prev.phases) -Clean $RecoveryBuilds) })
@@ -1129,7 +1161,8 @@ function Test-IndependentOfBreak {
 	param($BreakFiles, $Comparison)
 	if ($null -eq $BreakFiles -or -not $Comparison) { return $false }
 	$files = @($Comparison.files)
-	if ($files.Count -ge 300) { return $false }
+	# The compare API stops listing files at 300, so a list that long may be missing some.
+	if ($files.Count -ge 300 -or @($BreakFiles).Count -ge 300) { return $false }
 	@($files | Where-Object { @($BreakFiles) -contains $_ }).Count -eq 0
 }
 

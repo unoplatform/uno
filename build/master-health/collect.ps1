@@ -52,10 +52,12 @@ $items = @(foreach ($g in $groups) {
 				})
 			Get-LanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $after -After $range.FirstBad.QueueTime
 		}
-		$intermittent = $passes -and $passes.Passed -ge $MinLanePasses
+		# Only tests: a green phase doesn't show that a failed step (e.g. signing, skipped on PRs) ran.
+		$onlyTests = @($g.Failures | Where-Object Kind -NE 'test').Count -eq 0
+		$intermittent = $onlyTests -and $passes -and $passes.Passed -ge $MinLanePasses
 		$evidence = @(Get-FailureEvidence -Failure $f -Build $snapshots[0])
 		$details = Format-BreakDetails -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -Repo $Repo -LanePasses $(if ($intermittent) { $passes })
-		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($f.Signature))
+		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes((Get-AttemptId ([pscustomobject]@{ phases = @($f.Phases) }) $f.Signature)))
 		$key = [Convert]::ToHexString($hash).Substring(0, 12).ToLowerInvariant()
 		[System.IO.File]::WriteAllText((Join-Path $OutDir "evidence/$key.md"), $details)
 		[pscustomobject]@{
