@@ -9,7 +9,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using MUXControlsTestApp.Utilities;
 using Uno.UI.RuntimeTests.Helpers;
+using Uno.UI.DevTools.Input;
 using Windows.Foundation;
+using Windows.UI.Input.Preview.Injection;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
@@ -195,7 +197,23 @@ public class Given_TextBlock_IndexEdges
 	[DataRow("PasswordBox", true, "Latin", true)]
 	[DataRow("PasswordBox", false, "Mixed", true)]
 	[DataRow("PasswordBox", true, "Mixed", true)]
-	public async Task When_Caret_Or_Selection_Moves_To_An_End_It_Is_Drawn_In_View(string control, bool rightToLeftBox, string kind, bool otherDirectionScrollViewer)
+	public Task When_Caret_Or_Selection_Moves_To_An_End_It_Is_Drawn_In_View(string control, bool rightToLeftBox, string kind, bool otherDirectionScrollViewer)
+		=> CheckEndsDrawnInView(control, rightToLeftBox, kind, otherDirectionScrollViewer ? () => OtherDirectionTemplate(control, rightToLeftBox) : null);
+
+	// A template can give the ScrollViewer's presenter the other direction. The scroll offset is the text's position in the
+	// presenter's own space, which that mirror maps onto itself, so the selected end still comes into view.
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27359")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow("TextBox", false)]
+	[DataRow("TextBox", true)]
+	[DataRow("RichEditBox", false)]
+	[DataRow("RichEditBox", true)]
+	public Task When_The_ScrollContentPresenter_Has_The_Other_Direction_The_Selected_End_Is_Drawn_In_View(string control, bool rightToLeftBox)
+		=> CheckEndsDrawnInView(control, rightToLeftBox, "Latin", () => OtherDirectionPresenterTemplate(control, rightToLeftBox));
+
+	private static async Task CheckEndsDrawnInView(string control, bool rightToLeftBox, string kind, Func<ControlTemplate>? template)
 	{
 		var text = kind == "Latin"
 			? "The quick brown fox jumps over the lazy dog, again and again, until the end"
@@ -222,9 +240,9 @@ public class Given_TextBlock_IndexEdges
 				richEditBox.TextWrapping = TextWrapping.NoWrap;
 				richEditBox.Document.SetText(TextSetOptions.None, text);
 			}
-			if (otherDirectionScrollViewer)
+			if (template is not null)
 			{
-				box.Template = OtherDirectionTemplate(control, rightToLeftBox);
+				box.Template = template();
 			}
 			WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
 			try
@@ -285,6 +303,292 @@ public class Given_TextBlock_IndexEdges
 		}
 
 		Assert.AreEqual(0, outOfView.Count, "out of view: " + string.Join("; ", outOfView));
+	}
+
+	// The template's ScrollViewer given the other direction from code once the box is shown. The text has its own direction,
+	// so it keeps the mirror it was arranged with until it is arranged again; the scroll follows the mirror that is drawn,
+	// so the selected character at either end is in view.
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27359")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow("TextBox", false)]
+	[DataRow("TextBox", true)]
+	[DataRow("RichEditBox", false)]
+	[DataRow("RichEditBox", true)]
+	public async Task When_The_ScrollViewer_Direction_Is_Set_From_Code_After_Load_The_Selected_End_Is_Drawn_In_View(string control, bool rightToLeftBox)
+	{
+		var text = "The quick brown fox jumps over the lazy dog, again and again, until the end";
+		var outOfView = new System.Collections.Generic.List<string>();
+		foreach (var atEnd in new[] { true, false })
+		{
+			var red = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red);
+			Control box = control == "TextBox"
+				? new TextBox { Text = text, SelectionHighlightColor = red, IsSpellCheckEnabled = false }
+				: new RichEditBox { SelectionHighlightColor = red, IsSpellCheckEnabled = false, TextWrapping = TextWrapping.NoWrap };
+			(box.Width, box.FontSize, box.FlowDirection) = (200, 20, rightToLeftBox ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
+			if (box is RichEditBox richEditBox)
+			{
+				richEditBox.Document.SetText(TextSetOptions.None, text);
+			}
+			WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
+			try
+			{
+				await WindowHelper.WaitForLoaded(box);
+				var scrollViewer = box.FindVisualChildByType<ScrollViewer>();
+				scrollViewer.FlowDirection = rightToLeftBox ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+				await WindowHelper.WaitForIdle();
+
+				// The state this row needs (https://github.com/unoplatform/uno/issues/27360):
+				// the block still draws with the mirror of the old direction.
+				var block = scrollViewer.FindVisualChildByType<TextBlock>();
+				Assert.AreNotEqual(!block.GetFlowDirectionTransform().IsIdentity, block.IsFlowDirectionMirrorApplied, "the text keeps its old mirror");
+				box.Focus(FocusState.Programmatic);
+				await WaitForScrollToSettle(scrollViewer);
+
+				var (key, beside) = atEnd ? ("_end", "_left") : ("_home", "_right");
+				await KeyboardHelper.PressKeySequence($"$d${key}#$u${key}", box);
+				await WaitForScrollToSettle(scrollViewer);
+				await KeyboardHelper.PressKeySequence($"$d$_shift#$d${beside}#$u${beside}#$u$_shift", box);
+				await WaitForScrollToSettle(scrollViewer);
+
+				var (columns, glyph) = await HighlightInk(box);
+				if (columns < 5 || glyph == 0)
+				{
+					outOfView.Add($"{(atEnd ? "End" : "Home")}: {columns} red columns, {glyph} glyph pixels at offset {scrollViewer.HorizontalOffset:0} of {scrollViewer.ScrollableWidth:0}");
+				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
+		Assert.AreEqual(0, outOfView.Count, "out of view: " + string.Join("; ", outOfView));
+	}
+
+	// The caret moved by keys through Hebrew letters toward the viewport's right edge, alone or as the end of a selection.
+	// A caret in a right-to-left letter is drawn at the letter's right edge, and the scroll brings in that edge. Left to
+	// right, the Hebrew run after "abc " starts at its right end, past the viewport; right to left, the caret goes from the
+	// line's end, on the left, toward its start.
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27359")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow("TextBox", false, false)]
+	[DataRow("TextBox", true, false)]
+	[DataRow("TextBox", false, true)]
+	[DataRow("TextBox", true, true)]
+	[DataRow("RichEditBox", false, false)]
+	[DataRow("RichEditBox", true, false)]
+	[DataRow("RichEditBox", false, true)]
+	[DataRow("RichEditBox", true, true)]
+	public async Task When_Caret_Moves_Through_Right_To_Left_Letters_It_Is_Drawn_In_View(string control, bool rightToLeftBox, bool select)
+	{
+		const string hebrew = "שלום עולם זה טקסט ארוך בעברית שאינו נכנס בשורה אחת של התיבה בכלל";
+		var text = rightToLeftBox ? hebrew : "abc " + hebrew;
+		var box = CreateBox(control, rightToLeftBox, text);
+		WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
+		try
+		{
+			await WindowHelper.WaitForLoaded(box);
+			var scrollViewer = box.FindVisualChildByType<ScrollViewer>();
+			box.Focus(FocusState.Programmatic);
+			var start = rightToLeftBox ? text.Length : 0;
+			SelectIn(box, start, 0);
+			await WaitForScrollToSettle(scrollViewer);
+
+			var outOfView = new System.Collections.Generic.List<string>();
+			var active = start;
+			for (var step = 0; step < 12; step++)
+			{
+				await KeyboardHelper.PressKeySequence(select ? "$d$_shift#$d$_right#$u$_right#$u$_shift" : "$d$_right#$u$_right", box);
+				await WaitForScrollToSettle(scrollViewer);
+				var previous = active;
+				active = ActiveEnd(box, start);
+				var (left, right, width) = DrawnCaret(box, active);
+				if (left < -0.5 || right > width + 0.5)
+				{
+					outOfView.Add($"index {active}: caret x {left:0.0}..{right:0.0} in 0..{width:0}");
+				}
+				else if (select && active != previous && text[Math.Min(previous, active)] is >= '\u05D0' and <= '\u05EA')
+				{
+					// Judged by the ink as well: the highlight of the letter just selected ends at the caret, in view.
+					var columns = await HighlightRunEndingAt(box, (left + right) / 2);
+					if (columns < 5)
+					{
+						outOfView.Add($"index {active}: {columns} red columns end at the caret x {left:0.0}..{right:0.0}");
+					}
+				}
+			}
+
+			Assert.IsTrue(Math.Abs(active - start) >= 10, $"the caret moved through the letters ({start} to {active})");
+			Assert.AreEqual(0, outOfView.Count, "out of view: " + string.Join("; ", outOfView));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// A selected character wider than the viewport beside the caret: the pair can't be shown whole, and the scroll shows the
+	// caret rather than the character's far side.
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27359")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow("TextBox")]
+	[DataRow("RichEditBox")]
+	public async Task When_The_Selected_Character_Is_Wider_Than_The_Viewport_The_Caret_Is_Drawn_In_View(string control)
+	{
+		var text = "WWWWWWWW";
+		var box = CreateBox(control, rightToLeft: false, text);
+		(box.Width, box.MinWidth, box.FontSize) = (70, 0, 100);
+		WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
+		try
+		{
+			await WindowHelper.WaitForLoaded(box);
+			var scrollViewer = box.FindVisualChildByType<ScrollViewer>();
+			box.Focus(FocusState.Programmatic);
+			await WaitForScrollToSettle(scrollViewer);
+			await KeyboardHelper.PressKeySequence("$d$_end#$u$_end", box);
+			await WaitForScrollToSettle(scrollViewer);
+			await KeyboardHelper.PressKeySequence("$d$_shift#$d$_left#$u$_left#$u$_shift", box);
+			await WaitForScrollToSettle(scrollViewer);
+
+			var (left, right, width) = DrawnCaret(box, text.Length - 1);
+			Assert.IsTrue(width < 60, $"the viewport ({width:0}) is narrower than a character");
+			Assert.IsTrue(left >= -0.5 && right <= width + 0.5, $"caret x {left:0.0}..{right:0.0} in 0..{width:0}");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// The box's direction changed and a selection made in the same tick: the scroll waits for the layout that draws the new
+	// direction, so the selected end is drawn in view.
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27359")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow("TextBox", true)]
+	[DataRow("TextBox", false)]
+	[DataRow("RichEditBox", true)]
+	[DataRow("RichEditBox", false)]
+	public async Task When_The_Direction_Changes_With_A_Selection_In_The_Same_Tick_The_Selected_End_Is_Drawn_In_View(string control, bool rightToLeftBox)
+	{
+		var text = "The quick brown fox jumps over the lazy dog, again and again, until the end";
+		var box = CreateBox(control, rightToLeftBox, text);
+		WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
+		try
+		{
+			await WindowHelper.WaitForLoaded(box);
+			var scrollViewer = box.FindVisualChildByType<ScrollViewer>();
+			box.Focus(FocusState.Programmatic);
+			SelectIn(box, 0, 0);
+			await WaitForScrollToSettle(scrollViewer);
+
+			box.FlowDirection = rightToLeftBox ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+			SelectIn(box, text.Length - 1, 1);
+			await WaitForScrollToSettle(scrollViewer);
+
+			var (columns, glyph) = await HighlightInk(box);
+			Assert.IsTrue(columns >= 5 && glyph > 0, $"{columns} red columns, {glyph} glyph pixels at offset {scrollViewer.HorizontalOffset:0} of {scrollViewer.ScrollableWidth:0}");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	private static Control CreateBox(string control, bool rightToLeft, string text)
+	{
+		var red = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red);
+		Control box = control == "TextBox"
+			? new TextBox { Text = text, SelectionHighlightColor = red, IsSpellCheckEnabled = false }
+			: new RichEditBox { SelectionHighlightColor = red, IsSpellCheckEnabled = false, TextWrapping = TextWrapping.NoWrap };
+		(box.Width, box.FontSize, box.FlowDirection) = (200, 20, rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight);
+		if (box is RichEditBox richEditBox)
+		{
+			richEditBox.Document.SetText(TextSetOptions.None, text);
+		}
+		return box;
+	}
+
+	private static void SelectIn(Control box, int start, int length)
+	{
+		if (box is TextBox textBox)
+		{
+			textBox.Select(start, length);
+		}
+		else
+		{
+			((RichEditBox)box).Document.Selection.SetRange(start, start + length);
+		}
+	}
+
+	// The selection's end away from anchor.
+	private static int ActiveEnd(Control box, int anchor)
+	{
+		var (start, end) = box is TextBox textBox
+			? (textBox.SelectionStart, textBox.SelectionStart + textBox.SelectionLength)
+			: (((RichEditBox)box).Document.Selection.StartPosition, ((RichEditBox)box).Document.Selection.EndPosition);
+		return start == anchor ? end : start;
+	}
+
+	// Where the caret at index is drawn, in the presenter's space, whose 0..width is the viewport.
+	private static (double left, double right, double width) DrawnCaret(Control box, int index)
+	{
+		var presenter = box.FindVisualChildByType<ScrollContentPresenter>();
+		var block = presenter.FindVisualChildByType<TextBlock>();
+		var caret = block.TransformToVisual(presenter).TransformBounds(block.ParsedText.GetCaretRect(index, TextBlock.CaretThickness));
+		return (caret.Left, caret.Right, presenter.ActualWidth);
+	}
+
+	// The length of the run of red highlight columns in the viewport whose left or right edge is within 2 px of x (in the
+	// presenter's space, which a right-to-left box mirrors); 0 when no run ends there. The screenshot is of the left-to-right
+	// window content: one of a right-to-left element comes back in that element's own, mirrored, space.
+	private static async Task<int> HighlightRunEndingAt(Control box, double x)
+	{
+		await WindowHelper.WaitForIdle();
+		var presenter = box.FindVisualChildByType<ScrollContentPresenter>();
+		var root = (FrameworkElement)WindowHelper.WindowContent;
+		var bitmap = await UITestHelper.ScreenShot(root);
+		var toRoot = presenter.TransformToVisual(root);
+		var view = toRoot.TransformBounds(new Rect(0, 0, presenter.ActualWidth, presenter.ActualHeight));
+		x = toRoot.TransformPoint(new Point(x, 0)).X;
+		var (from, to) = ((int)Math.Ceiling(view.Left), Math.Min(bitmap.Width, (int)Math.Floor(view.Right)));
+		var red = new bool[to];
+		for (var column = from; column < to; column++)
+		{
+			for (var y = (int)Math.Ceiling(view.Top); y < Math.Min(bitmap.Height, (int)Math.Floor(view.Bottom)) && !red[column]; y++)
+			{
+				var pixel = bitmap.GetPixel(column, y);
+				red[column] = pixel.R - pixel.G > 80 && pixel.R - pixel.B > 80;
+			}
+		}
+		for (var first = from; first < to; first++)
+		{
+			if (!red[first] || (first > from && red[first - 1]))
+			{
+				continue;
+			}
+			var end = first;
+			while (end < to && red[end])
+			{
+				end++;
+			}
+			if (Math.Abs(first - x) <= 2 || Math.Abs(end - x) <= 2)
+			{
+				return end - first;
+			}
+		}
+		return 0;
 	}
 
 	// The columns of the red highlight in the box, and the light (glyph) pixels inside it.
@@ -488,6 +792,40 @@ public class Given_TextBlock_IndexEdges
 			</ControlTemplate>
 			""");
 
+	// An app's template for the box whose ScrollViewer keeps the box's direction and gives its presenter the other one.
+	private static ControlTemplate OtherDirectionPresenterTemplate(string control, bool rightToLeftBox)
+		=> (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load($$"""
+			<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+				TargetType="{{control}}">
+				<Grid>
+					<Border x:Name="BorderElement"
+						Background="{TemplateBinding Background}"
+						BorderBrush="{TemplateBinding BorderBrush}"
+						BorderThickness="{TemplateBinding BorderThickness}" />
+					<ScrollViewer x:Name="ContentElement"
+						HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
+						HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+						VerticalScrollMode="{TemplateBinding ScrollViewer.VerticalScrollMode}"
+						VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+						IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
+						IsVerticalRailEnabled="{TemplateBinding ScrollViewer.IsVerticalRailEnabled}"
+						Margin="{TemplateBinding BorderThickness}"
+						Padding="{TemplateBinding Padding}"
+						IsTabStop="False"
+						ZoomMode="Disabled">
+						<ScrollViewer.Template>
+							<ControlTemplate TargetType="ScrollViewer">
+								<ScrollContentPresenter x:Name="ScrollContentPresenter"
+									FlowDirection="{{(rightToLeftBox ? "LeftToRight" : "RightToLeft")}}"
+									Margin="{TemplateBinding Padding}" />
+							</ControlTemplate>
+						</ScrollViewer.Template>
+					</ScrollViewer>
+				</Grid>
+			</ControlTemplate>
+			""");
+
 	// Until the offset has held for a few frames: an animated scroll has ended.
 	private static async Task WaitForScrollToSettle(ScrollViewer scrollViewer)
 	{
@@ -499,5 +837,113 @@ public class Given_TextBlock_IndexEdges
 			offset = scrollViewer.HorizontalOffset;
 		}
 		Assert.IsTrue(still >= 5, "the scroll settled");
+	}
+
+	// A touch tap selects a word of a right-to-left TextBlock: each selection gripper stands on its end of the highlight,
+	// where that end's caret is drawn (on master both stood one character to the left: 165 and 216 for 180..229).
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27019")]
+	public async Task When_A_Tap_Selects_A_Right_To_Left_Word_The_Grippers_Stand_On_Its_Highlight()
+	{
+		var textBlock = new TextBlock
+		{
+			Text = "שלום עולם שלום עולם",
+			FontSize = 22,
+			Width = 300,
+			Padding = new Thickness(20, 0, 20, 0),
+			FlowDirection = FlowDirection.RightToLeft,
+			IsTextSelectionEnabled = true,
+			SelectionHighlightColor = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red),
+		};
+		try
+		{
+			var bounds = await UITestHelper.Load(textBlock);
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using (var finger = injector.GetFinger())
+			{
+				finger.Press(new Point(bounds.X + 225, bounds.Y + bounds.Height / 2));
+				finger.Release();
+			}
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("עולם", textBlock.SelectedText.TrimEnd(), "the tap selects the second word from the right");
+			await WindowHelper.WaitFor(() => textBlock.SelectionGrippersForTesting is not null, message: "the grippers show");
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			var bitmap = await UITestHelper.ScreenShot(textBlock);
+			var (left, right) = (int.MaxValue, int.MinValue);
+			for (var x = 0; x < bitmap.Width; x++)
+			{
+				for (var y = 0; y < bitmap.Height; y++)
+				{
+					var pixel = bitmap.GetPixel(x, y);
+					if (pixel.R - pixel.G > 80 && pixel.R - pixel.B > 80)
+					{
+						(left, right) = (Math.Min(left, x), Math.Max(right, x + 1));
+					}
+				}
+			}
+			var grippers = textBlock.SelectionGrippersForTesting!.Value;
+			var xs = new[] { grippers.start.GetAbsoluteBounds(), grippers.end.GetAbsoluteBounds() }
+				.Select(r => r.X + r.Width / 2 - bounds.X)
+				.OrderBy(x => x)
+				.ToArray();
+			var values = $"selection {left}..{right}, grippers at {xs[0]:0.##} and {xs[1]:0.##}";
+			Assert.IsTrue(right > left, "the highlight is drawn");
+			Assert.AreEqual(left, xs[0], 2, "a gripper on the highlight's left edge: " + values);
+			Assert.AreEqual(right, xs[1], 2, "a gripper on the highlight's right edge: " + values);
+		}
+		finally
+		{
+			foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot))
+			{
+				popup.IsOpen = false;
+			}
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// A template whose ContentElement isn't a ScrollViewer: the editors have nothing to scroll, so keys and a selection
+	// leave the scroll code at once, without an exception.
+	[TestMethod]
+	[RequiresScaling(1f)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27359")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[DataRow("TextBox")]
+	[DataRow("RichEditBox")]
+	public async Task When_The_ContentElement_Is_Not_A_ScrollViewer_Keys_And_A_Selection_Run(string control)
+	{
+		var text = "The quick brown fox jumps over the lazy dog, again and again, until the end";
+		var box = CreateBox(control, rightToLeft: true, text);
+		box.Template = (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load($$"""
+			<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+				xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+				TargetType="{{control}}">
+				<Grid>
+					<ContentControl x:Name="ContentElement" IsTabStop="False" />
+				</Grid>
+			</ControlTemplate>
+			""");
+		WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
+		try
+		{
+			await WindowHelper.WaitForLoaded(box);
+			Assert.IsNull(box.FindVisualChildByType<ScrollViewer>(), "the template has no ScrollViewer");
+			box.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			await KeyboardHelper.PressKeySequence("$d$_end#$u$_end", box);
+			await KeyboardHelper.PressKeySequence("$d$_home#$u$_home", box);
+			await KeyboardHelper.PressKeySequence("$d$_shift#$d$_left#$u$_left#$u$_shift", box);
+			SelectIn(box, text.Length - 1, 1);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(text.Length, ActiveEnd(box, text.Length - 1), "the selection is set");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+			await WindowHelper.WaitForIdle();
+		}
 	}
 }
