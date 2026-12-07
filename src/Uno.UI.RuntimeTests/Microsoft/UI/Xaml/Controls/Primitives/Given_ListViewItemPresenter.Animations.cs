@@ -547,14 +547,33 @@ public partial class Given_ListViewItemPresenter
 		// Deselected without the chrome's own transition, so only this command hides the indicator.
 		presenter.m_visualStates.commonState2 = ListViewBaseItemPresenter.CommonStates2.Normal;
 
-		Process(presenter, SelectionIndicatorVisibility(indicator, selected: false));
-
 		var tt = indicator.TransitionTarget!;
-		await WindowHelper.WaitFor(() => tt.Opacity < 0.9, message: "Indicator did not fade out");
-		Assert.AreSame(indicator, presenter.m_selectionIndicatorRectangle, "Still present while fading");
+		var minOpacity = tt.Opacity;
+		var presentWhileFading = true;
+		// The 83ms fade can end (and Stop() restore Opacity) between two polls, so observe every frame instead.
+		var token = tt.RegisterPropertyChangedCallback(TransitionTarget.OpacityProperty, (_, _) =>
+		{
+			if (tt.Opacity < 0.9)
+			{
+				presentWhileFading &= presenter.m_selectionIndicatorRectangle == indicator;
+			}
 
-		await WaitForAnimationCleared(presenter.m_selectionIndicatorAnimation);
+			minOpacity = Math.Min(minOpacity, tt.Opacity);
+		});
 
+		try
+		{
+			Process(presenter, SelectionIndicatorVisibility(indicator, selected: false));
+
+			await WaitForAnimationCleared(presenter.m_selectionIndicatorAnimation);
+		}
+		finally
+		{
+			tt.UnregisterPropertyChangedCallback(TransitionTarget.OpacityProperty, token);
+		}
+
+		Assert.IsTrue(minOpacity < 0.9, $"Indicator did not fade out (min opacity {minOpacity})");
+		Assert.IsTrue(presentWhileFading, "Still present while fading");
 		Assert.IsNull(presenter.m_selectionIndicatorRectangle);
 		Assert.IsNull(indicator.GetParent());
 	}
