@@ -29,9 +29,11 @@ public partial class Given_ListViewItemPresenter
 		Assert.IsNotNull(presenter.m_reorderHintAnimation.tpStoryboard);
 
 		var transform = presenter.TransitionTarget!.CompositeTransform!;
-		await WindowHelper.WaitFor(() => Math.Abs(transform.TranslateX - 10) < AnimationTolerance, message: "TranslateX did not reach the hint offset");
+		// X and Y run on separate animators, each with its own clock, so X can end a frame before Y.
+		await WindowHelper.WaitFor(
+			() => Math.Abs(transform.TranslateX - 10) < AnimationTolerance && Math.Abs(transform.TranslateY - 4) < AnimationTolerance,
+			message: "Translation did not reach the hint offset");
 
-		Assert.AreEqual(4, transform.TranslateY, AnimationTolerance);
 		Assert.AreEqual(1, GetCurrentPriority(presenter), "ReorderHint keeps the layer lock while hinting");
 	}
 
