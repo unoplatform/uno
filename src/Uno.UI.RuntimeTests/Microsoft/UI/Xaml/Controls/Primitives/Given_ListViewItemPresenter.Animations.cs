@@ -609,15 +609,19 @@ public partial class Given_ListViewItemPresenter
 		using var _ = ListViewBaseItemChromeRuntimeFeatures.Override(forceRounded: true, forceSelectionIndicatorVisual: true, forceSelectionIndicatorModeInline: true);
 		var (presenter, _, indicator) = await CreateIndicatorItem();
 
+		var tt = indicator.TransitionTarget!;
+
 		Process(presenter, SelectionIndicatorVisibility(indicator, selected: false));
 		var hiding = presenter.m_selectionIndicatorAnimation.tpStoryboard!;
-		var tt = indicator.TransitionTarget!;
-		await WindowHelper.WaitFor(() => tt.Opacity < 0.9, message: "Indicator did not fade out");
+		// Freeze the 83ms fade before its first frame: a slow host can run it to completion in a single frame.
+		// The retrigger only needs the hide animation to be pending, not a particular elapsed time.
+		hiding.Pause();
+		var opacityBeforeRetrigger = tt.Opacity;
 
 		Process(presenter, SelectionIndicatorVisibility(indicator, selected: true));
 
 		Assert.AreEqual(0, hiding.CompletedHandlerCount, "The interrupted animation no longer removes the indicator");
-		Assert.IsTrue(tt.Opacity > 0.05, "No 0 opacity keyframe when an animation is already running");
+		Assert.AreEqual(opacityBeforeRetrigger, tt.Opacity, AnimationTolerance, "No 0 opacity keyframe when an animation is already running");
 
 		await WaitForAnimationCleared(presenter.m_selectionIndicatorAnimation);
 
