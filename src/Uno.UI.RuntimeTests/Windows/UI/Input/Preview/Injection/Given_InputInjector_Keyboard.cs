@@ -626,10 +626,14 @@ public class Given_InputInjector_Keyboard
 
 		try
 		{
-			// Pin the states seen on X11 without a window manager instead of relying on OS focus:
-			// the closed window never got FocusOut and the main window never got focus back.
-			secondaryWrapper.ActivationState = CoreWindowActivationState.CodeActivated;
+			// Replay what X11 without a window manager does: queued VisibilityNotify/FocusIn
+			// reach the closed window late, and the main window never gets focus back.
+			secondaryWrapper.IsVisible = true;
+			secondaryWrapper.ActivationState = CoreWindowActivationState.PointerActivated;
 			mainWrapper.ActivationState = CoreWindowActivationState.Deactivated;
+
+			Assert.IsFalse(secondary.Visible);
+			Assert.AreEqual(CoreWindowActivationState.Deactivated, secondaryWrapper.ActivationState);
 
 			textBox.Focus(FocusState.Programmatic);
 			await TestServices.WindowHelper.WaitForIdle();
