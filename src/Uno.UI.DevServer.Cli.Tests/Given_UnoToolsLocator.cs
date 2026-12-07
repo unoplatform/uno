@@ -184,14 +184,14 @@ public class Given_UnoToolsLocator
 	public void When_Host_Exe_And_Dotnet_Architectures_Are_Compared_Then_Mismatch_Selects_Dll(
 		Machine hostExeMachine, Machine dotnetMachine, string expectedExtension)
 	{
-		var pkg = Path.Combine(Path.GetTempPath(), "uno-tests-pkg-arch-" + Guid.NewGuid().ToString("N"));
+		var pkg = Path.Join(Path.GetTempPath(), "uno-tests-pkg-arch-" + Guid.NewGuid().ToString("N"));
 		try
 		{
-			var hostDir = Path.Combine(pkg, "tools", "rc", "host", "net10.0");
+			var hostDir = Path.Join(pkg, "tools", "rc", "host", "net10.0");
 			Directory.CreateDirectory(hostDir);
-			WriteStubPe(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"), hostExeMachine);
-			File.WriteAllText(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.dll"), "stub-dll");
-			var dotnetPath = Path.Combine(pkg, "dotnet.exe");
+			WriteStubPe(Path.Join(hostDir, "Uno.UI.RemoteControl.Host.exe"), hostExeMachine);
+			File.WriteAllText(Path.Join(hostDir, "Uno.UI.RemoteControl.Host.dll"), "stub-dll");
+			var dotnetPath = Path.Join(pkg, "dotnet.exe");
 			WriteStubPe(dotnetPath, dotnetMachine);
 
 			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0", dotnetPath);
@@ -213,13 +213,13 @@ public class Given_UnoToolsLocator
 		"a host without Hot Reload is better than no host.")]
 	public void When_Host_Exe_Mismatches_Dotnet_And_Dll_Is_Missing_Then_Exe_Is_Kept()
 	{
-		var pkg = Path.Combine(Path.GetTempPath(), "uno-tests-pkg-arch-nodll-" + Guid.NewGuid().ToString("N"));
+		var pkg = Path.Join(Path.GetTempPath(), "uno-tests-pkg-arch-nodll-" + Guid.NewGuid().ToString("N"));
 		try
 		{
-			var hostDir = Path.Combine(pkg, "tools", "rc", "host", "net10.0");
+			var hostDir = Path.Join(pkg, "tools", "rc", "host", "net10.0");
 			Directory.CreateDirectory(hostDir);
-			WriteStubPe(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"), Machine.Amd64);
-			var dotnetPath = Path.Combine(pkg, "dotnet.exe");
+			WriteStubPe(Path.Join(hostDir, "Uno.UI.RemoteControl.Host.exe"), Machine.Amd64);
+			var dotnetPath = Path.Join(pkg, "dotnet.exe");
 			WriteStubPe(dotnetPath, Machine.Arm64);
 
 			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0", dotnetPath);
@@ -241,18 +241,18 @@ public class Given_UnoToolsLocator
 		"yields null so the resolver keeps its default choice.")]
 	public void When_Reading_Pe_Machine_Then_Returns_Machine_Or_Null()
 	{
-		var dir = Path.Combine(Path.GetTempPath(), "uno-tests-pe-" + Guid.NewGuid().ToString("N"));
+		var dir = Path.Join(Path.GetTempPath(), "uno-tests-pe-" + Guid.NewGuid().ToString("N"));
 		try
 		{
 			Directory.CreateDirectory(dir);
-			var arm64 = Path.Combine(dir, "arm64.exe");
-			var notPe = Path.Combine(dir, "not-pe.exe");
+			var arm64 = Path.Join(dir, "arm64.exe");
+			var notPe = Path.Join(dir, "not-pe.exe");
 			WriteStubPe(arm64, Machine.Arm64);
 			File.WriteAllText(notPe, "stub");
 
 			UnoToolsLocator.TryReadPeMachine(arm64).Should().Be(Machine.Arm64);
 			UnoToolsLocator.TryReadPeMachine(notPe).Should().BeNull();
-			UnoToolsLocator.TryReadPeMachine(Path.Combine(dir, "missing.exe")).Should().BeNull();
+			UnoToolsLocator.TryReadPeMachine(Path.Join(dir, "missing.exe")).Should().BeNull();
 		}
 		finally
 		{
