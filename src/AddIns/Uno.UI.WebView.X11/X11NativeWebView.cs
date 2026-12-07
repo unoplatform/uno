@@ -40,7 +40,7 @@ public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebVie
 	INativeWebView INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter) => new X11NativeWebView(coreWebView2, contentPresenter);
 }
 
-public class X11NativeWebView : INativeWebView
+public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironmentInfo
 {
 	[ThreadStatic] private static bool _isGtkThread;
 	private static readonly Exception? _initException;
@@ -287,7 +287,13 @@ public class X11NativeWebView : INativeWebView
 
 	public void ProcessNavigation(Uri uri)
 	{
-		if (_coreWebView.HostToFolderMap.TryGetValue(uri.Host.ToLowerInvariant(), out var folderName))
+		if (TryRewriteForInterception(uri, out var interceptedUri))
+		{
+			// A registered resource filter covers this document: load it through the loopback endpoint so
+			// the app gets WebResourceRequested for the document and everything it pulls in.
+			ProcessNavigation(new HttpRequestMessage(HttpMethod.Get, interceptedUri));
+		}
+		else if (_coreWebView.HostToFolderMap.TryGetValue(uri.Host.ToLowerInvariant(), out var folderName))
 		{
 			var relativePath = uri.PathAndQuery;
 			var baseUrl = Package.Current.InstalledPath;

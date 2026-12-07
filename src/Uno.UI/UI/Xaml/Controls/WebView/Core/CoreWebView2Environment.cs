@@ -38,12 +38,12 @@ public partial class CoreWebView2Environment
 	/// <summary>
 	/// Gets the folder crash dumps are written to. The folder is created lazily and may not exist yet.
 	/// </summary>
-	public string FailureReportFolderPath => Native(nameof(FailureReportFolderPath)).FailureReportFolderPath;
+	public string FailureReportFolderPath => NativeProcessInfo(nameof(FailureReportFolderPath)).FailureReportFolderPath;
 
 	/// <summary>
 	/// Gets a snapshot of the processes backing this environment.
 	/// </summary>
-	public IReadOnlyList<CoreWebView2ProcessInfo> GetProcessInfos() => Native("GetProcessInfos()").GetProcessInfos();
+	public IReadOnlyList<CoreWebView2ProcessInfo> GetProcessInfos() => NativeProcessInfo("GetProcessInfos()").GetProcessInfos();
 
 	/// <summary>
 	/// Gets the version of the installed browser, or of the browser in the default location.
@@ -87,6 +87,9 @@ public partial class CoreWebView2Environment
 
 	private ISupportsWebViewEnvironmentInfo Native(string memberName)
 		=> _owner.RequireCapability<ISupportsWebViewEnvironmentInfo>(TypeName, memberName);
+
+	private ISupportsWebViewProcessInfo NativeProcessInfo(string memberName)
+		=> _owner.RequireCapability<ISupportsWebViewProcessInfo>(TypeName, memberName);
 
 	private static ICoreWebView2EnvironmentStaticsExtension Statics(string memberName)
 		=> ApiExtensibility.CreateInstance<ICoreWebView2EnvironmentStaticsExtension>(typeof(CoreWebView2Environment), out var extension)

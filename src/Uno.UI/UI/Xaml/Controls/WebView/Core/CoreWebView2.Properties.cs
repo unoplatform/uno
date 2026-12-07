@@ -21,7 +21,7 @@ public partial class CoreWebView2
 	/// Gets the process ID of the browser process that hosts the WebView.
 	/// </summary>
 	public uint BrowserProcessId
-		=> RequireCapability<ISupportsWebViewEnvironmentInfo>(CoreWebView2TypeName, nameof(BrowserProcessId)).BrowserProcessId;
+		=> RequireCapability<ISupportsWebViewProcessInfo>(CoreWebView2TypeName, nameof(BrowserProcessId)).BrowserProcessId;
 
 	/// <summary>
 	/// Gets the CoreWebView2Environment this CoreWebView2 was created from.

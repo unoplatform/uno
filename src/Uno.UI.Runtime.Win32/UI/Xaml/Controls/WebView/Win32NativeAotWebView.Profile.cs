@@ -15,7 +15,7 @@ namespace Uno.UI.Runtime.Win32;
 /// Every member here is affine to the thread owning the WebView2 HWND, like the rest of this class. Calling
 /// them from another thread yields RPC_E_WRONG_THREAD.
 /// </remarks>
-internal sealed partial class Win32NativeAotWebView : ISupportsBrowsingDataClearing, ISupportsWebViewProfile, ISupportsWebViewEnvironmentInfo
+internal sealed partial class Win32NativeAotWebView : ISupportsBrowsingDataClearing, ISupportsWebViewProfile, ISupportsWebViewEnvironmentInfo, ISupportsWebViewProcessInfo
 {
 	private WebView2.ICoreWebView2Profile2? _profile;
 	private WebView2.ICoreWebView2Environment11? _environment;

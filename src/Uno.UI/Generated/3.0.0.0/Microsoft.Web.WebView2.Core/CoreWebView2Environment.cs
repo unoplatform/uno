@@ -138,10 +138,11 @@ public partial class CoreWebView2Environment
 	}
 #endif
 #if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
 	public global::Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponse CreateWebResourceResponse(global::Windows.Storage.Streams.IRandomAccessStream Content, int StatusCode, string ReasonPhrase, string Headers)
 	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.Web.WebView2.Core.CoreWebView2Environment", "CreateWebResourceResponse(IRandomAccessStream Content, int StatusCode, string ReasonPhrase, string Headers)");
+		var native = new global::Microsoft.Web.WebView2.Core.NativeWebResourceResponse(Content, StatusCode, ReasonPhrase);
+		native.AppendHeaderBlock(Headers);
+		return new global::Microsoft.Web.WebView2.Core.CoreWebView2WebResourceResponse(native);
 	}
 #endif
 	// Forced skipping of method Microsoft.Web.WebView2.Core.CoreWebView2Environment.NewBrowserVersionAvailable.add
