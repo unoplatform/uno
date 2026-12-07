@@ -181,7 +181,12 @@ public partial class Given_ListViewItemPresenter
 		Process(presenter, DragDrop(presenter, content, DragDropState.ReorderingTarget, isStarting: true));
 
 		var tt = presenter.TransitionTarget!;
-		await WindowHelper.WaitFor(() => Math.Abs(tt.CompositeTransform!.ScaleX - 0.9) < AnimationTolerance, message: "Reorder target scale did not settle");
+		// ScaleX, ScaleY and Opacity run on separate animators: waiting on one doesn't mean the others reached their end.
+		await WindowHelper.WaitFor(
+			() => Math.Abs(tt.CompositeTransform!.ScaleX - 0.9) < AnimationTolerance
+				&& Math.Abs(tt.CompositeTransform!.ScaleY - 0.9) < AnimationTolerance
+				&& Math.Abs(tt.Opacity - 0.5) < AnimationTolerance,
+			message: "Reorder target scale and opacity did not settle");
 
 		Assert.AreEqual(0.9, tt.CompositeTransform!.ScaleY, AnimationTolerance);
 		Assert.AreEqual(0.5, tt.Opacity, AnimationTolerance);
