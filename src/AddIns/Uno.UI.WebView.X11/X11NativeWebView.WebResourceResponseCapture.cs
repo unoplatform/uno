@@ -179,6 +179,17 @@ public partial class X11NativeWebView
 			root.TryGetProperty("headers", out var headersElement) ? headersElement.GetString() ?? string.Empty : string.Empty,
 			DecodeBody(body));
 
+		if (info.StatusCode <= 0)
+		{
+			// A request the page itself cancelled, or one the network layer refused. Worth knowing
+			// about when a page shows its own error state, worth nothing to the app.
+			if (Environment.GetEnvironmentVariable("UNO_WEBRES_DEBUG") is { Length: > 0 })
+			{
+				Console.Error.WriteLine($"[webres] no-response {info.Method} {info.Uri}");
+			}
+			return;
+		}
+
 		if (Environment.GetEnvironmentVariable("UNO_WEBRES_DEBUG") is { Length: > 0 })
 		{
 			Console.Error.WriteLine($"[webres] raising {info.StatusCode} {info.Method} {info.Uri} ({info.Body.Length} bytes)");

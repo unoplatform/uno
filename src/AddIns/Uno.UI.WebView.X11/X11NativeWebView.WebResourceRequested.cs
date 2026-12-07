@@ -141,7 +141,7 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 			}
 			if (response is not null)
 			{
-				await WriteAsync(context.Response, response, token);
+				await WriteAsync(context, response, token);
 				return;
 			}
 		}
@@ -189,8 +189,9 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 		return args.Response as NativeWebResourceResponse;
 	}
 
-	private static async Task WriteAsync(HttpListenerResponse target, NativeWebResourceResponse response, CancellationToken token)
+	private static async Task WriteAsync(HttpListenerContext context, NativeWebResourceResponse response, CancellationToken token)
 	{
+		var target = context.Response;
 		target.StatusCode = response.StatusCode;
 		if (!string.IsNullOrEmpty(response.ReasonPhrase))
 		{
@@ -209,6 +210,7 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 			}
 		}
 
+		ApplyCors(context);
 		if (response.Content is not null)
 		{
 			await using var body = response.Content.AsStreamForRead();
@@ -218,8 +220,45 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 		target.Close();
 	}
 
+	/// <summary>
+	/// Makes the loopback response readable from the page that asked for it. The page's own origin is
+	/// the loopback name, so everything it requests from the real host is cross-origin; without these
+	/// headers the browser hands the page a CORS failure and its login call reports a network error.
+	/// </summary>
+	private static void ApplyCors(HttpListenerContext context)
+	{
+		var origin = context.Request.Headers["Origin"];
+		if (string.IsNullOrEmpty(origin))
+		{
+			return;
+		}
+
+		try
+		{
+			context.Response.Headers["Access-Control-Allow-Origin"] = origin;
+			context.Response.Headers["Access-Control-Allow-Credentials"] = "true";
+			context.Response.Headers["Access-Control-Allow-Headers"] = context.Request.Headers["Access-Control-Request-Headers"] ?? "*";
+			context.Response.Headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS";
+			context.Response.Headers["Access-Control-Expose-Headers"] = "*";
+			context.Response.Headers["Vary"] = "Origin";
+		}
+		catch (ArgumentException)
+		{
+			// A restricted header; the response is still readable for simple requests.
+		}
+	}
+
 	private static async Task ProxyAsync(HttpListenerContext context, Uri originalUri, CancellationToken token)
 	{
+		if (context.Request.HttpMethod.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase)
+			&& context.Request.Headers["Access-Control-Request-Method"] is { Length: > 0 })
+		{
+			context.Response.StatusCode = 204;
+			ApplyCors(context);
+			context.Response.Close();
+			return;
+		}
+
 		try
 		{
 			using var request = new HttpRequestMessage(new HttpMethod(context.Request.HttpMethod), originalUri);
@@ -227,6 +266,8 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 			{
 				if (string.IsNullOrEmpty(headerName)
 					|| headerName.Equals("Host", StringComparison.OrdinalIgnoreCase)
+					|| headerName.Equals("Origin", StringComparison.OrdinalIgnoreCase)
+					|| headerName.Equals("Referer", StringComparison.OrdinalIgnoreCase)
 					|| headerName.Equals("Accept-Encoding", StringComparison.OrdinalIgnoreCase))
 				{
 					continue;
@@ -238,6 +279,8 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 				}
 			}
 
+			request.Headers.TryAddWithoutValidation("Referer", originalUri.GetLeftPart(UriPartial.Authority) + "/");
+			request.Headers.TryAddWithoutValidation("Origin", originalUri.GetLeftPart(UriPartial.Authority));
 			using var upstream = await ProxyClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
 			context.Response.StatusCode = (int)upstream.StatusCode;
 			foreach (var header in upstream.Headers.Concat(upstream.Content.Headers))
@@ -252,6 +295,7 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 				}
 			}
 
+			ApplyCors(context);
 			await using var stream = await upstream.Content.ReadAsStreamAsync(token);
 			await stream.CopyToAsync(context.Response.OutputStream, token);
 			context.Response.Close();
