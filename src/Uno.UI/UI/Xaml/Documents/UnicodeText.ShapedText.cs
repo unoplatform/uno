@@ -317,6 +317,7 @@ internal readonly partial struct UnicodeText
 					inlineStart + inlineText.Length,
 					state.Foreground,
 					state.Direction,
+					state.DirectionMark,
 					state.Decorations,
 					state.CharacterSpacing,
 					state.Rich));
@@ -525,6 +526,7 @@ internal readonly partial struct UnicodeText
 		FontStyle FontStyle,
 		Brush? Foreground,
 		FlowDirection Direction,
+		bool DirectionMark,
 		TextDecorations Decorations,
 		float CharacterSpacing,
 		RichRunState? Rich,
@@ -545,6 +547,7 @@ internal readonly partial struct UnicodeText
 			&& FontStyle == other.FontStyle
 			&& ReferenceEquals(Foreground, other.Foreground)
 			&& Direction == other.Direction
+			&& DirectionMark == other.DirectionMark
 			&& Decorations == other.Decorations
 			&& CharacterSpacing.Equals(other.CharacterSpacing)
 			&& Equals(Rich, other.Rich)
@@ -568,6 +571,8 @@ internal readonly partial struct UnicodeText
 				inline.FontStyle,
 				inline.Foreground,
 				run?.FlowDirection ?? flowDirection,
+				// A direction the app sets on a run, equal to the control's, is marked as WinUI does (see ParagraphBiDi).
+				run is { HasExplicitFlowDirection: true } && run.FlowDirection == flowDirection,
 				inline.TextDecorations,
 				(float)inline.FontSize * inline.CharacterSpacing / 1000,
 				// Snapshot: a streamed RichEditBox layout reuses one Run across paragraphs.
@@ -597,8 +602,9 @@ internal readonly partial struct UnicodeText
 	/// As on WinUI, only a run whose direction differs from the control's is embedded, and the bidi control characters in
 	/// the text are always honored. An embedding-levels array would make ICU ignore those characters, so a differing run is
 	/// embedded the way WinUI hands it to its line layout: an LRE or RLE before it and a PDF after it, in a copy of the text
-	/// that only ICU reads. <see cref="TextToBidi"/> maps each index in the text (and its length) to its index in that copy;
-	/// it is null when no run differs and ICU reads the text as it is.
+	/// that only ICU reads. A run whose direction the app set to the control's own gets an LRM or RLM at each end instead,
+	/// as WinUI marks it. <see cref="TextToBidi"/> maps each index in the text (and its length) to its index in that copy;
+	/// it is null when no run is embedded or marked, and ICU reads the text as it is.
 	/// </remarks>
 	private readonly struct ParagraphBiDi : IDisposable
 	{
@@ -621,10 +627,10 @@ internal readonly partial struct UnicodeText
 		internal static ParagraphBiDi Create(string text, List<RunBreak> runBreaks, FlowDirection flowDirection)
 		{
 			var paraLevel = flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR;
-			var anyRunDiffers = false;
+			var anyRunDiffersOrIsMarked = false;
 			foreach (var run in runBreaks)
 			{
-				anyRunDiffers |= run.direction != flowDirection;
+				anyRunDiffersOrIsMarked |= run.direction != flowDirection || run.directionMark;
 			}
 
 			char[]? bidiText = null;
@@ -633,11 +639,11 @@ internal readonly partial struct UnicodeText
 			try
 			{
 				var length = text.Length;
-				if (anyRunDiffers)
+				if (anyRunDiffersOrIsMarked)
 				{
-					const char LRE = '\u202A', RLE = '\u202B', PDF = '\u202C';
+					const char LRE = '\u202A', RLE = '\u202B', PDF = '\u202C', LRM = '\u200E', RLM = '\u200F';
 					textToBidi = ArrayPool<int>.Shared.Rent(text.Length + 1);
-					// At most an opening character per run and per paragraph separator, and a PDF per run.
+					// At most an opening character per run and per paragraph separator, and a PDF per run; or two marks per run.
 					bidiText = ArrayPool<char>.Shared.Rent(2 * text.Length + 2 * runBreaks.Count);
 					length = 0;
 					var runStart = 0;
@@ -645,7 +651,12 @@ internal readonly partial struct UnicodeText
 					{
 						var differs = run.direction != flowDirection;
 						var opening = run.direction is FlowDirection.RightToLeft ? RLE : LRE;
+						var mark = run.direction is FlowDirection.RightToLeft ? RLM : LRM;
 						var open = false;
+						if (run.directionMark)
+						{
+							bidiText[length++] = mark;
+						}
 						for (var i = runStart; i < run.end; i++)
 						{
 							var c = text[i];
@@ -666,6 +677,10 @@ internal readonly partial struct UnicodeText
 						if (open && !(text[run.end - 1] == '\r' && run.end < text.Length && text[run.end] == '\n'))
 						{
 							bidiText[length++] = PDF;
+						}
+						if (run.directionMark)
+						{
+							bidiText[length++] = mark;
 						}
 						runStart = run.end;
 					}
