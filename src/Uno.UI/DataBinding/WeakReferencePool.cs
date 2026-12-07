@@ -89,6 +89,12 @@ namespace Uno.UI.DataBinding
 		/// </remarks>
 		public static void ReturnWeakReference(object owner, ManagedWeakReference managedWeakReference)
 		{
+			if (managedWeakReference?.IsDisposed == true)
+			{
+				// Returned already.
+				return;
+			}
+
 			if (Enabled
 				&& managedWeakReference != null
 				&& managedWeakReference.Owner == owner
@@ -97,18 +103,21 @@ namespace Uno.UI.DataBinding
 			{
 				lock (_gate)
 				{
-					if (_weakReferencePool.Count < MaxReferences)
+					// Checked again under the lock: a concurrent return of the same reference may have won.
+					if (!managedWeakReference.IsDisposed)
 					{
-						ReturnUnsafeWeakReference(managedWeakReference.GetUnsafeTargetHandle());
+						var targetHandle = managedWeakReference.GetUnsafeTargetHandle();
 
-						if (!(managedWeakReference.Owner is IWeakReferenceProvider))
-						{
-							// The owner's weak reference may have been borrowed from an IWeakReferenceProvider instance
-							// We're not release it if it's the case.
-							ReturnUnsafeWeakReference(managedWeakReference.GetUnsafeOwnerHandle());
-						}
+						// The owner's weak reference may have been borrowed from an IWeakReferenceProvider instance
+						// We're not release it if it's the case.
+						var ownerHandle = owner is IWeakReferenceProvider ? null : managedWeakReference.GetUnsafeOwnerHandle();
 
+						// Always disposed, even when the pool is full, and before the handles can be rented again:
+						// a reader racing the return sees it as disposed.
 						managedWeakReference.Dispose();
+
+						ReturnUnsafeWeakReference(targetHandle);
+						ReturnUnsafeWeakReference(ownerHandle);
 					}
 				}
 			}
@@ -116,7 +125,7 @@ namespace Uno.UI.DataBinding
 
 		private static void ReturnUnsafeWeakReference(ManagedGCHandle handle)
 		{
-			if (handle != null)
+			if (handle != null && _weakReferencePool.Count < MaxReferences)
 			{
 				_weakReferencePool.Push(handle);
 			}
