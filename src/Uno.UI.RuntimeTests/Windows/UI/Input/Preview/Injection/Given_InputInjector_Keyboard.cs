@@ -635,8 +635,13 @@ public class Given_InputInjector_Keyboard
 			secondary.Close();
 			await TestServices.WindowHelper.WaitForIdle();
 
-			// Closing deactivates the window once, after Closed.
-			CollectionAssert.AreEqual(new[] { "Closed", nameof(CoreWindowActivationState.Deactivated) }, events);
+			// Closing leaves the window deactivated: at most one Deactivated after Closed (none if the host
+			// never activated it, e.g. Weston), and nothing else.
+			var trace = string.Join(", ", events);
+			var afterClosed = events.SkipWhile(e => e != "Closed").Skip(1).ToArray();
+			Assert.Contains("Closed", events, trace);
+			Assert.IsTrue(afterClosed is [] or [nameof(CoreWindowActivationState.Deactivated)], trace);
+			Assert.AreEqual(CoreWindowActivationState.Deactivated, secondaryWrapper.ActivationState, trace);
 
 			// Replay what X11 without a window manager does: queued VisibilityNotify/FocusIn
 			// reach the closed window late, and the main window never gets focus back.
