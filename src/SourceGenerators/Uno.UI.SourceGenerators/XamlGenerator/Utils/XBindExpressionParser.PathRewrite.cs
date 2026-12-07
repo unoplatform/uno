@@ -56,7 +56,12 @@ namespace Uno.UI.SourceGenerators.XamlGenerator.Utils
 
 		private static string RewriteParameters(string value)
 		{
-			var parts = value.Split(',').SelectToArray(v => v.Replace("^'", XBindSubstitute));
+			// Empty parameters carry no meaning (WinUI accepts `{x:Bind Value,, Mode=TwoWay}`); dropping
+			// them keeps the encoded Path a single base64 token instead of swallowing the comma.
+			var parts = value.Split(',')
+				.Select(v => v.Replace("^'", XBindSubstitute))
+				.Where(v => v.Trim().Length > 0)
+				.ToArray();
 
 			if (parts.Length != 0)
 			{
@@ -109,6 +114,13 @@ namespace Uno.UI.SourceGenerators.XamlGenerator.Utils
 		{
 			end = GetFunctionRange(parts, startIndex) + 1;
 			var sourceString = string.Join(",", parts.Skip(startIndex).Take(end));
+
+			// `x:Null` is a markup extension, but inside an x:Bind path it is only ever used as a
+			// C# argument (e.g. `ToString('F2', x:Null)`). Left as-is the restored expression is
+			// not valid C# and the generated file fails to compile, so translate it here where the
+			// expression text is still ours.
+			sourceString = sourceString.Replace("x:Null", "null");
+
 			var pathBytes = Encoding.Unicode.GetBytes(sourceString);
 			encodedPath = Convert.ToBase64String(pathBytes).Replace("=", "_");
 		}

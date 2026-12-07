@@ -3339,6 +3339,15 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			TryAnnotateWithGeneratorSource(outerwriter);
 			var objectUid = GetObjectUid(objectDefinition);
 
+			// `{x:Null}` materializes to a plain null: it has no CLR type to extend, so there is
+			// nothing to apply here. WinUI accepts it (e.g. `ItemContainerTransitions="{x:Null}"`),
+			// so this must not reach the "type could not be found" guard below.
+			if (objectDefinition.Type.Name is "NullExtension"
+				&& objectDefinition.Type.PreferredXamlNamespace is XamlConstants.XamlXmlNamespace)
+			{
+				return;
+			}
+
 			var extendedProperties = GetExtendedProperties(objectDefinition);
 			var hasChildrenWithPhase = HasChildrenWithPhase(objectDefinition);
 			var objectDefinitionType = FindType(objectDefinition.Type);
@@ -6213,6 +6222,17 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 				foreach (var member in extendedProperties)
 				{
 					var fullValueSetter = string.IsNullOrWhiteSpace(closureName) ? member.Member!.Name : "{0}.{1}".InvariantCultureFormat(closureName, member.Member!.Name);
+
+					// `Prop="{x:Null}"` is a markup extension whose only meaning is the null literal.
+					// WinUI accepts it on reference-typed properties; emit it as null instead of trying
+					// to instantiate a NullExtension that has no CLR type.
+					if (member.Objects.FirstOrDefault() is { } nullMarkup
+						&& nullMarkup.Type.Name is "NullExtension"
+						&& nullMarkup.Type.PreferredXamlNamespace is XamlConstants.XamlXmlNamespace)
+					{
+						writer.AppendLineIndented($"{fullValueSetter} = null{closingPunctuation}");
+						continue;
+					}
 
 					// Exclude attached properties, must be set in the extended apply section.
 					// If there is no type attached, this can be a binding.
