@@ -1252,17 +1252,16 @@ namespace Uno.UI.Runtime {
 				return;
 			}
 
-			// No create or remove step was queued after the pending request: it still runs late enough, so it is
-			// replaced in place rather than queuing one closure per update.
+			// Nothing was queued after the pending request: replaced in place, it still runs in the same order.
 			const queued = pending.get(key);
-			if (queued && queued.structuralMutations === SemanticElements.structuralMutationCount) {
+			if (queued && queued.queuePosition === SemanticElements.virtualizedMutationQueue.length - 1) {
 				queued.apply = apply;
 				return;
 			}
 
-			const entry = { apply, structuralMutations: SemanticElements.structuralMutationCount };
+			const entry = { apply, queuePosition: SemanticElements.virtualizedMutationQueue.length };
 			pending.set(key, entry);
-			SemanticElements.enqueueVirtualizedMutation(() => {
+			SemanticElements.scheduleVirtualizedMutation(() => {
 				if (pending.get(key) !== entry) {
 					return;
 				}
@@ -1271,6 +1270,8 @@ namespace Uno.UI.Runtime {
 				const created = document.getElementById(id);
 				if (created) {
 					entry.apply(created);
+				} else {
+					Accessibility.debugWarn(`[A11y] ${state} of ${id} dropped: no element once the queued mutations ran`);
 				}
 			});
 		}
@@ -1844,20 +1845,12 @@ namespace Uno.UI.Runtime {
 		/**
 		 * Latest item state still waiting for its element, keyed by state and element id.
 		 */
-		private static pendingItemStates = new Map<string, { apply: (element: HTMLElement) => void; structuralMutations: number }>();
-
-		/** Number of queued mutations that may create or remove an element; item states are ordered after them. */
-		private static structuralMutationCount: number = 0;
+		private static pendingItemStates = new Map<string, { apply: (element: HTMLElement) => void; queuePosition: number }>();
 
 		/**
 		 * Schedules a virtualized mutation to be flushed in the next animation frame.
 		 */
 		private static scheduleVirtualizedMutation(mutation: () => void): void {
-			SemanticElements.structuralMutationCount++;
-			SemanticElements.enqueueVirtualizedMutation(mutation);
-		}
-
-		private static enqueueVirtualizedMutation(mutation: () => void): void {
 			SemanticElements.virtualizedMutationQueue.push(mutation);
 			if (SemanticElements.virtualizedRafId === 0) {
 				SemanticElements.virtualizedRafId = requestAnimationFrame(() => {
@@ -1937,26 +1930,26 @@ namespace Uno.UI.Runtime {
 			root.appendChild(element);
 		}
 
-				/**
-		 * Places an item node before the first sibling with a higher aria-posinset: browse mode reads the DOM order,
-		 * and an item realized or shown after its siblings would otherwise be read last.
+		/**
+		 * Inserts a new item node before the first sibling with a higher aria-posinset: browse mode reads the DOM
+		 * order, and an item realized or shown after its siblings would otherwise be read last.
 		 */
 		private static insertInSetOrder(container: HTMLElement, element: HTMLElement, positionInSet: number): void {
+			const last = container.lastElementChild;
+			if (!last || Number(last.getAttribute('aria-posinset')) <= positionInSet) {
+				container.appendChild(element);
+				return;
+			}
+
 			for (let sibling = container.firstElementChild; sibling; sibling = sibling.nextElementSibling) {
-				if (sibling !== element && Number(sibling.getAttribute('aria-posinset')) > positionInSet) {
-					if (element.nextElementSibling !== sibling) {
-						container.insertBefore(element, sibling);
-					}
+				if (Number(sibling.getAttribute('aria-posinset')) > positionInSet) {
+					container.insertBefore(element, sibling);
 					return;
 				}
 			}
-
-			if (element.parentElement !== container || element.nextElementSibling) {
-				container.appendChild(element);
-			}
 		}
 
-/**
+		/**
 		 * Adds a semantic element for a realized virtualized item.
 		 * Batched via requestAnimationFrame.
 		 */
@@ -1991,7 +1984,10 @@ namespace Uno.UI.Runtime {
 					if (label) {
 						existingItem.setAttribute('aria-label', label);
 					}
-					SemanticElements.insertInSetOrder(container, existingItem, index + 1);
+					// Moved only when re-parented: moving a node in place would take browser focus off it.
+					if (existingItem.parentElement !== container) {
+						SemanticElements.insertInSetOrder(container, existingItem, index + 1);
+					}
 					// Without a selection model (an ItemsRepeater) the node's own peer already set its state.
 					if (ownsSelection) {
 						SemanticElements.applyVirtualizedSelection(container, existingItem, selectable, selected, active);

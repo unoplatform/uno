@@ -393,18 +393,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
-		// Showing a Collapsed container of a virtualized list is reported as an add, with no ElementPrepared or
-		// ContainerContentChanging to follow: the region takes the item. A new container isn't loaded yet.
-		if (_onChildAddedDepth == 0
-			&& child.IsLoaded
-			&& parent.IsActiveInVisualTree
-			&& !IsUnderCollapsedElement(parent)
-			&& TryUpdateVirtualizedItemMembership(child))
+		if (_onChildAddedDepth == 0 && TryHandShownListItemToRegion(parent, child))
 		{
-			if (this.Log().IsEnabled(LogLevel.Trace))
-			{
-				this.Log().Trace($"[A11y] OnChildAdded: shown item {child.GetType().Name} handle={child.Visual.Handle} handed to its region");
-			}
 			return;
 		}
 
@@ -707,6 +697,48 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// Showing a Collapsed container of a virtualized list is reported as an add, with no ElementPrepared or
+	/// ContainerContentChanging to follow: its region takes the item, and it is positioned and shown.
+	/// </summary>
+	/// <param name="parent">The panel the child was reported added to.</param>
+	/// <param name="child">The element that was shown or added.</param>
+	/// <returns>Whether <paramref name="child"/> is a container of a registered virtualized list.</returns>
+	private bool TryHandShownListItemToRegion(UIElement parent, UIElement child)
+	{
+		// On Skia a container added to its panel is loaded on the next tick, so a loaded add is a Visibility change.
+		if (!child.IsLoaded
+			|| !(parent is ItemsRepeater || child is SelectorItem)
+			|| !parent.IsActiveInVisualTree
+			|| IsUnderCollapsedElement(parent))
+		{
+			return false;
+		}
+
+		try
+		{
+			if (!TryUpdateVirtualizedItemMembership(child))
+			{
+				return false;
+			}
+
+			var positioned = TryPositionVirtualizedItem(child);
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"[A11y] OnChildAdded: shown {child.GetType().Name} handle={child.Visual.Handle} updated in its region, {(positioned ? "realized" : "not realized")}");
+			}
+		}
+		catch (Exception ex)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error($"[A11y] OnChildAdded failed for shown {child.GetType().Name}: {ex.Message}", ex);
+			}
+		}
+
+		return true;
 	}
 
 	/// <summary>
