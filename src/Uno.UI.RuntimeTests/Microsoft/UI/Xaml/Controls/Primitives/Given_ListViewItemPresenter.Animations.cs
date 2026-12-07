@@ -87,7 +87,11 @@ public partial class Given_ListViewItemPresenter
 		Process(presenter, DragDrop(presenter, content, state, isStarting: true));
 
 		var tt = presenter.TransitionTarget!;
-		await WindowHelper.WaitFor(() => Math.Abs(tt.Opacity - 0.65f) < AnimationTolerance, message: "Drag source opacity did not settle");
+		await WindowHelper.WaitFor(
+			() => Math.Abs(tt.Opacity - 0.65f) < AnimationTolerance
+				&& Math.Abs(tt.CompositeTransform!.ScaleX - 1.05f) < AnimationTolerance
+				&& Math.Abs(tt.CompositeTransform!.ScaleY - 1.05f) < AnimationTolerance,
+			message: "Drag source opacity and scale did not settle");
 
 		Assert.AreEqual(1.05f, tt.CompositeTransform!.ScaleX, AnimationTolerance);
 		Assert.AreEqual(1.05f, tt.CompositeTransform.ScaleY, AnimationTolerance);
