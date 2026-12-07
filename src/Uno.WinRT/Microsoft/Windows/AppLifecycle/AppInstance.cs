@@ -2,6 +2,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Net.Sockets;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.Activation;
 using Uno.Foundation.Logging;
@@ -39,7 +42,7 @@ public partial class AppInstance
 	/// <summary>
 	/// Gets a value that indicates whether this AppInstance object represents the current instance of the app or a different instance.
 	/// </summary>
-	public bool IsCurrent => true;
+	public bool IsCurrent => _isCurrent;
 
 	/// <summary>
 	/// Gets an app-defined string value that identifies the current app instance for redirection purposes.
@@ -95,6 +98,12 @@ public partial class AppInstance
 	/// </remarks>
 	public static AppInstance FindOrRegisterForKey(string key)
 	{
+#if !__WASM__ && !__ANDROID__ && !__IOS__ && !__MACCATALYST__
+		if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD())
+		{
+			return RegisterOrConnect(key ?? string.Empty);
+		}
+#endif
 		var instance = _current;
 		instance._key = key ?? string.Empty;
 		return instance;
@@ -103,7 +112,34 @@ public partial class AppInstance
 	/// <summary>
 	/// Releases the key previously registered by <see cref="FindOrRegisterForKey"/>.
 	/// </summary>
-	public void UnregisterKey() => _key = string.Empty;
+	public void UnregisterKey()
+	{
+#if !__WASM__ && !__ANDROID__ && !__IOS__ && !__MACCATALYST__
+		if (_ownsKey)
+		{
+			_acceptLoop?.Cancel();
+			_listener?.Dispose();
+			_listener = null;
+			try
+			{
+				if (_socketPath is { } path)
+				{
+					File.Delete(path);
+				}
+			}
+			catch (IOException)
+			{
+			}
+			_ownsKey = false;
+		}
+		else
+		{
+			_listener?.Dispose();
+			_listener = null;
+		}
+#endif
+		_key = string.Empty;
+	}
 
 	/// <summary>
 	/// Redirects the given activation to this instance.
@@ -114,7 +150,24 @@ public partial class AppInstance
 	/// resolves the current instance today, this never transfers an activation across processes.
 	/// </remarks>
 	public IAsyncAction RedirectActivationToAsync(AppActivationArguments args)
-		=> Task.CompletedTask.AsAsyncAction();
+		=> RedirectAsync(args).AsAsyncAction();
+
+	private async Task RedirectAsync(AppActivationArguments args)
+	{
+#if !__WASM__ && !__ANDROID__ && !__IOS__ && !__MACCATALYST__
+		if (_isCurrent || _listener is not { } socket)
+		{
+			return;
+		}
+
+		var line = JsonSerializer.Serialize(ActivationMessage.From(args), _serializerOptions);
+		using var stream = new NetworkStream(socket, ownsSocket: false);
+		using var writer = new StreamWriter(stream) { AutoFlush = true, NewLine = "\n" };
+		await writer.WriteLineAsync(line);
+#else
+		await Task.CompletedTask;
+#endif
+	}
 
 	/// <summary>
 	/// Stores the activation that started this instance, or raises <see cref="Activated"/> when the
