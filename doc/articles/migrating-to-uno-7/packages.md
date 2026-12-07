@@ -42,6 +42,12 @@ These were empty meta-packages that only redirected to the real head. With the `
 
 See also: [The `Uno.Sdk` is required for applications](xref:Uno.Development.MigratingToUno7.ProjectSetup#the-unosdk-is-required-for-applications).
 
+### WPF host and Uno Islands removed (`Uno.WinUI.Skia.Wpf`, `Uno.WinUI.XamlHost.Skia.Wpf`)
+
+The WPF host, and with it Uno Islands (hosting Uno Platform content inside a WPF app), is removed. `Uno.WinUI.Skia.Wpf` and `Uno.WinUI.XamlHost.Skia.Wpf` receive no 7.0 builds; their last stable version is 6.6. Remove these references and use a `net10.0-desktop` head to run on Windows instead. To bring a WPF app to Uno Platform, migrate it as a whole, as described in [Migrating WPF Apps to Uno Platform](xref:Uno.Development.WPFMigration).
+
+See also: [`Microsoft.Web.WebView2` WebView backend removed](#microsoftwebwebview2-webview-backend-removed-windows).
+
 ### `Uno.UI.BindingHelper.Android` assembly removed
 
 Remove the reference; Skia-on-Android needs no Java/JNI binding.
