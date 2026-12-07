@@ -127,7 +127,9 @@ public partial class Given_ListViewItemPresenter
 		Process(presenter, DragDrop(presenter, content, DragDropState.DragOver, isStarting: true));
 
 		var transform = presenter.TransitionTarget!.CompositeTransform!;
-		await WindowHelper.WaitFor(() => Math.Abs(transform.ScaleX - 0.95f) < AnimationTolerance, message: "Affected scale did not settle");
+		await WindowHelper.WaitFor(
+			() => Math.Abs(transform.ScaleX - 0.95f) < AnimationTolerance && Math.Abs(transform.ScaleY - 0.95f) < AnimationTolerance,
+			message: "Affected scale did not settle");
 
 		Assert.AreEqual(0.95f, transform.ScaleY, AnimationTolerance);
 		Assert.AreEqual(1, presenter.TransitionTarget.Opacity, AnimationTolerance);
