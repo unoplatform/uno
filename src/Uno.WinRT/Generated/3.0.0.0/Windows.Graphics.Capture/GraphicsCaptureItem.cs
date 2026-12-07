@@ -33,6 +33,58 @@ public partial class GraphicsCaptureItem
 	}
 #endif
 	// Forced skipping of method Windows.Graphics.Capture.GraphicsCaptureItem.CreateFromVisual(Windows.UI.Composition.Visual)
+#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+	public static global::Windows.Graphics.Capture.GraphicsCaptureItem TryCreateFromWindowId(global::Microsoft.UI.WindowId windowId)
+	{
+		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Graphics.Capture.GraphicsCaptureItem", "TryCreateFromWindowId(Microsoft.UI.WindowId)");
+	}
+#endif
+#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+	public static global::Windows.Graphics.Capture.GraphicsCaptureItem TryCreateFromDisplayId(global::Windows.Graphics.DisplayId displayId)
+	{
+		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Graphics.Capture.GraphicsCaptureItem", "TryCreateFromDisplayId(Windows.Graphics.DisplayId)");
+	}
+#endif
+#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+	public static global::Windows.Graphics.Capture.GraphicsCaptureItem FromAbi(nint abi)
+	{
+		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Graphics.Capture.GraphicsCaptureItem", "FromAbi(nint)");
+	}
+#endif
+#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+	/// <summary>
+	/// Interop entry point: WinUI resolves the WinRT capture object from a window identifier by this overload.
+	/// </summary>
+	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+	public static global::Windows.Graphics.Capture.GraphicsCaptureItem TryCreateFromWindowId(global::Windows.UI.WindowId windowId)
+	{
+		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Graphics.Capture.GraphicsCaptureItem", "TryCreateFromWindowId(Windows.UI.WindowId)");
+	}
+#endif
+#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+	/// <summary>
+	/// The C#/WinRT projection offers <c>As&lt;T&gt;()</c> on the type for interop casts. Without it, code that
+	/// reaches the interop path (only when the modern overloads are absent) does not compile.
+	/// </summary>
+	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+	public static T As<T>(object value) where T : class
+	{
+		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Graphics.Capture.GraphicsCaptureItem", "As<T>(object)");
+	}
+
+	/// <summary>
+	/// The parameterless form upstream calls when it has no item instance yet; WinUI resolves the interop
+	/// interface from the activation factory. Linux has no capture object to resolve, so this reports the gap.
+	/// </summary>
+	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
+	public static T As<T>() where T : class
+	{
+		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Graphics.Capture.GraphicsCaptureItem", "As<T>()");
+	}
+#endif
 	// Forced skipping of method Windows.Graphics.Capture.GraphicsCaptureItem.Closed.add
 	// Forced skipping of method Windows.Graphics.Capture.GraphicsCaptureItem.Closed.remove
 	// Forced skipping of method Windows.Graphics.Capture.GraphicsCaptureItem.DisplayName.get

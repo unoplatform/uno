@@ -12,6 +12,14 @@ public partial struct DisplayId : IEquatable<DisplayId>
 	/// </summary>
 	public ulong Value;
 
+	/// <summary>
+	/// Wraps a raw display identifier; WinUI exposes the same one-argument constructor.
+	/// </summary>
+	public DisplayId(ulong value)
+	{
+		Value = value;
+	}
+
 	public static bool operator ==(DisplayId x, DisplayId y)
 		=> x.Value == y.Value;
 

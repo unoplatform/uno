@@ -107,10 +107,14 @@ internal partial class XBindExpressionParser
 				var literal = _xBind.Substring(oldPosition, ++_position - oldPosition);
 				return new XBindLiteralArgument() { LiteralArgument = literal };
 			}
-			else if (char.IsDigit(Current))
+			else if (char.IsDigit(Current) || (Current == '-' && char.IsDigit(LookAhead)))
 			{
-				// literal numeric argument
+				// literal numeric argument, including the negative form WinUI accepts
 				var oldPosition = _position;
+				if (Current == '-')
+				{
+					_position++;
+				}
 				while (char.IsDigit(Current))
 				{
 					_position++;
