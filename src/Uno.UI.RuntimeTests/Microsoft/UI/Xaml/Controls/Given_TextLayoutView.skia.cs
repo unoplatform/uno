@@ -1005,4 +1005,96 @@ public class Given_TextLayoutView
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// A parent may arrange a block wider than it measured it (here a panel that measures at 200 and arranges at 300). The
+	// cache then reuses the measure layout at the wider size when its lines can't break otherwise, and the view maps that
+	// layout like a fresh block's laid out at 300.
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Arranged_Wider_Than_Measured_The_View_Maps_It_Like_A_Fresh_Block(bool rightToLeft)
+	{
+		var padding = new Thickness(7, 3, 19, 5);
+		TextBlock Create() => new()
+		{
+			Text = Mixed + " end",
+			FontSize = 20,
+			FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+			Padding = padding,
+			TextAlignment = TextAlignment.Center,
+			Foreground = new SolidColorBrush(Colors.Black),
+		};
+
+		var SUT = Create();
+		var host = new WiderArrangeHost { Width = 300, Children = { SUT } };
+		var panel = new StackPanel { Background = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Left, Children = { host } };
+		try
+		{
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(true, host.Reused, "the measure layout (at 200) is reusable at the arranged width (300)");
+			Assert.AreEqual(300, SUT.RenderSize.Width, 0.01, "arranged at 300");
+			Assert.AreEqual(300 - padding.Left - padding.Right, ((UnicodeText)SUT.ParsedText).AvailableSize.Width, 0.01, "the drawn layout is the one at the arranged width");
+
+			var fresh = Create();
+			fresh.Width = 300;
+			panel.Children.Add(fresh);
+			await WindowHelper.WaitForLoaded(fresh);
+			await WindowHelper.WaitForIdle();
+
+			var view = SUT.LayoutView;
+			var freshView = fresh.LayoutView;
+			Assert.AreEqual(freshView.IsMirrored, view.IsMirrored);
+			for (var i = 0; i <= SUT.Text.Length; i++)
+			{
+				var rect = freshView.GetRectForIndex(i);
+				AssertRect(rect, view.GetRectForIndex(i), 0.01, $"rect of {i}");
+				var point = new Point(rect.X + rect.Width / 4, rect.Y + rect.Height / 2);
+				Assert.AreEqual(freshView.GetIndexAt(point, false, true), view.GetIndexAt(point, false, true), $"hit-test in {i}");
+			}
+			Assert.AreEqual(freshView.ContentTransform, view.ContentTransform, "content transform");
+			// In the screenshots' own pixels: InkOf scales by ActualWidth, which a TextBlock reports as its desired width.
+			await UITestHelper.WaitForRender();
+			var freshInk = FindInk(await UITestHelper.ScreenShot(fresh), IsInk) ?? throw new AssertFailedException("no ink in the fresh block");
+			var reusedInk = FindInk(await UITestHelper.ScreenShot(SUT), IsInk) ?? throw new AssertFailedException("no ink in the reused block");
+			AssertRect(freshInk, reusedInk, 0.5, "ink");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// Measures its child at 200 and arranges it at its own width; records whether the measure layout was reusable there.
+	private sealed partial class WiderArrangeHost : Panel
+	{
+		public bool? Reused { get; private set; }
+
+		protected override Size MeasureOverride(Size availableSize)
+		{
+			var height = 0d;
+			foreach (var child in Children)
+			{
+				child.Measure(new Size(200, double.PositiveInfinity));
+				height = Math.Max(height, child.DesiredSize.Height);
+			}
+			return new Size(Width, height);
+		}
+
+		protected override Size ArrangeOverride(Size finalSize)
+		{
+			foreach (var child in Children)
+			{
+				if (child is TextBlock { ParsedText: UnicodeText measured } block)
+				{
+					var content = new Size(finalSize.Width - block.Padding.Left - block.Padding.Right, child.DesiredSize.Height - block.Padding.Top - block.Padding.Bottom);
+					Reused = measured.TryReuseForSize(content, out _);
+				}
+				child.Arrange(new Rect(0, 0, finalSize.Width, child.DesiredSize.Height));
+			}
+			return finalSize;
+		}
+	}
 }

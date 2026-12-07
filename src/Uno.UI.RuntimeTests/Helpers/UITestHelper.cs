@@ -110,6 +110,26 @@ public static class UITestHelper
 #endif
 	}
 
+	/// <summary>
+	/// Waits until <paramref name="frameCount"/> frames have been drawn. Unlike <see cref="WaitForRender"/>, which waits
+	/// a fixed delay off Skia, this counts frames on every platform.
+	/// </summary>
+	public static async Task WaitForFrames(int frameCount = 2, int timeoutMS = 2000)
+	{
+		await WaitForIdle();
+		var frames = 0;
+		EventHandler<object> onRendering = (_, _) => frames++;
+		CompositionTarget.Rendering += onRendering;
+		try
+		{
+			await WaitFor(() => frames >= frameCount, timeoutMS, "No frame was drawn");
+		}
+		finally
+		{
+			CompositionTarget.Rendering -= onRendering;
+		}
+	}
+
 
 	public static async Task WaitForIdle(bool waitForCompositionAnimations = false)
 	{
