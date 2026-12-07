@@ -40,7 +40,7 @@ public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebVie
 	INativeWebView INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter) => new X11NativeWebView(coreWebView2, contentPresenter);
 }
 
-public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironmentInfo
+public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironmentInfo, ISupportsWebMessageApi
 {
 	[ThreadStatic] private static bool _isGtkThread;
 	private static readonly Exception? _initException;
@@ -169,8 +169,9 @@ public partial class X11NativeWebView : INativeWebView, ISupportsWebViewEnvironm
 		{
 			_webview.LoadChanged += WebViewOnLoadChanged;
 			_webview.LoadFailed += WebViewOnLoadFailed;
-			_webview.UserContentManager.RegisterScriptMessageHandler("unoWebView");
+			_webview.UserContentManager.RegisterScriptMessageHandler(ScriptMessageHandlerName);
 			_webview.UserContentManager.ScriptMessageReceived += UserContentManagerOnScriptMessageReceived;
+			InstallWebMessageShim();
 			_webview.AddNotification(WebViewNotificationHandler);
 			_window.Add(_webview);
 			_webview.ShowAll();

@@ -163,6 +163,72 @@ public partial class CoreWebView2
 
 	public void Reload() => _nativeWebView?.Reload();
 
+	public IAsyncOperation<string> AddScriptToExecuteOnDocumentCreatedAsync(string javaScript) =>
+		AsyncOperation.FromTask(ct =>
+		{
+			if (_nativeWebView is not ISupportsWebMessageApi api)
+			{
+				return Task.FromResult(string.Empty);
+			}
+
+			return Task.FromResult(api.AddScriptToExecuteOnDocumentCreated(javaScript));
+		});
+
+	public void RemoveScriptToExecuteOnDocumentCreated(string id)
+	{
+		if (_nativeWebView is ISupportsWebMessageApi api)
+		{
+			api.RemoveScriptToExecuteOnDocumentCreated(id);
+		}
+	}
+
+	public void PostWebMessageAsJson(string webMessageAsJson)
+	{
+		if (_nativeWebView is ISupportsWebMessageApi api)
+		{
+			api.PostWebMessage(webMessageAsJson, isJson: true);
+		}
+	}
+
+	private static string QuoteJsonString(string value)
+	{
+		var builder = new System.Text.StringBuilder(value.Length + 2);
+		builder.Append('"');
+		foreach (var c in value)
+		{
+			switch (c)
+			{
+				case '"': builder.Append("\\\""); break;
+				case '\\': builder.Append("\\\\"); break;
+				case '\n': builder.Append("\\n"); break;
+				case '\r': builder.Append("\\r"); break;
+				case '\t': builder.Append("\\t"); break;
+				default:
+					if (c < ' ')
+					{
+						builder.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+					}
+					else
+					{
+						builder.Append(c);
+					}
+					break;
+			}
+		}
+		builder.Append('"');
+		return builder.ToString();
+	}
+
+	public void PostWebMessageAsString(string webMessageAsString)
+	{
+		if (_nativeWebView is ISupportsWebMessageApi api)
+		{
+			// The page sees a string, so the body travels as a JSON string literal. Quoted by hand to
+			// stay clear of reflection-based serialization, which Uno ships with trimming warnings.
+			api.PostWebMessage(QuoteJsonString(webMessageAsString), isJson: true);
+		}
+	}
+
 	public IAsyncOperation<string?> ExecuteScriptAsync(string javaScript) =>
 		AsyncOperation.FromTask(ct =>
 		{
