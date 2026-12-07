@@ -327,11 +327,11 @@ public class Given_TextLayoutView
 				Assert.AreEqual(displayBlock.ParsedText.GetRectForIndex(i).Left, view.GetIndexX(i), 0, $"x of {i}");
 			}
 
-			// The IME rect, as it was computed from the caret's left point.
+			// The IME rect, from where the caret is drawn.
 			box.Select(6, 0);
 			await WindowHelper.WaitForIdle();
 			Assert.IsTrue(((IImeSessionHost)box.Core).TryGetCandidateWindowRect(out var candidate));
-			var caret = displayBlock.ParsedText.GetRectForIndex(6);
+			var caret = displayBlock.ParsedText.GetCaretRect(6, TextBlock.CaretThickness);
 			var top = displayBlock.TransformToVisual(null).TransformPoint(new Point(caret.Left, caret.Top));
 			AssertRect(new Rect(top.X, top.Y, 1, caret.Height), candidate, 0.001, "candidate rect");
 		}

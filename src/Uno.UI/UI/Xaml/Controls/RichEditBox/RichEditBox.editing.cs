@@ -228,6 +228,13 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
+			// The key handlers read lines and words from the display block's layout, which still has the previous text
+			// right after a text set from code: lay it out first, as TextBox does when its text is set.
+			if (_textBoxView.DisplayBlock.IsMeasureDirty)
+			{
+				UpdateLayout();
+			}
+
 			var pendingLineFeedPosition = _pendingInteractiveLineFeedPosition;
 			var pendingLineFeedTextVersion = _pendingInteractiveLineFeedTextVersion;
 			var pendingLineFeedSelectionVersion = _pendingInteractiveLineFeedSelectionVersion;

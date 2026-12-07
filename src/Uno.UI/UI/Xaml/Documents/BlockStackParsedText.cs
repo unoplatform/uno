@@ -241,6 +241,12 @@ internal sealed class BlockStackParsedText : IParsedText, ITextLayoutReader
 		return Offset(layout.GetRectForIndex(local), entry.Top);
 	}
 
+	public Rect GetCaretRect(int adjustedIndex, double thickness)
+	{
+		ref readonly var entry = ref At(adjustedIndex);
+		return Offset(entry.Block!.Layout.GetCaretRect(Math.Clamp(adjustedIndex - entry.Start, 0, entry.Length), thickness), entry.Top);
+	}
+
 	public TextGeometryPositionInfo GetGeometryPosition(int adjustedIndex)
 	{
 		ref readonly var entry = ref At(adjustedIndex);
