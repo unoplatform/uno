@@ -10,5 +10,16 @@
 			propertyString += file.lastModified;
 			return propertyString;
 		}
+
+		public static async isSameEntryAsync(guid: string, otherGuid: string): Promise<boolean> {
+			const item = NativeStorageItem.getItem(guid);
+			const other = NativeStorageItem.getItem(otherGuid);
+
+			if (item instanceof FileSystemFileHandle && other instanceof FileSystemFileHandle) {
+				return await item.isSameEntry(other);
+			}
+
+			return !!item && item === other;
+		}
 	}
 }

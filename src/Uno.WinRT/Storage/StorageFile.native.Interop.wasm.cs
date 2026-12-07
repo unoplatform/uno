@@ -11,6 +11,9 @@ namespace __Windows.Storage
 
 			[JSImport($"{JsType}.getBasicPropertiesAsync")]
 			internal static partial Task<string> GetBasicPropertiesAsync(string id);
+
+			[JSImport($"{JsType}.isSameEntryAsync")]
+			internal static partial Task<bool> IsSameEntryAsync(string id, string otherId);
 		}
 	}
 }
