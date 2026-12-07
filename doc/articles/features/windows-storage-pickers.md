@@ -234,14 +234,14 @@ else
 
 ### Staged files
 
-With the WebAssembly download picker (unless `SuggestedSaveFile` is set: it then returns that file) and on iOS, the file that `PickSaveFileAsync` returns is a staged file, kept in the browser's memory or in the app's temporary directory. Its `Provider.Id` is `wasmdownloadpicker` on WebAssembly and `iosexportpicker` on iOS. `CachedFileManager.CompleteUpdatesAsync` saves it: on WebAssembly, the browser downloads it as its settings say; on iOS, the export sheet saves a copy where the user picks. Once it's saved, its content is released:
+With the WebAssembly download picker (unless `SuggestedSaveFile` is set: it then returns that file) and on iOS in the `ExportOnComplete` mode (see [iOS](#ios)), the file that `PickSaveFileAsync` returns is a staged file, kept in the browser's memory or in the app's temporary directory. Its `Provider.Id` is `wasmdownloadpicker` on WebAssembly and `iosexportpicker` on iOS. `CachedFileManager.CompleteUpdatesAsync` saves it: on WebAssembly, the browser downloads it as its settings say; on iOS, the export sheet saves a copy where the user picks. Once it's saved, its content is released:
 
 * On WebAssembly, the download takes the content over. Reading the file, or completing it again without writing it again, then throws, and writing to it starts a new, empty file.
 * On iOS, the file and its folder are deleted before `CompleteUpdatesAsync` returns `Complete`. Completing it again then returns `Failed`, and opening it throws.
 
-On iOS, a file that wasn't saved stays, as the only copy of its content, so that `CompleteUpdatesAsync` can be called again: after `Incomplete`, after a cancellation and after an exception. `DeleteAsync` deletes it sooner, and the files that a run leaves are deleted the first time the next run calls `PickSaveFileAsync`. On WebAssembly, `DeleteAsync` releases content that wasn't downloaded.
+On iOS, a file that wasn't saved stays, as the only copy of its content, so that `CompleteUpdatesAsync` can be called again: after `Incomplete`, after a cancellation and after an exception. `DeleteAsync` deletes it sooner, and the files that a run leaves are deleted the first time the next run calls `PickSaveFileAsync`. A file that has content but was never passed to `CompleteUpdatesAsync` is then logged as a warning, since it was never saved. On WebAssembly, `DeleteAsync` releases content that wasn't downloaded.
 
-On the other platforms, and with the File System Access API on WebAssembly, the file is the one the user picked, so deleting it deletes the user's file.
+On the other platforms, on iOS in the default mode, and with the File System Access API on WebAssembly, the file is the one the user picked, so deleting it deletes the user's file.
 
 ## Picker configuration
 
@@ -422,23 +422,57 @@ var result = await fileOpenPicker.PickSingleFileAsync();
 
 ## iOS
 
-No iOS picker returns a new file to write to before its content exists. Instead, as the WebAssembly download picker does with a download, `FileSavePicker` saves files through the system's export sheet, where the user picks a place in Files (such as On My iPhone or iCloud Drive):
+When no [custom save picker](#custom-save-picker) is registered, `FileSavePicker` uses the system's save sheet, where the user picks a place in Files (such as On My iPhone or iCloud Drive). When the user saves under a new name, `PickSaveFileAsync` creates an empty file at the place they picked and returns it, as on Windows.
 
-* `PickSaveFileAsync` shows nothing and never returns `null`. It returns a new empty file, staged in a folder of its own in the app's temporary directory (see [Staged files](#staged-files)). Only that `StorageFile`, also after it is renamed or moved, presents the sheet: a `StorageFile` for the same path from `GetFileFromPathAsync` is a plain local file, for which `CompleteUpdatesAsync` returns `Complete` without saving anything.
-* The file's name is the name of `SuggestedSaveFile` if it is set, else `SuggestedFileName`, else a new GUID. `/`, `:` and control characters in it become `_`, whitespace and dots around it are removed, and it is kept within 251 bytes, so that the `.tmp` that `OpenTransactedWriteAsync` adds for its temporary file still fits the 255 bytes a name can have. Unless the name already ends with one of the `FileTypeChoices` extensions, the first one is added. Extensions with `/`, `\`, `:`, a control character or `..` are skipped. Without choices, the name's own extension is kept as one only if it is at most 16 bytes, including the dot, and has no whitespace. `SuggestedStartLocation`, `SettingsIdentifier`, `CommitButtonText` and the descriptions of the file type choices have no effect.
-* `CachedFileManager.CompleteUpdatesAsync` presents the export sheet, which saves a copy of the file to the place the user picks, as the file is on disk when the user saves it (data still buffered in an open stream isn't included). It returns:
-  * `FileUpdateStatus.Complete` when the user saved the file. The saved copy's name can differ from the file's: the user can change it in the sheet, and when they keep an existing file of the same name, the system adds a number to it.
-  * `FileUpdateStatus.Incomplete` when the user closed the sheet without saving the file, or when the app dismissed the sheet, directly or with the controller it was presented from, which UIKit does without telling the picker. It is then returned about a second after the sheet is gone, so that a save the user just finished can still come in.
-  * `FileUpdateStatus.Failed` when the file no longer exists when `CompleteUpdatesAsync` is called, for example after a save or `DeleteAsync`.
-* Cancelling the operation that `CompleteUpdatesAsync` returns closes the sheet.
-* UIKit drops the sheet's presentation, without notice, when another presentation asked for before it is still appearing (such as a document picker or the share sheet, which wait seconds for their service), or when the controller it is presented from is dismissed before it appears. `CompleteUpdatesAsync` then throws an `InvalidOperationException` once the other controller has appeared or the presenter is gone, and the file can be completed again.
-* Once the user saved the file, it is deleted with its folder before `CompleteUpdatesAsync` returns `Complete`, as the WebAssembly download picker releases its file's content (a failure to delete it is logged, and the result stays `Complete`). After anything else, the file stays, and calling `CompleteUpdatesAsync` again presents the sheet again. `DeleteAsync` deletes the file and its folder sooner. Files that are left are deleted at the app's next run, the first time it calls `PickSaveFileAsync`.
+> [!WARNING]
+> When the user picks **Replace** for an existing file, that file is replaced by the empty file as soon as they save in the sheet, before the app writes anything. If the app then doesn't write it, the user's earlier content is gone from that place. On Windows, the picked file keeps its content until the app writes it. On iOS, the earlier content isn't there for the app to read either. iOS may keep the replaced file in Recently Deleted in Files, as it did on iOS 17.6.1 and 26.5, but don't rely on it.
+
+* `PickSaveFileAsync` shows the sheet. When the user saves, the sheet moves an empty file to the place they picked, and `PickSaveFileAsync` returns that file. It returns `null` when the user closes the sheet without saving. Its `Provider.Id` is `iossecurityscoped`, as for files from `FileOpenPicker`.
+* The sheet's button is **Move** on iOS 17 and **Save** on iOS 26.5 and 27.0, and the user can change the name in it. The returned file is the one at the picked place: its name can differ from the suggested one, for example when the system keeps both files. Accented letters in `Name` and `Path` can come back in decomposed Unicode form (NFD), so compare names after `string.Normalize()`.
+* The app can write the file at any time and as often as it needs, also to save it again later, through `OpenStreamForWriteAsync`, `FileIO`, or `System.IO` on its `Path`. `OpenTransactedWriteAsync` isn't supported, as for other files that pickers return on iOS. On iOS 17.6.1, after the user removed the file's download in Files, overwriting it failed with "File exists" until the file was picked again, while reading it still worked.
+* The file keeps access to its place until it is deleted or collected. Keep a reference to the `StorageFile` while you use its `Path`: once the `StorageFile` is collected, writes through the path can be refused. A stream that is already open keeps working.
+* `CachedFileManager.CompleteUpdatesAsync` tells the file provider that the file changed, and returns `FileUpdateStatus.Complete`. It returns `Failed` when the file no longer exists, for example after the user deleted it in Files, or when the file provider can't be told.
+* `DeleteAsync` deletes the user's file.
+* If the app never writes the file, the user finds an empty file at the place they picked.
+* The file's name is the name of `SuggestedSaveFile` if it is set, else `SuggestedFileName`, else a new GUID. `/`, `:` and control characters in it become `_`, whitespace and dots around it are removed, and it is kept within 251 bytes, so that the staged mode's transacted writes can add `.tmp` for their temporary file (see [Saving when the content is ready](#saving-when-the-content-is-ready)). Unless the name already ends with one of the `FileTypeChoices` extensions, the first one is added. Extensions with `/`, `\`, `:`, a control character or `..` are skipped. Without choices, the name's own extension is kept as one only if it is at most 16 bytes, including the dot, and has no whitespace.
+* `SuggestedStartLocation`, `SettingsIdentifier`, `CommitButtonText` and the descriptions of the file type choices have no effect.
+* Cancelling the operation that `PickSaveFileAsync` returns closes the sheet.
+* UIKit can drop the sheet's presentation without notice. This happens when another presentation asked for before it is still appearing (such as a document picker or the share sheet, which wait seconds for their service), or when the controller it is presented from is dismissed before it appears. `PickSaveFileAsync` then throws an `InvalidOperationException` once the other controller has appeared or the presenter is gone.
+* When the app dismisses the sheet, directly or with the controller it was presented from, the pick ends as if the user closed it. It ends about a second after the sheet is gone (longer when the file was already moved, see below), so that a save the user just finished can still come in.
+* When the user closes the sheet, or the pick is cancelled, nothing is left behind.
+* If the sheet has already moved the file when the pick ends without it, because the system reported a cancel after saving or the operation was cancelled just as the user saved, `PickSaveFileAsync` returns `null` or is cancelled as usual, and logs a warning. An empty file is then at the place the user picked, and may have replaced an existing file.
+* When the sheet is gone after moving the file but the system hasn't reported it yet, `PickSaveFileAsync` waits up to 30 seconds for it.
+
+`FileSavePicker` doesn't keep access to the file across launches of the app.
 
 The [FileSavePicker example](#filesavepicker) above works as is.
 
+### Saving when the content is ready
+
+An app that would rather show the sheet once its content is written, such as an export that takes a while, can set `Uno.WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode` to `IosFileSavePickerMode.ExportOnComplete`, for example in the `App` constructor:
+
+```csharp
+#if __IOS__
+Uno.WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode = Uno.IosFileSavePickerMode.ExportOnComplete;
+#endif
+```
+
+In this mode, `PickSaveFileAsync` shows nothing and returns a staged file (see [Staged files](#staged-files)). `CachedFileManager.CompleteUpdatesAsync` then shows the sheet, which saves a copy of it.
+
+> [!IMPORTANT]
+> In the `ExportOnComplete` mode, the app writes a copy in its temporary directory, not the user's file. Writing to the file after `CompleteUpdatesAsync` returned `Complete` doesn't change the saved copy, and saving again means picking a place again. A file that isn't passed to `CompleteUpdatesAsync` is never saved.
+
+* `PickSaveFileAsync` never returns `null`. Only the `StorageFile` it returns, also after it is renamed or moved, presents the sheet: a `StorageFile` for the same path from `GetFileFromPathAsync` is a plain local file, for which `CompleteUpdatesAsync` returns `Complete` without saving anything. The file's name is chosen as in the default mode.
+* `CompleteUpdatesAsync` saves the file as it is on disk when the user saves it (data still buffered in an open stream isn't included). It returns:
+  * `FileUpdateStatus.Complete` when the user saved the file. The saved copy's name can differ from the file's: the user can change it in the sheet, and when they keep an existing file of the same name, the system adds a number to it.
+  * `FileUpdateStatus.Incomplete` when the user closed the sheet without saving the file, or when the app dismissed the sheet, directly or with the controller it was presented from. UIKit doesn't tell the picker about such a dismissal, so `Incomplete` is then returned about a second after the sheet is gone, so that a save the user just finished can still come in.
+  * `FileUpdateStatus.Failed` when the file no longer exists when `CompleteUpdatesAsync` is called, for example after a save or `DeleteAsync`.
+* Cancelling the operation that `CompleteUpdatesAsync` returns closes the sheet. When UIKit drops the sheet's presentation, as described above, `CompleteUpdatesAsync` throws an `InvalidOperationException`, and the file can be completed again.
+* Once the user saved the file, it is deleted with its folder before `CompleteUpdatesAsync` returns `Complete`, as the WebAssembly download picker releases its file's content (a failure to delete it is logged, and the result stays `Complete`). After anything else, the file stays, and calling `CompleteUpdatesAsync` again presents the sheet again. `DeleteAsync` deletes the file and its folder sooner. Files that are left are deleted at the app's next run, the first time it calls `PickSaveFileAsync`.
+
 ### Custom save picker
 
-An app can provide its own implementation, for example, using a combination of a `FolderPicker` and `ContentDialog`. A registered implementation is used instead of the export sheet.
+An app can provide its own implementation, for example, using a combination of a `FolderPicker` and `ContentDialog`. A registered implementation is used instead of the save sheet, in both modes.
 
 To provide your own custom implementation, create a class that implements the `IFileSavePickerExtension`. This class must have a `public` constructor with an `object` parameter. This will actually be an instance of `FileSavePicker` when invoked later. Then implement the `PickSaveFileAsync` method:
 
