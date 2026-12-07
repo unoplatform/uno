@@ -61,6 +61,8 @@ namespace Windows.Storage
 		internal static string? ExportSheetPath => ExportSheet.ShownPath;
 
 		internal static int SavePickerScopesHeld => HeldSaveScopes;
+
+		internal static int CleanUpSavePickerFolder() => CleanUpExportPickerFolder();
 #else
 		internal static Task ExportSheetsIdle => Task.CompletedTask;
 
@@ -92,6 +94,8 @@ namespace Windows.Storage
 		internal static string? ExportSheetPath => null;
 
 		internal static int SavePickerScopesHeld => 0;
+
+		internal static int CleanUpSavePickerFolder() => throw new PlatformNotSupportedException();
 #endif
 	}
 }
