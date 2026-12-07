@@ -1552,6 +1552,32 @@ namespace Microsoft.UI.Xaml.Controls
 			return rect;
 		}
 
+		// Whether an editor's ScrollViewer has a viewport laid out with this block's current text, so that a scroll to one
+		// of its rects lands where the rect will be drawn. Not while the box is collapsed, out of the tree or not arranged yet.
+		internal bool IsLaidOutIn(ScrollViewer scrollViewer)
+		{
+			if (!IsActiveInVisualTree
+				|| scrollViewer.ViewportWidth <= 0
+				|| IsMeasureDirty
+				|| IsArrangeDirty
+				|| scrollViewer.IsMeasureDirty
+				|| scrollViewer.IsArrangeDirty)
+			{
+				return false;
+			}
+
+			// A collapsed box keeps its last viewport and isn't laid out again until it shows.
+			for (var element = (DependencyObject)this; element is not null; element = VisualTreeHelper.GetParent(element))
+			{
+				if (element is UIElement { Visibility: not Visibility.Visible })
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		// The rect to scroll into view for the caret at index, the active end of a selection whose other end is otherEnd: the
 		// caret where it is drawn, and also the selected character beside it on the same line, so that the end of the
 		// highlight comes into view with the caret. Where the line runs one way that character is already on the side the view
