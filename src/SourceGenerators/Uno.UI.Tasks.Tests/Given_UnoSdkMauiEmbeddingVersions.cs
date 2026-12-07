@@ -146,15 +146,5 @@ public class Given_UnoSdkMauiEmbeddingVersions
 			.Save(Path.Join(directory, "Directory.Packages.props"));
 
 	private static void WithDirectory(Action<string> test)
-	{
-		var directory = Directory.CreateTempSubdirectory("uno-sdk-maui-versions-").FullName;
-		try
-		{
-			test(directory);
-		}
-		finally
-		{
-			DotnetMSBuild.TryDeleteDirectory(directory);
-		}
-	}
+		=> DotnetMSBuild.WithTempDirectory("uno-sdk-maui-versions-", test);
 }
