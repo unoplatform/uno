@@ -572,7 +572,9 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var caretRect = displayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness);
+			var selectionEnd = _selection.start + _selection.length;
+			var otherEnd = index == selectionEnd ? _selection.start : index == _selection.start ? selectionEnd : index;
+			var caretRect = displayBlock.ToScrollOffsetSpace(scrollViewer, displayBlock.GetActiveEndRect(index, otherEnd, GetPlainTextLength(), scrollViewer.ViewportWidth));
 			var horizontalOffset = Math.Min(scrollViewer.HorizontalOffset, caretRect.Left);
 			horizontalOffset = Math.Max(horizontalOffset, Math.Ceiling(caretRect.Right - scrollViewer.ViewportWidth + TextBlock.CaretThickness));
 			var verticalOffset = Math.Min(scrollViewer.VerticalOffset, caretRect.Top);
