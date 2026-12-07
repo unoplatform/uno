@@ -1,6 +1,6 @@
-# Weekly ranking of flaky runtime tests across all Uno.UI - CI builds (PRs included), kept in
-# one rolling issue labelled flaky-tests-report. See build/master-health/README.md.
-# No agent runs here; the only input is Azure DevOps test results.
+# Weekly ranking of flaky runtime tests and CI steps across all Uno.UI - CI builds (PRs included),
+# kept in one rolling issue labelled flaky-tests-report. See build/master-health/README.md.
+# No agent runs here; the only inputs are Azure DevOps timelines, logs and test results.
 
 name: Flaky Tests Report
 
@@ -19,6 +19,11 @@ on:
         required: false
         type: number
         default: 3
+      min_commits:
+        description: 'Minimum number of commits a step must both fail and pass on'
+        required: false
+        type: number
+        default: 1
       dry_run:
         description: 'Only write the run summary; do not touch issues'
         required: false
@@ -64,10 +69,12 @@ jobs:
         env:
           DAYS: ${{ inputs.days || 7 }}
           MIN_BRANCHES: ${{ inputs.min_branches || 3 }}
+          MIN_COMMITS: ${{ inputs.min_commits || 1 }}
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: >
           ./build/master-health/flaky-report.ps1
           -Days $env:DAYS
           -MinBranches $env:MIN_BRANCHES
+          -MinCommits $env:MIN_COMMITS
           -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           -DryRun:([bool]::Parse($env:DRY_RUN))

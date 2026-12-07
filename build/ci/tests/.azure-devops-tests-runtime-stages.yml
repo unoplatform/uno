@@ -144,7 +144,7 @@ stages:
       apiLevel: 36
 
 - stage: runtime_tests_skia_ios
-  displayName: Tests - iOS
+  displayName: Tests - iOS (R2R)
   # Builds from source and never consumes native-assets-macos, so it need not wait for that stage.
   dependsOn:
     - Setup
@@ -184,6 +184,56 @@ stages:
       appEnvironment: 'UNO_WEBGPU=1 UNO_WEBGPU_LOG=warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
       condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+
+- stage: runtime_tests_skia_ios_nativeaot
+  displayName: Tests - iOS (NativeAOT)
+  # Master only, build included: it takes about three times as long as the ReadyToRun build.
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  # Builds from source and never consumes native-assets-macos, so it need not wait for that stage.
+  dependsOn:
+    - Setup
+
+  jobs:
+  - template: .azure-devops-tests-ios-build.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Tests_Build_iOS_NativeAOT'
+      nativeAot: true
+      artifactName: 'samplesapp-ios-skia-nativeaot'
+  - template: .azure-devops-tests-ios.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      buildJobName: 'Skia_Tests_Build_iOS_NativeAOT'
+      runtimeFlavor: 'NativeAOT'
+      variant: 'skia-nativeaot'
+
+  # The same app on the WebGPU backend, on the simulator's Metal.
+  - template: .azure-devops-tests-ios.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      buildJobName: 'Skia_Tests_Build_iOS_NativeAOT'
+      runtimeFlavor: 'NativeAOT'
+      renderer: 'WebGPU'
+      variant: 'webgpu-nativeaot'
+      appEnvironment: 'UNO_WEBGPU=1 UNO_WEBGPU_LOG=warn'
 
 # Disable tvOS for now. CI fails on tvOS because it cannot run on the simulator on xcode-27
 # https://github.com/unoplatform/uno/issues/25659
@@ -248,6 +298,22 @@ stages:
       renderer: 'WebGPU'
       testRunTitle: 'Linux (JIT) WebGPU Runtime Tests'
       testResultLabel: '-webgpu'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useXvfb: 'false'
+      useWeston: 'true'
+      runSnapshotTests: false
+      jobPrefix: 'Skia_Linux_Wayland'
+      testRunTitle: 'Linux Wayland Skia Runtime Tests'
+      testResultLabel: '-wayland'
 
 - stage: runtime_tests_skia_linux_framebuffer
   displayName: Tests - Desktop Linux Framebuffer (JIT)

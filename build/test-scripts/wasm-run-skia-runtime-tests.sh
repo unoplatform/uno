@@ -146,12 +146,12 @@ RESULTS_WAIT_SECONDS=$(( ${UNO_TEST_RESULTS_TIMEOUT_MINUTES:-35} * 60 ))
 WAITED=0
 while ! test -f "$RESULTS_FILE"; do
     if [ $WAITED -ge $RESULTS_WAIT_SECONDS ]; then
-        echo "##vso[task.logissue type=error]UNOBLD005: The runtime tests did not produce $RESULTS_FILE within $((RESULTS_WAIT_SECONDS / 60)) minutes. The app started (the canary file exists) but the run never completed."
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD005: The runtime tests did not produce $RESULTS_FILE within $((RESULTS_WAIT_SECONDS / 60)) minutes. The app started (the canary file exists) but the run never completed.")
         exit 1
     fi
     # A failed Mono assertion aborts the runtime: the results file will never be written.
     if RUNTIME_ABORT=$(grep -a -F -m1 '[MONO] * Assertion at' "$CHROME_LOG"); then
-        echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime aborted during the runtime tests: $RUNTIME_ABORT"
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime aborted during the runtime tests: $RUNTIME_ABORT")
         exit 1
     fi
     sleep 10
@@ -167,7 +167,7 @@ echo "Running NUnitTransformTool"
 dotnet run fail-empty $RESULTS_FILE
 
 if [ $? -eq 0 ]; then
-	dotnet run list-failed $RESULTS_FILE $UNO_TESTS_FAILED_LIST
+	dotnet run list-failed $RESULTS_FILE $UNO_TESTS_FAILED_LIST --report
 fi
 
 popd

@@ -103,8 +103,9 @@ internal static class FontDetailsCache
 		try
 		{
 			using var stream = await AppDataUriEvaluator.ToStream(uri, CancellationToken.None);
-			// LoadFontFile reads synchronously; keep that file I/O off the UI thread, as the async copy did.
-			return await Task.Run(() => FontProvider.LoadFontFile(stream));
+			// Loaded inline on purpose: a load that completes after the first layout makes every TextBlock using the
+			// font re-measure (OnFontLoaded), which costs far more at startup than reading the file here.
+			return FontProvider.LoadFontFile(stream);
 		}
 		catch (Exception e)
 		{

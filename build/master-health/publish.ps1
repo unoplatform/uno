@@ -1,65 +1,65 @@
-# Files, refreshes, reopens and closes master-health issues from collect.ps1's state.json, and
-# outputs the new issues the fix job should attempt. Needs GH_TOKEN with issues: write.
+# Opens, rewrites or closes the one issue that tracks master's breaks, from collect.ps1's
+# state.json, and outputs the new breaks the fix job should attempt. Needs GH_TOKEN with
+# issues: write.
 param(
 	[Parameter(Mandatory)][string]$StateDir,
-	[int]$MaxNewIssues = 5,
 	[int]$MaxFixes = 2,
 	[switch]$DryRun)
 
 Import-Module "$PSScriptRoot/MasterHealth.psm1" -Force
 
 $state = Get-Content -LiteralPath (Join-Path $StateDir 'state.json') -Raw | ConvertFrom-Json -Depth 64
-$issues = @(Invoke-Gh @('issue', 'list', '--state', 'all', '--label', 'master-health', '--limit', '300', '--json', 'number,state,body,closedAt') | ConvertFrom-Json)
-$open = @($issues | Where-Object state -EQ 'OPEN')
-$closed = @($issues | Where-Object state -EQ 'CLOSED')
-$actions = @(Select-IssueActions -Confirmed @($state.confirmed) -OpenIssues $open -ClosedIssues $closed -Builds @($state.builds) -MaxNew $MaxNewIssues)
+$open = @(Invoke-Gh @('issue', 'list', '--state', 'open', '--label', 'master-health', '--limit', '300', '--json', 'number,title,body') | ConvertFrom-Json)
+$plan = Select-StatusAction -Confirmed @($state.confirmed) -OpenIssues $open -Builds @($state.builds) -MaxFixes $MaxFixes
+$runUrl = "$(Get-Prop $state 'runUrl' '')"
 
-$fixes = [System.Collections.Generic.List[object]]::new()
-Write-Summary '## Issues'
+Write-Summary '## Issue'
 Write-Summary ''
-if ($actions.Count -eq 0) { Write-Summary 'Nothing to file, refresh or close.' }
-
-foreach ($a in $actions) {
-	$c = $a.Confirmed
-	if ($DryRun) { Write-Summary "- (dry run) $($a.Action) $(if ($a.Number) { "#$($a.Number)" }) $($a.Signature)"; continue }
-	switch ($a.Action) {
-		'create' {
-			$labels = @('master-health', 'kind/bug', 'priority/urgent')
-			if ($c.kind -ne 'test') { $labels += 'area/ci' }
-			$ghArgs = @('issue', 'create', '--title', $c.title, '--body-file', (Write-BodyFile $c.body))
-			foreach ($l in $labels) { $ghArgs += @('--label', $l) }
-			$number = [int](("$(Invoke-Gh $ghArgs)".Trim() -split '/')[-1])
-			Write-Summary "- Filed #${number}: $($c.title)"
-			if (-not $c.isInfra) {
-				$fixes.Add([ordered]@{ issue = $number; key = $c.key; title = $c.title; goodSha = $c.goodSha; badSha = $c.badSha })
-			}
-		}
-		'reopen' {
-			Invoke-Gh @('issue', 'reopen', "$($a.Number)") | Out-Null
-			Invoke-Gh @('issue', 'edit', "$($a.Number)", '--title', $c.title, '--body-file', (Write-BodyFile $c.body)) | Out-Null
-			Invoke-Gh @('issue', 'comment', "$($a.Number)", '--body', 'This is failing on `master` again, so the master health workflow reopened it.') | Out-Null
-			Write-Summary "- Reopened #$($a.Number): $($c.title)"
-		}
-		'update' {
-			$current = "$(($open | Where-Object number -EQ $a.Number).body)"
-			if ($current.Trim() -ne "$($c.body)".Trim()) {
-				Invoke-Gh @('issue', 'edit', "$($a.Number)", '--body-file', (Write-BodyFile $c.body)) | Out-Null
-				Write-Summary "- Refreshed #$($a.Number)"
-			}
-			else { Write-Summary "- #$($a.Number) unchanged" }
-		}
-		'close' {
-			$latest = @($state.builds | Select-Object -First 2 | ForEach-Object { "[$($_.Number)]($($_.Url))" }) -join ' and '
-			$body = "``master`` builds $latest ran this without the failure, so the master health workflow is closing it. It reopens the issue if the failure comes back."
-			Invoke-Gh @('issue', 'comment', "$($a.Number)", '--body', $body) | Out-Null
-			Invoke-Gh @('issue', 'close', "$($a.Number)", '--reason', 'completed') | Out-Null
-			Write-Summary "- Closed #$($a.Number) (recovered)"
-		}
-		'pending' { Write-Summary "- #$($a.Number) stays closed: the newest failing build was queued before it was closed, so it cannot contain the fix yet." }
-		'skip' { Write-Summary "- Not filed (more than $MaxNewIssues new failures in one run): $($c.title)" }
-	}
+$number = $plan.Number
+if ($plan.Action -in 'create', 'update') {
+	$title = Format-StatusTitle @($plan.Breaks + $plan.Lingering)
+	$body = Format-StatusBody -Breaks $plan.Breaks -Intermittent $plan.Intermittent -Lingering $plan.Lingering -Attempted $plan.Attempted -Builds @($state.builds) -RunUrl $runUrl
 }
 
-$selected = @($fixes | Select-Object -First $MaxFixes)
-Set-Output 'fixes' (ConvertTo-Json -InputObject $selected -Compress -AsArray -Depth 5)
-Set-Output 'has_fixes' $(if ($selected.Count -gt 0) { 'true' } else { 'false' })
+if ($DryRun) {
+	Write-Summary "- (dry run) $($plan.Action) $(if ($number) { "#$number" }): $($plan.Breaks.Count) breaks, $($plan.Intermittent.Count) intermittent, $($plan.Lingering.Count) waiting to recover; would close $(@($plan.Legacy + $plan.Duplicates) -join ', ')"
+	Set-Output 'fixes' '[]'
+	Set-Output 'has_fixes' 'false'
+	return
+}
+
+switch ($plan.Action) {
+	'create' {
+		$ghArgs = @('issue', 'create', '--title', $title, '--body-file', (Write-BodyFile $body), '--label', 'master-health', '--label', 'kind/bug', '--label', 'priority/urgent')
+		$number = [int](("$(Invoke-Gh $ghArgs)".Trim() -split '/')[-1])
+		Write-Summary "- Opened #${number}: $title"
+	}
+	'update' {
+		$current = $open | Where-Object number -EQ $number
+		$edit = @('issue', 'edit', "$number")
+		if ("$($current.body)".Trim() -ne $body.Trim()) { $edit += @('--body-file', (Write-BodyFile $body)) }
+		if ("$($current.title)" -ne $title) { $edit += @('--title', $title) }
+		if ($edit.Count -gt 3) { Invoke-Gh $edit | Out-Null; Write-Summary "- Refreshed #${number}: $title" }
+		else { Write-Summary "- #$number unchanged" }
+	}
+	'close' {
+		$latest = @($state.builds | Select-Object -First 2 | ForEach-Object { "[$($_.Number)]($($_.Url))" }) -join ' and '
+		$note = if ($plan.Intermittent.Count -gt 0) { " $($plan.Intermittent.Count) intermittent failure(s) are left to the weekly flaky tests report." } else { '' }
+		$comment = "Every break listed here passed again (latest ``master`` builds: $latest), so the master health workflow is closing this issue. The next failure opens a new one.$note"
+		Invoke-Gh @('issue', 'comment', "$number", '--body', $comment) | Out-Null
+		Invoke-Gh @('issue', 'close', "$number", '--reason', 'completed') | Out-Null
+		Write-Summary "- Closed #$number (master recovered)"
+	}
+	default { Write-Summary '- No breaks on master.' }
+}
+
+foreach ($n in @($plan.Legacy + $plan.Duplicates)) {
+	$where = if ($number -and $plan.Action -ne 'close') { "#$number, which lists every current break" } else { 'one issue per red streak, opened on the next failure' }
+	Invoke-Gh @('issue', 'comment', "$n", '--body', "The master health workflow now tracks ``master`` in a single issue: $where. Closing this one.") | Out-Null
+	Invoke-Gh @('issue', 'close', "$n", '--reason', 'not planned') | Out-Null
+	Write-Summary "- Closed #$n (folded into the status issue)"
+}
+
+$fixes = @($plan.Fixes | ForEach-Object { [ordered]@{ issue = $number; key = $_.key; title = $_.title; goodSha = $_.goodSha; badSha = $_.badSha } })
+Set-Output 'fixes' (ConvertTo-JsonArray $fixes)
+Set-Output 'has_fixes' $(if ($fixes.Count -gt 0) { 'true' } else { 'false' })
