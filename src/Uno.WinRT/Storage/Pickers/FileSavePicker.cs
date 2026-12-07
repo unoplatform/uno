@@ -87,9 +87,13 @@ namespace Windows.Storage.Pickers
 		/// To save the content of the file, your app must write the content to this <see cref="StorageFile"/>.
 		/// </returns>
 		/// <remarks>
-		/// On iOS, unless an <c>IFileSavePickerExtension</c> is registered, this shows nothing: it returns
-		/// a new empty file in the app's temporary directory, and <see cref="CachedFileManager.CompleteUpdatesAsync"/> saves a copy of it with
-		/// the system's export sheet, then deletes it.
+		/// On iOS, unless an <c>IFileSavePickerExtension</c> is registered, this shows the system's save sheet and returns an empty file at
+		/// the place the user picked, or <see langword="null"/> when the user closes the sheet without saving. The app can write that file at
+		/// any time, as often as it needs.
+		/// Only when <see cref="global::Uno.WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode"/> is
+		/// <see cref="global::Uno.IosFileSavePickerMode.ExportOnComplete"/> does it show nothing: it then returns a new empty file in the app's
+		/// temporary directory, and <see cref="CachedFileManager.CompleteUpdatesAsync"/> saves a copy of it with the system's export sheet, then
+		/// deletes it.
 		/// </remarks>
 		public IAsyncOperation<StorageFile?> PickSaveFileAsync() =>
 			AsyncOperation.FromTask(cancellationToken => PickSaveFileTaskAsync(cancellationToken));

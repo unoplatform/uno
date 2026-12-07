@@ -12,6 +12,6 @@ public static partial class CachedFileManager
 	{
 		token.ThrowIfCancellationRequested();
 
-		return (file as StorageFile)?.ExportAsync(token) ?? Task.FromResult(FileUpdateStatus.Complete);
+		return (file as StorageFile)?.CompleteSavePickerUpdatesAsync(token) ?? Task.FromResult(FileUpdateStatus.Complete);
 	}
 }
