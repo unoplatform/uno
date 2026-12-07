@@ -125,7 +125,6 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 	{
 		var loopbackUri = context.Request.Url;
 		var originalUri = loopbackUri is null ? null : RebuildOriginalUri(loopbackUri);
-		Console.Error.WriteLine($"[webres] loopback {context.Request.RawUrl} -> {originalUri?.AbsoluteUri ?? "<unmapped>"}");
 		if (originalUri is null)
 		{
 			context.Response.StatusCode = 400;
@@ -136,7 +135,10 @@ public partial class X11NativeWebView : ISupportsWebResourceRequested
 		if (MatchesFilter(originalUri.AbsoluteUri, WebResourceContextHelper.DetermineResourceContext(originalUri.AbsoluteUri)))
 		{
 			var response = await RaiseWebResourceRequestedAsync(context, originalUri, token);
-			Console.Error.WriteLine($"[webres] handler response for {originalUri}: {(response is null ? "none" : $"{response.StatusCode} content={response.Content?.Size ?? 0}")}");
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"[webres] answered {originalUri}: {(response is null ? "the app left it to the network" : "content supplied by the app")}");
+			}
 			if (response is not null)
 			{
 				await WriteAsync(context.Response, response, token);
