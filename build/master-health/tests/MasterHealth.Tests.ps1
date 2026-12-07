@@ -93,6 +93,7 @@ BeforeAll {
 		param($Id = 100, [string[]]$Without = @())
 		$timeline = New-SampleTimeline
 		$timeline.records = @($timeline.records | Where-Object { $Without -notcontains $_.id })
+		if ($Without -contains 'tests') { $timeline.records | Where-Object id -EQ 'p2' | ForEach-Object { $_.result = 'succeeded' } }
 		$results = if ($Without -contains 'tests') { @() } else { New-SampleResults }
 		New-BuildSnapshot -Build (New-AdoBuild $Id) -Timeline $timeline -FailedResults $results -Runs (New-SampleRuns)
 	}
@@ -770,6 +771,27 @@ Describe 'Breaks vs flickers' {
 		Test-Recovered -Builds @($builds[0], $builds[2]) -Signature 'test:x' -Phases @('linux.WebGpu') | Should -BeFalse
 	}
 
+	It 'needs every tracked phase to have run tests' {
+		$linuxOnly = New-LaneBuild 10 @() -Ran @('linux.Skia', 'mac.Skia') -Passed @('linux.Skia')
+		(Get-LanePasses -Signatures @('test:x') -Phases @('linux.Skia', 'mac.Skia') -Builds @($linuxOnly)).Ran | Should -Be 0
+		(Get-LanePasses -Signatures @('test:x') -Phases @('linux.Skia') -Builds @($linuxOnly)).Ran | Should -Be 1
+	}
+
+	It 'does not recover over builds that failed before running the tests' {
+		$builds = @(
+			(New-LaneBuild 3 @() -Passed @('linux.Skia')),
+			(New-LaneBuild 2 @() -Passed @('linux.Skia')))
+		Test-Recovered -Builds $builds -Signature 'test:x' -Phases @('linux.WebGpu') | Should -BeFalse
+	}
+
+	It 'ignores comparisons that touch the files of the break or are unknown' {
+		$clean = [pscustomobject]@{ files = @('src/other.cs') }
+		Test-IndependentOfBreak -BreakFiles @('src/a.cs') -Comparison $clean | Should -BeTrue
+		Test-IndependentOfBreak -BreakFiles @('src/a.cs') -Comparison ([pscustomobject]@{ files = @('src/a.cs') }) | Should -BeFalse
+		Test-IndependentOfBreak -BreakFiles $null -Comparison $clean | Should -BeFalse
+		Test-IndependentOfBreak -BreakFiles @('src/a.cs') -Comparison $null | Should -BeFalse
+	}
+
 	It 'groups failures without a last good build only within one test class' {
 		$a = New-LaneFailure 'N.Given_A.When_1' 'linux.WebGpu'
 		$b = New-LaneFailure 'N.Given_A.When_2' 'linux.WebGpu'
@@ -803,7 +825,7 @@ Describe 'Status issue' {
 			[pscustomobject]@{ number = $Number; title = 'Master CI is failing: x'; body = "x`n$(Format-StatusMarker -Breaks $Breaks -Attempted $Attempted)" }
 		}
 		function New-LegacyIssue { param($Number, $Sig) [pscustomobject]@{ number = $Number; body = "x`n<!-- master-health {`"signature`":`"$Sig`",`"phases`":[`"a.b`"]} -->" } }
-		function New-StateBuild { param($Id, [string[]]$Sigs = @()) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Signatures = $Sigs; RanPhases = @('a.b') } }
+		function New-StateBuild { param($Id, [string[]]$Sigs = @()) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Signatures = $Sigs; RanPhases = @('a.b'); PassedPhases = @('a.b') } }
 	}
 
 	It 'opens one issue for every break and attempts the new ones' {
@@ -846,6 +868,14 @@ Describe 'Status issue' {
 		$other.phases = @('c.d')
 		$p = Select-StatusAction -Confirmed @($other) -OpenIssues @($open)
 		$p.Fixes.Count | Should -Be 1
+	}
+
+	It 'keeps a break awaiting recovery in one lane when the same test is confirmed in another' {
+		$open = New-StatusIssue 5 -Breaks @((New-Break 'x'))
+		$other = New-Break 'x'
+		$other.phases = @('c.d')
+		$p = Select-StatusAction -Confirmed @($other) -OpenIssues @($open) -Builds @((New-StateBuild 2 @('x')), (New-StateBuild 1 @('x')))
+		$p.Lingering.phases | Should -Be @('a.b')
 	}
 
 	It 'closes once every break passed again' {
