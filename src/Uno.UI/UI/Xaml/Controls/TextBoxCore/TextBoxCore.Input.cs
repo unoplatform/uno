@@ -1159,7 +1159,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				index = Math.Clamp(caretDragIndex, 0, Text.Length);
 			}
 
-			var caretRect = TextBoxView.DisplayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness);
+			var displayBlock = TextBoxView.DisplayBlock;
+			var caretRect = displayBlock.ToScrollOffsetSpace(sv, displayBlock.GetActiveEndRect(index, putSelectionEndInVisibleViewport && _caretDragPreviewIndex is null ? selectionStart : index, Text.Length, sv.ViewportWidth));
 
 			// Because the caret is only a single-pixel wide, and because screens can't draw in fractions of a pixel,
 			// we need to add Math.Ceiling to ensure that the caret is (fully) included in the visible viewport. This
