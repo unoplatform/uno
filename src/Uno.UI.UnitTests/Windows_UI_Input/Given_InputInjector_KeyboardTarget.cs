@@ -7,7 +7,7 @@ using Windows.UI.Input.Preview.Injection;
 
 namespace Uno.UI.Tests.Windows_UI_Input;
 
-[TestClass]
+[UITestClass]
 public class Given_InputInjector_KeyboardTarget
 {
 	[TestMethod]
