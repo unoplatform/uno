@@ -122,10 +122,15 @@ public class Given_WasmSemanticPositioning
 	}
 
 	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27342")]
-	public async Task When_Repeater_Item_Is_Shown_Then_It_And_Following_Items_Are_Exposed_Where_Painted()
+	public async Task When_Repeater_Item_Is_Shown_Then_It_And_Following_Items_Are_Exposed_Where_Painted(bool enableAccessibilityBeforeLoad)
 	{
-		await EnsureAccessibilityEnabledAsync();
+		if (enableAccessibilityBeforeLoad)
+		{
+			await EnsureAccessibilityEnabledAsync();
+		}
 
 		var shownFirst = new NavigationViewItem { Content = "Shown first", Visibility = Visibility.Collapsed };
 		var shownSecond = new NavigationViewItem { Content = "Shown second", Visibility = Visibility.Collapsed };
@@ -141,8 +146,14 @@ public class Given_WasmSemanticPositioning
 			MenuItems = { new NavigationViewItem { Content = "First" }, shownFirst, shownSecond, following },
 		};
 		await UITestHelper.Load(new Grid { Width = 600, Height = 400, Children = { navigationView } });
+		if (!enableAccessibilityBeforeLoad)
+		{
+			EnableAccessibilityThroughDom();
+		}
+
 		await UITestHelper.WaitFor(() => SemanticElementExists(following), message: "The visible menu items should be exposed.");
 		await AssertSemanticRectMatchesAsync(following);
+		var followingTopBefore = GetSemanticElementRect(following)!.Value.Y;
 
 		shownFirst.Visibility = Visibility.Visible;
 		shownSecond.Visibility = Visibility.Visible;
@@ -151,7 +162,19 @@ public class Given_WasmSemanticPositioning
 		await AssertSemanticRectMatchesAsync(shownFirst);
 		await AssertSemanticRectMatchesAsync(shownSecond);
 		await AssertSemanticRectMatchesAsync(following);
+		Assert.IsTrue(GetSemanticElementRect(following)!.Value.Y > followingTopBefore + 1, "The following item should move down below the shown items.");
+		Assert.IsTrue(PrecedesInDom(shownFirst, shownSecond) && PrecedesInDom(shownSecond, following), "The shown items should be read in list order.");
+
+		shownFirst.Visibility = Visibility.Collapsed;
+		await UITestHelper.WaitForIdle();
+
+		await UITestHelper.WaitFor(() => GetSemanticElementRect(shownFirst) is not { Height: > 0 }, message: "The collapsed item's node should be hidden.");
+		await AssertSemanticRectMatchesAsync(shownSecond);
+		await AssertSemanticRectMatchesAsync(following);
 	}
+
+	private static bool PrecedesInDom(UIElement first, UIElement second)
+		=> InvokeBrowserJs($"(function(){{const a = document.getElementById('{GetSemanticElementId(first)}'); const b = document.getElementById('{GetSemanticElementId(second)}'); return a && b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? '1' : '0'; }})()") == "1";
 
 	private static async Task AssertSemanticRectMatchesAsync(FrameworkElement element)
 	{
