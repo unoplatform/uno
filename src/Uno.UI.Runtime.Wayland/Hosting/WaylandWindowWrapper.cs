@@ -230,11 +230,17 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 
 	internal double Scale => RasterizationScale > 0 ? RasterizationScale : 1;
 
-	// UI thread. Minimized is not reported by xdg-shell: it is assumed from the request until the next activation.
+	// UI thread. xdg-shell has no minimized state: it is assumed from our request until the next activation, or from the
+	// compositor suspending the unfocused window (GNOME, KDE and COSMIC do so when it is minimized, but also when it is
+	// on another workspace and, on some, when it is covered).
 	internal OverlappedPresenterState PresenterState
-		=> _minimizeRequested ? OverlappedPresenterState.Minimized
+		=> IsMinimized ? OverlappedPresenterState.Minimized
 			: (_uiStates & WaylandToplevelStates.Maximized) != 0 ? OverlappedPresenterState.Maximized
 			: OverlappedPresenterState.Restored;
+
+	private bool IsMinimized
+		=> _minimizeRequested
+			|| (_uiStates & (WaylandToplevelStates.Suspended | WaylandToplevelStates.Activated)) == WaylandToplevelStates.Suspended;
 
 	internal void SetDisplayInformationExtension(WaylandDisplayInformationExtension extension) => _displayInformation = extension;
 
@@ -405,7 +411,7 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		{
 			return false;
 		}
-		var stateChanged = !_minimizeRequested;
+		var stateChanged = !IsMinimized;
 		_minimizeRequested = true;
 		Post(() => _toplevel.SetMinimized());
 		return stateChanged;
@@ -418,7 +424,7 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 			_toplevel.UnsetMaximized();
 		});
 		// A minimized window can only come back through activation.
-		if (activateWindow || _minimizeRequested)
+		if (activateWindow || IsMinimized)
 		{
 			Activate();
 		}
@@ -941,13 +947,13 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 	private bool StageStates(WaylandToplevelStates states)
 	{
 		var previousStates = _uiStates;
-		var wasMinimized = _minimizeRequested;
+		var wasMinimized = IsMinimized;
 		_uiStates = states;
 		if ((states & WaylandToplevelStates.Activated) != 0)
 		{
 			_minimizeRequested = false;
 		}
-		return WaylandToplevelStateParser.HasPresenterChanged(previousStates, states, wasMinimized, _minimizeRequested);
+		return WaylandToplevelStateParser.HasPresenterChanged(previousStates, states, wasMinimized, IsMinimized);
 	}
 
 	// UI thread.
