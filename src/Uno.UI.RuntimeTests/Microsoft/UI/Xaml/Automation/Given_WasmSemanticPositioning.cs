@@ -121,6 +121,38 @@ public class Given_WasmSemanticPositioning
 		await AssertSemanticRectMatchesAsync(target);
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27342")]
+	public async Task When_Repeater_Item_Is_Shown_Then_It_And_Following_Items_Are_Exposed_Where_Painted()
+	{
+		await EnsureAccessibilityEnabledAsync();
+
+		var shownFirst = new NavigationViewItem { Content = "Shown first", Visibility = Visibility.Collapsed };
+		var shownSecond = new NavigationViewItem { Content = "Shown second", Visibility = Visibility.Collapsed };
+		var following = new NavigationViewItem { Content = "Following" };
+		var navigationView = new NavigationView
+		{
+			PaneDisplayMode = NavigationViewPaneDisplayMode.LeftCompact,
+			IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
+			IsSettingsVisible = false,
+			IsPaneToggleButtonVisible = false,
+			Width = 600,
+			Height = 400,
+			MenuItems = { new NavigationViewItem { Content = "First" }, shownFirst, shownSecond, following },
+		};
+		await UITestHelper.Load(new Grid { Width = 600, Height = 400, Children = { navigationView } });
+		await UITestHelper.WaitFor(() => SemanticElementExists(following), message: "The visible menu items should be exposed.");
+		await AssertSemanticRectMatchesAsync(following);
+
+		shownFirst.Visibility = Visibility.Visible;
+		shownSecond.Visibility = Visibility.Visible;
+		await UITestHelper.WaitForIdle();
+
+		await AssertSemanticRectMatchesAsync(shownFirst);
+		await AssertSemanticRectMatchesAsync(shownSecond);
+		await AssertSemanticRectMatchesAsync(following);
+	}
+
 	private static async Task AssertSemanticRectMatchesAsync(FrameworkElement element)
 	{
 		var expected = element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
