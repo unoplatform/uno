@@ -373,6 +373,11 @@ then
 		if [ -n "$SIMCTL_CHILD_UITEST_RUNTIME_TESTS_FILTER" ]; then
 			echo "Tests to run: $SIMCTL_CHILD_UITEST_RUNTIME_TESTS_FILTER"
 		fi
+	else
+		export SIMCTL_CHILD_UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/pr-runtime-tests-scope.sh`
+		if [ -n "$SIMCTL_CHILD_UITEST_RUNTIME_TESTS_FILTER" ]; then
+			echo "Pull request: running only the tests that reach platform code"
+		fi
 	fi
 
 	# Stream the app's unified log to a file. The device log is only collected during teardown, which

@@ -9,6 +9,7 @@ using UnhandledExceptionEventArgs = Microsoft.UI.Xaml.UnhandledExceptionEventArg
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_DispatcherTimer
 {

@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// HeadingLevel change.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleHeading
 {
 #if HAS_UNO

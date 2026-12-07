@@ -441,6 +441,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_IndicatorSelect_Mid_Animation_Indicator_Clipped_To_Own_Bounds()
 	{
 		using var _ = ListViewBaseItemChromeRuntimeFeatures.Override(forceRounded: true, forceSelectionIndicatorVisual: true, forceSelectionIndicatorModeInline: true);

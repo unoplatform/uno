@@ -202,6 +202,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		[DataRow(0)]
 		[DataRow(-30)]
+		[PlatformSensitive]
 		public async Task When_Two_Paragraphs_Same_Color(int offset)
 		{
 			var SUT = new RichTextBlock

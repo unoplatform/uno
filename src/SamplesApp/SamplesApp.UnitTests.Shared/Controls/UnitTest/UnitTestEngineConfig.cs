@@ -14,6 +14,11 @@ public class UnitTestEngineConfig
 
 	public bool IsRunningIgnored { get; set; }
 
+	/// <summary>
+	/// Runs only the tests that <see cref="Uno.UI.RuntimeTests.PlatformTestScope"/> keeps for targets other than Win32.
+	/// </summary>
+	public bool IsPlatformScope { get; set; }
+
 	public bool IsUnloadingTestContent { get; set; }
 
 	public int Iterations { get; set; } = 1;
