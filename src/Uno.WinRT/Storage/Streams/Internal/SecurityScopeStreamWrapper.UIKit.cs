@@ -2,6 +2,8 @@
 
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Foundation;
 using Uno.Storage.Internal;
 
@@ -18,7 +20,16 @@ namespace Uno.Storage.Streams.Internal
 		{
 			_url = url;
 			_securityScope = _url.BeginSecurityScopedAccess();
-			_innerStream = streamBuilder();
+			try
+			{
+				_innerStream = streamBuilder();
+			}
+			catch
+			{
+				ReleaseScope();
+				GC.SuppressFinalize(this);
+				throw;
+			}
 		}
 
 		public override bool CanRead => _innerStream.CanRead;
@@ -45,15 +56,57 @@ namespace Uno.Storage.Streams.Internal
 
 		public override void Write(byte[] buffer, int offset, int count) => _innerStream.Write(buffer, offset, count);
 
-		public override void Close()
-		{
-			_innerStream.Close();
-		}
-
 		protected override void Dispose(bool disposing)
 		{
-			_securityScope?.Dispose();
-			_securityScope = null;
+			try
+			{
+				if (disposing)
+				{
+					// The final flush still writes, so it must run inside the scope.
+					_innerStream.Dispose();
+				}
+			}
+			finally
+			{
+				ReleaseScope();
+				base.Dispose(disposing);
+			}
 		}
+
+		public override async ValueTask DisposeAsync()
+		{
+			try
+			{
+				await _innerStream.DisposeAsync().ConfigureAwait(false);
+			}
+			finally
+			{
+				ReleaseScope();
+				GC.SuppressFinalize(this);
+			}
+		}
+
+		// A stream that was never disposed: its buffered writes are flushed inside the scope before the scope is released,
+		// since the inner stream's own finalizer may run after this one.
+		~SecurityScopeStreamWrapper()
+		{
+			try
+			{
+				if (_innerStream.CanWrite)
+				{
+					_innerStream.Flush();
+				}
+			}
+			catch
+			{
+				// As a stream's finalizer does, a failed final flush is dropped.
+			}
+			finally
+			{
+				ReleaseScope();
+			}
+		}
+
+		private void ReleaseScope() => Interlocked.Exchange(ref _securityScope, null)?.Dispose();
 	}
 }
