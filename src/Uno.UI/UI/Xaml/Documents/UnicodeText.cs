@@ -132,7 +132,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	// Per-run formatting shared by every cluster of the run. RichEditBox-only state sits behind one reference, null for
 	// plain TextBlock/TextBox runs.
-	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, TextDecorations decorations, float characterSpacing, RichRunState? rich)
+	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, bool directionMark, TextDecorations decorations, float characterSpacing, RichRunState? rich)
 	{
 		public global::Windows.UI.Color? background => rich?.Background;
 		public bool hidden => rich?.Hidden ?? false;

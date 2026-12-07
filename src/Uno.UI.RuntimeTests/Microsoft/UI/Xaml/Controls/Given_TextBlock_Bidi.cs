@@ -70,6 +70,28 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
+	public async Task When_Run_FlowDirection_Set_To_Control_Direction_Marks_It()
+	{
+		// The run's FlowDirection is the control's, but set: WinUI puts an RLM at each end of it, so the paragraph is
+		// right-to-left and the period moves to the left of "Hello world".
+		var sut = CreateTextBlock(FlowDirection.RightToLeft, R("Hello world", Colors.Blue, FlowDirection.RightToLeft), R(".", Colors.Red));
+		sut.Width = 300;
+
+		try
+		{
+			var (_, bitmap) = await Show(sut);
+			var text = InkX(bitmap, Colors.Blue);
+			var period = InkX(bitmap, Colors.Red);
+
+			Assert.IsTrue(period.Max < text.Min, $"The period ({period}) should be drawn left of \"Hello world\" ({text}).");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[DataRow("RLO")]
 	[DataRow("RLO with a differing run")]
 	[DataRow("RLE with a trailing neutral")]
