@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -126,7 +126,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator.Utils
 						}
 						else if (argument is XBindLiteralArgument literalArgument)
 						{
-							_builder.Append(literalArgument.LiteralArgument);
+							_builder.Append(EscapeLiteral(literalArgument.LiteralArgument));
 						}
 						else
 						{
@@ -155,6 +155,25 @@ namespace Uno.UI.SourceGenerators.XamlGenerator.Utils
 				}
 
 				throw new Exception("Unexpected XBindRoot");
+			}
+
+			/// <summary>
+			/// Escapes a quoted literal taken verbatim from a x:Bind invocation such as
+			/// <c>ToString('HH\:mm')</c>: the text still carries XAML escaping, not C#'s, so emitting it
+			/// as-is produces an invalid escape sequence in the generated file.
+			/// </summary>
+			private static string EscapeLiteral(string literal)
+			{
+				if (literal.Length < 2 || literal[0] != '"' || literal[literal.Length - 1] != '"')
+				{
+					return literal;
+				}
+
+				var inner = literal.Substring(1, literal.Length - 2)
+					.Replace("\\", "\\\\")
+					.Replace("\"", "\\\"");
+
+				return "\"" + inner + "\"";
 			}
 
 			public void BuildPath(XBindPath path, StringBuilder? propertyBuilder, bool isType = false)
