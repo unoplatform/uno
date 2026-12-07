@@ -3,10 +3,12 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Versioning;
 using System.Xml.Linq;
 using AwesomeAssertions;
 using Uno.UI.DevServer.Cli.Helpers;
+using Uno.UI.DevServer.Cli.Mcp.Setup;
 
 namespace Uno.UI.DevServer.Cli.Tests;
 
@@ -172,6 +174,116 @@ public class Given_UnoToolsLocator
 	}
 
 	[TestMethod]
+	[Description("An x64 host .exe next to an ARM64 dotnet must not be launched directly: the " +
+		"emulated x64 host cannot load the ARM64 SDK's MSBuild assemblies and Hot Reload is " +
+		"disabled. The managed .dll runs on the dotnet found on PATH instead.")]
+	[DataRow(Machine.Amd64, Machine.Arm64, ".dll")]
+	[DataRow(Machine.Arm64, Machine.Amd64, ".dll")]
+	[DataRow(Machine.Amd64, Machine.Amd64, ".exe")]
+	[DataRow(Machine.Arm64, Machine.Arm64, ".exe")]
+	public void When_Host_Exe_And_Dotnet_Architectures_Are_Compared_Then_Mismatch_Selects_Dll(
+		Machine hostExeMachine, Machine dotnetMachine, string expectedExtension)
+	{
+		var pkg = Path.Combine(Path.GetTempPath(), "uno-tests-pkg-arch-" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			var hostDir = Path.Combine(pkg, "tools", "rc", "host", "net10.0");
+			Directory.CreateDirectory(hostDir);
+			WriteStubPe(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"), hostExeMachine);
+			File.WriteAllText(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.dll"), "stub-dll");
+			var dotnetPath = Path.Combine(pkg, "dotnet.exe");
+			WriteStubPe(dotnetPath, dotnetMachine);
+
+			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0", dotnetPath);
+
+			plan.Should().NotBeNull();
+			plan!.HostPath.Should().EndWith(expectedExtension);
+		}
+		finally
+		{
+			if (Directory.Exists(pkg))
+			{
+				Directory.Delete(pkg, recursive: true);
+			}
+		}
+	}
+
+	[TestMethod]
+	[Description("A mismatched .exe is still returned when the package ships no managed .dll: " +
+		"a host without Hot Reload is better than no host.")]
+	public void When_Host_Exe_Mismatches_Dotnet_And_Dll_Is_Missing_Then_Exe_Is_Kept()
+	{
+		var pkg = Path.Combine(Path.GetTempPath(), "uno-tests-pkg-arch-nodll-" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			var hostDir = Path.Combine(pkg, "tools", "rc", "host", "net10.0");
+			Directory.CreateDirectory(hostDir);
+			WriteStubPe(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"), Machine.Amd64);
+			var dotnetPath = Path.Combine(pkg, "dotnet.exe");
+			WriteStubPe(dotnetPath, Machine.Arm64);
+
+			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0", dotnetPath);
+
+			plan.Should().NotBeNull();
+			plan!.HostPath.Should().EndWith(".exe");
+		}
+		finally
+		{
+			if (Directory.Exists(pkg))
+			{
+				Directory.Delete(pkg, recursive: true);
+			}
+		}
+	}
+
+	[TestMethod]
+	[Description("The architecture is read from the PE header; a file that is not a PE image " +
+		"yields null so the resolver keeps its default choice.")]
+	public void When_Reading_Pe_Machine_Then_Returns_Machine_Or_Null()
+	{
+		var dir = Path.Combine(Path.GetTempPath(), "uno-tests-pe-" + Guid.NewGuid().ToString("N"));
+		try
+		{
+			Directory.CreateDirectory(dir);
+			var arm64 = Path.Combine(dir, "arm64.exe");
+			var notPe = Path.Combine(dir, "not-pe.exe");
+			WriteStubPe(arm64, Machine.Arm64);
+			File.WriteAllText(notPe, "stub");
+
+			UnoToolsLocator.TryReadPeMachine(arm64).Should().Be(Machine.Arm64);
+			UnoToolsLocator.TryReadPeMachine(notPe).Should().BeNull();
+			UnoToolsLocator.TryReadPeMachine(Path.Combine(dir, "missing.exe")).Should().BeNull();
+		}
+		finally
+		{
+			if (Directory.Exists(dir))
+			{
+				Directory.Delete(dir, recursive: true);
+			}
+		}
+	}
+
+	// DOS stub + PE signature + COFF header + empty PE32+ optional header, no sections.
+	private static void WriteStubPe(string path, Machine machine)
+	{
+		const int PeOffset = 0x40;
+		const int CoffHeaderSize = 20;
+		const int OptionalHeaderSize = 240;
+		var bytes = new byte[PeOffset + 4 + CoffHeaderSize + OptionalHeaderSize];
+		bytes[0] = (byte)'M';
+		bytes[1] = (byte)'Z';
+		BitConverter.TryWriteBytes(bytes.AsSpan(0x3C), PeOffset);
+		bytes[PeOffset] = (byte)'P';
+		bytes[PeOffset + 1] = (byte)'E';
+		var coff = bytes.AsSpan(PeOffset + 4);
+		BitConverter.TryWriteBytes(coff, (ushort)machine);
+		BitConverter.TryWriteBytes(coff.Slice(16), (ushort)OptionalHeaderSize);
+		BitConverter.TryWriteBytes(coff.Slice(CoffHeaderSize), (ushort)PEMagic.PE32Plus);
+		BitConverter.TryWriteBytes(coff.Slice(CoffHeaderSize + 108), 16);
+		File.WriteAllBytes(path, bytes);
+	}
+
+	[TestMethod]
 	[Description("TryResolveHostLaunchPlan with an exact TFM match must not flag the " +
 		"RollForward requirement: pinned majors (via global.json or DOTNET_ROLL_FORWARD ambient) " +
 		"would otherwise be silently overridden on every exact-match launch.")]
@@ -249,6 +361,22 @@ public class Given_UnoToolsLocator
 			{
 				Directory.Delete(pkg, recursive: true);
 			}
+		}
+	}
+
+	[TestMethod]
+	[Description("A managed host must be launched with the same dotnet the architecture check " +
+		"in TryResolveHostLaunchPlan reads. A bare \"dotnet\" is resolved by Windows from the " +
+		"caller's own folder first, which on ARM64 can be an emulated x64 dotnet.")]
+	public void When_Host_Is_Dll_Then_Dotnet_Is_Resolved_From_Path()
+	{
+		var psi = DevServerProcessHelper.CreateDotnetProcessStartInfo(
+			"stub.dll", [], Path.GetTempPath(), redirectOutput: true);
+
+		psi.FileName.Should().Be(CliCommandRunner.ResolveExecutablePath("dotnet"));
+		if (OperatingSystem.IsWindows())
+		{
+			Path.IsPathRooted(psi.FileName).Should().BeTrue();
 		}
 	}
 
