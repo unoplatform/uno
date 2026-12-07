@@ -26,10 +26,60 @@ partial class StorageFile
 	// an earlier run left there (staged files that weren't saved or deleted, or a crash) is deleted before the first file of this run.
 	private static readonly Lazy<string> _exportPickerFolder = new(() =>
 	{
-		var folder = IOPath.Combine(IOPath.GetTempPath(), "Uno.FileSavePicker");
-		ExportPickerStorageFile.TryDeleteFolder(folder);
+		var folder = GetExportPickerRoot();
+		CleanUpExportPickerFolder(folder);
 		return folder;
 	});
+
+	// The export sheet of a staged file marks its folder with this, so the clean-up can tell a file that was never passed to
+	// CachedFileManager.CompleteUpdatesAsync. Saved names can't start with a dot, so it can't be a staged file.
+	private const string ExportPresentedMarker = ".presented";
+
+	private static string GetExportPickerRoot() => IOPath.Combine(IOPath.GetTempPath(), "Uno.FileSavePicker");
+
+	/// <summary>
+	/// Deletes the save picker's folder, after warning about each staged file that has content but was never passed to
+	/// <see cref="CachedFileManager.CompleteUpdatesAsync"/>, so never saved.
+	/// </summary>
+	/// <returns>How many files it warned about.</returns>
+	internal static int CleanUpExportPickerFolder(string? folder = null)
+	{
+		folder ??= GetExportPickerRoot();
+		var unsaved = 0;
+
+		try
+		{
+			if (Directory.Exists(folder))
+			{
+				foreach (var stagingFolder in Directory.EnumerateDirectories(folder))
+				{
+					if (File.Exists(IOPath.Combine(stagingFolder, ExportPresentedMarker)))
+					{
+						continue;
+					}
+
+					foreach (var file in new DirectoryInfo(stagingFolder).EnumerateFiles().Where(file => file.Length > 0))
+					{
+						unsaved++;
+
+						if (typeof(ExportPickerStorageFile).Log().IsEnabled(LogLevel.Warning))
+						{
+							typeof(ExportPickerStorageFile).Log().LogWarning(
+								$"{file.Name}, a file from FileSavePicker, was written but never passed to CachedFileManager.CompleteUpdatesAsync, " +
+								"so it was never saved. It is deleted now.");
+						}
+					}
+				}
+			}
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			// The warning only helps; the folder is still deleted.
+		}
+
+		ExportPickerStorageFile.TryDeleteFolder(folder);
+		return unsaved;
+	}
 
 	/// <summary>
 	/// Creates an empty file in a new folder of the temporary directory, which <see cref="CachedFileManager.CompleteUpdatesAsync"/> saves
@@ -176,6 +226,16 @@ partial class StorageFile
 			{
 				TryDeleteFolder(_folder);
 				return FileUpdateStatus.Failed;
+			}
+
+			// Marks the file as passed to CompleteUpdatesAsync, so the next run's clean-up doesn't take it for forgotten.
+			try
+			{
+				File.Create(IOPath.Combine(_folder, ExportPresentedMarker)).Dispose();
+			}
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+			{
+				// Only the warning depends on it.
 			}
 
 			var (status, _) = await ExportSheet.PresentAsync(Path, move: false, ct);
