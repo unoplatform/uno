@@ -428,8 +428,6 @@ namespace Microsoft.UI.Xaml.Controls
 				return false;
 			}
 
-			var left = scrollViewer.HorizontalOffset;
-			var top = scrollViewer.VerticalOffset;
 			var viewportWidth = double.IsFinite(scrollViewer.ViewportWidth) && scrollViewer.ViewportWidth > 0
 				? scrollViewer.ViewportWidth
 				: scrollViewer.ActualWidth;
@@ -443,8 +441,11 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				return false;
 			}
-			var right = left + Math.Max(0, viewportWidth);
-			var bottom = top + Math.Max(0, viewportHeight);
+			// The viewport in the block's own space: a right-to-left ScrollViewer counts its offset from the right.
+			var view = displayBlock.ToScrollOffsetSpace(
+				scrollViewer,
+				new Rect(scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset, viewportWidth, viewportHeight));
+			var (left, top, right, bottom) = (view.Left, view.Top, view.Right, view.Bottom);
 			start = Math.Max(0, displayBlock.ParsedText.GetIndexAt(new Point(left, top), true, false));
 			end = Math.Max(start, displayBlock.ParsedText.GetIndexAt(new Point(right, bottom), true, true));
 			end = Math.Min(end, GetPlainTextLength());
