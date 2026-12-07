@@ -19,7 +19,7 @@ internal static class ImeSessionHostExtensions
 		var caret = host.IsBackwardSelection
 			? host.SelectionStart
 			: host.SelectionStart + host.SelectionLength;
-		var caretRect = parsedText.GetRectForIndex(caret);
+		var caretRect = parsedText.GetCaretRect(caret, TextBlock.CaretThickness);
 		var candidateTop = host.DesiredCandidateWindowAlignment == CandidateWindowAlignment.BottomEdge
 			? displayBlock.ActualHeight
 			: caretRect.Top;
