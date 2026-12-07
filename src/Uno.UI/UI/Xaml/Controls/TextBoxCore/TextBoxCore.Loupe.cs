@@ -73,11 +73,11 @@ internal sealed partial class TextBoxCore
 		_managedLoupe ??= new TextBoxTouchLoupe();
 		if (_isManagedLoupeActive)
 		{
-			_managedLoupe.Move(xamlRoot, localCaret, toRoot, displayBlock.ParsedText.GetRectForIndex(caretIndex).Left);
+			_managedLoupe.Move(xamlRoot, localCaret, toRoot, displayBlock.ParsedText.GetCaretRect(caretIndex, TextBlock.CaretThickness).Left);
 		}
 		else
 		{
-			_managedLoupe.Show(xamlRoot, displayBlock, localCaret, toRoot, displayBlock.ParsedText.GetRectForIndex(caretIndex).Left);
+			_managedLoupe.Show(xamlRoot, displayBlock, localCaret, toRoot, displayBlock.ParsedText.GetCaretRect(caretIndex, TextBlock.CaretThickness).Left);
 			_isManagedLoupeActive = true;
 		}
 	}
