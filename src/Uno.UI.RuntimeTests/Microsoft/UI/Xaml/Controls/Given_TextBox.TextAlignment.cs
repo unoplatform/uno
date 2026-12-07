@@ -325,13 +325,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RequiresScaling(1f)]
-		// WinUI aligns a PasswordBox's text to its start; Uno's detects from the content, as it did before.
+		// As in WinUI, a PasswordBox aligns its text to its start rather than detecting from the content.
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
-		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Left)]
-		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Right)]
-		[DataRow(HebrewText, FlowDirection.LeftToRight, InkSide.Right)]
-		public async Task When_PasswordBox_Revealed_Text_Detects(string text, FlowDirection flowDirection, InkSide expected)
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Right)]
+		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Left)]
+		[DataRow(HebrewText, FlowDirection.LeftToRight, InkSide.Left)]
+		public async Task When_PasswordBox_Revealed_Text_At_Start(string text, FlowDirection flowDirection, InkSide expected)
 		{
 			var SUT = new PasswordBox { Password = text, PasswordRevealMode = PasswordRevealMode.Visible, FlowDirection = flowDirection };
 
