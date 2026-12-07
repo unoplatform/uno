@@ -50,7 +50,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var block = box.TextBoxView!.DisplayBlock;
 			var rect = block.ParsedText.GetRectForIndex(index);
-			return block.TransformToVisual(null).TransformPoint(new Point(x ?? rect.X + 1, rect.Y + rect.Height / 2));
+			return x is { } elementX
+				? block.TransformToVisual(null).TransformPoint(new Point(elementX, rect.Y + rect.Height / 2))
+				: TextPhysical.Point(block, new Point(rect.X + 1, rect.Y + rect.Height / 2));
 		}
 
 		private static string Selection(TextBox box) => $"{box.SelectionStart}+{box.SelectionLength}{(box.IsBackwardSelection ? " back" : "")}";
