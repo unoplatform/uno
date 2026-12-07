@@ -1,6 +1,7 @@
-# Watches `master` in Azure DevOps (Uno.UI - CI) and files an urgent issue for every failure
-# that repeats in consecutive builds, with the failing step or runtime test and its error.
-# A cheap agent then tries to fix each new one and opens a draft PR, or comments its analysis.
+# Watches `master` in Azure DevOps (Uno.UI - CI) and keeps one urgent issue listing every break
+# that repeats in consecutive builds, with the failing steps or runtime tests and their errors.
+# It closes once master passes again. A cheap agent tries to fix each new break and opens a
+# draft PR, or comments its analysis.
 # See build/master-health/README.md.
 #
 # SECURITY - same posture as winui-port-sync.yml:
@@ -61,6 +62,9 @@ jobs:
 
       - name: Collect
         shell: pwsh
+        env:
+          # Read-only; checks whether a PR's merge commit includes the first failing commit.
+          GH_TOKEN: ${{ github.token }}
         run: >
           ./build/master-health/collect.ps1
           -OutDir "$env:RUNNER_TEMP/state"
@@ -113,10 +117,11 @@ jobs:
       - name: Publish
         id: publish
         shell: pwsh
-        run: ./build/master-health/publish.ps1 -StateDir "$env:RUNNER_TEMP/state"
+        # No fix attempts are recorded on a run that will not make them.
+        run: ./build/master-health/publish.ps1 -StateDir "$env:RUNNER_TEMP/state" -MaxFixes ${{ (github.event_name == 'schedule' || inputs.fix) && 2 || 0 }}
 
   fix:
-    name: Fix attempt for #${{ matrix.fix.issue }}
+    name: Fix attempt ${{ matrix.fix.key }}
     needs: publish
     if: needs.publish.outputs.has_fixes == 'true' && (github.event_name == 'schedule' || inputs.fix)
     runs-on: ubuntu-latest
@@ -211,13 +216,13 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: fix-${{ matrix.fix.issue }}
+          name: fix-${{ matrix.fix.key }}
           path: ${{ runner.temp }}/out
           if-no-files-found: error
           retention-days: 14
 
   fix-publish:
-    name: Publish fix for #${{ matrix.fix.issue }}
+    name: Publish fix ${{ matrix.fix.key }}
     needs: [publish, fix]
     # Runs even when an agent leg failed, so the issue still hears about it.
     if: ${{ !cancelled() && needs.publish.outputs.has_fixes == 'true' && needs.fix.result != 'skipped' }}
@@ -238,6 +243,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       ISSUE: ${{ matrix.fix.issue }}
+      KEY: ${{ matrix.fix.key }}
       BASE_BRANCH: ${{ github.event.repository.default_branch || 'master' }}
     steps:
       - name: Checkout
@@ -254,7 +260,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
-          name: fix-${{ matrix.fix.issue }}
+          name: fix-${{ matrix.fix.key }}
           path: ${{ runner.temp }}/fix
 
       - name: Publish
@@ -263,6 +269,7 @@ jobs:
           & "$env:RUNNER_TEMP/tools/master-health/publish-fix.ps1"
           -RepoRoot $env:GITHUB_WORKSPACE
           -Issue $env:ISSUE
+          -Key $env:KEY
           -ArtifactDir "$env:RUNNER_TEMP/fix"
           -BaseBranch $env:BASE_BRANCH
           -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
