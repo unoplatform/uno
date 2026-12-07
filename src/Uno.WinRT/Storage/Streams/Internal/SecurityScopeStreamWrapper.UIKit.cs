@@ -9,16 +9,22 @@ namespace Uno.Storage.Streams.Internal
 {
 	internal class SecurityScopeStreamWrapper : Stream
 	{
+		private const int BufferSize = 4096;
+
 		private readonly Stream _innerStream;
 		private readonly NSUrl _url;
 
 		private IDisposable? _securityScope;
 
-		internal SecurityScopeStreamWrapper(NSUrl url, Func<Stream> streamBuilder)
+		internal SecurityScopeStreamWrapper(NSUrl url, FileMode mode, FileAccess access, FileShare share)
 		{
 			_url = url;
 			_securityScope = _url.BeginSecurityScopedAccess();
-			_innerStream = streamBuilder();
+
+			// Buffered above the repairing stream, so that a change it has to repeat is still in its hands.
+			_innerStream = (access & FileAccess.Write) != 0
+				? new BufferedStream(new RepairingFileStream(url, mode, access, share), BufferSize)
+				: new FileStream(url.Path!, mode, access, share, BufferSize);
 		}
 
 		public override bool CanRead => _innerStream.CanRead;
