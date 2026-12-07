@@ -48,8 +48,9 @@ partial class PasswordBox : ITextBoxHost
 
 	CharacterCasing ITextBoxHost.CharacterCasing => CharacterCasing.Normal;
 
-	// PasswordBox has no TextAlignment property: its text keeps aligning from its content (WinUI aligns it to its start).
-	TextAlignment ITextBoxHost.TextAlignment => TextAlignment.DetectFromContent;
+	// PasswordBox has no TextAlignment property: WinUI aligns its text, masked or revealed, to its start (Left is the
+	// start in right-to-left).
+	TextAlignment ITextBoxHost.TextAlignment => TextAlignment.Left;
 
 	bool ITextBoxHost.IsPointerOver => _isPointerOver;
 
