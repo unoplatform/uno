@@ -141,6 +141,15 @@ internal readonly partial struct UnicodeText
 			out FreshShaping? fresh)
 			=> Create(inlines, reusableInlineCount: -1, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 
+		// Sized at the first run break: a text without any allocates nothing.
+		private static void SizeRunBreaks(List<RunBreak> runBreaks, int inlineCount)
+		{
+			if (runBreaks.Capacity == 0)
+			{
+				runBreaks.Capacity = inlineCount;
+			}
+		}
+
 		/// <summary>A copy of the clusters, for a layout to break into lines.</summary>
 		internal LinkedList<Cluster> CopyClusters()
 			=> new(_clusters ?? throw new InvalidOperationException("Text shaped once has no clusters to copy."));
@@ -215,9 +224,15 @@ internal readonly partial struct UnicodeText
 			var textLength = 0;
 			var hardLineBreaks = 0;
 			var hyperlinkRanges = new List<(int start, int end, Hyperlink hyperlink)>();
+			// One run break per inline with text; at least as many script and font breaks, often more (fallback, scripts).
+			var inlineCount = reusableInlineCount;
+			if (inlineCount < 0)
+			{
+				inlineCount = global::System.Linq.Enumerable.TryGetNonEnumeratedCount(inlines, out var knownCount) ? knownCount : 0;
+			}
 			var runBreaks = new List<RunBreak>();
-			var scriptBreaks = new List<int>();
-			var fontBreaks = new List<(int end, FontDetails fontDetails)>();
+			var scriptBreaks = new List<int>(inlineCount > 4 ? inlineCount : 0);
+			var fontBreaks = new List<(int end, FontDetails fontDetails)>(inlineCount > 4 ? inlineCount : 0);
 			var allAscii = true;
 			var allRunsLtr = true;
 			string? singleInlineText = null;
@@ -254,6 +269,7 @@ internal readonly partial struct UnicodeText
 							stringBuilder.Append(pendingText);
 							pendingText = null;
 						}
+						SizeRunBreaks(runBreaks, inlineCount);
 						inlineObjects = AppendInlineContainer(container, inlineContainers, resumeIndex, flowDirection, stringBuilder, inlineObjects, scriptBreaks, fontBreaks, runBreaks);
 						textLength = stringBuilder.Length;
 					}
@@ -360,6 +376,7 @@ internal readonly partial struct UnicodeText
 				scriptBreaks.Add(inlineStart + inlineText.Length);
 				allRunsLtr &= state.Direction is FlowDirection.LeftToRight;
 				hasBaselineOffsets |= state.Rich?.BaselineOffset is not (null or 0);
+				SizeRunBreaks(runBreaks, inlineCount);
 				runBreaks.Add(new RunBreak(
 					inlineStart + inlineText.Length,
 					state.Foreground,
@@ -377,9 +394,10 @@ internal readonly partial struct UnicodeText
 			}
 
 			var text = singleInlineText ?? stringBuilder?.ToString() ?? "";
-			var bidiBreaks = new List<(int end, FlowDirection direction)>();
-			var glyphs = new List<Glyph>(text.Length);
 			var trivialLtr = allAscii && allRunsLtr && flowDirection is FlowDirection.LeftToRight && paragraphLayouts is null;
+			// Trivial left-to-right text is one bidi run.
+			var bidiBreaks = new List<(int end, FlowDirection direction)>(trivialLtr && text.Length > 0 ? 1 : 0);
+			var glyphs = new List<Glyph>(text.Length);
 			if (text.Length == 0)
 			{
 				return new ShapedText(
