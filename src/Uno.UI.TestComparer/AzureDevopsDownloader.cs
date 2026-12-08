@@ -82,13 +82,16 @@ namespace Uno.UI.TestComparer
 
 					if (artifacts.Any(a => a.Name == artifactName))
 					{
-						Helpers.WriteLineWithTime($"Getting artifact for build {build.Id}");
-						using (var stream = await client.GetArtifactContentZipAsync(project, build.Id, artifactName))
+						if (!await TryDownloadArtifactZip(client, project, build.Id, artifactName, tempFile))
 						{
-							using (var f = File.OpenWrite(tempFile))
+							if (build.Id == buildId)
 							{
-								await stream.CopyToAsync(f);
+								throw new InvalidOperationException($"Could not download a valid {artifactName} archive for the current build {build.Id}");
 							}
+
+							// A baseline that can't be fetched only narrows the comparison; it must not fail the build.
+							Console.WriteLine($"##vso[task.logissue type=warning]Skipping baseline build {build.Id}: its {artifactName} archive could not be downloaded intact.");
+							continue;
 						}
 
 						Helpers.WriteLineWithTime($"Extracting artifact for build {build.Id}");
@@ -130,6 +133,41 @@ namespace Uno.UI.TestComparer
 			}
 
 			return suceededBuilds.Select(BuildArtifactPath).ToArray();
+		}
+
+		private static async Task<bool> TryDownloadArtifactZip(BuildHttpClient client, string project, int buildId, string artifactName, string targetFile)
+		{
+			const int MaxAttempts = 3;
+
+			for (var attempt = 1; attempt <= MaxAttempts; attempt++)
+			{
+				Helpers.WriteLineWithTime($"Getting artifact for build {buildId} (attempt {attempt}/{MaxAttempts})");
+
+				try
+				{
+					using (var stream = await client.GetArtifactContentZipAsync(project, buildId, artifactName))
+					using (var f = File.Create(targetFile))
+					{
+						await stream.CopyToAsync(f);
+					}
+
+					// The artifact service can end the stream early without an error, leaving a zip with no central directory.
+					ZipFile.OpenRead(targetFile).Dispose();
+
+					return true;
+				}
+				catch (Exception e) when (e is InvalidDataException or IOException or HttpRequestException or TaskCanceledException)
+				{
+					Helpers.WriteLineWithTime($"Artifact download for build {buildId} failed: {e.GetType().Name}: {e.Message}");
+
+					if (attempt < MaxAttempts)
+					{
+						await Task.Delay(TimeSpan.FromSeconds(10 * attempt));
+					}
+				}
+			}
+
+			return false;
 		}
 
 		private class BuildComparer : IEqualityComparer<Build>
