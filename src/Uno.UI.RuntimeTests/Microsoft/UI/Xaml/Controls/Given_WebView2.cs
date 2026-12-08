@@ -21,7 +21,6 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 [TestClass]
 [PlatformSensitive]
 [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Islands | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland)]
-[NativeAotCondition(RuntimeTestPlatforms.X11, "the X11 WebView add-in reflects into trimmed WebKitGtkSharp internals, https://github.com/unoplatform/uno/issues/27230")]
 public class Given_WebView2
 {
 	[TestMethod]
