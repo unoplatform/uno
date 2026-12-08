@@ -17,7 +17,7 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 /// Opt-in screen recording of the frames the host presents, for consoles where no system capture API is
 /// available to a UWP app (<c>AppRecordingManager</c> is desktop-only). Enabled by a <c>LocalState\uno-record</c>
 /// file holding the duration in seconds, optionally followed by <c>manual</c> (then the demo script's
-/// <c>record start</c> starts it). Frames are JPEG-encoded off the render thread into <c>LocalState\capture\</c>:
+/// <c>record start</c> starts it) and <c>fps=N</c> (encodes at most N frames a second, to leave the app its CPU). Frames are JPEG-encoded off the render thread into <c>LocalState\capture\</c>:
 /// <c>frames.mjpeg</c>, <c>frames.idx</c> (presentation times) and a <c>done</c> marker once finished.
 /// </summary>
 internal sealed class UwpFrameRecorder
@@ -32,6 +32,7 @@ internal sealed class UwpFrameRecorder
 	private readonly ConcurrentBag<byte[]> _pool = new();
 	private readonly object _writeGate = new();
 	private readonly Thread[] _encoders;
+	private readonly double _minIntervalMs;
 
 	private FileStream? _data;
 	private StreamWriter? _index;
@@ -40,9 +41,14 @@ internal sealed class UwpFrameRecorder
 	private int _sequence;
 	private int _dropped;
 	private Timer? _stopTimer;
+	private long _copyTicks;
+	private long _encodeTicks;
 
-	private UwpFrameRecorder(string folder, TimeSpan duration, bool manual)
+	private double _lastKeptMs = double.MinValue;
+
+	private UwpFrameRecorder(string folder, TimeSpan duration, bool manual, double maxFps)
 	{
+		_minIntervalMs = maxFps > 0 ? 1000 / maxFps - 2 : 0;
 		_folder = folder;
 		_duration = duration;
 		AutoStart = !manual;
@@ -83,6 +89,8 @@ internal sealed class UwpFrameRecorder
 			var parts = File.ReadAllText(flag).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 			var seconds = parts.Length > 0 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var s) ? s : 60;
 			var manual = Array.Exists(parts, p => p.Equals("manual", StringComparison.OrdinalIgnoreCase));
+			var fpsPart = Array.Find(parts, p => p.StartsWith("fps=", StringComparison.OrdinalIgnoreCase));
+			var maxFps = fpsPart is not null && double.TryParse(fpsPart[4..], NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f : 0;
 
 			var folder = Path.Combine(localState, "capture");
 			if (Directory.Exists(folder))
@@ -91,7 +99,7 @@ internal sealed class UwpFrameRecorder
 			}
 
 			Directory.CreateDirectory(folder);
-			Current = new UwpFrameRecorder(folder, TimeSpan.FromSeconds(seconds), manual);
+			Current = new UwpFrameRecorder(folder, TimeSpan.FromSeconds(seconds), manual, maxFps);
 		}
 		catch (Exception e)
 		{
@@ -114,7 +122,7 @@ internal sealed class UwpFrameRecorder
 
 		for (var i = 0; i < _encoders.Length; i++)
 		{
-			_encoders[i] = new Thread(EncodeLoop) { IsBackground = true, Name = $"Uno UWP recorder {i}" };
+			_encoders[i] = new Thread(EncodeLoop) { IsBackground = true, Name = $"Uno UWP recorder {i}", Priority = ThreadPriority.BelowNormal };
 			_encoders[i].Start();
 		}
 
@@ -129,7 +137,7 @@ internal sealed class UwpFrameRecorder
 			return;
 		}
 
-		var end = ElapsedMs();
+		var end = ElapsedMs;
 		_stopTimer?.Dispose();
 		_queue.CompleteAdding();
 
@@ -143,7 +151,11 @@ internal sealed class UwpFrameRecorder
 			WriteIndex($"end {end:0.0} frames {_sequence} dropped {_dropped}");
 			_index!.Dispose();
 			_data!.Dispose();
-			File.WriteAllText(Path.Combine(_folder, "done"), $"{_sequence} frames, {_dropped} dropped");
+			var frames = Math.Max(1, _sequence);
+			File.WriteAllText(
+				Path.Combine(_folder, "done"),
+				$"{_sequence} frames, {_dropped} dropped, copy {Stopwatch.GetElapsedTime(0, _copyTicks).TotalMilliseconds / frames:0.00} ms/frame, " +
+				$"encode {Stopwatch.GetElapsedTime(0, _encodeTicks).TotalMilliseconds / frames:0.00} ms/frame on {_encoders.Length} threads");
 		})
 		{ IsBackground = true, Name = "Uno UWP recorder finish" }.Start();
 	}
@@ -153,19 +165,24 @@ internal sealed class UwpFrameRecorder
 	{
 		if (Volatile.Read(ref _state) == 1)
 		{
-			WriteIndex($"mark {ElapsedMs():0.0} {label}");
+			WriteIndex($"mark {ElapsedMs:0.0} {label}");
 		}
 	}
 
-	/// <summary>Copies a BGRA frame (just presented) for encoding. Render thread; drops the frame when encoding lags.</summary>
-	public unsafe void OnFrame(nint pixels, int rowPitch, int width, int height)
+	/// <summary>
+	/// Whether a frame presented at <paramref name="time"/> should be encoded under the fps cap. The last frame
+	/// before the window goes idle is always kept (<paramref name="force"/>), so the video ends on the right state.
+	/// </summary>
+	public bool ShouldKeep(double time, bool force) => force || time - _lastKeptMs >= _minIntervalMs;
+
+	/// <summary>Copies a BGRA frame presented at <paramref name="time"/> for encoding. Render thread; drops the frame when encoding lags.</summary>
+	public unsafe void OnFrame(nint pixels, int rowPitch, int width, int height, double time)
 	{
 		if (Volatile.Read(ref _state) != 1)
 		{
 			return;
 		}
 
-		var time = ElapsedMs();
 		var rowBytes = width * 4;
 		var size = rowBytes * height;
 		if (!_pool.TryTake(out var buffer) || buffer.Length != size)
@@ -173,6 +190,8 @@ internal sealed class UwpFrameRecorder
 			buffer = new byte[size];
 		}
 
+		_lastKeptMs = time;
+		var copyStart = Stopwatch.GetTimestamp();
 		fixed (byte* dst = buffer)
 		{
 			for (var y = 0; y < height; y++)
@@ -181,6 +200,7 @@ internal sealed class UwpFrameRecorder
 			}
 		}
 
+		Interlocked.Add(ref _copyTicks, Stopwatch.GetTimestamp() - copyStart);
 		var frame = new Frame(Interlocked.Increment(ref _sequence), time, buffer, width, height);
 		try
 		{
@@ -196,7 +216,8 @@ internal sealed class UwpFrameRecorder
 		}
 	}
 
-	private double ElapsedMs() => Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
+	/// <summary>Milliseconds since recording started.</summary>
+	public double ElapsedMs => Stopwatch.GetElapsedTime(_startTimestamp).TotalMilliseconds;
 
 	private void EncodeLoop()
 	{
@@ -204,6 +225,7 @@ internal sealed class UwpFrameRecorder
 		{
 			try
 			{
+				var encodeStart = Stopwatch.GetTimestamp();
 				var handle = GCHandle.Alloc(frame.Pixels, GCHandleType.Pinned);
 				try
 				{
@@ -222,6 +244,7 @@ internal sealed class UwpFrameRecorder
 				finally
 				{
 					handle.Free();
+					Interlocked.Add(ref _encodeTicks, Stopwatch.GetTimestamp() - encodeStart);
 				}
 			}
 			catch (Exception e)

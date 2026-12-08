@@ -20,6 +20,7 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 internal sealed class UwpRenderer : IDisposable
 {
 	private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(1);
+	private static readonly TimeSpan _captureFlushDelay = TimeSpan.FromMilliseconds(40);
 
 	private readonly IXamlRootHost _host;
 	private readonly IUwpSwapChain _swapChain;
@@ -115,7 +116,13 @@ internal sealed class UwpRenderer : IDisposable
 		{
 			while (!_disposed)
 			{
-				_frameRequested.WaitOne();
+				// Recorded frames are read back a frame or two late, so an idle window still flushes the last ones.
+				if (!_frameRequested.WaitOne(_swapChain.HasPendingCapture ? _captureFlushDelay : Timeout.InfiniteTimeSpan))
+				{
+					_swapChain.FlushCapture();
+					continue;
+				}
+
 				if (_disposed)
 				{
 					break;

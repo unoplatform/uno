@@ -50,6 +50,10 @@ internal sealed unsafe class UwpSoftwareSwapChain : IUwpSwapChain
 
 	public long LastPresentTicks { get; private set; }
 
+	public bool HasPendingCapture => _presenter?.HasPendingCapture ?? false;
+
+	public void FlushCapture() => _presenter?.FlushCapture();
+
 	// The buffer is reused across frames and uploaded whole on each present, so only damage needs repainting.
 	public bool PreservesContents => true;
 

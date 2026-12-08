@@ -34,7 +34,7 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 	private IDXGISwapChain1* _swapChain;
 	private uint _width;
 	private uint _height;
-	private ID3D11Texture2D* _captureTexture;
+	private UwpFrameReadback? _readback;
 
 	/// <summary>Creates the device and the swap chain, so a caller can create both on whichever thread works.</summary>
 	public D3D11Presenter(nint coreWindowUnknown, uint width, uint height)
@@ -132,84 +132,21 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 		copy(backBuffer);
 
 		// The flip model discards the back buffer on present, so a recorded frame is copied out before it.
-		var recorder = UwpFrameRecorder.Current is { WantsFrame: true } r && EnsureCaptureTexture() ? r : null;
-		if (recorder is not null)
+		if (UwpFrameRecorder.Current is { WantsFrame: true } recorder)
 		{
-			_context->CopyResource((ID3D11Resource*)_captureTexture, (ID3D11Resource*)backBuffer);
+			_readback ??= new UwpFrameReadback(_device, _context);
+			_readback.Copy(backBuffer, _width, _height, recorder.ElapsedMs);
 		}
 
 		backBuffer->Release();
 
-		var result = ToResult(_swapChain->Present(1, 0));
-		if (recorder is not null)
-		{
-			Capture(recorder);
-		}
-
-		return result;
+		return ToResult(_swapChain->Present(1, 0));
 	}
 
-	private bool EnsureCaptureTexture()
-	{
-		if (_captureTexture is not null)
-		{
-			D3D11_TEXTURE2D_DESC current;
-			_captureTexture->GetDesc(&current);
-			if (current.Width == _width && current.Height == _height)
-			{
-				return true;
-			}
+	/// <summary>Whether recorded frames are still waiting for the GPU, so <see cref="FlushCapture"/> should run when idle.</summary>
+	public bool HasPendingCapture => _readback?.HasPending ?? false;
 
-			_captureTexture->Release();
-			_captureTexture = null;
-		}
-
-		D3D11_TEXTURE2D_DESC desc = new()
-		{
-			Width = _width,
-			Height = _height,
-			MipLevels = 1,
-			ArraySize = 1,
-			Format = Format,
-			SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
-			Usage = D3D11_USAGE.D3D11_USAGE_STAGING,
-			CPUAccessFlags = D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ,
-		};
-
-		try
-		{
-			ID3D11Texture2D* texture;
-			_device->CreateTexture2D(&desc, null, &texture);
-			_captureTexture = texture;
-			return true;
-		}
-		catch (COMException)
-		{
-			return false;
-		}
-	}
-
-	private void Capture(UwpFrameRecorder recorder)
-	{
-		D3D11_MAPPED_SUBRESOURCE mapped;
-		try
-		{
-			_context->Map((ID3D11Resource*)_captureTexture, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped);
-		}
-		catch (COMException)
-		{
-			return;
-		}
-
-		try
-		{
-			recorder.OnFrame((nint)mapped.pData, (int)mapped.RowPitch, (int)_width, (int)_height);
-		}
-		finally
-		{
-			_context->Unmap((ID3D11Resource*)_captureTexture, 0);
-		}
-	}
+	public void FlushCapture() => _readback?.Harvest(wait: true, force: true);
 
 	private void CreateDevice()
 	{
@@ -353,11 +290,8 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 
 	public void Dispose()
 	{
-		if (_captureTexture is not null)
-		{
-			_captureTexture->Release();
-			_captureTexture = null;
-		}
+		_readback?.Dispose();
+		_readback = null;
 
 		if (_swapChain is not null)
 		{

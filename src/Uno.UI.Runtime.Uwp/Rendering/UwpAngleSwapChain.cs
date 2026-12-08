@@ -177,6 +177,10 @@ internal sealed unsafe class UwpAngleSwapChain : IUwpSwapChain, IGLDeviceContext
 
 	public long LastPresentTicks { get; private set; }
 
+	public bool HasPendingCapture => _presenter.HasPendingCapture;
+
+	public void FlushCapture() => _presenter.FlushCapture();
+
 	public Func<string, nint> GetProcAddress => AngleEgl.GetProcAddress;
 
 	// The texture outlives the frame, so only damage needs repainting until it is recreated.
