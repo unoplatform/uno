@@ -526,7 +526,8 @@ public class Given_TextSelectionGrippers
 		}
 	}
 
-	// A selection that ends after a trailing LineBreak puts its end handle on the caret the layout gives that position.
+	// A selection that ends after a trailing LineBreak puts its end handle on the caret the layout gives that position: on
+	// the text line, at the end of the text, as the break takes no room. WinUI's handle stands there too.
 	[TestMethod]
 	[Timeout(120_000)]
 	[RequiresScaling(1f)]
@@ -538,13 +539,15 @@ public class Given_TextSelectionGrippers
 		var sut = CreateRichTextBlock(text, flowDirection, width: 300);
 		((Paragraph)sut.Blocks[0]).Inlines.Add(new LineBreak());
 
-		// The handle stands exactly on the caret the layout gives the content's end: on the text line, after the break.
 		await SelectToEnd(sut, text, (end, ink) =>
 		{
 			var view = sut.GetSingleElementTextView()!;
 			var caret = GetCaret(sut, view.GetContentStartPosition() + view.GetContentLength(), TextGravity.LineBackwardCharacterBackward);
 			AssertStandsOnCaret(end, caret, "end");
 			Assert.IsTrue(caret.Top < ink.Bottom, $"the caret ({caret}) is on the text line ({ink})");
+			var textEnd = flowDirection == FlowDirection.LeftToRight ? ink.Right : ink.Left;
+			// The ink stops short of the advance by the last glyph's side bearing.
+			Assert.AreEqual(textEnd, caret.X, 4, $"the caret ({caret}) stands at the end of the text ({ink})");
 		});
 	}
 
