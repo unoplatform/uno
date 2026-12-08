@@ -358,7 +358,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			AutomationProperties.SetLiveSetting(SUT, AutomationLiveSetting.Polite);
 			try
 			{
-				await UITestHelper.Load(SUT);
+				// Empty, it is 0 wide whatever its Width (WinUI's ActualWidth is the text's own).
+				await UITestHelper.Load(SUT, x => x.IsLoaded);
 				var peer = FrameworkElementAutomationPeer.CreatePeerForElement(SUT);
 				SUT.Inlines.Add(new Run { Text = "a" });
 				SUT.Inlines.Add(new Run { Text = "b" });
@@ -385,7 +386,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			AutomationPeer.TestAutomationPeerListener = listener;
 			try
 			{
-				await UITestHelper.Load(SUT);
+				// Empty, it is 0 wide whatever its Width (WinUI's ActualWidth is the text's own).
+				await UITestHelper.Load(SUT, x => x.IsLoaded);
 				SUT.Inlines.Add(new Run { Text = "a" });
 				SUT.Inlines.Add(new Run { Text = "b" });
 				listener.Listening = true;
