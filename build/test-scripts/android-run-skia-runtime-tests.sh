@@ -152,7 +152,7 @@ echo "Emulator started"
 
 # The default ring buffer keeps only the last ~20 minutes of a run's logs, so a crash late in the run lost
 # the tests that led up to it.
-$ANDROID_HOME/platform-tools/adb logcat -G 64M || echo "WARNING: could not enlarge the logcat buffers"
+$ANDROID_HOME/platform-tools/adb logcat -b main,system,crash -G 64M || echo "WARNING: could not enlarge the logcat buffers"
 
 # The Play Store updates itself and Google Play services a few minutes into the run. Replacing Play services kills
 # the keyboard process, and after it restarts the app's keyboard hide requests can be rejected for the rest of the
