@@ -773,7 +773,7 @@ function Get-TestObservations {
 	$nightly = (Test-NightlyBuild $Build)
 	foreach ($f in @(Get-BuildFailures -Timeline ([pscustomobject]@{ records = @() }) -FailedResults $FailedResults -Runs $Runs)) {
 		foreach ($r in @($f.Results | Group-Object Platform | ForEach-Object { $_.Group[0] })) {
-			[pscustomobject]@{ Test = $f.TestName; Branch = $branch; BuildId = [int]$Build.id; Platform = $r.Platform; Date = $date; RunId = $r.RunId; ResultId = $r.ResultId; Nightly = $nightly }
+			[pscustomobject]@{ Test = $f.TestName; Branch = $branch; BuildId = [int]$Build.id; Platform = $r.Platform; Date = $date; RunId = $r.RunId; ResultId = $r.ResultId; Nightly = $nightly; Phases = @($f.Phases) }
 		}
 	}
 }
@@ -791,15 +791,27 @@ function Test-NightlyBuild {
 # Counts distinct source branches, not builds: a PR that breaks a test and is re-queued ten
 # times is one broken branch, not a flaky test. Data rows of one method count as one test.
 # Nightly-only lanes never run on PR branches, so there a test that failed in some of the
-# nightlies but not all of them counts too.
+# nightlies that ran its lane but not all of them counts too.
+# $NightlyRuns: the nightlies read, as { BuildId; PassedPhases }.
 function Get-FlakyTests {
-	param([AllowEmptyCollection()][object[]]$Observations = @(), [int]$MinBranches = 3, [string[]]$Exclude = @(), [int]$NightlyBuilds = 0, [int]$MinNightlies = 2)
+	param([AllowEmptyCollection()][object[]]$Observations = @(), [int]$MinBranches = 3, [string[]]$Exclude = @(), [AllowEmptyCollection()][object[]]$NightlyRuns = @(), [int]$MinNightlies = 2)
 	$excluded = @($Exclude | ForEach-Object { Get-TestMethod $_ })
+	# A lane with failed tests ran its tests, even though it didn't pass.
+	$testPhases = @{}
+	foreach ($o in @($Observations | Where-Object { Get-Prop $_ 'Nightly' $false })) {
+		foreach ($p in @(Get-Prop $o 'Phases' @())) { $testPhases["$($o.BuildId)|$p"] = $true }
+	}
 	$Observations | Group-Object { Get-TestMethod $_.Test } | ForEach-Object {
 		if ($excluded -contains $_.Name) { return }
 		$branches = @($_.Group.Branch | Sort-Object -Unique)
-		$nightlies = @($_.Group | Where-Object { Get-Prop $_ 'Nightly' $false } | ForEach-Object BuildId | Sort-Object -Unique).Count
-		$intermittentNightly = $nightlies -ge $MinNightlies -and $nightlies -lt $NightlyBuilds
+		$nightlyObs = @($_.Group | Where-Object { Get-Prop $_ 'Nightly' $false })
+		$nightlies = @($nightlyObs | ForEach-Object BuildId | Sort-Object -Unique).Count
+		$lanes = @($nightlyObs | ForEach-Object { @(Get-Prop $_ 'Phases' @()) } | Where-Object { $_ } | Sort-Object -Unique)
+		$ran = @($NightlyRuns | Where-Object {
+				$run = $_
+				$lanes.Count -eq 0 -or @($lanes | Where-Object { @($run.PassedPhases) -contains $_ -or $testPhases.ContainsKey("$($run.BuildId)|$_") }).Count -gt 0
+			}).Count
+		$intermittentNightly = $nightlies -ge $MinNightlies -and $nightlies -lt $ran
 		if ($branches.Count -lt $MinBranches -and -not $intermittentNightly) { return }
 		$method = $_.Name
 		$last = $_.Group | Sort-Object Date -Descending | Select-Object -First 1
@@ -809,6 +821,7 @@ function Get-FlakyTests {
 			Branches    = $branches.Count
 			Builds      = @($_.Group.BuildId | Sort-Object -Unique).Count
 			Nightlies   = $nightlies
+			NightlyRuns = $ran
 			Platforms   = @($_.Group.Platform | Sort-Object -Unique)
 			OnMaster    = $branches -contains 'master'
 			LastBuildId = $last.BuildId
@@ -964,7 +977,7 @@ function Format-FlakyReport {
 	$lines.Add('')
 	$lines.Add('## Runtime tests')
 	$lines.Add('')
-	$nightlyRule = if ($NightlyBuilds -gt 0) { ", or in at least $MinNightlies of the $NightlyBuilds nightly builds (but not all of them), since only nightlies run some lanes" } else { '' }
+	$nightlyRule = if ($NightlyBuilds -gt 0) { ", or in at least $MinNightlies of the nightly builds that ran it (but not all of them), since only nightlies run some lanes" } else { '' }
 	$lines.Add("Tests that failed on at least **$MinBranches different branches**$nightlyRule, most branches first. ★ = also failed on ``master``. A failure means all 3 in-harness attempts failed in that build.")
 	$lines.Add('')
 	if (@($Flaky).Count -eq 0) {
@@ -979,7 +992,7 @@ function Format-FlakyReport {
 		$star = if ($f.OnMaster) { ' ★' } else { '' }
 		$branchNote = if ($f.Branches -eq 1) { '1 branch' } else { "$($f.Branches) branches" }
 		$nightlies = [int](Get-Prop $f 'Nightlies' 0)
-		$nightlyNote = if ($nightlies -gt 0 -and $NightlyBuilds -gt 0) { " · $nightlies/$NightlyBuilds nightlies" } else { '' }
+		$nightlyNote = if ($nightlies -gt 0 -and $NightlyBuilds -gt 0) { " · $nightlies/$(Get-Prop $f 'NightlyRuns' $NightlyBuilds) nightlies" } else { '' }
 		$lines.Add("<details><summary><b>$rank. $([System.Net.WebUtility]::HtmlEncode((Get-ShortTestName $f.Test)))</b>$caseNote · $branchNote$star · $($f.Builds) builds$nightlyNote</summary>")
 		$lines.Add('')
 		$lines.Add("- **Platforms:** $(Format-PlatformSummary @($f.Platforms))")

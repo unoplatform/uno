@@ -19,6 +19,9 @@ $builds = @(Get-AdoBuilds -Top 5000 -MinTime $since | Where-Object result -NE 'c
 Write-Host "$($builds.Count) builds since $($since.ToString('u'))."
 
 $observations = [System.Collections.Generic.List[object]]::new()
+# Only nightlies read without an error, with the lanes that passed, so the nightly rule counts
+# only the nightlies that ran a test.
+$nightlyRuns = [System.Collections.Generic.List[object]]::new()
 $stepRecords = [System.Collections.Generic.List[object]]::new()
 foreach ($b in $builds) {
 	try {
@@ -29,6 +32,7 @@ foreach ($b in $builds) {
 		$runs = Get-RunsForResults $results
 		foreach ($o in @(Get-TestObservations -Build $b -FailedResults $results -Runs $runs)) { $observations.Add($o) }
 		$stepRecords.Add((New-StepRecord -Build $b -Timeline $timeline -PreviousTimelines $previous -FailedResults $results -Runs $runs))
+		if (Test-NightlyBuild $b) { $nightlyRuns.Add([pscustomobject]@{ BuildId = [int]$b.id; PassedPhases = @(Get-RanPhases $timeline -Passed) }) }
 	}
 	catch { Write-Warning "Skipping build $($b.id): $($_.Exception.Message)" }
 }
@@ -41,8 +45,8 @@ if (-not $DryRun) {
 	$excludeSteps = @($tracked | Where-Object { $_ -notlike 'test:*' })
 }
 
-$nightlyBuilds = @($builds | Where-Object { Test-NightlyBuild $_ }).Count
-$flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $excludeTests -NightlyBuilds $nightlyBuilds)
+$nightlyBuilds = $nightlyRuns.Count
+$flaky = @(Get-FlakyTests -Observations $observations.ToArray() -MinBranches $MinBranches -Exclude $excludeTests -NightlyRuns $nightlyRuns.ToArray())
 $errors = @{}
 foreach ($f in @($flaky | Select-Object -First $MaxRows)) {
 	$sample = $observations | Where-Object { (Get-TestMethod $_.Test) -eq $f.Test } | Sort-Object Date -Descending | Select-Object -First 1
