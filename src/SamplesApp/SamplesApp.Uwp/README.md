@@ -38,3 +38,19 @@ which the app uses when its activation has none. That gives SamplesApp's `sample
 `-TraceInput` drops a `LocalState\uno-trace-input` flag, so the host logs every key, its Handled result and the
 focus before and after it to `LocalState\input-trace.log`. `get-xbox-file.ps1 -XboxIp <ip> -Name input-trace.log`
 fetches it into `shots\` while the app keeps running.
+
+## Rendering
+
+The host renders on the GPU: Skia draws through OpenGL ES on ANGLE, which runs on the host's own D3D11 device
+and renders into a texture that is copied to the `CoreWindow` swap chain. When ANGLE or the device isn't
+available (no `libEGL.dll`, a WARP-only device, feature level below 10_0), it falls back to software rendering
+by itself. A `LocalState\uno-software-rendering` file forces software, for A/B comparisons.
+
+`-RenderStats` drops a `LocalState\uno-render-stats` flag, so the host logs the active renderer and, every
+2 seconds, fps and frame times to `LocalState\render-stats.log`, which the script fetches into `shots\`.
+`-SoftwareRendering` sets the software flag. The `Performance/RenderStress_*` samples redraw every frame:
+
+```powershell
+.\deploy-xbox.ps1 -XboxIp <console ip> -SkipInstall -RenderStats -LaunchArgs 'sample=Performance/RenderStress_Shadows'
+.\deploy-xbox.ps1 -XboxIp <console ip> -SkipInstall -RenderStats -SoftwareRendering -LaunchArgs 'sample=Performance/RenderStress_Shadows'
+```

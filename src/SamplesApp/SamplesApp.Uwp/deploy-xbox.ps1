@@ -12,6 +12,7 @@
   .\deploy-xbox.ps1 -XboxIp 192.0.2.10
   .\deploy-xbox.ps1 -XboxIp 192.0.2.10 -SkipInstall -LaunchArgs 'sample=Buttons/Button_Events'
   .\deploy-xbox.ps1 -XboxIp 192.0.2.10 -SkipInstall -TraceInput   # then get-xbox-file.ps1 -Name input-trace.log
+  .\deploy-xbox.ps1 -XboxIp 192.0.2.10 -SkipInstall -RenderStats -LaunchArgs 'sample=Performance/RenderStress_Shadows'
 #>
 param(
     [Parameter(Mandatory)] [string] $XboxIp,
@@ -24,7 +25,11 @@ param(
     # Relaunch what's installed instead of uploading the .msix again.
     [switch] $SkipInstall,
     # Have the host log keys and focus to LocalState\input-trace.log (starts a fresh log).
-    [switch] $TraceInput
+    [switch] $TraceInput,
+    # Have the host log the active renderer and frame times to LocalState\render-stats.log, fetched into -OutDir.
+    [switch] $RenderStats,
+    # Render on the CPU instead of the GPU (ANGLE), for A/B comparisons.
+    [switch] $SoftwareRendering
 )
 $ErrorActionPreference = 'Stop'
 $base = "https://${XboxIp}:$Port"
@@ -108,18 +113,24 @@ if ($LaunchArgs) {
 else {
     Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=launch-arguments.txt") | Out-Null
 }
-Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=input-trace.log") | Out-Null
-if ($TraceInput) {
-    $flag = Join-Path ([IO.Path]::GetTempPath()) 'uno-trace-input'
+function Set-LocalStateFlag([string] $Name, [bool] $On, [string] $Switch) {
+    if (-not $On) {
+        Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=$Name") | Out-Null
+        return
+    }
+    $flag = Join-Path ([IO.Path]::GetTempPath()) $Name
     Set-Content $flag '1' -NoNewline  # WDP drops an empty upload
-    $code = Invoke-Wdp @('-o', 'NUL', '-w', '%{http_code}', '-F', "uno-trace-input=@$flag", "$base/api/filesystem/apps/file?$localState")
+    $code = Invoke-Wdp @('-o', 'NUL', '-w', '%{http_code}', '-F', "$Name=@$flag", "$base/api/filesystem/apps/file?$localState")
     Remove-Item $flag
     # LocalState only exists once the app has run, so a fresh install can't take the flag yet.
-    if ($code -ne '200') { Write-Warning "Couldn't set the input trace flag (HTTP $code). Run again with -SkipInstall -TraceInput." }
+    if ($code -ne '200') { Write-Warning "Couldn't set $Name (HTTP $code). Run again with -SkipInstall $Switch." }
 }
-else {
-    Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=uno-trace-input") | Out-Null
-}
+
+Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=input-trace.log") | Out-Null
+Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filename=render-stats.log") | Out-Null
+Set-LocalStateFlag 'uno-trace-input' $TraceInput '-TraceInput'
+Set-LocalStateFlag 'uno-render-stats' $RenderStats '-RenderStats'
+Set-LocalStateFlag 'uno-software-rendering' $SoftwareRendering '-SoftwareRendering'
 
 # Launch fails with 0x80270300 ("Not ready yet") until the console finishes registering the app.
 $appId = [uri]::EscapeDataString((ConvertTo-B64 $pkg.PackageRelativeId))
@@ -140,4 +151,9 @@ curl.exe -sk @auth -o $shot "$base/ext/screenshot?download=true"
 Write-Host "Screenshot: $shot"
 
 curl.exe -sk @auth -o (Join-Path $OutDir 'uno.log') "$base/api/filesystem/apps/file?$localState&filename=uno.log"
+if ($RenderStats) {
+    $stats = Join-Path $OutDir "render-stats-$name-$(Get-Date -Format HHmmss).log"
+    curl.exe -sk @auth -o $stats "$base/api/filesystem/apps/file?$localState&filename=render-stats.log"
+    Write-Host "Render stats: $stats"
+}
 Remove-Item $jar -ErrorAction SilentlyContinue
