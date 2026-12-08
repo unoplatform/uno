@@ -19,7 +19,8 @@ steps:
       Write-Host "##vso[task.setvariable variable=GlobalJsonSdkVersion]$sdkVersion"
       Write-Host "Pinned .NET SDK version: $sdkVersion"
     displayName: "Using .NET global.json from build/ci/${{ parameters.globalJsonSubdir }}"
-    condition: ${{ eq(parameters.haveCheckout, true) }}
+    # A literal ${{ }} condition would replace the implicit succeeded() and run these after a failed checkout.
+    condition: and(succeeded(), ${{ eq(parameters.haveCheckout, true) }})
     # pwsh on macOS can die at startup before running anything ("Call to 'procargs' failed")
     retryCountOnTaskFailure: 2
 
@@ -27,19 +28,19 @@ steps:
       echo "##vso[task.setvariable variable=DOTNET_INSTALL_DIR;]$(Build.SourcesDirectory)/.dotnet"
       echo "##vso[task.setvariable variable=DOTNET_ROOT;]$(Build.SourcesDirectory)/.dotnet"
     displayName: "Set DOTNET_INSTALL_DIR for macOS/Linux"
-    condition: or(eq(variables['Agent.OS'], 'Linux'), eq(variables['Agent.OS'], 'Darwin'))
+    condition: and(succeeded(), or(eq(variables['Agent.OS'], 'Linux'), eq(variables['Agent.OS'], 'Darwin')))
     retryCountOnTaskFailure: 2
 
   - pwsh: |
       echo "##vso[task.setvariable variable=DOTNET_INSTALL_DIR;]$(Build.SourcesDirectory)\.dotnet"
       echo "##vso[task.setvariable variable=DOTNET_ROOT;]$(Build.SourcesDirectory)\.dotnet"
     displayName: "Set DOTNET_INSTALL_DIR for Windows"
-    condition: eq(variables['Agent.OS'], 'Windows_NT')
+    condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'))
 
   - task: UseDotNet@2
     displayName: 'Use .NET SDK from global.json'
     retryCountOnTaskFailure: 3
-    condition: ${{ eq(parameters.haveCheckout, true) }}
+    condition: and(succeeded(), ${{ eq(parameters.haveCheckout, true) }})
     inputs:
       packageType: sdk
       useGlobalJson: false
@@ -50,7 +51,7 @@ steps:
   - task: UseDotNet@2
     displayName: 'Use .NET SDK ${{ parameters.defaultDotNetSdkVersion }}'
     retryCountOnTaskFailure: 3
-    condition: ${{ ne(parameters.haveCheckout, true) }}
+    condition: and(succeeded(), ${{ ne(parameters.haveCheckout, true) }})
     inputs:
       packageType: sdk
       useGlobalJson: false
