@@ -1,0 +1,29 @@
+<Project>
+	<!--
+		Downloads $(SourceUrl) into $(DestinationFolder), retrying on any failure. Call it through the MSBuild task:
+		  <MSBuild Projects="$(MSBuildThisFileDirectory)..\Uno.DownloadFileWithRetry.proj" Properties="SourceUrl=...;DestinationFolder=..." />
+		DownloadFile's own Retries only covers HTTP 500 and 408, so GitHub's 504s, expired release-asset
+		links (618 jwt:expired) and timeouts used to fail the build on the first attempt.
+		A failed DownloadFile leaves no file behind, so the next attempt starts clean.
+	-->
+	<PropertyGroup>
+		<_UnoDownloadDelayCommand Condition="$([MSBuild]::IsOSPlatform('Windows'))">ping -n 11 127.0.0.1 &gt;NUL</_UnoDownloadDelayCommand>
+		<_UnoDownloadDelayCommand Condition="!$([MSBuild]::IsOSPlatform('Windows'))">sleep 10</_UnoDownloadDelayCommand>
+	</PropertyGroup>
+
+	<Target Name="Download">
+		<Error Condition="'$(SourceUrl)' == '' Or '$(DestinationFolder)' == ''" Text="SourceUrl and DestinationFolder are required." />
+
+		<DownloadFile SourceUrl="$(SourceUrl)" DestinationFolder="$(DestinationFolder)" Retries="2" ContinueOnError="WarnAndContinue">
+			<Output TaskParameter="DownloadedFile" ItemName="_UnoDownloaded" />
+		</DownloadFile>
+
+		<Exec Condition="'@(_UnoDownloaded)' == ''" Command="$(_UnoDownloadDelayCommand)" StandardOutputImportance="low" />
+		<DownloadFile Condition="'@(_UnoDownloaded)' == ''" SourceUrl="$(SourceUrl)" DestinationFolder="$(DestinationFolder)" Retries="2" ContinueOnError="WarnAndContinue">
+			<Output TaskParameter="DownloadedFile" ItemName="_UnoDownloaded" />
+		</DownloadFile>
+
+		<Exec Condition="'@(_UnoDownloaded)' == ''" Command="$(_UnoDownloadDelayCommand)" StandardOutputImportance="low" />
+		<DownloadFile Condition="'@(_UnoDownloaded)' == ''" SourceUrl="$(SourceUrl)" DestinationFolder="$(DestinationFolder)" Retries="2" />
+	</Target>
+</Project>
