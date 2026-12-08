@@ -485,7 +485,8 @@ namespace Microsoft.UI.Xaml
 			return args.Handled;
 		}
 
-		private const string UnhandledExceptionReportedKey = "Uno.UI.UnhandledExceptionReported";
+		// Not Exception.Data: the thrower controls that, so a matching key could suppress the event.
+		private static readonly ConditionalWeakTable<Exception, object> _reportedUnhandledExceptions = new();
 
 		/// <summary>
 		/// Raises <see cref="UnhandledException"/> for the given exception and returns whether a handler marked it
@@ -524,9 +525,9 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		internal static bool IsUnhandledExceptionReported(Exception e) => e.Data.Contains(UnhandledExceptionReportedKey);
+		internal static bool IsUnhandledExceptionReported(Exception e) => _reportedUnhandledExceptions.TryGetValue(e, out _);
 
-		internal static void MarkUnhandledExceptionReported(Exception e) => e.Data[UnhandledExceptionReportedKey] = true;
+		internal static void MarkUnhandledExceptionReported(Exception e) => _reportedUnhandledExceptions.AddOrUpdate(e, e);
 
 		private void InitializeTextScaling()
 		{
