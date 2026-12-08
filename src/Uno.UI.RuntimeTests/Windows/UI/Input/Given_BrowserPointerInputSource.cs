@@ -91,6 +91,8 @@ public class Given_BrowserPointerInputSource
 			"return 'ok';" +
 			"})()");
 
+		// With WASM threads, the DOM event reaches the UI thread asynchronously.
+		await TestServices.WindowHelper.WaitFor(() => reported is not null, message: "PointerPressed was not raised.");
 		Assert.AreEqual(expected, reported);
 	}
 
