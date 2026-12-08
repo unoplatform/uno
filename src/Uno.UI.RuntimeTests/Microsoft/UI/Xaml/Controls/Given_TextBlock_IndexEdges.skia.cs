@@ -389,6 +389,11 @@ public class Given_TextBlock_IndexEdges
 		const string hebrew = "שלום עולם זה טקסט ארוך בעברית שאינו נכנס בשורה אחת של התיבה בכלל";
 		var text = rightToLeftBox ? hebrew : "abc " + hebrew;
 		var box = CreateBox(control, rightToLeftBox, text);
+		if (rightToLeftBox && box is RichEditBox richEditBox)
+		{
+			// The arrows read a RichEditBox paragraph right to left by its own flag, which text set from code doesn't get.
+			richEditBox.Document.GetRange(0, text.Length).ParagraphFormat.RightToLeft = FormatEffect.On;
+		}
 		WindowHelper.WindowContent = new StackPanel { Width = 400, FlowDirection = FlowDirection.LeftToRight, Children = { box } };
 		try
 		{
