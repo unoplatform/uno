@@ -97,6 +97,10 @@ jobs:
       OverWrite: false
       flattenFolders: false
 
+  - pwsh: build/ci/scripts/check-new-nuget-org-packages.ps1 -PackagesPath '$(build.artifactstagingdirectory)/vslatest'
+    displayName: Check for package IDs new to nuget.org
+    condition: and(succeeded(), eq(variables['build.reason'], 'PullRequest'))
+
   - task: PowerShell@2
     displayName: Authenticode Sign Packages
     inputs:

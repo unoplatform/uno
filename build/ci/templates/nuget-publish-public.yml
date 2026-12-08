@@ -21,7 +21,9 @@ steps:
 
   # Sorts the packages into one folder per batch (pushBatches), and sets NuGetOrgPush<batch> for each non-empty one.
   # - A package ID that isn't on nuget.org yet stops the job before anything is pushed: the CI key
-  #   can't create new IDs, so the first version has to be uploaded by hand.
+  #   can't create new IDs, so the first version has to be uploaded by hand. Pull requests catch
+  #   this first (check-new-nuget-org-packages.ps1); pushing the rest without it would expose
+  #   versions that depend on the missing package (Uno.Sdk references runtimes implicitly).
   # - On a re-run, it leaves out the packages already on nuget.org: NuGetCommand@2 can't pass -SkipDuplicate,
   #   and its allowPackageConflicts doesn't recognize nuget.org's 409, so a re-run would otherwise stop on
   #   the first package the previous attempt pushed. First attempts push everything, so an unexpected
