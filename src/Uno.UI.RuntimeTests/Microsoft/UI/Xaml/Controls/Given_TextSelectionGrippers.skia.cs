@@ -367,6 +367,100 @@ public class Given_TextSelectionGrippers
 		}
 	}
 
+	// A press on the selection while the selection flyout shows closes it, then turns into a ScrollViewer pan, so no release
+	// reaches the RichTextBlock. A later tap on a handle shows the flyout again and keeps the selection, as after any
+	// other gesture that keeps it.
+	[TestMethod]
+	[Timeout(120_000)]
+	[RequiresScaling(1f)]
+	public async Task When_Press_On_Selection_Pans_Then_Gripper_Tap_Shows_Flyout()
+	{
+		var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+		var sut = CreateRichTextBlock("hello uno world", FlowDirection.LeftToRight, width: 300);
+		sut.SelectionFlyout = flyout;
+		var host = CreateWhiteHost(sut);
+		var scroller = CreatePanScroller(host);
+
+		try
+		{
+			await UITestHelper.Load(scroller);
+			var ink = await GetColorBounds(host, Colors.Red);
+			var word = new Point(ink.X + 20, ink.Y + ink.Height / 2);
+
+			Tap(word);
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a word shows the selection flyout");
+			var selected = sut.SelectedText;
+			Assert.AreEqual("hello", selected.Trim(), "the tap selects the word under it");
+
+			await PanFrom(word, scroller);
+			Assert.IsFalse(flyout.IsOpen, "the press closes the flyout");
+
+			await TapEndGripperAfterScrollBack(sut, scroller);
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a handle after the pan shows the flyout");
+			Assert.AreEqual(selected, sut.SelectedText, "the handle tap keeps the selection");
+		}
+		finally
+		{
+			flyout.Hide();
+			await Cleanup();
+		}
+	}
+
+	// The same with a selection that runs from the RichTextBlock onto its overflow page, whose end handle stands there.
+	[TestMethod]
+	[Timeout(120_000)]
+	[RequiresScaling(1f)]
+	public async Task When_Press_On_Selection_Pans_Then_Overflow_Gripper_Tap_Shows_Flyout()
+	{
+		var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+		var (master, overflow, host) = CreateMasterAndOverflow("alpha bravo charlie", "delta echo foxtrot", FlowDirection.LeftToRight);
+		master.SelectionFlyout = flyout;
+		var scroller = CreatePanScroller(host);
+
+		try
+		{
+			await UITestHelper.Load(scroller);
+			Assert.IsTrue(master.HasOverflowContent, "the second paragraph lands on the overflow page");
+			var masterInk = await GetColorBounds(master, Colors.Red);
+			var overflowInk = await GetColorBounds(overflow, Colors.Red);
+			var word = new Point(masterInk.X + masterInk.Width / 2, masterInk.Y + masterInk.Height / 2);
+
+			Tap(word);
+			await WaitForGrippers(master);
+
+			// Drag the end handle past the end of the overflow page's line, so the selection spans both.
+			await Task.Delay(600);
+			var grippers = master.SelectionGrippersForTesting!.Value;
+			var endThumb = EndThumbOf(grippers);
+			var end = grippers.end.GetAbsoluteBounds();
+			var grab = endThumb.Y - (end.Y + (end.Height - CaretWithStemAndThumb.ThumbSize) / 2);
+			using (var finger = InputInjector.TryCreate()!.GetFinger())
+			{
+				finger.Press(endThumb);
+				finger.MoveTo(new Point(overflowInk.Right + 8, overflowInk.Y + overflowInk.Height / 2 + grab), steps: 20, stepOffsetInMilliseconds: 20);
+				finger.Release();
+			}
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "the handle's release shows the selection flyout");
+			var selected = master.SelectedText;
+			Assert.IsTrue(selected.Contains("foxtrot"), $"the selection reaches the overflow page: '{selected}'");
+
+			await PanFrom(word, scroller);
+			Assert.IsFalse(flyout.IsOpen, "the press closes the flyout");
+
+			var endAfter = await TapEndGripperAfterScrollBack(master, scroller);
+			Assert.IsTrue(
+				overflow.GetAbsoluteBounds().Contains(new Point(endAfter.X + endAfter.Width / 2, endAfter.Y + 2)),
+				$"the tapped handle ({endAfter}) stands on the overflow page ({overflow.GetAbsoluteBounds()})");
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a handle after the pan shows the flyout");
+			Assert.AreEqual(selected, master.SelectedText, "the handle tap keeps the selection");
+		}
+		finally
+		{
+			flyout.Hide();
+			await Cleanup();
+		}
+	}
+
 	// A touch tap on a link that an overflow page draws, while the handles show, clicks the link and keeps the selection:
 	// the link takes the press, as CRichTextBlockOverflow::OnPointerPressed and OnTapped give it priority over selection.
 	[TestMethod]
@@ -735,6 +829,52 @@ public class Given_TextSelectionGrippers
 		{
 			await Cleanup();
 		}
+	}
+
+	// Room above the content for the selection flyout, which opens above the selection, and below it for a pan.
+	private static ScrollViewer CreatePanScroller(UIElement content) => new()
+	{
+		Width = 400,
+		Height = 400,
+		HorizontalAlignment = HorizontalAlignment.Left,
+		VerticalAlignment = VerticalAlignment.Top,
+		Background = new SolidColorBrush(Colors.White),
+		Content = new StackPanel { Children = { new Border { Height = 120 }, content, new Border { Height = 1500 } } },
+	};
+
+	// A tap with its own injector, so taps a moment apart don't count as a double tap.
+	private static void Tap(Point point)
+	{
+		using var finger = InputInjector.TryCreate()!.GetFinger();
+		finger.Press(point);
+		finger.Release();
+	}
+
+	// A press at the point that turns into a pan of the scroller.
+	private static async Task PanFrom(Point point, ScrollViewer scroller)
+	{
+		await Task.Delay(600);
+		using (var finger = InputInjector.TryCreate()!.GetFinger())
+		{
+			finger.Press(point);
+			finger.MoveBy(0, -150, steps: 15, stepOffsetInMilliseconds: 20);
+			finger.Release();
+		}
+		await WindowHelper.WaitForIdle();
+		Assert.IsTrue(scroller.VerticalOffset > 50, $"the finger pans the ScrollViewer ({scroller.VerticalOffset})");
+	}
+
+	// Scrolls back to the top, then taps the end handle's thumb; returns the handle's bounds.
+	private static async Task<Rect> TapEndGripperAfterScrollBack(RichTextBlock sut, ScrollViewer scroller)
+	{
+		scroller.ChangeView(null, 0, null, disableAnimation: true);
+		await WindowHelper.WaitForIdle();
+		await WaitForGrippers(sut);
+		await Task.Delay(600);
+		var grippers = sut.SelectionGrippersForTesting!.Value;
+		var end = grippers.end.GetAbsoluteBounds();
+		Tap(EndThumbOf(grippers));
+		return end;
 	}
 
 	private static RichTextBlock CreateRichTextBlock(string text, FlowDirection flowDirection, double width)
