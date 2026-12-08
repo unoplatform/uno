@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
 
@@ -28,7 +29,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(SUT);
 			var block = GetDisplayBlock(SUT);
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			AssertArrangedAtLayoutWidth(block, scrollViewer, "");
@@ -59,7 +60,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.Load(SUT);
 			var block = GetDisplayBlock(SUT);
 
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			for (var keystroke = 0; keystroke < 4; keystroke++)

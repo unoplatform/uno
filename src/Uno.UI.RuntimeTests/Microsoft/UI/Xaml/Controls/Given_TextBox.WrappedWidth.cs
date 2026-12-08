@@ -2,12 +2,9 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
-
-#if WINAPPSDK
-using Uno.UI.Extensions;
-#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
@@ -35,7 +32,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 
 			await UITestHelper.Load(SUT);
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			AssertNotScrollableHorizontally(scrollViewer);
@@ -60,7 +57,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 
 			await UITestHelper.Load(SUT);
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			Assert.IsTrue(scrollViewer.ScrollableWidth > 0, $"An unwrapped line wider than the box should scroll (ScrollableWidth={scrollViewer.ScrollableWidth}).");
@@ -86,7 +83,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 
 			await UITestHelper.Load(host);
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			Assert.AreEqual(200, SUT.ActualWidth, 0.5, "A wrapped box whose text is wider than its slot should take the slot's width.");
@@ -119,7 +116,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 
 			await UITestHelper.Load(host);
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			// With no width to wrap at, the box takes its text's width, trailing spaces included.

@@ -4,12 +4,9 @@ using System.Threading.Tasks;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using static Private.Infrastructure.TestServices;
-
-#if WINAPPSDK
-using Uno.UI.Extensions;
-#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
@@ -32,7 +29,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			SUT.Document.SetText(TextSetOptions.None, text);
 
 			await UITestHelper.Load(SUT);
-			var scrollViewer = SUT.FindFirstChild<ScrollViewer>(viewer => viewer.Name == "ContentElement");
+			var scrollViewer = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			Assert.IsNotNull(scrollViewer);
 
 			// The hanging spaces don't widen the layout of the paragraphs after them.
