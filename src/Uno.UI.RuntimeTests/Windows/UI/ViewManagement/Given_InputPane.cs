@@ -275,6 +275,52 @@ public class Given_InputPane
 		}
 	}
 
+	// A test that left the keyboard up hands the next one moved content: the test input helpers must still hit their target.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	public async Task When_Content_Moved_Above_Occlusion_Then_InputHelper_Tap_Hits_Element()
+	{
+		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "field" };
+		var button = new Button { Content = "Tap me", Height = 40 };
+		var clicks = 0;
+		button.Click += (_, _) => clicks++;
+		var root = new Grid
+		{
+			Children =
+			{
+				new StackPanel
+				{
+					VerticalAlignment = VerticalAlignment.Bottom,
+					Children = { button, textBox },
+				},
+			},
+		};
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(root);
+			var buttonTopBefore = GetTop(button);
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			await WaitForAboveOcclusion(textBox, occludedTop);
+			Assert.IsTrue(GetTop(button) < buttonTopBefore - button.ActualHeight, "Test setup: the content must have moved up by more than the button's height.");
+
+			InputHelper.Tap(button);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, clicks, "InputHelper.Tap must hit the button where it is rendered.");
+		}
+		finally
+		{
+			await ClearOcclusion(inputPane);
+		}
+	}
+
 	// The content stays moved while a field higher up takes focus, so the suggestion list has to be placed in window
 	// coordinates: in content coordinates it sees room above that is actually off screen, and opens over the field.
 	[TestMethod]
