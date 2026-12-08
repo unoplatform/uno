@@ -52,19 +52,40 @@ namespace Microsoft.UI.Xaml.Controls
 		private string _inlinesText; // Text derived from the content of Inlines
 		private IDisposable _foregroundBrushChangedSubscription;
 
-		// Used for text selection which is handled natively
-		private bool _isPressed;
-		private Range _selectionOnPointerPressed; // stores the selection before a mouse press so that it's restored on pointer cancellation
-
-		private Hyperlink _hyperlinkOver; // do not use: use HyperlinkOver instead
-		private Hyperlink HyperlinkOver
+		// Pointer state for text selection, kept in the lazy selection state as the other pointer fields.
+		private bool _isPressed
 		{
-			get => _hyperlinkOver;
+			get => _selectionState?.IsPressed ?? false;
 			set
 			{
-				if (_hyperlinkOver != value)
+				if (value || _selectionState is not null)
 				{
-					_hyperlinkOver = value;
+					EnsureSelectionState().IsPressed = value;
+				}
+			}
+		}
+
+		// stores the selection before a mouse press so that it's restored on pointer cancellation
+		private Range _selectionOnPointerPressed
+		{
+			get => _selectionState?.SelectionOnPointerPressed ?? default;
+			set
+			{
+				if (value != default || _selectionState is not null)
+				{
+					EnsureSelectionState().SelectionOnPointerPressed = value;
+				}
+			}
+		}
+
+		private Hyperlink HyperlinkOver
+		{
+			get => _selectionState?.HyperlinkOver;
+			set
+			{
+				if (HyperlinkOver != value)
+				{
+					EnsureSelectionState().HyperlinkOver = value;
 					UpdateProtectedCursor();
 				}
 			}
@@ -1520,16 +1541,59 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private bool _renderSelection;
 		private (int index, CompositionBrush brush)? _caretPaint;
-		private bool _forceFocusedForContextFlyout;
 		private long _textLayoutVersion;
 		private double _textLayoutWidth = double.NaN;
+
+		private bool _forceFocusedForContextFlyout
+		{
+			get => _selectionState?.ForceFocusedForContextFlyout ?? false;
+			set
+			{
+				if (value || _selectionState is not null)
+				{
+					EnsureSelectionState().ForceFocusedForContextFlyout = value;
+				}
+			}
+		}
 
 		// Touch-selection grippers (knobs), driven by the shared TextSelectionGripperPresenter. Unlike
 		// TextBox there is no caret/insertion point in a TextBlock, so the grippers only ever appear in
 		// pairs around a non-empty selection (GripperMode is only ever Hidden or Both).
-		private TextSelectionGripperPresenter? _gripperPresenter;
-		private bool _grippersShown;
-		private Microsoft.UI.Input.PointerPoint? _lastPointerDownPoint;
+		private TextSelectionGripperPresenter? _gripperPresenter
+		{
+			get => _selectionState?.GripperPresenter;
+			set
+			{
+				if (value is not null || _selectionState is not null)
+				{
+					EnsureSelectionState().GripperPresenter = value;
+				}
+			}
+		}
+
+		private bool _grippersShown
+		{
+			get => _selectionState?.GrippersShown ?? false;
+			set
+			{
+				if (value || _selectionState is not null)
+				{
+					EnsureSelectionState().GrippersShown = value;
+				}
+			}
+		}
+
+		private Microsoft.UI.Input.PointerPoint? _lastPointerDownPoint
+		{
+			get => _selectionState?.LastPointerDownPoint;
+			set
+			{
+				if (value is not null || _selectionState is not null)
+				{
+					EnsureSelectionState().LastPointerDownPoint = value;
+				}
+			}
+		}
 
 		private (Size availableSize, Size outSize, TextAlignment? alignment) _lastParsedTextCreationValues = (Size.Empty, Size.Empty, TextAlignment.Left);
 		private IParsedText _parsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
@@ -2508,9 +2572,41 @@ namespace Microsoft.UI.Xaml.Controls
 		// Ported from: microsoft-ui-xaml2/src/dxaml/xcp/core/text/common/TextSelectionManager.cpp (lines 3381-3420)
 		// TextSelectionManager::UpdateSelectionFlyoutVisibility
 
-		private PointerDeviceType _lastInputDeviceType;
-		private Point _lastPointerPosition;
-		private bool _isSelectionFlyoutUpdateQueued;
+		private PointerDeviceType _lastInputDeviceType
+		{
+			get => _selectionState?.LastInputDeviceType ?? default;
+			set
+			{
+				if (value != default || _selectionState is not null)
+				{
+					EnsureSelectionState().LastInputDeviceType = value;
+				}
+			}
+		}
+
+		private Point _lastPointerPosition
+		{
+			get => _selectionState?.LastPointerPosition ?? default;
+			set
+			{
+				if (value != default || _selectionState is not null)
+				{
+					EnsureSelectionState().LastPointerPosition = value;
+				}
+			}
+		}
+
+		private bool _isSelectionFlyoutUpdateQueued
+		{
+			get => _selectionState?.IsSelectionFlyoutUpdateQueued ?? false;
+			set
+			{
+				if (value || _selectionState is not null)
+				{
+					EnsureSelectionState().IsSelectionFlyoutUpdateQueued = value;
+				}
+			}
+		}
 
 		private bool HasSelectionFlyout() => SelectionFlyout is not null;
 
