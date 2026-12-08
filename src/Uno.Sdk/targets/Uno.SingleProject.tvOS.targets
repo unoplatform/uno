@@ -1,7 +1,7 @@
 <Project>
 	<PropertyGroup>
 		<!-- Required for C# Hot Reload -->
-		<UseInterpreter Condition="'$(Optimize)' != 'true' AND '$(UseMonoRuntime)' != 'false'">True</UseInterpreter>
+		<UseInterpreter Condition="'$(UseInterpreter)' == '' AND '$(Optimize)' != 'true' AND ('$(UseMonoRuntime)' == 'true' OR ('$(UseMonoRuntime)' != 'false' AND $([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)')) != '' AND $([MSBuild]::VersionLessThan($([MSBuild]::GetTargetFrameworkVersion('$(TargetFramework)')), '11.0'))))">True</UseInterpreter>
 
 		<IPhoneResourcePrefix Condition="$(IPhoneResourcePrefix) == ''">$(tvOSProjectFolder)Resources</IPhoneResourcePrefix>
 
