@@ -72,4 +72,38 @@ public class Given_UnoSdkUseInterpreter
 			DotnetMSBuild.TryDeleteDirectory(directory);
 		}
 	}
+
+	[TestMethod]
+	[DataRow("net11.0-android")]
+	[DataRow("net11.0-ios")]
+	[DataRow("net11.0-tvos")]
+	public void When_Debug_Mobile_Runtime_Defaults_Are_Used_Then_UseInterpreter_Is_Not_Set(string targetFramework)
+	{
+		var directory = Directory.CreateTempSubdirectory("uno-sdk-useinterpreter-").FullName;
+		try
+		{
+			var projectPath = Path.Join(directory, "Project.proj");
+			File.WriteAllText(projectPath, $"""
+				<Project>
+					<Import Project="{RepositoryPaths.Get("src", "Uno.Sdk", "Sdk", "Sdk.props")}" />
+					<PropertyGroup>
+						<UnoSingleProject>true</UnoSingleProject>
+						<iOSProjectFolder>{directory}/</iOSProjectFolder>
+						<tvOSProjectFolder>{directory}/</tvOSProjectFolder>
+						<AndroidProjectFolder>{directory}/</AndroidProjectFolder>
+					</PropertyGroup>
+					<Import Project="{RepositoryPaths.Get("src", "Uno.Sdk", "Sdk", "Sdk.targets")}" />
+				</Project>
+				""");
+
+			var result = DotnetMSBuild.Run(RepositoryPaths.Root,
+				[projectPath, $"-p:TargetFramework={targetFramework}", "-p:Configuration=Debug", "-getProperty:UseInterpreter"]);
+			result.ExitCode.Should().Be(0, result.Output);
+			result.StandardOutput.Trim().Should().BeEmpty(result.Output);
+		}
+		finally
+		{
+			DotnetMSBuild.TryDeleteDirectory(directory);
+		}
+	}
 }
