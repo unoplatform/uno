@@ -32,7 +32,7 @@ internal sealed partial class UwpWindowWrapper : NativeWindowWrapperBase, IXamlR
 		_adapter = builder.Adapter;
 		_metrics = UwpViewMetrics.Compute(builder);
 
-		_renderer = new UwpRenderer(this, _adapter);
+		_renderer = new UwpRenderer(this, builder);
 
 		// The XamlRoot is already associated (base ctor), so the bounds can be published synchronously.
 		ApplyMetrics();

@@ -130,6 +130,7 @@
 		<PackageVersion Include="SkiaSharp.NativeAssets.tvOS" Version="$(SkiaSharpVersion)" />
 		<PackageVersion Include="SkiaSharp.NativeAssets.WebAssembly" Version="$(SkiaSharpVersion)" />
 		<PackageVersion Include="SkiaSharp.NativeAssets.Win32" Version="$(SkiaSharpVersion)" />
+		<PackageVersion Include="SkiaSharp.NativeAssets.WinUI" Version="$(SkiaSharpVersion)" />
 		<PackageVersion Include="SkiaSharp.Skottie" Version="$(SkiaSharpVersion)" />
 		<PackageVersion Include="SkiaSharp.Views" Version="$(SkiaSharpVersion)" />
 		<PackageVersion Include="SkiaSharp.Views.Uno" Version="$(SkiaSharpVersion)" />

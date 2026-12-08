@@ -35,4 +35,27 @@
 		<ProjectReference Include="..\Uno.UI.Runtime.Uwp\Uno.UI.Runtime.Uwp.csproj" />
 	</ItemGroup>
 
+	<!--
+		ANGLE (GLES over D3D11) for the host's GPU renderer. Only libEGL/libGLESv2 are taken: the package's WinUI view
+		natives (a .winmd among them) have no place in a UWP package.
+	-->
+	<ItemGroup>
+		<PackageReference Include="SkiaSharp.NativeAssets.WinUI" ExcludeAssets="all" GeneratePathProperty="true" />
+	</ItemGroup>
+
+	<PropertyGroup>
+		<_UnoUwpAngleArch Condition="'$(RuntimeIdentifier)' == 'win-arm64'">arm64</_UnoUwpAngleArch>
+		<_UnoUwpAngleArch Condition="'$(_UnoUwpAngleArch)' == ''">x64</_UnoUwpAngleArch>
+		<_UnoUwpAngleDir>$(PkgSkiaSharp_NativeAssets_WinUI)\runtimes\</_UnoUwpAngleDir>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<None Include="$(_UnoUwpAngleDir)win-$(_UnoUwpAngleArch)\native\libEGL.dll;$(_UnoUwpAngleDir)win-$(_UnoUwpAngleArch)\native\libGLESv2.dll"
+			Link="%(Filename)%(Extension)"
+			CopyToOutputDirectory="PreserveNewest"
+			Pack="false" />
+		<None Include="$(_UnoUwpAngleDir)win-x64\native\libEGL.dll;$(_UnoUwpAngleDir)win-x64\native\libGLESv2.dll" Pack="true" PackagePath="runtimes\win-x64\native" />
+		<None Include="$(_UnoUwpAngleDir)win-arm64\native\libEGL.dll;$(_UnoUwpAngleDir)win-arm64\native\libGLESv2.dll" Pack="true" PackagePath="runtimes\win-arm64\native" />
+	</ItemGroup>
+
 </Project>

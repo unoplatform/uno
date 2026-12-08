@@ -13,8 +13,9 @@ using IUnknown = Windows.Win32.System.Com.IUnknown;
 namespace Uno.UI.Runtime.Uwp.Rendering;
 
 /// <summary>
-/// A D3D11 device and a <c>FLIP_SEQUENTIAL</c> swap chain for the <c>CoreWindow</c>. Each frame's BGRA
-/// buffer goes up with <c>UpdateSubresource</c>, then <c>Present(1, 0)</c> paces the render thread.
+/// A D3D11 device and a <c>FLIP_SEQUENTIAL</c> swap chain for the <c>CoreWindow</c>. Each frame reaches the back
+/// buffer either from a CPU buffer (<c>UpdateSubresource</c>) or from a GPU texture on this device
+/// (<c>CopyResource</c>), then <c>Present(1, 0)</c> paces the render thread.
 /// </summary>
 /// <remarks>Not thread-safe: use it from one thread at a time (the render thread).</remarks>
 internal sealed unsafe class D3D11Presenter : IDisposable
@@ -66,11 +67,48 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 
 	public uint Height => _height;
 
+	/// <summary>The device, for a GPU renderer that draws into textures it creates on it.</summary>
+	public ID3D11Device* Device => _device;
+
 	/// <summary>
 	/// Uploads a BGRA8888 premultiplied buffer of <paramref name="width"/> x <paramref name="height"/> pixels and
 	/// presents it, waiting for the next vertical blank. The swap chain follows the buffer size.
 	/// </summary>
 	public UwpPresentResult Present(nint pixels, int rowBytes, uint width, uint height)
+		=> Present(width, height, backBuffer => _context->UpdateSubresource((ID3D11Resource*)backBuffer, 0, (D3D11_BOX*)null, (void*)pixels, (uint)rowBytes, 0));
+
+	/// <summary>
+	/// Copies a BGRA8888 texture created by <see cref="CreateRenderTexture"/> to the back buffer and presents it,
+	/// waiting for the next vertical blank. The swap chain follows the texture size.
+	/// </summary>
+	public UwpPresentResult Present(ID3D11Texture2D* texture, uint width, uint height)
+		=> Present(width, height, backBuffer => _context->CopyResource((ID3D11Resource*)backBuffer, (ID3D11Resource*)texture));
+
+	/// <summary>A BGRA8888 texture a GPU renderer can draw into and <see cref="Present(ID3D11Texture2D*, uint, uint)"/> can show.</summary>
+	public ID3D11Texture2D* CreateRenderTexture(uint width, uint height)
+	{
+		ObjectDisposedException.ThrowIf(_device is null, this);
+
+		D3D11_TEXTURE2D_DESC desc = new()
+		{
+			Width = Math.Max(1, width),
+			Height = Math.Max(1, height),
+			MipLevels = 1,
+			ArraySize = 1,
+			Format = Format,
+			SampleDesc = new DXGI_SAMPLE_DESC { Count = 1, Quality = 0 },
+			Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+			BindFlags = D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET | D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
+		};
+
+		ID3D11Texture2D* texture;
+		_device->CreateTexture2D(&desc, null, &texture);
+		return texture;
+	}
+
+	private delegate void CopyToBackBuffer(ID3D11Texture2D* backBuffer);
+
+	private UwpPresentResult Present(uint width, uint height, CopyToBackBuffer copy)
 	{
 		ObjectDisposedException.ThrowIf(_device is null, this);
 
@@ -90,7 +128,7 @@ internal sealed unsafe class D3D11Presenter : IDisposable
 			return ToResult((HRESULT)e.HResult);
 		}
 
-		_context->UpdateSubresource((ID3D11Resource*)backBuffer, 0, (D3D11_BOX*)null, (void*)pixels, (uint)rowBytes, 0);
+		copy(backBuffer);
 		backBuffer->Release();
 
 		return ToResult(_swapChain->Present(1, 0));

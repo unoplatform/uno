@@ -16,7 +16,11 @@ public sealed class UwpHostBuilder : IPlatformHostBuilder
 	// Title-safe inset: 48x27 physical pixels at 1080p, i.e. 2.5% of each dimension.
 	internal const double XboxSafeAreaFraction = 0.025;
 
+	internal const string SoftwareRenderingFlagFileName = "uno-software-rendering";
+	internal const string SoftwareRenderingEnvironmentVariable = "UNO_UWP_SOFTWARE_RENDERING";
+
 	private double? _rasterizationScale;
+	private bool _forceSoftwareRendering;
 	private Thickness? _safeAreaInsets;
 
 	internal UwpHostBuilder(IUwpCoreWindowAdapter adapter)
@@ -58,6 +62,43 @@ public sealed class UwpHostBuilder : IPlatformHostBuilder
 
 	/// <summary>Uses the system visible bounds as they are, with no TV safe area.</summary>
 	public UwpHostBuilder WithoutSafeArea() => WithSafeArea(default);
+
+	/// <summary>
+	/// Renders on the CPU even when the GPU (OpenGL ES over ANGLE on D3D11) is available. A
+	/// <c>LocalState\uno-software-rendering</c> file or <c>UNO_UWP_SOFTWARE_RENDERING=1</c> does the same without a rebuild.
+	/// </summary>
+	public UwpHostBuilder ForceSoftwareRendering()
+	{
+		_forceSoftwareRendering = true;
+		return this;
+	}
+
+	/// <summary>Why software rendering is forced, or <see langword="null"/> when the GPU may be used.</summary>
+	internal string? ResolveSoftwareRenderingReason()
+	{
+		if (_forceSoftwareRendering)
+		{
+			return "forced by UwpHostBuilder.ForceSoftwareRendering()";
+		}
+
+		if (Environment.GetEnvironmentVariable(SoftwareRenderingEnvironmentVariable) == "1")
+		{
+			return $"forced by {SoftwareRenderingEnvironmentVariable}=1";
+		}
+
+		try
+		{
+			if (System.IO.File.Exists(System.IO.Path.Combine(Adapter.ApplicationDataRootPath, "LocalState", SoftwareRenderingFlagFileName)))
+			{
+				return $"forced by LocalState\\{SoftwareRenderingFlagFileName}";
+			}
+		}
+		catch
+		{
+		}
+
+		return null;
+	}
 
 	internal bool IsXbox => string.Equals(Adapter.DeviceFamily, XboxDeviceFamily, StringComparison.OrdinalIgnoreCase);
 

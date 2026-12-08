@@ -14,7 +14,7 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 /// swap chain through <see cref="D3D11Presenter"/>.
 /// </summary>
 /// <remarks>Used from the render thread only, apart from <see cref="Dispose"/> once that thread has stopped.</remarks>
-internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
+internal sealed unsafe class UwpSoftwareSwapChain : IUwpSwapChain
 {
 	// Paces the loop when Present doesn't wait for a vertical blank (hidden window, lost device).
 	private static readonly TimeSpan _idleFrameInterval = TimeSpan.FromMilliseconds(16);
@@ -47,6 +47,8 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Software;
+
+	public long LastPresentTicks { get; private set; }
 
 	// The buffer is reused across frames and uploaded whole on each present, so only damage needs repainting.
 	public bool PreservesContents => true;
@@ -81,6 +83,8 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 
 	public void Present()
 	{
+		LastPresentTicks = 0;
+
 		// The compositor calls Present even for a tick that drew nothing (no frame recorded yet, empty bounds).
 		if (_frameAcquired)
 		{
@@ -105,7 +109,9 @@ internal sealed unsafe class UwpSoftwareSwapChain : ISwapChain
 			return;
 		}
 
+		var start = System.Diagnostics.Stopwatch.GetTimestamp();
 		var result = presenter.Present(_buffer, _width * 4, (uint)_width, (uint)_height);
+		LastPresentTicks = System.Diagnostics.Stopwatch.GetTimestamp() - start;
 		switch (result)
 		{
 			case UwpPresentResult.Presented:

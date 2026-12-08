@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Composition;
@@ -13,30 +14,50 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 
 /// <summary>
 /// Owns the window's graphics backend and its render thread, which drives
-/// <c>CompositionTarget.OnNativePlatformFrameRequested</c> into a <see cref="UwpSoftwareSwapChain"/>.
+/// <c>CompositionTarget.OnNativePlatformFrameRequested</c> into a <see cref="UwpAngleSwapChain"/> (GPU), or into a
+/// <see cref="UwpSoftwareSwapChain"/> when the GPU path is unavailable or forced off.
 /// </summary>
 internal sealed class UwpRenderer : IDisposable
 {
 	private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(1);
 
 	private readonly IXamlRootHost _host;
-	private readonly ISwapChain _swapChain;
+	private readonly IUwpSwapChain _swapChain;
+	private readonly UwpRenderStats? _stats;
 	private readonly IDrawingFactory _factory;
 	private readonly AutoResetEvent _frameRequested = new(false);
 	private readonly Thread _thread;
 	private volatile bool _disposed;
 
-	public UwpRenderer(IXamlRootHost host, IUwpCoreWindowAdapter adapter)
+	public UwpRenderer(IXamlRootHost host, UwpHostBuilder builder)
 	{
 		_host = host;
+		var adapter = builder.Adapter;
 
-		GraphicsRegistry.ContextFactory = kind => Task.FromResult<ISwapChain?>(
-			kind is GraphicsContextKind.Software ? new UwpSoftwareSwapChain(adapter, Invalidate) : null);
+		var softwareReason = builder.ResolveSoftwareRenderingReason();
+		string? gpuDescription = null;
+		GraphicsRegistry.ContextFactory = kind => Task.FromResult<ISwapChain?>(kind switch
+		{
+			GraphicsContextKind.OpenGLES when softwareReason is null => CreateGpuSwapChain(adapter, ref softwareReason, ref gpuDescription),
+			GraphicsContextKind.Software => new UwpSoftwareSwapChain(adapter, Invalidate),
+			_ => null,
+		});
 		var init = GraphicsRegistry.Initialize();
 		Compositor.GetSharedCompositor().IsSoftwareRenderer = init.Context.Kind == GraphicsContextKind.Software;
 
-		_swapChain = init.Context;
+		_swapChain = (IUwpSwapChain)init.Context;
 		_factory = init.Renderer;
+
+		var renderer = init.Context.Kind == GraphicsContextKind.Software
+			? $"software (Skia CPU raster, {softwareReason ?? "the GPU backend declined"})"
+			: $"GPU ({gpuDescription})";
+		if (this.Log().IsEnabled(LogLevel.Information))
+		{
+			this.Log().Info($"UWP host renderer: {renderer}.");
+		}
+
+		_stats = UwpRenderStats.TryCreate(adapter.ApplicationDataRootPath);
+		_stats?.Write($"--- renderer: {renderer}");
 
 		_thread = new Thread(RenderLoop)
 		{
@@ -44,6 +65,19 @@ internal sealed class UwpRenderer : IDisposable
 			Name = "Uno UWP render thread",
 		};
 		_thread.Start();
+	}
+
+	private static ISwapChain? CreateGpuSwapChain(IUwpCoreWindowAdapter adapter, ref string? failureReason, ref string? description)
+	{
+		if (UwpAngleSwapChain.TryCreate(adapter, out var failure) is { } swapChain)
+		{
+			description = swapChain.Description;
+			return swapChain;
+		}
+
+		failureReason = $"GPU unavailable: {failure}";
+		typeof(UwpRenderer).LogWarn()?.Warn($"The UWP host can't render on the GPU ({failure}); falling back to software.");
+		return null;
 	}
 
 	/// <summary>Diagnostics hooks for the input trace: a frame was requested, a frame was rendered (render thread).</summary>
@@ -118,7 +152,9 @@ internal sealed class UwpRenderer : IDisposable
 			Thread.Sleep(15);
 		}
 
+		var start = _stats is null ? 0 : Stopwatch.GetTimestamp();
 		ct.OnNativePlatformFrameRequested(_swapChain);
+		_stats?.OnFrame(Stopwatch.GetTimestamp() - start, _swapChain.LastPresentTicks);
 		FrameRendered?.Invoke();
 	}
 
