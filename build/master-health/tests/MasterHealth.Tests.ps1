@@ -389,9 +389,38 @@ Describe 'Get-FlakyTests' {
 			(& $nightly 'Nightly.Broken' 1); (& $nightly 'Nightly.Broken' 2); (& $nightly 'Nightly.Broken' 3)
 			(& $nightly 'Nightly.Once' 2)
 		)
-		$f = @(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyBuilds 3)
+		$runs = @(1..3 | ForEach-Object { [pscustomobject]@{ BuildId = $_; PassedPhases = @() } })
+		$f = @(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs)
 		$f.Test | Should -Be @('Nightly.Flaky')
 		$f[0].Nightlies | Should -Be 2
+		$f[0].NightlyRuns | Should -Be 3
+	}
+
+	Context 'nightlies that ran the lane' {
+		BeforeAll {
+			function New-NightlyObs { param($Test, $Build, $Phase = 'aot.Android') (New-Obs $Test 'master' $Build) | Add-Member -NotePropertyName Nightly -NotePropertyValue $true -PassThru | Add-Member -NotePropertyName Phases -NotePropertyValue @($Phase) -PassThru }
+			function New-NightlyRun { param($Build, [string[]]$Passed = @()) [pscustomobject]@{ BuildId = $Build; PassedPhases = $Passed } }
+		}
+
+		It 'leaves out nightlies that did not run the lane, so failing in every one that did is a break' {
+			$obs = @((New-NightlyObs 'Aot.Broken' 1); (New-NightlyObs 'Aot.Broken' 2))
+			$runs = @((New-NightlyRun 1); (New-NightlyRun 2); (New-NightlyRun 3 @('other.Lane')))
+			@(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs) | Should -BeNullOrEmpty
+		}
+
+		It 'counts a nightly whose lane passed, or failed on other tests, as one that ran the test' {
+			$obs = @((New-NightlyObs 'Aot.Flaky' 1); (New-NightlyObs 'Aot.Flaky' 2); (New-NightlyObs 'Aot.Other' 3))
+			$runs = @((New-NightlyRun 1); (New-NightlyRun 2); (New-NightlyRun 3); (New-NightlyRun 4 @('aot.Android')); (New-NightlyRun 5))
+			$f = @(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs)
+			$f.Test | Should -Be @('Aot.Flaky')
+			$f[0].NightlyRuns | Should -Be 4
+		}
+
+		It 'leaves out nightlies that could not be read' {
+			$obs = @((New-NightlyObs 'Aot.Broken' 1); (New-NightlyObs 'Aot.Broken' 2))
+			$runs = @((New-NightlyRun 1); (New-NightlyRun 2))
+			@(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs) | Should -BeNullOrEmpty
+		}
 	}
 
 	It 'skips excluded tests, whatever their data row' {
@@ -460,10 +489,10 @@ Describe 'Format-FlakyReport' {
 	}
 
 	It 'explains the nightly criterion and counts failed nightlies' {
-		$nightly = [pscustomobject]@{ Test = 'Ns.Class.Aot'; Cases = @(); Branches = 1; Builds = 2; Nightlies = 2; Platforms = @('Android Skia Runtime Tests'); OnMaster = $true; LastBuildId = 9; LastBranch = 'master'; LastDate = [datetime]'2026-12-01' }
+		$nightly = [pscustomobject]@{ Test = 'Ns.Class.Aot'; Cases = @(); Branches = 1; Builds = 2; Nightlies = 2; NightlyRuns = 5; Platforms = @('Android Skia Runtime Tests'); OnMaster = $true; LastBuildId = 9; LastBranch = 'master'; LastDate = [datetime]'2026-12-01' }
 		$r = Format-FlakyReport -Flaky @($nightly) -Days 7 -BuildCount 300 -NightlyBuilds 7
-		$r | Should -BeLike '*or in at least 2 of the 7 nightly builds (but not all of them)*'
-		$r | Should -BeLike '*<summary><b>1. Class.Aot</b> · 1 branch ★ · 2 builds · 2/7 nightlies</summary>*'
+		$r | Should -BeLike '*or in at least 2 of the nightly builds that ran it (but not all of them)*'
+		$r | Should -BeLike '*<summary><b>1. Class.Aot</b> · 1 branch ★ · 2 builds · 2/5 nightlies</summary>*'
 	}
 
 	It 'caps the entries and keeps the marker' {
@@ -507,6 +536,11 @@ Describe 'Get-TestObservations' {
 	It 'marks observations from scheduled builds as nightly' {
 		$build = [pscustomobject]@{ id = 8; reason = 'schedule'; sourceBranch = 'refs/heads/master'; finishTime = '2026-12-01T00:00:00Z' }
 		@(Get-TestObservations -Build $build -FailedResults (New-SampleResults) -Runs (New-SampleRuns))[0].Nightly | Should -BeTrue
+	}
+
+	It 'records the lane the test failed in' {
+		$build = [pscustomobject]@{ id = 8; reason = 'schedule'; sourceBranch = 'refs/heads/master'; finishTime = '2026-12-01T00:00:00Z' }
+		@(Get-TestObservations -Build $build -FailedResults (New-SampleResults) -Runs (New-SampleRuns))[0].Phases | Should -Be @('runtime_tests_skia_macos.Build')
 	}
 }
 
