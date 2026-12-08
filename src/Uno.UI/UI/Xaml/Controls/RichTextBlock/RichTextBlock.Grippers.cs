@@ -119,7 +119,11 @@ partial class RichTextBlock
 			=> _master._pSelectionManager?.ShowContextMenu(args.GetCurrentPoint(null).Position, isSelectionEmpty: false, showGrippersOnDismiss: true);
 
 		void ITextSelectionGripperHost.QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection)
-			=> _master.QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(_master).Position);
+		{
+			// The only flyout update that no press on the text precedes: a record left by an earlier press isn't this tap's.
+			_master._selectionAtFlyoutClosingPress = null;
+			_master.QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(_master).Position);
+		}
 
 		// Both grippers sit on the selection's ends: a tap on either keeps the selection.
 		bool ITextSelectionGripperHost.OnGripperTapped(PointerPoint press, int anchorIndex)
