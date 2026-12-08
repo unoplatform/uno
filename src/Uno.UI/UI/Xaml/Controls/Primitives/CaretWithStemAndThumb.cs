@@ -33,11 +33,11 @@ internal sealed class CaretWithStemAndThumb : Grid
 	public PointerPoint LastPointerDown { get; set; }
 
 	/// <summary>
-	/// Vertical distance (in the text surface's coordinates) from the finger to the caret line it points at,
-	/// captured when the gripper is pressed. The thumb hangs below the line, so the drag must subtract this to
-	/// sample the text on the caret's own line instead of the one below it. See TextSelectionGripperPresenter.
+	/// Offset (in root coordinates) from the caret line's center to the finger, captured when the gripper is pressed. The
+	/// thumb hangs below the line, so the drag must subtract this to sample the text on the caret's own line instead of
+	/// the one below it. See TextSelectionGripperPresenter.
 	/// </summary>
-	public double GrabOffsetY { get; set; }
+	public global::Windows.Foundation.Point GrabOffset { get; set; }
 
 	public CaretWithStemAndThumb()
 	{

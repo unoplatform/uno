@@ -21,20 +21,41 @@ internal enum GripperMode
 	Both,
 }
 
+/// <summary>
+/// The text the grippers stand on, which may span several elements (a RichTextBlock and its overflow pages). Indices are
+/// the host's selection indices.
+/// </summary>
+internal interface IGripperTextSurface
+{
+	XamlRoot XamlRoot { get; }
+
+	/// <summary>
+	/// The caret at <paramref name="index"/>, in the coordinates of the <paramref name="element"/> that draws it. Where one
+	/// index is drawn twice (at a page break), <paramref name="isEnd"/> picks the side: a selection's end stays on the
+	/// element its last character is on. False when no element draws the index (for instance before a layout).
+	/// </summary>
+	bool TryGetCaretRect(int index, bool isEnd, out Rect rect, out UIElement element);
+
+	/// <summary>The index nearest to <paramref name="rootPoint"/>; a point above or below the text maps to its nearest line.</summary>
+	int GetIndexAt(Point rootPoint);
+
+	/// <summary>Raised after the text was drawn.</summary>
+	event EventHandler Redrawn;
+}
+
 internal interface ITextSelectionGripperHost
 {
 	/// <summary>
-	/// The <see cref="TextBlock"/> that actually renders the text. Used for hit-testing
-	/// (<c>ParsedText</c>), coordinate transforms, padding and the popup's <c>XamlRoot</c>.
-	/// For a TextBox this is the internal DisplayBlock; for a selectable TextBlock it is itself.
+	/// The text that is rendered. For a TextBox this is the internal DisplayBlock; for a selectable TextBlock it is itself;
+	/// for a RichTextBlock it spans the master and its overflow pages.
 	/// </summary>
-	TextBlock GripperTextSurface { get; }
+	IGripperTextSurface GripperTextSurface { get; }
 
 	/// <summary>
-	/// The absolute (root-relative) bounds the grippers are culled against. This is the visible
-	/// region of the control, which for a TextBox differs from the (potentially scrolled) text surface.
+	/// The absolute (root-relative) bounds a gripper drawn on <paramref name="element"/> is culled against. This is the
+	/// visible region of the control, which for a TextBox differs from the (potentially scrolled) text surface.
 	/// </summary>
-	Rect GripperClipBounds { get; }
+	Rect GetClipBounds(UIElement element);
 
 	GripperMode GripperMode { get; }
 
@@ -102,7 +123,7 @@ internal sealed class TextSelectionGripperPresenter
 	private CaretWithStemAndThumb _endGripper;
 
 	// One frame-driven reposition pass for the pair: a per-gripper subscription runs Update - and the
-	// ancestor-clip walk behind GripperClipBounds - once per showing gripper per frame.
+	// ancestor-clip walk behind GetClipBounds - once per showing gripper per frame.
 	private CompositionTarget _frameLoop;
 	private bool _repositionFailureLogged;
 
@@ -123,7 +144,7 @@ internal sealed class TextSelectionGripperPresenter
 		}
 
 		// Keep the grippers glued to the selection ends as the text surface is (re)drawn.
-		_host.GripperTextSurface.DrawingFinished += (_, _) =>
+		_host.GripperTextSurface.Redrawn += (_, _) =>
 		{
 			// Only invalidate the grippers after drawing is complete to avoid modifying the children
 			// visuals during the render cycle.
@@ -134,6 +155,9 @@ internal sealed class TextSelectionGripperPresenter
 	// Test hook: the pair of grippers when they are currently showing, otherwise null.
 	internal (CaretWithStemAndThumb start, CaretWithStemAndThumb end)? VisibleGrippersForTesting
 		=> _host.GripperMode != GripperMode.Hidden ? (_startGripper, _endGripper) : null;
+
+	/// <summary>Whether a finger is dragging either gripper.</summary>
+	internal bool IsManipulated => _startGripper.HasPointerCapture || _endGripper.HasPointerCapture;
 
 	public void Hide()
 	{
@@ -200,9 +224,7 @@ internal sealed class TextSelectionGripperPresenter
 		SubscribeToFrameLoop();
 
 		var surface = _host.GripperTextSurface;
-		// An axis-aligned bbox (GetGlobalBoundsWithOptions reduces the ancestor clip path to its Bounds), so a
-		// rotated ancestor over-approximates its clip and culls less than it could.
-		var clip = _host.GripperClipBounds;
+		var (clipElement, clip) = (default(UIElement), default(Rect));
 		var lower = _host.SelectionLowerIndex;
 		var upper = _host.SelectionUpperIndex;
 
@@ -221,9 +243,21 @@ internal sealed class TextSelectionGripperPresenter
 				}
 			}
 
-			var rect = surface.LayoutView.GetCaretRect(index, TextBlock.CaretThickness);
+			if (!surface.TryGetCaretRect(index, isEnd: gripper == _endGripper, out var rect, out var element))
+			{
+				gripper.Hide();
+				continue;
+			}
+
+			if (element != clipElement)
+			{
+				// An axis-aligned bbox (GetGlobalBoundsWithOptions reduces the ancestor clip path to its Bounds), so a
+				// rotated ancestor over-approximates its clip and culls less than it could.
+				(clipElement, clip) = (element, _host.GetClipBounds(element));
+			}
+
 			gripper.Height = rect.Height + CaretWithStemAndThumb.ThumbSize;
-			var transform = surface.TransformToVisual(null);
+			var transform = element.TransformToVisual(null);
 			// Cull on the point the thumb hangs from - the bottom-center of the caret line - rather than on the
 			// caret line as a whole. The grippers are drawn in an unclipped popup above the tree, so a line that is
 			// only fractionally visible at the edge of the clip would still paint a whole thumb past it. This is
@@ -246,11 +280,11 @@ internal sealed class TextSelectionGripperPresenter
 
 				var translationMatrix = Matrix3x2.CreateTranslation((float)localPoint.X, (float)localPoint.Y);
 				var totalMatrix = Matrix3x2.Multiply(translationMatrix, surfaceMatrix);
-				gripper.ShowAt(surface.XamlRoot, totalMatrix);
+				gripper.ShowAt(element.XamlRoot ?? surface.XamlRoot, totalMatrix);
 			}
 			else
 			{
-				// On the transition only. An empty clip here means GripperClipBounds computed nothing (host out of
+				// On the transition only. An empty clip here means GetClipBounds computed nothing (host out of
 				// the live tree, or zero-sized) rather than the anchor genuinely being scrolled away.
 				if (gripper.IsShowing && this.Log().IsEnabled(LogLevel.Trace))
 				{
@@ -284,11 +318,18 @@ internal sealed class TextSelectionGripperPresenter
 		// below that line's center the finger landed so the drag can sample the text on the caret's own line
 		// (see OnGripperPointerMoved). Without this the sample spills onto the line below and GetIndexAt jumps
 		// to the end of that line — on a single-line box, the end of the whole text.
-		var surface = _host.GripperTextSurface;
-		var gripperIndex = gripper == _startGripper ? _host.SelectionLowerIndex : _host.SelectionUpperIndex;
-		var lineRect = surface.LayoutView.GetRectForIndex(gripperIndex);
-		var lineCenterSurfaceY = lineRect.Y + lineRect.Height / 2;
-		gripper.GrabOffsetY = args.GetCurrentPoint(surface).Position.Y - lineCenterSurfaceY;
+		var isEnd = gripper == _endGripper;
+		var gripperIndex = isEnd ? _host.SelectionUpperIndex : _host.SelectionLowerIndex;
+		gripper.GrabOffset = default;
+		if (_host.GripperTextSurface.TryGetCaretRect(gripperIndex, isEnd, out var lineRect, out var element))
+		{
+			// Measured along the line's own vertical, then kept as a root vector: the drag may cross onto another element.
+			var grabY = args.GetCurrentPoint(element).Position.Y - (lineRect.Y + lineRect.Height / 2);
+			var transform = element.TransformToVisual(null);
+			var origin = transform.TransformPoint(default);
+			var below = transform.TransformPoint(new Point(0, grabY));
+			gripper.GrabOffset = new Point(below.X - origin.X, below.Y - origin.Y);
+		}
 	}
 
 	private void OnGripperPointerMoved(object sender, PointerRoutedEventArgs args)
@@ -300,17 +341,15 @@ internal sealed class TextSelectionGripperPresenter
 		}
 		args.Handled = true;
 
-		var surface = _host.GripperTextSurface;
 		// Subtract the grab offset captured on press so the drag samples the caret's own line (where the finger
 		// started relative to it), not the thumb's position a line below.
-		var moveSurface = args.GetCurrentPoint(surface).Position;
-		var view = surface.LayoutView;
-		var sampleY = moveSurface.Y - gripper.GrabOffsetY;
-
-		// A finger drifting above or below the text still moves the caret along the nearest line.
-		sampleY = view.ClampYToLines(sampleY);
-
-		var index = Math.Max(0, view.GetIndexAt(new Point(moveSurface.X, sampleY), false, true));
+		var move = args.GetCurrentPoint(null).Position;
+		var index = _host.GripperTextSurface.GetIndexAt(new Point(move.X - gripper.GrabOffset.X, move.Y - gripper.GrabOffset.Y));
+		if (index < 0)
+		{
+			// The point maps to no text (no inverse transform, no laid-out page): keep the selection as it is.
+			return;
+		}
 
 		if (_host.GripperMode == GripperMode.EndOnly)
 		{
@@ -367,7 +406,7 @@ internal sealed class TextSelectionGripperPresenter
 			args.Handled = true;
 			// Pin the tap to the character this gripper points at (its selection edge / caret). The finger grabbed
 			// the thumb below the caret line, so re-sampling the release point would spill onto the line below and
-			// jump to the end of the text — the same hazard the drag path avoids with GrabOffsetY.
+			// jump to the end of the text — the same hazard the drag path avoids with GrabOffset.
 			var anchorIndex = gripper == _startGripper ? _host.SelectionLowerIndex : _host.SelectionUpperIndex;
 			var tappedHandle = _host.OnGripperTapped(previous, anchorIndex);
 			// A tap on the (single) insertion handle re-opens the flyout even over a collapsed caret.
