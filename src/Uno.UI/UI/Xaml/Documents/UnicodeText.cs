@@ -885,6 +885,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		double totalHeight = 0;
 		int nextTrimPointLookupStart = 0;
 		var endedEarly = false;
+		var droppedLines = false;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -1003,6 +1004,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 			if (isEarlyLastLine)
 			{
+				droppedLines = lineIndex + 1 < lines.Count;
 				lines = lines[..(lineIndex + 1)];
 				if (lineStackingStrategy is LineStackingStrategy.BaselineToBaseline && lineHeight > 0)
 				{
@@ -1030,8 +1032,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 		float maxLineWidth = 0;
 		Dictionary<(IFont font, string text), MarkerShape>? markerShapes = null;
-		// One entry per cluster: sized exactly, unless trimming or MaxLines dropped clusters (then they'd over-reserve).
-		var clusterCapacity = textTrimming is TextTrimming.None && maxLines == 0 ? clusterBreaks.Count : 0;
+		// One entry per kept cluster. Lines dropped at the end (height, MaxLines, a forced ellipsis line) leave their
+		// clusters in the list, so the kept ones are counted then.
+		var clusterCapacity = droppedLines ? CountClusters(lines) : clusterBreaks.Count;
 		_indexToCluster = new List<(int start, int end, LinkedListNode<Cluster> cluster)>(clusterCapacity);
 		_clustersInLogicalOrder = new(clusterCapacity);
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
@@ -1129,7 +1132,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 			var clusterBeforeBegin = line.clusterStart.Previous;
 
-			var nodes = lineNodes ??= new List<LinkedListNode<Cluster>>();
+			// A single line's clusters are all the kept ones; other lines grow the list once and reuse it.
+			var nodes = lineNodes ??= new List<LinkedListNode<Cluster>>(lines.Count == 1 ? clusterCapacity : 0);
 			nodes.Clear();
 			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
 			{
@@ -1334,6 +1338,24 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal bool KeepsShaping => _shapedText is not null;
 
 	internal bool SharesShapingWith(in UnicodeText other) => _shapedText is not null && ReferenceEquals(_shapedText, other._shapedText);
+
+	// The clusters of these lines, as the layout's cluster lists hold them.
+	private static int CountClusters(List<Line> lines)
+	{
+		var count = 0;
+		foreach (var line in lines)
+		{
+			for (var node = line.clusterStart; ; node = node.Next!)
+			{
+				count++;
+				if (node == line.clusterLast)
+				{
+					break;
+				}
+			}
+		}
+		return count;
+	}
 
 	// Appends a placeholder character the size of the hosted element. U+FFFC breaks on both sides (line break class CB).
 	private static Dictionary<int, InlineObjectInfo> AppendInlineContainer(InlineUIContainer container, Func<InlineUIContainer, InlineObjectInfo?> measure, int resumeIndex, FlowDirection flowDirection, StringBuilder text, Dictionary<int, InlineObjectInfo>? inlineObjects, List<int> scriptBreaks, List<(int end, FontDetails fontDetails)> fontBreaks, List<RunBreak> runBreaks)
