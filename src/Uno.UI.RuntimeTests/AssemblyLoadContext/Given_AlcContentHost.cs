@@ -28,7 +28,6 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Types manipulated here have been marked earlier")]
 [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
 [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Types manipulated here have been marked earlier")]
-[NeedsDynamicCode]
 public class Given_AlcContentHost
 {
 	private TestAssemblyLoadContext? _testAlc;
@@ -81,6 +80,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcContentHost_Then_ResourcesInherited()
 	{
@@ -99,6 +99,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcContentHost_Then_MergedDictionariesInherited()
 	{
@@ -121,6 +122,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_SecondaryAlcApp_Then_ContentHosted()
 	{
@@ -144,6 +146,7 @@ public class Given_AlcContentHost
 	/// them — and through them the ALC — alive across preview reloads.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_SecondaryAppContentCleared_Then_ProjectedResourcesRemovedFromHost()
 	{
@@ -191,6 +194,7 @@ public class Given_AlcContentHost
 	/// collectible ALC), pinning the ALC after unload.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_ContentHostUnloaded_Then_ProjectedResourcesRemovedFromHost()
 	{
@@ -229,6 +233,7 @@ public class Given_AlcContentHost
 	/// "remove every projected key" teardown would silently lose the consumer's own dictionary.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_HostHasPreExistingThemeDictionary_Then_RestoredAfterUnload()
 	{
@@ -277,6 +282,7 @@ public class Given_AlcContentHost
 	/// &lt;ResourceDictionary Source="AppResources.xaml"/&gt;) would resolve to the primary ALC's dictionary.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcAppXaml_HasSourceDictionary_Then_ResolvesToAlcSpecificDictionary()
 	{
@@ -312,6 +318,7 @@ public class Given_AlcContentHost
 	/// ALC-scoped registry via ResourceResolver.CurrentResolutionAlc.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcAppXaml_HasSubdirectorySourceDictionary_Then_ResolvesCorrectly()
 	{
@@ -348,6 +355,7 @@ public class Given_AlcContentHost
 	/// secondary-ALC fallback added to TryTopLevelRetrieval finds the resource.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_TopLevelLookupFromHostContext_Then_FallsBackToSecondaryAlcApp()
 	{
@@ -387,6 +395,7 @@ public class Given_AlcContentHost
 	/// Color = #00000000.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_LazyBrushReferencesSecondaryAlcColor_Then_MaterializesWithCorrectColor()
 	{
@@ -415,6 +424,7 @@ public class Given_AlcContentHost
 	/// apps before the host even for default-ALC contexts
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_TopLevelLookupFromHostContext_HasHostValue_Then_HostWinsOverSecondaryAlcApp()
 	{
@@ -472,6 +482,7 @@ public class Given_AlcContentHost
 	/// defaults for XAML owned by that secondary app.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_TopLevelLookupFromSecondaryAlcContext_HasHostValue_Then_SecondaryWins()
 	{
@@ -536,6 +547,7 @@ public class Given_AlcContentHost
 	/// registrations.
 	/// </remarks>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_TopLevelLookupFromSecondaryAlcContext_Then_FallsBackToSiblingSecondaryApp()
 	{
@@ -597,6 +609,7 @@ public class Given_AlcContentHost
 	/// <c>GetLatestSecondaryApplicationForType</c>.
 	/// </remarks>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_StaleAlcParseContext_Then_BumpsToLiveSecondaryApp()
 	{
@@ -753,6 +766,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Activate_Then_ActivatedEventRaised()
 	{
@@ -775,6 +789,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Activate_WithFrameNavigation_Then_ActivatedEventRaised()
 	{
@@ -797,6 +812,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ActivatedRegisteredBeforeContent_Then_ActivatedEventRaised()
 	{
@@ -822,6 +838,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ActivatedBeforeContent_Then_ActivatedEventRaised()
 	{
@@ -839,6 +856,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_TitleSet_Then_TitleReadBack()
 	{
@@ -855,6 +873,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ActivatedRegisteredBeforeContent_WithFrameNavigation_Then_ActivatedEventRaised()
 	{
@@ -880,6 +899,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ContentSet_Then_ContentChangedRaised()
 	{
@@ -902,6 +922,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Then_VisibleReturnsHostVisibility()
 	{
@@ -912,6 +933,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Then_BoundsMatchesHostBounds()
 	{
@@ -928,6 +950,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_HostSizeChanges_Then_SizeChangedEventRaised()
 	{
@@ -954,6 +977,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Close_Then_ClosedEventRaised()
 	{
@@ -971,6 +995,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Close_Then_ContentClearedFromHost()
 	{
@@ -985,6 +1010,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Close_Then_VisibilityChangedEventRaised()
 	{
@@ -1006,6 +1032,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Close_Then_VisibleReturnsFalse()
 	{
@@ -1019,6 +1046,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ClosedEventHandled_Then_CloseIsCancelled()
 	{
@@ -1037,6 +1065,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ActivateAfterClose_Then_ThrowsException()
 	{
@@ -1058,6 +1087,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_Then_NotInApplicationHelperWindows()
 	{
@@ -1069,6 +1099,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcContentHost_Then_FrameContentNavigates()
 	{
@@ -1085,6 +1116,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_SecondaryAlcApp_Then_AlcWindowModeEnabled()
 	{
@@ -1120,6 +1152,7 @@ public class Given_AlcContentHost
 	}
 
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_SecondaryAlcApp_Then_KeyboardInputStillWorks()
 	{
@@ -1225,6 +1258,7 @@ public class Given_AlcContentHost
 	/// exactly which shell elements flip.
 	/// </remarks>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_SecondaryAlcApp_HotReloadsResources_Then_HostThemeUnchanged()
@@ -1303,6 +1337,7 @@ public class Given_AlcContentHost
 	/// re-themed with the secondary app's theme instead of the host's new one).
 	/// </remarks>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_HostThemeChanges_WithSecondaryAlcApp_Then_HostThemeStillApplies()
@@ -1374,6 +1409,7 @@ public class Given_AlcContentHost
 	/// construction (<c>Window.OwnerAssemblyLoadContext</c>).
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_SecondaryAlcWindow_RootContentIsSharedOrNull_Then_OwnedBySecondaryApp()
@@ -1439,6 +1475,7 @@ public class Given_AlcContentHost
 	/// stays untouched, and clearing the explicit theme re-follows the host.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[RequiresFullWindow]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	public async Task When_SecondaryAlcApp_ExplicitTheme_Then_IndependentFromHost()
@@ -1531,6 +1568,7 @@ public class Given_AlcContentHost
 	/// DisplayInformation extensions dereference them.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_ContentHostOverride_Set_Then_NativeWindowNotCreated()
 	{
@@ -1555,6 +1593,7 @@ public class Given_AlcContentHost
 	/// WindowChrome was created (skipped on macOS, present on Win32/X11).
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_AlcWindow_ContentSetToNull_Then_DoesNotThrow()
 	{
@@ -1578,6 +1617,7 @@ public class Given_AlcContentHost
 	/// skip prevents the MacOSWindowHost.Register duplicate key ArgumentException.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_SecondaryAlcApp_OnMacOS_Then_LoadsWithoutNativeWindowConflict()
 	{
@@ -1614,6 +1654,7 @@ public class Given_AlcContentHost
 	/// collectible ALC) and binding to the next unrelated native window that gets created.
 	/// </summary>
 	[TestMethod]
+	[NeedsDynamicCode]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
 	public async Task When_MacOSAlcWindow_Then_NoDisplayInformationRegistered()
 	{
