@@ -57,6 +57,7 @@ internal sealed class UwpRenderer : IDisposable
 		}
 
 		_stats = UwpRenderStats.TryCreate(adapter.ApplicationDataRootPath);
+		UwpFrameRecorder.TryInitialize(adapter.ApplicationDataRootPath);
 		_stats?.Write($"--- renderer: {renderer}");
 
 		_thread = new Thread(RenderLoop)

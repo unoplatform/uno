@@ -26,6 +26,8 @@
 
 	<ItemGroup>
 		<PackageReference Include="Uno.icu-win" />
+		<!-- JPEG encoding of recorded frames. -->
+		<PackageReference Include="SkiaSharp" />
 		<!-- D3D11/DXGI only. The WinRT side lives in Uno.UI.Runtime.Uwp.Interop. -->
 		<PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
 	</ItemGroup>
