@@ -154,6 +154,11 @@ echo "Emulator started"
 # the tests that led up to it.
 $ANDROID_HOME/platform-tools/adb logcat -G 64M || echo "WARNING: could not enlarge the logcat buffers"
 
+# The Play Store updates itself and Google Play services a few minutes into the run. Replacing Play services kills
+# the keyboard process, and after it restarts the app's keyboard hide requests can be rejected for the rest of the
+# run, which leaves the keyboard up and the content scrolled above it for every later test.
+$ANDROID_HOME/platform-tools/adb shell pm disable-user --user 0 com.android.vending || (set +x; echo "##vso[task.logissue type=warning]Could not disable the Play Store; it may update packages during the run.")
+
 # Install the app
 $ANDROID_HOME/platform-tools/adb install $UNO_UITEST_ANDROIDAPK_PATH
 
