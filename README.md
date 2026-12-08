@@ -143,6 +143,7 @@ There has never been a better time to start. With one rendering pipeline, a cont
 - Ask questions and share ideas in [GitHub Discussions](https://github.com/unoplatform/uno/discussions).
 - Report bugs and request features in [GitHub Issues](https://github.com/unoplatform/uno/issues/new/choose).
 - Follow the [blog](https://platform.uno/blog/), [X](https://x.com/unoplatform) and [YouTube](https://www.youtube.com/@unoplatform) for news and deep dives.
+- Learn at your own pace: Tim Corey's third-party course, [Uno Platform from start to finish](https://www.devforge.com/courses/uno-from-start-to-finish/), takes you through building an app, and there are more tutorials in the [docs](https://aka.platform.uno/uno-docs-intro) and [Uno.Samples](https://github.com/unoplatform/uno.samples).
 - Need help shipping? See [professional support](https://platform.uno/support/) and [case studies](https://platform.uno/case-studies/).
 
 ## 💐 Thanks to our contributors
