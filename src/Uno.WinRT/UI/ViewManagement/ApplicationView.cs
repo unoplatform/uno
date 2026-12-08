@@ -26,6 +26,8 @@ namespace Windows.UI.ViewManagement
 		private const string PreferredLaunchViewWidthKey = "__Uno.PreferredLaunchViewSizeKey.Width";
 		private const string PreferredLaunchViewHeightKey = "__Uno.PreferredLaunchViewSizeKey.Height";
 
+		private const string PreferredLaunchWindowingModeKey = "__Uno.PreferredLaunchWindowingMode";
+
 		private static readonly ConcurrentDictionary<MUXWindowId, ApplicationView> _windowIdMap = new();
 
 		private readonly MUXWindowId _windowId;
@@ -131,13 +133,7 @@ namespace Windows.UI.ViewManagement
 
 		internal static ApplicationView GetOrCreateForWindowId(MUXWindowId windowId)
 		{
-			if (!_windowIdMap.TryGetValue(windowId, out var appView))
-			{
-				appView = new(windowId);
-				_windowIdMap[windowId] = appView;
-			}
-
-			return appView;
+			return _windowIdMap.GetOrAdd(windowId, static id => new(id));
 		}
 
 		/// <summary>
@@ -187,6 +183,46 @@ namespace Windows.UI.ViewManagement
 				ApplicationData.Current.LocalSettings.Values[PreferredLaunchViewWidthKey] = width;
 				ApplicationData.Current.LocalSettings.Values[PreferredLaunchViewHeightKey] = height;
 			}
+		}
+
+		public static ApplicationViewWindowingMode PreferredLaunchWindowingMode
+		{
+			get
+			{
+				if (ApplicationData.Current.LocalSettings.Values.TryGetValue(PreferredLaunchWindowingModeKey, out var mode))
+				{
+					if (mode is int value && Enum.IsDefined((ApplicationViewWindowingMode)value))
+					{
+						return (ApplicationViewWindowingMode)value;
+					}
+
+					if (typeof(ApplicationView).Log().IsEnabled(LogLevel.Warning))
+					{
+						typeof(ApplicationView).Log().LogWarning($"Ignoring invalid persisted {nameof(PreferredLaunchWindowingMode)} '{mode}'.");
+					}
+				}
+
+				return ApplicationViewWindowingMode.Auto;
+			}
+			set
+			{
+				if (!Enum.IsDefined(value))
+				{
+					throw new ArgumentOutOfRangeException(nameof(value), value, $"'{value}' is not a valid {nameof(ApplicationViewWindowingMode)}.");
+				}
+
+				ApplicationData.Current.LocalSettings.Values[PreferredLaunchWindowingModeKey] = (int)value;
+			}
+		}
+
+		/// <summary>
+		/// Uno has no per-window <see cref="Windows.UI.Core.ICoreWindow"/>, so every window maps to the <see cref="Id"/> of the main view.
+		/// </summary>
+		public static int GetApplicationViewIdForWindow(global::Windows.UI.Core.ICoreWindow window)
+		{
+			// TODO Uno: resolve the view of a secondary window once an ICoreWindow can be tied to its Window.
+			ArgumentNullException.ThrowIfNull(window);
+			return GetForCurrentViewSafe().Id;
 		}
 
 		public bool IsViewModeSupported(ApplicationViewMode viewMode)
