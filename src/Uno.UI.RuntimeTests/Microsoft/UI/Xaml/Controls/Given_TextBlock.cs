@@ -3543,10 +3543,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsTrue(baseline > unpadded.FontSize * 0.5, $"BaselineOffset {baseline} should exceed half the font size ({unpadded.FontSize})");
 				Assert.IsTrue(baseline < unpadded.FontSize * 1.5, $"BaselineOffset {baseline} should be within 1.5x the font size ({unpadded.FontSize})");
 
-				// WinUI measures the baseline from the content box, so Padding must not change it
-				// (CTextBlock::GetBaselineOffset DWrite branch adds no padding). This also runs on
-				// WinAppSDK, so it doubles as a parity check.
-				Assert.AreEqual(baseline, padded.BaselineOffset, 0.5, "BaselineOffset must be independent of Padding");
+				// The baseline is measured from the top of the control, so it counts the top padding. WinUI's DirectWrite
+				// fast path, which plain Text takes, leaves it out (Given_TextBlock_BaselineOffset).
+#if HAS_UNO
+				Assert.AreEqual(baseline + 20, padded.BaselineOffset, 0.5, "BaselineOffset must count the top padding");
+#else
+				Assert.AreEqual(baseline, padded.BaselineOffset, 0.5, "WinUI's fast path leaves the padding out");
+#endif
 			}
 			finally
 			{
