@@ -105,6 +105,9 @@ internal class InternalClient : Android.Webkit.WebViewClient
 		return cancel;
 	}
 
+	public override WebResourceResponse ShouldInterceptRequest(Android.Webkit.WebView view, IWebResourceRequest request)
+		=> _nativeWebViewWrapper.InterceptRequest(request) ?? base.ShouldInterceptRequest(view, request);
+
 	public override void OnPageStarted(Android.Webkit.WebView view, string url, Bitmap favicon)
 	{
 		base.OnPageStarted(view, url, favicon);

@@ -36,7 +36,6 @@ internal partial class NativeWebViewWrapper : ISupportsWebResourceRequested
 
 	private readonly object _filtersGate = new();
 	private readonly List<WebResourceFilter> _webResourceFilters = new();
-	private WebResourceInterceptingClient? _interceptingClient;
 	private static readonly Lazy<HttpClient> _refetchClient = new(CreateRefetchClient);
 
 	/// <summary>
@@ -56,8 +55,6 @@ internal partial class NativeWebViewWrapper : ISupportsWebResourceRequested
 		{
 			_webResourceFilters.Add(new WebResourceFilter(uri, resourceContext, requestSourceKinds));
 		}
-
-		EnsureInterceptingClient();
 	}
 
 	public void RemoveWebResourceRequestedFilter(
@@ -71,25 +68,14 @@ internal partial class NativeWebViewWrapper : ISupportsWebResourceRequested
 		}
 	}
 
-	private void EnsureInterceptingClient()
-	{
-		if (_webView == null)
-		{
-			return;
-		}
-
-		if (_interceptingClient == null)
-		{
-			_interceptingClient = new WebResourceInterceptingClient(_coreWebView, this);
-		}
-
-		_webView.SetWebViewClient(_interceptingClient);
-	}
-
 	/// <summary>
-	/// Called by WebResourceInterceptingClient, on a WebView IO thread, for every request.
+	/// Called by the WebView client, on a WebView IO thread, for every request: the app answers first, then a
+	/// folder-mapped virtual host is served from the app's assets.
 	/// </summary>
-	internal WebResourceResponse? OnWebResourceRequested(IWebResourceRequest? request)
+	internal WebResourceResponse? InterceptRequest(IWebResourceRequest? request)
+		=> OnWebResourceRequested(request) ?? TryServeVirtualHostAsset(request);
+
+	private WebResourceResponse? OnWebResourceRequested(IWebResourceRequest? request)
 	{
 		if (request?.Url == null)
 		{
@@ -201,6 +187,76 @@ internal partial class NativeWebViewWrapper : ISupportsWebResourceRequested
 
 		return false;
 	}
+
+	/// <summary>
+	/// Serves a <c>SetVirtualHostNameToFolderMapping</c> host from the folder of the same name in the app's assets,
+	/// keeping the page on its <c>http(s)://host/</c> origin as WebView2 does. Missing files get a 404.
+	/// </summary>
+	private WebResourceResponse? TryServeVirtualHostAsset(IWebResourceRequest? request)
+	{
+		if (request?.Url?.ToString() is not { Length: > 0 } url
+			|| !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+			|| (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+			|| !_coreWebView.VirtualHostMap.TryGetFolder(uri.Host, out var folder)
+			|| string.IsNullOrEmpty(folder))
+		{
+			return null;
+		}
+
+		var relativePath = Uri.UnescapeDataString(uri.AbsolutePath).TrimStart('/');
+		var segments = relativePath.Split('/', '\\');
+		if (relativePath.Length == 0 || Array.Exists(segments, s => s is "" or "." or ".."))
+		{
+			return CreateNotFoundResponse();
+		}
+
+		var assetPath = folder.Replace('\\', '/').Trim('/') + "/" + relativePath;
+		Stream content;
+		try
+		{
+			content = _webView.Context!.Assets!.Open(assetPath);
+		}
+		catch (Java.IO.IOException)
+		{
+			return CreateNotFoundResponse();
+		}
+
+		var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		ParseContentType(headers, url, out var mimeType, out _);
+
+		if (request.IsForMainFrame && string.Equals(mimeType, "text/html", StringComparison.OrdinalIgnoreCase))
+		{
+			byte[] body;
+			using (content)
+			{
+				using var buffer = new MemoryStream();
+				content.CopyTo(buffer);
+				body = buffer.ToArray();
+			}
+
+			string? charset = null;
+			if (TryInjectDocumentScripts(body, null, url, out var injected))
+			{
+				body = injected;
+				charset = HtmlDocumentScriptInjector.OutputCharset;
+			}
+
+			headers["Content-Type"] = charset is null ? mimeType : mimeType + "; charset=" + charset;
+			return new WebResourceResponse(mimeType, charset ?? DefaultCharset, 200, "OK", headers, new MemoryStream(body, writable: false));
+		}
+
+		headers["Content-Type"] = mimeType;
+		return new WebResourceResponse(mimeType, DefaultCharset, 200, "OK", headers, content);
+	}
+
+	private static WebResourceResponse CreateNotFoundResponse()
+		=> new(
+			"text/plain",
+			DefaultCharset,
+			404,
+			"Not Found",
+			new Dictionary<string, string> { ["Content-Type"] = "text/plain; charset=" + DefaultCharset },
+			new MemoryStream(Array.Empty<byte>(), writable: false));
 
 	/// <summary>
 	/// Converts any response (managed, from <c>CreateWebResourceResponse</c>, or native) to an Android response.
