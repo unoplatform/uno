@@ -416,7 +416,6 @@ stages:
       jobPrefix: 'Skia_Linux_NativeAOT'
       testRunTitle: 'Linux (NativeAOT) Skia Runtime Tests'
       testResultLabel: '-nativeaot'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
 
@@ -434,7 +433,6 @@ stages:
       renderer: 'WebGPU'
       testRunTitle: 'Linux (NativeAOT) WebGPU Runtime Tests'
       testResultLabel: '-webgpu-nativeaot'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
 
@@ -453,7 +451,6 @@ stages:
       hostLabel: 'Framebuffer '
       testRunTitle: 'Linux Framebuffer (NativeAOT) Skia Runtime Tests'
       testResultLabel: '-framebuffer-nativeaot'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
 
@@ -473,7 +470,6 @@ stages:
       hostLabel: 'Wayland '
       testRunTitle: 'Linux Wayland (NativeAOT) Skia Runtime Tests'
       testResultLabel: '-wayland-nativeaot'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-linux-x64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
 
@@ -517,7 +513,6 @@ stages:
       useFlatRatePool: true
       jobName: 'Skia_macos_NativeAOT_Runtime_Tests'
       testResultLabel: '-nativeaot'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-osx-x64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_x64'
 
@@ -533,6 +528,5 @@ stages:
       jobName: 'Skia_macos_NativeAOT_WebGpu_Runtime_Tests'
       renderer: 'WebGPU'
       testResultLabel: '-webgpu-nativeaot'
-      artifactName: 'samplesapp-desktop-skia-nativeaot-osx-arm64'
       nativeAot: true
       dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_arm64'
