@@ -2252,7 +2252,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		}
 
-		// A selectable TextBlock is culled against the same ancestor-clipped GripperClipBounds as a TextBox, and it
+		// A selectable TextBlock is culled against the same ancestor-clipped GetClipBounds as a TextBox, and it
 		// is the host the presenter's 1px anchor probe is written for (its flush last line must not flicker).
 		// Mirror of Given_TextBox.When_Scrolled_Out_Of_View_Grippers_Are_Hidden.
 		[TestMethod]

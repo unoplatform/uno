@@ -2697,10 +2697,10 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		#region ITextSelectionGripperHost
-		TextBlock ITextSelectionGripperHost.GripperTextSurface => this;
+		IGripperTextSurface ITextSelectionGripperHost.GripperTextSurface => this;
 
 		// Ancestor-clipped, not the raw bounds: see the matching comment on TextBox.
-		Rect ITextSelectionGripperHost.GripperClipBounds => this.GetGlobalBoundsWithOptions(
+		Rect ITextSelectionGripperHost.GetClipBounds(UIElement element) => this.GetGlobalBoundsWithOptions(
 			ignoreClipping: false,
 			ignoreClippingOnScrollContentPresenters: false,
 			useTargetInformation: false);

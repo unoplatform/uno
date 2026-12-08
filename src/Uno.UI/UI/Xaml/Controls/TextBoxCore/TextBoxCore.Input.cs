@@ -561,7 +561,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				ContentElement.Content = displayBlock;
 
 				// The presenter owns the touch-selection gripper visuals and their drag/positioning
-				// logic (shared with selectable TextBlock). It subscribes to DisplayBlock.DrawingFinished
+				// logic (shared with selectable TextBlock). It subscribes to the DisplayBlock's redraws
 				// to keep the grippers glued to the selection ends as the text is (re)drawn.
 				_gripperPresenter ??= new TextSelectionGripperPresenter(this);
 			}
@@ -1910,12 +1910,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	// owns the visuals/drag mechanics; these members expose just enough of TextBox's selection model and
 	// text surface for it to do its job.
 
-	TextBlock ITextSelectionGripperHost.GripperTextSurface => TextBoxView.DisplayBlock;
+	IGripperTextSurface ITextSelectionGripperHost.GripperTextSurface => TextBoxView.DisplayBlock;
 
 	// Ancestor-clipped, not the raw bounds: a TextBox scrolled out of an enclosing ScrollViewer still has
 	// valid bounds, and the grippers live in an unclipped popup above the tree - so culling against the raw
 	// bounds leaves them painted over whatever the ScrollViewer scrolled them onto.
-	Rect ITextSelectionGripperHost.GripperClipBounds => Owner.GetGlobalBoundsWithOptions(
+	Rect ITextSelectionGripperHost.GetClipBounds(UIElement element) => Owner.GetGlobalBoundsWithOptions(
 		ignoreClipping: false,
 		ignoreClippingOnScrollContentPresenters: false,
 		useTargetInformation: false);
