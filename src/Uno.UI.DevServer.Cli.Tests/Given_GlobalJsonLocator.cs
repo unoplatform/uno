@@ -28,6 +28,7 @@ public class Given_GlobalJsonLocator
 		}
 		catch (IOException)
 		{
+			// Best effort: an antivirus or indexer can still hold a file in the temp folder.
 		}
 	}
 
