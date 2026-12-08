@@ -48,6 +48,45 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public async Task When_Never_Had_Content_Then_Viewport_Is_Zero()
+		{
+			var sut = new ScrollViewer
+			{
+				Width = 200,
+				Height = 300,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, sut.ViewportWidth, "ViewportWidth, never had content");
+			Assert.AreEqual(0, sut.ViewportHeight, "ViewportHeight, never had content");
+
+			sut.Width = 250;
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, sut.ViewportWidth, "ViewportWidth, resized without content");
+			Assert.AreEqual(0, sut.ViewportHeight, "ViewportHeight, resized without content");
+
+			sut.Content = new Border { Width = 50, Height = 50 };
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(250, sut.ViewportWidth, "ViewportWidth, with content");
+			Assert.AreEqual(300, sut.ViewportHeight, "ViewportHeight, with content");
+
+			sut.Content = null;
+			await WindowHelper.WaitForIdle();
+
+			// Once it has had content, WinUI keeps publishing the viewport.
+			Assert.AreEqual(250, sut.ViewportWidth, "ViewportWidth, content cleared");
+			Assert.AreEqual(300, sut.ViewportHeight, "ViewportHeight, content cleared");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)] // tvOS: https://github.com/unoplatform/uno/issues/25151
 		[RequiresScaling(1f)] // Asserts exact measure/arrange sizes against the requested ones.
