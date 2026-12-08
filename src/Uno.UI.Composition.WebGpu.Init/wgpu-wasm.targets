@@ -67,9 +67,9 @@
 	<Target Name="_ProvisionEmdawnWebGpu" BeforeTargets="_GenerateManagedToNative;_WasmCompileNativeSources;Build"
 			Inputs="$(MSBuildThisFileFullPath)" Outputs="$(EmdawnPkgDir)webgpu\src\library_webgpu.js">
 		<MakeDir Directories="$(EmdawnCacheDir)" />
-		<DownloadFile Condition="!Exists('$(EmdawnCacheDir)emdawnwebgpu_pkg-$(EmdawnTag).zip')"
-			SourceUrl="https://github.com/google/dawn/releases/download/$(EmdawnTag)/emdawnwebgpu_pkg-$(EmdawnTag).zip"
-			DestinationFolder="$(EmdawnCacheDir)" Retries="3" />
+		<MSBuild Condition="!Exists('$(EmdawnCacheDir)emdawnwebgpu_pkg-$(EmdawnTag).zip')"
+			Projects="$(MSBuildThisFileDirectory)../Uno.DownloadFileWithRetry.proj" Targets="Download"
+			Properties="SourceUrl=https://github.com/google/dawn/releases/download/$(EmdawnTag)/emdawnwebgpu_pkg-$(EmdawnTag).zip;DestinationFolder=$(EmdawnCacheDir)" />
 		<Unzip Condition="!Exists('$(EmdawnPkgDir)emdawnwebgpu.port.py')"
 			SourceFiles="$(EmdawnCacheDir)emdawnwebgpu_pkg-$(EmdawnTag).zip" DestinationFolder="$(EmdawnCacheDir)" />
 		<PatchEmdawnLibraryJs File="$(EmdawnPkgDir)webgpu\src\library_webgpu.js" />
