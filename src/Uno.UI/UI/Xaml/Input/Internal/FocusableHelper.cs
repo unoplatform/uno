@@ -5,6 +5,7 @@
 #nullable enable
 
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 
 namespace Uno.UI.Xaml.Input
@@ -27,6 +28,12 @@ namespace Uno.UI.Xaml.Input
 		{
 			if (dependencyObject is Hyperlink hyperlink)
 			{
+				// TextBlockView::GetUIScopeForPosition always answers the TextBlock, so skip building its view.
+				if (hyperlink.GetContainingFrameworkElement() is TextBlock textBlock)
+				{
+					return textBlock;
+				}
+
 				// WinUI fail-fasts when GetContentStart() returns E_NOT_SUPPORTED, which happens when the
 				// Hyperlink has no containing TextBlock/RichTextBlock. Uno yields null there instead and
 				// falls through to the containing element, which is what that error path would have meant.
