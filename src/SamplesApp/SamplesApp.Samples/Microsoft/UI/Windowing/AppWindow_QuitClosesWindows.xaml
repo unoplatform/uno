@@ -21,6 +21,9 @@
         </StackPanel>
 
         <CheckBox x:Name="CancelMainClosingCheckBox" Content="Cancel AppWindow.Closing on the main window" />
+        <CheckBox x:Name="HandleMainClosedCheckBox" Content="Handle Window.Closed on the main window (keeps it open)" />
+        <CheckBox x:Name="ExitFromMainClosingCheckBox" Content="Call Application.Current.Exit() from the main window's AppWindow.Closing" />
+        <CheckBox x:Name="ExitFromMainClosedCheckBox" Content="Call Application.Current.Exit() from the main window's Window.Closed" />
 
         <StackPanel Orientation="Horizontal" Spacing="8">
             <Button
@@ -31,9 +34,16 @@
                 x:Name="OpenCancellingSecondaryWindowButton"
                 Click="OnOpenCancellingSecondaryWindow"
                 Content="Open secondary window that cancels Closing" />
+            <Button
+                x:Name="OpenHandlingSecondaryWindowButton"
+                Click="OnOpenHandlingSecondaryWindow"
+                Content="Open secondary window that handles Closed" />
         </StackPanel>
 
-        <Button Click="OnExit" Content="Application.Current.Exit()" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Click="OnExit" Content="Application.Current.Exit()" />
+            <Button Click="OnExitFromBackgroundThread" Content="Application.Current.Exit() from a background thread" />
+        </StackPanel>
 
         <TextBlock
             x:Name="LogTextBlock"
