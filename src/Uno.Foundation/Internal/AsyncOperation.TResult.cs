@@ -65,11 +65,10 @@ internal class AsyncOperation<TResult> : IAsyncOperation<TResult>, IAsyncOperati
 	{
 		Status = AsyncStatus.Started;
 
+		TResult result;
 		try
 		{
-			var result = await taskBuilder(_cts.Token, this);
-			Status = AsyncStatus.Completed;
-			return result;
+			result = await taskBuilder(_cts.Token, this);
 		}
 		catch (OperationCanceledException)
 		{
@@ -82,5 +81,9 @@ internal class AsyncOperation<TResult> : IAsyncOperation<TResult>, IAsyncOperati
 			Status = AsyncStatus.Error;
 			throw;
 		}
+
+		// Outside the try: an exception thrown by a Completed handler must not raise it again as Error.
+		Status = AsyncStatus.Completed;
+		return result;
 	}
 }
