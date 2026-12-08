@@ -660,10 +660,48 @@ public class Given_Window
 
 	private sealed class UnrenderedBackdrop : SystemBackdrop;
 
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26078")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	public async Task When_AppWindow_Closing_Handler_Closes_Window_Then_Native_Window_Is_Destroyed()
+	{
+		// Application.Exit() from a Closing handler closes the window the same way.
+		var sut = new Window();
+		var content = new Border() { Width = 100, Height = 100 };
+		sut.Content = content;
+		sut.AppWindow.Closing += (s, e) => sut.Close();
+		sut.Activate();
+		await TestServices.WindowHelper.WaitForLoaded(content);
+
+		var hwnd = ((Uno.UI.NativeElementHosting.Win32NativeWindow)sut.NativeWindow!).Hwnd;
+		try
+		{
+			// As the window's close button does.
+			SendMessage(hwnd, WM_CLOSE, 0, 0);
+
+			IsWindow(hwnd).Should().BeFalse("the native window must not outlive its closed Window");
+		}
+		finally
+		{
+			if (IsWindow(hwnd))
+			{
+				DestroyWindow(hwnd);
+			}
+		}
+	}
+
+	private const uint WM_CLOSE = 0x0010;
 	private const uint WM_DISPLAYCHANGE = 0x007E;
 
 	[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW")]
 	private static extern nint SendMessage(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool IsWindow(nint hWnd);
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool DestroyWindow(nint hWnd);
 #endif
 
 #endif
