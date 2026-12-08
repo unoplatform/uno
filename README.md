@@ -43,6 +43,10 @@
 
 Many more reasons in [Why Uno Platform](https://platform.uno/docs/articles/concepts/overview/why-uno-platform.html).
 
+<p align="center">
+  <img alt="The Uno Platform stack: renderers (Skia, WebGPU), the UI framework (single codebase, single project, Uno.Sdk), XAML and C# markup, themes, extensions, toolkit, third-party libraries and tools, and MCP for AI readiness, all on top of .NET and running on mobile, web, desktop and embedded" width="90%" src="doc/images/uno-platform-stack.png" />
+</p>
+
 ## 🚀 Quick start
 
 Uno Platform fits the way you like to work. Pick a path:
