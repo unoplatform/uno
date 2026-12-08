@@ -54,6 +54,7 @@ jobs:
       timeoutInMinutes: ${{ parameters.jobTimeoutInMinutes }}
 
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   - bash: |

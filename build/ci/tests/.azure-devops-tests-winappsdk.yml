@@ -17,6 +17,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
 
   - template: ../templates/nuget-cache.yml
     parameters:
@@ -125,6 +126,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   - task: DownloadPipelineArtifact@2

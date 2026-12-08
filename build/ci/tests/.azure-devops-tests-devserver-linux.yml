@@ -14,6 +14,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
     # Full clone (no fetchDepth) — Directory.Build.props references NBGV-set properties.
     # While this minimal step does not run the NBGV task itself, a deep clone keeps any
