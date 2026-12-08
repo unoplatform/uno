@@ -39,6 +39,8 @@
 - **A fast inner loop.** Hot Reload updates XAML and C# in your running app, and AI agents can read the docs and drive your live app through the Uno Platform MCPs.
 - **Free and open source.** Uno Platform is licensed under Apache 2.0, and developed in the open, right here.
 
+Many more reasons in [Why Uno Platform](https://platform.uno/docs/articles/concepts/overview/why-uno-platform.html).
+
 ## 🚀 Quick start
 
 You need the [.NET SDK](https://dotnet.microsoft.com/download). Then let [Uno.Check](https://aka.platform.uno/uno-check) install the workloads for the platforms you target, and create an app:
@@ -75,10 +77,10 @@ New apps target .NET 10, the current long-term support release, and .NET 11 is s
 
 ```mermaid
 flowchart LR
-    A["Your app<br/>C# · XAML · WinUI API"] --> B["Uno Platform<br/>controls, layout, text,<br/>input, accessibility"]
-    B --> C["Rendering backend<br/>Skia (default) · WebGPU (preview)"]
-    C --> D["Windows · macOS · Linux<br/>Web · Android · iOS · Apple TV"]
-    A -. "Windows App SDK head" .-> E["WinUI on Windows"]
+    A["Your app<br/>C#, XAML<br/>WinUI API"] --> B["Uno Platform<br/>controls, layout,<br/>text, input,<br/>accessibility"]
+    B --> C["Rendering<br/>Skia (default)<br/>WebGPU (preview)"]
+    C --> D["Windows, macOS,<br/>Linux, Web,<br/>Android, iOS,<br/>Apple TV"]
+    A -. "Windows App<br/>SDK head" .-> E["WinUI<br/>on Windows"]
 ```
 
 Uno Platform implements the WinUI API on top of a single rendering pipeline. Each platform gets a thin host for its window, input and system services, and the UI itself is drawn through a pluggable rendering backend. Skia is the default, and WebGPU is available as an opt-in preview. On Windows, you can also build the same app against WinUI itself.
@@ -106,7 +108,8 @@ Upgrading from 6.x? The [migration guide](doc/articles/migrating-to-uno-7.md) wa
 
 - **[Hot Reload](https://aka.platform.uno/hot-reload)**: change XAML and C# while your app runs, without losing its state.
 - **[Uno Platform MCPs](https://aka.platform.uno/mcp)**: give AI agents up-to-date Uno Platform documentation, and let them see and interact with your running app. There are step-by-step guides for [Claude Code](https://platform.uno/docs/articles/get-started-ai-claude.html), [GitHub Copilot CLI](https://platform.uno/docs/articles/get-started-ai-gh-copilot-cli.html), [Codex](https://platform.uno/docs/articles/get-started-ai-codex.html) and [Cursor](https://platform.uno/docs/articles/get-started-ai-cursor.html). Scripts, CI jobs and agent hooks can call the same tools from a shell with [`uno-devserver app`](doc/articles/features/devserver-app-commands.md).
-- **[Uno Platform Studio](https://aka.platform.uno/studio)**: a separate productivity suite from the Uno Platform team. It includes [Hot Design®](https://aka.platform.uno/hot-design), which turns your running app into a visual designer, the [Studio Agent](https://aka.platform.uno/studio-agent), and the [Figma plugin](https://aka.platform.uno/Design-to-Code) for design-to-code. Hot Reload and the MCPs are included in the free Community plan; see [the plans](https://platform.uno/select-subscription/) for the rest.
+- **[Hot Design®](https://aka.platform.uno/hot-design)**: turns your running app into a visual designer, so you can edit the live UI and keep the XAML in sync. Part of Uno Platform Studio.
+- **[Uno Platform Studio](https://aka.platform.uno/studio)**: a separate productivity suite from the Uno Platform team. Next to Hot Design, it includes the [Studio Agent](https://aka.platform.uno/studio-agent) and the [Figma plugin](https://aka.platform.uno/Design-to-Code) for design-to-code. Hot Reload and the MCPs are included in the free Community plan; see [the plans](https://platform.uno/select-subscription/) for the rest.
 
 <p align="center">
   <img alt="Hot Design, the Uno Platform Studio visual designer, editing a running app" width="90%" src="https://github.com/user-attachments/assets/0962dbac-2130-4d2d-b187-71974160ddbe" />
