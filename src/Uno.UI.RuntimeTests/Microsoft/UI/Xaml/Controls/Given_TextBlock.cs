@@ -1816,7 +1816,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				sut.Width = 100; // Spaces alone measure to nothing.
 			}
 
-			var bounds = await UITestHelper.Load(sut);
+			// Spaces alone are 0 wide whatever the Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
+			var bounds = await UITestHelper.Load(sut, x => x.IsLoaded);
 
 			// One line sized to its text, starting at its left edge, or at its right one in right-to-left text.
 			static double Measure(string prefix)
