@@ -1014,9 +1014,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 #if HAS_UNO
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27278")]
-#if !__SKIA__
-		[Ignore("Only skia accurately hittests shapes")]
-#endif
 		public async Task When_PathFigure_Not_Filled_HitTesting()
 		{
 			static Path CreatePath(string name, bool isFilled, Brush fill)
