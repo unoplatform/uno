@@ -74,6 +74,9 @@ jobs:
 
   steps:
 
+  - checkout: self
+    retryCountOnTaskFailure: 2
+
   - task: DownloadPipelineArtifact@2
     displayName: Downloading $(SamplesAppArtifactName)
     inputs:

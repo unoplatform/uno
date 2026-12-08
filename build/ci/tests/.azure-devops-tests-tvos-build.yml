@@ -28,6 +28,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   - template: ../templates/gitversion.yml

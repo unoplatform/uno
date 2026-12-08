@@ -52,6 +52,7 @@ jobs:
       timeoutInMinutes: ${{ parameters.JobTimeoutInMinutes }}
 
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   - task: DownloadPipelineArtifact@2

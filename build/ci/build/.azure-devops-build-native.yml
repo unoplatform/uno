@@ -21,6 +21,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
     fetchDepth: 1
 
