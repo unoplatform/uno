@@ -163,6 +163,13 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 			Window.AppWindow.RaiseClosing(e);
 
+			if (_isClosed)
+			{
+				// A handler closed the window (Window.Close(), Application.Exit()), leaving its native close to this request.
+				e.Cancel = false;
+				return;
+			}
+
 			if (e.Cancel && IsClosingCancellable)
 			{
 				return;
