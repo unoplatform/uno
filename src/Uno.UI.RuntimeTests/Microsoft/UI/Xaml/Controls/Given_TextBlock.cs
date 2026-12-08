@@ -1046,11 +1046,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("IsTextScaleFactorEnabled")]
 		public async Task When_An_Inherited_Input_Changes_On_An_Empty_Text_Then_Measure_Lays_Out_Again(string input)
 		{
-			// Sized: an empty text has no size of its own to be loaded with.
+			// An empty text is 0 wide whatever its Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
 			var SUT = new TextBlock { Width = 100, Height = 20 };
 			var root = new Border { Width = 300, Height = 100, Child = SUT };
 			WindowHelper.WindowContent = root;
-			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForLoaded(SUT, x => x.IsLoaded);
 			await WindowHelper.WaitForIdle();
 			var version = SUT.TextLayoutVersion;
 
