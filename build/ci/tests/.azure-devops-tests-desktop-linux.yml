@@ -18,7 +18,8 @@ parameters:
   testResultLabel: ''
   # 'WebGPU' runs the app on the WebGPU backend; the agents have no GPU, so wgpu uses Mesa's lavapipe software Vulkan.
   renderer: 'Skia'
-  # The app to test: the portable JIT build, or a NativeAOT publish (.azure-devops-tests-desktop-nativeaot-build.yml).
+  # The portable JIT build to test. NativeAOT lanes read the name from their dependsOn build job instead
+  # (.azure-devops-tests-desktop-nativeaot-build.yml), since a re-run of that job publishes under a new name.
   artifactName: 'samplesapp-desktop-skia'
   nativeAot: false
   # The NativeAOT build job, when it runs in the same stage.
@@ -85,7 +86,10 @@ jobs:
     vmImage: ${{ parameters.vmLinuxImage }}
 
   variables:
-    SamplesAppArtifactName: ${{ parameters.artifactName }}
+    ${{ if eq(parameters.nativeAot, true) }}:
+      SamplesAppArtifactName: $[ dependencies.${{ parameters.dependsOn }}.outputs['set_desktop_nativeaot_artifact.SamplesAppArtifactName'] ]
+    ${{ else }}:
+      SamplesAppArtifactName: ${{ parameters.artifactName }}
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
 
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
