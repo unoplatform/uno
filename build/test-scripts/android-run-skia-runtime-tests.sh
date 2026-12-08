@@ -150,6 +150,10 @@ $ANDROID_HOME/platform-tools/adb devices
 
 echo "Emulator started"
 
+# The default ring buffer keeps only the last ~20 minutes of a run's logs, so a crash late in the run lost
+# the tests that led up to it.
+$ANDROID_HOME/platform-tools/adb logcat -G 64M || echo "WARNING: could not enlarge the logcat buffers"
+
 # Install the app
 $ANDROID_HOME/platform-tools/adb install $UNO_UITEST_ANDROIDAPK_PATH
 
