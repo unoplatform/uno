@@ -391,8 +391,8 @@ stages:
 # NativeAOT publishes are native executables, so each OS builds its own, on its own agents.
 - stage: runtime_tests_skia_linux_nativeaot
   displayName: Tests - Desktop Linux (NativeAOT)
-  # Master only, builds included: each NativeAOT publish takes longer than the portable JIT build.
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  # Never on pull requests, nightly on master, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
   dependsOn:
     - Setup
 
@@ -482,8 +482,8 @@ stages:
 
 - stage: runtime_tests_skia_macos_nativeaot
   displayName: Tests - Desktop macOS (NativeAOT)
-  # Master only, builds included: each NativeAOT publish takes longer than the portable JIT build.
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  # Never on pull requests, nightly on master, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
   dependsOn:
     - Setup
 
