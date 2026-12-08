@@ -114,7 +114,14 @@ public class Given_TextBox_LongLineStart
 		{
 			var firstWord = new TextBlock { Text = text[..text.IndexOf(" hello", System.StringComparison.Ordinal)], FontSize = 20 };
 			firstWord.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-			startInset = firstWord.DesiredSize.Width;
+			// The view opens at the caret, drawn one caret width inside the word, and the scroll that shows it goes one more
+			// caret width past it, rounded up (RichEditBox.UpdateScrollingToIndex).
+#if HAS_UNO
+			var caretThickness = TextBlock.CaretThickness;
+#else
+			var caretThickness = 1.0; // Uno's TextBlock.CaretThickness, internal; this row doesn't run on WinUI.
+#endif
+			startInset = firstWord.DesiredSize.Width - 2 * caretThickness;
 		}
 
 		var (box, scrollViewer, other) = await Load();
