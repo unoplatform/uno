@@ -66,15 +66,25 @@ namespace Microsoft.UI.Xaml.Controls
 			DoubleTapped += static (s, e) => ((RichTextBlock)s).OnDoubleTapped(e);
 			KeyDown += static (s, e) => ((RichTextBlock)s).OnKeyDown(e);
 
-			GotFocus += (_, _) =>
+			GotFocus += (_, e) =>
 			{
 				_forceFocusedForContextFlyout = false;
 				UpdateSelectionRendering();
+				// CRichTextBlock::OnGotFocus
+				if (IsTextSelectionEnabled && _pSelectionManager is { } manager && GetTextView() is { } view)
+				{
+					manager.OnGotFocus(this, e, view);
+				}
 			};
-			LostFocus += (_, _) =>
+			LostFocus += (_, e) =>
 			{
 				_forceFocusedForContextFlyout = ShouldForceFocusedVisualState();
 				UpdateSelectionRendering();
+				// CRichTextBlock::OnLostFocus
+				if (IsTextSelectionEnabled && _pSelectionManager is { } manager && GetTextView() is { } view)
+				{
+					manager.OnLostFocus(this, e, view);
+				}
 			};
 		}
 
@@ -432,6 +442,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			_forceFocusedForContextFlyout = false;
 			UpdateSelectionRendering();
+			_pSelectionManager?.ForceFocusLoss();
 		}
 
 		internal bool RenderSelection

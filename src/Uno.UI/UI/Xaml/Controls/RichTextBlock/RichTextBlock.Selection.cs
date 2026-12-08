@@ -123,18 +123,14 @@ partial class RichTextBlock : ITextSelectionManagerOwner, ITextViewHost
 	}
 
 	// ---- Touch-selection grippers -------------------------------------------------------------
-	// RichTextBlock has no TextSelectionGripperPresenter host yet. WinUI's manager forwards these to
-	// the presenter via TextSelectionManager.Gripper.cs; on Uno the presenter is driven by an
-	// ITextSelectionGripperHost the control would implement. Until that host is added these are safe
-	// no-ops so the manager's touch path does not crash.
-	// TODO Uno (Stage 9b/grippers): implement ITextSelectionGripperHost and drive
-	// TextSelectionGripperPresenter (Show/Hide/Update/Ensure/Release/UpdatePositions).
-	void ITextSelectionManagerOwner.ShowGrippers(bool animate) { }
-	void ITextSelectionManagerOwner.HideGrippers(bool animate) { }
+	// WinUI's manager drives its own gripper elements; on Uno the shared TextSelectionGripperPresenter does,
+	// through the GripperHost (RichTextBlock.Grippers.cs), created on the first show.
+	void ITextSelectionManagerOwner.ShowGrippers(bool animate) => (_gripperHost ??= new GripperHost(this)).Show();
+	void ITextSelectionManagerOwner.HideGrippers(bool animate) => _gripperHost?.Hide();
 	void ITextSelectionManagerOwner.EnsureGrippers() { }
-	void ITextSelectionManagerOwner.ReleaseGrippers() { }
-	void ITextSelectionManagerOwner.UpdateGripperPositions() { }
-	bool ITextSelectionManagerOwner.AreGrippersBeingManipulated => false;
+	void ITextSelectionManagerOwner.ReleaseGrippers() => _gripperHost?.Hide();
+	void ITextSelectionManagerOwner.UpdateGripperPositions() => _gripperHost?.Update();
+	bool ITextSelectionManagerOwner.AreGrippersBeingManipulated => _gripperHost?.IsManipulated ?? false;
 
 	#endregion
 }

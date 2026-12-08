@@ -8,7 +8,7 @@ using Uno.UI.Xaml.Core;
 namespace Microsoft.UI.Xaml.Controls.Primitives;
 
 /// <summary>
-/// The draggable touch-selection gripper used by text controls (TextBox and selectable TextBlock).
+/// The draggable touch-selection gripper used by text controls (TextBox, selectable TextBlock and RichTextBlock).
 /// It renders a thumb (the draggable knob), a ring around it and an optional stem that connects
 /// the thumb to the text while dragging. It hosts itself in a <see cref="Popup"/> so it can be
 /// rendered above the rest of the visual tree.
