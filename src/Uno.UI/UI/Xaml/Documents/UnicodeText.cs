@@ -735,6 +735,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var textEndsInLineBreak = IsLineBreak(_text, _text.Length);
 		// Lines that do not fit the available height are dropped below, so the height only matters past one line.
 		_layoutUsesAvailableHeight = lines.Count + (textEndsInLineBreak ? 1 : 0) > 1;
+		var keepsCutLine = TextRules.KeepsCutLine(textTrimming);
 		var (terminalNaturalHeight, terminalNaturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, false, true);
 		var terminalEffectiveHeight = endingParagraphLayout is null
 			? terminalNaturalHeight
@@ -756,7 +757,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 					: 0;
 			var actualLineCount = lines.Count + (textEndsInLineBreak ? 1 : 0);
 			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1)
-				|| (lineIndex < actualLineCount - 1 && IsGreater(nextLineHeight + totalHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive))
+				|| (lineIndex < actualLineCount - 1 && IsGreater(keepsCutLine ? totalHeight : totalHeight + nextLineHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive))
 				|| lineIndex == forcedEllipsisLine;
 
 			var lineWidth = line.width;

@@ -1974,6 +1974,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var padding = Padding;
 			var availableSizeWithoutPadding = finalSize.Subtract(padding);
+			if (TextRules.KeepsCutLine(TextTrimming))
+			{
+				// The arrange keeps the lines measure kept, at any height: the cut line is clipped, not dropped or joined by
+				// the next one (MUX Reference ParagraphNode.cpp, ParagraphNode::ArrangeCore).
+				availableSizeWithoutPadding.Height = _lastParsedTextCreationValues.availableSize.Height;
+			}
 
 			// There's no reason to re-parse the text if the available size hasn't changed since the last measure/arrange.
 			// Note that MeasureOverride doesn't have these checks. If something in the text block has changed that would
@@ -2484,9 +2490,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void UpdateIsTextTrimmed()
 		{
+			// A cut line that is kept is clipped, not trimmed, so a text taller than its slot isn't trimmed then.
 			IsTextTrimmed = IsTextTrimmable && (
 				_lastInlinesArrangeWithPadding.Width > DesiredSize.Width ||
-				_lastInlinesArrangeWithPadding.Height > DesiredSize.Height
+				(!TextRules.KeepsCutLine(TextTrimming) && _lastInlinesArrangeWithPadding.Height > DesiredSize.Height)
 			);
 		}
 
