@@ -48,6 +48,13 @@ else
 	export APP_COMMAND="dotnet SamplesApp.dll"
 fi
 
+# A native crash otherwise leaves only the console's managed frames. The crash report JSON holds every thread's
+# native and managed stack; a mini dump (no heap) keeps it small on agents that are short of disk.
+export DOTNET_DbgEnableMiniDump=1
+export DOTNET_DbgMiniDumpType=1
+export DOTNET_DbgMiniDumpName="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/coredump-linux${UNO_TEST_RESULT_LABEL}.%p"
+export DOTNET_EnableCrashReport=1
+
 cd "$SamplesAppArtifactPath"
 # Pipeline artifacts don't keep the executable bit.
 [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ] && chmod +x ./SamplesApp
