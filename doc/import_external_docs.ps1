@@ -1,7 +1,8 @@
 param(
   [Parameter(ValueFromPipelineByPropertyName = $true)]
   $branches = $null,
-  [switch]$ListRepos
+  [switch]$ListRepos,
+  [switch]$UseDefaultBranches
 )
 
 Set-PSDebug -Trace 1
@@ -80,7 +81,8 @@ git config advice.detachedHead false
 foreach ($repoPath in $external_docs.Keys)
 {
     $repoCfg = $external_docs[$repoPath]
-    $repoRef = $repoCfg.ref
+    # Fetching remote HEAD honors the upstream default branch, including renames.
+    $repoRef = if ($UseDefaultBranches) { 'HEAD' } else { $repoCfg.ref }
     $targetRoot = Get-TargetRoot $repoPath
     $fullPath   = $targetRoot
     $repoUrl = "$uno_git_url$repoPath"
@@ -104,6 +106,10 @@ foreach ($repoPath in $external_docs.Keys)
         Assert-ExitCodeIsZero
         git checkout --detach FETCH_HEAD # detach the HEAD to avoid issues with git status
         Assert-ExitCodeIsZero
+
+        $importedCommit = git rev-parse HEAD
+        Assert-ExitCodeIsZero
+        Write-Host "Imported $repoUrl@$importedCommit"
 
         # if not detached
         if ((git symbolic-ref -q HEAD) -ne $null)
