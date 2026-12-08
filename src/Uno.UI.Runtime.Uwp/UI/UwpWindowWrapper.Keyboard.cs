@@ -133,6 +133,28 @@ internal sealed partial class UwpWindowWrapper : IUnoKeyboardInputSource
 		}
 	}
 
+	/// <summary>A key press from <see cref="UwpDemoScript"/>, raised as if <c>CoreWindow</c> sent it. View thread.</summary>
+	internal void InjectKeyDown(VirtualKey key, char? character)
+	{
+		UwpKeyEventArgs args = new() { VirtualKey = (int)key, DeviceId = IsGamepad(key) ? "gamepad" : null };
+		OnAdapterKeyDown(_adapter, args);
+		if (character is { } c)
+		{
+			OnAdapterCharacterReceived(_adapter, new UwpCharacterReceivedEventArgs { KeyCode = c });
+		}
+
+		// The system turns an unhandled B press into a back request.
+		if (key == VirtualKey.GamepadB && !args.Handled)
+		{
+			SystemNavigationManager.GetForCurrentView().RequestBack();
+		}
+	}
+
+	internal void InjectKeyUp(VirtualKey key)
+		=> OnAdapterKeyUp(_adapter, new UwpKeyEventArgs { VirtualKey = (int)key, WasKeyDown = true, IsKeyReleased = true, DeviceId = IsGamepad(key) ? "gamepad" : null });
+
+	private static bool IsGamepad(VirtualKey key) => key is >= VirtualKey.GamepadA and <= VirtualKey.GamepadRightThumbstickLeft;
+
 	private static CorePhysicalKeyStatus ToStatus(UwpKeyEventArgs e) => new()
 	{
 		ScanCode = e.ScanCode,

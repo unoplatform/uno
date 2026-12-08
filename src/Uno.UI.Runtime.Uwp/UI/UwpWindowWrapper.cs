@@ -49,6 +49,8 @@ internal sealed partial class UwpWindowWrapper : NativeWindowWrapperBase, IXamlR
 
 		// Registered last: it asks this wrapper for any frame requested before it existed, which needs the renderer.
 		XamlRootMap.Register(xamlRoot, this);
+
+		UwpDemoScript.TryStart(this, _adapter);
 	}
 
 	public override object? NativeWindow => null;
