@@ -161,6 +161,16 @@ while ! test -f "$RESULTS_FILE"; do
         (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime aborted during the runtime tests: $RUNTIME_ABORT")
         exit 1
     fi
+    # Other fatal runtime errors (e.g. a failed GC stop-the-world) end in a wasm trap instead. A normal exit
+    # traps too, but only after writing the results, so give it a grace period before calling it an abort.
+    if [ -z "${RUNTIME_TRAPPED_AT:-}" ] && grep -a -q -F 'Uncaught RuntimeError: unreachable' "$CHROME_LOG"; then
+        RUNTIME_TRAPPED_AT=$WAITED
+    fi
+    if [ -n "${RUNTIME_TRAPPED_AT:-}" ] && [ $((WAITED - RUNTIME_TRAPPED_AT)) -ge 60 ]; then
+        RUNTIME_ABORT=$(grep -a -F '[MONO]' "$CHROME_LOG" | tail -1 || true)
+        (set +x; echo "##vso[task.logissue type=error]UNOBLD013: The .NET runtime stopped (wasm trap) during the runtime tests without writing results. Last runtime message: $RUNTIME_ABORT")
+        exit 1
+    fi
     sleep 10
     WAITED=$((WAITED + 10))
 done
