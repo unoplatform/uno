@@ -18,7 +18,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $OutDir 'evidence') | Out-N
 
 $finished = { $_.result -in 'succeeded', 'partiallySucceeded', 'failed' }
 $recent = @(Get-AdoBuilds -Branch 'refs/heads/master' -Top ($BuildCount * 2) | Where-Object $finished | Select-Object -First $BuildCount)
-$nightly = @(Get-AdoBuilds -Branch 'refs/heads/master' -Reason 'schedule' -Top ($NightlyCount * 2) | Where-Object $finished | Select-Object -First $NightlyCount)
+# Manual master builds run the nightly-only lanes too.
+$nightly = @(Get-AdoBuilds -Branch 'refs/heads/master' -Reason 'schedule,manual' -Top ($NightlyCount * 2) | Where-Object $finished | Select-Object -First $NightlyCount)
 $builds = @(Select-HealthBuilds -Recent $recent -Nightly $nightly)
 
 $snapshots = @(foreach ($b in $builds) {
