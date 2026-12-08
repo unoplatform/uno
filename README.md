@@ -98,13 +98,21 @@ Uno Platform implements the WinUI API on top of a single rendering pipeline. Eac
 ## 🧰 Tools for a productive dev loop
 
 - **[Hot Reload](https://aka.platform.uno/hot-reload)**: change XAML and C# while your app runs, without losing its state.
-- **[Uno Platform MCPs](https://aka.platform.uno/mcp)**: give AI agents up-to-date Uno Platform documentation, and let them see and interact with your running app. There are step-by-step guides for [Claude Code](https://platform.uno/docs/articles/get-started-ai-claude.html), [GitHub Copilot CLI](https://platform.uno/docs/articles/get-started-ai-gh-copilot-cli.html), [Codex](https://platform.uno/docs/articles/get-started-ai-codex.html) and [Cursor](https://platform.uno/docs/articles/get-started-ai-cursor.html). Scripts, CI jobs and agent hooks can call the same tools from a shell with [`uno-devserver app`](doc/articles/features/devserver-app-commands.md).
 - **[Hot Design®](https://aka.platform.uno/hot-design)**: turns your running app into a visual designer, so you can edit the live UI and keep the XAML in sync. Part of Uno Platform Studio.
 - **[Uno Platform Studio](https://aka.platform.uno/studio)**: a separate productivity suite from the Uno Platform team. Next to Hot Design, it includes the [Studio Agent](https://aka.platform.uno/studio-agent) and the [Figma plugin](https://aka.platform.uno/Design-to-Code) for design-to-code. Hot Reload and the MCPs are included in the free Community plan; see [the plans](https://platform.uno/select-subscription/) for the rest.
 
 <p align="center">
   <img alt="Hot Design, the Uno Platform Studio visual designer, editing a running app" width="90%" src="https://github.com/user-attachments/assets/0962dbac-2130-4d2d-b187-71974160ddbe" />
 </p>
+
+## 🤖 Working with agents
+
+Uno Platform is friendly to AI coding agents, and gets better with the right context:
+
+- **Two MCP servers.** The remote [docs MCP](https://platform.uno/docs/articles/features/using-the-uno-mcps.html) gives your agent up-to-date Uno Platform documentation and best-practice prompts. The local App MCP lets it see and interact with your running app: take screenshots, click, type and inspect the visual tree. Register them with [`uno-devserver mcp install`](https://platform.uno/docs/articles/dev-server.html), see [the MCPs page](https://aka.platform.uno/mcp), or call the same tools from scripts and CI with [`uno-devserver app`](doc/articles/features/devserver-app-commands.md).
+- **Skills and plugins.** The `uno-platform-studio` plugin bundles a catalog of agent skills (MVUX, navigation, Uno Toolkit, theming, UI testing and more) for Claude Code, Codex and GitHub Copilot CLI. Cursor and Google Antigravity don't support the plugin format yet, so you copy the skills in by hand. See [Skills & Plugins](https://platform.uno/docs/articles/external/studio-docs/Agent/uno-platform-studio-skills.html).
+- **Step-by-step guides** for [Claude Code](https://platform.uno/docs/articles/get-started-ai-claude.html), [Codex](https://platform.uno/docs/articles/get-started-ai-codex.html), [GitHub Copilot CLI](https://platform.uno/docs/articles/get-started-ai-gh-copilot-cli.html), [Cursor](https://platform.uno/docs/articles/get-started-ai-cursor.html) and [Google Antigravity](https://platform.uno/docs/articles/get-started-ai-google-antigravity.html). Visual Studio and VS Code with Copilot work too, see the [getting started guide](https://aka.platform.uno/get-started).
+- **Contributing with an agent?** The repository's [AGENTS.md](AGENTS.md) and [`.claude`](.claude) folder describe the build rules, platform targeting, runtime tests and samples, so your agent follows the same conventions we do.
 
 ## 🌱 Ecosystem
 
@@ -128,8 +136,6 @@ There has never been a better time to start. With one rendering pipeline, a cont
 1. Read the [contribution guide](CONTRIBUTING.md) and [Contributing to Uno Platform](https://platform.uno/docs/articles/uno-development/contributing-intro.html).
 2. Build the repository with [Building Uno.UI](https://platform.uno/docs/articles/uno-development/building-uno-ui.html), and try your change in the [SamplesApp](https://platform.uno/docs/articles/uno-development/working-with-the-samples-apps.html).
 3. Pick a [good first issue](https://github.com/unoplatform/uno/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22), or tell us what you'd like to work on.
-
-Working with an AI coding agent? The repository's [AGENTS.md](AGENTS.md) and [`.claude`](.claude) folder describe the build rules, platform targeting, runtime tests and samples, so your agent follows the same conventions we do.
 
 ## 💬 Community and support
 
