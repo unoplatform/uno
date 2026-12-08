@@ -79,7 +79,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 					SUT.Inlines.Insert(0, hyperlink);
 				}
 
-				await UITestHelper.Load(SUT);
+				// "add" loads it empty: 0 wide whatever its Width (WinUI's ActualWidth is the text's own).
+				await UITestHelper.Load(SUT, x => x.IsLoaded);
 
 				switch (change)
 				{
