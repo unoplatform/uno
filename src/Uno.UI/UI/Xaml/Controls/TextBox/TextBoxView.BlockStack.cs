@@ -91,7 +91,8 @@ namespace Microsoft.UI.Xaml.Controls
 			string UICulture);
 
 		private readonly TextBlock _block;
-		private readonly Run _run = new();
+		// The stack sets the run's direction to the box's own, which is not an app-set direction to mark.
+		private readonly Run _run = new() { OwnerSetsFlowDirection = true };
 		private readonly Inline[] _runs;
 		private readonly UnicodeText.ShapingCache _shapingCache = new();
 		private readonly BlockStack _stack;
