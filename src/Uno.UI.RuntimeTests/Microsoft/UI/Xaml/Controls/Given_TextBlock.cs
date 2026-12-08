@@ -1335,14 +1335,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 300, 50, false, DisplayName = "Single line, height differs")]
-		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 200, 300, false, DisplayName = "Single left-aligned line, width differs")]
-		[DataRow("ABC", TextAlignment.Center, TextWrapping.NoWrap, 200, 300, true, DisplayName = "Centred, width differs")]
-		[DataRow("ABC", TextAlignment.Left, TextWrapping.Wrap, 200, 300, true, DisplayName = "Wrapping, width differs")]
-		[DataRow("A\nB", TextAlignment.Left, TextWrapping.NoWrap, 300, 100, true, DisplayName = "Two lines, height differs")]
-		public void When_Arranged_At_Other_Size_Then_Reparses_Only_If_Layout_Depends_On_It(string text, TextAlignment alignment, TextWrapping wrapping, double arrangeWidth, double arrangeHeight, bool expectReparse)
+		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, TextTrimming.None, 300, 50, false, DisplayName = "Single line, height differs")]
+		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, TextTrimming.None, 200, 300, false, DisplayName = "Single left-aligned line, width differs")]
+		[DataRow("ABC", TextAlignment.Center, TextWrapping.NoWrap, TextTrimming.None, 200, 300, true, DisplayName = "Centred, width differs")]
+		[DataRow("ABC", TextAlignment.Left, TextWrapping.Wrap, TextTrimming.None, 200, 300, true, DisplayName = "Wrapping, width differs")]
+		// Without trimming the arrange keeps the lines measure kept, at any height (ParagraphNode::ArrangeCore).
+		[DataRow("A\nB", TextAlignment.Left, TextWrapping.NoWrap, TextTrimming.None, 300, 100, false, DisplayName = "Two lines, height differs")]
+		[DataRow("A\nB", TextAlignment.Left, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 300, 100, true, DisplayName = "Two trimmed lines, height differs")]
+		public void When_Arranged_At_Other_Size_Then_Reparses_Only_If_Layout_Depends_On_It(string text, TextAlignment alignment, TextWrapping wrapping, TextTrimming trimming, double arrangeWidth, double arrangeHeight, bool expectReparse)
 		{
-			var SUT = new TextBlock { Text = text, TextAlignment = alignment, TextWrapping = wrapping };
+			var SUT = new TextBlock { Text = text, TextAlignment = alignment, TextWrapping = wrapping, TextTrimming = trimming };
 
 			SUT.Measure(new Size(300, 300));
 			var measured = SUT.ParsedText;
