@@ -181,6 +181,8 @@ This will navigate to the `index.html` file stored in the `WebContent` folder. T
 - On iOS, it should be inside the `Resources` folder and all its contents should be set to `BundleResource` build action
 - On Android, it should be inside the `Assets` folder and all its contents should be set to `AndroidAsset` build action
 
+On Android the files are served from the app's assets under the virtual host URL itself, as on Windows: the page keeps its `http(s)://<host>/` origin (so `https://` pages are a secure context), `WebResourceRequested` is raised for its requests before the folder is used, and a missing file is a 404. The folder is only looked up when no handler sets a response.
+
 To avoid duplication, you can put the files in a non-project-specific location and add them via linking, e.g.:
 
 ```xml
