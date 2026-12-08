@@ -1078,6 +1078,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
+		public async Task When_Hyperlink_In_Overflow_Is_Touch_Tapped()
+		{
+			// The link press completes the gesture, so the overflow's Tapped handler sees no tap to select a word with.
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			var first = new Paragraph();
+			first.Inlines.Add(new Run { Text = "First" });
+			master.Blocks.Add(first);
+
+			var second = new Paragraph();
+			var hyperlink = new Hyperlink();
+			hyperlink.Inlines.Add(new Run { Text = "CLICKMECLICKME" });
+			second.Inlines.Add(hyperlink);
+			master.Blocks.Add(second);
+
+			var overflow = new RichTextBlockOverflow { Width = 200, Height = 120 };
+			master.OverflowContentTarget = overflow;
+
+			var clicks = 0;
+			hyperlink.Click += (_, _) => clicks++;
+
+			var root = new StackPanel();
+			root.Children.Add(master);
+			root.Children.Add(overflow);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "The link must land in the overflow, not the master");
+
+				var bounds = overflow.GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var finger = injector.GetFinger();
+				finger.Press(new Point(bounds.X + 12, bounds.Y + 10));
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Tapping the link inside the overflow should activate it");
+				Assert.AreEqual("", master.SelectedText, "Tapping a link should not select the word under it");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
 		public async Task When_Hyperlink_In_Overflow_Is_Released_CaptureLost_Is_Not_Raised()
 		{
 			// WinUI raises no PointerCaptureLost for a link click; the overflow must match the master.
@@ -1464,5 +1511,530 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				flyout.Hide();
 			}
 		}
+
+		#region Content changed after load
+
+		// As in WinUI, a RichTextBlock and an overflow take pointer input over their bounds whatever their content,
+		// so content arriving after load is reachable without anything to refresh.
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Hyperlink_Added_After_Load_Lands_In_Overflow(bool nestedInSpan)
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsFalse(master.HasOverflowContent, "Precondition: nothing overflows at load");
+
+				var link = CreateLink(out var paragraph, nestedInSpan);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link lands in the overflow");
+
+				var bounds = overflow.GetAbsoluteBounds();
+				var onLink = new Point(bounds.X + 12, bounds.Y + 10);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(onLink);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(InputSystemCursorShape.Hand, overflow.CalculatedFinalCursor, "The pointer over the link should show the hand");
+
+				mouse.Press();
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Clicking the link in the overflow should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Added_After_Load_Lands_In_Second_Overflow()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			overflow.MaxLines = 1;
+			var second = new RichTextBlockOverflow { Width = 200, Height = 120 };
+			overflow.OverflowContentTarget = second;
+			root.Children.Add(second);
+
+			try
+			{
+				await UITestHelper.Load(root);
+
+				var middle = new Paragraph();
+				middle.Inlines.Add(new Run { Text = "Middle" });
+				master.Blocks.Add(middle);
+				var link = CreateLink(out var paragraph, nestedInSpan: false);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(overflow.HasOverflowContent, "Precondition: the link lands in the second overflow");
+
+				await ClickAt(second, 12, 10);
+
+				Assert.AreEqual(1, clicks, "Clicking the link in the second overflow should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Pushed_Into_Overflow_By_Resize()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			master.Width = 400;
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "CLICKME" });
+			var clicks = 0;
+			link.Click += (_, _) => clicks++;
+			((Paragraph)master.Blocks[0]).Inlines.Add(new Run { Text = " " });
+			((Paragraph)master.Blocks[0]).Inlines.Add(link);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsFalse(master.HasOverflowContent, "Precondition: the link fits in the master at load");
+
+				// Too narrow for both words: the link wraps to the overflow's first line.
+				master.Width = 80;
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the resize pushes the link into the overflow");
+
+				await ClickAt(overflow, 12, 10);
+
+				Assert.AreEqual(1, clicks, "Clicking the link pushed into the overflow should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Added_After_Load_To_Empty_Master()
+		{
+			var master = new RichTextBlock { Width = 200, FontSize = 20 };
+			var root = new StackPanel { Width = 200, Height = 100 };
+			root.Children.Add(master);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.AreEqual(0, master.Blocks.Count, "Precondition: the master is empty at load");
+
+				var link = CreateLink(out var paragraph, nestedInSpan: false);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+
+				await ClickAt(master, 12, 10);
+
+				Assert.AreEqual(1, clicks, "Clicking a link added to an empty RichTextBlock should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Moves_Back_From_Overflow_To_Master()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			var link = CreateLink(out var paragraph, nestedInSpan: false);
+			master.Blocks.Add(paragraph);
+			var clicks = 0;
+			link.Click += (_, _) => clicks++;
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link starts in the overflow");
+
+				master.Blocks.RemoveAt(0);
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(master.HasOverflowContent, "Precondition: the link moves back to the master");
+
+				await ClickAt(overflow, 12, 10);
+				Assert.AreEqual(0, clicks, "The overflow no longer shows the link");
+
+				await ClickAt(master, 12, 10);
+				Assert.AreEqual(1, clicks, "Clicking the link back in the master should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Hyperlink_Added_After_Load_In_Overflow_Is_Exposed_And_Keyboard_Activated()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+
+			try
+			{
+				await UITestHelper.Load(root);
+
+				var link = CreateLink(out var paragraph, nestedInSpan: false);
+				var clicks = 0;
+				link.Click += (_, _) => clicks++;
+				master.Blocks.Add(paragraph);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the link lands in the overflow");
+
+				var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(overflow);
+				Assert.IsTrue(
+					peer.GetChildren()?.OfType<Microsoft.UI.Xaml.Automation.Peers.HyperlinkAutomationPeer>().Any() ?? false,
+					"The overflow's automation peer should expose the link it shows");
+
+				Assert.IsTrue(link.Focus(FocusState.Keyboard), "The link should take keyboard focus");
+				await WindowHelper.WaitForIdle();
+
+				var keyboard = WindowHelper.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;
+				keyboard.OnKeyTestingOnly(new global::Windows.UI.Core.KeyEventArgs("test", VirtualKey.Enter, VirtualKeyModifiers.None, new global::Windows.UI.Core.CorePhysicalKeyStatus()), true);
+				await WindowHelper.WaitForIdle();
+				keyboard.OnKeyTestingOnly(new global::Windows.UI.Core.KeyEventArgs("test", VirtualKey.Enter, VirtualKeyModifiers.None, new global::Windows.UI.Core.CorePhysicalKeyStatus()), false);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, clicks, "Enter on the focused link should raise its Click");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Empty_Element_Takes_Pointer_Input(bool isOverflow)
+		{
+			// CRichTextBlock/CRichTextBlockOverflow::HitTestLocalInternal hit the inner bounds, empty or not, so the
+			// element covers what is behind it and gets the press, the right-click and its ContextFlyout.
+			var master = new RichTextBlock { Width = 200, FontSize = 20 };
+			var overflow = new RichTextBlockOverflow();
+			FrameworkElement target;
+			if (isOverflow)
+			{
+				var first = new Paragraph();
+				first.Inlines.Add(new Run { Text = "First" });
+				master.Blocks.Add(first);
+				master.OverflowContentTarget = overflow;
+				target = overflow;
+			}
+			else
+			{
+				target = master;
+			}
+
+			var behind = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.White) };
+			target.Width = 200;
+			target.Height = 100;
+			var cell = new Grid { Width = 200, Height = 100 };
+			cell.Children.Add(behind);
+			cell.Children.Add(target);
+			var root = new StackPanel();
+			if (isOverflow)
+			{
+				root.Children.Add(master);
+			}
+			root.Children.Add(cell);
+
+			var flyout = new Flyout { Content = new Border { Width = 40, Height = 20 } };
+			target.ContextFlyout = flyout;
+			var targetPresses = 0;
+			var behindPresses = 0;
+			target.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => targetPresses++), handledEventsToo: true);
+			behind.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => behindPresses++), handledEventsToo: true);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(isOverflow ? !master.HasOverflowContent : master.Blocks.Count == 0, "Precondition: the element is empty");
+
+				await ClickAt(target, 100, 50);
+				Assert.AreEqual(1, targetPresses, "The empty element should get the press");
+				Assert.AreEqual(0, behindPresses, "The element behind should not get the press");
+
+				var bounds = target.GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.X + 100, bounds.Y + 50));
+				await WindowHelper.WaitForIdle();
+				mouse.PressRight();
+				mouse.ReleaseRight();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(flyout.IsOpen, "A right-click on the empty element should open its ContextFlyout");
+			}
+			finally
+			{
+				flyout.Hide();
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Overflow_Is_Clicked_Below_Its_Text()
+		{
+			// A click on the empty part of an overflow that hosts content reaches the master's selection: a caret.
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			AddParagraph(master, "Wonderful sunny");
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the second paragraph is in the overflow");
+				master.SelectAll();
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(string.IsNullOrEmpty(master.SelectedText), "Precondition: everything is selected");
+
+				await ClickAt(overflow, 20, 100);
+
+				Assert.AreEqual("", master.SelectedText, "A click below the overflow's text should leave a caret");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private static void AddParagraph(RichTextBlock master, string text)
+		{
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = text });
+			master.Blocks.Add(paragraph);
+		}
+
+		private static (RichTextBlock Master, RichTextBlockOverflow Overflow, StackPanel Root) CreateMasterWithOverflow()
+		{
+			// MaxLines=1 keeps the first paragraph in the master, so the next one starts at the overflow's top-left.
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			var first = new Paragraph();
+			first.Inlines.Add(new Run { Text = "First" });
+			master.Blocks.Add(first);
+
+			var overflow = new RichTextBlockOverflow { Width = 200, Height = 120 };
+			master.OverflowContentTarget = overflow;
+
+			var root = new StackPanel();
+			root.Children.Add(master);
+			root.Children.Add(overflow);
+			return (master, overflow, root);
+		}
+
+		private static Hyperlink CreateLink(out Paragraph paragraph, bool nestedInSpan)
+		{
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "CLICKMECLICKME" });
+			paragraph = new Paragraph();
+			if (nestedInSpan)
+			{
+				var span = new Span();
+				span.Inlines.Add(link);
+				paragraph.Inlines.Add(span);
+			}
+			else
+			{
+				paragraph.Inlines.Add(link);
+			}
+
+			return link;
+		}
+
+		private static async Task ClickAt(FrameworkElement element, double x, double y)
+		{
+			var bounds = element.GetAbsoluteBounds();
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.MoveTo(new Point(bounds.X + x, bounds.Y + y));
+			await WindowHelper.WaitForIdle();
+			mouse.Press();
+			await WindowHelper.WaitForIdle();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+		}
+
+		#endregion
+
+		#region Gestures in an overflow
+
+		// CRichTextBlockOverflow::OnTapped and OnDoubleTapped hand the gesture to the master's selection manager, with
+		// the overflow as the sender and its own view, as the pointer events already are.
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Word_In_Overflow_Is_Touch_Tapped()
+		{
+			var (master, overflows, root) = CreateLineBreakChain();
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(master.HasOverflowContent, "Precondition: the word is in the first overflow");
+
+				var bounds = overflows[0].GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var finger = injector.GetFinger();
+				finger.Press(new Point(bounds.X + 20, bounds.Y + 10));
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Wonderful", master.SelectedText.TrimEnd(), $"A touch tap should select the word under it (was '{master.SelectedText}')");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		[DataRow(0)]
+		[DataRow(1)]
+		public async Task When_Word_In_Overflow_Is_Double_Clicked(int overflowIndex)
+		{
+			var (master, overflows, root) = CreateLineBreakChain(withMiddleLine: overflowIndex == 1);
+
+			try
+			{
+				await UITestHelper.Load(root);
+				Assert.IsTrue(overflowIndex == 0 ? master.HasOverflowContent : overflows[0].HasOverflowContent, "Precondition: the word is in the target overflow");
+
+				var bounds = overflows[overflowIndex].GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.X + 20, bounds.Y + 10));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Wonderful", master.SelectedText.TrimEnd(), $"A double-click should select the word under it (was '{master.SelectedText}')");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Click_In_Overflow_Clears_Selection()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			AddParagraph(master, "Wonderful sunny");
+
+			try
+			{
+				await UITestHelper.Load(root);
+				master.SelectAll();
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(string.IsNullOrEmpty(master.SelectedText), "Precondition: everything is selected");
+
+				await ClickAt(overflow, 20, 10);
+
+				Assert.AreEqual("", master.SelectedText, "A click in the overflow should leave a caret, not a selection");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[Timeout(120_000)]
+		public async Task When_Drag_From_Overflow_Into_Master_And_Back()
+		{
+			var (master, overflow, root) = CreateMasterWithOverflow();
+			AddParagraph(master, "Wonderful sunny");
+
+			try
+			{
+				await UITestHelper.Load(root);
+
+				var masterBounds = master.GetAbsoluteBounds();
+				var bounds = overflow.GetAbsoluteBounds();
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(new Point(bounds.X + 150, bounds.Y + 10));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				await WindowHelper.WaitForIdle();
+
+				// The overflow holds the capture, and maps a point above it through its own view, as WinUI does.
+				mouse.MoveTo(new Point(masterBounds.X + 4, masterBounds.Y + masterBounds.Height / 2));
+				await WindowHelper.WaitForIdle();
+				var whileOverMaster = master.SelectedText;
+
+				mouse.MoveTo(new Point(bounds.X + 60, bounds.Y + 10));
+				await WindowHelper.WaitForIdle();
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(string.IsNullOrEmpty(whileOverMaster), "Dragging toward the master should extend the selection");
+				Assert.IsFalse(string.IsNullOrEmpty(master.SelectedText), "Dragging back should keep a selection from the press");
+				Assert.IsTrue(whileOverMaster.Length > master.SelectedText.Length, $"Dragging back should shrink the selection ('{whileOverMaster}' then '{master.SelectedText}')");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// One paragraph, one line per element: the word stays in the first paragraph, so the selected text doesn't
+		// depend on how positions map across paragraph ends.
+		private static (RichTextBlock Master, RichTextBlockOverflow[] Overflows, StackPanel Root) CreateLineBreakChain(bool withMiddleLine = false)
+		{
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "First" });
+			paragraph.Inlines.Add(new LineBreak());
+			if (withMiddleLine)
+			{
+				paragraph.Inlines.Add(new Run { Text = "Middle" });
+				paragraph.Inlines.Add(new LineBreak());
+			}
+			paragraph.Inlines.Add(new Run { Text = "Wonderful sunny" });
+			master.Blocks.Add(paragraph);
+
+			var first = new RichTextBlockOverflow { Width = 200, Height = 60, MaxLines = 1 };
+			var second = new RichTextBlockOverflow { Width = 200, Height = 60 };
+			master.OverflowContentTarget = first;
+			first.OverflowContentTarget = second;
+
+			var root = new StackPanel();
+			root.Children.Add(master);
+			root.Children.Add(first);
+			root.Children.Add(second);
+			return (master, new[] { first, second }, root);
+		}
+
+		#endregion
 	}
 }
