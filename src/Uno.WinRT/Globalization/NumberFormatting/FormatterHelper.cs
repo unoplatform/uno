@@ -107,9 +107,9 @@ namespace Uno.Globalization.NumberFormatting
 
 		private void AppendFormatIntegerPart(double value, StringBuilder stringBuilder)
 		{
-			var magnitude = (ulong)Math.Truncate(Math.Abs(value));
+			var integerDigits = MathExtensions.GetIntegerDigits(value);
 
-			if (magnitude == 0 &&
+			if (integerDigits == "0" &&
 				IntegerDigits == 0)
 			{
 				if (value < 0)
@@ -120,17 +120,19 @@ namespace Uno.Globalization.NumberFormatting
 				return;
 			}
 
-			AppendFormatIntegerDigits(value < 0, magnitude, stringBuilder);
+			AppendFormatIntegerDigits(value < 0, integerDigits, stringBuilder);
 		}
 
 		private void AppendFormatIntegerDigits(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
+			=> AppendFormatIntegerDigits(isNegative, magnitude.ToString(CultureInfo.InvariantCulture), stringBuilder);
+
+		private void AppendFormatIntegerDigits(bool isNegative, string digits, StringBuilder stringBuilder)
 		{
 			if (isNegative)
 			{
 				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
 			}
 
-			var digits = magnitude.ToString(CultureInfo.InvariantCulture);
 			var length = Math.Max(digits.Length, IntegerDigits);
 			var groupSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator;
 
@@ -148,22 +150,17 @@ namespace Uno.Globalization.NumberFormatting
 
 		private void AppendFormatFractionPart(double value, StringBuilder stringBuilder)
 		{
-			var numberDecimalSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator;
-
-			var integerPartLen = ((ulong)Math.Truncate(Math.Abs(value))).GetLength();
+			var plain = MathExtensions.ToPlainString(Math.Abs(value));
+			var separatorIndex = plain.IndexOf('.');
+			var integerPartLen = separatorIndex == -1 ? plain.Length : separatorIndex;
+			var fraction = separatorIndex == -1 ? "" : plain.Substring(separatorIndex + 1);
 			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
-			var rounded = Math.Round(value, fractionDigits, MidpointRounding.AwayFromZero);
-			var needZeros = value == rounded;
-			var formattedFractionPart = needZeros ? value.ToString($"F{fractionDigits}", CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
-			var indexOfDecimalSeperator = formattedFractionPart.LastIndexOf(numberDecimalSeparator, StringComparison.Ordinal);
 
-			if (indexOfDecimalSeperator != -1)
-			{
-				stringBuilder.Append(formattedFractionPart, indexOfDecimalSeperator, formattedFractionPart.Length - indexOfDecimalSeperator);
-			}
-			else if (IsDecimalPointAlwaysDisplayed)
+			if (fraction.Length > 0 || fractionDigits > 0 || IsDecimalPointAlwaysDisplayed)
 			{
 				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator);
+				stringBuilder.Append(fraction);
+				stringBuilder.Append('0', Math.Max(0, fractionDigits - fraction.Length));
 			}
 		}
 

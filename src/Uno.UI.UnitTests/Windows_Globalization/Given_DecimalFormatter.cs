@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Windows.Globalization.NumberFormatting;
 
@@ -500,10 +501,55 @@ namespace Uno.UI.Tests.Windows_Globalization
 			sut.FractionDigits = 0;
 			sut.NumberRounder = new IncrementNumberRounder { Increment = 1 };
 
-			// Above 2^53 the rounder path goes through double, so only the leading digits are exact.
-			Assert.IsTrue(sut.FormatInt(long.MaxValue).StartsWith("92233720368547", StringComparison.Ordinal));
-			Assert.IsTrue(sut.FormatInt(long.MinValue).StartsWith("-92233720368547", StringComparison.Ordinal));
-			Assert.IsTrue(sut.FormatUInt(ulong.MaxValue).StartsWith("18446744073709", StringComparison.Ordinal));
+			Assert.AreEqual("9223372036854775807", sut.FormatInt(long.MaxValue));
+			Assert.AreEqual("18446744073709551615", sut.FormatUInt(ulong.MaxValue));
+		}
+
+		// Expected values captured from native WinUI.
+		[TestMethod]
+		[DataRow(1e15, 0, "1000000000000000")]
+		[DataRow(1e19, 2, "10000000000000000000.00")]
+		[DataRow(1.5e19, 0, "15000000000000000000")]
+		[DataRow(1.5e20, 0, "150000000000000000000")]
+		[DataRow(1.5e20, 2, "150000000000000000000.00")]
+		[DataRow(1e-5, 2, "0.00001")]
+		[DataRow(1.5e-5, 2, "0.000015")]
+		[DataRow(1.23456e-7, 2, "0.000000123456")]
+		[DataRow(1.23456e-7, 8, "0.000000123456")]
+		[DataRow(1e-5, 8, "0.00001000")]
+		[DataRow(5.1, 16, "5.1000000000000000")]
+		[DataRow(-0.001, 2, "-0.001")]
+		[DataRow(-0.0001, 2, "-0.0001")]
+		[DataRow(0.9996, 2, "0.9996")]
+		[DataRow(1.005, 2, "1.005")]
+		public void When_FormatDoubleBeyondUsualRange(double value, int fractionDigits, string expected)
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = fractionDigits;
+
+			Assert.AreEqual(expected, sut.FormatDouble(value));
+		}
+
+		[TestMethod]
+		public void When_FormatDoubleOfDoubleMaxValue()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+
+			var formatted = sut.FormatDouble(1e300);
+			Assert.AreEqual(301, formatted.Length);
+			Assert.AreEqual('1', formatted[0]);
+			Assert.IsTrue(formatted.Substring(1).All(c => c == '0'));
+		}
+
+		[TestMethod]
+		public void When_FormatDoubleAbove2Pow63WithSignificantDigitsNumberRounder()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.NumberRounder = new SignificantDigitsNumberRounder { SignificantDigits = 3 };
+
+			Assert.AreEqual("12300000000000000000", sut.FormatDouble(1.2345e19));
 		}
 
 		[TestMethod]

@@ -93,9 +93,15 @@ namespace Windows.Globalization.NumberFormatting
 		{
 			if (NumberRounder != null)
 			{
-				// TODO Uno: WinUI calls RoundInt64/RoundUInt64; Uno's rounders don't implement them, so go through double (precision is lost above 2^53).
+				// TODO Uno: WinUI calls RoundInt64/RoundUInt64; Uno's rounders don't implement them, so round as a double.
+				// A rounder that leaves the value unchanged keeps the exact integer digits; otherwise the rounded double is formatted.
 				var asDouble = isNegative ? -(double)magnitude : magnitude;
-				return FormatDouble(asDouble);
+				var rounded = NumberRounder.RoundDouble(asDouble);
+
+				if (rounded != asDouble)
+				{
+					return FormatDouble(rounded);
+				}
 			}
 
 			var stringBuilder = StringBuilderCache.Acquire();

@@ -80,8 +80,7 @@ public partial class SignificantDigitsNumberRounder : INumberRounder
 			return double.NaN;
 		}
 
-		var integerPart = (long)Math.Truncate(value);
-		var integerPartLength = (uint)integerPart.GetLength();
+		var integerPartLength = (uint)MathExtensions.GetIntegerDigits(value).Length;
 		var diffLength = SignificantDigits - integerPartLength;
 
 		if (SignificantDigits < integerPartLength)
