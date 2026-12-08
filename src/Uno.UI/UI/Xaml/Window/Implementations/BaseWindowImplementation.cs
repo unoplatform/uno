@@ -65,6 +65,8 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 	public bool Visible => NativeWindowWrapper?.IsVisible ?? false;
 
+	public bool IsClosing => _isClosing;
+
 	private bool IsClosingCancellable =>
 		NativeWindowWrapper?.IsClosingCancellable ?? NativeWindowFactory.SupportsClosingCancellation;
 
