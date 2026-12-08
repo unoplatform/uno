@@ -55,6 +55,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private Size _availableSize;
 		private Size _lastMeasuredSize;
+		private double _lastMeasuredExtent;
 		private double _lastScrollOffset;
 		private bool _clearingLines;
 
@@ -320,10 +321,11 @@ namespace Microsoft.UI.Xaml.Controls
 			ArrangeElements(_availableSize, ViewportSize);
 			UpdateCompleted();
 
-			if (isLargeScroll)
+			// After a large scroll all the lines were reused. Otherwise the lines realized by this scroll can still change the extent,
+			// which is estimated from the realized items: remeasure so the scrollable range follows, as WinUI does on every view change.
+			// Half a physical pixel, so the rounding noise of fractional item sizes doesn't remeasure a list whose estimate doesn't move.
+			if (isLargeScroll || Abs(EstimatePanelExtent(updateAverageLineHeight: false) - _lastMeasuredExtent) >= 0.5 / (OwnerPanel.XamlRoot?.RasterizationScale ?? 1))
 			{
-				// Request the panel to remeasure children as we've
-				// reused all the lines.
 				OwnerPanel.InvalidateMeasure();
 			}
 
@@ -764,6 +766,10 @@ namespace Microsoft.UI.Xaml.Controls
 		private Size EstimatePanelSize(bool isMeasure)
 		{
 			var extent = EstimatePanelExtent();
+			if (isMeasure)
+			{
+				_lastMeasuredExtent = extent;
+			}
 
 			var ret = ScrollOrientation == Orientation.Vertical
 				? new Size(
@@ -786,7 +792,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// Estimate the 'correct' extent of the panel, based on number and guessed size of remaining unmaterialized items.
 		/// </summary>
-		private double EstimatePanelExtent()
+		private double EstimatePanelExtent(bool updateAverageLineHeight = true)
 		{
 			if (this.Log().IsEnabled(LogLevel.Debug))
 			{
@@ -806,7 +812,10 @@ namespace Microsoft.UI.Xaml.Controls
 			var lastItem = GetFlatItemIndex(lastIndexPath.Value);
 
 			var remainingItems = (ItemsControl?.NumberOfItems - lastItem - 1) ?? 0;
-			UpdateAverageLineHeight();
+			if (updateAverageLineHeight)
+			{
+				UpdateAverageLineHeight();
+			}
 
 			int itemsPerLine = GetItemsPerLine();
 			var remainingLines = remainingItems / itemsPerLine + remainingItems % itemsPerLine;
