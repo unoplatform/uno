@@ -200,13 +200,19 @@ namespace Microsoft.UI.Xaml.Controls
 			IReadOnlyList<Inline> inserted)
 			=> InvalidateInlines(updateText: false, knownText: null, removed, inserted);
 
+		/// <summary>An inline's brush changed: the text is drawn again, but no position moves.</summary>
+		internal void InvalidateInlinesForBrush() => InvalidateInlines(updateText: false, knownText: null, brushOnly: true);
+
 		private void InvalidateInlines(
 			bool updateText,
 			string knownText,
 			IReadOnlyList<Inline> removed = null,
-			IReadOnlyList<Inline> inserted = null)
+			IReadOnlyList<Inline> inserted = null,
+			bool brushOnly = false)
 		{
-			if (updateText || removed is not null && inserted is not null)
+			// A formatting change (updateText false, no inline added or removed) keeps every position on its character.
+			var contentChanged = updateText || removed is not null && inserted is not null;
+			if (contentChanged)
 			{
 				// Text callbacks and hyperlink discovery must observe the final flattened inline tree.
 				Inlines.InvalidateTraversedTree();
@@ -246,8 +252,14 @@ namespace Microsoft.UI.Xaml.Controls
 				UpdateHyperlinks(removed, inserted);
 			}
 
+			if (contentChanged && _selectionState is { } selectionState)
+			{
+				selectionState.View?.OnContentChanged();
+				selectionState.SelectedPositions = null;
+			}
+
 			OnInlinesChangedPartial();
-			InvalidateTextBlock();
+			InvalidateTextBlock(layoutChanged: !brushOnly);
 		}
 
 		partial void OnInlinesChangedPartial();
@@ -648,7 +660,9 @@ namespace Microsoft.UI.Xaml.Controls
 			_foregroundBrushChangedSubscription = Brush.SetupBrushChanged(newValue, ref _foregroundChanged, newOnInvalidateRender);
 		}
 
-		private void OnForegroundChanged()
+		private void OnForegroundChanged() => OnForegroundChanged(layoutChanged: false);
+
+		private void OnForegroundChanged(bool layoutChanged)
 		{
 			// The try-catch here is primarily for the benefit of Android. This callback is raised when (say) the brush color changes,
 			// which may happen when the system theme changes from light to dark. For app-level resources, a large number of views may
@@ -660,7 +674,7 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				OnForegroundChangedPartial();
-				InvalidateTextBlock();
+				InvalidateTextBlock(layoutChanged);
 			}
 			catch (Exception e)
 			{
@@ -1442,10 +1456,53 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 		#endregion
 
-		private void InvalidateTextBlock()
+		// layoutChanged: an input of the text's layout changed, so positions have no rect until MeasureOverride lays it out again.
+		// A brush only changes what is drawn (CTextBlock only re-renders): the text is laid out again here to draw it, but the
+		// layout a rect comes from stays right.
+		internal void InvalidateTextBlock(bool layoutChanged = true)
 		{
+			if (layoutChanged)
+			{
+				_textLayoutVersion |= TextLayoutStaleBit;
+			}
+
 			InvalidateTextBlockPartial();
 			InvalidateMeasure();
+		}
+
+		// Layout inputs without a changed callback here, own or inherited. WinUI invalidates the content for both when inherited
+		// (MarkInheritedPropertyDirty) and for a FlowDirection set on the block (OnPropertySetImpl); a scale flag set on the
+		// block leaves it without rects until its next layout too (observed on native WinUI).
+		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
+		{
+			base.OnPropertyChanged2(args);
+
+			if (args.Property == FlowDirectionProperty || args.Property == IsTextScaleFactorEnabledProperty)
+			{
+				InvalidateTextBlock();
+			}
+		}
+
+		// MUX Reference TextBlock.cpp, CTextBlock::EnterImpl and LeaveImpl: entering or leaving the live tree invalidates the
+		// content, as the inherited properties may change.
+		internal override void EnterImpl(EnterParams @params, int depth)
+		{
+			base.EnterImpl(@params, depth);
+
+			if (@params.IsLive)
+			{
+				InvalidateTextBlock();
+			}
+		}
+
+		internal override void LeaveImpl(LeaveParams @params)
+		{
+			base.LeaveImpl(@params);
+
+			if (@params.IsLive)
+			{
+				InvalidateTextBlock();
+			}
 		}
 
 		partial void InvalidateTextBlockPartial();
@@ -1522,8 +1579,9 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void UpdateIsTextTrimmed();
 
 		// The way this works in WinUI is by the MarkInheritedPropertyDirty call in CFrameworkElement::NotifyThemeChangedForInheritedProperties
-		// There is a special handling for Foreground specifically there.
-		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged();
+		// There is a special handling for Foreground specifically there. A theme switch also leaves WinUI's block without rects
+		// until its next layout (measured), so it counts as a layout change here, unlike a brush change.
+		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged(layoutChanged: true);
 
 		internal record struct Range(int start, int end);
 
@@ -1543,6 +1601,10 @@ namespace Microsoft.UI.Xaml.Controls
 		private (int index, CompositionBrush brush)? _caretPaint;
 		private long _textLayoutVersion;
 		private double _textLayoutWidth = double.NaN;
+
+		// Set in _textLayoutVersion from a change to the text or its layout until MeasureOverride lays it out again, as
+		// WinUI's page node stays measure-dirty: a collapsed or detached block gets clean layout flags without a measure.
+		private const long TextLayoutStaleBit = 1L << 62;
 
 		private bool _forceFocusedForContextFlyout
 		{
@@ -1782,7 +1844,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal int BandVisualCountForTesting => TextBandHost.Find(Visual)?.VisualCount ?? 0;
 
-		internal long TextLayoutVersion => _textLayoutVersion;
+		internal long TextLayoutVersion => _textLayoutVersion & ~TextLayoutStaleBit;
+
+		internal bool IsTextLayoutStale => (_textLayoutVersion & TextLayoutStaleBit) != 0;
 
 		internal double TextLayoutWidth => _textLayoutWidth;
 
@@ -1905,7 +1969,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			ParsedText = ParseText(layoutSize, out var desiredSize);
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
-			_textLayoutVersion++;
+			_textLayoutVersion = TextLayoutVersion + 1;
 
 			desiredSize = desiredSize.Add(padding);
 
@@ -2426,7 +2490,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
+		// A font the layout fell back from has loaded.
+		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateTextBlock();
 
 		void IBlock.Invalidate(bool updateText) => InvalidateInlineAndRequireRepaint();
 		string IBlock.GetText() => Text;
