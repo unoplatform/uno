@@ -495,17 +495,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24628")]
 		[DataRow("ListView")]
 		[DataRow("GridView")]
-		[DataRow("ListBox")]
 		[DataRow("ComboBox")]
-		public async Task When_Item_Peer_Select_Then_Selector_Selects_Item(string selectorKind)
-		{
-#if HAS_UNO
-			if (selectorKind == "ListBox")
-			{
-				Assert.Inconclusive("ListBox's default VirtualizingStackPanel is not implemented yet (https://github.com/unoplatform/uno/pull/26321).");
-			}
-#endif
+		public Task When_Item_Peer_Select_Then_Selector_Selects_Item(string selectorKind)
+			=> AssertItemPeerSelectSelectsItem(selectorKind);
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24628")]
+		// ListBox's default VirtualizingStackPanel items panel throws on measure in Uno until https://github.com/unoplatform/uno/pull/26321 lands.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Skia)]
+		public Task When_Item_Peer_Select_Then_ListBox_Selects_Item()
+			=> AssertItemPeerSelectSelectsItem("ListBox");
+
+		private static async Task AssertItemPeerSelectSelectsItem(string selectorKind)
+		{
 			Selector selector = selectorKind switch
 			{
 				"ListView" => new ListView(),
