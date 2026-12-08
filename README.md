@@ -1,6 +1,9 @@
 <p align="center">
   <a href="https://platform.uno">
-    <img alt="Uno Platform - Build cross-platform .NET applications" width="95%" src="https://github.com/user-attachments/assets/ac1b6c72-a6ed-4c3f-9e0d-a8eca96bdc4e" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="doc/images/uno-logo-dark.svg" />
+      <img alt="Uno Platform" width="320" src="doc/images/uno-logo.svg" />
+    </picture>
   </a>
 </p>
 
