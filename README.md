@@ -45,20 +45,22 @@ Many more reasons in [Why Uno Platform](https://platform.uno/docs/articles/conce
 
 ## 🚀 Quick start
 
-You need the [.NET SDK](https://dotnet.microsoft.com/download). Then let [Uno.Check](https://aka.platform.uno/uno-check) install the workloads for the platforms you target, and create an app:
+Uno Platform fits the way you like to work. Pick a path:
 
-```bash
-dotnet tool update -g uno.check
-uno-check
+- **Agentic: start in the browser.** Open [Uno Platform Studio](https://studio.platform.uno) and let it set up the environment for you, or [download Studio](https://aka.platform.uno/studio) to work locally.
+- **IDE: start where you already live.** Uno Platform has extensions for [**Visual Studio**](https://aka.platform.uno/vs-extension-marketplace), [**Visual Studio Code**](https://aka.platform.uno/vscode-extension-marketplace) and [**JetBrains Rider**](https://aka.platform.uno/rider-extension-marketplace), plus a [live project wizard](https://aka.platform.uno/app-wizard) to choose your platforms and features. The [getting started guide](https://aka.platform.uno/get-started) walks you through each setup.
+- **Command line: start with the CLI.** You need the [.NET SDK](https://dotnet.microsoft.com/download). Let [Uno.Check](https://aka.platform.uno/uno-check) install the workloads for the platforms you target, then create an app from the [`dotnet new` templates](https://platform.uno/docs/articles/get-started-dotnet-new.html):
 
-dotnet new install Uno.Templates
-dotnet new unoapp -o MyApp
+  ```bash
+  dotnet tool update -g uno.check
+  uno-check
 
-cd MyApp/MyApp
-dotnet run -f net10.0-desktop
-```
+  dotnet new install Uno.Templates
+  dotnet new unoapp -o MyApp
 
-Prefer an IDE? Uno Platform has extensions for [**Visual Studio**](https://aka.platform.uno/vs-extension-marketplace), [**Visual Studio Code**](https://aka.platform.uno/vscode-extension-marketplace) and [**JetBrains Rider**](https://aka.platform.uno/rider-extension-marketplace), and a [live project wizard](https://aka.platform.uno/app-wizard) to choose your platforms and features. The [getting started guide](https://aka.platform.uno/get-started) walks you through each setup.
+  cd MyApp/MyApp
+  dotnet run -f net10.0-desktop
+  ```
 
 ## 🖥️ Where your app runs
 
