@@ -1896,7 +1896,8 @@ NSOperatingSystemVersion _osVersion;
     if (event.type == NSEventTypeKeyDown) {
         return uno_get_window_key_down_callback()(self, key, mods, scanCode, unicode, event.isARepeat) != 0;
     }
-    return uno_get_window_key_up_callback()(self, key, mods, scanCode, unicode, false) != 0;
+    // Like WM_KEYUP on Windows, a key-up always reports the key as previously down.
+    return uno_get_window_key_up_callback()(self, key, mods, scanCode, unicode, true) != 0;
 }
 
 - (BOOL)processModifiers:(NSEventModifierFlags)candidate event:(NSEvent*)event {
@@ -1920,7 +1921,7 @@ NSOperatingSystemVersion _osVersion;
         handled |= uno_get_window_key_down_callback()(self, key, mod, scanCode, unicode, false);
     }
     if (up) {
-        handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode, false);
+        handled |= uno_get_window_key_up_callback()(self, key, mod, scanCode, unicode, true);
     }
 #if DEBUG
     NSLog(@"NSEventTypeFlagsChanged: down: %s up: %s", down ? "TRUE" : "false", up ? "TRUE" : "false");

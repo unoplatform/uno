@@ -568,26 +568,26 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 	public event TypedEventHandler<object, KeyEventArgs>? KeyUp;
 	event TypedEventHandler<object, CharacterReceivedEventArgs>? IUnoKeyboardInputSource.CharacterReceived { add { } remove { } }
 
-	private static KeyEventArgs CreateArgs(VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, bool isRepeat)
+	private static KeyEventArgs CreateArgs(VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, bool wasKeyDown)
 	{
-		// Like a WM_KEYDOWN on Windows: one key stroke per event, and an auto-repeat reports the key as already down.
+		// Like WM_KEYDOWN/WM_KEYUP on Windows: one key stroke per event; native reports an auto-repeat or a key-up as previously down.
 		var status = new CorePhysicalKeyStatus
 		{
 			ScanCode = scanCode,
 			RepeatCount = 1,
-			WasKeyDown = isRepeat,
+			WasKeyDown = wasKeyDown,
 		};
 		return new KeyEventArgs("keyboard", key, mods, status, unicode == 0 ? null : (char)unicode);
 	}
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-	private static int OnRawKeyDown(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, byte isRepeat)
+	private static int OnRawKeyDown(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, byte wasKeyDown)
 	{
 		try
 		{
 			if (typeof(MacOSWindowHost).Log().IsEnabled(LogLevel.Trace))
 			{
-				typeof(MacOSWindowHost).Log().Trace($"OnRawKeyDown '${key}', mods: '{mods}', scanCode: {scanCode}, unicode: {unicode}, isRepeat: {isRepeat}");
+				typeof(MacOSWindowHost).Log().Trace($"OnRawKeyDown '${key}', mods: '{mods}', scanCode: {scanCode}, unicode: {unicode}, wasKeyDown: {wasKeyDown}");
 			}
 
 			var window = GetWindowHost(handle);
@@ -605,7 +605,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			{
 				return 0;
 			}
-			var args = CreateArgs(key, mods, scanCode, unicode, isRepeat != 0);
+			var args = CreateArgs(key, mods, scanCode, unicode, wasKeyDown != 0);
 			keyDown.Invoke(window!, args);
 			return args.Handled ? 1 : 0;
 		}
@@ -617,7 +617,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 	}
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-	private static int OnRawKeyUp(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, byte isRepeat)
+	private static int OnRawKeyUp(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode, byte wasKeyDown)
 	{
 		try
 		{
@@ -632,7 +632,7 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			{
 				return 0;
 			}
-			var args = CreateArgs(key, mods, scanCode, unicode, isRepeat != 0);
+			var args = CreateArgs(key, mods, scanCode, unicode, wasKeyDown != 0);
 			keyUp.Invoke(window!, args);
 			return args.Handled ? 1 : 0;
 		}

@@ -157,6 +157,7 @@ public class Given_BrowserKeyboardInputSource
 		CollectionAssert.AreEqual(new uint[] { 1, 1, 1 }, downs.ConvertAll(s => s.RepeatCount));
 		Assert.AreEqual(1, ups.Count);
 		Assert.AreEqual(1u, ups[0].RepeatCount);
+		Assert.IsTrue(ups[0].WasKeyDown, "a key up must report WasKeyDown, like WM_KEYUP");
 	}
 }
 #endif

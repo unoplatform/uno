@@ -59,8 +59,8 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 			{
 				ScanCode = 0, // not implemented
 				RepeatCount = 1,
-				// An auto-repeat reports the key as already down, like a WM_KEYDOWN on Windows.
-				WasKeyDown = repeat,
+				// Like WM_KEYDOWN/WM_KEYUP on Windows, an auto-repeat or a key-up reports the key as previously down.
+				WasKeyDown = repeat || !down,
 			},
 
 			unicodeKey: GetUnicodeKey(key));
