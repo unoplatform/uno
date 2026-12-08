@@ -114,7 +114,7 @@ internal class Win32FileFolderPickerExtension(IFilePicker picker) : IFileOpenPic
 		var hwnd = PInvoke.GetActiveWindow();
 		if (hwnd == IntPtr.Zero)
 		{
-			hwnd = Win32WindowWrapper.GetHwnds().First();
+			hwnd = Win32WindowWrapper.GetHwnds().FirstOrDefault(); // No owner once every window is closed.
 		}
 		hResult = iFileOpenDialog.Value->Show(hwnd);
 		if (hResult.Failed)
