@@ -3,6 +3,8 @@ using Windows.Foundation;
 using Windows.Storage;
 using System.Threading.Tasks;
 using System;
+using System.IO;
+using Uno.Storage.Internal;
 using SystemXmlEntity = System.Xml.XmlEntity;
 using SystemXmlNotation = System.Xml.XmlNotation;
 using SystemXmlNode = System.Xml.XmlNode;
@@ -165,7 +167,25 @@ namespace Windows.Data.Xml.Dom
 				throw new ArgumentNullException(nameof(file));
 			}
 
-			await Task.Run(() => _backingDocument.Save(file.Path));
+			if (IsPathUsable(file))
+			{
+				await Task.Run(() => _backingDocument.Save(file.Path));
+				return;
+			}
+
+			// System.Xml writes synchronously, and some picked files' streams (the browser's) only write asynchronously.
+			var buffer = new MemoryStream();
+			await Task.Run(() => _backingDocument.Save(buffer));
+			buffer.Position = 0;
+
+			await using var stream = await file.OpenStreamForWriteAsync();
+			await buffer.CopyToAsync(stream);
+			if (stream.CanSeek)
+			{
+				stream.SetLength(stream.Position);
+			}
+
+			await stream.FlushAsync();
 		}
 
 		public static IAsyncOperation<XmlDocument> LoadFromFileAsync(IStorageFile file) =>
@@ -179,9 +199,29 @@ namespace Windows.Data.Xml.Dom
 			}
 
 			var document = new XmlDocument();
-			await Task.Run(() => document._backingDocument.Load(file.Path));
+			if (IsPathUsable(file))
+			{
+				await Task.Run(() => document._backingDocument.Load(file.Path));
+			}
+			else
+			{
+				// System.Xml reads synchronously, and some picked files' streams (the browser's) only read asynchronously.
+				var buffer = new MemoryStream();
+				await using (var stream = await file.OpenStreamForReadAsync())
+				{
+					await stream.CopyToAsync(buffer);
+				}
+
+				buffer.Position = 0;
+				await Task.Run(() => document._backingDocument.Load(buffer));
+			}
+
 			return document;
 		}
+
+		// A picked file (iOS, Android, the browser) is reached through its streams only, not through System.IO on its path.
+		private static bool IsPathUsable(IStorageFile file)
+			=> file is not StorageFile storageFile || storageFile.Provider == StorageProviders.Local;
 
 		/// <summary>
 		/// Wraps System.Xml node to UWP XML node and caches the

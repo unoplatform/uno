@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Threading.Tasks;
+using Windows.Data.Xml.Dom;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
@@ -260,6 +261,28 @@ public class Given_StorageFile_SecurityScope
 		CollectUntilReleased();
 
 		CollectionAssert.AreEqual(new[] { "0123456789" }, _contentAtStops);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27349")]
+	public async Task When_An_Xml_Document_Is_Loaded_And_Saved_Then_Each_Holds_A_Scope()
+	{
+		var file = CreateFile("<root><a /><b /><c /><d /></root>");
+
+		var document = await XmlDocument.LoadFromFileAsync(file);
+
+		Assert.AreEqual(4, document.DocumentElement.ChildNodes.Count);
+		Assert.AreEqual(1, _starts.Count);
+
+		document.LoadXml("<root><a /></root>");
+		await document.SaveToFileAsync(file);
+
+		Assert.AreEqual(2, _starts.Count);
+		Assert.AreEqual(0, References);
+		Assert.AreEqual(2, _contentAtStops.Count);
+		var saved = new XmlDocument();
+		saved.LoadXml(_contentAtStops[1]!);
+		Assert.AreEqual("<root><a /></root>", saved.DocumentElement.GetXml());
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
