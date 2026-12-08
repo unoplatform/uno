@@ -542,9 +542,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region ITextSelectionGripperHost
 
-		TextBlock ITextSelectionGripperHost.GripperTextSurface => _textBoxView!.DisplayBlock;
+		IGripperTextSurface ITextSelectionGripperHost.GripperTextSurface => _textBoxView!.DisplayBlock;
 
-		Rect ITextSelectionGripperHost.GripperClipBounds => this.GetAbsoluteBoundsRect();
+		Rect ITextSelectionGripperHost.GetClipBounds(UIElement element) => this.GetAbsoluteBoundsRect();
 
 		GripperMode ITextSelectionGripperHost.GripperMode => CaretMode switch
 		{
