@@ -29,9 +29,11 @@ public partial class Given_ListViewItemPresenter
 		Assert.IsNotNull(presenter.m_reorderHintAnimation.tpStoryboard);
 
 		var transform = presenter.TransitionTarget!.CompositeTransform!;
-		await WindowHelper.WaitFor(() => Math.Abs(transform.TranslateX - 10) < AnimationTolerance, message: "TranslateX did not reach the hint offset");
+		// X and Y run on separate animators, each with its own clock, so X can end a frame before Y.
+		await WindowHelper.WaitFor(
+			() => Math.Abs(transform.TranslateX - 10) < AnimationTolerance && Math.Abs(transform.TranslateY - 4) < AnimationTolerance,
+			message: "Translation did not reach the hint offset");
 
-		Assert.AreEqual(4, transform.TranslateY, AnimationTolerance);
 		Assert.AreEqual(1, GetCurrentPriority(presenter), "ReorderHint keeps the layer lock while hinting");
 	}
 
@@ -85,7 +87,11 @@ public partial class Given_ListViewItemPresenter
 		Process(presenter, DragDrop(presenter, content, state, isStarting: true));
 
 		var tt = presenter.TransitionTarget!;
-		await WindowHelper.WaitFor(() => Math.Abs(tt.Opacity - 0.65f) < AnimationTolerance, message: "Drag source opacity did not settle");
+		await WindowHelper.WaitFor(
+			() => Math.Abs(tt.Opacity - 0.65f) < AnimationTolerance
+				&& Math.Abs(tt.CompositeTransform!.ScaleX - 1.05f) < AnimationTolerance
+				&& Math.Abs(tt.CompositeTransform!.ScaleY - 1.05f) < AnimationTolerance,
+			message: "Drag source opacity and scale did not settle");
 
 		Assert.AreEqual(1.05f, tt.CompositeTransform!.ScaleX, AnimationTolerance);
 		Assert.AreEqual(1.05f, tt.CompositeTransform.ScaleY, AnimationTolerance);
@@ -121,7 +127,9 @@ public partial class Given_ListViewItemPresenter
 		Process(presenter, DragDrop(presenter, content, DragDropState.DragOver, isStarting: true));
 
 		var transform = presenter.TransitionTarget!.CompositeTransform!;
-		await WindowHelper.WaitFor(() => Math.Abs(transform.ScaleX - 0.95f) < AnimationTolerance, message: "Affected scale did not settle");
+		await WindowHelper.WaitFor(
+			() => Math.Abs(transform.ScaleX - 0.95f) < AnimationTolerance && Math.Abs(transform.ScaleY - 0.95f) < AnimationTolerance,
+			message: "Affected scale did not settle");
 
 		Assert.AreEqual(0.95f, transform.ScaleY, AnimationTolerance);
 		Assert.AreEqual(1, presenter.TransitionTarget.Opacity, AnimationTolerance);
@@ -179,7 +187,12 @@ public partial class Given_ListViewItemPresenter
 		Process(presenter, DragDrop(presenter, content, DragDropState.ReorderingTarget, isStarting: true));
 
 		var tt = presenter.TransitionTarget!;
-		await WindowHelper.WaitFor(() => Math.Abs(tt.CompositeTransform!.ScaleX - 0.9) < AnimationTolerance, message: "Reorder target scale did not settle");
+		// ScaleX, ScaleY and Opacity run on separate animators: waiting on one doesn't mean the others reached their end.
+		await WindowHelper.WaitFor(
+			() => Math.Abs(tt.CompositeTransform!.ScaleX - 0.9) < AnimationTolerance
+				&& Math.Abs(tt.CompositeTransform!.ScaleY - 0.9) < AnimationTolerance
+				&& Math.Abs(tt.Opacity - 0.5) < AnimationTolerance,
+			message: "Reorder target scale and opacity did not settle");
 
 		Assert.AreEqual(0.9, tt.CompositeTransform!.ScaleY, AnimationTolerance);
 		Assert.AreEqual(0.5, tt.Opacity, AnimationTolerance);
@@ -548,14 +561,33 @@ public partial class Given_ListViewItemPresenter
 		// Deselected without the chrome's own transition, so only this command hides the indicator.
 		presenter.m_visualStates.commonState2 = ListViewBaseItemPresenter.CommonStates2.Normal;
 
-		Process(presenter, SelectionIndicatorVisibility(indicator, selected: false));
-
 		var tt = indicator.TransitionTarget!;
-		await WindowHelper.WaitFor(() => tt.Opacity < 0.9, message: "Indicator did not fade out");
-		Assert.AreSame(indicator, presenter.m_selectionIndicatorRectangle, "Still present while fading");
+		var minOpacity = tt.Opacity;
+		var presentWhileFading = true;
+		// The 83ms fade can end (and Stop() restore Opacity) between two polls, so observe every frame instead.
+		var token = tt.RegisterPropertyChangedCallback(TransitionTarget.OpacityProperty, (_, _) =>
+		{
+			if (tt.Opacity < 0.9)
+			{
+				presentWhileFading &= presenter.m_selectionIndicatorRectangle == indicator;
+			}
 
-		await WaitForAnimationCleared(presenter.m_selectionIndicatorAnimation);
+			minOpacity = Math.Min(minOpacity, tt.Opacity);
+		});
 
+		try
+		{
+			Process(presenter, SelectionIndicatorVisibility(indicator, selected: false));
+
+			await WaitForAnimationCleared(presenter.m_selectionIndicatorAnimation);
+		}
+		finally
+		{
+			tt.UnregisterPropertyChangedCallback(TransitionTarget.OpacityProperty, token);
+		}
+
+		Assert.IsTrue(minOpacity < 0.9, $"Indicator did not fade out (min opacity {minOpacity})");
+		Assert.IsTrue(presentWhileFading, "Still present while fading");
 		Assert.IsNull(presenter.m_selectionIndicatorRectangle);
 		Assert.IsNull(indicator.GetParent());
 	}
@@ -591,15 +623,19 @@ public partial class Given_ListViewItemPresenter
 		using var _ = ListViewBaseItemChromeRuntimeFeatures.Override(forceRounded: true, forceSelectionIndicatorVisual: true, forceSelectionIndicatorModeInline: true);
 		var (presenter, _, indicator) = await CreateIndicatorItem();
 
+		var tt = indicator.TransitionTarget!;
+
 		Process(presenter, SelectionIndicatorVisibility(indicator, selected: false));
 		var hiding = presenter.m_selectionIndicatorAnimation.tpStoryboard!;
-		var tt = indicator.TransitionTarget!;
-		await WindowHelper.WaitFor(() => tt.Opacity < 0.9, message: "Indicator did not fade out");
+		// Freeze the 83ms fade before its first frame: a slow host can run it to completion in a single frame.
+		// The retrigger only needs the hide animation to be pending, not a particular elapsed time.
+		hiding.Pause();
+		var opacityBeforeRetrigger = tt.Opacity;
 
 		Process(presenter, SelectionIndicatorVisibility(indicator, selected: true));
 
 		Assert.AreEqual(0, hiding.CompletedHandlerCount, "The interrupted animation no longer removes the indicator");
-		Assert.IsTrue(tt.Opacity > 0.05, "No 0 opacity keyframe when an animation is already running");
+		Assert.AreEqual(opacityBeforeRetrigger, tt.Opacity, AnimationTolerance, "No 0 opacity keyframe when an animation is already running");
 
 		await WaitForAnimationCleared(presenter.m_selectionIndicatorAnimation);
 
