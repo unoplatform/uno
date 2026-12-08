@@ -3,10 +3,13 @@
 using System;
 using System.Globalization;
 using System.Threading.Tasks;
+using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using PointerEventArgs = global::Windows.UI.Core.PointerEventArgs;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -136,7 +139,13 @@ public class Given_BrowserPointerInputSource
 		thumb.DragDelta += (_, e) => verticalChange += e.VerticalChange;
 		thumb.DragCompleted += (_, _) => completed = true;
 
-		await UITestHelper.Load(new Grid { Children = { thumb } });
+		// Managed code may get the dispatched browser events later (on the threads build it runs off the browser's main
+		// thread), so each step waits for its outcome. The root sees every move, whether the thumb captured it or not.
+		var lastMoveY = double.NaN;
+		var root = new Grid { Background = new SolidColorBrush(Colors.Transparent), Children = { thumb } };
+		root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => lastMoveY = e.GetCurrentPoint(null).Position.Y), handledEventsToo: true);
+
+		await UITestHelper.Load(root);
 		var (x, y) = (thumb.GetAbsoluteCenter().X, thumb.GetAbsoluteCenter().Y);
 		const double outsideY = -40;
 
@@ -149,16 +158,18 @@ public class Given_BrowserPointerInputSource
 			DispatchDomMouseEvent("pointerout", "canvas", x, outsideY, buttons: 1, relatedTarget: "html");
 			DispatchDomMouseEvent("pointerover", "html", x, outsideY, buttons: 1, relatedTarget: "canvas");
 			DispatchDomMouseEvent("pointermove", "html", x, outsideY, buttons: 1);
-			var changeOutside = verticalChange;
+			await UITestHelper.WaitFor(() => Math.Abs(verticalChange - (outsideY - y)) <= 1, timeoutMS: 3000, message: "The thumb did not follow the pointer out of the page.");
+
 			DispatchDomMouseEvent("pointerup", "html", x, outsideY, buttons: 0, button: 0);
+			await UITestHelper.WaitFor(() => completed, timeoutMS: 3000, message: "The release outside of the page did not complete the drag.");
 			var changeAtRelease = verticalChange;
+
 			DispatchDomMouseEvent("pointerout", "html", x, y + 60, buttons: 0, relatedTarget: "canvas");
 			DispatchDomMouseEvent("pointerover", "canvas", x, y + 60, buttons: 0, relatedTarget: "html");
 			DispatchDomMouseEvent("pointermove", "canvas", x, y + 60, buttons: 0);
+			await UITestHelper.WaitFor(() => lastMoveY > y + 40, timeoutMS: 3000, message: "The move back into the page did not reach the app.");
 
 			Assert.AreEqual(changeAtRelease, verticalChange, "The thumb kept dragging after the button was released outside of the page.");
-			Assert.IsTrue(completed, "The release outside of the page did not complete the drag.");
-			Assert.AreEqual(outsideY - y, changeOutside, 1, "The thumb did not follow the pointer out of the page.");
 		}
 		finally
 		{
