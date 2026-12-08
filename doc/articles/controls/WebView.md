@@ -137,8 +137,8 @@ webView.CoreWebView2.WebMessageReceived += (s, e) => Debug.WriteLine($"{e.Source
 
 These members are currently available on the following platforms:
 
-| Member | Windows (Skia Win32) | WinAppSDK | macOS (Skia), iOS | Android, Linux, WebAssembly |
-|--------|----------------------|-----------|-------------------|-----------------------------|
+| Member | Windows (Skia Win32) | WinAppSDK | macOS (Skia), iOS, Linux (X11) | Android, WebAssembly |
+|--------|----------------------|-----------|--------------------------------|----------------------|
 | `AddScriptToExecuteOnDocumentCreatedAsync` / `RemoveScriptToExecuteOnDocumentCreated` | Yes | Yes | Yes | Not implemented (throws `NotImplementedException`) |
 | `PostWebMessageAsString` / `PostWebMessageAsJson` | Yes | Yes | Yes | Not implemented (reported, no effect) |
 | `DOMContentLoaded` | Yes | Yes | Yes | Not implemented (never raised) |
@@ -147,6 +147,8 @@ These members are currently available on the following platforms:
 On platforms where a member is not implemented, a script queued before the native WebView exists makes the operation fail with `NotImplementedException` once the native WebView is created.
 
 On macOS and iOS, `WKWebView` has no `chrome.webview`, so Uno Platform injects one: every document (and every frame) gets a `window.chrome.webview` with `postMessage`, `addEventListener` and `removeEventListener`, carried over `window.webkit.messageHandlers.unoWebView`. Document-created scripts are `WKUserScript`s injected at document start in all frames, as on WebView2. Like `CoreWebView2.WebMessageReceived` on WebView2, only messages from the top-level document are raised; messages posted from frames are ignored.
+
+On Linux, WebKitGTK gets the same `window.chrome.webview`, and document-created scripts are WebKitGTK user scripts injected at document start in all frames. `WebMessageReceived.Source` is the URL of the page shown when the message arrives, since WebKitGTK does not report the sending document. Pages that post directly through `window.webkit.messageHandlers.unoWebView` keep their previous behavior.
 
 ## Navigating to web content in the application package
 
@@ -259,7 +261,7 @@ await webView.EnsureCoreWebView2Async(environment);
 
 `CoreWebView2EnvironmentOptions` stores its values with the WebView2 defaults, but no target reads them yet: the native WebView is still created as by `EnsureCoreWebView2Async()`. On Windows, configure the environment through `FeatureConfiguration.WebView2` instead (see [above](#customizing-the-webview2-environment-windows)).
 
-`environment.CreateWebResourceResponse(content, statusCode, reasonPhrase, headers)` builds a response for `WebResourceRequested`. `headers` is a CRLF-separated list of `Name: Value` lines, as in WebView2. Assigning such a response to `args.Response` is currently honored on Windows (Skia Desktop), and on macOS and iOS for requests to virtual hosts (see [WebResourceRequested](#webresourcerequested)).
+`environment.CreateWebResourceResponse(content, statusCode, reasonPhrase, headers)` builds a response for `WebResourceRequested`. `headers` is a CRLF-separated list of `Name: Value` lines, as in WebView2. Assigning such a response to `args.Response` is currently honored on Windows (Skia Desktop), and on macOS, iOS and Linux (X11) for requests to virtual hosts (see [WebResourceRequested](#webresourcerequested)).
 
 ## Querying the environment and the profile (Windows)
 
@@ -409,7 +411,7 @@ The `AddWebResourceRequestedFilter` method accepts three parameters:
 | **iOS** | ⚠️ Limited | ✅ | ⚠️ | ⚠️ | Virtual hosts (see below): every request, sub-resources included, with custom responses. Other URLs: navigation request headers cannot be modified, JavaScript-initiated requests (`fetch`/`XMLHttpRequest`) support custom header injection, and only main document navigations are reported. |
 | **macOS** | ⚠️ Limited | ✅ | ⚠️ | ⚠️ | Virtual hosts (see below): every request, sub-resources included, with custom responses. Other URLs: header injection is supported for new requests only; existing request headers cannot be modified. |
 | **WebAssembly** | ⚠️ Limited | ✅ | ⚠️ | ❌ | Only `fetch`/`XMLHttpRequest` requests can be intercepted. Standard HTML elements (`img`, `script`, `link`, etc.) cannot have headers modified. Same-origin policy and CORS restrictions apply. May miss requests made during initial page load. |
-| **Linux (X11)** | ❌ None | ❌ | ❌ | ❌ | Not implemented. |
+| **Linux (X11)** | ⚠️ Limited | ✅ | ❌ | ✅ | Virtual hosts only (see below): every request, sub-resources included, with custom responses. Requests to other URLs are not reported. |
 
 ### Platform-specific behavior
 
@@ -441,6 +443,12 @@ webView.CoreWebView2.WebResourceRequested += (sender, args) =>
     args.Request.Headers.SetHeader("Authorization", "Bearer my-token");
 };
 ```
+
+#### Linux (WebKitGTK)
+
+WebKitGTK serves **virtual hosts** the same way as `WKWebView`: through the `uno-app` URI scheme, with the same translation back to `https://`, the same `WebResourceRequested` deferral, response and folder fallback, and the same `ResourceContext` inference. The scheme is registered as secure and CORS-enabled, so pages are secure contexts and `fetch` works between virtual hosts.
+
+The request method, headers and response status and headers need `webkit2gtk-4.1` 2.36 or later, and the request body 2.40 or later. With older versions, requests are reported as `GET` without headers, and only the response body and `Content-Type` are used. Requests to other URLs do not raise `WebResourceRequested`.
 
 #### Android
 

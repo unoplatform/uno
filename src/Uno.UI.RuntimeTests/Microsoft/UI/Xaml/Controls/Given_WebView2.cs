@@ -307,14 +307,7 @@ public class Given_WebView2
 			await TestServices.WindowHelper.WaitFor(() => navigated, 3000);
 			await TestServices.WindowHelper.WaitFor(() => !string.IsNullOrEmpty(message), 2000);
 
-			if (RuntimeTestsPlatformHelper.CurrentPlatform is RuntimeTestPlatforms.SkiaX11) // On X11 we double escape. This makes sense because in site.js, we stringify a string. Other webkit-based implementations get this wrong
-			{
-				Assert.AreEqual("\"\\\"rgb(255, 0, 0)\\\"\"", message);
-			}
-			else
-			{
-				Assert.AreEqual(@"""rgb(255, 0, 0)""", message);
-			}
+			Assert.AreEqual(@"""rgb(255, 0, 0)""", message);
 		}
 
 		await TestHelper.RetryAssert(Do, 3);
@@ -489,14 +482,7 @@ public class Given_WebView2
 
 		await TestServices.WindowHelper.WaitFor(() => message is not null, 2000);
 
-		if (RuntimeTestsPlatformHelper.CurrentPlatform is RuntimeTestPlatforms.SkiaX11) // On X11 we double escape. If we fix this, other cases break.
-		{
-			Assert.AreEqual("\"{\\\"some\\\":[\\\"values\\\",\\\"in\\\",\\\"json\\\",1]}\"", message);
-		}
-		else
-		{
-			Assert.AreEqual(@"{""some"":[""values"",""in"",""json"",1]}", message);
-		}
+		Assert.AreEqual(@"{""some"":[""values"",""in"",""json"",1]}", message);
 	}
 
 	[TestMethod]

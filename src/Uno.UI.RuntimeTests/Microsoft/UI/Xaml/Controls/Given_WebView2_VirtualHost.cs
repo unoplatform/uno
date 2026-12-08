@@ -15,7 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaX11)]
 public class Given_WebView2_VirtualHost
 {
 	private const string Origin = "https://0.0.0.1/";
