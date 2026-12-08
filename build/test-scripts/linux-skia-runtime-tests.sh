@@ -41,6 +41,13 @@ USE_WESTON=${2:-false}
 sudo chmod a+rw /dev/dri/card* 2>/dev/null || true
 sudo chmod a+rw /dev/fb* 2>/dev/null || true
 
+# A native crash otherwise leaves only the console's managed frames. The crash report JSON holds every thread's
+# native and managed stack; a mini dump (no heap) keeps it small on agents that are short of disk.
+export DOTNET_DbgEnableMiniDump=1
+export DOTNET_DbgMiniDumpType=1
+export DOTNET_DbgMiniDumpName="$BUILD_SOURCESDIRECTORY/build/uitests-failure-results/coredump-linux${UNO_TEST_RESULT_LABEL}.%p"
+export DOTNET_EnableCrashReport=1
+
 cd "$SamplesAppArtifactPath"
 if [ "$USE_WESTON" = "true" ]; then
 	# Keep the compositor and all clients isolated from the agent's desktop session.
