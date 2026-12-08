@@ -14,12 +14,14 @@ namespace Uno.UI.Runtime.Uwp.Rendering;
 
 /// <summary>
 /// Owns the window's graphics backend and its render thread, which drives
-/// <c>CompositionTarget.OnNativePlatformFrameRequested</c> into a <see cref="UwpAngleSwapChain"/> (GPU), or into a
+/// <c>CompositionTarget.OnNativePlatformFrameRequested</c> into a <see cref="UwpAngleSwapChain"/> (GPU), a
+/// <see cref="UwpWebGpuSwapChain"/> (when the app registers the WebGPU renderer), or into a
 /// <see cref="UwpSoftwareSwapChain"/> when the GPU path is unavailable or forced off.
 /// </summary>
 internal sealed class UwpRenderer : IDisposable
 {
 	private static readonly TimeSpan _stopTimeout = TimeSpan.FromSeconds(1);
+	private static readonly TimeSpan _retryDelay = TimeSpan.FromMilliseconds(16);
 
 	private readonly IXamlRootHost _host;
 	private readonly IUwpSwapChain _swapChain;
@@ -39,6 +41,7 @@ internal sealed class UwpRenderer : IDisposable
 		GraphicsRegistry.ContextFactory = kind => Task.FromResult<ISwapChain?>(kind switch
 		{
 			GraphicsContextKind.OpenGLES when softwareReason is null => CreateGpuSwapChain(adapter, ref softwareReason, ref gpuDescription),
+			GraphicsContextKind.WebGpu when softwareReason is null => CreateWebGpuSwapChain(adapter, ref gpuDescription),
 			GraphicsContextKind.Software => new UwpSoftwareSwapChain(adapter, Invalidate),
 			_ => null,
 		});
@@ -77,6 +80,19 @@ internal sealed class UwpRenderer : IDisposable
 
 		failureReason = $"GPU unavailable: {failure}";
 		typeof(UwpRenderer).LogWarn()?.Warn($"The UWP host can't render on the GPU ({failure}); falling back to software.");
+		return null;
+	}
+
+	// Declining hands negotiation to the app's next backend (Skia, then software), so no failure reason is kept.
+	private static ISwapChain? CreateWebGpuSwapChain(IUwpCoreWindowAdapter adapter, ref string? description)
+	{
+		if (UwpWebGpuSwapChain.TryCreate(adapter, (float)adapter.RawPixelsPerViewPixel, out var failure) is { } swapChain)
+		{
+			description = swapChain.Description;
+			return swapChain;
+		}
+
+		typeof(UwpRenderer).LogWarn()?.Warn($"The UWP host can't render with WebGPU ({failure}).");
 		return null;
 	}
 
@@ -156,6 +172,13 @@ internal sealed class UwpRenderer : IDisposable
 		ct.OnNativePlatformFrameRequested(_swapChain);
 		_stats?.OnFrame(Stopwatch.GetTimestamp() - start, _swapChain.LastPresentTicks);
 		FrameRendered?.Invoke();
+
+		// wgpu drops a frame whose back buffer it couldn't acquire in time. The offscreen still holds it, so ask again
+		// rather than leave the window stale until something else changes.
+		if (_swapChain is UwpWebGpuSwapChain { LastPresentSucceeded: false })
+		{
+			_ = Task.Delay(_retryDelay).ContinueWith(_ => Invalidate(), TaskScheduler.Default);
+		}
 	}
 
 	public void Dispose()

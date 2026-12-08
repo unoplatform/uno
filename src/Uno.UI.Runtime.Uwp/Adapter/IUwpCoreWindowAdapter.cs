@@ -30,6 +30,13 @@ public interface IUwpCoreWindowAdapter
 	/// </summary>
 	nint CoreWindowUnknown { get; }
 
+	/// <summary>
+	/// An <c>ISwapChainPanelNative*</c> for renderers that present through a XAML <c>SwapChainPanel</c> (wgpu's DX12
+	/// backend). The composition swap chain it receives is shown in the window through Windows.UI.Composition, on the
+	/// view thread. Owned by the adapter; the same panel on every call. Any thread.
+	/// </summary>
+	nint CreateCompositionSwapChainPanel();
+
 	/// <summary>Whether the calling thread is the view thread. Any thread.</summary>
 	bool HasThreadAccess { get; }
 
