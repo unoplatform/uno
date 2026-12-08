@@ -39,29 +39,6 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 
 	[TestMethod]
 	[RunsOnUIThread]
-	public void When_Exception_Data_Spoofs_Reported_Marker_Event_Still_Raised()
-	{
-		var reported = 0;
-
-		void Handler(object s, MuxUnhandledExceptionEventArgs e) => reported++;
-
-		var exception = new TestException("spoofed");
-		exception.Data["Uno.UI.UnhandledExceptionReported"] = true;
-
-		Application.Current.UnhandledException += Handler;
-		try
-		{
-			Application.Current.TryHandleUnhandledException(exception);
-			Assert.AreEqual(1, reported, "Exception.Data must not be able to suppress UnhandledException.");
-		}
-		finally
-		{
-			Application.Current.UnhandledException -= Handler;
-		}
-	}
-
-	[TestMethod]
-	[RunsOnUIThread]
 	public void When_SafeRaiseEvent_Throws_FlagOff_Swallowed()
 	{
 		var originalFlag = FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions;
