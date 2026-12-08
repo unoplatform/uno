@@ -17,7 +17,7 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		/// <param name="owner">The owner of the DataTemplate</param>
 		/// <param name="factory">The factory to be called to build the template content</param>
-		internal DataTemplate(object? owner, FrameworkTemplateBuilder? factory)
+		public DataTemplate(object? owner, FrameworkTemplateBuilder? factory)
 			: base(owner, factory)
 		{
 		}

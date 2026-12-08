@@ -36,7 +36,7 @@ namespace Microsoft.UI.Xaml
 		protected FrameworkTemplate()
 			=> throw new NotSupportedException("Use the factory constructors");
 
-		internal FrameworkTemplate(object? owner, FrameworkTemplateBuilder? factory)
+		public FrameworkTemplate(object? owner, FrameworkTemplateBuilder? factory)
 		{
 			InitializeBinder();
 

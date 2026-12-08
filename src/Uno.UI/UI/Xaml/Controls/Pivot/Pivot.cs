@@ -345,11 +345,19 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void SynchronizeSelectedItem()
 		{
+			// PivotItems declared in XAML are added to the collection before the template is applied, and
+			// _staticHeader is only assigned in OnApplyTemplate. Without this guard a Pivot with
+			// SelectedIndex set in markup throws NullReferenceException from InitializeComponent.
+			if (_staticHeader is null)
+			{
+				return;
+			}
+
 			if (SelectedIndex != -1 && HasItems)
 			{
 				var selectedIndex = Math.Max(Math.Min(SelectedIndex, NumberOfItems - 1), 0);
 
-				var selectedHeader = _staticHeader.Children[selectedIndex] as PivotHeaderItem;
+				var selectedHeader = _staticHeader.Children.Count > selectedIndex ? _staticHeader.Children[selectedIndex] as PivotHeaderItem : null;
 				var items = GetItems();
 				var selectedPivotitem = items.ElementAt(selectedIndex);
 

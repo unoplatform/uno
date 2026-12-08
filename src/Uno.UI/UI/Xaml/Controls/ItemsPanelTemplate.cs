@@ -18,7 +18,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		/// <param name="owner">The owner of the ItemsPanelTemplate</param>
 		/// <param name="factory">The factory to be called to build the template content</param>
-		internal ItemsPanelTemplate(object? owner, FrameworkTemplateBuilder? factory)
+		public ItemsPanelTemplate(object? owner, FrameworkTemplateBuilder? factory)
 			: base(owner, factory)
 		{
 		}
