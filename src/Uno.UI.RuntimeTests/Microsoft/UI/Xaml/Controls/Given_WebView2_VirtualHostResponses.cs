@@ -191,6 +191,26 @@ public class Given_WebView2_VirtualHostResponses
 		Assert.IsTrue(requested.Exists(uri => uri.EndsWith("css/site.css", StringComparison.Ordinal)), string.Join(", ", requested));
 	}
 
+	[TestMethod]
+	public async Task When_Host_Is_Mapped_To_A_Folder_The_Page_Keeps_Its_Origin()
+	{
+		var webView = await CreateWebViewAsync();
+		var messages = CollectStringMessages(webView);
+
+		webView.CoreWebView2.SetVirtualHostNameToFolderMapping("UnoNativeAssets", "WebContent", CoreWebView2HostResourceAccessKind.Allow);
+		await webView.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("""
+			window.addEventListener('load', function () {
+				fetch('/missing.txt').then(function (r) { chrome.webview.postMessage('origin:' + location.origin + '|' + r.status); });
+			});
+			""");
+
+		webView.CoreWebView2.Navigate("https://UnoNativeAssets/index.html");
+
+		await TestServices.WindowHelper.WaitFor(() => messages.Exists(m => m.StartsWith("origin:", StringComparison.Ordinal)), TimeoutMS);
+		Assert.AreEqual("origin:https://unonativeassets|404", messages.Find(m => m.StartsWith("origin:", StringComparison.Ordinal)));
+		Assert.AreEqual("https://unonativeassets/index.html", webView.Source?.AbsoluteUri);
+	}
+
 	private static async Task<WebView2> CreateWebViewAsync()
 	{
 		var webView = new WebView2
