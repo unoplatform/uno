@@ -937,8 +937,13 @@ public partial class DependencyObject
 
 		if (unresolvedKeys is not null)
 		{
+			// WinUI surfaces AG_E_PARSER_FAILED_RESOURCE_FIND as a XamlParseException with E_XAMLPARSEFAILED.
+			const int E_XAMLPARSEFAILED = unchecked((int)0x802B000A);
 			throw new global::Microsoft.UI.Xaml.Markup.XamlParseException(
-				$"Could not resolve resource bindings on '{_originalObjectType.Name}': {string.Join(", ", unresolvedKeys)}.");
+				$"Could not resolve resource bindings on '{_originalObjectType.Name}': {string.Join(", ", unresolvedKeys)}.")
+			{
+				HResult = E_XAMLPARSEFAILED
+			};
 		}
 
 		// Phase 3: Propagate to non-FE DOs (brushes, animations, etc.)
