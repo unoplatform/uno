@@ -29,7 +29,9 @@ param(
     # Have the host log the active renderer and frame times to LocalState\render-stats.log, fetched into -OutDir.
     [switch] $RenderStats,
     # Render on the CPU instead of the GPU (ANGLE), for A/B comparisons.
-    [switch] $SoftwareRendering
+    [switch] $SoftwareRendering,
+    # Render with Uno's WebGPU renderer (wgpu-native on D3D12) instead of Skia, falling back to Skia without it.
+    [switch] $WebGpu
 )
 $ErrorActionPreference = 'Stop'
 $base = "https://${XboxIp}:$Port"
@@ -131,6 +133,7 @@ Invoke-Wdp @('-X', 'DELETE', "$base/api/filesystem/apps/file?$localState&filenam
 Set-LocalStateFlag 'uno-trace-input' $TraceInput '-TraceInput'
 Set-LocalStateFlag 'uno-render-stats' $RenderStats '-RenderStats'
 Set-LocalStateFlag 'uno-software-rendering' $SoftwareRendering '-SoftwareRendering'
+Set-LocalStateFlag 'uno-webgpu' $WebGpu '-WebGpu'
 
 # Launch fails with 0x80270300 ("Not ready yet") until the console finishes registering the app.
 $appId = [uri]::EscapeDataString((ConvertTo-B64 $pkg.PackageRelativeId))

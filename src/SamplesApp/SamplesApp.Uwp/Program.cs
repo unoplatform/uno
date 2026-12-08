@@ -5,7 +5,9 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using Uno.UI.Composition.Managed;
 using Uno.UI.Composition.Skia;
+using Uno.UI.Composition.WebGpu;
 using Uno.UI.Hosting;
 using Uno.UI.Runtime.Uwp;
 using Uno.UI.Runtime.Uwp.Interop;
@@ -48,16 +50,34 @@ public static class Program
 	{
 		App.ConfigureLogging();
 
-		UnoPlatformHostBuilder.Create()
-			.App(() => new App())
-			.GraphicsBackend(SkiaBackend.CreateGraphicsProvider())
+		var builder = UnoPlatformHostBuilder.Create().App(() => new App());
+		if (IsWebGpuRequested(adapter))
+		{
+			// WebGPU where the console has it, else Skia; WebGPU flattens geometry, so both use the managed engine.
+			builder
+				.GraphicsBackend(WebGpuBackend.CreateGraphicsProvider())
+				.GraphicsBackend(SkiaBackend.CreateGraphicsProvider())
+				.GeometryFactory(ManagedBackend.CreateGeometryFactory());
+		}
+		else
+		{
+			builder
+				.GraphicsBackend(SkiaBackend.CreateGraphicsProvider())
+				.GeometryFactory(SkiaBackend.CreateGeometryFactory());
+		}
+
+		builder
 			.FontProvider(SkiaBackend.CreateFontProvider())
 			.ImageEncoderDecoder(SkiaBackend.CreateImageDecoder())
-			.GeometryFactory(SkiaBackend.CreateGeometryFactory())
 			.UseUwp(adapter)
 			.Build()
 			.Run();
 	}
+
+	// deploy-xbox.ps1 -WebGpu drops the flag file, as Device Portal can't set environment variables.
+	private static bool IsWebGpuRequested(IUwpCoreWindowAdapter adapter)
+		=> File.Exists(Path.Combine(adapter.ApplicationDataRootPath, "LocalState", "uno-webgpu"))
+			|| Environment.GetEnvironmentVariable("UNO_WEBGPU") is "1" or "true";
 
 	private static Assembly? ResolveFromAppDirectory(AssemblyLoadContext context, AssemblyName name)
 	{

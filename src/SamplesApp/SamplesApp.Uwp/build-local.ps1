@@ -53,6 +53,10 @@ if (-not $SkipPayload) {
 }
 
 
+if (-not (Test-Path "$root\obj\xbox-wgpu-shims\opengl32.dll")) {
+    & "$root\build-xbox-wgpu-shims.ps1"
+}
+
 if ($Msix) {
     if (-not $Thumbprint) {
         $subject = 'CN=UnoUwpHostSampleTest'

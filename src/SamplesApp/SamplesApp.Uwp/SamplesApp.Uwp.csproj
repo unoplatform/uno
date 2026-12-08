@@ -48,6 +48,22 @@
 		<!-- Compile-time only: at run time these load from the payload through Program's Resolving handler. -->
 		<Reference Include="$(SamplesAppPayloadDir)SamplesApp.dll" Private="false" />
 		<Reference Include="$(SamplesAppPayloadDir)Uno.UI.Composition.Skia.dll" Private="false" />
+		<Reference Include="$(SamplesAppPayloadDir)Uno.UI.Composition.WebGpu.dll" Private="false" />
+		<Reference Include="$(SamplesAppPayloadDir)Uno.UI.Composition.Managed.dll" Private="false" />
+	</ItemGroup>
+
+	<!--
+	The payload's webgpu.dll (prebuilt wgpu-native) imports opengl32.dll (WGL, for its GL backend) and the desktop
+	VCRUNTIME140.dll, neither of which an Xbox has, so it fails to load there. build-xbox-wgpu-shims.ps1 puts a stub
+	opengl32.dll (never called: the host asks wgpu for DX12 only) and the OneCore vcruntime140.dll next to it.
+	-->
+	<PropertyGroup>
+		<XboxWgpuShimsDir>$(MSBuildThisFileDirectory)obj\xbox-wgpu-shims\</XboxWgpuShimsDir>
+	</PropertyGroup>
+	<ItemGroup Condition="Exists('$(XboxWgpuShimsDir)opengl32.dll')">
+		<Content Include="$(XboxWgpuShimsDir)opengl32.dll;$(XboxWgpuShimsDir)vcruntime140.dll"
+			Link="%(Filename)%(Extension)"
+			CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 	<!-- Left out: the desktop host files, LibVLC (Win32 media player, ~280 MB), native pdbs, non-Windows natives,
