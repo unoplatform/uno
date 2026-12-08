@@ -53,6 +53,8 @@ public static class Program
 		var builder = UnoPlatformHostBuilder.Create().App(() => new App());
 		if (IsWebGpuRequested(adapter))
 		{
+			// The samples label their renderer from this variable (wrong only if WebGPU then falls back to Skia).
+			Environment.SetEnvironmentVariable("UNO_WEBGPU", "1");
 			// WebGPU where the console has it, else Skia; WebGPU flattens geometry, so both use the managed engine.
 			builder
 				.GraphicsBackend(WebGpuBackend.CreateGraphicsProvider())
