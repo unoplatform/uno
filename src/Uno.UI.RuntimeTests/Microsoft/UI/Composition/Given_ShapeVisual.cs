@@ -81,8 +81,9 @@ public class Given_ShapeVisual
 							Source = new BitmapImage(new Uri($"ms-appx:/Assets/When_ShapeVisual_ViewBox_Shape_Combinations/{filename}"))
 						};
 
-						var imageOpened = false;
-						referenceImage.ImageOpened += (s, e) => imageOpened = true;
+						var referenceOpened = new TaskCompletionSource();
+						referenceImage.ImageOpened += (s, e) => referenceOpened.TrySetResult();
+						referenceImage.ImageFailed += (s, e) => referenceOpened.TrySetException(new AssertFailedException($"{filename} failed to open: {e.ErrorMessage}"));
 
 						await UITestHelper.Load(new StackPanel()
 						{
@@ -91,7 +92,8 @@ public class Given_ShapeVisual
 							Orientation = Orientation.Horizontal
 						});
 
-						await TestServices.WindowHelper.WaitFor(() => imageOpened);
+						// The decode runs off the UI thread, so a fixed budget fails on a starved agent; ImageFailed still fails fast.
+						await referenceOpened.Task;
 
 						var screenShot1 = await UITestHelper.ScreenShot(border);
 						var screenShot2 = await UITestHelper.ScreenShot(referenceImage);
