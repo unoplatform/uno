@@ -5,6 +5,8 @@
 
 #nullable enable
 
+using static Microsoft.UI.Xaml.Controls._Tracing;
+
 namespace Microsoft.UI.Xaml.Controls;
 
 internal sealed partial class TextSelectionManager
@@ -40,13 +42,34 @@ internal sealed partial class TextSelectionManager
 	//------------------------------------------------------------------------
 	public void ShowGrippers(bool fAnimate)
 	{
-		if (!IsSelectionVisible() || m_pTextSelection!.IsEmpty())
+		if (!IsSelectionVisible() || m_pTextSelection!.IsEmpty() || !HasSelectedText())
 		{
 			return;
 		}
 
 		m_owner.ShowGrippers(fAnimate);
 		m_endGripperLastMoved = false;
+	}
+
+	// Uno: a selection without characters gets no handles: an inline's reserved positions only, as a double-tap on an empty
+	// block makes, or, unlike WinUI, an InlineUIContainer alone.
+	private bool HasSelectedText()
+	{
+		GetSelectionStartEndOffsets(out var start, out var end);
+		m_pContainer.GetPositionCount(out var positionCount);
+		var last = global::System.Math.Min(global::System.Math.Max(start, end), positionCount);
+		for (var position = global::System.Math.Min(start, end); position < last;)
+		{
+			m_pContainer.GetRun(position, out _, out _, out _, out _, out var characters, out var count);
+			if (!characters.IsEmpty)
+			{
+				return true;
+			}
+
+			position += global::System.Math.Max(count, 1u);
+		}
+
+		return false;
 	}
 
 	//------------------------------------------------------------------------
@@ -68,6 +91,32 @@ internal sealed partial class TextSelectionManager
 
 	// Mirrors the WinUI OnTapped guard that checks whether either gripper currently has pointer capture.
 	private bool AreGrippersBeingManipulated() => m_owner.AreGrippersBeingManipulated;
+
+	//------------------------------------------------------------------------
+	//  Method:   TextSelectionManager::NotifyGripperPositionChanged (Uno: the selection write)
+	//
+	//  Synopsis: A dragged gripper moved the selection to [start, end). The
+	//            presenter already ordered the range, prevented an empty
+	//            selection and swapped the grippers on a crossover; WinUI's
+	//            snapping calculator is not ported.
+	//------------------------------------------------------------------------
+	public void SelectFromGripper(uint start, uint end)
+	{
+		MUX_ASSERT(m_pTextSelection != null && start < end);
+
+		GetSelectionStartEndOffsets(out var previousStartOffset, out var previousEndOffset);
+		if (start == previousStartOffset && end == previousEndOffset)
+		{
+			return;
+		}
+
+		m_pTextSelection!.Select(start, end, c_defaultGravity);
+
+		NotifySelectionChanged(
+			previousStartOffset,
+			previousEndOffset,
+			false /* fHideGrippers */);
+	}
 
 	// ---- Caret browsing (deferred) ------------------------------------------
 	//
