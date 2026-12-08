@@ -259,7 +259,7 @@ await webView.EnsureCoreWebView2Async(environment);
 
 `CoreWebView2EnvironmentOptions` stores its values with the WebView2 defaults, but no target reads them yet: the native WebView is still created as by `EnsureCoreWebView2Async()`. On Windows, configure the environment through `FeatureConfiguration.WebView2` instead (see [above](#customizing-the-webview2-environment-windows)).
 
-`environment.CreateWebResourceResponse(content, statusCode, reasonPhrase, headers)` builds a response for `WebResourceRequested`. `headers` is a CRLF-separated list of `Name: Value` lines, as in WebView2. Assigning such a response to `args.Response` is currently honored on Windows (Skia Desktop) only.
+`environment.CreateWebResourceResponse(content, statusCode, reasonPhrase, headers)` builds a response for `WebResourceRequested`. `headers` is a CRLF-separated list of `Name: Value` lines, as in WebView2. Assigning such a response to `args.Response` is currently honored on Windows (Skia Desktop), and on macOS and iOS for requests to virtual hosts (see [WebResourceRequested](#webresourcerequested)).
 
 ## Querying the environment and the profile (Windows)
 
