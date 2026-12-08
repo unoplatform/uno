@@ -2,6 +2,8 @@ jobs:
 - deployment: 'Nuget'
   displayName: 'Nuget Publish Dev'
   environment: 'Uno UI Development'
+  # Each large package's push may take 10 minutes and is retried twice (nuget-publish-public.yml).
+  timeoutInMinutes: 120
   cancelTimeoutInMinutes: 0
 
   pool:

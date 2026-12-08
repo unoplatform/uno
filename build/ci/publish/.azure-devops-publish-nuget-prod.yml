@@ -2,6 +2,8 @@ jobs:
 - deployment: 'Nuget_Prod_Nuget_Org'
   displayName: 'Nuget Publish Prod NuGet.org'
   environment: 'Uno UI Production'
+  # Each large package's push may take 10 minutes and is retried twice (nuget-publish-public.yml).
+  timeoutInMinutes: 120
   cancelTimeoutInMinutes: 0
   pool:
     vmImage: ${{ parameters.vmImage }}
