@@ -111,8 +111,8 @@ internal interface ITextSelectionGripperHost
 
 /// <summary>
 /// Owns and drives the pair of <see cref="CaretWithStemAndThumb"/> touch-selection grippers shared by
-/// TextBox and selectable TextBlock. All the fiddly geometry (popup placement, the stem offset, the
-/// thumb-swap when the dragged gripper crosses the anchor) lives here so the two controls stay in lockstep.
+/// TextBox, selectable TextBlock and RichTextBlock. All the fiddly geometry (popup placement, the stem offset, the
+/// thumb-swap when the dragged gripper crosses the anchor) lives here so the controls stay in lockstep.
 /// </summary>
 internal sealed class TextSelectionGripperPresenter
 {
