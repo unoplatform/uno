@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
-using Uno.UI.Xaml.Controls;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
 
@@ -17,13 +16,10 @@ public class Given_FocusManager_Leak
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27065")]
+	// A secondary window is needed so that nothing focusable is left after the content swap.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWayland)]
 	public async Task When_Focus_Is_Cleared_Then_Focused_Element_Is_Collectable()
 	{
-		if (!NativeWindowFactory.SupportsMultipleWindows)
-		{
-			Assert.Inconclusive("A secondary window is needed so that nothing focusable is left after the content swap.");
-		}
-
 		var window = new Window();
 		try
 		{
