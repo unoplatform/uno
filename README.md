@@ -35,8 +35,10 @@
 
 - **Write it once, for real.** One single-project app, one set of XAML pages, one set of view models. Uno Platform takes care of each platform's window, input, accessibility and packaging.
 - **The WinUI API, everywhere.** You use the same `Microsoft.UI.Xaml` controls, styles, data binding and Composition API as on Windows. Controls are increasingly ported from WinUI's own C++ sources, and the default styles come from WinUI's own `generic.xaml`.
-- **Consistent by design.** Uno Platform draws the UI itself, so your app looks and behaves consistently on a phone, in a browser and on the desktop. You can still embed native views where you need them, such as a map or a platform SDK control.
+- **One drawn UI, one pipeline.** Uno Platform draws the UI itself through a single rendering pipeline, so your app looks and behaves consistently on a phone, in a browser, on an Apple TV and on the desktop, and a fix lands on every platform at once. You can still embed [native views](https://platform.uno/docs/articles/features/using-skia-hosting-native-controls.html) where you need them, such as a map or a platform SDK control.
+- **Your choice of renderer.** Skia is the default, and WebGPU is available as an opt-in preview. Scrolling and animation run on the compositor's frame clock, so content can move on every frame of a 120 Hz screen.
 - **A fast inner loop.** Hot Reload updates XAML and C# in your running app, and AI agents can read the docs and drive your live app through the Uno Platform MCPs.
+- **Lean and simple.** `Uno.Sdk` single-project apps keep the project format simple and the package list short.
 - **Free and open source.** Uno Platform is licensed under Apache 2.0, and developed in the open, right here.
 
 Many more reasons in [Why Uno Platform](https://platform.uno/docs/articles/concepts/overview/why-uno-platform.html).
@@ -71,7 +73,9 @@ Prefer an IDE? Uno Platform has extensions for [**Visual Studio**](https://aka.p
 | **iOS and iPadOS** | `net10.0-ios` | iOS 15 and later |
 | **Apple TV** | `net10.0-tvos` | tvOS 15 and later |
 
-New apps target .NET 10, the current long-term support release, and .NET 11 is supported too. The [supported platforms page](https://platform.uno/docs/articles/getting-started/requirements.html) has the full details.
+The examples here use .NET 10, and newer .NET releases are supported too. The [supported platforms page](https://platform.uno/docs/articles/getting-started/requirements.html) has the full details.
+
+Upgrading an existing app? See the [migration guides](https://platform.uno/docs/articles/migrating-from-previous-releases.html).
 
 ## 🛠️ How it works
 
@@ -83,26 +87,7 @@ flowchart LR
     A -. "Windows App<br/>SDK head" .-> E["WinUI<br/>on Windows"]
 ```
 
-Uno Platform implements the WinUI API on top of a single rendering pipeline. Each platform gets a thin host for its window, input and system services, and the UI itself is drawn through a pluggable rendering backend. Skia is the default, and WebGPU is available as an opt-in preview. On Windows, you can also build the same app against WinUI itself.
-
-## ✨ New in Uno Platform 7.0
-
-<!-- TODO: link the Uno Platform 7.0 release blog post here once it is published. -->
-
-- 🎨 **One drawn UI everywhere.** The native mobile and browser-DOM renderers are gone: every Uno Platform target now draws the UI through the same pipeline, so a fix lands on every platform at once. [Native views](https://platform.uno/docs/articles/features/using-skia-hosting-native-controls.html) can still be embedded on Windows, macOS, Linux (X11), WebAssembly, Android and iOS.
-- 🧱 **Pluggable rendering.** Skia stays the default, and a new WebGPU backend is available as an opt-in preview.
-- 📺 **Apple TV.** tvOS is now a fully implemented, supported target, and the [Siri Remote](doc/articles/features/apple-tv.md) drives focus navigation. Add `net10.0-tvos` to your target frameworks.
-- ✍️ **Rich text.** `RichTextBlock` is rebuilt on a port of WinUI's core text stack, and [`RichEditBox`](doc/articles/controls/RichEditBox.md) now works on every Uno Platform-rendered target.
-- 🧩 **More of WinUI, ported.** `ItemsRepeater` and `ItemsView` are re-synced with WinUI's sources, `LinedFlowLayout` is new, and [Lottie](doc/articles/features/Lottie.md) is built in through a port of `AnimatedVisualPlayer`.
-- ✅ **Input validation.** Errors that your view model reports through `INotifyDataErrorInfo` now reach the bound `TextBox`, `PasswordBox`, `AutoSuggestBox` or `ComboBox`, so your XAML can display them. It's [opt-in](doc/articles/features/input-validation.md), and needs no base class or MVVM framework.
-- 🔗 **Activation through `AppInstance`.** Launch and [custom protocol](doc/articles/features/protocol-activation.md) activations now arrive through the Windows App SDK `AppInstance` API, so the code you write for Windows also handles them on Android, iOS, Apple TV and WebAssembly.
-- 🪟 **Title bars on macOS.** [`ExtendsContentIntoTitleBar`](doc/articles/features/windows-ui-xaml-window.md) now works on macOS too, and keeps the native traffic-light buttons.
-- 🧈 **Smoother scrolling.** Scrolling and flings now advance on the compositor's frame clock, so on a 120 Hz screen content can move every frame.
-- 📦 **Leaner and simpler.** A much smaller `Uno.WinUI` package, fewer packages to restore, and `Uno.Sdk` single-project apps as the one project format.
-
-Upgrading from 6.x? The [migration guide](doc/articles/migrating-to-uno-7.md) walks through every breaking change.
-
-<!-- TODO: switch the repo-relative doc links in this README to platform.uno/docs once the 7.0 documentation is published. -->
+Uno Platform implements the WinUI API on top of a single rendering pipeline. Each platform gets a thin host for its window, input and system services, and the UI itself is drawn through a pluggable rendering backend. Skia is the default, and WebGPU is an opt-in preview. On Windows, you can also build the same app against WinUI itself.
 
 ## 🧰 Tools for a productive dev loop
 
