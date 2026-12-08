@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -215,6 +216,55 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 						Assert.AreEqual<int?>(pointer.Offset, hit?.Offset, $"Paragraph {r}: hit-testing the caret stop at {stop} should land back on it");
 					}
 				}
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		// A LineBreak takes no room: the caret after it, measured backward, stands on its line where the line ends in the
+		// paragraph's direction, as the caret after the line's last character does.
+		[TestMethod]
+		[DataRow("alpha bravo", FlowDirection.LeftToRight, true)]
+		[DataRow("alpha bravo", FlowDirection.LeftToRight, false)]
+		[DataRow("אלף בית", FlowDirection.RightToLeft, true)]
+		[DataRow("אלף בית", FlowDirection.RightToLeft, false)]
+		[DataRow("مرحبا alpha", FlowDirection.RightToLeft, true)]
+		[DataRow("مرحبا alpha", FlowDirection.RightToLeft, false)]
+		public async Task When_LineBreak_Takes_No_Room(string text, FlowDirection flowDirection, bool trailing)
+		{
+			var run = new Run { Text = text };
+			var lineBreak = new LineBreak();
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(run);
+			paragraph.Inlines.Add(lineBreak);
+			if (!trailing)
+			{
+				paragraph.Inlines.Add(new Run { Text = "charlie" });
+			}
+
+			var sut = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = flowDirection };
+			sut.Blocks.Add(paragraph);
+			WindowHelper.WindowContent = sut;
+
+			try
+			{
+				await WindowHelper.WaitForLoaded(sut);
+				await WindowHelper.WaitForIdle();
+
+				// Where the line ends: the caret farthest along it among the run's positions.
+				var lineEnd = 0.0;
+				for (var i = 0; i <= text.Length; i++)
+				{
+					var pointer = run.ContentStart!.GetPositionAtOffset(i, LogicalDirection.Forward)!;
+					lineEnd = Math.Max(lineEnd, Math.Max(pointer.GetCharacterRect(LogicalDirection.Backward).X, pointer.GetCharacterRect(LogicalDirection.Forward).X));
+				}
+
+				var line = run.ContentStart!.GetCharacterRect(LogicalDirection.Forward);
+				var afterBreak = lineBreak.ElementEnd!.GetCharacterRect(LogicalDirection.Backward);
+				Assert.AreEqual(lineEnd, afterBreak.X, 0.5, $"the caret after the break ({afterBreak}) stands where its line ends ({lineEnd})");
+				Assert.AreEqual(line.Y, afterBreak.Y, 0.5, $"the caret after the break ({afterBreak}) stands on the break's line ({line})");
 			}
 			finally
 			{
