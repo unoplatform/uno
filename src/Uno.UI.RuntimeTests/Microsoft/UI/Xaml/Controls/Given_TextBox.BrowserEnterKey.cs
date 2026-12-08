@@ -267,6 +267,196 @@ public partial class Given_TextBox
 	[RunsOnUIThread]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
+	[DataRow(false, "Enter", DisplayName = "A key with a code")]
+	[DataRow(true, "Enter", DisplayName = "A key with a code, TextBox accepts returns")]
+	[DataRow(false, "", DisplayName = "An injected key without a code")]
+	[DataRow(true, "", DisplayName = "An injected key without a code, TextBox accepts returns")]
+	public async Task When_Hardware_Keyboard_Enter_Is_Sent_On_By_SoftKeyboard(bool acceptsReturn, string releaseCode)
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+
+		var SUT = new TextBox { AcceptsReturn = acceptsReturn };
+		await UITestHelper.Load(SUT);
+		await FocusHiddenInput(SUT);
+		var keys = TrackEnterKeyHandledToo(SUT);
+
+		// Gboard showing its keys takes a hardware keyboard's Enter and sends its own on the keydown, as it does for its
+		// Enter key, then passes the hardware keyup on. That keyup releases the press already raised and released.
+		DispatchSoftKeyboardEnter(lineBreak: !acceptsReturn);
+		DispatchKeyUp("Enter", code: releaseCode, keyCode: 13);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "down", "up" }, keys);
+
+		// The next press is raised in full.
+		DispatchSoftKeyboardEnter(lineBreak: !acceptsReturn);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "down", "up", "down", "up" }, keys);
+		if (acceptsReturn)
+		{
+			Assert.AreEqual("\r\r", SUT.Text);
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
+	[DataRow(false, false, DisplayName = "A letter")]
+	[DataRow(true, false, DisplayName = "A letter, TextBox accepts returns")]
+	[DataRow(false, true, DisplayName = "A modifier")]
+	[DataRow(true, true, DisplayName = "A modifier, TextBox accepts returns")]
+	public async Task When_Another_Key_Goes_Down_Before_Hardware_Keyboard_Enter_Sent_On_By_SoftKeyboard_Is_Released(bool acceptsReturn, bool modifier)
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+
+		var SUT = new TextBox { AcceptsReturn = acceptsReturn };
+		await UITestHelper.Load(SUT);
+		await FocusHiddenInput(SUT);
+		var keys = TrackEnterKeyHandledToo(SUT);
+
+		// The hardware Enter is still down when the next key goes down: the keyboard sends a letter as the IME's, and a
+		// modifier with its code. The hardware keyup of Enter then comes, and the other key's.
+		DispatchSoftKeyboardEnter(lineBreak: !acceptsReturn);
+		if (modifier)
+		{
+			DispatchKeyDown("Shift", code: "ShiftLeft", keyCode: 16);
+			DispatchKeyUp("Enter", code: "Enter", keyCode: 13);
+			DispatchKeyUp("Shift", code: "ShiftLeft", keyCode: 16);
+		}
+		else
+		{
+			DispatchKeyDown("Unidentified", code: "", keyCode: 229);
+			DispatchKeyUp("Unidentified", code: "", keyCode: 229);
+			DispatchKeyUp("Enter", code: "Enter", keyCode: 13);
+			DispatchKeyUp("a", code: "KeyA", keyCode: 65);
+		}
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "down", "up" }, keys);
+
+		// The next press is raised in full.
+		DispatchSoftKeyboardEnter(lineBreak: !acceptsReturn);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "down", "up", "down", "up" }, keys);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
+	[DataRow(true, DisplayName = "On its KeyDown")]
+	[DataRow(false, DisplayName = "On its KeyUp")]
+	public async Task When_Hardware_Keyboard_Enter_Sent_On_By_SoftKeyboard_Moves_Focus_Off_The_TextBox(bool onKeyDown)
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+
+		var SUT = new TextBox();
+		var button = new Button { Content = "Next" };
+		KeyEventHandler moveFocus = (_, e) =>
+		{
+			if (e.Key == VirtualKey.Enter)
+			{
+				button.Focus(FocusState.Keyboard);
+			}
+		};
+		if (onKeyDown)
+		{
+			SUT.KeyDown += moveFocus;
+		}
+		else
+		{
+			SUT.KeyUp += moveFocus;
+		}
+		var panel = new StackPanel { Children = { SUT, button } };
+		await UITestHelper.Load(panel);
+		await FocusHiddenInput(SUT);
+		var keys = TrackEnterKeyHandledToo(panel);
+
+		// Gboard's press moves focus off the TextBox: its input is gone by the hardware keyup, which the browser sends to
+		// the document. Moved on the KeyDown, the input is gone by Gboard's own keyup too.
+		DispatchKeyDown("Unidentified", code: "", keyCode: 229);
+		DispatchKeyUp("Unidentified", code: "", keyCode: 229);
+		DispatchKeyDown("Enter", code: "", keyCode: 13);
+		await WindowHelper.WaitForIdle();
+		if (onKeyDown)
+		{
+			Assert.IsFalse(HiddenInputExists(), "The hidden native input should be gone once focus is on the button.");
+			DispatchKeyUpOnDocument("Enter", code: "", keyCode: 13);
+		}
+		else
+		{
+			DispatchBeforeInput("insertLineBreak");
+			DispatchKeyUp("Enter", code: "", keyCode: 13);
+		}
+		await WindowHelper.WaitForIdle();
+		Assert.IsFalse(HiddenInputExists(), "The hidden native input should be gone once focus is on the button.");
+		DispatchKeyUpOnDocument("Enter", code: "Enter", keyCode: 13);
+		await WindowHelper.WaitForIdle();
+
+		// The control that took focus gets no release for the hardware keyup.
+		CollectionAssert.AreEqual(new[] { "down", "up" }, keys);
+
+		// The next press of the key, on that control, is raised in full.
+		DispatchKeyDownOnDocument("Enter", code: "Enter", keyCode: 13);
+		DispatchKeyUpOnDocument("Enter", code: "Enter", keyCode: 13);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "down", "up", "down", "up" }, keys);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
+	[DataRow(false, false, DisplayName = "Alone")]
+	[DataRow(true, false, DisplayName = "Alone, TextBox accepts returns")]
+	[DataRow(false, true, DisplayName = "After a soft keyboard's Enter")]
+	[DataRow(true, true, DisplayName = "After a soft keyboard's Enter, TextBox accepts returns")]
+	public async Task When_Hardware_Keyboard_Enter_Commits_Ime_Composition(bool acceptsReturn, bool softEnterFirst)
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+
+		var SUT = new TextBox { AcceptsReturn = acceptsReturn };
+		await UITestHelper.Load(SUT);
+		await FocusHiddenInput(SUT);
+		var keys = TrackEnterKeyHandledToo(SUT);
+
+		if (softEnterFirst)
+		{
+			// A tap on the soft keyboard's Enter: no hardware keyup follows it.
+			DispatchSoftKeyboardEnter(lineBreak: !acceptsReturn);
+			await WindowHelper.WaitForIdle();
+			keys.Clear();
+		}
+
+		// Gboard's Japanese keys with a hardware keyboard: the IME takes the Enter that commits the composition, and only
+		// the keyup after the commit names the key. It is raised as without the soft keyboard's Enter before it.
+		DispatchComposition("compositionstart", "");
+		DispatchComposition("compositionupdate", "\u304B\u306A");
+		DispatchKeyDown("Unidentified", code: "", keyCode: 229, isComposing: true);
+		DispatchComposition("compositionend", "\u304B\u306A");
+		DispatchKeyUp("Unidentified", code: "", keyCode: 229);
+		DispatchKeyUp("Enter", code: "Enter", keyCode: 13);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(acceptsReturn ? new[] { "up" } : new[] { "down", "up" }, keys);
+
+		// A soft keyboard's Enter that a hardware keyup follows after the commit is still raised once.
+		keys.Clear();
+		DispatchSoftKeyboardEnter(lineBreak: !acceptsReturn);
+		DispatchKeyUp("Enter", code: "Enter", keyCode: 13);
+		await WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "down", "up" }, keys);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Enter_Is_Named_On_Release_Only()
 	{
 		using var _ = UITestHelper.ResetWindowContent();
@@ -672,8 +862,8 @@ public partial class Given_TextBox
 	private static void SetHiddenInputValue(string value, int caret)
 		=> InvokeBrowserJs($"(function(){{ const input = {HiddenInput}; input.value = {JsString(value)}; input.setSelectionRange({caret}, {caret}); return ''; }})()");
 
-	private static bool DispatchKeyDown(string key, string code, int keyCode = 0)
-		=> InvokeBrowserJs($"(function(){{ const ev = new KeyboardEvent('keydown', {{ key: {JsString(key)}, code: {JsString(code)}, keyCode: {keyCode}, bubbles: true, cancelable: true }}); {HiddenInput}.dispatchEvent(ev); return ev.defaultPrevented ? '1' : '0'; }})()") == "1";
+	private static bool DispatchKeyDown(string key, string code, int keyCode = 0, bool isComposing = false)
+		=> InvokeBrowserJs($"(function(){{ const ev = new KeyboardEvent('keydown', {{ key: {JsString(key)}, code: {JsString(code)}, keyCode: {keyCode}, isComposing: {(isComposing ? "true" : "false")}, bubbles: true, cancelable: true }}); {HiddenInput}.dispatchEvent(ev); return ev.defaultPrevented ? '1' : '0'; }})()") == "1";
 
 	private static void DispatchKeyUp(string key, string code, int keyCode)
 		=> InvokeBrowserJs($"(function(){{ {HiddenInput}?.dispatchEvent(new KeyboardEvent('keyup', {{ key: {JsString(key)}, code: {JsString(code)}, keyCode: {keyCode}, bubbles: true, cancelable: true }})); return ''; }})()");
@@ -686,8 +876,43 @@ public partial class Given_TextBox
 	private static void DispatchKeyUpOnDocument(string key, string code, int keyCode)
 		=> InvokeBrowserJs($"(function(){{ document.body.dispatchEvent(new KeyboardEvent('keyup', {{ key: {JsString(key)}, code: {JsString(code)}, keyCode: {keyCode}, bubbles: true, cancelable: true }})); return ''; }})()");
 
+	private static void DispatchComposition(string type, string data)
+		=> InvokeBrowserJs($"(function(){{ {HiddenInput}.dispatchEvent(new CompositionEvent('{type}', {{ data: {JsString(data)}, bubbles: true }})); return ''; }})()");
+
 	private static void DispatchBeforeInput(string inputType)
 		=> InvokeBrowserJs($"(function(){{ {HiddenInput}.dispatchEvent(new InputEvent('beforeinput', {{ inputType: '{inputType}', bubbles: true, cancelable: true }})); return ''; }})()");
+
+	// A press of Gboard's Enter: an unidentified key, then Enter without a code, its line break in a TextBox that does
+	// not accept returns.
+	private static void DispatchSoftKeyboardEnter(bool lineBreak)
+	{
+		DispatchKeyDown("Unidentified", code: "", keyCode: 229);
+		DispatchKeyUp("Unidentified", code: "", keyCode: 229);
+		DispatchKeyDown("Enter", code: "", keyCode: 13);
+		if (lineBreak)
+		{
+			DispatchBeforeInput("insertLineBreak");
+		}
+		DispatchKeyUp("Enter", code: "", keyCode: 13);
+	}
+
+	// Records the Enter key events the element sees, in order, the ones it handles included: a TextBox that accepts
+	// returns and a Button handle Enter themselves.
+	private static List<string> TrackEnterKeyHandledToo(UIElement element)
+	{
+		var keys = new List<string>();
+		element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => AddEnterKey(e, "down")), handledEventsToo: true);
+		element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => AddEnterKey(e, "up")), handledEventsToo: true);
+		return keys;
+
+		void AddEnterKey(KeyRoutedEventArgs e, string name)
+		{
+			if (e.Key == VirtualKey.Enter)
+			{
+				keys.Add(name);
+			}
+		}
+	}
 
 	// Records the Enter key events the control sees, in order.
 	private static List<string> TrackEnterKey(Control control)
