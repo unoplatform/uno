@@ -75,16 +75,53 @@ public class Given_UnoSdkCentralPackageVersions
 		});
 	}
 
+	[TestMethod]
+	[DataRow(false, "1.0.0", "2.0.0")]
+	[DataRow(true, "3.0.0", "3.0.0")]
+	[DataRow(true, "1.0.0", null)]
+	public void When_A_Dependency_Of_An_Implicit_Package_Is_Pinned_Centrally_Then_NuGet_Applies_The_Pin(bool transitivePinning, string pinnedVersion, string? expected)
+	{
+		const string Dependency = "Uno.Fixture.Dependency";
+		WithDirectory(directory =>
+		{
+			var app = WriteApp(directory, "netX-desktop", centralVersions: true, pins: $"{Dependency}@{pinnedVersion}", references: [], transitivePinning: transitivePinning);
+
+			var resolved = Resolve(app);
+			resolved.Should().ContainSingle(item => item.Kind == "PackageVersion" && item.Id == Dependency)
+				.Which.Version.Should().Be(pinnedVersion, "the SDK only drops the pins on the packages it adds itself");
+
+			var result = TryRestore(directory, app, resolved, feed =>
+			{
+				feed.WritePackage("Uno.WinUI", BuiltUnoSdk.UnoVersion, (Dependency, "2.0.0"));
+				feed.WritePackage(Dependency, "2.0.0");
+			});
+			if (expected is null)
+			{
+				result.ExitCode.Should().NotBe(0);
+				result.Output.Should().Contain("NU1109", "a transitive pin below what Uno.WinUI needs is a downgrade");
+				return;
+			}
+
+			var libraries = AssertRestored(app, result);
+			libraries.Should().Contain($"{Dependency}/{expected}");
+			libraries.Should().Contain($"Uno.WinUI/{BuiltUnoSdk.UnoVersion}");
+		});
+	}
+
 	/// <param name="targetFrameworks">Semicolon-separated, with <c>netX</c> standing for the test host's .NET version.</param>
 	/// <param name="pins">The central pins, as <c>Package.Id@Version, …</c> (see <see cref="PackageList"/>).</param>
 	/// <param name="unoFeatures">The project's <c>UnoFeatures</c>, if any.</param>
-	private static App WriteApp(string directory, string targetFrameworks, bool centralVersions, string pins, XElement[] references, string? unoFeatures = null)
+	/// <param name="transitivePinning">Whether the central pins also apply to transitive packages.</param>
+	private static App WriteApp(string directory, string targetFrameworks, bool centralVersions, string pins, XElement[] references, string? unoFeatures = null,
+		bool transitivePinning = false)
 	{
 		var app = Directory.CreateDirectory(Path.Join(directory, "App")).FullName;
 		if (centralVersions)
 		{
 			new XDocument(new XElement("Project",
-				new XElement("PropertyGroup", new XElement("ManagePackageVersionsCentrally", "true")),
+				new XElement("PropertyGroup",
+					new XElement("ManagePackageVersionsCentrally", "true"),
+					transitivePinning ? new XElement("CentralPackageTransitivePinningEnabled", "true") : null),
 				new XElement("ItemGroup", PackageList.Parse(pins).Select(pin => new XElement("PackageVersion", new XAttribute("Include", pin.Id), new XAttribute("Version", pin.Version))))))
 				.Save(Path.Join(app, "Directory.Packages.props"));
 		}
@@ -127,16 +164,31 @@ public class Given_UnoSdkCentralPackageVersions
 				: []).ToArray();
 		})];
 
-	/// <summary>Restores against a feed holding a stub of every package version the project could ask for.</summary>
 	private static string[] Restore(string directory, App app, PackageItem[] resolved)
+		=> AssertRestored(app, TryRestore(directory, app, resolved));
+
+	/// <summary>
+	/// Restores against a feed holding a stub of every package version the project could ask for, after the ones
+	/// <paramref name="seed"/> writes (e.g. with dependencies).
+	/// </summary>
+	private static DotnetMSBuild.Result TryRestore(string directory, App app, PackageItem[] resolved, Action<LocalPackageFeed>? seed = null)
 	{
 		var feed = new LocalPackageFeed(directory);
+		seed?.Invoke(feed);
 		foreach (var package in resolved.Where(p => p.Version is not null).DistinctBy(p => (p.Id, p.Version)))
 		{
-			feed.WritePackage(package.Id, package.Version!);
+			if (!feed.Contains(package.Id, package.Version!))
+			{
+				feed.WritePackage(package.Id, package.Version!);
+			}
 		}
 
-		var result = DotnetMSBuild.Run(RepositoryPaths.Root, [app.Project, "-t:Restore", "-p:RestoreForce=true"]);
+		return DotnetMSBuild.Run(RepositoryPaths.Root, [app.Project, "-t:Restore", "-p:RestoreForce=true"]);
+	}
+
+	/// <returns>The restored libraries, as <c>Package.Id/Version</c>.</returns>
+	private static string[] AssertRestored(App app, DotnetMSBuild.Result result)
+	{
 		result.ExitCode.Should().Be(0, result.Output);
 		result.Output.Should().NotContainAny(["NU1008", "NU1009", "NU1010", "NU1011", "NU1504"]);
 

@@ -21,9 +21,11 @@ internal sealed class LocalPackageFeed
 			.Save(Path.Join(directory, "NuGet.Config"));
 	}
 
+	public bool Contains(string id, string version) => File.Exists(PackagePath(id, version));
+
 	public void WritePackage(string id, string version, params (string Id, string Range)[] dependencies)
 	{
-		using var archive = ZipFile.Open(Path.Join(_path, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
+		using var archive = ZipFile.Open(PackagePath(id, version), ZipArchiveMode.Create);
 		var metadata = new XElement("metadata", new XElement("id", id), new XElement("version", version),
 			new XElement("authors", "Uno SDK test fixture"), new XElement("description", "Offline restore fixture"));
 		if (dependencies.Length > 0)
@@ -37,4 +39,6 @@ internal sealed class LocalPackageFeed
 		}
 		archive.CreateEntry("lib/netstandard2.0/_._");
 	}
+
+	private string PackagePath(string id, string version) => Path.Join(_path, $"{id}.{version}.nupkg");
 }
