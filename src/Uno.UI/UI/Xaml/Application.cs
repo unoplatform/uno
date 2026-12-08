@@ -82,6 +82,9 @@ namespace Microsoft.UI.Xaml
 		private bool _isInBackground;
 		private ResourceDictionary _resources = new ResourceDictionary();
 		private DispatcherShutdownMode _dispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+#if __SKIA__
+		private bool _isClosingWindowsForExit;
+#endif
 
 		static Application()
 		{
@@ -367,7 +370,104 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			CoreApplication.Exit();
+			// As WinUI, which closes the windows itself only for desktop apps, whose last window ends the app.
+			if (Uno.UI.Xaml.Controls.NativeWindowFactory.SupportsDispatcherShutdownMode)
+			{
+				ExitDesktop();
+			}
+			else
+			{
+				CoreApplication.Exit();
+			}
+		}
+
+		/// <summary>
+		/// As WinUI's <c>FrameworkApplication::ExitImpl</c> for desktop apps: every window closes, then the app quits
+		/// unless a window stayed open with <see cref="DispatcherShutdownMode.OnLastWindowClose"/>.
+		/// </summary>
+		private void ExitDesktop()
+		{
+			// Window.Close() runs on the UI thread, while Exit() may be called from any thread.
+			if (!NativeDispatcher.Main.HasThreadAccess)
+			{
+				if (this.Log().IsEnabled(LogLevel.Debug))
+				{
+					this.Log().LogDebug("Application.Exit() was called off the UI thread; its windows close once the UI thread runs it.");
+				}
+
+				NativeDispatcher.Main.Enqueue(ExitDesktop);
+				return;
+			}
+
+			if (_isClosingWindowsForExit)
+			{
+				// Called by a Closed handler: the running Exit() closes the other windows and decides whether to quit.
+				return;
+			}
+
+			if (CloseWindowsForExit(ApplicationHelper.WindowsInternal.ToArray()))
+			{
+				CoreApplication.Exit();
+			}
+		}
+
+		/// <summary>
+		/// Closes each window as <see cref="Window.Close"/> does, raising <see cref="Window.Closed"/> but not <c>AppWindow.Closing</c>.
+		/// </summary>
+		/// <returns>
+		/// Whether the app quits: no window is left, or the shutdown mode is <see cref="DispatcherShutdownMode.OnExplicitShutdown"/>.
+		/// A window kept open by a handled <see cref="Window.Closed"/> otherwise keeps the app running.
+		/// </returns>
+		internal bool CloseWindowsForExit(IReadOnlyList<Window> windows)
+		{
+			List<Window> failed = null;
+			_isClosingWindowsForExit = true;
+			try
+			{
+				foreach (var window in windows)
+				{
+					try
+					{
+						window.Close();
+					}
+					catch (Exception e)
+					{
+						// As WinUI, a failing Closed handler is reported and the other windows still close.
+						(failed ??= new()).Add(window);
+						if (!RaiseRecoverableUnhandledException(e) && this.Log().IsEnabled(LogLevel.Error))
+						{
+							this.Log().Error($"Closing window {window.AppWindow.Id.Value} for Application.Exit() failed; the other windows still close.", e);
+						}
+					}
+				}
+			}
+			finally
+			{
+				_isClosingWindowsForExit = false;
+			}
+
+			// Neither a window that called Exit() from its own Closed handler nor, as in WinUI, one whose Closed handler
+			// failed keeps the app running.
+			var windowsLeft = 0;
+			foreach (var window in ApplicationHelper.WindowsInternal)
+			{
+				if (!window.WindowImplementation.IsClosing && failed?.Contains(window) != true)
+				{
+					windowsLeft++;
+				}
+			}
+
+			if (windowsLeft == 0 || DispatcherShutdownMode == DispatcherShutdownMode.OnExplicitShutdown)
+			{
+				return true;
+			}
+
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().LogDebug($"{windowsLeft} window(s) stayed open after Application.Exit(); with OnLastWindowClose, the app runs until they close.");
+			}
+
+			return false;
 		}
 #endif
 

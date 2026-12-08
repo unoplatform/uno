@@ -11,5 +11,11 @@ internal interface INativeWindowFactoryExtension
 
 	bool SupportsClosingCancellation { get; }
 
+	/// <summary>
+	/// Whether the host ends the app when its last window closes with <see cref="DispatcherShutdownMode.OnLastWindowClose"/>,
+	/// as WinUI desktop apps do. <see cref="Application.Exit"/> then closes the windows itself before the app quits.
+	/// </summary>
+	bool SupportsDispatcherShutdownMode { get; }
+
 	INativeWindowWrapper CreateWindow(Microsoft.UI.Xaml.Window window, XamlRoot xamlRoot);
 }

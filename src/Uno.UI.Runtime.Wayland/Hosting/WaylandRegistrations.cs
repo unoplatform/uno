@@ -74,6 +74,7 @@ internal sealed class WaylandNativeWindowFactoryExtension : INativeWindowFactory
 	internal WaylandNativeWindowFactoryExtension(WaylandConnection connection) => _connection = connection;
 
 	public bool SupportsClosingCancellation => true;
+	public bool SupportsDispatcherShutdownMode => true;
 	public bool SupportsMultipleWindows => true;
 	public INativeWindowWrapper CreateWindow(Window window, XamlRoot xamlRoot)
 	{
