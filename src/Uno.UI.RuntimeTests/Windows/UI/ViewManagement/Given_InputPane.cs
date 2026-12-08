@@ -1,12 +1,14 @@
 // These tests drive the InputPane.OccludedRect setter, which is Uno-internal:
 // on native WinUI the property is read-only (the OS owns the input pane).
 #if HAS_UNO
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Uno.Disposables;
 using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
@@ -351,6 +353,7 @@ public class Given_InputPane
 			await WindowHelper.WaitForIdle();
 
 			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			using var keepOcclusion = KeepOcclusion(inputPane, occludedTop);
 			await WaitForAboveOcclusion(bottomField, occludedTop);
 
 			var textBox = (TextBox)autoSuggestBox.GetTemplateChild("TextBox");
@@ -1051,6 +1054,31 @@ public class Given_InputPane
 		{
 			WindowHelper.WindowContent = null;
 		}
+	}
+
+	// On a device, the keyboard reports its own occlusion whenever a field takes focus (on iOS the input assistant bar
+	// alone is enough), and that report can land after the simulated one was set. Put the simulated rect back each time.
+	private static IDisposable KeepOcclusion(InputPane inputPane, double occludedTop)
+	{
+		var size = WindowHelper.XamlRoot.Size;
+		var simulated = new Rect(0, occludedTop, size.Width, size.Height - occludedTop);
+
+		void Restore(InputPane sender, InputPaneVisibilityEventArgs args)
+		{
+			if (sender.OccludedRect != simulated)
+			{
+				sender.OccludedRect = simulated;
+			}
+		}
+
+		inputPane.Showing += Restore;
+		inputPane.Hiding += Restore;
+
+		return Disposable.Create(() =>
+		{
+			inputPane.Showing -= Restore;
+			inputPane.Hiding -= Restore;
+		});
 	}
 
 	// On iOS, moving the first responder swaps the suppressed field's empty input view, and UIKit reports that
