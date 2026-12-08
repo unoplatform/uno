@@ -19,6 +19,18 @@ internal static class MathExtensions
 		return (int)Math.Floor(Math.Log10(Math.Abs(input))) + 1;
 	}
 
+	public static int GetLength(this double input)
+	{
+		var truncated = Math.Abs(Math.Truncate(input));
+
+		if (truncated < 1d)
+		{
+			return 1;
+		}
+
+		return truncated.ToString("F0", CultureInfo.InvariantCulture).Length;
+	}
+
 	public static double MultiplyByPow10(this double value, int pow10)
 	{
 		if (double.IsInfinity(value))
