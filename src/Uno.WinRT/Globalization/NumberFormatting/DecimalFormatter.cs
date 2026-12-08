@@ -11,10 +11,19 @@ namespace Windows.Globalization.NumberFormatting
 		private readonly FormatterHelper _formatterHelper;
 		private readonly NumeralSystemTranslator _translator;
 
-		public DecimalFormatter()
+		public DecimalFormatter() : this(new NumeralSystemTranslator())
+		{
+		}
+
+		// TODO Uno: geographicRegion is not used yet (GeographicRegion/ResolvedGeographicRegion are not implemented).
+		public DecimalFormatter(IEnumerable<string> languages, string geographicRegion) : this(new NumeralSystemTranslator(languages))
+		{
+		}
+
+		private DecimalFormatter(NumeralSystemTranslator translator)
 		{
 			_formatterHelper = new FormatterHelper();
-			_translator = new NumeralSystemTranslator();
+			_translator = translator;
 		}
 
 		public bool IsDecimalPointAlwaysDisplayed { get => _formatterHelper.IsDecimalPointAlwaysDisplayed; set => _formatterHelper.IsDecimalPointAlwaysDisplayed = value; }
@@ -55,7 +64,6 @@ namespace Windows.Globalization.NumberFormatting
 				value = NumberRounder.RoundDouble(value);
 			}
 
-
 			var stringBuilder = StringBuilderCache.Acquire();
 
 			if (value == 0d)
@@ -72,11 +80,34 @@ namespace Windows.Globalization.NumberFormatting
 			return formatted;
 		}
 
+		public string Format(long value) => FormatInt(value);
+
+		public string Format(ulong value) => FormatUInt(value);
+
+		public string FormatInt(long value)
+			=> FormatInteger(value < 0, value < 0 ? (ulong)(-(value + 1)) + 1UL : (ulong)value);
+
+		public string FormatUInt(ulong value) => FormatInteger(false, value);
+
+		private string FormatInteger(bool isNegative, ulong magnitude)
+		{
+			if (NumberRounder != null)
+			{
+				// The INumberRounder integer overloads are not implemented by Uno's rounders.
+				var asDouble = isNegative ? -(double)magnitude : magnitude;
+				return FormatDouble(asDouble);
+			}
+
+			var stringBuilder = StringBuilderCache.Acquire();
+			_formatterHelper.AppendFormatInteger(isNegative, magnitude, stringBuilder);
+			_translator.TranslateNumerals(stringBuilder);
+			return StringBuilderCache.GetStringAndRelease(stringBuilder);
+		}
+
 		public double? ParseDouble(string text)
 		{
 			text = _translator.TranslateBackNumerals(text);
 			return _formatterHelper.ParseDouble(text);
 		}
-
 	}
 }

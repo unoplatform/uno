@@ -281,6 +281,164 @@ namespace Uno.UI.Tests.Windows_Globalization
 			Assert.AreEqual(1234.56789, actual);
 		}
 
+		[TestMethod]
+		[DataRow(0L, "0.00")]
+		[DataRow(5L, "5.00")]
+		[DataRow(-5L, "-5.00")]
+		[DataRow(1234L, "1234.00")]
+		[DataRow(long.MaxValue, "9223372036854775807.00")]
+		[DataRow(long.MinValue, "-9223372036854775808.00")]
+		public void When_FormatInt(long value, string expected)
+		{
+			var sut = MakeFormatter();
+
+			Assert.AreEqual(expected, sut.FormatInt(value));
+			Assert.AreEqual(expected, sut.Format(value));
+		}
+
+		[TestMethod]
+		[DataRow(0UL, "0.00")]
+		[DataRow(5UL, "5.00")]
+		[DataRow(ulong.MaxValue, "18446744073709551615.00")]
+		public void When_FormatUInt(ulong value, string expected)
+		{
+			var sut = MakeFormatter();
+
+			Assert.AreEqual(expected, sut.FormatUInt(value));
+			Assert.AreEqual(expected, sut.Format(value));
+		}
+
+		[TestMethod]
+		[DataRow(5L, 0, 0, "5")]
+		[DataRow(5L, 3, 0, "005")]
+		[DataRow(5L, 0, 2, "5.00")]
+		[DataRow(0L, 0, 0, "0")]
+		[DataRow(0L, 2, 0, "00")]
+		[DataRow(0L, 0, 2, ".00")]
+		[DataRow(-12L, 4, 1, "-0012.0")]
+		[DataRow(long.MinValue, 0, 0, "-9223372036854775808")]
+		public void When_FormatIntWithDigits(long value, int integerDigits, int fractionDigits, string expected)
+		{
+			var sut = MakeFormatter();
+			sut.IntegerDigits = integerDigits;
+			sut.FractionDigits = fractionDigits;
+
+			Assert.AreEqual(expected, sut.FormatInt(value));
+		}
+
+		[TestMethod]
+		[DataRow(999L, 1, 0, "999")]
+		[DataRow(1000L, 1, 0, "1,000")]
+		[DataRow(-1234567L, 1, 0, "-1,234,567")]
+		[DataRow(1234L, 6, 2, "001,234.00")]
+		[DataRow(5L, 0, 0, "5")]
+		public void When_FormatIntWithIsGrouped(long value, int integerDigits, int fractionDigits, string expected)
+		{
+			var sut = MakeFormatter();
+			sut.IntegerDigits = integerDigits;
+			sut.FractionDigits = fractionDigits;
+			sut.IsGrouped = true;
+
+			Assert.AreEqual(expected, sut.FormatInt(value));
+		}
+
+		[TestMethod]
+		public void When_FormatUIntMaxWithIsGrouped()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.IsGrouped = true;
+
+			Assert.AreEqual("18,446,744,073,709,551,615", sut.FormatUInt(ulong.MaxValue));
+		}
+
+		[TestMethod]
+		public void When_FormatIntWithIsDecimalPointAlwaysDisplayed()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.IsDecimalPointAlwaysDisplayed = true;
+
+			Assert.AreEqual("5.", sut.FormatInt(5));
+			Assert.AreEqual("0.", sut.FormatInt(0));
+		}
+
+		[TestMethod]
+		public void When_FormatIntWithSignificantDigits()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.SignificantDigits = 4;
+
+			Assert.AreEqual("12.00", sut.FormatInt(12));
+		}
+
+		[TestMethod]
+		public void When_FormatIntUsingNumeralSystem()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.NumeralSystem = "Arab";
+
+			Assert.AreEqual("١٢٣", sut.FormatInt(123));
+		}
+
+		[TestMethod]
+		public void When_FormatIntUsingNumberRounder()
+		{
+			var sut = MakeFormatter();
+			sut.NumberRounder = new IncrementNumberRounder { Increment = 5 };
+
+			Assert.AreEqual("10.00", sut.FormatInt(8));
+		}
+
+		[TestMethod]
+		[DataRow(3_000_000_000L, "3000000000.00")]
+		[DataRow(-3_000_000_000L, "-3000000000.00")]
+		public void When_FormatIntAboveInt32WithNumberRounder(long value, string expected)
+		{
+			var sut = MakeFormatter();
+			sut.NumberRounder = new IncrementNumberRounder { Increment = 1 };
+
+			Assert.AreEqual(expected, sut.FormatInt(value));
+		}
+
+		[TestMethod]
+		public void When_FormatDoubleAboveInt32()
+		{
+			var sut = MakeFormatter();
+
+			Assert.AreEqual("3000000000.00", sut.FormatDouble(3_000_000_000d));
+		}
+
+		[TestMethod]
+		public void When_NumeralSystemRoundTrip()
+		{
+			var sut = MakeFormatter();
+			Assert.AreEqual("Latn", sut.NumeralSystem);
+
+			sut.NumeralSystem = "arab";
+			Assert.AreEqual("Arab", sut.NumeralSystem);
+		}
+
+#if HAS_UNO || IS_UNIT_TESTS
+		// Regression: the (languages, geographicRegion) constructor left the formatter uninitialized,
+		// so NumeralSystem (and every other member) threw NullReferenceException.
+		[TestMethod]
+		[DataRow("en-US", "US", "Latn", "5.00")]
+		[DataRow("ar-SA", "SA", "Arab", "٥٫٠٠")]
+		public void When_ConstructedWithLanguages(string language, string region, string expectedNumeralSystem, string expectedFormatted)
+		{
+			var sut = new DecimalFormatter(new[] { language }, region);
+
+			Assert.AreEqual(expectedNumeralSystem, sut.NumeralSystem);
+			Assert.AreEqual(language, sut.ResolvedLanguage);
+			Assert.AreEqual(1, sut.Languages.Count);
+			Assert.AreEqual(0, sut.SignificantDigits);
+			Assert.AreEqual(expectedFormatted, sut.FormatInt(5));
+		}
+#endif
+
 		// In UWP DecimalFormatter() ignore PrimaryLanguageOverride
 		// and use the localization settings of the OS;
 		// to avoid this you need to use the constructor

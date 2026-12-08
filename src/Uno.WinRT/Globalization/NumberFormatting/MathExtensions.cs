@@ -19,6 +19,16 @@ internal static class MathExtensions
 		return (int)Math.Floor(Math.Log10(Math.Abs(input))) + 1;
 	}
 
+	public static int GetLength(this long input)
+	{
+		if (input == 0)
+		{
+			return 1;
+		}
+
+		return input.ToString(CultureInfo.InvariantCulture).TrimStart('-').Length;
+	}
+
 	public static double MultiplyByPow10(this double value, int pow10)
 	{
 		if (double.IsInfinity(value))

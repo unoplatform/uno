@@ -87,9 +87,52 @@ namespace Uno.Globalization.NumberFormatting
 			AppendFormatFractionPart(value, stringBuilder);
 		}
 
+		public void AppendFormatInteger(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
+		{
+			if (magnitude == 0)
+			{
+				AppendFormatZero(stringBuilder);
+				return;
+			}
+
+			if (isNegative)
+			{
+				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
+			}
+
+			var digits = magnitude.ToString(CultureInfo.InvariantCulture);
+			var padding = Math.Max(0, IntegerDigits - digits.Length);
+			var integerPart = new string('0', padding) + digits;
+
+			if (IsGrouped)
+			{
+				var groupSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator;
+				for (var i = 0; i < integerPart.Length; i++)
+				{
+					if (i > 0 && (integerPart.Length - i) % 3 == 0)
+					{
+						stringBuilder.Append(groupSeparator);
+					}
+
+					stringBuilder.Append(integerPart[i]);
+				}
+			}
+			else
+			{
+				stringBuilder.Append(integerPart);
+			}
+
+			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - digits.Length);
+			if (fractionDigits > 0 || IsDecimalPointAlwaysDisplayed)
+			{
+				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator);
+				stringBuilder.Append('0', fractionDigits);
+			}
+		}
+
 		private void AppendFormatIntegerPart(double value, StringBuilder stringBuilder)
 		{
-			var integerPart = (int)Math.Truncate(value);
+			var integerPart = (long)Math.Truncate(value);
 
 			if (integerPart == 0 &&
 				IntegerDigits == 0)
@@ -102,7 +145,7 @@ namespace Uno.Globalization.NumberFormatting
 			if (IsGrouped)
 			{
 				formatBuilder.Append("{0:");
-				formatBuilder.Append('0', IntegerDigits - 1);
+				formatBuilder.Append('0', Math.Max(0, IntegerDigits - 1));
 				formatBuilder.Append(",0}");
 			}
 			else
@@ -120,7 +163,7 @@ namespace Uno.Globalization.NumberFormatting
 		{
 			var numberDecimalSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator;
 
-			var integerPart = (int)Math.Truncate(value);
+			var integerPart = (long)Math.Truncate(value);
 			var integerPartLen = integerPart.GetLength();
 			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
 			var rounded = Math.Round(value, fractionDigits, MidpointRounding.AwayFromZero);
