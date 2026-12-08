@@ -95,34 +95,9 @@ namespace Uno.Globalization.NumberFormatting
 				return;
 			}
 
-			if (isNegative)
-			{
-				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
-			}
+			AppendFormatIntegerDigits(isNegative, magnitude, stringBuilder);
 
-			var digits = magnitude.ToString(CultureInfo.InvariantCulture);
-			var padding = Math.Max(0, IntegerDigits - digits.Length);
-			var integerPart = new string('0', padding) + digits;
-
-			if (IsGrouped)
-			{
-				var groupSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator;
-				for (var i = 0; i < integerPart.Length; i++)
-				{
-					if (i > 0 && (integerPart.Length - i) % 3 == 0)
-					{
-						stringBuilder.Append(groupSeparator);
-					}
-
-					stringBuilder.Append(integerPart[i]);
-				}
-			}
-			else
-			{
-				stringBuilder.Append(integerPart);
-			}
-
-			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - digits.Length);
+			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - magnitude.GetLength());
 			if (fractionDigits > 0 || IsDecimalPointAlwaysDisplayed)
 			{
 				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator);
@@ -132,39 +107,50 @@ namespace Uno.Globalization.NumberFormatting
 
 		private void AppendFormatIntegerPart(double value, StringBuilder stringBuilder)
 		{
-			var integerPart = (long)Math.Truncate(value);
+			var magnitude = (ulong)Math.Truncate(Math.Abs(value));
 
-			if (integerPart == 0 &&
+			if (magnitude == 0 &&
 				IntegerDigits == 0)
 			{
+				if (value < 0)
+				{
+					stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
+				}
+
 				return;
 			}
 
-			var formatBuilder = StringBuilderCache.Acquire();
+			AppendFormatIntegerDigits(value < 0, magnitude, stringBuilder);
+		}
 
-			if (IsGrouped)
+		private void AppendFormatIntegerDigits(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
+		{
+			if (isNegative)
 			{
-				formatBuilder.Append("{0:");
-				formatBuilder.Append('0', Math.Max(0, IntegerDigits - 1));
-				formatBuilder.Append(",0}");
-			}
-			else
-			{
-				formatBuilder.Append("{0:D");
-				formatBuilder.Append(IntegerDigits);
-				formatBuilder.Append('}');
+				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
 			}
 
-			var format = StringBuilderCache.GetStringAndRelease(formatBuilder);
-			stringBuilder.AppendFormat(CultureInfo.InvariantCulture, format, integerPart);
+			var digits = magnitude.ToString(CultureInfo.InvariantCulture);
+			var length = Math.Max(digits.Length, IntegerDigits);
+			var groupSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator;
+
+			for (var i = 0; i < length; i++)
+			{
+				if (IsGrouped && i > 0 && (length - i) % 3 == 0)
+				{
+					stringBuilder.Append(groupSeparator);
+				}
+
+				var digitIndex = i - (length - digits.Length);
+				stringBuilder.Append(digitIndex < 0 ? '0' : digits[digitIndex]);
+			}
 		}
 
 		private void AppendFormatFractionPart(double value, StringBuilder stringBuilder)
 		{
 			var numberDecimalSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator;
 
-			var integerPart = (long)Math.Truncate(value);
-			var integerPartLen = integerPart.GetLength();
+			var integerPartLen = ((ulong)Math.Truncate(Math.Abs(value))).GetLength();
 			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
 			var rounded = Math.Round(value, fractionDigits, MidpointRounding.AwayFromZero);
 			var needZeros = value == rounded;

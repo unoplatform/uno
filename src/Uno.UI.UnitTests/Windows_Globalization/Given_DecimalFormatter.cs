@@ -412,6 +412,125 @@ namespace Uno.UI.Tests.Windows_Globalization
 		}
 
 		[TestMethod]
+		[DataRow(-0.5, 1, 2, "-0.50")]
+		[DataRow(-0.25, 1, 2, "-0.25")]
+		[DataRow(-0.5, 0, 1, "-.5")]
+		public void When_FormatNegativeFractionBetweenMinusOneAndZero(double value, int integerDigits, int fractionDigits, string expected)
+		{
+			var sut = MakeFormatter();
+			sut.IntegerDigits = integerDigits;
+			sut.FractionDigits = fractionDigits;
+
+			Assert.AreEqual(expected, sut.FormatDouble(value));
+		}
+
+		[TestMethod]
+		[DataRow(1234d, 1, 0, "1,234")]
+		[DataRow(1234d, 0, 0, "1,234")]
+		[DataRow(1234.5d, 1, 1, "1,234.5")]
+		[DataRow(-1234567d, 1, 0, "-1,234,567")]
+		public void When_FormatDoubleWithIsGroupedAndFewIntegerDigits(double value, int integerDigits, int fractionDigits, string expected)
+		{
+			var sut = MakeFormatter();
+			sut.IntegerDigits = integerDigits;
+			sut.FractionDigits = fractionDigits;
+			sut.IsGrouped = true;
+
+			Assert.AreEqual(expected, sut.FormatDouble(value));
+		}
+
+		[TestMethod]
+		public void When_FormatIntEqualsFormatDouble()
+		{
+			foreach (var value in new[] { 0L, 1L, 5L, 12L, 123L, 1234L, 1234567L, -7L, -1234L, -1234567L })
+			foreach (var integerDigits in new[] { 0, 1, 4 })
+			foreach (var fractionDigits in new[] { 0, 1, 3 })
+			foreach (var significantDigits in new[] { 0, 2, 6 })
+			foreach (var isGrouped in new[] { false, true })
+			foreach (var isDecimalPointAlwaysDisplayed in new[] { false, true })
+			{
+				var sut = MakeFormatter();
+				sut.IntegerDigits = integerDigits;
+				sut.FractionDigits = fractionDigits;
+				sut.SignificantDigits = significantDigits;
+				sut.IsGrouped = isGrouped;
+				sut.IsDecimalPointAlwaysDisplayed = isDecimalPointAlwaysDisplayed;
+
+				Assert.AreEqual(
+					sut.FormatDouble(value),
+					sut.FormatInt(value),
+					$"value={value}, IntegerDigits={integerDigits}, FractionDigits={fractionDigits}, SignificantDigits={significantDigits}, IsGrouped={isGrouped}, IsDecimalPointAlwaysDisplayed={isDecimalPointAlwaysDisplayed}");
+			}
+		}
+
+		[TestMethod]
+		public void When_FormatZeroIntAndDoubleWithIsZeroSigned()
+		{
+			var sut = MakeFormatter();
+			sut.IsZeroSigned = true;
+
+			Assert.AreEqual("0.00", sut.FormatInt(0));
+			Assert.AreEqual(sut.FormatDouble(0d), sut.FormatInt(0));
+		}
+
+		[TestMethod]
+		public void When_FormatIntWithSignificantDigitsAndIsGrouped()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.SignificantDigits = 6;
+			sut.IsGrouped = true;
+
+			Assert.AreEqual("1,234.00", sut.FormatInt(1234));
+		}
+
+		[TestMethod]
+		public void When_FormatIntWithLargeFractionDigits()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 16;
+
+			Assert.AreEqual("5." + new string('0', 16), sut.FormatInt(5));
+		}
+
+		[TestMethod]
+		public void When_FormatLargeIntWithNumberRounder()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.NumberRounder = new IncrementNumberRounder { Increment = 1 };
+
+			// Above 2^53 the rounder path goes through double, so only the leading digits are exact.
+			Assert.IsTrue(sut.FormatInt(long.MaxValue).StartsWith("92233720368547", StringComparison.Ordinal));
+			Assert.IsTrue(sut.FormatInt(long.MinValue).StartsWith("-92233720368547", StringComparison.Ordinal));
+			Assert.IsTrue(sut.FormatUInt(ulong.MaxValue).StartsWith("18446744073709", StringComparison.Ordinal));
+		}
+
+		[TestMethod]
+		public void When_FormatIntAboveInt32WithSignificantDigitsNumberRounder()
+		{
+			var sut = MakeFormatter();
+			sut.FractionDigits = 0;
+			sut.NumberRounder = new SignificantDigitsNumberRounder { SignificantDigits = 2 };
+
+			Assert.AreEqual("3200000000", sut.FormatInt(3_150_000_000));
+		}
+
+#if HAS_UNO || IS_UNIT_TESTS
+		[TestMethod]
+		public void When_ConstructedWithEmptyLanguages()
+		{
+			Assert.ThrowsExactly<ArgumentException>(() => new DecimalFormatter(Array.Empty<string>(), "US"));
+		}
+
+		[TestMethod]
+		public void When_ConstructedWithNullLanguages()
+		{
+			Assert.ThrowsExactly<NullReferenceException>(() => new DecimalFormatter(null!, "US"));
+		}
+#endif
+
+		[TestMethod]
 		public void When_NumeralSystemRoundTrip()
 		{
 			var sut = MakeFormatter();

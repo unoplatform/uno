@@ -20,13 +20,18 @@ internal static class MathExtensions
 	}
 
 	public static int GetLength(this long input)
+		=> GetLength(input < 0 ? (ulong)(-(input + 1)) + 1UL : (ulong)input);
+
+	public static int GetLength(this ulong input)
 	{
-		if (input == 0)
+		var length = 1;
+		while (input >= 10)
 		{
-			return 1;
+			input /= 10;
+			length++;
 		}
 
-		return input.ToString(CultureInfo.InvariantCulture).TrimStart('-').Length;
+		return length;
 	}
 
 	public static double MultiplyByPow10(this double value, int pow10)

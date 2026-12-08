@@ -93,7 +93,7 @@ namespace Windows.Globalization.NumberFormatting
 		{
 			if (NumberRounder != null)
 			{
-				// The INumberRounder integer overloads are not implemented by Uno's rounders.
+				// TODO Uno: WinUI calls RoundInt64/RoundUInt64; Uno's rounders don't implement them, so go through double (precision is lost above 2^53).
 				var asDouble = isNegative ? -(double)magnitude : magnitude;
 				return FormatDouble(asDouble);
 			}
