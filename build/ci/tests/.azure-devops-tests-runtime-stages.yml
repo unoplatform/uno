@@ -50,12 +50,12 @@ stages:
       # Software rendering costs per pixel: the Android lane's screen size keeps each group inside the run timeout.
       browserSize: '1280x800'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_browser_threads
   displayName: Tests - WebAssembly Threads (Interpreter)
   # On pull requests only when they touch WebAssembly, threading or the test infrastructure (determine-test-scope.ps1).
-  condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true')))
+  condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true'))))
   dependsOn:
     - Setup
 
@@ -112,7 +112,7 @@ stages:
       testResultLabel: '-webgpu'
       appExtras: '-e UNO_WEBGPU 1 -e UNO_WEBGPU_LOG warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_android_nativeaot
   displayName: Tests - Android (NativeAOT)
@@ -183,7 +183,7 @@ stages:
       variant: 'webgpu'
       appEnvironment: 'UNO_WEBGPU=1 UNO_WEBGPU_LOG=warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_ios_nativeaot
   displayName: Tests - iOS (NativeAOT)

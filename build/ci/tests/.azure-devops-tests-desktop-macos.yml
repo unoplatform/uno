@@ -21,7 +21,7 @@ jobs:
   cancelTimeoutInMinutes: 0
   ${{ if eq(parameters.renderer, 'WebGPU') }}:
     # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); on master nightly.
-    condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))
+    condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))
 
   ${{ if eq(parameters.useFlatRatePool, true) }}:
     pool:
