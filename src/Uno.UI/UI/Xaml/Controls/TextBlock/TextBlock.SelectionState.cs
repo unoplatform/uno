@@ -2,6 +2,7 @@
 
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Controls.Text.Core;
 using Microsoft.UI.Xaml.Documents;
 using Windows.Foundation;
 
@@ -30,5 +31,7 @@ partial class TextBlock
 		public PointerDeviceType LastInputDeviceType;
 		public Point LastPointerPosition;
 		public bool IsSelectionFlyoutUpdateQueued;
+		public TextBlockView? View;
+		public (uint Start, uint End, Range Selection)? SelectedPositions;
 	}
 }
