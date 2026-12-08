@@ -13,4 +13,10 @@ public interface IGLRenderTarget : IRenderTarget
 	int SampleCount { get; }
 
 	int StencilBits { get; }
+
+	/// <summary>
+	/// True when the framebuffer's first row is the top of the image rather than GL's bottom, e.g. ANGLE rendering
+	/// into a D3D texture that is then shown as is. The backend then draws with a top-left origin.
+	/// </summary>
+	bool IsTopDown => false;
 }
