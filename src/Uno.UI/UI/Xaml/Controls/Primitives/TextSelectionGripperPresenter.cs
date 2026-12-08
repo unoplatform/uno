@@ -303,6 +303,12 @@ internal sealed class TextSelectionGripperPresenter
 	{
 		args.Handled = true;
 
+		if (IsOtherPointer((CaretWithStemAndThumb)sender, args))
+		{
+			// Another finger already drags this gripper: ignore this one (WinUI CTextSelectionGripper::OnPointerPressed).
+			return;
+		}
+
 		// Dismiss the selection flyout on press; it re-appears on release (or yields to the context menu on hold).
 		_host.OnGripperPressed(args);
 
@@ -335,7 +341,7 @@ internal sealed class TextSelectionGripperPresenter
 	private void OnGripperPointerMoved(object sender, PointerRoutedEventArgs args)
 	{
 		var gripper = (CaretWithStemAndThumb)sender;
-		if (!gripper.HasPointerCapture)
+		if (!gripper.HasPointerCapture || IsOtherPointer(gripper, args))
 		{
 			return;
 		}
@@ -387,6 +393,12 @@ internal sealed class TextSelectionGripperPresenter
 
 	private void OnGripperPointerReleased(object sender, PointerRoutedEventArgs args)
 	{
+		if (IsOtherPointer((CaretWithStemAndThumb)sender, args))
+		{
+			args.Handled = true;
+			return;
+		}
+
 		ClearGripperPointerState(sender, args);
 
 		var gripper = (CaretWithStemAndThumb)sender;
@@ -424,14 +436,25 @@ internal sealed class TextSelectionGripperPresenter
 		args.Handled = true;
 		var gripper = (CaretWithStemAndThumb)sender;
 		gripper.SetStemVisible(false);
-		gripper.ReleasePointerCaptures();
+		gripper.ReleasePointerCapture(args.Pointer);
 	}
 
 	private void OnGripperPointerLost(object sender, PointerRoutedEventArgs args)
 	{
+		if (IsOtherPointer((CaretWithStemAndThumb)sender, args))
+		{
+			args.Handled = true;
+			return;
+		}
+
 		ClearGripperPointerState(sender, args);
 		_host.OnGripperPointerLost();
 	}
+
+	// Whether the gripper is held by a pointer other than this event's: only the owning pointer's events end the drag
+	// (WinUI CTextSelectionGripper keeps m_uiCapturePointerId).
+	private static bool IsOtherPointer(CaretWithStemAndThumb gripper, PointerRoutedEventArgs args)
+		=> gripper.HasPointerCapture && gripper.LastPointerDown?.PointerId != args.Pointer.PointerId;
 
 	private static bool IsMultiTapGesture((ulong id, ulong ts, Point position) previousTap, PointerPoint down)
 	{
