@@ -131,7 +131,19 @@ if [ "$USE_WESTON" = "true" ]; then
 	# Without EGL the host falls back to software rendering, which this lane is not meant to cover.
 	grep -q "won negotiation on context kind 'OpenGLES'" "$RUNTIME_LOG"
 elif [ "$USE_XVFB" = "true" ]; then
-	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; $APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
+	# fluxbox sometimes fails to connect to the fresh Xvfb ("Couldn't connect to XServer"). Without a window manager
+	# nothing honors fullscreen, maximize or reparenting, so the tests start only once one manages the display.
+	export WM_CHECK="$BUILD_SOURCESDIRECTORY/build/test-scripts/wait-for-x11-wm.py"
+	xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '
+		for attempt in 1 2 3; do
+			fluxbox &
+			if python3 "$WM_CHECK" 15; then
+				break
+			fi
+			kill $! 2>/dev/null
+			echo "##vso[task.logissue type=warning]No window manager on $DISPLAY after fluxbox attempt $attempt"
+		done
+		$APP_COMMAND --runtime-tests=$TEST_RESULTS_FILE' || true # sometimes we crash during app shutdown, so we're forcing a 0 exit code
 elif [ "${UNO_TEST_APP_NATIVE:-false}" = "true" ]; then
 	./SamplesApp --runtime-tests=$TEST_RESULTS_FILE || true
 else
