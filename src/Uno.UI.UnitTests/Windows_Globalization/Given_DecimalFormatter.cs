@@ -614,5 +614,31 @@ namespace Uno.UI.Tests.Windows_Globalization
 #else
 			new DecimalFormatter(new[] { "en-us" }, "US");
 #endif
+
+		[TestMethod]
+		public void When_DigitCountIsNegative()
+		{
+			var formatter = new DecimalFormatter();
+
+			Assert.ThrowsExactly<ArgumentException>(() => formatter.IntegerDigits = -1);
+			Assert.ThrowsExactly<ArgumentException>(() => formatter.FractionDigits = -1);
+			Assert.ThrowsExactly<ArgumentException>(() => formatter.SignificantDigits = -1);
+
+			Assert.AreEqual(1, formatter.IntegerDigits);
+			Assert.AreEqual(2, formatter.FractionDigits);
+			Assert.AreEqual(0, formatter.SignificantDigits);
+		}
+
+		[TestMethod]
+		public void When_DigitCountIsZeroOrLarge()
+		{
+			var formatter = new DecimalFormatter { IntegerDigits = 0, FractionDigits = 0, SignificantDigits = 0 };
+			Assert.AreEqual(0, formatter.IntegerDigits);
+
+			formatter.IntegerDigits = 1000;
+			formatter.FractionDigits = 1000;
+			Assert.AreEqual(1000, formatter.IntegerDigits);
+			Assert.AreEqual(1000, formatter.FractionDigits);
+		}
 	}
 }

@@ -9,21 +9,40 @@ namespace Uno.Globalization.NumberFormatting
 {
 	internal partial class FormatterHelper : ISignificantDigitsOption, ISignedZeroOption
 	{
+		private int _integerDigits = 1;
+		private int _fractionDigits = 2;
+		private int _significantDigits;
+
 		public FormatterHelper()
 		{
 		}
 
 		public bool IsDecimalPointAlwaysDisplayed { get; set; }
 
-		public int IntegerDigits { get; set; } = 1;
+		public int IntegerDigits
+		{
+			get => _integerDigits;
+			set => _integerDigits = ValidateDigits(value);
+		}
 
 		public bool IsGrouped { get; set; }
 
-		public int FractionDigits { get; set; } = 2;
+		public int FractionDigits
+		{
+			get => _fractionDigits;
+			set => _fractionDigits = ValidateDigits(value);
+		}
 
 		public bool IsZeroSigned { get; set; }
 
-		public int SignificantDigits { get; set; }
+		public int SignificantDigits
+		{
+			get => _significantDigits;
+			set => _significantDigits = ValidateDigits(value);
+		}
+
+		private static int ValidateDigits(int value)
+			=> value >= 0 ? value : throw new ArgumentException("The digit count cannot be negative.");
 
 		public bool TryValidate(double value, out string text)
 		{
