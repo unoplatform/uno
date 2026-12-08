@@ -58,7 +58,7 @@ with_timeout() {
 
 progress_count() {
 	[ -f "$LOG_FILE" ] || { echo 0; return; }
-	grep -a -c "$PROGRESS_PATTERN" "$LOG_FILE" 2>/dev/null || echo 0
+	grep -a -c "$PROGRESS_PATTERN" "$LOG_FILE" 2>/dev/null || true
 }
 
 last_test() {
