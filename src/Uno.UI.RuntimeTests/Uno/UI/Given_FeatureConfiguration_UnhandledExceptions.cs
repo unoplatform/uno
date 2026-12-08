@@ -237,6 +237,7 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 		{
 			Application.Current.UnhandledException -= Handler;
 			FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = originalFlag;
+			WindowHelper.WindowContent = null;
 		}
 	}
 
