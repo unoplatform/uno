@@ -1,4 +1,4 @@
-﻿// WebGPU device bring-up: the host-facing context factories and the instance/adapter/device/queue they create.
+// WebGPU device bring-up: the host-facing context factories and the instance/adapter/device/queue they create.
 // Names no renderer type — the render backend adopts the device through IWebGpuDeviceContext.
 #nullable disable
 using System;
@@ -38,6 +38,17 @@ internal static class WebGpuContext
 	public static unsafe ISwapChain CreateMetal(nint caMetalLayer, float rasterizationScale)
 		=> new WebGpuSwapChainContext(TextureFormat.Bgra8Unorm, inst => WebGpuSwapChainContext.CreateMetalSurface(inst, caMetalLayer));
 
+	/// <summary>
+	/// Swapchain context for anything that can show a DXGI composition swap chain: wgpu's DX12 backend creates one and
+	/// hands it to <paramref name="swapChainPanelNative"/>, an <c>ISwapChainPanelNative*</c> (a XAML SwapChainPanel or
+	/// the host's own implementation). DX12 only, compiled with FXC, which needs no DLL beyond the OS's.
+	/// </summary>
+	public static unsafe ISwapChain CreateSwapChainPanel(nint swapChainPanelNative, float rasterizationScale)
+		=> new WebGpuSwapChainContext(
+			TextureFormat.Bgra8Unorm,
+			inst => WebGpuSwapChainContext.CreateSwapChainPanelSurface(inst, swapChainPanelNative),
+			new WebGpuInstanceOptions(InstanceBackend.DX12, Dx12Compiler.Fxc));
+
 	/// <summary>Android <c>ANativeWindow</c> swapchain context.</summary>
 	public static unsafe ISwapChain CreateAndroid(nint aNativeWindow, float rasterizationScale)
 		=> new WebGpuSwapChainContext(TextureFormat.Bgra8Unorm, inst => WebGpuSwapChainContext.CreateAndroidSurface(inst, aNativeWindow));
@@ -62,6 +73,9 @@ internal static class WebGpuContext
 		return new WebGpuBrowserGraphicsContext(device, canvasId ?? "");
 	}
 }
+
+/// <summary>The wgpu instance's backends and DX12 shader compiler, for a host that has to pin them.</summary>
+internal readonly record struct WebGpuInstanceOptions(InstanceBackend Backends, Dx12Compiler Dx12Compiler);
 
 /// <summary>
 /// The Uno-provided WebGPU device BRING-UP (the host "GPU-API half"): creates instance/adapter/device/queue and owns
@@ -91,8 +105,20 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 	/// restricts wgpu's adapter enumeration to the named backends — needed e.g. under RenderDoc, whose
 	/// hooks crash multi-backend instance enumeration. Unset keeps wgpu's default (all backends).
 	/// </summary>
-	private static Instance* CreateInstance()
+	private static Instance* CreateInstance(WebGpuInstanceOptions? options = null)
 	{
+		if (options is { } forced)
+		{
+			var forcedExtras = new InstanceExtras
+			{
+				Chain = new ChainedStruct { SType = (SType)NativeSType.STypeInstanceExtras },
+				Backends = forced.Backends,
+				Dx12ShaderCompiler = forced.Dx12Compiler,
+			};
+			var forcedDescriptor = new InstanceDescriptor { NextInChain = &forcedExtras.Chain };
+			return Api.CreateInstance(&forcedDescriptor);
+		}
+
 		if (Environment.GetEnvironmentVariable("UNO_WEBGPU_BACKENDS") is not { Length: > 0 } spec)
 		{
 			return Api.CreateInstance(null);
@@ -130,13 +156,13 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 	/// which wgpu answers by aborting the process. Windows own their SURFACES; this outlives all of them. Returns the
 	/// calling window's surface too, created on the device's instance.
 	/// </summary>
-	internal static WebGpuInitDevice GetShared(TextureFormat colorFormat, SurfaceFactory createSurface, out Surface* surface)
+	internal static WebGpuInitDevice GetShared(TextureFormat colorFormat, SurfaceFactory createSurface, WebGpuInstanceOptions? instanceOptions, out Surface* surface)
 	{
 		lock (_sharedGate)
 		{
 			if (_shared is null)
 			{
-				_shared = new WebGpuInitDevice(colorFormat, createSurface, out surface);
+				_shared = new WebGpuInitDevice(colorFormat, createSurface, instanceOptions, out surface);
 			}
 			else
 			{
@@ -147,11 +173,11 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 		}
 	}
 
-	private WebGpuInitDevice(TextureFormat colorFormat, SurfaceFactory createSurface, out Surface* surface)
+	private WebGpuInitDevice(TextureFormat colorFormat, SurfaceFactory createSurface, WebGpuInstanceOptions? instanceOptions, out Surface* surface)
 	{
 		ColorFormat = colorFormat;
 		EnableNativeLog();
-		Inst = CreateInstance();
+		Inst = CreateInstance(instanceOptions);
 
 		// The adapter has to present to the window: unasked, wgpu can pick one that cannot (its OpenGL adapter for an
 		// X11 window when there is no Vulkan driver), and configuring the surface then aborts the process.

@@ -79,9 +79,11 @@ fn s2l(c: f32) -> f32 { if (c <= 0.04045) { return c / 12.92; } return pow((c + 
 
 	/// <param name="createSurface">Builds the wgpu surface for the platform window, given the instance handle
 	/// (use one of the CreateXxxSurface factories).</param>
-	public WebGpuSwapChainContext(TextureFormat colorFormat, SurfaceFactory createSurface)
+	/// <param name="instanceOptions">Overrides the instance's backends and DX12 compiler; only the first window's
+	/// context creates the shared instance, so later ones can't change them.</param>
+	public WebGpuSwapChainContext(TextureFormat colorFormat, SurfaceFactory createSurface, WebGpuInstanceOptions? instanceOptions = null)
 	{
-		_device = WebGpuInitDevice.GetShared(colorFormat, createSurface, out _surface);
+		_device = WebGpuInitDevice.GetShared(colorFormat, createSurface, instanceOptions, out _surface);
 		if (_surface == null)
 		{
 			throw new InvalidOperationException("Failed to create the wgpu surface for this window.");
@@ -378,6 +380,18 @@ fn s2l(c: f32) -> f32 { if (c <= 0.04045) { return c / 12.92; } return pow((c + 
 			Window = window,
 		};
 		var desc = new SurfaceDescriptor { NextInChain = (ChainedStruct*)&xlib };
+		return Api.InstanceCreateSurface(instance, &desc);
+	}
+
+	/// <summary>A DX12 surface that presents through a composition swap chain given to <paramref name="panelNative"/>.</summary>
+	public static Surface* CreateSwapChainPanelSurface(Instance* instance, IntPtr panelNative)
+	{
+		var panel = new SurfaceSourceSwapChainPanel
+		{
+			Chain = new WGPUChainedStruct { SType = (WGPUSType)SurfaceSourceSwapChainPanel.SilkSType },
+			PanelNative = panelNative,
+		};
+		var desc = new SurfaceDescriptor { NextInChain = (ChainedStruct*)&panel };
 		return Api.InstanceCreateSurface(instance, &desc);
 	}
 

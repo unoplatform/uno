@@ -70,6 +70,17 @@ internal static unsafe partial class Xlate
 			return (WGPUChainedStruct*)d;
 		}
 
+		if (old == SurfaceSourceSwapChainPanel.SilkSType)
+		{
+			// Silk.NET has no struct for it, so callers build the native layout directly.
+			var panel = (SurfaceSourceSwapChainPanel*)s;
+			var d = (SurfaceSourceSwapChainPanel*)a.Alloc(sizeof(SurfaceSourceSwapChainPanel));
+			d->Chain.Next = (IntPtr)Chain(s->Next, ref a);
+			d->Chain.SType = (WGPUSType)SurfaceSourceSwapChainPanel.SType;
+			d->PanelNative = panel->PanelNative;
+			return (WGPUChainedStruct*)d;
+		}
+
 		throw new NotSupportedException($"Silk.NET compatibility: chained struct with SType 0x{old:x} is not translated.");
 	}
 

@@ -18,6 +18,22 @@ internal unsafe struct WGPUNativeDisplayHandle
 	public int Screen;
 }
 
+/// <summary>
+/// wgpu.h's WGPUSurfaceSourceSwapChainPanel (DX12 only): wgpu creates a composition swap chain and hands it to the
+/// <c>ISwapChainPanelNative</c> it is given. The same layout serves the Silk side of the chain.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct SurfaceSourceSwapChainPanel
+{
+	public const int SType = 0x00030009;
+
+	// What callers put in the Silk-side chain: Silk's numbering already uses 0x30009 (QuerySetDescriptorExtras).
+	public const int SilkSType = 0x7F00_5C01;
+
+	public WGPUChainedStruct Chain;
+	public IntPtr PanelNative;
+}
+
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WGPUInstanceExtras
 {
