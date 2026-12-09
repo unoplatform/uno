@@ -184,5 +184,28 @@ namespace Uno.UI.Tests.Foundation
 			Assert.AreEqual("1.50,2.00,3.00,0.10", ((IFormattable)sut).ToString("F2", CultureInfo.InvariantCulture));
 			Assert.AreEqual("Empty.", ((IFormattable)Rect.Empty).ToString("F2", CultureInfo.InvariantCulture));
 		}
+
+		[TestMethod]
+		public void When_Union_With_Empty()
+		{
+			var rect = new Rect(1, 2, 3, 4);
+
+			var fromEmpty = Rect.Empty;
+			fromEmpty.Union(rect);
+			Assert.AreEqual(rect, fromEmpty);
+
+			var withEmpty = rect;
+			withEmpty.Union(Rect.Empty);
+			Assert.AreEqual(rect, withEmpty);
+
+			var both = Rect.Empty;
+			both.Union(Rect.Empty);
+			Assert.IsTrue(both.IsEmpty);
+
+			var two = Rect.Empty;
+			two.Union(rect);
+			two.Union(new Rect(10, 0, 1, 1));
+			Assert.AreEqual(new Rect(1, 0, 10, 6), two);
+		}
 	}
 }

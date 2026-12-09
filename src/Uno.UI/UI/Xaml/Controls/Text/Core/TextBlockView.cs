@@ -5,6 +5,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.BlockLayout;
@@ -61,18 +62,117 @@ internal sealed class TextBlockView : ITextView
 		&& !m_pTextBlock.IsMeasureDirty
 		&& !m_pTextBlock.IsArrangeDirty;
 
-	// Range bounds, selection bounds, insertion positions and hit testing have no TextBlock caller yet.
+	// Gets the physical bounds for a character range within the element.
 	public Rect[] TextRangeToTextBounds(uint startOffset, uint endOffset)
-		=> throw new NotSupportedException("TODO Uno: TextRangeToTextBounds for a TextBlock");
+	{
+		if (!HasLayout || endOffset <= startOffset)
+		{
+			return Array.Empty<Rect>();
+		}
 
+		var view = LayoutView;
+		var start = GetCharacterIndexAt((int)startOffset);
+		var end = Math.Min(GetCharacterIndexAt((int)endOffset), GetLaidOutEnd(view));
+		if (end <= start)
+		{
+			return Array.Empty<Rect>();
+		}
+
+		// One rect per direction run of each line the range touches, in logical order, as WinUI gives them: a run's characters
+		// sit side by side, and its rect is their union, taken in the engine's coordinates and mapped once (the mapping keeps
+		// unions).
+		var bounds = new List<Rect>();
+		var index = start;
+		while (index < end)
+		{
+			var line = view.GetLineAt(index);
+			var lineEnd = Math.Min(end, Math.Max(index + 1, line.start + line.length));
+			var union = Rect.Empty;
+			var unionIsRightToLeft = false;
+			for (var i = index; i < lineEnd; i++)
+			{
+				var position = view.Engine.GetGeometryPosition(i);
+				var rect = position.CharacterRect;
+				var isRightToLeft = (position.Kind & TextGeometryPositionKind.RightToLeft) != 0;
+				if (!union.IsEmpty && isRightToLeft != unionIsRightToLeft)
+				{
+					bounds.Add(view.FromEngine(union));
+					union = Rect.Empty;
+				}
+
+				union.Union(rect);
+				unionIsRightToLeft = isRightToLeft;
+			}
+
+			if (!union.IsEmpty)
+			{
+				bounds.Add(view.FromEngine(union));
+			}
+
+			index = lineEnd;
+		}
+
+		return bounds.ToArray();
+	}
+
+	// Gets the physical bounds for the range occupied by a TextSelection.
 	public Rect[] TextSelectionToTextBounds(IJupiterTextSelection selection)
-		=> throw new NotSupportedException("TODO Uno: TextSelectionToTextBounds for a TextBlock");
+	{
+		// Obtain selection start and end offset, and get range bounds from the PageNode.
+		selection.GetStartTextPosition(out var startPosition);
+		selection.GetEndTextPosition(out var endPosition);
+
+		startPosition.GetOffset(out var startOffset);
+		endPosition.GetOffset(out var endOffset);
+
+		return TextRangeToTextBounds(startOffset, endOffset);
+	}
 
 	public bool IsAtInsertionPosition(uint iTextPosition)
-		=> throw new NotSupportedException("TODO Uno: IsAtInsertionPosition for a TextBlock");
+	{
+		if (!HasLayout || iTextPosition > GetContentLength())
+		{
+			return false;
+		}
+
+		var position = (int)iTextPosition;
+		if (!TryGetCharacterAt(position, out var index))
+		{
+			// A reserved position: only the caret after the last character, or the caret of empty content, is one.
+			return position == GetPositionOfIndex(_characterCount);
+		}
+
+		// Inside a cluster (a surrogate pair, a combining sequence, CRLF) is no place for a caret.
+		return (LayoutView.Engine.GetGeometryPosition(index).Kind & TextGeometryPositionKind.LeadingEdge) != 0;
+	}
 
 	public uint PixelPositionToTextPosition(Point pixelCoordinate, bool bIncludeNewline, out TextGravity gravity)
-		=> throw new NotSupportedException("TODO Uno: PixelPositionToTextPosition for a TextBlock");
+	{
+		gravity = TextGravity.LineForwardCharacterForward;
+		if (!HasLayout)
+		{
+			return 0;
+		}
+
+		var view = LayoutView;
+
+		// The page node and DirectWrite's HitTestPoint hit-test the nearest line: a point above or below the text is on the
+		// first or the last one.
+		pixelCoordinate.Y = view.ClampYToLines(pixelCoordinate.Y);
+		var index = Math.Max(0, view.GetIndexAt(pixelCoordinate, ignoreEndingNewLine: !bIncludeNewline, extendedSelection: true));
+
+		// The end of a line the point is on, rather than the start of the next one: the position after the line's last
+		// character, with backward gravity.
+		if (index > 0 && index < _characterCount && view.GetLineAt(index).start == index
+			&& view.GetLineAt(index - 1) is var previous && previous.start + previous.length == index
+			&& pixelCoordinate.Y < view.GetVisualLine(view.GetLineAt(index).lineIndex).Bounds.Top)
+		{
+			gravity = TextGravity.LineBackwardCharacterBackward;
+			return (uint)(GetPositionOfIndex(index - 1) + 1);
+		}
+
+		return (uint)GetPositionOfIndex(index);
+	}
 
 	public uint GetContentStartPosition() => 0;
 

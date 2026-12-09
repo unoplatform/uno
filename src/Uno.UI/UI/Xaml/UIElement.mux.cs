@@ -877,39 +877,60 @@ namespace Microsoft.UI.Xaml
 			var localRect = new Rect(0, 0, size.X, size.Y);
 			var globalBounds = transform.Transform(localRect);
 
-			if (!ignoreClipping)
-			{
-				// Intersect with the effective clip applied by ancestors (e.g. a ScrollViewer's viewport).
-				// Without this, an element scrolled out of view still reports non-empty bounds and is
-				// wrongly considered on-screen (IsOffscreen == false).
-				// TODO: ignoreClippingOnScrollContentPresenters is not yet honored separately. Every caller
-				// currently passes false, so the full ancestor clip (including ScrollContentPresenters) applies.
-				var clip = Visual.GetTotalClipRectInRootCoordinates(skipPostPaintingClipping);
-
-				var left = Math.Max(globalBounds.Left, clip.Left);
-				var top = Math.Max(globalBounds.Top, clip.Top);
-				var right = Math.Min(globalBounds.Right, clip.Right);
-				var bottom = Math.Min(globalBounds.Bottom, clip.Bottom);
-
-				// Clip to the window viewport too: the composition tree roots at an infinite clip,
-				// so off-window content (e.g. a Popup/Flyout) is otherwise reported as on-screen.
-				if (XamlRoot?.Size is { Width: > 0, Height: > 0 } viewport)
-				{
-					left = Math.Max(left, 0);
-					top = Math.Max(top, 0);
-					right = Math.Min(right, viewport.Width);
-					bottom = Math.Min(bottom, viewport.Height);
-				}
-
-				return right > left && bottom > top
-					? new Rect(left, top, right - left, bottom - top)
-					: default;
-			}
-
-			return globalBounds;
+			// TODO: ignoreClippingOnScrollContentPresenters is not yet honored separately. Every caller
+			// currently passes false, so the full ancestor clip (including ScrollContentPresenters) applies.
+			return ignoreClipping ? globalBounds : ClipToRootViewport(globalBounds, GetRootViewportClip(skipPostPaintingClipping));
 #else
 			return default;
 #endif
+		}
+
+		// A rect in root coordinates, clipped as TransformToWorldSpace clips it when it doesn't ignore clipping.
+		internal Rect ClipToRootViewport(Rect globalBounds)
+			=> ClipToRootViewport(globalBounds, GetRootViewportClip());
+
+		// The area of the root this element's content shows in: its ancestors' clips and the window. It walks the
+		// tree, so a caller clipping many rects gets it once and passes it to ClipToRootViewport(Rect, Rect).
+		internal Rect GetRootViewportClip()
+			=> GetRootViewportClip(skipPostPaintingClipping: true);
+
+		private Rect GetRootViewportClip(bool skipPostPaintingClipping)
+		{
+#if __SKIA__
+			// Intersect with the effective clip applied by ancestors (e.g. a ScrollViewer's viewport).
+			// Without this, an element scrolled out of view still reports non-empty bounds and is
+			// wrongly considered on-screen (IsOffscreen == false).
+			var clip = Visual.GetTotalClipRectInRootCoordinates(skipPostPaintingClipping);
+
+			// Clip to the window viewport too: the composition tree roots at an infinite clip,
+			// so off-window content (e.g. a Popup/Flyout) is otherwise reported as on-screen.
+			if (XamlRoot?.Size is { Width: > 0, Height: > 0 } viewport)
+			{
+				var left = Math.Max(clip.Left, 0);
+				var top = Math.Max(clip.Top, 0);
+				clip = new Rect(
+					left,
+					top,
+					Math.Max(0, Math.Min(clip.Right, viewport.Width) - left),
+					Math.Max(0, Math.Min(clip.Bottom, viewport.Height) - top));
+			}
+
+			return clip;
+#else
+			return default;
+#endif
+		}
+
+		internal static Rect ClipToRootViewport(Rect globalBounds, Rect viewportClip)
+		{
+			var left = Math.Max(globalBounds.Left, viewportClip.Left);
+			var top = Math.Max(globalBounds.Top, viewportClip.Top);
+			var right = Math.Min(globalBounds.Right, viewportClip.Right);
+			var bottom = Math.Min(globalBounds.Bottom, viewportClip.Bottom);
+
+			return right > left && bottom > top
+				? new Rect(left, top, right - left, bottom - top)
+				: default;
 		}
 
 		// WinUI stores fIsProcessingEnterLeave (bit 15) in a DependencyObjectBitFields uint on

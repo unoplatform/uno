@@ -329,6 +329,18 @@ public partial struct Rect : IFormattable
 	/// <param name="rect">The rectangle to union with the current rectangle.</param>
 	public void Union(Rect rect)
 	{
+		// Empty is the union's identity, as in the WinRT projection; its infinite edges would otherwise sum to NaN.
+		if (rect.IsEmpty)
+		{
+			return;
+		}
+
+		if (IsEmpty)
+		{
+			this = rect;
+			return;
+		}
+
 		var left = Math.Min(Left, rect.Left);
 		var right = Math.Max(Left + Width, rect.Right);
 		var top = Math.Min(Top, rect.Top);
