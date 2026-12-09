@@ -49,7 +49,7 @@ codex plugin marketplace add unoplatform/studio
 codex plugin install uno-platform-studio@uno-platform
 ```
 
-For the full skill catalog, update instructions, and other installation options, see [Skills & Plugins](xref:Uno.PlatformStudio.Skills).
+For the full skill catalog, update instructions, and other installation options, see [Use the plugin in OpenAI Codex CLI](xref:Uno.PlatformStudio.Plugin.Codex).
 
 ## Next Steps
 
