@@ -538,10 +538,11 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 		// Flatten the Rect list into a double array (UIA returns flat [X,Y,W,H,...]).
 		var flat = new double[4 * rectangles.Length];
 		var toRoot = _pTextOwner.TransformToVisual(null);
+		var viewportClip = _pTextOwner.GetRootViewportClip();
 		for (int current = 0; current < rectangles.Length; current++)
 		{
 			// Into root space, clipped as TransformToWorldSpace clips (a fully clipped rect stays, as an empty one).
-			var rect = _pTextOwner.ClipToRootViewport(toRoot.TransformBounds(rectangles[current]));
+			var rect = UIElement.ClipToRootViewport(toRoot.TransformBounds(rectangles[current]), viewportClip);
 
 			flat[4 * current] = rect.X;
 			flat[4 * current + 1] = rect.Y;
