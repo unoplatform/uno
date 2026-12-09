@@ -4,20 +4,16 @@ namespace Microsoft.UI.Xaml.Documents;
 
 /// <summary>
 /// Which text decides the edge that <see cref="TextAlignment.DetectFromContent"/> aligns to: its first strong character,
-/// skipping digits and neutral characters. Measured on WinUI for each control.
+/// skipping digits and neutral characters. Measured on WinUI for each control, except a TextBlock's Text (see
+/// <see cref="WholeText"/>), which Uno reads differently on purpose.
 /// </summary>
 internal enum ContentAlignmentRule
 {
 	/// <summary>
-	/// The first paragraph, which ends at a character of bidi class B (a line feed, a carriage return, U+0085, U+2029;
-	/// not U+2028); without a strong character, the flow direction's start. A TextBlock whose content is its Text, as
-	/// CTextBlock::DetermineTextReadingOrderAndAlignment.
-	/// </summary>
-	FirstParagraph,
-
-	/// <summary>
-	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock built from
-	/// inlines, LineBreak included, as TextStore::DetermineParagraphTextReadingOrder.
+	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock, from its
+	/// Text or its inlines, LineBreak included. WinUI reads inlines this way (TextStore::DetermineParagraphTextReadingOrder)
+	/// but only the first paragraph of Text; Uno intentionally reads Text whole too, so Text and the same inlines align
+	/// alike (microsoft/microsoft-ui-xaml#13074).
 	/// </summary>
 	WholeText,
 

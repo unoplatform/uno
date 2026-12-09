@@ -18,7 +18,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 // TextAlignment.DetectFromContent aligns text to the start of its content's direction, set by its first strong
 // character: digits and neutrals don't count. Measured on WinUI, read here from the colour of the ink:
-// - a TextBlock reads its first paragraph, and falls back to its FlowDirection's start;
+// - a TextBlock reads its whole text, set through Text or inlines, and falls back to its FlowDirection's start (WinUI reads
+//   only the first paragraph of a Text: see When_TextBlock_Whole_Text);
 // - a TextBox reads its whole text, and falls back to the left (left to right).
 // Every line of the text takes that one alignment. The right-to-left text is Arabic in a bundled font, so every target
 // draws it.
@@ -154,7 +155,6 @@ public partial class Given_TextAlignment_DetectFromContent
 	[DataRow("123", FlowDirection.LeftToRight, "left")]
 	[DataRow("123", FlowDirection.RightToLeft, "right")]
 	[DataRow("… abc", FlowDirection.RightToLeft, "left")]
-	[DataRow("123\n" + Arabic, FlowDirection.LeftToRight, "left,left")]
 	[DataRow(Arabic + "\n123", FlowDirection.LeftToRight, "right,right")]
 	[DataRow("abc\n" + Arabic, FlowDirection.RightToLeft, "left,left")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
@@ -264,17 +264,13 @@ public partial class Given_TextAlignment_DetectFromContent
 	[TestMethod]
 	[DataRow("inline LineBreak", FlowDirection.LeftToRight, "right,right")]
 	[DataRow("line feed in an inline", FlowDirection.LeftToRight, "right,right")]
-	[DataRow("Text with a line feed", FlowDirection.LeftToRight, "left,left")]
-	[DataRow("Text with CR LF", FlowDirection.LeftToRight, "left,left")]
-	[DataRow("Text with U+2029", FlowDirection.LeftToRight, "left,left")]
-	[DataRow("Text with U+0085", FlowDirection.LeftToRight, "left,left")]
 	[DataRow("Text with U+2028", FlowDirection.LeftToRight, "right,right")]
 	[DataRow("Text with a line feed", FlowDirection.RightToLeft, "right,right")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
 	public async Task When_TextBlock_Line_Breaks(string content, FlowDirection flowDirection, string sides)
 	{
-		// "!? ", a break, then Arabic. A TextBlock set through Text reads its first paragraph, which a line feed, a carriage
-		// return, U+2029 or U+0085 ends (not U+2028); a TextBlock built from inlines reads all of it, LineBreak included.
+		// "!? ", a break, then Arabic: the whole text counts, LineBreak included (the rows WinUI shares; a line feed in Text,
+		// left to right, is in When_TextBlock_Whole_Text).
 		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
 		switch (content)
 		{
@@ -354,26 +350,72 @@ public partial class Given_TextAlignment_DetectFromContent
 		}
 	}
 
+	// "!? ", a line feed, then Arabic.
+	private const string NeutralFirstLine = "!? \n" + Arabic;
+
+	// A date, then a line of English: a right-to-left app's label.
+	private const string DateFirstLine = "09/12/2026\nMeeting moved.";
+
 	[TestMethod]
-	[DataRow("Text", "left,left")]
-	[DataRow("Text, Clip trimming", "right,right")]
-	[DataRow("Text, a CharacterSpacing of its own", "right,right")]
-	[DataRow("Text, a CharacterSpacing of 0 of its own", "left,left")]
-	[DataRow("an app's Run, then Text", "left,left")]
-	[DataRow("Text, then its Run edited", "right,right")]
-	[DataRow("a Run, then the same Text", "left,left")]
+	[DataRow("Text", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text", "!? \r\n" + Arabic, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text", "!? \u2029" + Arabic, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text", "!? \u0085" + Arabic, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text", "123\n" + Arabic, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text, Clip trimming", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text, a CharacterSpacing of its own", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text, a CharacterSpacing of 0 of its own", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("an app's Run, then Text", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text, then its Run edited", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("a Run, then the same Text", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text", DateFirstLine, FlowDirection.RightToLeft, "left,left")]
+	[DataRow("a Run", DateFirstLine, FlowDirection.RightToLeft, "left,left")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // microsoft/microsoft-ui-xaml#13074
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
-	public async Task When_TextBlock_Text_Mode(string content, string sides)
+	public async Task When_TextBlock_Whole_Text(string content, string text, FlowDirection flowDirection, string sides)
 	{
-		// WinUI reads the first paragraph only while the TextBlock is on its plain-text path (CTextBlock::ResolveTextMode):
-		// every Text set puts it there; inlines of the app's own, a CharacterSpacing of its own other than 0 and Clip
-		// trimming take it off (measured). "!? ", a line feed, then Arabic, left to right.
-		var text = "!? \n\u0645\u0631\u062D\u0628\u0627";
-		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
+		// The first strong character of the whole text decides, however the TextBlock was filled: a label doesn't move with
+		// the way it was set. WinUI reads only the first paragraph while the TextBlock is on its plain-text path, and gives
+		// these rows (measured, When_TextBlock_Text_Mode_On_WinUI): "left,left" for every left-to-right row but Clip
+		// trimming, a CharacterSpacing of its own and an edited Run; "right,right" for the date line in Text.
+		await AssertTextBlockSides(content, text, flowDirection, sides);
+	}
+
+	[TestMethod]
+	[DataRow("Text", NeutralFirstLine, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text", "!? \r\n" + Arabic, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text", "!? \u2029" + Arabic, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text", "!? \u0085" + Arabic, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text", "123\n" + Arabic, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text, Clip trimming", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text, a CharacterSpacing of its own", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("Text, a CharacterSpacing of 0 of its own", NeutralFirstLine, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("an app's Run, then Text", NeutralFirstLine, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text, then its Run edited", NeutralFirstLine, FlowDirection.LeftToRight, "right,right")]
+	[DataRow("a Run, then the same Text", NeutralFirstLine, FlowDirection.LeftToRight, "left,left")]
+	[DataRow("Text", DateFirstLine, FlowDirection.RightToLeft, "right,right")]
+	[DataRow("a Run", DateFirstLine, FlowDirection.RightToLeft, "left,left")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)] // microsoft/microsoft-ui-xaml#13074
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
+	public async Task When_TextBlock_Text_Mode_On_WinUI(string content, string text, FlowDirection flowDirection, string sides)
+	{
+		// WinUI's own split, kept as a record of it: WinUI reads only the first paragraph, which a line feed, a carriage
+		// return, U+2029 or U+0085 ends, while the TextBlock is on its plain-text path (CTextBlock::ResolveTextMode). Every
+		// Text set puts it there; inlines of the app's own, a CharacterSpacing of its own other than 0 and Clip trimming take
+		// it off. Uno reads the whole text in every case (When_TextBlock_Whole_Text).
+		await AssertTextBlockSides(content, text, flowDirection, sides);
+	}
+
+	private static async Task AssertTextBlockSides(string content, string text, FlowDirection flowDirection, string sides)
+	{
+		var sut = new TextBlock { Width = 300, FontSize = 20, FontFamily = ArabicFont, FlowDirection = flowDirection, TextAlignment = TextAlignment.DetectFromContent, Foreground = new SolidColorBrush(Colors.Red) };
 		switch (content)
 		{
 			case "Text":
 				sut.Text = text;
+				break;
+			case "a Run":
+				sut.Inlines.Add(new Run { Text = text });
 				break;
 			case "Text, Clip trimming":
 				sut.TextTrimming = TextTrimming.Clip;
@@ -403,7 +445,7 @@ public partial class Given_TextAlignment_DetectFromContent
 
 		try
 		{
-			AssertSides(await InkLines(await Load(sut)), sides, $"TextBlock, {content}");
+			AssertSides(await InkLines(await Load(sut)), sides, $"TextBlock, {content}, \"{text}\", {flowDirection}");
 		}
 		finally
 		{

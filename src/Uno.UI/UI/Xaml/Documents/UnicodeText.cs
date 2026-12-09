@@ -56,13 +56,6 @@ internal readonly partial struct UnicodeText : IParsedText
 	// count (see ContentAlignmentRule).
 	private static bool IsContentRightToLeft(string text, FlowDirection flowDirection, ContentAlignmentRule rule)
 	{
-		if (rule is ContentAlignmentRule.FirstParagraph)
-		{
-			// Only the first paragraph counts: read up to its separator, not the whole text.
-			var end = text.AsSpan().IndexOfAny(BidiParagraphSeparators);
-			return IsRightToLeftParagraph(end < 0 ? text : text[..end], flowDirection);
-		}
-
 		if (text.AsSpan().IndexOfAny(BidiParagraphSeparators) >= 0)
 		{
 			text = string.Create(text.Length, text, static (span, source) =>
