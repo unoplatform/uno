@@ -60,7 +60,7 @@ test('decide: description fits a commit status', async () => {
 test('state round-trips, including text that would close an HTML comment', () => {
 	const state = { version: 1, waivers: { title: { reason: 'evil --> <script>x</script> “quotes” é', by: 'someone', at: '2026-12-02T00:00:00Z' } } };
 	const serialized = serializeState(state);
-	assert.doesNotMatch(serialized.slice(4, -4), /-->/);
+	assert.doesNotMatch(serialized.slice(4, -4), /--!?>/);
 	assert.deepEqual(parseState(`foo\n${serialized}\nbar`), state);
 });
 
@@ -167,4 +167,20 @@ test('renderCommandReply and sanitize neutralize mentions and HTML', () => {
 	assert.equal(sanitize('hi @team <img>\nnext'), 'hi @​team &lt;img&gt; next');
 	const reply = renderCommandReply([{ ok: false, command: '/intake ignore @x', message: 'Nope' }], '/intake');
 	assert.match(reply, /⚠️ `\/intake ignore @​x`: Nope/);
+});
+
+test('renderDashboard escapes pipes and backslashes so rows stay single cells', () => {
+	const tricky = 'a | b \\| c';
+	const results = [
+		{ id: 'title', title: 'T', help: '', status: 'fail', summary: tricky, draftOnFail: true, waiver: null },
+		{ id: 'issue-linked', title: 'I', help: '', status: 'fail', summary: '', draftOnFail: true, waiver: { reason: tricky, by: 'bo|b', at: 't' } },
+	];
+	const decision = decide(results, { enforce: true, isDraft: false });
+	const body = renderDashboard({ results, decision, state: emptyState(), enforce: true, trigger: '/intake' });
+	const rows = body.split('\n').filter(l => /^\| (❌|🙈) /.test(l));
+	assert.equal(rows.length, 2);
+	for (const r of rows) {
+		assert.equal(r.match(/(?<!\\)(?:\\\\)*\|/g).length, 4, r);
+	}
+	assert.ok(rows[0].includes('a \\| b \\\\\\| c'));
 });
