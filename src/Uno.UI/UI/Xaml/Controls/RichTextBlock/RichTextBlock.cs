@@ -232,13 +232,13 @@ namespace Microsoft.UI.Xaml.Controls
 		};
 
 		// CRichTextBlock::OnHolding: the selection manager's, which focuses the block for a touch hold.
-		private static readonly HoldingEventHandler OnSelectionHolding = (object sender, HoldingRoutedEventArgs e) =>
+		private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
 		{
-			if (sender is RichTextBlock that && that.IsTextSelectionEnabled && that._pSelectionManager is { } manager && that._pTextView is { } view)
+			if (IsTextSelectionEnabled && _pSelectionManager is { } manager && _pTextView is { } view)
 			{
-				manager.OnHolding(that, e, view);
+				manager.OnHolding(this, args, view);
 			}
-		};
+		}
 
 		private static readonly PointerEventHandler OnPointerPressed = (object sender, PointerRoutedEventArgs e) =>
 		{
@@ -617,7 +617,11 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
 					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
-					InsertHandler(HoldingEvent, OnSelectionHolding);
+					if (IsTextSelectionEnabled)
+					{
+						// IsTextSelectionEnabled defaults to true, so its changed callback, which turns holds on, may never run.
+						EnsureContextMenuGesturesEnabled();
+					}
 				}
 				else
 				{
@@ -630,7 +634,6 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
 					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
-					RemoveHandler(HoldingEvent, OnSelectionHolding);
 				}
 			}
 		}
