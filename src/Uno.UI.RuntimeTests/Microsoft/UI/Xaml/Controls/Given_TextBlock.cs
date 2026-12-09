@@ -2153,8 +2153,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
-			Assert.AreEqual(new TextBlock.Range(0, 0), sut.Selection);
-			Assert.AreEqual("", sut.SelectedText);
+			if (change is "Inlines" or "RunText")
+			{
+				// CTextBlock::OnContentChanged collapses the selection but keeps the manager, so the drag goes on in the new text.
+				var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+				Assert.IsTrue(end <= newText.Length, $"The selection {sut.Selection} is past the text '{newText}'.");
+				Assert.AreEqual(newText[start..end], sut.SelectedText);
+			}
+			else
+			{
+				// A Text set replaces the inlines (CTextBlock::SetTextToInlineCollection), which ends the drag.
+				Assert.AreEqual(new TextBlock.Range(0, 0), sut.Selection);
+				Assert.AreEqual("", sut.SelectedText);
+			}
 		}
 
 		// The text gets shorter, and a gesture lands near the old end before the next measure rebuilds the layout, which
@@ -3584,13 +3595,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 		}
 
+		// The right-to-left rows guard the engine's end-of-text answer below the text; only the left-to-right rows need the
+		// hidden-text exception to the nearest-line clamp.
 		[TestMethod]
-		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap)]
-		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap)]
-		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap)]
-		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap)]
-		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap)]
-		public async Task When_Pointer_Selection_Lines_Trimmed(TextTrimming textTrimming, int maxLines, TextWrapping textWrapping)
+		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		public async Task When_Pointer_Selection_Lines_Trimmed(TextTrimming textTrimming, int maxLines, TextWrapping textWrapping, FlowDirection flowDirection)
 		{
 			var SUT = new TextBlock
 			{
@@ -3598,10 +3616,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				TextTrimming = textTrimming,
 				TextWrapping = textWrapping,
 				MaxLines = maxLines,
+				FlowDirection = flowDirection,
 				LineHeight = 20,
 				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
 				IsTextSelectionEnabled = true,
-				Text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar."
+				Text = flowDirection == FlowDirection.RightToLeft
+					? string.Concat(Enumerable.Repeat("שלום עולם ", 60)) + "סוף"
+					: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar.",
 			};
 
 			var bounds = await UITestHelper.Load(new Border { Child = SUT });
@@ -3613,7 +3634,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			mouse.Press(bounds.GetCenter());
 			await UITestHelper.WaitForIdle();
-			mouse.MoveTo(new Point(bounds.Right + 10, bounds.Bottom + 10));
+			// Below the text and past its end: right of it for left-to-right text, left of it for right-to-left.
+			mouse.MoveTo(new Point(flowDirection == FlowDirection.RightToLeft ? bounds.Left - 10 : bounds.Right + 10, bounds.Bottom + 10));
 			await UITestHelper.WaitForIdle();
 			mouse.Release();
 			await UITestHelper.WaitForIdle();
