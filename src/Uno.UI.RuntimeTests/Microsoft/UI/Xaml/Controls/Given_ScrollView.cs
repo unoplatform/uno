@@ -63,6 +63,7 @@ public class Given_ScrollView
 	/// <summary>A precision touchpad reports wheel deltas finer than one 120-unit detent, and each must still scroll.</summary>
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24730")]
+	[PlatformSensitive]
 	public async Task When_Wheel_Delta_Below_A_Detent_Then_Scrolls()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -84,6 +85,7 @@ public class Given_ScrollView
 	/// </summary>
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24730")]
+	[PlatformSensitive]
 	public async Task When_Wheel_Inertia_Then_Recorded_Frame_Shows_Tracker_Position()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -139,6 +141,7 @@ public class Given_ScrollView
 	/// (CInteractionTracker::ScrollToPosition in the lifted compositor).
 	/// </summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Notch_Then_Follows_The_WinUI_Curve()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -151,6 +154,7 @@ public class Given_ScrollView
 
 	/// <summary>A notch clamped at the end shortens the curve by the share of it that is left (CalculatePositionAnimationDuration).</summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Notch_Clamped_At_The_End_Then_Curve_Is_Shortened()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -168,6 +172,7 @@ public class Given_ScrollView
 
 	/// <summary>A notch arriving mid-motion moves the running target, so no notch is lost (ProcessMousewheelManipulation).</summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Notches_In_A_Row_Then_Each_Moves_The_Target()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -187,6 +192,7 @@ public class Given_ScrollView
 
 	/// <summary>A notch against the motion moves the running target back rather than stopping it.</summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Notch_Reverses_Mid_Motion_Then_Returns_To_Start()
 	{
 		var (sut, bounds) = await LoadTallScrollView();
@@ -262,6 +268,7 @@ public class Given_ScrollView
 	/// background, so the gap hits it rather than falling through to the root.
 	/// </summary>
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Wheel_Over_Gap_In_Content_Then_Scrolls()
 	{
 		var items = new StackPanel { Spacing = 100 };

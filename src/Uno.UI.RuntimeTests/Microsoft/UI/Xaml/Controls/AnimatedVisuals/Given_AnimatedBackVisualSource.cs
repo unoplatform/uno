@@ -61,6 +61,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Rendered_At_Progress_Zero()
 	{
@@ -109,6 +110,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Hosted_In_AnimatedVisualPlayer()
 	{
@@ -151,6 +153,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Player_Smaller_Than_Natural_Size()
 	{
@@ -200,6 +203,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Inside_Button()
 	{
@@ -245,6 +249,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_SetProgress_Updates_Visual()
 	{
@@ -295,6 +300,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Foreground_Changes_Color_Updates()
 	{
@@ -386,6 +392,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_PlayAsync_Renders_Final_State()
 	{
@@ -730,6 +737,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_ChevronUpDownSmall_Strokes_With_Default_Thickness()
 	{
@@ -777,6 +785,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_AnimatedIcon_State_Changes_Plays_Animation()
 	{
@@ -908,6 +917,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_PlayAsync_From_Button_Click()
 	{
@@ -1042,6 +1052,7 @@ public class Given_AnimatedBackVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_ContainerShape_Renders_Children()
 	{
