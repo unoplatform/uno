@@ -8,6 +8,7 @@ const { PR_TYPES, parsePrType } = require('./pr-type');
 const issueLinked = require('./checks/issue-linked');
 const prType = require('./checks/pr-type');
 const testsChanged = require('./checks/tests-changed');
+const breakingChange = require('./checks/breaking-change');
 const title = require('./checks/title');
 const mergeable = require('./checks/mergeable');
 const targetBranch = require('./checks/target-branch');
@@ -51,8 +52,8 @@ test('issue-linked: fails for the empty template line and refs inside comments',
 	assert.equal(issueLinked.evaluate(ctx({ body: 'Color is &#35;fff and C# rocks', files: ['src/a.cs'] })).status, 'fail');
 });
 
-const FEATURE_DOCS = '## PR Type:\n- [x] ✨ Feature\n- [x] 📚 Documentation content changes';
-const DOCS_ONLY = '## PR Type:\n- [x] 📚 Documentation content changes';
+const FEATURE_DOCS = '## PR Type:\n- [x] ✨ Feature\n- [x] 📚 Documentation';
+const DOCS_ONLY = '## PR Type:\n- [x] 📚 Documentation';
 
 test('issue-linked: skipped only when every changed file is docs', () => {
 	assert.equal(issueLinked.evaluate(ctx({ body: DOCS_ONLY, files: ['doc/articles/a.md'] })).status, 'skip');
@@ -61,39 +62,44 @@ test('issue-linked: skipped only when every changed file is docs', () => {
 	assert.equal(issueLinked.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix', files: ['doc/articles/a.md', 'README.md'] })).status, 'skip');
 });
 
-test('pr-type: documentation may be ticked next to the primary type', () => {
-	const both = prType.evaluate(ctx({ body: FEATURE_DOCS }));
-	assert.equal(both.status, 'pass');
-	assert.equal(both.summary, 'Feature + Documentation content changes');
+test('pr-type: any number of ticked types passes', () => {
+	const several = prType.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🐞 Bugfix\n- [x] 🪟 WinUI port or alignment\n- [x] 📚 Documentation' }));
+	assert.equal(several.status, 'pass');
+	assert.equal(several.summary, 'Feature + Bugfix + WinUI port or alignment + Documentation');
 	assert.equal(prType.evaluate(ctx({ body: DOCS_ONLY })).status, 'pass');
-	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🐞 Bugfix\n- [x] 📚 Documentation content changes' })).status, 'fail');
-	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🧪 Tests only' })).status, 'fail');
+	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'pass');
 });
 
-test('pr-type: exactly one box', () => {
-	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'pass');
+test('pr-type: fails without a ticked or kept type', () => {
 	const untouched = `## PR Type:\n${PR_TYPES.map(t => `- [ ] ${t.title}`).join('\n')}`;
 	assert.equal(prType.evaluate(ctx({ body: untouched })).status, 'fail');
 	assert.equal(prType.evaluate(ctx({ body: '## PR Type:\n- [ ] 🐞 Bugfix' })).status, 'pass', 'other boxes deleted');
-	const two = prType.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix\n- [x] ✨ Feature' }));
-	assert.equal(two.status, 'fail');
-	assert.match(two.summary, /Bugfix, Feature/);
 	assert.equal(prType.evaluate(ctx({ body: 'no template' })).status, 'fail');
 });
 
-test('tests-changed: required for bugfix and feature only', () => {
+test('tests-changed: required for bug fixes, features and WinUI ports', () => {
 	assert.equal(testsChanged.evaluate(ctx({ files: ['src/Uno.UI/UI/Xaml/Controls/Button.cs'] })).status, 'fail');
 	assert.equal(testsChanged.evaluate(ctx({ files: ['src/Uno.UI/a.cs', 'src/Uno.UI.RuntimeTests/Tests/Given_Button.cs'] })).status, 'pass');
 	assert.equal(testsChanged.evaluate(ctx({ files: ['src/SamplesApp/UITests.Shared/Foo.xaml'] })).status, 'pass');
-	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] 🏗️ Build or CI related changes', files: ['build/a.yml'] })).status, 'skip');
+	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] 🪟 WinUI port or alignment', files: ['src/a.mux.cs'] })).status, 'fail');
+	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] 🏗️ Build, CI or project automation', files: ['build/a.yml'] })).status, 'skip');
+	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] ⚡ Performance improvement', files: ['src/a.cs'] })).status, 'skip');
 	assert.equal(testsChanged.evaluate(ctx({ files: [{ filename: 'src/Uno.UI.Tests/Old.cs', status: 'removed' }] })).status, 'fail');
 });
 
-test('tests-changed: a docs companion does not exempt a feature or bug fix', () => {
+test('tests-changed: other ticked types do not exempt a feature or bug fix', () => {
 	assert.equal(testsChanged.evaluate(ctx({ body: FEATURE_DOCS, files: ['src/Uno.UI/a.cs', 'doc/articles/a.md'] })).status, 'fail');
 	assert.equal(testsChanged.evaluate(ctx({ body: FEATURE_DOCS, files: ['src/Uno.UI/a.cs', 'src/Uno.UI.RuntimeTests/T.cs'] })).status, 'pass');
+	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] ⚡ Performance improvement\n- [x] 🐞 Bugfix', files: ['src/a.cs'] })).status, 'fail');
 	assert.equal(testsChanged.evaluate(ctx({ body: DOCS_ONLY, files: ['doc/articles/a.md'] })).status, 'skip');
-	assert.equal(testsChanged.evaluate(ctx({ body: '## PR Type:\n- [x] ✨ Feature\n- [x] 🐞 Bugfix', files: ['src/a.cs'] })).status, 'skip');
+});
+
+test('breaking-change: needs a description only when ticked', () => {
+	const breaking = what => `## What changed? 🚀\n\n<!-- describe -->\n${what}\n\n## PR Type:\n- [x] ✨ Feature\n- [x] 💥 Breaking change`;
+	assert.equal(breakingChange.evaluate(ctx({ body: breaking('Removes `Foo`. Use `Bar` instead.') })).status, 'pass');
+	assert.equal(breakingChange.evaluate(ctx({ body: breaking('') })).status, 'fail');
+	assert.equal(breakingChange.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'skip');
+	assert.equal(breakingChange.draftOnFail, false);
 });
 
 test('public-api-docs: ticking documentation is not enough, a doc file must change', async () => {

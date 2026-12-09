@@ -12,7 +12,7 @@ node --test ".github/scripts/**/*.test.js"
 
 | File | Purpose |
 |---|---|
-| `pr-type.js` | Parses the **PR Type** checkboxes of `.github/pull_request_template.md`; maps types to `kind/*` labels |
+| `pr-type.js` | Parses the **PR Type** checkboxes of `.github/pull_request_template.md`; maps types to labels |
 | `kind-label.js` | Adds the `kind/*` label (`labeler.yml` workflow) |
 | `config.js` | Status name, comment trigger, CI check names, allowed base branches, exempt bots, forbidden files |
 | `checks/` | One file per dashboard check; `checks/index.js` is the registry |
@@ -49,10 +49,11 @@ To avoid flapping:
 
 | Id | Title | Waivable | Drafts |
 |---|---|---|---|
-| `pr-type` | One primary PR type (Documentation may be ticked next to it) | yes | yes |
+| `pr-type` | At least one PR type ticked (or the other boxes deleted) | yes | yes |
 | `issue-linked` | Issue linked (`#N`, `owner/repo#N` or an issue URL; skipped when only docs files change) | yes | yes |
 | `title` | Conventional Commit title | yes | yes |
-| `tests-changed` | Test or sample included (primary type bug fix or feature) | yes | yes |
+| `tests-changed` | Test or sample included (when bug fix, feature or WinUI port is ticked) | yes | yes |
+| `breaking-change` | Breaking change described under What changed? (when ticked) | yes | no |
 | `public-api-docs` | Docs for new Uno API | yes | no |
 | `forbidden-files` | No forbidden files | yes | yes |
 | `target-branch` | Targets `master`, `release/*`, or another open PR's branch | yes | yes |
@@ -98,7 +99,7 @@ module.exports = {
 |---|---|
 | `ctx.pr` | `{ number, title, body, draft, author, authorAssociation, baseRef, headSha, headRepo, mergeable, mergeableState, labels }` |
 | `ctx.files` | `[{ filename, status, additions, deletions, patch }]` |
-| `ctx.prType` | `parsePrType(body)`: `{ found, types, format, primary, companions, error }`. Use `primary` for type-based logic: `types` may also hold the docs companion |
+| `ctx.prType` | `parsePrType(body)`: `{ found, types, format, error }`. `types` holds every ticked type; `needsTests` and `isDocsOnly` in `pr-type.js` answer the common questions |
 | `ctx.ci` | `{ state: 'success' \| 'failure' \| 'pending' \| 'missing', failed }` |
 | `ctx.checkRuns` | latest run per check name on the head SHA |
 | `ctx.stackParent` | `{ number }` when the base branch is another open PR's head |

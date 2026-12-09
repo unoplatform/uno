@@ -1,7 +1,7 @@
 'use strict';
 
 const { pass, fail, skip } = require('./helpers');
-const { getType } = require('../pr-type');
+const { needsTests } = require('../pr-type');
 
 // "RuntimeTests", "Uno.UI.Tests", "tests/", "foo.test.js" but not "latest" or "Contest".
 const TEST_SEGMENT = /(?:^|[^A-Za-z]|(?<=[a-z]))Tests?(?![a-z])|(?:^|[^A-Za-z])tests?(?![a-z])/;
@@ -14,10 +14,10 @@ function isTestOrSample(filename) {
 module.exports = {
 	id: 'tests-changed',
 	title: 'Test or sample included',
-	help: 'Bug fixes and features need a runtime test, unit test, UI test or SamplesApp sample. See [creating tests](https://platform.uno/docs/articles/contributing/guidelines/creating-tests.html).',
+	help: 'Bug fixes, features and WinUI ports need a runtime test, unit test, UI test or SamplesApp sample. See [creating tests](https://platform.uno/docs/articles/contributing/guidelines/creating-tests.html).',
 	evaluate(ctx) {
-		if (!getType(ctx.prType.primary)?.needsTests) {
-			return skip('Only required for bug fixes and features');
+		if (!needsTests(ctx.prType)) {
+			return skip('Only required for bug fixes, features and WinUI ports');
 		}
 		const tests = ctx.files.filter(f => f.status !== 'removed' && isTestOrSample(f.filename));
 		return tests.length > 0

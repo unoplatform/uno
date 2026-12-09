@@ -18,6 +18,7 @@ const CHECKS = [
 	require('./issue-linked'),
 	require('./title'),
 	require('./tests-changed'),
+	require('./breaking-change'),
 	require('./public-api-docs'),
 	require('./forbidden-files'),
 	require('./target-branch'),
