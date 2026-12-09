@@ -352,7 +352,11 @@ namespace SampleControl.Presentation
 					_log.Debug($"Generating tests for {tests.Length} test in {folderName}");
 				}
 
-				List<string> unstableCaptures = new();
+				// Read by Uno.UI.TestComparer, which reports changes to these screenshots as unstable.
+				// Appended as it goes, so a run that times out or crashes still keeps what it found.
+				var unstableCapturesPath = Path.Join(rootFolder.Path, "unstable-captures.txt");
+				File.WriteAllText(unstableCapturesPath, "");
+				var unstableCount = 0;
 
 				for (int i = 0; i < tests.Length; i++)
 				{
@@ -415,7 +419,8 @@ namespace SampleControl.Presentation
 								).AsTask(ct);
 							if (!await GenerateStableBitmap(ct, file, content))
 							{
-								unstableCaptures.Add(file.Name);
+								File.AppendAllLines(unstableCapturesPath, [file.Name]);
+								unstableCount++;
 							}
 
 							try
@@ -426,7 +431,8 @@ namespace SampleControl.Presentation
 									).AsTask(ct);
 								if (!await GenerateStableBitmap(ct, file, content))
 								{
-									unstableCaptures.Add(file.Name);
+									File.AppendAllLines(unstableCapturesPath, [file.Name]);
+									unstableCount++;
 								}
 							}
 							finally
@@ -463,9 +469,7 @@ namespace SampleControl.Presentation
 
 				ContentPhone = null;
 
-				// Read by Uno.UI.TestComparer, which reports changes to these screenshots as unstable.
-				File.WriteAllLines(Path.Join(rootFolder.Path, "unstable-captures.txt"), unstableCaptures);
-				Console.WriteLine($"{unstableCaptures.Count} screenshots never settled: {string.Join(", ", unstableCaptures)}");
+				Console.WriteLine($"{unstableCount} screenshots never settled, listed in {unstableCapturesPath}.");
 
 				if (_log.IsEnabled(LogLevel.Debug))
 				{
