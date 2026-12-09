@@ -113,7 +113,7 @@ public class Given_AccessibleGeometry
 	[DataRow("RotationAngle")]
 	[DataRow("RotationAxis")]
 	[DataRow("CenterPoint")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Composition_Transform_Changes_Then_Semantic_Rect_Follows(string property)
 	{
 #if HAS_UNO
@@ -202,7 +202,7 @@ public class Given_AccessibleGeometry
 	[DataRow(true, false)]
 	[DataRow(true, true)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24280")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_AutoSuggestBox_Or_Ancestor_Transforms_Then_Inner_TextBox_Rect_Follows(bool transformPrunedAncestor, bool rotate)
 	{
 #if HAS_UNO
@@ -254,7 +254,7 @@ public class Given_AccessibleGeometry
 	[RunsOnUIThread]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Child_Added_To_Transformed_Semantic_Parent_Then_Rect_Matches_Layout(bool rotate)
 	{
 #if HAS_UNO
@@ -300,7 +300,7 @@ public class Given_AccessibleGeometry
 	[RunsOnUIThread]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ListView_Is_Transformed_Then_Virtualized_Item_Rect_Follows(bool transformBeforeLoad)
 	{
 #if HAS_UNO
@@ -351,7 +351,7 @@ public class Given_AccessibleGeometry
 	[RunsOnUIThread]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Offset_ComboBox_DropDown_Transforms_And_Realizes_Items_Then_Rects_Match_Layout(bool rotate)
 	{
 #if HAS_UNO
@@ -425,7 +425,7 @@ public class Given_AccessibleGeometry
 	[RunsOnUIThread]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Open_ComboBox_Removes_Or_Moves_Explicit_Item_Then_Region_Matches_Items(bool move)
 	{
 #if HAS_UNO
@@ -509,7 +509,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Repeater_Index_Changes_Then_Recycling_Cleans_Current_Ownership()
 	{
 #if HAS_UNO
@@ -624,7 +624,7 @@ public class Given_AccessibleGeometry
 	[DataRow(100, false)]
 	[DataRow(1, true)]
 	[DataRow(100, true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Semantic_Scroll_Port_Scrolls_Then_No_Semantic_Descendant_Is_Repositioned(int depth, bool horizontal)
 	{
 #if HAS_UNO
@@ -704,7 +704,7 @@ public class Given_AccessibleGeometry
 	[DataRow(100, false)]
 	[DataRow(1, true)]
 	[DataRow(100, true)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Scroll_Port_Without_Semantic_Node_Scrolls_Then_Each_Semantic_Descendant_Is_Positioned_Once(int depth, bool horizontal)
 	{
 #if HAS_UNO
@@ -775,7 +775,7 @@ public class Given_AccessibleGeometry
 	[DataRow(100, "Shift")]
 	[DataRow(100, "Translate")]
 	[DataRow(100, "Scale")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Nested_Chain_Geometry_Changes_Then_Each_Semantic_Node_Is_Positioned_At_Most_Once(int depth, string change)
 	{
 #if HAS_UNO
@@ -850,7 +850,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Rotated_Semantic_Parent_Is_Resized_Then_Child_Rect_Follows()
 	{
 #if HAS_UNO
@@ -898,7 +898,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Semantic_Subtree_Refreshed_Then_Root_Rect_And_Hidden_State_Are_Preserved()
 	{
 #if HAS_UNO
@@ -1124,7 +1124,7 @@ public class Given_AccessibleGeometry
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24280")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Pruned_Ancestor_Moves_Then_Semantic_Rect_Follows()
 	{
 		var button = new Button { Content = "Target" };
@@ -1161,7 +1161,7 @@ public class Given_AccessibleGeometry
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24280")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Nested_Ancestors_Are_Transformed_Then_Semantic_Rect_Follows()
 	{
 		var button = new Button { Content = "Target" };
@@ -1198,7 +1198,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24280")]
 	public async Task When_Ancestor_Is_Scaled_Then_Semantic_Rect_Is_Scaled()
 	{
@@ -1234,7 +1234,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Text_Controls_Are_Loaded_Then_Each_Owns_Its_Semantic_Node()
 	{
 		var autoSuggestBox = new AutoSuggestBox { Width = 200 };
