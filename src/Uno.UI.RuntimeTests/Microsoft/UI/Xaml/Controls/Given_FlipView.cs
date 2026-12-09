@@ -59,6 +59,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_Given_Infinite_Width()
 		{
@@ -102,6 +103,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Background_Color()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -500,6 +502,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		// Skia-WASM: wheel notches are dropped so the index never reaches the last item, see https://github.com/unoplatform/uno/issues/24145
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformSensitive]
 		public async Task When_ScrollWheel()
 		{
 			var flipView = new FlipView()
@@ -685,6 +688,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaMacOS)]
 		// The same flakiness shows on the GPU-less WebGPU CI agents.
 		[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+		[PlatformSensitive]
 		public async Task When_TouchFlick_Then_FlipOneItem()
 		{
 			var flipView = new FlipView()

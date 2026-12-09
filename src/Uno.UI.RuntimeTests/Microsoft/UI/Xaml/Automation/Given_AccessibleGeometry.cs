@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// accessibility before building its tree, so the one-shot build-time path (CreateAOM) is out of scope here.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleGeometry
 {
 #if HAS_UNO

@@ -65,6 +65,7 @@ public class Given_HighContrastAdjustment
 
 #if HAS_UNO
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Auto_Overrides_Combined_Opacity()
 	{
@@ -144,6 +145,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Application_Adjustment_Changes_Opacity_Live()
 	{
@@ -194,6 +196,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Parent_Adjustment_Changes_Opacity_Live()
 	{
@@ -239,6 +242,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_HighContrast_Activates_On_Existing_Element_Updates_Opacity()
 	{
@@ -289,6 +293,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Default_Adjustment_Element_Enters_Active_HighContrast_Renders_Opaque()
 	{
@@ -509,6 +514,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Text_Adjustment_Uses_System_Backplate()
 	{
@@ -583,6 +589,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Disabled_Text_Uses_System_Disabled_Color()
 	{
@@ -645,6 +652,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_Text_Highlighter_Uses_System_Selection_Colors()
 	{
@@ -710,6 +718,7 @@ public class Given_HighContrastAdjustment
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_TextBox_Adjustment_Overrides_Background()
 	{

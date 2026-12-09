@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_SKCanvasElement
 {
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Clipped_Inside_ScrollViewer()
 	{
 		var SUT = new BlueFillSKCanvasElement
@@ -57,6 +58,7 @@ public class Given_SKCanvasElement
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25656")]
 	public async Task When_Drawn_Through_Software_Surface_Then_Sharp_At_Device_Scale()
 	{
@@ -84,6 +86,7 @@ public class Given_SKCanvasElement
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25656")]
 	public async Task When_Drawn_Through_GL_Island_Then_Sharp_At_Device_Scale()
 	{

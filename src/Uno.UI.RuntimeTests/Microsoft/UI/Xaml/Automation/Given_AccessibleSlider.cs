@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, range value pattern, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleSlider
 	{
 #if HAS_UNO

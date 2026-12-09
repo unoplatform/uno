@@ -26,6 +26,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 public class Given_ManagedLottie
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
 	public async Task When_Lottie_Renders_And_Animates()
 	{
@@ -79,6 +80,7 @@ public class Given_ManagedLottie
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
 	public async Task When_Trim_Animation_Renders_And_Animates()
 	{

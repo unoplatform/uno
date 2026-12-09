@@ -313,6 +313,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Fraction_Layout_Renders_A_Bar_With_Ink_Above_And_Below()
 	{

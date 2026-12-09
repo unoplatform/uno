@@ -474,6 +474,7 @@ public partial class Given_ContentPresenter
 
 #if __SKIA__
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Native_Host_Infinite_Measure_Bounds()
 	{
 		var SUT = new ContentPresenter();

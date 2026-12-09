@@ -16,6 +16,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_TitleBar
 {

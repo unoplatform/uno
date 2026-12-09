@@ -46,6 +46,7 @@ public class Given_BindingStaleHandlers
 	// NativeWinUI: WinUI removes the handlers of collected bindings on its own schedule: flaky here.
 	// SkiaWasm: stale stack slots can keep the elements alive, see the WASM branch below.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformSensitive]
 	public async Task When_Raised_Before_Handlers_Removed_Then_Safe()
 	{
 		var vm = new CountingViewModel();

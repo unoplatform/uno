@@ -20,6 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 public partial class Given_PipsPager
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	// SkiaWasm excluded: render-loop-driven BringIntoView scroll stalls under the headless xvfb browser (flaky). #23524
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
@@ -136,6 +137,7 @@ public partial class Given_PipsPager
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[Ignore("Fails even on Windows, very flaky on Uno.")] // Flaky #9080
 	public async Task When_MaxVisiblePips_GreaterThan_NumberOfPages_Horizontal()
@@ -160,6 +162,7 @@ public partial class Given_PipsPager
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[Ignore("Very flaky on Uno.")] // Flaky #9080
 	public async Task When_MaxVisiblePips_GreaterThan_NumberOfPages_Vertical()

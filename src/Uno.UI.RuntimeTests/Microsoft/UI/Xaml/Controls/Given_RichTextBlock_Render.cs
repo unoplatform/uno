@@ -23,6 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			"aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz";
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_MaxLines_Master_Does_Not_Paint_Beyond_Slice()
 		{
 			// A MaxLines-limited master measures/arranges only its N lines, but the render path used to draw the
@@ -74,6 +75,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Overflow_Slice_Has_Paragraph_Margins()
 		{
@@ -148,6 +150,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Linked_Overflow_Paints_Only_Its_Slice()
 		{
 			// A master page-broken into an overflow paints only the lines it measured; the overflow paints the
@@ -214,6 +217,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Standalone_LineBreak_Highlight_Targets_Correct_Chars()
 		{
 			// Content "XXXX" + <LineBreak/> + "Y" => flat "XXXX\nY" (X=0..3, \n=4, Y=5). A standalone <LineBreak/>
@@ -278,6 +282,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_CharacterEllipsis_Trims_And_Reports()
 		{
@@ -322,6 +327,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		[DataRow(false)]
 		[DataRow(true)]
@@ -372,6 +378,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		[DataRow(TextTrimming.CharacterEllipsis)]
 		[DataRow(TextTrimming.WordEllipsis)]
+		[PlatformSensitive]
 		public async Task When_RightToLeft_Control_Trims_Latin_Text(TextTrimming trimming)
 		{
 			// RichTextBlock detects its reading order from content, so Latin text still ends with the ellipsis on the right.
@@ -451,6 +458,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Overflow_Continues_Mid_Paragraph()
 		{

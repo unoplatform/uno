@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// must never leak into the resolved label (and therefore never into aria-label).
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleAria
 	{
 #if HAS_UNO

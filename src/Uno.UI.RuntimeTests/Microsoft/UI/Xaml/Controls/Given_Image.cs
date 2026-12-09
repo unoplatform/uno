@@ -32,6 +32,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	public class Given_Image
 	{
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		// WinUI: the image's color bands land 1px off these bounds (green 20,41,19,18 at 250% display scale).
@@ -159,6 +160,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Transitive_Asset_Loaded()
 		{
 			string url = "ms-appx:///Uno.UI.RuntimeTests/Assets/Transitive-ingredient01.png";
@@ -175,6 +177,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Transitive_Asset_With_Link_Loaded()
 		{
 #if __SKIA__
@@ -200,6 +203,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaAndroid)]
 		public async Task When_Path_Contains_Space()
@@ -230,6 +234,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Explicit_BitmapImage_Relative_NonRooted()
 		{
 			ImageControls.When_Image SUT = new();
@@ -244,6 +249,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Relative_NonRooted()
 		{
 			ImageControls.When_Image SUT = new();
@@ -257,6 +263,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Relative_Rooted()
 		{
 			ImageControls.When_Image SUT = new();
@@ -271,6 +278,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_AbsoluteLocal()
 		{
 			ImageControls.When_Image SUT = new();
@@ -284,6 +292,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_AbsoluteMain()
 		{
 			ImageControls.When_Image SUT = new();
@@ -298,21 +307,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_Image_Is_Loaded_From_URL()
 		{
 			string decoded_url = "https://uno-assets.platform.uno/tests/images/image with spaces.jpg";
 			var img = new Image();
 			var SUT = new BitmapImage(new Uri(decoded_url));
 			img.Source = SUT;
+			var opened = TestServices.WindowHelper.WaitForOpened(SUT);
 
 			TestServices.WindowHelper.WindowContent = img;
-			await TestServices.WindowHelper.WaitForIdle();
+
+			// A cold HTTPS fetch on CI simulators can exceed a few seconds; ImageFailed surfaces real network errors.
+			try
+			{
+				await opened.WaitAsync(TimeSpan.FromSeconds(30));
+			}
+			catch (TimeoutException)
+			{
+				Assert.Fail($"Neither ImageOpened nor ImageFailed was raised within 30s for {decoded_url}.");
+			}
+
 			await TestServices.WindowHelper.WaitFor(() => img.ActualHeight > 0, 3000);
 
 			Assert.IsGreaterThan(0, img.ActualHeight);
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Image_Source_Nullify()
 		{
@@ -367,6 +389,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if !WINAPPSDK
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 #if __SKIA__
 		[Ignore("Currently fails on macOS, part of #9282! epic and Monochromatic Image not supported for SKIA")]
@@ -440,6 +463,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_BitmapImage_Should_Have_Correct_Event_Sequence()
 		{
 			var logs = new List<string>();
@@ -477,6 +501,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_Loaded_From_AppData_LocalFolder()
 		{
 			var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Assets/test_image_100_150.png"));
@@ -507,6 +532,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // No sockets in the browser
 		public async Task When_SVGImageSource_Assigned_While_Opening()
@@ -558,6 +584,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		[DataRow(true)]
 		[DataRow(false)]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_SetSourceAsync_File_Stream(bool assignSourceFirst)
 		{
 			// The file stream is read asynchronously, so the load is still in flight when anything re-opens the source.
@@ -594,6 +621,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_SetSourceAsync_Twice()
 		{
 			var svgImageSource = new SvgImageSource();
@@ -642,6 +670,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_Reloaded_Then_ImageOpened_Once()
 		{
 			// WinUI raises ImageOpened on the images showing an SVG source together with the source's Opened, so only
@@ -673,6 +702,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_Reloaded_Before_Measure_Then_ImageOpened_Once()
 		{
 			// A collapsed image isn't measured, so it still holds the first load's data when the second load arrives.
@@ -700,6 +730,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		[DataRow(true)]
 		[DataRow(false)]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_SetSourceAsync_From_Opened(bool assignSourceFirst)
 		{
 			// The Opened handler gives the source another stream while the first operation is still running. Memory
@@ -728,6 +759,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_SetSourceAsync_From_OpenFailed()
 		{
 			// The OpenFailed handler of a stream that isn't SVG gives the source a valid one: each operation reports its
@@ -766,6 +798,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		[DataRow(false)]
 		[DataRow(true)]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_SetSourceAsync_From_Image_ImageOpened(bool collapsed)
 		{
 			// As on WinUI, an image raises ImageOpened once the operation has completed, so a stream set from its handler
@@ -812,6 +845,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_SVGImageSource_UriSource_Set_While_SetSourceAsync_Pending()
 		{
 			// A UriSource set while the operation's load is still reading replaces the stream. As on WinUI, the operation
@@ -990,6 +1024,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_ImageFailed()
 		{
 			var image = new Image() { Width = 100, Height = 100 };
@@ -1007,6 +1042,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		[Ignore("We are no longer using CatmullRom in favor of better performance.")]
@@ -1057,6 +1093,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Exif_Rotated_MsAppx()
 		{
@@ -1069,6 +1106,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Exif_Rotated_MsAppx_Unequal_Dimensions()
 		{
@@ -1095,6 +1133,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Exif_Rotated_MsAppData()
 		{
@@ -1111,6 +1150,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20727")]
 		public async Task When_Alpha_Blending()
@@ -1154,6 +1194,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Exif_Rotated_From_Stream()
 		{
@@ -1199,6 +1240,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if __SKIA__
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_StaticWebP_Loads()
 		{
 			var image = new Image
@@ -1218,6 +1260,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[PlatformSensitive]
 		public async Task When_AnimatedWebP_Loads()
 		{
 			var image = new Image
@@ -1236,6 +1279,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_AnimatedWebP_Changes_Frames()
 		{

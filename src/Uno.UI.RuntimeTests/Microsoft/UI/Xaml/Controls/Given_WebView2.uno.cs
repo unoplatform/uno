@@ -15,6 +15,7 @@ using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWayland)]
 public class Given_WebView2

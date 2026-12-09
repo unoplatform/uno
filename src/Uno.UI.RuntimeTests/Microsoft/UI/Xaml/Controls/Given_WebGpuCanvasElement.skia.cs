@@ -10,6 +10,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_WebGpuCanvasElement
 {
 	[TestMethod]

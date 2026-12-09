@@ -21,6 +21,7 @@ public class Given_BackgroundTransition
 	private const DynamicallyAccessedMemberTypes ActivatorRequirements = DynamicallyAccessedMemberTypes.PublicParameterlessConstructor;
 
 	[TestMethod]
+	[PlatformSensitive]
 	[DataRow(typeof(Grid))]
 	[DataRow(typeof(StackPanel))]
 	[DataRow(typeof(Border))]
@@ -89,6 +90,7 @@ public class Given_BackgroundTransition
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	// Test is flaky on iOS https://github.com/unoplatform/uno-private/issues/797
 	// WinUI (CI WinAppSDK leg): the brush transition snaps to the final color, no in-flight frame is captured.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.NativeWinUI)]

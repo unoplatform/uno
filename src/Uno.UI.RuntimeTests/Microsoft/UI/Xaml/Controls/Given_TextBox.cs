@@ -45,6 +45,7 @@ using CorePhysicalKeyStatus = Windows.UI.Core.CorePhysicalKeyStatus;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
 	[TestClass]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public partial class Given_TextBox
 	{
@@ -125,6 +126,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_BorderThickness_Zero()
 		{
 			var grid = new Grid
@@ -157,6 +159,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_IsEnabled_With_Text_Changes()
 		{
 			var grid = new Grid
@@ -1203,6 +1206,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow(14)]
 		[DataRow(20)]
 		public async Task When_SpellCheck_Squiggle_Is_Below_Descenders(double fontSize)
@@ -1235,6 +1239,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_SpellCheck_Squiggle_Scrolled_Out_Of_View()
 		{
 			var SUT = new TextBox

@@ -15,6 +15,7 @@ using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDo
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 {
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleSplitButton
 	{
 #if HAS_UNO

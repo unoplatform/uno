@@ -13,6 +13,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 public partial class Given_TextBox_ContextMenuPosition
 {
 	[TestMethod]

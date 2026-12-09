@@ -328,6 +328,9 @@ internal partial class Win32WindowWrapper : INativeOverlappedPresenter
 
 	public void SetSizeConstraints(int? preferredMinimumWidth, int? preferredMinimumHeight, int? preferredMaximumWidth, int? preferredMaximumHeight) => NotifyMinMaxSizeChange();
 
+	// WM_SIZE reports every state change, including the ones the presenter requests.
+	public bool ReportsStateChanges => true;
+
 	public OverlappedPresenterState State
 	{
 		get

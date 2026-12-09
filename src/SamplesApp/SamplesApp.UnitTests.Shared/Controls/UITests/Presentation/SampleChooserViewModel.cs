@@ -612,6 +612,16 @@ namespace SampleControl.Presentation
 						.Where(s => !string.IsNullOrEmpty(s) && s != "invalid-test-for-retry") // skip marker from tests scripts
 						.ToArray();
 
+					if (engineConfig.Filters.Contains(Uno.UI.RuntimeTests.PlatformTestScope.FilterToken, StringComparer.OrdinalIgnoreCase))
+					{
+						engineConfig.IsPlatformScope = true;
+						engineConfig.Filters = engineConfig.Filters
+							.Where(s => !s.Equals(Uno.UI.RuntimeTests.PlatformTestScope.FilterToken, StringComparison.OrdinalIgnoreCase))
+							.ToArray();
+
+						Console.WriteLine("Running only the tests that touch platform code (pull request scope)");
+					}
+
 					Console.WriteLine($"Using filters: {string.Join(", ", engineConfig.Filters)}");
 				}
 

@@ -401,6 +401,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.Repeater
 
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24479")]
 		public async Task When_ItemSignificantlyTaller_Then_VirtualizeProperly()

@@ -35,7 +35,7 @@ $scopeVariables = [ordered]@{
 #   ScreenshotsRequired   - any .cs change in Uno.UI and above (the UI layer: src/Uno.UI* + src/AddIns)
 #                           that could affect rendered output.
 #   WebGpuTestsRequired   - the WebGPU backend, its native packaging and loaders, or the runtime-test
-#                           infrastructure. Gates every WebGPU lane but Linux's, which always runs.
+#                           infrastructure. Gates every WebGPU lane but Windows's, which always runs.
 #   WasmMTTestsRequired   - WebAssembly-specific code (wasm/WebAssembly paths, TypeScript and
 #                           JavaScript under src), the dispatcher (Uno.UI.Dispatching), the
 #                           runtime-test infrastructure, the files that gate the threads stage, and

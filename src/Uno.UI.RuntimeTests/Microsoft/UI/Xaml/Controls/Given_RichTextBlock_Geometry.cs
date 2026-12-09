@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private const string WrappingText = "Hello world this is a wrapped paragraph of text.";
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		[DataRow("LTR-Left")]
 		[DataRow("LTR-Center")]
@@ -160,6 +161,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("H4 LineHeight40 MaxHeight", 40.0, 21.6)]
 		[DataRow("H7 LineHeight10 Block 2 lines", 20.0, 8.1)]
 		[DataRow("H9 TextLineBounds Tight", 14.4, 14.4)]
+		[PlatformSensitive]
 		public async Task When_Line_Heights_Match_WinUI(string row, double height, double baseline)
 		{
 			var rtb = new RichTextBlock { Width = 300, FontSize = 20 };
@@ -197,6 +199,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		public async Task When_Object_Only_Paragraph_Keeps_Following_Paragraphs()
 		{
@@ -222,6 +225,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresScaling(1f)]
 		[DataRow(false)]
 		[DataRow(true)]

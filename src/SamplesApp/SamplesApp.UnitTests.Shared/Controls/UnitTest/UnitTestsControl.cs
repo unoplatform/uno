@@ -805,10 +805,11 @@ namespace Uno.UI.Samples.Tests
 			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => PlannedTestCount = planned);
 		}
 
-		private static IEnumerable<UnitTestMethodInfo> FilterTests(IEnumerable<UnitTestMethodInfo> tests, string[] filters)
-			=> tests.Where(test => !(filters?.Any() ?? false)
-				|| test.MatchesFilter(filters)
-				|| test.GetMatchingCases(filters).Any());
+		private static IEnumerable<UnitTestMethodInfo> FilterTests(IEnumerable<UnitTestMethodInfo> tests, UnitTestEngineConfig config)
+			=> tests.Where(test => test.IsInScope(config)
+				&& (!(config.Filters?.Any() ?? false)
+					|| test.MatchesFilter(config.Filters)
+					|| test.GetMatchingCases(config.Filters).Any()));
 
 		private async Task ExecuteTestsForInstance(
 			CancellationToken ct,
@@ -824,7 +825,7 @@ namespace Uno.UI.Samples.Tests
 				? planned
 				: FilterTests(
 					testClassInfo.Tests.Select(method => new UnitTestMethodInfo(instance, method)),
-					config.Filters)
+					config)
 					.ToArray();
 			if (!tests.Any())
 			{

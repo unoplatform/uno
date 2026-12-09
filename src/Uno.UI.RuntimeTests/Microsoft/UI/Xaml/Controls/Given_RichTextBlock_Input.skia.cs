@@ -363,6 +363,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
 		[TestMethod]
 		[Timeout(120_000)]
+		[PlatformSensitive]
 		public async Task When_CtrlC_Copies_Selection()
 		{
 			if (!Uno.Foundation.Extensibility.ApiExtensibility.IsRegistered<Uno.ApplicationModel.DataTransfer.IClipboardExtension>())
@@ -398,6 +399,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
+		[PlatformSensitive]
 		public async Task When_CopySelectionToClipboard_Api_Copies_Across_Paragraphs()
 		{
 			if (!Uno.Foundation.Extensibility.ApiExtensibility.IsRegistered<Uno.ApplicationModel.DataTransfer.IClipboardExtension>())

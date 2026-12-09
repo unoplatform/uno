@@ -32,4 +32,5 @@ partial class ContentRoot
 	private VectorOfKACollectionAndRefCountPair _allLiveKeyboardAccelerators = new();
 
 	private bool _hasPendingChangedEvent;
+	private int _xamlRootChangedDeferrals; // Uno-specific: see DeferXamlRootChanged
 }

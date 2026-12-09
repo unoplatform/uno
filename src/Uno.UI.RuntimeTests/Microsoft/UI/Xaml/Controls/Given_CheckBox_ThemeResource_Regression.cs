@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// override lives at application level it is reachable only through the top-level resource fallback, so it
 		// must be re-pinned there; otherwise a checked CheckBox reverts to the stock brush on a visual-state re-entry.
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_App_Override_Checked_Survives_IsChecked_Reentry_Under_Dark_App()
@@ -70,6 +71,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Same setup, but the re-entry is driven by toggling IsEnabled (CheckedNormal -> CheckedDisabled ->
 		// CheckedNormal); asserts in the enabled CheckedNormal state after the round-trip.
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_App_Override_Checked_Survives_IsEnabled_Toggle_Under_Dark_App()
@@ -116,6 +118,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Dark application; the override resolves Blue in Light and Red in Default(Dark). Re-materialising the page
 		// through Frame navigation and re-entering PointerOver must keep the Light (Blue) value.
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_VisualStateSetter_PointerOver_Keeps_Light_After_Frame_Navigation_Under_Dark_App()
@@ -156,6 +159,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// keep the Blue (Light) override across an app Dark->Light->Dark round-trip. Uno-only: WinUI cannot
 		// switch the application theme at runtime.
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_App_Override_Checked_Survives_Application_Theme_Change()
@@ -220,6 +224,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public async Task When_App_Override_Checked_Resolves_On_Matching_App_Theme_Leaf()
 		{
 			// SampleFont is aliased by the overrides dictionary (ContentControlThemeFontFamily); merge it plus the

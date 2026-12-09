@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_Control_Visibility
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit)] // Times out in Skia UIKit CI https://github.com/unoplatform/uno-private/issues/806
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16369")]
 	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Regarding Assembly.GetTypes(): trimmer may remove types and/or constructors, but `typeof()` expressions should retain types we care about.")]

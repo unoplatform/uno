@@ -146,8 +146,8 @@ jobs:
   displayName: 'WebGPU Runtime Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
-  # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); master runs it always.
-  condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))
+  # Every pull request runs the whole suite here: the other targets' WebGPU lanes run only when it touches WebGPU, and
+  # then only the tests that reach platform code (PlatformTestScope).
 
   pool:
     vmImage: 'windows-2025'

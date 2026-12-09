@@ -478,7 +478,7 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 	{
 		if (Minimize())
 		{
-			Window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
+			PublishPresenterChange();
 		}
 	});
 
@@ -918,7 +918,7 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 	{
 		if (StageConfigurationPresenter(configuration))
 		{
-			NotifyPresenterChanged();
+			PublishPresenterChange();
 		}
 	}
 
@@ -932,7 +932,11 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		return StageStates(configuration.States);
 	}
 
-	private void NotifyPresenterChanged() => Window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
+	internal void PublishPresenterChange()
+	{
+		StagePresenterChange();
+		PublishChanges();
+	}
 
 	private bool StageStates(WaylandToplevelStates states)
 	{

@@ -22,6 +22,7 @@ public class Given_SwipeControl : SampleControlUITestBase
 {
 #if HAS_UNO
 	[TestMethod]
+	[PlatformSensitive]
 	[CombinatorialData]
 	[RunsOnUIThread]
 	[InjectedPointer(Windows.Devices.Input.PointerDeviceType.Touch)]
