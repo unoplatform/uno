@@ -335,7 +335,22 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
+				// A pan that starts with the finger on the text ends the press here, with no release to consume the record.
+				if (e.CanceledByDirectManipulation)
+				{
+					that._selectionAtFlyoutClosingPress = null;
+				}
+
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// A press the system cancels gets no release either.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is RichTextBlock that)
+			{
+				that._selectionAtFlyoutClosingPress = null;
 			}
 		};
 
@@ -515,6 +530,7 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
 				}
 				else
@@ -525,6 +541,7 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}

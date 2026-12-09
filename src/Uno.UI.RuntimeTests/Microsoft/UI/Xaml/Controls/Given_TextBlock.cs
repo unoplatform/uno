@@ -2136,6 +2136,215 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		public async Task When_IsTextSelectionEnabled_Touch_Tap_On_Selection_Slips_Past_Edge_Closes_Flyout()
+		{
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = "hello uno world",
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+
+			// Room above the text for the flyout, which opens above the selection, so it doesn't cover the next tap.
+			await UITestHelper.Load(new StackPanel { Children = { new Border { Height = 120 }, sut } });
+			try
+			{
+				var bounds = sut.GetAbsoluteBounds();
+				// The middle of "hello", away from the selection handles at its ends.
+				var point = new Point(bounds.X + 17, bounds.Y + bounds.Height / 2);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using (var finger = injector.GetFinger())
+				{
+					finger.Press(point);
+					finger.Release();
+				}
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word selects it and shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd());
+
+				// A tap whose finger slips just past the top edge and back is still a tap on the selection: it only hides the flyout.
+				await Task.Delay(600);
+				injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using (var finger = injector.GetFinger())
+				{
+					finger.Press(point);
+					finger.MoveBy(0, -(bounds.Height / 2 + 4), steps: 2);
+					finger.MoveBy(0, bounds.Height / 2 + 4, steps: 2);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+				await Task.Delay(300);
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(flyout.IsOpen, "a tap on the selection that slips past the edge and back should hide the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the tap must keep the selection");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		public async Task When_IsTextSelectionEnabled_Touch_Press_On_Selection_Pans_Then_Gripper_Tap_Shows_Flyout()
+		{
+#if !__SKIA__
+			Assert.Inconclusive("Touch selection grippers are only implemented on Skia.");
+#else
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = "hello uno world",
+				FontSize = 24,
+				Width = 300,
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			var scroller = new ScrollViewer
+			{
+				Width = 400,
+				Height = 400,
+				Background = new SolidColorBrush(Colors.White),
+				// Room above the text for the flyout, which opens above the selection, and below it for the pan.
+				Content = new StackPanel { Children = { new Border { Height = 120 }, sut, new Border { Height = 1500 } } },
+			};
+
+			await UITestHelper.Load(scroller);
+			try
+			{
+				var bounds = sut.GetAbsoluteBounds();
+				var word = new Point(bounds.X + 30, bounds.Y + bounds.Height / 2);
+
+				// Each gesture with its own injector, so gestures a moment apart don't count as a double-tap.
+				void Tap(Point point)
+				{
+					var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+					using var finger = injector.GetFinger();
+					finger.Press(point);
+					finger.Release();
+				}
+
+				Tap(word);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), $"a touch tap on a word selects it ({bounds})");
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd());
+
+				// A press on the selection closes the flyout, then the finger pans the ScrollViewer: no release reaches the TextBlock.
+				await Task.Delay(600);
+				using (var finger = (InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector")).GetFinger())
+				{
+					finger.Press(word);
+					finger.MoveBy(0, -150, steps: 15, stepOffsetInMilliseconds: 20);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(scroller.VerticalOffset > 50, $"the finger pans the ScrollViewer ({scroller.VerticalOffset})");
+				Assert.IsFalse(flyout.IsOpen, "the press closes the flyout");
+
+				scroller.ChangeView(null, 0, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => sut.SelectionGrippersForTesting is not null, message: "the grippers show on the selection");
+				await Task.Delay(600);
+
+				// A tap on a gripper shows the flyout again, as it does after any other gesture that keeps the selection.
+				var endThumb = sut.SelectionGrippersForTesting!.Value.end.GetAbsoluteBounds();
+				Tap(new Point(endThumb.GetCenter().X, endThumb.Bottom - 2));
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a gripper after the pan shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the gripper tap keeps the selection");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+#endif
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		public async Task When_IsTextSelectionEnabled_Touch_Press_On_Selection_Pans_Within_Text_Then_Gripper_Tap_Shows_Flyout()
+		{
+#if !__SKIA__
+			Assert.Inconclusive("Touch selection grippers are only implemented on Skia.");
+#else
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = string.Join("\n", Enumerable.Repeat("hello uno world", 12)),
+				FontSize = 24,
+				Width = 300,
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			var scroller = new ScrollViewer
+			{
+				Width = 400,
+				Height = 400,
+				Background = new SolidColorBrush(Colors.White),
+				Content = new StackPanel { Children = { new Border { Height = 120 }, sut, new Border { Height = 1500 } } },
+			};
+
+			await UITestHelper.Load(scroller);
+			try
+			{
+				// A word on the eighth line, so the pan starts, and the content moves, with the finger still on the text.
+				var bounds = sut.GetAbsoluteBounds();
+				var word = new Point(bounds.X + 30, bounds.Y + bounds.Height / 12 * 7.5);
+
+				// Each gesture with its own injector, so gestures a moment apart don't count as a double-tap.
+				void Tap(Point point)
+				{
+					var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+					using var finger = injector.GetFinger();
+					finger.Press(point);
+					finger.Release();
+				}
+
+				Tap(word);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), $"a touch tap on a word selects it ({bounds})");
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word shows the flyout");
+
+				await Task.Delay(600);
+				using (var finger = (InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector")).GetFinger())
+				{
+					finger.Press(word);
+					finger.MoveBy(0, -150, steps: 15, stepOffsetInMilliseconds: 20);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(scroller.VerticalOffset > 50, $"the finger pans the ScrollViewer ({scroller.VerticalOffset})");
+				Assert.IsFalse(flyout.IsOpen, "the press closes the flyout");
+
+				scroller.ChangeView(null, 0, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => sut.SelectionGrippersForTesting is not null, message: "the grippers show on the selection");
+				await Task.Delay(600);
+
+				var endThumb = sut.SelectionGrippersForTesting!.Value.end.GetAbsoluteBounds();
+				Tap(new Point(endThumb.GetCenter().X, endThumb.Bottom - 2));
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a gripper after the pan shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the gripper tap keeps the selection");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+#endif
+		}
+
+		[TestMethod]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
