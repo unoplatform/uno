@@ -110,6 +110,7 @@ public class Given_SplitView
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[DataRow(SplitViewDisplayMode.Inline, SplitViewPanePlacement.Left, false)]
 	[DataRow(SplitViewDisplayMode.Inline, SplitViewPanePlacement.Right, false)]
@@ -147,6 +148,7 @@ public class Given_SplitView
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[DataRow(SplitViewDisplayMode.CompactOverlay, SplitViewPanePlacement.Left, false)]
 	[DataRow(SplitViewDisplayMode.CompactInline, SplitViewPanePlacement.Left, false)]
@@ -176,6 +178,7 @@ public class Given_SplitView
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
 	[DataRow(SplitViewPanePlacement.Left, false, false)]

@@ -383,6 +383,7 @@ public class Given_AnimatedVisualPlayer
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Real_Lottie_Source_Swaps_Uri_Player_Reloads()
 	{
 		var source = new LottieVisualSource();
@@ -421,6 +422,7 @@ public class Given_AnimatedVisualPlayer
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Real_Lottie_Source_Progress_Changes_Frame()
 	{
 		var source = new LottieVisualSource();
@@ -757,6 +759,7 @@ public class Given_AnimatedVisualPlayer
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Production_Lottie_Source_Loads_And_Renders()
 	{
 		var player = new AnimatedVisualPlayer
@@ -798,6 +801,7 @@ public class Given_AnimatedVisualPlayer
 	// anything it does to the whole canvas (such as clearing it) is applied to the pixels already painted
 	// underneath it, turning an opaque background behind the player into a hole.
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24193")]
 	public async Task When_Production_Lottie_Source_Renders_Then_Content_Behind_It_Is_Preserved()
 	{

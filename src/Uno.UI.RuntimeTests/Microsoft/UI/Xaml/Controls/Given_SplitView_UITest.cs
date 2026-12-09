@@ -13,6 +13,7 @@ public class Given_SplitView_UITest
 	// Mirrors UITests.Windows_UI_Xaml_Controls.SplitView.SplitViewClip: a right-placed, compact-overlay
 	// SplitView whose compact pane must occupy exactly CompactPaneLength, leaving the content area to its left unclipped.
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_RightPane_Clipped()
 	{
