@@ -457,6 +457,7 @@ then
 	TICK=0
 	APP_LOG_LINES_SEEN=0
 	LOOP_START=$SECONDS
+	UNO_IOS_APP_EXITED=false
 	while [[ ! -f "$SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE" && $SECONDS -lt $END_TIME ]]; do
 		sleep $INTERVAL
 		TICK=$((TICK + 1))
@@ -475,6 +476,7 @@ then
 		# exit loop if the APP_PID is not running anymore
 		if ! ps -p $APP_PID > /dev/null; then
 			echo "The app is not running anymore"
+			UNO_IOS_APP_EXITED=true
 			break
 		fi
 	done
@@ -491,7 +493,21 @@ then
 		# Copy the results to the build directory
 		cp -f "$SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE" "$UNO_ORIGINAL_TEST_RESULTS"
 	else
-		(set +x; echo "##vso[task.logissue type=error]UNOBLD012: The test run timed out after $((TIMEOUT / 60))m without writing $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE. The app started (the canary exists), so the run stalled part-way through; the device log and the app log below cover the stall.")
+		# The app logs each test as it starts, so the last one logged is the one that hung or crashed.
+		LAST_TEST=$(grep -o 'UnitTestsControl\[0\] Running test .*' "$APP_LOG_FILEPATH" 2>/dev/null | tail -n 1 | sed 's/^UnitTestsControl\[0\] Running test //') || true
+		WAITED_MINUTES=$(( (SECONDS - LOOP_START) / 60 ))
+
+		if [ "$UNO_IOS_APP_EXITED" = "true" ]; then
+			# SamplesApp's dispatcher watchdog terminates the app when a test blocks the UI thread.
+			if grep -q 'WatchDog detecting a stall in the dispatcher' "$APP_LOG_FILEPATH" 2>/dev/null; then
+				EXIT_REASON="the dispatcher watchdog terminated it because the UI thread stalled"
+			else
+				EXIT_REASON="it crashed or was terminated"
+			fi
+			(set +x; echo "##vso[task.logissue type=error]UNOBLD014: The app exited after ${WAITED_MINUTES}m without writing $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE: $EXIT_REASON. Last test started: ${LAST_TEST:-unknown}.")
+		else
+			(set +x; echo "##vso[task.logissue type=error]UNOBLD012: The test run timed out after $((TIMEOUT / 60))m without writing $SIMCTL_CHILD_UITEST_RUNTIME_AUTOSTART_RESULT_FILE. The app started (the canary exists), so the run stalled part-way through; the device log and the app log below cover the stall. Last test started: ${LAST_TEST:-unknown}.")
+		fi
 		echo "--- last 50 lines of the app log ---"
 		tail -n 50 "$APP_LOG_FILEPATH" 2>/dev/null || true
 	fi
