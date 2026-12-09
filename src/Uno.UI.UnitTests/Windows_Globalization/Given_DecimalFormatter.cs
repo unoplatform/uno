@@ -444,23 +444,33 @@ namespace Uno.UI.Tests.Windows_Globalization
 		public void When_FormatIntEqualsFormatDouble()
 		{
 			foreach (var value in new[] { 0L, 1L, 5L, 12L, 123L, 1234L, 1234567L, -7L, -1234L, -1234567L })
-			foreach (var integerDigits in new[] { 0, 1, 4 })
-			foreach (var fractionDigits in new[] { 0, 1, 3 })
-			foreach (var significantDigits in new[] { 0, 2, 6 })
-			foreach (var isGrouped in new[] { false, true })
-			foreach (var isDecimalPointAlwaysDisplayed in new[] { false, true })
 			{
-				var sut = MakeFormatter();
-				sut.IntegerDigits = integerDigits;
-				sut.FractionDigits = fractionDigits;
-				sut.SignificantDigits = significantDigits;
-				sut.IsGrouped = isGrouped;
-				sut.IsDecimalPointAlwaysDisplayed = isDecimalPointAlwaysDisplayed;
+				foreach (var integerDigits in new[] { 0, 1, 4 })
+				{
+					foreach (var fractionDigits in new[] { 0, 1, 3 })
+					{
+						foreach (var significantDigits in new[] { 0, 2, 6 })
+						{
+							foreach (var isGrouped in new[] { false, true })
+							{
+								foreach (var isDecimalPointAlwaysDisplayed in new[] { false, true })
+								{
+									var sut = MakeFormatter();
+									sut.IntegerDigits = integerDigits;
+									sut.FractionDigits = fractionDigits;
+									sut.SignificantDigits = significantDigits;
+									sut.IsGrouped = isGrouped;
+									sut.IsDecimalPointAlwaysDisplayed = isDecimalPointAlwaysDisplayed;
 
-				Assert.AreEqual(
-					sut.FormatDouble(value),
-					sut.FormatInt(value),
-					$"value={value}, IntegerDigits={integerDigits}, FractionDigits={fractionDigits}, SignificantDigits={significantDigits}, IsGrouped={isGrouped}, IsDecimalPointAlwaysDisplayed={isDecimalPointAlwaysDisplayed}");
+									Assert.AreEqual(
+										sut.FormatDouble(value),
+										sut.FormatInt(value),
+										$"value={value}, IntegerDigits={integerDigits}, FractionDigits={fractionDigits}, SignificantDigits={significantDigits}, IsGrouped={isGrouped}, IsDecimalPointAlwaysDisplayed={isDecimalPointAlwaysDisplayed}");
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 
