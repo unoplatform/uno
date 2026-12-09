@@ -58,7 +58,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27276")]
 	public void When_Resize_And_Move_In_Browser_Then_No_Exception()
 	{
