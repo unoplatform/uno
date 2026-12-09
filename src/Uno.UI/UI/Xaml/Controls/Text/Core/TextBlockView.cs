@@ -5,11 +5,11 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
-using Windows.Foundation;
+using System.Diagnostics;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.BlockLayout;
-using Microsoft.UI.Xaml.Documents.RichTextServices;
-using static Microsoft.UI.Xaml.Controls._Tracing;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
+using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls.Text.Core;
 
@@ -20,175 +20,78 @@ namespace Microsoft.UI.Xaml.Controls.Text.Core;
 //  Implements ITextView querying methods for TextBlock.
 //
 //---------------------------------------------------------------------------
+// Uno adaptation: WinUI's view picks a branch by CTextBlock::GetTextMode(), a page node or a DirectWrite layout. Uno's
+// TextBlock lays its text out with one engine, so the view has one branch, over its TextLayoutView. Positions are those
+// of the inline collection, as WinUI's page node numbers them (the collection and each inline open and close on a
+// reserved position; each character of a Run, and a LineBreak's separator, has one), whether the block was filled through
+// Text or Inlines. Every coordinate goes through the TextLayoutView, so padding and mirroring apply.
 internal sealed class TextBlockView : ITextView
 {
-	// The offset adjustment to use for the start of inlines.  Offsets provided to TextRangeToTextBounds
-	// should be adjusted by this amount to get the appropriate rects.  Offsets output from other methods should
-	// already account for this adjustment.
-	private const uint PlaceHolderPositionsForInlines = 2;
+	private readonly TextBlock m_pTextBlock;
 
-	// Uno adaptation: WinUI's view holds a CTextBlock and reaches its PageNode via
-	// CTextBlock::GetPageNode(). The Uno control does not expose the PageNode until
-	// Stage 9, so the view is constructed directly with the (single) page node and the
-	// owning element. TextBlock is always TextMode::Normal here — the WinUI
-	// DWriteLayout fast-path is a native optimization that has no equivalent on the
-	// Skia node-tree path and is therefore omitted.
-	private readonly BlockNode m_pPageNode;
-	private readonly FrameworkElement m_pTextBlock;
+	// One (position of the first character, its index in the text, character count) triple per inline with characters, in
+	// order. Built on first use after a content change, so a mapping is a binary search that allocates nothing.
+	private int[]? _leaves;
+	private int _leafCount;
+	private int _characterCount;
+	private uint _contentLength;
 
-	public TextBlockView(BlockNode pageNode, FrameworkElement owner)
+	// Where an empty content's caret sits: just inside its first leaf, as WinUI's AdjustPositionByCharacterCount puts it.
+	private int _emptyCaretPosition;
+
+	public TextBlockView(TextBlock textBlock)
 	{
-		m_pPageNode = pageNode;
-		m_pTextBlock = owner;
+		Debug.Assert(textBlock.OwningTextBox is null, "An editor's display block maps its own positions.");
+		m_pTextBlock = textBlock;
 	}
 
-	// Gets the physical bounds for a character range within the element.
+	/// <summary>Called when the TextBlock's inlines or text change: positions map to other characters.</summary>
+	internal void OnContentChanged() => _leaves = null;
+
+	// Mirrored across the width the text was last arranged and drawn at. The layout slot keeps it while the block is
+	// collapsed, where RenderSize is zeroed, as WinUI's page node keeps its arrange.
+	private TextLayoutView LayoutView
+		=> new(m_pTextBlock.ParsedText, m_pTextBlock.Padding, m_pTextBlock.LayoutSlotWithMarginsAndAlignments.Width, m_pTextBlock.IsTextMirrored);
+
+	// As the page node's IsMeasureDirty/IsArrangeDirty checks: no position has a place before the text is laid out, nor
+	// between a change and the next layout, even where the block's own layout flags are clean (collapsed, detached).
+	private bool HasLayout
+		=> m_pTextBlock.HasTextLayout
+		&& !m_pTextBlock.IsTextLayoutStale
+		&& !m_pTextBlock.IsMeasureDirty
+		&& !m_pTextBlock.IsArrangeDirty;
+
+	// Range bounds, selection bounds, insertion positions and hit testing have no TextBlock caller yet.
 	public Rect[] TextRangeToTextBounds(uint startOffset, uint endOffset)
-	{
-		var bounds = new List<TextBounds>();
-		MUX_ASSERT(endOffset >= startOffset);
-		uint length = endOffset - startOffset;
+		=> throw new NotSupportedException("TODO Uno: TextRangeToTextBounds for a TextBlock");
 
-		BlockNode pPageNode = m_pPageNode;
-
-		if (!pPageNode.IsMeasureDirty() &&
-			!pPageNode.IsArrangeDirty() &&
-			length > 0)
-		{
-			// Snap the position to page bounds. TextBlock is always a single page
-			// which starts at 0, so only the end offset may need adjustment.
-			uint pageLength = pPageNode.GetContentLength();
-
-			// Eliminate no-overlap cases.
-			// Start offset is inclusive for bounds calculation, so <= check is correct here.
-			if (startOffset >= pageLength)
-			{
-				length = 0;
-			}
-			else if (endOffset >= pageLength)
-			{
-				length = pageLength - startOffset;
-			}
-
-			if (length > 0)
-			{
-				pPageNode.GetTextBounds(
-					startOffset,
-					length,
-					bounds);
-
-				if (bounds.Count > 0)
-				{
-					var pBounds = new Rect[bounds.Count];
-
-					for (int i = 0; i < bounds.Count; i++)
-					{
-						pBounds[i] = bounds[i].Rect;
-					}
-
-					return pBounds;
-				}
-			}
-		}
-
-		return Array.Empty<Rect>();
-	}
-
-	// Gets the physical bounds for the range occupied by a TextSelection.
 	public Rect[] TextSelectionToTextBounds(IJupiterTextSelection selection)
-	{
-		// Obtain selection start and end offset, and get range bounds from the PageNode.
-		// IFC_RETURN(pSelection->GetStartTextPosition(&startPosition));
-		// IFC_RETURN(pSelection->GetEndTextPosition(&endPosition));
-		// IFC_RETURN(startPosition.GetOffset(&startOffset));
-		// IFC_RETURN(endPosition.GetOffset(&endOffset));
-		// IFC_RETURN(TextRangeToTextBounds(startOffset, endOffset, ...));
-		throw new NotSupportedException("TODO Uno (Stage 7): TextSelectionToTextBounds");
-	}
+		=> throw new NotSupportedException("TODO Uno: TextSelectionToTextBounds for a TextBlock");
 
 	public bool IsAtInsertionPosition(uint iTextPosition)
-	{
-		BlockNode pPageNode = m_pPageNode;
-
-		if (!pPageNode.IsMeasureDirty() &&
-			!pPageNode.IsArrangeDirty() &&
-			iTextPosition < pPageNode.GetContentLength())
-		{
-			return pPageNode.IsAtInsertionPosition(iTextPosition);
-		}
-		else
-		{
-			return false;
-		}
-	}
+		=> throw new NotSupportedException("TODO Uno: IsAtInsertionPosition for a TextBlock");
 
 	public uint PixelPositionToTextPosition(Point pixelCoordinate, bool bIncludeNewline, out TextGravity gravity)
-	{
-		uint pageLocalPosition = 0;
-		gravity = TextGravity.LineForwardCharacterForward;
-
-		BlockNode pPageNode = m_pPageNode;
-
-		if (!pPageNode.IsMeasureDirty() &&
-			!pPageNode.IsArrangeDirty())
-		{
-			pageLocalPosition = pPageNode.PixelPositionToTextPosition(pixelCoordinate, out gravity);
-		}
-
-		return pageLocalPosition;
-	}
+		=> throw new NotSupportedException("TODO Uno: PixelPositionToTextPosition for a TextBlock");
 
 	public uint GetContentStartPosition() => 0;
 
-	public uint GetContentLength() => m_pPageNode.GetContentLength();
+	public uint GetContentLength()
+	{
+		EnsureLeaves();
+		return _contentLength;
+	}
 
 	public int GetAdjustedPosition(int charIndex)
 	{
-		int adjustedPosition;
+		var adjusted = charIndex < 0
+			? TextBlockViewHelpers.PlaceHolderPositionsForInlines
+			: GetPositionOfIndex(Math.Min(charIndex, CharacterCount));
 
-		// Correct out of bound indexes to valid ones
-		if (charIndex < 0)
-		{
-			adjustedPosition = (int)PlaceHolderPositionsForInlines;
-		}
-		else if ((uint)charIndex >= (GetContentLength() - (int)PlaceHolderPositionsForInlines))
-		{
-			adjustedPosition = (int)GetContentLength() - (int)PlaceHolderPositionsForInlines;
-		}
-		else
-		{
-			// Go through each inline to see if the charIndex we're looking for is in it.
-			// TODO Uno (Stage 7): TextBlockViewHelpers.AdjustPositionByCharacterCount walks the
-			// inline run model to map a character index to an adjusted text position.
-			throw new NotSupportedException("TODO Uno (Stage 7): GetAdjustedPosition (inline run-model walk)");
-		}
-
-		return adjustedPosition;
+		return Math.Clamp(adjusted, 0, (int)GetContentLength());
 	}
 
-	public int GetCharacterIndex(int position)
-	{
-		int characterIndex;
-
-		// Correct out of bound indexes to valid ones
-		if (position < PlaceHolderPositionsForInlines)
-		{
-			characterIndex = 0;
-		}
-		else if (position >= (int)GetContentLength())
-		{
-			characterIndex = (int)GetContentLength() - (int)PlaceHolderPositionsForInlines;
-		}
-		else
-		{
-			// Go through each inline to see if the charIndex we're looking for is in it.
-			// TODO Uno (Stage 7): TextBlockViewHelpers.AdjustCharacterIndexByPosition walks the
-			// inline run model to map a text position to a character index.
-			throw new NotSupportedException("TODO Uno (Stage 7): GetCharacterIndex (inline run-model walk)");
-		}
-
-		return characterIndex;
-	}
+	public int GetCharacterIndex(int position) => GetCharacterIndexAt(position);
 
 	public void TextPositionToPixelPosition(
 		uint iTextPosition,
@@ -201,11 +104,7 @@ internal sealed class TextBlockView : ITextView
 		out float lineBaseline,
 		out float lineOffset)
 	{
-		uint startOffset;
-		uint length = 1;
-		var bounds = new List<TextBounds>();
-		TextGravity gravity = eGravity;
-
+		// WinUI sets only the pixel offset, the line top and the line height.
 		pixelOffset = 0;
 		characterTop = 0;
 		characterHeight = 0;
@@ -214,54 +113,41 @@ internal sealed class TextBlockView : ITextView
 		lineBaseline = 0;
 		lineOffset = 0;
 
-		BlockNode pPageNode = m_pPageNode;
-		// If the page has no break and the position is the last position on the page, it corresponds to the end of
-		// the text container. In this case the view is considered to contain it. For pixel position, treat it as though it
-		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == pPageNode.GetContentLength() &&
-			pPageNode.GetBreak() == null &&
-			!gravity.HasFlag(TextGravity.CharacterBackward))
+		var gravity = eGravity;
+		if (!TryGetLaidOutPosition(iTextPosition, ref gravity, out var position))
 		{
-			gravity = TextGravity.LineForwardCharacterBackward;
+			// If the position is not on the page, don't return anything. Callers should check Contains.
+			return;
 		}
 
-		if (gravity.HasFlag(TextGravity.CharacterBackward) &&
-			iTextPosition > 0)
+		var view = LayoutView;
+		Rect rect;
+		if (gravity.HasFlag(TextGravity.CharacterBackward) && TryGetCharacterAt(position, out var character))
 		{
-			startOffset = iTextPosition - 1;
+			// The trailing edge of the character before the original position: within a cluster, the caret after it.
+			var engine = view.Engine;
+			var current = engine.GetGeometryPosition(character);
+			var next = character + 1 < _characterCount ? engine.GetGeometryPosition(character + 1) : default;
+			if (next.CharacterRect == current.CharacterRect && (next.Kind & TextGeometryPositionKind.LeadingEdge) == 0)
+			{
+				rect = next.CaretRect;
+			}
+			else
+			{
+				var isRightToLeft = (current.Kind & TextGeometryPositionKind.RightToLeft) != 0;
+				rect = current.CharacterRect with { X = isRightToLeft ? current.CharacterRect.Left : current.CharacterRect.Right, Width = 0 };
+			}
 		}
 		else
 		{
-			startOffset = iTextPosition;
+			// A character's leading edge; a reserved position takes the caret of the character that follows it.
+			rect = view.Engine.GetGeometryPosition(GetCharacterIndexAt(position)).CaretRect;
 		}
 
-		if (!pPageNode.IsMeasureDirty() &&
-			!pPageNode.IsArrangeDirty() &&
-			startOffset < pPageNode.GetContentLength())
-		{
-			pPageNode.GetTextBounds(
-				startOffset,
-				length,
-				bounds);
-
-			if (bounds.Count > 0)
-			{
-				MUX_ASSERT(bounds.Count == 1);
-
-				// Use values from first bounds rect.
-				pixelOffset = (float)bounds[0].Rect.X;
-
-				if ((gravity.HasFlag(TextGravity.CharacterBackward) && bounds[0].FlowDirection == pPageNode.GetFlowDirection())
-					|| (!gravity.HasFlag(TextGravity.CharacterBackward) && bounds[0].FlowDirection != pPageNode.GetFlowDirection()))
-				{
-					pixelOffset += (float)bounds[0].Rect.Width;
-				}
-
-				lineTop = (float)bounds[0].Rect.Y;
-
-				lineHeight = (float)bounds[0].Rect.Height;
-			}
-		} // Else: If the position is not on the page, don't return anything. Callers should check Contains.
+		rect = view.FromEngine(rect with { Width = 0 });
+		pixelOffset = (float)rect.X;
+		lineTop = (float)rect.Y;
+		lineHeight = (float)rect.Height;
 	}
 
 	public FrameworkElement? GetUIScopeForPosition(uint iTextPosition, TextGravity eGravity)
@@ -273,38 +159,213 @@ internal sealed class TextBlockView : ITextView
 	}
 
 	public bool ContainsPosition(uint iTextPosition, TextGravity gravity)
-	{
-		uint position;
-		bool contains = false;
+		=> TryGetLaidOutPosition(iTextPosition, ref gravity, out _);
 
-		BlockNode pPageNode = m_pPageNode;
-		// If the page has no break and the position is the last position on the page, it corresponds to the end of
-		// the text container. In this case the view is considered to contain it. For Contains, treat it as though it
-		// has backward gravity, i.e. is the trailing edge of the last position on the page.
-		if (iTextPosition == pPageNode.GetContentLength() &&
-			pPageNode.GetBreak() == null &&
-			!gravity.HasFlag(TextGravity.CharacterBackward))
+	// CPageNode's rule for a TextBlock: the end of content counts as the trailing edge of the position before it, and a
+	// backward position is measured on the one before it. The position must then be on the laid-out text: not past the end,
+	// and not on a character MaxLines or the available height dropped.
+	private bool TryGetLaidOutPosition(uint iTextPosition, ref TextGravity gravity, out int position)
+	{
+		position = 0;
+		if (!HasLayout)
+		{
+			return false;
+		}
+
+		var contentLength = GetContentLength();
+		if (iTextPosition == contentLength && !gravity.HasFlag(TextGravity.CharacterBackward))
 		{
 			gravity = TextGravity.LineForwardCharacterBackward;
 		}
 
-		if (gravity.HasFlag(TextGravity.CharacterBackward) &&
-			iTextPosition > 0)
+		position = gravity.HasFlag(TextGravity.CharacterBackward) && iTextPosition > 0
+			? (int)iTextPosition - 1
+			: (int)iTextPosition;
+
+		if (position >= contentLength)
 		{
-			position = iTextPosition - 1;
-		}
-		else
-		{
-			position = iTextPosition;
+			return false;
 		}
 
-		if (!pPageNode.IsMeasureDirty() &&
-			!pPageNode.IsArrangeDirty() &&
-			position < pPageNode.GetContentLength())
+		var laidOutEnd = GetLaidOutEnd(LayoutView);
+		return laidOutEnd >= _characterCount || GetCharacterIndexAt(position) < laidOutEnd;
+	}
+
+	// The characters the layout holds: all of them, unless MaxLines or the available height ended it early.
+	private static int GetLaidOutEnd(TextLayoutView view)
+	{
+		var lastLine = view.GetVisualLine(view.VisualLineCount - 1);
+		return lastLine.Start + lastLine.Length;
+	}
+
+	private int CharacterCount
+	{
+		get
 		{
-			contains = true;
+			EnsureLeaves();
+			return _characterCount;
+		}
+	}
+
+	// The index of the character a caret at this position stands before: the number of characters at earlier positions.
+	private int GetCharacterIndexAt(int position)
+	{
+		var leaf = FindLeafAtOrBefore(position);
+		if (leaf < 0)
+		{
+			return 0;
 		}
 
-		return contains;
+		var leaves = _leaves!;
+		var first = leaves[leaf * 3];
+		return leaves[leaf * 3 + 1] + Math.Clamp(position - first, 0, leaves[leaf * 3 + 2]);
+	}
+
+	private bool TryGetCharacterAt(int position, out int index)
+	{
+		var leaf = FindLeafAtOrBefore(position);
+		if (leaf >= 0)
+		{
+			var leaves = _leaves!;
+			var offset = position - leaves[leaf * 3];
+			if (offset < leaves[leaf * 3 + 2])
+			{
+				index = leaves[leaf * 3 + 1] + offset;
+				return true;
+			}
+		}
+
+		index = 0;
+		return false;
+	}
+
+	// The position of a character, or for the character count, the position right after the last character.
+	private int GetPositionOfIndex(int index)
+	{
+		EnsureLeaves();
+		if (_leafCount == 0)
+		{
+			return _emptyCaretPosition;
+		}
+
+		var leaves = _leaves!;
+		var isEnd = index >= _characterCount;
+		if (isEnd)
+		{
+			index = _characterCount - 1;
+		}
+
+		var (low, high) = (0, _leafCount - 1);
+		while (low < high)
+		{
+			var middle = (low + high + 1) / 2;
+			if (leaves[middle * 3 + 1] <= index)
+			{
+				low = middle;
+			}
+			else
+			{
+				high = middle - 1;
+			}
+		}
+
+		var position = leaves[low * 3] + (index - leaves[low * 3 + 1]);
+		return isEnd ? position + 1 : position;
+	}
+
+	// The last leaf whose first character is at or before the position, or -1.
+	private int FindLeafAtOrBefore(int position)
+	{
+		EnsureLeaves();
+		var leaves = _leaves!;
+		var (low, high) = (0, _leafCount - 1);
+		var found = -1;
+		while (low <= high)
+		{
+			var middle = (low + high) / 2;
+			if (leaves[middle * 3] <= position)
+			{
+				found = middle;
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle - 1;
+			}
+		}
+
+		return found;
+	}
+
+	private void EnsureLeaves()
+	{
+		if (_leaves is not null)
+		{
+			return;
+		}
+
+		// One pass counts the leaves, the second fills them.
+		var inlines = m_pTextBlock.Inlines;
+		var leafCount = 0;
+		var position = 1; // the collection's opening position
+		var character = 0;
+		_emptyCaretPosition = -1;
+		AddLeaves(inlines, null, ref leafCount, ref position, ref character);
+
+		var leaves = leafCount == 0 ? Array.Empty<int>() : new int[leafCount * 3];
+		(leafCount, position, character) = (0, 1, 0);
+		AddLeaves(inlines, leaves, ref leafCount, ref position, ref character);
+
+		if (_emptyCaretPosition < 0)
+		{
+			_emptyCaretPosition = 0;
+		}
+
+		_leaves = leaves;
+		_leafCount = leafCount;
+		_characterCount = character;
+		_contentLength = (uint)position + 1; // and the collection's closing position
+	}
+
+	private void AddLeaves(InlineCollection inlines, int[]? leaves, ref int leafCount, ref int position, ref int character)
+	{
+		for (var i = 0; i < inlines.Count; i++)
+		{
+			var inline = inlines[i];
+			if (inline is Span span)
+			{
+				position++;
+				AddLeaves(span.Inlines, leaves, ref leafCount, ref position, ref character);
+				position++;
+				continue;
+			}
+
+			inline.GetPositionCount(out var count);
+			if (inline is Run or LineBreak)
+			{
+				if (_emptyCaretPosition < 0)
+				{
+					_emptyCaretPosition = position + 1;
+				}
+
+				// A Run's characters, or the LineBreak's one separator, follow the inline's opening position.
+				var length = inline is LineBreak ? 1 : (int)count - 2;
+				if (length > 0)
+				{
+					if (leaves is not null)
+					{
+						leaves[leafCount * 3] = position + 1;
+						leaves[leafCount * 3 + 1] = character;
+						leaves[leafCount * 3 + 2] = length;
+					}
+
+					leafCount++;
+				}
+
+				character += length;
+			}
+
+			position += (int)count;
+		}
 	}
 }
