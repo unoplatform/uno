@@ -2774,7 +2774,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			// A range-valued element on the generic path (e.g. a ProgressBar) is created without its value.
 			if (role == "progressbar" && automationPeer?.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider rangeValueProvider)
 			{
-				NativeMethods.UpdateSliderValue(handle, rangeValueProvider.Value, rangeValueProvider.Minimum, rangeValueProvider.Maximum, null);
+				NativeMethods.UpdateRangeValue(handle, rangeValueProvider.Value, rangeValueProvider.Minimum, rangeValueProvider.Maximum, null);
 			}
 
 			// aria-roledescription from the AUTHORED AutomationProperties.LocalizedLandmarkType /
@@ -3300,7 +3300,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					}
 				}
 
-				NativeMethods.UpdateSliderValue(
+				NativeMethods.UpdateRangeValue(
 					element.Visual.Handle,
 					rangeValueProvider.Value,
 					rangeValueProvider.Minimum,
@@ -3547,11 +3547,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// if the base routing is ever invoked directly.
 		if (peer.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider rangeProvider)
 		{
-			NativeMethods.UpdateSliderValue(handle, value, rangeProvider.Minimum, rangeProvider.Maximum, null);
+			NativeMethods.UpdateRangeValue(handle, value, rangeProvider.Minimum, rangeProvider.Maximum, null);
 		}
 	}
 	protected override void UpdateRangeBounds(nint handle, double min, double max)
-		=> NativeMethods.UpdateSliderValue(handle, double.NaN, min, max, null);
+		=> NativeMethods.UpdateRangeValue(handle, double.NaN, min, max, null);
 	protected override void UpdateTextValue(nint handle, string? value)
 		=> UpdateTextBoxValueKeepingSelection(handle, value);
 	protected override void UpdateExpandCollapseState(nint handle, bool isExpanded)
@@ -3968,8 +3968,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		// ===== State Update Methods =====
 
-		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateSliderValue")]
-		internal static partial void UpdateSliderValue(IntPtr handle, double value, double min, double max, string? valueText);
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateRangeValue")]
+		internal static partial void UpdateRangeValue(IntPtr handle, double value, double min, double max, string? valueText);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateTextBoxValue")]
 		internal static partial void UpdateTextBoxValue(IntPtr handle, string value, int selectionStart, int selectionEnd, bool selectionIsBackward);

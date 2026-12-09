@@ -1038,9 +1038,9 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
-		 * Updates the value of a slider element and its ARIA attributes.
+		 * Updates the value of a range element (a slider's range input or a progress bar) and its ARIA attributes.
 		 */
-		public static updateSliderValue(handle: number, value: number, min: number, max: number, valueText: string | null): void {
+		public static updateRangeValue(handle: number, value: number, min: number, max: number, valueText: string | null): void {
 			const element = document.getElementById(`uno-semantics-${handle}`) as HTMLInputElement;
 			if (element && element.getAttribute('role') === 'progressbar') {
 				// A progress bar is a plain node with a role, not a range input: it carries only the aria value attributes.
