@@ -88,7 +88,7 @@ public class Given_DrawingBackend_Mirror
 	// which exercise a WebGPU route WinUI doesn't have, are left out there.
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(1f, 0f, 0f, true, false)]
 	[DataRow(1f, 0.3f, 0.6f, true, false)]
 	[DataRow(1.25f, 0.3f, 0.6f, true, true)]
@@ -117,7 +117,7 @@ public class Given_DrawingBackend_Mirror
 	// Left out on native WinUI as When_Big_Shape_Mirrored_Then_Matches_Flipped_Shape is.
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(true)]
 	[DataRow(false)]
 	public Task When_Mirror_Toggled_Then_Matches_Fresh_Big_Fill(bool startMirrored) => MirrorToggled(big: true, startMirrored);
