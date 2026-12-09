@@ -9,16 +9,6 @@ namespace Uno.Globalization.NumberFormatting;
 
 internal static class MathExtensions
 {
-	public static int GetLength(this int input)
-	{
-		if (input == 0)
-		{
-			return 1;
-		}
-
-		return (int)Math.Floor(Math.Log10(Math.Abs(input))) + 1;
-	}
-
 	public static int GetLength(this ulong input)
 	{
 		var length = 1;

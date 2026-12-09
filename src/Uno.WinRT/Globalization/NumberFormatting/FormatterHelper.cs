@@ -22,7 +22,7 @@ namespace Uno.Globalization.NumberFormatting
 		public int IntegerDigits
 		{
 			get => _integerDigits;
-			set => _integerDigits = ValidateDigits(value);
+			set => _integerDigits = ValidateDigits(value, nameof(IntegerDigits));
 		}
 
 		public bool IsGrouped { get; set; }
@@ -30,7 +30,7 @@ namespace Uno.Globalization.NumberFormatting
 		public int FractionDigits
 		{
 			get => _fractionDigits;
-			set => _fractionDigits = ValidateDigits(value);
+			set => _fractionDigits = ValidateDigits(value, nameof(FractionDigits));
 		}
 
 		public bool IsZeroSigned { get; set; }
@@ -38,11 +38,11 @@ namespace Uno.Globalization.NumberFormatting
 		public int SignificantDigits
 		{
 			get => _significantDigits;
-			set => _significantDigits = ValidateDigits(value);
+			set => _significantDigits = ValidateDigits(value, nameof(SignificantDigits));
 		}
 
-		private static int ValidateDigits(int value)
-			=> value >= 0 ? value : throw new ArgumentException("The digit count cannot be negative.");
+		private static int ValidateDigits(int value, string paramName)
+			=> value >= 0 ? value : throw new ArgumentException("The digit count cannot be negative.", paramName);
 
 		public bool TryValidate(double value, out string text)
 		{
@@ -102,8 +102,13 @@ namespace Uno.Globalization.NumberFormatting
 
 		public void AppendFormatDouble(double value, StringBuilder stringBuilder)
 		{
-			AppendFormatIntegerPart(value, stringBuilder);
-			AppendFormatFractionPart(value, stringBuilder);
+			var plain = MathExtensions.ToPlainString(Math.Abs(value));
+			var separatorIndex = plain.IndexOf('.');
+			var integerDigits = separatorIndex == -1 ? plain : plain.Substring(0, separatorIndex);
+			var fraction = separatorIndex == -1 ? "" : plain.Substring(separatorIndex + 1);
+
+			AppendFormatIntegerPart(value < 0, integerDigits, stringBuilder);
+			AppendFormatFractionPart(integerDigits.Length, fraction, stringBuilder);
 		}
 
 		public void AppendFormatInteger(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
@@ -124,14 +129,12 @@ namespace Uno.Globalization.NumberFormatting
 			}
 		}
 
-		private void AppendFormatIntegerPart(double value, StringBuilder stringBuilder)
+		private void AppendFormatIntegerPart(bool isNegative, string integerDigits, StringBuilder stringBuilder)
 		{
-			var integerDigits = MathExtensions.GetIntegerDigits(value);
-
 			if (integerDigits == "0" &&
 				IntegerDigits == 0)
 			{
-				if (value < 0)
+				if (isNegative)
 				{
 					stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
 				}
@@ -139,7 +142,7 @@ namespace Uno.Globalization.NumberFormatting
 				return;
 			}
 
-			AppendFormatIntegerDigits(value < 0, integerDigits, stringBuilder);
+			AppendFormatIntegerDigits(isNegative, integerDigits, stringBuilder);
 		}
 
 		private void AppendFormatIntegerDigits(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
@@ -167,12 +170,8 @@ namespace Uno.Globalization.NumberFormatting
 			}
 		}
 
-		private void AppendFormatFractionPart(double value, StringBuilder stringBuilder)
+		private void AppendFormatFractionPart(int integerPartLen, string fraction, StringBuilder stringBuilder)
 		{
-			var plain = MathExtensions.ToPlainString(Math.Abs(value));
-			var separatorIndex = plain.IndexOf('.');
-			var integerPartLen = separatorIndex == -1 ? plain.Length : separatorIndex;
-			var fraction = separatorIndex == -1 ? "" : plain.Substring(separatorIndex + 1);
 			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
 
 			if (fraction.Length > 0 || fractionDigits > 0 || IsDecimalPointAlwaysDisplayed)
