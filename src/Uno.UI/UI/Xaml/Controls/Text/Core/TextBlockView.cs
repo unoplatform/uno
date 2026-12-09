@@ -159,7 +159,8 @@ internal sealed class TextBlockView : ITextView
 
 		// The page node hit-tests the nearest line: a point above or below the text is on the first or the last one, as on
 		// a trimmed single line. Below a block that drops lines (MaxLines, or wrapped text trimmed to its height), the point
-		// is on the dropped text, which WinUI lays out: here it is the text's end, so a drag there selects to the end.
+		// is on the dropped text, which WinUI lays out: here it is the text's end, so a drag there selects to the end. The
+		// trimmed test also matches wrapped text that drops no line but trims a word too long for the width (WrapWholeWords).
 		var clampedY = view.ClampYToLines(pixelCoordinate.Y);
 		var lastLine = view.GetLineAt(m_pTextBlock.Text.Length);
 		var dropsLines = lastLine.start + lastLine.length < m_pTextBlock.Text.Length
