@@ -44,7 +44,7 @@ Uno Platform ships a catalog of agent skills — covering areas such as MVUX, na
 
 1. If Claude Code prompts you to run `/reload-plugins`, do so to apply the new plugin.
 
-For the full skill catalog, update instructions, and other installation options, see [Skills & Plugins](xref:Uno.PlatformStudio.Skills).
+For the full skill catalog, update instructions, and other installation options, see [Use the plugin in Claude Code](xref:Uno.PlatformStudio.Plugin.ClaudeCode).
 
 ## Next Steps
 
