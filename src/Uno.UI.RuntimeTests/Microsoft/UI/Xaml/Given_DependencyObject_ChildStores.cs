@@ -131,7 +131,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI's live walk then skips the next child.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI's live walk then skips the next child.
 		public void When_Propagation_Removes_A_Visited_Child()
 		{
 			var p = new Propagation(10);
@@ -169,7 +169,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno pushes the inherited value as a child joins.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno pushes the inherited value as a child joins.
 		public void When_Propagation_Adds_A_Child()
 		{
 			var p = new Propagation(10);
@@ -182,7 +182,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno pushes the inherited value as a child joins.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno pushes the inherited value as a child joins.
 		public void When_Propagation_Replaces_The_Last_Child()
 		{
 			// The added child takes the slot the removed one gave back, inside the loop's count: the loop reaches it
@@ -210,7 +210,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI's live walk then skips children.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI's live walk then skips children.
 		public void When_Propagation_Removes_Children_After_The_List_Is_Squeezed()
 		{
 			// Removing 11 of 20 children squeezes the list into a new array; the loop keeps reading the old one, where
@@ -233,7 +233,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno pushes the inherited value as a child joins.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno pushes the inherited value as a child joins.
 		public void When_Propagation_Grows_The_List_Then_Removes_A_Child()
 		{
 			// Eight children fill an exact array: the add moves them into a larger one.
@@ -252,7 +252,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno pushes the inherited value as a child joins.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno pushes the inherited value as a child joins.
 		public void When_Propagation_Removes_All_Children_Then_Adds_One()
 		{
 			var p = new Propagation(5);
@@ -270,7 +270,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno pushes the inherited value as a child joins.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno pushes the inherited value as a child joins.
 		[DataRow(3)]
 		[DataRow(4)]
 		public void When_Propagation_Removes_And_Adds_Back_A_Child(int index)
