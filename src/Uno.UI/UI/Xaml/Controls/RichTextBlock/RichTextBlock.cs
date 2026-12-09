@@ -367,7 +367,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (sender is RichTextBlock that)
 			{
-				that._pSelectionManager?.OnPressEndedWithoutRelease();
+				if (that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+				{
+					manager.OnPressEndedWithoutRelease();
+				}
 				that._flyoutController?.OnPressEndedWithoutRelease();
 			}
 		};
