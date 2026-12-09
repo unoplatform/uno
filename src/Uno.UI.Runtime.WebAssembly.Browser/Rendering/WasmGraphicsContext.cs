@@ -43,7 +43,7 @@ internal sealed class WasmGLGraphicsContext : ISwapChain, IGLDeviceContext
 		return _target;
 	}
 
-	public void Present() => _renderer.Flush();
+	public void Present(Windows.Foundation.Rect[]? damage) => _renderer.Flush();
 
 	public void Dispose() { }
 }
@@ -94,7 +94,7 @@ internal sealed class WasmRenderWorkerGraphicsContext : ISwapChain, IGLDeviceCon
 		return _target;
 	}
 
-	public void Present() { }
+	public void Present(Windows.Foundation.Rect[]? damage) { }
 
 	public void Dispose() { }
 }
@@ -143,7 +143,7 @@ internal sealed class WasmSoftwareGraphicsContext : ISwapChain
 		return _target!;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (!_frameAcquired)
 		{

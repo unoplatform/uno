@@ -147,6 +147,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[Ignore("Failing on CI due to animations")]
 		public async Task MUX_When_MinimalHierarchicalAndSelectItem_Then_RemoveOverState()

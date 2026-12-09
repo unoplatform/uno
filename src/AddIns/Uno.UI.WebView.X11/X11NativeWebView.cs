@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
@@ -18,6 +19,7 @@ using Uno.Foundation.Extensibility;
 using Uno.Logging;
 using Uno.UI.NativeElementHosting;
 using Uno.UI.Runtime;
+using Uno.UI.Runtime.X11;
 using Uno.UI.Xaml.Controls;
 using WebKit;
 using Action = System.Action;
@@ -37,7 +39,13 @@ namespace Uno.UI.WebView.X11;
 
 public class X11NativeWebViewProvider(CoreWebView2 coreWebView2) : INativeWebViewProvider
 {
-	INativeWebView INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter) => new X11NativeWebView(coreWebView2, contentPresenter);
+	INativeWebView? INativeWebViewProvider.CreateNativeWebView(ContentPresenter contentPresenter)
+	{
+		// The add-in can be registered under another Linux host (XWayland provides DISPLAY to Wayland apps).
+		return Microsoft.UI.Xaml.Application.Current?.Host is X11ApplicationHost
+			? new X11NativeWebView(coreWebView2, contentPresenter)
+			: null;
+	}
 }
 
 public class X11NativeWebView : INativeWebView
@@ -69,6 +77,9 @@ public class X11NativeWebView : INativeWebView
 	[DllImport("libgdk-3.so", CallingConvention = CallingConvention.Cdecl)]
 	private static extern void gdk_x11_window_set_frame_sync_enabled(IntPtr window, int frameSyncEnabled);
 
+	// The constructor points WebKitGtkSharp at libwebkit2gtk-4.1 through these internals; trimming (NativeAOT) removes them otherwise.
+	[DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicFields, "GLibrary", "WebkitGtkSharp")]
+	[DynamicDependency(DynamicallyAccessedMemberTypes.PublicFields, "Library", "WebkitGtkSharp")]
 	static X11NativeWebView()
 	{
 		try
@@ -96,14 +107,14 @@ public class X11NativeWebView : INativeWebView
 			}
 			else
 			{
-				Assembly assembly = Assembly.Load("WebKitGtkSharp");
+				Assembly assembly = typeof(WebKit.WebView).Assembly;
 				Type glibraryType = assembly.GetType("GLibrary") ?? throw new NullReferenceException("Couldn't find GLibrary in WebKitGtkSharp");
 				Type libraryType = assembly.GetType("Library") ?? throw new NullReferenceException("Couldn't find Library in WebKitGtkSharp");
 				object webkitLibraryEnum = Enum.ToObject(libraryType, 11);
 				FieldInfo field = glibraryType.GetField("_libraries", BindingFlags.NonPublic | BindingFlags.Static) ?? throw new NullReferenceException("Couldn't find a field named _libraries in GLibrary");
 				object libraries = field.GetValue(null) ?? throw new NullReferenceException("Couldn't read the static field named _libraries in GLibrary");
-				var setItemMethod = libraries.GetType().GetMethod("set_Item") ?? throw new NullReferenceException("Couldn't find a method named set_Item in _libraries");
-				setItemMethod.Invoke(libraries, [webkitLibraryEnum, webkitgtk41handle]);
+				var librariesDictionary = libraries as System.Collections.IDictionary ?? throw new InvalidOperationException("GLibrary._libraries is not a dictionary");
+				librariesDictionary[webkitLibraryEnum] = webkitgtk41handle;
 				_usingWebKit2Gtk41 = true;
 			}
 
