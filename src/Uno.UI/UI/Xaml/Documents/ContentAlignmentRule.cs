@@ -9,8 +9,8 @@ namespace Microsoft.UI.Xaml.Documents;
 internal enum ContentAlignmentRule : byte
 {
 	/// <summary>
-	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock, from its
-	/// Text or its inlines, LineBreak included, as TextStore::DetermineParagraphTextReadingOrder.
+	/// The whole text, across line breaks, up to the first U+001C to U+001E; without a strong character, the flow direction's
+	/// start. A TextBlock, from its Text or its inlines, LineBreak included, as TextStore::DetermineParagraphTextReadingOrder.
 	/// </summary>
 	WholeText,
 
