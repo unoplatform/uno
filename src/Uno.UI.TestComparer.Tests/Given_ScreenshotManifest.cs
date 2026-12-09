@@ -114,6 +114,7 @@ public class Given_ScreenshotManifest
 		var manifest = ScreenshotManifest.Build(root);
 
 		manifest.Images.Keys.Should().BeEquivalentTo("Good.png");
+		manifest.Unreadable.Should().BeEquivalentTo("Broken.png");
 	}
 
 	private static byte[] Encode(RgbaImage image, SKPngEncoderFilterFlags filters, int zlibLevel)

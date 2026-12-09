@@ -110,6 +110,16 @@ public class Given_ScreenshotComparison
 	}
 
 	[TestMethod]
+	public async Task When_Current_Screenshot_Is_Unreadable_Then_It_Is_Unstable_Not_Removed()
+	{
+		File.WriteAllBytes(Path.Join(_currentRoot, "UITests-2", "Removed.png"), []);
+
+		var report = await RunAsync(new ComparisonOptions());
+
+		report.Entries.Single(e => e.Name == "Removed.png").Status.Should().Be(ComparisonStatus.Unstable);
+	}
+
+	[TestMethod]
 	public async Task When_No_Baseline_Then_Nothing_Is_Reported_As_Changed()
 	{
 		var report = await ScreenshotComparison.RunAsync(
