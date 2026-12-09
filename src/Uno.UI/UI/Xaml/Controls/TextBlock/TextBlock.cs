@@ -1058,14 +1058,15 @@ namespace Microsoft.UI.Xaml.Controls
 #endif
 		};
 
-		// CTextBlock::OnHolding: the selection manager's, which focuses the block for a touch hold.
-		private static readonly HoldingEventHandler OnSelectionHolding = (object sender, HoldingRoutedEventArgs e) =>
+		// CTextBlock::OnHolding: the selection manager's, which focuses the block for a touch hold. A selectable block
+		// recognizes holds (EnsureContextMenuGesturesEnabled).
+		private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
 		{
-			if (sender is TextBlock that && that.EnsureSelectionManager() is { } manager && that.EnsureTextView() is { } view)
+			if (EnsureSelectionManager() is { } manager && EnsureTextView() is { } view)
 			{
-				manager.OnHolding(that, e, view);
+				manager.OnHolding(this, args, view);
 			}
-		};
+		}
 
 		private static readonly PointerEventHandler OnPointerPressed = (object sender, PointerRoutedEventArgs e) =>
 		{
@@ -1424,7 +1425,6 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
 					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
-					InsertHandler(HoldingEvent, OnSelectionHolding);
 				}
 				else
 				{
@@ -1437,7 +1437,6 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
 					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
-					RemoveHandler(HoldingEvent, OnSelectionHolding);
 				}
 			}
 		}

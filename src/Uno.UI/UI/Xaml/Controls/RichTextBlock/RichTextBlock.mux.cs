@@ -410,6 +410,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (IsTextSelectionEnabled)
 			{
 				EnsureContextMenuGesturesEnabled();
+				for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+				{
+					overflow.EnableHoldGesture();
+				}
 
 				// Selection went from disabled to enabled. Create selection manager if it doesn't exist.
 				if (_pSelectionManager is null)
