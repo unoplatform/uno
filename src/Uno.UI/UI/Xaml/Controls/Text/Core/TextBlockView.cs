@@ -154,24 +154,52 @@ internal sealed class TextBlockView : ITextView
 			return 0;
 		}
 
+		EnsureLeaves();
 		var view = LayoutView;
 
-		// The page node and DirectWrite's HitTestPoint hit-test the nearest line: a point above or below the text is on the
-		// first or the last one.
-		pixelCoordinate.Y = view.ClampYToLines(pixelCoordinate.Y);
+		// The page node hit-tests the nearest line: a point above or below the text is on the first or the last one.
+		// Below a block that trims text or drops lines, the point is on the hidden text, so a drag there selects to the end;
+		// WinUI's RangeFromPoint there is also in the hidden text.
+		var clampedY = view.ClampYToLines(pixelCoordinate.Y);
+		var lastLine = view.GetLineAt(m_pTextBlock.Text.Length);
+		var hidesText = m_pTextBlock.IsTextTrimmed || lastLine.start + lastLine.length < m_pTextBlock.Text.Length;
+		if (clampedY >= pixelCoordinate.Y || !hidesText)
+		{
+			pixelCoordinate.Y = clampedY;
+		}
 		var index = Math.Max(0, view.GetIndexAt(pixelCoordinate, ignoreEndingNewLine: !bIncludeNewline, extendedSelection: true));
 
-		// The end of a line the point is on, rather than the start of the next one: the position after the line's last
-		// character, with backward gravity.
-		if (index > 0 && index < _characterCount && view.GetLineAt(index).start == index
-			&& view.GetLineAt(index - 1) is var previous && previous.start + previous.length == index
-			&& pixelCoordinate.Y < view.GetVisualLine(view.GetLineAt(index).lineIndex).Bounds.Top)
+		// TextBlockView::PixelPositionToTextPosition: a trailing hit on a line's last character (the point is past the
+		// line's end, or on that character's trailing half) is the position after it, with backward gravity. A tap there
+		// doesn't select a word (TextSelectionManager::OnTapped).
+		if (index > 0 && IsEndOfLineAt(view, index, pixelCoordinate.Y))
 		{
 			gravity = TextGravity.LineBackwardCharacterBackward;
 			return (uint)(GetPositionOfIndex(index - 1) + 1);
 		}
 
 		return (uint)GetPositionOfIndex(index);
+	}
+
+	// Whether the character index is the end of the line holding the character before it, the line's ending newline left
+	// out, and the point is on that line: a soft wrap's end is also the next line's start.
+	private bool IsEndOfLineAt(TextLayoutView view, int index, double y)
+	{
+		var line = view.GetLineAt(index - 1);
+		var text = m_pTextBlock.Text;
+		var end = Math.Min(line.start + line.length, text.Length);
+		while (end > line.start && text[end - 1] is '\n' or '\r')
+		{
+			end--;
+		}
+
+		if (index != end || index == line.start)
+		{
+			return false;
+		}
+
+		return index >= _characterCount
+			|| view.GetLineAt(index) is var next && (next.lineIndex == line.lineIndex || y < view.GetVisualLine(next.lineIndex).Bounds.Top);
 	}
 
 	public uint GetContentStartPosition() => 0;
