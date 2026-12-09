@@ -693,9 +693,10 @@ namespace Uno.UI.Runtime {
 		// WinUI works only with pixels, so line and page deltas are converted.
 		private static getWheelDeltaInPixels(evt: WheelEvent): { x: number, y: number } {
 			switch (evt.deltaMode) {
-				case WheelEvent.DOM_DELTA_LINE: // Actually this is supported only by FF
+				case WheelEvent.DOM_DELTA_LINE: { // Actually this is supported only by FF
 					const lineSize = BrowserPointerInputSource.wheelLineSize;
 					return { x: evt.deltaX * lineSize, y: evt.deltaY * lineSize };
+				}
 				case WheelEvent.DOM_DELTA_PAGE:
 					return { x: evt.deltaX * document.documentElement.clientWidth, y: evt.deltaY * document.documentElement.clientHeight };
 				default:
