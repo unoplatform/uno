@@ -17,7 +17,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
-using Windows.Foundation.Collections;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -26,6 +25,7 @@ using Uno.Foundation.Logging;
 using Uno.Helpers;
 using Uno.UI.Dispatching;
 using Uno.UI.Extensions;
+using Windows.Foundation.Collections;
 
 namespace Uno.UI.Runtime;
 
