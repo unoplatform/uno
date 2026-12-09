@@ -157,16 +157,19 @@ internal sealed class TextBlockView : ITextView
 		EnsureLeaves();
 		var view = LayoutView;
 
-		// The page node hit-tests the nearest line: a point above or below the text is on the first or the last one.
-		// Below a block that trims text or drops lines, the point is on the hidden text, so a drag there selects to the end;
-		// WinUI's RangeFromPoint there is also in the hidden text.
+		// The page node hit-tests the nearest line: a point above or below the text is on the first or the last one, as on
+		// a trimmed single line. Below a block that drops lines (MaxLines, or wrapped text trimmed to its height), the point
+		// is on the dropped text, which WinUI lays out: here it is the text's end, so a drag there selects to the end.
 		var clampedY = view.ClampYToLines(pixelCoordinate.Y);
 		var lastLine = view.GetLineAt(m_pTextBlock.Text.Length);
-		var hidesText = m_pTextBlock.IsTextTrimmed || lastLine.start + lastLine.length < m_pTextBlock.Text.Length;
-		if (clampedY >= pixelCoordinate.Y || !hidesText)
+		var dropsLines = lastLine.start + lastLine.length < m_pTextBlock.Text.Length
+			|| (m_pTextBlock.IsTextTrimmed && m_pTextBlock.TextWrapping != TextWrapping.NoWrap);
+		if (dropsLines && clampedY < pixelCoordinate.Y)
 		{
-			pixelCoordinate.Y = clampedY;
+			return (uint)GetPositionOfIndex(_characterCount);
 		}
+
+		pixelCoordinate.Y = clampedY;
 		var index = Math.Max(0, view.GetIndexAt(pixelCoordinate, ignoreEndingNewLine: !bIncludeNewline, extendedSelection: true));
 
 		// TextBlockView::PixelPositionToTextPosition: a trailing hit on a line's last character (the point is past the
