@@ -106,6 +106,21 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	}
 
 	/// <summary>
+	/// Places a realized item's node at <paramref name="bounds"/> and shows it, once any queued creation of the node has run.
+	/// </summary>
+	/// <param name="itemHandle">Handle of the realized item's visual.</param>
+	/// <param name="bounds">The item's bounds relative to the container.</param>
+	internal void UpdateItemPositioning(IntPtr itemHandle, Windows.Foundation.Rect bounds)
+		=> NativeMethods.UpdateVirtualizedItemPositioning(itemHandle, (float)bounds.Width, (float)bounds.Height, (float)bounds.X, (float)bounds.Y);
+
+	/// <summary>
+	/// Hides a realized item's node; ordered with <see cref="UpdateItemPositioning"/>, the latest of the two wins.
+	/// </summary>
+	/// <param name="itemHandle">Handle of the realized item's visual.</param>
+	internal void HideItem(IntPtr itemHandle)
+		=> NativeMethods.HideVirtualizedItem(itemHandle);
+
+	/// <summary>
 	/// Called when an item is unrealized (ElementClearing).
 	/// </summary>
 	internal void OnItemUnrealized(IntPtr itemHandle, int index)
@@ -225,5 +240,11 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.unregisterVirtualizedContainer")]
 		internal static partial void UnregisterVirtualizedContainer(IntPtr containerHandle);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedItemPositioning")]
+		internal static partial void UpdateVirtualizedItemPositioning(IntPtr itemHandle, float width, float height, float x, float y);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.hideVirtualizedItem")]
+		internal static partial void HideVirtualizedItem(IntPtr itemHandle);
 	}
 }

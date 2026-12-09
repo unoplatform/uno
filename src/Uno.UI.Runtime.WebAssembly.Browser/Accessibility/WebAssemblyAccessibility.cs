@@ -88,17 +88,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// _semanticParentMap path), so focus/membership resolution must recognize it.
 	/// </summary>
 	private bool IsRealizedVirtualizedItem(IntPtr handle)
-	{
-		foreach (var region in _virtualizedRegions)
-		{
-			if (region.ContainsRealizedHandle(handle))
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
+		=> FindRegionOfRealizedItem(handle) is not null;
 
 	/// <summary>
 	/// Resolves a UIElement to the nearest handle that exists in the semantic DOM tree.
@@ -403,6 +393,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
+		if (_onChildAddedDepth == 0 && TryHandShownListItemToRegion(parent, child))
+		{
+			return;
+		}
+
 		// AddChild also fires while a subtree is still detached (XAML builds bottom-up) and for live parents under
 		// a Collapsed ancestor. A node emitted then hangs off the semantic root with zero geometry; attaching the
 		// subtree root, or showing the ancestor, replays every descendant through the recursion below instead.
@@ -691,6 +686,101 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private static string GetVirtualizedItemRole(UIElement container) => container is GridView ? "row" : "option";
 
+	private VirtualizedSemanticRegion? FindRegionOfRealizedItem(IntPtr handle)
+	{
+		foreach (var region in _virtualizedRegions)
+		{
+			if (region.ContainsRealizedHandle(handle))
+			{
+				return region;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Showing a Collapsed container of a virtualized list is reported as an add, with no ElementPrepared or
+	/// ContainerContentChanging to follow: its region takes the item, and it is positioned and shown.
+	/// </summary>
+	/// <param name="parent">The panel the child was reported added to.</param>
+	/// <param name="child">The element that was shown or added.</param>
+	/// <returns>Whether <paramref name="child"/> is a container of a registered virtualized list.</returns>
+	private bool TryHandShownListItemToRegion(UIElement parent, UIElement child)
+	{
+		// On Skia a container added to its panel is loaded on the next tick, so a loaded add is a Visibility change.
+		if (!child.IsLoaded
+			|| !(parent is ItemsRepeater || child is SelectorItem)
+			|| !parent.IsActiveInVisualTree
+			|| IsUnderCollapsedElement(parent))
+		{
+			return false;
+		}
+
+		try
+		{
+			if (!TryUpdateVirtualizedItemMembership(child))
+			{
+				return false;
+			}
+
+			var positioned = TryPositionVirtualizedItem(child);
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"[A11y] OnChildAdded: shown {child.GetType().Name} handle={child.Visual.Handle} updated in its region, {(positioned ? "realized" : "not realized")}");
+			}
+		}
+		catch (Exception ex)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error($"[A11y] OnChildAdded failed for shown {child.GetType().Name}: {ex.Message}", ex);
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// The bounds of a realized item relative to its container node: the same geometry its later updates use.
+	/// </summary>
+	private static Windows.Foundation.Rect GetRealizedItemBounds(UIElement item, IntPtr containerHandle)
+	{
+		if (FindUIElementByHandle(item, containerHandle) is { } container)
+		{
+			return GetRectInSemanticParent(item, container);
+		}
+
+		var offset = GetOffsetRelativeToSemanticParent(item, containerHandle);
+		return new Windows.Foundation.Rect(offset.X, offset.Y, item.Visual.Size.X, item.Visual.Size.Y);
+	}
+
+	/// <summary>
+	/// Positions the node of an item owned by a virtualized region relative to the container node it is nested in,
+	/// never with its transform to the root.
+	/// </summary>
+	/// <param name="item">The element whose offset, size or visibility changed.</param>
+	/// <returns>Whether <paramref name="item"/> is owned by a region.</returns>
+	private bool TryPositionVirtualizedItem(UIElement item)
+	{
+		var handle = item.Visual.Handle;
+		if (FindRegionOfRealizedItem(handle) is not { } region)
+		{
+			return false;
+		}
+
+		if (FindUIElementByHandle(item, region.ContainerHandle) is { } container)
+		{
+			region.UpdateItemPositioning(handle, GetRectInSemanticParent(item, container));
+		}
+		else if (this.Log().IsEnabled(LogLevel.Trace))
+		{
+			this.Log().Trace($"[A11y] Realized item {item.GetType().Name} handle={handle} is not under its container {region.ContainerHandle}; not positioned");
+		}
+
+		return true;
+	}
+
 	/// <summary>
 	/// Emits a single realized virtualized item into its region — shared by the live
 	/// ElementPrepared/ContainerContentChanging handlers and the build-time backfill.
@@ -710,15 +800,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		var peer = itemElement.GetOrCreateAutomationPeer();
 		var label = peer?.GetName() ?? string.Empty;
-		var offset = GetOffsetRelativeToSemanticParent(itemElement, containerHandle);
+		var bounds = GetRealizedItemBounds(itemElement, containerHandle);
 		var state = GetRealizedItemState(itemElement, peer, index, listView);
 
 		region.OnItemRealized(
 			itemElement.Visual.Handle,
 			index,
 			totalCount,
-			offset.X, offset.Y,
-			itemElement.Visual.Size.X, itemElement.Visual.Size.Y,
+			(float)bounds.X, (float)bounds.Y,
+			(float)bounds.Width, (float)bounds.Height,
 			role, label,
 			ownsSelection: listView is not null,
 			state.Selectable, state.Selected, state.Active);
@@ -926,7 +1016,14 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			if (isHidden)
 			{
-				NativeMethods.HideSemanticElement(containerVisual.Handle);
+				if (FindRegionOfRealizedItem(containerVisual.Handle) is { } itemRegion)
+				{
+					itemRegion.HideItem(containerVisual.Handle);
+				}
+				else
+				{
+					NativeMethods.HideSemanticElement(containerVisual.Handle);
+				}
 			}
 			else
 			{
@@ -954,6 +1051,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					{
 						UpdateNativeScrollOffsets(changedElement);
 					}
+				}
+
+				if (containerVisual.Owner?.Target is UIElement item && TryPositionVirtualizedItem(item))
+				{
+					return;
 				}
 
 				// T058: a previously-Collapsed element pruned at build/add time has no semantic node; now
