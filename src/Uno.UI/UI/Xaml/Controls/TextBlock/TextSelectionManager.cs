@@ -789,7 +789,8 @@ internal sealed partial class TextSelectionManager
 					false /*isSelectionEmpty*/,
 					false /*isTouchInput*/);
 
-				handled = true;
+				// Uno: WinUI's KeyboardInputProcessor raises ContextRequested for the key even when it is handled, and Uno's
+				// input manager only for an unhandled one, so the key stays unhandled for the ContextFlyout to open.
 			}
 		}
 
@@ -848,7 +849,12 @@ internal sealed partial class TextSelectionManager
 	//  Synopsis: Notifies TextContainer owner that context menu is showing.
 	//------------------------------------------------------------------------
 	private void NotifyContextMenuOpening(Point point, bool isSelectionEmpty)
-		=> m_owner.RaiseContextMenuOpening(point, isSelectionEmpty);
+	{
+		if (m_pOwnerUIElement.ContextFlyout is null)
+		{
+			m_owner.RaiseContextMenuOpening(point, isSelectionEmpty);
+		}
+	}
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::GetSelectedText

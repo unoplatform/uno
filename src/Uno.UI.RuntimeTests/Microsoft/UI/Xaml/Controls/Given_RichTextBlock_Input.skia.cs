@@ -985,6 +985,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				}
 				await WindowHelper.WaitForIdle();
 
+				// TextSelectionManager::NotifyContextMenuOpening raises ContextMenuOpening only without a ContextFlyout.
+				SUT.ContextFlyout = null;
 				SUT.Focus(FocusState.Programmatic);
 				SUT.SelectAll();
 				await WindowHelper.WaitForIdle();

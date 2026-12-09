@@ -359,16 +359,37 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
-	// TextSelectionManager::OnKeyDown: Shift+F10 opens the context menu at the element's origin, wherever the last touch was.
+	// TextSelectionManager::OnKeyDown, NotifyContextMenuOpening: Shift+F10 on a selection raises ContextRequested, as
+	// KeyboardInputProcessor does, which opens the ContextFlyout; the manager raises ContextMenuOpening, at the element's
+	// origin, only without a ContextFlyout.
 	[TestMethod]
 	[Timeout(60_000)]
-	[DataRow(false)]
-	[DataRow(true)]
-	public async Task When_Shift_F10_Then_Context_Menu_At_Element_Origin(bool richTextBlock)
+	[DataRow(false, FlowDirection.LeftToRight, true)]
+	[DataRow(false, FlowDirection.RightToLeft, true)]
+	[DataRow(true, FlowDirection.LeftToRight, true)]
+	[DataRow(true, FlowDirection.RightToLeft, true)]
+	[DataRow(false, FlowDirection.LeftToRight, false)]
+	[DataRow(false, FlowDirection.RightToLeft, false)]
+	[DataRow(true, FlowDirection.LeftToRight, false)]
+	[DataRow(true, FlowDirection.RightToLeft, false)]
+	public async Task When_Shift_F10_On_Selection_Then_Context_Menu(bool richTextBlock, FlowDirection flowDirection, bool contextFlyout)
 	{
 		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
-		Point? opened = null;
-		ContextMenuOpeningEventHandler handler = (_, e) => opened = new Point(e.CursorLeft, e.CursorTop);
+		sut.FlowDirection = flowDirection;
+		if (!contextFlyout)
+		{
+			sut.ContextFlyout = null;
+		}
+
+		var (requested, openings) = (0, 0);
+		Point? opening = null;
+		// The ContextFlyout's class handler runs first and handles the event.
+		sut.AddHandler(UIElement.ContextRequestedEvent, new TypedEventHandler<UIElement, ContextRequestedEventArgs>((_, _) => requested++), handledEventsToo: true);
+		ContextMenuOpeningEventHandler handler = (_, e) =>
+		{
+			openings++;
+			opening = new Point(e.CursorLeft, e.CursorTop);
+		};
 		if (sut is RichTextBlock rtb)
 		{
 			rtb.ContextMenuOpening += handler;
@@ -378,23 +399,54 @@ public class Given_TextBlock_SelectionManager
 			((TextBlock)sut).ContextMenuOpening += handler;
 		}
 
+		var injector = InputInjector.TryCreate()!;
 		try
 		{
 			await LoadBelowRoom(sut);
+			Assert.AreEqual(contextFlyout, sut.ContextFlyout is not null, "a selectable block has its default ContextFlyout");
 			var bounds = sut.GetAbsoluteBounds();
 			Tap(bounds.GetCenter());
 			await WindowHelper.WaitForIdle();
-			Assert.AreNotEqual("", selectedText(), "the tap selects a word");
+			var selected = selectedText();
+			Assert.AreNotEqual("", selected, "the tap selects a word");
 			VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.AreSame(sut, FocusManager.GetFocusedElement(WindowHelper.XamlRoot), "the block has the focus");
 
-			sut.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(sut, VirtualKey.F10, VirtualKeyModifiers.Shift));
+			// The tap's selection flyout raised ContextMenuOpening as it opened, as every text flyout does.
+			(requested, openings, opening) = (0, 0, null);
+			injector.InjectKeyboardInput(new[] { Key(VirtualKey.Shift), Key(VirtualKey.F10), KeyUp(VirtualKey.F10), KeyUp(VirtualKey.Shift) });
+			await WindowHelper.WaitForIdle();
 
-			Assert.IsNotNull(opened, "Shift+F10 opens the context menu");
-			Assert.AreEqual(bounds.X, opened.Value.X, 1, "x");
-			Assert.AreEqual(bounds.Y, opened.Value.Y, 1, "y");
+			if (contextFlyout)
+			{
+				for (var i = 0; i < 20 && sut.ContextFlyout?.IsOpen != true; i++)
+				{
+					await Task.Delay(100);
+				}
+
+				// The manager raises no ContextMenuOpening; a TextBlock's flyout raises its own as it opens (TextControlFlyoutHelper),
+				// which Uno doesn't do yet for a RichTextBlock.
+				var open = sut.ContextFlyout?.IsOpen == true;
+				Assert.AreEqual(
+					$"ContextRequested 1, ContextFlyout open, ContextMenuOpening {(richTextBlock ? 0 : 1)}",
+					$"ContextRequested {requested}, ContextFlyout {(open ? "open" : "closed")}, ContextMenuOpening {openings}");
+			}
+			else
+			{
+				var origin = new Point(flowDirection == FlowDirection.RightToLeft ? bounds.Right : bounds.Left, bounds.Top);
+				Assert.AreEqual(1, openings, "without a ContextFlyout, Shift+F10 raises ContextMenuOpening");
+				Assert.AreEqual(1, requested, "ContextRequested is raised too");
+				Assert.AreEqual(origin.X, opening!.Value.X, 1, "x: the element's origin");
+				Assert.AreEqual(origin.Y, opening.Value.Y, 1, "y: the element's origin");
+			}
+
+			Assert.AreEqual(selected, selectedText(), "the selection stays");
 		}
 		finally
 		{
+			injector.InjectKeyboardInput(new[] { KeyUp(VirtualKey.Shift) });
 			await Cleanup();
 		}
 	}
@@ -947,6 +999,11 @@ public class Given_TextBlock_SelectionManager
 		await UITestHelper.Load(new StackPanel { Children = { new Border { Height = 120 }, element } }, _ => element.IsLoaded && element.ActualWidth > 0);
 		await WindowHelper.WaitForIdle();
 	}
+
+	private static InjectedInputKeyboardInfo Key(VirtualKey key, InjectedInputKeyOptions options = InjectedInputKeyOptions.None)
+		=> new() { VirtualKey = (ushort)key, KeyOptions = options };
+
+	private static InjectedInputKeyboardInfo KeyUp(VirtualKey key) => Key(key, InjectedInputKeyOptions.KeyUp);
 
 	// Each tap with its own injector, so two taps a moment apart aren't a double-tap.
 	private static void Tap(Point point)
