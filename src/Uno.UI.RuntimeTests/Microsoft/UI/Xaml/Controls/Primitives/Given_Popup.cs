@@ -396,6 +396,53 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RequiresFullWindow]
+		[Ignore("Effective viewport changes stop propagating through a scroll port scrolled out of view (no BringIntoViewDistance support).")]
+		public async Task When_Open_And_Nested_ScrollViewer_Scrolled_Out_Of_View()
+		{
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, VerticalOffset = 20 };
+			var anchor = new Border { Height = 10, Child = popup };
+			var inner = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Height = 100,
+				Content = new StackPanel { Children = { anchor, new Border { Height = 500 } } },
+			};
+			var outer = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { new Border { Height = 200 }, inner, new Border { Height = 2000 } } },
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = outer;
+				await WindowHelper.WaitForLoaded(anchor);
+
+				double GetOffsetFromAnchor() =>
+					child.TransformToVisual(null).TransformPoint(default).Y - anchor.TransformToVisual(null).TransformPoint(default).Y;
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				var expected = GetOffsetFromAnchor();
+
+				// The inner ScrollViewer (200..300) leaves the outer viewport at 300, then the outer one keeps scrolling.
+				foreach (var offset in new[] { 250d, 400, 500 })
+				{
+					outer.ChangeView(null, offset, null, disableAnimation: true);
+					await WindowHelper.WaitFor(() => Math.Abs(outer.VerticalOffset - offset) < 1, message: $"The outer ScrollViewer should reach VerticalOffset {offset}.");
+					await WindowHelper.WaitForIdle();
+
+					Assert.AreEqual(expected, GetOffsetFromAnchor(), 1, $"Popup content should follow its parent at outer offset {offset}.");
+				}
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
 		public async Task When_Open_And_Parent_Moves_Without_Scrolling()
 		{
 			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
