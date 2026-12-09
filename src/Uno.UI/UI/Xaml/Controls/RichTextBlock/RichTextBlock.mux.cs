@@ -33,7 +33,7 @@ using Uno.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	partial class RichTextBlock : UnicodeText.IFontCacheUpdateListener
+	partial class RichTextBlock : UnicodeText.IFontCacheUpdateListener, ITextSelectionFlyoutOwner
 	{
 		internal const float CaretThickness = 1;
 
@@ -44,9 +44,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _renderSelection;
 		private Task? _pendingFontLoad;
 		private bool _forceFocusedForContextFlyout;
-		private bool _isSelectionFlyoutUpdateQueued;
-		private PointerDeviceType _lastInputDeviceType;
-		private Point _lastPointerPosition;
+		private TextSelectionFlyoutController? _flyoutController;
 
 		// Stage 9: the ported BlockLayout engine drives measure, arrange and drawing; the view answers
 		// hit-tests and text bounds.
@@ -829,62 +827,21 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region SelectionFlyout Support
 
+		private TextSelectionFlyoutController FlyoutController => _flyoutController ??= new(this, this);
+
 		partial void OnPointerReleasedForSelectionFlyout(PointerRoutedEventArgs e)
 		{
 			if (e.Pointer.PointerDeviceType is not PointerDeviceType.Mouse && IsTextSelectionEnabled)
 			{
-				QueueUpdateSelectionFlyoutVisibility(e.Pointer.PointerDeviceType, e.GetCurrentPoint(this).Position);
+				FlyoutController.OnPointerReleased(e);
 			}
 		}
 
-		private void QueueUpdateSelectionFlyoutVisibility(PointerDeviceType deviceType, Point position)
-		{
-			_lastInputDeviceType = deviceType;
-			_lastPointerPosition = position;
+		FlyoutBase? ITextSelectionFlyoutOwner.SelectionFlyout => SelectionFlyout;
 
-			if (!_isSelectionFlyoutUpdateQueued)
-			{
-				_isSelectionFlyoutUpdateQueued = true;
-				DispatcherQueue.TryEnqueue(() => UpdateSelectionFlyoutVisibility());
-			}
-		}
+		(int Start, int End) ITextSelectionFlyoutOwner.FlyoutSelection => (Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
 
-		private void UpdateSelectionFlyoutVisibility()
-		{
-			_isSelectionFlyoutUpdateQueued = false;
-
-			var selectionAtFlyoutClosingPress = _selectionAtFlyoutClosingPress;
-			_selectionAtFlyoutClosingPress = null;
-
-			if (SelectionFlyout is null || TextControlFlyoutHelper.IsOpen(ContextFlyout))
-			{
-				return;
-			}
-
-			var selectionLength = Math.Abs(Selection.end - Selection.start);
-
-			if (_lastInputDeviceType is PointerDeviceType.Pen or PointerDeviceType.Touch
-				&& selectionLength > 0
-				&& selectionAtFlyoutClosingPress != Selection)
-			{
-				// MUX Reference: TextSelectionManager.cpp UpdateSelectionFlyoutVisibility. The flyout goes at the top of the
-				// selection, so it opens above the selection rather than over the point that was tapped.
-				var position = _lastPointerPosition;
-				var selectionRect = _pSelectionManager?.GetSelectionBoundingRect() ?? Rect.Empty;
-				if (!selectionRect.IsEmpty)
-				{
-					position.Y = selectionRect.Y;
-				}
-
-				TextControlFlyoutHelper.ShowAt(SelectionFlyout, this, position, selectionRect.IsEmpty ? default : selectionRect, FlyoutShowMode.Transient);
-			}
-			else if (SelectionFlyout?.IsOpen == true)
-			{
-				SelectionFlyout.Hide();
-			}
-
-			_lastInputDeviceType = default;
-		}
+		TextSelectionManager? ITextSelectionFlyoutOwner.FlyoutSelectionManager => _pSelectionManager;
 
 		#endregion
 

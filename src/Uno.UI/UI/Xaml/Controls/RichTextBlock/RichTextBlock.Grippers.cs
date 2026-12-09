@@ -121,8 +121,7 @@ partial class RichTextBlock
 		void ITextSelectionGripperHost.QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection)
 		{
 			// The only flyout update that no press on the text precedes: a record left by an earlier press isn't this tap's.
-			_master._selectionAtFlyoutClosingPress = null;
-			_master.QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(_master).Position);
+			_master.FlyoutController.OnGripperReleased(args);
 		}
 
 		// Both grippers sit on the selection's ends: a tap on either keeps the selection.
