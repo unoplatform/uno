@@ -1096,7 +1096,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper doesn't send keys on WinAppSDK
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
 		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Highlight_Follows_Focus()
 		{
 			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
@@ -1131,7 +1131,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper doesn't send keys on WinAppSDK
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
 		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Enter_Commits_And_Escape_Restores()
 		{
 			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
