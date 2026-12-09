@@ -77,6 +77,20 @@ public class Given_ScreenshotManifest
 		manifest.Images.Keys.Should().BeEquivalentTo("One.png");
 	}
 
+	[TestMethod]
+	public void When_Capture_Listed_As_Unstable_Then_Entry_Is_Flagged()
+	{
+		var root = TestImages.CreateTempDirectory();
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Spinner.png");
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Static.png");
+		File.WriteAllLines(Path.Combine(root, "UITests-1", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
+
+		var manifest = ScreenshotManifest.Build(root);
+
+		manifest.Images["Spinner.png"].Unstable.Should().BeTrue();
+		manifest.Images["Static.png"].Unstable.Should().BeFalse();
+	}
+
 	private static byte[] Encode(RgbaImage image, SKPngEncoderFilterFlags filters, int zlibLevel)
 	{
 		using var bitmap = image.ToBitmap();
