@@ -529,7 +529,7 @@ public class Given_ScrollViewer_Zoom
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26426")]
 	// Covers Uno's snapping of ChangeView requests; not checked against WinUI.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Zoomed_ChangeView_Snaps_To_Zoomed_SnapPoints(bool zoomInSameChangeView)
