@@ -157,22 +157,22 @@ public class Given_AppWindow
 
 		var newWindow = new Window { Content = new Grid() };
 		var appWindow = newWindow.AppWindow;
-		AppWindowChangedEventArgs args = null;
-		void OnChanged(AppWindow s, AppWindowChangedEventArgs e)
+		// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
+		var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
+		var resized = false;
+		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
 		{
-			args = e;
+			resized |= args.DidSizeChange && sender.Size.Equals(adjustedSize);
 		}
 		appWindow.Changed += OnChanged;
-		var originalSize = appWindow.Size;
 		try
 		{
-			// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
-			var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
 			appWindow.Resize(adjustedSize);
-			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => args is not null));
-			Assert.IsTrue(args.DidSizeChange);
-			Assert.AreEqual(appWindow.Size, adjustedSize,
-				$"Expected appWindow.Size {{ Width={appWindow.Size.Width}, Height={appWindow.Size.Height} }} == adjustedSize {{ Width={adjustedSize.Width}, Height={adjustedSize.Height} }}");
+			// macOS reports sizes from asynchronous NSWindow/MTKView callbacks, so an earlier size change of the new
+			// window can be raised before the one for this resize.
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => resized, timeoutMS: 5000,
+				message: "AppWindow.Changed reporting the requested size"));
+			Assert.AreEqual(adjustedSize, appWindow.Size);
 
 			await ActivateAndWaitForBounds(newWindow, () =>
 			{
@@ -282,13 +282,13 @@ public class Given_AppWindow
 			var presenter = (OverlappedPresenter)appWindow.Presenter;
 			presenter.Maximize();
 			await ActivateAndWaitForBounds(newWindow, () => { });
-			// CodeActivated can precede the UI application of the compositor's maximize configure.
+			// CodeActivated can precede the UI application of the compositor's maximize configure, and the presenter
+			// state is published ahead of the configure's geometry (or by a 0x0 configure that keeps the floating size).
+			// A nonzero maximized configure then overrides the floating size requested before mapping.
 			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(
-				() => presenter.State == OverlappedPresenterState.Maximized,
-				timeoutMS: 5000, message: "Compositor maximize configure applied to the presenter"));
+				() => presenter.State == OverlappedPresenterState.Maximized && !appWindow.Size.Equals(requestedSize),
+				timeoutMS: 5000, message: "Compositor maximize configure applied to the presenter and size"));
 			Assert.AreEqual(OverlappedPresenterState.Maximized, presenter.State);
-			// A nonzero maximized configure overrides the floating size requested before mapping.
-			Assert.AreNotEqual(requestedSize, appWindow.Size);
 		}
 		finally
 		{
