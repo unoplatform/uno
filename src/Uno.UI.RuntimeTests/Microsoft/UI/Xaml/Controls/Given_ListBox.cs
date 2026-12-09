@@ -914,6 +914,69 @@ public class Given_ListBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	[DataRow(SelectionMode.Single)]
+	[DataRow(SelectionMode.Multiple)]
+	[DataRow(SelectionMode.Extended)]
+	public async Task When_ListBoxItem_Declared_Selected(SelectionMode mode)
+	{
+		var sut = (ListBox)XamlReader.Load(
+			$"""
+			<ListBox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="200" Height="200" SelectionMode="{mode}">
+				<ListBoxItem Content="a" />
+				<ListBoxItem Content="b" IsSelected="True" />
+				<ListBoxItem Content="c" />
+			</ListBox>
+			""");
+
+		try
+		{
+			await UITestHelper.Load(sut, x => x.IsLoaded);
+			await WindowHelper.WaitFor(() => sut.ContainerFromIndex(2) is ListBoxItem { ActualHeight: > 0 });
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, sut.SelectedIndex);
+			Assert.AreEqual(1, sut.SelectedItems.Count);
+			Assert.AreSame(sut.Items[1], sut.SelectedItem);
+			AssertSelected(sut, 1);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	[DataRow(SelectionMode.Multiple)]
+	[DataRow(SelectionMode.Extended)]
+	public async Task When_ListBoxItem_Selected_Added_Then_Selected(SelectionMode mode)
+	{
+		var sut = new ListBox { Width = 200, Height = 200, SelectionMode = mode };
+		sut.Items.Add(new ListBoxItem { Content = "a" });
+		sut.Items.Add(new ListBoxItem { Content = "b" });
+
+		try
+		{
+			await UITestHelper.Load(sut, x => x.IsLoaded);
+			Assert.AreEqual(0, sut.SelectedItems.Count);
+
+			var added = new ListBoxItem { Content = "c", IsSelected = true };
+			sut.Items.Add(added);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(2, sut.SelectedIndex);
+			Assert.AreEqual(1, sut.SelectedItems.Count);
+			Assert.AreSame(added, sut.SelectedItem);
+			AssertSelected(sut, 2);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
 	[DataRow(SelectionMode.Single, 0)]
 	[DataRow(SelectionMode.Multiple, -1)]
 	[DataRow(SelectionMode.Extended, -1)]

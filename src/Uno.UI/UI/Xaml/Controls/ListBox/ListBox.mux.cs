@@ -387,6 +387,12 @@ partial class ListBox
 	// Uno specific: WinUI's OnItemsChanged only sees the Items vector; this also sees ItemsSource changes.
 	internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
 	{
+		// Uno specific: a container added already selected (e.g. <ListBoxItem IsSelected="True"/>) has no Selector yet to
+		// notify, and preparing it resets IsSelected. WinUI selects it when it's inserted, so it's read before the base runs.
+		var declared = !IsSingleSelection && args.Action == NotifyCollectionChangedAction.Add
+			? GetAddedSelectedContainers(args, section)
+			: null;
+
 		if (IsSingleSelection)
 		{
 			base.OnItemsSourceSingleCollectionChanged(sender, args, section);
@@ -447,7 +453,11 @@ partial class ListBox
 
 		// Uno specific: drop the items which left the collection from the multi-selection, and point
 		// SelectedIndex/SelectedItem back at its first item.
-		if (!IsSingleSelection && _selectedItems.Count > 0)
+		if (declared is { Count: > 0 })
+		{
+			SetSelection(_selectedItems.Concat(declared.Where(container => !_selectedItems.Contains(container))).ToList());
+		}
+		else if (!IsSingleSelection && _selectedItems.Count > 0)
 		{
 			if (args.Action == NotifyCollectionChangedAction.Add)
 			{
@@ -465,6 +475,28 @@ partial class ListBox
 			// items (e.g. SelectedIndex before ItemsSource in markup, which WinUI also applies once the items are available).
 			SetSelection(new[] { ItemFromIndex(SelectedIndex) });
 		}
+	}
+
+	// The Items vector's events carry null items, only their index and count.
+	private List<SelectorItem> GetAddedSelectedContainers(NotifyCollectionChangedEventArgs args, int section)
+	{
+		var result = new List<SelectorItem>();
+		var count = args.NewItems?.Count ?? 1;
+		for (var i = 0; i < count; i++)
+		{
+			var item = args.NewItems?[i];
+			if (item is null && section == 0 && args.NewStartingIndex + i is var index and >= 0 && index < Items.Count)
+			{
+				item = Items[index];
+			}
+
+			if (item is SelectorItem { IsSelected: true } container)
+			{
+				result.Add(container);
+			}
+		}
+
+		return result;
 	}
 
 	/// <summary>
