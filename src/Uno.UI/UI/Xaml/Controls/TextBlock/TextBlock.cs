@@ -1194,7 +1194,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (sender is TextBlock that)
 			{
-				that.SelectionManager?.OnPressEndedWithoutRelease();
+				if (that.SelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+				{
+					manager.OnPressEndedWithoutRelease();
+				}
 				that._selectionState?.FlyoutController?.OnPressEndedWithoutRelease();
 			}
 		};
