@@ -14,7 +14,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 	public class Given_RandomAccessStreamClone
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_File_Deleted_Then_Clone_Does_Not_Recreate_It()
 		{
 			var path = NewPath();
@@ -29,7 +29,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_File_Deleted_Then_Input_Stream_Does_Not_Recreate_It()
 		{
 			var path = NewPath();
@@ -43,7 +43,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_File_Cloned_Then_Clone_Reads_Independently()
 		{
 			var path = NewPath();
@@ -68,7 +68,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 
 		// WinRT's stream adapter can't clone a FileStream; Uno opens the file again.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_FileStream_Cloned_Then_File_Is_Opened_Again()
 		{
 			var path = NewPath();
@@ -98,7 +98,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Unshared_FileStream_Cloned_Then_It_Is_Copied()
 		{
 			var path = NewPath();
