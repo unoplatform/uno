@@ -410,6 +410,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_SourcePort_Math_PreservesHighContrastRendering()
@@ -472,6 +473,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[DataRow(false)]
 	[DataRow(true)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
@@ -539,6 +541,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
 	public async Task When_SourcePort_TabLeaders_UseHighContrastForeground()
 	{

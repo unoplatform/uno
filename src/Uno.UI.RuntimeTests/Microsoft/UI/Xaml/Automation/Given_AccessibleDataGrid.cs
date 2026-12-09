@@ -39,6 +39,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	///     real <c>#uno-semantics-root</c> overlay (the same tree an external runner inspects).
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public partial class Given_AccessibleDataGrid
 	{
 #if HAS_UNO
