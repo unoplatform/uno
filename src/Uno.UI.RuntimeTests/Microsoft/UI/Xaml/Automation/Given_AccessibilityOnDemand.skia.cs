@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// never turn on a screen reader and should not pay for one.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_AccessibilityOnDemand
 {

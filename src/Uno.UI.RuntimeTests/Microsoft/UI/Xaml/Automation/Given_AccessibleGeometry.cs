@@ -30,6 +30,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// complete element-to-root transform chain exactly once and remain synchronized as that chain changes.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleGeometry
 {
 	[TestMethod]

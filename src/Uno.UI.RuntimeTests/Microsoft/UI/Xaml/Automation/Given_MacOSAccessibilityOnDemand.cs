@@ -84,6 +84,44 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25246")]
+	public async Task When_TextBox_Selection_Changes_Then_Native_AXSelectedTextRange_Updates()
+	{
+		var window = new Window();
+		try
+		{
+			var textBox = new TextBox { Text = "Hello World" };
+			window.Content = textBox;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
+			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the native tree");
+
+			textBox.Select(6, 5);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var range = objc_msgSend_range(nativeTextBox, sel_registerName("accessibilitySelectedTextRange"));
+			Assert.AreEqual(6, (int)range.Location, "AXSelectedTextRange.location");
+			Assert.AreEqual(5, (int)range.Length, "AXSelectedTextRange.length");
+			Assert.AreEqual("World", GetString(objc_msgSend(nativeTextBox, sel_registerName("accessibilitySelectedText"))));
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
 	private static nint FindByRole(nint element, string role)
 	{
 		// Only walk Uno's own nodes; touching AppKit's title bar proxies destabilizes later window teardown.
@@ -140,7 +178,17 @@ public class Given_MacOSAccessibilityOnDemand
 	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
 	private static extern nint objc_msgSend_index(nint receiver, nint selector, nuint index);
 
+	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+	private static extern NSRange objc_msgSend_range(nint receiver, nint selector);
+
 	[DllImport("/usr/lib/libobjc.A.dylib")]
 	private static extern nint object_getClassName(nint obj);
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NSRange
+	{
+		public nuint Location;
+		public nuint Length;
+	}
 }
 #endif
