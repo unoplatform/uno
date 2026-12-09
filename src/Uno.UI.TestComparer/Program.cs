@@ -197,8 +197,9 @@ internal static class Program
 
 	private static async Task TryCommentAsync(string repository, int pullRequest, string platform, string summary, ComparisonReport report)
 	{
+		// An undefined pipeline variable (fork builds) arrives as the literal "$(Name)".
 		var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
-		if (string.IsNullOrEmpty(token))
+		if (string.IsNullOrEmpty(token) || token.StartsWith("$(", StringComparison.Ordinal))
 		{
 			Console.WriteLine("GITHUB_TOKEN is not set, skipping the PR comment.");
 			return;
