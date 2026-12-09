@@ -138,6 +138,35 @@ internal sealed class Win32Accessibility : SkiaAccessibilityBase
 
 	public override bool IsAccessibilityEnabled => !IsDisposed && _hwnd != nint.Zero;
 
+	// Text ranges take and give points and rects in logical client coordinates; UI Automation speaks physical screen
+	// pixels. Same DPI scale and ClientToScreen step as Win32RawElementProvider.BoundingRectangle, and the inverse.
+	internal double[] ClientRectsToScreen(double[] rects)
+		=> TryGetClientToScreen(out var scale, out var originX, out var originY)
+			? Win32UiaCoordinateMath.ClientRectsToScreen(rects, scale, originX, originY)
+			: Array.Empty<double>();
+
+	internal bool TryScreenPointToClient(UiaPoint point, out Windows.Foundation.Point clientPoint)
+	{
+		if (!TryGetClientToScreen(out var scale, out var originX, out var originY))
+		{
+			clientPoint = default;
+			return false;
+		}
+
+		var (x, y) = Win32UiaCoordinateMath.ScreenPointToClient(point.X, point.Y, scale, originX, originY);
+		clientPoint = new Windows.Foundation.Point(x, y);
+		return true;
+	}
+
+	private bool TryGetClientToScreen(out double scale, out int originX, out int originY)
+	{
+		scale = Win32UiaCoordinateMath.GetScale(Win32UIAutomationInterop.GetDpiForWindow(_hwnd));
+		var origin = new System.Drawing.Point(0, 0);
+		var converted = Win32UIAutomationInterop.ClientToScreen(_hwnd, ref origin);
+		(originX, originY) = (origin.X, origin.Y);
+		return converted;
+	}
+
 	protected override bool PushesTextValue => false;
 
 	public override bool ListenerExistsHelper(AutomationEvents eventId) =>
