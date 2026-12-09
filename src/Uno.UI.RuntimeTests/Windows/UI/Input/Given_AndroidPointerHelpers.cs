@@ -23,6 +23,8 @@ public class Given_AndroidPointerHelpers
 		var second = GetPointerId(nativePointerId: 1, InjectedDeviceId);
 
 		Assert.AreNotEqual(first, second, "Both injected touches were reported as the same pointer.");
+		Assert.AreEqual(0x007F_FFFFu, first);
+		Assert.AreEqual(0x00FF_FFFFu, second);
 	}
 
 	[TestMethod]
