@@ -69,7 +69,7 @@ public class Given_BorderVisual
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24915")]
 	public async Task When_Geometry_Rebuilt_Then_Replaced_Clips_Are_Disposed()
 	{
