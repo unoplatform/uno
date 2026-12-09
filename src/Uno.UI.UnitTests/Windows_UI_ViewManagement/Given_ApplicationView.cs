@@ -77,6 +77,27 @@ namespace Uno.UI.Tests.Windows_UI_ViewManagement
 		}
 
 		[TestMethod]
+		public void When_MainView_Then_IdIs1()
+			=> ApplicationView.GetForCurrentView().Id.Should().Be(1);
+
+		[TestMethod]
+		public void When_SecondaryWindowView_Then_IdIsUnique()
+		{
+			var windowId = new Microsoft.UI.WindowId(9001);
+			try
+			{
+				var secondary = ApplicationView.GetOrCreateForWindowId(windowId);
+
+				secondary.Id.Should().NotBe(ApplicationView.GetForCurrentView().Id);
+				ApplicationView.GetOrCreateForWindowId(windowId).Id.Should().Be(secondary.Id);
+			}
+			finally
+			{
+				ApplicationView.DestroyForWindowId(windowId);
+			}
+		}
+
+		[TestMethod]
 		public void When_GetApplicationViewIdForWindow_Null_Then_Throws()
 		{
 			var act = () => ApplicationView.GetApplicationViewIdForWindow(null);

@@ -38,12 +38,12 @@ namespace Windows.UI.ViewManagement
 
 		private Rect _visibleBounds;
 
-		[global::Uno.NotImplemented]
-		public int Id => 1;
+		public int Id { get; }
 
 		internal ApplicationView(MUXWindowId windowId)
 		{
 			_windowId = windowId;
+			Id = (int)windowId.Value;
 			InitializePlatform();
 		}
 
