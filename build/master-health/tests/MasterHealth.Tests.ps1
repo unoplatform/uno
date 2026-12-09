@@ -1073,6 +1073,47 @@ Describe 'Status issue' {
 	}
 }
 
+Describe 'Build window' {
+	BeforeAll {
+		function New-WindowFailure { param($Sig, $Phase) $f = New-Failure $Sig 'test'; $f.TestName = $Sig; $f.Phases.Add($Phase); $f }
+		function New-WindowBuild {
+			param($Id, $QueueTime, [string[]]$Ran, [object[]]$Failures = @())
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; QueueTime = $QueueTime; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @() }
+		}
+	}
+
+	It 'does not confirm a lane that only builds older than a week ran' {
+		$x = New-WindowFailure 'test:x' 'android.Native'
+		$builds = @(
+			(New-WindowBuild 4 '2026-12-08T10:00:00Z' @('linux.Skia')),
+			(New-WindowBuild 3 '2026-12-07T10:00:00Z' @('linux.Skia')),
+			(New-WindowBuild 2 '2026-07-16T10:00:00Z' @('linux.Skia', 'android.Native') @($x)),
+			(New-WindowBuild 1 '2026-04-02T10:00:00Z' @('linux.Skia', 'android.Native') @($x)))
+		@(Get-ConfirmedFailures -Builds $builds) | Should -BeNullOrEmpty
+	}
+
+	It 'bounds the suspect range of a nightly break to the builds within the week' {
+		$x = New-WindowFailure 'test:x' 'aot.Ios'
+		$builds = @(
+			(New-WindowBuild 5 '2026-12-08T10:00:00Z' @('linux.Skia')),
+			(New-WindowBuild 4 '2026-12-08T02:00:00Z' @('linux.Skia', 'aot.Ios') @($x)),
+			(New-WindowBuild 3 '2026-12-07T02:00:00Z' @('linux.Skia', 'aot.Ios') @($x)),
+			(New-WindowBuild 2 '2026-07-16T10:00:00Z' @('linux.Skia', 'aot.Ios')))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		$c.Count | Should -Be 1
+		$r = Get-SuspectRange -Builds $builds -Failure $c[0]
+		$r.FirstBad.Id | Should -Be 3
+		$r.Good | Should -BeNullOrEmpty
+	}
+
+	It 'leaves out nightlies and manual builds a week older than the newest build' {
+		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
+		$recent = @((& $b 5 '2026-12-08T09:00:00Z'), (& $b 4 '2026-12-07T08:00:00Z'))
+		$nightly = @((& $b 3 '2026-12-08T02:00:00Z'), (& $b 2 '2026-07-16T02:00:00Z'), (& $b 1 '2026-04-02T02:00:00Z'))
+		@(Select-HealthBuilds -Recent $recent -Nightly $nightly).id | Should -Be @(5, 3, 4)
+	}
+}
+
 Describe 'Select-HealthBuilds' {
 	It 'merges push and nightly builds newest first, without duplicates' {
 		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
