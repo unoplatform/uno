@@ -3,7 +3,7 @@
 const { parsePrType, labelsForPrType } = require('./pr-type');
 
 /**
- * Adds the `kind/*` labels matching the ticked PR type (and companion types). Labels are only added,
+ * Adds the labels matching the ticked PR types. Labels are only added,
  * never removed, so manual labels and the path-based labeler are left alone.
  * Entry point for actions/github-script.
  */
@@ -15,8 +15,8 @@ async function applyKindLabel({ github, context, core }) {
 	}
 
 	const prType = parsePrType(pr.body);
-	if (!prType.primary) {
-		core.info(`PR #${pr.number} has no single primary PR type (${prType.types.join(', ') || 'none ticked'}), not labeling.`);
+	if (prType.types.length === 0) {
+		core.info(`PR #${pr.number} has no PR type ticked, not labeling.`);
 		return [];
 	}
 
@@ -27,7 +27,7 @@ async function applyKindLabel({ github, context, core }) {
 	const toAdd = wanted.filter(l => !current.includes(l));
 
 	if (toAdd.length === 0) {
-		core.info(`PR #${pr.number}: no kind label to add for type '${prType.primary}'.`);
+		core.info(`PR #${pr.number}: no label to add for ${prType.types.join(', ')}.`);
 		return [];
 	}
 

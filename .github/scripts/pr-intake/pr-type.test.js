@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PR_TYPES, parsePrType, labelsForPrType } = require('./pr-type');
+const { PR_TYPES, parsePrType, labelsForPrType, needsTests, isDocsOnly } = require('./pr-type');
 
 const templatePath = path.join(__dirname, '..', '..', 'pull_request_template.md');
 const template = fs.readFileSync(templatePath, 'utf8');
@@ -14,7 +14,7 @@ function tick(body, text) {
 }
 
 test('the unedited template has a PR Type section with nothing ticked', () => {
-	assert.deepEqual(parsePrType(template), { found: true, types: [], format: 'checkbox', primary: null, companions: [], error: 'none' });
+	assert.deepEqual(parsePrType(template), { found: true, types: [], format: 'checkbox', error: 'none' });
 });
 
 test('every box in the template maps to a distinct type', () => {
@@ -27,7 +27,7 @@ test('every box in the template maps to a distinct type', () => {
 
 test('a single ticked box is reported', () => {
 	assert.deepEqual(parsePrType(tick(template, '🐞 Bugfix')).types, ['bugfix']);
-	assert.deepEqual(parsePrType(tick(template, '📚 Documentation content changes')).types, ['docs']);
+	assert.deepEqual(parsePrType(tick(template, '📚 Documentation')).types, ['docs']);
 });
 
 test('an upper-case X counts as ticked', () => {
@@ -35,7 +35,7 @@ test('an upper-case X counts as ticked', () => {
 });
 
 test('several ticked boxes are all reported', () => {
-	const body = tick(tick(template, '🐞 Bugfix'), '🔄 Refactoring (no functional changes, no API changes)');
+	const body = tick(tick(template, '🐞 Bugfix'), '🔄 Refactoring or code style (no functional changes)');
 	assert.deepEqual(parsePrType(body).types, ['bugfix', 'refactoring']);
 });
 
@@ -58,12 +58,12 @@ test('CRLF line endings are handled', () => {
 
 test('the legacy pasted-label format is read', () => {
 	const body = '**GitHub Issue:** closes #1\n\n## PR Type:\n\n🐞 Bugfix\n\n## What changed? 🚀\n\nStuff';
-	assert.deepEqual(parsePrType(body), { found: true, types: ['bugfix'], format: 'legacy', primary: 'bugfix', companions: [], error: null });
+	assert.deepEqual(parsePrType(body), { found: true, types: ['bugfix'], format: 'legacy', error: null });
 });
 
 test('the legacy format ignores the old commented-out label list', () => {
 	const body = '## PR Type:\n\n<!--\nCopy the label\n\n🐞 Bugfix\n✨ Feature\n-->\n\n## What changed?';
-	assert.deepEqual(parsePrType(body), { found: true, types: [], format: 'legacy', primary: null, companions: [], error: 'none' });
+	assert.deepEqual(parsePrType(body), { found: true, types: [], format: 'legacy', error: 'none' });
 });
 
 test('the WinUI sync bot body parses as other', () => {
@@ -72,12 +72,12 @@ test('the WinUI sync bot body parses as other', () => {
 });
 
 test('a body without the section is reported as not found', () => {
-	const none = { found: false, types: [], format: 'none', primary: null, companions: [], error: 'none' };
+	const none = { found: false, types: [], format: 'none', error: 'none' };
 	assert.deepEqual(parsePrType('Just a description'), none);
 	assert.deepEqual(parsePrType(null), none);
 });
 
-const DOCS = '📚 Documentation content changes';
+const DOCS = '📚 Documentation';
 
 /** Deletes every box in the PR Type section except the given ones, as authors are told to. */
 function keepOnly(body, ...texts) {
@@ -95,17 +95,14 @@ test('template: issue line first, then What changed, then PR Type, then the chec
 	assert.deepEqual([...order].sort((a, b) => a - b), order);
 });
 
-test('deleting the other boxes selects the one left, ticked or not', () => {
-	assert.equal(parsePrType(keepOnly(template, '✨ Feature')).primary, 'feature');
-	assert.equal(parsePrType(keepOnly(tick(template, '✨ Feature'), '✨ Feature')).primary, 'feature');
-	const withDocs = parsePrType(keepOnly(template, '✨ Feature', DOCS));
-	assert.equal(withDocs.primary, 'feature');
-	assert.deepEqual(withDocs.companions, ['docs']);
-	assert.equal(parsePrType(keepOnly(template, '✨ Feature', '🐞 Bugfix')).error, 'multiple');
+test('deleting the other boxes selects the ones left, ticked or not', () => {
+	assert.deepEqual(parsePrType(keepOnly(template, '✨ Feature')).types, ['feature']);
+	assert.deepEqual(parsePrType(keepOnly(tick(template, '✨ Feature'), '✨ Feature')).types, ['feature']);
+	assert.deepEqual(parsePrType(keepOnly(template, '✨ Feature', '🪟 WinUI port or alignment', DOCS)).types, ['feature', 'winui', 'docs']);
 });
 
 test('a ticked box wins over unticked leftovers', () => {
-	assert.equal(parsePrType(keepOnly(tick(template, '🐞 Bugfix'), '🐞 Bugfix', '✨ Feature')).primary, 'bugfix');
+	assert.deepEqual(parsePrType(keepOnly(tick(template, '🐞 Bugfix'), '🐞 Bugfix', '✨ Feature')).types, ['bugfix']);
 });
 
 test('the checklist boxes survive pruning and are never read as a type', () => {
@@ -137,52 +134,55 @@ test('the previous template layout (PR Type before What changed) still parses', 
 		'',
 		'- [x] 🧪 Added tests',
 	].join('\n');
-	const parsed = parsePrType(previous);
-	assert.equal(parsed.primary, 'feature');
-	assert.deepEqual(parsed.companions, ['docs']);
+	assert.deepEqual(parsePrType(previous).types, ['feature', 'docs']);
 });
 
-test('documentation is a companion: feature + docs has feature as primary', () => {
-	const parsed = parsePrType(tick(tick(template, '✨ Feature'), DOCS));
-	assert.equal(parsed.primary, 'feature');
-	assert.deepEqual(parsed.companions, ['docs']);
+test('any combination of types is valid', () => {
+	const body = ['✨ Feature', '🐞 Bugfix', '🪟 WinUI port or alignment', '⚡ Performance improvement', '🧪 Tests', DOCS].reduce(tick, template);
+	const parsed = parsePrType(body);
+	assert.deepEqual(parsed.types, ['bugfix', 'feature', 'winui', 'performance', 'tests', 'docs']);
 	assert.equal(parsed.error, null);
 });
 
-test('documentation alone is the primary type', () => {
-	const parsed = parsePrType(tick(template, DOCS));
-	assert.equal(parsed.primary, 'docs');
-	assert.deepEqual(parsed.companions, []);
-	assert.equal(parsed.error, null);
+test('previous template wordings still map to a type', () => {
+	const types = line => parsePrType(`## PR Type:\n- [x] ${line}`).types;
+	assert.deepEqual(types('🎨 Code style update (formatting)'), ['refactoring']);
+	assert.deepEqual(types('🤖 Project automation'), ['build']);
+	assert.deepEqual(types('🏗️ Build or CI related changes'), ['build']);
+	assert.deepEqual(types('🧪 Tests only'), ['tests']);
+	assert.deepEqual(types('📚 Documentation content changes'), ['docs']);
 });
 
-test('two primary types are an error, with or without docs', () => {
-	for (const body of [
-		tick(tick(template, '✨ Feature'), '🐞 Bugfix'),
-		tick(tick(tick(template, '✨ Feature'), '🐞 Bugfix'), DOCS),
-	]) {
-		const parsed = parsePrType(body);
-		assert.equal(parsed.error, 'multiple');
-		assert.equal(parsed.primary, null);
-		assert.deepEqual(parsed.companions, []);
+test('tests are expected for bug fixes, features and WinUI ports', () => {
+	for (const box of ['🐞 Bugfix', '✨ Feature', '🪟 WinUI port or alignment']) {
+		assert.equal(needsTests(parsePrType(tick(tick(template, box), DOCS))), true, box);
+	}
+	for (const box of ['⚡ Performance improvement', '🏗️ Build, CI or project automation', DOCS]) {
+		assert.equal(needsTests(parsePrType(tick(template, box))), false, box);
 	}
 });
 
-test('tests only is not a companion', () => {
-	assert.equal(parsePrType(tick(tick(template, '✨ Feature'), '🧪 Tests only')).error, 'multiple');
+test('docs-only means documentation is the only type', () => {
+	assert.equal(isDocsOnly(parsePrType(tick(template, DOCS))), true);
+	assert.equal(isDocsOnly(parsePrType(tick(tick(template, '✨ Feature'), DOCS))), false);
+	assert.equal(isDocsOnly(parsePrType(template)), false);
 });
 
-test('labels: primary type plus companions, only when they exist', () => {
-	const existing = ['kind/bug', 'kind/enhancement', 'kind/documentation'];
+test('labels: one per ticked type, only when they exist', () => {
+	const existing = ['kind/bug', 'kind/enhancement', 'kind/documentation', 'area/porting 🖨️', 'kind/breaking-change 💥'];
 	const labels = body => labelsForPrType(parsePrType(body), existing);
 	assert.deepEqual(labels(tick(template, '🐞 Bugfix')), ['kind/bug']);
-	assert.deepEqual(labels(tick(tick(template, '✨ Feature'), DOCS)), ['kind/enhancement', 'kind/documentation']);
-	assert.deepEqual(labels(tick(template, DOCS)), ['kind/documentation']);
-	assert.deepEqual(labels(tick(tick(template, '🔄 Refactoring (no functional changes, no API changes)'), DOCS)), ['kind/documentation']);
-	assert.deepEqual(labels(tick(template, '💬 Other (please describe below)')), []);
-	assert.deepEqual(labels(tick(tick(template, '✨ Feature'), '🐞 Bugfix')), []);
-	assert.deepEqual(labels(tick(tick(tick(template, '✨ Feature'), '🐞 Bugfix'), DOCS)), []);
+	assert.deepEqual(labels(['✨ Feature', '🐞 Bugfix', '🪟 WinUI port or alignment', DOCS].reduce(tick, template)),
+		['kind/bug', 'kind/enhancement', 'area/porting 🖨️', 'kind/documentation']);
+	assert.deepEqual(labels(tick(template, '💥 Breaking change')), ['kind/breaking-change 💥']);
+	assert.deepEqual(labels(tick(template, '🔄 Refactoring or code style (no functional changes)')), []);
+	assert.deepEqual(labels(tick(template, '💬 Other (please describe above)')), []);
 	assert.deepEqual(labels(template), []);
+});
+
+test('every type with a label maps to a distinct label', () => {
+	const labels = PR_TYPES.map(t => t.label).filter(Boolean);
+	assert.equal(new Set(labels).size, labels.length);
 });
 
 test('explanatory text after the label does not change the type', () => {
