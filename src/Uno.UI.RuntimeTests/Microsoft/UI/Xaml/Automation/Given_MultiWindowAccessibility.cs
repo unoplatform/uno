@@ -27,6 +27,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// UNOAccessibilityContext on macOS.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 [PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
 public class Given_MultiWindowAccessibility

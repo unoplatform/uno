@@ -31,6 +31,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 [TestClass]
 [RunsOnUIThread]
 [PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+[PlatformSensitive]
 public class Given_Image_Release
 {
 	private const string AssetUri = "ms-appx:///Assets/my500x200.jpg";
