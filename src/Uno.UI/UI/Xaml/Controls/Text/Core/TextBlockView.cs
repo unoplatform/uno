@@ -155,6 +155,10 @@ internal sealed class TextBlockView : ITextView
 		}
 
 		var view = LayoutView;
+
+		// The page node and DirectWrite's HitTestPoint hit-test the nearest line: a point above or below the text is on the
+		// first or the last one.
+		pixelCoordinate.Y = view.ClampYToLines(pixelCoordinate.Y);
 		var index = Math.Max(0, view.GetIndexAt(pixelCoordinate, ignoreEndingNewLine: !bIncludeNewline, extendedSelection: true));
 
 		// The end of a line the point is on, rather than the start of the next one: the position after the line's last
