@@ -1130,6 +1130,42 @@ public class Given_ListBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	public async Task When_Grouped_And_Group_Inserted_Or_Removed_Then_Multi_Selection_Kept()
+	{
+		var groups = new ObservableCollection<TestGroup>
+		{
+			new("G1") { "a1", "a2" },
+			new("G2") { "b1", "b2" },
+		};
+		var cvs = new CollectionViewSource { Source = groups, IsSourceGrouped = true };
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = cvs.View, SelectionMode = SelectionMode.Multiple };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+			await WindowHelper.WaitFor(() => sut.ContainerFromIndex(3) is ListBoxItem { ActualHeight: > 0 });
+
+			sut.SelectedItems.Add("a2");
+			sut.SelectedItems.Add("b1");
+			await WindowHelper.WaitForIdle();
+			CollectionAssert.AreEquivalent(new[] { "a2", "b1" }, sut.SelectedItems.Cast<string>().ToArray());
+
+			groups.Insert(0, new("G0") { "z" });
+			await WindowHelper.WaitForIdle();
+			CollectionAssert.AreEquivalent(new[] { "a2", "b1" }, sut.SelectedItems.Cast<string>().ToArray());
+
+			groups.RemoveAt(1);
+			await WindowHelper.WaitForIdle();
+			CollectionAssert.AreEquivalent(new[] { "b1" }, sut.SelectedItems.Cast<string>().ToArray());
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
 	public async Task When_Single_And_Repeated_Item_Scrolled_Away_Then_Selection_Kept()
 	{
 		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = Enumerable.Repeat("x", 1000).ToArray() };

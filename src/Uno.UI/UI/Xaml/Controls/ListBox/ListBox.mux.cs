@@ -382,6 +382,44 @@ partial class ListBox
 		base.OnItemsSourceChanged(e);
 	}
 
+	// Uno specific: Selector reacts to a change of the groups by moving SelectedIndex, which would collapse a multi-selection.
+	internal override void OnItemsSourceGroupsChanged(object sender, NotifyCollectionChangedEventArgs args)
+	{
+		if (IsSingleSelection)
+		{
+			base.OnItemsSourceGroupsChanged(sender, args);
+			return;
+		}
+
+		var anchorItem = m_pAnchorIndex is { } anchorIndex ? ItemFromIndex(anchorIndex) : null;
+		var wasModifyingSelectionInternally = _modifyingSelectionInternally;
+		var wasUpdatingSelection = _isUpdatingSelection;
+		try
+		{
+			_modifyingSelectionInternally = true;
+			_isUpdatingSelection = true;
+
+			base.OnItemsSourceGroupsChanged(sender, args);
+		}
+		finally
+		{
+			_isUpdatingSelection = wasUpdatingSelection;
+			_modifyingSelectionInternally = wasModifyingSelectionInternally;
+		}
+
+		if (m_pAnchorIndex is not null)
+		{
+			var newAnchorIndex = anchorItem is null ? -1 : IndexFromItem(anchorItem);
+			m_pAnchorIndex = newAnchorIndex >= 0 ? newAnchorIndex : null;
+		}
+
+		if (_selectedItems.Count > 0)
+		{
+			var items = new HashSet<object>(Enumerable.Range(0, NumberOfItems).Select(ItemFromIndex));
+			SetSelection(_selectedItems.Where(items.Contains).ToList());
+		}
+	}
+
 	// Handler for when the Items collection is changed. We should adjust the anchor index
 	// if any item before that index were added or removed.
 	// Uno specific: WinUI's OnItemsChanged only sees the Items vector; this also sees ItemsSource changes.
