@@ -64,6 +64,11 @@ namespace Windows.Globalization.NumberFormatting
 				value = NumberRounder.RoundDouble(value);
 			}
 
+			return FormatRoundedDouble(value);
+		}
+
+		private string FormatRoundedDouble(double value)
+		{
 			var stringBuilder = StringBuilderCache.Acquire();
 
 			if (value == 0d)
@@ -85,9 +90,13 @@ namespace Windows.Globalization.NumberFormatting
 		public string Format(ulong value) => FormatUInt(value);
 
 		public string FormatInt(long value)
-			=> FormatInteger(value < 0, value < 0 ? (ulong)(-(value + 1)) + 1UL : (ulong)value);
+			=> FormatInteger(value < 0, GetMagnitude(value));
 
 		public string FormatUInt(ulong value) => FormatInteger(false, value);
+
+		// Negating long.MinValue overflows, so negate (value + 1) and add the 1 back as an unsigned value.
+		private static ulong GetMagnitude(long value)
+			=> value < 0 ? (ulong)(-(value + 1)) + 1UL : (ulong)value;
 
 		private string FormatInteger(bool isNegative, ulong magnitude)
 		{
@@ -100,7 +109,7 @@ namespace Windows.Globalization.NumberFormatting
 
 				if (rounded != asDouble)
 				{
-					return FormatDouble(rounded);
+					return _formatterHelper.TryValidate(rounded, out var text) ? FormatRoundedDouble(rounded) : text;
 				}
 			}
 

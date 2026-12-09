@@ -563,6 +563,7 @@ namespace Uno.UI.Tests.Windows_Globalization
 		}
 
 #if HAS_UNO || IS_UNIT_TESTS
+		// Uno-only: the native constructor takes a validated language list through the OS, so its exceptions are not pinned here.
 		[TestMethod]
 		public void When_ConstructedWithEmptyLanguages()
 		{
@@ -587,6 +588,7 @@ namespace Uno.UI.Tests.Windows_Globalization
 		}
 
 #if HAS_UNO || IS_UNIT_TESTS
+		// Uno-only: native WinUI resolves the language through the OS and may return a different ResolvedLanguage.
 		// Regression: the (languages, geographicRegion) constructor left the formatter uninitialized,
 		// so NumeralSystem (and every other member) threw NullReferenceException.
 		[TestMethod]
@@ -640,5 +642,115 @@ namespace Uno.UI.Tests.Windows_Globalization
 			Assert.AreEqual(1000, formatter.IntegerDigits);
 			Assert.AreEqual(1000, formatter.FractionDigits);
 		}
+
+		[TestMethod]
+		[DataRow(1u, 0.00123, "0.001")]
+		[DataRow(1u, 0.0456, "0.05")]
+		[DataRow(1u, 0.5, "0.5")]
+		[DataRow(3u, 0.00123, "0.00123")]
+		[DataRow(3u, 0.0456, "0.0456")]
+		[DataRow(3u, 0.5, "0.5")]
+		[DataRow(3u, 123.456, "123")]
+		[DataRow(3u, 1234567.0, "1230000")]
+		[DataRow(16u, 0.00123, "0.00123")]
+		[DataRow(20u, 0.00123, "0.00123")]
+		[DataRow(20u, 123.456, "123.456")]
+		public void When_SignificantDigitsNumberRounderRoundsDouble(uint significantDigits, double value, string expected)
+		{
+			var sut = new SignificantDigitsNumberRounder { SignificantDigits = significantDigits };
+			var formatter = new DecimalFormatter { NumberRounder = sut, FractionDigits = 0 };
+
+			Assert.AreEqual(expected, sut.RoundDouble(value).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+			Assert.AreEqual(expected, formatter.Format(value));
+		}
+
+		[TestMethod]
+		[DataRow(3u, 9007199254740993L, "9010000000000000")]
+		[DataRow(16u, 9007199254740993L, "9007199254740993")]
+		[DataRow(3u, 123456L, "123000")]
+		public void When_FormatIntAbove2Pow53WithSignificantDigitsNumberRounder(uint significantDigits, long value, string expected)
+		{
+			var sut = new DecimalFormatter
+			{
+				NumberRounder = new SignificantDigitsNumberRounder { SignificantDigits = significantDigits },
+				FractionDigits = 0,
+			};
+
+			Assert.AreEqual(expected, sut.FormatInt(value));
+		}
+
+		[TestMethod]
+		[DataRow(3u, "18400000000000000000")]
+		[DataRow(16u, "18446744073709550000")]
+		public void When_FormatUIntMaxWithSignificantDigitsNumberRounder(uint significantDigits, string expected)
+		{
+			var sut = new DecimalFormatter
+			{
+				NumberRounder = new SignificantDigitsNumberRounder { SignificantDigits = significantDigits },
+				FractionDigits = 0,
+			};
+
+			Assert.AreEqual(expected, sut.FormatUInt(ulong.MaxValue));
+		}
+
+		[TestMethod]
+		public void When_FormatIntWithCustomNumberRounder()
+		{
+			var rounder = new AddOneRounder();
+			var sut = new DecimalFormatter { NumberRounder = rounder };
+
+			Assert.AreEqual("6.00", sut.FormatInt(5));
+			Assert.AreEqual(1, rounder.CallCount, "The rounder must be applied exactly once.");
+		}
+
+		[TestMethod]
+		public void When_FormatDoubleWithCustomNumberRounder()
+		{
+			var rounder = new AddOneRounder();
+			var sut = new DecimalFormatter { NumberRounder = rounder };
+
+			Assert.AreEqual("6.50", sut.Format(5.5));
+			Assert.AreEqual(1, rounder.CallCount);
+		}
+
+		[TestMethod]
+		[DataRow(0.0, 0, 0, true, "0.")]
+		[DataRow(0.0, 0, 0, false, "0")]
+		[DataRow(0.0, 0, 2, true, ".00")]
+		[DataRow(5.0, 0, 0, true, "5.")]
+		public void When_FormatWithZeroDigitsAndDecimalPointAlwaysDisplayed(double value, int integerDigits, int fractionDigits, bool isDecimalPointAlwaysDisplayed, string expected)
+		{
+			var sut = new DecimalFormatter
+			{
+				IntegerDigits = integerDigits,
+				FractionDigits = fractionDigits,
+				IsDecimalPointAlwaysDisplayed = isDecimalPointAlwaysDisplayed,
+			};
+
+			Assert.AreEqual(expected, sut.Format(value));
+		}
+
+		private sealed class AddOneRounder : INumberRounder
+		{
+			public int CallCount { get; private set; }
+
+			public int RoundInt32(int value) { CallCount++; return value + 1; }
+			public uint RoundUInt32(uint value) { CallCount++; return value + 1; }
+			public long RoundInt64(long value) { CallCount++; return value + 1; }
+			public ulong RoundUInt64(ulong value) { CallCount++; return value + 1; }
+			public float RoundSingle(float value) { CallCount++; return value + 1; }
+			public double RoundDouble(double value) { CallCount++; return value + 1; }
+		}
+
+#if HAS_UNO || IS_UNIT_TESTS
+		[TestMethod]
+		public void When_ConstructedWithGermanLanguage()
+		{
+			// Documents Uno's current output; the separators come from the invariant culture, not the language.
+			var sut = new DecimalFormatter(new[] { "de-DE" }, "DE");
+
+			Assert.AreEqual("1234.50", sut.Format(1234.5));
+		}
+#endif
 	}
 }
