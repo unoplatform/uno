@@ -288,7 +288,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Unsafe_Destination_Is_Followed_By_Non_Ascii_Text_It_Is_Not_Preserved()
 		{
 			var document = new RichEditBox().Document;
@@ -303,7 +303,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(@"docs/page", true)]
 		[DataRow(@"docs/page?ref=1#part", true)]
 		[DataRow(@"../payload.hta", false)]
