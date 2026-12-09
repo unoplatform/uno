@@ -673,6 +673,42 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
+	// CTextBlock::LeaveImpl destroys the selection manager: no handle or flyout outlives the block's removal.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("hello world again", FlowDirection.LeftToRight, "world")]
+	[DataRow("שלום עולם שוב", FlowDirection.RightToLeft, "עולם")]
+	public async Task When_Removed_With_Handles_And_Flyout_Then_None_Remain(string text, FlowDirection flowDirection, string word)
+	{
+		var (sut, flyout) = CreateWithFlyout(text, flowDirection);
+		var host = new Border { Child = sut };
+		try
+		{
+			await LoadBelowRoom(host);
+
+			Tap(WordCenter(sut, word));
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "the tap shows the selection flyout");
+			Assert.IsNotNull(sut.SelectionGrippersForTesting, "the tap shows the handles");
+
+			host.Child = null;
+			await WindowHelper.WaitForIdle();
+			Assert.IsFalse(flyout.IsOpen, "the flyout closes with the block");
+			Assert.IsNull(sut.SelectionGrippersForTesting, "the handles go with the block");
+			Assert.AreEqual(0, VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Count, "no popup is left open");
+
+			host.Child = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("", sut.SelectedText, "the selection is gone");
+			Assert.IsFalse(flyout.IsOpen);
+			Assert.IsNull(sut.SelectionGrippersForTesting);
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
 	// TextSelectionManager::OnSelectionPointerPressed: Shift+click extends the selection from its anchor.
 	[TestMethod]
 	[Timeout(60_000)]

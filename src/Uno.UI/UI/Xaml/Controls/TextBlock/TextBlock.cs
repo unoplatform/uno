@@ -1486,6 +1486,14 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (@params.IsLive)
 			{
+				// WinUI destroys the selection manager here: the selection goes, and its flyout with it.
+				if (SelectionManager is not null)
+				{
+					TextControlFlyoutHelper.CloseIfOpen(SelectionFlyout);
+					DestroySelectionManager();
+					Selection = default;
+				}
+
 				InvalidateTextBlock();
 			}
 		}
