@@ -17,7 +17,7 @@ node --test ".github/scripts/**/*.test.js"
 | `config.js` | Status name, comment trigger, CI check names, allowed base branches, exempt bots, forbidden files |
 | `checks/` | One file per dashboard check; `checks/index.js` is the registry |
 | `commands.js` | Comment commands (`/intake ignore`, `/intake close`, ...) |
-| `codeowners.js` | CODEOWNERS matching (a copy of `.github/scripts/pr-labels/codeowners.js` from #26987; share one once both are merged) |
+| `../pr-labels/codeowners.js` | CODEOWNERS matching, shared with the cost labels |
 | `engine.js` | Runs checks, applies waivers, decides status and drafting |
 | `state.js` | Hidden state (waivers) stored in the dashboard comment |
 | `render.js` | Dashboard and reply markdown |

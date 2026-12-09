@@ -3,7 +3,7 @@
 const defaultConfig = require('./config');
 const { CHECKS } = require('./checks');
 const { summarizeCi } = require('./checks/ci');
-const { parseCodeowners, ownersFor } = require('./codeowners');
+const { parseCodeowners, ownersFor } = require('../pr-labels/codeowners');
 const { COMMANDS, parseCommands, applyCommands } = require('./commands');
 const { evaluateChecks, decide } = require('./engine');
 const { parsePrType } = require('./pr-type');
