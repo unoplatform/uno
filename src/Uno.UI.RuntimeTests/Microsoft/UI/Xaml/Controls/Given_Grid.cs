@@ -541,6 +541,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		public async Task When_Negative_Margin_Should_Not_Clip()
@@ -616,6 +617,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		public async Task When_RenderTransform_Ensure_Correct_Clipping()

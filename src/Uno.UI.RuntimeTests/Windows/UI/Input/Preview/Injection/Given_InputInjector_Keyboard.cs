@@ -14,8 +14,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.DevTools.Input;
+using Uno.UI.Xaml.Controls;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI.Core;
 using Windows.UI.Input.Preview.Injection;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Input_Preview_Injection;
@@ -594,6 +596,76 @@ public class Given_InputInjector_Keyboard
 		Assert.IsTrue(up!.KeyStatus.WasKeyDown);
 		Assert.IsTrue(up.KeyStatus.IsKeyReleased);
 		Assert.IsTrue(up.KeyStatus.IsExtendedKey);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27284")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaFrameBuffer)]
+	public async Task When_Closed_Window_Still_Activated_Keys_Reach_Main_Window()
+	{
+		if (!NativeWindowFactory.SupportsMultipleWindows)
+		{
+			// iOS supports secondary windows only with multiple scenes, which is a runtime condition.
+			Assert.Inconclusive("This test requires multi-window support.");
+		}
+
+		var injector = GetInjector();
+		var textBox = new TextBox();
+
+		var mainWindow = TestServices.WindowHelper.CurrentTestWindow;
+		var mainWrapper = (NativeWindowWrapperBase)mainWindow.NativeWrapper!;
+		var originalState = mainWrapper.ActivationState;
+		Window? secondary = null;
+
+		try
+		{
+			await UITestHelper.Load(textBox);
+
+			secondary = new Window { Content = new Border() };
+			var activated = false;
+			secondary.Activated += (_, _) => activated = true;
+			secondary.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+
+			var secondaryWrapper = (NativeWindowWrapperBase)secondary.NativeWrapper!;
+			var events = new List<string>();
+			secondary.Closed += (_, _) => events.Add("Closed");
+			secondaryWrapper.ActivationChanged += (_, state) => events.Add(state.ToString());
+
+			secondary.Close();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			// Closing leaves the window deactivated: at most one Deactivated after Closed (none if the host
+			// never activated it, e.g. Weston), and nothing else.
+			var trace = string.Join(", ", events);
+			var afterClosed = events.SkipWhile(e => e != "Closed").Skip(1).ToArray();
+			Assert.Contains("Closed", events, trace);
+			Assert.IsTrue(afterClosed is [] or [nameof(CoreWindowActivationState.Deactivated)], trace);
+			Assert.AreEqual(CoreWindowActivationState.Deactivated, secondaryWrapper.ActivationState, trace);
+
+			// Replay what X11 without a window manager does: queued VisibilityNotify/FocusIn
+			// reach the closed window late, and the main window never gets focus back.
+			secondaryWrapper.IsVisible = true;
+			secondaryWrapper.ActivationState = CoreWindowActivationState.PointerActivated;
+			mainWrapper.ActivationState = CoreWindowActivationState.Deactivated;
+
+			Assert.IsFalse(secondary.Visible);
+			Assert.AreEqual(CoreWindowActivationState.Deactivated, secondaryWrapper.ActivationState);
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Tap(injector, VirtualKey.A);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("a", textBox.Text);
+		}
+		finally
+		{
+			secondary?.Close();
+			mainWrapper.ActivationState = originalState;
+			TestServices.WindowHelper.WindowContent = null;
+		}
 	}
 }
 #endif

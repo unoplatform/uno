@@ -28,6 +28,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// zoom, child positions) in both directions. On Skia: the scroll pattern automation events.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleScrollViewer
 {
 #if HAS_UNO
@@ -494,6 +495,13 @@ public class Given_AccessibleScrollViewer
 		SetNativeScrollTop(presenter, 100);
 		await UITestHelper.WaitFor(() => Math.Abs(scrollViewer.VerticalOffset - 100) < 1, timeoutMS: 5000,
 			message: $"ScrollViewer did not follow the browser (offset={scrollViewer.VerticalOffset}).");
+
+		// The browser scroll supersedes the ChangeView intent: a later layout pass must not snap back to 300.
+		await UITestHelper.WaitFor(() => !presenter.IsScrollAnimationInProgress, timeoutMS: 5000,
+			message: "The scroll animation did not complete.");
+		scrollViewer.InvalidateArrange();
+		await UITestHelper.WaitForIdle();
+		Assert.AreEqual(100, scrollViewer.VerticalOffset, 1, "A layout pass pulled the ScrollViewer back to the stale ChangeView offset.");
 
 		// ...but a real browser scroll back to that same position must still reach managed code.
 		SetNativeScrollTop(presenter, 300);
