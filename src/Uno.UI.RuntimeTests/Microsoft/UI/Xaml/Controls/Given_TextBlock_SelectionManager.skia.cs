@@ -161,6 +161,59 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
+	// CTextBlock::OnHolding, CRichTextBlock::OnHolding: a touch hold focuses the block (TextSelectionManager::OnHolding), so the
+	// selection stays drawn under the context menu the hold opens.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false)]
+	public async Task When_Touch_Hold_Then_Focused_And_Selection_Drawn(bool richTextBlock)
+	{
+		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
+		sut.HorizontalAlignment = HorizontalAlignment.Left;
+		var textBox = new TextBox { Width = 120 };
+		FocusState? focusOnHold = null;
+		sut.AddHandler(UIElement.HoldingEvent, new HoldingEventHandler((_, e) =>
+		{
+			if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
+			{
+				focusOnHold = sut.FocusState;
+			}
+		}), handledEventsToo: true);
+
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Spacing = 20, Children = { textBox, sut } });
+			var point = sut.GetAbsoluteBounds().GetCenter();
+			Tap(point);
+			await WindowHelper.WaitForIdle();
+			var selected = selectedText();
+			Assert.AreNotEqual("", selected, "the tap selects a word");
+			VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot);
+			textBox.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(FocusState.Unfocused, sut.FocusState, "the TextBox has the focus");
+
+			await Task.Delay(DoubleTapDelay);
+			using (var finger = InputInjector.TryCreate()!.GetFinger())
+			{
+				finger.Press(point);
+				await WindowHelper.WaitFor(() => sut.ContextFlyout?.IsOpen == true, timeoutMS: 5000, message: "the hold opens the context menu");
+				finger.Release();
+			}
+			await WindowHelper.WaitForIdle();
+
+			var drawn = (sut is TextBlock tb ? tb.GetSelectionManager() : ((RichTextBlock)sut).GetSelectionManager())?.IsSelectionVisible() == true;
+			Assert.AreEqual(
+				"focus on hold Pointer, selection drawn",
+				$"focus on hold {focusOnHold}, selection {(drawn ? "drawn" : "hidden")}");
+			Assert.AreEqual(selected, selectedText(), "the hold keeps the selection");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
 	// unoplatform/uno#24744: a mouse drag that ends over a link keeps what it selected.
 	[TestMethod]
 	[Timeout(60_000)]
