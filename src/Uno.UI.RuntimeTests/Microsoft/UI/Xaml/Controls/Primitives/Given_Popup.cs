@@ -394,6 +394,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			}
 		}
 
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Open_And_Parent_Moves_Without_Scrolling()
+		{
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, VerticalOffset = 20 };
+			var anchor = new Border { Height = 10, Child = popup };
+			var spacer = new Border { Height = 100 };
+			var root = new StackPanel { Children = { spacer, anchor } };
+
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(anchor);
+
+				double GetAnchorY() => anchor.TransformToVisual(null).TransformPoint(default).Y;
+				double GetOffsetFromAnchor() => child.TransformToVisual(null).TransformPoint(default).Y - GetAnchorY();
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+				var expected = GetOffsetFromAnchor();
+				var anchorYBefore = GetAnchorY();
+
+				spacer.Height = 250;
+
+				// On WinUI the idle queue can be reached before the next layout pass.
+				await WindowHelper.WaitFor(() => Math.Abs(GetAnchorY() - (anchorYBefore + 150)) < 1, message: "The anchor itself should have moved down by 150px.");
+				await WindowHelper.WaitFor(() => Math.Abs(GetOffsetFromAnchor() - expected) < 1, message: "Popup content should follow its parent when a layout change moves it.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO // FeatureConfiguration is Uno-only
 		[TestMethod]
 		[CombinatorialData]
