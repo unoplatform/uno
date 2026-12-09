@@ -166,6 +166,7 @@ public class Given_TextBlock_SelectionManager
 	[TestMethod]
 	[Timeout(60_000)]
 	[DataRow(false)]
+	[DataRow(true)]
 	public async Task When_Touch_Hold_Then_Focused_And_Selection_Drawn(bool richTextBlock)
 	{
 		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
