@@ -342,17 +342,29 @@ function Get-ConfirmedFailures {
 	}
 }
 
-# The newest failing build of the streak's start, and the build before it where the same
-# phases ran without the failure. Between their commits is where the break came in.
-function Get-SuspectRange {
-	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure, [timespan]$MaxAge = $script:BuildWindow)
-	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
+# The newest failing build of the streak's start, and the build before it where the lane ran
+# without the failure. Between their commits is where the break came in.
+function Get-LaneRange {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @())
 	$firstBad = $null
-	foreach ($b in (Get-BuildsThatRan -Builds $Builds -Phases @($Failure.Phases))) {
-		if (Test-HasSignature $b $Failure.Signature @($Failure.Phases)) { $firstBad = $b; continue }
+	foreach ($b in (Get-BuildsThatRan -Builds $Builds -Phases $Phases)) {
+		if (Test-HasSignature $b $Signature $Phases) { $firstBad = $b; continue }
 		if ($firstBad) { return [pscustomobject]@{ FirstBad = $firstBad; Good = $b } }
 	}
 	[pscustomobject]@{ FirstBad = $firstBad; Good = $null }
+}
+
+# Each lane gets its own range, as a nightly-only lane runs far less often than a push lane, and
+# the tightest one wins: with one cause behind every lane, the bad commit is in each lane's range.
+function Get-SuspectRange {
+	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure, [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
+	$lanes = [System.Collections.Generic.List[object]]::new()
+	if (@($Failure.Phases).Count -gt 0) { foreach ($p in @($Failure.Phases)) { $lanes.Add(@($p)) } } else { $lanes.Add(@()) }
+	$ranges = @(foreach ($lane in $lanes) { Get-LaneRange -Builds $Builds -Signature $Failure.Signature -Phases $lane })
+	# $Builds is newest first: the newest good build, then the oldest first failing one.
+	$best = $ranges | Sort-Object @{ Expression = { if ($_.Good) { 0 } else { 1 } } }, @{ Expression = { if ($_.Good) { $Builds.IndexOf($_.Good) } else { 0 } } }, @{ Expression = { if ($_.FirstBad) { $Builds.IndexOf($_.FirstBad) } else { -1 } }; Descending = $true } | Select-Object -First 1
+	if ($best) { $best } else { [pscustomobject]@{ FirstBad = $null; Good = $null } }
 }
 
 # Failures in the same lane that broke between the same two builds almost always share a
@@ -402,9 +414,18 @@ function Get-LanePasses {
 	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
 }
 
-# Recovered once the newest builds that ran the lane's tests passed it; builds that skipped it or
-# failed before its tests ran don't count.
+# Recovered once, in each lane, the newest builds that ran the lane's tests passed it; builds that
+# skipped it or failed before its tests ran don't count.
 function Test-Recovered {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
+	if ($Phases.Count -eq 0) { return Test-LaneRecovered -Builds $Builds -Signature $Signature -Phases @() -Clean $Clean }
+	foreach ($p in $Phases) {
+		if (-not (Test-LaneRecovered -Builds $Builds -Signature $Signature -Phases @($p) -Clean $Clean)) { return $false }
+	}
+	$true
+}
+
+function Test-LaneRecovered {
 	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
 	$ran = @($Builds | Where-Object { Test-LaneRanTests $_ $Phases } | Select-Object -First $Clean)
 	if ($ran.Count -lt $Clean) { return $false }
@@ -645,6 +666,8 @@ function Format-StatusBody {
 		[object[]]$Breaks = @(),
 		[object[]]$Intermittent = @(),
 		[object[]]$Lingering = @(),
+		# Tracked in the marker only: lanes of a signature that is a current break.
+		[object[]]$Folded = @(),
 		[string[]]$Attempted = @(),
 		[object[]]$Builds = @(),
 		[string]$RunUrl)
@@ -684,7 +707,7 @@ function Format-StatusBody {
 	$by = if ($RunUrl) { "[master health workflow]($RunUrl)" } else { 'master health workflow' }
 	$lines.Add("_Maintained by the $by. It rewrites this issue on every run, closes it once every break has passed again, and opens a new one on the next failure._")
 	$lines.Add('')
-	$marker = Format-StatusMarker -Breaks (@($Breaks) + @($Lingering)) -Attempted $Attempted
+	$marker = Format-StatusMarker -Breaks (@($Breaks) + @($Lingering) + @($Folded)) -Attempted $Attempted
 	# The marker goes last and is never cut: without it the next run would not find this issue.
 	(Limit-Text ($lines -join "`n") ([Math]::Max(0, 65000 - $marker.Length - 2))) + "`n`n" + $marker
 }
@@ -692,6 +715,24 @@ function Format-StatusBody {
 function Get-AttemptId {
 	param($Break, [string]$Signature)
 	"$((@($Break.phases) | Sort-Object) -join ',')|$Signature"
+}
+
+function Test-SameSignature {
+	param([string]$A, [string]$B)
+	$A -eq $B -or (Test-SignatureMatch $A $B) -or (Test-SignatureMatch $B $A)
+}
+
+# Two attempt ids overlap when they name the same signature and share a lane: one break whose
+# lanes changed (a nightly lane joined or recovered first), which needs no second attempt.
+function Test-AttemptOverlap {
+	param([string]$A, [string]$B)
+	$left = $A -split '\|', 2
+	$right = $B -split '\|', 2
+	if ($left.Count -lt 2 -or $right.Count -lt 2 -or -not (Test-SameSignature $left[1] $right[1])) { return $false }
+	$pa = @($left[0] -split ',' | Where-Object { $_ })
+	$pb = @($right[0] -split ',' | Where-Object { $_ })
+	if ($pa.Count -eq 0 -or $pb.Count -eq 0) { return $pa.Count -eq $pb.Count }
+	@($pa | Where-Object { $pb -contains $_ }).Count -gt 0
 }
 
 # One issue tracks every break on master while it lasts. Returns what publish should do with it,
@@ -712,34 +753,71 @@ function Select-StatusAction {
 	$breaks = @($Confirmed | Where-Object { -not (Get-Prop $_ 'intermittent' $false) })
 	$intermittent = @($Confirmed | Where-Object { Get-Prop $_ 'intermittent' $false })
 	$current = @($Confirmed | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_; Get-AttemptId $b (Get-SignatureHash "$_") } })
-	# Every earlier signature stays until it is confirmed again in the same lane or that lane passes twice.
-	$lingering = @(foreach ($prev in @(Get-Prop $marker 'breaks' @())) {
-			$left = @($prev.signatures | Where-Object { $current -notcontains (Get-AttemptId $prev $_) -and -not (Test-Recovered -Builds $Builds -Signature $_ -Phases @($prev.phases) -Clean $RecoveryBuilds) })
-			if ($left.Count -gt 0) { [pscustomobject]@{ title = $prev.title; signatures = $left; phases = @($prev.phases) } }
-		})
+	$hasSignature = { param($Items, [string]$Sig, [string]$Lane) @($Items | Where-Object { (-not $Lane -or @($_.phases) -contains $Lane) -and @($_.signatures | Where-Object { Test-SameSignature "$_" $Sig }).Count -gt 0 }).Count -gt 0 }
+
+	# Every earlier signature stays, lane by lane, until it is confirmed again in that lane or the lane
+	# passes twice. One that is a current break shows only there; its other open lanes are kept out of sight.
+	$lingering = [System.Collections.Generic.List[object]]::new()
+	$folded = [System.Collections.Generic.List[object]]::new()
+	foreach ($prev in @(Get-Prop $marker 'breaks' @())) {
+		$phases = @($prev.phases)
+		$show = [ordered]@{}
+		$fold = [ordered]@{}
+		foreach ($sig in @($prev.signatures)) {
+			if ($phases.Count -eq 0) {
+				$lanes = @()
+				$open = $current -notcontains (Get-AttemptId $prev $sig) -and -not (Test-Recovered -Builds $Builds -Signature $sig -Phases @() -Clean $RecoveryBuilds)
+			}
+			else {
+				$lanes = @($phases | Where-Object { -not (& $hasSignature $Confirmed "$sig" $_) -and -not (Test-Recovered -Builds $Builds -Signature $sig -Phases @($_) -Clean $RecoveryBuilds) })
+				$open = $lanes.Count -gt 0
+			}
+			if (-not $open) { continue }
+			if (& $hasSignature $breaks "$sig" $null) { $fold["$sig"] = $lanes } else { $show["$sig"] = $lanes }
+		}
+		foreach ($pair in @(@($show, $lingering), @($fold, $folded))) {
+			$map = $pair[0]
+			if ($map.Count -eq 0) { continue }
+			$used = @($map.Values | ForEach-Object { $_ })
+			$pair[1].Add([pscustomobject]@{ title = $prev.title; signatures = @($map.Keys); phases = @($phases | Where-Object { $used -contains $_ }) })
+		}
+	}
 
 	$action = if ($status) {
-		if ($breaks.Count -eq 0 -and $lingering.Count -eq 0) { 'close' } else { 'update' }
+		if ($breaks.Count -eq 0 -and $lingering.Count -eq 0 -and $folded.Count -eq 0) { 'close' } else { 'update' }
 	}
 	elseif ($breaks.Count -gt 0) { 'create' }
 	else { 'none' }
 
-	# Attempts are per lane and signature, and forgotten once the signature is no longer tracked,
-	# so the same test breaking again later, or in another lane, gets its own attempt.
-	$tracked = @(@($breaks) + @($lingering) | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_ } })
+	# Attempts are per signature and lane, and forgotten once the signature is no longer tracked
+	# there, so the same test breaking again later, or in an unrelated lane, gets its own attempt.
+	$tracked = @(@($breaks) + @($lingering) + @($folded) | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_ } })
 	$attempted = [System.Collections.Generic.List[string]]::new()
-	if ($action -ne 'create') { foreach ($a in @(Get-Prop $marker 'attempted' @())) { if ($tracked -contains "$a") { $attempted.Add("$a") } } }
+	if ($action -ne 'create') {
+		foreach ($a in @(Get-Prop $marker 'attempted' @())) {
+			if (@($tracked | Where-Object { Test-AttemptOverlap "$a" $_ }).Count -gt 0) { $attempted.Add("$a") }
+		}
+	}
+	$isAttempted = { param([string]$Id) @($attempted | Where-Object { Test-AttemptOverlap $_ $Id }).Count -gt 0 }
 	$fixes = @(if ($action -in 'create', 'update') {
-			$breaks | Where-Object { $b = $_; -not $b.isInfra -and @($b.signatures | Where-Object { $attempted.Contains((Get-AttemptId $b $_)) }).Count -eq 0 } | Select-Object -First $MaxFixes
+			$breaks | Where-Object { $b = $_; -not $b.isInfra -and @($b.signatures | Where-Object { & $isAttempted (Get-AttemptId $b $_) }).Count -eq 0 } | Select-Object -First $MaxFixes
 		})
 	foreach ($f in $fixes) { foreach ($sig in @($f.signatures)) { $attempted.Add((Get-AttemptId $f $sig)) } }
+	# Record the lanes an attempted break has now, so it still overlaps once its first lanes recover.
+	foreach ($b in $breaks) {
+		foreach ($sig in @($b.signatures)) {
+			$id = Get-AttemptId $b $sig
+			if (-not $attempted.Contains($id) -and (& $isAttempted $id)) { $attempted.Add($id) }
+		}
+	}
 
 	[pscustomobject]@{
 		Action       = $action
 		Number       = if ($status) { [int]$status.number } else { $null }
 		Breaks       = $breaks
 		Intermittent = $intermittent
-		Lingering    = $lingering
+		Lingering    = @($lingering)
+		Folded       = @($folded)
 		Attempted    = @($attempted)
 		Fixes        = $fixes
 		Legacy       = $legacy

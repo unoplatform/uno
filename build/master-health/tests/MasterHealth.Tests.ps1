@@ -983,12 +983,15 @@ Describe 'Status issue' {
 		$p.Fixes.Count | Should -Be 1
 	}
 
-	It 'keeps a break awaiting recovery in one lane when the same test is confirmed in another' {
+	It 'keeps a break awaiting recovery in one lane when the same test is confirmed in another, without a second row' {
 		$open = New-StatusIssue 5 -Breaks @((New-Break 'x'))
 		$other = New-Break 'x'
 		$other.phases = @('c.d')
 		$p = Select-StatusAction -Confirmed @($other) -OpenIssues @($open) -Builds @((New-StateBuild 2 @('x')), (New-StateBuild 1 @('x')))
-		$p.Lingering.phases | Should -Be @('a.b')
+		$p.Lingering | Should -BeNullOrEmpty
+		$p.Folded.phases | Should -Be @('a.b')
+		$marker = Read-StatusMarker (Format-StatusBody -Breaks $p.Breaks -Lingering $p.Lingering -Folded $p.Folded)
+		@($marker.breaks.phases) | Should -Be @('c.d', 'a.b')
 	}
 
 	It 'closes once every break passed again' {
