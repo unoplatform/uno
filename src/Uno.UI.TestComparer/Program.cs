@@ -115,7 +115,7 @@ internal static class Program
 		var stopwatch = Stopwatch.StartNew();
 		Directory.CreateDirectory(output);
 
-		var manifestPath = Path.Combine(current, ScreenshotManifest.FileName);
+		var manifestPath = Path.Join(current, ScreenshotManifest.FileName);
 		var currentManifest = File.Exists(manifestPath) ? ScreenshotManifest.Load(manifestPath) : ScreenshotManifest.Build(current);
 		Console.WriteLine($"Current: {currentManifest.Images.Count} screenshots ({stopwatch.Elapsed.TotalSeconds:F1}s).");
 

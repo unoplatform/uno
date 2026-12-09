@@ -30,6 +30,9 @@ internal static class PixelMatch
 {
 	private const double MaxYiqDelta = 35215;
 
+	// pixelmatch compares to exactly 0; the luma of two distinct 8-bit colors never differs by less than this.
+	private const double ZeroLumaDelta = 1e-9;
+
 	public static PixelMatchResult Compare(RgbaImage before, RgbaImage after, PixelMatchOptions options)
 	{
 		if (before.Width != after.Width || before.Height != after.Height)
@@ -95,6 +98,7 @@ internal static class PixelMatch
 		var zeroes = x1 == x0 || x1 == x2 || y1 == y0 || y1 == y2 ? 1 : 0;
 		double min = 0, max = 0;
 		int minX = 0, minY = 0, maxX = 0, maxY = 0;
+		bool hasDarker = false, hasBrighter = false;
 
 		for (var x = x0; x <= x2; x++)
 		{
@@ -107,7 +111,7 @@ internal static class PixelMatch
 
 				var delta = ColorDelta(img, img, pos, (y * width + x) * 4, yOnly: true);
 
-				if (delta == 0)
+				if (Math.Abs(delta) < ZeroLumaDelta)
 				{
 					zeroes++;
 					if (zeroes > 2)
@@ -120,17 +124,19 @@ internal static class PixelMatch
 					min = delta;
 					minX = x;
 					minY = y;
+					hasDarker = true;
 				}
 				else if (delta > max)
 				{
 					max = delta;
 					maxX = x;
 					maxY = y;
+					hasBrighter = true;
 				}
 			}
 		}
 
-		if (min == 0 || max == 0)
+		if (!hasDarker || !hasBrighter)
 		{
 			return false;
 		}
@@ -176,13 +182,13 @@ internal static class PixelMatch
 	// Squared YIQ distance, signed by which side is brighter.
 	private static double ColorDelta(byte[] img1, byte[] img2, int k, int m, bool yOnly)
 	{
-		double r1 = img1[k], g1 = img1[k + 1], b1 = img1[k + 2], a1 = img1[k + 3];
-		double r2 = img2[m], g2 = img2[m + 1], b2 = img2[m + 2], a2 = img2[m + 3];
-
-		if (a1 == a2 && r1 == r2 && g1 == g2 && b1 == b2)
+		if (img1[k] == img2[m] && img1[k + 1] == img2[m + 1] && img1[k + 2] == img2[m + 2] && img1[k + 3] == img2[m + 3])
 		{
 			return 0;
 		}
+
+		double r1 = img1[k], g1 = img1[k + 1], b1 = img1[k + 2], a1 = img1[k + 3];
+		double r2 = img2[m], g2 = img2[m + 1], b2 = img2[m + 2], a2 = img2[m + 3];
 
 		if (a1 < 255)
 		{

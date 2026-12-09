@@ -106,7 +106,7 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 			using var zip = ZipFile.OpenRead(zipPath);
 			foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) && e.FullName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
 			{
-				if (GetExtractionPath(root, entry.FullName[prefix.Length..]) is not { } target)
+				if (SafePath.Resolve(root, entry.FullName[prefix.Length..]) is not { } target)
 				{
 					Console.WriteLine($"Skipping '{entry.FullName}': it resolves outside the extraction folder.");
 					continue;
@@ -153,16 +153,6 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 				await Task.Delay(TimeSpan.FromSeconds(attempt * 5), ct);
 			}
 		}
-	}
-
-	/// <returns>Where a zip entry extracts to, or <see langword="null"/> when it would land outside <paramref name="root"/>.</returns>
-	internal static string? GetExtractionPath(string root, string relativePath)
-	{
-		var fullRoot = Path.GetFullPath(root);
-		var target = Path.GetFullPath(Path.Combine(fullRoot, relativePath));
-		return target.StartsWith(Path.TrimEndingDirectorySeparator(fullRoot) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-			? target
-			: null;
 	}
 
 	private string Describe(BuildDto build)

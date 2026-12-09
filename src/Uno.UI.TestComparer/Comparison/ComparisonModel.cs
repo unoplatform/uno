@@ -49,7 +49,7 @@ internal sealed record Baseline(
 internal sealed class DirectoryImageSource(string root) : IBaselineImageSource
 {
 	public Task<byte[]> GetAsync(ManifestEntry entry, CancellationToken ct)
-		=> File.ReadAllBytesAsync(Path.Combine(root, entry.Path), ct);
+		=> File.ReadAllBytesAsync(SafePath.ResolveOrThrow(root, entry.Path), ct);
 }
 
 internal sealed class ComparisonEntry

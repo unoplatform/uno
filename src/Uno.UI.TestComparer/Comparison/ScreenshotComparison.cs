@@ -28,7 +28,7 @@ internal static class ScreenshotComparison
 		{
 			if (!baseline.Manifest.Images.TryGetValue(name, out var baselineEntry))
 			{
-				var after = await File.ReadAllBytesAsync(Path.Combine(currentRoot, entry.Path), ct);
+				var after = await File.ReadAllBytesAsync(SafePath.ResolveOrThrow(currentRoot, entry.Path), ct);
 				entries.Add(new() { Name = name, Status = ComparisonStatus.Added, TotalPixels = entry.Width * entry.Height, After = after });
 			}
 			else if (baselineEntry.Hash == entry.Hash)
@@ -53,7 +53,7 @@ internal static class ScreenshotComparison
 		{
 			var name = Path.GetFileName(pair.After.Path);
 			var beforeBytes = await baseline.Images.GetAsync(pair.Before, token);
-			var afterBytes = await File.ReadAllBytesAsync(Path.Combine(currentRoot, pair.After.Path), token);
+			var afterBytes = await File.ReadAllBytesAsync(SafePath.ResolveOrThrow(currentRoot, pair.After.Path), token);
 
 			var result = PixelMatch.Compare(RgbaImage.Decode(beforeBytes), RgbaImage.Decode(afterBytes), matchOptions);
 			if (!result.SizeMismatch && result.DifferentPixels <= options.MaxDifferentPixels)
