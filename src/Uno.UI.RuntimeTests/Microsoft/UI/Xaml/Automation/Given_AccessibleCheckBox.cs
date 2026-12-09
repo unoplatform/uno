@@ -20,6 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, toggle pattern, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleCheckBox
 	{
 #if HAS_UNO

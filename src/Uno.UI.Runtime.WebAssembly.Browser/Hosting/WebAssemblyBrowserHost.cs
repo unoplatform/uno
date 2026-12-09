@@ -23,6 +23,7 @@ using Microsoft.UI.Xaml.Media;
 using Uno.Helpers;
 using Microsoft.Windows.AppLifecycle;
 using Windows.ApplicationModel.Activation;
+using __Windows.ApplicationModel.Core;
 
 namespace Uno.UI.Runtime.WebAssembly.Browser;
 
@@ -72,6 +73,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 		if (!_isInitialized)
 		{
 			_isInitialized = true;
+
 			NativeMethods.PersistBootstrapperLoader();
 
 			ApiExtensibility.Register(typeof(Uno.ApplicationModel.Core.ICoreApplicationExtension), o => _coreApplicationExtension!);
@@ -88,6 +90,8 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 			ApiExtensibility.Register(typeof(IDragDropExtension), _ => BrowserDragDropExtension.Instance);
 			ApiExtensibility.Register<XamlRoot>(typeof(INativeOpenGLWrapper), xamlRoot => new WasmNativeOpenGLWrapper(xamlRoot));
 
+			await CoreApplicationNative.InitializeExportsAsync();
+
 			await WebAssemblyWindowWrapper.Initialize();
 
 			CompositionTarget.FrameRenderingOptions = (false, false);
@@ -98,7 +102,6 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 	protected async override Task RunLoop()
 	{
 		var wasRunning = _isRunning;
-		Application? app = null;
 
 		_isRunning = true;
 
@@ -111,7 +114,7 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 				BrowserHtmlElement.Initialize();
 			}
 
-			app = _appBuilder();
+			var app = _appBuilder();
 			app.Host = this;
 
 			if (!wasRunning)
@@ -146,12 +149,6 @@ internal partial class WebAssemblyBrowserHost : UnoPlatformHost, IApplicationHos
 
 			if (!wasRunning)
 			{
-				// OnLaunched runs after Start returns here; a throw must fault RunAsync as it does on the other hosts.
-				if (app?.DeferredLaunch is { } launch)
-				{
-					await launch;
-				}
-
 				// Secondary ALCs should not block the main loop
 				await Task.Delay(-1);
 			}

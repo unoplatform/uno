@@ -101,7 +101,7 @@ struct VO { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
 		return _target!;   // the backend renders/resolves into _presentView (offscreen); Present() blits it to the canvas
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (!_frameAcquired)
 		{

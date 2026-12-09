@@ -33,6 +33,7 @@ using Windows.UI.ViewManagement;
 using Uno.ApplicationModel.DataTransfer;
 using Uno.Foundation.Extensibility;
 using Uno.UI.Xaml.Controls.Extensions;
+using Uno.UI.Extensions;
 using static Private.Infrastructure.TestServices;
 using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper;
 using Color = Windows.UI.Color;
@@ -4325,6 +4326,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Text_Cleared_No_Paint()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -4361,6 +4363,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow(false, null, true)]
 		[DataRow(true, null, false)]
 		[DataRow(false, TextAlignment.Left, true)]
@@ -4412,6 +4415,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Single_Letter_Selected()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -5505,6 +5509,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
 		public async Task When_Variable_Width_Tab()
 		{
@@ -5581,6 +5586,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Caret_Color_DarkMode()
 		{
 			// The TextBox is purposefully empty. We want the only content pixels to come from the caret.
@@ -5747,6 +5753,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno.chefs/issues/1472")]
 		public async Task When_PasswordBox_Focus_Changes()
 		{
@@ -6903,6 +6910,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Where the platform has no text magnifier (the browser, iOS before 17), Uno draws one while the caret is dragged.
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Touch_LongPress_Drags_Caret_Shows_Managed_Loupe_iOS()
 		{
 			// On a host with a platform loupe (iOS 17+), that one would show instead.
@@ -8178,7 +8186,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitFor(() => SUT.SelectionFlyout?.IsOpen == true, message: "the double-tap should open the selection toolbar");
 			}
 			SUT.SelectionFlyout?.Hide();
+			// Hide only starts the toolbar's close animation: its popup (and the focus bookkeeping done when it
+			// closes) would otherwise still be running during the drag.
+			await WindowHelper.WaitFor(() => SUT.SelectionFlyout?.IsOpen != true, message: "the selection toolbar should have closed");
 			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(expectedCaret, SUT.CaretMode, $"closing the selection toolbar must not disturb the touch caret (focus: {SUT.FocusState})");
 
 			await WaitForAndroidInputPanePositioning();
 
@@ -8214,8 +8226,114 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsTrue(
 				boxBounds.Bottom <= viewport.Top || boxBounds.Top >= viewport.Bottom,
 				$"the ScrollViewer must not scroll back to the focused TextBox (box {boxBounds}, viewport {viewport})");
-			Assert.AreEqual(expectedCaret, SUT.CaretMode, "scrolling away must not disturb the touch caret");
+			Assert.AreEqual(expectedCaret, SUT.CaretMode, $"scrolling away must not disturb the touch caret (focus: {SUT.FocusState}, toolbar open: {SUT.SelectionFlyout?.IsOpen})");
 		}
+
+		// Replacing content under a focused TextBox, as a page navigation does, hands focus to the next one a frame
+		// or more after the first lost it. Hiding the keyboard in between makes the IME restart its view, and each
+		// restart raises InputPane.Showing again, bringing the focused element back into view.
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicProperties, "Uno.UI.Runtime.Android.TextInputPlugin", "Uno.UI.Runtime.Android")]
+		[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The assembly only exists on Android, the only platform this test runs on.")]
+		public async Task When_Focused_TextBox_Replaced_By_Another_Then_Keyboard_Is_Not_Hidden()
+		{
+			var first = new TextBox { Width = 200, Text = "first" };
+			await UITestHelper.Load(first);
+			Assert.IsTrue(first.Focus(FocusState.Pointer), "The first TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var hides = GetKeyboardHideCount();
+
+			var second = new TextBox { Width = 200, Text = "second" };
+			await UITestHelper.Load(second);
+			// Focus must not have reached the new TextBox on its own: the first one then lost it to nothing, which is
+			// what requests the hide.
+			Assert.AreEqual(FocusState.Unfocused, second.FocusState, "The second TextBox took focus before being asked to.");
+			Assert.IsTrue(second.Focus(FocusState.Pointer), "The second TextBox failed to take focus.");
+
+			// Past the deferral a hide would have waited out.
+			await Task.Delay(500);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(hides, GetKeyboardHideCount(), "The keyboard was hidden while focus moved to the other TextBox.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicProperties, "Uno.UI.Runtime.Android.TextInputPlugin", "Uno.UI.Runtime.Android")]
+		[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The assembly only exists on Android, the only platform this test runs on.")]
+		public async Task When_Focused_TextBox_Removed_Then_Keyboard_Is_Hidden()
+		{
+			var textBox = new TextBox { Width = 200, Text = "text" };
+			await UITestHelper.Load(textBox);
+			Assert.IsTrue(textBox.Focus(FocusState.Pointer), "The TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var hides = GetKeyboardHideCount();
+
+			await UITestHelper.Load(new Border { Width = 100, Height = 100 });
+
+			await WindowHelper.WaitFor(
+				() => GetKeyboardHideCount() > hides,
+				timeoutMS: 2000,
+				message: "The keyboard was not hidden once no TextBox took the focus over.");
+		}
+
+		// Focus moving to a TextBox that won't show the keyboard must still hide it, deferred or not.
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicProperties, "Uno.UI.Runtime.Android.TextInputPlugin", "Uno.UI.Runtime.Android")]
+		[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The assembly only exists on Android, the only platform this test runs on.")]
+		public async Task When_Focus_Moves_To_ReadOnly_TextBox_Then_Keyboard_Is_Hidden()
+		{
+			var editable = new TextBox { Width = 200, Text = "editable" };
+			var readOnly = new TextBox { Width = 200, Text = "read-only", IsReadOnly = true };
+			await UITestHelper.Load(new StackPanel { Children = { editable, readOnly } });
+			Assert.IsTrue(editable.Focus(FocusState.Pointer), "The editable TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var hides = GetKeyboardHideCount();
+
+			Assert.IsTrue(readOnly.Focus(FocusState.Pointer), "The read-only TextBox failed to take focus.");
+
+			await WindowHelper.WaitFor(
+				() => GetKeyboardHideCount() > hides,
+				timeoutMS: 2000,
+				message: "The keyboard stayed up over a read-only TextBox.");
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicProperties, "Uno.UI.Runtime.Android.TextInputPlugin", "Uno.UI.Runtime.Android")]
+		[System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The assembly only exists on Android, the only platform this test runs on.")]
+		public async Task When_Focused_TextBox_Replaced_By_One_With_Suppressed_Keyboard_Then_Keyboard_Is_Hidden()
+		{
+			var first = new TextBox { Width = 200, Text = "first" };
+			await UITestHelper.Load(first);
+			Assert.IsTrue(first.Focus(FocusState.Pointer), "The first TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var hides = GetKeyboardHideCount();
+
+			var second = new TextBox { Width = 200, Text = "second", PreventKeyboardDisplayOnProgrammaticFocus = true };
+			await UITestHelper.Load(second);
+			Assert.IsTrue(second.Focus(FocusState.Programmatic), "The second TextBox failed to take focus.");
+
+			await WindowHelper.WaitFor(
+				() => GetKeyboardHideCount() > hides,
+				timeoutMS: 2000,
+				message: "The keyboard stayed up over a TextBox that suppresses it.");
+		}
+
+		private static int GetKeyboardHideCount()
+			=> (int)Type.GetType("Uno.UI.Runtime.Android.TextInputPlugin, Uno.UI.Runtime.Android")!
+				.GetProperty("HideRequestCount", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+				.GetValue(null)!;
 
 		private static async Task WaitForAndroidInputPanePositioning()
 		{
@@ -8343,6 +8461,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// thumb hangs from rather than the caret line as a whole: a caret line straddling the viewport's edge is
 		// still (fractionally) visible, but its thumb - a full thumb-height below the line - paints entirely outside.
 		[TestMethod]
+		[PlatformSensitive]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)]
 		public async Task When_Caret_Line_Straddles_Viewport_Edge_Grippers_Are_Hidden()
 		{
@@ -9163,6 +9282,155 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		public Task When_Touch_LongPress_Keeps_ContextMenu_Desktop()
 			=> AssertTouchLongPress(TextBoxCore.TouchTextSelectionConvention.Desktop, expectWordSelected: false);
 
+		// Touch defers focus to the release (ShouldFocusOnPointerPressed), so a hold on an initially unfocused text control
+		// must focus it when the hold starts: otherwise the word is selected while unfocused (selection not rendered) and
+		// the focus taken on release resets the caret mode, wiping Android's selection handles.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+		public async Task When_Touch_LongPress_Unfocused_Selects_Word_Android()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var __ = new DisposableAction(() =>
+			{
+				(VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot)).ForEach((_, p) => p.IsOpen = false);
+			});
+
+			var other = new Button { Content = "Other" };
+			var SUT = new TextBox
+			{
+				Width = 400,
+				Text = "Some Text",
+				TouchSelectionConvention = TextBoxCore.TouchTextSelectionConvention.Android
+			};
+
+			await UITestHelper.Load(new StackPanel { Children = { other, SUT } });
+
+			other.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(FocusState.Unfocused, SUT.FocusState, "premise: the text box starts unfocused");
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			finger.Press(SUT.GetAbsoluteBoundsRect().GetCenter());
+			await WindowHelper.WaitFor(() => SUT.SelectedText == "Text", timeoutMS: 5000, message: "the hold should have selected the word");
+			Assert.AreNotEqual(FocusState.Unfocused, SUT.FocusState, "the hold should have focused the text box");
+
+			finger.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Text", SUT.SelectedText, "the release must keep the word selected");
+			Assert.AreNotEqual(FocusState.Unfocused, SUT.FocusState, "the text box must stay focused after the release");
+			Assert.AreEqual(TextBoxCore.CaretDisplayMode.CaretWithThumbsBothEndsShowing, SUT.CaretMode, "the release must keep the selection handles");
+		}
+
+		// Same for a text control focused from the keyboard: the touch release takes pointer focus, and the focus state change
+		// resets the caret mode, so the hold must take pointer focus when it starts for the selection handles to survive.
+		// No selection flyout: with one open, the release doesn't reach the text box.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+		public async Task When_Touch_LongPress_Keyboard_Focused_Keeps_Handles_Android()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var __ = new DisposableAction(() =>
+			{
+				(VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot)).ForEach((_, p) => p.IsOpen = false);
+			});
+
+			var SUT = new TextBox
+			{
+				Width = 400,
+				Text = "Some Text",
+				SelectionFlyout = null,
+				TouchSelectionConvention = TextBoxCore.TouchTextSelectionConvention.Android
+			};
+
+			await UITestHelper.Load(SUT);
+
+			SUT.Focus(FocusState.Keyboard);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(FocusState.Keyboard, SUT.FocusState, "premise: the text box starts focused from the keyboard");
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			finger.Press(SUT.GetAbsoluteBoundsRect().GetCenter());
+			await WindowHelper.WaitFor(() => SUT.SelectedText == "Text", timeoutMS: 5000, message: "the hold should have selected the word");
+
+			finger.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Text", SUT.SelectedText, "the release must keep the word selected");
+			Assert.AreEqual(TextBoxCore.CaretDisplayMode.CaretWithThumbsBothEndsShowing, SUT.CaretMode, "the release must keep the selection handles");
+		}
+
+		// A hold that can't take focus doesn't act (TextBoxCore.OnHolding). The delayed ContextRequested of the same hold (the
+		// text viewport is pannable) must not select the word unfocused either, nor open a flyout instead. Not focusable rather
+		// than a cancelled GettingFocus, which Focus() reports as a success (UpdateFocus, as in WinUI).
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+		public Task When_Touch_LongPress_Not_Focusable_Does_Nothing_Android()
+			=> AssertTouchLongPressNotFocusableDoesNothing(TextBoxCore.TouchTextSelectionConvention.Android);
+
+		// Same for the iOS hold timer (0.5 s), which acts before the Holding: it must not start a caret drag unfocused.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaIOS)] // iOS convention: run on Desktop (dev) + real iOS only
+		public Task When_Touch_LongPress_Not_Focusable_Does_Nothing_iOS()
+			=> AssertTouchLongPressNotFocusableDoesNothing(TextBoxCore.TouchTextSelectionConvention.iOS);
+
+		private static async Task AssertTouchLongPressNotFocusableDoesNothing(TextBoxCore.TouchTextSelectionConvention convention)
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var __ = new DisposableAction(() =>
+			{
+				(VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot)).ForEach((_, p) => p.IsOpen = false);
+			});
+
+			var other = new Button { Content = "Other" };
+			var SUT = new TextBox
+			{
+				Width = 400,
+				Text = "Some Text",
+				IsTabStop = false,
+				TouchSelectionConvention = convention
+			};
+			var holdStarted = 0;
+			SUT.AddHandler(UIElement.HoldingEvent, new HoldingEventHandler((_, e) => holdStarted += e.HoldingState == Microsoft.UI.Input.HoldingState.Started ? 1 : 0), handledEventsToo: true);
+
+			await UITestHelper.Load(new StackPanel { Children = { other, SUT } });
+
+			other.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			var processor = VisualTree.GetContentRootForElement(SUT)?.InputManager?.ContextMenuProcessor
+				?? throw new InvalidOperationException("ContextMenuProcessor should be available for this test.");
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			finger.Press(SUT.GetAbsoluteBoundsRect().GetCenter());
+			await WindowHelper.WaitFor(() => holdStarted == 1, timeoutMS: 5000, message: "the hold should be recognized");
+
+			var delayedRequest = processor.GetContextMenuTimer() ?? throw new InvalidOperationException("the hold on the pannable text viewport should delay its ContextRequested");
+			await WindowHelper.WaitFor(() => !delayedRequest.IsEnabled, timeoutMS: 5000, message: "the delayed ContextRequested of the hold should be raised while still holding");
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(FocusState.Unfocused, SUT.FocusState, "premise: the text box can't take focus");
+			Assert.AreEqual(0, SUT.SelectionLength, "a hold that can't take focus must not select the word");
+			Assert.AreEqual(0, SUT.SelectionStart, "nor move the caret");
+			Assert.AreEqual(0, SUT.PointerCaptures?.Count ?? 0, "nor start a caret drag");
+			Assert.AreEqual(0, VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Count, "nor open a flyout");
+
+			finger.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, SUT.SelectionLength);
+			Assert.AreEqual(0, SUT.SelectionStart);
+			Assert.AreEqual(0, VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Count);
+		}
+
 		// A touch long-press on a mobile convention must select the word BEFORE the text control's flyout
 		// computes its commands. Regression: the inner DisplayBlock's ContextRequested class handler used to
 		// open the ContextFlyout with an empty selection (Cut/Copy omitted) before OnContextRequestedImpl
@@ -9535,6 +9803,64 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(0, SUT.PointerCaptures?.Count ?? 0, "the caret-drag pointer capture must be released on release");
 		}
 
+		// The hold acts when it starts (OnHolding), but a hold lasting past the delay still gets the ContextMenuProcessor's
+		// delayed ContextRequested (the text viewport is pannable): it belongs to the hold already handled, so it must not
+		// restart the caret drag at the point where the hold started, open the context flyout nor make a selection.
+		// The release of the hold is then a touch right-tap at the press point, which must not move the caret back either.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaIOS)] // iOS convention: run on Desktop (dev) + real iOS only
+		public async Task When_Touch_Held_Past_Delayed_ContextRequested_No_Flyout_iOS()
+		{
+			using var _ = new DisposableAction(() =>
+			{
+				(VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot)).ForEach((_, p) => p.IsOpen = false);
+			});
+
+			var SUT = new TextBox
+			{
+				Width = 400,
+				Text = "Some Text long enough",
+				TouchSelectionConvention = TextBoxCore.TouchTextSelectionConvention.iOS
+			};
+			var contextRequested = 0;
+			SUT.AddHandler(UIElement.ContextRequestedEvent, new TypedEventHandler<UIElement, ContextRequestedEventArgs>((_, _) => contextRequested++), handledEventsToo: true);
+			var rightTapped = 0;
+			SUT.AddHandler(UIElement.RightTappedEvent, new RightTappedEventHandler((_, _) => rightTapped++), handledEventsToo: true);
+
+			await UITestHelper.Load(SUT);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var finger = injector.GetFinger();
+
+			var bounds = SUT.GetAbsoluteBoundsRect();
+			finger.Press(new Point(bounds.Left + 15, bounds.GetCenter().Y));
+			await WindowHelper.WaitFor(() => (SUT.PointerCaptures?.Count ?? 0) == 1, timeoutMS: 5000, message: "the hold should start the caret drag");
+			var caretAtHold = SUT.SelectionStart;
+			Assert.AreEqual(0, contextRequested, "the caret drag starts with the hold, before the delayed ContextRequested");
+
+			// Within the tap range, so the viewport's ScrollViewer doesn't take the gesture over (which stops the delayed request).
+			// Injected timestamps only advance by the given offsets: carry the press past the hold delay, so that the release
+			// is recognized as a right-tap.
+			finger.MoveBy(Microsoft.UI.Input.GestureRecognizer.TapMaxXDelta - 1, 0, stepOffsetInMilliseconds: 100);
+			await WindowHelper.WaitForIdle();
+			var caretAfterDrag = SUT.SelectionStart;
+			Assert.IsTrue(caretAfterDrag > caretAtHold, $"caret should advance with the drag (was {caretAtHold}, now {caretAfterDrag})");
+
+			await WindowHelper.WaitFor(() => contextRequested == 1, timeoutMS: 5000, message: "the delayed ContextRequested of the hold should be raised while still holding");
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(caretAfterDrag, SUT.SelectionStart, "the delayed request must not move the caret back to where the hold started");
+			Assert.AreEqual(0, SUT.SelectionLength, "a caret, not a selection");
+			Assert.IsFalse(SUT.ContextFlyout?.IsOpen ?? false, "the delayed request must not open the context flyout");
+
+			finger.Release();
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, rightTapped, "premise: the release of the hold is a touch right-tap");
+			Assert.AreEqual(caretAfterDrag, SUT.SelectionStart, "the right-tap of the release must not move the caret back to the press point");
+			Assert.IsFalse(SUT.ContextFlyout?.IsOpen ?? false);
+		}
+
 		// The finger usually slides just below the text while it drags the caret: the caret stays on the line, by X,
 		// instead of jumping to the end of the text.
 		[TestMethod]
@@ -9792,6 +10118,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20857")]
 		public async Task When_Rearranged_Without_Remeasuring()
@@ -9876,10 +10203,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(textBox.Text.Length, textBox.SelectionLength);
 
 			// Wait for the caret popups to appear
-			await WindowHelper.WaitFor(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Where(p => p.Child.FindFirstChild<Microsoft.UI.Xaml.Shapes.Ellipse>() is not null).Any());
+			await WindowHelper.WaitFor(() => GetCaretPopups().Any());
 
 			// Get the caret popups
-			var caretPopups = VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Where(p => p.Child.FindFirstChild<Microsoft.UI.Xaml.Shapes.Ellipse>() is not null).ToList();
+			var caretPopups = GetCaretPopups().ToList();
 			// We should have two caret popups (start and end)
 			Assert.HasCount(2, caretPopups);
 
@@ -9890,7 +10217,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			foreach (var popup in caretPopups)
 			{
-				var ellipse = popup.Child.FindFirstChild<Microsoft.UI.Xaml.Shapes.Ellipse>()!;
+				var ellipse = popup.Child.FindFirstDescendant<Microsoft.UI.Xaml.Shapes.Ellipse>()!;
 				Assert.IsNotNull(ellipse);
 
 				// center in local space
@@ -9910,6 +10237,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var distance = DistancePointToSegment(ellipseCenter, bottomLeft, bottomRight);
 				Assert.IsLessThan(radius, distance, "Caret ellipse should intersect the bottom border of the TextBox");
 			}
+
+			static IEnumerable<Popup> GetCaretPopups() => VisualTreeHelper
+				.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot)
+				.Where(p => p.Child.FindFirstDescendant<Microsoft.UI.Xaml.Shapes.Ellipse>() is not null);
 		}
 
 		[TestMethod]
@@ -10050,6 +10381,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Selection_Background_Has_No_Gaps_Between_Characters()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -11111,17 +11443,65 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26610")]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Loaded_And_Unloaded_Then_Platform_Notified_Of_Visual_Tree_Changes(bool isPassword)
+		{
+			// The platform keeps a live list of the text inputs from these notifications (e.g. the Android autofill structure).
+			var notifications = new CountingTextBoxNotifications();
+			using var notificationsDisposable = TextBox.SetNotificationsProviderForTesting(notifications);
+
+			try
+			{
+				Control SUT = isPassword ? new PasswordBox { Width = 200 } : new TextBox { Width = 200 };
+				var first = new StackPanel();
+				var second = new StackPanel();
+				first.Children.Add(SUT);
+				await UITestHelper.Load(new StackPanel { Children = { first, second } });
+
+				Assert.AreEqual("entered", string.Join(",", notifications.VisualTreeEventsOf(SUT)));
+
+				first.Children.Remove(SUT);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("entered,left", string.Join(",", notifications.VisualTreeEventsOf(SUT)));
+
+				first.Children.Add(SUT);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("entered,left,entered", string.Join(",", notifications.VisualTreeEventsOf(SUT)));
+
+				// Re-parenting within the same tick must end registered.
+				first.Children.Remove(SUT);
+				second.Children.Add(SUT);
+				await WindowHelper.WaitForIdle();
+				var events = notifications.VisualTreeEventsOf(SUT);
+				Assert.AreEqual("entered", events[^1], $"The last notification must register the still-live input ({string.Join(",", events)}).");
+				Assert.AreEqual(1, events.Count(e => e == "entered") - events.Count(e => e == "left"), $"Unbalanced notifications: {string.Join(",", events)}");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
 		private sealed class CountingTextBoxNotifications : ITextBoxNotificationsProviderSingleton
 		{
+			private readonly List<(TextBoxCore Core, string Event)> _visualTreeEvents = new();
+
 			public int FocusedCount { get; private set; }
+
+			public List<string> VisualTreeEventsOf(Control owner)
+				=> _visualTreeEvents.Where(e => ReferenceEquals(e.Core.Owner, owner)).Select(e => e.Event).ToList();
 
 			public void OnFocused(TextBoxCore core) => FocusedCount++;
 
 			public void OnUnfocused(TextBoxCore core) { }
 
-			public void OnEnteredVisualTree(TextBoxCore core) { }
+			public void OnEnteredVisualTree(TextBoxCore core) => _visualTreeEvents.Add((core, "entered"));
 
-			public void OnLeaveVisualTree(TextBoxCore core) { }
+			public void OnLeaveVisualTree(TextBoxCore core) => _visualTreeEvents.Add((core, "left"));
 
 			public void FinishAutofillContext(bool shouldSave) { }
 

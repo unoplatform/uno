@@ -77,6 +77,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_United_States_Culture_Column_Order()
 		{
 			using var _ = new AssertionScope();
@@ -95,6 +96,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_CanadaEnglish_Culture_Column_Order()
 		{
 			using var _ = new AssertionScope();
@@ -113,6 +115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_CanadaFrench_Culture_Column_Order()
 		{
 			if (OperatingSystem.IsBrowser())
@@ -137,6 +140,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Czech_Culture_Column_Order()
 		{
 			if (OperatingSystem.IsBrowser())
@@ -161,6 +165,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Hungarian_Culture_Column_Order()
 		{
 			if (OperatingSystem.IsBrowser())
@@ -253,6 +258,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]
+		[PlatformSensitive]
 		public async Task When_Opened_And_Unloaded_Native() => await When_Opened_And_Unloaded(true);
 
 		[TestMethod]
@@ -297,6 +303,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15256")]
+		[PlatformSensitive]
 		public async Task When_Flyout_Closed_FlyoutBase_Closed_Invoked_Native() => await When_Flyout_Closed_FlyoutBase_Closed_Invoked(true);
 
 		[TestMethod]
@@ -413,6 +420,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 #endif
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19420")]
+		public async Task When_Flyout_Opened_Overlays_Bind_To_LoopingSelectors()
+		{
+			// The native style opens the platform dialog on Android, which has no overlays.
+			var datePicker = new DatePicker { UseNativeStyle = false };
+			TestServices.WindowHelper.WindowContent = datePicker;
+			await TestServices.WindowHelper.WaitForLoaded(datePicker);
+
+			try
+			{
+				await DateTimePickerHelper.OpenDateTimePicker(datePicker);
+				var (day, month, year) = await DateTimePickerHelper.GetDayMonthYearLoopingSelectorsFromOpenFlyout();
+				var presenter = await DateTimePickerHelper.GetOpenDatePickerFlyoutPresenter();
+
+				// The template binds each overlay by ElementName to a LoopingSelector that the presenter creates and names in code.
+				var overlays = VisualTreeUtils.FindVisualChildrenByType<MonochromaticOverlayPresenter>(presenter).ToArray();
+				CollectionAssert.AreEquivalent(new object[] { day, month, year }, overlays.Select(o => o.SourceElement).ToArray());
+				foreach (var overlay in overlays)
+				{
+					Assert.AreEqual(Grid.GetColumn((Microsoft.UI.Xaml.FrameworkElement)overlay.SourceElement), Grid.GetColumn(overlay));
+				}
+			}
+			finally
+			{
+				VisualTreeHelper.CloseAllPopups(TestServices.WindowHelper.XamlRoot);
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
 
 		private static void CheckDateTimeTextBlockPartPosition(DatePicker datePicker, string id, int expectedColumn)
 		{

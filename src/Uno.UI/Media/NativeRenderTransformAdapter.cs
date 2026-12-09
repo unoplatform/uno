@@ -32,11 +32,12 @@ namespace Uno.UI.Media
 			// Partial constructor
 			Initialized();
 
-			if (Transform is not null)
-			{
-				Transform.Changed += UpdateOnTransformPropertyChanged;
-			}
+			// Weak registration: a transform shared through a Style setter outlives the elements it is applied to
+			// and must not root them through this adapter.
+			_changedRegistration = Transform?.RegisterChanged(UpdateOnTransformPropertyChanged);
 		}
+
+		private IDisposable _changedRegistration;
 
 		internal NativeRenderTransformAdapter(_View owner, Transform transform, Point origin, Matrix3x2 flowDirectionTransform)
 			: this(owner, transform, origin)
@@ -85,6 +86,8 @@ namespace Uno.UI.Media
 			Update();
 		}
 
+		internal void UpdateTransitionTarget() => Update();
+
 		private void UpdateOnTransformPropertyChanged(object snd, EventArgs args)
 			=> Update();
 
@@ -106,7 +109,8 @@ namespace Uno.UI.Media
 		/// <inheritdoc />
 		public void Dispose()
 		{
-			Transform.Changed -= UpdateOnTransformPropertyChanged;
+			_changedRegistration?.Dispose();
+			_changedRegistration = null;
 			Cleanup();
 		}
 
@@ -120,9 +124,16 @@ namespace Uno.UI.Media
 		{
 			FlowDirectionTransform = Owner.GetFlowDirectionTransform();
 
-			// Get base 2D transform (RenderTransform + FlowDirection)
+			// Get base 2D transform (RenderTransform + TransitionTarget + FlowDirection)
 			Matrix3x2 transform2D;
-			if (Transform is null)
+			if (Owner.TransitionTarget is { CompositeTransform: { } transitionTransform } transitionTarget)
+			{
+				// MUX: components/elements/UIElement.cpp - the TransitionTarget transform applies after RenderTransform, before the RTL flip.
+				transform2D = (Transform?.ToMatrix(CurrentOrigin, CurrentSize) ?? Matrix3x2.Identity)
+					* transitionTransform.ToMatrix(transitionTarget.TransformOrigin, CurrentSize)
+					* FlowDirectionTransform;
+			}
+			else if (Transform is null)
 			{
 				transform2D = FlowDirectionTransform;
 			}
