@@ -92,7 +92,10 @@ internal static class ScreenshotComparison
 		};
 	}
 
-	// Changed across recent baselines, or flipped back to an older one: the sample renders nondeterministically.
+	// Never settled while captured, changed across recent baselines, or flipped back to an older one:
+	// the sample renders nondeterministically.
 	private static bool IsUnstable(IReadOnlyList<ScreenshotManifest> history, string name, ManifestEntry baseline, ManifestEntry current)
-		=> history.Any(older => older.Images.TryGetValue(name, out var entry) && (entry.Hash != baseline.Hash || entry.Hash == current.Hash));
+		=> baseline.Unstable
+			|| current.Unstable
+			|| history.Any(older => older.Images.TryGetValue(name, out var entry) && (entry.Hash != baseline.Hash || entry.Hash == current.Hash));
 }

@@ -10,6 +10,7 @@ using System.Diagnostics;
 using SampleControl.Entities;
 using Uno.UI.Samples.Controls;
 using Uno.UI.Samples.Entities;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Globalization;
 using Windows.Storage;
@@ -351,7 +352,7 @@ namespace SampleControl.Presentation
 					_log.Debug($"Generating tests for {tests.Length} test in {folderName}");
 				}
 
-				var target = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+				List<string> unstableCaptures = new();
 
 				for (int i = 0; i < tests.Length; i++)
 				{
@@ -412,7 +413,10 @@ namespace SampleControl.Presentation
 							var file = await rootFolder.CreateFileAsync(fileName + ".png",
 								CreationCollisionOption.ReplaceExisting
 								).AsTask(ct);
-							await GenerateBitmap(ct, target, file, content);
+							if (!await GenerateStableBitmap(ct, file, content))
+							{
+								unstableCaptures.Add(file.Name);
+							}
 
 							try
 							{
@@ -420,7 +424,10 @@ namespace SampleControl.Presentation
 								file = await rootFolder.CreateFileAsync(fileName + "-dark.png",
 									CreationCollisionOption.ReplaceExisting
 									).AsTask(ct);
-								await GenerateBitmap(ct, target, file, content);
+								if (!await GenerateStableBitmap(ct, file, content))
+								{
+									unstableCaptures.Add(file.Name);
+								}
 							}
 							finally
 							{
@@ -455,6 +462,10 @@ namespace SampleControl.Presentation
 				}
 
 				ContentPhone = null;
+
+				// Read by Uno.UI.TestComparer, which reports changes to these screenshots as unstable.
+				File.WriteAllLines(Path.Combine(rootFolder.Path, "unstable-captures.txt"), unstableCaptures);
+				Console.WriteLine($"{unstableCaptures.Count} screenshots never settled: {string.Join(", ", unstableCaptures)}");
 
 				if (_log.IsEnabled(LogLevel.Debug))
 				{
@@ -1494,27 +1505,42 @@ namespace SampleControl.Presentation
 			}
 		}
 
+		private const int MaxCaptureAttempts = 8;
+		private static readonly TimeSpan BlankCaptureGrace = TimeSpan.FromSeconds(1);
+
+		/// <summary>
+		/// Captures until two consecutive frames are identical, so a half-loaded or animating sample
+		/// does not produce a random screenshot.
+		/// </summary>
+		/// <returns><see langword="false"/> when the capture never settled.</returns>
 		private
 #if !__WASM__
 			async
 #endif
-			Task GenerateBitmap(CancellationToken ct
-			, Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap targetBitmap
-			, StorageFile file
-			, FrameworkElement content)
+			Task<bool> GenerateStableBitmap(CancellationToken ct, StorageFile file, FrameworkElement content)
 		{
 #if __WASM__
-			throw new NotSupportedException($"GenerateBitmap is not supported by this platform");
+			throw new NotSupportedException($"GenerateStableBitmap is not supported by this platform");
 #else
-			var element = Owner.XamlRoot.Content;
-
 			try
 			{
-				targetBitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+				var stopwatch = Stopwatch.StartNew();
+				var (pixels, width, height) = await CapturePixels(ct);
+				var stable = false;
 
-				await targetBitmap.RenderAsync(element).AsTask(ct);
+				for (var attempt = 1; attempt < MaxCaptureAttempts && !stable; attempt++)
+				{
+					// A blank frame usually means the sample has not rendered yet, so it gets more time before it is trusted.
+					var isBlank = IsUniform(pixels);
+#if HAS_UNO
+					await _dispatcher.RunIdleAsync(_ => { });
+#endif
+					await Task.Delay(isBlank ? 200 : 50, ct);
 
-				var pixels = await targetBitmap.GetPixelsAsync().AsTask(ct);
+					var (next, nextWidth, nextHeight) = await CapturePixels(ct);
+					stable = next.AsSpan().SequenceEqual(pixels) && (!isBlank || stopwatch.Elapsed >= BlankCaptureGrace);
+					(pixels, width, height) = (next, nextWidth, nextHeight);
+				}
 
 				using (var fileStream = await file.OpenAsync(FileAccessMode.ReadWrite).AsTask(ct))
 				{
@@ -1523,22 +1549,41 @@ namespace SampleControl.Presentation
 					encoder.SetPixelData(
 						BitmapPixelFormat.Bgra8,
 						BitmapAlphaMode.Ignore,
-						(uint)targetBitmap.PixelWidth,
-						(uint)targetBitmap.PixelHeight,
+						(uint)width,
+						(uint)height,
 						content.XamlRoot.RasterizationScale,
 						content.XamlRoot.RasterizationScale,
-						pixels.ToArray()
+						pixels
 					);
 
 					await encoder.FlushAsync().AsTask(ct);
 				}
+
+				return stable;
 			}
 			catch (Exception ex)
 			{
 				_log.Error(ex.Message);
+				return false;
 			}
 #endif
 		}
+
+#if !__WASM__
+		private async Task<(byte[] Pixels, int Width, int Height)> CapturePixels(CancellationToken ct)
+		{
+			var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+			await bitmap.RenderAsync(Owner.XamlRoot.Content).AsTask(ct);
+			var pixels = await bitmap.GetPixelsAsync().AsTask(ct);
+			return (pixels.ToArray(), bitmap.PixelWidth, bitmap.PixelHeight);
+		}
+
+		private static bool IsUniform(byte[] bgra)
+		{
+			var pixels = MemoryMarshal.Cast<byte, uint>(bgra);
+			return pixels.Length == 0 || !pixels.ContainsAnyExcept(pixels[0]);
+		}
+#endif
 
 		private static string GetRepositoryPath([CallerFilePath] string filePath = null)
 		{
