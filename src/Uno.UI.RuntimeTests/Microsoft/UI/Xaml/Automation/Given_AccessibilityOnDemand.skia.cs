@@ -127,9 +127,11 @@ public class Given_AccessibilityOnDemand
 		var childAdded = UIElementAccessibilityHelper.ExternalOnChildAdded;
 		var childRemoved = UIElementAccessibilityHelper.ExternalOnChildRemoved;
 		var visualChanged = VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged;
+		var visualTransformChanged = VisualAccessibilityHelper.ExternalOnVisualTransformChanged;
 		UIElementAccessibilityHelper.ExternalOnChildAdded = null;
 		UIElementAccessibilityHelper.ExternalOnChildRemoved = null;
 		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = null;
+		VisualAccessibilityHelper.ExternalOnVisualTransformChanged = null;
 		try
 		{
 			var button = new Button { Content = "Moved without a client" };
@@ -138,6 +140,7 @@ public class Given_AccessibilityOnDemand
 			await TestServices.WindowHelper.WaitForIdle();
 
 			Assert.IsNull(VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged, "Without a client, layout must not pay for routing.");
+			Assert.IsNull(VisualAccessibilityHelper.ExternalOnVisualTransformChanged);
 			Assert.IsNull(UIElementAccessibilityHelper.ExternalOnChildAdded);
 
 			var xamlRoot = button.XamlRoot!;
@@ -145,6 +148,7 @@ public class Given_AccessibilityOnDemand
 				?? AccessibilityPeerHelper.IOSAllNodeSnapshotsForRootAccessor?.Invoke(xamlRoot);
 
 			Assert.IsNotNull(VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged, "The first query must start routing.");
+			Assert.IsNotNull(VisualAccessibilityHelper.ExternalOnVisualTransformChanged);
 			Assert.IsNotNull(UIElementAccessibilityHelper.ExternalOnChildAdded);
 			Assert.IsNotNull(UIElementAccessibilityHelper.ExternalOnChildRemoved);
 		}
@@ -153,6 +157,7 @@ public class Given_AccessibilityOnDemand
 			UIElementAccessibilityHelper.ExternalOnChildAdded = childAdded;
 			UIElementAccessibilityHelper.ExternalOnChildRemoved = childRemoved;
 			VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = visualChanged;
+			VisualAccessibilityHelper.ExternalOnVisualTransformChanged = visualTransformChanged;
 		}
 	}
 
