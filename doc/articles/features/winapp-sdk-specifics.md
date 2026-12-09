@@ -44,7 +44,7 @@ The **Uno Platform App** template creates a packaged (MSIX) Windows head: the pr
 
 To run the app unpackaged instead:
 
-- Set `WindowsPackageType` in the project. The Uno.Sdk then bundles the Windows App SDK runtime with the app (`WindowsAppSDKSelfContained`):
+- Set `WindowsPackageType` to `None` in the project. The Uno.Sdk then bundles the Windows App SDK runtime with the app (`WindowsAppSDKSelfContained`):
 
     ```xml
     <PropertyGroup>
