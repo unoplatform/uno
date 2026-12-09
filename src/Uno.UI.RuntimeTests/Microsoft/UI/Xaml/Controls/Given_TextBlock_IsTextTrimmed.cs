@@ -243,7 +243,7 @@ public class Given_TextBlock_IsTextTrimmed
 	// only counts a collapsed line, so lines MaxLines drops without trimming aren't reported (the comment on
 	// microsoft/microsoft-ui-xaml#12973). The other layout counts the empty line after a final line break as a line that
 	// MaxLines drops, where the block layout and this rule see no text dropped
-	// (microsoft/microsoft-ui-xaml#13068).
+	// (case 2 of microsoft/microsoft-ui-xaml#12973).
 	private static bool DiffersOnWinUI(string @case, bool useRun) => useRun
 		? @case is "WrapMaxLines2" or "MaxLines1Newlines" or "Height40MaxLinesFewer" or "Height40MaxLines2" or "Height10MaxLines1" or "Height10MaxLines3"
 		: @case is "EllipsisMiddleLine" or "EllipsisFirstLine" or "MaxLines2TrailingNewline";
