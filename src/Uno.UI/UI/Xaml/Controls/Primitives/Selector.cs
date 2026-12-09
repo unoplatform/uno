@@ -47,6 +47,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		//private int m_lastFocusedIndex;
 
 		private bool m_inCollectionChange;
+		private bool _isPreparingContainer;
 
 		/// <summary>
 		/// This is always true for <see cref="FlipView"/> and <see cref="ComboBox"/>, and depends on the value of <see cref="ListViewBase.SelectionMode"/> for <see cref="ListViewBase"/>.
@@ -103,6 +104,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal void OnSelectorItemIsSelectedChanged(SelectorItem container, bool oldIsSelected, bool newIsSelected)
 		{
+			if (_isPreparingContainer)
+			{
+				// The container only shows the selection: a recycled one resets to its new item's state, which must not
+				// deselect an equal item that is selected.
+				return;
+			}
+
 			var item = ItemFromContainer(container);
 
 			ChangeSelectedItem(item, oldIsSelected, newIsSelected);
@@ -506,7 +514,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (element is SelectorItem selectorItem)
 			{
-				selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+				var wasPreparingContainer = _isPreparingContainer;
+				try
+				{
+					_isPreparingContainer = true;
+					selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+				}
+				finally
+				{
+					_isPreparingContainer = wasPreparingContainer;
+				}
 			}
 
 			var newIndex = IndexFromContainer(element);

@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
+using Uno.UI.Extensions;
 using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation.Collections;
@@ -1120,6 +1121,32 @@ public class Given_ListBox
 			// The range starts at the item selected through automation.
 			await KeyboardHelper.PressKeySequence("$d$_shift#$d$_down#$u$_down#$u$_shift");
 			AssertSelected(sut, 2, 3);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	public async Task When_Single_And_Repeated_Item_Scrolled_Away_Then_Selection_Kept()
+	{
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = Enumerable.Repeat("x", 1000).ToArray() };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+			sut.SelectedIndex = 0;
+			await WindowHelper.WaitForIdle();
+
+			var scrollViewer = sut.FindFirstDescendant<ScrollViewer>();
+			scrollViewer.ChangeView(null, scrollViewer.ScrollableHeight, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+			scrollViewer.ChangeView(null, 0, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, sut.SelectedIndex);
 		}
 		finally
 		{
