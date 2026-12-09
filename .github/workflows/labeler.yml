@@ -82,24 +82,27 @@ jobs:
           const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-labels/cost-labels.js`);
           await run({ github, context, core });
 
-  # Adds the kind/* label for the box ticked under "PR Type" in the PR template.
+  # Labels the PR from the boxes ticked under "PR Type" in the PR template, and on an edit
+  # removes the labels of boxes the author un-ticked.
   # Runs the script from the default branch, never from the PR head.
-  kind-label:
+  type-labels:
     if: github.repository == 'unoplatform/uno' && (github.event.action != 'edited' || github.event.changes.body)
+    concurrency:
+      group: pr-type-labels-${{ github.event.pull_request.number }}
     permissions:
       contents: read
       pull-requests: write
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
       with:
         ref: ${{ github.event.repository.default_branch }}
         persist-credentials: false
         sparse-checkout: .github/scripts
     - name: Label from PR type
-      uses: actions/github-script@v9
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
       with:
         github-token: "${{ secrets.GITHUB_TOKEN }}"
         script: |
-          const { applyKindLabel } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-intake/kind-label.js`);
-          await applyKindLabel({ github, context, core });
+          const { syncTypeLabels } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-intake/type-labels.js`);
+          await syncTypeLabels({ github, context, core });
