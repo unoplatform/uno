@@ -35,6 +35,7 @@ public class Given_NumberBox_Uno_UITest : SampleControlUITestBase
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI lacks InputInjector in the MSIX.
 	public async Task When_Description_Is_Custom_Content()
 	{

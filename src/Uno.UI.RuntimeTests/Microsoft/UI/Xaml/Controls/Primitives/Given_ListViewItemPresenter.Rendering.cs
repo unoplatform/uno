@@ -22,6 +22,7 @@ public partial class Given_ListViewItemPresenter
 	private const byte PixelTolerance = 10;
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_NonRounded_Inline_State_Fills_Under_Content()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -45,6 +46,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_NonRounded_Inline_State_Fill_Uses_BackgroundTransition()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -65,6 +67,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_NonRounded_Control_Border_Drawn_Over_Content()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -81,6 +84,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_CornerRadius_Then_Post_Layer_Suppressed()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -106,6 +110,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_DataPlaceholder_Forced_Then_Placeholder_Fill_Over_Content()
 	{
 		using var chromeScope = ListViewChromeHelper.UseRoundedChromeResource(true);
@@ -124,6 +129,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_GridView_Overlay_State_Ring_Drawn_While_Keyboard_Focused()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -169,6 +175,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_NonRounded_State_Brush_Changes_In_Same_State_Then_Fill_Updates()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -185,6 +192,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_GridView_Overlay_Gradient_SelectedBackground_Then_Ring_Drawn()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
@@ -201,6 +209,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Composition_Brush_State_Brush_Then_Connected_And_Drawn()
 	{
 		using var chromeScope = ListViewChromeHelper.UseNonRoundedChrome();
