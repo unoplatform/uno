@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text.Json;
 using Uno.UI.TestComparer.Comparison;
 using Uno.UI.TestComparer.Manifest;
 
@@ -43,15 +42,15 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 {
 	public static HttpClient CreateClient(string token)
 	{
-		HttpClient client = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(2) };
+		HttpClient client = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(10) };
 		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 		return client;
 	}
 
 	public async Task<Baseline?> GetAsync(CancellationToken ct)
 	{
-		List<(BuildInfo Build, ArtifactContainer Container, ScreenshotManifest Manifest)> found = new();
-		BuildInfo? legacy = null;
+		List<(BuildDto Build, ArtifactContainer Container, ScreenshotManifest Manifest)> found = new();
+		BuildDto? legacy = null;
 
 		foreach (var build in await GetCandidateBuildsAsync(ct))
 		{
@@ -90,60 +89,99 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 	}
 
 	// Builds from before manifests were published: download the whole artifact once and hash it locally.
-	private async Task<Baseline> GetLegacyAsync(BuildInfo build, CancellationToken ct)
+	private async Task<Baseline> GetLegacyAsync(BuildDto build, CancellationToken ct)
 	{
 		Console.WriteLine($"Build {build.BuildNumber} has no screenshot manifest, downloading its full artifact.");
-		var root = Path.Combine(Path.GetTempPath(), "uno-screenshot-baseline-" + build.Id);
+		// A fresh folder per run: leftovers from another run or platform would leak into the baseline.
+		var root = Path.Combine(Path.GetTempPath(), $"uno-screenshot-baseline-{build.Id}-{Guid.NewGuid():N}");
 		var prefix = $"{options.ArtifactName}/{options.ArtifactPath}/";
 
 		var url = new Uri(options.CollectionUri,
 			$"{Uri.EscapeDataString(options.Project)}/_apis/build/builds/{build.Id}/artifacts?artifactName={Uri.EscapeDataString(options.ArtifactName)}&api-version=7.1&%24format=zip");
-		using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-		response.EnsureSuccessStatusCode();
-
 		var zipPath = root + ".zip";
-		await using (var file = File.Create(zipPath))
+		try
 		{
-			await response.Content.CopyToAsync(file, ct);
-		}
+			await DownloadAsync(url, zipPath, ct);
 
-		using (var zip = ZipFile.OpenRead(zipPath))
-		{
+			using var zip = ZipFile.OpenRead(zipPath);
 			foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) && e.FullName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
 			{
-				var target = Path.Combine(root, entry.FullName[prefix.Length..]);
+				if (GetExtractionPath(root, entry.FullName[prefix.Length..]) is not { } target)
+				{
+					Console.WriteLine($"Skipping '{entry.FullName}': it resolves outside the extraction folder.");
+					continue;
+				}
+
 				Directory.CreateDirectory(Path.GetDirectoryName(target)!);
 				entry.ExtractToFile(target, overwrite: true);
 			}
 		}
+		catch
+		{
+			if (Directory.Exists(root))
+			{
+				Directory.Delete(root, recursive: true);
+			}
 
-		File.Delete(zipPath);
+			throw;
+		}
+		finally
+		{
+			File.Delete(zipPath);
+		}
+
 		Directory.CreateDirectory(root);
 		return new(ScreenshotManifest.Build(root), Array.Empty<ScreenshotManifest>(), new DirectoryImageSource(root), Describe(build), GetBuildUrl(build));
 	}
 
-	private string Describe(BuildInfo build)
+	// The artifact is over 100 MB, so a dropped connection is worth a retry.
+	private async Task DownloadAsync(Uri url, string path, CancellationToken ct)
 	{
-		var shortSha = build.SourceVersion.Length > 9 ? build.SourceVersion[..9] : build.SourceVersion;
+		for (var attempt = 1; ; attempt++)
+		{
+			try
+			{
+				using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+				response.EnsureSuccessStatusCode();
+				await using var file = File.Create(path);
+				await response.Content.CopyToAsync(file, ct);
+				return;
+			}
+			catch (Exception e) when (attempt < 3 && !ct.IsCancellationRequested && e is HttpRequestException or IOException or TaskCanceledException)
+			{
+				Console.WriteLine($"Downloading the baseline artifact failed ({e.Message}), retrying.");
+				await Task.Delay(TimeSpan.FromSeconds(attempt * 5), ct);
+			}
+		}
+	}
+
+	/// <returns>Where a zip entry extracts to, or <see langword="null"/> when it would land outside <paramref name="root"/>.</returns>
+	internal static string? GetExtractionPath(string root, string relativePath)
+	{
+		var fullRoot = Path.GetFullPath(root);
+		var target = Path.GetFullPath(Path.Combine(fullRoot, relativePath));
+		return target.StartsWith(Path.TrimEndingDirectorySeparator(fullRoot) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+			? target
+			: null;
+	}
+
+	private string Describe(BuildDto build)
+	{
+		var shortSha = build.SourceVersion is { Length: > 9 } sha ? sha[..9] : build.SourceVersion ?? "";
 		return $"{options.Branch.Replace("refs/heads/", "", StringComparison.Ordinal)} build {build.BuildNumber} ({shortSha})";
 	}
 
-	private string GetBuildUrl(BuildInfo build)
+	private string GetBuildUrl(BuildDto build)
 		=> new Uri(options.CollectionUri, $"{Uri.EscapeDataString(options.Project)}/_build/results?buildId={build.Id}").ToString();
 
-	private async Task<IEnumerable<BuildInfo>> GetCandidateBuildsAsync(CancellationToken ct)
+	private async Task<IEnumerable<BuildDto>> GetCandidateBuildsAsync(CancellationToken ct)
 	{
 		var url = new Uri(options.CollectionUri,
 			$"{Uri.EscapeDataString(options.Project)}/_apis/build/builds?definitions={options.DefinitionId}"
 			+ $"&branchName={Uri.EscapeDataString(options.Branch)}&statusFilter=completed&queryOrder=finishTimeDescending"
 			+ $"&$top={options.MaxBuildsToScan}&api-version=7.1");
 
-		using var doc = JsonDocument.Parse(await http.GetByteArrayAsync(url, ct));
-		var builds = doc.RootElement.GetProperty("value").EnumerateArray()
-			.Select(b => new BuildInfo(
-				b.GetProperty("id").GetInt32(),
-				b.GetProperty("buildNumber").GetString() ?? "",
-				b.TryGetProperty("sourceVersion", out var v) ? v.GetString() ?? "" : ""))
+		var builds = AzureDevOpsJson.ParseBuildList(await http.GetByteArrayAsync(url, ct))
 			.Where(b => b.Id != options.CurrentBuildId)
 			.ToList();
 
@@ -162,22 +200,10 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 			return null;
 		}
 
-		using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
-		var resource = doc.RootElement.GetProperty("resource");
-		if (resource.GetProperty("type").GetString() != "Container")
-		{
-			return null;
-		}
-
-		// "#/{containerId}/{artifactName}"
-		var data = resource.GetProperty("data").GetString() ?? "";
-		var parts = data.Split('/', 3);
-		return parts.Length == 3 && long.TryParse(parts[1], out var containerId)
-			? new ArtifactContainer(http, options.CollectionUri, containerId, parts[2])
+		return AzureDevOpsJson.ParseContainer(await response.Content.ReadAsByteArrayAsync(ct)) is { } container
+			? new ArtifactContainer(http, options.CollectionUri, container.Id, container.RootPath)
 			: null;
 	}
-
-	private sealed record BuildInfo(int Id, string BuildNumber, string SourceVersion);
 
 	private sealed class ArtifactContainer(HttpClient http, Uri collectionUri, long containerId, string rootPath)
 	{
@@ -199,7 +225,7 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 					response.EnsureSuccessStatusCode();
 					return Gunzip(await response.Content.ReadAsByteArrayAsync(ct));
 				}
-				catch (HttpRequestException) when (attempt < 3)
+				catch (Exception e) when (attempt < 3 && !ct.IsCancellationRequested && e is HttpRequestException or TaskCanceledException)
 				{
 					await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
 				}

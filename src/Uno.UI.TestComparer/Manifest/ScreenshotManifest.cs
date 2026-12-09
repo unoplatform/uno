@@ -17,8 +17,6 @@ internal sealed class ScreenshotManifest
 {
 	public const string FileName = "manifest.json";
 
-	private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = false };
-
 	public int Version { get; init; } = 1;
 
 	public Dictionary<string, ManifestEntry> Images { get; init; } = new(StringComparer.Ordinal);
@@ -52,13 +50,13 @@ internal sealed class ScreenshotManifest
 
 	public static ScreenshotManifest Parse(ReadOnlySpan<byte> json)
 	{
-		var manifest = JsonSerializer.Deserialize<ScreenshotManifest>(json, _jsonOptions) ?? throw new InvalidDataException("Empty manifest.");
+		var manifest = JsonSerializer.Deserialize(json, TestComparerJsonContext.Default.ScreenshotManifest) ?? throw new InvalidDataException("Empty manifest.");
 		return manifest.Images.Comparer == StringComparer.Ordinal
 			? manifest
 			: new() { Version = manifest.Version, Images = new(manifest.Images, StringComparer.Ordinal) };
 	}
 
-	public void Save(string path) => File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(this, _jsonOptions));
+	public void Save(string path) => File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(this, TestComparerJsonContext.Default.ScreenshotManifest));
 
 	private static string HashPixels(RgbaImage image)
 	{

@@ -4,6 +4,8 @@ using System.Text.Json;
 
 namespace Uno.UI.TestComparer.Services;
 
+internal sealed record GitHubCommentDto(long Id, string? Body);
+
 /// <summary>
 /// Keeps one comment per marker on a PR, edited in place on every build.
 /// </summary>
@@ -42,19 +44,18 @@ internal sealed class GitHubComments
 		return true;
 	}
 
+	internal static List<GitHubCommentDto> Parse(ReadOnlySpan<byte> json)
+		=> JsonSerializer.Deserialize(json, TestComparerJsonContext.Default.ListGitHubCommentDto) ?? new();
+
 	private async Task<long?> FindAsync(int pullRequest, string marker, CancellationToken ct)
 	{
 		long? found = null;
 		for (var page = 1; ; page++)
 		{
-			using var doc = JsonDocument.Parse(await _http.GetByteArrayAsync($"repos/{_repository}/issues/{pullRequest}/comments?per_page=100&page={page}", ct));
-			var comments = doc.RootElement.EnumerateArray().ToList();
-			foreach (var comment in comments)
+			var comments = Parse(await _http.GetByteArrayAsync($"repos/{_repository}/issues/{pullRequest}/comments?per_page=100&page={page}", ct));
+			if (comments.LastOrDefault(c => c.Body?.Contains(marker, StringComparison.Ordinal) == true) is { } match)
 			{
-				if (comment.GetProperty("body").GetString()?.Contains(marker, StringComparison.Ordinal) == true)
-				{
-					found = comment.GetProperty("id").GetInt64();
-				}
+				found = match.Id;
 			}
 
 			if (comments.Count < 100)

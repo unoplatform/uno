@@ -1,17 +1,16 @@
 using System.Text.Json;
 using Uno.UI.TestComparer.Comparison;
+using Uno.UI.TestComparer.Services;
 
 namespace Uno.UI.TestComparer.Reporting;
 
 internal static class ReportLinks
 {
-	private static readonly JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
-
 	public static void SaveReport(ComparisonReport report, string path)
-		=> File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(report, _jsonOptions));
+		=> File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(report, TestComparerJsonContext.Default.ComparisonReport));
 
 	public static ComparisonReport LoadReport(string path)
-		=> JsonSerializer.Deserialize<ComparisonReport>(File.ReadAllBytes(path), _jsonOptions)
+		=> JsonSerializer.Deserialize(File.ReadAllBytes(path), TestComparerJsonContext.Default.ComparisonReport)
 			?? throw new InvalidDataException($"'{path}' is empty.");
 
 	/// <summary>
@@ -38,11 +37,8 @@ internal static class ReportLinks
 			return null;
 		}
 
-		using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(ct));
-		return doc.RootElement.TryGetProperty("resource", out var resource)
-			&& resource.TryGetProperty("downloadUrl", out var downloadUrl)
-			&& downloadUrl.GetString() is { Length: > 0 } value
-				? ToFileUrl(value, fileName)
-				: null;
+		return AzureDevOpsJson.ParseArtifact(await response.Content.ReadAsByteArrayAsync(ct))?.Resource?.DownloadUrl is { Length: > 0 } downloadUrl
+			? ToFileUrl(downloadUrl, fileName)
+			: null;
 	}
 }
