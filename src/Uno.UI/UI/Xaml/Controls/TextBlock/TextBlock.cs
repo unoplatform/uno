@@ -1087,6 +1087,14 @@ namespace Microsoft.UI.Xaml.Controls
 					return;
 				}
 
+				// CTextBlock::OnPointerPressed: with selection on, the link's press goes to the manager too, before it is
+				// handled. It puts the caret at the press unless the press is inside a selection already shown. Uno: before the
+				// link's pressed brush, which dirties the block's measure and with it the view's hit test until the next layout.
+				if (that.EnsureSelectionManager() is { } linkManager && that.EnsureTextView() is { } linkView)
+				{
+					linkManager.OnPointerPressed(that, e, linkView);
+				}
+
 				hyperlink.SetPointerPressed(e.Pointer);
 				e.Handled = true;
 				that.CompleteGesture(); // Make sure to mute Tapped
