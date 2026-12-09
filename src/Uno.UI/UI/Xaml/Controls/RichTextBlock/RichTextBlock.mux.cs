@@ -470,6 +470,14 @@ namespace Microsoft.UI.Xaml.Controls
 		// repaint OnSelectionChanged asks next.
 		private bool _selectionBandsInvalidated;
 
+		// A brush the content draws with changed in place: the layouts keep the brush and read its color when they draw.
+		internal void InvalidateInk(TextDrawLayers layers)
+		{
+			InvalidateSelectionRender();
+			RichTextBlockOverflow.InvalidateAllOverflowRender(_pOverflowTarget);
+			InvalidatePageBands(layers);
+		}
+
 		// The bands of this element's page and its overflows' pages: every band of these layers records again when next
 		// visible, in O(1) per page. A page drawn as one recording is repainted by the callers' InvalidateRender.
 		private void InvalidatePageBands(TextDrawLayers layers)
@@ -922,6 +930,7 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
+			TextBrushes.OnHighlightersChanged(this, TextHighlighters);
 			if (e.Action is NotifyCollectionChangedAction.Reset || !GetPagesBanded().all)
 			{
 				InvalidateInlineAndRequireRepaint();
@@ -964,6 +973,12 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		private void OnTextHighlighterBrushChanged(TextHighlighter highlighter)
+		{
+			TextBrushes.OnHighlightersChanged(this, TextHighlighters);
+			InvalidateRangeBands(highlighter.Ranges);
+		}
+
 		private void TrackTextHighlighter(TextHighlighter highlighter)
 		{
 			if (_textHighlighterDisposables.ContainsKey(highlighter))
@@ -972,8 +987,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var composite = new CompositeDisposable();
-			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => InvalidateRangeBands(highlighter.Ranges)));
-			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => InvalidateRangeBands(highlighter.Ranges)));
+			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => OnTextHighlighterBrushChanged(highlighter)));
+			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => OnTextHighlighterBrushChanged(highlighter)));
 			NotifyCollectionChangedEventHandler onCollectionChanged = (_, e) =>
 			{
 				InvalidateRangeBands(e.OldItems, e.Action);

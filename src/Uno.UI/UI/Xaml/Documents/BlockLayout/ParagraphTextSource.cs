@@ -220,6 +220,14 @@ internal sealed class ParagraphTextSource : TextSource, IUnicodeParagraphSource
 	int IUnicodeParagraphSource.ForegroundVersion
 		=> (m_pContentOwner as Microsoft.UI.Xaml.Controls.RichTextBlock)?.ForegroundVersion ?? 0;
 
+	void IUnicodeParagraphSource.OnInlinesLaidOut(Inline[] leafInlines)
+	{
+		if (m_pContentOwner is Microsoft.UI.Xaml.Controls.RichTextBlock owner)
+		{
+			TextBrushes.OnInlinesChanged(owner, leafInlines);
+		}
+	}
+
 	// ParagraphNode::CanAddElement: elements are hosted only while the paragraph measures.
 	bool IUnicodeParagraphSource.CanHostElements => GetEmbeddedElementHost()?.CanAddElement() ?? false;
 

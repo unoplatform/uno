@@ -70,6 +70,8 @@ internal static class RichTextPagePainter
 			return;
 		}
 
+		TextBrushes.Update(master);
+
 		// The layout's direction: the master's, also for an overflow, which the layout engine shares.
 		var mirror = TextFlowMirror.ForLayout(owner, BlockLayoutHelpers.GetFlowDirection(master));
 		CheckCompositionMirrors(owner, mirror);

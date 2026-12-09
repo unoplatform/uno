@@ -22,6 +22,9 @@ internal interface IUnicodeParagraphSource
 	// Changes whenever a brush in the content changes: a layout takes the new brushes before it draws.
 	int ForegroundVersion { get; }
 
+	// Told when a layout takes the paragraph's leaf inlines: one may have joined with a brush of its own.
+	void OnInlinesLaidOut(Inline[] leafInlines);
+
 	// Whether an embedded element can be (re)hosted now: true only while the paragraph measures.
 	bool CanHostElements { get; }
 

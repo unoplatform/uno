@@ -159,6 +159,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void SetupInlines();
 
+		// The inlines if something asked for them: a label made from Text alone may never have.
+		internal InlineCollection InlinesIfCreated => _inlines;
+
 		internal void InvalidateInlines(bool updateText) => InvalidateInlines(updateText, knownText: null);
 
 		/// <summary>The owning editor's IME composition changed: its underline is drawn again, banded or not.</summary>
@@ -625,6 +628,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_foregroundBrushChangedSubscription?.Dispose();
 			_foregroundBrushChangedSubscription = Brush.SetupBrushChanged(newValue, ref _foregroundChanged, newOnInvalidateRender);
+			TextBrushes.OnOwnerForegroundChanged(this);
 		}
 
 		private void OnForegroundChanged()
@@ -2125,6 +2129,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal void DrawText(in Visual.PaintingSession session, int firstLine, int lineCount, TextDrawLayers layers, List<TextHighlighter>? highlighters = null, List<UnicodeText.LineDraw>? lineDraws = null)
 		{
+			TextBrushes.Update(this);
+
 			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
 			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
 			IEnumerable<TextHighlighter> highligherters = highlighters ?? (_renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
@@ -2207,6 +2213,19 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private int GetCharacterIndexAtPoint(Point point, bool extended = false) => LayoutView.GetIndexAt(point, false, extended);
 
+		// A brush its inlines draw with changed in place: the parsed text keeps the brush and reads its color when it draws.
+		internal void InvalidateInk(TextDrawLayers layers)
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateLayers(layers);
+			}
+			else
+			{
+				Visual.Compositor.InvalidateRender(Visual);
+			}
+		}
+
 		// Invalidate Inlines measure and repaint text when any IBlock properties used during measuring change:
 
 		private void InvalidateInlineAndRequireRepaint()
@@ -2267,6 +2286,7 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
+			TextBrushes.OnHighlightersChanged(this, TextHighlighters);
 			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
 			{
 				InvalidateHighlighterBands(bands, e.OldItems);
@@ -2309,6 +2329,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnTextHighlighterPropertyChanged(TextHighlighter highlighter)
 		{
+			TextBrushes.OnHighlightersChanged(this, TextHighlighters);
 			if (TextBandHost.Find(Visual) is { } bands)
 			{
 				bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
