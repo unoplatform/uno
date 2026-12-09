@@ -846,7 +846,7 @@ public class Given_InputPane
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23608")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_CalendarDatePicker_Flyout_Fits_On_No_Side_Then_Kept_Above_Keyboard()
 	{
 		var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };

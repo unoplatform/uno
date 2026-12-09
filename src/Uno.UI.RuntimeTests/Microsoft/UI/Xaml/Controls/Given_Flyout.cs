@@ -511,7 +511,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23608")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMobile)] // The presenter is measured against the window, which is larger than the visible area there.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Mobile)] // The presenter is measured against the window, which is larger than the visible area there.
 		public async Task When_Resizing_Disabled_And_Taller_Than_Window_Then_Kept_Inside_Window()
 		{
 			var target = new Border { Width = 120, Height = 30, Background = new SolidColorBrush(Colors.Red) };
