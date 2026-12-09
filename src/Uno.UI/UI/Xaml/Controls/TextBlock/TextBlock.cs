@@ -1830,6 +1830,12 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			ParsedText = ParseText(layoutSize, out var desiredSize);
+			if (TextTrimming == TextTrimming.Clip)
+			{
+				// MUX Reference ParagraphNode.cpp, ParagraphNode::MeasureCore: a trimmed block asks for no more than the
+				// constraint, or FrameworkElement would arrange it at its whole width and it couldn't clip to its slot.
+				desiredSize.Width = Math.Min(desiredSize.Width, availableSizeWithoutPadding.Width);
+			}
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
 			_textLayoutVersion++;
 
@@ -2018,6 +2024,33 @@ namespace Microsoft.UI.Xaml.Controls
 			return result;
 		}
 
+		/// <summary>Whether a <c>Clip</c> line is wider than the text area, <paramref name="textWidth"/> wide.</summary>
+		// The layout is never wider than its measured width, so a block that fits reads nothing more.
+		internal bool CutsLine(double textWidth)
+			=> _lastParsedTextCreationValues.outSize.Width > textWidth
+				&& TextTrimming == TextTrimming.Clip
+				&& TextRules.ClipCutsLine(ParsedText, textWidth, this);
+
+		/// <summary>
+		/// Clips the drawing at the end of the text area, for a cut line (<see cref="CutsLine"/>). The session draws in the
+		/// engine's coordinates (<see cref="TextLayoutView.PushContentTransform"/>), <paramref name="textWidth"/> wide.
+		/// </summary>
+		internal void PushCutClip(Uno.UI.Composition.Drawing.IDrawingSession session, double textWidth)
+		{
+			// MUX Reference ParagraphNode.cpp, ParagraphNode::TrimLineIfNecessary: WinUI collapses a cut line at the
+			// paragraph's width, at its end only. The lines are drawn whole here, so the drawing is clipped at that end,
+			// and nowhere else: the element, padding included, stays as it is for hit-testing and its own clip. The clip is
+			// the whole block's, so a fitting line's overhang past the end is cut too.
+			// Far reaches past any glyph's overhang; vertically the clip spans the layout's height (bands draw at the
+			// text's own y), so no line of a long text falls outside it.
+			const double Far = 1_000_000;
+			var top = -Far;
+			var height = _lastParsedTextCreationValues.outSize.Height + 2 * Far;
+			session.ClipRect(ParsedText.IsBaseDirectionRightToLeft
+				? new Rect(0, top, Far, height)
+				: new Rect(-Far, top, Far + textWidth, height));
+		}
+
 		internal bool RenderSelection
 		{
 			set
@@ -2069,7 +2102,12 @@ namespace Microsoft.UI.Xaml.Controls
 #if DEBUG
 			RichTextPagePainter.CheckCompositionMirrors(this, new TextFlowMirror(RenderSize.Width, IsTextMirrored));
 #endif
-			LayoutView.PushContentTransform(session.Session);
+			var view = LayoutView;
+			view.PushContentTransform(session.Session);
+			if (CutsLine(view.ContentWidth))
+			{
+				PushCutClip(session.Session, view.ContentWidth);
+			}
 			DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
 			session.Session.Restore();
 			DrawingFinished?.Invoke(this, EventArgs.Empty);

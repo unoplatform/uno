@@ -34,6 +34,9 @@ internal readonly struct TextLayoutView
 
 	public bool IsMirrored => _content.IsMirrored;
 
+	/// <summary>The width of the content box, the padding excluded.</summary>
+	public double ContentWidth => _content.ViewportWidth;
+
 	public double ToEngineX(double x) => _content.MapX(x - _padding.Left);
 
 	public Point ToEngine(Point point) => new(ToEngineX(point.X), point.Y - _padding.Top);
