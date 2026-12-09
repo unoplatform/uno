@@ -955,9 +955,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Timeout(120_000)]
 		[DataRow(FlowDirection.LeftToRight)]
 		[DataRow(FlowDirection.RightToLeft)]
-		public async Task When_ShiftF10_Context_Menu_At_Pointer(FlowDirection flowDirection)
+		public async Task When_ShiftF10_Context_Menu_At_Origin(FlowDirection flowDirection)
 		{
-			// Shift+F10 raises ContextMenuOpening at the last pointer position, in window coordinates.
+			// Shift+F10 raises ContextMenuOpening at the element's origin, in window coordinates (TextSelectionManager::OnKeyDown),
+			// not at the last pointer position. In right-to-left the origin is the element's right edge.
 			var SUT = new RichTextBlock { Width = 300, FontSize = 24, FlowDirection = flowDirection, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red), Margin = new Thickness(30, 20, 0, 0) };
 			var paragraph = new Paragraph();
 			paragraph.Inlines.Add(new Run { Text = "Hello world" });
@@ -990,9 +991,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.F10, VirtualKeyModifiers.Shift));
 				await WindowHelper.WaitForIdle();
 
+				var bounds = SUT.GetAbsoluteBounds();
+				var origin = new Point(flowDirection == FlowDirection.RightToLeft ? bounds.Right : bounds.Left, bounds.Top);
 				Assert.IsNotNull(opening, "Shift+F10 should raise ContextMenuOpening");
-				Assert.AreEqual(touch.X, opening!.Value.X, 2, "The menu's x should be the last pointer position's");
-				Assert.AreEqual(touch.Y, opening.Value.Y, 2, "The menu's y should be the last pointer position's");
+				Assert.AreEqual(origin.X, opening!.Value.X, 2, $"The menu's x should be the element origin's, not the touch's ({touch.X})");
+				Assert.AreEqual(origin.Y, opening.Value.Y, 2, $"The menu's y should be the element origin's, not the touch's ({touch.Y})");
 			}
 			finally
 			{
