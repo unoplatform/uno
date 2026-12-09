@@ -58,4 +58,19 @@ public class Given_Services
 
 		comments.Should().Equal(new GitHubCommentDto(12, "hi"), new GitHubCommentDto(13, null));
 	}
+	[TestMethod]
+	public void When_Previous_Comments_Searched_Then_Only_Ours_Are_Found()
+	{
+		const string Marker = "<!-- uno-screenshot-compare:skia-windows -->";
+		GitHubCommentDto[] comments =
+		[
+			new(1, Marker + "\n### old"),
+			new(2, "> " + Marker + " quoted by a human"),
+			new(3, null),
+			new(4, "<!-- uno-screenshot-compare:webgpu-windows -->\n### other renderer"),
+			new(5, Marker + "\n### older duplicate"),
+		];
+
+		GitHubComments.FindPrevious(comments, Marker).Should().Equal(1L, 5L);
+	}
 }
