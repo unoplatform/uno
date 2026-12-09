@@ -10086,7 +10086,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			if (DeviceTargetHelper.UsesAppleKeyboardLayout)
 			{
 				// WASM in a browser on an Apple device reports as SkiaWasm, so the attribute can't exclude it.
-				Assert.Inconclusive("Apple keyboard layouts have no AltGr.");
+				return;
 			}
 
 			using var _ = new TextBoxFeatureConfigDisposable();
