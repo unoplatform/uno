@@ -94,7 +94,7 @@ The Desktop Linux and Windows snapshot jobs then [compare](https://github.com/un
 
 Comparisons never fail the build: the differences may be expected or even desired. Instead, each platform posts one PR comment, edited in place on every build, listing the changed, added and removed screenshots. The onus is on the PR author to review them and make sure no regressions have been introduced.
 
-To see the changes, open the CI build's **Artifacts** and download `report.html` from `screenshot-compare-skia-linux` or `screenshot-compare-skia-windows`. It is a single file showing each changed screenshot before, after and as a diff, with a slider to compare them. The same summary is on the build's **Extensions** tab. Target-branch builds publish every screenshot in the `screenshot-tests-results` artifact.
+To see the changes, follow the report link in the PR comment, which needs no Azure DevOps sign-in. It downloads `report.html` from the build's `screenshot-compare-skia-linux` or `screenshot-compare-skia-windows` artifact: a single file showing each changed screenshot before, after and as a diff, with a slider to compare them. The same summary is on the build's **Extensions** tab. Target-branch builds publish every screenshot in the `screenshot-tests-results` artifact.
 
 Note: there may be 'false positives' in the comparison results due to inherently 'noisy' samples: ones with animated content, ones that show a timestamp, etc. It's possible to exclude screenshots for specific samples and/or UI tests.
 

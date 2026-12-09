@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using Mono.Options;
 using Uno.UI.TestComparer.Comparison;
 using Uno.UI.TestComparer.Manifest;
@@ -26,8 +25,13 @@ internal static class Program
 		      --max-different-pixels=<n>     images with at most n differing pixels count as unchanged (default 20)
 		      --max-embedded=<n>             entries with images embedded in report.html (default 60)
 		      --report-url=<url>             where reviewers find report.html, linked from the summary
-		      --github-repo=<owner/name> --github-pr=<n>
-		                                     upserts the summary as a PR comment (token in GITHUB_TOKEN)
+
+		  comment --report=<report.json> --github-repo=<owner/name> --github-pr=<n> [options]
+		      Upserts the summary as a PR comment (token in GITHUB_TOKEN), run once the report artifact is published.
+		    Options:
+		      --artifacts-url=<url>          the build's artifacts page
+		      --azdo-collection=<uri> --azdo-project=<name> --azdo-build=<id> --azdo-artifact=<name>
+		                                     links report.html in that published artifact (token in SYSTEM_ACCESSTOKEN)
 		""";
 
 	public static async Task<int> Main(string[] args)
@@ -38,6 +42,7 @@ internal static class Program
 			{
 				"manifest" => RunManifest(args[1..]),
 				"compare" => await RunCompareAsync(args[1..]),
+				"comment" => await RunCommentAsync(args[1..]),
 				_ => PrintUsage(),
 			};
 		}
@@ -76,8 +81,8 @@ internal static class Program
 		string? platform = null, current = null, output = null, baselineDir = null;
 		List<string> previousBaselineDirs = new();
 		string? azdoCollection = null, azdoProject = null, azdoBranch = null, azdoArtifact = null, azdoArtifactPath = null, azdoCommit = null;
-		int? azdoDefinition = null, azdoBuild = null, githubPr = null;
-		string? reportUrl = null, githubRepo = null;
+		int? azdoDefinition = null, azdoBuild = null;
+		string? reportUrl = null;
 		ComparisonOptions options = new();
 		var maxEmbedded = 60;
 
@@ -100,8 +105,6 @@ internal static class Program
 			{ "max-different-pixels=", (int v) => options = options with { MaxDifferentPixels = v } },
 			{ "max-embedded=", (int v) => maxEmbedded = v },
 			{ "report-url=", v => reportUrl = NullIfEmpty(v) },
-			{ "github-repo=", v => githubRepo = NullIfEmpty(v) },
-			{ "github-pr=", v => githubPr = int.TryParse(v, out var pr) ? pr : null },
 		}.Parse(args);
 
 		if (platform is null || current is null || output is null)
@@ -149,7 +152,7 @@ internal static class Program
 			baseline = await provider.GetAsync(CancellationToken.None);
 		}
 
-		return await CompareAndReportAsync(platform, current, output, currentManifest, baseline, options, maxEmbedded, reportUrl, githubRepo, githubPr, stopwatch);
+		return await CompareAndReportAsync(platform, current, output, currentManifest, baseline, options, maxEmbedded, reportUrl, stopwatch);
 	}
 
 	private static async Task<int> CompareAndReportAsync(
@@ -161,8 +164,6 @@ internal static class Program
 		ComparisonOptions options,
 		int maxEmbedded,
 		string? reportUrl,
-		string? githubRepo,
-		int? githubPr,
 		Stopwatch stopwatch)
 	{
 		Console.WriteLine(baseline is null
@@ -171,7 +172,7 @@ internal static class Program
 
 		var report = await ScreenshotComparison.RunAsync(platform, current, currentManifest, baseline, options, CancellationToken.None);
 
-		File.WriteAllBytes(Path.Combine(output, "report.json"), JsonSerializer.SerializeToUtf8Bytes(report, new JsonSerializerOptions { WriteIndented = true }));
+		ReportLinks.SaveReport(report, Path.Combine(output, "report.json"));
 		HtmlReport.Write(report, Path.Combine(output, "report.html"), maxEmbedded);
 		var summary = MarkdownSummary.Build(report, reportUrl);
 		var summaryPath = Path.GetFullPath(Path.Combine(output, "summary.md"));
@@ -187,35 +188,65 @@ internal static class Program
 			Console.WriteLine($"##vso[task.uploadsummary]{summaryPath}");
 		}
 
-		if (githubRepo is not null && githubPr is not null)
-		{
-			await TryCommentAsync(githubRepo, githubPr.Value, platform, summary, report);
-		}
-
 		return 0;
 	}
 
-	private static async Task TryCommentAsync(string repository, int pullRequest, string platform, string summary, ComparisonReport report)
+	private static async Task<int> RunCommentAsync(string[] args)
 	{
+		string? reportPath = null, githubRepo = null, artifactsUrl = null;
+		string? azdoCollection = null, azdoProject = null, azdoArtifact = null;
+		int? githubPr = null, azdoBuild = null;
+
+		new OptionSet
+		{
+			{ "report=", v => reportPath = v },
+			{ "github-repo=", v => githubRepo = NullIfEmpty(v) },
+			{ "github-pr=", v => githubPr = int.TryParse(v, out var pr) ? pr : null },
+			{ "artifacts-url=", v => artifactsUrl = NullIfEmpty(v) },
+			{ "azdo-collection=", v => azdoCollection = NullIfEmpty(v) },
+			{ "azdo-project=", v => azdoProject = NullIfEmpty(v) },
+			{ "azdo-build=", (int v) => azdoBuild = v },
+			{ "azdo-artifact=", v => azdoArtifact = NullIfEmpty(v) },
+		}.Parse(args);
+
+		if (reportPath is null || githubRepo is null || githubPr is null)
+		{
+			return PrintUsage();
+		}
+
 		// An undefined pipeline variable (fork builds) arrives as the literal "$(Name)".
 		var token = Environment.GetEnvironmentVariable("GITHUB_TOKEN");
 		if (string.IsNullOrEmpty(token) || token.StartsWith("$(", StringComparison.Ordinal))
 		{
 			Console.WriteLine("GITHUB_TOKEN is not set, skipping the PR comment.");
-			return;
+			return 0;
+		}
+
+		var report = ReportLinks.LoadReport(reportPath);
+		string? reportUrl = null;
+		if (azdoCollection is not null && azdoProject is not null && azdoBuild is not null && azdoArtifact is not null
+			&& Environment.GetEnvironmentVariable("SYSTEM_ACCESSTOKEN") is { Length: > 0 } azdoToken)
+		{
+			using var http = AzureDevOpsBaselineProvider.CreateClient(azdoToken);
+			var collection = new Uri(azdoCollection.EndsWith('/') ? azdoCollection : azdoCollection + "/");
+			reportUrl = await ReportLinks.ResolveFileUrlAsync(http, collection, azdoProject, azdoBuild.Value, azdoArtifact, "report.html", CancellationToken.None);
+			Console.WriteLine(reportUrl is null ? $"Artifact '{azdoArtifact}' not found, linking the artifacts page only." : $"Report: {reportUrl}");
 		}
 
 		try
 		{
 			// Quiet PRs get no comment, but a comment from an earlier build is always brought up to date.
 			var hasChanges = report.Entries.Any(e => e.Status is not ComparisonStatus.Unstable);
-			var posted = await new GitHubComments(token, repository).UpsertAsync(pullRequest, MarkdownSummary.GetMarker(platform), summary, createIfMissing: hasChanges, CancellationToken.None);
-			Console.WriteLine(posted ? $"Updated the PR #{pullRequest} comment." : "No changes, no PR comment.");
+			var summary = MarkdownSummary.Build(report, reportUrl ?? artifactsUrl, reportUrl is null ? null : artifactsUrl);
+			var posted = await new GitHubComments(token, githubRepo).UpsertAsync(githubPr.Value, MarkdownSummary.GetMarker(report.Platform), summary, createIfMissing: hasChanges, CancellationToken.None);
+			Console.WriteLine(posted ? $"Updated the PR #{githubPr} comment." : "No changes, no PR comment.");
 		}
 		catch (HttpRequestException e)
 		{
 			Console.WriteLine($"##vso[task.logissue type=warning]Could not update the PR comment: {e.Message}");
 		}
+
+		return 0;
 	}
 
 	private static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;

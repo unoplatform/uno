@@ -27,8 +27,6 @@ steps:
 
     $output = "$(Agent.TempDirectory)/screenshot-compare-${{ parameters.platform }}"
     $reportUrl = "$(System.CollectionUri)$(System.TeamProjectId)/_build/results?buildId=$(Build.BuildId)&view=artifacts&pathAsName=false&type=publishedArtifacts"
-    $comment = @()
-    if ($isPr) { $comment = @("--github-repo=$(Build.Repository.Name)", "--github-pr=$(System.PullRequest.PullRequestNumber)") }
 
     dotnet "$(Agent.TempDirectory)/testcomparer/Uno.UI.TestComparer.dll" compare `
       --platform=${{ parameters.platform }} `
@@ -42,15 +40,13 @@ steps:
       --azdo-build=$(Build.BuildId) `
       --azdo-artifact=screenshot-tests-results `
       --azdo-artifact-path="screenshots/${{ parameters.platform }}-screenshots" `
-      --report-url="$reportUrl" `
-      @comment
+      --report-url="$reportUrl"
     if ($LASTEXITCODE -ne 0) { throw "Screenshot comparison failed." }
   displayName: Compare screenshots
   condition: and(succeededOrFailed(), eq(variables['Build.Repository.Provider'], 'GitHub'))
   continueOnError: true
   env:
     SYSTEM_ACCESSTOKEN: $(System.AccessToken)
-    GITHUB_TOKEN: $(CommentsGitHubPAT)
 
 - task: PublishPipelineArtifact@1
   displayName: Publish screenshot comparison report
@@ -59,3 +55,23 @@ steps:
   inputs:
     targetPath: $(Agent.TempDirectory)/screenshot-compare-${{ parameters.platform }}
     artifactName: screenshot-compare-${{ parameters.platform }}
+
+# After the publish, so the comment can link report.html in the artifact: on this public project
+# that link works without signing in to Azure DevOps.
+- pwsh: |
+    dotnet "$(Agent.TempDirectory)/testcomparer/Uno.UI.TestComparer.dll" comment `
+      --report="$(Agent.TempDirectory)/screenshot-compare-${{ parameters.platform }}/report.json" `
+      --github-repo="$(Build.Repository.Name)" `
+      --github-pr=$(System.PullRequest.PullRequestNumber) `
+      --artifacts-url="$(System.CollectionUri)$(System.TeamProjectId)/_build/results?buildId=$(Build.BuildId)&view=artifacts&pathAsName=false&type=publishedArtifacts" `
+      --azdo-collection="$(System.CollectionUri)" `
+      --azdo-project="$(System.TeamProjectId)" `
+      --azdo-build=$(Build.BuildId) `
+      --azdo-artifact=screenshot-compare-${{ parameters.platform }}
+    if ($LASTEXITCODE -ne 0) { throw "Posting the screenshot comparison comment failed." }
+  displayName: Comment screenshot comparison on the PR
+  condition: and(succeededOrFailed(), eq(variables['Build.Repository.Provider'], 'GitHub'), eq(variables['Build.Reason'], 'PullRequest'))
+  continueOnError: true
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    GITHUB_TOKEN: $(CommentsGitHubPAT)

@@ -13,7 +13,7 @@ internal static class MarkdownSummary
 
 	public static string GetMarker(string platform) => $"<!-- uno-screenshot-compare:{platform} -->";
 
-	public static string Build(ComparisonReport report, string? reportUrl)
+	public static string Build(ComparisonReport report, string? reportUrl, string? artifactsUrl = null)
 	{
 		StringBuilder sb = new();
 		sb.AppendLine(GetMarker(report.Platform));
@@ -45,7 +45,8 @@ internal static class MarkdownSummary
 		if (reportUrl is not null)
 		{
 			sb.AppendLine();
-			sb.AppendLine($"🔍 [Before / after / diff report]({reportUrl}) (`report.html` in the `screenshot-compare-{report.Platform}` artifact).");
+			sb.Append($"🔍 **[Open the before / after / diff report]({reportUrl})**: one HTML file, no sign-in needed.");
+			sb.AppendLine(artifactsUrl is null ? "" : $" Also in the [`screenshot-compare-{report.Platform}` build artifact]({artifactsUrl}).");
 		}
 
 		AppendList(sb, report, ComparisonStatus.Changed, "Changed", collapsed: false);

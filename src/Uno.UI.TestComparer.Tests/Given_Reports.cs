@@ -22,6 +22,40 @@ public class Given_Reports
 	}
 
 	[TestMethod]
+	public void When_Links_Given_Then_Markdown_Links_Report_And_Artifacts()
+	{
+		var report = CreateReport(Entry("A.png", ComparisonStatus.Changed));
+
+		var markdown = MarkdownSummary.Build(report, "https://example.com/report.html", "https://example.com/artifacts");
+
+		markdown.Should().Contain("(https://example.com/report.html)");
+		markdown.Should().Contain("(https://example.com/artifacts)");
+	}
+
+	[TestMethod]
+	public void When_Artifact_Download_Url_Then_Points_At_Single_File()
+	{
+		var url = ReportLinks.ToFileUrl(
+			"https://artprodcus3.artifacts.visualstudio.com/A1/P1/_apis/artifact/abc0/content?format=zip",
+			"report.html");
+
+		url.Should().Be("https://artprodcus3.artifacts.visualstudio.com/A1/P1/_apis/artifact/abc0/content?format=file&subPath=%2Freport.html");
+	}
+
+	[TestMethod]
+	public void When_Report_Json_Round_Trips_Then_Entries_Are_Kept()
+	{
+		var report = CreateReport(Entry("A.png", ComparisonStatus.Changed), Entry("B.png", ComparisonStatus.Unstable));
+		var path = Path.Combine(TestImages.CreateTempDirectory(), "report.json");
+
+		ReportLinks.SaveReport(report, path);
+		var loaded = ReportLinks.LoadReport(path);
+
+		loaded.Platform.Should().Be("skia-linux");
+		loaded.Entries.Select(e => (e.Name, e.Status, e.DifferentPixels)).Should().Equal(("A.png", ComparisonStatus.Changed, 4), ("B.png", ComparisonStatus.Unstable, 4));
+	}
+
+	[TestMethod]
 	public void When_No_Changes_Then_Markdown_Says_So()
 	{
 		var markdown = MarkdownSummary.Build(CreateReport(), reportUrl: null);
