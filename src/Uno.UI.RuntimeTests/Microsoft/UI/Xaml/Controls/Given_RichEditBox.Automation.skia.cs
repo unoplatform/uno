@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Automation.Text;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Windows.Foundation;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
@@ -567,6 +568,74 @@ public partial class Given_RichEditBox
 		}
 		finally
 		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	// The managed text pattern answers in root DIPs, as every other provider does; the Win32 bridge maps to the screen.
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Automation_Range_Bounds_And_RangeFromPoint_Use_Root_Coordinates(bool scrolled)
+	{
+		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
+		var sut = new RichEditBox
+		{
+			Width = 240,
+			Height = scrolled ? 60 : 120,
+			TextWrapping = TextWrapping.NoWrap,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+		};
+		try
+		{
+			WindowHelper.WindowContent = new Border { Padding = new Thickness(37, 23, 0, 0), Child = sut };
+			await WindowHelper.WaitForLoaded(sut);
+			var prefix = scrolled ? string.Join('\r', Enumerable.Range(0, 20).Select(index => $"Line {index:D2}")) + "\r" : "";
+			sut.Document.SetText(TextSetOptions.None, prefix + "alpha beta typo link");
+			var linkStart = prefix.Length + "alpha beta typo ".Length;
+			sut.Document.GetRange(linkStart, linkStart + 4).Link = "\"javascript:alert(1)\"";
+			await WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var provider = (ITextProvider2)peer!.GetPattern(PatternInterface.Text)!;
+			var beta = provider.DocumentRange.FindText("beta", backward: false, ignoreCase: false)!;
+			if (scrolled)
+			{
+				beta.ScrollIntoView(alignToTop: false);
+				await WindowHelper.WaitForIdle();
+			}
+
+			var linkRange = provider.RangeFromChild(provider.DocumentRange.GetChildren().Single())!;
+			var annotations = (IRawElementProviderSimple[])provider.DocumentRange.GetAttributeValue(
+				(int)AutomationTextAttributesEnum.AnnotationObjectsAttribute)!;
+			var typoRange = provider.RangeFromAnnotation(annotations.Single())!;
+			Assert.AreEqual("link", linkRange.GetText(-1));
+			Assert.AreEqual("typo", typoRange.GetText(-1));
+
+			var box = sut.TransformToVisual(null).TransformBounds(new Rect(0, 0, sut.ActualWidth, sut.ActualHeight));
+			foreach (var range in new[] { beta, linkRange, typoRange })
+			{
+				range.GetBoundingRectangles(out var rects);
+				Assert.HasCount(4, rects, range.GetText(-1));
+				var rect = new Rect(rects[0], rects[1], rects[2], rects[3]);
+				Assert.IsTrue(
+					rect.Width > 0
+						&& rect.Left >= box.Left - 1 && rect.Right <= box.Right + 1
+						&& rect.Top >= box.Top - 1 && rect.Bottom <= box.Bottom + 1,
+					$"{range.GetText(-1)}: {rect} should lie inside the box at {box}.");
+			}
+
+			beta.GetBoundingRectangles(out var betaRects);
+			var hit = provider.RangeFromPoint(new Point(betaRects[0] + betaRects[2] / 2, betaRects[1] + betaRects[3] / 2));
+			Assert.IsTrue(
+				beta.CompareEndpoints(TextPatternRangeEndpoint.Start, hit, TextPatternRangeEndpoint.Start) < 0
+					&& beta.CompareEndpoints(TextPatternRangeEndpoint.End, hit, TextPatternRangeEndpoint.Start) > 0,
+				"The point at the middle of \"beta\" should hit inside it.");
+		}
+		finally
+		{
+			UnicodeText.SpellCheckingServiceOverrideForTesting = null;
 			WindowHelper.WindowContent = null;
 		}
 	}

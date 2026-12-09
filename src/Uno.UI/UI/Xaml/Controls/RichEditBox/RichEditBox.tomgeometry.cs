@@ -190,6 +190,41 @@ namespace Microsoft.UI.Xaml.Controls
 			return true;
 		}
 
+		// The range rects in root DIPs, the space every automation text provider answers in.
+		internal bool TryGetRangeRectanglesInRoot(int start, int end, out Rect[] rectangles)
+		{
+			if (!TryGetRangeRectangles(start, end, PointOptions.ClientCoordinates, out rectangles))
+			{
+				return false;
+			}
+
+			var (offsetX, offsetY) = _contentElement is ScrollViewer scrollViewer
+				? (scrollViewer.HorizontalOffset, scrollViewer.VerticalOffset)
+				: (0, 0);
+			var toRoot = TransformToVisual(null);
+			for (var i = 0; i < rectangles.Length; i++)
+			{
+				var rectangle = rectangles[i];
+				rectangles[i] = toRoot.TransformBounds(new Rect(
+					rectangle.X - offsetX,
+					rectangle.Y - offsetY,
+					rectangle.Width,
+					rectangle.Height));
+			}
+
+			return true;
+		}
+
+		// The character index nearest a point given in root DIPs.
+		internal bool TryGetIndexFromRootPoint(Point point, out int index)
+		{
+			var local = TransformToVisual(null).Inverse.TransformPoint(point);
+			var client = _contentElement is ScrollViewer scrollViewer
+				? new Point(local.X + scrollViewer.HorizontalOffset, local.Y + scrollViewer.VerticalOffset)
+				: local;
+			return TryGetIndexFromPoint(client, PointOptions.ClientCoordinates, out index);
+		}
+
 		// The character index nearest <paramref name="point"/> (given in the coordinate space
 		// described by <paramref name="options"/>).
 		internal bool TryGetIndexFromPoint(Point point, PointOptions options, out int index)

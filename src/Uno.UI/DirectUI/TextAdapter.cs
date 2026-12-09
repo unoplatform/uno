@@ -178,7 +178,7 @@ internal sealed class TextAdapter : ITextProvider, ITextProvider2, ITextEditProv
 	{
 		if (_owner is RichEditBox richEditBox)
 		{
-			var range = richEditBox.Document.GetRangeFromPoint(screenLocation, Microsoft.UI.Text.PointOptions.None);
+			var range = richEditBox.Document.GetRangeFromRootPoint(screenLocation);
 			return new TextRangeAdapter(_ownerPeer, _owner, range.StartPosition, range.EndPosition);
 		}
 

@@ -981,11 +981,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 #if __SKIA__
 		if (_owner is RichEditBox richEditBox)
 		{
-			if (richEditBox.Document.TryGetRangeRectangles(
-				_start,
-				_end,
-				Microsoft.UI.Text.PointOptions.None,
-				out var rectangles))
+			if (richEditBox.Document.TryGetRangeRectanglesInRoot(_start, _end, out var rectangles))
 			{
 				returnValue = new double[rectangles.Length * 4];
 				for (var i = 0; i < rectangles.Length; i++)
