@@ -281,7 +281,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Content_Moved_Above_Occlusion_Then_InputHelper_Tap_Hits_Element()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "field" };
