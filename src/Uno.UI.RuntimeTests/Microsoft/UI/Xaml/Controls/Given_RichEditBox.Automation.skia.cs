@@ -624,6 +624,13 @@ public partial class Given_RichEditBox
 						&& rect.Left >= box.Left - 1 && rect.Right <= box.Right + 1
 						&& rect.Top >= box.Top - 1 && rect.Bottom <= box.Bottom + 1,
 					$"{range.GetText(-1)}: {rect} should lie inside the box at {box}.");
+				if (!scrolled)
+				{
+					// One line of text: each range sits on the box's first line, wherever the window is on screen.
+					Assert.IsTrue(
+						rect.Top < box.Top + rect.Height,
+						$"{range.GetText(-1)}: {rect} should sit on the first line of the box at {box}.");
+				}
 			}
 
 			// Clipped as the other text providers clip: a line scrolled out of the box gives an empty rect.
