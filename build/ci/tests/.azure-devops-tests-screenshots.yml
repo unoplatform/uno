@@ -17,6 +17,7 @@ jobs:
 
   steps:
   - checkout: self
+    retryCountOnTaskFailure: 2
     clean: true
 
   - powershell: |

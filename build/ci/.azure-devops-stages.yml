@@ -10,6 +10,7 @@ stages:
 
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 2
       clean: true
       persistCredentials: true
       sparseCheckoutPatterns: |
@@ -36,6 +37,7 @@ stages:
 
     steps:
     - checkout: self
+      retryCountOnTaskFailure: 2
       clean: false
       persistCredentials: true
       fetchDepth: 0
