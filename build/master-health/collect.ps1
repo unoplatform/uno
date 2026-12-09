@@ -10,6 +10,8 @@ param(
 	[int]$LaneCheckBuilds = 25,
 	[int]$MinLanePasses = 2,
 	[int]$NightlyCount = 3,
+	# Nightlies and manual builds older than this are not read: their lanes may be long gone.
+	[int]$NightlyMaxAgeDays = 7,
 	[string]$RunUrl,
 	[string]$Repo = 'unoplatform/uno')
 
@@ -19,8 +21,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $OutDir 'evidence') | Out-N
 $finished = { $_.result -in 'succeeded', 'partiallySucceeded', 'failed' }
 $recent = @(Get-AdoBuilds -Branch 'refs/heads/master' -Top ($BuildCount * 2) | Where-Object $finished | Select-Object -First $BuildCount)
 # Manual master builds run the nightly-only lanes too.
-$nightly = @(Get-AdoBuilds -Branch 'refs/heads/master' -Reason 'schedule,manual' -Top ($NightlyCount * 2) | Where-Object $finished | Select-Object -First $NightlyCount)
-$builds = @(Select-HealthBuilds -Recent $recent -Nightly $nightly)
+$nightly = @(Get-AdoBuilds -Branch 'refs/heads/master' -Reason 'schedule,manual' -Top ($NightlyCount * 2) -MinTime ([datetime]::UtcNow.AddDays(-$NightlyMaxAgeDays)) | Where-Object $finished | Select-Object -First $NightlyCount)
+$builds = @(Select-HealthBuilds -Recent $recent -Nightly $nightly -MaxAge ([timespan]::FromDays($NightlyMaxAgeDays)))
 
 $snapshots = @(foreach ($b in $builds) {
 		Write-Host "Reading build $($b.buildNumber) ($($b.id)): $($b.result)"

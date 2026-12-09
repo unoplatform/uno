@@ -10,6 +10,9 @@ $script:DefinitionId = 5 # Uno.UI - CI
 $script:MarkerPrefix = '<!-- master-health '
 $script:FlakyMarker = '<!-- master-health-flaky -->'
 $script:StatusMarkerPrefix = '<!-- master-health-status '
+# How far behind the newest build a build may be and still count. Older ones may have run lanes
+# that no longer exist, and would make a suspect range span months.
+$script:BuildWindow = [timespan]::FromDays(7)
 
 # Messages that point at the agent, network or hosting rather than at the code.
 $script:InfraPatterns = @(
@@ -285,6 +288,15 @@ function Test-PhasesRan {
 	$true
 }
 
+# The builds queued within $MaxAge of the newest one. Builds without a queue time are kept.
+function Select-BuildWindow {
+	param([AllowEmptyCollection()][object[]]$Builds = @(), [timespan]$MaxAge = $script:BuildWindow)
+	$dates = @($Builds | ForEach-Object { ConvertTo-UtcDate (Get-Prop $_ 'QueueTime') } | Where-Object { $_ } | Sort-Object -Descending)
+	if ($dates.Count -eq 0) { return @($Builds) }
+	$since = $dates[0] - $MaxAge
+	@($Builds | Where-Object { $d = ConvertTo-UtcDate (Get-Prop $_ 'QueueTime'); -not $d -or $d -ge $since })
+}
+
 # Builds that skipped the phases (push builds skip the nightly-only lanes) say nothing either way.
 function Get-BuildsThatRan {
 	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [string[]]$Phases = @())
@@ -294,8 +306,10 @@ function Get-BuildsThatRan {
 # A failure counts once it shows up in the newest builds that ran its lane, in a row: two for
 # code, three for infrastructure, which flickers more and is less often ours to fix. Builds that
 # skipped the lane (push builds skip the nightly-only lanes) neither extend nor break the streak.
+# Builds older than the window don't count, so a lane only old builds ran is never confirmed.
 function Get-ConfirmedFailures {
-	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [int]$Consecutive = 2, [int]$InfraConsecutive = 3)
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [int]$Consecutive = 2, [int]$InfraConsecutive = 3, [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
 	$seen = @{}
 	foreach ($build in $Builds) {
 		foreach ($f in @($build.Failures)) {
@@ -331,7 +345,8 @@ function Get-ConfirmedFailures {
 # The newest failing build of the streak's start, and the build before it where the same
 # phases ran without the failure. Between their commits is where the break came in.
 function Get-SuspectRange {
-	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure)
+	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure, [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
 	$firstBad = $null
 	foreach ($b in (Get-BuildsThatRan -Builds $Builds -Phases @($Failure.Phases))) {
 		if (Test-HasSignature $b $Failure.Signature @($Failure.Phases)) { $firstBad = $b; continue }
@@ -577,11 +592,13 @@ function Get-LogExcerpt {
 
 #region publishing decisions
 
-# The newest push builds plus the newest nightlies, which alone run the nightly-only lanes, newest first.
+# The newest push builds plus the newest nightlies, which alone run the nightly-only lanes, newest
+# first, without those too far behind the newest to count.
 function Select-HealthBuilds {
-	param([AllowEmptyCollection()][object[]]$Recent = @(), [AllowEmptyCollection()][object[]]$Nightly = @())
-	@(@($Recent) + @($Nightly)) | Where-Object { $_ } | Group-Object { "$($_.id)" } | ForEach-Object { $_.Group[0] } |
-		Sort-Object { ConvertTo-UtcDate (Get-Prop $_ 'queueTime') } -Descending
+	param([AllowEmptyCollection()][object[]]$Recent = @(), [AllowEmptyCollection()][object[]]$Nightly = @(), [timespan]$MaxAge = $script:BuildWindow)
+	$all = @(@(@($Recent) + @($Nightly)) | Where-Object { $_ } | Group-Object { "$($_.id)" } | ForEach-Object { $_.Group[0] } |
+			Sort-Object { ConvertTo-UtcDate (Get-Prop $_ 'queueTime') } -Descending)
+	Select-BuildWindow -Builds $all -MaxAge $MaxAge
 }
 
 # Never drops a tracked signature (recovery depends on all of them). Over the budget they shrink
