@@ -21,6 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, expand/collapse pattern, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleComboBox
 	{
 #if HAS_UNO

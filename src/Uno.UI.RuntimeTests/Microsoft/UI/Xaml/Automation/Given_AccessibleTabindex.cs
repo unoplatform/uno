@@ -35,6 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// <c>tabIndex=0</c> is removed and the composite container moves to the roving model, then PASS.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public class Given_AccessibleTabindex
 	{
