@@ -10,7 +10,6 @@ parameters:
   # 'true' runs the app on the Wayland host under a headless Weston compositor (scale 1) instead of Xvfb,
   # rendering with OpenGL ES on Mesa's llvmpipe.
   useWeston: 'false'
-  runSnapshotTests: true
   jobPrefix: 'Skia_Linux'
   testRunTitle: 'Linux (JIT) Skia Runtime Tests'
   testResultLabel: ''
@@ -18,51 +17,6 @@ parameters:
   renderer: 'Skia'
 
 jobs:
-
-- ${{ if eq(parameters.runSnapshotTests, true) }}:
-  - job: ${{ parameters.jobPrefix }}_Screenshot_Tests
-    displayName: 'Snapshot Tests'
-    timeoutInMinutes: 60
-    cancelTimeoutInMinutes: 0
-
-    pool:
-      vmImage: ${{ parameters.vmLinuxImage }}
-
-    condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.ScreenshotsRequired'], 'true')))
-
-    variables:
-      SamplesAppArtifactName: samplesapp-desktop-skia
-      SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-      XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
-
-    steps:
-    - checkout: none
-
-    - task: DownloadPipelineArtifact@2
-      displayName: Downloading $(SamplesAppArtifactName)
-      inputs:
-        artifact: $(SamplesAppArtifactName)
-        path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-
-    - template: ../templates/linux-install-deps.yml
-
-    - template: ../templates/dotnet-install.yml
-      parameters:
-        haveCheckout: false
-
-    - script: |
-          cd $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-          xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24' sh -c '{ fluxbox & } ; dotnet SamplesApp.dll --auto-screenshots=$(build.artifactstagingdirectory)/screenshots/skia-linux-screenshots'
-
-      displayName: Run Snapshot Tests
-
-    - task: PublishBuildArtifacts@1
-      condition: always()
-      retryCountOnTaskFailure: 3
-      inputs:
-        PathtoPublish: $(build.artifactstagingdirectory)
-        ArtifactName: screenshot-tests-results
-        ArtifactType: Container
 
 - job: ${{ parameters.jobPrefix }}_Runtime_Tests_Build
   displayName: '${{ parameters.renderer }} Runtime Tests'

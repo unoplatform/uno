@@ -293,7 +293,6 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_WebGpu'
       renderer: 'WebGPU'
       testRunTitle: 'Linux (JIT) WebGPU Runtime Tests'
@@ -310,7 +309,6 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
       useWeston: 'true'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Wayland'
       testRunTitle: 'Linux Wayland Skia Runtime Tests'
       testResultLabel: '-wayland'
@@ -332,7 +330,6 @@ stages:
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Framebuffer'
       testRunTitle: 'Linux Framebuffer (JIT) Skia Runtime Tests'
       testResultLabel: '-framebuffer'
