@@ -517,6 +517,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			}
 		}
 
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Flyout_Open_And_Target_Scrolls()
+		{
+			var target = new Border { Width = 100, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { new Border { Height = 200 }, target, new Border { Height = 2000 } } },
+			};
+			var content = new Border { Width = 80, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var flyout = new Flyout { Content = content };
+
+			try
+			{
+				WindowHelper.WindowContent = sv;
+				await WindowHelper.WaitForLoaded(target);
+
+				flyout.ShowAt(target);
+				await WindowHelper.WaitFor(() => content.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+
+				double GetY(UIElement element) => element.TransformToVisual(null).TransformPoint(default).Y;
+				var targetYBefore = GetY(target);
+				var contentYBefore = GetY(content);
+
+				sv.ChangeView(null, 100, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - 100) < 1, message: "The ScrollViewer should reach VerticalOffset 100.");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(targetYBefore - 100, GetY(target), 1, "The flyout target itself should have scrolled up by 100px.");
+				Assert.IsTrue(flyout.IsOpen, "The flyout should still be open after scrolling.");
+				Assert.AreEqual(contentYBefore, GetY(content), 1, "A flyout is placed when it opens: it should not follow its target when it scrolls.");
+			}
+			finally
+			{
+				flyout.Hide();
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
 #if HAS_UNO // FeatureConfiguration is Uno-only
 		[TestMethod]
 		[CombinatorialData]
