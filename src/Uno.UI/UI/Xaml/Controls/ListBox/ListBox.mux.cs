@@ -3,6 +3,8 @@
 
 // MUX Reference ListBox_Partial.cpp, tag winui3/release/1.8.2, commit b1db157
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -39,7 +41,7 @@ partial class ListBox
 
 	internal override bool IsSingleSelection => SelectionMode == SelectionMode.Single;
 
-	internal override IList<object> MultiSelectionItems => IsSingleSelection ? null : SelectedItems;
+	internal override IList<object>? MultiSelectionItems => IsSingleSelection ? null : SelectedItems;
 
 	private protected override bool ScrollsSelectionIntoView => true;
 
@@ -328,12 +330,10 @@ partial class ListBox
 	private void OnIsSelectionActiveChanged()
 	{
 		// Uno specific: walks the realized containers rather than looking up the container of each selected item.
-		foreach (var container in MaterializedContainers)
+		// TODO Uno: ListBoxItem::ChangeVisualState isn't ported, so nothing picks Selected or SelectedUnfocused from IsSelectionActive yet.
+		foreach (var listBoxItem in MaterializedContainers.OfType<ListBoxItem>().Where(item => item.IsSelected))
 		{
-			if (container is ListBoxItem { IsSelected: true } listBoxItem)
-			{
-				listBoxItem.UpdateVisualState(true);
-			}
+			listBoxItem.UpdateVisualState(true);
 		}
 	}
 
@@ -557,7 +557,7 @@ partial class ListBox
 		=> ScrollIntoViewInternal(item, isHeader: false, isFooter: false, isFromPublicAPI: true, ScrollIntoViewAlignment.Default, offset: 0, animateIfBringIntoView: false);
 
 	// Handles selection of single item, and only that item
-	internal override void MakeSingleSelection(int index, bool animateIfBringIntoView, object selectedItem, FocusNavigationDirection focusNavigationDirection)
+	internal override void MakeSingleSelection(int index, bool animateIfBringIntoView, object? selectedItem, FocusNavigationDirection focusNavigationDirection)
 	{
 		if (SelectionMode == SelectionMode.Extended)
 		{

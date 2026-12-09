@@ -42,7 +42,7 @@ namespace UITests.Windows_UI_Xaml_Controls.ListBoxTests
 			{
 				SUT.SelectAll();
 			}
-			catch (Exception ex)
+			catch (InvalidOperationException ex)
 			{
 				Log($"SelectAll threw {ex.GetType().Name}");
 			}

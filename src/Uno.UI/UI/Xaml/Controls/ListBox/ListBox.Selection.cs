@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -23,7 +25,7 @@ partial class ListBox
 	/// </summary>
 	/// <param name="newSelection">The new selection, in selection order.</param>
 	/// <param name="inScope">Runs with the selection events muted, before the selection is replaced.</param>
-	private void SetSelection(IList<object> newSelection, Action inScope = null)
+	private void SetSelection(IList<object> newSelection, Action? inScope = null)
 	{
 		var newSet = new HashSet<object>(newSelection);
 		var removed = _selectedItems.Where(item => !newSet.Contains(item)).ToArray();
@@ -54,7 +56,7 @@ partial class ListBox
 		});
 	}
 
-	private void CommitSelection(object[] removed, object[] added, Action inScope, Action mutate)
+	private void CommitSelection(object[] removed, object[] added, Action? inScope, Action? mutate)
 	{
 		var wasUpdatingSelection = _isUpdatingSelection;
 		try
@@ -117,9 +119,9 @@ partial class ListBox
 	// Syncs the realized containers' IsSelected with the selection, in one pass rather than a container lookup per item.
 	private void UpdateContainersIsSelected()
 	{
-		foreach (var container in MaterializedContainers)
+		foreach (var selectorItem in MaterializedContainers.OfType<SelectorItem>())
 		{
-			if (container is SelectorItem selectorItem && IndexFromContainer(container) is var index and >= 0)
+			if (IndexFromContainer(selectorItem) is var index and >= 0)
 			{
 				selectorItem.IsSelected = _selectedItems.Contains(ItemFromIndex(index));
 			}
@@ -322,7 +324,7 @@ partial class ListBox
 
 		// The app set SelectedItem in a multi-selection mode: select just that item.
 		SetSelection(
-			isInItems ? new[] { selectedItem } : Array.Empty<object>(),
+			isInItems && selectedItem is not null ? new[] { selectedItem } : Array.Empty<object>(),
 			inScope: () => base.OnSelectedItemChanged(oldSelectedItem, selectedItem, updateItemSelectedState: false));
 	}
 
@@ -358,7 +360,7 @@ partial class ListBox
 		}
 	}
 
-	private void MirrorSingleSelection(bool isSelected, object item)
+	private void MirrorSingleSelection(bool isSelected, object? item)
 	{
 		if (isSelected ? _selectedItems.Count == 1 && Equals(_selectedItems[0], item) : _selectedItems.Count == 0)
 		{
@@ -370,7 +372,7 @@ partial class ListBox
 			_modifyingSelectionInternally = true;
 
 			_selectedItems.Clear();
-			if (isSelected)
+			if (isSelected && item is not null)
 			{
 				_selectedItems.Add(item);
 			}

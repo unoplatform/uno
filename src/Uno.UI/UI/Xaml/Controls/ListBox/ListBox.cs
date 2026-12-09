@@ -1,3 +1,5 @@
+#nullable enable
+
 namespace Microsoft.UI.Xaml.Controls;
 
 public partial class ListBox : Primitives.Selector

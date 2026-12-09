@@ -1,3 +1,5 @@
+#nullable enable
+
 using Uno.UI.Xaml;
 
 namespace Microsoft.UI.Xaml.Controls;

@@ -544,7 +544,7 @@ public class Given_ListBox
 			{
 				action();
 			}
-			catch (Exception)
+			catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
 			{
 				return;
 			}
