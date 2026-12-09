@@ -103,9 +103,11 @@ namespace Uno.UI.Foldable
 					{
 						SensorChangedHandler = se =>
 						{
-							if (se.Sensor == _hingeSensor)
+							if (se.Sensor == _hingeSensor && SensorHelpers.CopyValues(se) is { Length: > 0 } values)
+							{
 								_readingChanged?.Invoke(_hingeSensor,
-									new NativeHingeAngleReading(se.Values[0], TimestampToDateTimeOffset(se.Timestamp)));
+									new NativeHingeAngleReading(values[0], TimestampToDateTimeOffset(se.Timestamp)));
+							}
 						}
 					};
 				}
