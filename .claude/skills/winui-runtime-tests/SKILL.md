@@ -160,7 +160,7 @@ Prints the `TOTAL / PASSED / FAILED / INCONCLUSIVE / SKIPPED` tally, then every 
 **Interpreting WinUI failures**: a test failing here reflects *native WinUI* behavior. A test that passes on Uno but fails on WinUI (or vice versa) is a parity gap. Exclude a test from WinUI with:
 ```csharp
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 public void When_Test_That_Diverges_On_WinUI() { ... }
 ```
 

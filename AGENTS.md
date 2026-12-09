@@ -156,7 +156,7 @@ Single C#/XAML codebase → WinUI 3 API → one shared managed UI layer (`Uno.UI
 - The renderer sits behind the neutral `Uno.UI.Composition.Drawing` abstractions (`IDrawingFactory`, `IRenderer`, `IGraphicsProvider`). `GraphicsRegistry` negotiates the renderer with the host's graphics context (Vulkan, OpenGL/ES, Software, WebGPU, …). Design: `doc/uno-drawing-backend-design.md`.
 - **Keep the managed layer renderer-neutral**: `Uno.UI` and `Uno.UI.Composition` don't reference SkiaSharp. Drawing goes through the `Drawing` abstractions; Skia- or WebGPU-specific code belongs in its renderer project.
 - The native renderers (Android Views, UIKit, WASM DOM) were removed in 7.0. A native view can still be embedded alongside the Uno-drawn tree through the host embedding APIs (`doc/articles/native-views.md`).
-- **"Skia" in names usually means "Uno-drawn", not the Skia renderer**: `__SKIA__`, `*.skia.cs`, `NetSkia*` properties, `RuntimeTestPlatforms.Skia*` and "Skia Desktop" predate WebGPU and mean "not WinAppSDK" (see `specs/056-platform-targeting-vocabulary/spec.md`). The meaningful platform split is **Uno targets vs. the WinAppSDK target**.
+- **"Skia" in names usually means "Uno-drawn", not the Skia renderer**: `__SKIA__`, `*.skia.cs`, `NetSkia*` properties and "Skia Desktop" predate WebGPU and mean "not WinAppSDK" (see `specs/056-platform-targeting-vocabulary/spec.md`). The meaningful platform split is **Uno targets vs. the WinAppSDK target**.
 
 ### Development scope: one managed UI layer (IMPORTANT)
 
