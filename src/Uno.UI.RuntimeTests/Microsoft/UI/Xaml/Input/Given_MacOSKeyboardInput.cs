@@ -74,9 +74,15 @@ public class Given_MacOSKeyboardInput
 
 	private static nint GetWindowHandle(XamlRoot xamlRoot)
 	{
-		var xamlRootMap = typeof(XamlRoot).Assembly.GetType("Uno.UI.Hosting.XamlRootMap")!;
-		var host = xamlRootMap.GetMethod("GetHostForRoot", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.Invoke(null, new object[] { xamlRoot })!;
-		return (nint)host.GetType().GetProperty("NativeWindowHandle", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(host)!;
+		var xamlRootMap = typeof(XamlRoot).Assembly.GetType("Uno.UI.Hosting.XamlRootMap");
+		Assert.IsNotNull(xamlRootMap, "Uno.UI.Hosting.XamlRootMap not found");
+		var getHostForRoot = xamlRootMap.GetMethod("GetHostForRoot", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+		Assert.IsNotNull(getHostForRoot, "XamlRootMap.GetHostForRoot not found");
+		var host = getHostForRoot.Invoke(null, new object[] { xamlRoot });
+		Assert.IsNotNull(host, "no host is registered for the XamlRoot");
+		var nativeWindowHandle = host.GetType().GetProperty("NativeWindowHandle", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+		Assert.IsNotNull(nativeWindowHandle, $"{host.GetType().Name}.NativeWindowHandle not found");
+		return (nint)nativeWindowHandle.GetValue(host)!;
 	}
 
 	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
