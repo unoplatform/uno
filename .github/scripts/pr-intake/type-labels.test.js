@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { syncTypeLabels } = require('./type-labels');
 
-function fakeGitHub(repoLabels) {
+function fakeGitHub(repoLabels, { alreadyRemoved = [] } = {}) {
 	const added = [];
 	const removed = [];
 	return {
@@ -18,7 +18,12 @@ function fakeGitHub(repoLabels) {
 					}
 				},
 				addLabels: async ({ labels }) => { added.push(...labels); },
-				removeLabel: async ({ name }) => { removed.push(name); },
+				removeLabel: async ({ name }) => {
+					if (alreadyRemoved.includes(name)) {
+						throw Object.assign(new Error('Label does not exist'), { status: 404 });
+					}
+					removed.push(name);
+				},
 			},
 		},
 	};
@@ -63,6 +68,14 @@ test('an edit removes the label of a type the author un-ticked', async () => {
 		{ action: 'edited', changes: { body: { from: '## PR Type:\n- [x] 🐞 Bugfix\n- [x] ⚡ Performance improvement' } } });
 	assert.deepEqual(github.removed, ['area/performance 📈']);
 	assert.deepEqual(github.added, []);
+});
+
+test('an edit tolerates a label someone removed in the meantime', async () => {
+	const github = fakeGitHub(['kind/bug', 'area/performance 📈'], { alreadyRemoved: ['area/performance 📈'] });
+	const result = await run(github,
+		{ number: 1, body: '## PR Type:\n- [x] 🐞 Bugfix', labels: labels('kind/bug', 'area/performance 📈') },
+		{ action: 'edited', changes: { body: { from: '## PR Type:\n- [x] 🐞 Bugfix\n- [x] ⚡ Performance improvement' } } });
+	assert.deepEqual(result.removed, []);
 });
 
 test('labels the author never ticked are left alone', async () => {
