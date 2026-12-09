@@ -92,8 +92,6 @@ partial class ListBox
 			_modifyingSelectionInternally = false;
 		}
 
-		_selectionSnapshot = _selectedItems.ToArray();
-
 		if (removed.Length > 0 || added.Length > 0)
 		{
 			InvokeSelectionChanged(removed, added);
@@ -101,19 +99,30 @@ partial class ListBox
 	}
 
 	// SelectedItems was modified by the app. SelectedItemCollection only lets selectable items in, so it already holds the
-	// new selection.
-	private void OnSelectedItemsCollectionChanged()
+	// new selection and the change describes the difference.
+	private void OnSelectedItemsCollectionChanged(NotifyCollectionChangedEventArgs e, object[]? cleared)
 	{
 		if (_modifyingSelectionInternally)
 		{
 			return;
 		}
 
-		var snapshot = new HashSet<object>(_selectionSnapshot);
-		var removed = _selectionSnapshot.Where(item => !_selectedItems.Contains(item)).ToArray();
-		var added = _selectedItems.Where(item => !snapshot.Contains(item)).ToArray();
+		var removed = cleared ?? ToArray(e.OldItems);
+		var added = ToArray(e.NewItems);
 
 		CommitSelection(removed, added, inScope: null, mutate: null);
+
+		static object[] ToArray(global::System.Collections.IList? items)
+		{
+			if (items is null or { Count: 0 })
+			{
+				return Array.Empty<object>();
+			}
+
+			var array = new object[items.Count];
+			items.CopyTo(array, 0);
+			return array;
+		}
 	}
 
 	// Syncs the realized containers' IsSelected with the selection, in one pass rather than a container lookup per item.
@@ -143,12 +152,31 @@ partial class ListBox
 
 		public new bool Contains(object item) => _set.Contains(item);
 
-		// The ListBox syncs the selection and raises SelectionChanged after the CollectionChanged handlers, outside of
-		// ObservableCollection's reentrancy block, so that a SelectionChanged handler can change SelectedItems, as on WinUI.
+		private NotifyCollectionChangedEventHandler? _collectionChanged;
+		private object[]? _cleared;
+
+		// ObservableCollection throws when a handler edits the collection while another handler is attached. A handler can
+		// edit SelectedItems on WinUI, so the event is raised here, without that reentrancy block.
+		public override event NotifyCollectionChangedEventHandler? CollectionChanged
+		{
+			add => _collectionChanged += value;
+			remove => _collectionChanged -= value;
+		}
+
+		// The ListBox syncs the selection and raises SelectionChanged after the CollectionChanged handlers, even when one throws.
 		protected override void OnCollectionChanged(NotifyCollectionChangedEventArgs e)
 		{
-			base.OnCollectionChanged(e);
-			_owner.OnSelectedItemsCollectionChanged();
+			var cleared = _cleared;
+			_cleared = null;
+
+			try
+			{
+				_collectionChanged?.Invoke(this, e);
+			}
+			finally
+			{
+				_owner.OnSelectedItemsCollectionChanged(e, cleared);
+			}
 		}
 
 		protected override void InsertItem(int index, object item)
@@ -193,7 +221,6 @@ partial class ListBox
 		protected override void RemoveItem(int index)
 		{
 			ThrowIfSingleSelection();
-			CheckReentrancy();
 			_set.Remove(this[index]);
 			base.RemoveItem(index);
 		}
@@ -201,7 +228,7 @@ partial class ListBox
 		protected override void ClearItems()
 		{
 			ThrowIfSingleSelection();
-			CheckReentrancy();
+			_cleared = this.ToArray();
 			_set.Clear();
 			base.ClearItems();
 		}
@@ -231,14 +258,12 @@ partial class ListBox
 		// The set is updated before the base raises CollectionChanged, so that the handlers see it in sync.
 		private void InsertTracked(int index, object item)
 		{
-			CheckReentrancy();
 			_set.Add(item);
 			base.InsertItem(index, item);
 		}
 
 		private void ReplaceTracked(int index, object item)
 		{
-			CheckReentrancy();
 			_set.Remove(this[index]);
 			_set.Add(item);
 			base.SetItem(index, item);
@@ -381,7 +406,5 @@ partial class ListBox
 		{
 			_modifyingSelectionInternally = false;
 		}
-
-		_selectionSnapshot = _selectedItems.ToArray();
 	}
 }

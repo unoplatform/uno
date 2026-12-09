@@ -1129,6 +1129,70 @@ public class Given_ListBox
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI's SelectedItems isn't an INotifyCollectionChanged.
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	public async Task When_SelectedItems_Edited_From_One_Of_Two_Handlers_Then_Selection_Stays_In_Sync()
+	{
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = new[] { "a", "b", "c" }, SelectionMode = SelectionMode.Multiple };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+
+			var secondHandlerCalls = 0;
+			sut.SelectedItems.Add("a");
+			((System.Collections.Specialized.INotifyCollectionChanged)sut.SelectedItems).CollectionChanged += (_, e) =>
+			{
+				if (e.NewItems?.Contains("b") == true)
+				{
+					sut.SelectedItems.Add("c");
+				}
+			};
+			((System.Collections.Specialized.INotifyCollectionChanged)sut.SelectedItems).CollectionChanged += (_, _) => secondHandlerCalls++;
+
+			sut.SelectedItems.Add("b");
+			await WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { "a", "b", "c" }, sut.SelectedItems.Cast<string>().ToArray());
+			Assert.AreEqual(0, sut.SelectedIndex);
+			Assert.AreEqual("a", sut.SelectedItem);
+			Assert.AreEqual(2, secondHandlerCalls);
+			AssertSelectedContainers(sut, 0, 1, 2);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	public async Task When_Many_Items_Selected_Through_SelectedItems_Then_Allocations_Stay_Linear()
+	{
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = Enumerable.Range(0, 20000).Select(i => $"Item {i}").ToArray(), SelectionMode = SelectionMode.Multiple };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+
+			var before = GC.GetAllocatedBytesForCurrentThread();
+			for (var i = 0; i < 2000; i++)
+			{
+				sut.SelectedItems.Add($"Item {i}");
+			}
+
+			var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+			Assert.AreEqual(2000, sut.SelectedItems.Count);
+			Assert.IsTrue(allocated < 40_000_000, $"2,000 additions allocated {allocated:N0} bytes.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
 	public async Task When_Grouped_And_Group_Inserted_Or_Removed_Then_Multi_Selection_Kept()
 	{

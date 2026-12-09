@@ -21,7 +21,6 @@ partial class ListBox
 	// Uno specific: WinUI keeps the multi-selection in Selector (m_selection, SelectRangeInternal), which Uno's Selector
 	// doesn't have: it only tracks SelectedIndex/SelectedItem. Like ListViewBase, ListBox keeps it in SelectedItems.
 	private readonly SelectedItemCollection _selectedItems;
-	private object[] _selectionSnapshot = Array.Empty<object>();
 	private bool _modifyingSelectionInternally;
 
 	private int? m_pAnchorIndex;
