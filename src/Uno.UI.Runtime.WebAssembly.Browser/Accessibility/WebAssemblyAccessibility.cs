@@ -74,6 +74,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private UIElement? _focusSearchRoot;
 	private DirectUI.FocusController? _focusController;
 	private bool _suppressDeparture;
+	// Set by MirrorFocusToBrowser. It only suppresses focus echoes the browser raises synchronously inside
+	// FocusSemanticElement; a deferred focus event (e.g. while the document is inactive) still reaches OnFocus.
+	private bool _mirroringFocusToBrowser;
 	internal ModalFocusScope? ActiveModalScope { get; set; }
 	private readonly List<VirtualizedSemanticRegion> _virtualizedRegions = new();
 	private readonly List<WeakReference<UIElement>> _reAddsAfterComposition = new();
@@ -3503,8 +3506,6 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			MirrorFocusToBrowser(handle);
 		}
 	}
-
-	private bool _mirroringFocusToBrowser;
 
 	/// <summary>
 	/// Moves browser focus to the semantic element of an element XAML already focused, without the browser's
