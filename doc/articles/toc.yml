@@ -477,6 +477,8 @@
         href: contributing/guidelines/issue-triage.md
       - name: Guidelines for implementing a new WinUI/WinRT feature
         href: contributing/guidelines/implementing-a-new-winui-winrt-feature.md
+      - name: Porting from WinUI
+        href: contributing/guidelines/porting-from-winui.md
       - name: Adding documentation
         href: uno-development/doc-on-docs.md
       - name: DocFX

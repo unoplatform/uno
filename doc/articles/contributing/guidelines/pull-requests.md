@@ -65,9 +65,10 @@ Make sure that:
 When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it:
 
 - Describe the change in your own words under **What changed?**, at the top, so reviewers see it first.
-- Tick **one** PR type, and also tick *Documentation content changes* if the PR changes docs too. Delete the boxes you don't tick. The PR is labeled from the type. If more than one other type applies, split the PR.
+- Tick **every** PR type that applies, for example *Feature*, *Bugfix* and *WinUI port* for a control ported from WinUI, then delete the boxes you didn't tick. The PR is labeled from the types. If you tick *Breaking change*, describe the impact and the migration path (see [breaking changes](breaking-changes.md)).
 - Link the issue the PR fixes on the first line (`closes #123`, or `closes owner/repo#123` for an issue in another repository). Documentation-only PRs don't need one.
-- Small, focused PRs with tests get reviewed first. Keep unrelated changes in a separate PR.
+- When you port code from WinUI, or fix a bug in ported code, follow [Porting from WinUI](porting-from-winui.md).
+- Small, focused PRs with tests get reviewed first. Put independent changes in separate PRs. When changes build on each other, stack the PRs: open each one against the branch of the PR it depends on, so every PR shows only its own changes.
 - Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).
 
 ### Using AI tools
