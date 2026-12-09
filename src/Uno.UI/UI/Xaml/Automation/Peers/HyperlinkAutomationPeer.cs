@@ -169,7 +169,7 @@ internal partial class HyperlinkAutomationPeer : AutomationPeer, IInvokeProvider
 	}
 
 	// CCoreServices::GetTextElementBoundingRect -> CRichTextBlock::GetTextElementBoundRect: the range's
-	// text bounds, unioned because a link wraps, then transformed to screen space.
+	// text bounds, unioned because a link wraps, then transformed to screen space and clipped.
 	protected override Rect GetBoundingRectangleCore()
 	{
 		if (GetLinkBounds(out var element) is not { Length: > 0 } bounds)
@@ -183,7 +183,7 @@ internal partial class HyperlinkAutomationPeer : AutomationPeer, IInvokeProvider
 			union.Union(bounds[i]);
 		}
 
-		return element.TransformToVisual(null).TransformBounds(union);
+		return element.ClipToRootViewport(element.TransformToVisual(null).TransformBounds(union));
 	}
 
 	protected override bool IsKeyboardFocusableCore() => true;
