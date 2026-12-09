@@ -415,6 +415,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		// Beside or below the text, a point hits the nearest line: its start or end beside it, the point's x below it.
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_TextPattern_RangeFromPoint_Outside(FlowDirection flow)
+		{
+			var text = flow == FlowDirection.LeftToRight ? "Alpha Beta" : Hebrew1 + " " + Hebrew2;
+			var sut = CreateBlock("", flow, width: 300);
+			sut.Height = 100;
+			sut.TextAlignment = TextAlignment.Center;
+			sut.Inlines.Clear();
+			sut.Inlines.Add(new Run { Text = text });
+			await LoadAsync(sut);
+
+			// In the root's units, as CTextAdapter::RangeFromPoint takes it (it reverse-transforms the point to the element),
+			// which is what BoundsOf gives.
+			var provider = GetTextProvider(sut);
+			var line = BoundsOf(provider.DocumentRange).Single();
+			var (leftText, rightText) = flow == FlowDirection.LeftToRight ? ("", text) : (text, "");
+			var (beside, below) = (20, line.Height + 30);
+			foreach (var (name, point, before) in new[]
+			{
+				("left", new Point(line.Left - beside, line.Top + line.Height / 2), leftText),
+				("right", new Point(line.Right + beside, line.Top + line.Height / 2), rightText),
+				("below left", new Point(line.Left - beside, line.Top + below), leftText),
+				("below right", new Point(line.Right + beside, line.Top + below), rightText),
+			})
+			{
+				var hit = provider.RangeFromPoint(point);
+				Assert.AreEqual(string.Empty, hit.GetText(-1), $"The hit {name} of the text is a point");
+				Assert.AreEqual(before, TextBefore(provider, hit), $"The text before the hit {name} of the text");
+			}
+
+			// Below the middle: the point's x on the line, between two words.
+			var x = line.Left + line.Width / 2;
+			var underMiddle = TextBefore(provider, provider.RangeFromPoint(new Point(x, line.Top + below)));
+			Assert.AreEqual(TextBefore(provider, provider.RangeFromPoint(new Point(x, line.Top + line.Height / 2))), underMiddle, "Below the text, the point's x on the line");
+			Assert.IsTrue(underMiddle.Length > 0 && underMiddle.Length < text.Length, $"Below the middle, inside the text: [{underMiddle}]");
+		}
+
+		// The document's text before a range's start. A degenerate range at the document's start compares 2 past it on
+		// WinUI (the content start's reserved positions), so positions are compared through the text.
+		private static string TextBefore(ITextProvider provider, ITextRangeProvider range)
+		{
+			var before = provider.DocumentRange.Clone();
+			before.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			return before.GetText(-1);
+		}
+
 		// A range across a direction change on a line gives one rect per direction run, in logical order, each covering its
 		// own characters, even where the two runs touch (a one-letter run).
 		[TestMethod]
