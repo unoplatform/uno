@@ -1,5 +1,6 @@
 ﻿#nullable enable
 
+using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.Helpers;
@@ -11,30 +12,63 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Helpers;
 public class Given_RuntimePlatformHelper
 {
 	[TestMethod]
-	public void When_Current_Then_Matches_Test_Platform()
+	public void When_Current_Then_Matches_Host()
 	{
-		// RuntimeTestsPlatformHelper detects the platform independently, so a host that forgets to register shows up here.
-		var expected = RuntimeTestsPlatformHelper.CurrentPlatform switch
-		{
-			RuntimeTestPlatforms.NativeWinUI => UnoRuntimePlatform.WindowsAppSdk,
-			RuntimeTestPlatforms.SkiaWin32 => UnoRuntimePlatform.Win32,
-			RuntimeTestPlatforms.SkiaX11 => UnoRuntimePlatform.X11,
-			RuntimeTestPlatforms.SkiaWayland => UnoRuntimePlatform.Wayland,
-			RuntimeTestPlatforms.SkiaMacOS => UnoRuntimePlatform.MacOS,
-			RuntimeTestPlatforms.SkiaIslands => UnoRuntimePlatform.Islands,
-			RuntimeTestPlatforms.SkiaWasm => UnoRuntimePlatform.Wasm,
-			RuntimeTestPlatforms.SkiaAndroid => UnoRuntimePlatform.Android,
-			RuntimeTestPlatforms.SkiaIOS => UnoRuntimePlatform.IOS,
-			RuntimeTestPlatforms.SkiaTvOS => UnoRuntimePlatform.TvOS,
-			RuntimeTestPlatforms.SkiaFrameBuffer => UnoRuntimePlatform.FrameBuffer,
-			var other => throw new AssertFailedException($"Unmapped test platform {other}"),
-		};
-
-		Assert.AreEqual(expected, RuntimePlatformHelper.Current);
+		// Detected here from the host itself, not through RuntimePlatformHelper, so a host that forgets to register shows up.
+		Assert.AreEqual(DetectPlatform(), RuntimePlatformHelper.Current);
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.NativeWinUI)]
+	public void When_Current_Then_Matches_Test_Platform()
+	{
+		Assert.AreEqual(RuntimePlatformHelper.Current.ToString(), RuntimeTestsPlatformHelper.CurrentPlatform.ToString());
+	}
+
+	private static UnoRuntimePlatform DetectPlatform()
+	{
+#if HAS_UNO
+		if (OperatingSystem.IsBrowser())
+		{
+			return UnoRuntimePlatform.Wasm;
+		}
+
+		if (OperatingSystem.IsAndroid())
+		{
+			return UnoRuntimePlatform.Android;
+		}
+
+		if (OperatingSystem.IsTvOS())
+		{
+			return UnoRuntimePlatform.TvOS;
+		}
+
+		if (OperatingSystem.IsIOS())
+		{
+			return UnoRuntimePlatform.IOS;
+		}
+
+		if (Microsoft.UI.Xaml.Application.Current.Host is not { } host)
+		{
+			return UnoRuntimePlatform.Islands;
+		}
+
+		return host.GetType().Assembly.GetName().Name switch
+		{
+			"Uno.UI.Runtime.Win32" => UnoRuntimePlatform.Win32,
+			"Uno.UI.Runtime.X11" => UnoRuntimePlatform.X11,
+			"Uno.UI.Runtime.Wayland" => UnoRuntimePlatform.Wayland,
+			"Uno.UI.Runtime.MacOS" => UnoRuntimePlatform.MacOS,
+			"Uno.UI.Runtime.Linux.FrameBuffer" => UnoRuntimePlatform.FrameBuffer,
+			"Uno.UI.Runtime.Headless" => UnoRuntimePlatform.Headless,
+			var name => throw new AssertFailedException($"Unmapped host assembly {name}"),
+		};
+#else
+		return UnoRuntimePlatform.WinAppSDK;
+#endif
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Desktop_Then_IsDesktop()
 	{
 		Assert.IsTrue(RuntimePlatformHelper.Current.IsDesktop());
@@ -42,7 +76,7 @@ public class Given_RuntimePlatformHelper
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMobile)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Mobile)]
 	public void When_Mobile_Then_IsMobile()
 	{
 		Assert.IsTrue(RuntimePlatformHelper.Current.IsMobile());
@@ -62,7 +96,7 @@ public class Given_RuntimePlatformHelper
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_Uno_Renders_Then_Exactly_One_Renderer()
 	{
 		var xamlRoot = TestServices.WindowHelper.XamlRoot;
@@ -71,8 +105,8 @@ public class Given_RuntimePlatformHelper
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)]
-	public void When_WindowsAppSdk_Then_No_Uno_Renderer()
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
+	public void When_WinAppSDK_Then_No_Uno_Renderer()
 	{
 		var xamlRoot = TestServices.WindowHelper.XamlRoot;
 
