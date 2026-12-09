@@ -220,7 +220,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		// Uno re-resolves at Loading here; WinUI's Enter returns early as the element keeps its own theme.
 		public async Task When_Element_With_Own_Theme_Moves_Under_Overriding_Ancestor()
 		{
