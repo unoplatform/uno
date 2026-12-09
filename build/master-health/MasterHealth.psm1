@@ -10,6 +10,9 @@ $script:DefinitionId = 5 # Uno.UI - CI
 $script:MarkerPrefix = '<!-- master-health '
 $script:FlakyMarker = '<!-- master-health-flaky -->'
 $script:StatusMarkerPrefix = '<!-- master-health-status '
+# How far behind the newest build a build may be and still count. Older ones may have run lanes
+# that no longer exist, and would make a suspect range span months.
+$script:BuildWindow = [timespan]::FromDays(7)
 
 # Messages that point at the agent, network or hosting rather than at the code.
 $script:InfraPatterns = @(
@@ -173,7 +176,7 @@ function Get-BuildFailures {
 		$platform = Get-PlatformName (Get-Prop $run 'name' "Test run $(Get-Prop $result 'runId')")
 		Add-Unique $f.Phases $phaseId
 		Add-Unique $f.Platforms $platform
-		$f.Results.Add([pscustomobject]@{ RunId = Get-Prop $result 'runId'; ResultId = Get-Prop $result 'id'; Platform = $platform })
+		$f.Results.Add([pscustomobject]@{ RunId = Get-Prop $result 'runId'; ResultId = Get-Prop $result 'id'; Platform = $platform; Phase = $phaseId })
 	}
 
 	foreach ($job in @($records | Where-Object { $_.type -eq 'Job' -and $_.result -eq 'failed' })) {
@@ -244,6 +247,7 @@ function New-BuildSnapshot {
 		QueueTime  = Format-UtcDate (Get-Prop $Build 'queueTime')
 		FinishTime = "$(Get-Prop $Build 'finishTime' '')"
 		Result     = "$($Build.result)"
+		Reason     = "$(Get-Prop $Build 'reason' '')"
 		Failures   = $failures
 		Signatures = @($failures | ForEach-Object Signature)
 		RanPhases  = @(Get-RanPhases $Timeline)
@@ -278,36 +282,6 @@ function Test-HasSignature {
 	$false
 }
 
-# A failure counts once it shows up in the newest builds in a row: two for code, three for
-# infrastructure, which flickers more and is less often ours to fix.
-function Get-ConfirmedFailures {
-	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [int]$Consecutive = 2, [int]$InfraConsecutive = 3)
-	if ($Builds.Count -eq 0) { return }
-	foreach ($f in @($Builds[0].Failures)) {
-		$need = if ($f.IsInfra) { $InfraConsecutive } else { $Consecutive }
-		# One failure can span lanes; each lane has to repeat on its own to count.
-		$lanes = if (@($f.Phases).Count -gt 0) { @($f.Phases | ForEach-Object { , @($_) }) } else { , @() }
-		$confirmedLanes = @()
-		$best = @()
-		foreach ($lane in $lanes) {
-			$streak = @()
-			foreach ($b in $Builds) {
-				if (-not (Test-HasSignature $b $f.Signature $lane)) { break }
-				$streak += $b.Id
-			}
-			if ($streak.Count -ge $need) {
-				$confirmedLanes += $lane
-				if ($streak.Count -gt $best.Count) { $best = $streak }
-			}
-		}
-		if ($confirmedLanes.Count -gt 0) {
-			$c = $f.PSObject.Copy()
-			if (@($f.Phases).Count -gt 0) { $c.Phases = @($confirmedLanes | ForEach-Object { $_ }) }
-			$c | Add-Member -NotePropertyName FailingBuilds -NotePropertyValue $best -Force -PassThru
-		}
-	}
-}
-
 function Test-PhasesRan {
 	param($Build, [string[]]$Phases)
 	$ran = @(Get-Prop $Build 'RanPhases' @())
@@ -315,18 +289,97 @@ function Test-PhasesRan {
 	$true
 }
 
-# The newest failing build of the streak's start, and the build before it where the same
-# phases ran without the failure. Between their commits is where the break came in.
-function Get-SuspectRange {
-	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure)
+# The builds queued within $MaxAge of the newest one. Builds without a queue time are kept.
+function Select-BuildWindow {
+	param([AllowEmptyCollection()][object[]]$Builds = @(), [timespan]$MaxAge = $script:BuildWindow)
+	$dates = @($Builds | ForEach-Object { ConvertTo-UtcDate (Get-Prop $_ 'QueueTime') } | Where-Object { $_ } | Sort-Object -Descending)
+	if ($dates.Count -eq 0) { return @($Builds) }
+	$since = $dates[0] - $MaxAge
+	@($Builds | Where-Object { $d = ConvertTo-UtcDate (Get-Prop $_ 'QueueTime'); -not $d -or $d -ge $since })
+}
+
+# Builds that skipped the phases (push builds skip the nightly-only lanes) say nothing either way.
+function Get-BuildsThatRan {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [string[]]$Phases = @())
+	@($Builds | Where-Object { Test-PhasesRan $_ $Phases })
+}
+
+# A failure counts once it shows up in the newest builds that ran its lane, in a row: two for
+# code, three for infrastructure, which flickers more and is less often ours to fix. Builds that
+# skipped the lane (push builds skip the nightly-only lanes) neither extend nor break the streak.
+# Builds older than the window don't count, so a lane only old builds ran is never confirmed.
+function Get-ConfirmedFailures {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [int]$Consecutive = 2, [int]$InfraConsecutive = 3, [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
+	$seen = @{}
+	foreach ($build in $Builds) {
+		foreach ($f in @($build.Failures)) {
+			if ($seen.ContainsKey($f.Signature)) { continue }
+			$seen[$f.Signature] = $true
+			$need = if ($f.IsInfra) { $InfraConsecutive } else { $Consecutive }
+			# One failure can span lanes, and older builds may have failed it in lanes this one skipped;
+			# each lane has to repeat on its own to count.
+			$phases = @($Builds | ForEach-Object { @(Get-Prop $_ 'Failures' @()) } | Where-Object { $_.Signature -eq $f.Signature } | ForEach-Object { @($_.Phases) } | Select-Object -Unique)
+			$lanes = if ($phases.Count -gt 0) { @($phases | ForEach-Object { , @($_) }) } else { , @() }
+			$confirmedLanes = @()
+			$best = @()
+			foreach ($lane in $lanes) {
+				$streak = @()
+				foreach ($b in (Get-BuildsThatRan -Builds $Builds -Phases $lane)) {
+					if (-not (Test-HasSignature $b $f.Signature $lane)) { break }
+					$streak += $b.Id
+				}
+				if ($streak.Count -ge $need) {
+					$confirmedLanes += $lane
+					if ($streak.Count -gt $best.Count) { $best = $streak }
+				}
+			}
+			if ($confirmedLanes.Count -gt 0) {
+				$c = $f.PSObject.Copy()
+				if ($phases.Count -gt 0) {
+					$lanePhases = @($confirmedLanes | ForEach-Object { $_ })
+					# Title, platforms and evidence come from the newest build that failed it in a confirmed
+					# lane, not from a newer one where it only flickered in another lane.
+					$newest = Get-NewestFailingBuild -Builds $Builds -Failure ([pscustomobject]@{ Signature = $f.Signature; Phases = $lanePhases })
+					$c = @($newest.Failures | Where-Object Signature -EQ $f.Signature)[0].PSObject.Copy()
+					$c.Phases = $lanePhases
+					$results = @($c.Results | Where-Object { -not $_.PSObject.Properties['Phase'] -or $lanePhases -contains $_.Phase })
+					if ($results.Count -gt 0) {
+						$c.Results = [System.Collections.Generic.List[object]]::new()
+						$c.Results.AddRange($results)
+						$c.Platforms = New-StringList
+						foreach ($r in $results) { Add-Unique $c.Platforms $r.Platform }
+					}
+				}
+				$c | Add-Member -NotePropertyName FailingBuilds -NotePropertyValue $best -Force -PassThru
+			}
+		}
+	}
+}
+
+# The newest failing build of the streak's start, and the build before it where the lane ran
+# without the failure. Between their commits is where the break came in.
+function Get-LaneRange {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @())
 	$firstBad = $null
-	foreach ($b in $Builds) {
-		if (Test-HasSignature $b $Failure.Signature @($Failure.Phases)) { $firstBad = $b; continue }
-		if (-not $firstBad) { continue }
-		if (Test-PhasesRan $b @($Failure.Phases)) { return [pscustomobject]@{ FirstBad = $firstBad; Good = $b } }
-		break
+	foreach ($b in (Get-BuildsThatRan -Builds $Builds -Phases $Phases)) {
+		if (Test-HasSignature $b $Signature $Phases) { $firstBad = $b; continue }
+		if ($firstBad) { return [pscustomobject]@{ FirstBad = $firstBad; Good = $b } }
 	}
 	[pscustomobject]@{ FirstBad = $firstBad; Good = $null }
+}
+
+# Each lane gets its own range, as a nightly-only lane runs far less often than a push lane, and
+# the tightest one wins: with one cause behind every lane, the bad commit is in each lane's range.
+function Get-SuspectRange {
+	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure, [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
+	$lanes = [System.Collections.Generic.List[object]]::new()
+	if (@($Failure.Phases).Count -gt 0) { foreach ($p in @($Failure.Phases)) { $lanes.Add(@($p)) } } else { $lanes.Add(@()) }
+	$ranges = @(foreach ($lane in $lanes) { Get-LaneRange -Builds $Builds -Signature $Failure.Signature -Phases $lane })
+	# $Builds is newest first: the newest good build, then the oldest first failing one.
+	$best = $ranges | Sort-Object @{ Expression = { if ($_.Good) { 0 } else { 1 } } }, @{ Expression = { if ($_.Good) { $Builds.IndexOf($_.Good) } else { 0 } } }, @{ Expression = { if ($_.FirstBad) { $Builds.IndexOf($_.FirstBad) } else { -1 } }; Descending = $true } | Select-Object -First 1
+	if ($best) { $best } else { [pscustomobject]@{ FirstBad = $null; Good = $null } }
 }
 
 # Failures in the same lane that broke between the same two builds almost always share a
@@ -376,9 +429,42 @@ function Get-LanePasses {
 	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
 }
 
-# Recovered once the newest builds that ran the lane's tests passed it; builds that skipped it or
-# failed before its tests ran don't count.
+# Nightly-only lanes never run on PRs, so only the master nightlies (and manual builds) can show
+# them passing again. One that ran the lane cleanly after the oldest failure in the window came
+# between failures, as the streak holds the newest builds: the failure comes and goes. Passes from
+# before the oldest failure are the time before the break, so they don't count.
+function Get-NightlyLanePasses {
+	param([Parameter(Mandatory)][string[]]$Signatures, [string[]]$Phases = @(), [AllowEmptyCollection()][object[]]$Builds = @(), [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
+	$isNightly = { param($b) "$(Get-Prop $b 'Reason' '')" -in 'schedule', 'manual' }
+	$ran = [System.Collections.Generic.List[object]]::new()
+	$passed = [System.Collections.Generic.List[object]]::new()
+	foreach ($lane in $Phases) {
+		if (@($Builds | Where-Object { -not (& $isNightly $_) -and @(Get-Prop $_ 'RanPhases' @()) -contains $lane }).Count -gt 0) { continue }
+		$failing = @($Builds | Where-Object { $b = $_; @($Signatures | Where-Object { Test-HasSignature $b $_ @($lane) }).Count -gt 0 })
+		if ($failing.Count -eq 0) { continue }
+		$oldest = $Builds.IndexOf($failing[-1])
+		foreach ($b in @($Builds | Select-Object -First $oldest)) {
+			if (-not (& $isNightly $b) -or -not (Test-LaneRanTests $b @($lane))) { continue }
+			if (-not $ran.Contains($b)) { $ran.Add($b) }
+			if (@($Signatures | Where-Object { Test-HasSignature $b $_ @($lane) }).Count -eq 0 -and -not $passed.Contains($b)) { $passed.Add($b) }
+		}
+	}
+	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
+}
+
+# Recovered once, in each lane, the newest builds that ran the lane's tests passed it; builds that
+# skipped it or failed before its tests ran don't count.
 function Test-Recovered {
+	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
+	if ($Phases.Count -eq 0) { return Test-LaneRecovered -Builds $Builds -Signature $Signature -Phases @() -Clean $Clean }
+	foreach ($p in $Phases) {
+		if (-not (Test-LaneRecovered -Builds $Builds -Signature $Signature -Phases @($p) -Clean $Clean)) { return $false }
+	}
+	$true
+}
+
+function Test-LaneRecovered {
 	param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Builds, [Parameter(Mandatory)][string]$Signature, [string[]]$Phases = @(), [int]$Clean = 2)
 	$ran = @($Builds | Where-Object { Test-LaneRanTests $_ $Phases } | Select-Object -First $Clean)
 	if ($ran.Count -lt $Clean) { return $false }
@@ -440,6 +526,11 @@ function Read-IssueMarker {
 	try { $m.Groups[1].Value | ConvertFrom-Json } catch { $null }
 }
 
+function Get-NewestFailingBuild {
+	param([Parameter(Mandatory)][object[]]$Builds, [Parameter(Mandatory)]$Failure)
+	$Builds | Where-Object { Test-HasSignature $_ $Failure.Signature @($Failure.Phases) } | Select-Object -First 1
+}
+
 function Format-BuildLink {
 	param($Build)
 	"[$($Build.Number)]($($Build.Url)) (``$("$($Build.Sha)".Substring(0, [Math]::Min(10, "$($Build.Sha)".Length)))``)"
@@ -460,7 +551,7 @@ function Format-BreakDetails {
 	$failing = @($Builds | Where-Object { Test-HasSignature $_ $Failure.Signature @($Failure.Phases) })
 	$streak = @(Get-Prop $Failure 'FailingBuilds' @($failing | ForEach-Object Id)).Count
 	$lines = [System.Collections.Generic.List[string]]::new()
-	$lines.Add("Failed in the last **$streak consecutive** ``master`` builds that ran it. Latest: $(Format-BuildLink $Builds[0]).")
+	$lines.Add("Failed in the last **$streak consecutive** ``master`` builds that ran it. Latest: $(Format-BuildLink (Get-NewestFailingBuild -Builds $Builds -Failure $Failure)).")
 	$lines.Add('')
 	if ($LanePasses -and $LanePasses.Passed -gt 0) {
 		$lines.Add("**Intermittent:** $($LanePasses.Passed) of the $($LanePasses.Ran) later builds that ran this lane passed, e.g. $(@($LanePasses.Builds | ForEach-Object { Format-BuildLink $_ }) -join ', '). Likely a flaky test or an environment-dependent bug rather than a break, so it gets no fix attempt.")
@@ -510,7 +601,7 @@ function Format-BreakDetails {
 		$lines.Add("Suspect commits: https://github.com/$Repo/compare/$($Range.Good.Sha)...$($Range.FirstBad.Sha)")
 	}
 	else {
-		$lines.Add("It failed in every build checked, so the change that broke it is older than $(Format-BuildLink $Builds[-1]).")
+		$lines.Add("It failed in every build checked that ran it, so the change that broke it is older than $(Format-BuildLink $failing[-1]).")
 	}
 	$lines.Add('')
 	$lines.Add('Failing builds, newest first:')
@@ -561,6 +652,15 @@ function Get-LogExcerpt {
 
 #region publishing decisions
 
+# The newest push builds plus the newest nightlies, which alone run the nightly-only lanes, newest
+# first, without those too far behind the newest to count.
+function Select-HealthBuilds {
+	param([AllowEmptyCollection()][object[]]$Recent = @(), [AllowEmptyCollection()][object[]]$Nightly = @(), [timespan]$MaxAge = $script:BuildWindow)
+	$all = @(@(@($Recent) + @($Nightly)) | Where-Object { $_ } | Group-Object { "$($_.id)" } | ForEach-Object { $_.Group[0] } |
+			Sort-Object { ConvertTo-UtcDate (Get-Prop $_ 'queueTime') } -Descending)
+	Select-BuildWindow -Builds $all -MaxAge $MaxAge
+}
+
 # Never drops a tracked signature (recovery depends on all of them). Over the budget they shrink
 # to short hashes instead; only the fix attempt history is trimmed.
 function Format-StatusMarker {
@@ -605,6 +705,8 @@ function Format-StatusBody {
 		[object[]]$Breaks = @(),
 		[object[]]$Intermittent = @(),
 		[object[]]$Lingering = @(),
+		# Tracked in the marker only: lanes of a signature that is a current break.
+		[object[]]$Folded = @(),
 		[string[]]$Attempted = @(),
 		[object[]]$Builds = @(),
 		[string]$RunUrl)
@@ -644,7 +746,7 @@ function Format-StatusBody {
 	$by = if ($RunUrl) { "[master health workflow]($RunUrl)" } else { 'master health workflow' }
 	$lines.Add("_Maintained by the $by. It rewrites this issue on every run, closes it once every break has passed again, and opens a new one on the next failure._")
 	$lines.Add('')
-	$marker = Format-StatusMarker -Breaks (@($Breaks) + @($Lingering)) -Attempted $Attempted
+	$marker = Format-StatusMarker -Breaks (@($Breaks) + @($Lingering) + @($Folded)) -Attempted $Attempted
 	# The marker goes last and is never cut: without it the next run would not find this issue.
 	(Limit-Text ($lines -join "`n") ([Math]::Max(0, 65000 - $marker.Length - 2))) + "`n`n" + $marker
 }
@@ -652,6 +754,24 @@ function Format-StatusBody {
 function Get-AttemptId {
 	param($Break, [string]$Signature)
 	"$((@($Break.phases) | Sort-Object) -join ',')|$Signature"
+}
+
+function Test-SameSignature {
+	param([string]$A, [string]$B)
+	$A -eq $B -or (Test-SignatureMatch $A $B) -or (Test-SignatureMatch $B $A)
+}
+
+# Two attempt ids overlap when they name the same signature and share a lane: one break whose
+# lanes changed (a nightly lane joined or recovered first), which needs no second attempt.
+function Test-AttemptOverlap {
+	param([string]$A, [string]$B)
+	$left = $A -split '\|', 2
+	$right = $B -split '\|', 2
+	if ($left.Count -lt 2 -or $right.Count -lt 2 -or -not (Test-SameSignature $left[1] $right[1])) { return $false }
+	$pa = @($left[0] -split ',' | Where-Object { $_ })
+	$pb = @($right[0] -split ',' | Where-Object { $_ })
+	if ($pa.Count -eq 0 -or $pb.Count -eq 0) { return $pa.Count -eq $pb.Count }
+	@($pa | Where-Object { $pb -contains $_ }).Count -gt 0
 }
 
 # One issue tracks every break on master while it lasts. Returns what publish should do with it,
@@ -672,34 +792,71 @@ function Select-StatusAction {
 	$breaks = @($Confirmed | Where-Object { -not (Get-Prop $_ 'intermittent' $false) })
 	$intermittent = @($Confirmed | Where-Object { Get-Prop $_ 'intermittent' $false })
 	$current = @($Confirmed | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_; Get-AttemptId $b (Get-SignatureHash "$_") } })
-	# Every earlier signature stays until it is confirmed again in the same lane or that lane passes twice.
-	$lingering = @(foreach ($prev in @(Get-Prop $marker 'breaks' @())) {
-			$left = @($prev.signatures | Where-Object { $current -notcontains (Get-AttemptId $prev $_) -and -not (Test-Recovered -Builds $Builds -Signature $_ -Phases @($prev.phases) -Clean $RecoveryBuilds) })
-			if ($left.Count -gt 0) { [pscustomobject]@{ title = $prev.title; signatures = $left; phases = @($prev.phases) } }
-		})
+	$hasSignature = { param($Items, [string]$Sig, [string]$Lane) @($Items | Where-Object { (-not $Lane -or @($_.phases) -contains $Lane) -and @($_.signatures | Where-Object { Test-SameSignature "$_" $Sig }).Count -gt 0 }).Count -gt 0 }
+
+	# Every earlier signature stays, lane by lane, until it is confirmed again in that lane or the lane
+	# passes twice. One that is a current break shows only there; its other open lanes are kept out of sight.
+	$lingering = [System.Collections.Generic.List[object]]::new()
+	$folded = [System.Collections.Generic.List[object]]::new()
+	foreach ($prev in @(Get-Prop $marker 'breaks' @())) {
+		$phases = @($prev.phases)
+		$show = [ordered]@{}
+		$fold = [ordered]@{}
+		foreach ($sig in @($prev.signatures)) {
+			if ($phases.Count -eq 0) {
+				$lanes = @()
+				$open = $current -notcontains (Get-AttemptId $prev $sig) -and -not (Test-Recovered -Builds $Builds -Signature $sig -Phases @() -Clean $RecoveryBuilds)
+			}
+			else {
+				$lanes = @($phases | Where-Object { -not (& $hasSignature $Confirmed "$sig" $_) -and -not (Test-Recovered -Builds $Builds -Signature $sig -Phases @($_) -Clean $RecoveryBuilds) })
+				$open = $lanes.Count -gt 0
+			}
+			if (-not $open) { continue }
+			if (& $hasSignature $breaks "$sig" $null) { $fold["$sig"] = $lanes } else { $show["$sig"] = $lanes }
+		}
+		foreach ($pair in @(@($show, $lingering), @($fold, $folded))) {
+			$map = $pair[0]
+			if ($map.Count -eq 0) { continue }
+			$used = @($map.Values | ForEach-Object { $_ })
+			$pair[1].Add([pscustomobject]@{ title = $prev.title; signatures = @($map.Keys); phases = @($phases | Where-Object { $used -contains $_ }) })
+		}
+	}
 
 	$action = if ($status) {
-		if ($breaks.Count -eq 0 -and $lingering.Count -eq 0) { 'close' } else { 'update' }
+		if ($breaks.Count -eq 0 -and $lingering.Count -eq 0 -and $folded.Count -eq 0) { 'close' } else { 'update' }
 	}
 	elseif ($breaks.Count -gt 0) { 'create' }
 	else { 'none' }
 
-	# Attempts are per lane and signature, and forgotten once the signature is no longer tracked,
-	# so the same test breaking again later, or in another lane, gets its own attempt.
-	$tracked = @(@($breaks) + @($lingering) | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_ } })
+	# Attempts are per signature and lane, and forgotten once the signature is no longer tracked
+	# there, so the same test breaking again later, or in an unrelated lane, gets its own attempt.
+	$tracked = @(@($breaks) + @($lingering) + @($folded) | ForEach-Object { $b = $_; @($b.signatures) | ForEach-Object { Get-AttemptId $b $_ } })
 	$attempted = [System.Collections.Generic.List[string]]::new()
-	if ($action -ne 'create') { foreach ($a in @(Get-Prop $marker 'attempted' @())) { if ($tracked -contains "$a") { $attempted.Add("$a") } } }
+	if ($action -ne 'create') {
+		foreach ($a in @(Get-Prop $marker 'attempted' @())) {
+			if (@($tracked | Where-Object { Test-AttemptOverlap "$a" $_ }).Count -gt 0) { $attempted.Add("$a") }
+		}
+	}
+	$isAttempted = { param([string]$Id) @($attempted | Where-Object { Test-AttemptOverlap $_ $Id }).Count -gt 0 }
 	$fixes = @(if ($action -in 'create', 'update') {
-			$breaks | Where-Object { $b = $_; -not $b.isInfra -and @($b.signatures | Where-Object { $attempted.Contains((Get-AttemptId $b $_)) }).Count -eq 0 } | Select-Object -First $MaxFixes
+			$breaks | Where-Object { $b = $_; -not $b.isInfra -and @($b.signatures | Where-Object { & $isAttempted (Get-AttemptId $b $_) }).Count -eq 0 } | Select-Object -First $MaxFixes
 		})
 	foreach ($f in $fixes) { foreach ($sig in @($f.signatures)) { $attempted.Add((Get-AttemptId $f $sig)) } }
+	# Record the lanes an attempted break has now, so it still overlaps once its first lanes recover.
+	foreach ($b in $breaks) {
+		foreach ($sig in @($b.signatures)) {
+			$id = Get-AttemptId $b $sig
+			if (-not $attempted.Contains($id) -and (& $isAttempted $id)) { $attempted.Add($id) }
+		}
+	}
 
 	[pscustomobject]@{
 		Action       = $action
 		Number       = if ($status) { [int]$status.number } else { $null }
 		Breaks       = $breaks
 		Intermittent = $intermittent
-		Lingering    = $lingering
+		Lingering    = @($lingering)
+		Folded       = @($folded)
 		Attempted    = @($attempted)
 		Fixes        = $fixes
 		Legacy       = $legacy
@@ -747,9 +904,10 @@ function Get-TestObservations {
 	param([Parameter(Mandatory)]$Build, [object[]]$FailedResults = @(), [hashtable]$Runs = @{})
 	$branch = Get-SourceBranch $Build
 	$date = [datetime](Get-Prop $Build 'finishTime' ([datetime]::UtcNow))
+	$nightly = (Test-NightlyBuild $Build)
 	foreach ($f in @(Get-BuildFailures -Timeline ([pscustomobject]@{ records = @() }) -FailedResults $FailedResults -Runs $Runs)) {
 		foreach ($r in @($f.Results | Group-Object Platform | ForEach-Object { $_.Group[0] })) {
-			[pscustomobject]@{ Test = $f.TestName; Branch = $branch; BuildId = [int]$Build.id; Platform = $r.Platform; Date = $date; RunId = $r.RunId; ResultId = $r.ResultId }
+			[pscustomobject]@{ Test = $f.TestName; Branch = $branch; BuildId = [int]$Build.id; Platform = $r.Platform; Date = $date; RunId = $r.RunId; ResultId = $r.ResultId; Nightly = $nightly; Phases = @($f.Phases) }
 		}
 	}
 }
@@ -759,15 +917,36 @@ function Get-TestMethod {
 	$Name -replace '\(.*$', ''
 }
 
+function Test-NightlyBuild {
+	param($Build)
+	"$(Get-Prop $Build 'reason' '')" -eq 'schedule'
+}
+
 # Counts distinct source branches, not builds: a PR that breaks a test and is re-queued ten
 # times is one broken branch, not a flaky test. Data rows of one method count as one test.
+# Nightly-only lanes never run on PR branches, so there a test that failed in some of the
+# nightlies that ran its lane but not all of them counts too.
+# $NightlyRuns: the nightlies read, as { BuildId; PassedPhases }.
 function Get-FlakyTests {
-	param([AllowEmptyCollection()][object[]]$Observations = @(), [int]$MinBranches = 3, [string[]]$Exclude = @())
+	param([AllowEmptyCollection()][object[]]$Observations = @(), [int]$MinBranches = 3, [string[]]$Exclude = @(), [AllowEmptyCollection()][object[]]$NightlyRuns = @(), [int]$MinNightlies = 2)
 	$excluded = @($Exclude | ForEach-Object { Get-TestMethod $_ })
+	# A lane with failed tests ran its tests, even though it didn't pass.
+	$testPhases = @{}
+	foreach ($o in @($Observations | Where-Object { Get-Prop $_ 'Nightly' $false })) {
+		foreach ($p in @(Get-Prop $o 'Phases' @())) { $testPhases["$($o.BuildId)|$p"] = $true }
+	}
 	$Observations | Group-Object { Get-TestMethod $_.Test } | ForEach-Object {
 		if ($excluded -contains $_.Name) { return }
 		$branches = @($_.Group.Branch | Sort-Object -Unique)
-		if ($branches.Count -lt $MinBranches) { return }
+		$nightlyObs = @($_.Group | Where-Object { Get-Prop $_ 'Nightly' $false })
+		$nightlies = @($nightlyObs | ForEach-Object BuildId | Sort-Object -Unique).Count
+		$lanes = @($nightlyObs | ForEach-Object { @(Get-Prop $_ 'Phases' @()) } | Where-Object { $_ } | Sort-Object -Unique)
+		$ran = @($NightlyRuns | Where-Object {
+				$run = $_
+				$lanes.Count -eq 0 -or @($lanes | Where-Object { @($run.PassedPhases) -contains $_ -or $testPhases.ContainsKey("$($run.BuildId)|$_") }).Count -gt 0
+			}).Count
+		$intermittentNightly = $nightlies -ge $MinNightlies -and $nightlies -lt $ran
+		if ($branches.Count -lt $MinBranches -and -not $intermittentNightly) { return }
 		$method = $_.Name
 		$last = $_.Group | Sort-Object Date -Descending | Select-Object -First 1
 		[pscustomobject]@{
@@ -775,6 +954,8 @@ function Get-FlakyTests {
 			Cases       = @($_.Group.Test | Sort-Object -Unique | ForEach-Object { $_.Substring($method.Length) } | Where-Object { $_ })
 			Branches    = $branches.Count
 			Builds      = @($_.Group.BuildId | Sort-Object -Unique).Count
+			Nightlies   = $nightlies
+			NightlyRuns = $ran
 			Platforms   = @($_.Group.Platform | Sort-Object -Unique)
 			OnMaster    = $branches -contains 'master'
 			LastBuildId = $last.BuildId
@@ -916,6 +1097,8 @@ function Format-FlakyReport {
 		[hashtable]$StepLogs = @{},
 		[int]$Days = 7,
 		[int]$BuildCount,
+		[int]$NightlyBuilds = 0,
+		[int]$MinNightlies = 2,
 		[int]$MinBranches = 3,
 		[int]$MinCommits = 1,
 		[int]$MaxRows = 60,
@@ -928,7 +1111,8 @@ function Format-FlakyReport {
 	$lines.Add('')
 	$lines.Add('## Runtime tests')
 	$lines.Add('')
-	$lines.Add("Tests that failed on at least **$MinBranches different branches**, most branches first. ★ = also failed on ``master``. A failure means all 3 in-harness attempts failed in that build.")
+	$nightlyRule = if ($NightlyBuilds -gt 0) { ", or in at least $MinNightlies of the nightly builds that ran it (but not all of them), since only nightlies run some lanes" } else { '' }
+	$lines.Add("Tests that failed on at least **$MinBranches different branches**$nightlyRule, most branches first. ★ = also failed on ``master``. A failure means all 3 in-harness attempts failed in that build.")
 	$lines.Add('')
 	if (@($Flaky).Count -eq 0) {
 		$lines.Add('_Nothing crossed the threshold this week._ 🎉')
@@ -940,7 +1124,10 @@ function Format-FlakyReport {
 		$cases = @(Get-Prop $f 'Cases' @())
 		$caseNote = switch ($cases.Count) { 0 { '' } 1 { ' (1 case)' } default { " ($_ cases)" } }
 		$star = if ($f.OnMaster) { ' ★' } else { '' }
-		$lines.Add("<details><summary><b>$rank. $([System.Net.WebUtility]::HtmlEncode((Get-ShortTestName $f.Test)))</b>$caseNote · $($f.Branches) branches$star · $($f.Builds) builds</summary>")
+		$branchNote = if ($f.Branches -eq 1) { '1 branch' } else { "$($f.Branches) branches" }
+		$nightlies = [int](Get-Prop $f 'Nightlies' 0)
+		$nightlyNote = if ($nightlies -gt 0 -and $NightlyBuilds -gt 0) { " · $nightlies/$(Get-Prop $f 'NightlyRuns' $NightlyBuilds) nightlies" } else { '' }
+		$lines.Add("<details><summary><b>$rank. $([System.Net.WebUtility]::HtmlEncode((Get-ShortTestName $f.Test)))</b>$caseNote · $branchNote$star · $($f.Builds) builds$nightlyNote</summary>")
 		$lines.Add('')
 		$lines.Add("- **Platforms:** $(Format-PlatformSummary @($f.Platforms))")
 		if ($cases.Count -gt 0) {
@@ -1027,9 +1214,10 @@ function Invoke-AdoJson {
 }
 
 function Get-AdoBuilds {
-	param([string]$Branch, [int]$Top = 10, [Nullable[datetime]]$MinTime)
+	param([string]$Branch, [int]$Top = 10, [Nullable[datetime]]$MinTime, [string]$Reason)
 	$q = "definitions=$script:DefinitionId&statusFilter=completed&queryOrder=finishTimeDescending&`$top=$Top&api-version=7.1"
 	if ($Branch) { $q += "&branchName=$([uri]::EscapeDataString($Branch))" }
+	if ($Reason) { $q += "&reasonFilter=$Reason" }
 	if ($MinTime) { $q += "&minTime=$([uri]::EscapeDataString($MinTime.ToUniversalTime().ToString('o')))" }
 	@((Invoke-AdoJson "$script:AdoApi/build/builds?$q").value)
 }
