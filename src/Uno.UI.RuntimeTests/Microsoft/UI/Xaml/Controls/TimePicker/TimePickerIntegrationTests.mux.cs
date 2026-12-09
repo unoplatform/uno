@@ -56,6 +56,7 @@ public class TimePickerIntegrationTests
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformSensitive]
 	public async Task VerifyDefaultProperties()
 	{
 		TimePicker timePicker = null;

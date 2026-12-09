@@ -90,6 +90,7 @@ public class Given_RelativeUriRewrite
 	// asset resolved - When_Local_Resource_On_UriSource_Loads is the case that fails when it does not.
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformSensitive]
 	public async Task When_Local_Resource_Uri_Loads()
 	{
 		var SUT = new RelativeUriRewritePage();
@@ -106,6 +107,7 @@ public class Given_RelativeUriRewrite
 	/// </summary>
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformSensitive]
 	public async Task When_Local_Resource_On_UriSource_Loads()
 	{
 		var SUT = new RelativeUriRewritePage();
@@ -119,6 +121,7 @@ public class Given_RelativeUriRewrite
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformSensitive]
 	public async Task When_BitmapIcon_With_Relative_Uri_Loads()
 	{
 		var SUT = new RelativeUriRewritePage();
