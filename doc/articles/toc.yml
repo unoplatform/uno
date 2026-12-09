@@ -514,6 +514,8 @@
       href: external/studio-docs/App/toc.yml
     - name: Agent
       href: external/studio-docs/Agent/toc.yml
+    - name: Agent Plugin
+      href: external/studio/doc/toc.yml
     - name: Uno MCPs
       href: xref:Uno.Features.Uno.MCPs
     - name: Hot Reload
