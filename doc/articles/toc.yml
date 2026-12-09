@@ -411,6 +411,8 @@
         href: uno-development/contributing-intro.md
       - name: Code of Conduct
         href: https://github.com/unoplatform/uno/blob/master/CODE_OF_CONDUCT.md
+      - name: AI contribution policy
+        href: https://github.com/unoplatform/uno/blob/master/AI_POLICY.md
       - name: Ways to contribute
         href: uno-development/ways-to-contribute.md
       - name: How Uno works
@@ -475,6 +477,8 @@
         href: contributing/guidelines/issue-triage.md
       - name: Guidelines for implementing a new WinUI/WinRT feature
         href: contributing/guidelines/implementing-a-new-winui-winrt-feature.md
+      - name: Porting from WinUI
+        href: contributing/guidelines/porting-from-winui.md
       - name: Adding documentation
         href: uno-development/doc-on-docs.md
       - name: DocFX
