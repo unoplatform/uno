@@ -210,12 +210,23 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
-	public async Task When_Text_Mode_Changes_With_The_Shaping_Kept()
+	public async Task When_Trimming_Changes_With_The_Shaping_Kept(bool inRun)
 	{
-		// The first paragraph has no strong character, the whole text a right-to-left one. Clip trimming takes the block off
-		// the plain-text path, which reads only the first paragraph. Neither change shapes the text again.
-		var sut = new TextBlock { Text = "123\n\u05E9\u05DC\u05D5\u05DD", TextAlignment = TextAlignment.DetectFromContent, FlowDirection = FlowDirection.LeftToRight };
+		// A digits line, then Hebrew, left to right: the whole text's first strong character is right to left, set through
+		// Text or in a Run. Changing the trimming neither shapes the text again nor moves the detected side.
+		const string text = "123\n\u05E9\u05DC\u05D5\u05DD";
+		var sut = new TextBlock { TextAlignment = TextAlignment.DetectFromContent, FlowDirection = FlowDirection.LeftToRight };
+		if (inRun)
+		{
+			sut.Inlines.Add(new Run { Text = text });
+		}
+		else
+		{
+			sut.Text = text;
+		}
 
 		try
 		{
@@ -224,15 +235,15 @@ public partial class Given_TextAlignment_DetectFromContent
 			await WindowHelper.WaitForIdle();
 			var shaped = (UnicodeText)sut.ParsedText;
 			Assert.IsTrue(shaped.KeepsShaping, "The layout keeps no shaping.");
-			Assert.AreEqual(TextAlignment.Left, shaped.TextAlignment, "Plain text: the first paragraph");
+			Assert.AreEqual(TextAlignment.Right, shaped.TextAlignment, "Before any trimming change");
 
-			foreach (var (trimming, expected) in new[] { (TextTrimming.Clip, TextAlignment.Right), (TextTrimming.None, TextAlignment.Left), (TextTrimming.Clip, TextAlignment.Right) })
+			foreach (var trimming in new[] { TextTrimming.Clip, TextTrimming.None, TextTrimming.Clip })
 			{
 				sut.TextTrimming = trimming;
 				sut.UpdateLayout();
 				var layout = (UnicodeText)sut.ParsedText;
 				Assert.IsTrue(layout.SharesShapingWith(shaped), $"TextTrimming.{trimming} shaped the text again.");
-				Assert.AreEqual(expected, layout.TextAlignment, $"TextTrimming.{trimming}");
+				Assert.AreEqual(TextAlignment.Right, layout.TextAlignment, $"TextTrimming.{trimming}");
 			}
 		}
 		finally

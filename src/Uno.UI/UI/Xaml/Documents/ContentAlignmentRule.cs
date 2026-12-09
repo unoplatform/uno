@@ -9,15 +9,8 @@ namespace Microsoft.UI.Xaml.Documents;
 internal enum ContentAlignmentRule
 {
 	/// <summary>
-	/// The first paragraph, which ends at a character of bidi class B (a line feed, a carriage return, U+0085, U+2029;
-	/// not U+2028); without a strong character, the flow direction's start. A TextBlock whose content is its Text, as
-	/// CTextBlock::DetermineTextReadingOrderAndAlignment.
-	/// </summary>
-	FirstParagraph,
-
-	/// <summary>
-	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock built from
-	/// inlines, LineBreak included, as TextStore::DetermineParagraphTextReadingOrder.
+	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock, from its
+	/// Text or its inlines, LineBreak included, as TextStore::DetermineParagraphTextReadingOrder.
 	/// </summary>
 	WholeText,
 
