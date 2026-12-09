@@ -15,7 +15,7 @@ public class Given_AndroidPointerHelpers
 	private const int InjectedDeviceId = -1;
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27234")]
 	public void When_Injected_Touches_Then_Each_Touch_Is_A_Distinct_Pointer()
 	{
@@ -28,7 +28,7 @@ public class Given_AndroidPointerHelpers
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	public void When_Device_Touches_Then_PointerId_Combines_Native_Id_And_DeviceId()
 	{
 		// The native id goes in bits 23 to 30, the DeviceId below it
