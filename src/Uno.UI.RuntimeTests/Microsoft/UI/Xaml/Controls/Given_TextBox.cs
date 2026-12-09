@@ -27,9 +27,8 @@ using Combinatorial.MSTest;
 
 using Colors = Microsoft.UI.Colors;
 
-#if WINAPPSDK
 using Uno.UI.Extensions;
-#elif __SKIA__
+#if __SKIA__
 using Uno.ApplicationModel.DataTransfer;
 using Uno.Foundation.Extensibility;
 #endif
@@ -46,6 +45,7 @@ using CorePhysicalKeyStatus = Windows.UI.Core.CorePhysicalKeyStatus;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
 	[TestClass]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public partial class Given_TextBox
 	{
@@ -126,6 +126,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_BorderThickness_Zero()
 		{
 			var grid = new Grid
@@ -158,6 +159,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_IsEnabled_With_Text_Changes()
 		{
 			var grid = new Grid
@@ -179,7 +181,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.Load(grid);
 
 			// Get element marked "ContentElement" from template of textBox
-			var contentElement = textBox.FindFirstChild<ScrollViewer>(tb => tb.Name == "ContentElement");
+			var contentElement = textBox.FindFirstDescendant<ScrollViewer>(tb => tb.Name == "ContentElement");
 
 			var enabledScreenshot = await UITestHelper.ScreenShot(contentElement);
 
@@ -230,7 +232,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			WindowHelper.WindowContent = textBox;
 			await WindowHelper.WaitForLoaded(textBox);
 
-			var placeholderTextContentPresenter = textBox.FindFirstChild<TextBlock>(tb => tb.Name == "PlaceholderTextContentPresenter");
+			var placeholderTextContentPresenter = textBox.FindFirstDescendant<TextBlock>(tb => tb.Name == "PlaceholderTextContentPresenter");
 			Assert.IsNotNull(placeholderTextContentPresenter);
 
 			var lightThemeForeground = TestsColorHelper.ToColor("#9E000000");
@@ -1204,6 +1206,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow(14)]
 		[DataRow(20)]
 		public async Task When_SpellCheck_Squiggle_Is_Below_Descenders(double fontSize)
@@ -1236,6 +1239,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_SpellCheck_Squiggle_Scrolled_Out_Of_View()
 		{
 			var SUT = new TextBox

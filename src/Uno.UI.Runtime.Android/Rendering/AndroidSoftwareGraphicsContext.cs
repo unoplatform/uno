@@ -76,7 +76,7 @@ internal sealed class AndroidSoftwareGraphicsContext : ISwapChain
 		return _target!;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (_buffer is null)
 		{

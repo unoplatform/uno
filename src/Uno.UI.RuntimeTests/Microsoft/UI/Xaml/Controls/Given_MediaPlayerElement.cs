@@ -26,6 +26,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 // GPU-less host, WARP rasterizes on every core and the player's TLS handshake to the video times out, so the tests
 // would measure the agent's spare CPU rather than the element.
 [BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+[PlatformSensitive]
 public partial class Given_MediaPlayerElement
 {
 	private static readonly Uri TestVideoUrl = new Uri("https://uno-assets.platform.uno/tests/uno/big_buck_bunny_720p_5mb.mp4");
@@ -704,7 +705,7 @@ public partial class Given_MediaPlayerElement
 		await WindowHelper.WaitForLoaded(sut, static e => e.IsLoaded);
 		await WindowHelper.WaitForIdle();
 
-		var presenter = sut.FindFirstChild<MediaPlayerPresenter>();
+		var presenter = sut.FindFirstDescendant<MediaPlayerPresenter>();
 		Assert.IsNotNull(presenter);
 		Assert.AreEqual(Visibility.Collapsed, presenter.Visibility);
 	}
@@ -724,7 +725,7 @@ public partial class Given_MediaPlayerElement
 			var fullWindowContent = sut.XamlRoot!.VisualTree.FullWindowMediaRoot.Child;
 			Assert.IsNotNull(fullWindowContent);
 
-			var presenter = fullWindowContent.FindFirstChild<MediaPlayerPresenter>();
+			var presenter = fullWindowContent.FindFirstDescendant<MediaPlayerPresenter>();
 			Assert.IsNotNull(presenter);
 			Assert.IsTrue(presenter.IsFullWindow);
 		}
@@ -746,7 +747,7 @@ public partial class Given_MediaPlayerElement
 		{
 			WindowHelper.WindowContent = sut;
 			await WindowHelper.WaitForLoaded(sut, static e => e.IsLoaded);
-			await WindowHelper.WaitFor(() => sut.FindFirstChild<MediaPlayerPresenter>()?.Visibility == Visibility.Visible);
+			await WindowHelper.WaitFor(() => sut.FindFirstDescendant<MediaPlayerPresenter>()?.Visibility == Visibility.Visible);
 
 			var template = sut.Template;
 			sut.Template = null;
@@ -754,7 +755,7 @@ public partial class Given_MediaPlayerElement
 			sut.ApplyTemplate();
 			await WindowHelper.WaitForIdle();
 
-			var presenter = sut.FindFirstChild<MediaPlayerPresenter>();
+			var presenter = sut.FindFirstDescendant<MediaPlayerPresenter>();
 			Assert.IsNotNull(presenter);
 			Assert.AreEqual(Visibility.Visible, presenter.Visibility);
 		}

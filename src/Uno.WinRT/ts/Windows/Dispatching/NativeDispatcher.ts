@@ -4,8 +4,12 @@
 
 		static _isReady: boolean;
 
-		public static init() {
-			const exports = (<any>globalThis).DotnetExports.UnoUIDispatching.Uno.UI.Dispatching.NativeDispatcher;
+		public static initialize() {
+			const exports = (<any>globalThis).DotnetExports?.UnoUIDispatching?.Uno.UI.Dispatching.NativeDispatcher;
+
+			if (!exports) {
+				throw new Error("NativeDispatcher.initialize() was called before CoreApplication.initializeExports().");
+			}
 
 			NativeDispatcher._dispatcherCallback = (<any>globalThis).Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled()
 				? exports.DispatcherCallbackAsync
