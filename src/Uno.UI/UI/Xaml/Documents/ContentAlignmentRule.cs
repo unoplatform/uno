@@ -6,7 +6,7 @@ namespace Microsoft.UI.Xaml.Documents;
 /// Which text decides the edge that <see cref="TextAlignment.DetectFromContent"/> aligns to: its first strong character,
 /// skipping digits and neutral characters. Measured on WinUI for each control.
 /// </summary>
-internal enum ContentAlignmentRule
+internal enum ContentAlignmentRule : byte
 {
 	/// <summary>
 	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock, from its
