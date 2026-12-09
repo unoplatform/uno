@@ -635,7 +635,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				await TestServices.WindowHelper.WaitForLoaded(presenter);
 
-				var content = presenter.FindFirstChild<ScrollViewer>();
+				var content = presenter.FindFirstDescendant<ScrollViewer>();
 
 				VerifyRelativeContentPosition(horizontalPosition, verticalPosition, content, MarginValue, target);
 			}
@@ -1789,6 +1789,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
 		public Task When_Unbound_FullFlyout_Any() =>
 			When_Unbound_FullFlyout_Impl(skiaFullScreen: false);
 
@@ -2154,6 +2155,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Shared_ContextFlyout_Opened_In_Second_Window()
 		{

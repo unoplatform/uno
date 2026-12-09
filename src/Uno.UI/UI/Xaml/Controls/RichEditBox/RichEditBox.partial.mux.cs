@@ -29,6 +29,8 @@ partial class RichEditBox
 		m_isInitializing = true;
 		m_isAnimatingHeight = false;
 #if HAS_UNO
+		// WinUI resolves the default style of built-in controls from their type metadata.
+		DefaultStyleKey = typeof(RichEditBox);
 		// The native activation factory invokes Initialize after construction.
 		InitializeRichEditBoxCore();
 		Initialize();

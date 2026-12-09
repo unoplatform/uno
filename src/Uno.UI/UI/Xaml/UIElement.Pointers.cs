@@ -29,6 +29,7 @@ using Uno.UI.Xaml.Core;
 using PointerDeviceType = Windows.Devices.Input.PointerDeviceType;
 using MuxPointerDeviceType = Microsoft.UI.Input.PointerDeviceType;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml
 {
@@ -781,7 +782,7 @@ namespace Microsoft.UI.Xaml
 		internal void CompleteGesturesOnTree()
 		{
 			this.CompleteGesture();
-			foreach (var element in this.EnumerateAncestors())
+			foreach (var element in VisualTreeHelper.EnumerateVisualTreeAncestors(this))
 			{
 				(element as UIElement)?.CompleteGesture();
 			}
@@ -967,6 +968,10 @@ namespace Microsoft.UI.Xaml
 				OnDragStartCanceled();
 				throw new TaskCanceledException();
 			}
+
+			// A drag started from a touch hold supersedes the hold's delayed context menu (in WinUI, the drag takes the pointer capture).
+			// This only runs once DragStarting completed: a menu due before that (e.g. a long deferral) still opens.
+			VisualTree.GetContentRootForElement(this)?.InputManager.ContextMenuProcessor.StopContextMenuTimer();
 
 			var dragInfo = new CoreDragInfo(
 				source: ptArgs,

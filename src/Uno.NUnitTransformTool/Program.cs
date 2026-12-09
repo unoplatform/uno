@@ -21,7 +21,7 @@ namespace Uno.ReferenceImplComparer
 			switch (args[0])
 			{
 				case "list-failed":
-					return ListFailedTests(args[1], args[2]);
+					return ListFailedTests(args[1], args[2], report: args.Skip(3).Contains("--report"));
 				case "fail-empty":
 					return FailOnEmptyResults(args[1]);
 			}
@@ -50,7 +50,7 @@ namespace Uno.ReferenceImplComparer
 			return isEmpty ? 1 : 0;
 		}
 
-		private static int ListFailedTests(string inputFile, string outputFile)
+		private static int ListFailedTests(string inputFile, string outputFile, bool report)
 		{
 			var doc = new XmlDocument();
 			doc.LoadXml(File.ReadAllText(inputFile));
@@ -58,9 +58,16 @@ namespace Uno.ReferenceImplComparer
 			var failedNodes = doc.SelectNodes("//test-case[@result='Failed']")!;
 
 			var failedTests = new List<string>();
+			// One annotation per failed case: parameterized cases keep their arguments, so each one is told apart.
+			var annotated = new HashSet<string>();
 			foreach (var failedNode in failedNodes.OfType<XmlElement>())
 			{
 				var name = failedNode.GetAttribute("fullname");
+
+				if (report && annotated.Add(name) && annotated.Count <= MaxAnnotations)
+				{
+					AnnotateFailedTest(name, failedNode.SelectSingleNode("failure/message")?.InnerText);
+				}
 
 				// This is used to remove the test parameters from the test name, which are not used by the nunit-console runner.
 				var simpleName = SimpleNameRegex().Replace(name, "");
@@ -80,6 +87,16 @@ namespace Uno.ReferenceImplComparer
 			// never reached PublishTestResults.
 			Console.WriteLine($"Found {distinctTests.Count} failed tests in {inputFile}.");
 
+			if (annotated.Count > MaxAnnotations)
+			{
+				Annotate($"{annotated.Count - MaxAnnotations} more failed test case(s); see the Tests tab.");
+			}
+
+			if (report && distinctTests.Count > 0)
+			{
+				FailStep();
+			}
+
 			foreach (var failedTest in distinctTests)
 			{
 				Console.WriteLine($"  {failedTest}");
@@ -94,6 +111,52 @@ namespace Uno.ReferenceImplComparer
 			File.WriteAllText(outputFile, string.Join(" | ", distinctTests));
 
 			return 0;
+		}
+
+		// With --report, Azure Pipelines turns these into GitHub check annotations, so the failed tests are the only
+		// errors on the PR's check: the step fails through task.complete rather than an exit code, and the
+		// PublishTestResults steps no longer fail on failed tests.
+		private const int MaxAnnotations = 20;
+
+		private static void AnnotateFailedTest(string name, string? message)
+		{
+			var firstLine = message?.Trim().Split('\n', 2)[0].Trim() ?? "";
+			if (firstLine.Length > 300)
+			{
+				var cut = char.IsHighSurrogate(firstLine[299]) ? 299 : 300;
+				firstLine = firstLine[..cut] + "...";
+			}
+
+			Annotate(string.IsNullOrEmpty(firstLine) ? $"Failed: {name}" : $"Failed: {name}: {firstLine}");
+		}
+
+		private static bool IsAzurePipelines
+			=> string.Equals(Environment.GetEnvironmentVariable("TF_BUILD"), "True", StringComparison.OrdinalIgnoreCase);
+
+		// A first run that a re-run step will judge only warns, and leaves the verdict to that step.
+		private static bool IsRerunPending
+			=> Environment.GetEnvironmentVariable("UNO_HARNESS_RERUN_PENDING") == "true"
+				&& Environment.GetEnvironmentVariable("UITEST_ALLOW_RERUN") == "true";
+
+		private static void FailStep()
+		{
+			if (IsAzurePipelines && !IsRerunPending)
+			{
+				Console.WriteLine("##vso[task.complete result=Failed;]Failed tests");
+			}
+		}
+
+		private static void Annotate(string text)
+		{
+			if (!IsAzurePipelines)
+			{
+				return;
+			}
+
+			var type = IsRerunPending ? "warning" : "error";
+
+			var escaped = text.Replace("%", "%AZP25").Replace("\r", "%0D").Replace("\n", "%0A");
+			Console.WriteLine($"##vso[task.logissue type={type}]{escaped}");
 		}
 
 		[GeneratedRegex(@"\(([^)]*)\)")]

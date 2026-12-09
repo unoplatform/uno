@@ -10,6 +10,6 @@ namespace __Windows.ApplicationModel.Core
 		internal static partial void NativeInitialize();
 
 		[JSImport("globalThis.Windows.ApplicationModel.Core.CoreApplication.initializeExports")]
-		internal static partial Task InitializeExports();
+		internal static partial Task InitializeExportsAsync();
 	}
 }

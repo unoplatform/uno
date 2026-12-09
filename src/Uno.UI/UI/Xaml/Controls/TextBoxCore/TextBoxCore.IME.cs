@@ -351,7 +351,7 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		// leaving _compositionStartIndex/_compositionLength stale.
 		var startIndex = Math.Min(_compositionStartIndex, text.Length);
 		var endIndex = Math.Min(_compositionStartIndex + _compositionLength, text.Length);
-		var replaced = text[..startIndex] + newText + text[endIndex..];
+		var replaced = string.Concat(text.AsSpan(0, startIndex), newText, text.AsSpan(endIndex));
 
 		// Place the caret at the IME-reported cursor position within the composition,
 		// or at the end of the new text if not available. Clamp to valid range

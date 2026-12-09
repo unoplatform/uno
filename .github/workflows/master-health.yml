@@ -1,0 +1,275 @@
+# Watches `master` in Azure DevOps (Uno.UI - CI) and keeps one urgent issue listing every break
+# that repeats in consecutive builds, with the failing steps or runtime tests and their errors.
+# It closes once master passes again. A cheap agent tries to fix each new break and opens a
+# draft PR, or comments its analysis.
+# See build/master-health/README.md.
+#
+# SECURITY - same posture as winui-port-sync.yml:
+#   1. Triggers are `schedule` and `workflow_dispatch` only. The agent's input is evidence
+#      collected from master's own CI logs, which the prompt treats as data. It never reads
+#      issues or comments, which anyone can write.
+#   2. `collect` and `fix` have read-only tokens and no persisted git credentials. The agent
+#      hands a patch and a report to `fix-publish` as an artifact.
+#      RESIDUAL RISK: the agent may run two fixed build commands, and a build runs code. The
+#      API key is in that environment. Keep the key spend-limited and used for nothing else.
+#   3. `publish` and `fix-publish` hold the write token and run no agent and no build.
+#      fix-publish drops any patch that touches anything but product and test code under
+#      src/ (Test-SyncPatchPaths), and opens a PR only when the agent reports a fix.
+#   4. No `id-token: write` anywhere; the action is pinned to a full commit SHA.
+
+name: Master Health
+
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only collect and report; do not touch issues or run the fix agent'
+        required: false
+        type: boolean
+        default: false
+      fix:
+        description: 'Run the fix agent on newly filed issues'
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: master-health
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    name: Collect master failures
+    if: github.repository == 'unoplatform/uno'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Test the tooling
+        shell: pwsh
+        run: ./build/master-health/tests/run.ps1
+
+      - name: Collect
+        shell: pwsh
+        env:
+          # Read-only; checks whether a PR's merge commit includes the first failing commit.
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          ./build/master-health/collect.ps1
+          -OutDir "$env:RUNNER_TEMP/state"
+          -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          -Repo "$env:GITHUB_REPOSITORY"
+
+      - name: Upload state
+        uses: actions/upload-artifact@v7
+        with:
+          name: master-health-state
+          path: ${{ runner.temp }}/state
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: File and update issues
+    needs: collect
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Writes issues; runs no agent and no build.
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      fixes: ${{ steps.publish.outputs.fixes }}
+      has_fixes: ${{ steps.publish.outputs.has_fixes }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Download state
+        uses: actions/download-artifact@v8
+        with:
+          name: master-health-state
+          path: ${{ runner.temp }}/state
+
+      - name: Ensure labels exist
+        continue-on-error: true
+        run: |
+          gh label create master-health --description "Filed by the master health workflow" --color B60205 2>/dev/null || true
+          gh label create priority/urgent --description "Needs attention now" --color D93F0B 2>/dev/null || true
+
+      - name: Publish
+        id: publish
+        shell: pwsh
+        # No fix attempts are recorded on a run that will not make them.
+        run: ./build/master-health/publish.ps1 -StateDir "$env:RUNNER_TEMP/state" -MaxFixes ${{ (github.event_name == 'schedule' || inputs.fix) && 2 || 0 }}
+
+  fix:
+    name: Fix attempt ${{ matrix.fix.key }}
+    needs: publish
+    if: needs.publish.outputs.has_fixes == 'true' && (github.event_name == 'schedule' || inputs.fix)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # Read-only on purpose: this is the job the agent runs in.
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        fix: ${{ fromJSON(needs.publish.outputs.fixes) }}
+    env:
+      ISSUE: ${{ matrix.fix.issue }}
+      KEY: ${{ matrix.fix.key }}
+      GOOD_SHA: ${{ matrix.fix.goodSha }}
+      BAD_SHA: ${{ matrix.fix.badSha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # History without blobs, so the agent can read the suspect commits.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Download state
+        uses: actions/download-artifact@v8
+        with:
+          name: master-health-state
+          path: ${{ runner.temp }}/state
+
+      - name: Build prompt
+        id: prompt
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .master-health | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/state/evidence/$env:KEY.md" .master-health/evidence.md
+          Add-Content .git/info/exclude @('.master-health/', 'fix-report.md')
+          $range = if ($env:GOOD_SHA -and $env:BAD_SHA) {
+            "``$env:GOOD_SHA..$env:BAD_SHA`` (from the last good build to the first failing one)"
+          } else {
+            'unknown: it failed in every build that was checked. Start from the evidence.'
+          }
+          $prompt = (Get-Content -Raw build/master-health/fix-prompt.md).Replace('{{ISSUE}}', $env:ISSUE).Replace('{{RANGE}}', $range)
+          $delimiter = "PROMPT_$([guid]::NewGuid().ToString('N'))"
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value @("prompt<<$delimiter", $prompt, $delimiter)
+
+      - name: Pin .NET version
+        run: cp build/ci/net11/_global.json global.json
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Investigate and fix
+        id: agent
+        continue-on-error: true
+        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        env:
+          BASH_DEFAULT_TIMEOUT_MS: '1800000'
+          BASH_MAX_TIMEOUT_MS: '2400000'
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_CODEREVIEW_KEY }}
+          # The job's read-only token; without it the action would mint an app token via OIDC.
+          github_token: ${{ github.token }}
+          prompt: ${{ steps.prompt.outputs.prompt }}
+          # Spend cap per issue. Going over it fails the step; fix-publish then posts what it has.
+          claude_args: |
+            --model "claude-sonnet-5-5"
+            --max-budget-usd 5
+            --max-turns 60
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git blame:*),Bash(dotnet build src/Uno.UI/Uno.UI.csproj -p:UnoTargetFrameworkOverride=net10.0 -v:q -nologo),Bash(dotnet build src/Uno.UI.RuntimeTests/Uno.UI.RuntimeTests.Generic.csproj -p:UnoTargetFrameworkOverride=net10.0 -v:q -nologo)"
+            --disallowedTools "Edit(**/*.csproj),Edit(**/*.proj),Edit(**/*.shproj),Edit(**/*.projitems),Edit(**/*.props),Edit(**/*.targets),Edit(**/*.tasks),Edit(**/*.sln),Edit(**/*.slnf),Edit(**/*.slnx),Edit(**/*.rsp),Edit(**/Directory.*),Edit(**/global.json),Edit(**/NuGet.config),Edit(**/nuget.config),Edit(**/.editorconfig),Edit(**/.globalconfig),Edit(.github/**),Edit(.claude/**),Edit(build/**),Read(//proc/**)"
+
+      - name: Collect result
+        if: always()
+        env:
+          AGENT_OUTCOME: ${{ steps.agent.outcome }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          git checkout -- global.json 2>/dev/null || true
+          git add -A -- src
+          # Only src/ is taken; fix-publish's Test-SyncPatchPaths is the check that counts.
+          git diff --cached --binary HEAD --output="$RUNNER_TEMP/out/fix.patch" -- src
+          if [ -f fix-report.md ]; then cp fix-report.md "$RUNNER_TEMP/out/"; fi
+          printf '{"agentOutcome":"%s"}\n' "${AGENT_OUTCOME:-skipped}" > "$RUNNER_TEMP/out/status.json"
+          git diff --cached --stat HEAD | tail -n 40
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fix-${{ matrix.fix.key }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          retention-days: 14
+
+  fix-publish:
+    name: Publish fix ${{ matrix.fix.key }}
+    needs: [publish, fix]
+    # Runs even when an agent leg failed, so the issue still hears about it.
+    if: ${{ !cancelled() && needs.publish.outputs.has_fixes == 'true' && needs.fix.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Writes branches, PRs and comments; runs no agent and no build.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        fix: ${{ fromJSON(needs.publish.outputs.fixes) }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ matrix.fix.issue }}
+      KEY: ${{ matrix.fix.key }}
+      BASE_BRANCH: ${{ github.event.repository.default_branch || 'master' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set aside tooling
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          cp -r build/master-health build/winui-sync "$RUNNER_TEMP/tools/"
+
+      - name: Download fix result
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: fix-${{ matrix.fix.key }}
+          path: ${{ runner.temp }}/fix
+
+      - name: Publish
+        shell: pwsh
+        run: >
+          & "$env:RUNNER_TEMP/tools/master-health/publish-fix.ps1"
+          -RepoRoot $env:GITHUB_WORKSPACE
+          -Issue $env:ISSUE
+          -Key $env:KEY
+          -ArtifactDir "$env:RUNNER_TEMP/fix"
+          -BaseBranch $env:BASE_BRANCH
+          -RunUrl "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
