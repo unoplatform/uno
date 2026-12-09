@@ -292,6 +292,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			if (linkPeer is not null)
 			{
 				AssertRect(halfLine2, Unscaled(linkPeer.GetBoundingRectangle()), "The link");
+				Assert.IsFalse(linkPeer.IsOffscreen(), "The link, in view, is on-screen");
+				var point = linkPeer.GetClickablePoint();
+				var unscaled = Unscaled(new Rect(point.X, point.Y, 0, 0));
+				Assert.AreEqual(halfLine2.X, unscaled.X, Tolerance, $"The link's clickable point: {point}");
+				Assert.AreEqual(halfLine2.Y, unscaled.Y, Tolerance, $"The link's clickable point: {point}");
 			}
 
 			// The whole block out: every rect stays, empty.
@@ -305,6 +310,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			if (linkPeer is not null)
 			{
 				Assert.AreEqual(default, linkPeer.GetBoundingRectangle(), "The link, scrolled out");
+				Assert.IsTrue(linkPeer.IsOffscreen(), "The link, scrolled out, is off-screen");
+				Assert.AreEqual(default, linkPeer.GetClickablePoint(), "The link, scrolled out, has no clickable point");
 			}
 		}
 
