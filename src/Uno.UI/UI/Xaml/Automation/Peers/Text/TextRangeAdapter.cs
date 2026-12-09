@@ -540,8 +540,8 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 		var toRoot = _pTextOwner.TransformToVisual(null);
 		for (int current = 0; current < rectangles.Length; current++)
 		{
-			// Transform element-relative bounds into root/world space for the UIA client.
-			var rect = toRoot.TransformBounds(rectangles[current]);
+			// Into root space, clipped as TransformToWorldSpace clips (a fully clipped rect stays, as an empty one).
+			var rect = _pTextOwner.ClipToRootViewport(toRoot.TransformBounds(rectangles[current]));
 
 			flat[4 * current] = rect.X;
 			flat[4 * current + 1] = rect.Y;

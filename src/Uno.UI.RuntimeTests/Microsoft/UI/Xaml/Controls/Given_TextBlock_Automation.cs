@@ -239,6 +239,94 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		}
 
+		// As WinUI's TransformToWorldSpace, a scrolled ScrollViewer clips the rects; a fully clipped one stays, empty.
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_TextBlock_TextPattern_Range_Bounds_Clipped_By_ScrollViewer(bool withLink)
+		{
+			var sut = CreateBlock("", width: 60);
+			sut.Inlines.Clear();
+			sut.Inlines.Add(new Run { Text = "Alpha " });
+			if (withLink)
+			{
+				var link = new Hyperlink();
+				link.Inlines.Add(new Run { Text = "Beta" });
+				sut.Inlines.Add(link);
+			}
+			else
+			{
+				sut.Inlines.Add(new Run { Text = "Beta" });
+			}
+
+			var panel = new StackPanel();
+			panel.Children.Add(sut);
+			panel.Children.Add(new Border { Height = 400 });
+			var viewer = new ScrollViewer
+			{
+				Width = 100,
+				Height = 100,
+				Content = panel,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			await LoadAsync(viewer);
+
+			var provider = GetTextProvider(sut);
+			var linkPeer = withLink ? FrameworkElementAutomationPeer.CreatePeerForElement(sut).GetChildren()!.Single() : null;
+			var viewport = viewer.TransformToVisual(null).TransformBounds(new Rect(0, 0, viewer.ActualWidth, viewer.ActualHeight));
+			// A range ending at the wrap gets a second, empty rect on WinUI, so the first line is read from the document.
+			var line1 = BoundsOf(provider.DocumentRange)[0];
+			var line2 = BoundsOf(RangeOf(provider, 6, 10, 10)).Single();
+			Assert.AreEqual(viewport.Top, line1.Top, Tolerance, $"The first line's top: {Format(new[] { line1 })}");
+
+			// Half the first line out: its rect keeps the visible half, the second line moves up whole.
+			var shift = line1.Height / 2;
+			await ScrollToAsync(viewer, shift);
+			var halfLine2 = new Rect(line2.X, line2.Y - shift, line2.Width, line2.Height);
+			AssertRect(halfLine2, BoundsOf(RangeOf(provider, 6, 10, 10)).Single(), "The second line");
+			var document = BoundsOf(provider.DocumentRange);
+			Assert.HasCount(2, document, Format(document));
+			AssertRect(new Rect(line1.X, viewport.Top, line1.Width, line1.Height - shift), document[0], "The document's first line");
+			AssertRect(halfLine2, document[1], "The document's second line");
+			if (linkPeer is not null)
+			{
+				AssertRect(halfLine2, Unscaled(linkPeer.GetBoundingRectangle()), "The link");
+			}
+
+			// The whole block out: every rect stays, empty.
+			await ScrollToAsync(viewer, sut.ActualHeight + 10);
+			foreach (var (range, count) in new[] { (RangeOf(provider, 6, 10, 10), 1), (provider.DocumentRange, 2) })
+			{
+				var rects = BoundsOf(range);
+				Assert.HasCount(count, rects, Format(rects));
+				Assert.IsTrue(rects.All(r => r == default), $"Every rect is empty: {Format(rects)}");
+			}
+			if (linkPeer is not null)
+			{
+				Assert.AreEqual(default, linkPeer.GetBoundingRectangle(), "The link, scrolled out");
+			}
+		}
+
+		private static async Task ScrollToAsync(ScrollViewer viewer, double offset)
+		{
+			viewer.ChangeView(null, offset, null, disableAnimation: true);
+			for (var i = 0; i < 20 && Math.Abs(viewer.VerticalOffset - offset) > 0.5; i++)
+			{
+				await WindowHelper.WaitForIdle();
+			}
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(offset, viewer.VerticalOffset, 0.5, "The viewer's offset");
+		}
+
+		private static void AssertRect(Rect expected, Rect actual, string what)
+		{
+			Assert.AreEqual(expected.X, actual.X, Tolerance, $"{what}'s left: {Format(new[] { actual })}");
+			Assert.AreEqual(expected.Y, actual.Y, Tolerance, $"{what}'s top: {Format(new[] { actual })}");
+			Assert.AreEqual(expected.Width, actual.Width, Tolerance, $"{what}'s width: {Format(new[] { actual })}");
+			Assert.AreEqual(expected.Height, actual.Height, Tolerance, $"{what}'s height: {Format(new[] { actual })}");
+		}
+
 		// Line moves follow the laid-out lines, including those wrapping produces after a line end.
 		[TestMethod]
 		[DataRow(Script.Latin)]
@@ -511,7 +599,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// A range over a whole line of a Run gets one rect per direction run too, as a range over part of it does and as
 		// any range of Text content does. WinUI's page node gives the whole line one rect there (1 rect, 53.6 wide, for
-		// "ab דה cd"): microsoft/microsoft-ui-xaml#<text-range-bounds-whole-line>.
+		// "ab דה cd"; 1 rect, 50.0 wide, for "אב 12 גד"): microsoft/microsoft-ui-xaml#<text-range-bounds-whole-line>.
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		[DataRow(DirectionRuns.ThreeRuns)]
