@@ -75,9 +75,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private Action _foregroundChanged;
 
 		private Run _reusableRun;
-		private bool _characterSpacingOptsOutOfFastPath;
-		private bool _hasComplexContent;
-		private bool _settingTextFromInlines;
 		private bool _skipInlinesChangedTextSetter;
 		private Range _selection;
 
@@ -211,19 +208,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 				if (!_skipInlinesChangedTextSetter)
 				{
-					// CTextBlock::OnContentChanged: inlines of the app's own make the content complex; setting Text makes it
-					// plain again (below, in OnTextChanged).
-					_settingTextFromInlines = true;
-					try
-					{
-						Text = _inlinesText;
-					}
-					finally
-					{
-						_settingTextFromInlines = false;
-					}
-
-					_hasComplexContent |= Inlines.Count > 0;
+					Text = _inlinesText;
 				}
 
 				if (removed is null || inserted is null)
@@ -376,28 +361,13 @@ namespace Microsoft.UI.Xaml.Controls
 				)
 			);
 
-		internal static object CoerceText(DependencyObject dependencyObject, object baseValue, DependencyPropertyValuePrecedences _)
-		{
-			// Any Text set makes the content plain, the same value included and whatever sets it (CTextBlock::OnPropertySetImpl
-			// runs for every set). The coercion runs for every set too, where the changed callback runs only for a new value.
-			if (dependencyObject is TextBlock { _hasComplexContent: true, _settingTextFromInlines: false } textBlock)
-			{
-				textBlock._hasComplexContent = false;
-				textBlock.InvalidateTextBlock();
-			}
-
-			return baseValue is string
+		internal static object CoerceText(DependencyObject dependencyObject, object baseValue, DependencyPropertyValuePrecedences _) =>
+			baseValue is string
 				? baseValue
 				: string.Empty;
-		}
 
 		protected virtual void OnTextChanged(string oldValue, string newValue)
 		{
-			if (!_settingTextFromInlines)
-			{
-				_hasComplexContent = false;
-			}
-
 			UpdateInlines(newValue);
 
 #if __SKIA__
@@ -897,27 +867,17 @@ namespace Microsoft.UI.Xaml.Controls
 				new FrameworkPropertyMetadata(
 					defaultValue: IntBoxes.Zero,
 					options: FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsMeasure,
-					propertyChangedCallback: (s, e) => ((TextBlock)s).OnCharacterSpacingChanged(e)
+					propertyChangedCallback: (s, e) => ((TextBlock)s).OnCharacterSpacingChanged()
 				)
 			);
 
-		private void OnCharacterSpacingChanged(DependencyPropertyChangedEventArgs e)
+		private void OnCharacterSpacingChanged()
 		{
-			// CTextBlock::OnPropertySetImpl: only the TextBlock's own value (set or cleared) updates the opt-out, not an inherited
-			// change.
-			if (!IsInheritedOrDefault(e.NewPrecedence) || !IsInheritedOrDefault(e.OldPrecedence))
-			{
-				_characterSpacingOptsOutOfFastPath = CharacterSpacing != 0;
-			}
-
 			OnCharacterSpacingChangedPartial();
 			InvalidateTextBlock();
 		}
 
 		partial void OnCharacterSpacingChangedPartial();
-
-		private static bool IsInheritedOrDefault(DependencyPropertyValuePrecedences precedence)
-			=> precedence is DependencyPropertyValuePrecedences.Inheritance or DependencyPropertyValuePrecedences.DefaultValue;
 
 		#endregion
 
@@ -1824,8 +1784,7 @@ namespace Microsoft.UI.Xaml.Controls
 					IgnoreTrailingCharacterSpacing,
 					out size,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
-					previousLayout: isTextBoxOwned ? null : ParsedText,
-					options: new UnicodeTextOptions { IgnoreCharacterSpacing = IgnoresInheritedCharacterSpacing() });
+					previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{
@@ -1835,17 +1794,6 @@ namespace Microsoft.UI.Xaml.Controls
 			_lastParsedTextCreationValues = (availableSizeWithoutPadding, size, adjustedTextAlignment);
 			return ret;
 		}
-
-		// WinUI lays plain text out with DirectWrite, which draws no character spacing, and only a CharacterSpacing set on the
-		// TextBlock itself takes it off that path (CTextBlock::UpdateFastPathOptOutConditions): one inherited from a control
-		// or a ContentPresenter reads back but isn't drawn. Inlines and Clip trimming take the full path, which draws it.
-		// An editor's display block always holds its host's value, whichever way it arrived.
-		private bool IgnoresInheritedCharacterSpacing()
-			=> OwningTextBox is null
-				&& !_characterSpacingOptsOutOfFastPath
-				&& CharacterSpacing != 0
-				&& TextTrimming != TextTrimming.Clip
-				&& !_hasComplexContent;
 
 		private TextAlignment? GetAdjustedTextAlignment() =>
 			OwningTextBox is { IsTextAlignmentSetToDefault: true }

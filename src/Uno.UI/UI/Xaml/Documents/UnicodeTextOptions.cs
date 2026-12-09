@@ -52,9 +52,4 @@ internal readonly record struct UnicodeTextOptions
 	/// the one detected from this layout's own text. Null detects it.
 	/// </summary>
 	public bool? BaseRightToLeft { get; init; }
-
-	/// <summary>
-	/// Lays the inlines out without their character spacing.
-	/// </summary>
-	public bool IgnoreCharacterSpacing { get; init; }
 }
