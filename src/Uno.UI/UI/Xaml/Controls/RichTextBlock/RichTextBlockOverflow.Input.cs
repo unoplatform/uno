@@ -54,6 +54,15 @@ partial class RichTextBlockOverflow
 		AddHandler(PointerCaptureLostEvent, pressEnded, handledEventsToo: true);
 	}
 
+	// CRichTextBlockOverflow::OnHolding: the master's selection manager takes the column's hold.
+	private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
+	{
+		if (SelectionManagerForInput is { } manager)
+		{
+			manager.OnHolding(this, args, _pTextView!);
+		}
+	}
+
 	// CRichTextBlockOverflow::OnPointerPressed/Moved/Released feed the master's TextSelectionManager. Like the
 	// master, the column resolves the hit through its own view.
 	private TextSelectionManager? SelectionManagerForInput

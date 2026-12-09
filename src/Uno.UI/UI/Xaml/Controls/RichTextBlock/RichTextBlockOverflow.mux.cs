@@ -322,6 +322,12 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 				}
 			}
 
+			// A selectable master's column recognizes holds for the master's manager (CRichTextBlockOverflow::OnHolding).
+			if (_pMaster is { IsTextSelectionEnabled: true })
+			{
+				EnableHoldGesture();
+			}
+
 			if (_pMaster is not null &&
 				_pMaster.GetBlockLayoutEngine() is { } engine &&
 				_pMaster.Blocks is not null)
