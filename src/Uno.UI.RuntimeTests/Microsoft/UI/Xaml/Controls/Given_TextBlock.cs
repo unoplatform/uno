@@ -2026,6 +2026,76 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+#if HAS_UNO
+		// The double-click lands in character `index`, at `fraction` of its width from where it starts (its right edge in
+		// right-to-left text): a quarter into the first character hits caret index 0, three quarters into it index 1.
+		// Each character is placed by measuring the text up to it: no row's prefix ends in a space, which a measure drops,
+		// except in a block of spaces only.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27286")]
+		[DataRow("hello uno world", false, 0, 0.25, "hello ")]
+		[DataRow("hello uno world", false, 0, 0.75, "hello ")]
+		[DataRow("hello uno world", false, 1, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 2, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 14, 0.5, "world")]
+		[DataRow("שלום עולם", true, 0, 0.25, "שלום ")]
+		[DataRow("שלום עולם", true, 0, 0.75, "שלום ")]
+		[DataRow("שלום עולם", true, 1, 0.5, "שלום ")]
+		[DataRow("שלום עולם", true, 8, 0.5, "עולם")]
+		[DataRow("     ", false, 0, 0.5, "     ")]
+		[DataRow("abc אבג", false, 0, 0.5, "abc ")]
+		[DataRow("אבג abc", true, 0, 0.5, "אבג ")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_DoubleTapped_Selects_Word_At_Any_Character(string text, bool rightToLeft, int index, double fraction, string expected)
+		{
+			var sut = new TextBlock
+			{
+				Text = text,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				sut.Width = 100; // Spaces alone measure to nothing.
+			}
+
+			// Spaces alone are 0 wide whatever the Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
+			var bounds = await UITestHelper.Load(sut, x => x.IsLoaded);
+
+			// One line sized to its text, starting at its left edge, or at its right one in right-to-left text.
+			static double Measure(string prefix)
+			{
+				var block = new TextBlock { Text = prefix };
+				block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+				return block.DesiredSize.Width;
+			}
+			var (start, end) = (Measure(text[..index]), Measure(text[..(index + 1)]));
+			if (end <= start)
+			{
+				// Spaces only: place the character as if each space were 4 px wide, well inside the real ones.
+				(start, end) = (4.0 * index, 4.0 * (index + 1));
+			}
+			var fromStart = start + (end - start) * fraction;
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - fromStart : bounds.X + fromStart, bounds.GetCenter().Y));
+			await WindowHelper.WaitForIdle();
+
+			mouse.Press();
+			mouse.Release();
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
+#endif
+
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
@@ -2572,6 +2642,124 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+
+#if HAS_UNO
+		// The text changes in the middle of a mouse drag: the drag, and the selection it would restore, belong to the old text.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27289")]
+		[DataRow("Text", false)]
+		[DataRow("Text", true)]
+		[DataRow("TextEmpty", false)]
+		[DataRow("Inlines", false)]
+		[DataRow("RunText", false)]
+		[DataRow("CaptureLost", false)]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Text_Changes_During_PointerDrag(string change, bool rightToLeft)
+		{
+			var (oldText, newText) = rightToLeft ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", change == "TextEmpty" ? "" : "hi");
+			var run = new Run { Text = oldText };
+			var sut = new TextBlock { FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, IsTextSelectionEnabled = true, HorizontalAlignment = HorizontalAlignment.Left, };
+			sut.Inlines.Add(run);
+			var bounds = await UITestHelper.Load(sut);
+
+			if (change == "CaptureLost")
+			{
+				sut.SelectAll();
+			}
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			var y = bounds.GetCenter().Y;
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - 2 : bounds.X + 2, y));
+			mouse.Press();
+			mouse.MoveTo(bounds.GetCenter());
+			Assert.AreNotEqual(0, sut.Selection.end - sut.Selection.start);
+
+			switch (change)
+			{
+				case "Inlines":
+					sut.Inlines.Clear();
+					sut.Inlines.Add(new Run { Text = newText });
+					break;
+				case "RunText":
+					run.Text = newText;
+					break;
+				default:
+					sut.Text = newText;
+					break;
+			}
+
+			if (change == "CaptureLost")
+			{
+				sut.ReleasePointerCaptures();
+			}
+			else
+			{
+				mouse.MoveTo(new Point(rightToLeft ? bounds.X + 2 : bounds.Right - 2, y));
+			}
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			if (change is "Inlines" or "RunText")
+			{
+				// CTextBlock::OnContentChanged collapses the selection but keeps the manager, so the drag goes on in the new text.
+				var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+				Assert.IsTrue(end <= newText.Length, $"The selection {sut.Selection} is past the text '{newText}'.");
+				Assert.AreEqual(newText[start..end], sut.SelectedText);
+			}
+			else
+			{
+				// A Text set replaces the inlines (CTextBlock::SetTextToInlineCollection), which ends the drag.
+				Assert.AreEqual(new TextBlock.Range(0, 0), sut.Selection);
+				Assert.AreEqual("", sut.SelectedText);
+			}
+		}
+#endif
+#if HAS_UNO
+		// The text gets shorter, and a gesture lands near the old end before the next measure rebuilds the layout, which
+		// still describes the old text: the selection it makes has to stay inside the new text.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27289")]
+		[DataRow("DoubleClick", false)]
+		[DataRow("DoubleClick", true)]
+		[DataRow("TouchTap", false)]
+		[DataRow("TouchTap", true)]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Text_Changes_Then_Gesture_Before_Measure(string gesture, bool rightToLeft)
+		{
+			var (oldText, newText) = rightToLeft ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", "hello");
+			var sut = new TextBlock { Text = oldText, FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, IsTextSelectionEnabled = true, HorizontalAlignment = HorizontalAlignment.Left, };
+			var bounds = await UITestHelper.Load(sut);
+			var nearOldEnd = new Point(rightToLeft ? bounds.X + 3 : bounds.Right - 3, bounds.GetCenter().Y);
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+
+			sut.Text = newText;
+			if (gesture == "TouchTap")
+			{
+				using var finger = injector.GetFinger();
+				finger.Press(nearOldEnd);
+				finger.Release();
+			}
+			else
+			{
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(nearOldEnd);
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+			}
+			await WindowHelper.WaitForIdle();
+
+			var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+			Assert.IsTrue(end <= newText.Length, $"The selection {sut.Selection} is past the text '{newText}'.");
+			Assert.AreEqual(newText[start..end], sut.SelectedText);
+		}
+#endif
 		[TestMethod]
 		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
@@ -3340,13 +3528,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 		}
 
+		// The right-to-left rows guard the engine's end-of-text answer below the text; only the left-to-right rows need the
+		// hidden-text exception to the nearest-line clamp.
 		[TestMethod]
-		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap)]
-		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap)]
-		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap)]
-		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap)]
-		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap)]
-		public async Task When_Pointer_Selection_Lines_Trimmed(TextTrimming textTrimming, int maxLines, TextWrapping textWrapping)
+		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		public async Task When_Pointer_Selection_Lines_Trimmed(TextTrimming textTrimming, int maxLines, TextWrapping textWrapping, FlowDirection flowDirection)
 		{
 			var SUT = new TextBlock
 			{
@@ -3354,10 +3549,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				TextTrimming = textTrimming,
 				TextWrapping = textWrapping,
 				MaxLines = maxLines,
+				FlowDirection = flowDirection,
 				LineHeight = 20,
 				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
 				IsTextSelectionEnabled = true,
-				Text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar."
+				Text = flowDirection == FlowDirection.RightToLeft
+					? string.Concat(Enumerable.Repeat("שלום עולם ", 60)) + "סוף"
+					: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar.",
 			};
 
 			var bounds = await UITestHelper.Load(new Border { Child = SUT });
@@ -3369,7 +3567,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			mouse.Press(bounds.GetCenter());
 			await UITestHelper.WaitForIdle();
-			mouse.MoveTo(new Point(bounds.Right + 10, bounds.Bottom + 10));
+			// Below the text and past its end: right of it for left-to-right text, left of it for right-to-left.
+			mouse.MoveTo(new Point(flowDirection == FlowDirection.RightToLeft ? bounds.Left - 10 : bounds.Right + 10, bounds.Bottom + 10));
 			await UITestHelper.WaitForIdle();
 			mouse.Release();
 			await UITestHelper.WaitForIdle();

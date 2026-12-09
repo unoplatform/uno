@@ -1,0 +1,898 @@
+#if HAS_UNO
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Text.Core;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Documents.BlockLayout;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Uno.Extensions;
+using Uno.UI.DevTools.Input;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
+using Windows.System;
+using Windows.UI.Input.Preview.Injection;
+using static Private.Infrastructure.TestServices;
+
+#nullable enable
+
+namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
+
+// A TextBlock's selection goes through the text selection manager, as WinUI's CTextBlock: touch, mouse and keyboard input,
+// the selection flyout and the handles. Taps land mid-word, below the flyout (which opens above the selection) and away
+// from the handles (which hang below the selection's ends).
+[TestClass]
+[RunsOnUIThread]
+public class Given_TextBlock_SelectionManager
+{
+	private const int DoubleTapDelay = 600;
+
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("hello world again", FlowDirection.LeftToRight, "world")]
+	[DataRow("שלום עולם שוב", FlowDirection.RightToLeft, "עולם")]
+	[DataRow("مرحبا hello عالم", FlowDirection.RightToLeft, "hello")]
+	public async Task When_Touch_Tap_Selects_Word_Without_Trailing_Space(string text, FlowDirection flowDirection, string word)
+	{
+		var (sut, flyout) = CreateWithFlyout(text, flowDirection);
+		try
+		{
+			await LoadBelowRoom(sut);
+
+			Tap(WordCenter(sut, word));
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word shows the selection flyout");
+
+			// TextSelectionManager::OnTapped selects with ForwardExact: the word, not its trailing space.
+			Assert.AreEqual(word, sut.SelectedText);
+			Assert.IsNotNull(sut.SelectionGrippersForTesting, "the tap shows the handles");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("hello world again", FlowDirection.LeftToRight, "hello", "again")]
+	[DataRow("שלום עולם שוב", FlowDirection.RightToLeft, "שלום", "שוב")]
+	public async Task When_Touch_Tap_Outside_Selection_Clears_It(string text, FlowDirection flowDirection, string first, string second)
+	{
+		var sut = new TextBlock { Text = text, FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(sut);
+
+			Tap(WordCenter(sut, first));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(first, sut.SelectedText);
+
+			await Task.Delay(DoubleTapDelay);
+			Tap(WordCenter(sut, second));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("", sut.SelectedText, "a tap outside the selection only clears it");
+			Assert.IsNull(sut.SelectionGrippersForTesting, "no handles without a selection");
+
+			await Task.Delay(DoubleTapDelay);
+			Tap(WordCenter(sut, second));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(second, sut.SelectedText, "the next tap selects the word");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// TextBlockView::PixelPositionToTextPosition gives a trailing hit on a line's last character backward gravity, and
+	// TextSelectionManager::OnTapped clears instead of selecting there. A point below the text, under a word, hits that word.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("hello world", FlowDirection.LeftToRight, "past the end", "")]
+	[DataRow("שלום עולם", FlowDirection.RightToLeft, "past the end", "")]
+	[DataRow("hello world", FlowDirection.LeftToRight, "below a word", "hello")]
+	[DataRow("שלום עולם", FlowDirection.RightToLeft, "below a word", "שלום")]
+	public async Task When_Touch_Tap_Past_Line_End_Clears(string content, FlowDirection flowDirection, string where, string expected)
+	{
+		var sut = new TextBlock { Text = content, FontSize = 24, Width = 400, Height = 120, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(sut);
+
+			var text = TextBounds(sut, 0, sut.Text.Length);
+			var point = where == "past the end"
+				? new Point(flowDirection == FlowDirection.LeftToRight ? text.Right + 30 : text.Left - 30, text.Y + text.Height / 2)
+				: new Point(WordCenter(sut, content.Split(' ')[0]).X, text.Bottom + 40);
+			Tap(point);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The manager handles every press it gets (TextSelectionManager::OnPointerPressed): the gestures are still recognized.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Touch_Press_Still_Raises_Tapped_And_Holding()
+	{
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		var (pressedHandled, tapped, holding) = (default(bool?), 0, 0);
+		sut.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) => pressedHandled = e.Handled), handledEventsToo: true);
+		sut.AddHandler(UIElement.TappedEvent, new TappedEventHandler((_, _) => tapped++), handledEventsToo: true);
+		sut.AddHandler(UIElement.HoldingEvent, new HoldingEventHandler((_, e) =>
+		{
+			if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
+			{
+				holding++;
+			}
+		}), handledEventsToo: true);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var point = WordCenter(sut, "world");
+
+			Tap(point);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(true, pressedHandled, "the touch press is handled");
+			Assert.AreEqual(1, tapped, "the tap is still raised");
+
+			await Task.Delay(DoubleTapDelay);
+			using (var finger = InputInjector.TryCreate()!.GetFinger())
+			{
+				finger.Press(point);
+				await WindowHelper.WaitFor(() => holding > 0, timeoutMS: 5000, message: "a touch hold is still raised");
+				finger.Release();
+			}
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, tapped, "a hold isn't a tap");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// unoplatform/uno#24744: a mouse drag that ends over a link keeps what it selected.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Release_Over_Link_Keeps_Drag_Selection(FlowDirection flowDirection)
+	{
+		var sut = new TextBlock { FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		sut.Inlines.Add(new Run { Text = "select this " });
+		sut.Inlines.Add(new Hyperlink { Inlines = { new Run { Text = "link" } } });
+		var clicked = false;
+		((Hyperlink)sut.Inlines[1]).Click += (_, _) => clicked = true;
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+
+			mouse.MoveTo(WordCenter(sut, "select"));
+			mouse.Press();
+			mouse.MoveTo(WordCenter(sut, "link"), steps: 5);
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			StringAssert.Contains(sut.SelectedText, "this ", "the drag's selection stays");
+			Assert.IsFalse(clicked, "the link wasn't pressed");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// WinUI's CTextBlock::OnPointerCaptureLost only resets the links; the selection the drag made stays (#24744).
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Capture_Lost_Keeps_Selection()
+	{
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(sut);
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+
+			mouse.MoveTo(WordCenter(sut, "hello"));
+			mouse.Press();
+			mouse.MoveTo(WordCenter(sut, "again"), steps: 5);
+			var selected = sut.SelectedText;
+			Assert.AreNotEqual("", selected);
+
+			sut.ReleasePointerCaptures();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(selected, sut.SelectedText);
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// Uno: a drag whose release never reaches the manager ends anyway, so a hover with no button down selects nothing.
+	// WinUI's manager keeps the press here (CTextBlock::OnPointerCaptureLost doesn't tell it).
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false, "CaptureLost")]
+	[DataRow(false, "SelectionToggled")]
+	public async Task When_Capture_Lost_Then_Hover_Does_Not_Select(bool richTextBlock, string how)
+	{
+		var (sut, selectedText, setSelectable) = CreateTextOrRich("hello world again", richTextBlock);
+		var raised = 0;
+		if (sut is RichTextBlock rtb)
+		{
+			rtb.SelectionChanged += (_, _) => raised++;
+		}
+		else
+		{
+			((TextBlock)sut).SelectionChanged += (_, _) => raised++;
+		}
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var bounds = sut.GetAbsoluteBounds();
+			var (first, middle, last) = (new Point(bounds.X + 15, bounds.GetCenter().Y), bounds.GetCenter(), new Point(bounds.Right - 15, bounds.GetCenter().Y));
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+
+			mouse.MoveTo(first);
+			mouse.Press();
+			mouse.MoveTo(last, steps: 5);
+			Assert.AreNotEqual("", selectedText(), "the drag selects");
+
+			if (how == "CaptureLost")
+			{
+				sut.ReleasePointerCaptures();
+				mouse.MoveTo(new Point(middle.X, bounds.Bottom + 60), steps: 3);
+				mouse.Release();
+			}
+			else
+			{
+				setSelectable(false);
+				mouse.Release();
+				setSelectable(true);
+			}
+
+			await WindowHelper.WaitForIdle();
+			var (selected, before) = (selectedText(), raised);
+
+			mouse.MoveTo(first, steps: 5);
+			mouse.MoveTo(middle, steps: 3);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual((selected, before), (selectedText(), raised), "a hover with no button down leaves the selection");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// A link tap is the link's: CTextBlock::OnTapped leaves the manager out, so no selection flyout comes up.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Touch_Tap_On_Link_With_Selection_Then_No_Flyout(bool richTextBlock)
+	{
+		var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+		var link = new Hyperlink { Inlines = { new Run { Text = "link" } } };
+		var clicked = false;
+		link.Click += (_, _) => clicked = true;
+		FrameworkElement sut;
+		Func<string> selectedText;
+		Action selectAll;
+		if (richTextBlock)
+		{
+			var rtb = new RichTextBlock { FontSize = 24, IsTextSelectionEnabled = true, SelectionFlyout = flyout };
+			rtb.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "select this " }, link } });
+			(sut, selectedText, selectAll) = (rtb, () => rtb.SelectedText, rtb.SelectAll);
+		}
+		else
+		{
+			var tb = new TextBlock { FontSize = 24, IsTextSelectionEnabled = true, SelectionFlyout = flyout };
+			tb.Inlines.Add(new Run { Text = "select this " });
+			tb.Inlines.Add(link);
+			(sut, selectedText, selectAll) = (tb, () => tb.SelectedText, tb.SelectAll);
+		}
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			selectAll();
+			await WindowHelper.WaitForIdle();
+			Assert.AreNotEqual("", selectedText());
+
+			var bounds = sut.GetAbsoluteBounds();
+			Tap(new Point(bounds.Right - 15, bounds.GetCenter().Y));
+			await WindowHelper.WaitForIdle();
+			await Task.Delay(300);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(clicked, "the tap clicks the link");
+			Assert.IsFalse(flyout.IsOpen, "the link tap brings up no selection flyout");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// Uno keeps a line break out of a double-clicked word only after the manager selected that word: a double tap it
+	// leaves alone (here, raised from another source) doesn't touch the selection.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_DoubleTapped_Ignored_By_Manager_Then_Line_Break_Kept()
+	{
+		var sut = new TextBlock { Text = "\nhello", FontSize = 24, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(sut);
+			sut.SelectAll();
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("\nhello", sut.SelectedText);
+
+			sut.RaiseEvent(UIElement.DoubleTappedEvent, new DoubleTappedRoutedEventArgs { OriginalSource = new Border() });
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("\nhello", sut.SelectedText);
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_SelectionChanged_Raised()
+	{
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		var raised = 0;
+		sut.SelectionChanged += (s, e) =>
+		{
+			Assert.AreSame(sut, s);
+			Assert.AreSame(sut, e.OriginalSource);
+			raised++;
+		};
+
+		try
+		{
+			await LoadBelowRoom(sut);
+
+			sut.SelectAll();
+			Assert.AreEqual((0, sut.Text), (raised, sut.SelectedText), "SelectAll queues the event");
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, raised, "SelectAll");
+
+			sut.SelectAll();
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, raised, "selecting what is already selected raises nothing");
+
+			using (var mouse = InputInjector.TryCreate()!.GetMouse())
+			{
+				mouse.MoveTo(WordCenter(sut, "world"));
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+			}
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("world ", sut.SelectedText, "a double-click selects the word and its trailing space");
+			Assert.IsTrue(raised > 1, "the input raised it");
+
+			// CTextBlock::SetTextToInlineCollection drops the selection without an event.
+			var before = raised;
+			sut.Text = "other text";
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual((before, ""), (raised, sut.SelectedText), "a Text change");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// TextSelectionManager::UpdateSelectionFlyoutVisibility: x at the pointer, y at the selection's top, and the selection's
+	// bounds kept clear.
+	[TestMethod]
+	[Timeout(60_000)]
+	[RequiresScaling(1f)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Selection_Flyout_At_Selection_Top(bool richTextBlock)
+	{
+		var content = new Border { Width = 60, Height = 20 };
+		var flyout = new Flyout { Content = content };
+		FrameworkElement sut;
+		Func<string> selectedText;
+		if (richTextBlock)
+		{
+			var rtb = new RichTextBlock { FontSize = 24, IsTextSelectionEnabled = true, SelectionFlyout = flyout, Width = 300 };
+			rtb.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "hello world again" } } });
+			(sut, selectedText) = (rtb, () => rtb.SelectedText);
+		}
+		else
+		{
+			var tb = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true, SelectionFlyout = flyout, Width = 300 };
+			(sut, selectedText) = (tb, () => tb.SelectedText);
+		}
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var bounds = sut.GetAbsoluteBounds();
+
+			// "world", low in its line, so the pointer is well below the selection's top.
+			var point = new Point(bounds.X + 95, bounds.Y + bounds.Height * 0.75);
+			Tap(point);
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "the tap shows the flyout");
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("world", selectedText());
+
+			var flyoutBounds = content.GetAbsoluteBounds();
+			Assert.IsTrue(flyoutBounds.Bottom <= bounds.Y + 1, $"the flyout ({flyoutBounds}) keeps clear of the selection (top {bounds.Y})");
+			Assert.IsTrue(flyoutBounds.Bottom >= bounds.Y - 30, $"the flyout ({flyoutBounds}) opens right above the selection (top {bounds.Y})");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_SelectedText_Binding_Follows_Selection()
+	{
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		var mirror = new TextBlock();
+		mirror.SetBinding(TextBlock.TextProperty, new Binding { Source = sut, Path = new PropertyPath(nameof(TextBlock.SelectedText)) });
+
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Children = { sut, mirror } });
+
+			sut.SelectAll();
+			Assert.AreEqual(sut.Text, mirror.Text);
+
+			// TextSelectionManager::OnTapped: the unfocused block's selection isn't visible, so the tap selects the word.
+			Tap(WordCenter(sut, "world"));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("world", mirror.Text);
+
+			await Task.Delay(DoubleTapDelay);
+			Tap(WordCenter(sut, "hello"));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("", mirror.Text, "a tap outside the selection clears it");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The handle a finger holds isn't hidden from under it: the manager's OnLostFocus hides the handles, but not one in a drag.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Gripper_Held_Then_Focus_Lost_Keeps_Grippers()
+	{
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		var other = new Button { Content = "other" };
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Children = { sut, other } });
+
+			Tap(WordCenter(sut, "world"));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("world", sut.SelectedText);
+			var grippers = sut.SelectionGrippersForTesting ?? throw new InvalidOperationException("no handles after the tap");
+
+			using var finger = InputInjector.TryCreate()!.GetFinger();
+			finger.Press(grippers.end.GetAbsoluteBounds().GetCenter());
+			finger.MoveBy(10, 0, steps: 2);
+			other.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.IsNotNull(sut.SelectionGrippersForTesting, "the held handle stays");
+			finger.Release();
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The view members the manager hit-tests and measures with (TextBlockView.cpp).
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_View_Maps_Points_And_Ranges(FlowDirection flowDirection)
+	{
+		var sut = new TextBlock { Text = "hello a\U0001F600b", FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		try
+		{
+			await UITestHelper.Load(sut);
+			var view = ((ITextViewHost)sut).GetTextView()!;
+			var hello = (Start: (uint)view.GetAdjustedPosition(0), End: (uint)view.GetAdjustedPosition(5));
+
+			var rects = view.TextRangeToTextBounds(hello.Start, hello.End);
+			Assert.AreEqual(1, rects.Length, "one rect per line");
+			var expected = sut.LayoutView.GetRangeBounds(0, 5);
+			Assert.AreEqual(expected.X, rects[0].X, 0.5);
+			Assert.AreEqual(expected.Width, rects[0].Width, 0.5);
+
+			// A point on a character's leading half hits its position, with forward gravity.
+			var e = sut.LayoutView.GetRectForIndex(1);
+			var leadingX = flowDirection == FlowDirection.LeftToRight ? e.Left + e.Width / 4 : e.Right - e.Width / 4;
+			Assert.AreEqual((uint)view.GetAdjustedPosition(1), view.PixelPositionToTextPosition(new Point(leadingX, e.Y + e.Height / 2), false, out var gravity));
+			Assert.AreEqual(TextGravity.LineForwardCharacterForward, gravity);
+
+			// Past the line's end: the position after its last character, with backward gravity.
+			var line = sut.LayoutView.GetRangeBounds(0, sut.Text.Length);
+			var pastEnd = new Point(flowDirection == FlowDirection.LeftToRight ? line.Right + 20 : line.Left - 20, line.Y + line.Height / 2);
+			Assert.AreEqual((uint)view.GetAdjustedPosition(sut.Text.Length), view.PixelPositionToTextPosition(pastEnd, false, out gravity));
+			Assert.AreEqual(TextGravity.LineBackwardCharacterBackward, gravity);
+
+			// A caret goes before or after the emoji's surrogate pair, never between its halves.
+			var emoji = "hello a".Length;
+			Assert.IsTrue(view.IsAtInsertionPosition((uint)view.GetAdjustedPosition(emoji)));
+			Assert.IsFalse(view.IsAtInsertionPosition((uint)view.GetAdjustedPosition(emoji + 1)));
+			Assert.IsTrue(view.IsAtInsertionPosition((uint)view.GetAdjustedPosition(emoji + 2)));
+
+			sut.Select(sut.ContentStart, sut.ContentEnd);
+			var selectionRects = view.TextSelectionToTextBounds(sut.SelectionManagerForTesting!.GetTextSelection()!);
+			Assert.AreEqual(line.Width, selectionRects.Single().Width, 0.5, "the selection's bounds are its range's");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// A touch hold on a Button whose context menu opens over it, lifted in place, leaves the Button's pressed state; then a
+	// mouse double-click on a selectable TextBlock still selects a word.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Touch_Hold_On_Button_With_Menu_Then_Not_Stuck_Pressed()
+	{
+		var menu = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "react" } } };
+		var button = new Button { Content = "chip", ContextFlyout = menu, Width = 120, Height = 60 };
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Spacing = 20, Children = { button, sut } });
+			var center = button.GetAbsoluteBounds().GetCenter();
+
+			using (var finger = InputInjector.TryCreate()!.GetFinger())
+			{
+				finger.Press(center);
+				await WindowHelper.WaitFor(() => menu.IsOpen, timeoutMS: 5000, message: "the hold opens the context menu");
+				finger.Release();
+			}
+			await WindowHelper.WaitForIdle();
+			Assert.IsFalse(button.IsPressed, "the Button leaves its pressed state");
+
+			menu.Hide();
+			await WindowHelper.WaitForIdle();
+
+			using (var mouse = InputInjector.TryCreate()!.GetMouse())
+			{
+				mouse.MoveTo(WordCenter(sut, "world"));
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+			}
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("world ", sut.SelectedText, "the double-click selects");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// CTextBlock::OnContentChanged keeps the drag going when the text shrinks below its anchor: the selection must never
+	// point past the new text, right after the change or once the drag moves on.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("RunText", FlowDirection.LeftToRight)]
+	[DataRow("RunText", FlowDirection.RightToLeft)]
+	[DataRow("Inlines", FlowDirection.LeftToRight)]
+	[DataRow("Inlines", FlowDirection.RightToLeft)]
+	public async Task When_Text_Shrinks_Below_Anchor_During_Drag_Then_Selection_Stays_Inside(string change, FlowDirection flowDirection)
+	{
+		var rtl = flowDirection == FlowDirection.RightToLeft;
+		var (oldText, newText) = rtl ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", "hi");
+		var run = new Run { Text = oldText };
+		var sut = new TextBlock { FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		sut.Inlines.Add(run);
+		try
+		{
+			await LoadBelowRoom(sut);
+			var text = TextBounds(sut, 0, oldText.Length);
+			var y = text.Y + text.Height / 2;
+
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			// The anchor near the text's end, far past the new text.
+			mouse.MoveTo(new Point(rtl ? text.Left + 4 : text.Right - 4, y));
+			mouse.Press();
+			mouse.MoveTo(new Point(text.X + text.Width / 2, y));
+			await WindowHelper.WaitForIdle();
+			Assert.AreNotEqual("", sut.SelectedText, "the drag selects");
+
+			if (change == "RunText")
+			{
+				run.Text = newText;
+			}
+			else
+			{
+				sut.Inlines.Clear();
+				sut.Inlines.Add(new Run { Text = newText });
+			}
+
+			AssertInside("right after the change");
+
+			mouse.MoveTo(new Point(rtl ? text.Right - 2 : text.Left + 2, y));
+			await WindowHelper.WaitForIdle();
+			AssertInside("after the next move");
+
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+			AssertInside("after the release");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+
+		void AssertInside(string when)
+		{
+			var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+			Assert.IsTrue(end <= newText.Length, $"{when}: the selection {sut.Selection} is past '{newText}'");
+			Assert.AreEqual(newText[start..end], sut.SelectedText, when);
+			var contentEnd = sut.ContentEnd.Offset;
+			if (sut.SelectionStart is { } selectionStart && sut.SelectionEnd is { } selectionEnd)
+			{
+				Assert.IsTrue(selectionStart.Offset <= contentEnd && selectionEnd.Offset <= contentEnd, $"{when}: SelectionStart {selectionStart.Offset} or SelectionEnd {selectionEnd.Offset} is past ContentEnd {contentEnd}");
+			}
+		}
+	}
+
+	// TextSelectionManager::OnSelectionPointerPressed: Shift+click extends the selection from its anchor.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("hello world again", FlowDirection.LeftToRight)]
+	[DataRow("שלום עולם שוב", FlowDirection.RightToLeft)]
+	public async Task When_Shift_Click_Then_Selection_Extends(string text, FlowDirection flowDirection)
+	{
+		var sut = new TextBlock { Text = text, FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		var words = text.Split(' ');
+		try
+		{
+			await LoadBelowRoom(sut);
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+
+			mouse.MoveTo(WordCenter(sut, words[0]));
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("", sut.SelectedText, "the click places the caret");
+
+			await Task.Delay(DoubleTapDelay);
+			mouse.MoveTo(WordCenter(sut, words[2]));
+			mouse.Press(VirtualKeyModifiers.Shift);
+			mouse.Release(VirtualKeyModifiers.Shift);
+			await WindowHelper.WaitForIdle();
+
+			var selected = sut.SelectedText;
+			Assert.IsTrue(selected.Contains(" " + words[1] + " ") && selected.Length < text.Length, $"Shift+click selects from the caret: [{selected}]");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// TextSelectionManager::OnSelectionPointerPressed: a press inside the selection of a focused block keeps it and starts no
+	// drag; the click's OnTapped then places the caret.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("hello world again", FlowDirection.LeftToRight, "world")]
+	[DataRow("שלום עולם שוב", FlowDirection.RightToLeft, "עולם")]
+	public async Task When_Mouse_Press_Inside_Selection_Then_Kept(string text, FlowDirection flowDirection, string word)
+	{
+		var sut = new TextBlock { Text = text, FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(sut);
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			var point = WordCenter(sut, word);
+
+			mouse.MoveTo(point);
+			mouse.Press();
+			mouse.Release();
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+			var selected = sut.SelectedText;
+			StringAssert.StartsWith(selected, word, "the double-click selects the word");
+
+			await Task.Delay(DoubleTapDelay);
+			mouse.Press();
+			await WindowHelper.WaitForIdle();
+			var onPress = sut.SelectedText;
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual($"press [{selected}], release []", $"press [{onPress}], release [{sut.SelectedText}]");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// CTextBlock::OnTapped leaves the manager out for a link: a click on a link keeps the selection.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Link_Clicked_Then_Selection_Kept(FlowDirection flowDirection)
+	{
+		var sut = new TextBlock { FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		sut.Inlines.Add(new Run { Text = "select this " });
+		sut.Inlines.Add(new Hyperlink { Inlines = { new Run { Text = "link" } } });
+		var clicked = false;
+		((Hyperlink)sut.Inlines[1]).Click += (_, _) => clicked = true;
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			sut.SelectAll();
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("select this link", sut.SelectedText);
+
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			mouse.MoveTo(WordCenter(sut, "link"));
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(clicked, "the link is clicked");
+			Assert.AreEqual("select this link", sut.SelectedText, "the click on the link keeps the selection");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// CTextBlock::OnKeyDown passes keys to the manager only while selection is on: Ctrl+A and Ctrl+C then do nothing, and
+	// the key goes on to the ancestors.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(VirtualKey.A)]
+	[DataRow(VirtualKey.C)]
+	public async Task When_Not_Selectable_Then_Command_Keys_Unhandled(VirtualKey key)
+	{
+		var sut = new TextBlock { Text = "hello world again", FontSize = 24, IsTextSelectionEnabled = true };
+		try
+		{
+			await LoadBelowRoom(sut);
+			using (var mouse = InputInjector.TryCreate()!.GetMouse())
+			{
+				mouse.MoveTo(WordCenter(sut, "world"));
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+			}
+			await WindowHelper.WaitForIdle();
+			var selected = sut.SelectedText;
+			StringAssert.StartsWith(selected, "world", "the double-click selects the word");
+			sut.IsTextSelectionEnabled = false;
+			await WindowHelper.WaitForIdle();
+
+			var args = new KeyRoutedEventArgs(sut, key, Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier);
+			sut.SafeRaiseEvent(UIElement.KeyDownEvent, args);
+
+			Assert.AreEqual($"handled False, selection [{selected}]", $"handled {args.Handled}, selection [{sut.SelectedText}]");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// Turning selection off closes the selection flyout with the handles.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Selection_Disabled_Then_Selection_Flyout_Closed()
+	{
+		var (sut, flyout) = CreateWithFlyout("hello world again", FlowDirection.LeftToRight);
+		try
+		{
+			await LoadBelowRoom(sut);
+			Tap(WordCenter(sut, "world"));
+			await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word shows the selection flyout");
+
+			sut.IsTextSelectionEnabled = false;
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(flyout.IsOpen, "the selection flyout closes");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	private static (FrameworkElement Element, Func<string> SelectedText, Action<bool> SetSelectable) CreateTextOrRich(string text, bool richTextBlock)
+	{
+		if (richTextBlock)
+		{
+			var rtb = new RichTextBlock { FontSize = 24, IsTextSelectionEnabled = true };
+			rtb.Blocks.Add(new Paragraph { Inlines = { new Run { Text = text } } });
+			return (rtb, () => rtb.SelectedText, value => rtb.IsTextSelectionEnabled = value);
+		}
+
+		var tb = new TextBlock { Text = text, FontSize = 24, IsTextSelectionEnabled = true };
+		return (tb, () => tb.SelectedText, value => tb.IsTextSelectionEnabled = value);
+	}
+
+	private static (TextBlock, Flyout) CreateWithFlyout(string text, FlowDirection flowDirection)
+	{
+		var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+		var sut = new TextBlock { Text = text, FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true, SelectionFlyout = flyout };
+		return (sut, flyout);
+	}
+
+	// Room above the element for the flyout, which opens above the selection, so it never covers the next tap.
+	private static async Task LoadBelowRoom(FrameworkElement element)
+	{
+		element.HorizontalAlignment = HorizontalAlignment.Left;
+		await UITestHelper.Load(new StackPanel { Children = { new Border { Height = 120 }, element } }, _ => element.IsLoaded && element.ActualWidth > 0);
+		await WindowHelper.WaitForIdle();
+	}
+
+	// Each tap with its own injector, so two taps a moment apart aren't a double-tap.
+	private static void Tap(Point point)
+	{
+		using var finger = InputInjector.TryCreate()!.GetFinger();
+		finger.Press(point);
+		finger.Release();
+	}
+
+	private static Rect TextBounds(TextBlock textBlock, int start, int end)
+		=> textBlock.TransformToVisual(null).TransformBounds(textBlock.LayoutView.GetRangeBounds(start, end));
+
+	private static Point WordCenter(TextBlock textBlock, string word)
+	{
+		var start = textBlock.Text.IndexOf(word, StringComparison.Ordinal);
+		Assert.IsTrue(start >= 0, $"'{word}' isn't in '{textBlock.Text}'");
+		return TextBounds(textBlock, start, start + word.Length).GetCenter();
+	}
+
+	private static async Task Cleanup()
+	{
+		VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot);
+		WindowHelper.WindowContent = null;
+		await WindowHelper.WaitForIdle();
+	}
+}
+#endif

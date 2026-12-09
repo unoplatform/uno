@@ -551,6 +551,31 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsTrue(underMiddle.Length > 0 && underMiddle.Length < text.Length, $"Below the middle, inside the text: [{underMiddle}]");
 		}
 
+		// Below a block that drops lines (MaxLines), a point is on the hidden text, as a selection drag there selects on into it:
+		// past the lines' end, the text's end.
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_TextPattern_RangeFromPoint_Below_Dropped_Lines(FlowDirection flow)
+		{
+			var text = flow == FlowDirection.LeftToRight
+				? "Alpha Beta Gamma Delta Epsilon"
+				: Hebrew1 + " " + Hebrew2 + " " + Hebrew1 + " " + Hebrew2;
+			var sut = CreateBlock(text, flow, width: 80);
+			sut.MaxLines = 1;
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var bounds = sut.GetAbsoluteBounds();
+			var pastEnd = flow == FlowDirection.LeftToRight ? bounds.Right + 10 : bounds.Left - 10;
+			var onLine = TextBefore(provider, provider.RangeFromPoint(new Point(pastEnd, bounds.Top + bounds.Height / 2)));
+			var below = TextBefore(provider, provider.RangeFromPoint(new Point(pastEnd, bounds.Bottom + 10)));
+
+			Assert.IsTrue(onLine.Length > 0 && onLine.Length < text.Length, $"Past the end of the line shown, that line: [{onLine}]");
+			Assert.AreEqual(text, below, "Below the line shown, the hidden text's end");
+		}
+
 		// The document's text before a range's start. A degenerate range at the document's start compares 2 past it on
 		// WinUI (the content start's reserved positions), so positions are compared through the text.
 		private static string TextBefore(ITextProvider provider, ITextRangeProvider range)
