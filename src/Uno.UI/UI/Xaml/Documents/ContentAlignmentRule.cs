@@ -7,7 +7,7 @@ namespace Microsoft.UI.Xaml.Documents;
 /// skipping digits and neutral characters. Measured on WinUI for each control, except a TextBlock's Text (see
 /// <see cref="WholeText"/>), which Uno reads differently on purpose.
 /// </summary>
-internal enum ContentAlignmentRule
+internal enum ContentAlignmentRule : byte
 {
 	/// <summary>
 	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock, from its
