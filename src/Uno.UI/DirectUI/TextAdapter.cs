@@ -23,11 +23,6 @@ internal sealed class TextAdapter : ITextProvider, ITextProvider2, ITextEditProv
 	private readonly AutomationPeer _ownerPeer;
 	private readonly FrameworkElement _owner;
 
-	public TextAdapter(TextBlock owner)
-		: this(owner, owner.GetOrCreateAutomationPeer()!)
-	{
-	}
-
 	internal TextAdapter(FrameworkElement owner, AutomationPeer ownerPeer)
 	{
 		_owner = owner;
@@ -47,7 +42,6 @@ internal sealed class TextAdapter : ITextProvider, ITextProvider2, ITextEditProv
 	{
 		PasswordBox passwordBox => new string('•', passwordBox.Password?.Length ?? 0),
 		TextBox textBox => textBox.Text ?? string.Empty,
-		TextBlock textBlock => textBlock.Text ?? string.Empty,
 		RichEditBox richEditBox => TryGetRichEditPlainText(richEditBox),
 		_ => owner.GetPlainText() ?? string.Empty,
 	};
