@@ -161,7 +161,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(sut.ActualHeight, lines[1].Bottom - lines[0].Top, Tolerance, $"The lines' height: {Format(lines)}");
 
 			// WinUI gives a range from the start of a block filled through Text two characters too many (the space and the
-			// next line's first letter): microsoft/microsoft-ui-xaml#<text-range-bounds>. Uno answers as for a Run.
+			// next line's first letter): microsoft/microsoft-ui-xaml#13036. Uno answers as for a Run.
 #if HAS_UNO
 			var checkFirstWord = true;
 #else
@@ -373,7 +373,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// Word moves from the end of the text stop at each word start, as they do forward from the start.
 		// WinUI counts two more stops backward than there are words (-1 and -2 both land on "gamma", -4 and -5 on
-		// "alpha "): microsoft/microsoft-ui-xaml#<text-pattern-word-moves>.
+		// "alpha "): microsoft/microsoft-ui-xaml#13076.
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		[DataRow(false)]
@@ -606,7 +606,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// A range over a whole line of a Run gets one rect per direction run too, as a range over part of it does and as
 		// any range of Text content does. WinUI's page node gives the whole line one rect there (1 rect, 53.6 wide, for
-		// "ab דה cd"; 1 rect, 50.0 wide, for "אב 12 גד"): microsoft/microsoft-ui-xaml#<text-range-bounds-whole-line>.
+		// "ab דה cd"; 1 rect, 50.0 wide, for "אב 12 גד"), as UI Automation's one rect per line allows; it covers the
+		// same area, so Uno keeps one rect per run everywhere and this runs on Uno only.
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		[DataRow(DirectionRuns.ThreeRuns)]
