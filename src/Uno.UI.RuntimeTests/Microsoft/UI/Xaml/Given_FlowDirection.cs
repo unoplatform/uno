@@ -82,6 +82,7 @@ public class Given_FlowDirection
 	private static Rect Get50x50RectAt(double x, double y) => new Rect(new Point(x, y), new Size(50, 50));
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL()
@@ -300,6 +301,7 @@ public class Given_FlowDirection
 #endif
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_RenderTransform_Translation()
@@ -431,6 +433,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_RenderTransform_Scaling()
@@ -563,6 +566,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_RenderTransform_Composite()
@@ -699,6 +703,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_Element_Overflows_LTR_Slot()
@@ -730,6 +735,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_Element_Overflows_Nested_RTL_LTR_RTL()
@@ -755,6 +761,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_Panel_Overflows_LTR_Slot()
@@ -782,6 +789,7 @@ public class Given_FlowDirection
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
 	public async Task When_RTL_TextBlock_Overflows_Slot()
