@@ -1571,7 +1571,7 @@ namespace SampleControl.Presentation
 			}
 			catch (Exception ex)
 			{
-				// Still listed as unstable, so the comparison does not report the missing or partial screenshot as a change.
+				// The comparer skips the unreadable file and reports the screenshot as unstable, not removed.
 				Console.WriteLine($"Capturing {file.Name} failed: {ex.Message}");
 				_log.Error($"Capturing {file.Name} failed", ex);
 				return false;

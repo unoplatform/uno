@@ -25,9 +25,13 @@ internal sealed class ScreenshotManifest
 
 	public Dictionary<string, ManifestEntry> Images { get; init; } = new(StringComparer.Ordinal);
 
+	/// <summary>File names of screenshots that could not be decoded, typically left behind by a failed capture.</summary>
+	public List<string> Unreadable { get; init; } = new();
+
 	public static ScreenshotManifest Build(string root)
 	{
 		ConcurrentBag<ManifestEntry> entries = new();
+		ConcurrentBag<string> unreadable = new();
 		// Each list names screenshots of its own folder, as the SamplesApp writes it.
 		var unstable = Directory.EnumerateFiles(root, UnstableCapturesFileName, SearchOption.AllDirectories)
 			.SelectMany(list => File.ReadAllLines(list)
@@ -48,6 +52,7 @@ internal sealed class ScreenshotManifest
 			{
 				// A capture that failed leaves an empty or partial file behind.
 				Console.Error.WriteLine($"Skipping unreadable screenshot '{file}': {e.Message}");
+				unreadable.Add(System.IO.Path.GetFileName(file));
 				return;
 			}
 
@@ -55,7 +60,7 @@ internal sealed class ScreenshotManifest
 			entries.Add(new(relativePath, HashPixels(image), image.Width, image.Height, unstable.Contains(System.IO.Path.GetFullPath(file))));
 		});
 
-		ScreenshotManifest manifest = new();
+		ScreenshotManifest manifest = new() { Unreadable = unreadable.Order(StringComparer.Ordinal).ToList() };
 		foreach (var entry in entries.OrderBy(e => e.Path, StringComparer.Ordinal))
 		{
 			var name = System.IO.Path.GetFileName(entry.Path);
@@ -75,7 +80,7 @@ internal sealed class ScreenshotManifest
 		var manifest = JsonSerializer.Deserialize(json, TestComparerJsonContext.Default.ScreenshotManifest) ?? throw new InvalidDataException("Empty manifest.");
 		return manifest.Images.Comparer == StringComparer.Ordinal
 			? manifest
-			: new() { Version = manifest.Version, Images = new(manifest.Images, StringComparer.Ordinal) };
+			: new() { Version = manifest.Version, Images = new(manifest.Images, StringComparer.Ordinal), Unreadable = manifest.Unreadable };
 	}
 
 	public void Save(string path) => File.WriteAllBytes(path, JsonSerializer.SerializeToUtf8Bytes(this, TestComparerJsonContext.Default.ScreenshotManifest));
