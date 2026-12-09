@@ -1011,6 +1011,46 @@ public class Given_ListBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+#if WINAPPSDK
+	[Ignore("KeyboardHelper raises the key events on Uno only.")]
+#endif
+	public async Task When_Horizontal_VirtualizingStackPanel_Then_Arrow_Keys_Follow_Orientation()
+	{
+		var sut = new ListBox
+		{
+			Width = 400,
+			Height = 100,
+			ItemsSource = new[] { "a", "b", "c", "d" },
+			ItemsPanel = (ItemsPanelTemplate)XamlReader.Load(
+				"<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><VirtualizingStackPanel Orientation='Horizontal' /></ItemsPanelTemplate>"),
+		};
+
+		try
+		{
+			await UITestHelper.Load(sut);
+
+			sut.SelectedIndex = 0;
+			var result = await FocusManager.TryFocusAsync(sut.ContainerFromIndex(0), FocusState.Keyboard);
+			Assert.IsTrue(result.Succeeded);
+			await WindowHelper.WaitForIdle();
+
+			await KeyboardHelper.Down();
+			Assert.AreEqual(0, sut.SelectedIndex);
+
+			await KeyboardHelper.Right();
+			Assert.AreEqual(1, sut.SelectedIndex);
+
+			await KeyboardHelper.Left();
+			Assert.AreEqual(0, sut.SelectedIndex);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
 	[DataRow(SelectionMode.Single)]
 	[DataRow(SelectionMode.Multiple)]
 	public async Task When_SelectedIndex_Set_Before_ItemsSource(SelectionMode mode)

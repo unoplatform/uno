@@ -1,4 +1,5 @@
 using System;
+using DirectUI;
 using Uno.Foundation.Logging;
 using Uno.UI.Xaml;
 using Windows.Foundation;
@@ -8,7 +9,7 @@ namespace Microsoft.UI.Xaml.Controls;
 // Uno specific: WinUI's VirtualizingStackPanel layout is not ported. Under a Selector (e.g. the default ListBox template),
 // the panel borrows the ItemsStackPanel virtualization, like CarouselPanel. Under a plain ItemsControl, which adds the item
 // containers itself, it stacks them without virtualizing, as WinUI does.
-public partial class VirtualizingStackPanel : Primitives.OrientedVirtualizingPanel
+public partial class VirtualizingStackPanel : Primitives.OrientedVirtualizingPanel, IOrientedPanel
 {
 	// Created on first use, so that a panel which only stacks never hooks the virtualization to its ScrollViewer.
 	private ItemsStackPanelLayout _layout;
@@ -29,6 +30,10 @@ public partial class VirtualizingStackPanel : Primitives.OrientedVirtualizingPan
 	private bool IsVirtualizingLayout => ItemsOwner is { ManagesItemsPanelChildren: false };
 
 	internal override Orientation? PhysicalOrientation => Orientation;
+
+	Orientation IOrientedPanel.LogicalOrientation => Orientation;
+
+	Orientation IOrientedPanel.PhysicalOrientation => Orientation;
 
 	protected override Size MeasureOverride(Size availableSize)
 		=> IsVirtualizingLayout ? GetOrCreateLayout().MeasureOverride(availableSize) : MeasureStack(availableSize);
