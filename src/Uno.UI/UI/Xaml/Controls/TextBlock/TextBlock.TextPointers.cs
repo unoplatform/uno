@@ -45,28 +45,10 @@ partial class TextBlock : ITextViewHost
 		ArgumentNullException.ThrowIfNull(start);
 		ArgumentNullException.ThrowIfNull(end);
 
-		// CTextBlock::Select
-		if (start.IsValid() && end.IsValid() && IsTextSelectionEnabled && EnsureTextView() is { } view)
+		// CTextBlock::Select. TextSelectionManager::Select throws for reversed positions or another element's.
+		if (start.IsValid() && end.IsValid() && EnsureSelectionManager() is { } manager)
 		{
-			var anchorPosition = start.GetPlainTextPosition();
-			var movingPosition = end.GetPlainTextPosition();
-			anchorPosition.GetOffset(out var anchor);
-			movingPosition.GetOffset(out var moving);
-
-			// TextSelectionManager::Select fails with E_UNEXPECTED, as on RichTextBlock.
-			var container = (ITextContainer)Inlines;
-			if (!TextBoxHelpers.VerifyPositionPair(container, anchor, moving) ||
-				anchorPosition.GetTextContainer() != container ||
-				movingPosition.GetTextContainer() != container)
-			{
-				throw new InvalidOperationException("The positions must be ordered and belong to this element's text container.");
-			}
-
-			var selection = new Range(view.GetCharacterIndex((int)anchor), view.GetCharacterIndex((int)moving));
-			Selection = selection;
-
-			// WinUI's selection keeps the positions it was given, so SelectionStart and SelectionEnd return them.
-			EnsureSelectionState().SelectedPositions = (anchor, moving, selection);
+			manager.Select(start.GetPlainTextPosition(), end.GetPlainTextPosition());
 		}
 	}
 
@@ -115,23 +97,21 @@ partial class TextBlock : ITextViewHost
 	// first draws a selectable block (RenderBackplateIfRequired), so a selectable block that is laid out has one.
 	private TextPointer? GetSelectionEdge(bool isEnd)
 	{
-		if (!IsTextSelectionEnabled || !HasTextLayout || EnsureTextView() is not { } view)
+		if (!HasTextLayout || EnsureSelectionManager()?.GetTextSelection() is not { } selection)
 		{
 			return null;
 		}
 
-		int position;
-		if (_selectionState?.SelectedPositions is { } selected && selected.Selection == Selection)
+		TextPosition position;
+		if (isEnd)
 		{
-			position = (int)(isEnd ? selected.End : selected.Start);
+			selection.GetEndTextPosition(out position);
 		}
 		else
 		{
-			var (start, end) = (Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
-			position = view.GetAdjustedPosition(isEnd ? end : start);
+			selection.GetStartTextPosition(out position);
 		}
 
-		var gravity = isEnd ? TextGravity.LineBackwardCharacterBackward : TextGravity.LineForwardCharacterForward;
-		return TextPointer.CreateInstanceWithInternalPointer(new PlainTextPosition(Inlines, (uint)position, gravity));
+		return TextPointer.CreateInstanceWithInternalPointer(position.GetPlainPosition());
 	}
 }
