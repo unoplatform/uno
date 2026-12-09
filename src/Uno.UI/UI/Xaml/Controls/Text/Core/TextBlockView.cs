@@ -78,8 +78,9 @@ internal sealed class TextBlockView : ITextView
 			return Array.Empty<Rect>();
 		}
 
-		// One rect per line the range touches, as WinUI's page node gives: the union of the line's characters, taken in the
-		// engine's coordinates and mapped once (the mapping keeps unions).
+		// One rect per direction run of each line the range touches, in logical order, as WinUI gives them: a run's characters
+		// sit side by side, and its rect is their union, taken in the engine's coordinates and mapped once (the mapping keeps
+		// unions).
 		var bounds = new List<Rect>();
 		var index = start;
 		while (index < end)
@@ -87,12 +88,27 @@ internal sealed class TextBlockView : ITextView
 			var line = view.GetLineAt(index);
 			var lineEnd = Math.Min(end, Math.Max(index + 1, line.start + line.length));
 			var union = Rect.Empty;
+			var unionIsRightToLeft = false;
 			for (var i = index; i < lineEnd; i++)
 			{
-				union.Union(view.Engine.GetGeometryPosition(i).CharacterRect);
+				var position = view.Engine.GetGeometryPosition(i);
+				var rect = position.CharacterRect;
+				var isRightToLeft = (position.Kind & TextGeometryPositionKind.RightToLeft) != 0;
+				if (!union.IsEmpty && isRightToLeft != unionIsRightToLeft)
+				{
+					bounds.Add(view.FromEngine(union));
+					union = Rect.Empty;
+				}
+
+				union.Union(rect);
+				unionIsRightToLeft = isRightToLeft;
 			}
 
-			bounds.Add(view.FromEngine(union));
+			if (!union.IsEmpty)
+			{
+				bounds.Add(view.FromEngine(union));
+			}
+
 			index = lineEnd;
 		}
 
