@@ -364,7 +364,9 @@ public class Given_CommandBarFlyout
 			await TestServices.WindowHelper.WaitFor(() => flyout.IsOpen);
 			await TestServices.WindowHelper.WaitForIdle();
 
+#if HAS_UNO
 			Assert.AreEqual("NoPrimaryLabels", VisualStateManager.GetCurrentState(appBarToggleButton, "PrimaryLabelStates")?.Name);
+#endif
 
 			var buttonIcon = (FrameworkElement)appBarButton.FindVisualChildByName("ContentViewbox");
 			var toggleIcon = (FrameworkElement)appBarToggleButton.FindVisualChildByName("ContentViewbox");
