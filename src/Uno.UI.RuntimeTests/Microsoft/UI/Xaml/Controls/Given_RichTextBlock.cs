@@ -160,57 +160,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		public async Task When_Empty_Paragraph_Font_Loads_Later()
 		{
 #if HAS_UNO
-			const double ParagraphFontSize = 40;
-			var roboto = new FontFamily("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf#Roboto");
-			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(roboto, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The Roboto font failed to load.");
+			const float ParagraphFontSize = 40;
 
-			// Fonts are cached per uri, so a copy of Roboto under a new path is guaranteed not to be loaded yet.
+			// Fonts are cached per uri, so a copy under a new path is guaranteed not to be loaded yet.
+			// A symbol font is used so its line height can't match whichever text font the machine falls back to.
 			var coldFontPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"uno-26395-{Guid.NewGuid():N}.ttf");
-			var robotoFile = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf"));
-			await robotoFile.CopyAsync(
+			var fontFile = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf"));
+			await fontFile.CopyAsync(
 				await Windows.Storage.StorageFolder.GetFolderFromPathAsync(System.IO.Path.GetDirectoryName(coldFontPath)),
 				System.IO.Path.GetFileName(coldFontPath));
-			var coldRoboto = new FontFamily(new Uri(coldFontPath).AbsoluteUri + "#Roboto");
-
-			static RichTextBlock Create(FontFamily paragraphFontFamily, params Inline[] inlines)
-			{
-				var paragraph = new Paragraph { FontSize = ParagraphFontSize };
-				if (paragraphFontFamily is not null)
-				{
-					paragraph.FontFamily = paragraphFontFamily;
-				}
-
-				foreach (var inline in inlines)
-				{
-					paragraph.Inlines.Add(inline);
-				}
-
-				var richTextBlock = new RichTextBlock();
-				richTextBlock.Blocks.Add(paragraph);
-				return richTextBlock;
-			}
-
-			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
-			{
-				WindowHelper.WindowContent = new StackPanel
-				{
-					HorizontalAlignment = HorizontalAlignment.Left,
-					VerticalAlignment = VerticalAlignment.Top,
-					Children = { richTextBlock },
-				};
-				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
-				await WindowHelper.WaitForIdle();
-				return richTextBlock.ActualHeight;
-			}
+			var coldFont = new FontFamily(new Uri(coldFontPath).AbsoluteUri + "#SymbolsRuntimeTest01");
 
 			try
 			{
-				var defaultFamilyLine = await MeasureHeight(Create(null, new Run { Text = "x" }));
-				var robotoLine = await MeasureHeight(Create(roboto, new Run { Text = "x" }));
-				Assert.IsTrue(Math.Abs(defaultFamilyLine - robotoLine) > 1,
-					$"Expected Roboto ({robotoLine}) and the default font ({defaultFamilyLine}) to have different line heights");
+				// The cache entry the empty paragraph's layout reads: the fallback font until the file has loaded.
+				var (fallback, loadedTask) = Microsoft.UI.Xaml.Documents.TextFormatting.FontDetailsCache.GetFont(
+					coldFont.Source, ParagraphFontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+				Assert.IsFalse(loadedTask.IsCompleted, "Expected the font file load to complete asynchronously");
 
-				var SUT = Create(coldRoboto);
+				var SUT = new RichTextBlock();
+				SUT.Blocks.Add(new Paragraph { FontFamily = coldFont, FontSize = ParagraphFontSize });
 				WindowHelper.WindowContent = new StackPanel
 				{
 					HorizontalAlignment = HorizontalAlignment.Left,
@@ -218,15 +187,18 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 					Children = { SUT },
 				};
 
-				// The first layout starts the font load, so it can only use the fallback font.
 				SUT.UpdateLayout();
-				var whileLoading = SUT.ActualHeight;
-				Assert.IsTrue(Math.Abs(whileLoading - robotoLine) > 1, $"Expected the font to still be loading on the first layout (height {whileLoading})");
+				Assert.AreEqual(fallback.LineHeight, SUT.ActualHeight, 0.5, "Expected the fallback font's line height while the font loads");
+
+				var loaded = await loadedTask;
+				Assert.AreEqual("SymbolsRuntimeTest01", loaded.FontHandle.FamilyName);
+				Assert.IsTrue(Math.Abs(loaded.LineHeight - fallback.LineHeight) > 1,
+					$"Expected the loaded font ({loaded.LineHeight}) and the fallback ({fallback.LineHeight}) to have different line heights");
 
 				await WindowHelper.WaitFor(
-					() => Math.Abs(SUT.ActualHeight - robotoLine) < 0.5,
+					() => Math.Abs(SUT.ActualHeight - loaded.LineHeight) < 0.5,
 					timeoutMS: 5000,
-					message: $"Expected the empty paragraph to take Roboto's line height ({robotoLine}) once the font loaded, got {SUT.ActualHeight}");
+					message: $"Expected the empty paragraph to take the loaded font's line height ({loaded.LineHeight}) once it loaded, got {SUT.ActualHeight}");
 			}
 			finally
 			{
