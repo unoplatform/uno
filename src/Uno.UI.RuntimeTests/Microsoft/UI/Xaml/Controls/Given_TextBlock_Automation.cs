@@ -1,0 +1,368 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Automation.Text;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
+using static Private.Infrastructure.TestServices;
+
+#nullable enable
+
+namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
+{
+	[TestClass]
+	[RunsOnUIThread]
+	public partial class Given_TextBlock_Automation
+	{
+		public enum Script
+		{
+			Latin,
+			Hebrew,
+			Mixed,
+		}
+
+		public enum LineEnd
+		{
+			TextCrLf,
+			TextLf,
+			LineBreak,
+		}
+
+		private const double Tolerance = 1;
+
+		private const string Hebrew1 = "אבג"; // alef, bet, gimel
+		private const string Hebrew2 = "דהו"; // dalet, he, vav
+
+		private static ITextProvider GetTextProvider(TextBlock element)
+		{
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
+			Assert.IsNotNull(peer, "The TextBlock should have an automation peer");
+			var provider = peer.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(provider, "The TextBlock's peer should expose the Text pattern");
+			return provider!;
+		}
+
+		private static TextBlock CreateBlock(string text, FlowDirection flow = FlowDirection.LeftToRight, double width = double.NaN)
+			=> new TextBlock
+			{
+				Text = text,
+				Width = width,
+				TextWrapping = TextWrapping.Wrap,
+				FlowDirection = flow,
+				UseLayoutRounding = false,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+
+		private static async Task LoadAsync(FrameworkElement element)
+		{
+			await UITestHelper.Load(element);
+
+			// WaitForIdle on the WinAppSDK head can return before the layout pass.
+			await UITestHelper.WaitForRender();
+			_rectScale = element.XamlRoot!.RasterizationScale;
+		}
+
+		// WinUI's automation rects are in screen pixels; positions are compared with each other, in the element's units.
+		private static double _rectScale = 1;
+
+		private static Rect Unscaled(Rect rect)
+#if HAS_UNO
+			=> rect;
+#else
+			=> new Rect(rect.X / _rectScale, rect.Y / _rectScale, rect.Width / _rectScale, rect.Height / _rectScale);
+#endif
+
+		// The width of a TextBlock holding only this text, laid out as the element under test is.
+		private static double WidthOf(string text)
+		{
+			var block = new TextBlock { Text = text, UseLayoutRounding = false };
+			block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+			return block.DesiredSize.Width;
+		}
+
+		// A range over the characters [start, end) of the document, moved there character by character.
+		private static ITextRangeProvider RangeOf(ITextProvider provider, int start, int end, int length)
+		{
+			var range = provider.DocumentRange.Clone();
+			Assert.AreEqual(start, range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, start), "Characters moved at the start");
+			Assert.AreEqual(end - length, range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, end - length), "Characters moved at the end");
+			return range;
+		}
+
+		private static Rect[] BoundsOf(ITextRangeProvider range)
+		{
+			range.GetBoundingRectangles(out var flat);
+			return Enumerable.Range(0, flat.Length / 4).Select(i => Unscaled(new Rect(flat[4 * i], flat[4 * i + 1], flat[4 * i + 2], flat[4 * i + 3]))).ToArray();
+		}
+
+		private static string Format(Rect[] rects)
+			=> string.Join("; ", rects.Select(r => string.Format(CultureInfo.InvariantCulture, "{0:0.0},{1:0.0} {2:0.0}x{3:0.0}", r.X, r.Y, r.Width, r.Height)));
+
+		// A one-word range reports that word's rect, not the element's; a range across two lines reports one rect per line.
+		[TestMethod]
+		[DataRow(Script.Latin, true)]
+		[DataRow(Script.Hebrew, true)]
+		[DataRow(Script.Mixed, true)]
+		[DataRow(Script.Latin, false)]
+		[DataRow(Script.Hebrew, false)]
+		[DataRow(Script.Mixed, false)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_TextPattern_Range_Bounds(Script script, bool fromRun)
+		{
+			var (first, second) = script switch
+			{
+				Script.Latin => ("Alpha", "Beta"),
+				Script.Hebrew => (Hebrew1, Hebrew2),
+				_ => ("Alpha", Hebrew2),
+			};
+			var flow = script == Script.Hebrew ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
+			// The width holds either word but not both, so the second word wraps to the second line.
+			var width = Math.Max(WidthOf(first), WidthOf(second)) + 4;
+			var text = first + " " + second;
+			var sut = CreateBlock(fromRun ? "" : text, flow, width);
+			if (fromRun)
+			{
+				sut.Inlines.Clear();
+				sut.Inlines.Add(new Run { Text = text });
+			}
+
+			await LoadAsync(sut);
+
+			// Rects are in the client's coordinates (the screen on WinUI), so positions are compared with each other.
+			var provider = GetTextProvider(sut);
+			var lines = BoundsOf(provider.DocumentRange);
+			Assert.AreEqual(2, lines.Length, $"The document's rects, one per line: {Format(lines)}");
+			Assert.AreEqual(sut.ActualHeight, lines[1].Bottom - lines[0].Top, Tolerance, $"The lines' height: {Format(lines)}");
+
+			// WinUI gives a range from the start of a block filled through Text two characters too many (the space and the
+			// next line's first letter): microsoft/microsoft-ui-xaml#<text-range-bounds>. Uno answers as for a Run.
+#if HAS_UNO
+			var checkFirstWord = true;
+#else
+			var checkFirstWord = fromRun;
+#endif
+			if (checkFirstWord)
+			{
+				var firstWord = BoundsOf(RangeOf(provider, 0, first.Length, text.Length));
+				Assert.AreEqual(1, firstWord.Length, $"The first word's rects: {Format(firstWord)}");
+				Assert.AreEqual(WidthOf(first), firstWord[0].Width, Tolerance, $"The first word's width: {Format(firstWord)}");
+				Assert.AreEqual(lines[0].Top, firstWord[0].Top, Tolerance, $"The first word's top: {Format(firstWord)}");
+				Assert.AreEqual(lines[0].Height, firstWord[0].Height, Tolerance, $"The first word's height: {Format(firstWord)}");
+
+				// The first word starts the line: at its left, or at its right when the block is right to left.
+				if (flow == FlowDirection.LeftToRight)
+				{
+					Assert.AreEqual(lines[0].Left, firstWord[0].Left, Tolerance, $"The first word's left: {Format(firstWord)}");
+				}
+				else
+				{
+					Assert.AreEqual(lines[0].Right, firstWord[0].Right, Tolerance, $"The first word's right: {Format(firstWord)}");
+				}
+			}
+
+			var secondWord = BoundsOf(RangeOf(provider, first.Length + 1, text.Length, text.Length));
+			Assert.AreEqual(1, secondWord.Length, $"The second word's rects: {Format(secondWord)}");
+			Assert.AreEqual(WidthOf(second), secondWord[0].Width, Tolerance, $"The second word's width: {Format(secondWord)}");
+			Assert.AreEqual(lines[1].Top, secondWord[0].Top, Tolerance, $"The second word is on the second line: {Format(secondWord)}");
+		}
+
+		// A range's children are the links it holds, as WinUI's CTextRangeAdapter::GetLinkChildrenWithinRange gives them.
+		[TestMethod]
+		[DataRow(Script.Latin)]
+		[DataRow(Script.Hebrew)]
+		public async Task When_TextBlock_Hyperlink_Automation_Children(Script script)
+		{
+			var (before, inLink, after) = script == Script.Hebrew ? (Hebrew1 + " ", Hebrew2, " " + Hebrew1) : ("Go to ", "site", " now");
+			var flow = script == Script.Hebrew ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+			var sut = CreateBlock("", flow);
+			sut.Inlines.Clear();
+			sut.Inlines.Add(new Run { Text = before });
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = inLink });
+			sut.Inlines.Add(link);
+			sut.Inlines.Add(new Run { Text = after });
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var length = provider.DocumentRange.GetText(-1).Length;
+			var linkStart = before.Length;
+			var linkEnd = linkStart + inLink.Length;
+			Assert.AreEqual(before + inLink + after, provider.DocumentRange.GetText(-1));
+
+			// WinUI gives null where a range has no children.
+			Assert.AreEqual(1, provider.DocumentRange.GetChildren()?.Length ?? 0, "The document range's children");
+			Assert.AreEqual(1, RangeOf(provider, linkStart - 2, linkStart + 2, length).GetChildren()?.Length ?? 0, "A range over part of the link");
+			Assert.AreEqual(0, RangeOf(provider, 0, linkStart - 1, length).GetChildren()?.Length ?? 0, "A range before the link");
+			Assert.AreEqual(0, RangeOf(provider, linkEnd + 1, length, length).GetChildren()?.Length ?? 0, "A range after the link");
+
+			// The link's peer has the link's own rect on the block's line, after the text before it in reading order.
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var linkPeer = peer.GetChildren()!.Single();
+			var line = BoundsOf(provider.DocumentRange).Single();
+			var linkText = BoundsOf(RangeOf(provider, linkStart, linkEnd, length)).Single();
+			var bounds = Unscaled(linkPeer.GetBoundingRectangle());
+			Assert.AreEqual(WidthOf(inLink), bounds.Width, Tolerance, "The link's width");
+			var fromStart = flow == FlowDirection.LeftToRight ? bounds.Left - line.Left : line.Right - bounds.Right;
+			Assert.IsTrue(fromStart > WidthOf(before.Trim()), $"The link comes after the text before it: {fromStart}");
+			Assert.AreEqual(linkText.X, bounds.X, Tolerance, "The link's left, as its text's range");
+			Assert.AreEqual(line.Height, bounds.Height, Tolerance, "The link's height");
+
+#if HAS_UNO
+			var children = provider.DocumentRange.GetChildren();
+			Assert.AreSame(linkPeer, children[0].AutomationPeer, "The child is the link's peer");
+#endif
+		}
+
+		// Line moves follow the laid-out lines, including those wrapping produces after a line end.
+		[TestMethod]
+		[DataRow(Script.Latin)]
+		[DataRow(Script.Hebrew)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_TextPattern_Moves_By_Line(Script script)
+		{
+			var (a, b, c) = script == Script.Latin ? ("Alpha", "Beta", "Gamma") : (Hebrew1, Hebrew2, Hebrew1);
+			var flow = script == Script.Latin ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+
+			// Three laid-out lines: two words wrapped apart, then the line after the line end.
+			var width = new[] { a, b, c }.Max(WidthOf) + 4;
+			var text = a + " " + b + "\n" + c;
+			var sut = CreateBlock(text, flow, width);
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var line = provider.DocumentRange.Clone();
+			line.MoveEndpointByRange(TextPatternRangeEndpoint.End, line, TextPatternRangeEndpoint.Start);
+			line.ExpandToEnclosingUnit(TextUnit.Line);
+
+			var lines = new List<string> { line.GetText(-1) };
+			Assert.AreEqual(1, BoundsOf(line).Length, $"The first line's rects: {Format(BoundsOf(line))}");
+			while (line.Move(TextUnit.Line, 1) == 1)
+			{
+				lines.Add(line.GetText(-1));
+				Assert.IsTrue(lines.Count <= 3, "More lines than laid out: " + string.Join(" | ", lines));
+			}
+
+			Assert.AreEqual(3, lines.Count, "Lines: " + string.Join(" | ", lines));
+			Assert.AreEqual(text, string.Concat(lines), "The lines together read the text once");
+			Assert.AreEqual(c, lines[2], "The line after the line end");
+
+			Assert.AreEqual(-2, line.Move(TextUnit.Line, -2), "Moving back to the first line");
+			Assert.AreEqual(lines[0], line.GetText(-1), "The first line again");
+		}
+
+		// Word moves from the end of the text stop at each word start, as they do forward from the start.
+		// WinUI counts two more stops backward than there are words (-1 and -2 both land on "gamma", -4 and -5 on
+		// "alpha "): microsoft/microsoft-ui-xaml#<text-pattern-word-moves>.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_TextBlock_TextPattern_Moves_By_Word_Backward(bool fromRun)
+		{
+			var provider = await LoadWordsAsync(fromRun);
+
+			Assert.AreEqual((-1, "gamma"), MoveByWord(provider, fromEnd: true, -1));
+			Assert.AreEqual((-2, "beta "), MoveByWord(provider, fromEnd: true, -2));
+			Assert.AreEqual((-3, "alpha "), MoveByWord(provider, fromEnd: true, -3));
+			Assert.AreEqual((-3, "alpha "), MoveByWord(provider, fromEnd: true, -4));
+			Assert.AreEqual((-3, "alpha "), MoveByWord(provider, fromEnd: true, int.MinValue));
+		}
+
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_TextBlock_TextPattern_Moves_By_Word_Forward(bool fromRun)
+		{
+			var provider = await LoadWordsAsync(fromRun);
+
+			Assert.AreEqual((1, "beta "), MoveByWord(provider, fromEnd: false, 1));
+			Assert.AreEqual((2, "gamma"), MoveByWord(provider, fromEnd: false, 2));
+			Assert.AreEqual((2, "gamma"), MoveByWord(provider, fromEnd: false, 3));
+			Assert.AreEqual((2, "gamma"), MoveByWord(provider, fromEnd: false, int.MaxValue));
+		}
+
+		private static async Task<ITextProvider> LoadWordsAsync(bool fromRun)
+		{
+			const string text = "alpha beta gamma";
+			var sut = CreateBlock(fromRun ? "" : text);
+			if (fromRun)
+			{
+				sut.Inlines.Clear();
+				sut.Inlines.Add(new Run { Text = text });
+			}
+			await LoadAsync(sut);
+			return GetTextProvider(sut);
+		}
+
+		// Moves a degenerate range at the start or the end of the text by words; the range comes back as the word it lands on.
+		private static (int Moved, string Word) MoveByWord(ITextProvider provider, bool fromEnd, int count)
+		{
+			var range = provider.DocumentRange.Clone();
+			var edge = fromEnd ? TextPatternRangeEndpoint.End : TextPatternRangeEndpoint.Start;
+			range.MoveEndpointByRange(fromEnd ? TextPatternRangeEndpoint.Start : TextPatternRangeEndpoint.End, range, edge);
+			var moved = range.Move(TextUnit.Word, count);
+			return (moved, range.GetText(-1));
+		}
+
+		// The text pattern reads a LineBreak as "\r\n" (CInlineCollection::GetText with insertNewlines), and line ends
+		// in the text as they are.
+		[TestMethod]
+		[DataRow(LineEnd.TextCrLf)]
+		[DataRow(LineEnd.TextLf)]
+		[DataRow(LineEnd.LineBreak)]
+		public async Task When_TextBlock_TextPattern_GetText_CRLF(LineEnd lineEnd)
+		{
+			var sut = CreateBlock(lineEnd switch
+			{
+				LineEnd.TextCrLf => "One\r\nTwo",
+				LineEnd.TextLf => "One\nTwo",
+				_ => "",
+			});
+			if (lineEnd == LineEnd.LineBreak)
+			{
+				sut.Inlines.Clear();
+				sut.Inlines.Add(new Run { Text = "One" });
+				sut.Inlines.Add(new LineBreak());
+				sut.Inlines.Add(new Run { Text = "Two" });
+			}
+
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var text = provider.DocumentRange.GetText(-1);
+			var expected = lineEnd switch
+			{
+				LineEnd.TextCrLf => "One\r\nTwo",
+				LineEnd.TextLf => "One\nTwo",
+				_ => "One\r\nTwo",
+			};
+			Assert.AreEqual(Escape(expected), Escape(text), "The text pattern's text");
+
+#if HAS_UNO
+			// Uno's TextBlock.Text reads a LineBreak as "\n" (unoplatform/uno#26417).
+			if (lineEnd != LineEnd.LineBreak)
+#endif
+			{
+				Assert.AreEqual(Escape(sut.Text), Escape(text), "The text pattern's text against TextBlock.Text");
+			}
+
+			// A LineBreak is one character unit, though it reads as two characters; a "\r\n" in the text is two units.
+			var afterOne = provider.DocumentRange.Clone();
+			var moves = lineEnd == LineEnd.TextCrLf ? 5 : 4;
+			Assert.AreEqual(moves, afterOne.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, moves));
+			Assert.AreEqual("Two", afterOne.GetText(-1), "After the first word and the line end");
+		}
+
+		private static string Escape(string text) => text.Replace("\r", "\\r").Replace("\n", "\\n");
+	}
+}
