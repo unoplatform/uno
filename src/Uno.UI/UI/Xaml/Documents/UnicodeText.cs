@@ -271,6 +271,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private readonly Size _availableSize;
 	private readonly bool _layoutUsesAvailableWidth;
 	private readonly bool _layoutUsesAvailableHeight;
+	private readonly bool _droppedByMaxLines;
+	private readonly bool _hasEllipsis;
 	// The available sizes for which every size comparison of this layout comes out the same (see TryReuseForSize).
 	// Widths are compared as floats, as the line breaking compares them.
 	private readonly float _minWidth;
@@ -429,6 +431,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		double minHeight = 0, maxHeightExclusive = double.PositiveInfinity;
 		// Sized from the hard line breaks, a lower bound: a short text never pays for lines it doesn't have.
 		var lines = new List<Line>(Math.Max(1, shaped.HardLineBreaks + (_text[^1] is '\r' or '\n' ? 0 : 1)));
+		// Where lines may be dropped, the narrowest reusable width once each line is broken, so that the lines dropped below
+		// can be left out of it. Pooled, and only rented where something can drop lines.
+		var minWidthAfterLine = maxLines > 0 || !double.IsPositiveInfinity(availableSize.Height) || forcedEllipsisLine >= 0
+			? ArrayPool<float>.Shared.Rent(lines.Capacity)
+			: null;
+		using var returnMinWidths = new PooledArrayReturn(ref minWidthAfterLine);
 		{ // line breaking
 			float lineWidth = 0;
 			float lineWidthWithoutTrailingSpaces = 0;
@@ -566,7 +574,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						{
 							// If anything is already committed on the current line, flush it first so the chunk starts on a fresh line.
 							var (currentLineH, currentLineB) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, currentLineH, currentLineB));
+							AddLine(lines, new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, currentLineH, currentLineB), minWidth, ref minWidthAfterLine);
 							UpdateEffectiveWidthAfterLine(currentLineEnd);
 						}
 
@@ -602,7 +610,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						}
 
 						var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, fontDetails, lines.Count == 0, false);
-						lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, end, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, clusterLast, width, widthWithoutTrailingSpaces, h, b));
+						AddLine(lines, new Line(lines.Count == 0 ? 0 : lines[^1].end, end, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, clusterLast, width, widthWithoutTrailingSpaces, h, b), minWidth, ref minWidthAfterLine);
 						UpdateEffectiveWidthAfterLine(end);
 						lineWidth = 0;
 						lineWidthWithoutTrailingSpaces = 0;
@@ -635,7 +643,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							&& IsGreater(lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, effectiveAvailableWidth, ref minWidth, ref maxWidthExclusive))
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							AddLine(lines, new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b), minWidth, ref minWidthAfterLine);
 							UpdateEffectiveWidthAfterLine(currentLineEnd);
 							lineWidth = 0;
 							lineWidthWithoutTrailingSpaces = 0;
@@ -684,7 +692,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							|| (currentClusterBreak.Value.end == resumeIndex && resumeIndex < _text.Length))
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine, lines.Count == 0, false);
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							AddLine(lines, new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b), minWidth, ref minWidthAfterLine);
 							UpdateEffectiveWidthAfterLine(currentLineEnd);
 							lineWidth = 0;
 							lineWidthWithoutTrailingSpaces = 0;
@@ -697,7 +705,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						{
 							// A text that ends in a line break is followed by the empty line laid out below, which is the last.
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine ?? defaultFontDetails, lines.Count == 0, suppressEndingNewLineLine || !IsLineBreak(_text, _text.Length));
-							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
+							AddLine(lines, new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast!, lineWidth, lineWidthWithoutTrailingSpaces, h, b), minWidth, ref minWidthAfterLine);
 						}
 					}
 
@@ -739,6 +747,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		var textEndsInLineBreak = IsLineBreak(_text, _text.Length);
+		// Counted before the loop below drops lines; the empty line after a final line break holds no text.
+		_droppedByMaxLines = maxLines > 0 && maxLines < lines.Count;
 		// Lines past the available height are dropped below (see TextRules.KeepsCutLine), so the height only matters past one line.
 		_layoutUsesAvailableHeight = lines.Count + (textEndsInLineBreak ? 1 : 0) > 1;
 		var keepsCutLine = TextRules.KeepsCutLine(textTrimming);
@@ -753,6 +763,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		double totalHeight = 0;
 		int nextTrimPointLookupStart = 0;
 		var endedEarly = false;
+		// The comparisons below are made for kept lines only; those of the line breaking are added back once the loop knows
+		// which lines it keeps.
+		var breakingWidths = (min: minWidth, maxExclusive: maxWidthExclusive);
+		var brokenLineCount = lines.Count;
+		var nextLineDecided = false;
+		(minWidth, maxWidthExclusive) = (0, float.PositiveInfinity);
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -763,9 +779,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 					? terminalBlockHeight
 					: 0;
 			var actualLineCount = lines.Count + (textEndsInLineBreak ? 1 : 0);
-			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1)
-				|| (lineIndex < actualLineCount - 1 && IsGreater(keepsCutLine ? totalHeight : totalHeight + nextLineHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive))
-				|| lineIndex == forcedEllipsisLine;
+			var endsAtMaxLines = maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1;
+			var endsAtHeight = !endsAtMaxLines
+				&& lineIndex < actualLineCount - 1
+				&& IsGreater(keepsCutLine ? totalHeight : totalHeight + nextLineHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive);
+			var isEarlyLastLine = endsAtMaxLines || endsAtHeight || lineIndex == forcedEllipsisLine;
 
 			var lineWidth = line.width;
 			LinkedListNode<Cluster> lastClusterIncludedInLine = line.clusterLast;
@@ -868,6 +886,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 			if (isEarlyLastLine)
 			{
+				nextLineDecided = endsAtHeight && !keepsCutLine;
 				lines = lines[..(lineIndex + 1)];
 				if (lineStackingStrategy is LineStackingStrategy.BaselineToBaseline && lineHeight > 0)
 				{
@@ -877,6 +896,14 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				break;
 			}
 		}
+
+		// Dropped lines don't raise the narrowest reusable width, so the desired width keeps the measure's MaxLines count, as on
+		// WinUI; with trimming on, the height test read the first dropped line's height, so its breaking counts.
+		var decidingLines = lines.Count + (nextLineDecided ? 1 : 0);
+		var keptMinWidth = decidingLines < brokenLineCount && minWidthAfterLine is not null
+			? minWidthAfterLine[decidingLines - 1]
+			: breakingWidths.min;
+		(minWidth, maxWidthExclusive) = (Math.Max(minWidth, keptMinWidth), Math.Min(maxWidthExclusive, breakingWidths.maxExclusive));
 
 		var hasEndingParagraphLine = !suppressEndingNewLineLine
 			&& !endedEarly
@@ -1053,10 +1080,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		// thousands of lines (5.9 px after 6,300 lines of a 14 px font). WinUI sums in float (ParagraphNode, PageNode) and
 		// drifts the same way: this is more exact than WinUI on purpose, so don't restore a float sum for parity.
 		double prefixSummedHeight = 0;
+		var hasEllipsis = false;
 		for (var lineIdx = 0; lineIdx < lines.Count; lineIdx++)
 		{
 			var line = lines[lineIdx];
 			prefixSummedHeight += GetLineBlockHeight(line);
+			hasEllipsis |= line.hasEllipsis;
 
 			// Sized exactly and holding node references (not cluster copies): this table is built for every line of
 			// every TextBlock layout, so growth reallocations and duplicated clusters dominated its cost.
@@ -1078,6 +1107,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		_lines = lines;
+		_hasEllipsis = hasEllipsis;
 		_firstResumedLine = Math.Min(firstResumedLine, lines.Count);
 		_markerShapes = markerShapes;
 		_inlineObjects = inlineObjects;
@@ -1151,11 +1181,66 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal UnicodeText AtSize(Size availableSize) => new UnicodeText(this, availableSize);
 
 	/// <summary>Whether this layout's lines hold the whole text: neither MaxLines nor the available height dropped any.</summary>
-	internal bool KeepsWholeText => _lines.Count == 0 || _lines[^1].end >= _text.Length;
+	public bool KeepsWholeText => _lines.Count == 0 || _lines[^1].end >= _text.Length;
+
+	public bool DroppedByMaxLines => _droppedByMaxLines;
+
+	public bool HasEllipsis => _hasEllipsis;
+
+	// Walked, not stored: a stored float makes every layout 8 B larger, and only Clip blocks ask.
+	public float WidestLineWidth
+	{
+		get
+		{
+			float widest = 0;
+			foreach (ref readonly var line in CollectionsMarshal.AsSpan(_lines))
+			{
+				var insets = line.paragraphLayout is { } layout
+					? GetParagraphLeftInset(layout, line.isFirstLineOfParagraph) + GetParagraphRightInset(layout, line.isFirstLineOfParagraph)
+					: 0;
+				widest = Math.Max(widest, insets + line.widthWithoutTrailingSpaces);
+			}
+
+			return widest;
+		}
+	}
 
 	// No upper bound when no comparison overflowed: an infinite size then compares the same.
 	private static bool IsInReuseRange(double value, double min, double maxExclusive)
 		=> value >= min && (value < maxExclusive || double.IsPositiveInfinity(maxExclusive));
+
+	// Returns the pooled array when the layout ends, also when it throws; it follows the array when it grows.
+	private readonly ref struct PooledArrayReturn
+	{
+		private readonly ref float[]? _array;
+
+		public PooledArrayReturn(ref float[]? array) => _array = ref array;
+
+		public void Dispose()
+		{
+			if (_array is { } pooled)
+			{
+				ArrayPool<float>.Shared.Return(pooled);
+			}
+		}
+	}
+
+	private static void AddLine(List<Line> lines, Line line, float minWidth, ref float[]? minWidthAfterLine)
+	{
+		if (minWidthAfterLine is { } widths)
+		{
+			var i = lines.Count;
+			if (i == widths.Length)
+			{
+				minWidthAfterLine = ArrayPool<float>.Shared.Rent(2 * widths.Length);
+				Array.Copy(widths, minWidthAfterLine, i);
+				ArrayPool<float>.Shared.Return(widths);
+				widths = minWidthAfterLine;
+			}
+			widths[i] = minWidth;
+		}
+		lines.Add(line);
+	}
 
 	/// <summary>
 	/// <paramref name="value"/> &gt; <paramref name="limit"/>, narrowing [<paramref name="min"/>, <paramref name="maxExclusive"/>)
