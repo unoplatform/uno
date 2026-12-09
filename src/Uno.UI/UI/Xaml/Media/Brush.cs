@@ -29,6 +29,8 @@ namespace Microsoft.UI.Xaml.Media
 					(h as Action)?.Invoke()
 			);
 
+		internal bool HasInvalidateRenderHandlersForTesting => _invalidateRenderHandlers is { IsEmpty: false };
+
 		protected Brush()
 		{
 			InitializeBinder();
