@@ -1,7 +1,7 @@
 # Compares the screenshots a snapshot job just captured with the latest target-branch build that
 # published a manifest. Informational: it never fails the job. See src/Uno.UI.TestComparer.
 parameters:
-  platform: ''          # e.g. skia-linux; names the artifact folder, the PR comment and the report artifact
+  platform: ''          # e.g. skia-windows; names the artifact folder, the PR comment and the report artifact
   screenshotsPath: ''   # folder the SamplesApp wrote its screenshots to, inside the staging directory
 
 steps:
