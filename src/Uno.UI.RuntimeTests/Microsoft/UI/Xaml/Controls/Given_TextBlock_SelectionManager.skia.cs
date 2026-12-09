@@ -1,8 +1,11 @@
 #if HAS_UNO
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Text.Core;
 using Microsoft.UI.Xaml.Data;
@@ -172,14 +175,9 @@ public class Given_TextBlock_SelectionManager
 		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
 		sut.HorizontalAlignment = HorizontalAlignment.Left;
 		var textBox = new TextBox { Width = 120 };
+		// No Holding handler here: it would turn the block's hold recognition on by itself.
 		FocusState? focusOnHold = null;
-		sut.AddHandler(UIElement.HoldingEvent, new HoldingEventHandler((_, e) =>
-		{
-			if (e.HoldingState == Microsoft.UI.Input.HoldingState.Started)
-			{
-				focusOnHold = sut.FocusState;
-			}
-		}), handledEventsToo: true);
+		sut.ContextFlyout.Opening += (_, _) => focusOnHold ??= sut.FocusState;
 
 		try
 		{
@@ -413,30 +411,40 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
-	// TextSelectionManager::OnKeyDown, NotifyContextMenuOpening: Shift+F10 on a selection raises ContextRequested, as
-	// KeyboardInputProcessor does, which opens the ContextFlyout; the manager raises ContextMenuOpening, at the element's
-	// origin, only without a ContextFlyout.
+	// TextSelectionManager::OnKeyDown: Shift+F10 on a selection is handled, and ContextRequested is raised, as WinUI's
+	// KeyboardInputProcessor does for the handled key, which opens the ContextFlyout; the manager raises ContextMenuOpening,
+	// at the element's origin, only without a ContextFlyout.
 	[TestMethod]
 	[Timeout(60_000)]
-	[DataRow(false, FlowDirection.LeftToRight, true)]
-	[DataRow(false, FlowDirection.RightToLeft, true)]
-	[DataRow(true, FlowDirection.LeftToRight, true)]
-	[DataRow(true, FlowDirection.RightToLeft, true)]
-	[DataRow(false, FlowDirection.LeftToRight, false)]
-	[DataRow(false, FlowDirection.RightToLeft, false)]
-	[DataRow(true, FlowDirection.LeftToRight, false)]
-	[DataRow(true, FlowDirection.RightToLeft, false)]
-	public async Task When_Shift_F10_On_Selection_Then_Context_Menu(bool richTextBlock, FlowDirection flowDirection, bool contextFlyout)
+	[DataRow(false, FlowDirection.LeftToRight, "default")]
+	[DataRow(false, FlowDirection.RightToLeft, "default")]
+	[DataRow(true, FlowDirection.LeftToRight, "default")]
+	[DataRow(true, FlowDirection.RightToLeft, "default")]
+	[DataRow(false, FlowDirection.LeftToRight, "set")]
+	[DataRow(false, FlowDirection.RightToLeft, "set")]
+	[DataRow(true, FlowDirection.LeftToRight, "set")]
+	[DataRow(true, FlowDirection.RightToLeft, "set")]
+	[DataRow(false, FlowDirection.LeftToRight, "null")]
+	[DataRow(false, FlowDirection.RightToLeft, "null")]
+	[DataRow(true, FlowDirection.LeftToRight, "null")]
+	[DataRow(true, FlowDirection.RightToLeft, "null")]
+	public async Task When_Shift_F10_On_Selection_Then_Context_Menu(bool richTextBlock, FlowDirection flowDirection, string contextFlyout)
 	{
 		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
 		sut.FlowDirection = flowDirection;
-		if (!contextFlyout)
+		if (contextFlyout == "null")
 		{
 			sut.ContextFlyout = null;
+		}
+		else if (contextFlyout == "set")
+		{
+			sut.ContextFlyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "Item" } } };
 		}
 
 		var (requested, openings) = (0, 0);
 		Point? opening = null;
+		bool? keyHandled = null;
+		int? requestedAtAncestorKeyDown = null;
 		// The ContextFlyout's class handler runs first and handles the event.
 		sut.AddHandler(UIElement.ContextRequestedEvent, new TypedEventHandler<UIElement, ContextRequestedEventArgs>((_, _) => requested++), handledEventsToo: true);
 		ContextMenuOpeningEventHandler handler = (_, e) =>
@@ -457,7 +465,17 @@ public class Given_TextBlock_SelectionManager
 		try
 		{
 			await LoadBelowRoom(sut);
-			Assert.AreEqual(contextFlyout, sut.ContextFlyout is not null, "a selectable block has its default ContextFlyout");
+			((UIElement)VisualTreeHelper.GetParent(sut)).AddHandler(
+				UIElement.KeyDownEvent,
+				new KeyEventHandler((_, e) =>
+				{
+					if (e.Key == VirtualKey.F10)
+					{
+						(keyHandled, requestedAtAncestorKeyDown) = (e.Handled, requested);
+					}
+				}),
+				handledEventsToo: true);
+			Assert.AreEqual(contextFlyout != "null", sut.ContextFlyout is not null, "a selectable block has its default ContextFlyout");
 			var bounds = sut.GetAbsoluteBounds();
 			Tap(bounds.GetCenter());
 			await WindowHelper.WaitForIdle();
@@ -473,18 +491,24 @@ public class Given_TextBlock_SelectionManager
 			injector.InjectKeyboardInput(new[] { Key(VirtualKey.Shift), Key(VirtualKey.F10), KeyUp(VirtualKey.F10), KeyUp(VirtualKey.Shift) });
 			await WindowHelper.WaitForIdle();
 
-			if (contextFlyout)
+			Assert.AreEqual(true, keyHandled, "the manager handles Shift+F10 on a selection");
+			// The manager raises ContextRequested during the block's KeyDown, so an ancestor's handler for handled keys runs
+			// after it, where WinUI raises the request after the key's route.
+			Assert.AreEqual(1, requestedAtAncestorKeyDown, "ContextRequested is raised before an ancestor's KeyDown handler");
+			if (contextFlyout != "null")
 			{
 				for (var i = 0; i < 20 && sut.ContextFlyout?.IsOpen != true; i++)
 				{
 					await Task.Delay(100);
 				}
 
-				// The manager raises no ContextMenuOpening; a TextBlock's flyout raises its own as it opens (TextControlFlyoutHelper),
-				// which Uno doesn't do yet for a RichTextBlock.
+				// The manager raises no ContextMenuOpening with a ContextFlyout; the text flyout helper raises it as it shows a
+				// TextBlock's ContextFlyout, default or set (TextControlFlyoutHelper::ShowAt), which Uno doesn't do yet for a
+				// RichTextBlock.
 				var open = sut.ContextFlyout?.IsOpen == true;
+				var expectedOpenings = richTextBlock ? 0 : 1;
 				Assert.AreEqual(
-					$"ContextRequested 1, ContextFlyout open, ContextMenuOpening {(richTextBlock ? 0 : 1)}",
+					$"ContextRequested 1, ContextFlyout open, ContextMenuOpening {expectedOpenings}",
 					$"ContextRequested {requested}, ContextFlyout {(open ? "open" : "closed")}, ContextMenuOpening {openings}");
 			}
 			else
@@ -497,6 +521,51 @@ public class Given_TextBlock_SelectionManager
 			}
 
 			Assert.AreEqual(selected, selectedText(), "the selection stays");
+		}
+		finally
+		{
+			injector.InjectKeyboardInput(new[] { KeyUp(VirtualKey.Shift) });
+			await Cleanup();
+		}
+	}
+
+	// WinUI: the manager handles Shift+F10, so a KeyboardAccelerator for the key doesn't run and the ContextFlyout opens.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Shift_F10_With_Accelerator_Then_Menu_Opens(bool richTextBlock)
+	{
+		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
+		var invoked = 0;
+		var accelerator = new KeyboardAccelerator { Key = VirtualKey.F10, Modifiers = VirtualKeyModifiers.Shift };
+		accelerator.Invoked += (_, e) =>
+		{
+			invoked++;
+			e.Handled = true;
+		};
+		var button = new Button { Content = "Command", KeyboardAccelerators = { accelerator } };
+
+		var injector = InputInjector.TryCreate()!;
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Children = { button, sut } });
+			Tap(sut.GetAbsoluteBounds().GetCenter());
+			await WindowHelper.WaitForIdle();
+			Assert.AreNotEqual("", selectedText(), "the tap selects a word");
+			VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot);
+			sut.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			injector.InjectKeyboardInput(new[] { Key(VirtualKey.Shift), Key(VirtualKey.F10), KeyUp(VirtualKey.F10), KeyUp(VirtualKey.Shift) });
+			for (var i = 0; i < 20 && sut.ContextFlyout?.IsOpen != true; i++)
+			{
+				await Task.Delay(100);
+			}
+
+			Assert.AreEqual(
+				"ContextFlyout open, accelerator invoked 0",
+				$"ContextFlyout {(sut.ContextFlyout?.IsOpen == true ? "open" : "closed")}, accelerator invoked {invoked}");
 		}
 		finally
 		{
@@ -931,34 +1000,66 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
-	// CTextBlock::OnTapped leaves the manager out for a link: a click on a link keeps the selection.
+	// CTextBlock::OnPointerPressed passes a link's press to the manager too (TextSelectionManager::OnSelectionPointerPressed):
+	// a click on a link puts the caret at the press, unless it lands inside a selection already shown (focused).
 	[TestMethod]
 	[Timeout(60_000)]
-	[DataRow(FlowDirection.LeftToRight)]
-	[DataRow(FlowDirection.RightToLeft)]
-	public async Task When_Link_Clicked_Then_Selection_Kept(FlowDirection flowDirection)
+	[DataRow(FlowDirection.LeftToRight, "outside")]
+	[DataRow(FlowDirection.RightToLeft, "outside")]
+	[DataRow(FlowDirection.LeftToRight, "inside, not shown")]
+	[DataRow(FlowDirection.RightToLeft, "inside, not shown")]
+	[DataRow(FlowDirection.LeftToRight, "inside, shown")]
+	[DataRow(FlowDirection.RightToLeft, "inside, shown")]
+	public async Task When_Link_Clicked_Then_Selection_Collapses_At_Press(FlowDirection flowDirection, string press)
 	{
 		var sut = new TextBlock { FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
-		sut.Inlines.Add(new Run { Text = "select this " });
-		sut.Inlines.Add(new Hyperlink { Inlines = { new Run { Text = "link" } } });
+		var first = new Run { Text = "select this " };
+		var link = new Hyperlink { Inlines = { new Run { Text = "link" } } };
+		sut.Inlines.Add(first);
+		sut.Inlines.Add(link);
 		var clicked = false;
-		((Hyperlink)sut.Inlines[1]).Click += (_, _) => clicked = true;
+		link.Click += (_, _) => clicked = true;
 
 		try
 		{
 			await LoadBelowRoom(sut);
-			sut.SelectAll();
+			if (press == "outside")
+			{
+				sut.Select(first.ContentStart!, first.ContentStart!.GetPositionAtOffset(6, LogicalDirection.Forward)!);
+				Assert.AreEqual("select", sut.SelectedText);
+			}
+			else
+			{
+				sut.SelectAll();
+				Assert.AreEqual("select this link", sut.SelectedText);
+			}
+
+			if (press == "inside, shown")
+			{
+				sut.Focus(FocusState.Programmatic);
+			}
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual("select this link", sut.SelectedText);
 
 			using var mouse = InputInjector.TryCreate()!.GetMouse();
 			mouse.MoveTo(WordCenter(sut, "link"));
+			// The hover redraws the link, and the press hit-tests the laid-out text.
+			await WindowHelper.WaitForIdle();
 			mouse.Press();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
 			Assert.IsTrue(clicked, "the link is clicked");
-			Assert.AreEqual("select this link", sut.SelectedText, "the click on the link keeps the selection");
+			if (press == "inside, shown")
+			{
+				Assert.AreEqual("select this link", sut.SelectedText, "a press inside a selection already shown keeps it");
+			}
+			else
+			{
+				Assert.AreEqual("", sut.SelectedText, "the press collapses the selection");
+				var caret = sut.SelectionStart!.Offset;
+				Assert.IsTrue(caret > link.ContentStart!.Offset && caret < link.ContentEnd!.Offset, $"The caret is at the press, in the link: {caret} in ({link.ContentStart!.Offset}, {link.ContentEnd!.Offset})");
+			}
+			Assert.AreEqual(FocusState.Pointer, sut.FocusState, "the manager's press focuses the block");
 		}
 		finally
 		{
@@ -1024,6 +1125,132 @@ public class Given_TextBlock_SelectionManager
 		{
 			await Cleanup();
 		}
+	}
+
+	// CTextBlock::OnHolding acts only on a selectable block: a block that only has links doesn't recognize holds for it, so a
+	// touch hold on its text does what it did at the base: one ContextRequested, raised for the hold the block's path
+	// recognizes anyway, and nothing opens.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Not_Selectable_With_Link_Then_Touch_Hold_Opens_Nothing()
+	{
+		var link = new Hyperlink();
+		link.Inlines.Add(new Run { Text = "link" });
+		var sut = new TextBlock { FontSize = 24, Inlines = { new Run { Text = "hello world " }, link } };
+		var requested = 0;
+		sut.AddHandler(UIElement.ContextRequestedEvent, new TypedEventHandler<UIElement, ContextRequestedEventArgs>((_, _) => requested++), handledEventsToo: true);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			using (var finger = InputInjector.TryCreate()!.GetFinger())
+			{
+				finger.Press(WordCenter(sut, "hello"));
+				await Task.Delay(1500);
+				finger.Release();
+			}
+			await WindowHelper.WaitForIdle();
+
+			var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Count;
+			Assert.AreEqual("ContextRequested 1, open popups 0", $"ContextRequested {requested}, open popups {popups}");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// CRichTextBlockOverflow::OnHolding: a touch hold on an overflow column goes to the master's selection manager, which
+	// focuses the master.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Touch_Hold_On_Overflow_Then_Master_Focused()
+	{
+		var master = new RichTextBlock { Width = 300, Height = 30, FontSize = 24 };
+		master.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "First" } } });
+		master.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Second words here" } } });
+		var overflow = new RichTextBlockOverflow { Width = 300, Height = 60 };
+		master.OverflowContentTarget = overflow;
+		var textBox = new TextBox { Width = 120 };
+
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Spacing = 20, Children = { textBox, master, overflow } });
+			Assert.IsTrue(master.HasOverflowContent, "the second paragraph is in the overflow");
+			textBox.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(FocusState.Unfocused, master.FocusState, "the TextBox has the focus");
+
+			var bounds = overflow.GetAbsoluteBounds();
+			using (var finger = InputInjector.TryCreate()!.GetFinger())
+			{
+				finger.Press(new Point(bounds.Left + 30, bounds.Top + 15));
+				await WindowHelper.WaitFor(() => master.FocusState != FocusState.Unfocused, timeoutMS: 5000, message: "the hold focuses the master");
+				finger.Release();
+			}
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(FocusState.Pointer, master.FocusState);
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// CTextBlock::RaiseSelectionChangedEvent, CRichTextBlock::RaiseSelectionChangedEvent: a selection change raises the UIA
+	// text-selection-changed event when a client listens.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Selection_Changes_Then_Automation_Event_Raised(bool richTextBlock)
+	{
+		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
+		var listener = new TextSelectionListener(sut);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			AutomationPeer.TestAutomationPeerListener = listener;
+			if (sut is TextBlock textBlock)
+			{
+				textBlock.SelectAll();
+			}
+			else
+			{
+				((RichTextBlock)sut).SelectAll();
+			}
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("hello world again", selectedText());
+			Assert.AreEqual(1, listener.Raised, "one TextPatternOnTextSelectionChanged for the block");
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = null;
+			await Cleanup();
+		}
+	}
+
+	private sealed class TextSelectionListener(UIElement owner) : IAutomationPeerListener
+	{
+		public int Raised { get; private set; }
+
+		public bool ListenerExistsHelper(AutomationEvents eventId) => true;
+		public void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId)
+		{
+			if (eventId == AutomationEvents.TextPatternOnTextSelectionChanged && peer is FrameworkElementAutomationPeer { Owner: var element } && element == owner)
+			{
+				Raised++;
+			}
+		}
+		public void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue) { }
+		public void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId) { }
+		public void NotifyStructureChangedEvent(AutomationPeer peer, AutomationStructureChangeType structureChangeType, AutomationPeer? child) { }
+		public void NotifyInvalidatePeer(AutomationPeer peer) { }
+		public void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId) { }
+		public void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
 	}
 
 	private static (FrameworkElement Element, Func<string> SelectedText, Action<bool> SetSelectable) CreateTextOrRich(string text, bool richTextBlock)

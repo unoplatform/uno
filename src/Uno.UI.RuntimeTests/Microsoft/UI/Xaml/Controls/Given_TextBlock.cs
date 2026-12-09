@@ -3528,8 +3528,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 		}
 
-		// The right-to-left rows guard the engine's end-of-text answer below the text; only the left-to-right rows need the
-		// hidden-text exception to the nearest-line clamp.
+		// Below the text and past its end, the selection reaches the text's end: on a trimmed single line the point is on
+		// the line's ellipsis (the page node's nearest line), and below wrapped text that MaxLines cuts it is on the hidden
+		// text. The block is narrower than the test area, so the point is past the line and not on a character under a clip.
 		[TestMethod]
 		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
 		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
@@ -3545,7 +3546,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var SUT = new TextBlock
 			{
-				Width = 600,
+				Width = 400,
 				TextTrimming = textTrimming,
 				TextWrapping = textWrapping,
 				MaxLines = maxLines,

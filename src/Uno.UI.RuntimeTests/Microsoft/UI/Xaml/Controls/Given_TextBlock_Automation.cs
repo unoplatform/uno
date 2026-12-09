@@ -552,12 +552,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		// Below a block that drops lines (MaxLines), a point is on the hidden text, as a selection drag there selects on into it:
-		// past the lines' end, the text's end.
+		// the text's end at any x across the block, just below the line shown or further down.
 		[TestMethod]
-		[DataRow(FlowDirection.LeftToRight)]
-		[DataRow(FlowDirection.RightToLeft)]
+		[DataRow(FlowDirection.LeftToRight, false)]
+		[DataRow(FlowDirection.RightToLeft, false)]
+		[DataRow(FlowDirection.LeftToRight, true)]
+		[DataRow(FlowDirection.RightToLeft, true)]
 		[RequiresScaling(1f)]
-		public async Task When_TextBlock_TextPattern_RangeFromPoint_Below_Dropped_Lines(FlowDirection flow)
+		public async Task When_TextBlock_TextPattern_RangeFromPoint_Below_Dropped_Lines(FlowDirection flow, bool farBelow)
 		{
 			var text = flow == FlowDirection.LeftToRight
 				? "Alpha Beta Gamma Delta Epsilon"
@@ -570,10 +572,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var bounds = sut.GetAbsoluteBounds();
 			var pastEnd = flow == FlowDirection.LeftToRight ? bounds.Right + 10 : bounds.Left - 10;
 			var onLine = TextBefore(provider, provider.RangeFromPoint(new Point(pastEnd, bounds.Top + bounds.Height / 2)));
-			var below = TextBefore(provider, provider.RangeFromPoint(new Point(pastEnd, bounds.Bottom + 10)));
-
 			Assert.IsTrue(onLine.Length > 0 && onLine.Length < text.Length, $"Past the end of the line shown, that line: [{onLine}]");
-			Assert.AreEqual(text, below, "Below the line shown, the hidden text's end");
+
+			var y = farBelow ? bounds.Bottom + 3 * bounds.Height : bounds.Bottom + 10;
+			foreach (var (name, x) in new[] { ("left", bounds.Left + 2), ("middle", bounds.Left + bounds.Width / 2), ("right", bounds.Right - 2), ("past the end", pastEnd) })
+			{
+				Assert.AreEqual(text, TextBefore(provider, provider.RangeFromPoint(new Point(x, y))), $"Below the line shown, at the {name}: the hidden text's end");
+			}
+		}
+
+		// Below a trimmed single line, a point is on that line at its x (the page node's nearest line): a character of the
+		// line, or the text's end on the ellipsis.
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_TextPattern_RangeFromPoint_Below_Trimmed_Line(FlowDirection flow)
+		{
+			var text = flow == FlowDirection.LeftToRight
+				? "Alpha Beta Gamma Delta Epsilon"
+				: Hebrew1 + " " + Hebrew2 + " " + Hebrew1 + " " + Hebrew2;
+			var sut = CreateBlock(text, flow, width: 80);
+			sut.TextWrapping = TextWrapping.NoWrap;
+			sut.TextTrimming = TextTrimming.CharacterEllipsis;
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var bounds = sut.GetAbsoluteBounds();
+			string At(double x, double y) => TextBefore(provider, provider.RangeFromPoint(new Point(x, y)));
+			var (onY, belowY) = (bounds.Top + bounds.Height / 2, bounds.Bottom + 10);
+			var middle = bounds.Left + bounds.Width / 2;
+			var (start, ellipsis) = flow == FlowDirection.LeftToRight ? (bounds.Left + 2, bounds.Right - 2) : (bounds.Right - 2, bounds.Left + 2);
+
+			var onMiddle = At(middle, onY);
+			Assert.IsTrue(onMiddle.Length > 0 && onMiddle.Length < text.Length, $"On the line's middle, inside the text: [{onMiddle}]");
+			Assert.AreEqual(onMiddle, At(middle, belowY), "Below the middle, the point's x on the line");
+			Assert.AreEqual("", At(start, belowY), "Below the line's start, the text's start");
+			Assert.AreEqual(text, At(ellipsis, belowY), "Below the ellipsis, the text's end");
 		}
 
 		// The document's text before a range's start. A degenerate range at the document's start compares 2 past it on
