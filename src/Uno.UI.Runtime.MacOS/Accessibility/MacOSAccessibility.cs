@@ -401,7 +401,6 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		{
 			_isCreatingAOM = false;
 		}
-
 		Control.OnIsFocusableChangedCallback = UpdateIsFocusable;
 	}
 
