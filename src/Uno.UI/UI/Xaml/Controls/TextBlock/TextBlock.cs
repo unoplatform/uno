@@ -1988,9 +1988,11 @@ namespace Microsoft.UI.Xaml.Controls
 					IgnoreTrailingCharacterSpacing,
 					out size,
 					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
+					// A TextBlock is one paragraph in one direction, read from its whole text as WinUI reads inlines
+					// (TextStore::DetermineParagraphTextReadingOrder). A TextBox's display reads each of its lines on its own.
 					// An editor spaces its text as RichEdit does, after every character.
 					options: TextReadingOrder is TextReadingOrder.DetectFromContent
-						? new UnicodeTextOptions { SpaceAsTextBlock = !isTextBoxOwned }
+						? new UnicodeTextOptions { DetectDirectionOnce = !isTextBoxOwned, SpaceAsTextBlock = !isTextBoxOwned }
 						: new UnicodeTextOptions { ParagraphDirection = FlowDirection, SpaceAsTextBlock = !isTextBoxOwned },
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
