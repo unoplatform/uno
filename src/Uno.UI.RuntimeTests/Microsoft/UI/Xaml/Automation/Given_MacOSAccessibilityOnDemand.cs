@@ -157,7 +157,11 @@ public class Given_MacOSAccessibilityOnDemand
 	}
 
 	private static int GetInvocationCount(object target, string eventName)
-		=> (target.GetType().GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target) as Delegate)?.GetInvocationList().Length ?? 0;
+	{
+		var field = target.GetType().GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic);
+		Assert.IsNotNull(field, $"{target.GetType().Name}.{eventName} has no backing field to count its handlers");
+		return (field.GetValue(target) as Delegate)?.GetInvocationList().Length ?? 0;
+	}
 
 	private static string? GetString(nint nsString)
 		=> nsString == nint.Zero ? null : Marshal.PtrToStringUTF8(objc_msgSend(nsString, sel_registerName("UTF8String")));
