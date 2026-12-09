@@ -190,6 +190,12 @@ namespace Microsoft.UI.Xaml.Controls
 			return true;
 		}
 
+		// Where the text shows in the root: the box's own scroll viewport and every clip above it.
+		internal Rect GetTextViewportClipInRoot()
+			=> _textBoxView?.DisplayBlock is { } displayBlock
+				? displayBlock.GetRootViewportClip()
+				: GetRootViewportClip();
+
 		// The character index nearest <paramref name="point"/> (given in the coordinate space
 		// described by <paramref name="options"/>).
 		internal bool TryGetIndexFromPoint(Point point, PointOptions options, out int index)
