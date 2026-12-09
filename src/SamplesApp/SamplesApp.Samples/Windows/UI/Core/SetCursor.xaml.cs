@@ -50,10 +50,15 @@ namespace SamplesApp.Wasm.Windows_UI_Core
 
 		private void HandleSelection(object sender, object args)
 		{
-			Txt.Text = "Current selection : " + Box.SelectedItem.ToString();
+			if (Box.SelectedItem is not InputSystemCursorShape shape)
+			{
+				return;
+			}
+
+			Txt.Text = "Current selection : " + shape.ToString();
 
 			// Window.Current and Window.CoreWindow are null in a WinUI 3 desktop app, the cursor is set per element instead.
-			ProtectedCursor = InputSystemCursor.Create((InputSystemCursorShape)Box.SelectedItem);
+			ProtectedCursor = InputSystemCursor.Create(shape);
 		}
 
 		private void ResetTapped(object sender, TappedRoutedEventArgs e)
