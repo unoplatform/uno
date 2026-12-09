@@ -45,7 +45,7 @@ using Uno.UI.Helpers;
 
 var platform = RuntimePlatformHelper.Current;
 
-if (platform == UnoRuntimePlatform.X11)
+if (platform is UnoRuntimePlatform.X11 or UnoRuntimePlatform.Wayland)
 {
     // Do something specific to Desktop on Linux
 }
@@ -56,7 +56,7 @@ if (platform.IsMobile())
 }
 ```
 
-The available values are `WindowsAppSdk`, `Win32`, `X11`, `MacOS`, `Islands`, `Wasm`, `Android`, `IOS`, `TvOS`, `FrameBuffer` and `Headless`. The `IsDesktop()` and `IsMobile()` extension methods group them.
+The available values are `WindowsAppSdk`, `Win32`, `X11`, `Wayland`, `MacOS`, `Islands`, `Wasm`, `Android`, `IOS`, `TvOS`, `FrameBuffer` and `Headless`. The `IsDesktop()` and `IsMobile()` extension methods group them.
 
 The platform is registered when the Uno Platform host is created, so `RuntimePlatformHelper.Current` returns `Unknown` if it is read before that, for example from a static constructor that runs before `Main` builds the host.
 
