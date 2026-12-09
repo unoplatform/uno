@@ -724,6 +724,8 @@ namespace Microsoft.UI.Xaml
 		// Holds are recognized for the element itself, as for a Holding handler.
 		internal void EnableHoldGesture() => GestureRecognizer.GestureSettings |= GestureSettings.Hold;
 
+		internal bool RecognizesHoldsForTesting => _gestures is { } gestures && (gestures.GestureSettings & GestureSettings.Hold) != 0;
+
 		partial void EnableContextMenuGestures()
 		{
 			// Enable both RightTap (for mouse/pen) and Hold (for touch) gesture settings.

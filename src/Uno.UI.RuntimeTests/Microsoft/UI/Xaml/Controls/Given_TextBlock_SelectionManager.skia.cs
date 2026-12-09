@@ -1001,7 +1001,9 @@ public class Given_TextBlock_SelectionManager
 	}
 
 	// CTextBlock::OnPointerPressed passes a link's press to the manager too (TextSelectionManager::OnSelectionPointerPressed):
-	// a click on a link puts the caret at the press, unless it lands inside a selection already shown (focused).
+	// a click on a link puts the caret at the press, unless it lands inside a selection already shown (focused). The
+	// "inside, shown" rows are Uno's: WinUI's link takes focus first, so the block's selection is no longer shown when its
+	// manager checks (TextSelectionManager::IsSelectionVisible) and the press collapses it there too.
 	[TestMethod]
 	[Timeout(60_000)]
 	[DataRow(FlowDirection.LeftToRight, "outside")]
@@ -1017,8 +1019,8 @@ public class Given_TextBlock_SelectionManager
 		var link = new Hyperlink { Inlines = { new Run { Text = "link" } } };
 		sut.Inlines.Add(first);
 		sut.Inlines.Add(link);
-		var clicked = false;
-		link.Click += (_, _) => clicked = true;
+		var clicks = 0;
+		link.Click += (_, _) => clicks++;
 
 		try
 		{
@@ -1042,13 +1044,11 @@ public class Given_TextBlock_SelectionManager
 
 			using var mouse = InputInjector.TryCreate()!.GetMouse();
 			mouse.MoveTo(WordCenter(sut, "link"));
-			// The hover redraws the link, and the press hit-tests the laid-out text.
-			await WindowHelper.WaitForIdle();
 			mouse.Press();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsTrue(clicked, "the link is clicked");
+			Assert.AreEqual(1, clicks, "the link is clicked once");
 			if (press == "inside, shown")
 			{
 				Assert.AreEqual("select this link", sut.SelectedText, "a press inside a selection already shown keeps it");
@@ -1127,9 +1127,8 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
-	// CTextBlock::OnHolding acts only on a selectable block: a block that only has links doesn't recognize holds for it, so a
-	// touch hold on its text does what it did at the base: one ContextRequested, raised for the hold the block's path
-	// recognizes anyway, and nothing opens.
+	// CTextBlock::OnHolding acts only on a selectable block: a block whose selection was never on recognizes no hold, links or
+	// not, and a touch hold on its text opens nothing. No ContextRequested handler here: one would turn hold recognition on.
 	[TestMethod]
 	[Timeout(60_000)]
 	public async Task When_Not_Selectable_With_Link_Then_Touch_Hold_Opens_Nothing()
@@ -1137,12 +1136,11 @@ public class Given_TextBlock_SelectionManager
 		var link = new Hyperlink();
 		link.Inlines.Add(new Run { Text = "link" });
 		var sut = new TextBlock { FontSize = 24, Inlines = { new Run { Text = "hello world " }, link } };
-		var requested = 0;
-		sut.AddHandler(UIElement.ContextRequestedEvent, new TypedEventHandler<UIElement, ContextRequestedEventArgs>((_, _) => requested++), handledEventsToo: true);
 
 		try
 		{
 			await LoadBelowRoom(sut);
+			Assert.IsFalse(sut.RecognizesHoldsForTesting, "the block recognizes no hold");
 			using (var finger = InputInjector.TryCreate()!.GetFinger())
 			{
 				finger.Press(WordCenter(sut, "hello"));
@@ -1152,7 +1150,7 @@ public class Given_TextBlock_SelectionManager
 			await WindowHelper.WaitForIdle();
 
 			var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Count;
-			Assert.AreEqual("ContextRequested 1, open popups 0", $"ContextRequested {requested}, open popups {popups}");
+			Assert.AreEqual(0, popups, "nothing opens");
 		}
 		finally
 		{
@@ -1251,6 +1249,426 @@ public class Given_TextBlock_SelectionManager
 		public void NotifyInvalidatePeer(AutomationPeer peer) { }
 		public void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId) { }
 		public void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
+	}
+
+	// The blocks whose selection is on recognize holds for the manager: a selectable TextBlock (CTextBlock::OnHolding), a
+	// RichTextBlock with its default selection (CRichTextBlock::OnHolding), and the overflow of a selectable master
+	// (CRichTextBlockOverflow::OnHolding).
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("TextBlock")]
+	[DataRow("RichTextBlock")]
+	[DataRow("overflow")]
+	public async Task When_Selection_On_Then_Holds_Recognized(string host)
+	{
+		var textBlock = new TextBlock { FontSize = 24, Text = "hello world", IsTextSelectionEnabled = true };
+		var master = new RichTextBlock { Width = 300, Height = 30, FontSize = 24 };
+		master.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "First" } } });
+		master.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Second words here" } } });
+		var overflow = new RichTextBlockOverflow { Width = 300, Height = 60 };
+		master.OverflowContentTarget = overflow;
+
+		try
+		{
+			await LoadBelowRoom(new StackPanel { Children = { textBlock, master, overflow } });
+			Assert.IsTrue(master.HasOverflowContent, "the second paragraph is in the overflow");
+			UIElement sut = host switch { "TextBlock" => textBlock, "RichTextBlock" => master, _ => overflow };
+			Assert.IsTrue(sut.RecognizesHoldsForTesting, $"the {host} recognizes holds");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// A link's hover and pressed brushes keep the block's layout (CTextBlock only re-renders), so a drag that crosses a link's
+	// edge hit-tests the text on each move, with no layout pass between: the selection's end follows the pointer.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(FlowDirection.LeftToRight, "into the link")]
+	[DataRow(FlowDirection.RightToLeft, "into the link")]
+	[DataRow(FlowDirection.LeftToRight, "through the link")]
+	[DataRow(FlowDirection.RightToLeft, "through the link")]
+	[DataRow(FlowDirection.LeftToRight, "from the link")]
+	[DataRow(FlowDirection.RightToLeft, "from the link")]
+	public async Task When_Drag_Crosses_Link_Edge_Then_Selection_Follows(FlowDirection flowDirection, string path)
+	{
+		var link = new Hyperlink { Inlines = { new Run { Text = "link" } } };
+		var sut = new TextBlock { FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+		sut.Inlines.Add(new Run { Text = "select this " });
+		sut.Inlines.Add(link);
+		sut.Inlines.Add(new Run { Text = " and more" });
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var linkBounds = TextBounds(sut, 12, 16);
+			Point InLink(double fraction) => new(linkBounds.Left + linkBounds.Width * fraction, linkBounds.GetCenter().Y);
+
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			if (path == "from the link")
+			{
+				mouse.MoveTo(InLink(0.2));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				mouse.MoveTo(InLink(0.8));
+			}
+			else
+			{
+				mouse.MoveTo(WordCenter(sut, "this"));
+				await WindowHelper.WaitForIdle();
+				mouse.Press();
+				mouse.MoveTo(InLink(0.4));
+				mouse.MoveTo(path == "into the link" ? InLink(0.8) : WordCenter(sut, "more"));
+			}
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			var selected = sut.SelectedText;
+			switch (path)
+			{
+				case "into the link":
+					StringAssert.Contains(selected, " li", "the selection runs from the press into the link");
+					Assert.IsFalse(selected.Contains("select") || selected.Contains("and"), $"and no further: [{selected}]");
+					break;
+				case "through the link":
+					StringAssert.Contains(selected, " link and ", "the selection runs from the press past the link");
+					Assert.IsFalse(selected.Contains("select"), $"and not back to the start: [{selected}]");
+					break;
+				default:
+					Assert.IsTrue(selected.Length is > 0 and < 4 && "link".Contains(selected), $"the selection is inside the link: [{selected}]");
+					break;
+			}
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// CTextBlock only re-renders for a link's state brush: the hover lays nothing out, and the link is drawn in its hover color,
+	// then in its normal color again.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Link_Hovered_Then_Layout_Kept_And_Color_Drawn(FlowDirection flowDirection)
+	{
+		var (sut, link) = CreateLinkBlock(flowDirection);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var normal = ((SolidColorBrush)link.Foreground).Color;
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			mouse.MoveTo(WordCenter(sut, "select"));
+			await WindowHelper.WaitForIdle();
+
+			mouse.MoveTo(WordCenter(sut, "link"));
+			var measureDirty = sut.IsMeasureDirty;
+			var hover = ((SolidColorBrush)link.Foreground).Color;
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+			var hoverPixels = await PixelsOf(sut, hover);
+
+			mouse.MoveTo(WordCenter(sut, "select"));
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+			var normalPixels = await PixelsOf(sut, normal);
+			var hoverPixelsAfter = await PixelsOf(sut, hover);
+
+			Assert.AreNotEqual(normal, hover, "the theme's hover color differs from the normal one");
+			Assert.IsFalse(measureDirty, "the hover doesn't lay the text out again");
+			Assert.IsGreaterThan(0, hoverPixels, $"the link draws in its hover color {hover}");
+			Assert.IsGreaterThan(0, normalPixels, $"the link draws in its normal color {normal} again");
+			Assert.AreEqual(0, hoverPixelsAfter, "and no longer in its hover color");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The runs take a hover brush in place, and the shaping a measure reuses records it too: a brush set back while a measure
+	// is pending lays the text out again with the brush set back, not the one the runs took in place.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Link_Left_With_Measure_Pending_Then_Normal_Color_Drawn()
+	{
+		var (sut, link) = CreateLinkBlock(FlowDirection.LeftToRight);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var normal = ((SolidColorBrush)link.Foreground).Color;
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			mouse.MoveTo(WordCenter(sut, "select"));
+			await WindowHelper.WaitForIdle();
+			mouse.MoveTo(WordCenter(sut, "link"));
+			var hover = ((SolidColorBrush)link.Foreground).Color;
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+
+			sut.InvalidateMeasure();
+			mouse.MoveTo(WordCenter(sut, "select"));
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+
+			Assert.AreEqual(0, await PixelsOf(sut, hover), $"the link no longer draws in its hover color {hover}");
+			Assert.IsGreaterThan(0, await PixelsOf(sut, normal), $"the link draws in its normal color {normal}");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// A brush set on a run inside a span takes the same path as a link's state brush: the layout stays, and the bands that
+	// hold the run draw it again in the new color.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Span_Run_Foreground_Set_In_Banded_Text_Then_Drawn()
+	{
+		var textBlock = new TextBlock { FontSize = 16, Width = 300 };
+		var run = new Run { Text = "WWWW" };
+		for (var i = 0; i < 160; i++)
+		{
+			textBlock.Inlines.Add(i == 150 ? new Span { Inlines = { run } } : new Run { Text = $"WWWW {i}" });
+			textBlock.Inlines.Add(new LineBreak());
+		}
+		var viewer = new ScrollViewer { Height = 300, Content = textBlock };
+
+		try
+		{
+			await UITestHelper.Load(viewer);
+			Assert.IsGreaterThan(0, textBlock.BandCountForTesting, "the text is banded");
+			var rect = run.ContentStart!.GetCharacterRect(LogicalDirection.Forward);
+			viewer.ChangeView(null, rect.Y - 100, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+
+			run.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			var measureDirty = textBlock.IsMeasureDirty;
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+			var shot = await UITestHelper.ScreenShot(viewer);
+			var red = 0;
+			for (var y = 0; y < shot.Height; y++)
+			{
+				for (var x = 0; x < shot.Width; x++)
+				{
+					if (shot.GetPixel(x, y) == Microsoft.UI.Colors.Red)
+					{
+						red++;
+					}
+				}
+			}
+
+			Assert.IsFalse(measureDirty, "the brush doesn't lay the text out again");
+			Assert.IsGreaterThan(0, red, "the run draws in its new color");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The block's own Foreground keeps the layout too (CTextBlock::OnPropertySetImpl only re-renders), so a brush set during
+	// a drag, with no layout pass before the next move, leaves that move's hit test on the text: the selection follows it.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(FlowDirection.LeftToRight)]
+	[DataRow(FlowDirection.RightToLeft)]
+	public async Task When_Foreground_Set_During_Drag_Then_Selection_Follows(FlowDirection flowDirection)
+	{
+		var sut = new TextBlock { Text = "select this text and more", FontSize = 24, FlowDirection = flowDirection, IsTextSelectionEnabled = true };
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			using var mouse = InputInjector.TryCreate()!.GetMouse();
+			mouse.MoveTo(WordCenter(sut, "this"));
+			await WindowHelper.WaitForIdle();
+			mouse.Press();
+			mouse.MoveTo(WordCenter(sut, "text"));
+			sut.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			mouse.MoveTo(WordCenter(sut, "more"));
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			var selected = sut.SelectedText;
+			StringAssert.Contains(selected, "text and m", "the selection runs from the press to the last move");
+			Assert.IsFalse(selected.Contains("select"), $"and not back to the start: [{selected}]");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The block's own Foreground reaches its runs in place: the layout stays, and the text draws in the new color. Cleared,
+	// the runs go back to the inherited brush the same way.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow("text")]
+	[DataRow("runs")]
+	[DataRow("cleared")]
+	public async Task When_Foreground_Set_Then_Layout_Kept_And_Color_Drawn(string content)
+	{
+		var sut = new TextBlock { FontSize = 24 };
+		if (content == "runs")
+		{
+			sut.Inlines.Add(new Run { Text = "select this " });
+			sut.Inlines.Add(new Span { Inlines = { new Run { Text = "and more" } } });
+		}
+		else
+		{
+			sut.Text = "select this and more";
+		}
+
+		if (content == "cleared")
+		{
+			sut.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+		}
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			await UITestHelper.WaitForRender(2);
+			if (content == "cleared")
+			{
+				Assert.IsGreaterThan(0, await PixelsOf(sut, Microsoft.UI.Colors.Red), "the text draws in its local color first");
+				sut.ClearValue(TextBlock.ForegroundProperty);
+			}
+			else
+			{
+				sut.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			}
+
+			var measureDirty = sut.IsMeasureDirty;
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+			var red = await PixelsOf(sut, Microsoft.UI.Colors.Red);
+
+			Assert.IsFalse(measureDirty, "the brush doesn't lay the text out again");
+			if (content == "cleared")
+			{
+				Assert.AreEqual(0, red, "the text no longer draws in the color cleared");
+			}
+			else
+			{
+				Assert.IsGreaterThan(0, red, "the text draws in its new color");
+			}
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// A run with its own Foreground doesn't inherit the block's: the block's brush change repaints the others and leaves it.
+	[TestMethod]
+	[Timeout(60_000)]
+	public async Task When_Foreground_Set_Then_Runs_With_Own_Brush_Kept()
+	{
+		var own = new Run { Text = "own color", Foreground = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+		var sut = new TextBlock { FontSize = 24 };
+		sut.Inlines.Add(new Run { Text = "inherited " });
+		sut.Inlines.Add(own);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			await UITestHelper.WaitForRender(2);
+			sut.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			var measureDirty = sut.IsMeasureDirty;
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender(2);
+
+			Assert.IsFalse(measureDirty, "the brush doesn't lay the text out again");
+			Assert.AreEqual(Microsoft.UI.Colors.Blue, ((SolidColorBrush)own.Foreground).Color, "the run keeps its own brush");
+			Assert.IsGreaterThan(0, await PixelsOf(sut, Microsoft.UI.Colors.Red), "the other run draws in the block's new color");
+			Assert.IsGreaterThan(0, await PixelsOf(sut, Microsoft.UI.Colors.Blue), "the run with its own brush still draws in it");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	// The cancel handlers end the manager's press only for the pointer it came from (IsPressedBy): a touch canceled on the
+	// block during a mouse drag leaves the drag going.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Other_Pointer_Canceled_Then_Drag_Goes_On(bool richTextBlock)
+	{
+		var (sut, selectedText, _) = CreateTextOrRich("hello world again and more", richTextBlock);
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var bounds = sut.GetAbsoluteBounds();
+			var y = bounds.Top + bounds.Height / 2;
+			var injector = InputInjector.TryCreate()!;
+			using var mouse = injector.GetMouse();
+			mouse.MoveTo(new Point(bounds.Left + 4, y));
+			await WindowHelper.WaitForIdle();
+			mouse.Press();
+			mouse.MoveTo(new Point(bounds.Left + 60, y));
+			var before = selectedText();
+
+			using (var finger = injector.GetFinger())
+			{
+				var touch = new Point(bounds.Left + 150, y);
+				finger.Press(touch);
+				var cancel = Finger.GetRelease(42, touch);
+				var cancelInfo = cancel.PointerInfo;
+				cancelInfo.PointerOptions = InjectedInputPointerOptions.Canceled;
+				cancel.PointerInfo = cancelInfo;
+				injector.InjectTouchInput(new[] { cancel });
+			}
+
+			mouse.MoveTo(new Point(bounds.Left + 220, y));
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsGreaterThan(0, before.Length, "the drag selected text before the cancel");
+			Assert.IsGreaterThan(before.Length, selectedText().Length, $"the drag went on after the other pointer's cancel: [{before}] -> [{selectedText()}]");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
+	private static (TextBlock, Hyperlink) CreateLinkBlock(FlowDirection flowDirection)
+	{
+		var link = new Hyperlink { Inlines = { new Run { Text = "link" } } };
+		var sut = new TextBlock { FontSize = 24, FlowDirection = flowDirection };
+		sut.Inlines.Add(new Run { Text = "select this " });
+		sut.Inlines.Add(link);
+		return (sut, link);
+	}
+
+	// Pixels of exactly this color in the element.
+	private static async Task<int> PixelsOf(FrameworkElement element, global::Windows.UI.Color color)
+	{
+		var shot = await UITestHelper.ScreenShot(element);
+		var count = 0;
+		for (var y = 0; y < shot.Height; y++)
+		{
+			for (var x = 0; x < shot.Width; x++)
+			{
+				if (shot.GetPixel(x, y) == color)
+				{
+					count++;
+				}
+			}
+		}
+
+		return count;
 	}
 
 	private static (FrameworkElement Element, Func<string> SelectedText, Action<bool> SetSelectable) CreateTextOrRich(string text, bool richTextBlock)
