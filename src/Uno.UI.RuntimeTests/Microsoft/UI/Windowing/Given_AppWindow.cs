@@ -267,7 +267,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Resize_Before_Activate_Then_Maximize()
 	{
 		AssertSizingSupport();
@@ -300,7 +300,7 @@ public class Given_AppWindow
 	// configure arriving meanwhile must not be acknowledged by the commit that flushes that title bar at the old size:
 	// a compositor that enforces the maximized geometry (Weston) disconnects the app.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Title_Changes_Then_Maximize_And_Restore()
 	{
 		AssertSizingSupport();
@@ -339,7 +339,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	// Wayland: the compositor decides the mapped size; When_Resize_Before_Activate_Then_Maximize covers it.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wayland)]
 	public async Task When_First_Activation_Observes_Applied_Bounds()
 	{
 		AssertSizingSupport();
@@ -388,7 +388,7 @@ public class Given_AppWindow
 	[TestMethod]
 	[CombinatorialData]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21435")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.NativeWinUI)] // Skia/X11: Fail in CI (#21194)
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.WinAppSDK)] // Skia/X11: Fail in CI (#21194)
 	public async Task When_Change_Window_State_Before_Activate(OverlappedPresenterState state)
 	{
 		AssertSizingSupport();
@@ -428,7 +428,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25726")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Window_Already_Has_Its_Maximized_Frame_Then_Maximize_Reports_Maximized()
 	{
 		// A window that fills a small screen is already the size maximizing gives it, as on CI's macOS VMs.
@@ -470,7 +470,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21745")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Maximized_With_Extended_TitleBar_Client_Is_Inset_From_Window()
 	{
 		AssertSizingSupport();
@@ -514,7 +514,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Minimized_Then_Window_Keeps_Its_Bounds()
 	{
 		AssertPositioningSupport();
@@ -558,7 +558,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
 	public async Task When_Activated_ClientSize_Is_Physical_Content_Size()
 	{
 		AssertPositioningSupport();
@@ -587,7 +587,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25326")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Closed_Then_Presenter_Calls_Do_Nothing()
 	{
 		var newWindow = new Window();
@@ -620,7 +620,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Closed_During_Initial_Activation_No_Activation_Follows_Closed()
 	{
 		var window = new Window { Content = new Grid() };
@@ -656,7 +656,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Scale_And_Presenter_Change_Together()
 	{
 #if __UNO__
@@ -741,7 +741,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Maximized_Then_Each_Event_Is_Raised_Once_In_Order()
 	{
 		AssertPositioningSupport();
@@ -753,7 +753,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Restored_Then_Each_Event_Is_Raised_Once_In_Order()
 	{
 		AssertPositioningSupport();
@@ -772,7 +772,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Resized_Then_Each_Event_Is_Raised_Once_In_Order()
 	{
 		AssertSizingSupport();
@@ -890,7 +890,7 @@ public class Given_AppWindow
 		var appWindow = window.AppWindow;
 		var activation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var states = new List<WindowActivationState>();
-		var isWayland = RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaWayland;
+		var isWayland = RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.Wayland;
 		void OnActivated(object sender, WindowActivatedEventArgs args)
 		{
 			states.Add(args.WindowActivationState);
@@ -945,7 +945,7 @@ public class Given_AppWindow
 	private void AssertPositioningSupport()
 	{
 		AssertSizingSupport();
-		if (RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaWayland)
+		if (RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.Wayland)
 		{
 			Assert.Inconclusive("xdg-shell does not support positioning toplevel windows.");
 		}
@@ -958,7 +958,7 @@ public class Given_AppWindow
 			!OperatingSystem.IsMacOS() ||
 			TestServices.WindowHelper.IsXamlIsland ||
 			IsGtk() ||
-			RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaFrameBuffer)
+			RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.FrameBuffer)
 		{
 			Assert.Inconclusive("This test only supported on Windows, macOS and Linux apps currently.");
 		}

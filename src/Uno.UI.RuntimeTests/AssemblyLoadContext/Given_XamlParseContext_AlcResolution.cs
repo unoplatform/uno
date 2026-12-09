@@ -140,7 +140,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// into a host lookup.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_AssemblyIsLoadedInHostAndSecondaryAlc_Then_ParseContextIsAmbiguous()
 	{
 		await SetUpDuplicatedAssemblyAsync();
@@ -191,7 +191,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// projecting the owning app's dictionaries, the tree walk finds the app's value first and applies it.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_AmbiguousContextResolvesToHostAtParseTime_Then_LoadingUnderAlcContentHostRestoresOwningAppValue()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -251,7 +251,7 @@ public class Given_XamlParseContext_AlcResolution
 	[TestMethod]
 	[DataRow(true)]
 	[DataRow(false)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_TemplatePartCompletesBeforeItIsParented_Then_LoadTimeScopeDecidesItsStyle(bool underAlcContentHost)
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -283,7 +283,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// must also keep its provisional binding until it enters the live tree.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_TemplatePartBrushCompletesBeforeItIsParented_Then_LoadingUnderAlcContentHostRestoresOwningAppValue()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -317,7 +317,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// {StaticResource} resolves by definition, so the load-time walk must not replace it with an ancestor's value.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_DeclaringDictionaryDefinesTheKey_Then_ParseTimeValueIsFinalUnderAlcContentHost()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -357,7 +357,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// context, so every {StaticResource} in the template is provisional while secondary apps exist.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_XamlReaderTemplateLoadsUnderAlcContentHost_Then_TemplatePartsReadOwningAppValues()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -403,7 +403,7 @@ public class Given_XamlParseContext_AlcResolution
 	[DataRow(true, false)]
 	[DataRow(false, true)]
 	[DataRow(false, false)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_OwningAppLacksAFrameworkKeyTheHostOverrides_Then_LoadTimeFallbackUsesTheOwningApp(bool isThemeResource, bool underAlcContentHost)
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -461,7 +461,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// the deferral, every <c>{StaticResource}</c> it writes is a host lookup.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_XamlReaderLoadsUnderAlcContentHost_Then_StaticResourceReadsOwningAppValue()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -503,7 +503,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// reads the host's.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_ParseContextCarriesOnlyAssemblyName_Then_HostShadowsOwningAppResource()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync();
@@ -566,7 +566,7 @@ public class Given_XamlParseContext_AlcResolution
 	/// reported symptom. It does reach it, so the stamp is the whole difference.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_OwningAppHoldsTheKeyInAMergedDictionary_Then_OnlyTheStampDecides()
 	{
 		var ownerApp = await SetUpDuplicatedAssemblyAsync(seedViaMergedDictionary: true);

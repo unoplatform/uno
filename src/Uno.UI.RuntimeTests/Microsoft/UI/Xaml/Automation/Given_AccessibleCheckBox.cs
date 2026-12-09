@@ -364,7 +364,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Checkbox_Checked_Then_Dom_AriaChecked_Is_True()
 		{
 			var checkBox = new CheckBox { Content = "Accept terms", IsChecked = true };
@@ -386,7 +386,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Checkbox_Unchecked_Then_Dom_AriaChecked_Is_False()
 		{
 			var checkBox = new CheckBox { Content = "Enable notifications", IsChecked = false };
@@ -406,7 +406,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TriState_Checkbox_Then_Dom_AriaChecked_Is_Mixed()
 		{
 			var checkBox = new CheckBox { Content = "Select all", IsThreeState = true, IsChecked = null };

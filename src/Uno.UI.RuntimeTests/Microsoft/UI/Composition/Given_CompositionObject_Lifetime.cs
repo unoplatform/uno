@@ -15,7 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 [TestClass]
 [RunsOnUIThread]
 // Browser WASM has no thread to run the Task.Run work while the UI thread spins in WaitWithoutPumping.
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 public class Given_CompositionObject_Lifetime
 {
 	[TestMethod]

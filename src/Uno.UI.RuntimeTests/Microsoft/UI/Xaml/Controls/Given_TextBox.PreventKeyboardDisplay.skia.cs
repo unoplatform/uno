@@ -57,7 +57,7 @@ public class Given_TextBox_PreventKeyboardDisplay
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)] // The injected touch doesn't reach the TextBox on the Android emulator
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)] // The injected touch doesn't reach the TextBox on the Android emulator
 	public async Task When_Programmatically_Focused_Then_Tap_Shows_Keyboard()
 	{
 		var extension = new RecordingExtension();
@@ -86,7 +86,7 @@ public class Given_TextBox_PreventKeyboardDisplay
 
 	// Only a tap opens the keyboard a programmatic focus kept hidden: a drag that selects text is no tap.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Programmatically_Focused_Then_Drag_Select_Keeps_Keyboard_Hidden()
 	{
 		var extension = new RecordingExtension();
@@ -121,7 +121,7 @@ public class Given_TextBox_PreventKeyboardDisplay
 	// The tap only counts for the keyboard request it makes: a later programmatic focus of the same box keeps the keyboard
 	// hidden again.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)] // The injected touch doesn't reach the TextBox on the Android emulator
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)] // The injected touch doesn't reach the TextBox on the Android emulator
 	public async Task When_Tapped_Then_Later_Programmatic_Focus_Suppresses_Keyboard_Again()
 	{
 		var extension = new RecordingExtension();
@@ -158,7 +158,7 @@ public class Given_TextBox_PreventKeyboardDisplay
 	// delivers that text to the first responder, so the invisible native view has to become it with an empty view in
 	// place of the keyboard.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 	public async Task When_Programmatically_Focused_Then_Hardware_Keyboard_Still_Types()
 	{
 		var textBox = new TextBox { Width = 200, PreventKeyboardDisplayOnProgrammaticFocus = true };

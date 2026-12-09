@@ -24,13 +24,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	// Exercises the Stage 9b pointer/keyboard input pipeline end-to-end via injected input:
 	// mouse press-drag-release selection through TextSelectionManager, double-click word
 	// selection, shift+click extension, tap-to-clear, cross-paragraph drag, Ctrl+A/Ctrl+C,
-	// and hyperlink Click. SkiaWasm is excluded (mouse/keyboard injection + clipboard).
+	// and hyperlink Click. Wasm is excluded (mouse/keyboard injection + clipboard).
 	// Injected input can go missing on a CI emulator, and an unbounded test body then hangs the whole
 	// job: a healthy Android group finishes in ~11 min, a hung one burns the 45-minute cap. Bound them
 	// so a hang fails with a name instead.
 	[TestClass]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public class Given_RichTextBlock_Input
 	{
 		private static Point Center(Rect r) => new(r.X + r.Width / 2, r.Y + r.Height / 2);
@@ -337,7 +337,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		#region Keyboard
 
 		// The command modifier is Cmd (not Ctrl) on macOS, and KeyboardHelper only injects Ctrl.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 		[TestMethod]
 		[Timeout(120_000)]
 		public async Task When_CtrlA_Selects_All()
@@ -360,7 +360,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		// The command modifier is Cmd (not Ctrl) on macOS, and KeyboardHelper only injects Ctrl.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 		[TestMethod]
 		[Timeout(120_000)]
 		[PlatformSensitive]

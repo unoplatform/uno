@@ -32,7 +32,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Button_Added_To_Live_Panel_Then_Semantic_Rect_Matches_Layout()
 	{
 		await EnsureAccessibilityEnabledAsync();
@@ -59,7 +59,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Subtree_Built_Detached_Then_Attached_Then_Semantic_Rect_Matches_Layout()
 	{
 		await EnsureAccessibilityEnabledAsync();
@@ -88,7 +88,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Subtree_Built_Detached_Then_Attached_Then_Node_Is_Under_Semantic_Ancestor()
 	{
 		await EnsureAccessibilityEnabledAsync();
@@ -119,7 +119,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Subtree_Built_Detached_Then_Attached_Under_Collapsed_Ancestor_Then_No_Semantic_Node()
 	{
 		await EnsureAccessibilityEnabledAsync();
@@ -152,7 +152,7 @@ public class Given_AccessibleGeometry
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Child_Added_Under_Live_Collapsed_Ancestor_Then_No_Semantic_Node_Until_Shown()
 	{
 		await EnsureAccessibilityEnabledAsync();

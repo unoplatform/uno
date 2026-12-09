@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 public partial class Given_ContextRequested
 {
 	#region Event Subscription Tests

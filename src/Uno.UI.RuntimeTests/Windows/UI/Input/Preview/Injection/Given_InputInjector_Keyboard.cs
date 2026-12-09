@@ -600,7 +600,7 @@ public class Given_InputInjector_Keyboard
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27284")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaFrameBuffer)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.FrameBuffer)]
 	public async Task When_Closed_Window_Still_Activated_Keys_Reach_Main_Window()
 	{
 		if (!NativeWindowFactory.SupportsMultipleWindows)

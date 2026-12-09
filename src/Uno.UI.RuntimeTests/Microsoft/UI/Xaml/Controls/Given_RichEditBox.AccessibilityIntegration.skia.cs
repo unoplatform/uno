@@ -21,7 +21,7 @@ public partial class Given_RichEditBox
 {
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Win32_RichEdit_Preserves_Upstream_Properties_And_Text_Patterns()
 	{
 		var editor = new RichEditBox { Width = 300, Height = 100 };
@@ -75,7 +75,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Win32_Text_Range_Marshals_Null_And_Rich_Attribute_Values()
 	{
 		var editor = new RichEditBox { Width = 300, Height = 100 };
@@ -120,7 +120,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Win32_Virtual_Text_Child_Does_Not_Rebind_To_Editor_After_Peer_Expires()
 	{
 		var editor = new RichEditBox { Width = 300, Height = 100 };
