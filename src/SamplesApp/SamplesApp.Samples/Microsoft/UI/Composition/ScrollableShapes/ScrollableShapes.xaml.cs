@@ -17,7 +17,7 @@ namespace UITests.Shared.Windows_UI_Composition.ScrollableShapes;
 	Description =
 		"Three thousand points that are a sphere, a cube, a torus and a heart at once: every shape " +
 		"shares an index, so moving between pages lerps each point from one form to the next while " +
-		"the cloud keeps turning. Use the flip arrows, swipe, or the arrow keys.")]
+		"the cloud keeps turning. Use the flip arrows, swipe, or the arrow keys.", IgnoreInSnapshotTests = true)]
 public sealed partial class ScrollableShapes : Page
 {
 	private ShapesCanvas? _canvas;
