@@ -41,6 +41,14 @@
 					"articles/external/uno.samples/**",
 					"articles/external/studio/**"
 				]
+            },
+            {
+				"files": [
+					"articles/external/studio/doc/**.png",
+					"articles/external/studio/doc/**.jpg",
+					"articles/external/studio/doc/**.gif",
+					"articles/external/studio/doc/**.svg"
+				]
             }
         ],
         "overwrite": [
