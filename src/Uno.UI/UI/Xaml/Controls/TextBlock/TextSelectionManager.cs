@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using Uno.UI.Xaml.Core;
 using static Microsoft.UI.Xaml.Controls._Tracing;
 using static Microsoft.UI.Xaml.Documents.BlockLayout.TextGravity;
 using TextGravity = Microsoft.UI.Xaml.Documents.BlockLayout.TextGravity;
@@ -790,8 +791,16 @@ internal sealed partial class TextSelectionManager
 					false /*isSelectionEmpty*/,
 					false /*isTouchInput*/);
 
-				// Uno: WinUI's KeyboardInputProcessor raises ContextRequested for the key even when it is handled, and Uno's
-				// input manager only for an unhandled one, so the key stays unhandled for the ContextFlyout to open.
+				handled = true;
+
+				// TODO Uno: WinUI's KeyboardInputProcessor raises ContextRequested after every key down, handled or not; Uno's
+				// InputManager raises it only for an unhandled one, so the manager raises it here. Drop this once the input
+				// manager raises it for a handled key too (#24690).
+				var source = pKeyEventArgs.OriginalSource as UIElement ?? pSender;
+				VisualTree.GetContentRootForElement(source)?.InputManager.ContextMenuProcessor.RaiseContextRequestedEvent(
+					source,
+					new Point(-1, -1),
+					isTouchInput: false);
 			}
 		}
 
