@@ -97,7 +97,7 @@ public class Given_XamlCompositionBrushBase
 	[TestMethod]
 	[RunsOnUIThread]
 	// Drawing FallbackColor for a null CompositionBrush is Uno's behavior; WinUI only documents it for brushes that can't render.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_CompositionBrush_Is_Null_Then_FallbackColor()
 	{
 		var brush = new TestBrush(null)
