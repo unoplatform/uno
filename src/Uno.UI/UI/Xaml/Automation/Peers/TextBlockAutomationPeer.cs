@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
-using DirectUI;
 
 namespace Microsoft.UI.Xaml.Automation.Peers;
 
@@ -14,7 +13,7 @@ namespace Microsoft.UI.Xaml.Automation.Peers;
 /// </summary>
 public partial class TextBlockAutomationPeer : FrameworkElementAutomationPeer
 {
-	private TextAdapter m_textPattern;
+	private Text.TextAdapter m_textPattern;
 
 	public TextBlockAutomationPeer(TextBlock owner) : base(owner)
 	{
@@ -22,14 +21,13 @@ public partial class TextBlockAutomationPeer : FrameworkElementAutomationPeer
 
 	protected override object GetPatternCore(PatternInterface patternInterface)
 	{
-		if (patternInterface == PatternInterface.Text
-			|| patternInterface == PatternInterface.Text2)
+		if (patternInterface == PatternInterface.Text)
 		{
 			if (m_textPattern == null)
 			{
 				if (Owner is TextBlock owner)
 				{
-					m_textPattern = new TextAdapter(owner);
+					m_textPattern = new Text.TextAdapter(owner, this);
 				}
 			}
 			return m_textPattern;

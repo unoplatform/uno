@@ -964,6 +964,14 @@ internal static class AccessibilityPeerHelper
 				_ => false,
 			};
 
+	// The bridges index text by the flat offsets of TryGetTextRangeOffsets. A TextBlock's offsets count a LineBreak as one
+	// character, as its layout does, while its text pattern spells it "\r\n" as WinUI's does, so the bridges read the
+	// laid-out text.
+	private static string GetBridgeText(AutomationPeer providerPeer, ITextProvider provider)
+		=> providerPeer is FrameworkElementAutomationPeer { Owner: TextBlock textBlock }
+			? textBlock.Text ?? string.Empty
+			: provider.DocumentRange.GetText(-1) ?? string.Empty;
+
 	internal static bool TryGetText(
 		AutomationPeer peer,
 		out string text,
@@ -980,7 +988,7 @@ internal static class AccessibilityPeerHelper
 				return false;
 			}
 
-			value = provider.DocumentRange.GetText(-1) ?? string.Empty;
+			value = GetBridgeText(providerPeer, provider);
 			selectionSupported = provider.SupportedTextSelection != SupportedTextSelection.None;
 			return true;
 		});
@@ -1090,7 +1098,7 @@ internal static class AccessibilityPeerHelper
 			}
 
 			var documentRange = provider.DocumentRange;
-			var textLength = documentRange.GetText(-1).Length;
+			var textLength = GetBridgeText(providerPeer, provider).Length;
 			if (Math.Max(selectionStart, selectionEnd) > textLength)
 			{
 				return false;
@@ -1166,18 +1174,13 @@ internal static class AccessibilityPeerHelper
 				return false;
 			}
 
-			var text = provider.DocumentRange.GetText(-1) ?? string.Empty;
+			var text = GetBridgeText(providerPeer, provider);
 			var owner = providerPeer is FrameworkElementAutomationPeer frameworkPeer
 				? frameworkPeer.Owner as FrameworkElement
 				: null;
-			return DirectUI.TextRangeAdapter.TryGetTextSegment(
-				owner,
-				text,
-				unit,
-				position,
-				forward,
-				out start,
-				out end);
+			return owner is TextBlock textBlock
+				? DirectUI.TextRangeAdapter.TryGetTextSegment(owner, textBlock.ParsedText, text, unit, position, forward, out start, out end)
+				: DirectUI.TextRangeAdapter.TryGetTextSegment(owner, text, unit, position, forward, out start, out end);
 		});
 
 		segmentStart = start;
@@ -1194,11 +1197,13 @@ internal static class AccessibilityPeerHelper
 			return 0;
 		}
 
-		var text = provider.DocumentRange.GetText(-1) ?? string.Empty;
+		var text = GetBridgeText(providerPeer, provider);
 		var owner = providerPeer is FrameworkElementAutomationPeer { Owner: FrameworkElement element }
 			? element
 			: null;
-		return DirectUI.TextRangeAdapter.GetSupportedTextGranularities(owner, text);
+		return owner is TextBlock textBlock
+			? DirectUI.TextRangeAdapter.GetSupportedTextGranularities(owner, textBlock.ParsedText, text)
+			: DirectUI.TextRangeAdapter.GetSupportedTextGranularities(owner, text);
 	}
 
 	internal static bool TryScroll(
@@ -1445,7 +1450,7 @@ internal static class AccessibilityPeerHelper
 	}
 #endif
 
-	private static bool TryGetTextRangeOffsets(
+	internal static bool TryGetTextRangeOffsets(
 		ITextProvider provider,
 		ITextRangeProvider range,
 		out int start,
@@ -1455,6 +1460,13 @@ internal static class AccessibilityPeerHelper
 		{
 			start = adapter.Start;
 			end = adapter.End;
+			return true;
+		}
+
+		// A TextBlock's range reads its offsets from the text view, so a query doesn't walk the text twice.
+		if (range is Microsoft.UI.Xaml.Automation.Peers.Text.TextRangeAdapter textRange &&
+			textRange.TryGetCharacterOffsets(out start, out end))
+		{
 			return true;
 		}
 
