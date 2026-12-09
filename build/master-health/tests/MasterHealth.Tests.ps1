@@ -1117,6 +1117,72 @@ Describe 'Build window' {
 	}
 }
 
+Describe 'A break on a push lane and its nightly twin' {
+	BeforeAll {
+		$script:push = 'android.Skia'
+		$script:night = 'android.WebGpu'
+		function New-TwinFailure { param([string[]]$Lanes) $f = New-Failure 'test:x' 'test'; $f.TestName = 'x'; foreach ($l in $Lanes) { $f.Phases.Add($l) }; $f }
+		function New-TwinBuild {
+			param($Id, [string[]]$Ran, [string[]]$Failing = @())
+			$failures = @(if ($Failing.Count -gt 0) { New-TwinFailure $Failing })
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Failures = $failures; Signatures = @($failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @($Ran | Where-Object { $Failing -notcontains $_ }) }
+		}
+		function New-TwinBreak { param([string[]]$Lanes) [pscustomobject]@{ key = 'k'; signature = 'test:x'; signatures = @('test:x'); intermittent = $false; isInfra = $false; phases = $Lanes; title = 'Master CI: x fails'; details = 'd'; goodSha = 'g'; badSha = 'b' } }
+		function Invoke-Run {
+			param([object[]]$Confirmed, $Issue, [object[]]$Builds = @())
+			$p = Select-StatusAction -Confirmed $Confirmed -OpenIssues @($Issue | Where-Object { $_ }) -Builds $Builds
+			$body = Format-StatusBody -Breaks $p.Breaks -Lingering $p.Lingering -Folded $p.Folded -Attempted $p.Attempted
+			[pscustomobject]@{ Plan = $p; Issue = [pscustomobject]@{ number = 5; title = 't'; body = $body } }
+		}
+	}
+
+	It 'attempts one fix as the nightly lane joins and recovers first, with one row throughout' {
+		$run1 = Invoke-Run -Confirmed @((New-TwinBreak @($push)))
+		$run1.Plan.Fixes.Count | Should -Be 1
+
+		$run2 = Invoke-Run -Confirmed @((New-TwinBreak @($push, $night))) -Issue $run1.Issue -Builds @((New-TwinBuild 3 @($push, $night) @($push, $night)), (New-TwinBuild 2 @($push) @($push)))
+		$run2.Plan.Fixes | Should -BeNullOrEmpty
+		$run2.Plan.Lingering | Should -BeNullOrEmpty
+
+		# The fix merged: the push lane passes, the nightly lane fails until the next nightly.
+		$run3 = Invoke-Run -Confirmed @((New-TwinBreak @($night))) -Issue $run2.Issue -Builds @((New-TwinBuild 6 @($push)), (New-TwinBuild 5 @($push)), (New-TwinBuild 4 @($push, $night) @($night)), (New-TwinBuild 3 @($push, $night) @($push, $night)))
+		$run3.Plan.Fixes | Should -BeNullOrEmpty
+		$run3.Plan.Lingering | Should -BeNullOrEmpty
+		([regex]::Matches($run3.Issue.body, '(?m)^- x fails|^## \d+\. x fails')).Count | Should -Be 1
+	}
+
+	It 'keeps a push lane that has not recovered out of sight while the test is a break elsewhere' {
+		$run1 = Invoke-Run -Confirmed @((New-TwinBreak @($push, $night)))
+		$run2 = Invoke-Run -Confirmed @((New-TwinBreak @($night))) -Issue $run1.Issue -Builds @((New-TwinBuild 3 @($push)), (New-TwinBuild 2 @($push) @($push)))
+		$run2.Plan.Fixes | Should -BeNullOrEmpty
+		$run2.Plan.Lingering | Should -BeNullOrEmpty
+		$run2.Plan.Folded.phases | Should -Be @($push)
+		$run2.Issue.body | Should -Not -BeLike '*Waiting to recover*'
+	}
+
+	It 'takes the suspect range from the push lane, not from nightly to nightly' {
+		$builds = @(
+			(New-TwinBuild 5 @($push, $night) @($push, $night)),
+			(New-TwinBuild 4 @($push) @($push)),
+			(New-TwinBuild 3 @($push) @($push)),
+			(New-TwinBuild 2 @($push)),
+			(New-TwinBuild 1 @($push, $night)))
+		$r = Get-SuspectRange -Builds $builds -Failure (New-TwinFailure @($push, $night))
+		$r.FirstBad.Id | Should -Be 3
+		$r.Good.Id | Should -Be 2
+	}
+
+	It 'recovers each lane over the builds that ran that lane' {
+		$builds = @(
+			(New-TwinBuild 4 @($push)),
+			(New-TwinBuild 3 @($push)),
+			(New-TwinBuild 2 @($push, $night)),
+			(New-TwinBuild 1 @($push, $night) @($push)))
+		Test-Recovered -Builds $builds -Signature 'test:x' -Phases @($push, $night) | Should -BeTrue
+		Test-Recovered -Builds @($builds[2], $builds[3]) -Signature 'test:x' -Phases @($push, $night) | Should -BeFalse
+	}
+}
+
 Describe 'Select-HealthBuilds' {
 	It 'merges push and nightly builds newest first, without duplicates' {
 		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
