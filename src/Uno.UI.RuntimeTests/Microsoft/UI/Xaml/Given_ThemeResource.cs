@@ -702,9 +702,91 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				Application.Current.Resources.MergedDictionaries.Remove(appResources);
 			}
 		}
+
+#if HAS_UNO
+		[TestMethod]
+		public async Task When_Collection_Modified_While_Its_Items_Update_Theme_Resources()
+		{
+			var host = (ThemeWalkHost)XamlReader.Load(
+				"""
+				<local:ThemeWalkHost xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+									 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+									 xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml"
+									 Width="100"
+									 Height="100"
+									 RequestedTheme="Light">
+					<local:ThemeWalkHost.Resources>
+						<ResourceDictionary>
+							<ResourceDictionary.ThemeDictionaries>
+								<ResourceDictionary x:Key="Light"><x:Double x:Key="ThemeWalkProbeValue">1</x:Double></ResourceDictionary>
+								<ResourceDictionary x:Key="Dark"><x:Double x:Key="ThemeWalkProbeValue">2</x:Double></ResourceDictionary>
+							</ResourceDictionary.ThemeDictionaries>
+						</ResourceDictionary>
+					</local:ThemeWalkHost.Resources>
+					<local:ThemeWalkHost.Items>
+						<local:ThemeWalkProbe Mark="{ThemeResource ThemeWalkProbeValue}" />
+						<local:ThemeWalkProbe Mark="{ThemeResource ThemeWalkProbeValue}" />
+					</local:ThemeWalkHost.Items>
+				</local:ThemeWalkHost>
+				""");
+
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(host);
+			Assert.AreEqual(1d, ((ThemeWalkProbe)host.Items[0]).Mark);
+
+			ThemeWalkProbe.Owner = host;
+			try
+			{
+				// Each probe adds an item to the collection being walked when its value changes.
+				host.RequestedTheme = ElementTheme.Dark;
+				await WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				ThemeWalkProbe.Owner = null;
+			}
+
+			Assert.AreEqual(2d, ((ThemeWalkProbe)host.Items[0]).Mark);
+			Assert.AreEqual(2d, ((ThemeWalkProbe)host.Items[1]).Mark);
+		}
+#endif
 	}
 
 #if HAS_UNO
+	public partial class ThemeWalkHost : Grid
+	{
+		public static readonly DependencyProperty ItemsProperty = DependencyProperty.Register(
+			nameof(Items),
+			typeof(DependencyObjectCollection<FrameworkElement>),
+			typeof(ThemeWalkHost),
+			new PropertyMetadata(null));
+
+		public ThemeWalkHost() => Items = new DependencyObjectCollection<FrameworkElement>();
+
+		public DependencyObjectCollection<FrameworkElement> Items
+		{
+			get => (DependencyObjectCollection<FrameworkElement>)GetValue(ItemsProperty);
+			set => SetValue(ItemsProperty, value);
+		}
+	}
+
+	public partial class ThemeWalkProbe : Border
+	{
+		internal static ThemeWalkHost Owner;
+
+		public static readonly DependencyProperty MarkProperty = DependencyProperty.Register(
+			nameof(Mark),
+			typeof(double),
+			typeof(ThemeWalkProbe),
+			new PropertyMetadata(0d, new PropertyChangedCallback((d, e) => Owner?.Items.Add(new Border()))));
+
+		public double Mark
+		{
+			get => (double)GetValue(MarkProperty);
+			set => SetValue(MarkProperty, value);
+		}
+	}
+
 	// Minimal stand-in for a Microsoft.Xaml.Behaviors-style behaviour: a non-UIElement
 	// DependencyObject carrying a {ThemeResource}-bindable property, with no "AssociatedObject"
 	// property — theme resolution must reach its host purely through DependencyObject.Parent.
