@@ -48,6 +48,38 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	// line reordering below. Tests use it to disturb the managed heap and the shared array pool in that window.
 	internal static Action<int>? ParagraphBidiResolvedForTests;
 
+	// GetContentDirection over the text ICU gets, up to a U+001C-U+001E, where WinUI's search stops for Text and inlines alike:
+	// the LRM or RLM before a run whose direction the app set (ParagraphBiDi.Create) is strong too, as on WinUI
+	// (ParagraphTextSource::GetDirectionalControl).
+	private static bool ReadContentRightToLeft(string text, List<RunBreak> runBreaks, FlowDirection flowDirection, bool allAscii)
+	{
+		var separator = text.AsSpan().IndexOfAnyInRange('\u001C', '\u001E');
+		var (end, fallback, runStart) = (separator < 0 ? text.Length : separator, flowDirection, 0);
+		foreach (var run in runBreaks)
+		{
+			if (runStart > end)
+			{
+				break;
+			}
+
+			if (run.directionMark)
+			{
+				(end, fallback) = (runStart, run.direction);
+				break;
+			}
+			runStart = run.end;
+		}
+
+		if (allAscii || end == 0)
+		{
+			var before = text.AsSpan(0, end);
+			return before.IndexOfAnyInRange('A', 'Z') < 0 && before.IndexOfAnyInRange('a', 'z') < 0 && fallback is FlowDirection.RightToLeft;
+		}
+
+		// One paragraph here: an isolate left open on a line hides the lines after it, where ICU would close it at the break.
+		return GetContentDirection(end == text.Length ? text : text[..end], fallback) is FlowDirection.RightToLeft;
+	}
+
 	// Unicode rules P2-P3: the first strong character sets the paragraph level, otherwise the flow direction does.
 	internal static bool IsRightToLeftParagraph(string text, FlowDirection flowDirection)
 	{
@@ -60,6 +92,60 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		// strong character stops at one, as WinUI's does.
 		using var _ = ICU.CreateBiDiAndSetPara(text, 0, text.Length, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR, out var bidi);
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
+	}
+
+	// Unicode rules P2-P3 over the whole text, paragraph separators included: the first strong character anywhere sets
+	// the direction, otherwise the flow direction does.
+	internal static FlowDirection GetContentDirection(string text, FlowDirection flowDirection)
+	{
+		var first = text.AsSpan().IndexOfAny(BidiParagraphSeparators);
+		if (first < 0)
+		{
+			return IsRightToLeftParagraph(text, flowDirection) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		}
+
+		var buffer = ArrayPool<char>.Shared.Rent(text.Length);
+		try
+		{
+			var copy = buffer.AsSpan(0, text.Length);
+			text.AsSpan().CopyTo(copy);
+			for (var i = first; i < copy.Length; i++)
+			{
+				if (BidiParagraphSeparators.Contains(copy[i]))
+				{
+					copy[i] = ' ';
+				}
+			}
+
+			var level = GetParagraphLevel(copy, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR);
+			return level is UBIDI_RTL ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		}
+		finally
+		{
+			ArrayPool<char>.Shared.Return(buffer);
+		}
+	}
+
+	// Bidi class B: every character GetParagraphLevel would stop its detection at.
+	private static readonly global::System.Buffers.SearchValues<char> BidiParagraphSeparators = global::System.Buffers.SearchValues.Create("\n\r\u001C\u001D\u001E\u0085\u2029");
+
+	// The paragraph level ICU detects in a text it reads only during this call, so the text is pinned only for the call.
+	private static unsafe byte GetParagraphLevel(ReadOnlySpan<char> text, byte paraLevel)
+	{
+		fixed (char* textPtr = text)
+		{
+			var bidi = ICU.GetMethod<ICU.ubidi_open>()();
+			try
+			{
+				ICU.GetMethod<ICU.ubidi_setPara>()(bidi, (IntPtr)textPtr, text.Length, paraLevel, IntPtr.Zero, out var setParaErrorCode);
+				ICU.CheckErrorCode<ICU.ubidi_setPara>(setParaErrorCode);
+				return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi);
+			}
+			finally
+			{
+				ICU.GetMethod<ICU.ubidi_close>()(bidi);
+			}
+		}
 	}
 
 	// Fallbacks for fonts that don't publish underline/strikeout metrics, as a fraction of the em
@@ -325,12 +411,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		// The size of an InlineUIContainer is measured when shaping, so a shaping that holds one isn't reused.
 		if (previousLayout is not null && inlines is Inline[] inlineArray && inlineContainers is null)
 		{
-			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, options.ParagraphDirection, fontListener, shapingCache, out fresh);
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, options.ParagraphDirection, fontListener, shapingCache, options.DetectDirectionOnce, out fresh);
 			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else
 		{
-			shaped = ShapedText.CreateOnce(inlines, flowDirection, options.ParagraphDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
+			shaped = ShapedText.CreateOnce(inlines, flowDirection, options.ParagraphDirection, fontListener, shapingCache, options.DetectDirectionOnce, inlineContainers, resumeIndex, out fresh);
 			_shapedText = null;
 		}
 		using var freshBiDi = fresh?.BiDi ?? default;
@@ -393,15 +479,14 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		_bidiBreaks = shaped.BidiBreaks;
 		var trivialLtr = shaped.TrivialLtr;
 		_rtl = shaped.Rtl;
-		// The shaping's alignment is its first bidi run's direction, which a forced paragraph level gives to leading
-		// neutrals and numbers. WinUI aligns DetectFromContent by the content's first strong character whatever the
-		// reading order (CTextBlock::DetermineTextReadingOrderAndAlignment).
-		textAlignment ??= options.ParagraphDirection is null
+		// A forced level gives leading neutrals its own direction, so DetectFromContent aligns by the first strong character
+		// of the whole text instead, as WinUI's inline path (TextStore::DetermineParagraphTextReadingOrder).
+		textAlignment ??= options.ParagraphDirection is null && !shaped.DirectionReadOnce
 			? shaped.AlignmentFromText
-			: IsRightToLeftParagraph(_text, flowDirection) != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left;
+			: shaped.TextRightToLeft != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left;
 		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
 		// shaping has just opened one, otherwise it is opened again here.
-		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, options.ParagraphDirection);
+		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, shaped.BiDiParagraphDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
 		// Null when ICU reads _text itself; otherwise the index in ICU's text of each index in _text (see ParagraphBiDi.Create).
 		var textToBidi = fresh is not null ? freshBiDi.TextToBidi : reusedShapingBiDi.TextToBidi;

@@ -1916,7 +1916,11 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
-					options: TextReadingOrder is TextReadingOrder.DetectFromContent ? default : new UnicodeTextOptions { ParagraphDirection = FlowDirection },
+					// A TextBlock is one paragraph in one direction, read from its whole text as WinUI reads inlines
+					// (TextStore::DetermineParagraphTextReadingOrder). A TextBox's display reads each of its lines on its own.
+					options: TextReadingOrder is TextReadingOrder.DetectFromContent
+						? new UnicodeTextOptions { DetectDirectionOnce = !isTextBoxOwned }
+						: new UnicodeTextOptions { ParagraphDirection = FlowDirection },
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 
