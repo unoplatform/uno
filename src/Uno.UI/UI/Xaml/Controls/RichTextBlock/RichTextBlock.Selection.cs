@@ -109,7 +109,7 @@ partial class RichTextBlock : ITextSelectionManagerOwner, ITextViewHost
 	}
 
 	void ITextSelectionManagerOwner.QueueUpdateSelectionFlyoutVisibility()
-		=> QueueUpdateSelectionFlyoutVisibility(_lastInputDeviceType, _lastPointerPosition);
+		=> FlyoutController.OnManagerQueued(_pSelectionManager?.LastInputDeviceType);
 
 	void ITextSelectionManagerOwner.CloseSelectionFlyoutIfOpen() => SelectionFlyout?.Hide();
 
@@ -118,7 +118,7 @@ partial class RichTextBlock : ITextSelectionManagerOwner, ITextViewHost
 	bool ITextSelectionManagerOwner.TryGetLastPointerPosition(out Point worldPosition)
 	{
 		// The manager works in world space; the position is recorded relative to this element.
-		worldPosition = TransformToVisual(null).TransformPoint(_lastPointerPosition);
+		worldPosition = TransformToVisual(null).TransformPoint(_flyoutController?.LastPointerPosition ?? default);
 		return true;
 	}
 

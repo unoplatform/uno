@@ -1239,6 +1239,10 @@ internal sealed partial class TextSelectionManager
 	// Called by the owner once the queued flyout update runs.
 	public void UpdateSelectionFlyoutVisibility() => m_isSelectionFlyoutUpdateQueued = false;
 
+	// The device of the last press, tap or double-tap the manager handled, for the owner's flyout update.
+	internal PointerDeviceType? LastInputDeviceType
+		=> m_lastInputDeviceType == (PointerDeviceType)(-1) ? null : m_lastInputDeviceType;
+
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::ForceFocusLoss
 	//------------------------------------------------------------------------
