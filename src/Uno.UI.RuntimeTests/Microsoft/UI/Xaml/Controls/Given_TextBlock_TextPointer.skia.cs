@@ -147,8 +147,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsTrue(label.HasSelectionStateForTesting, "A position asked for");
 		}
 
-		// A content change drops the positions Select was given, even where the reset selection has the same character range:
-		// the selection is then a fresh one, at Uno's first character position.
+		// A content change collapses the selection to the content's start (CTextBlock::OnContentChanged selects 0, 0).
 		[TestMethod]
 		public async Task When_Text_Changed_After_Select_Positions_Dropped()
 		{
@@ -160,8 +159,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			((Run)sut.Inlines[0]).Text = "Hello there";
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(2, sut.SelectionStart!.Offset, "SelectionStart");
-			Assert.AreEqual(2, sut.SelectionEnd!.Offset, "SelectionEnd");
+			Assert.AreEqual(0, sut.SelectionStart!.Offset, "SelectionStart");
+			Assert.AreEqual(0, sut.SelectionEnd!.Offset, "SelectionEnd");
 		}
 
 		// The hover brush of a link (Hyperlink.SetCurrentForeground) is a formatting change: the selection keeps its positions.
