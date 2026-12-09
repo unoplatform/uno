@@ -35,7 +35,7 @@ public class Given_Rectangle
 	// uncapped square only surfaces in arrange overflow — covered by the pixel-based Given_Ellipse and
 	// Given_Basic_Shapes_Parity tests). This row just guards that an explicit size still clamps to 120x80.
 	[DataRow(Stretch.UniformToFill, 120d, 80d, 0d, 0d, 500d, 500d, 120d, 80d)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_RectangleMeasure(
 		Stretch stretch,
 		double width,

@@ -77,7 +77,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		// Test Cases
 		//
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task VerifyDefaultProperties()
 		{
 			DatePicker datePicker = null;
@@ -126,7 +126,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task CanFireDateChangedEvent()
 		{
 			var datePickerValueChangedEvent = new TaskCompletionSource<object>();
@@ -204,7 +204,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there, and DoClickUsingAP detaches Click off the UI thread (RPC_E_WRONG_THREAD).
 		// Android: the open DatePickerFlyoutPresenter is not found in CI (see When_MinYear_Equals_MaxYear_Year_Should_Not_Loop).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)]
 		public async Task CanChooseDate()
 		{
 			// Verify that the DatePicker control can be used to choose a Date.
@@ -542,7 +542,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task ValidateDayMonthYearFormatProperties()
 		{
 			string dayFormat = "{day.integer(2)}";
@@ -682,7 +682,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task ValidateMinYearAndMaxYearProperties()
 		{
 			var datePicker = await SetupDatePickerTest();
@@ -725,7 +725,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 
 		[TestMethod]
 		// Opening and inspecting the picker flyout is unreliable on Android in CI (see When_Time_Zone, #9080).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23538")]
 		public async Task When_MinYear_Equals_MaxYear_Year_Should_Not_Loop()
 		{
@@ -781,7 +781,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 
 		[TestMethod]
 		// Opening and inspecting the picker flyout is unreliable on Android in CI (see When_Time_Zone, #9080).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23538")]
 		public async Task When_Year_Range_Spans_Multiple_Years_Year_Column_Is_Populated()
 		{
@@ -836,7 +836,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 
 		[TestMethod]
 		// Opening and inspecting the picker flyout is unreliable on Android in CI (see When_Time_Zone, #9080).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23589")]
 		public async Task When_Year_Range_Spans_Two_Years_Year_Should_Not_Loop()
 		{
@@ -957,7 +957,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		[TestMethod]
 		// WinAppSDK: the injected tap never raises Click, so DoClickUsingTap waits forever.
 		// Android: the open DatePickerFlyoutPresenter is not found in CI (see When_MinYear_Equals_MaxYear_Year_Should_Not_Loop).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)]
 		public async Task DatePickerShouldMaintainTime()
 		{
 			// Even though the DatePicker only deals with dates, the Date property is of type DateTime and so has a time component
@@ -1119,7 +1119,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task HasPlaceholderTextByDefault()
 		{
 			var datePicker = await SetupDatePickerTest();
@@ -1135,7 +1135,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there, and DoClickUsingAP detaches Click off the UI thread (RPC_E_WRONG_THREAD).
 		// Android: the open DatePickerFlyoutPresenter is not found in CI (see When_MinYear_Equals_MaxYear_Year_Should_Not_Loop).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)]
 		public async Task SelectingDateSetsSelectedDate()
 		{
 			var datePicker = await SetupDatePickerTest();
@@ -1164,7 +1164,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task ValidateSelectedDatePropagatesToDate()
 		{
 			var datePicker = await SetupDatePickerTest();
@@ -1202,7 +1202,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task CanProgrammaticallyClearSelectedDate()
 		{
 			var datePicker = await SetupDatePickerTest();
@@ -1260,7 +1260,7 @@ namespace Microsoft.UI.Tests.Controls.DatePickerTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task CanSelectDateInJapaneseCalendar()
 		{
 			var datePicker = await SetupDatePickerTest();

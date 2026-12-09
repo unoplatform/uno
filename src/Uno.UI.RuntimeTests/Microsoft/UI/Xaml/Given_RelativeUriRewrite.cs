@@ -33,7 +33,7 @@ public class Given_RelativeUriRewrite
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public void When_Relative_Uri_On_ImageSource_Property()
 	{
 		var SUT = new RelativeUriRewritePage();
@@ -49,7 +49,7 @@ public class Given_RelativeUriRewrite
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public void When_Relative_Uri_On_SvgImageSource()
 	{
 		var SUT = new RelativeUriRewritePage();
@@ -61,7 +61,7 @@ public class Given_RelativeUriRewrite
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public void When_Local_Resource_Uri_Is_Mapped_To_Appx()
 	{
 		var SUT = new RelativeUriRewritePage();
@@ -74,7 +74,7 @@ public class Given_RelativeUriRewrite
 	/// reports a Uri-typed property; the mapping to ms-appx happens behind the property.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public void When_Local_Resource_Uri_Converted_To_ImageSource()
 	{
 #if HAS_UNO
@@ -89,7 +89,7 @@ public class Given_RelativeUriRewrite
 	// there, MRT resolves the local-resource URI out of the package. A non-zero ActualHeight means the
 	// asset resolved - When_Local_Resource_On_UriSource_Loads is the case that fails when it does not.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	[PlatformSensitive]
 	public async Task When_Local_Resource_Uri_Loads()
 	{
@@ -106,7 +106,7 @@ public class Given_RelativeUriRewrite
 	/// has to happen where the URI is consumed - not only in the ImageSource conversion.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	[PlatformSensitive]
 	public async Task When_Local_Resource_On_UriSource_Loads()
 	{
@@ -120,7 +120,7 @@ public class Given_RelativeUriRewrite
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	[PlatformSensitive]
 	public async Task When_BitmapIcon_With_Relative_Uri_Loads()
 	{
@@ -137,7 +137,7 @@ public class Given_RelativeUriRewrite
 	/// its constructor sets up - so a URI assigned outside the compiled XAML has to map there too.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Local_Resource_Assigned_To_BitmapIcon_Loads()
 	{
 		var SUT = new BitmapIcon { UriSource = new Uri("ms-resource:///Files/Assets/cart.png") };
@@ -153,7 +153,7 @@ public class Given_RelativeUriRewrite
 	/// survive a copy between two Uri-typed properties.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_BitmapIconSource_With_Relative_Uri_Loads()
 	{
 		var SUT = new RelativeUriRewritePage();
@@ -170,7 +170,7 @@ public class Given_RelativeUriRewrite
 	/// resolves against the app root instead.
 	/// </summary>
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Library_Asset_On_ImageSource_Property_Loads()
 	{
 		var SUT = new RelativeUriRewritePage();

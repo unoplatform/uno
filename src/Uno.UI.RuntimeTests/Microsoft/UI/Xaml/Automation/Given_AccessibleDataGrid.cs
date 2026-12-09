@@ -35,7 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	///
 	/// Two layers are covered:
 	///   - HAS_UNO: the AriaMapper type resolution (runs on all Skia, incl. Desktop / CI).
-	///   - SkiaWasm: the full C# -> JSImport -> TS -> semantic-DOM emission, asserted against the
+	///   - Wasm: the full C# -> JSImport -> TS -> semantic-DOM emission, asserted against the
 	///     real <c>#uno-semantics-root</c> overlay (the same tree an external runner inspects).
 	/// </summary>
 	[TestClass]
@@ -94,7 +94,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Then_Dom_Emits_Grid_Role_Counts_And_Multiselectable()
 		{
 			var control = new GridContainerControl();
@@ -119,7 +119,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Then_Dom_Role_Is_ColumnHeader()
 		{
 			var control = new ColumnHeaderControl();
@@ -142,7 +142,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Sorted_Then_Dom_Emits_Aria_Sort()
 		{
 			var control = new SortedColumnHeaderControl();
@@ -166,7 +166,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_Then_Dom_Emits_GridCell_Role_Indices_And_Selected()
 		{
 			var control = new GridCellControl();
@@ -194,7 +194,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Row_Then_Dom_Emits_Row_Role_Selected_And_No_Bogus_RowIndex()
 		{
 			var control = new GridRowControl();
@@ -218,7 +218,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SingleSelect_Grid_Then_No_Multiselectable()
 		{
 			var control = new GridContainerControl { CanSelectMultipleValue = false };
@@ -242,7 +242,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Empty_Grid_Then_No_Counts_But_Role_Grid()
 		{
 			var control = new GridContainerControl { RowCountValue = 0, ColumnCountValue = 0 };
@@ -266,7 +266,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_Not_Selectable_Then_No_Aria_Selected()
 		{
 			var control = new UnselectableGridCellControl();
@@ -290,7 +290,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Unsorted_Then_No_Sort_Or_ColIndex()
 		{
 			var control = new ColumnHeaderControl();
@@ -310,7 +310,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Counts_Change_After_Creation_Then_Aria_Counts_Follow()
 		{
 			var grid = new GridPanelControl { RowCountValue = 0, ColumnCountValue = 0 };
@@ -335,7 +335,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Toolkit_Column_Is_Sorted_Then_Aria_Sort_Follows()
 		{
 			var header = new ToolkitColumnHeaderControl();
@@ -361,7 +361,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Rebinds_In_Place_Then_Counts_And_Sort_Follow()
 		{
 			var header = new ToolkitColumnHeaderControl();
@@ -389,7 +389,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Toolkit_Column_Starts_Sorted_Then_Sort_Is_Not_Also_A_Description()
 		{
 			var header = new ToolkitColumnHeaderControl { SortHelpText = "Descending" };
@@ -404,7 +404,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Has_FullDescription_Then_It_Is_Kept()
 		{
 			// Only a HelpText fallback can be the toolkit's sort direction; an authored FullDescription is not a sort.
@@ -425,7 +425,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_ItemStatus_Changes_Then_Aria_Sort_Follows()
 		{
 			var header = new ColumnHeaderControl();
@@ -453,7 +453,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Descending_Then_Aria_Sort_Descending()
 		{
 			var control = new DescendingColumnHeaderControl();
@@ -475,7 +475,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ColumnHeader_Unknown_Status_Then_No_Aria_Sort()
 		{
 			var control = new BusyColumnHeaderControl();
@@ -498,7 +498,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Row_With_Position_Then_Aria_RowIndex()
 		{
 			var control = new PositionedGridRowControl();
@@ -520,7 +520,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_With_Name_Then_Aria_Label()
 		{
 			var control = new GridCellControl();
@@ -544,7 +544,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Cell_Selection_Toggled_Then_Aria_Selected_Updates()
 		{
 			var control = new MutableGridCellControl();
@@ -845,7 +845,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 		public async Task When_GridCell_On_Mobile_Then_Native_CollectionItem_Details_Match_Provider()
 		{
 			var control = new GridCellControl();

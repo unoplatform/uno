@@ -28,7 +28,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 	public class Given_VisualTreeHelper
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public void OpenPopups_Flyouts_Unique()
 		{
 			var button = new Microsoft.UI.Xaml.Controls.Button();
@@ -43,7 +43,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public void OpenPopups_Popups_Unique()
 		{
 			var popup = new Popup();
@@ -56,7 +56,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public void OpenPopups_Popups_Include_Instance()
 		{
 			var popup = new Popup();
@@ -68,7 +68,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		[RunsOnUIThread]
 		public async Task OpenPopups_MenuFlyout_HitTest()
 		{
@@ -336,7 +336,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI throws for an invalid index; Uno has always returned null and apps depend on it.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_GetChild_Index_Out_Of_Range()
 		{
 			var SUT = new Border { Width = 32, Height = 32, Child = new TextBlock() };

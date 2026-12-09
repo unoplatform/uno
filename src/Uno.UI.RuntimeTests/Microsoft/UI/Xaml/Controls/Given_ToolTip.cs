@@ -793,11 +793,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public Task When_Switch_Theme_Fluent() => When_Switch_Theme_Inner(brush => (brush as AcrylicBrush).TintColor);
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Switch_Theme_Uwp()
 		{
 			using var _ = StyleHelper.UseUwpStyles();
@@ -1151,7 +1151,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/484")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_ToolTip_Label_Uses_Owner_Subtree_Theme_Light_Under_Dark_App()
 		{
 #if HAS_UNO
@@ -1510,7 +1510,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI writes the owner's DataContext over the binding when the owner's changes.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // WinUI writes the owner's DataContext over the binding when the owner's changes.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24557")]
 		public async Task When_DataContext_Bound_Then_Bound_To_Owner_Across_Close()
 		{
@@ -1554,7 +1554,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Checks the service's own bookkeeping.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Checks the service's own bookkeeping.
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1588,7 +1588,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Checks managed reachability.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Checks managed reachability.
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1621,7 +1621,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Checks managed reachability.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Checks managed reachability.
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif

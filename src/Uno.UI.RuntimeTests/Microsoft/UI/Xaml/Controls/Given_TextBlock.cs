@@ -200,7 +200,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		// Different platforms will resolve SKFontManager.Default.MatchCharacter to different fonts
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public async Task Check_FontFallback_Shaping()
 		{
 			var SUT = new TextBlock
@@ -240,7 +240,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[Timeout(60000, CooperativeCancellation = false)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task Check_FontFallback_Shaping2()
 		{
 			var SUT = new TextBlock
@@ -292,7 +292,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #pragma warning restore MSTEST0045
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Other_Fallback_Fonts_Loaded_Then_Arabic_Stays_Joined()
 		{
 			// Noto Sans Math covers the Arabic letters (without joining forms) and Noto Sans Adlam covers the tatweel;
@@ -405,7 +405,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public void When_Null_FontFamily()
 		{
 			var SUT = new TextBlock { Text = "Some text", FontFamily = null };
@@ -414,7 +414,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task Check_Single_Character_Run_With_Wrapping_Constrained()
 		{
 			var SUT = new TextBlock
@@ -534,7 +534,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task When_Multiline_Wrapping_Text_Ends_In_Too_Many_Spaces()
 		{
 			var SUT = new TextBlock
@@ -563,7 +563,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Text_Ends_In_CarriageReturn()
 		{
 			var SUT0 = new TextBlock();
@@ -598,7 +598,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Text_Ends_In_CarriageReturn2()
 		{
 			var SUT0 = new TextBlock();
@@ -648,7 +648,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: ActualHeight is unchanged after appending "\r" at runtime and WaitForIdle (a trailing "\r" set up front does add a line).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Text_Ends_In_Return()
 		{
 			var SUT = new TextBlock { Text = "hello world" };
@@ -669,7 +669,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Text_Ends_In_LineBreak()
 		{
 			var SUT0 = new TextBlock();
@@ -705,7 +705,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Text_Ends_In_LineBreak2()
 		{
 			var SUT0 = new TextBlock();
@@ -774,7 +774,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[PlatformSensitive]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		public async Task When_Inlines_Transitively_Change()
 		{
@@ -884,7 +884,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[DataRow("ms-appx:///Assets/Fonts/CascadiaCode-Regular.ttf")]
 		[DataRow("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf")]
 		public async Task When_FontFamily_Changed(string font)
@@ -918,7 +918,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19731")]
 		[DataRow("ms-appdata:///local/MsAppDataFontTest/Roboto-Regular.ttf")]
 		[DataRow("ms-appdata:///local/MsAppDataFontTest/Roboto-Regular.ttf#Roboto")]
@@ -1017,7 +1017,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformSensitive]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_SolidColorBrush_With_Opacity()
 		{
 			var SUT = new TextBlock
@@ -1376,7 +1376,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21322")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Text_Set_By_Style_Setter()
 		{
 			var style = new Style(typeof(TextBlock));
@@ -1934,7 +1934,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_SurrogatePair_Copy()
 		{
@@ -1977,7 +1977,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		// Flaky on Skia.iOS uno-private#795
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.IOS)]
 		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_CRLF()
 		{
@@ -2094,7 +2094,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
 		[PlatformSensitive]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy()
 		{
 #if __SKIA__
@@ -2147,7 +2147,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Command-bar overflow timing is only validated on Skia #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Command-bar overflow timing is only validated on Skia #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -2209,7 +2209,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_ContextMenu_Copy()
 		{
@@ -3067,7 +3067,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				// WinUI measures the baseline from the content box, so Padding must not change it
 				// (CTextBlock::GetBaselineOffset DWrite branch adds no padding). This also runs on
-				// NativeWinUI, so it doubles as a parity check.
+				// WinAppSDK, so it doubles as a parity check.
 				Assert.AreEqual(baseline, padded.BaselineOffset, 0.5, "BaselineOffset must be independent of Padding");
 			}
 			finally

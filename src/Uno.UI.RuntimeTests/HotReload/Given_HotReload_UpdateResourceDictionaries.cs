@@ -30,7 +30,7 @@ namespace Uno.UI.RuntimeTests.Tests.HotReload;
 public class Given_HotReload_UpdateResourceDictionaries
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public void When_UpdatedSources_Then_RefreshCountMatchesAndOnlyMatchedEntriesReload()
 	{
 		var processorType = Type.GetType(

@@ -80,7 +80,7 @@ public class Given_Ellipse
 	// recorded, in DIPs, is four pixels wide at 4x and reads as a blurry edge.
 	[TestMethod]
 	[RequiresScaling(4f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Fill_Edge_Is_One_Device_Pixel_At_4x()
 	{
 		var grid = new Grid

@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 public class Given_VisualStateManager_UITest : SampleControlUITestBase
 {
 	// RunAsync loads samples from the SamplesApp head, which native WinUI does not host.
-	private const RuntimeTestPlatforms UnsupportedPlatforms = RuntimeTestPlatforms.NativeWinUI;
+	private const RuntimeTestPlatforms UnsupportedPlatforms = RuntimeTestPlatforms.WinAppSdk;
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, UnsupportedPlatforms)]

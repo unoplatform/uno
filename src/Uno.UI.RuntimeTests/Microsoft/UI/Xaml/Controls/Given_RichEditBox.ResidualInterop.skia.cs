@@ -506,7 +506,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public void When_Stream_Rollback_Also_Fails_Diagnostics_Preserve_Both_Errors()
 		{
 			var document = new RichEditBox().Document;

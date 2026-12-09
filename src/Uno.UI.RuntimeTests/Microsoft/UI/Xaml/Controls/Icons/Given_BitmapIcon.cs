@@ -161,7 +161,7 @@ public class Given_BitmapIcon
 	[TestMethod]
 	[PlatformSensitive]
 	// WinUI: the capture after toggling ShowAsMonochrome still shows the previous tint.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_ShowAsMonochrome_Toggled_True_To_False_Image_Reflects_Change()
 	{
 		var bitmapIcon = new BitmapIcon
@@ -194,7 +194,7 @@ public class Given_BitmapIcon
 	[TestMethod]
 	[PlatformSensitive]
 	// WinUI: the capture after toggling ShowAsMonochrome still shows the previous tint.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_ShowAsMonochrome_Toggled_False_To_True_Image_Picks_Up_Foreground()
 	{
 		var bitmapIcon = new BitmapIcon

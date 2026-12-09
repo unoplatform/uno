@@ -139,7 +139,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Native_Math_Rtf_Is_Imported_As_Structured_Math()
 	{
 		var editor = await CreateSharedMathEditor();

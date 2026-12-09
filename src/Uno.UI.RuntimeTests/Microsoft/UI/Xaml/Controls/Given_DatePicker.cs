@@ -37,7 +37,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 		public async Task When_Time_Zone()
 		{
 			for (int offset = -14; offset <= 14; offset++)
@@ -364,7 +364,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 		public async Task When_UseNativeMinMaxDates_Then_Forwarded_To_Native_Flyout()
 		{
 			var datePicker = new DatePicker
@@ -395,7 +395,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20693")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 		public async Task When_Item_Tapped_And_Accepted_Before_Scroll_Settles()
 		{
 			var datePicker = new DatePicker { SelectedDate = new DateTimeOffset(new DateTime(2024, 6, 15)) };

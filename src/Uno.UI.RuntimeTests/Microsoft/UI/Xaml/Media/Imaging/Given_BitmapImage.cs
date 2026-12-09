@@ -74,7 +74,7 @@ public class Given_BitmapImage
 #endif
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25096")]
 	public async Task When_Shared_Download_And_First_Requester_Cancelled()
 	{
@@ -112,7 +112,7 @@ public class Given_BitmapImage
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25096")]
 	public async Task When_Only_Requester_Cancelled_Then_Same_Uri_Reopened()
 	{
@@ -144,7 +144,7 @@ public class Given_BitmapImage
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25096")]
 	public async Task When_Shared_Download_Failed_Then_Same_Uri_Reopened()
 	{

@@ -130,7 +130,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_SetChildTemplateUsingVisualState()
 		{
 			var parent = (Button)XamlReader.Load(_when_SetChildTemplateUsingVisualState);
@@ -174,7 +174,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Refresh_Setter_BindingOnInvocation()
 		{
 			var SUT = new When_Refresh_Setter_BindingOnInvocation();
@@ -307,7 +307,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_Refresh_Setter_BindingOnInvocation_ElementName()
 		{
 			var SUT = new When_Refresh_Setter_BindingOnInvocation_ElementName();
@@ -504,7 +504,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21469")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Regarding Assembly.GetTypes(): nothing ensures that `allControlTypes` are what is expected; they could all be trimmed away! Assume that other tests will keep 'interesting' types around.")]
 		[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Regarding Activator.CreateInstance() around `allControlTypes`; shouldn't be a problem as `allControlTypes` checks that the constructor exists, but also see IL2070 (below): they might all be trimmed away!")]
 		[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Regarding the trimming of `allControlTypes`; nothing ensures that `allControlTypes` are what is expected; they could all be trimmed away!  Assume that other tests will keep 'interesting' types around.")]
@@ -650,7 +650,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21469")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_DefaultStyleResourceUri_And_Derived_Control()
 		{
 			var SUT = XamlHelper.LoadXaml<Grid>("""

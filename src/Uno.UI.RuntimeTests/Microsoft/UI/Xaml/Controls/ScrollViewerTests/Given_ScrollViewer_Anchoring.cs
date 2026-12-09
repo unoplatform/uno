@@ -422,7 +422,7 @@ public class Given_ScrollViewer_Anchoring
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task Anchoring_PreservesPosition_OnContentGrowAbove()
 	{
 		// Semantic guarantee: after inserting content above the anchor, the anchor element
@@ -457,7 +457,7 @@ public class Given_ScrollViewer_Anchoring
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Anchoring_Shift_During_Touch_Then_Touch_Offset_Holds()
 	{
 #if HAS_UNO
@@ -502,7 +502,7 @@ public class Given_ScrollViewer_Anchoring
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task Anchoring_PreservesPosition_OnContentShrinkAbove()
 	{
 		// Semantic guarantee: removing content above the anchor keeps the anchor at the
@@ -574,7 +574,7 @@ public class Given_ScrollViewer_Anchoring
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task FarEdge_Anchoring_VerticalRatio1()
 	{
 		var (sv, panel, items) = BuildVertical();

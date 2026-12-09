@@ -102,7 +102,7 @@ public partial class Given_AnimatedIcon
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Foreground_Set_While_Never_Loaded_Then_Not_Rooted_By_Brush(bool withSource)
 	{
 		var brush = new SolidColorBrush(Colors.Red);
@@ -119,7 +119,7 @@ public partial class Given_AnimatedIcon
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Foreground_Changes_After_Unload_Then_Not_Rooted_By_Brush(bool withSource)
 	{
 		var brush = new SolidColorBrush(Colors.Red);
@@ -142,7 +142,7 @@ public partial class Given_AnimatedIcon
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Unloaded_From_Ancestor_With_State_Then_Not_Rooted_By_Ancestor()
 	{
 		var host = new Border { Width = 50, Height = 50 };

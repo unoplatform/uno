@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 // Every test streams a remote video into a native child window that no drawing backend renders. Under WebGPU on a
 // GPU-less host, WARP rasterizes on every core and the player's TLS handshake to the video times out, so the tests
 // would measure the agent's spare CPU rather than the element.
@@ -72,7 +72,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13384")]
 	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_NotAutoPlay_Source()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -95,7 +95,7 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	// WASM (HTML5) never leaves Opening so Paused is unreachable; macOS (AVPlayer) times out at load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_Source_Set_While_ThreadPool_Busy_Media_Still_Opens()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -131,7 +131,7 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	// WASM (HTML5) and macOS (AVPlayer) don't use the LibVLC extension this covers.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_Disposed_While_Stop_Is_Queued_Then_Queued_Commands_Do_Not_Reach_The_Player()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -184,7 +184,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13384")]
 	// The macOS (AVPlayer) and WASM (HTML5) backends never leave Opening, so the Paused wait below times out.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_AutoPlay_Source()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -320,7 +320,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24068")]
 	// Stop() intermittently fails to leave Playing on the LibVLC backend: failed in 2 of 3 CI builds on each.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	public async Task When_MediaPlayerElement_SetSource_Check_PlayStop()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -695,7 +695,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	// Uno-specific: WinUI's MediaPlayerPresenter has no visibility logic; Uno collapses the templated presenter until a source shows up.
 	// The macOS AVPlayer extension reports a source change while initializing, which shows the presenter right away.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 	public async Task When_MediaPlayerElement_Loaded_Without_Source_Presenter_Collapsed()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -738,7 +738,7 @@ public partial class Given_MediaPlayerElement
 
 	[TestMethod]
 	// Uno-specific: WinUI's MediaPlayerPresenter has no visibility logic.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)]
 	public async Task When_MediaPlayerElement_Retemplated_With_Source_Presenter_Stays_Visible()
 	{
 		CheckMediaPlayerExtensionAvailability();

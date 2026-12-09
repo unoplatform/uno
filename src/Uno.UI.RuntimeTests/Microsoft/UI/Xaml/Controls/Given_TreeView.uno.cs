@@ -32,7 +32,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 public class Given_TreeView
 {
 	[TestMethod]
@@ -253,9 +253,9 @@ public class Given_TreeView
 	}
 
 	[TestMethod]
-	// SkiaWasm excluded: selection BringIntoView + container realization stalls under the headless xvfb browser (flaky). #23524
+	// Wasm excluded: selection BringIntoView + container realization stalls under the headless xvfb browser (flaky). #23524
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_SelectNode_DoesNotToggle_OtherNodesExpansion()
 	{
 		// We had an issue where in a treeview of mixed expanded/collapsed nodes,

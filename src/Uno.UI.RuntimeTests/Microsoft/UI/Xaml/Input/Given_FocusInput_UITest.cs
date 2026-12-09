@@ -23,7 +23,7 @@ public class Given_FocusInput_UITest
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIslands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
 	public async Task When_Tapped_FocusState_Is_Pointer()
 	{
 		var button = new Button { Content = "Is button" };

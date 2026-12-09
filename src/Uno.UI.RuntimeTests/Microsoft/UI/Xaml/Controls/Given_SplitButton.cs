@@ -19,7 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_SplitButton
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Injected mouse input is rejected on WinAppSDK (E_INVALIDARG)
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Injected mouse input is rejected on WinAppSDK (E_INVALIDARG)
 	public async Task When_Primary_Clicked_Then_Click_Raised()
 	{
 		var splitButton = CreateSplitButton();
@@ -52,7 +52,7 @@ public class Given_SplitButton
 	[DataRow("PrimaryButton", "PrimaryPressed")]
 	[DataRow("SecondaryButton", "SecondaryPressed")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23021")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Injected mouse input is rejected on WinAppSDK (E_INVALIDARG)
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Injected mouse input is rejected on WinAppSDK (E_INVALIDARG)
 	public async Task When_Part_Pressed_Then_VisualState_Pressed(string partName, string expectedState)
 	{
 		var splitButton = CreateSplitButton();

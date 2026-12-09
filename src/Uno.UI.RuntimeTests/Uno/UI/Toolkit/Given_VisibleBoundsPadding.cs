@@ -24,7 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Extras
 	{
 		[TestMethod]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 #if __SKIA__
 		[Ignore("VisibleBoundsPadding is not working correctly on this platform - see https://github.com/unoplatform/uno/issues/7978")]
 #endif

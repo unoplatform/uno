@@ -23,7 +23,7 @@ public class Given_XamlCompositionBrushBase
 	[TestMethod]
 	[RunsOnUIThread]
 	// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content (0x0 capture).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_CompositionBrush_Changes()
 	{
 		var dpi = TestServices.WindowHelper.XamlRoot.RasterizationScale;

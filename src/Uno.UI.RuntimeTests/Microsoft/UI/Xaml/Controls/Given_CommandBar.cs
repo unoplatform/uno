@@ -65,7 +65,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.TvOS)]
 		public async Task When_Expanded_Then_Collapsed_MoreButton_VerticalAlignment()
 		{
 			var SUT = new CommandBar
@@ -270,7 +270,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24671")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper sends no keys on WinAppSDK
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // KeyboardHelper sends no keys on WinAppSDK
 		public async Task When_Escape_Pressed_In_Overflow_Then_Closes()
 		{
 			var secondaryButton = new AppBarButton { Label = "SecondaryCommand" };

@@ -35,7 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public void When_MeasureThrowsOnce_Then_Recovers_On_Reinvalidate()
 		{
 			var sut = new ThrowingMeasureControl { MeasureResult = new Size(100, 100) };
@@ -58,7 +58,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async System.Threading.Tasks.Task When_ChildThrows_DuringResize_Then_Parent_Recovers()
 		{
 			var child = new ThrowingMeasureControl { MeasureResult = new Size(50, 50) };

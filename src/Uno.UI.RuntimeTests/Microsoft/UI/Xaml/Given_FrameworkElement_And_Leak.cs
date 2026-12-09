@@ -39,7 +39,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		private const DynamicallyAccessedMemberTypes TypeRequirements = ActivatableDataRowAttribute.TypeRequirements;
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		[ActivatableDataRow(typeof(XamlEvent_Leak_UserControl), 15)]
 		[ActivatableDataRow(typeof(XamlEvent_Leak_UserControl_xBind), 15)]
 		[ActivatableDataRow(typeof(XamlEvent_Leak_UserControl_xBind_Event), 15)]
@@ -93,7 +93,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.ColorPicker), 15)]
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Primitives.ColorPickerSlider), 15)]
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Primitives.ColorSpectrum), 15)]
-		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Expander), 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaWasm)] // Fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
+		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Expander), 15, LeakTestStyles.All, RuntimeTestPlatforms.Wasm)] // Fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.ImageIcon), 15)]
 #if !WINAPPSDK
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.InfoBadge), 15)]
@@ -101,9 +101,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.InfoBar), 15)]
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Primitives.InfoBarPanel), 15)]
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Primitives.MonochromaticOverlayPresenter), 15)]
-		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.NavigationViewItem), 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaWasm)] // Fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
+		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.NavigationViewItem), 15, LeakTestStyles.All, RuntimeTestPlatforms.Wasm)] // Fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.Primitives.NavigationViewItemPresenter), 15)]
-		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.NavigationView), 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaWasm)] // Fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
+		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.NavigationView), 15, LeakTestStyles.All, RuntimeTestPlatforms.Wasm)] // Fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.NumberBox), 15)]
 #if !WINAPPSDK
 		[ActivatableDataRow(typeof(Microsoft.UI.Xaml.Controls.PagerControl), 15)]
@@ -128,12 +128,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[ActivatableDataRow("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.Button_Command_Leak, Uno.UI.RuntimeTests", 15)]
 		[ActivatableDataRow("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.ItemsControl_ItemsSource_Leak, Uno.UI.RuntimeTests", 15)]
 #if !WINAPPSDK // Disabled - https://github.com/unoplatform/uno/issues/7860
-		[ActivatableDataRow("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.ContentDialog_Leak, Uno.UI.RuntimeTests", 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaUIKit)]
+		[ActivatableDataRow("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.ContentDialog_Leak, Uno.UI.RuntimeTests", 15, LeakTestStyles.All, RuntimeTestPlatforms.UIKit)]
 #endif
-		[ActivatableDataRow(typeof(TextBox_Focus_Leak), 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaUIKit)] // UIKit Disabled - #10344
-		[ActivatableDataRow(typeof(PasswordBox_Focus_Leak), 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaUIKit)] // UIKit Disabled - #10344
+		[ActivatableDataRow(typeof(TextBox_Focus_Leak), 15, LeakTestStyles.All, RuntimeTestPlatforms.UIKit)] // UIKit Disabled - #10344
+		[ActivatableDataRow(typeof(PasswordBox_Focus_Leak), 15, LeakTestStyles.All, RuntimeTestPlatforms.UIKit)] // UIKit Disabled - #10344
 		[ActivatableDataRow(typeof(MediaPlayerElement), 15, LeakTestStyles.All, RuntimeTestPlatforms.None)]
-		[ActivatableDataRow("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.CommandBarFlyout_Leak, Uno.UI.RuntimeTests", 15, LeakTestStyles.All, RuntimeTestPlatforms.SkiaWasm)] // fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
+		[ActivatableDataRow("Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml.Controls.CommandBarFlyout_Leak, Uno.UI.RuntimeTests", 15, LeakTestStyles.All, RuntimeTestPlatforms.Wasm)] // fails on net11.0-wasm, see https://github.com/unoplatform/uno/issues/9080
 #if RUNTIME_NATIVE_AOT
 		[Ignore("Fails under NativeAOT for known and unknown reasons; known reasons include:\n" +
 			"  * lack of a GC bridge, causing the RemoveDeadRefsAndGetAliveRefs() assert to fail.")]

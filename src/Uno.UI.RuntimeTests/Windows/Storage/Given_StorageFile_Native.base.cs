@@ -267,7 +267,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_InputStreamFlush()
 		{
 			var rootFolder = await GetRootFolderAsync();
@@ -352,7 +352,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21311")]
 		// Exercises Uno's StorageFile.OpenStreamAsync FileMode mapping; native WinUI's StorageFile isn't subject to it.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_OpenStreamForWriteAsync_FileDoesNotExist_Stream_CreatesFile()
 		{
 			if (!HasFileSystemBackedPath)
@@ -395,7 +395,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21311")]
 		// Exercises Uno's StorageFile.OpenStreamAsync FileMode mapping; native WinUI's StorageFile isn't subject to it.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_OpenStreamForReadAsync_FileDoesNotExist_Throws()
 		{
 			if (!HasFileSystemBackedPath)

@@ -1303,7 +1303,7 @@ namespace Windows.UI.Tests.Enterprise
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIOS)] // Flaky on WinUI and iOS Skia https://github.com/unoplatform/uno/issues/9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.IOS)] // Flaky on WinUI and iOS Skia https://github.com/unoplatform/uno/issues/9080
 		[Description("Validates that the overflow menu's scrollviewer does not scroll with arrow keys.")]
 		public async Task ValidateOverflowScrollViewerDoesNotScrollWithArrowKeys()
 		{
@@ -2146,7 +2146,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[Description("Validate the size of the CommandBar menu and its items based on different input modes (mouse, touch, etc.).")]
 		[TestProperty("TestPass:IncludeOnlyOn", "Desktop")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task ValidateMenuSizingForDifferentInputModes()
 		{
 			TestCleanupWrapper cleanup;
@@ -2729,7 +2729,7 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 
 		[Description("Validates the overflow button is hidden when told to be hidden, or when there's nothing to be shown by clicking it, with primary app bar buttons.")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task ValidateOverflowButtonHidesWhenAppropriateWithPrimaryAppBarButtons()
 		{
 			await ValidateOverflowButtonHidesWhenAppropriate(addPrimary: true, addSecondary: false);
@@ -4104,7 +4104,7 @@ namespace Windows.UI.Tests.Enterprise
 #if !__SKIA__
 		[Ignore("Test is failing on non-Skia targets https://github.com/unoplatform/uno/issues/17984")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task ValidateResetingTheStateOfAppBarButton()
 		{
 			TestCleanupWrapper cleanup;

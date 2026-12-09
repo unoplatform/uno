@@ -28,7 +28,7 @@ public class Given_AccessibilityOnDemand
 {
 	[TestMethod]
 	// A macOS window an earlier test queried keeps its native tree, and so its peers, in sync.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 	public async Task When_ItemsSource_Changes_Then_ListView_Peer_Is_Not_Created()
 	{
 		using var _ = await SuspendAccessibilityClient();
@@ -52,7 +52,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_No_Client_Then_Scrolling_A_ListView_Creates_No_Automation_Peers()
 	{
 		using var _ = await SuspendAccessibilityClient();
@@ -82,7 +82,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_First_Queried_Then_Tree_Includes_Content_Added_Without_A_Client()
 	{
 		using var _ = await SuspendAccessibilityClient();
@@ -102,7 +102,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Win32)]
 	public void When_Checking_For_Listeners_Then_Nothing_Is_Allocated()
 	{
 		// TextBlock asks on every text change.
@@ -118,7 +118,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_No_Client_Then_Visual_Tree_Changes_Are_Not_Routed_Until_The_First_Query()
 	{
 		using var suspended = await SuspendAccessibilityClient();
@@ -157,7 +157,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_No_Bridge_Was_Ever_Enabled_Then_The_Router_Short_Circuits_Until_The_First_Query()
 	{
 		using var suspended = await SuspendAccessibilityClient();
@@ -180,7 +180,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_Changed_Before_Any_Bridge_Was_Enabled_Then_The_First_Query_Sees_The_Change()
 	{
 		using var suspended = await SuspendAccessibilityClient();

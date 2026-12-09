@@ -15,7 +15,7 @@ public class Given_UISettings_Accent
 {
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4444")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_OverrideAccentColor_Updates_GetColorValue_And_Resources()
 	{
 #if HAS_UNO
@@ -57,7 +57,7 @@ public class Given_UISettings_Accent
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4444")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_OverrideAccentColor_Then_SystemColorHighlightColor_Unchanged()
 	{
 #if HAS_UNO
@@ -82,7 +82,7 @@ public class Given_UISettings_Accent
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4444")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_NormalizeAccentColor_Toggled_Then_Accent_Follows_Windows_Adjustment()
 	{
 #if HAS_UNO
@@ -116,7 +116,7 @@ public class Given_UISettings_Accent
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4444")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_OverrideAccentColor_Then_Loaded_Element_Updates()
 	{
 #if HAS_UNO
@@ -149,7 +149,7 @@ public class Given_UISettings_Accent
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public void When_OverridePalette_Then_OverrideAccentColor_Reports_It()
 	{
 #if HAS_UNO

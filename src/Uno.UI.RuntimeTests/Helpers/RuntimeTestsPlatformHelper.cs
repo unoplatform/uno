@@ -51,61 +51,61 @@ internal static class RuntimeTestsPlatformHelper
 	{
 		return singlePlatform switch
 		{
-			RuntimeTestPlatforms.NativeWinUI => IsWinUI(),
-			RuntimeTestPlatforms.SkiaWin32 => IsSkia() && IsSkiaWin32(),
-			RuntimeTestPlatforms.SkiaX11 => IsSkia() && IsSkiaX11(),
-			RuntimeTestPlatforms.SkiaMacOS => IsSkia() && IsSkiaMacOS(),
-			RuntimeTestPlatforms.SkiaIslands => IsSkia() && IsSkiaIslands(),
-			RuntimeTestPlatforms.SkiaWasm => IsSkia() && OperatingSystem.IsBrowser(),
-			RuntimeTestPlatforms.SkiaAndroid => IsSkia() && OperatingSystem.IsAndroid(),
-			RuntimeTestPlatforms.SkiaIOS => IsSkia() && OperatingSystem.IsIOS(),
-			RuntimeTestPlatforms.SkiaTvOS => IsSkia() && OperatingSystem.IsTvOS(),
-			RuntimeTestPlatforms.SkiaFrameBuffer => IsSkia() && IsSkiaFrameBuffer(),
-			RuntimeTestPlatforms.SkiaWayland => IsSkia() && IsSkiaWayland(),
+			RuntimeTestPlatforms.WinAppSdk => IsWinAppSdk(),
+			RuntimeTestPlatforms.Win32 => IsUnoPlatform() && IsWin32Host(),
+			RuntimeTestPlatforms.X11 => IsUnoPlatform() && IsX11Host(),
+			RuntimeTestPlatforms.MacOS => IsUnoPlatform() && IsMacOSHost(),
+			RuntimeTestPlatforms.Islands => IsUnoPlatform() && IsIslandsHost(),
+			RuntimeTestPlatforms.Wasm => IsUnoPlatform() && OperatingSystem.IsBrowser(),
+			RuntimeTestPlatforms.Android => IsUnoPlatform() && OperatingSystem.IsAndroid(),
+			RuntimeTestPlatforms.IOS => IsUnoPlatform() && OperatingSystem.IsIOS(),
+			RuntimeTestPlatforms.TvOS => IsUnoPlatform() && OperatingSystem.IsTvOS(),
+			RuntimeTestPlatforms.FrameBuffer => IsUnoPlatform() && IsFrameBufferHost(),
+			RuntimeTestPlatforms.Wayland => IsUnoPlatform() && IsWaylandHost(),
 			_ => throw new ArgumentException(nameof(singlePlatform)),
 		};
 	}
 
-	private static bool IsSkiaHostAssembly(string name)
+	private static bool IsHostAssembly(string name)
 #if __SKIA__
 		=> Microsoft.UI.Xaml.Application.Current.Host?.GetType().Assembly.GetName().Name == name;
 #else
 		=> false;
 #endif
 
-	private static bool IsSkia() =>
+	private static bool IsUnoPlatform() =>
 #if __SKIA__
 		true;
 #else
 		false;
 #endif
 
-	private static bool IsWinUI() =>
+	private static bool IsWinAppSdk() =>
 #if WINAPPSDK
 		true;
 #else
 		false;
 #endif
 
-	private static bool IsSkiaWin32()
-		=> IsSkiaHostAssembly("Uno.UI.Runtime.Win32");
+	private static bool IsWin32Host()
+		=> IsHostAssembly("Uno.UI.Runtime.Win32");
 
-	private static bool IsSkiaX11()
-		=> IsSkiaHostAssembly("Uno.UI.Runtime.X11");
+	private static bool IsX11Host()
+		=> IsHostAssembly("Uno.UI.Runtime.X11");
 
-	private static bool IsSkiaFrameBuffer()
-		=> IsSkiaHostAssembly("Uno.UI.Runtime.Linux.FrameBuffer");
+	private static bool IsFrameBufferHost()
+		=> IsHostAssembly("Uno.UI.Runtime.Linux.FrameBuffer");
 
-	private static bool IsSkiaWayland()
-		=> IsSkiaHostAssembly("Uno.UI.Runtime.Wayland");
+	private static bool IsWaylandHost()
+		=> IsHostAssembly("Uno.UI.Runtime.Wayland");
 
-	private static bool IsSkiaMacOS()
-		=> IsSkiaHostAssembly("Uno.UI.Runtime.MacOS");
+	private static bool IsMacOSHost()
+		=> IsHostAssembly("Uno.UI.Runtime.MacOS");
 
-	private static bool IsSkiaBrowser()
-		=> IsSkiaHostAssembly("Uno.UI.Runtime.WebAssembly.Browser");
+	private static bool IsBrowserHost()
+		=> IsHostAssembly("Uno.UI.Runtime.WebAssembly.Browser");
 
-	private static bool IsSkiaIslands()
+	private static bool IsIslandsHost()
 #if __SKIA__
 		=> Microsoft.UI.Xaml.Application.Current.Host is null;
 #else

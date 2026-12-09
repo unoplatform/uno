@@ -34,7 +34,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_Popup_LightDismiss_UITest
 {
 	private const RuntimeTestPlatforms InjectionUnsupported =
-		RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIslands;
+		RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands;
 
 	private static void AssertOpenStates(string state, Popup[] popups, params bool[] expected)
 		=> CollectionAssert.AreEqual(expected, popups.Select(p => p.IsOpen).ToArray(), $"IsOpen of popup1..{popups.Length} ({state})");

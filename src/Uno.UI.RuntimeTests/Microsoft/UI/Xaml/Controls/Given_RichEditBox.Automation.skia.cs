@@ -628,7 +628,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[PlatformCondition(
 		ConditionMode.Include,
-		RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaAndroid)]
+		RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Android)]
 	public void When_Native_Accessibility_Text_Actions_Preserve_Direction_And_Validate_Ranges()
 	{
 		var sut = new RichEditBox();
@@ -675,7 +675,7 @@ public partial class Given_RichEditBox
 	[RunsOnUIThread]
 	[PlatformCondition(
 		ConditionMode.Include,
-		RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaAndroid)]
+		RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Android)]
 	public async Task When_Native_Accessibility_Text_Actions_Respect_Protection_And_Raise_Events()
 	{
 		var sut = new RichEditBox { Width = 320, Height = 120 };

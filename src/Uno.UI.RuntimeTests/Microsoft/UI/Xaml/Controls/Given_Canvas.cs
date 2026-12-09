@@ -11,7 +11,7 @@ public class Given_Canvas
 	// Uno applies FrameworkPropertyMetadataOptions.AutoConvert, coercing string/int/float to the double
 	// property type in SetValue; native WinUI throws when the value type doesn't match, so this is Uno-only.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
 	public void When_CanvasPropertyConvert()
 	{

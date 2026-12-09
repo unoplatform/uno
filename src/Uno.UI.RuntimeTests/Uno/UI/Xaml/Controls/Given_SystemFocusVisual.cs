@@ -11,7 +11,6 @@ using Uno.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI.Xaml.Input;
 using static Microsoft.VisualStudio.TestTools.UnitTesting.ConditionMode;
-using static Microsoft.VisualStudio.TestTools.UnitTesting.RuntimeTestPlatforms;
 
 namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Xaml_Controls;
 
@@ -195,7 +194,7 @@ public class Given_SystemFocusVisual
 	}
 
 	[TestMethod]
-	[PlatformCondition(Exclude, SkiaWasm)] // https://github.com/unoplatform/uno/issues/22862
+	[PlatformCondition(Exclude, RuntimeTestPlatforms.Wasm)] // https://github.com/unoplatform/uno/issues/22862
 	public async Task When_Focused_Element_With_Multiple_Parent_Transforms()
 	{
 		if (TestServices.WindowHelper.IsXamlIsland)

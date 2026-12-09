@@ -97,7 +97,7 @@ public partial class BindingTests
 #endif
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_TargetNullValueThemeResource()
 	{
 		var SUT = new TargetNullValueThemeResource();
@@ -115,7 +115,7 @@ public partial class BindingTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_FallbackValueThemeResource_NoDataContext()
 	{
 		var SUT = new FallbackValueThemeResource();
@@ -135,7 +135,7 @@ public partial class BindingTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_FallbackValueThemeResource_WithDataContext()
 	{
 		var SUT = new FallbackValueThemeResource();
@@ -154,7 +154,7 @@ public partial class BindingTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_FallbackValueThemeResource_Binding_Set_Again()
 	{
 		var SUT = new FallbackValueThemeResource();
@@ -193,7 +193,7 @@ public partial class BindingTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // https://github.com/unoplatform/uno/issues/22862
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // https://github.com/unoplatform/uno/issues/22862
 	public async Task When_XBind_Teardown_19641()
 	{
 		// This is a simplified repro of #19641.

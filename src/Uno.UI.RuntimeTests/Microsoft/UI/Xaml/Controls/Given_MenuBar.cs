@@ -23,7 +23,7 @@ public class Given_MenuBar
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Right_Arrow_On_Item_Then_Focus_Moves_To_Next_Item()
 	{
 		var (_, items) = await Load(("File", true, 1), ("Edit", true, 1));
@@ -39,7 +39,7 @@ public class Given_MenuBar
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Flyout_Open_And_Right_Arrow_Then_Focus_Skips_Disabled_Item()
 	{
 		var (_, items) = await Load(("File", true, 1), ("Edit", false, 1), ("Help", true, 1));
@@ -58,7 +58,7 @@ public class Given_MenuBar
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	[Ignore("https://github.com/unoplatform/uno/issues/26654: the deferred Closed callback in FlyoutBase.RemoveFromOpenFlyouts hides the newly opened flyout.")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26654")]
 	public async Task When_Flyout_Open_And_Right_Arrow_Then_Next_Flyout_Opens()

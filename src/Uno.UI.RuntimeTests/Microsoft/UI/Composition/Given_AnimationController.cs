@@ -19,7 +19,7 @@ public partial class Given_AnimationController
 	// except the last one registered.
 	[TestMethod]
 	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Shared_Controller_Scrubs_All_Associated_Animations()
 	{
 		var border = new Border() { Width = 100, Height = 100 };
@@ -89,7 +89,7 @@ public partial class Given_AnimationController
 	// here because the runtime-test host does not pump continuous composition frames.
 	[TestMethod]
 	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_Progress_Set_On_Running_Controller_Repositions()
 	{
 		var border = new Border() { Width = 100, Height = 100 };

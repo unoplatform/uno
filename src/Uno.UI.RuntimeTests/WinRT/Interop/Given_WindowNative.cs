@@ -9,11 +9,11 @@ namespace Uno.UI.RuntimeTests.Tests.WinRT_Interop;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 public class Given_WindowNative
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)]
 	public void When_GetWindowHandle_Then_Matches_AppWindow_Id()
 	{
 		var window = TestServices.WindowHelper.CurrentTestWindow;
@@ -28,7 +28,7 @@ public class Given_WindowNative
 		=> Assert.ThrowsExactly<InvalidOperationException>(() => WindowNative.GetWindowHandle(new object()));
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)]
 	public void When_InitializeWithWindow_Then_MessageDialog_Associated()
 	{
 		var window = TestServices.WindowHelper.CurrentTestWindow;

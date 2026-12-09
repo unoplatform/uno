@@ -55,7 +55,7 @@ public class TimePickerIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	[PlatformSensitive]
 	public async Task VerifyDefaultProperties()
 	{
@@ -247,7 +247,7 @@ public class TimePickerIntegrationTests
 #endif
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task HasPlaceholderTextByDefault()
 	{
 		var timePicker = await SetupTimePickerTestAsync();

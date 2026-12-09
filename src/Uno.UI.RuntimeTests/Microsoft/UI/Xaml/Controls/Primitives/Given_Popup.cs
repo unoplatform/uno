@@ -106,7 +106,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task VerifyBackButtonClosesLightDismissPopup()
 		{
 			Popup popup1 = null;
@@ -494,7 +494,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25170")]
 		public async Task When_Window_Deactivated_Then_LightDismiss_Popup_Closed()
 		{
@@ -505,7 +505,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25170")]
 		public async Task When_Window_Activated_Then_LightDismiss_Popup_Left_Open()
 		{
@@ -516,7 +516,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25170")]
 		public async Task When_Window_Deactivated_Then_Earlier_Handler_Sees_LightDismiss_Popup_Open()
 		{
@@ -527,7 +527,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25170")]
 		public async Task When_Window_Deactivated_Then_LightDismiss_Popup_Without_Child_Left_Open()
 		{
@@ -538,7 +538,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25170")]
 		public async Task When_Window_Deactivated_And_Flyout_Closing_Canceled()
 		{
@@ -611,7 +611,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25170")]
 		public async Task When_Window_Resized_Then_LightDismiss_Popup_Closed()
 		{

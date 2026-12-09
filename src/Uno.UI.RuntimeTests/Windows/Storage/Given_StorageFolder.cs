@@ -10,7 +10,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 	public class Given_StorageFolder
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_CreateFile_FailIfExists()
 		{
 			var folder = ApplicationData.Current.LocalFolder;
@@ -94,7 +94,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_CreateFile_GenerateUnique_Exists_Fake_Extension()
 		{
 			var path = "";

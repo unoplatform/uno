@@ -13,7 +13,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_ApplicationModel.Email
 	public class Given_EmailManager
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 		public async Task When_EmailMessage_Is_Null()
 		{
 			await Assert.ThrowsExactlyAsync<ArgumentNullException>(

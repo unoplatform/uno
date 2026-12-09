@@ -12,7 +12,7 @@ public class Given_XBind_NavigatedTo
 {
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/2872")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
 	public async Task When_XBind_Updated_After_DataContext_Set_In_OnNavigatedTo()
 	{
 		// Issue: x:Bind is evaluated too early when there's an await before navigation.

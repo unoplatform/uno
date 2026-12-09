@@ -389,7 +389,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		[DataRow(TextTrimming.CharacterEllipsis)]
 		[DataRow(TextTrimming.WordEllipsis)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font.
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSdk)] // Needs a Hebrew fallback font.
 		public async Task When_RightToLeft_Control_Trims_Hebrew_Text(TextTrimming trimming)
 		{
 			// A right-to-left paragraph keeps its logical start on the right and ends with the ellipsis on the left.
