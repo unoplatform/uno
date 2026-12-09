@@ -420,6 +420,21 @@ internal sealed partial class TextSelectionManager
 		pPointerArgs.Handled = true;
 	}
 
+	// Uno: a press that ends with no release passed to the manager (its capture lost, or released while selection was off)
+	// ends the drag here. WinUI's manager keeps the press, and a later hover then moves the selection.
+	public void OnPressEndedWithoutRelease()
+	{
+		m_hasPointerCapture = false;
+		m_leftClickPressed = false;
+		m_leftClickPointerId = -1;
+		m_penPressed = false;
+		m_penPointerId = -1;
+	}
+
+	// Uno: whether the press the manager tracks is this pointer's.
+	public bool IsPressedBy(uint pointerId)
+		=> m_leftClickPointerId == (int)pointerId || m_penPointerId == (int)pointerId;
+
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::OnHolding
 	//------------------------------------------------------------------------
@@ -802,8 +817,9 @@ internal sealed partial class TextSelectionManager
 	private static bool IsShiftPressed(KeyRoutedEventArgs args)
 		=> args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 
+	// Uno: the platform's command key (Command on macOS), as TextBox's shortcuts use.
 	private static bool IsCtrlPressed(KeyRoutedEventArgs args)
-		=> args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Control);
+		=> args.KeyboardModifiers.HasFlag(Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier);
 
 	private void UpdateLastSelectedTextElement()
 	{
@@ -1054,7 +1070,13 @@ internal sealed partial class TextSelectionManager
 			containerEndPosition,
 			LineForwardCharacterBackward);
 
-		if (sendSelectionChangedNotification)
+		// Uno: a view's reserved start isn't an insertion position here, so Select moves it to the first character and the
+		// check above misses a selection that already holds everything: compare with what Select made.
+		textSelection.GetStartTextPosition(out var newStartTextPosition);
+		textSelection.GetEndTextPosition(out var newEndTextPosition);
+		newStartTextPosition.GetOffset(out var newStartOffset);
+		newEndTextPosition.GetOffset(out var newEndOffset);
+		if (sendSelectionChangedNotification && (newStartOffset != startOffset || newEndOffset != endOffset))
 		{
 			NotifySelectionChanged(
 				startOffset,

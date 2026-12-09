@@ -174,12 +174,20 @@ internal sealed class TextBlockView : ITextView
 		// doesn't select a word (TextSelectionManager::OnTapped).
 		if (index > 0 && IsEndOfLineAt(view, index, pixelCoordinate.Y))
 		{
+			if (HitTestsLastCharacterOfLine)
+			{
+				return (uint)GetPositionOfIndex(index - 1);
+			}
+
 			gravity = TextGravity.LineBackwardCharacterBackward;
 			return (uint)(GetPositionOfIndex(index - 1) + 1);
 		}
 
 		return (uint)GetPositionOfIndex(index);
 	}
+
+	// Uno: set while the owner selects a word by double-click, so a hit at a line's end lands on its last character.
+	internal bool HitTestsLastCharacterOfLine { get; set; }
 
 	// Whether the character index is the end of the line holding the character before it, the line's ending newline left
 	// out, and the point is on that line: a soft wrap's end is also the next line's start.

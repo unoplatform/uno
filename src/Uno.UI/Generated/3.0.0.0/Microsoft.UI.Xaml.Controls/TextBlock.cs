@@ -228,20 +228,5 @@ public partial class TextBlock : global::Microsoft.UI.Xaml.FrameworkElement
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.TextBlock.TextWrapping.set
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBlock.ContextMenuOpening
 	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBlock.IsTextTrimmedChanged
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::Microsoft.UI.Xaml.RoutedEventHandler SelectionChanged
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBlock", "event SelectionChanged");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBlock", "event SelectionChanged");
-		}
-	}
-#endif
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.TextBlock.SelectionChanged
 }
