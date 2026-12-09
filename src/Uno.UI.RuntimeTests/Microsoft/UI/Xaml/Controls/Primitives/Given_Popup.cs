@@ -431,6 +431,45 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			}
 		}
 
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Open_And_PlacementTarget_Scrolls()
+		{
+			var target = new Border { Width = 100, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { new Border { Height = 200 }, target, new Border { Height = 2000 } } },
+			};
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			// The popup is outside the ScrollViewer: only its placement target scrolls.
+			var popup = new Popup { Child = child, PlacementTarget = target, DesiredPlacement = PopupPlacementMode.Bottom };
+
+			try
+			{
+				WindowHelper.WindowContent = new Grid { Children = { sv, popup } };
+				await WindowHelper.WaitForLoaded(target);
+
+				double GetOffsetFromTarget() =>
+					child.TransformToVisual(null).TransformPoint(default).Y - target.TransformToVisual(null).TransformPoint(default).Y;
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+				var expected = GetOffsetFromTarget();
+
+				sv.ChangeView(null, 100, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - 100) < 1, message: "The ScrollViewer should reach VerticalOffset 100.");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(expected, GetOffsetFromTarget(), 1, "Popup content should follow its placement target when it scrolls.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO // FeatureConfiguration is Uno-only
 		[TestMethod]
 		[CombinatorialData]
