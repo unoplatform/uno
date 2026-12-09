@@ -36,6 +36,22 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			LineBreak,
 		}
 
+		public enum DirectionRuns
+		{
+			// Hebrew wrapped in a left-to-right block, the space at the wrap trailing the first line.
+			WrapInLeftToRight,
+			// The mirror: Latin wrapped in a right-to-left block.
+			WrapInRightToLeft,
+			// Latin, Hebrew, Latin on one line: three runs.
+			ThreeRuns,
+			// Digits inside Hebrew in a left-to-right block: the digits run left to right inside the right-to-left run.
+			DigitsInHebrew,
+			// The same in a right-to-left block.
+			DigitsInHebrewRightToLeft,
+			// The whole line of the left-to-right block: three runs.
+			DigitsInHebrewWholeLine,
+		}
+
 		private const double Tolerance = 1;
 
 		private const string Hebrew1 = "אבג"; // alef, bet, gimel
@@ -397,6 +413,102 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsTrue(hit.CompareEndpoints(TextPatternRangeEndpoint.Start, wordRange, TextPatternRangeEndpoint.End) < 0, $"The hit on {word} starts before its end");
 				Assert.AreEqual(string.Empty, hit.GetText(-1), $"The hit on {word} is a point");
 			}
+		}
+
+		// A range across a direction change on a line gives one rect per direction run, in logical order, each covering its
+		// own characters, even where the two runs touch (a one-letter run).
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight, false)]
+		[DataRow(FlowDirection.RightToLeft, false)]
+		[DataRow(FlowDirection.LeftToRight, true)]
+		[DataRow(FlowDirection.RightToLeft, true)]
+		public async Task When_TextBlock_TextPattern_Range_Bounds_Across_Direction_Change(FlowDirection flow, bool oneLetter)
+		{
+			// [start, split) runs in the block's direction, [split, end) the other way.
+			var (text, start, split, end) = flow == FlowDirection.LeftToRight
+				? ("Alpha " + (oneLetter ? Hebrew2[..1] : Hebrew2), 4, 6, oneLetter ? 7 : 8)
+				: (Hebrew1 + (oneLetter ? " B" : " Beta"), 2, 4, oneLetter ? 5 : 6);
+			var sut = CreateBlock("", flow);
+			sut.Inlines.Clear();
+			sut.Inlines.Add(new Run { Text = text });
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var characters = Enumerable.Range(start, end - start).Select(i => BoundsOf(RangeOf(provider, i, i + 1, text.Length)).Single()).ToArray();
+			var rects = BoundsOf(RangeOf(provider, start, end, text.Length));
+
+			Assert.AreEqual(2, rects.Length, $"One rect per direction: {Format(rects)}");
+			AssertCovers(rects[0], characters[..(split - start)], "The first segment");
+			AssertCovers(rects[1], characters[(split - start)..], "The second segment");
+			Assert.AreEqual(characters.Sum(c => c.Width), rects.Sum(r => r.Width), Tolerance, $"The range's characters' width: {Format(rects)}");
+		}
+
+		// One rect per direction run of each line, in logical order, each covering its own characters. A space trailing a
+		// wrapped line may be in its line's rect or not (WinUI gives it no rect at some scales).
+		[TestMethod]
+		[DataRow(DirectionRuns.WrapInLeftToRight, true)]
+		[DataRow(DirectionRuns.WrapInRightToLeft, true)]
+		[DataRow(DirectionRuns.DigitsInHebrew, true)]
+		[DataRow(DirectionRuns.DigitsInHebrewRightToLeft, true)]
+		[DataRow(DirectionRuns.WrapInLeftToRight, false)]
+		[DataRow(DirectionRuns.WrapInRightToLeft, false)]
+		[DataRow(DirectionRuns.ThreeRuns, false)]
+		[DataRow(DirectionRuns.DigitsInHebrew, false)]
+		[DataRow(DirectionRuns.DigitsInHebrewRightToLeft, false)]
+		[DataRow(DirectionRuns.DigitsInHebrewWholeLine, false)]
+		public async Task When_TextBlock_TextPattern_Range_Bounds_Direction_Runs(DirectionRuns kase, bool fromRun)
+			=> await AssertDirectionRuns(kase, fromRun);
+
+		// A range over a whole line of a Run gets one rect per direction run too, as a range over part of it does and as
+		// any range of Text content does. WinUI's page node gives the whole line one rect there (1 rect, 53.6 wide, for
+		// "ab דה cd"): microsoft/microsoft-ui-xaml#<text-range-bounds-whole-line>.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[DataRow(DirectionRuns.ThreeRuns)]
+		[DataRow(DirectionRuns.DigitsInHebrewWholeLine)]
+		public async Task When_TextBlock_TextPattern_Range_Bounds_Direction_Runs_Whole_Line_Of_Run(DirectionRuns kase)
+			=> await AssertDirectionRuns(kase, fromRun: true);
+
+		private static async Task AssertDirectionRuns(DirectionRuns kase, bool fromRun)
+		{
+			// Each segment lists the characters its rect covers; a trailing space is left out of them.
+			var (text, flow, width, start, end, segments) = kase switch
+			{
+				DirectionRuns.WrapInLeftToRight => (Hebrew1 + " " + Hebrew2, FlowDirection.LeftToRight, WidthOf(Hebrew1) + 2, 0, 7, new[] { (0, 3), (4, 7) }),
+				DirectionRuns.WrapInRightToLeft => ("Alpha Beta", FlowDirection.RightToLeft, WidthOf("Alpha") + 2, 0, 10, new[] { (0, 5), (6, 10) }),
+				DirectionRuns.ThreeRuns => ("ab " + Hebrew2[..2] + " cd", FlowDirection.LeftToRight, double.NaN, 0, 8, new[] { (0, 3), (3, 5), (5, 8) }),
+				DirectionRuns.DigitsInHebrew => (Hebrew1[..2] + " 12 " + Hebrew2[..2], FlowDirection.LeftToRight, double.NaN, 1, 4, new[] { (1, 3), (3, 4) }),
+				DirectionRuns.DigitsInHebrewWholeLine => (Hebrew1[..2] + " 12 " + Hebrew2[..2], FlowDirection.LeftToRight, double.NaN, 0, 8, new[] { (0, 3), (3, 5), (5, 8) }),
+				_ => (Hebrew1[..2] + " 12 " + Hebrew2[..2], FlowDirection.RightToLeft, double.NaN, 1, 4, new[] { (1, 3), (3, 4) }),
+			};
+			var sut = CreateBlock(fromRun ? "" : text, flow, width);
+			if (fromRun)
+			{
+				sut.Inlines.Clear();
+				sut.Inlines.Add(new Run { Text = text });
+			}
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var rects = BoundsOf(RangeOf(provider, start, end, text.Length));
+			var space = WidthOf("a b") - WidthOf("ab");
+
+			Assert.AreEqual(segments.Length, rects.Length, $"One rect per direction run of each line: {Format(rects)}");
+			for (var i = 0; i < segments.Length; i++)
+			{
+				var (from, to) = segments[i];
+				var characters = Enumerable.Range(from, to - from).Select(c => BoundsOf(RangeOf(provider, c, c + 1, text.Length)).Single()).ToArray();
+				var what = $"Rect {i} over [{from}, {to})";
+				Assert.IsTrue(rects[i].Left <= characters.Min(c => c.Left) + Tolerance, $"{what}'s left: {Format(new[] { rects[i] })} over {Format(characters)}");
+				Assert.IsTrue(rects[i].Right >= characters.Max(c => c.Right) - Tolerance, $"{what}'s right: {Format(new[] { rects[i] })} over {Format(characters)}");
+				Assert.AreEqual(characters.Max(c => c.Right) - characters.Min(c => c.Left), rects[i].Width, space + Tolerance, $"{what}'s width: {Format(new[] { rects[i] })} over {Format(characters)}");
+			}
+		}
+
+		private static void AssertCovers(Rect actual, Rect[] characters, string what)
+		{
+			Assert.AreEqual(characters.Min(c => c.Left), actual.Left, Tolerance, $"{what}'s left: {Format(new[] { actual })} over {Format(characters)}");
+			Assert.AreEqual(characters.Max(c => c.Right), actual.Right, Tolerance, $"{what}'s right: {Format(new[] { actual })} over {Format(characters)}");
 		}
 
 		// CTextAdapter::GetSelection reads a TextBlock's selection through its selection pointers.
