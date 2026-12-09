@@ -80,7 +80,13 @@ The `RuntimeTestPlatforms` enum includes the following platforms:
 
 #### Drawing backends
 
-A platform says nothing about the renderer: every Uno Platform target draws through Skia or WebGPU, selected at startup. When a test depends on the renderer, condition it on the backend with `[BackendCondition]` and `RuntimeTestBackends` (`Skia`, `WebGpu`). It combines with `[PlatformCondition]`:
+A platform says nothing about the renderer: every Uno Platform target draws through Skia or WebGPU, selected at startup. When a test depends on the renderer, condition it on the backend with `[BackendCondition]` and `RuntimeTestBackends`:
+
+- `Skia`, `WebGpu`: the Uno Platform renderers
+- `WinAppSdk`: WinUI's own compositor, on the WinAppSDK head
+- `UnoPlatform` (Skia | WebGpu), `All` (UnoPlatform | WinAppSdk)
+
+For a feature that is broken on one renderer, exclude that renderer, so the test keeps running everywhere else, WinAppSDK included. `[BackendCondition]` combines with `[PlatformCondition]`:
 
 ```csharp
 // Run on WebAssembly, but not under the WebGPU backend

@@ -9,8 +9,8 @@ internal static class RuntimeTestsBackendHelper
 	private static RuntimeTestBackends? _currentBackend;
 
 	/// <summary>
-	/// Returns the drawing backend the current run negotiated, or <see cref="RuntimeTestBackends.None"/> on a
-	/// target that has no drawing seam.
+	/// Returns the renderer the current run negotiated, or <see cref="RuntimeTestBackends.None"/> before
+	/// negotiation.
 	/// </summary>
 	public static RuntimeTestBackends CurrentBackend
 	{
@@ -73,6 +73,8 @@ internal static class RuntimeTestsBackendHelper
 			// Read before negotiation ran; no backend is in effect yet.
 			return RuntimeTestBackends.None;
 		}
+#elif WINAPPSDK
+		return RuntimeTestBackends.WinAppSdk;
 #else
 		return RuntimeTestBackends.None;
 #endif
