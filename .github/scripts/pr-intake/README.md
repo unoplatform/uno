@@ -2,6 +2,8 @@
 
 Scripts behind the PR intake process: the PR type labels from the PR template, and the PR dashboard bot. Both run from `actions/github-script` after checking out the **default branch**, so PR head code is never executed.
 
+For how maintainers use it (waiving checks, design approval, turning enforcement on), see [PR intake for maintainers](../../../doc/articles/contributing/guidelines/pr-intake.md).
+
 Run the tests with:
 
 ```bash

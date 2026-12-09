@@ -125,6 +125,8 @@ If you haven't [added tests](creating-tests.md) appropriate to your changes, the
 Maintainers, contributors, and the community can participate in reviewing pull-requests. We require `two approvals` before the pull-request can be merged. Please apply the appropriate labels to the pull-request when reviewing. If the pull-request requires minor touch ups, consider doing them in the GitHub editor rather than asking the initiator of the pull-request to do them for you.
 The history should be squashed to meaningful commits, and the branch should be rebased to a recent commit.
 
+The automation that labels pull-requests and keeps their intake checklist is described in [PR intake for maintainers](xref:Uno.Contributing.PrIntake).
+
 ### Finding pull-requests to review
 
 A workflow labels every pull-request by how much it costs to review, and updates the labels on each push:
