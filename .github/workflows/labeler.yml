@@ -1,6 +1,7 @@
 name: "Pull Request Labeler"
 on:
-- pull_request_target
+  pull_request_target:
+    types: [opened, synchronize, reopened]
 
 jobs:
   triage:
@@ -48,3 +49,33 @@ jobs:
           } catch (err) {
             core.info(`Could not assign PR #${pull_number} to ${author}: ${err.message}`);
           }
+
+  # small-pr / has-tests / by-area-owner, so reviewers can pick PRs by cost.
+  # Privileged context: only the default branch's scripts are checked out and run
+  # (so release/* and stacked PRs work too); the PR is read through the API, never checked out.
+  cost-labels:
+    if: github.repository == 'unoplatform/uno'
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: cost-labels-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: Checkout default branch scripts
+      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      with:
+        ref: ${{ github.event.repository.default_branch }}
+        sparse-checkout: |
+          .github
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+    - name: Apply cost labels
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      with:
+        github-token: "${{ secrets.GITHUB_TOKEN }}"
+        script: |
+          const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-labels/cost-labels.js`);
+          await run({ github, context, core });

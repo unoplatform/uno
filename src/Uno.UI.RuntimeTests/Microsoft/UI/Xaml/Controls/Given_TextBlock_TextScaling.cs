@@ -13,6 +13,7 @@ using Windows.UI.ViewManagement;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_TextBlock_TextScaling
 {
