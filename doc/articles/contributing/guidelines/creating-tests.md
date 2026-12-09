@@ -86,7 +86,7 @@ On Android, iOS, and Wasm, a minimal UI test is [generated](https://github.com/u
 
 On Skia and macOS, we [loop over the samples and load them](https://github.com/unoplatform/uno/blob/b1a6eddcad3bcca6d9756b0a57ff6cf458321048/src/SamplesApp/SamplesApp.UnitTests.Shared/Controls/UITests/Presentation/SampleChooserViewModel.cs#L364-L427), then [save a screenshot](https://github.com/unoplatform/uno/blob/b1a6eddcad3bcca6d9756b0a57ff6cf458321048/src/SamplesApp/SamplesApp.UnitTests.Shared/Controls/UITests/Presentation/SampleChooserViewModel.cs#L1221-L1244) of each sample using `RenderTargetBitmap` and `BitmapEncoder`. This is generally faster than relying on UI tests.
 
-The Desktop Windows snapshot job then [compare](https://github.com/unoplatform/uno/tree/master/src/Uno.UI.TestComparer) the screenshots with the latest build of the PR's target branch:
+The Desktop Windows snapshot jobs, one per renderer (Skia, and WebGPU on a software Vulkan driver), then [compare](https://github.com/unoplatform/uno/tree/master/src/Uno.UI.TestComparer) the screenshots with the latest build of the PR's target branch:
 
 - Every screenshot is hashed by its decoded pixels into a `manifest.json`. Only screenshots whose hash differs from the baseline are compared, and only those baseline images are downloaded.
 - Differences are measured perceptually (YIQ color distance with anti-aliasing detection, as in [pixelmatch](https://github.com/mapbox/pixelmatch)); a screenshot with 20 differing pixels or fewer counts as unchanged.
@@ -94,7 +94,7 @@ The Desktop Windows snapshot job then [compare](https://github.com/unoplatform/u
 
 Comparisons never fail the build: the differences may be expected or even desired. Instead, each platform posts one PR comment, replaced by a fresh one on every build, listing the changed, added and removed screenshots. The onus is on the PR author to review them and make sure no regressions have been introduced.
 
-To see the changes, follow the report link in the PR comment, which needs no Azure DevOps sign-in. It downloads `report.html` from the build's `screenshot-compare-skia-windows` artifact: a single file showing each changed screenshot before, after and as a diff, with a slider to compare them. The same summary is on the build's **Extensions** tab. Target-branch builds publish every screenshot in the `screenshot-tests-results` artifact.
+To see the changes, follow the report link in the PR comment, which needs no Azure DevOps sign-in. It downloads `report.html` from the build's `screenshot-compare-skia-windows` or `screenshot-compare-webgpu-windows` artifact: a single file showing each changed screenshot before, after and as a diff, with a slider to compare them. The same summary is on the build's **Extensions** tab. Target-branch builds publish every screenshot in the `screenshot-tests-results` artifact.
 
 Note: there may be 'false positives' in the comparison results due to inherently 'noisy' samples: ones with animated content, ones that show a timestamp, etc. It's possible to exclude screenshots for specific samples and/or UI tests.
 
