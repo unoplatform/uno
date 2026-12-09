@@ -20,14 +20,14 @@ internal static class TestImages
 
 	public static string CreateTempDirectory()
 	{
-		var path = Path.Combine(Path.GetTempPath(), "uno-testcomparer-" + Guid.NewGuid().ToString("N"));
+		var path = Path.Join(Path.GetTempPath(), "uno-testcomparer-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(path);
 		return path;
 	}
 
 	public static void Save(this RgbaImage image, string root, string relativePath)
 	{
-		var path = Path.Combine(root, relativePath);
+		var path = Path.Join(root, relativePath);
 		Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 		File.WriteAllBytes(path, image.EncodePng());
 	}

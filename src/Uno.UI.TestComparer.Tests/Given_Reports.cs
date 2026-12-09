@@ -46,7 +46,7 @@ public class Given_Reports
 	public void When_Report_Json_Round_Trips_Then_Entries_Are_Kept()
 	{
 		var report = CreateReport(Entry("A.png", ComparisonStatus.Changed), Entry("B.png", ComparisonStatus.Unstable));
-		var path = Path.Combine(TestImages.CreateTempDirectory(), "report.json");
+		var path = Path.Join(TestImages.CreateTempDirectory(), "report.json");
 
 		ReportLinks.SaveReport(report, path);
 		var loaded = ReportLinks.LoadReport(path);
@@ -67,7 +67,7 @@ public class Given_Reports
 	public void When_Html_Written_Then_Images_Are_Embedded_And_Names_Escaped()
 	{
 		var report = CreateReport(Entry("<script>.png", ComparisonStatus.Changed));
-		var path = Path.Combine(TestImages.CreateTempDirectory(), "report.html");
+		var path = Path.Join(TestImages.CreateTempDirectory(), "report.html");
 
 		HtmlReport.Write(report, path, maxEmbeddedEntries: 10);
 
@@ -81,7 +81,7 @@ public class Given_Reports
 	public void When_Over_Embed_Limit_Then_Extra_Entries_Are_Listed_Without_Images()
 	{
 		var report = CreateReport(Entry("A.png", ComparisonStatus.Changed), Entry("B.png", ComparisonStatus.Changed));
-		var path = Path.Combine(TestImages.CreateTempDirectory(), "report.html");
+		var path = Path.Join(TestImages.CreateTempDirectory(), "report.html");
 
 		HtmlReport.Write(report, path, maxEmbeddedEntries: 1);
 
@@ -94,7 +94,7 @@ public class Given_Reports
 	public void When_Unstable_Then_Listed_Without_Images()
 	{
 		var report = CreateReport(Entry("Flaky.png", ComparisonStatus.Unstable));
-		var path = Path.Combine(TestImages.CreateTempDirectory(), "report.html");
+		var path = Path.Join(TestImages.CreateTempDirectory(), "report.html");
 
 		HtmlReport.Write(report, path, maxEmbeddedEntries: 10);
 

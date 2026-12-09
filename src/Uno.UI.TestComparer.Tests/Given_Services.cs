@@ -30,19 +30,19 @@ public class Given_Services
 	[TestMethod]
 	public void When_Path_Escapes_Root_Then_It_Is_Rejected()
 	{
-		var root = Path.Combine(Path.GetTempPath(), "baseline");
+		var root = Path.Join(Path.GetTempPath(), "baseline");
 
-		SafePath.Resolve(root, "UITests-1/A.png").Should().Be(Path.Combine(root, "UITests-1", "A.png"));
+		SafePath.Resolve(root, "UITests-1/A.png").Should().Be(Path.Join(root, "UITests-1", "A.png"));
 		SafePath.Resolve(root, "../evil.png").Should().BeNull();
 		SafePath.Resolve(root, "UITests-1/../../evil.png").Should().BeNull();
-		SafePath.Resolve(root, Path.Combine(Path.GetTempPath(), "elsewhere.png")).Should().BeNull();
+		SafePath.Resolve(root, Path.Join(Path.GetTempPath(), "elsewhere.png")).Should().BeNull();
 	}
 
 	[TestMethod]
 	public async Task When_Manifest_Entry_Is_Rooted_Then_Directory_Source_Refuses_It()
 	{
 		var root = TestImages.CreateTempDirectory();
-		var outside = Path.Combine(TestImages.CreateTempDirectory(), "secret.png");
+		var outside = Path.Join(TestImages.CreateTempDirectory(), "secret.png");
 		File.WriteAllBytes(outside, [1, 2, 3]);
 		DirectoryImageSource source = new(root);
 

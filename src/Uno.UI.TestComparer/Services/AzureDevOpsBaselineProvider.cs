@@ -93,7 +93,7 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 	{
 		Console.WriteLine($"Build {build.BuildNumber} has no screenshot manifest, downloading its full artifact.");
 		// A fresh folder per run: leftovers from another run or platform would leak into the baseline.
-		var root = Path.Combine(Path.GetTempPath(), $"uno-screenshot-baseline-{build.Id}-{Guid.NewGuid():N}");
+		var root = Path.Join(Path.GetTempPath(), $"uno-screenshot-baseline-{build.Id}-{Guid.NewGuid():N}");
 		var prefix = $"{options.ArtifactName}/{options.ArtifactPath}/";
 
 		var url = new Uri(options.CollectionUri,

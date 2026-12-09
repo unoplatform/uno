@@ -28,9 +28,9 @@ public class Given_ScreenshotManifest
 	{
 		var root = TestImages.CreateTempDirectory();
 		var image = TestImages.Solid(32, 32, 10, 200, 30).With(3, 3, 9, 9, 250, 1, 1);
-		File.WriteAllBytes(Path.Combine(root, "a.png"), Encode(image, SKPngEncoderFilterFlags.NoFilters, 0));
-		File.WriteAllBytes(Path.Combine(root, "b.png"), Encode(image, SKPngEncoderFilterFlags.AllFilters, 9));
-		File.ReadAllBytes(Path.Combine(root, "a.png")).Should().NotEqual(File.ReadAllBytes(Path.Combine(root, "b.png")));
+		File.WriteAllBytes(Path.Join(root, "a.png"), Encode(image, SKPngEncoderFilterFlags.NoFilters, 0));
+		File.WriteAllBytes(Path.Join(root, "b.png"), Encode(image, SKPngEncoderFilterFlags.AllFilters, 9));
+		File.ReadAllBytes(Path.Join(root, "a.png")).Should().NotEqual(File.ReadAllBytes(Path.Join(root, "b.png")));
 
 		var manifest = ScreenshotManifest.Build(root);
 
@@ -56,7 +56,7 @@ public class Given_ScreenshotManifest
 		var root = TestImages.CreateTempDirectory();
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "x/One.png");
 		var manifest = ScreenshotManifest.Build(root);
-		var path = Path.Combine(root, ScreenshotManifest.FileName);
+		var path = Path.Join(root, ScreenshotManifest.FileName);
 
 		manifest.Save(path);
 		var loaded = ScreenshotManifest.Load(path);
@@ -69,8 +69,8 @@ public class Given_ScreenshotManifest
 	{
 		var root = TestImages.CreateTempDirectory();
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "One.png");
-		File.WriteAllText(Path.Combine(root, "notes.txt"), "hi");
-		ScreenshotManifest.Build(root).Save(Path.Combine(root, ScreenshotManifest.FileName));
+		File.WriteAllText(Path.Join(root, "notes.txt"), "hi");
+		ScreenshotManifest.Build(root).Save(Path.Join(root, ScreenshotManifest.FileName));
 
 		var manifest = ScreenshotManifest.Build(root);
 

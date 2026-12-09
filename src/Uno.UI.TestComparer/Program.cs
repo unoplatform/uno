@@ -71,7 +71,7 @@ internal static class Program
 		var root = rest[0];
 		var stopwatch = Stopwatch.StartNew();
 		var manifest = ScreenshotManifest.Build(root);
-		manifest.Save(output ?? Path.Combine(root, ScreenshotManifest.FileName));
+		manifest.Save(output ?? Path.Join(root, ScreenshotManifest.FileName));
 		Console.WriteLine($"Hashed {manifest.Images.Count} screenshots in {stopwatch.Elapsed.TotalSeconds:F1}s.");
 		return 0;
 	}
@@ -172,10 +172,10 @@ internal static class Program
 
 		var report = await ScreenshotComparison.RunAsync(platform, current, currentManifest, baseline, options, CancellationToken.None);
 
-		ReportLinks.SaveReport(report, Path.Combine(output, "report.json"));
-		HtmlReport.Write(report, Path.Combine(output, "report.html"), maxEmbedded);
+		ReportLinks.SaveReport(report, Path.Join(output, "report.json"));
+		HtmlReport.Write(report, Path.Join(output, "report.html"), maxEmbedded);
 		var summary = MarkdownSummary.Build(report, reportUrl);
-		var summaryPath = Path.GetFullPath(Path.Combine(output, "summary.md"));
+		var summaryPath = Path.GetFullPath(Path.Join(output, "summary.md"));
 		File.WriteAllText(summaryPath, summary);
 
 		Console.WriteLine(
