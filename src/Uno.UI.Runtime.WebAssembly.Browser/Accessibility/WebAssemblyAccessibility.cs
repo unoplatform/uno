@@ -672,7 +672,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			// Realized items carry their position and the list's size, which an insertion or a removal changes
 			// for items that are not realized or recycled by it. The containers realized by the change itself
-			// are only known after the next layout.
+			// are only known after the next layout. That pass also restores the shifted items the first one drops:
+			// the region maps indices to items, and re-emitting an item at its new index evicts the item mapped there.
 			var refreshAfterLayout = false;
 
 			void RefreshRealizedItems()
@@ -680,24 +681,31 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				var count = listView.Items?.Count ?? 0;
 				region.UpdateItemCount(count);
 				var current = new HashSet<IntPtr>();
+				var realized = new List<(UIElement Container, int Index)>();
 				foreach (var container in listView.MaterializedContainers.OfType<UIElement>())
 				{
 					var index = listView.IndexFromContainer(container);
 					if (index >= 0)
 					{
 						current.Add(container.Visual.Handle);
-						EmitRealizedItem(region, listView.Visual.Handle, container, index, count, itemRole, listView);
+						realized.Add((container, index));
 					}
 				}
 
 				// A removed item is not necessarily recycled through ContainerContentChanging: its node would
-				// stay behind, exposing an item that no longer exists.
+				// stay behind, exposing an item that no longer exists. Removed before re-emitting, as an item
+				// shifted onto its index would evict it from the region first.
 				foreach (var handle in region.GetRealizedHandles())
 				{
 					if (!current.Contains(handle) && region.TryGetRealizedIndex(handle, out var staleIndex))
 					{
 						region.RemoveRealizedItem(handle, staleIndex);
 					}
+				}
+
+				foreach (var (container, index) in realized)
+				{
+					EmitRealizedItem(region, listView.Visual.Handle, container, index, count, itemRole, listView);
 				}
 			}
 
