@@ -43,9 +43,17 @@ async function syncTypeLabels({ github, context, core }) {
 		await github.rest.issues.addLabels({ owner, repo, issue_number: pr.number, labels: added });
 	}
 
-	const removed = previous.filter(l => !wanted.includes(l) && current.includes(l));
-	for (const name of removed) {
-		await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name });
+	const removed = [];
+	for (const name of previous.filter(l => !wanted.includes(l) && current.includes(l))) {
+		try {
+			await github.rest.issues.removeLabel({ owner, repo, issue_number: pr.number, name });
+			removed.push(name);
+		} catch (err) {
+			// The payload can be stale: a triager or an earlier queued run may have removed it already.
+			if (err.status !== 404) {
+				throw err;
+			}
+		}
 	}
 
 	core.info(`PR #${pr.number}: added [${added.join(', ')}], removed [${removed.join(', ')}].`);
