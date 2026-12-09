@@ -88,7 +88,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		// HarfBuzz reports y_offset y-up, while GlyphRun offsets are y-down, so an acute that GPOS raises above
 		// the base letter must come back with a negative Y from both backends.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25289")]
 		public void When_Shaping_Combining_Mark_Then_Raised_Mark_Has_Negative_Y_Offset()
 		{
