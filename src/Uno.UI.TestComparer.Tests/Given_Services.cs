@@ -1,4 +1,6 @@
 using AwesomeAssertions;
+using Uno.UI.TestComparer.Comparison;
+using Uno.UI.TestComparer.Manifest;
 using Uno.UI.TestComparer.Services;
 
 namespace Uno.UI.TestComparer.Tests;
@@ -26,13 +28,27 @@ public class Given_Services
 	}
 
 	[TestMethod]
-	public void When_Zip_Entry_Escapes_Root_Then_It_Is_Rejected()
+	public void When_Path_Escapes_Root_Then_It_Is_Rejected()
 	{
 		var root = Path.Combine(Path.GetTempPath(), "baseline");
 
-		AzureDevOpsBaselineProvider.GetExtractionPath(root, "UITests-1/A.png").Should().Be(Path.Combine(root, "UITests-1", "A.png"));
-		AzureDevOpsBaselineProvider.GetExtractionPath(root, "../evil.png").Should().BeNull();
-		AzureDevOpsBaselineProvider.GetExtractionPath(root, "UITests-1/../../evil.png").Should().BeNull();
+		SafePath.Resolve(root, "UITests-1/A.png").Should().Be(Path.Combine(root, "UITests-1", "A.png"));
+		SafePath.Resolve(root, "../evil.png").Should().BeNull();
+		SafePath.Resolve(root, "UITests-1/../../evil.png").Should().BeNull();
+		SafePath.Resolve(root, Path.Combine(Path.GetTempPath(), "elsewhere.png")).Should().BeNull();
+	}
+
+	[TestMethod]
+	public async Task When_Manifest_Entry_Is_Rooted_Then_Directory_Source_Refuses_It()
+	{
+		var root = TestImages.CreateTempDirectory();
+		var outside = Path.Combine(TestImages.CreateTempDirectory(), "secret.png");
+		File.WriteAllBytes(outside, [1, 2, 3]);
+		DirectoryImageSource source = new(root);
+
+		var act = () => source.GetAsync(new ManifestEntry(outside, "hash", 1, 1), CancellationToken.None);
+
+		await act.Should().ThrowAsync<InvalidDataException>();
 	}
 
 	[TestMethod]
