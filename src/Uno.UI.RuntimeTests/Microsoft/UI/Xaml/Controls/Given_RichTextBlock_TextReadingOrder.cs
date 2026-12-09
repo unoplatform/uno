@@ -210,7 +210,7 @@ public class Given_RichTextBlock_TextReadingOrder
 	// The tokens of a content: x is a word against the control's direction, y one in it, 1 and . a digit and a period,
 	// _ a space, / a LineBreak. M: sets a run's direction to the control's and D: to the other one, also with no text;
 	// S: puts it in a Span and H: in a Hyperlink.
-	private static Inline Token(string token, FlowDirection control)
+	internal static Inline Token(string token, FlowDirection control)
 	{
 		if (token == "/")
 		{
