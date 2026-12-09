@@ -47,6 +47,24 @@ internal interface IParsedText
 	// TextBlock BaselineOffset for embedded-element alignment (CTextBlock::GetBaselineOffset).
 	float FirstLineBaseline { get; }
 
+	/// <summary>Whether text trimming put an ellipsis on any line.</summary>
+	bool HasEllipsis => false;
+
+	/// <summary>
+	/// Whether the lines hold every character: neither MaxLines nor the available height dropped any. True after a cut that
+	/// ended in an ellipsis too (the ellipsis stands for the rest of the text), so read it together with <see cref="HasEllipsis"/>.
+	/// </summary>
+	bool KeepsWholeText => true;
+
+	/// <summary>
+	/// Whether MaxLines drops text: the text breaks into more lines than MaxLines allows. It doesn't depend on the available
+	/// height, which may have ended the layout sooner.
+	/// </summary>
+	bool DroppedByMaxLines => false;
+
+	/// <summary>The widest line, trailing spaces excluded, in the layout's coordinates: what Clip compares with the arranged width.</summary>
+	float WidestLineWidth => 0;
+
 	/// <summary>
 	/// Adds the spell-check squiggles of the visual lines from <paramref name="firstLine"/> on, at most
 	/// <paramref name="lineCount"/> of them, in the text's own coordinates. <see cref="Draw"/> leaves them out: they sit
