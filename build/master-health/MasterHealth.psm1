@@ -176,7 +176,7 @@ function Get-BuildFailures {
 		$platform = Get-PlatformName (Get-Prop $run 'name' "Test run $(Get-Prop $result 'runId')")
 		Add-Unique $f.Phases $phaseId
 		Add-Unique $f.Platforms $platform
-		$f.Results.Add([pscustomobject]@{ RunId = Get-Prop $result 'runId'; ResultId = Get-Prop $result 'id'; Platform = $platform })
+		$f.Results.Add([pscustomobject]@{ RunId = Get-Prop $result 'runId'; ResultId = Get-Prop $result 'id'; Platform = $platform; Phase = $phaseId })
 	}
 
 	foreach ($job in @($records | Where-Object { $_.type -eq 'Job' -and $_.result -eq 'failed' })) {
@@ -335,7 +335,21 @@ function Get-ConfirmedFailures {
 			}
 			if ($confirmedLanes.Count -gt 0) {
 				$c = $f.PSObject.Copy()
-				if ($phases.Count -gt 0) { $c.Phases = @($confirmedLanes | ForEach-Object { $_ }) }
+				if ($phases.Count -gt 0) {
+					$lanePhases = @($confirmedLanes | ForEach-Object { $_ })
+					# Title, platforms and evidence come from the newest build that failed it in a confirmed
+					# lane, not from a newer one where it only flickered in another lane.
+					$newest = Get-NewestFailingBuild -Builds $Builds -Failure ([pscustomobject]@{ Signature = $f.Signature; Phases = $lanePhases })
+					$c = @($newest.Failures | Where-Object Signature -EQ $f.Signature)[0].PSObject.Copy()
+					$c.Phases = $lanePhases
+					$results = @($c.Results | Where-Object { -not $_.PSObject.Properties['Phase'] -or $lanePhases -contains $_.Phase })
+					if ($results.Count -gt 0) {
+						$c.Results = [System.Collections.Generic.List[object]]::new()
+						$c.Results.AddRange($results)
+						$c.Platforms = New-StringList
+						foreach ($r in $results) { Add-Unique $c.Platforms $r.Platform }
+					}
+				}
 				$c | Add-Member -NotePropertyName FailingBuilds -NotePropertyValue $best -Force -PassThru
 			}
 		}
