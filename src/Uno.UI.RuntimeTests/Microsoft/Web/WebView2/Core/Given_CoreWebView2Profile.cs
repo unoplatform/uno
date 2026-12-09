@@ -15,9 +15,10 @@ public class Given_CoreWebView2Profile
 {
 	private static readonly TimeSpan ClearBrowsingDataTimeout = TimeSpan.FromSeconds(30);
 
-	// The Win32 WebView2 constructor blocks the UI thread in a nested pump while the environment and
-	// controller are created; that cold start outlasts the 1s default on CI.
-	private const int LoadTimeoutMS = 10_000;
+	// The Win32 WebView2 constructor blocks layout in a nested pump until the environment and controller
+	// exist. The first one in a CI process has taken 20-55s, and retries can't help while layout is stuck,
+	// so the wait must cover the whole cold start (kept under the runner's 60s per-test limit).
+	private const int LoadTimeoutMS = 50_000;
 
 	/// <summary>
 	/// Undoes the footprint <see cref="CreateCoreWebView2Async"/> leaves in the visual tree.

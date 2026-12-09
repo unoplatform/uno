@@ -25,6 +25,7 @@ public partial class Given_Generated_Lottie
 	};
 
 	[TestMethod]
+	[PlatformSensitive]
 	[DataRow("Watermelon")]
 	[DataRow("Gradient_shapes")]
 	[DataRow("LottieLogo2")]
