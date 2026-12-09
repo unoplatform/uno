@@ -58,6 +58,7 @@ public class Given_SKCanvasElement
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[DataRow(false, false)]
 	[DataRow(true, false)]
 	[DataRow(false, true)]
