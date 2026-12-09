@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.System;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.BlockLayout;
 using Microsoft.UI.Xaml.Documents.RichTextServices;
@@ -646,6 +647,12 @@ namespace Microsoft.UI.Xaml.Controls
 			InvalidateInlineAndRequireRepaint();
 			SelectedText = GetSelectedText(Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
 			RaiseSelectionChanged();
+
+			// CRichTextBlock::RaiseSelectionChangedEvent
+			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.TextPatternOnTextSelectionChanged) && GetOrCreateAutomationPeer() is { } peer)
+			{
+				peer.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+			}
 		}
 
 		// The flat Selection counts a LineBreak as one character (RichTextBlockView.GetCharacterIndex), while the
