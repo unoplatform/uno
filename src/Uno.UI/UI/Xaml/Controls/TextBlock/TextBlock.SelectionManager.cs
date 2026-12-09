@@ -27,6 +27,9 @@ partial class TextBlock : ITextSelectionManagerOwner, ITextSelectionFlyoutOwner
 
 	internal TextSelectionManager? SelectionManagerForTesting => SelectionManager;
 
+	// CTextBlock::GetSelectionManager: a selectable block has one; Uno creates it on first use.
+	internal TextSelectionManager? GetSelectionManager() => EnsureSelectionManager();
+
 	private TextSelectionFlyoutController FlyoutController
 	{
 		get
