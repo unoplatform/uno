@@ -325,12 +325,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		// The size of an InlineUIContainer is measured when shaping, so a shaping that holds one isn't reused.
 		if (previousLayout is not null && inlines is Inline[] inlineArray && inlineContainers is null)
 		{
-			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, fontListener, shapingCache, out fresh);
+			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, options.ParagraphDirection, fontListener, shapingCache, out fresh);
 			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else
 		{
-			shaped = ShapedText.CreateOnce(inlines, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
+			shaped = ShapedText.CreateOnce(inlines, flowDirection, options.ParagraphDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 			_shapedText = null;
 		}
 		using var freshBiDi = fresh?.BiDi ?? default;
@@ -351,7 +351,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			_lines = [];
 			_firstResumedLine = 0;
 			_defaultFontDetails = defaultFontDetails;
-			_rtl = flowDirection is FlowDirection.RightToLeft;
+			_rtl = (options.ParagraphDirection ?? flowDirection) is FlowDirection.RightToLeft;
 			_textAlignment = textAlignment ?? TextAlignment.Left;
 			var (naturalHeight, naturalBaseline) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, defaultFontDetails, false, true);
 			_endingNewLineLineHeight = endingParagraphLayout is null
@@ -393,10 +393,15 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		_bidiBreaks = shaped.BidiBreaks;
 		var trivialLtr = shaped.TrivialLtr;
 		_rtl = shaped.Rtl;
-		textAlignment ??= shaped.AlignmentFromText;
+		// The shaping's alignment is its first bidi run's direction, which a forced paragraph level gives to leading
+		// neutrals and numbers. WinUI aligns DetectFromContent by the content's first strong character whatever the
+		// reading order (CTextBlock::DetermineTextReadingOrderAndAlignment).
+		textAlignment ??= options.ParagraphDirection is null
+			? shaped.AlignmentFromText
+			: IsRightToLeftParagraph(_text, flowDirection) != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left;
 		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
 		// shaping has just opened one, otherwise it is opened again here.
-		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
+		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, options.ParagraphDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
 		// Null when ICU reads _text itself; otherwise the index in ICU's text of each index in _text (see ParagraphBiDi.Create).
 		var textToBidi = fresh is not null ? freshBiDi.TextToBidi : reusedShapingBiDi.TextToBidi;
