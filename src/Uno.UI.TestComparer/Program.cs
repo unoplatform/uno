@@ -27,7 +27,7 @@ internal static class Program
 		      --report-url=<url>             where reviewers find report.html, linked from the summary
 
 		  comment --report=<report.json> --github-repo=<owner/name> --github-pr=<n> [options]
-		      Upserts the summary as a PR comment (token in GITHUB_TOKEN), run once the report artifact is published.
+		      Posts the summary as a PR comment, replacing the previous one (token in GITHUB_TOKEN), run once the report artifact is published.
 		    Options:
 		      --artifacts-url=<url>          the build's artifacts page
 		      --azdo-collection=<uri> --azdo-project=<name> --azdo-build=<id> --azdo-artifact=<name>
@@ -235,11 +235,11 @@ internal static class Program
 
 		try
 		{
-			// Quiet PRs get no comment, but a comment from an earlier build is always brought up to date.
+			// Quiet PRs get no comment, but a comment from an earlier build is always replaced.
 			var hasChanges = report.Entries.Any(e => e.Status is not ComparisonStatus.Unstable);
 			var summary = MarkdownSummary.Build(report, reportUrl ?? artifactsUrl, reportUrl is null ? null : artifactsUrl);
-			var posted = await new GitHubComments(token, githubRepo).UpsertAsync(githubPr.Value, MarkdownSummary.GetMarker(report.Platform), summary, createIfMissing: hasChanges, CancellationToken.None);
-			Console.WriteLine(posted ? $"Updated the PR #{githubPr} comment." : "No changes, no PR comment.");
+			var posted = await new GitHubComments(token, githubRepo).RepostAsync(githubPr.Value, MarkdownSummary.GetMarker(report.Platform), summary, createIfMissing: hasChanges, CancellationToken.None);
+			Console.WriteLine(posted ? $"Posted the PR #{githubPr} comment." : "No changes, no PR comment.");
 		}
 		catch (HttpRequestException e)
 		{

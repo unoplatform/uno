@@ -7,7 +7,7 @@ namespace Uno.UI.TestComparer.Services;
 internal sealed record GitHubCommentDto(long Id, string? Body);
 
 /// <summary>
-/// Keeps one comment per marker on a PR, edited in place on every build.
+/// Keeps one comment per marker on a PR, reposted on every build so it lands at the bottom of the timeline.
 /// </summary>
 internal sealed class GitHubComments
 {
@@ -23,44 +23,55 @@ internal sealed class GitHubComments
 		_http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 	}
 
-	/// <returns>Whether a comment was created or updated.</returns>
-	public async Task<bool> UpsertAsync(int pullRequest, string marker, string body, bool createIfMissing, CancellationToken ct)
+	/// <summary>
+	/// Posts the comment, then deletes the ones earlier builds posted for the same marker.
+	/// </summary>
+	/// <returns>Whether a comment was posted.</returns>
+	public async Task<bool> RepostAsync(int pullRequest, string marker, string body, bool createIfMissing, CancellationToken ct)
 	{
-		var existing = await FindAsync(pullRequest, marker, ct);
-		if (existing is { } id)
-		{
-			using var response = await _http.PatchAsJsonAsync($"repos/{_repository}/issues/comments/{id}", new { body }, ct);
-			response.EnsureSuccessStatusCode();
-			return true;
-		}
-
-		if (!createIfMissing)
+		var previous = FindPrevious(await GetAllAsync(pullRequest, ct), marker);
+		if (previous.Count == 0 && !createIfMissing)
 		{
 			return false;
 		}
 
-		using var created = await _http.PostAsJsonAsync($"repos/{_repository}/issues/{pullRequest}/comments", new { body }, ct);
-		created.EnsureSuccessStatusCode();
+		// Post before deleting, so a failed post leaves the old comment in place.
+		using (var created = await _http.PostAsJsonAsync($"repos/{_repository}/issues/{pullRequest}/comments", new { body }, ct))
+		{
+			created.EnsureSuccessStatusCode();
+		}
+
+		foreach (var id in previous)
+		{
+			using var deleted = await _http.DeleteAsync($"repos/{_repository}/issues/comments/{id}", ct);
+			if (!deleted.IsSuccessStatusCode && deleted.StatusCode != System.Net.HttpStatusCode.NotFound)
+			{
+				Console.WriteLine($"##vso[task.logissue type=warning]Could not delete the previous PR comment {id}: {(int)deleted.StatusCode}");
+			}
+		}
+
 		return true;
 	}
 
 	internal static List<GitHubCommentDto> Parse(ReadOnlySpan<byte> json)
 		=> JsonSerializer.Deserialize(json, TestComparerJsonContext.Default.ListGitHubCommentDto) ?? new();
 
-	private async Task<long?> FindAsync(int pullRequest, string marker, CancellationToken ct)
+	/// <summary>
+	/// Our comments start with the marker; a human reply quoting one doesn't, so it is never deleted.
+	/// </summary>
+	internal static List<long> FindPrevious(IEnumerable<GitHubCommentDto> comments, string marker)
+		=> comments.Where(c => c.Body?.StartsWith(marker, StringComparison.Ordinal) == true).Select(c => c.Id).ToList();
+
+	private async Task<List<GitHubCommentDto>> GetAllAsync(int pullRequest, CancellationToken ct)
 	{
-		long? found = null;
+		List<GitHubCommentDto> all = new();
 		for (var page = 1; ; page++)
 		{
 			var comments = Parse(await _http.GetByteArrayAsync($"repos/{_repository}/issues/{pullRequest}/comments?per_page=100&page={page}", ct));
-			if (comments.LastOrDefault(c => c.Body?.Contains(marker, StringComparison.Ordinal) == true) is { } match)
-			{
-				found = match.Id;
-			}
-
+			all.AddRange(comments);
 			if (comments.Count < 100)
 			{
-				return found;
+				return all;
 			}
 		}
 	}

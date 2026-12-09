@@ -92,7 +92,7 @@ The Desktop Windows snapshot job then [compare](https://github.com/unoplatform/u
 - Differences are measured perceptually (YIQ color distance with anti-aliasing detection, as in [pixelmatch](https://github.com/mapbox/pixelmatch)); a screenshot with 20 differing pixels or fewer counts as unchanged.
 - A screenshot that also changed across the recent target-branch builds is reported as **unstable** rather than changed: its sample doesn't render the same way every time, so the difference is likely not caused by the PR.
 
-Comparisons never fail the build: the differences may be expected or even desired. Instead, each platform posts one PR comment, edited in place on every build, listing the changed, added and removed screenshots. The onus is on the PR author to review them and make sure no regressions have been introduced.
+Comparisons never fail the build: the differences may be expected or even desired. Instead, each platform posts one PR comment, replaced by a fresh one on every build, listing the changed, added and removed screenshots. The onus is on the PR author to review them and make sure no regressions have been introduced.
 
 To see the changes, follow the report link in the PR comment, which needs no Azure DevOps sign-in. It downloads `report.html` from the build's `screenshot-compare-skia-windows` artifact: a single file showing each changed screenshot before, after and as a diff, with a slider to compare them. The same summary is on the build's **Extensions** tab. Target-branch builds publish every screenshot in the `screenshot-tests-results` artifact.
 
