@@ -168,4 +168,31 @@ public class Given_TextBlock_Selection
 		Assert.AreEqual("hello uno world", sut.SelectedText, "turned on again");
 		Assert.AreEqual(offsets, (sut.SelectionStart!.Offset, sut.SelectionEnd!.Offset), "turned on again");
 	}
+
+	// CTextBlock::LeaveImpl destroys the selection manager: a block taken out of the tree loses its selection, without a
+	// SelectionChanged, and is back at the start when it's added again.
+	[TestMethod]
+	public async Task When_Removed_From_Tree_Then_Selection_Cleared()
+	{
+		var sut = new TextBlock { Text = "hello uno world", IsTextSelectionEnabled = true };
+		var host = new Border { Child = sut };
+		await UITestHelper.Load(host);
+		sut.SelectAll();
+		await WindowHelper.WaitForIdle();
+		Assert.AreEqual("hello uno world", sut.SelectedText);
+		var raised = 0;
+		sut.SelectionChanged += (_, _) => raised++;
+
+		host.Child = null;
+		await WindowHelper.WaitForIdle();
+		var removed = sut.SelectedText;
+
+		host.Child = sut;
+		await WindowHelper.WaitForLoaded(sut);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(
+			"removed '' | added again '' 0/0 | raised 0",
+			$"removed '{removed}' | added again '{sut.SelectedText}' {sut.SelectionStart?.Offset}/{sut.SelectionEnd?.Offset} | raised {raised}");
+	}
 }
