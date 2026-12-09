@@ -19,6 +19,7 @@ public class Given_RuntimePlatformHelper
 			RuntimeTestPlatforms.NativeWinUI => UnoRuntimePlatform.WindowsAppSdk,
 			RuntimeTestPlatforms.SkiaWin32 => UnoRuntimePlatform.Win32,
 			RuntimeTestPlatforms.SkiaX11 => UnoRuntimePlatform.X11,
+			RuntimeTestPlatforms.SkiaWayland => UnoRuntimePlatform.Wayland,
 			RuntimeTestPlatforms.SkiaMacOS => UnoRuntimePlatform.MacOS,
 			RuntimeTestPlatforms.SkiaIslands => UnoRuntimePlatform.Islands,
 			RuntimeTestPlatforms.SkiaWasm => UnoRuntimePlatform.Wasm,
