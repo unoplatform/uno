@@ -48,7 +48,7 @@ internal static class MathExtensions
 			return digits + new string('0', integerLength - digits.Length);
 		}
 
-		return digits.Substring(0, integerLength) + "." + digits.Substring(integerLength);
+		return string.Concat(digits.AsSpan(0, integerLength), ".", digits.AsSpan(integerLength));
 	}
 
 	// Digits of the integer part of a finite double ("0" when |value| < 1), without any range limit.
