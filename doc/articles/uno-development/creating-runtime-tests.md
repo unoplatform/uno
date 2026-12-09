@@ -85,6 +85,24 @@ The `RuntimeTestPlatforms` enum includes the following platforms:
 
 When using platform exclusions, always add a comment or issue reference explaining why the test is excluded, to help track and resolve platform-specific issues.
 
+For a test that only runs on some platforms, use `[PlatformCondition]` rather than an `Assert.Inconclusive` behind an `OperatingSystem` check at the start of the test. Pull requests pick their tests from the attributes (see below), so a test that skips itself at run time can end up running on no pull request.
+
+### Platform-sensitive tests on pull requests
+
+To keep pull request builds short, every runtime test runs on Win32, but the other lanes (desktop on macOS and Linux, WebAssembly, Android, iOS) skip the tests that exercise the shared UI layer: the `Windows_UI_Xaml*`, `Microsoft_UI_Xaml*` and MUX test namespaces. The UI layer is the same managed code on every target, so a pass on Win32 covers it. Those lanes still run tests outside these namespaces, and tests that Win32 doesn't run. CI builds of `master`, pull requests into release branches, and pull requests labeled `ci/run-all-tests` run every test everywhere.
+
+Mark a test with `[PlatformSensitive]` (on the method or the class) when it depends on the platform even though it lives in a shared namespace: rendering and pixel checks (every test taking a screenshot), windowing, text input and IME, fonts, accessibility, or native hosting.
+
+```csharp
+[TestMethod]
+[PlatformSensitive]
+public async Task When_Border_Has_Rounded_Corners()
+{
+    var bitmap = await UITestHelper.ScreenShot(border);
+    ImageAssert.HasColorAt(bitmap, 5, 5, Colors.Red);
+}
+```
+
 ### Helpers
 
 A number of helper methods are available to set up a state for testing common UI scenarios.
@@ -98,21 +116,15 @@ The `Private.Infrastructure.TestServices.WindowHelper` class exposes several sta
 - `Task WindowHelper.WaitForIdle()`: returns a task that will complete when the idle dispatcher is raised, roughly indicating that the UI thread 'isn't doing anything'. Await this to wait for the UI thread to 'settle' without a specific condition.
 - `Task WindowHelper.WaitFor(Func<bool> condition)`: returns a task that will complete once `condition` is met, or throw an exception if it times out. Await this to wait for the UI to reach a specific expected state.
 
-#### Useful methods coming from `Uno.UI` itself
+#### Visual tree helpers
 
- The `FindFirstChild<T>` and `FindFirstParent<T>` extension methods are helpful in the common case that you want to retrieve a descendant or ancestor element by traversing the visual tree. They optionally take a condition to be met.
+The `FindFirstDescendant<T>` and `FindFirstAncestor<T>` extension methods are helpful in the common case that you want to retrieve a descendant or ancestor element by traversing the visual tree. They optionally take a condition to be met, and `FindFirstDescendantOrThrow<T>` and `FindFirstAncestorOrThrow<T>` fail the test when nothing matches. They're in the `Uno.UI.Extensions.VisualTreeExtensions` class, which ships in `Uno.UI.Extras` and is available on every target, WinAppSDK included:
 
- Note that for Android/iOS/macOS, the versions of the methods that allow native views to be traversed and retrieved are located in different namespaces. The complete set of usings to conditionally include is:
-
- ```csharp
- #if NETFX_CORE
+```csharp
 using Uno.UI.Extensions;
-#elif __APPLE_UIKIT__
-using UIKit;
-#else
-using Uno.UI;
-#endif
- ```
+```
+
+The same class has `TreeGraph()`, which dumps the visual tree below an element; it helps when a lookup doesn't find what you expect. See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree).
 
 ### Other tips
 
@@ -130,7 +142,7 @@ We create a new items source, then create a `ListView` and assign its `ItemsSour
 
 We call `await WindowHelper.WaitForIdle()` to wait for the newly-added visual trees to be loaded, measured and arranged. (We could also have used the `WindowHelper.WaitForLoaded()` method here.)
 
-In this test we want to check that the item containers inside the list have been properly measured and arranged. We use the `ContainerFromItem()` method to get each container; we wrap it inside a `WaitFor()` check because, on some platforms, it takes a few UI loops for the list to materialize its items. Another way to get the containers would have been to use `FindFirstChild<ListViewItem>()` and an appropriate predicate.
+In this test we want to check that the item containers inside the list have been properly measured and arranged. We use the `ContainerFromItem()` method to get each container; we wrap it inside a `WaitFor()` check because, on some platforms, it takes a few UI loops for the list to materialize its items. Another way to get the containers would have been to use `FindFirstDescendant<ListViewItem>()` and an appropriate predicate.
 
 Finally we assert that the `ActualWidth` of each container is what we expect, and the `ActualWidth` of the list itself for good measure.
 

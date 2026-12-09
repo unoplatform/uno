@@ -39,6 +39,11 @@ internal sealed unsafe partial class WebGpuFrame
 		return true;
 	}
 
+	// The clip of a run of ops that ClipDataEquals grouped. Inert clips match whatever their AABBs, but each AABB is
+	// only proven to hold its own op, so the run's must hold them all, or the run is culled and clipped to its first.
+	internal static void JoinRunClip(ref ClipData run, in ClipData member)
+		=> run.Aabb = Union(run.Aabb, member.Aabb);
+
 	internal static bool ClipDataEquals(in ClipData a, in ClipData b)
 	{
 		// Scissor-inert clips emit the full-surface scissor, so their (tight, cull-only) AABBs don't affect drawing.
@@ -172,12 +177,14 @@ internal sealed unsafe partial class WebGpuFrame
 				// It still coalesces - the rounded-rect vertex carries its own shape, so a run is one draw either way.
 				Scratch.Clear();
 				int j = ci;
+				var runClip = rc0.Clip;
 				while (j < cmds.Count && cmds[j] is RectCommand rcj && ClipDataEquals(rcj.Clip, rc0.Clip))
 				{
 					AppendAaRect(Scratch, rcj.Color, rcj.P0, rcj.P1, rcj.P2, rcj.P3);
+					JoinRunClip(ref runClip, rcj.Clip);
 					j++;
 				}
-				var rop = DrawOp.Own(DrawKind.RoundedRect, Vbuf(Scratch, VertexStride.RoundedRect, owned), (uint)((j - ci) * 6), null, rc0.Clip, MakeClipBg(rc0.Clip, owned));
+				var rop = DrawOp.Own(DrawKind.RoundedRect, Vbuf(Scratch, VertexStride.RoundedRect, owned), (uint)((j - ci) * 6), null, runClip, MakeClipBg(runClip, owned));
 				// Only a run of one: a longer run's rects need not tile the box they share, so its box is not painted.
 				if (j == ci + 1)
 				{

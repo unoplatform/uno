@@ -204,8 +204,6 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		var coreWindowSizeChangedEventArgs = new Windows.UI.Core.WindowSizeChangedEventArgs(size);
 
 		RaiseSizeChanged(windowSizeChanged);
-
-		XamlRoot?.RaiseChangedEvent();
 	}
 
 	private void OnNativeVisibleBoundsChanged(object? sender, Rect args) => SetVisibleBoundsFromNative();

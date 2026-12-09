@@ -6,6 +6,41 @@ uid: Uno.Development.MigratingFromPreviousReleases
 
 To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.Development.UpgradeUnoNuget).
 
+## Uno Platform 7.1
+
+### Removal of `StackLayout.DisableVirtualization`
+
+`StackLayout.DisableVirtualization` was an Uno Platform-only inverse of `IsVirtualizationEnabled`, and WinUI has no such property. It has been removed so `StackLayout` matches the WinUI API. Replace `layout.DisableVirtualization = value` with `layout.IsVirtualizationEnabled = !value`.
+
+This change is tracked by [issue #26577](https://github.com/unoplatform/uno/issues/26577).
+
+### `Uno.WinUI.GooglePlay` no longer references Play Core
+
+`Uno.WinUI.GooglePlay` (the `GooglePlay` Uno Feature) now depends on `Xamarin.Google.Android.Play.Review` instead of the deprecated `Xamarin.Google.Android.Play.Core`, which Google Play Console flags as incompatible with `targetSdkVersion` 34 and higher. No code change is needed for [in-app reviews](xref:Uno.Features.StoreContext).
+
+If your app used other Play Core APIs, such as in-app updates or Play Asset/Feature Delivery, and relied on `Uno.WinUI.GooglePlay` to bring in `Xamarin.Google.Android.Play.Core`, reference the matching split package instead (for example `Xamarin.Google.Android.Play.App.Update`). See [Google's migration guide](https://developer.android.com/guide/playcore#playcore-migration).
+
+This change is tracked by [issue #24948](https://github.com/unoplatform/uno/issues/24948).
+
+### Visual tree helpers moved to `Uno.UI.Extras`
+
+The visual tree helpers in the `Uno.UI.Extensions` namespace (`TreeGraph`, `FindFirstAncestor`, `FindFirstDescendant`, `EnumerateDescendants`, ...) and `PrettyPrint` moved from `Uno.UI` to `Uno.UI.Extras`, which ships in the `Uno.WinUI` package. They are now public on every target, WinAppSDK included, and the `ViewExtensions` class is renamed `VisualTreeExtensions`. The namespace doesn't change, so calls written as extension methods, such as `element.TreeGraph()`, compile as before. Libraries that call them need to be recompiled, since the types moved to another assembly.
+
+The other changes are:
+
+- Calls that name the class: `ViewExtensions.TreeGraph(element)` becomes `VisualTreeExtensions.TreeGraph(element)`, and `using static Uno.UI.Extensions.ViewExtensions;` becomes `using static Uno.UI.Extensions.VisualTreeExtensions;`.
+- `Uno.UI.ViewExtensions.EnumerateAllChildren(maxDepth)` is now `VisualTreeExtensions.EnumerateRawDescendants(maxDepth)`, in the `Uno.UI.Extensions` namespace. It no longer stops at 20 levels by default; pass `maxDepth: 20` to keep that limit. The overload that takes a selector is removed; filter the result with LINQ instead. Unlike `EnumerateDescendants`, it also returns the placeholders that `x:Load` leaves for elements not loaded yet.
+- `GetVisualAncestry()` is removed. Use `EnumerateVisualTreeAncestors().OfType<UIElement>()`, which follows `VisualTreeHelper.GetParent`: from a list item, it also returns the list's panel and `ScrollViewer`.
+- `AsNativeView()` is removed. Use `element as DependencyObject`.
+- `FindFirstAncestorOrThrow` and `FindFirstDescendantOrThrow` throw `InvalidOperationException` instead of `Exception`, and `T` must be a reference type. Code that catches `Exception` still works.
+- `TreeGraph()` without a describer now lists only the values that differ from their defaults (`VisualTreeExtensions.DescribeLayout`). Pass `VisualTreeExtensions.DescribeVisual` for borders, backgrounds and visual states.
+- `TryGetDpValue` is now public. It returns `false` when the property's value isn't of the requested type, instead of throwing.
+- `PrettyPrint.FormatObject` is renamed `FormatValue`, and `PrettyPrint.FormatData` is removed. Use `o?.GetType().Name` instead.
+- `UIElement.ShowLocalVisualTree()`, which only existed in Debug builds of Uno Platform, is removed. Use `TreeGraph()`.
+- `BinderReferenceHolder.GetInactiveChildViewBinders()` and `GetInactiveChildInstancesOfType<T>()` are removed. They threw `NotImplementedException` as soon as a tracked view was active.
+
+See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree) for how to use `TreeGraph`.
+
 ## Uno Platform 7.0
 
 Uno Platform 7.0 is the Skia-unification major release: Skia is the rendering engine on every

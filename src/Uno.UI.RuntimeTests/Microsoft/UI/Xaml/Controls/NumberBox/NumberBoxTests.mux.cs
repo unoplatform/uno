@@ -17,10 +17,6 @@ using System.Threading.Tasks;
 using Windows.Globalization.NumberFormatting;
 using Windows.System.UserProfile;
 
-#if !HAS_UNO_WINUI
-using Windows.UI.Xaml.Controls;
-#endif
-
 namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 {
 	[TestClass]

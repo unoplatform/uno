@@ -5697,7 +5697,12 @@
 	     Major.Minor), so the 6.7 set above is no longer consulted for packages that have a 7.0 stable.
 	     Only the breaking changes merged after the 7.0 release go here. -->
 	<IgnoreSet baseVersion="7.0">
+	  <Properties>
+		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout::DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
+	  </Properties>
 	  <Methods>
+		  <Member fullName="System.Boolean Microsoft.UI.Xaml.Controls.StackLayout.get_DisableVirtualization()" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
+		  <Member fullName="System.Void Microsoft.UI.Xaml.Controls.StackLayout.set_DisableVirtualization(System.Boolean value)" reason="Removed the Uno-only inverse of IsVirtualizationEnabled; WinUI has no DisableVirtualization (use !IsVirtualizationEnabled)" />
 		  <!-- Legacy WASM interop whose JavaScript (AsyncInteropHelper, MonoSupport) shipped only with the DOM heads removed in 7.0; it could no longer run. -->
 		  <Member fullName="System.Threading.Tasks.Task`1&lt;System.String&gt; Uno.Foundation.WebAssemblyRuntime.InvokeAsync(System.String promiseCode)" reason="Removed legacy WASM eval-based async interop; its JavaScript is no longer shipped (breaking changes for 7.0)" />
 		  <Member fullName="System.Threading.Tasks.Task`1&lt;System.String&gt; Uno.Foundation.WebAssemblyRuntime.InvokeAsync(System.String promiseCode, System.Threading.CancellationToken ct)" reason="Removed legacy WASM eval-based async interop; its JavaScript is no longer shipped (breaking changes for 7.0)" />
@@ -5705,7 +5710,19 @@
 		  <Member fullName="System.Void Uno.Foundation.WebAssemblyRuntime.DispatchAsyncError(System.Int64 handle, System.String error)" reason="Removed with InvokeAsync, its only caller (breaking changes for 7.0)" />
 		  <Member fullName="System.Boolean Uno.Foundation.WebAssemblyRuntime.InvokeJSUnmarshalled(System.String functionIdentifier, System.IntPtr arg0)" reason="Removed legacy WASM unmarshalled interop; its JavaScript dispatcher is no longer shipped (breaking changes for 7.0)" />
 		  <Member fullName="System.Boolean Uno.Foundation.WebAssemblyRuntime.InvokeJSUnmarshalled(System.String functionIdentifier, System.IntPtr arg0, System.IntPtr arg1)" reason="Removed legacy WASM unmarshalled interop; its JavaScript dispatcher is no longer shipped (breaking changes for 7.0)" />
+		  <!-- Visual tree helpers moved to Uno.UI.Extras (type-level entries below); regex covers every overload. -->
+		  <Member fullName="Uno\.UI\.Extensions\.ViewExtensions\.\w+\(" reason="Moved from Uno.UI to Uno.UI.Extras, renamed VisualTreeExtensions and made public on every target" isRegex="true" />
+		  <Member fullName="Uno\.UI\.Extensions\.PrettyPrint\.\w+\(" reason="Moved from Uno.UI to Uno.UI.Extras (same namespace), public on every target" isRegex="true" />
+		  <Member fullName="Uno\.UI\.ViewExtensions\.EnumerateAllChildren\(" reason="Moved to Uno.UI.Extras as VisualTreeExtensions.EnumerateRawDescendants" isRegex="true" />
+		  <Member fullName="Uno\.UI\.DataBinding\.BinderReferenceHolder\.GetInactiveChild(ViewBinders|InstancesOfType)\(" reason="Removed: always threw NotImplementedException (through ViewExtensions.GetTopLevelParent) since the native renderers were removed" isRegex="true" />
 	  </Methods>
+	  <Types>
+		  <!-- Emulated LinearGradientBrush borders for the native renderers removed in 7.0; on Skia it rendered nothing. -->
+		  <Member fullName="Uno.UI.Controls.FauxGradientBorderPresenter" reason="Removed the no-op FauxGradientBorderPresenter; Skia draws gradient borders natively (#26572)" />
+		  <Member fullName="Uno.UI.Extensions.ViewExtensions" reason="Moved from Uno.UI to Uno.UI.Extras, renamed VisualTreeExtensions and made public on every target" />
+		  <Member fullName="Uno.UI.Extensions.PrettyPrint" reason="Moved from Uno.UI to Uno.UI.Extras (same namespace), public on every target" />
+		  <Member fullName="Uno.UI.ViewExtensions" reason="Removed; EnumerateAllChildren moved to Uno.UI.Extras as VisualTreeExtensions.EnumerateRawDescendants" />
+	  </Types>
 	</IgnoreSet>
 	<![CDATA[
 		The 'baseVersion' should be the current latest stable version published on nuget, 
