@@ -359,6 +359,46 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
+	// TextSelectionManager::OnKeyDown: Shift+F10 opens the context menu at the element's origin, wherever the last touch was.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Shift_F10_Then_Context_Menu_At_Element_Origin(bool richTextBlock)
+	{
+		var (sut, selectedText, _) = CreateTextOrRich("hello world again", richTextBlock);
+		Point? opened = null;
+		ContextMenuOpeningEventHandler handler = (_, e) => opened = new Point(e.CursorLeft, e.CursorTop);
+		if (sut is RichTextBlock rtb)
+		{
+			rtb.ContextMenuOpening += handler;
+		}
+		else
+		{
+			((TextBlock)sut).ContextMenuOpening += handler;
+		}
+
+		try
+		{
+			await LoadBelowRoom(sut);
+			var bounds = sut.GetAbsoluteBounds();
+			Tap(bounds.GetCenter());
+			await WindowHelper.WaitForIdle();
+			Assert.AreNotEqual("", selectedText(), "the tap selects a word");
+			VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot);
+
+			sut.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(sut, VirtualKey.F10, VirtualKeyModifiers.Shift));
+
+			Assert.IsNotNull(opened, "Shift+F10 opens the context menu");
+			Assert.AreEqual(bounds.X, opened.Value.X, 1, "x");
+			Assert.AreEqual(bounds.Y, opened.Value.Y, 1, "y");
+		}
+		finally
+		{
+			await Cleanup();
+		}
+	}
+
 	[TestMethod]
 	[Timeout(60_000)]
 	public async Task When_SelectionChanged_Raised()

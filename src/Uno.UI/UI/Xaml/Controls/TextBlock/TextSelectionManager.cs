@@ -779,8 +779,10 @@ internal sealed partial class TextSelectionManager
 
 		if (pKeyEventArgs.Key == VirtualKey.F10 && IsShiftPressed(pKeyEventArgs))
 		{
-			if (m_pTextSelection != null && !m_pTextSelection.IsEmpty() &&
-				m_owner.TryGetLastPointerPosition(out var worldPoint))
+			// The menu opens at the element's origin.
+			var worldPoint = pSender.TransformToVisual(null).TransformPoint(default);
+
+			if (m_pTextSelection != null && !m_pTextSelection.IsEmpty())
 			{
 				ShowContextMenu(
 					worldPoint,
