@@ -183,12 +183,20 @@ namespace Microsoft.UI.Xaml.Documents
 			new FrameworkPropertyMetadata(
 				defaultValue: SolidColorBrushHelper.Black,
 				options: FrameworkPropertyMetadataOptions.Inherits,
-				propertyChangedCallback: (instance, args) => ((TextElement)instance).OnForegroundChanged()
+				propertyChangedCallback: (instance, args) =>
+				{
+					var element = (TextElement)instance;
+					// An inherited brush is the control's or an ancestor inline's, already listened to.
+					if (args.NewPrecedence < DependencyPropertyValuePrecedences.Inheritance || args.OldPrecedence < DependencyPropertyValuePrecedences.Inheritance)
+					{
+						TextBrushes.OnOwnForegroundChanged(element, args.NewPrecedence < DependencyPropertyValuePrecedences.Inheritance);
+					}
+					element.OnForegroundChanged();
+				}
 		));
 
 		protected virtual void OnForegroundChanged()
 		{
-			// TODO: This is missing listening for brush changes?
 			OnForegroundChangedPartial();
 		}
 
