@@ -49,6 +49,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool m_inCollectionChange;
 		private bool _isPreparingContainer;
 
+		// While a container is prepared, its IsSelected only mirrors the item it now shows.
+		internal bool IsPreparingContainer => _isPreparingContainer;
+
 		/// <summary>
 		/// This is always true for <see cref="FlipView"/> and <see cref="ComboBox"/>, and depends on the value of <see cref="ListViewBase.SelectionMode"/> for <see cref="ListViewBase"/>.
 		/// </summary>
