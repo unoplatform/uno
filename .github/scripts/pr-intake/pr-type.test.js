@@ -184,3 +184,24 @@ test('labels: primary type plus companions, only when they exist', () => {
 	assert.deepEqual(labels(tick(tick(tick(template, '✨ Feature'), '🐞 Bugfix'), DOCS)), []);
 	assert.deepEqual(labels(template), []);
 });
+
+test('explanatory text after the label does not change the type', () => {
+	assert.deepEqual(parsePrType('## PR Type:\n- [x] 💬 Other: documentation tooling').types, ['other']);
+	assert.deepEqual(parsePrType('## PR Type:\n\n✨ Feature (performance)\n').types, ['feature']);
+});
+
+test('a PR Type heading inside a fenced block is not the section', () => {
+	const body = [
+		'## What changed? 🚀',
+		'',
+		'```md',
+		'## PR Type:',
+		'- [x] ✨ Feature',
+		'```',
+		'',
+		'## PR Type:',
+		'',
+		'- [x] 📚 Documentation content changes',
+	].join('\n');
+	assert.deepEqual(parsePrType(body).types, ['docs']);
+});
