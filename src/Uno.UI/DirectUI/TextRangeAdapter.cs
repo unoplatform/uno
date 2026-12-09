@@ -996,15 +996,17 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 			// rectangles; the UIA bridge maps them to screen space (CUIATextRangeProviderWrapper::GetBoundingRectangles).
 			if (richEditBox.TryGetAccessibilityRangeRectangles(_start, _end, out var rectangles))
 			{
+				// Clipped as the other text providers clip: a line scrolled out stays, as an empty rect.
+				var viewportClip = richEditBox.GetTextViewportClipInRoot();
 				returnValue = new double[rectangles.Length * 4];
 				for (var i = 0; i < rectangles.Length; i++)
 				{
-					var rootRect = rectangles[i];
+					var clipped = UIElement.ClipToRootViewport(rectangles[i], viewportClip);
 					var offset = i * 4;
-					returnValue[offset] = rootRect.X;
-					returnValue[offset + 1] = rootRect.Y;
-					returnValue[offset + 2] = rootRect.Width;
-					returnValue[offset + 3] = rootRect.Height;
+					returnValue[offset] = clipped.X;
+					returnValue[offset + 1] = clipped.Y;
+					returnValue[offset + 2] = clipped.Width;
+					returnValue[offset + 3] = clipped.Height;
 				}
 				return;
 			}
