@@ -1,72 +1,93 @@
-﻿namespace Uno.UI.Helpers;
+﻿// Also compiled into the runtime tests as the [Flags] RuntimeTestPlatforms, so both share one list of platforms.
+#if IS_RUNTIME_UI_TESTS
+using System;
+
+namespace Microsoft.VisualStudio.TestTools.UnitTesting;
+
+[Flags]
+public enum RuntimeTestPlatforms
+#else
+namespace Uno.UI.Helpers;
 
 /// <summary>
 /// The platform the app is currently running on.
 /// </summary>
 public enum UnoRuntimePlatform
+#endif
 {
+#if IS_RUNTIME_UI_TESTS
+	None = 0,
+#else
 	/// <summary>
 	/// The platform is not known yet (no Uno Platform host has started) or is not recognized.
 	/// </summary>
 	Unknown = 0,
+#endif
 
 	/// <summary>
 	/// WinUI on Windows App SDK, rendered by WinUI rather than by Uno Platform.
 	/// </summary>
-	WindowsAppSdk = 1,
+	WinAppSDK = 1 << 0,
 
 	/// <summary>
 	/// Windows (Win32).
 	/// </summary>
-	Win32 = 2,
+	Win32 = 1 << 1,
 
 	/// <summary>
 	/// Linux (X11).
 	/// </summary>
-	X11 = 3,
+	X11 = 1 << 2,
 
 	/// <summary>
 	/// macOS.
 	/// </summary>
-	MacOS = 4,
+	MacOS = 1 << 3,
 
 	/// <summary>
 	/// An island hosted inside a non-Uno Platform application.
 	/// </summary>
-	Islands = 5,
+	Islands = 1 << 4,
 
 	/// <summary>
 	/// The browser (WebAssembly).
 	/// </summary>
-	Wasm = 6,
+	Wasm = 1 << 5,
 
 	/// <summary>
 	/// Android.
 	/// </summary>
-	Android = 7,
+	Android = 1 << 6,
 
 	/// <summary>
 	/// iOS.
 	/// </summary>
-	IOS = 8,
+	IOS = 1 << 7,
 
 	/// <summary>
 	/// tvOS.
 	/// </summary>
-	TvOS = 9,
+	TvOS = 1 << 8,
 
 	/// <summary>
 	/// The Linux framebuffer.
 	/// </summary>
-	FrameBuffer = 10,
+	FrameBuffer = 1 << 9,
 
 	/// <summary>
 	/// Headless, without a display.
 	/// </summary>
-	Headless = 11,
+	Headless = 1 << 10,
 
 	/// <summary>
 	/// Linux (Wayland).
 	/// </summary>
-	Wayland = 12,
+	Wayland = 1 << 11,
+
+#if IS_RUNTIME_UI_TESTS
+	UIKit = IOS | TvOS,
+	Mobile = Android | UIKit,
+	Desktop = Win32 | X11 | Wayland | MacOS | Islands | FrameBuffer,
+	UnoPlatform = Desktop | Wasm | Mobile | Headless,
+#endif
 }

@@ -56,7 +56,7 @@ if (platform.IsMobile())
 }
 ```
 
-The available values are `WindowsAppSdk`, `Win32`, `X11`, `Wayland`, `MacOS`, `Islands`, `Wasm`, `Android`, `IOS`, `TvOS`, `FrameBuffer` and `Headless`. The `IsDesktop()` and `IsMobile()` extension methods group them.
+The available values are `WinAppSDK`, `Win32`, `X11`, `Wayland`, `MacOS`, `Islands`, `Wasm`, `Android`, `IOS`, `TvOS`, `FrameBuffer` and `Headless`. The `IsDesktop()` and `IsMobile()` extension methods group them.
 
 The platform is registered when the Uno Platform host is created, so `RuntimePlatformHelper.Current` returns `Unknown` if it is read before that, for example from a static constructor that runs before `Main` builds the host.
 

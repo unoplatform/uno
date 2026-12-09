@@ -75,7 +75,7 @@ public static class RuntimePlatformHelper
 	/// <summary>
 	/// Gets the platform the app is currently running on.
 	/// </summary>
-	public static UnoRuntimePlatform Current => UnoRuntimePlatform.WindowsAppSdk;
+	public static UnoRuntimePlatform Current => UnoRuntimePlatform.WinAppSDK;
 
 	/// <summary>
 	/// Gets a value indicating whether the window of <paramref name="xamlRoot"/> is drawn by the Skia renderer.

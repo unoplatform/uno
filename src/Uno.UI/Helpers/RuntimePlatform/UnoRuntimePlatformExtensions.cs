@@ -9,7 +9,7 @@ public static class UnoRuntimePlatformExtensions
 	/// Gets a value indicating whether the platform is a desktop one (Windows, Linux or macOS).
 	/// </summary>
 	public static bool IsDesktop(this UnoRuntimePlatform platform) =>
-		platform is UnoRuntimePlatform.WindowsAppSdk
+		platform is UnoRuntimePlatform.WinAppSDK
 		or UnoRuntimePlatform.Win32
 		or UnoRuntimePlatform.X11
 		or UnoRuntimePlatform.Wayland
