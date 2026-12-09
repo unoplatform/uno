@@ -899,6 +899,9 @@ partial class ListViewBaseItem
 							if (spListView is not null)
 							{
 								// TODO Uno: ListViewBase.OnItemPrimaryInteractionGesture(this, isKeyboardInput: true) not ported.
+								// OnItemClicked does what Space and Enter do: invoke the item if possible, then select it.
+								spListView.OnItemClicked(this, VirtualKeyModifiers.None);
+								isHandled = true;
 							}
 
 							break;
