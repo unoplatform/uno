@@ -1,20 +1,21 @@
 'use strict';
 
-// Matched against the text of a "PR Type" line, emoji and wording changes aside.
+// Matched against the start of a "PR Type" line once the emoji is stripped, so explanatory
+// text after the label ("Other: documentation tooling") never changes the type.
 // `label` is applied only when it exists in the repository (see `labelsForPrType`).
 // A `companion` type may be ticked next to the primary type; ticked alone, it is the primary type.
 const PR_TYPES = [
-	{ id: 'bugfix', title: 'Bugfix', pattern: /\bbug\s*fix/i, label: 'kind/bug', needsTests: true },
-	{ id: 'feature', title: 'Feature', pattern: /\bfeature\b/i, label: 'kind/enhancement', needsTests: true },
-	{ id: 'style', title: 'Code style update', pattern: /\bcode\s*style\b/i, label: 'kind/code-style' },
-	{ id: 'refactoring', title: 'Refactoring', pattern: /\brefactor/i, label: 'kind/refactoring' },
-	{ id: 'performance', title: 'Performance improvement', pattern: /\bperformance\b/i, label: 'kind/performance' },
-	{ id: 'tests', title: 'Tests only', pattern: /\btests?\s+only\b/i, label: 'kind/tests' },
-	{ id: 'dependency', title: 'Dependency update', pattern: /\bdependenc(y|ies)\b/i, label: 'kind/dependency' },
-	{ id: 'build', title: 'Build or CI related changes', pattern: /\bbuild\b|\bCI\b/, label: 'kind/build' },
-	{ id: 'docs', title: 'Documentation content changes', pattern: /\bdocumentation\b/i, label: 'kind/documentation', companion: true },
-	{ id: 'automation', title: 'Project automation', pattern: /\bautomation\b/i, label: 'kind/automation' },
-	{ id: 'other', title: 'Other', pattern: /\bother\b/i },
+	{ id: 'bugfix', title: 'Bugfix', pattern: /^bug\s*fix/i, label: 'kind/bug', needsTests: true },
+	{ id: 'feature', title: 'Feature', pattern: /^feature\b/i, label: 'kind/enhancement', needsTests: true },
+	{ id: 'style', title: 'Code style update', pattern: /^code\s*style\b/i, label: 'kind/code-style' },
+	{ id: 'refactoring', title: 'Refactoring', pattern: /^refactor/i, label: 'kind/refactoring' },
+	{ id: 'performance', title: 'Performance improvement', pattern: /^performance\b/i, label: 'kind/performance' },
+	{ id: 'tests', title: 'Tests only', pattern: /^tests?\s+only\b/i, label: 'kind/tests' },
+	{ id: 'dependency', title: 'Dependency update', pattern: /^dependenc(y|ies)\b/i, label: 'kind/dependency' },
+	{ id: 'build', title: 'Build or CI related changes', pattern: /^(build|ci)\b/i, label: 'kind/build' },
+	{ id: 'docs', title: 'Documentation content changes', pattern: /^documentation\b/i, label: 'kind/documentation', companion: true },
+	{ id: 'automation', title: 'Project automation', pattern: /^(project\s+)?automation\b/i, label: 'kind/automation' },
+	{ id: 'other', title: 'Other', pattern: /^other\b/i },
 ];
 
 const CHECKBOX = /^\s*[-*+]\s*\[([ xX])\]\s*(.*)$/;
@@ -23,8 +24,26 @@ function stripComments(text) {
 	return text.replace(/<!--[\s\S]*?(-->|$)/g, '');
 }
 
+function stripFences(lines) {
+	const kept = [];
+	let fence = null;
+	for (const line of lines) {
+		const marker = /^\s*(`{3,}|~{3,})/.exec(line);
+		if (fence) {
+			if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length) {
+				fence = null;
+			}
+		} else if (marker) {
+			fence = marker[1];
+		} else {
+			kept.push(line);
+		}
+	}
+	return kept;
+}
+
 function prTypeSection(body) {
-	const lines = stripComments(String(body ?? '').replace(/\r\n?/g, '\n')).split('\n');
+	const lines = stripFences(stripComments(String(body ?? '').replace(/\r\n?/g, '\n')).split('\n'));
 	const start = lines.findIndex(l => /^#{1,6}\s*PR Type\b/i.test(l));
 	if (start < 0) {
 		return null;
@@ -37,7 +56,8 @@ function prTypeSection(body) {
 }
 
 function matchType(text) {
-	return PR_TYPES.find(t => t.pattern.test(text)) ?? null;
+	const label = text.replace(/^[^\p{L}\p{N}]+/u, '');
+	return PR_TYPES.find(t => t.pattern.test(label)) ?? null;
 }
 
 /**
