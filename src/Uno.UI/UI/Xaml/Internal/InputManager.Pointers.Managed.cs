@@ -343,7 +343,8 @@ internal partial class InputManager
 						tracker.ReceivePointerWheel((double)args.CurrentPoint.Properties.MouseWheelDelta / global::Microsoft.UI.Xaml.Controls.ScrollContentPresenter.ScrollViewerDefaultMouseWheelDelta, args.CurrentPoint.Properties.IsHorizontalMouseWheel);
 					}
 
-					// The interaction trackers consumed the wheel.
+					// The interaction trackers consumed the wheel, even at their extent. Like the managed ScrollViewer,
+					// this doesn't chain the scroll to the host page.
 					args.Handled = true;
 					return;
 				}
