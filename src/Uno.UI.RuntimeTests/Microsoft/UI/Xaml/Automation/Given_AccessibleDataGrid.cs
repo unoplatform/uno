@@ -601,7 +601,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(AutomationControlType.Text)]
 		[DataRow(AutomationControlType.CheckBox)]
 		[DataRow(AutomationControlType.ComboBox)]
@@ -625,7 +625,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Column_Headers_Presenter_Has_No_Peer_Then_Headers_Are_In_A_Header_Row()
 		{
 			var firstHeader = new ColumnHeaderControl();
@@ -643,7 +643,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Column_Headers_Are_Added_After_Accessibility_Is_On_Then_They_Are_In_A_Header_Row()
 		{
 			await EnsureAccessibilityEnabledAsync();
@@ -676,7 +676,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Raw_Column_Headers_Presenter_Has_Header_Peer_Then_It_Is_The_Header_Row()
 		{
 			var firstHeader = new ColumnHeaderControl();
@@ -696,7 +696,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Column_Headers_Are_Outside_A_Grid_Then_Their_Panel_Is_Not_A_Row()
 		{
 			var header = new ColumnHeaderControl();
@@ -712,7 +712,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Row_Peer_Has_No_Position_Or_Selection_Then_Row_Takes_Them_From_Its_Cells()
 		{
 			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 4, Column = 0, CellName = "Row 005", CellSelected = true };
@@ -731,7 +731,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Grid_Recycles_Rows_In_Place_Then_Row_And_Cells_Follow_The_Grid_Scrolling()
 		{
 			var cell = new ConfiguredGridCellControl { ControlType = AutomationControlType.Text, Row = 0, Column = 0, CellName = "Row 001" };
