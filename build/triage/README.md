@@ -29,7 +29,8 @@ bot authors, `epic`, `kind/security`, tooling issues (`flaky-tests-report`, `mas
 
 ## Secret
 
-Set `ANTHROPIC_TRIAGE_KEY`, or the workflow falls back to `ANTHROPIC_CODEREVIEW_KEY`. Without a key only step 1 runs.
+Set `ANTHROPIC_TRIAGE_KEY`, a key used only by this workflow. Without it only step 1 runs, and if the model
+call fails the rule labels are still added.
 
 ## Try it
 

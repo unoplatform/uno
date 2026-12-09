@@ -25,6 +25,7 @@ SKIP_LABELS = {"flaky-tests-report", "master-health", "epic", "kind/security", "
 
 KINDS = {"kind/bug", "kind/enhancement", "kind/documentation", "kind/regression", "kind/papercut",
          "kind/consumer-experience", "question"}
+REGRESSION = "kind/regression"  # qualifies a bug rather than being the issue's kind
 CATEGORIES = {
     "kind": lambda n: n in KINDS,
     "platform": lambda n: n.startswith("platform/"),
@@ -65,6 +66,16 @@ def gh(*args, stdin=None):
 
 def gh_json(*args):
     return json.loads(gh(*args) or "null")
+
+
+def one_line(text):
+    """Untrusted text on one line, so it can't end a table row or start a workflow command."""
+    return " ".join(str(text).split())
+
+
+def code_cell(text):
+    """Untrusted text as inline code in a table cell: no links, images or extra columns."""
+    return "`" + one_line(text).replace("`", "'").replace("|", "\\|") + "`"
 
 
 def strip_emoji(text):
@@ -120,21 +131,25 @@ def allowed(name, catalog):
 
 def fill_gaps(proposed, existing, catalog):
     """Keep proposed labels that exist, are allowed, and fill a category the issue lacks."""
-    have = {category_of(n) for n in existing} - {None}
+    have = {category_of(n) for n in existing if n != REGRESSION} - {None}
     kept, seen = [], set(existing)
     for name in proposed:
         if name in seen or not allowed(name, catalog):
             continue
         seen.add(name)
         cat = category_of(name)
-        if name == "kind/regression":  # qualifies a bug rather than replacing the kind
+        if name == REGRESSION:
             kept.append(name)
         elif cat in have:
             continue
         elif cat in ("platform", "area"):
             kept.append(name)
-        elif not any(category_of(k) == cat and k != "kind/regression" for k in kept):
+        elif cat == "kind" and REGRESSION in existing and name != "kind/bug":
+            continue  # a person marked it a regression, so only a bug fits
+        elif not any(category_of(k) == cat and k != REGRESSION for k in kept):
             kept.append(name)
+    if "kind/bug" not in existing and "kind/bug" not in kept:
+        kept = [n for n in kept if n != REGRESSION]
     return kept
 
 
@@ -226,14 +241,17 @@ def triage_issue(number, catalog, examples, apply):
     sections = parse_form(issue.get("body"))
     proposed = rule_labels(sections)
     result = {}
-    # A low-confidence guess is worse than none: the label is read as the team's judgement.
     if os.environ.get("ANTHROPIC_API_KEY"):
-        result = classify(issue, existing, catalog, examples)
-        if result.get("confidence") != "low":
-            guess = proposal(result)
-            if any(category_of(l) == "platform" for l in proposed):  # the form's platforms are the reporter's own words
-                guess = [l for l in guess if category_of(l) != "platform"]
-            proposed += guess
+        try:
+            result = classify(issue, existing, catalog, examples)
+        except Exception as ex:  # the rule labels still apply
+            print(f"::warning::#{number}: model call failed, using rules only: {one_line(ex)}")
+    # A low-confidence guess is worse than none: the label is read as the team's judgement.
+    if result and result.get("confidence") != "low":
+        guess = proposal(result)
+        if any(category_of(l) == "platform" for l in proposed):  # the form's platforms are the reporter's own words
+            guess = [l for l in guess if category_of(l) != "platform"]
+        proposed += guess
     labels = fill_gaps(proposed, existing, catalog)
     if labels and apply:
         gh("issue", "edit", str(number), "-R", REPO, *[a for l in labels + [MARKER] for a in ("--add-label", l)])
@@ -250,8 +268,8 @@ def summarise(rows, apply):
             lines.append(f"| #{r['number']} | skipped | | | |")
             continue
         added = ", ".join(f"`{l}`" for l in r["labels"]) or "nothing"
-        lines.append(f"| #{r['number']} {r['title'][:60]} | {added} | {r['confidence']} | "
-                     f"{r['reason'].replace('|', '/')} | {', '.join(r['gaps'])} |")
+        lines.append(f"| #{r['number']} {code_cell(r['title'][:60])} | {added} | {r['confidence']} | "
+                     f"{one_line(r['reason']).replace('|', '/')} | {', '.join(r['gaps'])} |")
     return "\n".join(lines)
 
 
@@ -275,7 +293,7 @@ def main():
         try:
             rows.append(triage_issue(n, catalog, examples, args.apply))
         except Exception as ex:  # one bad issue must not stop the batch
-            print(f"::warning::#{n}: {ex}")
+            print(f"::warning::#{n}: {one_line(ex)}")
     text = summarise(rows, args.apply)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

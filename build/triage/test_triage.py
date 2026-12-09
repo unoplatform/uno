@@ -1,4 +1,9 @@
+import contextlib
+import io
+import os
 import unittest
+from unittest import mock
+
 import triage
 
 CATALOG = {n: "" for n in [
@@ -67,6 +72,16 @@ class PolicyTests(unittest.TestCase):
     def test_regression_qualifies_an_existing_bug(self):
         self.assertEqual(triage.fill_gaps(["kind/regression"], ["kind/bug"], CATALOG), ["kind/regression"])
 
+    def test_regression_needs_a_bug(self):
+        self.assertEqual(triage.fill_gaps(["kind/regression", "kind/bug"], [], CATALOG), ["kind/regression", "kind/bug"])
+        self.assertEqual(triage.fill_gaps(["kind/enhancement", "kind/bug", "kind/regression"], [], CATALOG),
+                         ["kind/enhancement"])
+        self.assertEqual(triage.fill_gaps(["kind/regression"], ["question"], CATALOG), [])
+
+    def test_existing_regression_leaves_room_for_bug_only(self):
+        self.assertEqual(triage.fill_gaps(["kind/bug"], ["kind/regression"], CATALOG), ["kind/bug"])
+        self.assertEqual(triage.fill_gaps(["kind/enhancement"], ["kind/regression"], CATALOG), [])
+
     def test_single_valued_categories_keep_the_first(self):
         got = triage.fill_gaps(["kind/bug", "kind/enhancement", "difficulty/medium 🤔", "difficulty/starter 🚀"], [], CATALOG)
         self.assertEqual(got, ["kind/bug", "difficulty/medium 🤔"])
@@ -84,6 +99,25 @@ class PolicyTests(unittest.TestCase):
         self.assertNotIn("kind/security", props["kind"]["enum"])
         self.assertNotIn("difficulty/tbd", props["difficulty"]["enum"])
         self.assertNotIn("priority/urgent", str(props))
+
+
+class RunTests(unittest.TestCase):
+    def test_failed_model_call_keeps_the_rule_labels(self):
+        issue = {"number": 1, "title": "Crash", "body": BUG, "labels": [], "author": {}, "state": "OPEN"}
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "x"}), \
+                mock.patch.object(triage, "gh_json", return_value=issue), \
+                mock.patch.object(triage, "classify", side_effect=RuntimeError("HTTP Error 529\nOverloaded")), \
+                contextlib.redirect_stdout(out):
+            row = triage.triage_issue(1, CATALOG, "", apply=False)
+        self.assertEqual(row["labels"], ["kind/bug", "platform/wasm 🌐", "platform/x11 🐧", "platform/linux 🐧"])
+        self.assertEqual(out.getvalue(), "::warning::#1: model call failed, using rules only: HTTP Error 529 Overloaded\n")
+
+    def test_summary_neutralises_the_title(self):
+        row = {"number": 7, "title": "a | b\n![x](https://e.invalid/x.png) `c`", "labels": [], "existing": [],
+               "confidence": "n/a", "reason": "x |\ny", "gaps": []}
+        self.assertEqual(triage.summarise([row], False).splitlines()[-1],
+                         "| #7 `a \\| b ![x](https://e.invalid/x.png) 'c'` | nothing | n/a | x / y |  |")
 
 
 if __name__ == "__main__":

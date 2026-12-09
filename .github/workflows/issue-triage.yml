@@ -60,7 +60,7 @@ jobs:
 
       - name: Triage
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_TRIAGE_KEY || secrets.ANTHROPIC_CODEREVIEW_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_TRIAGE_KEY }}
           EVENT_ISSUE: ${{ github.event.issue.number }}
           INPUT_ISSUE: ${{ inputs.issue }}
           INPUT_BACKLOG: ${{ inputs.backlog }}
