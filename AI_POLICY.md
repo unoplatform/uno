@@ -28,10 +28,9 @@ AI can write code and docs, but a person who understands the result has to be in
 - Keep the change focused. Generated "while I was there" refactorings, reformatting and unrelated fixes belong in a separate pull request, or nowhere.
 - Pull requests that look like unreviewed AI output are closed without review.
 
-The [pull request template](.github/pull_request_template.md) asks you to confirm this with two checkboxes:
+The [pull request template](.github/pull_request_template.md) asks you to confirm this with a checkbox:
 
-- I understand the code I am submitting and can explain how it works.
-- Any generated code has been carefully reviewed for correctness.
+- I reviewed all generated code and can explain every change in this PR.
 
 ## Issues, pull requests and review comments
 

@@ -30,7 +30,5 @@
 - [ ] 🧪 Added [runtime tests, UI tests, or a manual test sample](https://github.com/unoplatform/uno/blob/master/doc/articles/uno-development/working-with-the-samples-apps.md) (bug fixes / features / WinUI ports)
 - [ ] 📚 Docs added/updated following the [documentation template](https://github.com/unoplatform/uno/blob/master/doc/.feature-template.md) (bug fixes / features)
 - [ ] 🪟 Aligned with WinUI (behavior, and code when porting), following [Porting from WinUI](https://github.com/unoplatform/uno/blob/master/doc/articles/contributing/guidelines/porting-from-winui.md) (if applicable)
-- [ ] 🖼️ Validated PR `Screenshots Compare Test Run` results
 - [ ] 👀 Reviewed 2 other [open PRs waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc)
-- [ ] 🤖 I understand the code I am submitting and can explain how it works ([AI policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md))
-- [ ] 🤖 Any generated code has been carefully reviewed for correctness
+- [ ] 🤖 I reviewed all generated code and can explain every change in this PR ([AI policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md))

@@ -40,7 +40,7 @@ test('several ticked boxes are all reported', () => {
 });
 
 test('boxes in the checklist section do not count as a type', () => {
-	const body = tick(template, '🤖 Any generated code has been carefully reviewed for correctness');
+	const body = tick(template, '🤖 I reviewed all generated code and can explain every change in this PR');
 	assert.deepEqual(parsePrType(body).types, []);
 });
 
@@ -112,7 +112,7 @@ test('a ticked box wins over unticked leftovers', () => {
 
 test('the checklist boxes survive pruning and are never read as a type', () => {
 	const pruned = keepOnly(template, '🐞 Bugfix');
-	assert.match(pruned, /- \[ \] 🤖 Any generated code/);
+	assert.match(pruned, /- \[ \] 🤖 I reviewed all generated code/);
 	assert.deepEqual(parsePrType(pruned).types, ['bugfix']);
 });
 
