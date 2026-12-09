@@ -292,6 +292,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			if (linkPeer is not null)
 			{
 				AssertRect(halfLine2, Unscaled(linkPeer.GetBoundingRectangle()), "The link");
+				Assert.IsFalse(linkPeer.IsOffscreen(), "The link, in view, is on-screen");
+				var point = linkPeer.GetClickablePoint();
+				var unscaled = Unscaled(new Rect(point.X, point.Y, 0, 0));
+				Assert.AreEqual(halfLine2.X, unscaled.X, Tolerance, $"The link's clickable point: {point}");
+				Assert.AreEqual(halfLine2.Y, unscaled.Y, Tolerance, $"The link's clickable point: {point}");
 			}
 
 			// The whole block out: every rect stays, empty.
@@ -305,7 +310,73 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			if (linkPeer is not null)
 			{
 				Assert.AreEqual(default, linkPeer.GetBoundingRectangle(), "The link, scrolled out");
+				Assert.IsTrue(linkPeer.IsOffscreen(), "The link, scrolled out, is off-screen");
+				Assert.AreEqual(default, linkPeer.GetClickablePoint(), "The link, scrolled out, has no clickable point");
 			}
+		}
+
+		// HyperlinkAutomationPeer::IsOffscreenCore: a link in view answers as its block does (on Uno an Opacity of 0 makes the
+		// block off-screen, on WinUI it doesn't: the link follows either way).
+		[TestMethod]
+		[DataRow(1.0)]
+		[DataRow(0.0)]
+		public async Task When_TextBlock_Link_In_View_IsOffscreen_Follows_The_Block(double opacity)
+		{
+			var sut = CreateLinkBlock(width: 200);
+			sut.Opacity = opacity;
+			await LoadAsync(sut);
+
+			var blockPeer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var linkPeer = blockPeer.GetChildren()!.Single();
+			var bounds = linkPeer.GetBoundingRectangle();
+			Assert.IsTrue(bounds.Width > 0 && bounds.Height > 0, $"The link is in view: {bounds}");
+			Assert.AreEqual(blockPeer.IsOffscreen(), linkPeer.IsOffscreen(), $"Opacity {opacity}: the block's IsOffscreen is {blockPeer.IsOffscreen()}");
+		}
+
+		// A block with its first line in view and its link's line scrolled out: the link is off-screen, with an empty
+		// BoundingRectangle, as WinUI's main branch reports it (microsoft-ui-xaml 184065ab5f, "Fix Hyperlink IsOffscreen to
+		// report true when its inline range is clipped out of view"). WinAppSDK 2.5.1 predates that fix and reports the block's
+		// answer, on-screen.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_TextBlock_Link_Line_Scrolled_Out_Link_IsOffscreen()
+		{
+			var sut = CreateLinkBlock(width: 60);
+			var probe = CreateBlock("Alpha");
+			await LoadAsync(probe);
+			var lineHeight = probe.ActualHeight;
+
+			var panel = new StackPanel();
+			panel.Children.Add(sut);
+			panel.Children.Add(new Border { Height = 400 });
+			var viewer = new ScrollViewer
+			{
+				Width = 100,
+				Height = lineHeight,
+				Content = panel,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			await LoadAsync(viewer);
+
+			var blockPeer = FrameworkElementAutomationPeer.CreatePeerForElement(sut);
+			var linkPeer = blockPeer.GetChildren()!.Single();
+			Assert.IsTrue(sut.ActualHeight > lineHeight * 1.5, $"The link wraps to a second line: block {sut.ActualHeight}, line {lineHeight}");
+			Assert.IsFalse(blockPeer.IsOffscreen(), "The block's first line is in view");
+			Assert.AreEqual(default, linkPeer.GetBoundingRectangle(), "The link's line is out of view");
+			Assert.IsTrue(linkPeer.IsOffscreen(), "The link, out of view, is off-screen");
+		}
+
+		// "Alpha " then a link, "Beta", which a narrow block wraps to the second line.
+		private static TextBlock CreateLinkBlock(double width)
+		{
+			var sut = CreateBlock("", width: width);
+			sut.Inlines.Clear();
+			sut.Inlines.Add(new Run { Text = "Alpha " });
+			var link = new Hyperlink();
+			link.Inlines.Add(new Run { Text = "Beta" });
+			sut.Inlines.Add(link);
+			return sut;
 		}
 
 		private static async Task ScrollToAsync(ScrollViewer viewer, double offset)
