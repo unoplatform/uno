@@ -220,7 +220,7 @@ public partial class Given_KeyFrameAnimation
 
 	[TestMethod]
 	// WinUI rejects starting this animation on the property set with E_INVALIDARG.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Boolean_Expression_KeyFrame_Is_Evaluated()
 	{
 		var border = new Border()

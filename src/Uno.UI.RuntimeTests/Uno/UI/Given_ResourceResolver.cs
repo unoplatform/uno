@@ -73,7 +73,7 @@ public class Given_ResourceResolver
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Resolving_Parent_Local_Resources_With_NativeViews()
 	{
 		var setup = new Resolve_Parent_Resources();

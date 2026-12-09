@@ -47,7 +47,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Uno_Detached_CalendarViewDayItem_Patterns_Are_Queried()
 		{
 			var item = new CalendarViewDayItem();
@@ -133,7 +133,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_FrameworkElementAutomationPeer_GetClickablePoint()
 		{
 			var button = new Button
@@ -249,7 +249,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ToggleSwitchAutomationPeer_GetClickablePoint()
 		{
 			var toggleSwitch = new ToggleSwitch

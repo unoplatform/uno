@@ -16,8 +16,8 @@ public enum RuntimeTestBackends
 	WebGpu = 1 << 1,
 
 	/// <summary>WinUI's own compositor, on the WinAppSDK head.</summary>
-	WinAppSdk = 1 << 2,
+	WinAppSDK = 1 << 2,
 
 	UnoPlatform = Skia | WebGpu,
-	All = UnoPlatform | WinAppSdk,
+	All = UnoPlatform | WinAppSDK,
 }

@@ -108,7 +108,7 @@ public class Given_TitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Content_Set_Interactive_Elements_Are_Passthrough()
 	{
 		var content = new Button { Content = "Content" };

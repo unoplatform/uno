@@ -302,7 +302,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Window_Extends_Caption_Button_Backgrounds_Default_To_Transparent()
 	{
 		var window = new Window { Content = new Grid() };

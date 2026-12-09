@@ -29,7 +29,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_UnicodeMath_Grouped_Script_Operand_Converts()
 	{
 		var editor = CreateUnicodeMathEditor();
@@ -40,7 +40,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_UnicodeMath_Grouped_And_Nested_Fractions_Convert()
 	{
 		var editor = CreateUnicodeMathEditor();
@@ -79,7 +79,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[RunsOnUIThread]
 	// This exercises Uno's managed UnicodeMath parser; native RichEdit does not preserve these inputs linearly.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_UnicodeMath_Ordinary_Or_Unbalanced_Text_Remains_Linear()
 	{
 		foreach (var input in new[] { "ordinary text ", "x_( ", "/a ", "a//b ", "/ " })
@@ -95,7 +95,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_UnicodeMath_Radicals_Commands_And_Aliases_Convert()
 	{
 		var editor = CreateUnicodeMathEditor();

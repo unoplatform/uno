@@ -21,7 +21,7 @@ public class Given_CompositionVisualSurface
 	[TestMethod]
 	[RunsOnUIThread]
 	// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content, so the screenshots differ.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SourceVisual_Changes()
 	{
 		var expected = new Image

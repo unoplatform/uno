@@ -30,7 +30,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.InteractionTests
 		public void TestCleanup() => WindowHelper.WindowContent = null;
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task ExpandCollapseAutomationTests()
 		{
 			var root = await LoadTestPage();
@@ -71,7 +71,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.InteractionTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task AutomationPeerTest()
 		{
 			var root = await LoadTestPage();

@@ -21,7 +21,7 @@ public class Given_Control_UITest
 	// them again once IsEnabled is toggled back on.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_IsEnabled_Initially_False_And_Inherited()
 	{
 		var counter = 0;

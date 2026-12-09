@@ -189,7 +189,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The CJK text needs a fallback font, which only Windows is known to have here.
 		// Expected values measured on native WinUI 3 (Windows 11, scale 1), ±1 px.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Line_Height_With_Fallback_Font_Matches_WinUI()
 		{
 			var rtb = new RichTextBlock { Width = 300, FontSize = 20 };

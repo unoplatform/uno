@@ -134,7 +134,7 @@ public class Given_CommandBarFlyout
 	[TestMethod]
 	[RequiresFullWindow]
 	[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 	public async Task When_CommandBarFlyout_Opens_First_Time_Foreground_Should_Not_Flash_Wrong_Theme()
 	{
 #if HAS_UNO
@@ -246,7 +246,7 @@ public class Given_CommandBarFlyout
 	[TestMethod]
 	[RequiresFullWindow]
 	[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/480")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 	public async Task When_CommandBarFlyout_Compiled_Opens_First_Time_Label_Should_Not_Flash_Wrong_Theme()
 	{
 #if HAS_UNO

@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_CheckBox_UITest
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_TwoState_Tapped_Toggles()
 	{
 		string? result = null;
@@ -64,7 +64,7 @@ public class Given_CheckBox_UITest
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_ThreeState_Tapped_Cycles()
 	{
 		string? result = null;

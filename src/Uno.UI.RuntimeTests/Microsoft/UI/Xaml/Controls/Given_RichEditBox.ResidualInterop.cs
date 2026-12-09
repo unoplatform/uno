@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	public partial class Given_RichEditBox
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Rtf_NonBody_Destinations_Are_Not_Editable_Text()
 		{
 			var document = new RichEditBox().Document;
@@ -39,7 +39,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Rtf_Upr_Prefers_Unicode_Destination()
 		{
 			var document = new RichEditBox().Document;
@@ -65,7 +65,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Standard_Rtf_Language_And_Script_Controls_Are_Imported()
 		{
 			var document = new RichEditBox().Document;
@@ -85,7 +85,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Default_Rtf_Languages_Are_Applied_After_Plain_Reset()
 		{
 			var document = new RichEditBox().Document;
@@ -104,7 +104,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Standard_LevelText_Preserves_Wingding_And_Unicode_Markers()
 		{
 			AssertMarkerType(
@@ -122,7 +122,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Native_Marker_Rtf_Uses_Standard_Glyph_Data()
 		{
 			AssertNativeMarkerRtf(MarkerType.BlackCircleWingding, 1, @"\pnbcnum", @"\u10122?");
@@ -132,7 +132,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Tom_Clipboard_Format_Ids_Query_Exact_Representations()
 		{
 			var editor = new RichEditBox();
@@ -234,7 +234,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Tom_Paste_Format_Selects_Text_Or_Rtf_Exactly()
 		{
 			var editor = new RichEditBox();
@@ -380,7 +380,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private static extern uint RegisterClipboardFormat(string format);
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Rtf_Language_Writer_Uses_Standard_Controls_And_Precise_Fallback()
 		{
 			var source = new RichEditBox();
@@ -404,7 +404,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Rtf_Marker_Writer_Preserves_Wingding_And_Unicode_Families()
 		{
 			AssertWrittenMarker(
@@ -430,7 +430,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Native_Legacy_Pn_Markers_Are_Imported()
 		{
 			AssertMarkerType(
@@ -448,7 +448,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Standard_Metadata_Destinations_Are_Bounded_And_Hidden()
 		{
 			var document = new RichEditBox().Document;
@@ -466,7 +466,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Unsupported_Rtf_Lcid_Uses_Safe_Empty_Fallback()
 		{
 			var document = new RichEditBox().Document;
@@ -479,7 +479,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Rtf_Import_Budget_Is_Exceeded_Import_Is_Atomic()
 		{
 			var document = new RichEditBox().Document;
@@ -509,7 +509,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Stream_Write_Throws_NonIo_Exception_Content_Is_Rolled_Back()
 		{
 			AssertRollbackPreservesOriginal(new InvalidOperationException("write failed"));
@@ -517,7 +517,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Any_Nonfatal_PostMutation_Stream_Step_Fails_Content_Is_Rolled_Back()
 		{
 			AssertPostMutationRollback(PostMutationFailureStage.Write);

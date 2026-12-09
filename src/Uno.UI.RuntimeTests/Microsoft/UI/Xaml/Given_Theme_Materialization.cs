@@ -491,7 +491,7 @@ public class Given_Theme_Materialization
 #if HAS_UNO
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ToggleSwitch_PointerOver_Keyframe_In_Light_Island_Resolves_Light()
 	{
 		// Faithful repro of the reported ToggleSwitch hover-stroke bug. A ToggleSwitch in a Light island
@@ -555,7 +555,7 @@ public class Given_Theme_Materialization
 	[TestMethod]
 	[RequiresFullWindow]
 	// WinAppSDK excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Frame_Navigates_After_Theme_Switch_New_Page_Inherits_Theme()
 	{
 		// Repro of the reported GC Toolkit bug: the app root's RequestedTheme is switched to Dark (the
@@ -609,7 +609,7 @@ public class Given_Theme_Materialization
 	[TestMethod]
 	[RequiresFullWindow]
 	// WinAppSDK excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Navigated_ToggleSwitch_PointerOver_In_Light_Island_Resolves_Light()
 	{
 		// Faithful repro of the Stopwatch ToggleSwitch hover bug: a stable Light island (root
@@ -652,7 +652,7 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Cached_Page_Renavigated_After_Theme_Switch_Inherits_Theme()
 	{
 		// Repro of the reported GC Toolkit bug: a Frame page with NavigationCacheMode is themed, the
@@ -698,7 +698,7 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_App_Theme_Switches_ThemeResource_Values_Update()
 	{
 		// Public app-dark-switch regression guard. Switching app Light→Dark must flip bound
@@ -1183,7 +1183,7 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Flyout_On_Live_Button_NonUIElement_DOs_Inherit_Island_Theme()
 	{
 		// Mechanism test for the CDependencyObject-level Enter walk (DependencyObject.mux.cs,

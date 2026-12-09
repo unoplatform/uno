@@ -356,7 +356,7 @@ public class Given_AnimatedBackVisualSource
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ExpressionAnimation_References_PropertySet()
 	{
 		// End-to-end check: an ExpressionAnimation referencing `_.Progress` should re-evaluate

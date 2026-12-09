@@ -108,7 +108,7 @@ public class Given_Storyboard
 	// An empty Storyboard completes to ClockState.Stopped in Uno, whereas native WinUI's default
 	// FillBehavior.HoldEnd leaves the clock in ClockState.Filling, so the final-state assertion is Uno-only.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
 	public async Task When_UsingCompletedCallback()
 	{

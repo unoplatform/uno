@@ -105,7 +105,7 @@ jobs:
 ## in the test code itself. Example:
 ##
 ##   [TestMethod]
-##   [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+##   [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 ##   public void When_Test_That_Fails_On_WinUI() { ... }
 ##
 ## See: doc/articles/uno-development/creating-runtime-tests.md

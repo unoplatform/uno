@@ -33,7 +33,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void Should_Not_Include_Control_Points_Bounds()
 		{
 			var SUT = new Path { Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), "M 0 0 C 0 0 25 25 0 50") };
@@ -170,7 +170,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3238")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Geometry_Transform_Translates_Rendering()
 		{
 			var path = new Path
@@ -199,7 +199,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3238")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Geometry_Transform_Changed_At_Runtime()
 		{
 			var translate = new TranslateTransform { X = 0, Y = 0 };
@@ -275,7 +275,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19957")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_PolyLineSegment_Is_Stroked_Renders_All_Points()
 		{
 			// A PathGeometry containing a LineSegment followed by a PolyLineSegment,
@@ -352,7 +352,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/2228")]
 		// WinUI measures a Path that isn't in the live tree as 0x0.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_SvgPath_String_With_Elliptical_Arc_Parses()
 		{
 			// SVG path strings with elliptical arc commands (rx != ry) used to throw
@@ -452,7 +452,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4563")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Path_In_Nested_Canvas_With_MatrixTransform_Renders_Transformed()
 		{
 			var root = (Microsoft.UI.Xaml.FrameworkElement)XamlReader.Load(

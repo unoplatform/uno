@@ -51,7 +51,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SourcePort_VisiblePlaceholder_UsesPinnedAccessibilityPolicy()
 	{
 		var editor = new RichEditBox { Width = 280, Height = 100, PlaceholderText = "Document hint" };
@@ -71,7 +71,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SourcePort_ContentClearsPlaceholderDescription()
 	{
 #if HAS_UNO
@@ -164,7 +164,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SourcePort_NonDeferredHeader_CollapsesWithoutContent()
 	{
 #if HAS_UNO
@@ -314,7 +314,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SourcePort_FocusLoss_ClearsCandidateWindowBounds()
 	{
 #if HAS_UNO
@@ -348,7 +348,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SourcePort_AutomationFocus_AllowsSoftwareKeyboard()
 	{
 #if HAS_UNO
@@ -383,7 +383,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_SourcePort_UrlInputScope_DisablesLinkNotifications()
 	{
 #if HAS_UNO

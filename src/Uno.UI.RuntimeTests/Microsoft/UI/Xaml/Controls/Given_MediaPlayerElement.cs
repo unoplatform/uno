@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 // Every test streams a remote video into a native child window that no drawing backend renders. Under WebGPU on a
 // GPU-less host, WARP rasterizes on every core and the player's TLS handshake to the video times out, so the tests
 // would measure the agent's spare CPU rather than the element.

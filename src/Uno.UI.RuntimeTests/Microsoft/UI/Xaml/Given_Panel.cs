@@ -20,7 +20,7 @@ public class Given_Panel
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Overriding_Measure_Arrange()
 	{
 		var grid = (Grid)XamlReader.Load(

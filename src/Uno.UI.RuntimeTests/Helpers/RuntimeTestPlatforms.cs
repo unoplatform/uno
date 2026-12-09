@@ -8,7 +8,7 @@ public enum RuntimeTestPlatforms
 	None = 0,
 
 	// Rendered by WinUI itself rather than by Uno Platform
-	WinAppSdk = 1 << 0,
+	WinAppSDK = 1 << 0,
 
 	// Uno Platform targets; each runs under any drawing backend, see RuntimeTestBackends
 	Win32 = 1 << 7,

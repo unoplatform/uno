@@ -20,7 +20,7 @@ public partial class Given_ExpressionAnimation
 {
 	[TestMethod]
 	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Expression_Restarted_On_Same_Property_Then_Tracks_Source()
 	{
 		var border = new Border() { Width = 10, Height = 10 };
@@ -52,7 +52,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Offset()
 	{
 		var border = new Border()
@@ -87,7 +87,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Translation()
 	{
 		var border = new Border()
@@ -125,7 +125,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Offset_Using_Vector3_Call()
 	{
 		var border = new Border()
@@ -160,7 +160,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Offset_X()
 	{
 		var border = new Border()
@@ -195,7 +195,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Translation_X()
 	{
 		var border = new Border()
@@ -235,7 +235,7 @@ public partial class Given_ExpressionAnimation
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16570")]
 	// WinUI already reports "Translation" in visual.Properties once SetIsTranslationEnabled is set, before any animation starts.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_CompositionPropertySet()
 	{
 		var border = new Border()
@@ -279,7 +279,7 @@ public partial class Given_ExpressionAnimation
 	// last-configured ones. (This is why the "L" in the LottieFiles logo used to disappear.)
 	[TestMethod]
 	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Reusable_Expression_Started_On_Multiple_Targets()
 	{
 		var border = new Border() { Width = 100, Height = 100 };

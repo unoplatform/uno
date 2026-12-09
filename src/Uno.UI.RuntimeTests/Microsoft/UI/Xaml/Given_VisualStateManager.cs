@@ -141,7 +141,7 @@ public partial class Given_VisualStateManager
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
 	public async Task When_GoToState_Current_State_Without_Transitions_During_Transition()
 	{
 		var (control, bar) = await LoadStatesControl();
@@ -161,7 +161,7 @@ public partial class Given_VisualStateManager
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI ends transitions at once when the system turns animations off, as on CI agents.
 	public async Task When_GoToState_Current_State_Without_Transitions_Completes_Transition_Into_Another_State()
 	{
 		var (control, bar) = await LoadStatesControl();
@@ -220,7 +220,7 @@ public partial class Given_VisualStateManager
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task SelectorItem_SelectedState()
 	{
 		var items = Enumerable.Range(0, 3).ToArray();
@@ -240,11 +240,11 @@ public partial class Given_VisualStateManager
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public Task SelectorItem_MultiSelectState_GV() => SelectorItem_MultiSelectState_Impl<GridView>(VisualStateGridViewItemStyle);
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public Task SelectorItem_MultiSelectState_LV() => SelectorItem_MultiSelectState_Impl<ListView>((Style)Application.Current.Resources["ListViewItemExpanded"]);
 
 	// The default GridViewItem style roots on ListViewItemPresenter, which has no template visual states to inspect.

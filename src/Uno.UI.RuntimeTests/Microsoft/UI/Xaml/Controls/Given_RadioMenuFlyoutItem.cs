@@ -123,7 +123,7 @@ public class Given_RadioMenuFlyoutItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_IsChecked_Set_Before_GroupName_Does_Not_Affect_Default_Group()
 	{
 		// Regression test for the stale-entry scenario also tracked upstream at

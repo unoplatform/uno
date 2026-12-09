@@ -813,7 +813,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.IOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
 	public async Task When_Window_Closed_Is_Handled()
 	{
 		AssertSupportsMultipleWindows();

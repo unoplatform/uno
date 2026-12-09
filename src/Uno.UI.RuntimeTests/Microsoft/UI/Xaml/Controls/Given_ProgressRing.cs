@@ -227,7 +227,7 @@ public class Given_ProgressRing
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // IndeterminateSource and the LottieGen source are Uno-only
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // IndeterminateSource and the LottieGen source are Uno-only
 	public async Task When_Custom_Source_Keeps_Its_Colours()
 	{
 #if HAS_UNO

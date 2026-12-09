@@ -11,7 +11,7 @@ public class Given_BindableNullableValueType
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_BindableNullableValueTypeTestPage()
 	{
 		var x = new BindableNullableValueTypeTestPage();

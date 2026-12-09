@@ -20,7 +20,7 @@ public class Given_ShapeVisual
 	[TestMethod]
 	// UIKit: test times out in CI https://github.com/unoplatform/uno-private/issues/805
 	// WinAppSDK: the reference images are Uno renders (see the ShapeVisual.Paint clipping note below), and WinUI's output differs from them.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ShapeVisual_ViewBox_Shape_Combinations()
 	{
 		if (OperatingSystem.IsBrowser())
@@ -124,7 +124,7 @@ public class Given_ShapeVisual
 	// children then draw in, so the ViewBox must not stay on it.
 	[TestMethod]
 	// WinAppSDK: the surface brush's source isn't in the visual tree, and repainting every frame is an Uno render path.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_ShapeVisual_ViewBox_Then_Children_Not_Scaled(bool repaintsEveryFrame)

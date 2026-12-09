@@ -18,7 +18,7 @@ using System.Diagnostics;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // RedirectVisual requires composition
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // RedirectVisual requires composition
 public class Given_RedirectVisual
 {
 #if HAS_UNO

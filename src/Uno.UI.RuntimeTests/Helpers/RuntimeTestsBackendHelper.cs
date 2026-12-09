@@ -74,7 +74,7 @@ internal static class RuntimeTestsBackendHelper
 			return RuntimeTestBackends.None;
 		}
 #elif WINAPPSDK
-		return RuntimeTestBackends.WinAppSdk;
+		return RuntimeTestBackends.WinAppSDK;
 #else
 		return RuntimeTestBackends.None;
 #endif

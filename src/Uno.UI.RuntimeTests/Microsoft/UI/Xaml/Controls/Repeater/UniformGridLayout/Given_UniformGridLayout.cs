@@ -19,7 +19,7 @@ public class Given_UniformGridLayout
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.TvOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)]
 	public async Task When_AdaptiveChildren_Then_DoesNotConstraintsThem()
 	{
 		using var template = new DynamicDataTemplate(() => new TextBlock
@@ -62,7 +62,7 @@ public class Given_UniformGridLayout
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_AvailableMinorSizeSmallerThanItem_Then_DoesNotThrow()
 	{
 		// Regression test for https://github.com/unoplatform/uno/issues/23366

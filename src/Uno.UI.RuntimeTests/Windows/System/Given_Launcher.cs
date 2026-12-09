@@ -10,7 +10,7 @@ public class Given_Launcher
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_LaunchFileAsync_Null_File()
 	{
 		Assert.ThrowsExactly<ArgumentNullException>(() => Launcher.LaunchFileAsync(null!));

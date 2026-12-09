@@ -15,7 +15,7 @@ public class Given_ApplicationLanguages
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void Test_Chinese_With_Script_Subtag()
 	{
 		ApplicationLanguages.PrimaryLanguageOverride = "zh-Hans-CN";
@@ -24,7 +24,7 @@ public class Given_ApplicationLanguages
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void Test_French_With_Script_Subtag()
 	{
 		ApplicationLanguages.PrimaryLanguageOverride = "fr-Latn-CA";
@@ -33,7 +33,7 @@ public class Given_ApplicationLanguages
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/13704")]
 	public void When_PrimaryLanguageOverride_Then_Culture_Unchanged()
 	{

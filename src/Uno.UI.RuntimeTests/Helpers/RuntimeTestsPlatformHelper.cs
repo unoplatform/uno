@@ -51,7 +51,7 @@ internal static class RuntimeTestsPlatformHelper
 	{
 		return singlePlatform switch
 		{
-			RuntimeTestPlatforms.WinAppSdk => IsWinAppSdk(),
+			RuntimeTestPlatforms.WinAppSDK => IsWinAppSDK(),
 			RuntimeTestPlatforms.Win32 => IsUnoPlatform() && IsWin32Host(),
 			RuntimeTestPlatforms.X11 => IsUnoPlatform() && IsX11Host(),
 			RuntimeTestPlatforms.MacOS => IsUnoPlatform() && IsMacOSHost(),
@@ -80,7 +80,7 @@ internal static class RuntimeTestsPlatformHelper
 		false;
 #endif
 
-	private static bool IsWinAppSdk() =>
+	private static bool IsWinAppSDK() =>
 #if WINAPPSDK
 		true;
 #else

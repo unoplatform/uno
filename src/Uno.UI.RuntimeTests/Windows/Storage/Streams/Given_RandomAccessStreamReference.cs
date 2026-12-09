@@ -86,7 +86,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_FromStream()
 		{
 			var temp = new MemoryStream();

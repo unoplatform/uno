@@ -39,7 +39,7 @@ public partial class Given_DependencyProperty
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_CreateDefaultValueCallback()
 	{
 		var myButton = new MyButton();
@@ -54,7 +54,7 @@ public partial class Given_DependencyProperty
 	private partial class CustomUserControl : UserControl { }
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_IsTabStop()
 	{
 		var customControl = new CustomControl();

@@ -12,7 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 public class Given_CubicBezierEasingFunction
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_AggressiveEaseOut_Then_MidpointNearOne()
 	{
 		// Reproduces the curve from https://github.com/unoplatform/uno/issues -- an
@@ -35,7 +35,7 @@ public class Given_CubicBezierEasingFunction
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_LinearControlPoints_Then_OutputEqualsInput()
 	{
 		// Control points on the line of identity should produce y == x.
@@ -52,7 +52,7 @@ public class Given_CubicBezierEasingFunction
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_CssEaseInOut_Then_MatchesReference()
 	{
 		// The classic CSS "ease-in-out" curve: (0.42, 0) (0.58, 1).

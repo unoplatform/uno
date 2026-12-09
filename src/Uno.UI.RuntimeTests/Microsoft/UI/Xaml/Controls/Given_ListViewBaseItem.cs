@@ -89,7 +89,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Rounded_Chrome_Single_Mode_Indicator_Enabled()
 	{
 #if HAS_UNO
@@ -192,7 +192,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // KeyboardHelper does not inject keys on WinAppSDK
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper does not inject keys on WinAppSDK
 	public async Task When_GamepadA_Pressed_But_Not_Enter()
 	{
 		var (_, item, recorder) = await Setup(ListViewSelectionMode.None, isItemClickEnabled: true);
@@ -252,7 +252,7 @@ public class Given_ListViewBaseItem
 	[TestMethod]
 	// WinUI flyouts size and place themselves for the last input device, and on WinAppSDK the injected touch can't be
 	// followed by an injected mouse move to restore it, so later flyout tests (Verify_MenuBarItem_Bounds) would open for touch.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Disabled_Clears_Touch_Flags()
 	{
 		var (_, item, recorder) = await Setup(ListViewSelectionMode.None, isItemClickEnabled: true);
@@ -312,7 +312,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_SelectionMode_Changes_Refresh_SelectionIndicator_States()
 	{
 #if HAS_UNO
@@ -332,7 +332,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Recycled_Clears_Interaction_State()
 	{
 #if HAS_UNO
@@ -367,7 +367,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Container_Prepared_Clears_Interaction_State()
 	{
 #if HAS_UNO
@@ -498,7 +498,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Touch_Holding_With_Reorder()
 	{
 #if HAS_UNO
@@ -532,7 +532,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Reordering_Over_Dragged_Item_Center_AutoPans()
 	{
 #if HAS_UNO
@@ -637,7 +637,7 @@ public class Given_ListViewBaseItem
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Touch_Holding_Then_Drag_Canceled_Clears_Holding()
 	{
 #if HAS_UNO

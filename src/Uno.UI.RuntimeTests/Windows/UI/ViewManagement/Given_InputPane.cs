@@ -335,7 +335,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.IOS)] // iOS CI: the content does not scroll back once the occlusion clears
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // iOS CI: the content does not scroll back once the occlusion clears
 	public async Task When_OccludedRect_Cleared_Then_Content_Restored()
 	{
 		var appPadding = new Thickness(10, 20, 30, 40);
@@ -470,7 +470,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Android)] // Android CI: the baseline is captured with the layout already shifted
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Android)] // Android CI: the baseline is captured with the layout already shifted
 	public async Task When_App_Ensured_Focused_Element_In_View_Then_Layout_Untouched()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom", VerticalAlignment = VerticalAlignment.Bottom };
@@ -539,7 +539,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Opened_While_Occluded_Then_Placed_Above_Occlusion()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.25);
@@ -571,7 +571,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Field_Focused_Then_Flyout_Moved_Above_Occlusion()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.25);
@@ -615,7 +615,7 @@ public class Given_InputPane
 	[RequiresFullWindow]
 	[DataRow(true)]
 	[DataRow(false)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Taller_Than_Area_Above_Occlusion_Then_Resized_To_Fit(bool occludeBeforeOpening)
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.6);
@@ -673,7 +673,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Fits_No_Side_Of_Visible_Button_Then_Resized_To_Fit()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.6, buttonTop: WindowHeight * 0.2);
@@ -724,7 +724,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Resized_Flyout_Reopened_While_Occluded_Then_Resized_Again()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.6);
@@ -766,7 +766,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Resized_Flyout_Content_Widens_Then_Presenter_Widens()
 	{
 		var widening = new Border { Width = 160, Height = 20 };

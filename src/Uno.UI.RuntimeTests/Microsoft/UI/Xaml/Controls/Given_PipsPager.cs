@@ -24,7 +24,7 @@ public partial class Given_PipsPager
 	[RunsOnUIThread]
 	// Wasm excluded: render-loop-driven BringIntoView scroll stalls under the headless xvfb browser (flaky). #23524
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Wasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)]
 	public async Task When_SelectedIndex_Beyond_MaxVisiblePips_All_Visible_Pips_Are_Realized()
 	{
 		// Repro for the trailing-pips-disappear bug: with NumberOfPages > MaxVisiblePips,
@@ -188,7 +188,7 @@ public partial class Given_PipsPager
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // IsVirtualizationEnabled is MUX_PREVIEW, not public on WinAppSDK
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // IsVirtualizationEnabled is MUX_PREVIEW, not public on WinAppSDK
 	public async Task When_WrapMode_Changes_Virtualization_Follows()
 	{
 #if HAS_UNO

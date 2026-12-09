@@ -9,7 +9,7 @@ namespace Uno.UI.RuntimeTests.Tests.WinRT_Interop;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class Given_WindowNative
 {
 	[TestMethod]

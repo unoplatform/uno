@@ -14,7 +14,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // https://github.com/unoplatform/uno/issues/22862
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // https://github.com/unoplatform/uno/issues/22862
 		public void When_GetForCurrentThreadFromDispatcher()
 		{
 			Assert.IsNotNull(DispatcherQueue.GetForCurrentThread());
@@ -29,7 +29,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_NativeDispatcherSynchronizationContext_Continuation_Scheduling()
 		{
 			var list = new List<int>();

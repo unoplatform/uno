@@ -647,7 +647,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // WinUI stops notifying when one of two handlers is removed.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI stops notifying when one of two handlers is removed.
 		public async Task When_One_Of_Two_SnapPointsChanged_Handlers_Removed()
 		{
 			var child = new Border { Width = 10, Height = 10 };

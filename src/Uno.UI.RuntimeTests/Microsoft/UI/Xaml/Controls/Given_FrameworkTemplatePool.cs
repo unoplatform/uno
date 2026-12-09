@@ -110,7 +110,7 @@ public class Given_FrameworkTemplatePool
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task TestTextBox()
 	{
 		using (FeatureConfigurationHelper.UseTemplatePooling())

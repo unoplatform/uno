@@ -28,7 +28,7 @@ public class Given_Hyperlink
 	[DataRow(false, false, "#FF0078D7")]
 	[DataRow(true, true, "#FFA6D8FF")]
 	[DataRow(false, true, "#FF004275")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task TestSimpleHyperlink(bool useDark, bool useFluent, string expectedColorCode)
 	{
 		using var _ = new AccentColorOverride();
@@ -167,7 +167,7 @@ public class Given_Hyperlink
 	[DataRow(false, false, "#FF0078D7")]
 	[DataRow(true, true, "#FFA6D8FF")]
 	[DataRow(false, true, "#FF004275")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task TestNotInheritedFromTextBlock(bool useDark, bool useFluent, string expectedColorCode)
 	{
 		using var _ = new AccentColorOverride();

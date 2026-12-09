@@ -24,7 +24,7 @@ public partial class Given_PersonPicture
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16006")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task TestInitialsTextBlockFontFamily()
 	{
 		var personPicture = new MyPersonPicture();

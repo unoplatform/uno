@@ -18,7 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// These are WinUI-parity tests (ElementNotEnabledException is standard WinUI API).
 	/// </summary>
 	[TestClass]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public class Given_DisabledActionException
 	{
 		private const int UIA_E_ELEMENTNOTENABLED = unchecked((int)0x80040200);

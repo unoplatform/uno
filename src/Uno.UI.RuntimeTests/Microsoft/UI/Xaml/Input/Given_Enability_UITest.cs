@@ -20,7 +20,7 @@ public class Given_Enability_UITest
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_ButtonDisabled_Then_NoPointerEvents()
 	{
 		var output = new TextBlock();
@@ -45,7 +45,7 @@ public class Given_Enability_UITest
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_ButtonDisabling_Then_NoMorePointerEvents()
 	{
 		var output = new TextBlock();

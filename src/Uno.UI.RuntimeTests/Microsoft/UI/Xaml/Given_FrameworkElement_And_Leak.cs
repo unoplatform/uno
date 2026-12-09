@@ -39,7 +39,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		private const DynamicallyAccessedMemberTypes TypeRequirements = ActivatableDataRowAttribute.TypeRequirements;
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[ActivatableDataRow(typeof(XamlEvent_Leak_UserControl), 15)]
 		[ActivatableDataRow(typeof(XamlEvent_Leak_UserControl_xBind), 15)]
 		[ActivatableDataRow(typeof(XamlEvent_Leak_UserControl_xBind_Event), 15)]

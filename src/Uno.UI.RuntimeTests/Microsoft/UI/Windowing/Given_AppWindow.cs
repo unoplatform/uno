@@ -388,7 +388,7 @@ public class Given_AppWindow
 	[TestMethod]
 	[CombinatorialData]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21435")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.WinAppSdk)] // Skia/X11: Fail in CI (#21194)
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.WinAppSDK)] // Skia/X11: Fail in CI (#21194)
 	public async Task When_Change_Window_State_Before_Activate(OverlappedPresenterState state)
 	{
 		AssertSizingSupport();
@@ -514,7 +514,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Minimized_Then_Window_Keeps_Its_Bounds()
 	{
 		AssertPositioningSupport();
@@ -741,7 +741,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Maximized_Then_Each_Event_Is_Raised_Once_In_Order()
 	{
 		AssertPositioningSupport();
@@ -753,7 +753,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Restored_Then_Each_Event_Is_Raised_Once_In_Order()
 	{
 		AssertPositioningSupport();
@@ -772,7 +772,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Resized_Then_Each_Event_Is_Raised_Once_In_Order()
 	{
 		AssertSizingSupport();

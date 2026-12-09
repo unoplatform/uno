@@ -23,7 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSdk)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(AutomationTextEditChangeType.None)]
 		[DataRow(AutomationTextEditChangeType.AutoCorrect)]
 		[DataRow(AutomationTextEditChangeType.Composition)]

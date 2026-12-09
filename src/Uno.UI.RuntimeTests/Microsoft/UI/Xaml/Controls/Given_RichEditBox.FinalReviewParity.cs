@@ -48,7 +48,7 @@ public partial class Given_RichEditBox
 	[DataRow(LetterCase.Upper, "a\U00010428z", "a\U00010400z")]
 	[DataRow(LetterCase.Lower, "a\U00010400z", "a\U00010428z")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Managed_ChangeCase_Maps_Supplementary_Runes_Without_Moving_The_Range(
 		LetterCase letterCase,
 		string input,

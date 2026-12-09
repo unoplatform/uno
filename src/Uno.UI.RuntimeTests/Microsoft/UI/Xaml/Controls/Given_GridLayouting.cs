@@ -81,7 +81,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Element()
 	{
 		using var _ = new AssertionScope();
@@ -104,7 +104,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Element_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center()
 	{
 		using var _ = new AssertionScope();
@@ -137,7 +137,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Elements_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -183,7 +183,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Colums_And_One_Row_And_No_Size_Spec()
 	{
 		using var _ = new AssertionScope();
@@ -218,7 +218,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Colums_And_One_Row_And_No_Size_Spec()
 	{
 		using var _ = new AssertionScope();
@@ -259,7 +259,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Colums_And_One_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -313,7 +313,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Colums_And_One_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Stretch_And_Padding()
 	{
 		using var _ = new AssertionScope();
@@ -364,7 +364,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Colums_And_One_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_With_ColumnSpan_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -418,7 +418,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Rows_And_One_Column_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_With_RowSpan_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -471,7 +471,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Rows_And_One_Column_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -523,7 +523,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Rows_And_One_Column_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Stretch_And_Padding()
 	{
 		using var _ = new AssertionScope();
@@ -576,7 +576,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Colums_And_Two_Rows_And_No_Size_Spec()
 	{
 		using var _ = new AssertionScope();
@@ -646,7 +646,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Colums_And_Two_Rows_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -733,7 +733,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RequiresScaling(1f)]
 	public void When_Grid_Has_Two_Star_Uneven_Colums_And_One_Row()
 	{
@@ -780,7 +780,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Absolute_Column_And_One_Star_Column_And_One_Row()
 	{
 		using var _ = new AssertionScope();
@@ -829,7 +829,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Variable_Sized_Element_With_ColSpan_and_Three_Columns()
 	{
 		using var _ = new AssertionScope();
@@ -869,7 +869,7 @@ public partial class Given_GridLayouting
 
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Variable_Sized_Element_With_ColSpan_and_One_Auto_Columns()
 	{
 		using var _ = new AssertionScope();
@@ -924,7 +924,7 @@ public partial class Given_GridLayouting
 
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Element_With_ColSpan_and_Three_Columns()
 	{
 		using var _ = new AssertionScope();
@@ -956,7 +956,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Three_Element_With_ColSpan_and_Four_Progressing_Columns()
 	{
 		using var _ = new AssertionScope();
@@ -1020,7 +1020,7 @@ public partial class Given_GridLayouting
 
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_One_Element_With_ColSpan_and_RowSpan_and_Three_Columns()
 	{
 		using var _ = new AssertionScope();
@@ -1057,7 +1057,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RequiresScaling(1f)]
 	public void When_Grid_Has_One_Element_With_ColSpan_and_RowSpan_and_Three_Columns_And_Middle()
 	{
@@ -1094,7 +1094,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RequiresScaling(1f)]
 	public void When_Grid_Has_One_Element_With_ColSpan_Overflow_and_Three_Columns()
 	{
@@ -1127,7 +1127,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RequiresScaling(1f)]
 	public async Task When_Grid_RowCollection_Changes()
 	{
@@ -1176,7 +1176,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RequiresScaling(1f)]
 	public async Task When_Grid_ColumnCollection_Changes()
 	{
@@ -1264,7 +1264,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_Columns_And_VerticalAlignment_Top()
 	{
 		using var _ = new AssertionScope();
@@ -1299,7 +1299,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_StarColums_One_Variable_Column_And_Two_StarRows_One_Variable_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered()
 	{
 		using var _ = new AssertionScope();
@@ -1362,7 +1362,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Grid_Has_Two_StarColums_One_Variable_Column_And_Two_StarRows_One_Variable_Row_And_MinWidth_MinHeight_VerticalAlignment_Top_HorizontalAlignment_Center_And_Child_Stretched_And_Centered_With_RowSpan_And_ColumnSpan()
 	{
 		using var _ = new AssertionScope();
@@ -1445,7 +1445,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Row_Out_Of_Range()
 	{
 		using var _ = new AssertionScope();
@@ -1644,7 +1644,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_Margin_5()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -1684,7 +1684,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_Margin_1234()
 	{
 		var SUT = new Grid
@@ -1728,7 +1728,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_Margin_1234_Size8()
 	{
 		using var _ = new AssertionScope();
@@ -1783,7 +1783,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_Margin_Center_And_Center()
 	{
 		using var _ = new AssertionScope();
@@ -1836,7 +1836,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_Margin_Center_And_Bottom()
 	{
 		using var _ = new AssertionScope();
@@ -1893,7 +1893,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_Margin_Center_And_Top()
 	{
 		using var _ = new AssertionScope();
@@ -1943,7 +1943,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Fixed_Size_Child_With_Margin_Right_And_Stretch()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -1997,7 +1997,7 @@ public partial class Given_GridLayouting
 #endif
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Auto_Columns_and_one_star_and_two_children()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2027,7 +2027,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Two_Auto_Columns_two_children()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2057,7 +2057,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Auto_and_one_abs_and_one_star_and_three_children()
 	{
 		using var _ = new AssertionScope();
@@ -2098,7 +2098,7 @@ public partial class Given_GridLayouting
 
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Nine_grid_and_one_auto_cell_and_three_children()
 	{
 		using var _ = new AssertionScope();
@@ -2143,7 +2143,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Quad_two_auto_and_four_children()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2191,7 +2191,7 @@ public partial class Given_GridLayouting
 
 	[TestMethod]
 	[RequiresScaling(1f)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Nine_grid_and_one_auto_cell_and_four_children()
 	{
 		using var _ = new AssertionScope();
@@ -2243,7 +2243,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Three_Rows_One_Auto_Two_Fixed_And_Row_Span_Full()
 	{
 		using var _ = new AssertionScope();
@@ -2284,7 +2284,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Three_Colums_One_Auto_Two_Fixed_And_Column_Span_Full()
 	{
 		using var _ = new AssertionScope();
@@ -2325,7 +2325,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalTopAlignment_and_Fixed_Height()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2353,7 +2353,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalBottomAlignment_and_Fixed_Height()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2382,7 +2382,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalCenterAlignment_and_Fixed_Height()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2412,7 +2412,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_HorizontalLeftAlignment_and_Fixed_Width()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2441,7 +2441,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_HorizontalRightAlignment_and_Fixed_Width()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2471,7 +2471,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_HorizontalCenterAlignment_and_Fixed_Width()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2502,7 +2502,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalTopAlignment_and_Variable_Height()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2530,7 +2530,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalCenterAlignment_and_Variable_Height()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2559,7 +2559,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_HorizontalStretchAlignment_and_MaxWidth()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2587,7 +2587,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalStretchAlignment_and_MaxHeight()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2617,7 +2617,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_With_VerticalCenterAlignment_HorizontalCenterAlignment_and_Variable_Height_and_Variable_Width()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2647,7 +2647,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_Centered_And_Auto_row_And_Fixed_Column()
 	{
 		var SUT = new Grid() { Name = "test" };
@@ -2686,7 +2686,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RequiresScaling(1f)]
 	public void When_One_Child_Centered_And_Auto_row_And_Star_Column()
 	{
@@ -2843,7 +2843,7 @@ public partial class Given_GridLayouting
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_One_Child_and_Measure_Bigger_than_arrange()
 	{
 		var SUT = new Grid() { Name = "test" };

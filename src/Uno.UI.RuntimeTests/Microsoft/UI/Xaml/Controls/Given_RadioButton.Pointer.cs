@@ -18,7 +18,7 @@ partial class Given_RadioButton
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_Tapped_Selects_And_Respects_IsEnabled()
 	{
 		var rb1 = new RadioButton { Content = "RadioButton 1" };
@@ -66,7 +66,7 @@ partial class Given_RadioButton
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_Tapped_Twice_Does_Not_Uncheck()
 	{
 		var rb1 = new RadioButton { Content = "RadioButton 1" };
@@ -105,7 +105,7 @@ partial class Given_RadioButton
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk | RuntimeTestPlatforms.Islands)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Islands)]
 	public async Task When_IsEnabled_Toggled_State_Is_Preserved()
 	{
 		var rb1 = new RadioButton { Content = "RadioButton 1" };

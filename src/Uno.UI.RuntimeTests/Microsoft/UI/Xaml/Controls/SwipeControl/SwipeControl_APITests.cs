@@ -33,7 +33,7 @@ using Private.Infrastructure;
 namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 {
 	[TestClass]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)] // The test cleanup seems to be failing
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // The test cleanup seems to be failing
 	public class SwipeControlTests : MUXApiTestBase
 	{
 		[TestMethod]

@@ -43,7 +43,7 @@ The `PlatformConditionAttribute` allows you to specify which platforms a test sh
 ```csharp
 // Exclude test from WinUI
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSdk)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public void When_Test_That_Fails_On_WinUI()
 {
     // Test implementation
@@ -70,7 +70,7 @@ public void When_Test_Not_Supported_On_Mobile()
 
 The `RuntimeTestPlatforms` enum includes the following platforms:
 
-- **WinAppSDK**: `WinAppSdk`, the WinUI head, where WinUI itself draws the UI. Exclude it for tests of Uno Platform-specific behavior.
+- **WinAppSDK**: `WinAppSDK`, the WinUI head, where WinUI itself draws the UI. Exclude it for tests of Uno Platform-specific behavior.
 - **Uno Platform targets**: `Win32`, `X11`, `Wayland`, `MacOS`, `Islands`, `FrameBuffer`, `Wasm`, `Android`, `IOS`, `TvOS`
 - **Combined platforms**:
   - `UIKit` (IOS | TvOS)
@@ -83,8 +83,8 @@ The `RuntimeTestPlatforms` enum includes the following platforms:
 A platform says nothing about the renderer: every Uno Platform target draws through Skia or WebGPU, selected at startup. When a test depends on the renderer, condition it on the backend with `[BackendCondition]` and `RuntimeTestBackends`:
 
 - `Skia`, `WebGpu`: the Uno Platform renderers
-- `WinAppSdk`: WinUI's own compositor, on the WinAppSDK head
-- `UnoPlatform` (Skia | WebGpu), `All` (UnoPlatform | WinAppSdk)
+- `WinAppSDK`: WinUI's own compositor, on the WinAppSDK head
+- `UnoPlatform` (Skia | WebGpu), `All` (UnoPlatform | WinAppSDK)
 
 For a feature that is broken on one renderer, exclude that renderer, so the test keeps running everywhere else, WinAppSDK included. `[BackendCondition]` combines with `[PlatformCondition]`:
 
