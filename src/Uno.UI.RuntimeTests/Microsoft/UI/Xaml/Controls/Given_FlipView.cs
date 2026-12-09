@@ -496,6 +496,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26373")]
+		// Native WinUI's FlipView does not scroll its ScrollingHost by pixel offset, so the offset check below only applies to Uno's FlipView.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		[DataRow(false, false)]
 		[DataRow(false, true)]
 		[DataRow(true, false)]
