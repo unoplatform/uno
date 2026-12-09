@@ -229,6 +229,8 @@ public class Given_TextBlock_SelectionManager
 	[Timeout(60_000)]
 	[DataRow(false, "CaptureLost")]
 	[DataRow(false, "SelectionToggled")]
+	[DataRow(true, "CaptureLost")]
+	[DataRow(true, "SelectionToggled")]
 	public async Task When_Capture_Lost_Then_Hover_Does_Not_Select(bool richTextBlock, string how)
 	{
 		var (sut, selectedText, setSelectable) = CreateTextOrRich("hello world again", richTextBlock);

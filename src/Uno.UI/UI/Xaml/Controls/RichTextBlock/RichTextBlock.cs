@@ -313,6 +313,11 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				manager.OnPointerReleased(that, e, view);
 			}
+			else
+			{
+				// Uno: a press that ends without a release passed to the manager ends its drag, or a later hover would select.
+				that._pSelectionManager?.OnPressEndedWithoutRelease();
+			}
 
 			that.OnPointerReleasedForSelectionFlyout(e);
 			e.Handled |= that.IsTextSelectionEnabled;
@@ -338,11 +343,22 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		};
 
+		// The drag's capture is lost: the release won't reach the manager. Registered for handled events too, as WinUI's
+		// OnPointerCaptureLost is a class handler, and the capture-lost an explicit release raises can arrive handled.
+		private static readonly PointerEventHandler OnSelectionCaptureLost = (sender, e) =>
+		{
+			if (sender is RichTextBlock that && that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+			{
+				manager.OnPressEndedWithoutRelease();
+			}
+		};
+
 		// A press the system cancels gets no release either.
 		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
 		{
 			if (sender is RichTextBlock that)
 			{
+				that._pSelectionManager?.OnPressEndedWithoutRelease();
 				that._flyoutController?.OnPressEndedWithoutRelease();
 			}
 		};
@@ -523,6 +539,7 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
 					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
 				}
@@ -534,6 +551,7 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
 					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}

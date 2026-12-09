@@ -417,7 +417,12 @@ namespace Microsoft.UI.Xaml.Controls
 					CreateTextSelectionManager();
 				}
 			}
-			else if (_pSelectionManager is not null && !((ITextSelectionManagerOwner)this).IsHighContrast)
+			else if (_pSelectionManager is not null && ((ITextSelectionManagerOwner)this).IsHighContrast)
+			{
+				// The back plate keeps the manager; a drag in progress ends, as its release won't reach it.
+				_pSelectionManager.OnPressEndedWithoutRelease();
+			}
+			else if (_pSelectionManager is not null)
 			{
 				// CRichTextBlock drops the manager once neither selection nor the back plate needs it.
 				TextSelectionManager.Destroy(ref _pSelectionManager);
