@@ -186,6 +186,7 @@ Describe 'New-SyncPr' {
 		$pr = New-SyncPr -Area $Area -TargetTag 'winui3/release/2.6.5' -Report (New-Report) -IssueNumber 7
 		$pr.Body | Should -Match ([regex]::Escape('<!-- winui-sync:foo -->'))
 		$pr.Body | Should -Match '## PR Type:'
+		$pr.Body | Should -Match ([regex]::Escape('- [x] 🪟 WinUI port or alignment'))
 		$pr.Body | Should -Match '## What changed\?'
 		$pr.Body | Should -Match '## PR Checklist'
 	}

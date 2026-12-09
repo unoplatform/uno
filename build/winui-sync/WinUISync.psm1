@@ -975,7 +975,7 @@ function New-SyncPr {
 		''
 		'## PR Type:'
 		''
-		'💬 Other: automated sync of ported WinUI code'
+		'- [x] 🪟 WinUI port or alignment'
 		''
 		'## What changed? 🚀'
 		''

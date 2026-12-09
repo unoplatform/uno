@@ -66,7 +66,12 @@ test('the legacy format ignores the old commented-out label list', () => {
 	assert.deepEqual(parsePrType(body), { found: true, types: [], format: 'legacy', error: 'none' });
 });
 
-test('the WinUI sync bot body parses as other', () => {
+test('the WinUI sync bot body parses as a WinUI port', () => {
+	const body = '**GitHub Issue:** closes #7\n\n## PR Type:\n\n- [x] 🪟 WinUI port or alignment\n\n## What changed? 🚀';
+	assert.deepEqual(parsePrType(body).types, ['winui']);
+});
+
+test('the previous WinUI sync bot body parses as other', () => {
 	const body = '**GitHub Issue:** closes #7\n\n## PR Type:\n\n💬 Other: automated sync of ported WinUI code\n\n## What changed? 🚀';
 	assert.deepEqual(parsePrType(body).types, ['other']);
 });
