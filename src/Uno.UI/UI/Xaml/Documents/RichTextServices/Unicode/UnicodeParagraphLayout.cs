@@ -207,23 +207,6 @@ internal sealed class UnicodeParagraphLayout
 			null);
 	}
 
-	// TextStore::DetermineParagraphTextReadingOrder reads one direction for the whole paragraph, even past a LineBreak,
-	// where the engine would detect each line's own. Null where the engine detects the same. It drops a run without text,
-	// so it doesn't see that run's mark.
-	private FlowDirection? DetectParagraphDirection()
-	{
-		foreach (var inline in _inlines)
-		{
-			var text = inline.GetText();
-			if (text.Length == 0 ? HasDirectionMark(inline) : UnicodeText.HasParagraphSeparator(text))
-			{
-				return GetContentDirection();
-			}
-		}
-
-		return null;
-	}
-
 	// The first strong character sets the direction, and a run's mark is one. A mark has the control's direction, which is
 	// also the direction of text without a strong character, so only the text before the first mark is read.
 	private FlowDirection GetContentDirection()
@@ -246,8 +229,10 @@ internal sealed class UnicodeParagraphLayout
 			TrimmingWidth = Trimming == TextTrimming.None ? null : (float)TrimmingWidth,
 			ForcedEllipsisLine = forcedEllipsisLine,
 			InlineContainers = _containers.Length == 0 ? null : GetInlineObjectInfo,
-			// TextStore::Initialize: the paragraph reads in the flow direction unless TextReadingOrder is DetectFromContent.
-			ParagraphDirection = LayoutKey.DetectReadingOrder ? DetectParagraphDirection() : LayoutKey.FlowDirection,
+			// TextStore::Initialize: the paragraph reads in the flow direction unless TextReadingOrder is DetectFromContent,
+			// which reads one direction for the whole paragraph.
+			ParagraphDirection = LayoutKey.DetectReadingOrder ? null : LayoutKey.FlowDirection,
+			DetectDirectionOnce = LayoutKey.DetectReadingOrder,
 			SpaceAsTextBlock = true,
 		};
 
