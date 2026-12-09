@@ -30,9 +30,12 @@
 		<_UnoProjectSystemPackageReference Include="Uno.WinUI.DevServer" ProjectSystem="true" Condition="$(Optimize) != 'true'" />
 	</ItemGroup>
 
-	<!-- When to reference it: _UnoHotTestingReferenced (Uno.Common.targets). The tests that use it are excluded from the builds without it (Uno.DefaultItems.targets). -->
+	<!--
+		When to reference it: _UnoHotTestingReferenced (Uno.Common.targets). The tests that use it are excluded from the builds without it (Uno.DefaultItems.targets).
+		Publish="true": PrivateAssets="all" alone also excludes a package from publish, and Android and iOS apps are packaged from their publish assets.
+	-->
 	<ItemGroup Condition=" '$(_UnoHotTestingReferenced)' == 'true' ">
-		<_UnoProjectSystemPackageReference Include="Uno.HotTesting" ProjectSystem="true" PrivateAssets="all" />
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting" ProjectSystem="true" PrivateAssets="all" Publish="true" />
 	</ItemGroup>
 
 	<Choose>
