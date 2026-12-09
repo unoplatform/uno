@@ -2,7 +2,7 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.Windows.ApplicationModel.Resources;
 
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+#if false || false || false || false || false || false
 [global::Uno.NotImplemented]
 #endif
 public partial class ResourceManager : global::Microsoft.Windows.ApplicationModel.Resources.IResourceManager
@@ -17,13 +17,7 @@ public partial class ResourceManager : global::Microsoft.Windows.ApplicationMode
 		}
 	}
 #endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public ResourceManager()
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.Windows.ApplicationModel.Resources.ResourceManager", "ResourceManager()");
-	}
-#endif
+	// Skipping already declared method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.ResourceManager()
 	// Forced skipping of method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.ResourceManager()
 #if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
 	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
@@ -33,13 +27,7 @@ public partial class ResourceManager : global::Microsoft.Windows.ApplicationMode
 	}
 #endif
 	// Forced skipping of method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.ResourceManager(string)
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public global::Microsoft.Windows.ApplicationModel.Resources.ResourceContext CreateResourceContext()
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.Windows.ApplicationModel.Resources.ResourceManager", "CreateResourceContext()");
-	}
-#endif
+	// Skipping already declared method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.CreateResourceContext()
 	// Forced skipping of method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.ResourceNotFound.add
 	// Forced skipping of method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.ResourceNotFound.remove
 	// Forced skipping of method Microsoft.Windows.ApplicationModel.Resources.ResourceManager.MainResourceMap.get

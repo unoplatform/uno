@@ -42,5 +42,36 @@ namespace Uno.UI.Tests.Windows_ApplicationModel_Resources
 			context.QualifierValues["Language"].Should().Be(language);
 			context.QualifierValues["LayoutDirection"].Should().Be(expected);
 		}
+
+		[TestMethod]
+		public void When_GetForCurrentView_Then_EachCallReturnsAnIndependentSnapshot()
+		{
+			var first = ResourceContext.GetForCurrentView();
+			first.Languages = ["ar-SA"];
+
+			var second = ResourceContext.GetForCurrentView();
+
+			second.Should().NotBeSameAs(first);
+			second.QualifierValues["LayoutDirection"].Should().NotBe("RTL");
+		}
+
+		[TestMethod]
+		[DataRow("")]
+		[DataRow(null)]
+		public void When_EmptyLanguageTag_Then_LayoutDirectionIsLtr(string language)
+		{
+			var context = new ResourceContext { Languages = [language] };
+
+			context.QualifierValues["LayoutDirection"].Should().Be("LTR");
+		}
+
+		[TestMethod]
+		public void When_UnknownLanguageTag_Then_LayoutDirectionIsLtr()
+		{
+			var context = new ResourceContext { Languages = ["not a language"] };
+
+			context.QualifierValues["LayoutDirection"].Should().Be("LTR");
+			new ResourceContext { Languages = ["not a language"] }.QualifierValues["LayoutDirection"].Should().Be("LTR");
+		}
 	}
 }
