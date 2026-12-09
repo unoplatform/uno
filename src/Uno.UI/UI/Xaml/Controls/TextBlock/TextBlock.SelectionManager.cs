@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Controls.Text.Core;
 using Microsoft.UI.Xaml.Documents;
@@ -98,6 +99,11 @@ partial class TextBlock : ITextSelectionManagerOwner, ITextSelectionFlyoutOwner
 		if (SelectionChanged is not null)
 		{
 			_ = DispatcherQueue.TryEnqueue(() => SelectionChanged?.Invoke(this, new RoutedEventArgs(this)));
+		}
+
+		if (AutomationPeer.ListenerExistsHelper(AutomationEvents.TextPatternOnTextSelectionChanged) && GetOrCreateAutomationPeer() is { } peer)
+		{
+			peer.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
 		}
 	}
 

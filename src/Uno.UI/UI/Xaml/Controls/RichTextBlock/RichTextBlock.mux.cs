@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.System;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.BlockLayout;
 using Microsoft.UI.Xaml.Documents.RichTextServices;
@@ -656,6 +657,12 @@ namespace Microsoft.UI.Xaml.Controls
 			InvalidateInlineAndRequireRepaint();
 			SelectedTextCache.OnSelectionChanged(this, SelectedTextProperty);
 			RaiseSelectionChanged();
+
+			// CRichTextBlock::RaiseSelectionChangedEvent
+			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.TextPatternOnTextSelectionChanged) && GetOrCreateAutomationPeer() is { } peer)
+			{
+				peer.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+			}
 		}
 
 		bool ISelectedTextSource.HasSelection => Selection.start != Selection.end;
