@@ -734,7 +734,9 @@ public partial class DependencyObject
 				(propertyValue is ICollection || propertyValue is DependencyObjectCollectionBase)
 			)
 			{
-				foreach (var innerValue in new DependencyObjectItems(dependencyObjectCollection))
+				// MUX: CDOCollection::NotifyThemeChangedCore walks a copy, since an item may change the
+				// collection while it updates its theme resources.
+				foreach (var innerValue in new DependencyObjectItems(dependencyObjectCollection.ToArray()))
 				{
 					UpdateResourceBindingsIfNeeded((DependencyObject)innerValue, updateReason, resourceContextProvider);
 				}
@@ -742,7 +744,7 @@ public partial class DependencyObject
 
 			if (propertyValue is IAdditionalChildrenProvider updateable)
 			{
-				foreach (var innerValue in new DependencyObjectItems(updateable.GetAdditionalChildObjects()))
+				foreach (var innerValue in new DependencyObjectItems(updateable.GetAdditionalChildObjects().ToArray()))
 				{
 					UpdateResourceBindingsIfNeeded((DependencyObject)innerValue, updateReason, resourceContextProvider);
 				}
