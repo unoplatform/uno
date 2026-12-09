@@ -500,10 +500,10 @@ internal sealed partial class TextAdapter : ITextProvider
 		_ => null,
 	};
 
-	// Helper to get the TextSelectionManager specific to the different control. A TextBlock selects without one yet, so
-	// its text pattern reports no selection support, as before.
+	// Helper to get the TextSelectionManager specific to the different control.
 	internal static TextSelectionManager? GetSelectionManager(FrameworkElement? pObject) => pObject switch
 	{
+		TextBlock pTbl => pTbl.GetSelectionManager(),
 		RichTextBlock pRTbl => pRTbl.GetSelectionManager(),
 		RichTextBlockOverflow pRTblo => pRTblo.GetMaster()?.GetSelectionManager(),
 		_ => null,

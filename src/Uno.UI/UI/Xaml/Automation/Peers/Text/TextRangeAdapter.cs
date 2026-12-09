@@ -785,6 +785,9 @@ internal sealed partial class TextRangeAdapter : ITextRangeProvider
 
 		switch (_pTextOwner)
 		{
+			case TextBlock pTbl:
+				pTbl.Select(_pStartTextPointer, _pEndTextPointer);
+				break;
 			case RichTextBlock pRTbl:
 				pRTbl.Select(_pStartTextPointer, _pEndTextPointer);
 				break;

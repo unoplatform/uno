@@ -704,6 +704,26 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("world", selection![0].GetText(-1));
 		}
 
+		// CTextAdapter::GetSupportedTextSelection: Single once the block selects (CTextBlock::GetSelectionManager), and a
+		// range's Select selects through it (TextRangeAdapter::Select).
+		[TestMethod]
+		public async Task When_TextBlock_TextPattern_Supports_Selection()
+		{
+			var sut = CreateBlock("Hello world");
+			await LoadAsync(sut);
+			Assert.AreEqual(SupportedTextSelection.None, GetTextProvider(sut).SupportedTextSelection, "A TextBlock that doesn't select");
+
+			sut.IsTextSelectionEnabled = true;
+			await UITestHelper.WaitForRender();
+			var provider = GetTextProvider(sut);
+			Assert.AreEqual(SupportedTextSelection.Single, provider.SupportedTextSelection, "A selectable TextBlock");
+
+			var range = provider.DocumentRange;
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, 6);
+			range.Select();
+			Assert.AreEqual("world", sut.SelectedText);
+		}
+
 		private static string Escape(string text) => text.Replace("\r", "\\r").Replace("\n", "\\n");
 	}
 }
