@@ -22,7 +22,10 @@ internal sealed partial class Win32NativeAotWebView : ISupportsDocumentCreatedSc
 		_nativeWebView.add_DOMContentLoaded(
 			new WebView2.Utilities.CoreWebView2DOMContentLoadedEventHandler((_, _) =>
 			{
-				if (weakRef.TryGetTarget(out var target)) target.DOMContentLoaded?.Invoke(target, EventArgs.Empty);
+				if (weakRef.TryGetTarget(out var target))
+				{
+					target.DOMContentLoaded?.Invoke(target, EventArgs.Empty);
+				}
 			}),
 			ref eventToken
 		).ThrowOnError();
@@ -30,7 +33,10 @@ internal sealed partial class Win32NativeAotWebView : ISupportsDocumentCreatedSc
 
 	public unsafe Task<string> AddScriptToExecuteOnDocumentCreatedAsync(string javaScript, CancellationToken ct)
 	{
-		var tcs = new TaskCompletionSource<string>();
+		// RunContinuationsAsynchronously: the handler runs inside the WebView2 completion callback.
+		// ct is not observed: the script is registered by the synchronous call below and stays registered, so
+		// cancelling could only withhold the id needed to remove it (as for a forwarded pending script).
+		var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
 		fixed (char* p_javaScript = javaScript)
 		{
 			_nativeWebView.AddScriptToExecuteOnDocumentCreated(
@@ -56,19 +62,25 @@ internal sealed partial class Win32NativeAotWebView : ISupportsDocumentCreatedSc
 	public unsafe void RemoveScriptToExecuteOnDocumentCreated(string id)
 	{
 		fixed (char* p_id = id)
+		{
 			_nativeWebView.RemoveScriptToExecuteOnDocumentCreated(new PWSTR(p_id)).ThrowOnError();
+		}
 	}
 
 	public unsafe void PostWebMessageAsJson(string webMessageAsJson)
 	{
 		fixed (char* p_webMessageAsJson = webMessageAsJson)
+		{
 			_nativeWebView.PostWebMessageAsJson(new PWSTR(p_webMessageAsJson)).ThrowOnError();
+		}
 	}
 
 	public unsafe void PostWebMessageAsString(string webMessageAsString)
 	{
 		fixed (char* p_webMessageAsString = webMessageAsString)
+		{
 			_nativeWebView.PostWebMessageAsString(new PWSTR(p_webMessageAsString)).ThrowOnError();
+		}
 	}
 }
 
