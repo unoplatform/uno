@@ -1016,6 +1016,90 @@ public class Given_ListBox
 #if WINAPPSDK
 	[Ignore("KeyboardHelper.PressKeySequence raises the key events on Uno only.")]
 #endif
+	public async Task When_Extended_And_Unrelated_Item_Replaced_Then_Anchor_Kept()
+	{
+		var source = new ObservableCollection<string>(Enumerable.Range(0, 8).Select(i => $"Item {i}"));
+		var sut = new ListBox { Width = 200, ItemsSource = source, SelectionMode = SelectionMode.Extended };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+
+			sut.SelectedIndex = 0;
+			var result = await FocusManager.TryFocusAsync(sut.ContainerFromIndex(0), FocusState.Keyboard);
+			Assert.IsTrue(result.Succeeded);
+			await WindowHelper.WaitForIdle();
+
+			await KeyboardHelper.Down();
+			await KeyboardHelper.Down();
+			AssertSelected(sut, 2);
+
+			source[6] = "Replaced";
+			await WindowHelper.WaitForIdle();
+			result = await FocusManager.TryFocusAsync(sut.ContainerFromIndex(2), FocusState.Keyboard);
+			Assert.IsTrue(result.Succeeded);
+			await WindowHelper.WaitForIdle();
+
+			// The range still starts at the anchor, item 2.
+			await KeyboardHelper.PressKeySequence("$d$_shift#$d$_down#$u$_down#$u$_shift");
+			AssertSelected(sut, 2, 3);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+#if WINAPPSDK
+	[Ignore("KeyboardHelper.PressKeySequence raises the key events on Uno only.")]
+#endif
+	public async Task When_Extended_And_Grouped_Item_Added_Then_Anchor_Is_Flat_Index()
+	{
+		var groups = new ObservableCollection<TestGroup>
+		{
+			new("G1") { "a1", "a2" },
+			new("G2") { "b1", "b2" },
+		};
+		var cvs = new CollectionViewSource { Source = groups, IsSourceGrouped = true };
+		var sut = new ListBox { Width = 200, ItemsSource = cvs.View, SelectionMode = SelectionMode.Extended };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+			await WindowHelper.WaitFor(() => sut.ContainerFromIndex(3) is ListBoxItem { ActualHeight: > 0 });
+
+			sut.SelectedIndex = 0;
+			var result = await FocusManager.TryFocusAsync(sut.ContainerFromIndex(0), FocusState.Keyboard);
+			Assert.IsTrue(result.Succeeded);
+			await WindowHelper.WaitForIdle();
+
+			await KeyboardHelper.Down();
+			await KeyboardHelper.Down();
+			CollectionAssert.AreEqual(new[] { "b1" }, sut.SelectedItems.Cast<string>().ToArray());
+
+			// Index 2 in G2 is the end of the group: it comes after b1, so the anchor stays on b1 (flat index 2).
+			groups[1].Add("b3");
+			await WindowHelper.WaitForIdle();
+			result = await FocusManager.TryFocusAsync(sut.ContainerFromIndex(2), FocusState.Keyboard);
+			Assert.IsTrue(result.Succeeded);
+			await WindowHelper.WaitForIdle();
+
+			await KeyboardHelper.PressKeySequence("$d$_shift#$d$_down#$u$_down#$u$_shift");
+			CollectionAssert.AreEquivalent(new[] { "b1", "b2" }, sut.SelectedItems.Cast<string>().ToArray());
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+#if WINAPPSDK
+	[Ignore("KeyboardHelper.PressKeySequence raises the key events on Uno only.")]
+#endif
 	public async Task When_Extended_And_Selected_From_Automation_Then_Anchor_Moved()
 	{
 		var sut = new ListBox { Width = 200, ItemsSource = Enumerable.Range(0, 8).Select(i => $"Item {i}").ToArray(), SelectionMode = SelectionMode.Extended };
@@ -1209,6 +1293,13 @@ public class Given_ListBox
 	}
 
 	// One entry per SelectionChanged event: "+[added]" and/or "-[removed]".
+	private sealed class TestGroup : ObservableCollection<string>
+	{
+		public TestGroup(string key) => Key = key;
+
+		public string Key { get; }
+	}
+
 	private static string FormatEvents(IEnumerable<SelectionChangedEventArgs> events)
 		=> string.Join("; ", events.Select(e => string.Join(" ", new[]
 		{

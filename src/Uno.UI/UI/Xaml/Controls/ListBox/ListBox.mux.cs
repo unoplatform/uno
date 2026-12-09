@@ -419,6 +419,9 @@ partial class ListBox
 
 		if (m_pAnchorIndex is { } anchorIndex)
 		{
+			// The args' indices are relative to the group, while the anchor is a flat index.
+			int FlatIndex(int index) => GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(index, section));
+
 			switch (args.Action)
 			{
 				case NotifyCollectionChangedAction.Reset:
@@ -426,26 +429,35 @@ partial class ListBox
 					break;
 
 				case NotifyCollectionChangedAction.Add:
-					if (args.NewStartingIndex <= anchorIndex)
+					if (FlatIndex(args.NewStartingIndex) <= anchorIndex)
 					{
 						m_pAnchorIndex = anchorIndex + (args.NewItems?.Count ?? 1);
 					}
 					break;
 
 				case NotifyCollectionChangedAction.Remove:
+					var removedIndex = FlatIndex(args.OldStartingIndex);
 					var removedCount = args.OldItems?.Count ?? 1;
-					if (args.OldStartingIndex <= anchorIndex && anchorIndex < args.OldStartingIndex + removedCount)
+					if (removedIndex <= anchorIndex && anchorIndex < removedIndex + removedCount)
 					{
 						m_pAnchorIndex = null;
 					}
-					else if (args.OldStartingIndex < anchorIndex)
+					else if (removedIndex < anchorIndex)
 					{
 						m_pAnchorIndex = anchorIndex - removedCount;
 					}
 					break;
 
 				case NotifyCollectionChangedAction.Replace:
+					var replacedIndex = FlatIndex(args.OldStartingIndex);
+					if (replacedIndex <= anchorIndex && anchorIndex < replacedIndex + (args.OldItems?.Count ?? 1))
+					{
+						m_pAnchorIndex = null;
+					}
+					break;
+
 				case NotifyCollectionChangedAction.Move:
+					// WinUI turns a Move into a Reset, which clears the anchor.
 					m_pAnchorIndex = null;
 					break;
 			}
