@@ -247,6 +247,7 @@ function New-BuildSnapshot {
 		QueueTime  = Format-UtcDate (Get-Prop $Build 'queueTime')
 		FinishTime = "$(Get-Prop $Build 'finishTime' '')"
 		Result     = "$($Build.result)"
+		Reason     = "$(Get-Prop $Build 'reason' '')"
 		Failures   = $failures
 		Signatures = @($failures | ForEach-Object Signature)
 		RanPhases  = @(Get-RanPhases $Timeline)
@@ -425,6 +426,30 @@ function Get-LanePasses {
 			(-not $since -or (ConvertTo-UtcDate (Get-Prop $_ 'QueueTime')) -gt $since) -and (Test-LaneRanTests $_ $Phases)
 		})
 	$passed = @($ran | Where-Object { $b = $_; @($Signatures | Where-Object { Test-HasSignature $b $_ $Phases }).Count -eq 0 })
+	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
+}
+
+# Nightly-only lanes never run on PRs, so only the master nightlies (and manual builds) can show
+# them passing again. One that ran the lane cleanly after the oldest failure in the window came
+# between failures, as the streak holds the newest builds: the failure comes and goes. Passes from
+# before the oldest failure are the time before the break, so they don't count.
+function Get-NightlyLanePasses {
+	param([Parameter(Mandatory)][string[]]$Signatures, [string[]]$Phases = @(), [AllowEmptyCollection()][object[]]$Builds = @(), [timespan]$MaxAge = $script:BuildWindow)
+	$Builds = @(Select-BuildWindow -Builds $Builds -MaxAge $MaxAge)
+	$isNightly = { param($b) "$(Get-Prop $b 'Reason' '')" -in 'schedule', 'manual' }
+	$ran = [System.Collections.Generic.List[object]]::new()
+	$passed = [System.Collections.Generic.List[object]]::new()
+	foreach ($lane in $Phases) {
+		if (@($Builds | Where-Object { -not (& $isNightly $_) -and @(Get-Prop $_ 'RanPhases' @()) -contains $lane }).Count -gt 0) { continue }
+		$failing = @($Builds | Where-Object { $b = $_; @($Signatures | Where-Object { Test-HasSignature $b $_ @($lane) }).Count -gt 0 })
+		if ($failing.Count -eq 0) { continue }
+		$oldest = $Builds.IndexOf($failing[-1])
+		foreach ($b in @($Builds | Select-Object -First $oldest)) {
+			if (-not (& $isNightly $b) -or -not (Test-LaneRanTests $b @($lane))) { continue }
+			if (-not $ran.Contains($b)) { $ran.Add($b) }
+			if (@($Signatures | Where-Object { Test-HasSignature $b $_ @($lane) }).Count -eq 0 -and -not $passed.Contains($b)) { $passed.Add($b) }
+		}
+	}
 	[pscustomobject]@{ Ran = $ran.Count; Passed = $passed.Count; Builds = @($passed | Select-Object -First 5) }
 }
 

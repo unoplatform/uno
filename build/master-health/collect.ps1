@@ -9,7 +9,8 @@ param(
 	# for it to count as intermittent.
 	[int]$LaneCheckBuilds = 25,
 	[int]$MinLanePasses = 2,
-	[int]$NightlyCount = 3,
+	# A week of nightlies, so a nightly-only lane that passes between failures shows it.
+	[int]$NightlyCount = 7,
 	# Nightlies and manual builds older than this are not read: their lanes may be long gone.
 	[int]$NightlyMaxAgeDays = 7,
 	[string]$RunUrl,
@@ -58,9 +59,13 @@ $items = @(foreach ($g in $groups) {
 				})
 			Get-LanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $after -After $range.FirstBad.QueueTime
 		}
+		# PRs never run the nightly-only lanes; a master nightly that passed one between failures is enough.
+		$nightlyPasses = Get-NightlyLanePasses -Signatures $sigs -Phases @($f.Phases) -Builds $snapshots
 		# Only tests: a green phase doesn't show that a failed step (e.g. signing, skipped on PRs) ran.
 		$onlyTests = @($g.Failures | Where-Object Kind -NE 'test').Count -eq 0
-		$intermittent = $onlyTests -and $passes -and $passes.Passed -ge $MinLanePasses
+		$prIntermittent = $passes -and $passes.Passed -ge $MinLanePasses
+		$intermittent = $onlyTests -and ($prIntermittent -or $nightlyPasses.Passed -gt 0)
+		if ($intermittent -and -not $prIntermittent) { $passes = $nightlyPasses }
 		$evidence = @(Get-FailureEvidence -Failure $f -Build (Get-NewestFailingBuild -Builds $snapshots -Failure $f))
 		$details = Format-BreakDetails -Failure $f -Related $related -Builds $snapshots -Range $range -Evidence $evidence -Repo $Repo -LanePasses $(if ($intermittent) { $passes })
 		$hash = [System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes((Get-AttemptId ([pscustomobject]@{ phases = @($f.Phases) }) $f.Signature)))
