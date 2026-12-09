@@ -529,7 +529,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		_bidiBreaks = shaped.BidiBreaks;
 		var trivialLtr = shaped.TrivialLtr;
 		_rtl = shaped.Rtl;
-		textAlignment ??= shaped.AlignmentFromText;
+		// The shaping's alignment is its first bidi run's direction, which a forced paragraph level gives to leading
+		// neutrals and numbers. WinUI aligns DetectFromContent by the content's first strong character whatever the
+		// reading order (CTextBlock::DetermineTextReadingOrderAndAlignment).
+		textAlignment ??= options.ParagraphDirection is null
+			? shaped.AlignmentFromText
+			: IsRightToLeftParagraph(_text, flowDirection) != (flowDirection is FlowDirection.RightToLeft) ? TextAlignment.Right : TextAlignment.Left;
 		// The per-line reordering below reads the paragraph bidi, which isn't kept with the shaping (it's native): a fresh
 		// shaping has just opened one, otherwise it is opened again here.
 		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection, options.ParagraphDirectionFromRuns, options.ParagraphDirection);
