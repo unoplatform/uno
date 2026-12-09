@@ -10,10 +10,10 @@ namespace Microsoft.UI.Xaml.Documents;
 internal enum ContentAlignmentRule : byte
 {
 	/// <summary>
-	/// The whole text, across line breaks; without a strong character, the flow direction's start. A TextBlock, from its
-	/// Text or its inlines, LineBreak included. WinUI reads inlines this way (TextStore::DetermineParagraphTextReadingOrder)
-	/// but only the first paragraph of Text; Uno intentionally reads Text whole too, so Text and the same inlines align
-	/// alike (microsoft/microsoft-ui-xaml#13074).
+	/// The whole text, across line breaks, up to the first U+001C to U+001E; without a strong character, the flow direction's
+	/// start. A TextBlock, from its Text or its inlines, LineBreak included. WinUI reads inlines this way
+	/// (TextStore::DetermineParagraphTextReadingOrder) but only the first paragraph of Text; Uno intentionally reads Text
+	/// whole too, so Text and the same inlines align alike (microsoft/microsoft-ui-xaml#13074).
 	/// </summary>
 	WholeText,
 

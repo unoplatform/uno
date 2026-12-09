@@ -210,6 +210,20 @@ public partial class Given_TextAlignment_DetectFromContent
 	}
 
 	[TestMethod]
+	[DataRow("\u001C")]
+	[DataRow("\u001D")]
+	[DataRow("\u001E")]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
+	public void When_Information_Separator_Ends_The_Search(string separator)
+	{
+		// The TextBlock rule stops at U+001C to U+001E, as WinUI's does (When_TextBlock_Information_Separator).
+		var text = "123" + separator + Arabic;
+		Assert.IsFalse(UnicodeText.IsContentRightToLeft(text, FlowDirection.LeftToRight, ContentAlignmentRule.WholeText));
+		Assert.IsTrue(UnicodeText.IsContentRightToLeft(text, FlowDirection.RightToLeft, ContentAlignmentRule.WholeText));
+		Assert.IsTrue(UnicodeText.IsContentRightToLeft("123 " + Arabic, FlowDirection.LeftToRight, ContentAlignmentRule.WholeText));
+	}
+
+	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26958")]
