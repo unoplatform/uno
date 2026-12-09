@@ -117,8 +117,8 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 					CultureInfo.CurrentCulture = new CultureInfo("de-DE");
 
 					var numberBox = new NumberBox();
-					var formatter = numberBox.NumberFormatter as DecimalFormatter;
-					Assert.IsNotNull(formatter, "Default NumberFormatter should be a DecimalFormatter.");
+					Assert.IsInstanceOfType(numberBox.NumberFormatter, typeof(DecimalFormatter), "Default NumberFormatter should be a DecimalFormatter.");
+					var formatter = (DecimalFormatter)numberBox.NumberFormatter;
 
 					Assert.AreEqual("de-DE", formatter.Languages[0]);
 					Assert.AreEqual(GlobalizationPreferences.HomeGeographicRegion, formatter.GeographicRegion);
