@@ -1510,6 +1510,14 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private void ArrangeNativeElement()
 	{
 		var arrangeRect = this.GetAbsoluteBoundsRect();
+
+		// An element arranged at a non-finite offset (e.g. Canvas.Left = NaN) isn't rendered, and a
+		// NaN frame must not reach the native view (UIKit throws on it).
+		if (!double.IsFinite(arrangeRect.X) || !double.IsFinite(arrangeRect.Y))
+		{
+			return;
+		}
+
 		if (_lastArrangeRect != arrangeRect)
 		{
 			_lastArrangeRect = arrangeRect;
