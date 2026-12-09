@@ -363,6 +363,28 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("Two", afterOne.GetText(-1), "After the first word and the line end");
 		}
 
+		// CTextAdapter::GetSelection reads a TextBlock's selection through its selection pointers.
+		[TestMethod]
+		public async Task When_TextBlock_TextPattern_GetSelection()
+		{
+			var run = new Run { Text = "Hello world" };
+			var sut = CreateBlock("");
+			sut.Inlines.Clear();
+			sut.Inlines.Add(run);
+			await LoadAsync(sut);
+			var provider = GetTextProvider(sut);
+
+			// WinUI returns no array without a selection; Uno returns an empty one.
+			Assert.AreEqual(0, provider.GetSelection()?.Length ?? 0, "A TextBlock that doesn't select");
+
+			sut.IsTextSelectionEnabled = true;
+			await UITestHelper.WaitForRender();
+			sut.Select(run.ContentStart!.GetPositionAtOffset(6, LogicalDirection.Forward)!, run.ContentEnd!);
+			var selection = GetTextProvider(sut).GetSelection();
+			Assert.AreEqual(1, selection?.Length ?? 0, "The selection's range");
+			Assert.AreEqual("world", selection![0].GetText(-1));
+		}
+
 		private static string Escape(string text) => text.Replace("\r", "\\r").Replace("\n", "\\n");
 	}
 }
