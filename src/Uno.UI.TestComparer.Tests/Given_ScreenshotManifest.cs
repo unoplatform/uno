@@ -83,7 +83,7 @@ public class Given_ScreenshotManifest
 		var root = TestImages.CreateTempDirectory();
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Spinner.png");
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Static.png");
-		File.WriteAllLines(Path.Combine(root, "UITests-1", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
+		File.WriteAllLines(Path.Join(root, "UITests-1", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
 
 		var manifest = ScreenshotManifest.Build(root);
 
@@ -97,7 +97,7 @@ public class Given_ScreenshotManifest
 		var root = TestImages.CreateTempDirectory();
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Spinner.png");
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-2/Other.png");
-		File.WriteAllLines(Path.Combine(root, "UITests-2", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
+		File.WriteAllLines(Path.Join(root, "UITests-2", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
 
 		var manifest = ScreenshotManifest.Build(root);
 
@@ -109,7 +109,7 @@ public class Given_ScreenshotManifest
 	{
 		var root = TestImages.CreateTempDirectory();
 		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "Good.png");
-		File.WriteAllBytes(Path.Combine(root, "Broken.png"), []);
+		File.WriteAllBytes(Path.Join(root, "Broken.png"), []);
 
 		var manifest = ScreenshotManifest.Build(root);
 

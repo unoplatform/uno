@@ -464,7 +464,7 @@ namespace SampleControl.Presentation
 				ContentPhone = null;
 
 				// Read by Uno.UI.TestComparer, which reports changes to these screenshots as unstable.
-				File.WriteAllLines(Path.Combine(rootFolder.Path, "unstable-captures.txt"), unstableCaptures);
+				File.WriteAllLines(Path.Join(rootFolder.Path, "unstable-captures.txt"), unstableCaptures);
 				Console.WriteLine($"{unstableCaptures.Count} screenshots never settled: {string.Join(", ", unstableCaptures)}");
 
 				if (_log.IsEnabled(LogLevel.Debug))
