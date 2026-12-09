@@ -4,10 +4,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.System;
+using Windows.UI.Core;
 using Windows.UI.Input.Preview.Injection;
 using static Private.Infrastructure.TestServices;
 using Uno.UI.DevTools.Input;
@@ -679,4 +682,41 @@ public class Given_ListViewBaseItem
 		await Task.CompletedTask;
 #endif
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	public async Task When_GamepadA_Released_ItemClick_Raised()
+	{
+		var (list, item, _) = await Setup(isItemClickEnabled: true);
+		object clicked = null;
+		list.ItemClick += (_, e) => clicked = e.ClickedItem;
+
+		item.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		var keyboard = list.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;
+		keyboard.OnKeyTestingOnly(new KeyEventArgs("gamepad", VirtualKey.GamepadA, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), true);
+		Assert.IsNull(clicked);
+		keyboard.OnKeyTestingOnly(new KeyEventArgs("gamepad", VirtualKey.GamepadA, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), false);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("A", clicked);
+	}
+
+	[TestMethod]
+	public async Task When_GamepadA_Released_Without_ItemClick_Item_Selected()
+	{
+		var (list, item, _) = await Setup();
+
+		item.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		var keyboard = list.XamlRoot!.VisualTree.ContentRoot.InputManager.Keyboard;
+		keyboard.OnKeyTestingOnly(new KeyEventArgs("gamepad", VirtualKey.GamepadA, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), true);
+		keyboard.OnKeyTestingOnly(new KeyEventArgs("gamepad", VirtualKey.GamepadA, VirtualKeyModifiers.None, new CorePhysicalKeyStatus()), false);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("A", list.SelectedItem);
+	}
+#endif
 }
