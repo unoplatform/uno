@@ -12,6 +12,7 @@ using System.Linq;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Uno.UI.Xaml.Core;
 using Windows.System;
 
 namespace Microsoft.UI.Xaml.Controls;
@@ -322,7 +323,7 @@ partial class ListBox
 				break;
 		}
 
-		// TODO Uno: ElementSoundPlayerService.RequestInteractionSoundForElement(ElementSoundKind.Invoke, this)
+		ElementSoundPlayerService.RequestInteractionSoundForElementStatic(ElementSoundKind.Invoke, this);
 	}
 
 	// Called when the IsSelectionActive property has changed.
