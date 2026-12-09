@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Uno.Disposables;
 using Uno.Extensions;
@@ -1492,14 +1491,6 @@ namespace Microsoft.UI.Xaml.Controls
 			/*IsEnabled() &&*/ (IsTextSelectionEnabled || IsTabStop || FocusProperties.GetCaretBrowsingModeEnable()) &&
 			AreAllAncestorsVisible();
 
-		[SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Used only by some platforms")]
-		private bool IsTextTrimmable =>
-			TextTrimming != TextTrimming.None ||
-			MaxLines != 0;
-
-		[SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Used only by some platforms")]
-		partial void UpdateIsTextTrimmed();
-
 		// The way this works in WinUI is by the MarkInheritedPropertyDirty call in CFrameworkElement::NotifyThemeChangedForInheritedProperties
 		// There is a special handling for Foreground specifically there.
 		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged();
@@ -1513,7 +1504,6 @@ namespace Microsoft.UI.Xaml.Controls
 		private Action? _selectionHighlightColorChanged;
 		private IDisposable? _selectionHighlightBrushChangedSubscription;
 		private readonly VirtualKeyModifiers _platformCtrlKey = Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier;
-		private Size _lastInlinesArrangeWithPadding;
 		private readonly Dictionary<TextHighlighter, IDisposable> _textHighlighterDisposables = new();
 
 		private protected override ContainerVisual CreateElementVisual() => new TextVisual(Compositor.GetSharedCompositor(), this);
@@ -1986,12 +1976,11 @@ namespace Microsoft.UI.Xaml.Controls
 			// require a re-parse, the ParseText call during the measure pass will catch it. There are no changes that
 			// would require a re-parse that would invalidate arrange but not measure, except TextAlignment, which we explicitly check.
 			// A size change only counts in a dimension the layout used: a single left-aligned line is arranged at any height.
-			var arrangedSize = _lastParsedTextCreationValues.outSize;
 			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
 				&& !ParsedText.IsLayoutValidFor(availableSizeWithoutPadding);
 			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
-				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+				ParsedText = ParseText(availableSizeWithoutPadding, out _);
 			}
 			else if (sizeChanged)
 			{
@@ -2017,14 +2006,12 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				else
 				{
-					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+					ParsedText = ParseText(availableSizeWithoutPadding, out _);
 				}
 			}
 
-			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);
-
 			var result = base.ArrangeOverride(finalSize);
-			UpdateIsTextTrimmed();
+			IsTextTrimmed = TextRules.IsTrimmed(ParsedText, TextTrimming, availableSizeWithoutPadding.Width, this);
 			// Long text is recorded in bands, laid out here, outside the render walk.
 			TextBandHost.Update(this, (TextVisual)Visual, ParsedText, padding, result.Width, IsTextMirrored);
 
@@ -2487,15 +2474,6 @@ namespace Microsoft.UI.Xaml.Controls
 			private set => this.SetValue(SelectedTextProperty, value);
 		}
 		#endregion
-
-		partial void UpdateIsTextTrimmed()
-		{
-			// A cut line that is kept is clipped, not trimmed, so a text taller than its slot isn't trimmed then.
-			IsTextTrimmed = IsTextTrimmable && (
-				_lastInlinesArrangeWithPadding.Width > DesiredSize.Width ||
-				(!TextRules.KeepsCutLine(TextTrimming) && _lastInlinesArrangeWithPadding.Height > DesiredSize.Height)
-			);
-		}
 
 		/// <summary>
 		/// Returns a mask that represents the alpha channel of the text as a CompositionBrush.

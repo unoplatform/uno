@@ -268,6 +268,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private readonly Size _availableSize;
 	private readonly bool _layoutUsesAvailableWidth;
 	private readonly bool _layoutUsesAvailableHeight;
+	private readonly bool _droppedByMaxLines;
+	private readonly bool _hasEllipsis;
 	// The available sizes for which every size comparison of this layout comes out the same (see TryReuseForSize).
 	// Widths are compared as floats, as the line breaking compares them.
 	private readonly float _minWidth;
@@ -733,6 +735,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		var textEndsInLineBreak = IsLineBreak(_text, _text.Length);
+		// Counted before the loop below drops lines; the empty line after a final line break holds no text.
+		_droppedByMaxLines = maxLines > 0 && maxLines < lines.Count;
 		// Lines that do not fit the available height are dropped below, so the height only matters past one line.
 		_layoutUsesAvailableHeight = lines.Count + (textEndsInLineBreak ? 1 : 0) > 1;
 		var keepsCutLine = TextRules.KeepsCutLine(textTrimming);
@@ -1035,10 +1039,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		// Summed in double and stored rounded once: a float running sum rounds at every line and drifts by pixels over
 		// thousands of lines (5.9 px after 6,300 lines of a 14 px font).
 		double prefixSummedHeight = 0;
+		var hasEllipsis = false;
 		for (var lineIdx = 0; lineIdx < lines.Count; lineIdx++)
 		{
 			var line = lines[lineIdx];
 			prefixSummedHeight += GetLineBlockHeight(line);
+			hasEllipsis |= line.hasEllipsis;
 
 			// Sized exactly and holding node references (not cluster copies): this table is built for every line of
 			// every TextBlock layout, so growth reallocations and duplicated clusters dominated its cost.
@@ -1060,6 +1066,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		_lines = lines;
+		_hasEllipsis = hasEllipsis;
 		_firstResumedLine = Math.Min(firstResumedLine, lines.Count);
 		_markerShapes = markerShapes;
 		_inlineObjects = inlineObjects;
@@ -1133,7 +1140,29 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal UnicodeText AtSize(Size availableSize) => new UnicodeText(this, availableSize);
 
 	/// <summary>Whether this layout's lines hold the whole text: neither MaxLines nor the available height dropped any.</summary>
-	internal bool KeepsWholeText => _lines.Count == 0 || _lines[^1].end >= _text.Length;
+	public bool KeepsWholeText => _lines.Count == 0 || _lines[^1].end >= _text.Length;
+
+	public bool DroppedByMaxLines => _droppedByMaxLines;
+
+	public bool HasEllipsis => _hasEllipsis;
+
+	// Walked, not stored: a stored float makes every layout 8 B larger, and only Clip blocks ask.
+	public float WidestLineWidth
+	{
+		get
+		{
+			float widest = 0;
+			foreach (ref readonly var line in CollectionsMarshal.AsSpan(_lines))
+			{
+				var insets = line.paragraphLayout is { } layout
+					? GetParagraphLeftInset(layout, line.isFirstLineOfParagraph) + GetParagraphRightInset(layout, line.isFirstLineOfParagraph)
+					: 0;
+				widest = Math.Max(widest, insets + line.widthWithoutTrailingSpaces);
+			}
+
+			return widest;
+		}
+	}
 
 	// No upper bound when no comparison overflowed: an infinite size then compares the same.
 	private static bool IsInReuseRange(double value, double min, double maxExclusive)
