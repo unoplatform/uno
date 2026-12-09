@@ -329,7 +329,7 @@ partial class Selector
 	/// <summary>
 	/// Handles selection of single item, and only that item
 	/// </summary>
-	internal void MakeSingleSelection(int index, bool animateIfBringIntoView, object selectedItem, FocusNavigationDirection focusNavigationDirection)
+	internal virtual void MakeSingleSelection(int index, bool animateIfBringIntoView, object selectedItem, FocusNavigationDirection focusNavigationDirection)
 	{
 		if (m_tpDataSourceAsSelectionInfo is { })
 		{

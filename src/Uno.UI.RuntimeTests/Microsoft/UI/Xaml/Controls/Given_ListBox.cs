@@ -5,6 +5,8 @@ using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
@@ -1002,6 +1004,38 @@ public class Given_ListBox
 			{
 				AssertSelected(sut, expectedIndex);
 			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+#if WINAPPSDK
+	[Ignore("KeyboardHelper.PressKeySequence raises the key events on Uno only.")]
+#endif
+	public async Task When_Extended_And_Selected_From_Automation_Then_Anchor_Moved()
+	{
+		var sut = new ListBox { Width = 200, ItemsSource = Enumerable.Range(0, 8).Select(i => $"Item {i}").ToArray(), SelectionMode = SelectionMode.Extended };
+
+		try
+		{
+			await UITestHelper.Load(sut);
+
+			var itemPeer = FrameworkElementAutomationPeer.CreatePeerForElement(sut).GetChildren()[2];
+			((ISelectionItemProvider)itemPeer.GetPattern(PatternInterface.SelectionItem)).Select();
+			await WindowHelper.WaitForIdle();
+			AssertSelected(sut, 2);
+
+			var result = await FocusManager.TryFocusAsync(sut.ContainerFromIndex(2), FocusState.Keyboard);
+			Assert.IsTrue(result.Succeeded);
+			await WindowHelper.WaitForIdle();
+
+			// The range starts at the item selected through automation.
+			await KeyboardHelper.PressKeySequence("$d$_shift#$d$_down#$u$_down#$u$_shift");
+			AssertSelected(sut, 2, 3);
 		}
 		finally
 		{

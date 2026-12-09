@@ -65,7 +65,7 @@ partial class ListBox
 
 			if (selectedIndex > -1)
 			{
-				MakeSingleSelection(selectedIndex);
+				MakeSingleSelection(selectedIndex, animateIfBringIntoView: false, selectedItem: null, FocusNavigationDirection.None);
 			}
 		}
 
@@ -250,7 +250,7 @@ partial class ListBox
 					// If mode is single selection, select only if SingleSelectionFollowsFocus is true.
 					// For all other cases we should select just this item and move focus
 					// to focused index and bring it into the view if necessary.
-					MakeSingleSelection(newFocusedIndex);
+					MakeSingleSelection(newFocusedIndex, animateIfBringIntoView: false, selectedItem: null, FocusNavigationDirection.None);
 				}
 
 				SetFocusedItem(newFocusedIndex, shouldScrollIntoView: true, forceFocus: false, FocusState.Keyboard, animateIfBringIntoView: false);
@@ -290,7 +290,7 @@ partial class ListBox
 				}
 				else
 				{
-					MakeSingleSelection(index);
+					MakeSingleSelection(index, animateIfBringIntoView: false, selectedItem: null, FocusNavigationDirection.None);
 				}
 				break;
 
@@ -316,7 +316,7 @@ partial class ListBox
 				}
 				else
 				{
-					MakeSingleSelection(index);
+					MakeSingleSelection(index, animateIfBringIntoView: false, selectedItem: null, FocusNavigationDirection.None);
 				}
 				break;
 		}
@@ -507,7 +507,7 @@ partial class ListBox
 		=> ScrollIntoViewInternal(item, isHeader: false, isFooter: false, isFromPublicAPI: true, ScrollIntoViewAlignment.Default, offset: 0, animateIfBringIntoView: false);
 
 	// Handles selection of single item, and only that item
-	private void MakeSingleSelection(int index)
+	internal override void MakeSingleSelection(int index, bool animateIfBringIntoView, object selectedItem, FocusNavigationDirection focusNavigationDirection)
 	{
 		if (SelectionMode == SelectionMode.Extended)
 		{
@@ -516,12 +516,12 @@ partial class ListBox
 
 		if (IsSingleSelection && _selectedItems.Count <= 1)
 		{
-			MakeSingleSelection(index, animateIfBringIntoView: false, selectedItem: null, FocusNavigationDirection.None);
+			base.MakeSingleSelection(index, animateIfBringIntoView, selectedItem, focusNavigationDirection);
 		}
 		else
 		{
 			// Uno specific: Selector.MakeSingleSelection only moves SelectedIndex, which would leave the rest of a multi-selection.
-			SetSelection(new[] { ItemFromIndex(index) });
+			SetSelection(new[] { selectedItem ?? ItemFromIndex(index) });
 		}
 	}
 
