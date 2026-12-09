@@ -1561,9 +1561,15 @@ namespace SampleControl.Presentation
 
 				return stable;
 			}
+			catch (OperationCanceledException)
+			{
+				throw;
+			}
 			catch (Exception ex)
 			{
-				_log.Error(ex.Message);
+				// Still listed as unstable, so the comparison does not report the missing or partial screenshot as a change.
+				Console.WriteLine($"Capturing {file.Name} failed: {ex.Message}");
+				_log.Error($"Capturing {file.Name} failed", ex);
 				return false;
 			}
 #endif

@@ -28,18 +28,31 @@ internal sealed class ScreenshotManifest
 	public static ScreenshotManifest Build(string root)
 	{
 		ConcurrentBag<ManifestEntry> entries = new();
+		// Each list names screenshots of its own folder, as the SamplesApp writes it.
 		var unstable = Directory.EnumerateFiles(root, UnstableCapturesFileName, SearchOption.AllDirectories)
-			.SelectMany(File.ReadAllLines)
-			.Select(line => line.Trim())
-			.Where(line => line.Length > 0)
-			.ToHashSet(StringComparer.Ordinal);
+			.SelectMany(list => File.ReadAllLines(list)
+				.Select(line => line.Trim())
+				.Where(line => line.Length > 0)
+				.Select(name => System.IO.Path.GetFullPath(System.IO.Path.Join(System.IO.Path.GetDirectoryName(list), name))))
+			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
 		var files = Directory.EnumerateFiles(root, "*.png", SearchOption.AllDirectories);
 		Parallel.ForEach(files, file =>
 		{
-			var image = RgbaImage.Load(file);
+			RgbaImage image;
+			try
+			{
+				image = RgbaImage.Load(file);
+			}
+			catch (InvalidDataException e)
+			{
+				// A capture that failed leaves an empty or partial file behind.
+				Console.Error.WriteLine($"Skipping unreadable screenshot '{file}': {e.Message}");
+				return;
+			}
+
 			var relativePath = System.IO.Path.GetRelativePath(root, file).Replace('\\', '/');
-			entries.Add(new(relativePath, HashPixels(image), image.Width, image.Height, unstable.Contains(System.IO.Path.GetFileName(file))));
+			entries.Add(new(relativePath, HashPixels(image), image.Width, image.Height, unstable.Contains(System.IO.Path.GetFullPath(file))));
 		});
 
 		ScreenshotManifest manifest = new();

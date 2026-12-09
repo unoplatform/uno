@@ -90,7 +90,7 @@ The Desktop Windows snapshot job then [compare](https://github.com/unoplatform/u
 
 - Every screenshot is hashed by its decoded pixels into a `manifest.json`. Only screenshots whose hash differs from the baseline are compared, and only those baseline images are downloaded.
 - Differences are measured perceptually (YIQ color distance with anti-aliasing detection, as in [pixelmatch](https://github.com/mapbox/pixelmatch)); a screenshot with 20 differing pixels or fewer counts as unchanged.
-- A screenshot that also changed across the recent target-branch builds is reported as **unstable** rather than changed: its sample doesn't render the same way every time, so the difference is likely not caused by the PR.
+- A screenshot that also changed across the recent target-branch builds is reported as **unstable** rather than changed: its sample doesn't render the same way every time, so the difference is likely not caused by the PR. The same applies to a screenshot whose capture never settled because the sample kept changing between frames, for example an animation. Any change in such a screenshot is reported as unstable, including a real regression, so mark samples that animate with `IgnoreInSnapshotTests = true`.
 
 Comparisons never fail the build: the differences may be expected or even desired. Instead, each platform posts one PR comment, replaced by a fresh one on every build, listing the changed, added and removed screenshots. The onus is on the PR author to review them and make sure no regressions have been introduced.
 
