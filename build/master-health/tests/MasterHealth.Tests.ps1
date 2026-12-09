@@ -1183,6 +1183,53 @@ Describe 'A break on a push lane and its nightly twin' {
 	}
 }
 
+Describe 'Failure details of a confirmed lane' {
+	BeforeAll {
+		function New-LaneTestFailure {
+			param($Phase, $Platform, $RunId)
+			$f = New-Failure 'test:N.Given_A.When_B' 'test'
+			$f.TestName = 'N.Given_A.When_B'
+			$f.Phases.Add($Phase)
+			$f.Platforms.Add($Platform)
+			$f.Results.Add([pscustomobject]@{ RunId = $RunId; ResultId = 1; Platform = $Platform; Phase = $Phase })
+			$f
+		}
+		function New-DetailBuild { param($Id, [string[]]$Ran, [object[]]$Failures) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @() } }
+	}
+
+	It 'takes the title, platforms and results from the lane that broke, not a newer flicker elsewhere' {
+		$both = @('linux.Skia', 'ios.NativeAot')
+		$builds = @(
+			(New-DetailBuild 5 @('linux.Skia') @((New-LaneTestFailure 'linux.Skia' 'Linux (JIT) Skia' 50))),
+			(New-DetailBuild 4 $both @((New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 40))),
+			(New-DetailBuild 3 $both @((New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 30))))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		$c.Count | Should -Be 1
+		@($c[0].Phases) | Should -Be @('ios.NativeAot')
+		@($c[0].Platforms) | Should -Be @('iOS NativeAOT')
+		@($c[0].Results).RunId | Should -Be @(40)
+		Format-IssueTitle $c[0] | Should -Be 'Master CI: Given_A.When_B fails (iOS NativeAOT)'
+		(Get-NewestFailingBuild -Builds $builds -Failure $c[0]).Id | Should -Be 4
+	}
+
+	It 'keeps only the results of the confirmed lanes when one build failed it in several' {
+		$f = New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 40
+		$f.Platforms.Add('Linux (JIT) Skia')
+		$f.Phases.Add('linux.Skia')
+		$f.Results.Add([pscustomobject]@{ RunId = 41; ResultId = 1; Platform = 'Linux (JIT) Skia'; Phase = 'linux.Skia' })
+		$both = @('linux.Skia', 'ios.NativeAot')
+		$builds = @((New-DetailBuild 4 $both @($f)), (New-DetailBuild 3 $both @((New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 30))))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		@($c[0].Platforms) | Should -Be @('iOS NativeAOT')
+		@($c[0].Results).RunId | Should -Be @(40)
+	}
+
+	It 'records the lane of each failed test result' {
+		$test = (New-SampleSnapshot 1).Failures | Where-Object Kind -EQ 'test'
+		@($test.Results.Phase | Select-Object -Unique) | Should -Be @($test.Phases)
+	}
+}
+
 Describe 'Select-HealthBuilds' {
 	It 'merges push and nightly builds newest first, without duplicates' {
 		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
