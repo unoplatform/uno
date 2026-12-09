@@ -1,6 +1,6 @@
 # PR intake
 
-Scripts behind the PR intake process: the `kind/*` label from the PR template, and the PR dashboard bot. Both run from `actions/github-script` after checking out the **default branch**, so PR head code is never executed.
+Scripts behind the PR intake process: the PR type labels from the PR template, and the PR dashboard bot. Both run from `actions/github-script` after checking out the **default branch**, so PR head code is never executed.
 
 Run the tests with:
 
@@ -13,7 +13,7 @@ node --test ".github/scripts/**/*.test.js"
 | File | Purpose |
 |---|---|
 | `pr-type.js` | Parses the **PR Type** checkboxes of `.github/pull_request_template.md`; maps types to labels |
-| `kind-label.js` | Adds the `kind/*` label (`labeler.yml` workflow) |
+| `type-labels.js` | Syncs the PR type labels (`type-labels` job in `labeler.yml`) |
 | `config.js` | Status name, comment trigger, CI check names, allowed base branches, exempt bots, forbidden files |
 | `checks/` | One file per dashboard check; `checks/index.js` is the registry |
 | `commands.js` | Comment commands (`/intake ignore`, ...) |
@@ -21,6 +21,14 @@ node --test ".github/scripts/**/*.test.js"
 | `state.js` | Hidden state (waivers) stored in the dashboard comment |
 | `render.js` | Dashboard and reply markdown |
 | `dashboard.js` | GitHub I/O: loads the PR, runs everything, writes comment/status/draft (`pr-intake.yml` workflow) |
+
+## PR type labels
+
+PR types are multi-select. Each ticked box under **PR Type** adds its label from `PR_TYPES` in `pr-type.js` (for example 🐞 → `kind/bug`, 🪟 → `area/porting 🖨️`, 💥 → `kind/breaking-change 💥`); 💬 Other has none. A label is only added if it exists in the repository, so a missing one is skipped rather than created.
+
+On an `edited` event, the job compares the previous body with the new one and removes the labels of types the author un-ticked. Labels of types that were never ticked, including ones a triager added, are left alone. Runs for the same PR are queued, and a label someone already removed in the meantime is not an error.
+
+If every box except the chosen ones was deleted instead of ticked, the remaining boxes count as ticked. Older template wordings still parse.
 
 ## How the dashboard behaves
 
