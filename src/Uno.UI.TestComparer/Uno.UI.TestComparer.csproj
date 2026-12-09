@@ -2,35 +2,24 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<TargetFramework>$(NetPrevious)-windows</TargetFramework>
+		<TargetFramework>$(NetPrevious)</TargetFramework>
 		<RollForward>Major</RollForward>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-		<UseWPF>true</UseWPF>
-		<!-- NU1903: SQLitePCLRaw.lib.e_sqlite3 (GHSA-2m69-gcr7-jv3q), transitive via Microsoft.AppCenter;
-		     no unaffected replacement version is available yet. -->
-		<NoWarn>SYSLIB0014;MSB3277;NU1903</NoWarn>
+		<IsPackable>false</IsPackable>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<None Remove="Properties\launchSettings.json" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<PackageReference Include="Microsoft.AppCenter" />
-		<PackageReference Include="Microsoft.VisualStudio.Services.InteractiveClient" />
-		<PackageReference Include="Microsoft.TeamFoundationServer.Client" />
-		<PackageReference Include="Refit" />
+		<PackageReference Include="SkiaSharp" />
+		<PackageReference Include="SkiaSharp.NativeAssets.Linux" />
+		<PackageReference Include="SkiaSharp.NativeAssets.Win32" />
+		<PackageReference Include="SkiaSharp.NativeAssets.macOS" />
 		<PackageReference Include="Mono.Options" />
-
-		<!-- BEGIN WORKAROUND: These dependencies already come transitively, but the version that comes transitively has security vulnerabilities reported by NuGet -->
-		<PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
-		<PackageReference Include="System.Data.SqlClient" />
-		<PackageReference Include="System.IdentityModel.Tokens.Jwt" />
-		<!-- END WORKAROUND -->
 	</ItemGroup>
 
 	<ItemGroup>
-		<Folder Include="Properties\" />
+		<InternalsVisibleTo Include="Uno.UI.TestComparer.Tests" />
 	</ItemGroup>
 
 </Project>
