@@ -161,10 +161,11 @@ stages:
 # to a newer one, so it publishes dev packages the same way master does. The same
 # pattern is added to the CI triggers, the dev-feed push step and version.json's
 # publicReleaseRefSpec.
-# The nightly rebuilds a commit its push build already published, under the same version.
+# Nightly and manual master builds rebuild a commit its push build already published, under the
+# same version. A manual master build publishes only when queued with forcePublishDev.
 - stage: Publish_Dev
   displayName: 'Publish - Dev NuGet'
-  condition: and(succeeded(), or(eq(variables['Build.SourceBranch'], 'refs/heads/master'), startsWith(variables['Build.SourceBranch'], 'refs/heads/servicing/'), startsWith(variables['Build.SourceBranch'], 'refs/heads/feature')), not(in(variables['build.reason'], 'PullRequest', 'Schedule')))
+  condition: and(succeeded(), or(eq(variables['Build.SourceBranch'], 'refs/heads/master'), startsWith(variables['Build.SourceBranch'], 'refs/heads/servicing/'), startsWith(variables['Build.SourceBranch'], 'refs/heads/feature')), not(in(variables['build.reason'], 'PullRequest', 'Schedule')), or(ne(variables['build.reason'], 'Manual'), ne(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['ForcePublishDev'], 'true')))
   dependsOn: binaries_build_winui
   jobs:
   - template: publish/.azure-devops-publish-nuget-dev.yml
