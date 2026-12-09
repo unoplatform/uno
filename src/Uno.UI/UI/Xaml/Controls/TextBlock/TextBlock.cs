@@ -52,19 +52,40 @@ namespace Microsoft.UI.Xaml.Controls
 		private string _inlinesText; // Text derived from the content of Inlines
 		private IDisposable _foregroundBrushChangedSubscription;
 
-		// Used for text selection which is handled natively
-		private bool _isPressed;
-		private Range _selectionOnPointerPressed; // stores the selection before a mouse press so that it's restored on pointer cancellation
-
-		private Hyperlink _hyperlinkOver; // do not use: use HyperlinkOver instead
-		private Hyperlink HyperlinkOver
+		// Pointer state for text selection, kept in the lazy selection state as the other pointer fields.
+		private bool _isPressed
 		{
-			get => _hyperlinkOver;
+			get => _selectionState?.IsPressed ?? false;
 			set
 			{
-				if (_hyperlinkOver != value)
+				if (value || _selectionState is not null)
 				{
-					_hyperlinkOver = value;
+					EnsureSelectionState().IsPressed = value;
+				}
+			}
+		}
+
+		// stores the selection before a mouse press so that it's restored on pointer cancellation
+		private Range _selectionOnPointerPressed
+		{
+			get => _selectionState?.SelectionOnPointerPressed ?? default;
+			set
+			{
+				if (value != default || _selectionState is not null)
+				{
+					EnsureSelectionState().SelectionOnPointerPressed = value;
+				}
+			}
+		}
+
+		private Hyperlink HyperlinkOver
+		{
+			get => _selectionState?.HyperlinkOver;
+			set
+			{
+				if (HyperlinkOver != value)
+				{
+					EnsureSelectionState().HyperlinkOver = value;
 					UpdateProtectedCursor();
 				}
 			}
@@ -179,13 +200,19 @@ namespace Microsoft.UI.Xaml.Controls
 			IReadOnlyList<Inline> inserted)
 			=> InvalidateInlines(updateText: false, knownText: null, removed, inserted);
 
+		/// <summary>An inline's brush changed: the text is drawn again, but no position moves.</summary>
+		internal void InvalidateInlinesForBrush() => InvalidateInlines(updateText: false, knownText: null, brushOnly: true);
+
 		private void InvalidateInlines(
 			bool updateText,
 			string knownText,
 			IReadOnlyList<Inline> removed = null,
-			IReadOnlyList<Inline> inserted = null)
+			IReadOnlyList<Inline> inserted = null,
+			bool brushOnly = false)
 		{
-			if (updateText || removed is not null && inserted is not null)
+			// A formatting change (updateText false, no inline added or removed) keeps every position on its character.
+			var contentChanged = updateText || removed is not null && inserted is not null;
+			if (contentChanged)
 			{
 				// Text callbacks and hyperlink discovery must observe the final flattened inline tree.
 				Inlines.InvalidateTraversedTree();
@@ -225,8 +252,14 @@ namespace Microsoft.UI.Xaml.Controls
 				UpdateHyperlinks(removed, inserted);
 			}
 
+			if (contentChanged && _selectionState is { } selectionState)
+			{
+				selectionState.View?.OnContentChanged();
+				selectionState.SelectedPositions = null;
+			}
+
 			OnInlinesChangedPartial();
-			InvalidateTextBlock();
+			InvalidateTextBlock(layoutChanged: !brushOnly);
 		}
 
 		partial void OnInlinesChangedPartial();
@@ -627,7 +660,9 @@ namespace Microsoft.UI.Xaml.Controls
 			_foregroundBrushChangedSubscription = Brush.SetupBrushChanged(newValue, ref _foregroundChanged, newOnInvalidateRender);
 		}
 
-		private void OnForegroundChanged()
+		private void OnForegroundChanged() => OnForegroundChanged(layoutChanged: false);
+
+		private void OnForegroundChanged(bool layoutChanged)
 		{
 			// The try-catch here is primarily for the benefit of Android. This callback is raised when (say) the brush color changes,
 			// which may happen when the system theme changes from light to dark. For app-level resources, a large number of views may
@@ -639,7 +674,7 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				OnForegroundChangedPartial();
-				InvalidateTextBlock();
+				InvalidateTextBlock(layoutChanged);
 			}
 			catch (Exception e)
 			{
@@ -1424,10 +1459,53 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 		#endregion
 
-		private void InvalidateTextBlock()
+		// layoutChanged: an input of the text's layout changed, so positions have no rect until MeasureOverride lays it out again.
+		// A brush only changes what is drawn (CTextBlock only re-renders): the text is laid out again here to draw it, but the
+		// layout a rect comes from stays right.
+		internal void InvalidateTextBlock(bool layoutChanged = true)
 		{
+			if (layoutChanged)
+			{
+				_textLayoutVersion |= TextLayoutStaleBit;
+			}
+
 			InvalidateTextBlockPartial();
 			InvalidateMeasure();
+		}
+
+		// Layout inputs without a changed callback here, own or inherited. WinUI invalidates the content for both when inherited
+		// (MarkInheritedPropertyDirty) and for a FlowDirection set on the block (OnPropertySetImpl); a scale flag set on the
+		// block leaves it without rects until its next layout too (observed on native WinUI).
+		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
+		{
+			base.OnPropertyChanged2(args);
+
+			if (args.Property == FlowDirectionProperty || args.Property == IsTextScaleFactorEnabledProperty)
+			{
+				InvalidateTextBlock();
+			}
+		}
+
+		// MUX Reference TextBlock.cpp, CTextBlock::EnterImpl and LeaveImpl: entering or leaving the live tree invalidates the
+		// content, as the inherited properties may change.
+		internal override void EnterImpl(EnterParams @params, int depth)
+		{
+			base.EnterImpl(@params, depth);
+
+			if (@params.IsLive)
+			{
+				InvalidateTextBlock();
+			}
+		}
+
+		internal override void LeaveImpl(LeaveParams @params)
+		{
+			base.LeaveImpl(@params);
+
+			if (@params.IsLive)
+			{
+				InvalidateTextBlock();
+			}
 		}
 
 		partial void InvalidateTextBlockPartial();
@@ -1504,8 +1582,9 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void UpdateIsTextTrimmed();
 
 		// The way this works in WinUI is by the MarkInheritedPropertyDirty call in CFrameworkElement::NotifyThemeChangedForInheritedProperties
-		// There is a special handling for Foreground specifically there.
-		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged();
+		// There is a special handling for Foreground specifically there. A theme switch also leaves WinUI's block without rects
+		// until its next layout (measured), so it counts as a layout change here, unlike a brush change.
+		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged(layoutChanged: true);
 
 		internal record struct Range(int start, int end);
 
@@ -1523,16 +1602,63 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private bool _renderSelection;
 		private (int index, CompositionBrush brush)? _caretPaint;
-		private bool _forceFocusedForContextFlyout;
 		private long _textLayoutVersion;
 		private double _textLayoutWidth = double.NaN;
+
+		// Set in _textLayoutVersion from a change to the text or its layout until MeasureOverride lays it out again, as
+		// WinUI's page node stays measure-dirty: a collapsed or detached block gets clean layout flags without a measure.
+		private const long TextLayoutStaleBit = 1L << 62;
+
+		private bool _forceFocusedForContextFlyout
+		{
+			get => _selectionState?.ForceFocusedForContextFlyout ?? false;
+			set
+			{
+				if (value || _selectionState is not null)
+				{
+					EnsureSelectionState().ForceFocusedForContextFlyout = value;
+				}
+			}
+		}
 
 		// Touch-selection grippers (knobs), driven by the shared TextSelectionGripperPresenter. Unlike
 		// TextBox there is no caret/insertion point in a TextBlock, so the grippers only ever appear in
 		// pairs around a non-empty selection (GripperMode is only ever Hidden or Both).
-		private TextSelectionGripperPresenter? _gripperPresenter;
-		private bool _grippersShown;
-		private Microsoft.UI.Input.PointerPoint? _lastPointerDownPoint;
+		private TextSelectionGripperPresenter? _gripperPresenter
+		{
+			get => _selectionState?.GripperPresenter;
+			set
+			{
+				if (value is not null || _selectionState is not null)
+				{
+					EnsureSelectionState().GripperPresenter = value;
+				}
+			}
+		}
+
+		private bool _grippersShown
+		{
+			get => _selectionState?.GrippersShown ?? false;
+			set
+			{
+				if (value || _selectionState is not null)
+				{
+					EnsureSelectionState().GrippersShown = value;
+				}
+			}
+		}
+
+		private Microsoft.UI.Input.PointerPoint? _lastPointerDownPoint
+		{
+			get => _selectionState?.LastPointerDownPoint;
+			set
+			{
+				if (value is not null || _selectionState is not null)
+				{
+					EnsureSelectionState().LastPointerDownPoint = value;
+				}
+			}
+		}
 
 		// The selection when a touch press found the selection flyout open, or closed it on its way in (a transient flyout
 		// passes that press on once closed, see FlyoutBase.WasDismissedBy). A tap that leaves the selection as it was
@@ -1726,7 +1852,9 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal int BandVisualCountForTesting => TextBandHost.Find(Visual)?.VisualCount ?? 0;
 
-		internal long TextLayoutVersion => _textLayoutVersion;
+		internal long TextLayoutVersion => _textLayoutVersion & ~TextLayoutStaleBit;
+
+		internal bool IsTextLayoutStale => (_textLayoutVersion & TextLayoutStaleBit) != 0;
 
 		internal double TextLayoutWidth => _textLayoutWidth;
 
@@ -1849,7 +1977,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			ParsedText = ParseText(layoutSize, out var desiredSize);
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
-			_textLayoutVersion++;
+			_textLayoutVersion = TextLayoutVersion + 1;
 
 			desiredSize = desiredSize.Add(padding);
 
@@ -2370,7 +2498,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
+		// A font the layout fell back from has loaded.
+		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateTextBlock();
 
 		void IBlock.Invalidate(bool updateText) => InvalidateInlineAndRequireRepaint();
 		string IBlock.GetText() => Text;
@@ -2516,9 +2645,41 @@ namespace Microsoft.UI.Xaml.Controls
 		// Ported from: microsoft-ui-xaml2/src/dxaml/xcp/core/text/common/TextSelectionManager.cpp (lines 3381-3420)
 		// TextSelectionManager::UpdateSelectionFlyoutVisibility
 
-		private PointerDeviceType _lastInputDeviceType;
-		private Point _lastPointerPosition;
-		private bool _isSelectionFlyoutUpdateQueued;
+		private PointerDeviceType _lastInputDeviceType
+		{
+			get => _selectionState?.LastInputDeviceType ?? default;
+			set
+			{
+				if (value != default || _selectionState is not null)
+				{
+					EnsureSelectionState().LastInputDeviceType = value;
+				}
+			}
+		}
+
+		private Point _lastPointerPosition
+		{
+			get => _selectionState?.LastPointerPosition ?? default;
+			set
+			{
+				if (value != default || _selectionState is not null)
+				{
+					EnsureSelectionState().LastPointerPosition = value;
+				}
+			}
+		}
+
+		private bool _isSelectionFlyoutUpdateQueued
+		{
+			get => _selectionState?.IsSelectionFlyoutUpdateQueued ?? false;
+			set
+			{
+				if (value || _selectionState is not null)
+				{
+					EnsureSelectionState().IsSelectionFlyoutUpdateQueued = value;
+				}
+			}
+		}
 
 		private bool HasSelectionFlyout() => SelectionFlyout is not null;
 

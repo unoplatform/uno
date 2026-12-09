@@ -57,26 +57,8 @@ public partial class TextBlock : global::Microsoft.UI.Xaml.FrameworkElement
 	// Skipping already declared property TextWrappingProperty
 	// Skipping already declared property BaselineOffset
 	// Skipping already declared property CharacterSpacing
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Documents.TextPointer ContentEnd
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.TextBlock", "ContentEnd");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Documents.TextPointer ContentStart
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.TextBlock", "ContentStart");
-		}
-	}
-#endif
+	// Skipping already declared property ContentEnd
+	// Skipping already declared property ContentStart
 	// Skipping already declared property FontFamily
 	// Skipping already declared property FontSize
 	// Skipping already declared property FontStretch
@@ -121,28 +103,10 @@ public partial class TextBlock : global::Microsoft.UI.Xaml.FrameworkElement
 #endif
 	// Skipping already declared property Padding
 	// Skipping already declared property SelectedText
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Documents.TextPointer SelectionEnd
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.TextBlock", "SelectionEnd");
-		}
-	}
-#endif
+	// Skipping already declared property SelectionEnd
 	// Skipping already declared property SelectionFlyout
 	// Skipping already declared property SelectionHighlightColor
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.Documents.TextPointer SelectionStart
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.TextBlock", "SelectionStart");
-		}
-	}
-#endif
+	// Skipping already declared property SelectionStart
 	// Skipping already declared property Text
 	// Skipping already declared property TextAlignment
 	// Skipping already declared property TextDecorations
@@ -194,13 +158,7 @@ public partial class TextBlock : global::Microsoft.UI.Xaml.FrameworkElement
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.TextBlock.TextTrimmingProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.TextBlock.TextWrappingProperty.get
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.TextBlock.SelectAll()
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public void Select(global::Microsoft.UI.Xaml.Documents.TextPointer start, global::Microsoft.UI.Xaml.Documents.TextPointer end)
-	{
-		global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.TextBlock", "Select(TextPointer start, TextPointer end)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.TextBlock.Select(Microsoft.UI.Xaml.Documents.TextPointer, Microsoft.UI.Xaml.Documents.TextPointer)
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.TextBlock.GetAlphaMask()
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.TextBlock.CopySelectionToClipboard()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.TextBlock.ContextMenuOpening.add
