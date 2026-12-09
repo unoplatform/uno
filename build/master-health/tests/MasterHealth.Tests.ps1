@@ -1230,6 +1230,72 @@ Describe 'Failure details of a confirmed lane' {
 	}
 }
 
+Describe 'Nightly-only lanes that come and go' {
+	BeforeAll {
+		$script:aot = 'aot.Ios'
+		$script:skia = 'linux.Skia'
+		function New-NightlyBuild {
+			param($Id, [string[]]$Ran, [string[]]$Failing = @(), $Reason = 'schedule')
+			$failures = @(foreach ($l in $Failing) { $f = New-Failure 'test:x' 'test'; $f.TestName = 'x'; $f.Phases.Add($l); $f })
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Reason = $Reason; Failures = $failures; Signatures = @($failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @($Ran | Where-Object { $Failing -notcontains $_ }) }
+		}
+	}
+
+	It 'calls a nightly lane that failed, passed and failed twice intermittent' {
+		$builds = @(
+			(New-NightlyBuild 6 @($skia) -Reason 'individualCI'),
+			(New-NightlyBuild 5 @($skia, $aot) @($aot)),
+			(New-NightlyBuild 4 @($skia, $aot) @($aot) -Reason 'manual'),
+			(New-NightlyBuild 3 @($skia, $aot)),
+			(New-NightlyBuild 2 @($skia, $aot) @($aot)))
+		@(Get-ConfirmedFailures -Builds $builds).Count | Should -Be 1
+		$p = Get-NightlyLanePasses -Signatures @('test:x') -Phases @($aot) -Builds $builds
+		$p.Passed | Should -Be 1
+		$p.Ran | Should -Be 3
+		$p.Builds.Id | Should -Be @(3)
+	}
+
+	It 'does not confirm a nightly lane that failed, passed and failed' {
+		$builds = @((New-NightlyBuild 3 @($aot) @($aot)), (New-NightlyBuild 2 @($aot)), (New-NightlyBuild 1 @($aot) @($aot)))
+		@(Get-ConfirmedFailures -Builds $builds) | Should -BeNullOrEmpty
+	}
+
+	It 'leaves a break that passed before it started and failed in every nightly since confirmed' {
+		$builds = @(
+			(New-NightlyBuild 5 @($skia) -Reason 'individualCI'),
+			(New-NightlyBuild 4 @($skia, $aot) @($aot)),
+			(New-NightlyBuild 3 @($skia, $aot) @($aot)),
+			(New-NightlyBuild 2 @($skia, $aot)),
+			(New-NightlyBuild 1 @($skia, $aot)))
+		@(Get-ConfirmedFailures -Builds $builds).Count | Should -Be 1
+		(Get-NightlyLanePasses -Signatures @('test:x') -Phases @($aot) -Builds $builds).Passed | Should -Be 0
+	}
+
+	It 'leaves lanes that push builds run to the PR check' {
+		$builds = @(
+			(New-NightlyBuild 4 @($skia) @($skia) -Reason 'individualCI'),
+			(New-NightlyBuild 3 @($skia, $aot) @($skia)),
+			(New-NightlyBuild 2 @($skia, $aot)),
+			(New-NightlyBuild 1 @($skia) @($skia) -Reason 'individualCI'))
+		(Get-NightlyLanePasses -Signatures @('test:x') -Phases @($skia) -Builds $builds).Passed | Should -Be 0
+	}
+
+	It 'does not count a nightly that skipped the lane or failed before its tests' {
+		$setupFailed = New-NightlyBuild 3 @($aot)
+		$setupFailed.PassedPhases = @()
+		$builds = @((New-NightlyBuild 4 @($aot) @($aot)), $setupFailed, (New-NightlyBuild 2 @($skia)), (New-NightlyBuild 1 @($aot) @($aot)))
+		$p = Get-NightlyLanePasses -Signatures @('test:x') -Phases @($aot) -Builds $builds
+		$p.Passed | Should -Be 0
+		$p.Ran | Should -Be 1
+	}
+
+	It 'records why the build ran' {
+		$b = New-AdoBuild 1
+		$b | Add-Member -NotePropertyName reason -NotePropertyValue 'schedule'
+		(New-BuildSnapshot -Build $b -Timeline (New-Timeline @())).Reason | Should -Be 'schedule'
+	}
+}
+
 Describe 'Select-HealthBuilds' {
 	It 'merges push and nightly builds newest first, without duplicates' {
 		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
