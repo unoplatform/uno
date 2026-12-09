@@ -363,6 +363,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("Two", afterOne.GetText(-1), "After the first word and the line end");
 		}
 
+		// CTextAdapter::RangeFromPoint hit-tests the view: a point on a word gives a range inside that word.
+		[TestMethod]
+		[DataRow(Script.Latin)]
+		[DataRow(Script.Hebrew)]
+		[DataRow(Script.Mixed)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_TextPattern_RangeFromPoint(Script script)
+		{
+			var (first, second) = script switch
+			{
+				Script.Latin => ("Alpha", "Beta"),
+				Script.Hebrew => (Hebrew1, Hebrew2),
+				_ => ("Alpha", Hebrew2),
+			};
+			var flow = script == Script.Hebrew ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+			var text = first + " " + second;
+			var sut = CreateBlock("", flow);
+			sut.Inlines.Clear();
+			sut.Inlines.Add(new Run { Text = text });
+			await LoadAsync(sut);
+
+			// The point is in the root's units, as CTextAdapter::RangeFromPoint takes it (it reverse-transforms the point to
+			// the element), which is what BoundsOf gives.
+			var provider = GetTextProvider(sut);
+			foreach (var (word, start, end) in new[] { (first, 0, first.Length), (second, first.Length + 1, text.Length) })
+			{
+				var wordRange = RangeOf(provider, start, end, text.Length);
+				var rect = BoundsOf(wordRange).Single();
+				var hit = provider.RangeFromPoint(new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2));
+
+				Assert.IsTrue(hit.CompareEndpoints(TextPatternRangeEndpoint.Start, wordRange, TextPatternRangeEndpoint.Start) >= 0, $"The hit on {word} starts in it");
+				Assert.IsTrue(hit.CompareEndpoints(TextPatternRangeEndpoint.Start, wordRange, TextPatternRangeEndpoint.End) < 0, $"The hit on {word} starts before its end");
+				Assert.AreEqual(string.Empty, hit.GetText(-1), $"The hit on {word} is a point");
+			}
+		}
+
 		// CTextAdapter::GetSelection reads a TextBlock's selection through its selection pointers.
 		[TestMethod]
 		public async Task When_TextBlock_TextPattern_GetSelection()
