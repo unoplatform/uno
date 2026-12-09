@@ -481,6 +481,9 @@
 	<ItemGroup Condition="'$(_Platform)' == 'tvos'">
 		<TrimmerRootDescriptor Include="Platforms\tvOS\LinkerConfig.xml" />
 	</ItemGroup>
+	<ItemGroup Condition="'$(_Platform)' == 'desktop'">
+		<TrimmerRootDescriptor Include="Platforms\Desktop\LinkerConfig.xml" />
+	</ItemGroup>
 	<ItemGroup Condition="'$(_IsSkiaTfm)' == 'true'">
 		<TrimmerRootAssembly Include="SamplesApp" RootMode="All" />
 	</ItemGroup>
@@ -672,6 +675,21 @@
 	<Target Name="BuildUnoNativeMac" BeforeTargets="Compile"
 	        Condition="'$(_Platform)' == 'desktop' AND Exists('$(_libUnoNativeMacPath)')">
 		<Copy SourceFiles="$(_libUnoNativeMacPath)" DestinationFolder="$(OutDir)runtimes\osx\native\" />
+	</Target>
+
+	<!-- The Desktop (NativeAOT) CI stages publish with -p:SkiaPublishAot=true and a runtime identifier. -->
+	<PropertyGroup Condition="'$(_Platform)' == 'desktop' AND '$(SkiaPublishAot)' == 'true'">
+		<PublishAot>true</PublishAot>
+		<!-- IL2050: the Win32 host's UI Automation interop uses built-in COM, which NativeAOT doesn't support. -->
+		<NoWarn>$(NoWarn);$(_UnoTrimmingNoWarn);SYSLIB1045;IL2050;IL2068;IL3000;IL3002;IL3050;IL3053</NoWarn>
+	</PropertyGroup>
+	<!-- A native executable loads libUnoNativeMac.dylib (universal) from its own folder; Uno.UI.Runtime.MacOS builds it on macOS. -->
+	<Target Name="_PublishUnoNativeMac" AfterTargets="ComputeResolvedFilesToPublishList"
+	        Condition="'$(_Platform)' == 'desktop' AND '$(PublishAot)' == 'true' AND $(RuntimeIdentifier.StartsWith('osx'))">
+		<Error Condition="!Exists('$(_libUnoNativeMacPath)')" Text="libUnoNativeMac.dylib was not built: $(_libUnoNativeMacPath)" />
+		<ItemGroup>
+			<ResolvedFileToPublish Include="$(_libUnoNativeMacPath)" RelativePath="libUnoNativeMac.dylib" CopyToPublishDirectory="PreserveNewest" />
+		</ItemGroup>
 	</Target>
 
 	<!--
