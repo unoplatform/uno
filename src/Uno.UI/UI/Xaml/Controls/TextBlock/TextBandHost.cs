@@ -51,6 +51,8 @@ internal sealed class TextBandHost
 	private IParsedText? _parsedText;
 	private Thickness _padding;
 	private bool _mirrored;
+	// Whether the owner's drawing is clipped at the text area's end (TextBlock.CutsLine), as of the last arrange.
+	private bool _cutsLine;
 	// For a page of a RichTextBlock or its overflow, instead of a parsed text: its lines by paragraph.
 	private RichTextPageLines? _page;
 	// Per band: where its visuals are, in the text visual's coordinates (whole pixels, so that the offset and the
@@ -163,6 +165,7 @@ internal sealed class TextBandHost
 				DrawnSelection = owner.Selection,
 			};
 			host.SetGeometry(owner, parsedText, null, padding);
+			host._cutsLine = owner.CutsLine(new TextLayoutView(parsedText, padding, width, mirrored).ContentWidth);
 			// The text visual records itself again, empty.
 			visual.Compositor.InvalidateRender(visual);
 			return true;
@@ -207,6 +210,14 @@ internal sealed class TextBandHost
 			{
 				host.InvalidateLayers(TextDrawLayers.All);
 			}
+		}
+
+		// Once per arrange, not per band and layer recorded: for a Clip text it walks the lines.
+		var cutsLine = owner.CutsLine(new TextLayoutView(parsedText, padding, width, mirrored).ContentWidth);
+		if (cutsLine != host._cutsLine)
+		{
+			host._cutsLine = cutsLine;
+			host.InvalidateLayers(TextDrawLayers.All);
 		}
 		return true;
 	}
@@ -761,7 +772,12 @@ internal sealed class TextBandHost
 		}
 		else
 		{
-			new TextLayoutView(_parsedText!, _padding, _width, _mirrored).PushContentTransform(session.Session, new Vector2(offset.X, offset.Y));
+			var view = new TextLayoutView(_parsedText!, _padding, _width, _mirrored);
+			view.PushContentTransform(session.Session, new Vector2(offset.X, offset.Y));
+			if (_cutsLine)
+			{
+				owner!.PushCutClip(session.Session, view.ContentWidth);
+			}
 			owner!.CollectHighlighters(_highlighters, ref _selectionHighlighter);
 			// The caret goes with its band's top layer, which is over every band's fills, decorations and glyphs.
 			var layers = layer == TextDrawLayers.Top ? TextDrawLayers.Top | TextDrawLayers.Caret : layer;
