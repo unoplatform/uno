@@ -64,4 +64,9 @@ public enum UnoRuntimePlatform
 	/// Headless, without a display.
 	/// </summary>
 	Headless = 11,
+
+	/// <summary>
+	/// Linux (Wayland).
+	/// </summary>
+	Wayland = 12,
 }

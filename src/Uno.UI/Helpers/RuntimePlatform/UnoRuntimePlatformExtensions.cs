@@ -12,6 +12,7 @@ public static class UnoRuntimePlatformExtensions
 		platform is UnoRuntimePlatform.WindowsAppSdk
 		or UnoRuntimePlatform.Win32
 		or UnoRuntimePlatform.X11
+		or UnoRuntimePlatform.Wayland
 		or UnoRuntimePlatform.MacOS
 		or UnoRuntimePlatform.Islands
 		or UnoRuntimePlatform.FrameBuffer;
