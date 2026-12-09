@@ -795,6 +795,21 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
+		#region TextReadingOrder Dependency Property
+
+		/// <summary>
+		/// Gets or sets a value that indicates how the reading order of the text is determined: from its content (the
+		/// default), or from the <see cref="FrameworkElement.FlowDirection"/>.
+		/// </summary>
+		// CTextBlock::CTextBlock defaults it to DetectFromContent, and a change invalidates the content. No local cache, so a
+		// TextBlock gets no field for it.
+		[GeneratedDependencyProperty(DefaultValue = TextReadingOrder.DetectFromContent, LocalCache = false, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
+		public partial TextReadingOrder TextReadingOrder { get; set; }
+
+		private void OnTextReadingOrderChanged() => InvalidateTextBlock();
+
+		#endregion
+
 		#region LineStackingStrategy Dependency Property
 
 		public LineStackingStrategy LineStackingStrategy
@@ -1901,6 +1916,7 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
+					options: TextReadingOrder is TextReadingOrder.DetectFromContent ? default : new UnicodeTextOptions { ParagraphDirection = FlowDirection },
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 
