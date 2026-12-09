@@ -58,4 +58,10 @@ internal readonly record struct UnicodeTextOptions
 	/// the one detected from this layout's own text. Null detects it.
 	/// </summary>
 	public bool? BaseRightToLeft { get; init; }
+
+	/// <summary>
+	/// Detects one direction for the whole text, from its first strong character before any U+001C-U+001E, where each hard
+	/// line break would otherwise start a paragraph that detects its own. Ignored when <see cref="ParagraphDirection"/> is set.
+	/// </summary>
+	public bool DetectDirectionOnce { get; init; }
 }
