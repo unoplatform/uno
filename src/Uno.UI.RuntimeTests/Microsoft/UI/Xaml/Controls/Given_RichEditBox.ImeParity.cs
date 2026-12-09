@@ -9,8 +9,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_RichEditBox
 {
 	[TestMethod]
-	// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Linguistic_Alternatives_Immediate_Empty_Ignores_Late_Cancel()
 	{
 		var sut = new RichEditBox();

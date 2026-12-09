@@ -172,8 +172,8 @@ public class Given_FrameworkTemplatePool
 	}
 
 	[TestMethod]
-	// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Editor_Recycling()
 	{
 		using var _ = FeatureConfigurationHelper.UseTemplatePooling();

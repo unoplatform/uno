@@ -307,8 +307,8 @@ public class Given_RunnerBottomSheet
 	}
 
 	[TestMethod]
-	// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Sheet_Collapses_Focus_Leaves_Its_Content()
 	{
 		var runner = await LoadRunner();

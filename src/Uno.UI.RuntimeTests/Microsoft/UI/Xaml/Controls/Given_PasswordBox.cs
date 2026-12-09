@@ -391,8 +391,8 @@ public partial class Given_PasswordBox
 #endif
 
 	[TestMethod]
-	// Crashes NativeWinUI on text-control focus: https://github.com/unoplatform/uno/issues/27020
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// Crashes WinAppSDK on text-control focus: https://github.com/unoplatform/uno/issues/27020
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Focus_Moves_Away_Before_GotFocus_Then_Not_Brought_Into_View()
 	{
 		var passwordBox = new PasswordBox();
