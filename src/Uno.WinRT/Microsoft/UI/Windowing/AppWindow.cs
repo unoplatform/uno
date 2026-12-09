@@ -182,6 +182,21 @@ partial class AppWindow
 	/// <param name="size">The height and width of the window in screen coordinates.</param>
 	public void Resize(SizeInt32 size) => _nativeAppWindow.Resize(size);
 
+#if __SKIA__
+	/// <summary>
+	/// Moves and resizes the window in one step. X11 has no combined request, so this is the two calls it
+	/// does have; sizes and positions are in physical pixels, matching <see cref="Resize"/>.
+	/// </summary>
+	public void MoveAndResize(RectInt32 rect)
+	{
+		Move(new PointInt32(rect.X, rect.Y));
+		Resize(new SizeInt32(rect.Width, rect.Height));
+	}
+
+	/// <summary>Same as <see cref="MoveAndResize(RectInt32)"/>; the display argument adds no constraint here.</summary>
+	public void MoveAndResize(RectInt32 rect, DisplayArea displayArea) => MoveAndResize(rect);
+#endif
+
 	/// <summary>
 	/// Applies the specified presenter to the window.
 	/// </summary>
