@@ -626,6 +626,24 @@ public partial class Given_RichEditBox
 					$"{range.GetText(-1)}: {rect} should lie inside the box at {box}.");
 			}
 
+			// Clipped as the other text providers clip: a line scrolled out of the box gives an empty rect.
+			provider.DocumentRange.GetBoundingRectangles(out var documentRects);
+			for (var i = 0; i < documentRects.Length; i += 4)
+			{
+				var rect = new Rect(documentRects[i], documentRects[i + 1], documentRects[i + 2], documentRects[i + 3]);
+				Assert.IsTrue(
+					rect == default
+						|| (rect.Left >= box.Left - 1 && rect.Right <= box.Right + 1 && rect.Top >= box.Top - 1 && rect.Bottom <= box.Bottom + 1),
+					$"The document's rect {i / 4}, {rect}, should be empty or inside the box at {box}.");
+			}
+			if (scrolled)
+			{
+				provider.DocumentRange.FindText("Line 00", backward: false, ignoreCase: false)!.GetBoundingRectangles(out var firstLine);
+				Assert.IsTrue(
+					firstLine.Length == 0 || firstLine.All(value => value == 0),
+					$"The first line, scrolled out, should give no rect or an empty one: {string.Join(", ", firstLine)}.");
+			}
+
 			beta.GetBoundingRectangles(out var betaRects);
 			var hit = provider.RangeFromPoint(new Point(betaRects[0] + betaRects[2] / 2, betaRects[1] + betaRects[3] / 2));
 			Assert.IsTrue(

@@ -983,14 +983,17 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		{
 			if (richEditBox.Document.TryGetRangeRectanglesInRoot(_start, _end, out var rectangles))
 			{
+				// Clipped as the other text providers clip: a line scrolled out stays, as an empty rect.
+				var viewportClip = richEditBox.GetTextViewportClipInRoot();
 				returnValue = new double[rectangles.Length * 4];
 				for (var i = 0; i < rectangles.Length; i++)
 				{
+					var clipped = UIElement.ClipToRootViewport(rectangles[i], viewportClip);
 					var offset = i * 4;
-					returnValue[offset] = rectangles[i].X;
-					returnValue[offset + 1] = rectangles[i].Y;
-					returnValue[offset + 2] = rectangles[i].Width;
-					returnValue[offset + 3] = rectangles[i].Height;
+					returnValue[offset] = clipped.X;
+					returnValue[offset + 1] = clipped.Y;
+					returnValue[offset + 2] = clipped.Width;
+					returnValue[offset + 3] = clipped.Height;
 				}
 				return;
 			}
