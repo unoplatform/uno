@@ -13,11 +13,16 @@ function sanitize(text) {
 		.replace(/@(?=[\w-])/g, '@​');
 }
 
+/** Sanitizes text for a Markdown table cell, which also needs backslashes and pipes escaped. */
+function cell(text) {
+	return sanitize(text).replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+}
+
 function row(result) {
 	if (result.waiver) {
-		return `| ${ICONS.waived} | ${result.title} | Ignored by \`${sanitize(result.waiver.by)}\`: ${sanitize(result.waiver.reason)} |`;
+		return `| ${ICONS.waived} | ${result.title} | Ignored by \`${cell(result.waiver.by)}\`: ${cell(result.waiver.reason)} |`;
 	}
-	return `| ${ICONS[result.status] ?? '❔'} | ${result.title} | ${sanitize(result.summary).replace(/\|/g, '\\|')} |`;
+	return `| ${ICONS[result.status] ?? '❔'} | ${result.title} | ${cell(result.summary)} |`;
 }
 
 /**
