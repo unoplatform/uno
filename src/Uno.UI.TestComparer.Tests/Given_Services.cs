@@ -52,6 +52,23 @@ public class Given_Services
 	}
 
 	[TestMethod]
+	public void When_Artifact_Has_No_Screenshots_For_Platform_Then_Nothing_Is_Extracted()
+	{
+		var dir = TestImages.CreateTempDirectory();
+		var zipPath = Path.Join(dir, "artifact.zip");
+		using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+		{
+			zip.CreateEntry("screenshot-tests-results/screenshots/skia-windows-screenshots/UITests-1/A.png").Open().Write(TestImages.Solid(2, 2, 1, 1, 1).EncodePng());
+		}
+
+		var root = Path.Join(dir, "out");
+
+		AzureDevOpsBaselineProvider.ExtractScreenshots(zipPath, "screenshot-tests-results/screenshots/webgpu-windows-screenshots/", root).Should().Be(0);
+		AzureDevOpsBaselineProvider.ExtractScreenshots(zipPath, "screenshot-tests-results/screenshots/skia-windows-screenshots/", root).Should().Be(1);
+		File.Exists(Path.Join(root, "UITests-1", "A.png")).Should().BeTrue();
+	}
+
+	[TestMethod]
 	public void When_Comments_Parsed_Then_Ids_And_Bodies_Are_Read()
 	{
 		var comments = GitHubComments.Parse("""[{"id":12,"body":"hi","user":{"login":"x"}},{"id":13,"body":null}]"""u8);
