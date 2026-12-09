@@ -847,7 +847,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							-1,
 							false,
 							false,
-							line.paragraphLayout?.RightToLeft ?? _rtl,
+							false,
 							-1,
 							-1);
 						var ellipsisNode = trimPoint.List!.AddAfter(trimPoint, ellipsisCluster);
@@ -938,6 +938,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		List<LinkedListNode<Cluster>>? lineNodes = null;
+		// The paragraph's levels, read on the first trimmed line: the ellipsis takes the level of the character it replaces.
+		byte* paragraphLevels = null;
 		for (var lineIndex = 0; lineIndex < lines.Count; lineIndex++)
 		{
 			var line = lines[lineIndex];
@@ -953,8 +955,13 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				}
 				continue;
 			}
-			var lineRtl = line.paragraphLayout?.RightToLeft ?? _rtl;
 			var ellipsisCluster = line.hasEllipsis ? line.clusterLast : null;
+			if (ellipsisCluster is not null && paragraphLevels is null)
+			{
+				// Read once: valid until the paragraph's bidi is closed.
+				paragraphLevels = (byte*)ICU.GetMethod<ICU.ubidi_getLevels>()(bidi, out var getParagraphLevelsErrorCode).ToPointer();
+				ICU.CheckErrorCode<ICU.ubidi_getLevels>(getParagraphLevelsErrorCode);
+			}
 			var limit = line.hasEllipsis ? line.clusterLast.Value.start : line.clusterLast.Value.end;
 			// ubidi_setLine rejects a line that crosses an ICU paragraph. Each of those ends at a hard line break (see
 			// ParagraphBiDi.Create), so a line lies in one, and in ICU's copy the line ends right after its last
@@ -992,47 +999,80 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				clusterNode = next;
 			}
 
+			// As WinUI draws TextBlock.Text (measured), the ellipsis takes the paragraph's level of the first character it
+			// replaces and is reordered with the line at that level (rule L2): beside the cut run, or past it at a boundary.
+			// Its neighbour is the trailing kept clusters above that level, or else the last kept one, and it goes on that
+			// neighbour's far side in reading order: the left when the lower of the two levels is odd.
+			var ellipsisBefore = false;
+			var blockStart = int.MaxValue;
 			if (ellipsisCluster is not null)
 			{
+				var lastKeptLevel = levelsSpan[ToBidiIndex(textToBidi, nodes[^1].Value.start) - bidiLineStart];
+				var ellipsisLevel = lastKeptLevel;
+				if (ellipsisCluster.Value.start < _text.Length)
+				{
+					ellipsisLevel = paragraphLevels[ToBidiIndex(textToBidi, ellipsisCluster.Value.start)];
+				}
+
+				var anchorLevel = lastKeptLevel;
+				for (var index = nodes.Count - 1; index >= 0 && levelsSpan[ToBidiIndex(textToBidi, nodes[index].Value.start) - bidiLineStart] > ellipsisLevel; index--)
+				{
+					blockStart = nodes[index].Value.start;
+					anchorLevel = ellipsisLevel;
+				}
+				ellipsisBefore = anchorLevel % 2 == 1;
+				if (blockStart == int.MaxValue)
+				{
+					blockStart = nodes[^1].Value.start;
+				}
+				ellipsisCluster.Value = ellipsisCluster.Value with { rtl = ellipsisLevel % 2 == 1 };
 				clusterBreaks.Remove(ellipsisCluster);
-				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = lineRtl ? 0 : nodes.Count };
 			}
 
 			var lineTextToBidi = textToBidi; // captured instead of textToBidi, which would put a closure on every layout
 			nodes.Sort((node1, node2) => logicalToVisualMap[ToBidiIndex(lineTextToBidi, node1.Value.start) - bidiLineStart]
 				.CompareTo(logicalToVisualMap[ToBidiIndex(lineTextToBidi, node2.Value.start) - bidiLineStart]));
 
-			for (var index = 0; index < nodes.Count; index++)
-			{
-				var clusterNode = nodes[index];
-				clusterNode.Value = clusterNode.Value with { indexInLine = index + (ellipsisCluster is not null && lineRtl ? 1 : 0) };
-				var anchorNode = index == 0 ? clusterBeforeBegin : nodes[index - 1];
-				if (anchorNode is null)
-				{
-					clusterBreaks.AddFirst(clusterNode);
-				}
-				else
-				{
-					clusterBreaks.AddAfter(anchorNode, clusterNode);
-				}
-			}
-
-			var newFirstNode = nodes[0];
-			var newLastNode = nodes[^1];
+			var ellipsisIndex = -1;
 			if (ellipsisCluster is not null)
 			{
-				if (!lineRtl)
+				// The anchor is the kept clusters from blockStart on, which the reordering keeps side by side.
+				for (var index = 0; index < nodes.Count; index++)
 				{
-					clusterBreaks.AddAfter(nodes[^1], ellipsisCluster);
-					newLastNode = ellipsisCluster;
+					if (nodes[index].Value.start >= blockStart)
+					{
+						if (ellipsisBefore)
+						{
+							ellipsisIndex = index;
+							break;
+						}
+						ellipsisIndex = index + 1;
+					}
 				}
-				else
-				{
-					clusterBreaks.AddBefore(nodes[0], ellipsisCluster);
-					newFirstNode = ellipsisCluster;
-				}
+				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = ellipsisIndex };
 			}
-			lines[lineIndex] = line = line with { clusterStart = newFirstNode, clusterLast = newLastNode };
+
+			var anchorNode = clusterBeforeBegin;
+			for (var index = 0; index <= nodes.Count; index++)
+			{
+				if (index == ellipsisIndex)
+				{
+					AddAfterOrFirst(clusterBreaks, anchorNode, ellipsisCluster!);
+					anchorNode = ellipsisCluster;
+				}
+				if (index == nodes.Count)
+				{
+					break;
+				}
+
+				var clusterNode = nodes[index];
+				clusterNode.Value = clusterNode.Value with { indexInLine = ellipsisIndex >= 0 && index >= ellipsisIndex ? index + 1 : index };
+				AddAfterOrFirst(clusterBreaks, anchorNode, clusterNode);
+				anchorNode = clusterNode;
+			}
+
+			var newFirstNode = ellipsisIndex == 0 ? ellipsisCluster! : nodes[0];
+			lines[lineIndex] = line = line with { clusterStart = newFirstNode, clusterLast = anchorNode! };
 		}
 
 		_xyTable = new List<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>(lines.Count);
@@ -1244,6 +1284,18 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		if (!IsClusterEnd(clusters, resumeIndex) || (text[resumeIndex - 1] == '\r' && text[resumeIndex] == '\n'))
 		{
 			throw new ArgumentException($"{nameof(UnicodeTextOptions.ResumeIndex)} {resumeIndex} is inside a cluster or a line break; a layout resumes only where a line can start.", "options");
+		}
+	}
+
+	private static void AddAfterOrFirst(LinkedList<Cluster> list, LinkedListNode<Cluster>? anchor, LinkedListNode<Cluster> node)
+	{
+		if (anchor is null)
+		{
+			list.AddFirst(node);
+		}
+		else
+		{
+			list.AddAfter(anchor, node);
 		}
 	}
 
