@@ -16,7 +16,8 @@ using static Private.Infrastructure.TestServices;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 // Control.CharacterSpacing, in 1/1000 em, as native WinUI lays it out: the editors add it after every character, the
-// last one included, and a plain-text TextBlock inherits the value without drawing it.
+// last one included. A TextBlock draws an inherited value whichever way its text was given; WinUI draws none on Text
+// content (microsoft/microsoft-ui-xaml#13035), so those rows are excluded on WinUI.
 [TestClass]
 [RunsOnUIThread]
 public class Given_Control_CharacterSpacing
@@ -34,8 +35,30 @@ public class Given_Control_CharacterSpacing
 		WindowHelper.WindowContent = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { element } };
 		await WindowHelper.WaitForLoaded(element);
 		await WindowHelper.WaitForIdle();
+#if !HAS_UNO
+		// WinAppSDK's WaitForIdle can return before the layout pass.
+		await UITestHelper.WaitForRender();
+#endif
 		element.UpdateLayout();
 		return element;
+	}
+
+	// A TextBlock with the source's text and font, and its own spacing.
+	private static async Task<double> LocalWidth(TextBlock source, int characterSpacing)
+	{
+		var twin = await Load(new TextBlock
+		{
+			Text = source.Text,
+			FontSize = source.FontSize,
+			FontFamily = source.FontFamily,
+			FontWeight = source.FontWeight,
+			FontStyle = source.FontStyle,
+			FontStretch = source.FontStretch,
+			OpticalMarginAlignment = source.OpticalMarginAlignment,
+			FlowDirection = source.FlowDirection,
+			CharacterSpacing = characterSpacing,
+		});
+		return twin.ActualWidth;
 	}
 
 	private static TextBlock[] TextBlocks(DependencyObject root)
@@ -131,22 +154,81 @@ public class Given_Control_CharacterSpacing
 	}
 
 	[TestMethod]
-	public async Task When_Inherited_By_Plain_Text_In_A_Template_Then_It_Is_Not_Drawn()
+	public async Task When_Inherited_By_Plain_Text_In_A_Template_Then_It_Is_Drawn()
 	{
 		var plainButton = await Load(new Button { Content = "Hello", FontSize = FontSize });
 		var plainButtonWidth = plainButton.ActualWidth;
 		var button = await Load(new Button { Content = "Hello", FontSize = FontSize, CharacterSpacing = 500 });
+		var label = TextBlocks(button).Single();
+		var (buttonWidth, labelWidth) = (button.ActualWidth, label.ActualWidth);
+		Assert.AreEqual(500, label.CharacterSpacing, "the value is inherited");
 
-		Assert.AreEqual(500, TextBlocks(button).Single().CharacterSpacing, "the value is inherited");
-		Assert.AreEqual(plainButtonWidth, button.ActualWidth, Tolerance, "but a plain-text TextBlock doesn't draw it");
-
+		TextBlock Find(TextBox box, string text) => TextBlocks(box).First(t => t.Text == text);
 		var plainBox = await Load(new TextBox { FontSize = FontSize, Header = "Header", PlaceholderText = "Placeholder" });
-		var plainWidths = TextBlocks(plainBox).Select(t => t.ActualWidth).ToArray();
+		var plainWidths = (Find(plainBox, "Header").ActualWidth, Find(plainBox, "Placeholder").ActualWidth);
 		var box = await Load(new TextBox { FontSize = FontSize, Header = "Header", PlaceholderText = "Placeholder", CharacterSpacing = 500 });
-		var widths = TextBlocks(box).Select(t => t.ActualWidth).ToArray();
-
+		var widths = (Find(box, "Header").ActualWidth, Find(box, "Placeholder").ActualWidth);
 		Assert.IsTrue(TextBlocks(box).All(t => t.CharacterSpacing == 500));
-		CollectionAssert.AreEqual(plainWidths, widths, "the header and the placeholder keep their widths");
+
+		var localLabelWidth = await LocalWidth(label, 500);
+#if !HAS_UNO
+		Assert.Inconclusive(
+			$"WinUI draws no inherited spacing on Text content (microsoft/microsoft-ui-xaml#13035): button {plainButtonWidth:F3} -> {buttonWidth:F3}, " +
+			$"label {labelWidth:F3} (local value: {localLabelWidth:F3}), header {plainWidths.Item1:F3} -> {widths.Item1:F3}, placeholder {plainWidths.Item2:F3} -> {widths.Item2:F3}.");
+#endif
+		Assert.AreEqual(localLabelWidth, labelWidth, 0.01, "the label is as wide as with a local value");
+		Assert.IsGreaterThanOrEqualTo(plainButtonWidth + 4 * Gap(500) - Tolerance, buttonWidth, "the button");
+		Assert.IsGreaterThanOrEqualTo(plainWidths.Item1 + 5 * Gap(500) - Tolerance, widths.Item1, "the header");
+		Assert.IsGreaterThanOrEqualTo(plainWidths.Item2 + 10 * Gap(500) - Tolerance, widths.Item2, "the placeholder");
+	}
+
+	// The design's row: a string, a Text and a Run are as wide as the same text with a local value. WinUI draws no
+	// inherited spacing on Text content, the TextBlock a ContentPresenter makes for a string included
+	// (microsoft/microsoft-ui-xaml#13035), so those rows are excluded on WinUI. Connected scripts stay unspaced in all.
+	[TestMethod]
+	[DataRow("String", "Save", false)]
+	[DataRow("Text", "Save", false)]
+	[DataRow("Run", "Save", false)]
+	[DataRow("String", "\u05E9\u05DC\u05D5\u05DD", true)]
+	[DataRow("Run", "\u05E9\u05DC\u05D5\u05DD", true)]
+	[DataRow("String", "Save \u05E9\u05DC\u05D5\u05DD", true)]
+	[DataRow("String", "\u0633\u0644\u0627\u0645", true)]
+	[DataRow("Run", "\u0633\u0644\u0627\u0645", true)]
+	[DataRow("String", "Save \u0633\u0644\u0627\u0645", false)]
+	public async Task When_A_Control_Spaces_Its_Content_Then_Every_Form_Is_As_Wide_As_A_Local_Value(string form, string text, bool rightToLeft)
+	{
+		var flowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		async Task<TextBlock> Shown(int characterSpacing)
+		{
+			object content = form switch
+			{
+				"String" => text,
+				"Text" => new TextBlock { Text = text },
+				_ => new TextBlock { Inlines = { new Run { Text = text } } },
+			};
+			var control = await Load(new ContentControl { CharacterSpacing = characterSpacing, FlowDirection = flowDirection, Content = content });
+			return TextBlocks(control).Single();
+		}
+
+		var plainWidth = (await Shown(0)).ActualWidth;
+		var block = await Shown(200);
+		var width = block.ActualWidth;
+		Assert.AreEqual(200, block.CharacterSpacing, "inherited");
+		var localWidth = await LocalWidth(block, 200);
+#if !HAS_UNO
+		if (form != "Run")
+		{
+			Assert.Inconclusive($"WinUI draws no inherited spacing on Text content (microsoft/microsoft-ui-xaml#13035): {width:F3}, with a local value {localWidth:F3}, without spacing {plainWidth:F3}.");
+		}
+#endif
+		Assert.AreEqual(localWidth, width, 0.01, "as wide as with a local value");
+
+		// One gap after each Latin or Hebrew character and the space, none in Arabic. WinUI adds none after the last
+		// character, Uno one (#26394), hence the range; both widths are layout-rounded.
+		var gap = 200 / 1000.0 * block.FontSize;
+		var spaced = text.Count(c => c is (>= 'A' and <= 'z') or ' ' or (>= '\u05D0' and <= '\u05EA'));
+		Assert.IsGreaterThanOrEqualTo(plainWidth + Math.Max(0, spaced - 1) * gap - 1, width, "the fewest gaps");
+		Assert.IsLessThanOrEqualTo(plainWidth + spaced * gap + 1, width, "the most gaps");
 	}
 
 	[TestMethod]
@@ -158,7 +240,10 @@ public class Given_Control_CharacterSpacing
 
 		var block = new TextBlock { Text = "Hello", FontSize = FontSize };
 		await Load(new ContentControl { CharacterSpacing = 500, Content = block });
-		Assert.AreEqual(plainWidth, block.ActualWidth, Tolerance, "inherited");
+#if HAS_UNO
+		// WinUI draws none here (microsoft/microsoft-ui-xaml#13035).
+		Assert.IsGreaterThanOrEqualTo(plainWidth + 4 * Gap(500) - Tolerance, block.ActualWidth, "inherited");
+#endif
 
 		block.CharacterSpacing = 700;
 		await WindowHelper.WaitForIdle();
@@ -186,10 +271,11 @@ public class Given_Control_CharacterSpacing
 		Assert.IsGreaterThanOrEqualTo(plainWidth + 4 * Gap(500) - Tolerance, block.ActualWidth);
 	}
 
-	// WinUI draws an inherited spacing on a TextBlock whose content is complex (inlines of the app's own, XAML content
-	// included, since a TextBlock's content property is Inlines) and not on one whose content was last given as Text.
+	// A TextBlock draws an inherited spacing whichever way its content was given. WinUI draws it only on complex content
+	// (inlines of the app's own, XAML content included, since a TextBlock's content property is Inlines) and not on content
+	// last given as Text (microsoft/microsoft-ui-xaml#13035), so the Text rows are excluded on WinUI.
 	[TestMethod]
-	public async Task When_A_TextBlock_Gets_Its_Content_From_Xaml_Then_Inlines_Draw_The_Inherited_Spacing()
+	public async Task When_A_TextBlock_Gets_Its_Content_From_Xaml_Then_The_Inherited_Spacing_Is_Drawn()
 	{
 		var plain = await Load(new CharacterSpacing_Content { CharacterSpacing = 0 });
 		var widths = (plain.ContentText.ActualWidth, plain.AttributeText.ActualWidth, plain.RunText.ActualWidth, plain.ButtonWithContent.ActualWidth);
@@ -197,7 +283,9 @@ public class Given_Control_CharacterSpacing
 
 		Assert.AreEqual(500, page.ContentText.CharacterSpacing);
 		Assert.IsGreaterThanOrEqualTo(widths.Item1 + 4 * Gap(500) - Tolerance, page.ContentText.ActualWidth, "<TextBlock>Hello</TextBlock>");
-		Assert.AreEqual(widths.Item2, page.AttributeText.ActualWidth, Tolerance, "<TextBlock Text=\"Hello\"/>");
+#if HAS_UNO
+		Assert.IsGreaterThanOrEqualTo(widths.Item2 + 4 * Gap(500) - Tolerance, page.AttributeText.ActualWidth, "<TextBlock Text=\"Hello\"/>");
+#endif
 		Assert.IsGreaterThanOrEqualTo(widths.Item3 + 4 * Gap(500) - Tolerance, page.RunText.ActualWidth, "<TextBlock><Run/></TextBlock>");
 		Assert.IsGreaterThanOrEqualTo(widths.Item4 + 4 * 0.5 * page.ButtonWithContent.FontSize - Tolerance, page.ButtonWithContent.ActualWidth, "a Button holding <TextBlock>Hello</TextBlock>, at the Button's own font size");
 	}
@@ -212,7 +300,8 @@ public class Given_Control_CharacterSpacing
 	[DataRow("Text, then a Run added after load", true)]
 	[DataRow("Run, then Text set after load", false)]
 	[DataRow("Run, then the same Text from a binding after load", false)]
-	public async Task When_A_TextBlock_Gets_Its_Content_In_Code_Then_Inlines_Draw_The_Inherited_Spacing(string form, bool drawn)
+	[DataRow("Text, then Clip trimming after load", true)]
+	public async Task When_A_TextBlock_Gets_Its_Content_In_Code_Then_The_Inherited_Spacing_Is_Drawn(string form, bool drawnOnWinUI)
 	{
 		TextBlock Make() => form switch
 		{
@@ -247,6 +336,9 @@ public class Given_Control_CharacterSpacing
 				case "Text, then a Run added after load":
 					block.Inlines.Add(new Run { Text = "!" });
 					break;
+				case "Text, then Clip trimming after load":
+					block.TextTrimming = TextTrimming.Clip;
+					break;
 			}
 
 			await WindowHelper.WaitForIdle();
@@ -256,14 +348,13 @@ public class Given_Control_CharacterSpacing
 
 		var plainWidth = await Width(0);
 		var width = await Width(500);
-		if (drawn)
+#if !HAS_UNO
+		if (!drawnOnWinUI)
 		{
-			Assert.IsGreaterThanOrEqualTo(plainWidth + 4 * Gap(500) - Tolerance, width);
+			Assert.Inconclusive($"WinUI draws no inherited spacing on Text content (microsoft/microsoft-ui-xaml#13035): {plainWidth:F3} -> {width:F3}.");
 		}
-		else
-		{
-			Assert.AreEqual(plainWidth, width, Tolerance);
-		}
+#endif
+		Assert.IsGreaterThanOrEqualTo(plainWidth + 4 * Gap(500) - Tolerance, width);
 	}
 
 	// WinUI's TextBlock and RichTextBlock (DirectWrite) give no spacing to the scripts whose letters connect: cursive ones
@@ -385,22 +476,22 @@ public class Given_Control_CharacterSpacing
 		Assert.AreEqual(points, box.Document.GetRange(0, 3).CharacterFormat.Spacing, 0.0001f);
 	}
 
+	// The default PivotHeaderItem style sets CharacterSpacing to -25, which its string headers inherit. WinUI draws it on
+	// none of them (microsoft/microsoft-ui-xaml#13035), so the row is excluded on WinUI; Uno draws it.
 	[TestMethod]
-	public async Task When_Clip_Trimming_Is_Set_On_Plain_Text_Then_The_Inherited_Spacing_Is_Drawn()
+	public async Task When_A_Pivot_Header_Inherits_The_Styles_Spacing_Then_It_Is_Drawn()
 	{
-		// Clip trimming takes a TextBlock off WinUI's plain-text path, which draws no inherited spacing. The runs read the
-		// same spacing before and after, so the layout must not keep the shaping made without it.
-		var plain = new TextBlock { Text = "Hello", FontSize = FontSize };
-		await Load(new ContentControl { Content = plain });
-		var plainWidth = plain.ActualWidth;
+		var pivot = await Load(new Pivot { Items = { new PivotItem { Header = "Settings", Content = "Content" } } });
+		var header = TextBlocks(pivot).First(t => t.Text == "Settings");
+		var width = header.ActualWidth;
+		Assert.AreEqual(-25, header.CharacterSpacing, "inherited from the style");
 
-		var block = new TextBlock { Text = "Hello", FontSize = FontSize };
-		await Load(new ContentControl { CharacterSpacing = 500, Content = block });
-		Assert.AreEqual(plainWidth, block.ActualWidth, Tolerance, "inherited by plain text");
-
-		block.TextTrimming = TextTrimming.Clip;
-		await WindowHelper.WaitForIdle();
-		block.UpdateLayout();
-		Assert.IsGreaterThanOrEqualTo(plainWidth + 4 * Gap(500) - Tolerance, block.ActualWidth, "clip trimming: a gap between each two characters");
+		var unspacedWidth = await LocalWidth(header, 0);
+		var spacedWidth = await LocalWidth(header, -25);
+#if !HAS_UNO
+		Assert.Inconclusive($"WinUI draws no inherited spacing on Text content (microsoft/microsoft-ui-xaml#13035): header {width:F3}, with a local -25 {spacedWidth:F3}, with 0 {unspacedWidth:F3}.");
+#endif
+		Assert.AreEqual(spacedWidth, width, 0.01, "as wide as with a local -25");
+		Assert.IsLessThan(unspacedWidth - 0.5, width, "narrower than without spacing");
 	}
 }
