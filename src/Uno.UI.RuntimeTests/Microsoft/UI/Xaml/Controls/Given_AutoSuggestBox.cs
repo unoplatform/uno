@@ -262,6 +262,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		// Clipboard is currently not available on skia-WASM
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformSensitive]
 		public async Task When_UserInput_Paste()
 		{
 #if __SKIA__

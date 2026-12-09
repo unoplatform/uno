@@ -438,6 +438,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
 	public async Task When_Tom_Geometry_Visual_Rect_Tracks_Inline_Object_After_Scroll()
 	{
@@ -479,6 +480,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
 	public async Task When_Tom_Geometry_Visual_Rect_Tracks_Wrapped_Structured_Math()
 	{

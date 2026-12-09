@@ -233,6 +233,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno-private/issues/1091")]
 		public async Task When_Theme_Changes_NVItem_Foreground()
 		{
