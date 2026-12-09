@@ -1,10 +1,12 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Android.App;
 using Android.Content;
 using Android.Hardware;
 using Android.OS;
+using Android.Runtime;
 using Java.Lang;
 
 namespace Uno.Devices.Sensors.Helpers
@@ -37,13 +39,16 @@ namespace Uno.Devices.Sensors.Helpers
 		/// </remarks>
 		public static float[]? CopyValues(SensorEvent sensorEvent)
 		{
-			if (sensorEvent.Values is not { } values)
+			var values = sensorEvent.Values;
+			if (values is not IJavaObject javaValues)
 			{
-				return null;
+				// Not backed by a Java array, so there is no JNI reference to keep alive.
+				return values?.ToArray();
 			}
 
+			// One bulk JNI read; JavaArray<T>.CopyTo converts element by element through a temporary array.
 			var copy = new float[values.Count];
-			values.CopyTo(copy, 0);
+			JNIEnv.CopyArray(javaValues.Handle, copy);
 
 			// The wrapper must stay reachable until the JNI reads above have returned.
 			GC.KeepAlive(values);
