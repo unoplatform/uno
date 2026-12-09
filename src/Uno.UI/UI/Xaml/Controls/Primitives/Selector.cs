@@ -472,7 +472,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				EventHandler<object> currentChangedHandler = OnCollectionViewCurrentChanged;
 				_collectionViewSubscription.Disposable = Disposable.Create(() => collectionView.CurrentChanged -= currentChangedHandler);
 				collectionView.CurrentChanged += currentChangedHandler;
-				SelectedIndex = collectionView.CurrentPosition;
+
+				if (IsSingleSelection)
+				{
+					SelectedIndex = collectionView.CurrentPosition;
+				}
 			}
 			else
 			{

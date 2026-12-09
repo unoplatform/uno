@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Uno.UI.DevTools.Input;
@@ -904,6 +905,40 @@ public class Given_ListBox
 			// Space selects the focused item.
 			await KeyboardHelper.Space();
 			AssertSelected(sut, 1);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
+	[DataRow(SelectionMode.Single, 0)]
+	[DataRow(SelectionMode.Multiple, -1)]
+	[DataRow(SelectionMode.Extended, -1)]
+	public async Task When_CollectionView_Then_Current_Item_Selected_Only_In_Single_Mode(SelectionMode mode, int expectedIndex)
+	{
+		// WinUI follows the collection view's current item only when the ListBox can't select multiple items.
+		var cvs = new CollectionViewSource { Source = new List<string> { "a", "b", "c" } };
+		var sut = new ListBox { Width = 200, Height = 200, SelectionMode = mode, ItemsSource = cvs.View };
+
+		try
+		{
+			await UITestHelper.Load(sut, x => x.IsLoaded);
+			await WindowHelper.WaitFor(() => sut.ContainerFromIndex(2) is ListBoxItem { ActualHeight: > 0 });
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expectedIndex, sut.SelectedIndex);
+			if (expectedIndex < 0)
+			{
+				Assert.AreEqual(0, sut.SelectedItems.Count);
+				AssertSelected(sut);
+			}
+			else
+			{
+				AssertSelected(sut, expectedIndex);
+			}
 		}
 		finally
 		{
