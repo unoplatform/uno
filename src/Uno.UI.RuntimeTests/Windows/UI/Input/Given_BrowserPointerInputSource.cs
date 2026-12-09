@@ -66,7 +66,7 @@ public class Given_BrowserPointerInputSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27277")]
 	[DataRow("altKey", VirtualKeyModifiers.Menu)]
 	[DataRow("metaKey", VirtualKeyModifiers.Windows)]
