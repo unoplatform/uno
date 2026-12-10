@@ -3,15 +3,16 @@
 using System;
 using DirectUI;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Uno.UI.Xaml;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls;
 
 // Not a port of WinUI's OrientedVirtualizingPanel-based VirtualizingStackPanel, which needs IScrollInfo and a working
-// ItemContainerGenerator. Under a Selector (e.g. the default ListBox template) Uno borrows the ItemsStackPanel stacking
-// strategy instead, like CarouselPanel. Under a plain ItemsControl the panel stacks the containers that the ItemsControl
-// adds, without virtualizing, as WinUI does when the panel has no scroll owner.
+// ItemContainerGenerator. With a scroll owner (e.g. the default ListBox template) Uno borrows the ItemsStackPanel stacking
+// strategy instead, like CarouselPanel. Without one, the panel stacks the containers that the ItemsControl adds, without
+// virtualizing, as in WinUI.
 // TODO Uno: port the real OrientedVirtualizingPanel-based VirtualizingStackPanel, see #26974.
 public partial class VirtualizingStackPanel : ModernCollectionBasePanel, IOrientedPanel
 {
@@ -51,10 +52,29 @@ public partial class VirtualizingStackPanel : ModernCollectionBasePanel, IOrient
 
 	private StackingLayoutStrategy Strategy => (StackingLayoutStrategy)GetLayoutStrategy();
 
-	/// <summary>
-	/// Whether the panel generates and virtualizes the containers itself, rather than stacking those its ItemsControl adds.
-	/// </summary>
-	internal bool IsVirtualizingLayout => ItemsOwner is Selector;
+	private bool? _isVirtualizingLayout;
+
+	// MUX Reference VirtualizingStackPanel_Partial.cpp, SetVirtualizationState: the panel virtualizes when it is scrolling,
+	// i.e. it has a scroll owner (OrientedVirtualizingPanel::get_IsScrolling). ScrollContentPresenter::HookupScrollingComponents
+	// gives it one when its ItemsPresenter is the content of the presenter of a ScrollViewer.
+	// TODO Uno: there is no IScrollInfo hookup, so the tree is inspected instead. WinUI reevaluates on every measure and
+	// stays virtualizing once it is; here the answer is kept from the first one, as it decides who generates the containers.
+	internal bool IsVirtualizingLayout
+	{
+		get
+		{
+			if (_isVirtualizingLayout is null && ItemsOwner?.ItemsPresenter is { } itemsPresenter)
+			{
+				_isVirtualizingLayout =
+					VisualTreeHelper.GetParent(itemsPresenter) is ScrollContentPresenter scrollContentPresenter
+					&& scrollContentPresenter.GetTemplatedParent() is ScrollViewer;
+			}
+
+			return _isVirtualizingLayout ?? false;
+		}
+	}
+
+	internal override bool GeneratesContainers => IsVirtualizingLayout;
 
 	private protected override bool NeedsSpecialItem() => Strategy.NeedsSpecialItem();
 

@@ -445,7 +445,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 	// Uno: containers receives the realized container of each added peer, as a duplicate item maps to one peer but several containers.
 	private void GetModernItemsControlChildrenChildrenHelper(IList<ItemAutomationPeer> pNewChildrenCollection, IList<UIElement>? containers = null)
 	{
-		if (Owner is not ItemsControl owner || owner.ItemsPanelRoot is not ModernCollectionBasePanel modernPanel)
+		if (Owner is not ItemsControl owner || ModernCollectionBasePanel.AsGeneratingPanel(owner.ItemsPanelRoot) is not { } modernPanel) // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 		{
 			return;
 		}
@@ -500,7 +500,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 
 			if (nCount > 0)
 			{
-				ModernCollectionBasePanel spModernPanel = spItemsHostPanel as ModernCollectionBasePanel;
+				ModernCollectionBasePanel spModernPanel = ModernCollectionBasePanel.AsGeneratingPanel(spItemsHostPanel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 				var spNewChildrenCollection = new List<ItemAutomationPeer>();
 
 				if (isGrouping)
@@ -833,7 +833,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 					// Note: Internal method access required here.
 					// Assuming get_ItemsPanelRoot equivalent exists in Uno
 					var spPanel = spItemsControl.ItemsPanelRoot;
-					var spItemsHostPanelModernCollection = spPanel as ModernCollectionBasePanel;
+					var spItemsHostPanelModernCollection = ModernCollectionBasePanel.AsGeneratingPanel(spPanel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 
 					// We are scoping this change to only modern panels as they are the recommended and default panels used for grouping.
 					if (spItemsHostPanelModernCollection != null && spItemsContainer != null)
@@ -1228,7 +1228,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 			if (isGrouping)
 			{
 				var spItemsHostPanel = spItemsControl.ItemsPanelRoot; // Assuming access to this
-				var spModernPanel = spItemsHostPanel as ModernCollectionBasePanel;
+				var spModernPanel = ModernCollectionBasePanel.AsGeneratingPanel(spItemsHostPanel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 
 				if (spModernPanel != null)
 				{
@@ -1273,7 +1273,7 @@ public partial class ItemsControlAutomationPeer : FrameworkElementAutomationPeer
 		else
 		{
 			var spItemsHostPanel = spItemsControl.ItemsPanelRoot;
-			var spModernPanel = spItemsHostPanel as ModernCollectionBasePanel;
+			var spModernPanel = ModernCollectionBasePanel.AsGeneratingPanel(spItemsHostPanel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 
 			if (spModernPanel != null)
 			{
