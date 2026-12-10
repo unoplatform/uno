@@ -10,7 +10,7 @@ public class Given_SpeechRecognizer
 {
 	// Exercises WinRT activation, event subscription and teardown of the Win32 backend without a microphone.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Created_Stopped_And_Disposed_Then_No_Exception()
 	{
 		var recognizer = new SpeechRecognizer(new Language("en-US"));
@@ -25,7 +25,7 @@ public class Given_SpeechRecognizer
 
 	// Exercises the WinRT statics of the Win32 backend; speech packs may not be installed on the machine.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_Languages_Queried_Then_No_Exception()
 	{
 		Assert.IsNotNull(SpeechRecognizer.SystemSpeechLanguage);
