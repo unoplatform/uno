@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
+using static Microsoft.UI.Composition.SubPropertyHelpers;
+
 namespace Microsoft.UI.Composition
 {
 	public partial class CompositionNineGridBrush : CompositionBrush
@@ -185,6 +187,86 @@ namespace Microsoft.UI.Composition
 			LeftInsetScale = left;
 			RightInsetScale = right;
 			TopInsetScale = top;
+		}
+
+		internal override object GetAnimatableProperty(string propertyName, string subPropertyName)
+		{
+			if (propertyName.Equals(nameof(BottomInset), StringComparison.OrdinalIgnoreCase))
+			{
+				return BottomInset;
+			}
+			else if (propertyName.Equals(nameof(BottomInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				return BottomInsetScale;
+			}
+			else if (propertyName.Equals(nameof(LeftInset), StringComparison.OrdinalIgnoreCase))
+			{
+				return LeftInset;
+			}
+			else if (propertyName.Equals(nameof(LeftInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				return LeftInsetScale;
+			}
+			else if (propertyName.Equals(nameof(RightInset), StringComparison.OrdinalIgnoreCase))
+			{
+				return RightInset;
+			}
+			else if (propertyName.Equals(nameof(RightInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				return RightInsetScale;
+			}
+			else if (propertyName.Equals(nameof(TopInset), StringComparison.OrdinalIgnoreCase))
+			{
+				return TopInset;
+			}
+			else if (propertyName.Equals(nameof(TopInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				return TopInsetScale;
+			}
+			else
+			{
+				return base.GetAnimatableProperty(propertyName, subPropertyName);
+			}
+		}
+
+		private protected override void SetAnimatableProperty(ReadOnlySpan<char> propertyName, ReadOnlySpan<char> subPropertyName, object? propertyValue)
+		{
+			if (propertyName.Equals(nameof(BottomInset), StringComparison.OrdinalIgnoreCase))
+			{
+				BottomInset = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(BottomInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				BottomInsetScale = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(LeftInset), StringComparison.OrdinalIgnoreCase))
+			{
+				LeftInset = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(LeftInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				LeftInsetScale = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(RightInset), StringComparison.OrdinalIgnoreCase))
+			{
+				RightInset = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(RightInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				RightInsetScale = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(TopInset), StringComparison.OrdinalIgnoreCase))
+			{
+				TopInset = ValidateValue<float>(propertyValue);
+			}
+			else if (propertyName.Equals(nameof(TopInsetScale), StringComparison.OrdinalIgnoreCase))
+			{
+				TopInsetScale = ValidateValue<float>(propertyValue);
+			}
+			else
+			{
+				base.SetAnimatableProperty(propertyName, subPropertyName, propertyValue);
+			}
 		}
 	}
 }
