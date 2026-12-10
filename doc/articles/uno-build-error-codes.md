@@ -27,15 +27,17 @@ This error may occur during resources (`.resw`) analysis if the framework does n
 
 For instance, the language code `zh-CN` is not recognized and `zh-Hans` should be used instead.
 
-### UNOB0004: The $(UnoVersion) property must match the version of the Uno.Sdk defined in global.json
+### UNOB0004: The $(UnoVersion) property must match the version of the Uno.Sdk used by the project
 
-The build process has determined that an MSBuild property was defined to override `UnoVersion`. This property is defined by the Uno.Sdk and cannot be changed and must be updated through the `global.json` file
+The build process has determined that an MSBuild property was defined to override `UnoVersion`. This property is defined by the Uno.Sdk and cannot be changed. To use another version, change the Uno.Sdk version where it is set: in the project's `Sdk` attribute (`<Project Sdk="Uno.Sdk/x.y.z">`) or in the `msbuild-sdks` section of `global.json`.
 
 Follow this guide in order to [update the Uno Platform packages](xref:Uno.Development.UpgradeUnoNuget).
 
-### UNOB0005: The Version of Uno.WinUI must match the version of the Uno.Sdk found in global.json
+<a id="unob0005-the-version-of-unowinui-must-match-the-version-of-the-unosdk-found-in-globaljson"></a>
 
-The build process has determined that the version of the Uno.WinUI NuGet package does not match the Uno.Sdk version. In general, restarting your IDE and compiling again will fix this issue.
+### UNOB0005: The Version of Uno.WinUI must match the version of the Uno.Sdk used by the project
+
+The build process has determined that the version of the Uno.WinUI NuGet package does not match the Uno.Sdk version. This usually happens right after the Uno.Sdk version was changed, in the project's `Sdk` attribute or in `global.json`: restarting your IDE and compiling again will fix this issue.
 
 Follow this guide in order to [update the Uno Platform packages](xref:Uno.Development.UpgradeUnoNuget).
 

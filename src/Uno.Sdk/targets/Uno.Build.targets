@@ -18,7 +18,7 @@
 			Condition="'$(PkgUno_WinUI)' != ''">
 		<Error Code="UNOB0004"
 			HelpLink="https://aka.platform.uno/UNOB0004"
-			Text="The '%24(UnoVersion)' property must match the version of the Uno.Sdk defined in global.json (found $(UnoVersion) and expected DefaultUnoVersion). For more information about updating Uno Platform packages, visit https://aka.platform.uno/upgrade-uno-packages"
+			Text="The '%24(UnoVersion)' property must match the version of the Uno.Sdk used by this project (found $(UnoVersion) and expected DefaultUnoVersion). Change the Uno.Sdk version where it is set, in the project's Sdk attribute or in global.json, instead of setting '%24(UnoVersion)'. For more information about updating Uno Platform packages, visit https://aka.platform.uno/upgrade-uno-packages"
 			Condition=" '$(UnoVersion)' != 'DefaultUnoVersion' " />
 
 		<!-- Check if the Uno.WinUI version matches DefaultUnoVersion -->
@@ -28,7 +28,7 @@
 
 		<Error Code="UNOB0005"
 			HelpLink="https://aka.platform.uno/UNOB0005"
-			Text="The version of Uno.WinUI must match the version of the Uno.Sdk found in global.json (found $(_UnoSdkVersionCheck_Resolved_UnoWinUI) and expected DefaultUnoVersion). If the version was recently changed in global.json, make sure to restart your IDE. For more information about updating Uno Platform packages, visit https://aka.platform.uno/upgrade-uno-packages"
+			Text="The version of Uno.WinUI must match the version of the Uno.Sdk used by this project (found $(_UnoSdkVersionCheck_Resolved_UnoWinUI) and expected DefaultUnoVersion). If the Uno.Sdk version was recently changed, in the project's Sdk attribute or in global.json, make sure to restart your IDE. For more information about updating Uno Platform packages, visit https://aka.platform.uno/upgrade-uno-packages"
 			Condition="$(_UnoSdkVersionCheck_Resolved_UnoWinUI) != 'DefaultUnoVersion'" />
 	</Target>
 
