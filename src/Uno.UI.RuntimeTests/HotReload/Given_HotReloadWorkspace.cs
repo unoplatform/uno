@@ -26,7 +26,7 @@ namespace Uno.UI.RuntimeTests.Tests.HotReload;
 
 // Hot reload tests are only available on Skia desktop targets
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 public partial class Given_HotReloadWorkspace
 {
 	private static Process? _process;

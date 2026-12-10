@@ -37,7 +37,7 @@ public class Given_AccessibleCollectionStructure
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_TabView_Then_Tabs_Are_Tab_Role_Owned_By_The_Tablist()
 	{
 		var tabs = new TabView { IsAddTabButtonVisible = false, Height = 150 };
@@ -57,7 +57,7 @@ public class Given_AccessibleCollectionStructure
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_TreeView_Then_Nodes_Are_TreeItems_With_Level_And_Expanded()
 	{
 		var tree = new TreeView { Height = 200 };
@@ -87,7 +87,7 @@ public class Given_AccessibleCollectionStructure
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_GridView_Then_Items_Are_Options_In_A_Listbox()
 	{
 		var grid = new GridView { Height = 150, ItemsSource = new[] { "g1", "g2", "g3" } };
@@ -103,7 +103,7 @@ public class Given_AccessibleCollectionStructure
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_ProgressBar_Then_Value_Attributes_Follow_The_Value()
 	{
 		var bar = new ProgressBar { Minimum = 0, Maximum = 100, Value = 40, Width = 200 };
@@ -120,7 +120,7 @@ public class Given_AccessibleCollectionStructure
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_TextBlock_Text_Is_Set_After_It_Is_Added_Then_It_Gets_A_Semantic_Node()
 	{
 		var late = new TextBlock();
@@ -136,7 +136,7 @@ public class Given_AccessibleCollectionStructure
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Items_Are_Added_And_Removed_Then_Item_Nodes_And_Set_Size_Follow()
 	{
 		var items = new ObservableCollection<string> { "a", "b", "c", "d", "e" };

@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 public sealed class Given_Wayland_ImeSession
 {
 	[TestMethod]
@@ -207,7 +207,7 @@ public sealed class Given_Wayland_ImeSession
 			"Uno.UI.Runtime.Wayland.WaylandImeTextBoxExtension+PendingBatch", "Uno.UI.Runtime.Wayland")]
 		[DynamicDependency(DynamicallyAccessedMemberTypes.NonPublicConstructors,
 			"Uno.UI.Runtime.Wayland.Protocols.ZwpTextInputV3+DoneEventArgs", "Uno.UI.Runtime.Wayland")]
-		[UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The Wayland runtime is present only in heads selected by SkiaWayland.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2035", Justification = "The Wayland runtime is present only in heads selected by Wayland.")]
 		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "DynamicDependency preserves the reflected host members and done arguments in test heads.")]
 		internal PendingBatchInjector(IImeTextBoxExtension extension)
 		{

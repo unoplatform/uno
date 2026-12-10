@@ -62,7 +62,18 @@ Make sure that:
 
 - If you're fixing a regression introduced by a PR that has not been released in a stable version yet, use the `reg` category. Example: `fix(reg): Fixing issue of previous PR`.
 
-When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it.
+When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it:
+
+- Describe the change in your own words under **What changed?**, at the top, so reviewers see it first.
+- Tick **every** PR type that applies, for example *Feature*, *Bugfix* and *WinUI port* for a control ported from WinUI, then delete the boxes you didn't tick. The PR is labeled from the types. If you tick *Breaking change*, describe the impact and the migration path (see [breaking changes](breaking-changes.md)).
+- Link the issue the PR fixes on the first line (`closes #123`, or `closes owner/repo#123` for an issue in another repository). Documentation-only PRs don't need one.
+- When you port code from WinUI, or fix a bug in ported code, follow [Porting from WinUI](porting-from-winui.md).
+- Small, focused PRs with tests get reviewed first. Put independent changes in separate PRs. When changes build on each other, stack the PRs: open each one against the branch of the PR it depends on, so every PR shows only its own changes.
+- Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).
+
+### Using AI tools
+
+AI tools are welcome, but you must understand and be able to explain every change you submit, and pull requests or issues opened by autonomous agents are closed. See the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) for details.
 
 If you haven't [added tests](creating-tests.md) appropriate to your changes, the reviewers will probably ask you to add some.
 

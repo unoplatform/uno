@@ -1825,6 +1825,7 @@ namespace Uno.UI.Runtime {
 		 */
 		private static virtualizedMutationQueue: (() => void)[] = [];
 		private static virtualizedRafId: number = 0;
+		private static pendingVirtualizedItems = new Map<number, number>();
 
 		/** Handle of the text input with an IME composition in progress, or 0. */
 		public static composingHandle: number = 0;
@@ -1837,13 +1838,40 @@ namespace Uno.UI.Runtime {
 		/**
 		 * Schedules a virtualized mutation to be flushed in the next animation frame.
 		 */
-		private static scheduleVirtualizedMutation(mutation: () => void): void {
+		private static scheduleVirtualizedMutation(mutation: () => void, itemHandle?: number): void {
+			if (itemHandle !== undefined) {
+				const handle = itemHandle;
+				SemanticElements.pendingVirtualizedItems.set(handle, (SemanticElements.pendingVirtualizedItems.get(handle) ?? 0) + 1);
+				const itemMutation = mutation;
+				mutation = () => {
+					try {
+						itemMutation();
+					} finally {
+						const remaining = SemanticElements.pendingVirtualizedItems.get(handle)! - 1;
+						if (remaining === 0) {
+							SemanticElements.pendingVirtualizedItems.delete(handle);
+						} else {
+							SemanticElements.pendingVirtualizedItems.set(handle, remaining);
+						}
+					}
+				};
+			}
 			SemanticElements.virtualizedMutationQueue.push(mutation);
 			if (SemanticElements.virtualizedRafId === 0) {
 				SemanticElements.virtualizedRafId = requestAnimationFrame(() => {
 					SemanticElements.flushVirtualizedMutations();
 				});
 			}
+		}
+
+		public static hasPendingVirtualizedMutation(itemHandle: number): boolean {
+			return SemanticElements.pendingVirtualizedItems.has(itemHandle);
+		}
+
+		public static updateVirtualizedItemGeometry(itemHandle: number, width: number, height: number, x: number, y: number): void {
+			SemanticElements.scheduleVirtualizedMutation(() => {
+				Accessibility.applySemanticElementPositioning(itemHandle, width, height, x, y);
+			});
 		}
 
 		/**
@@ -1855,6 +1883,8 @@ namespace Uno.UI.Runtime {
 				SemanticElements.virtualizedRafId = 0;
 			}
 			SemanticElements.virtualizedMutationQueue = [];
+			// The dropped mutations never run, so they would leave their items marked pending.
+			SemanticElements.pendingVirtualizedItems.clear();
 			SemanticElements.pendingItemStates.clear();
 			// The whole semantic DOM goes with it, without a per-item removal to unindex its owners.
 			SemanticElements.activeDescendantOwners.clear();
@@ -1990,6 +2020,15 @@ namespace Uno.UI.Runtime {
 				} else if (selectable) {
 					element.setAttribute('aria-selected', String(selected));
 				}
+			}, itemHandle);
+		}
+
+		/**
+		 * Updates a shifted item's position after any queued creation for that handle.
+		 */
+		public static updateVirtualizedItemIndex(itemHandle: number, index: number, totalCount: number): void {
+			SemanticElements.scheduleVirtualizedMutation(() => {
+				Accessibility.updatePositionInSet(itemHandle, index + 1, totalCount);
 			});
 		}
 
@@ -2110,7 +2149,7 @@ namespace Uno.UI.Runtime {
 					SemanticElements.clearActiveDescendantTo(element);
 					element.parentElement.removeChild(element);
 				}
-			});
+			}, itemHandle);
 		}
 
 		/**

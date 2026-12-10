@@ -50,6 +50,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		UIElementAccessibilityHelper.ExternalOnChildRemoved = (parent, child) => RouteChildRemoved(parent, child);
 		UIElementAccessibilityHelper.ExternalOnTextControlStateChanged = element => RouteTextControlStateChanged(element);
 		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = visual => RouteVisualOffsetOrSizeChanged(visual);
+		VisualAccessibilityHelper.ExternalOnVisualTransformChanged = visual => RouteVisualTransformChanged(visual);
 		AutomationPeer.AutomationPeerListener = this;
 	}
 
@@ -65,8 +66,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private bool _isAccessibilityEnabled;
 	private bool _isCreatingAOM;
 	private IntPtr _rootElementHandle;
-	private HashSet<UIElement>? _movedPrunedElements;
-	private bool _isPrunedRepositioningScheduled;
+	private Dictionary<UIElement, bool>? _pendingSemanticPositioning;
+	private bool _isSemanticPositioningScheduled;
 	public override bool IsAccessibilityEnabled => _isAccessibilityEnabled;
 
 	// Subsystem managers (initialized during accessibility activation)
@@ -139,7 +140,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		while (parent is not null)
 		{
 			var parentHandle = parent.Visual.Handle;
-			if (_semanticParentMap.ContainsKey(parentHandle))
+			if (HasSemanticElement(parentHandle))
 			{
 				return parentHandle;
 			}
@@ -360,26 +361,6 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	}
 
 	/// <summary>
-	/// Calculates the cumulative visual offset from a UIElement up to (but not including)
-	/// the element whose Visual.Handle matches <paramref name="semanticParentHandle"/>.
-	/// This accounts for intermediate non-semantic elements that were pruned from the
-	/// accessibility tree, whose offsets would otherwise be lost.
-	/// </summary>
-	private static Vector3 GetOffsetRelativeToSemanticParent(UIElement element, IntPtr semanticParentHandle)
-	{
-		var offset = element.Visual.GetTotalOffset();
-
-		var parent = element.GetParent() as UIElement;
-		while (parent is not null && parent.Visual.Handle != semanticParentHandle)
-		{
-			offset += parent.Visual.GetTotalOffset();
-			parent = parent.GetParent() as UIElement;
-		}
-
-		return offset;
-	}
-
-	/// <summary>
 	/// Walks up from <paramref name="from"/> to find the ancestor UIElement whose
 	/// Visual.Handle equals <paramref name="handle"/>.
 	/// </summary>
@@ -461,7 +442,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				// the _semanticParentMap (which causes removeChild to throw when
 				// the recorded parent doesn't match the actual DOM parent).
 				var childHandle = child.Visual.Handle;
-				if (!_semanticParentMap.ContainsKey(childHandle))
+				if (!HasSemanticElement(childHandle))
 				{
 					if (AddSemanticElement(semanticParent, child, index))
 					{
@@ -486,7 +467,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				// Recurse into children — if this element was skipped,
 				// its children will be parented to the nearest semantic ancestor.
-				// The _semanticParentMap guard above prevents duplicate additions
+				// The semantic membership guard above prevents duplicate additions
 				// when the same element is visited via both ExternalOnChildAdded
 				// (fired per-child by UIElement) and this recursion.
 				foreach (var childChild in child._children)
@@ -513,6 +494,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				{
 					QueueGridRefresh();
 				}
+
+				// The nodes are created while the subtree is attached, before it is arranged and before the
+				// transforms above it reach it, so the whole subtree is positioned again after layout.
+				QueueSemanticPositioning(child, wholeSubtree: true);
 			}
 		}
 	}
@@ -614,6 +599,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			void OnElementPrepared(ItemsRepeater s, ItemsRepeaterElementPreparedEventArgs e)
 				=> EmitRealizedItem(region, repeater.Visual.Handle, e.Element, e.Index, repeater.ItemsSourceView?.Count ?? 0, VirtualizedItemDefaultRole);
 
+			void OnElementIndexChanged(ItemsRepeater s, ItemsRepeaterElementIndexChangedEventArgs e)
+				=> region.OnItemIndexChanged(e.Element.Visual.Handle, e.NewIndex, repeater.ItemsSourceView?.Count ?? 0);
+
 			void OnElementClearing(ItemsRepeater s, ItemsRepeaterElementClearingEventArgs e)
 			{
 				var info = ItemsRepeater.GetVirtualizationInfo(e.Element);
@@ -624,10 +612,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			}
 
 			repeater.ElementPrepared += OnElementPrepared;
+			repeater.ElementIndexChanged += OnElementIndexChanged;
 			repeater.ElementClearing += OnElementClearing;
 			region.Detach = () =>
 			{
 				repeater.ElementPrepared -= OnElementPrepared;
+				repeater.ElementIndexChanged -= OnElementIndexChanged;
 				repeater.ElementClearing -= OnElementClearing;
 			};
 
@@ -783,18 +773,21 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		var peer = itemElement.GetOrCreateAutomationPeer();
 		role = GetRealizedItemRole(peer, role);
 		var label = peer?.GetName() ?? string.Empty;
-		var offset = GetOffsetRelativeToSemanticParent(itemElement, containerHandle);
+		var bounds = GetSemanticElementBounds(itemElement, containerHandle);
 		var state = GetRealizedItemState(itemElement, peer, index, listView);
 
 		region.OnItemRealized(
 			itemElement.Visual.Handle,
 			index,
 			totalCount,
-			offset.X, offset.Y,
-			itemElement.Visual.Size.X, itemElement.Visual.Size.Y,
+			(float)bounds.X, (float)bounds.Y,
+			(float)bounds.Width, (float)bounds.Height,
 			role, label,
 			ownsSelection: listView is not null,
 			state.Selectable, state.Selected, state.Active);
+		// Preparation transfers the node from the generic add path to the region, whose clearing
+		// event must release ownership even when the element stays in the repeater's recycle pool.
+		_semanticParentMap.Remove(itemElement.Visual.Handle);
 
 		if (state.Expanded is { } expanded)
 		{
@@ -1006,7 +999,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				NativeMethods.HideSemanticElement(containerVisual.Handle);
 			}
-			else
+			else if (containerVisual.Owner?.Target is UIElement changedElement)
 			{
 				var handle = containerVisual.Handle;
 
@@ -1016,146 +1009,132 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				// scrollable, so the region role was dropped (and a named ScrollViewer fell back to
 				// "group"). Re-evaluate the region gate now that a size/offset change has settled the
 				// layout, upgrading the node to role=region once it is genuinely scrollable and named.
-				if (containerVisual.Owner?.Target is UIElement changedElement)
+				TryUpdateScrollRegionRole(changedElement);
+
+				// A split button node built before layout (OnChildAdded) has no measured menu part yet.
+				if (FindOwningSplitButton(changedElement) is { } splitButton && HasSemanticElement(splitButton.Visual.Handle))
 				{
-					TryUpdateScrollRegionRole(changedElement);
+					SemanticElementFactory.UpdateSplitButtonGeometry(splitButton);
+				}
 
-					// A split button node built before layout (OnChildAdded) has no measured menu part yet.
-					if (FindOwningSplitButton(changedElement) is { } splitButton && HasSemanticElement(splitButton.Visual.Handle))
-					{
-						SemanticElementFactory.UpdateSplitButtonGeometry(splitButton);
-					}
-
-					// A zoom change alters the scroll port's range without raising any scroll pattern
-					// property change, but its view change re-emits the port here.
-					if (changedElement is IScrollPortGeometry)
-					{
-						UpdateNativeScrollOffsets(changedElement);
-					}
+				// A zoom change alters the scroll port's range without raising any scroll pattern
+				// property change, but its view change re-emits the port here.
+				if (changedElement is IScrollPortGeometry)
+				{
+					UpdateNativeScrollOffsets(changedElement);
 				}
 
 				// T058: a previously-Collapsed element pruned at build/add time has no semantic node; now
 				// that it is visible again, re-emit it (and its now-visible subtree). No other post-build
 				// path creates a node (there is no show-counterpart to HideSemanticElement).
-				if (_prunedHandles.Remove(handle) && containerVisual.Owner?.Target is UIElement shownElement)
+				if (_prunedHandles.Remove(handle))
 				{
-					var shownParent = shownElement.GetParent() as UIElement;
-					if (!shownElement.IsActiveOrAttachedUnderActiveAncestor() || IsNativeTextControlSubtree(shownParent))
+					var shownParent = changedElement.GetParent() as UIElement;
+					if (!changedElement.IsActiveOrAttachedUnderActiveAncestor() || IsNativeTextControlSubtree(shownParent))
 					{
 						return;
 					}
 					var shownParentHandle = shownParent is not null ? FindSemanticParent(shownParent) : _rootElementHandle;
-					BuildSemanticsTreeRecursive(shownParentHandle, shownElement);
+					BuildSemanticsTreeRecursive(shownParentHandle, changedElement);
 					return;
 				}
 
-				if (_semanticParentMap.TryGetValue(handle, out var semanticParentHandle)
-					&& containerVisual.Owner?.Target is UIElement element)
+				if (IsReemittingDescendantPositions)
 				{
-					UpdateSemanticElementPositioning(element, semanticParentHandle);
+					// The scroll re-emit walk visits every descendant once, so it positions each node itself.
+					TryUpdateSemanticElementPositioning(changedElement, positioned: null);
 				}
 				else
 				{
-					// Root element or element not in semantic map — use full transform to root
-					if (containerVisual.Owner?.Target is UIElement rootElement)
-					{
-						var transform = UIElement.GetTransform(from: rootElement, to: null);
-						var localRect = new Windows.Foundation.Rect(0, 0, visual.Size.X, visual.Size.Y);
-						var transformedRect = transform.Transform(localRect);
-						NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
-
-						// A semantic node is positioned relative to its nearest semantic ancestor, across the pruned
-						// elements in between. Moving a pruned element (e.g. arranging a re-created page) moves its
-						// semantic descendants without changing their own offsets, so nothing else re-positions them.
-						// The scroll re-emit walk is left out: it already re-positions every descendant itself.
-						if (handle != _rootElementHandle && !IsReemittingDescendantPositions)
-						{
-							QueueSemanticDescendantsPositioning(rootElement);
-						}
-					}
-					else
-					{
-						var totalOffset = visual.GetTotalOffset();
-						NativeMethods.UpdateSemanticElementPositioning(handle, visual.Size.X, visual.Size.Y, totalOffset.X, totalOffset.Y);
-					}
+					QueueSemanticPositioning(changedElement, wholeSubtree: false);
 				}
 			}
 		}
 	}
 
-	private void UpdateSemanticElementPositioning(UIElement element, IntPtr semanticParentHandle)
+	protected override void OnVisualTransformChanged(Visual visual)
 	{
-		var handle = element.Visual.Handle;
-
-		// Use the full element-to-semantic-parent transform so that
-		// RenderTransform, Scale, etc. are reflected in the position.
-		var semanticParentElement = FindUIElementByHandle(element, semanticParentHandle);
-		if (semanticParentElement is not null)
+		// Semantic nodes are axis-aligned boxes without a CSS transform: the DOM nesting carries a translation to the
+		// nodes below, but not a scale or rotation, which changes the box of every one of them.
+		if (IsAccessibilityEnabled && visual is ContainerVisual { Owner.Target: UIElement element })
 		{
-			var transformedRect = GetRectInSemanticParent(element, semanticParentElement);
-			NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
-		}
-		else
-		{
-			var localRect = new Windows.Foundation.Rect(0, 0, element.Visual.Size.X, element.Visual.Size.Y);
-			var transform = UIElement.GetTransform(from: element, to: null);
-			var transformedRect = transform.Transform(localRect);
-			NativeMethods.UpdateSemanticElementPositioning(handle, (float)transformedRect.Width, (float)transformedRect.Height, (float)transformedRect.X, (float)transformedRect.Y);
+			QueueSemanticPositioning(element, wholeSubtree: true);
 		}
 	}
 
-	// A layout pass moves nested pruned elements one after the other, and reports a child before the parent that
-	// moves it. They're collected and walked once, after layout, from the outermost one only.
-	private void QueueSemanticDescendantsPositioning(UIElement prunedElement)
+	/// <summary>
+	/// Queues an element whose geometry changed, to be positioned once after layout: a layout pass reports an
+	/// element's offset and size separately, and can report it before the ancestors that move it are arranged.
+	/// </summary>
+	/// <param name="wholeSubtree">
+	/// Whether the rect of every semantic node below the element changed (a scale or rotation, or nodes created
+	/// before layout). Otherwise only the element's own node is positioned, or for an element without one the
+	/// nearest semantic nodes below it: the DOM nesting carries a move to the nodes below those.
+	/// </param>
+	private void QueueSemanticPositioning(UIElement element, bool wholeSubtree)
 	{
-		(_movedPrunedElements ??= new HashSet<UIElement>(ReferenceEqualityComparer.Instance)).Add(prunedElement);
-		if (!_isPrunedRepositioningScheduled)
-		{
-			_isPrunedRepositioningScheduled = prunedElement.DispatcherQueue.TryEnqueue(FlushSemanticDescendantsPositioning);
-			if (!_isPrunedRepositioningScheduled)
-			{
-				_movedPrunedElements.Clear();
-			}
-		}
-	}
-
-	private void FlushSemanticDescendantsPositioning()
-	{
-		_isPrunedRepositioningScheduled = false;
-		if (_movedPrunedElements is not { Count: > 0 } moved)
+		// CreateAOM positions every node it creates.
+		if (_isCreatingAOM)
 		{
 			return;
 		}
 
-		_movedPrunedElements = null;
+		var pending = _pendingSemanticPositioning ??= new Dictionary<UIElement, bool>(ReferenceEqualityComparer.Instance);
+		pending[element] = wholeSubtree || (pending.TryGetValue(element, out var queuedWholeSubtree) && queuedWholeSubtree);
+		if (!_isSemanticPositioningScheduled)
+		{
+			_isSemanticPositioningScheduled = element.DispatcherQueue.TryEnqueue(FlushSemanticPositioning);
+			if (!_isSemanticPositioningScheduled)
+			{
+				pending.Clear();
+			}
+		}
+	}
+
+	private void FlushSemanticPositioning()
+	{
+		_isSemanticPositioningScheduled = false;
+		if (_pendingSemanticPositioning is not { Count: > 0 } pending)
+		{
+			return;
+		}
+
+		_pendingSemanticPositioning = null;
 		if (!IsAccessibilityEnabled)
 		{
 			return;
 		}
 
-		foreach (var element in moved)
+		var hasWholeSubtree = pending.ContainsValue(true);
+		var positioned = new HashSet<IntPtr>();
+		foreach (var (element, wholeSubtree) in pending)
 		{
-			if (!HasMovedPrunedAncestor(element, moved))
+			if (!IsCoveredByQueuedAncestor(element, wholeSubtree, pending, hasWholeSubtree))
 			{
-				UpdateSemanticDescendantsPositioning(element);
+				UpdateSemanticPositioning(element, wholeSubtree, pending, positioned);
 			}
 		}
 	}
 
-	// The walk from a moved pruned ancestor stops at the first semantic node, so only pruned ancestors below
-	// that node already cover this element.
-	private bool HasMovedPrunedAncestor(UIElement element, HashSet<UIElement> moved)
+	// Whether the walk of a queued ancestor already positions everything the walk of this element would.
+	private bool IsCoveredByQueuedAncestor(UIElement element, bool wholeSubtree, Dictionary<UIElement, bool> pending, bool hasWholeSubtree)
 	{
+		var crossesSemanticNode = false;
 		for (var parent = element.GetParent() as UIElement; parent is not null; parent = parent.GetParent() as UIElement)
 		{
-			if (_semanticParentMap.ContainsKey(parent.Visual.Handle))
-			{
-				return false;
-			}
+			var isSemanticParent = HasSemanticElement(parent.Visual.Handle);
 
-			if (moved.Contains(parent))
+			// A walk that is not for the whole subtree stops at the first semantic nodes below an element without one.
+			if (pending.TryGetValue(parent, out var parentWholeSubtree)
+				&& (parentWholeSubtree || (!wholeSubtree && !isSemanticParent && !crossesSemanticNode)))
 			{
 				return true;
+			}
+
+			crossesSemanticNode |= isSemanticParent;
+			if (crossesSemanticNode && !hasWholeSubtree)
+			{
+				return false;
 			}
 		}
 
@@ -1163,24 +1142,142 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	}
 
 	/// <summary>
-	/// Re-positions the nearest semantic descendants of an element that has no semantic node itself.
+	/// Positions an element's own semantic node, or for an element without one the nearest semantic nodes below
+	/// it, and with <paramref name="wholeSubtree"/> every semantic node below it. Each node is positioned once.
 	/// </summary>
-	private void UpdateSemanticDescendantsPositioning(UIElement prunedElement)
+	private void UpdateSemanticPositioning(UIElement element, bool wholeSubtree, Dictionary<UIElement, bool> pending, HashSet<IntPtr> positioned)
 	{
-		foreach (var child in prunedElement.GetChildren())
+		// A hidden node keeps its geometry until it is shown again: positioning it would reveal it.
+		// The root of the tree is never active in the visual tree, and its walk covers every queued element below it.
+		var isRoot = element.Visual.Handle == _rootElementHandle;
+		if ((!isRoot && !element.IsActiveInVisualTree) || IsPrunedAsHidden(element) || !element.Visual.IsVisible)
 		{
-			if (IsPrunedAsHidden(child))
+			return;
+		}
+
+		if (TryUpdateSemanticElementPositioning(element, positioned))
+		{
+			if (wholeSubtree)
 			{
-				continue;
+				// The native scroller of a scroll port maps its offsets with the port's transform to the root.
+				UpdateNativeScrollOffsets(element);
+			}
+			else if (!pending.ContainsKey(element) || HasAxisAlignedOrigin(element))
+			{
+				// The nodes below are positioned relative to this one, so they follow its move, and a resize
+				// moves its box relative to them only where the box doesn't start at its origin.
+				return;
+			}
+		}
+
+		foreach (var child in element.GetChildren())
+		{
+			UpdateSemanticPositioning(child, wholeSubtree, pending, positioned);
+		}
+	}
+
+	// Whether an element's box starts where its own origin is drawn, so resizing it doesn't move its box relative
+	// to the nodes below it, as it does under a rotation or a flip (e.g. right-to-left).
+	private static bool HasAxisAlignedOrigin(UIElement element)
+	{
+		var toRoot = UIElement.GetTransform(from: element, to: null);
+		return toRoot.M12 == 0 && toRoot.M21 == 0 && toRoot.M11 >= 0 && toRoot.M22 >= 0;
+	}
+
+	/// <summary>
+	/// Positions the semantic node of an element, at most once per <paramref name="positioned"/> set.
+	/// Returns false for an element pruned from the semantic tree.
+	/// </summary>
+	private bool TryUpdateSemanticElementPositioning(UIElement element, HashSet<IntPtr>? positioned)
+	{
+		var handle = element.Visual.Handle;
+		var semanticParentHandle = IntPtr.Zero;
+		if (handle != _rootElementHandle && !TryGetSemanticParentHandle(handle, out semanticParentHandle))
+		{
+			return false;
+		}
+
+		if (positioned?.Add(handle) ?? true)
+		{
+			UpdateSemanticElementPositioning(element, semanticParentHandle);
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Resolves the handle of the semantic node a given node is DOM-nested under. A node is either
+	/// tracked in <see cref="_semanticParentMap"/> or realized inside a virtualized region, in which
+	/// case its DOM parent is that region's container. Returns false for the root node, which has no
+	/// semantic parent, and for elements pruned from the accessibility tree.
+	/// </summary>
+	private bool TryGetSemanticParentHandle(IntPtr handle, out IntPtr semanticParentHandle)
+	{
+		if (_semanticParentMap.TryGetValue(handle, out semanticParentHandle))
+		{
+			return true;
+		}
+
+		foreach (var region in _virtualizedRegions)
+		{
+			if (region.ContainsRealizedHandle(handle))
+			{
+				semanticParentHandle = region.ContainerHandle;
+				return true;
+			}
+		}
+
+		semanticParentHandle = IntPtr.Zero;
+		return false;
+	}
+
+	private void UpdateSemanticElementPositioning(UIElement element, IntPtr semanticParentHandle)
+	{
+		var bounds = GetSemanticElementBounds(element, semanticParentHandle);
+		NativeMethods.UpdateSemanticElementPositioning(element.Visual.Handle, (float)bounds.Width, (float)bounds.Height, (float)bounds.X, (float)bounds.Y);
+	}
+
+	/// <summary>
+	/// The rectangle of an element's semantic node, relative to the node of its semantic parent
+	/// (see <see cref="GetRectInSemanticParent"/>), or to the root for the root node.
+	/// </summary>
+	private Windows.Foundation.Rect GetSemanticElementBounds(UIElement element, IntPtr semanticParentHandle)
+	{
+		if (semanticParentHandle != IntPtr.Zero)
+		{
+			if (FindUIElementByHandle(element, semanticParentHandle) is { } semanticParent)
+			{
+				return GetRectInSemanticParent(element, semanticParent);
 			}
 
-			if (_semanticParentMap.TryGetValue(child.Visual.Handle, out var semanticParentHandle))
+			if (element.IsActiveInVisualTree && this.Log().IsEnabled(LogLevel.Warning))
 			{
-				UpdateSemanticElementPositioning(child, semanticParentHandle);
+				this.Log().Warn($"[A11y] Geometry: semantic parent handle {semanticParentHandle} not found in ancestor chain of {element.GetType().Name}; falling back to root-relative bounds.");
 			}
-			else
+		}
+
+		var localRect = new Windows.Foundation.Rect(0, 0, element.Visual.Size.X, element.Visual.Size.Y);
+		return UIElement.GetTransform(from: element, to: null).Transform(localRect);
+	}
+
+	/// <summary>
+	/// <see cref="CreateAOM"/> can run before the first arrange at startup, so the whole tree is positioned
+	/// again after the current layout pass and after the next one.
+	/// </summary>
+	private void QueueStartupGeometryRefresh(UIElement rootElement)
+	{
+		QueueSemanticPositioning(rootElement, wholeSubtree: true);
+
+		if (rootElement is FrameworkElement root)
+		{
+			root.LayoutUpdated += OnInitialLayoutUpdated;
+			void OnInitialLayoutUpdated(object? sender, object args)
 			{
-				UpdateSemanticDescendantsPositioning(child);
+				root.LayoutUpdated -= OnInitialLayoutUpdated;
+				if (IsAccessibilityEnabled && _rootElementHandle == root.Visual.Handle)
+				{
+					QueueSemanticPositioning(root, wholeSubtree: true);
+				}
 			}
 		}
 	}
@@ -1317,6 +1414,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			{
 				@this._isCreatingAOM = false;
 			}
+
+			@this.QueueStartupGeometryRefresh(rootElement);
 			Control.OnIsFocusableChangedCallback = @this.UpdateIsFocusable;
 
 			// Initialize subsystems
@@ -1954,9 +2053,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		var rootHandle = rootElement.Visual.Handle;
 		_rootElementHandle = rootHandle;
 
-		// Root element is placed directly under uno-semantics-root — use its local offset
-		var rootOffset = rootElement.Visual.GetTotalOffset();
-		NativeMethods.AddRootElementToSemanticsRoot(rootHandle, rootElement.Visual.Size.X, rootElement.Visual.Size.Y, rootOffset.X, rootOffset.Y, IsAccessibilityFocusable(rootElement, rootElement.IsFocusable));
+		var rootBounds = GetSemanticElementBounds(rootElement, IntPtr.Zero);
+		NativeMethods.AddRootElementToSemanticsRoot(rootHandle, (float)rootBounds.Width, (float)rootBounds.Height, (float)rootBounds.X, (float)rootBounds.Y, IsAccessibilityFocusable(rootElement, rootElement.IsFocusable));
 
 		// Set role="application" on the root so VoiceOver uses app interaction mode
 		// instead of document-style page navigation
@@ -2435,26 +2533,26 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	/// <summary>
 	/// Finds the nearest semantic ancestor handle for a given visual parent.
-	/// Walks up the visual tree until it finds an element that was added to
-	/// the semantic tree (tracked in _semanticParentMap) or is itself semantic.
+	/// Walks up the visual tree until it finds a registered semantic node,
+	/// including items owned by a virtualized region.
 	/// </summary>
 	private IntPtr FindSemanticParent(UIElement visualParent)
 	{
 		var handle = visualParent.Visual.Handle;
 
 		// If the visual parent is itself in the semantic tree, use it
-		if (_semanticParentMap.ContainsKey(handle))
+		if (HasSemanticElement(handle))
 		{
 			return handle;
 		}
 
 		// Fallback: walk the visual tree up to find the nearest semantic ancestor
-		// that actually exists in the DOM (i.e., in _semanticParentMap or the root element).
+		// that has registered semantic ownership.
 		var parent = visualParent.GetParent() as UIElement;
 		while (parent is not null)
 		{
 			var parentHandle = parent.Visual.Handle;
-			if (_semanticParentMap.ContainsKey(parentHandle) || parentHandle == _rootElementHandle)
+			if (HasSemanticElement(parentHandle))
 			{
 				return parentHandle;
 			}
@@ -2638,28 +2736,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	private bool AddSemanticElement(IntPtr parentHandle, UIElement child, int? index)
 	{
-		// Use UIElement.GetTransform for position calculation — this accounts for
-		// RenderTransform, Scale, etc. and matches the update path in OnSizeOrOffsetChanged.
-		// Falling back to manual offset accumulation only when the semantic parent element
-		// is not found (e.g., root element).
-		float x, y, width, height;
-		var semanticParentElement = FindUIElementByHandle(child, parentHandle);
-		if (semanticParentElement is not null)
-		{
-			var transformedRect = GetRectInSemanticParent(child, semanticParentElement);
-			x = (float)transformedRect.X;
-			y = (float)transformedRect.Y;
-			width = (float)transformedRect.Width;
-			height = (float)transformedRect.Height;
-		}
-		else
-		{
-			var totalOffset = GetOffsetRelativeToSemanticParent(child, parentHandle);
-			x = totalOffset.X;
-			y = totalOffset.Y;
-			width = child.Visual.Size.X;
-			height = child.Visual.Size.Y;
-		}
+		var bounds = GetSemanticElementBounds(child, parentHandle);
+		var x = (float)bounds.X;
+		var y = (float)bounds.Y;
+		var width = (float)bounds.Width;
+		var height = (float)bounds.Height;
 
 		var automationPeer = child.GetOrCreateAutomationPeer();
 
@@ -3485,7 +3566,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 						this.Log().Trace($"[A11y] AUTOMATION EVENT: AutomationFocusChanged handle={focusElement.Visual.Handle} element={focusElement.GetType().Name}");
 					}
 
-					if (HasSemanticElement(focusElement.Visual.Handle))
+					// An option of an open dropdown never takes DOM focus: the focus synchronizer keeps it on the head.
+					if (HasSemanticElement(focusElement.Visual.Handle) && !IsDropDownOption(focusElement))
 					{
 						NativeMethods.FocusSemanticElement(focusElement.Visual.Handle);
 						mirroredFocusElement = focusElement;

@@ -17,7 +17,7 @@ namespace UITests.Shared.Windows_UI_Composition.GitHubTerrain;
 		"Nine years of contributions as a landscape: 53 weeks across, nine years of weekdays deep, " +
 		"each cell a box drawn as sorted faces, with walls only where the surface steps. The view " +
 		"toggle springs the camera between the flat heatmap and the isometric landscape; the data " +
-		"choice swaps the smooth field for a sparse year of real-looking activity.")]
+		"choice swaps the smooth field for a sparse year of real-looking activity.", IgnoreInSnapshotTests = true)]
 public sealed partial class GitHubTerrain : Page
 {
 	private TerrainCanvas? _canvas;

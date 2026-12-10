@@ -115,7 +115,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[RunsOnUIThread]
 	// Apple maps the command modifier plus Up/Down to document start/end, not paragraph navigation.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.UIKit)]
 	public async Task When_Ctrl_UpDown_Uses_Tom_Paragraph_Boundaries()
 	{
 		if (Uno.UI.Helpers.DeviceTargetHelper.UsesAppleKeyboardLayout)

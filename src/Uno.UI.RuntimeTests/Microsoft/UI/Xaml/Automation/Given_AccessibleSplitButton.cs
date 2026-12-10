@@ -24,7 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SplitButton_Then_Group_Of_Primary_And_Menu_Buttons()
 		{
 			var flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "As PDF" } } };
@@ -61,7 +61,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ToggleSplitButton_Then_Primary_Is_A_Toggle_Button()
 		{
 			var splitButton = new ToggleSplitButton { Content = "Bold", Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "Options" } } } };
@@ -80,7 +80,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Content_Changes_Then_Primary_Label_Follows_And_Group_Keeps_Its_Name()
 		{
 			var splitButton = new SplitButton { Content = "Export", Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "As PDF" } } } };
@@ -100,7 +100,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SplitButton_Then_Primary_Is_The_Only_Tab_Stop()
 		{
 			var splitButton = new SplitButton { Content = "Export", Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "As PDF" } } } };
@@ -121,7 +121,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NonTabStop_SplitButton_Is_Reenabled_Then_It_Stays_Out_Of_Tab_Order()
 		{
 			var splitButton = new SplitButton { Content = "Export", IsTabStop = false, Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "As PDF" } } } };
@@ -143,7 +143,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Space_On_Menu_Part_Then_Primary_Action_Does_Not_Run()
 		{
 			var splitButton = new SplitButton { Content = "Export", Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "As PDF" } } } };
@@ -165,7 +165,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SplitButton_Resized_Then_Parts_Follow()
 		{
 			var splitButton = new SplitButton { Content = "Export", Width = 120, Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "As PDF" } } } };
@@ -182,7 +182,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Command_Cannot_Execute_Then_Only_Primary_Part_Is_Disabled()
 		{
 			var command = new ToggleableCommand { IsExecutable = false };
@@ -207,7 +207,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SplitButton_Added_After_Accessibility_Enabled_Then_Menu_Part_Is_Measured()
 		{
 			// EnsureAccessibilityEnabledAsync replaces the window content with its probe, so it must run before the host is loaded.
@@ -229,7 +229,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Space_On_Primary_Part_Of_ToggleSplitButton_Then_Click_And_Command_Run()
 		{
 			var command = new ToggleableCommand { IsExecutable = true };
@@ -255,7 +255,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Focus_Trap_Contains_Split_Buttons_Then_Shift_Tab_Moves_From_Focused_Part()
 		{
 			SplitButton Create(string text) => new SplitButton { Content = text, Flyout = new MenuFlyout { Items = { new MenuFlyoutItem { Text = "Option" } } } };

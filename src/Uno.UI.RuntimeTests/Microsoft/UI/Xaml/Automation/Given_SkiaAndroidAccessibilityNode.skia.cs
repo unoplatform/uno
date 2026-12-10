@@ -21,7 +21,7 @@ using Windows.ApplicationModel.DataTransfer;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public partial class Given_SkiaAndroidAccessibilityNode
 {
 	private static IReadOnlyList<AccessibilityNativeNodeSnapshot> GetAllNodes(XamlRoot root)
@@ -801,7 +801,7 @@ public partial class Given_SkiaAndroidAccessibilityNode
 }
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public partial class Given_SkiaAndroidAutomationId
 {
 	private static AccessibilityNativeNodeSnapshot? GetSnapshot(UIElement element)
