@@ -431,6 +431,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal virtual bool IsSelected(int index) => IsIndexSelected(index);
 
+		// TODO Uno: SelectorItem raises the IsSelected automation event from its property change, while WinUI's Selector
+		// raises it when the selection changes. A container being prepared only mirrors the item it now shows.
+		internal bool IsPreparingContainer { get; private set; }
+
 		internal void OnItemClicked(SelectorItem selectorItem, VirtualKeyModifiers modifiers) => OnItemClicked(IndexFromContainer(selectorItem), modifiers);
 
 		internal virtual void OnItemClicked(int clickedIndex, VirtualKeyModifiers modifiers) => SelectedIndex = clickedIndex;
