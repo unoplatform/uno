@@ -1130,10 +1130,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
-		public async Task When_Hyperlink_In_Overflow_Is_Released_CaptureLost_Is_Not_Raised()
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Hyperlink_In_Overflow_Is_Released_CaptureLost_Is_Not_Raised(bool selectable)
 		{
-			// WinUI raises no PointerCaptureLost for a link click; the overflow must match the master.
-			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20 };
+			// WinUI raises no PointerCaptureLost for a link click, selection on or not: CRichTextBlockOverflow::OnPointerPressed
+			// keeps the selection manager out of a link press, as the master does.
+			var master = new RichTextBlock { Width = 200, MaxLines = 1, FontSize = 20, IsTextSelectionEnabled = selectable };
 			var first = new Paragraph();
 			first.Inlines.Add(new Run { Text = "First" });
 			master.Blocks.Add(first);

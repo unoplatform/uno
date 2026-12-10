@@ -290,6 +290,13 @@ namespace Microsoft.UI.Xaml.Controls
 		private void OnIsTextSelectionEnabledChanged()
 		{
 			UpdateProtectedCursor();
+
+			// CRichTextBlock::OnSelectionEnabledChanged sets the cursor on every overflow column too.
+			for (var overflow = GetNext(); overflow is not null; overflow = overflow.GetNext())
+			{
+				overflow.UpdateProtectedCursor();
+			}
+
 			RecalculateSubscribeToPointerEvents();
 			OnIsTextSelectionEnabledChangedPartial();
 		}
@@ -297,7 +304,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// The cursor while hovering a hyperlink takes precedence over the text-selection I-beam,
 		// matching WinUI where the innermost element wins the cursor resolution.
 		private void UpdateProtectedCursor() =>
-			ProtectedCursor = HyperlinkOver is not null
+			ProtectedCursor = _linkPointerState?.Current is not null
 				? InputSystemCursor.Create(InputSystemCursorShape.Hand)
 				: IsTextSelectionEnabled
 					? InputSystemCursor.Create(InputSystemCursorShape.IBeam)

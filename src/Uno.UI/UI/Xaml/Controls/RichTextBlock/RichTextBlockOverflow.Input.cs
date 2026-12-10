@@ -1,14 +1,14 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-// MUX Reference RichTextBlockOverflow.cpp (OnPointerEntered/Moved/Exited/Pressed/Released, OnTapped, OnDoubleTapped,
-// HitTestLink),
+// MUX Reference RichTextBlockOverflow.cpp (OnPointerMoved/Exited/Pressed/Released, OnTapped, OnDoubleTapped, HitTestLink),
 // tag winui3/release/2.4.0, commit e8442d07a
 
 #nullable enable
 
 using Windows.Foundation;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Controls.Text.Core;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 
@@ -16,23 +16,9 @@ namespace Microsoft.UI.Xaml.Controls;
 
 // An overflow column hosts the master's content, so it has to answer for the links and the selection inside
 // its own slice: without this every column after the first is inert - no cursor, no click, no selection.
-partial class RichTextBlockOverflow
+partial class RichTextBlockOverflow : ITextLinkInputOwner
 {
-	private Hyperlink? _hyperlinkOver;
-	private uint? _linkPressPointerId;
-
-	private Hyperlink? HyperlinkOver
-	{
-		get => _hyperlinkOver;
-		set
-		{
-			if (_hyperlinkOver != value)
-			{
-				_hyperlinkOver = value;
-				UpdateProtectedCursor();
-			}
-		}
-	}
+	private TextLinkPointerState? _linkPointerState;
 
 	// CRichTextBlockOverflow::HitTestLocalInternal hits the whole inner bounds, whatever the content.
 	internal override bool IsViewHit() => true;
@@ -42,16 +28,13 @@ partial class RichTextBlockOverflow
 		PointerPressed += OnOverflowPointerPressed;
 		PointerReleased += OnOverflowPointerReleased;
 		PointerMoved += OnOverflowPointerMoved;
-		PointerExited += OnPointerExitedForLinks;
-		PointerCanceled += OnPointerCanceledForLinks;
-		PointerCaptureLost += OnPointerCanceledForLinks;
+		PointerExited += OnOverflowPointerExited;
 		Tapped += OnOverflowTapped;
 		DoubleTapped += OnOverflowDoubleTapped;
 
 		// A drag that ends with no release passed to the manager ends its press; for handled events too, as the master's.
-		var pressEnded = new PointerEventHandler(OnPressEndedWithoutRelease);
-		AddHandler(PointerCanceledEvent, pressEnded, handledEventsToo: true);
-		AddHandler(PointerCaptureLostEvent, pressEnded, handledEventsToo: true);
+		AddHandler(PointerCanceledEvent, new PointerEventHandler(OnOverflowPointerCanceled), handledEventsToo: true);
+		AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnOverflowPointerCaptureLost), handledEventsToo: true);
 	}
 
 	// CRichTextBlockOverflow::OnHolding: the master's selection manager takes the column's hold.
@@ -68,6 +51,8 @@ partial class RichTextBlockOverflow
 	private TextSelectionManager? SelectionManagerForInput
 		=> _pMaster is { IsTextSelectionEnabled: true } master && _pTextView is not null ? master.GetSelectionManager() : null;
 
+	// CRichTextBlockOverflow::OnPointerPressed: a link press is the link's alone (processSelection = false); any other press
+	// goes to the master's selection manager.
 	private void OnOverflowPointerPressed(object sender, PointerRoutedEventArgs e)
 	{
 		if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
@@ -75,63 +60,62 @@ partial class RichTextBlockOverflow
 			return;
 		}
 
-		// Hyperlink clicks are prioritized above selection.
-		if (FindHyperlinkAt(e) is { } hyperlink)
+		if (TextElementPointerInput.OnPointerPressed(this, this, e) is not null)
 		{
-			if (CapturePointer(e.Pointer))
-			{
-				_linkPressPointerId = e.Pointer.PointerId;
-				hyperlink.SetPointerPressed(e.Pointer);
-				e.Handled = true;
-				CompleteGesture();
-			}
+			e.Handled = true;
 		}
-		else if (SelectionManagerForInput is { } manager)
+		else
 		{
-			manager.OnPointerPressed(this, e, _pTextView!);
+			SelectionManagerForInput?.OnPointerPressed(this, e, _pTextView!);
 		}
 	}
 
 	private void OnOverflowPointerReleased(object sender, PointerRoutedEventArgs e)
 	{
-		// WinUI takes no capture for a link press, so releasing the one taken here must raise no PointerCaptureLost.
-		// A selection drag's capture belongs to the selection manager, which releases it below.
-		if (_linkPressPointerId == e.Pointer.PointerId && IsCaptured(e.Pointer))
-		{
-			_linkPressPointerId = null;
-			var hyperlink = FindHyperlinkAt(e);
-			ReleasePointerCapture(e.Pointer.UniqueId, muteEvent: true);
-
-			if (hyperlink?.ReleasePointerPressed(e.Pointer) ?? false)
-			{
-				e.Handled = true;
-			}
-			else
-			{
-				// The muted release raises no PointerCaptureLost, so the press has to be cleared here.
-				AbortHyperlinkPress(e);
-			}
-		}
-
+		TextElementPointerInput.OnPointerReleased(this, this, e);
 		SelectionManagerForInput?.OnPointerReleased(this, e, _pTextView!);
 	}
 
 	private void OnOverflowPointerMoved(object sender, PointerRoutedEventArgs e)
 	{
-		HyperlinkOver = FindHyperlinkAt(e);
+		if (_linkPointerState is not null || _pMaster?.GetHyperlinks().Count > 0)
+		{
+			TextElementPointerInput.OnPointerMoved(this, this, e);
+		}
+
 		SelectionManagerForInput?.OnPointerMoved(this, e, _pTextView!);
 	}
 
-	// CRichTextBlockOverflow::OnTapped/OnDoubleTapped: a tap selects a word or places the caret, as on the master.
-	// A link press completes the gesture, so a link click raises no Tapped here.
+	// CRichTextBlockOverflow::OnTapped/OnDoubleTapped: a tap on the pressed link clicks it; another tap selects a word or
+	// places the caret, as on the master.
 	private void OnOverflowTapped(object sender, TappedRoutedEventArgs e)
-		=> SelectionManagerForInput?.OnTapped(this, e, _pTextView!);
+	{
+		if (!TextElementPointerInput.OnTapped(this, this, e))
+		{
+			SelectionManagerForInput?.OnTapped(this, e, _pTextView!);
+		}
+	}
 
 	private void OnOverflowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
 		=> SelectionManagerForInput?.OnDoubleTapped(this, e, _pTextView!);
 
-	private void OnPointerExitedForLinks(object sender, PointerRoutedEventArgs e)
-		=> HyperlinkOver = null;
+	private void OnOverflowPointerExited(object sender, PointerRoutedEventArgs e)
+		=> TextElementPointerInput.OnPointerExited(this);
+
+	// A press the system cancels: WinUI raises PointerCaptureLost for a canceled pointer even with no capture
+	// (PointerInputProcessor::ProcessPointerInput); Uno doesn't, so the cancel does what that capture-lost would. An Uno
+	// addition here: WinUI's overflow page has no capture-lost handler and keeps the pressed colour.
+	private void OnOverflowPointerCanceled(object sender, PointerRoutedEventArgs e)
+	{
+		TextElementPointerInput.OnPointerCaptureLost(this);
+		OnPressEndedWithoutRelease(sender, e);
+	}
+
+	private void OnOverflowPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+	{
+		TextElementPointerInput.OnPointerCaptureLost(this);
+		OnPressEndedWithoutRelease(sender, e);
+	}
 
 	private void OnPressEndedWithoutRelease(object sender, PointerRoutedEventArgs e)
 	{
@@ -141,32 +125,24 @@ partial class RichTextBlockOverflow
 		}
 	}
 
-	private void OnPointerCanceledForLinks(object sender, PointerRoutedEventArgs e)
-	{
-		_linkPressPointerId = null;
-		AbortHyperlinkPress(e);
-		HyperlinkOver = null;
-	}
-
-	private void AbortHyperlinkPress(PointerRoutedEventArgs e)
-	{
-		if (_pMaster is not null)
-		{
-			foreach (var hyperlink in _pMaster.GetHyperlinks())
-			{
-				hyperlink.AbortPointerPressed(e.Pointer);
-			}
-		}
-	}
-
-	private void UpdateProtectedCursor()
-		=> ProtectedCursor = HyperlinkOver is not null
+	// CRichTextBlockOverflow::OnPointerMoved: the hand over a link, else the I-beam while the master's text is selectable,
+	// as CRichTextBlock::OnSelectionEnabledChanged sets it on every column.
+	internal void UpdateProtectedCursor()
+		=> ProtectedCursor = _linkPointerState?.Current is not null
 			? InputSystemCursor.Create(InputSystemCursorShape.Hand)
-			: null;
+			: _pMaster is { IsTextSelectionEnabled: true }
+				? InputSystemCursor.Create(InputSystemCursorShape.IBeam)
+				: null;
+
+	TextLinkPointerState? ITextLinkInputOwner.LinkPointerState => _linkPointerState;
+
+	TextLinkPointerState ITextLinkInputOwner.EnsureLinkPointerState() => _linkPointerState ??= new();
+
+	void ITextLinkInputOwner.OnLinkUnderPointerChanged() => UpdateProtectedCursor();
 
 	// CRichTextBlockOverflow::HitTestLink, through this column's own view.
-	private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
+	Hyperlink? ITextLinkInputOwner.HitTestLink(Point point)
 		=> _pTextView is { } view && _pPageNode is { } page && _pMaster is { } master && master.GetHyperlinks().Count > 0
-			? RichTextBlock.HitTestLink(view, page, master.Blocks.GetTextContainer(), e.GetCurrentPoint(this).Position)
+			? RichTextBlock.HitTestLink(view, page, master.Blocks.GetTextContainer(), point)
 			: null;
 }
