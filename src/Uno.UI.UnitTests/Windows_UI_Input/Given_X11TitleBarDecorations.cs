@@ -10,11 +10,12 @@ namespace Uno.UI.Tests.Windows_UI_Input;
 [UITestClass]
 public class Given_X11TitleBarDecorations
 {
+	private const int AllDecorations = 0x7E;
 	private const int NoTitleBar = 0x74;
 
 	[TestMethod]
 	public void When_Default_Then_All_Decorations()
-		=> Assert.AreEqual(0xFF, new X11TitleBarDecorations().Decorations);
+		=> Assert.AreEqual(AllDecorations, new X11TitleBarDecorations().Decorations);
 
 	[TestMethod]
 	public void When_Extended_Then_Presenter_Restores_Title_Bar_Then_Stays_Undecorated()
@@ -45,7 +46,7 @@ public class Given_X11TitleBarDecorations
 		decorations.ExtendContentIntoTitleBar(true);
 
 		Assert.AreEqual(NoTitleBar, decorations.ExtendContentIntoTitleBar(false));
-		Assert.AreEqual(0xFF, decorations.SetPresenterHasTitleBar(true));
+		Assert.AreEqual(AllDecorations, decorations.SetPresenterHasTitleBar(true));
 	}
 
 	[TestMethod]
