@@ -1,6 +1,6 @@
 #nullable enable
 
-using Uno.UI.Xaml;
+using Uno.UI.Helpers.Boxes;
 
 namespace Microsoft.UI.Xaml.Controls;
 
@@ -9,12 +9,38 @@ partial class ListBox
 	/// <summary>
 	/// Gets or sets the selection behavior for the ListBox control.
 	/// </summary>
-	[GeneratedDependencyProperty(DefaultValue = SelectionMode.Single, ChangedCallback = true)]
-	public partial SelectionMode SelectionMode { get; set; }
+	public SelectionMode SelectionMode
+	{
+		get => (SelectionMode)GetValue(SelectionModeProperty);
+		set => SetValue(SelectionModeProperty, value);
+	}
+
+	/// <summary>
+	/// Identifies the SelectionMode dependency property.
+	/// </summary>
+	public static DependencyProperty SelectionModeProperty { get; } =
+		DependencyProperty.Register(
+			nameof(SelectionMode),
+			typeof(SelectionMode),
+			typeof(ListBox),
+			new FrameworkPropertyMetadata(SelectionMode.Single));
 
 	/// <summary>
 	/// Gets or sets a value that indicates whether item selection changes when keyboard focus changes.
 	/// </summary>
-	[GeneratedDependencyProperty(DefaultValue = true)]
-	public partial bool SingleSelectionFollowsFocus { get; set; }
+	public bool SingleSelectionFollowsFocus
+	{
+		get => (bool)GetValue(SingleSelectionFollowsFocusProperty);
+		set => SetValue(SingleSelectionFollowsFocusProperty, Boxer.Box(value));
+	}
+
+	/// <summary>
+	/// Identifies the SingleSelectionFollowsFocus dependency property.
+	/// </summary>
+	public static DependencyProperty SingleSelectionFollowsFocusProperty { get; } =
+		DependencyProperty.Register(
+			nameof(SingleSelectionFollowsFocus),
+			typeof(bool),
+			typeof(ListBox),
+			new FrameworkPropertyMetadata(BoolBoxes.True));
 }

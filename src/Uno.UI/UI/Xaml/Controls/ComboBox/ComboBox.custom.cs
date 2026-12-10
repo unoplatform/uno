@@ -480,7 +480,7 @@ public partial class ComboBox : Selector
 			OnNextLayout(() =>
 			{
 				// Like OnOpen, only scroll when an item is selected: a ScrollIntoView resets the panel's cache buffers.
-				if (panel is ModernCollectionBasePanel && SelectedIndex >= 0)
+				if (ModernCollectionBasePanel.AsGeneratingPanel(panel) is not null && SelectedIndex >= 0)
 				{
 					CenterSelectedItem(SelectedIndex);
 					OnNextLayout(FocusOpeningItem);
@@ -496,7 +496,7 @@ public partial class ComboBox : Selector
 	// WinUI's CarouselPanel and ArrangePopup center the selected item. Uno's panel only stacks, so scroll to it explicitly.
 	private void CenterSelectedItem(int index)
 	{
-		if (ItemsPanelRoot is not ModernCollectionBasePanel panel || m_tpScrollViewer is not { } scrollViewer)
+		if (ModernCollectionBasePanel.AsGeneratingPanel(ItemsPanelRoot) is not { } panel || m_tpScrollViewer is not { } scrollViewer)
 		{
 			return;
 		}

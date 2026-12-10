@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference ListBox_Partial.cpp, tag winui3/release/1.8.2, commit b1db157
+// MUX Reference ListBox_Partial.cpp, tag winui3/release/2.7.2, commit 1b5b1a0c
 
 #nullable enable
 
@@ -31,15 +31,18 @@ partial class ListBox
 	{
 		base.OnPropertyChanged2(args);
 
-		// Uno specific: the generated SelectionMode property calls OnSelectionModeChanged itself.
-		if (args.Property == IsSelectionActiveProperty)
+		if (args.Property == SelectionModeProperty)
+		{
+			OnSelectionModeChanged((SelectionMode)args.NewValue);
+		}
+		else if (args.Property == IsSelectionActiveProperty)
 		{
 			OnIsSelectionActiveChanged();
 		}
 	}
 
 	// Handler for selection mode changed event.
-	private void OnSelectionModeChanged(SelectionMode oldValue, SelectionMode newValue)
+	private void OnSelectionModeChanged(SelectionMode newValue)
 	{
 		if (SelectionMode.Single == newValue)
 		{
@@ -271,7 +274,8 @@ partial class ListBox
 		}
 	}
 
-#if HAS_UNO // TODO Uno: stands in for OnSelectorItemClicked. SelectorItem focuses itself on pointer release before calling this.
+#if HAS_UNO // TODO Uno: stands in for OnSelectorItemClicked: SelectorItem focuses itself on pointer release before calling
+	// this, and SetExpectingGotFocusEventFromParentInteraction isn't ported.
 	internal override void OnItemClicked(int clickedIndex, VirtualKeyModifiers modifiers)
 	{
 		if (ContainerFromIndex(clickedIndex) is ListBoxItem spListBoxItem)
@@ -289,7 +293,7 @@ partial class ListBox
 	private void HandleItemSelection(
 		ListBoxItem pListBoxItem,
 		bool isMouseSelection,
-		// Uno specific: the modifiers come with the input event instead of CoreImports::Input_GetKeyboardModifiers.
+		// TODO Uno: the modifiers come with the input event, see OnKeyDown.
 		VirtualKeyModifiers nModifierKeys)
 	{
 		var mode = SelectionMode;
