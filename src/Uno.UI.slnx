@@ -180,6 +180,10 @@
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
       <Build Solution="*|ARM64" Project="false" />
     </Project>
+    <Project Path="Uno.UI.TestComparer.Tests/Uno.UI.TestComparer.Tests.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Debug" />
+      <Build Solution="*|ARM64" Project="false" />
+    </Project>
     <Project Path="Uno.UI.Runtime.Wayland.Scanner/Uno.UI.Runtime.Wayland.Scanner.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Debug" />
     </Project>

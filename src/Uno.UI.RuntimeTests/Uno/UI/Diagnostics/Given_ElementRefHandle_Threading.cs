@@ -30,7 +30,7 @@ public class Given_ElementRefHandle_Threading
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public void When_GetOrCreate_FromBackgroundThread_Throws()
 	{
 		var registry = new ElementRefHandleRegistry();
@@ -40,7 +40,7 @@ public class Given_ElementRefHandle_Threading
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public void When_TryResolve_FromBackgroundThread_Throws()
 	{
 		var registry = new ElementRefHandleRegistry();

@@ -162,7 +162,7 @@ public class RangeBaseTests
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22884")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ValueSet_BeforeMaximum_WillBe_Recoerced_ProgressBar()
 	{
 		// Simulates the case where Maximum comes from a style (applied after local Value):
@@ -187,7 +187,7 @@ public class RangeBaseTests
 	[TestMethod]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22884")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ValueSet_BeforeMaximum_WillBe_Recoerced_Slider()
 	{
 		var sut = new Slider();

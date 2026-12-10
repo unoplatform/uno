@@ -217,6 +217,19 @@ Describe 'Get-ConfirmedFailures' {
 	It 'confirms nothing from a single build' {
 		@(Get-ConfirmedFailures -Builds @((New-SampleSnapshot 1))) | Should -BeNullOrEmpty
 	}
+
+	It 'skips builds that did not run the failing phase, like push builds between nightlies' {
+		$noPhase = 'p1', 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'
+		$builds = @((New-SampleSnapshot 4 -Without $noPhase), (New-SampleSnapshot 3), (New-SampleSnapshot 2 -Without $noPhase), (New-SampleSnapshot 1))
+		$c = @(Get-ConfirmedFailures -Builds $builds | Where-Object Kind -EQ 'task')
+		$c.Count | Should -Be 1
+		$c[0].FailingBuilds | Should -Be @(3, 1)
+	}
+
+	It 'does not confirm when a build that ran the phase passed in between' {
+		$builds = @((New-SampleSnapshot 3), (New-SampleSnapshot 2 -Without 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'), (New-SampleSnapshot 1))
+		@(Get-ConfirmedFailures -Builds $builds | Where-Object Kind -EQ 'task') | Should -BeNullOrEmpty
+	}
 }
 
 Describe 'Get-SuspectRange' {
@@ -237,6 +250,17 @@ Describe 'Get-SuspectRange' {
 		$r = Get-SuspectRange -Builds $builds -Failure $f
 		$r.FirstBad.Id | Should -Be 3
 		$r.Good | Should -BeNullOrEmpty
+	}
+
+	It 'looks past builds that did not run the phase' {
+		$noPhase = 'p1', 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'
+		$builds = @(
+			(New-SampleSnapshot 5), (New-SampleSnapshot 4 -Without $noPhase), (New-SampleSnapshot 3),
+			(New-SampleSnapshot 2 -Without $noPhase), (New-SampleSnapshot 1 -Without 'j-Linux', 'j-Windows', 'j-macOS', 't-Linux', 't-Windows', 't-macOS'))
+		$f = $builds[0].Failures | Where-Object Kind -EQ 'task'
+		$r = Get-SuspectRange -Builds $builds -Failure $f
+		$r.FirstBad.Id | Should -Be 3
+		$r.Good.Id | Should -Be 1
 	}
 }
 
@@ -263,6 +287,12 @@ Describe 'Test-Recovered' {
 
 	It 'is false without enough builds' {
 		Test-Recovered -Builds @((New-SampleSnapshot 3 -Without 'tests')) -Signature $sig -Phases $phases | Should -BeFalse
+	}
+
+	It 'counts only the builds that ran the phase' {
+		$builds = @((New-SampleSnapshot 4 -Without 'tests', 'p2'), (New-SampleSnapshot 3 -Without 'tests'), (New-SampleSnapshot 2 -Without 'tests', 'p2'), (New-SampleSnapshot 1 -Without 'tests'))
+		Test-Recovered -Builds $builds -Signature $sig -Phases $phases | Should -BeTrue
+		@(Get-BuildsThatRan -Builds $builds -Phases $phases).Id | Should -Be @(3, 1)
 	}
 }
 
@@ -291,6 +321,14 @@ Describe 'Issue text' {
 		$body | Should -BeLike '*Assert failed*'
 		$body | Should -BeLike '*2 consecutive*'
 		([regex]::Matches($body, '(?m)^```')).Count % 2 | Should -Be 0
+	}
+
+	It 'links the newest build that ran the failing phase, not a newer one that skipped it' {
+		$noTests = @((New-SampleSnapshot 4 -Without 'tests', 'p2'), (New-SampleSnapshot 3), (New-SampleSnapshot 2 -Without 'tests', 'p2'), (New-SampleSnapshot 1))
+		$f = @(Get-ConfirmedFailures -Builds $noTests | Where-Object Kind -EQ 'test')[0]
+		$body = Format-BreakDetails -Failure $f -Builds $noTests -Range (Get-SuspectRange -Builds $noTests -Failure $f)
+		$body | Should -BeLike '*2 consecutive* builds that ran it. Latest: `[7.1-dev.3`]*'
+		Get-NewestFailingBuild -Builds $noTests -Failure $f | ForEach-Object Id | Should -Be 3
 	}
 
 	It 'reads no marker from an unrelated body' {
@@ -342,6 +380,47 @@ Describe 'Get-FlakyTests' {
 		$f.Test | Should -Be @('Ns.C.M')
 		$f[0].Cases | Should -Be @('(a, 1)', '(b)')
 		$f[0].Branches | Should -Be 3
+	}
+
+	It 'counts a test that failed in some but not all nightlies, wherever else it ran' {
+		$nightly = { param($Test, $Build) (New-Obs $Test 'master' $Build) | Add-Member -NotePropertyName Nightly -NotePropertyValue $true -PassThru }
+		$obs = @(
+			(& $nightly 'Nightly.Flaky' 1); (& $nightly 'Nightly.Flaky' 3)
+			(& $nightly 'Nightly.Broken' 1); (& $nightly 'Nightly.Broken' 2); (& $nightly 'Nightly.Broken' 3)
+			(& $nightly 'Nightly.Once' 2)
+		)
+		$runs = @(1..3 | ForEach-Object { [pscustomobject]@{ BuildId = $_; PassedPhases = @() } })
+		$f = @(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs)
+		$f.Test | Should -Be @('Nightly.Flaky')
+		$f[0].Nightlies | Should -Be 2
+		$f[0].NightlyRuns | Should -Be 3
+	}
+
+	Context 'nightlies that ran the lane' {
+		BeforeAll {
+			function New-NightlyObs { param($Test, $Build, $Phase = 'aot.Android') (New-Obs $Test 'master' $Build) | Add-Member -NotePropertyName Nightly -NotePropertyValue $true -PassThru | Add-Member -NotePropertyName Phases -NotePropertyValue @($Phase) -PassThru }
+			function New-NightlyRun { param($Build, [string[]]$Passed = @()) [pscustomobject]@{ BuildId = $Build; PassedPhases = $Passed } }
+		}
+
+		It 'leaves out nightlies that did not run the lane, so failing in every one that did is a break' {
+			$obs = @((New-NightlyObs 'Aot.Broken' 1); (New-NightlyObs 'Aot.Broken' 2))
+			$runs = @((New-NightlyRun 1); (New-NightlyRun 2); (New-NightlyRun 3 @('other.Lane')))
+			@(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs) | Should -BeNullOrEmpty
+		}
+
+		It 'counts a nightly whose lane passed, or failed on other tests, as one that ran the test' {
+			$obs = @((New-NightlyObs 'Aot.Flaky' 1); (New-NightlyObs 'Aot.Flaky' 2); (New-NightlyObs 'Aot.Other' 3))
+			$runs = @((New-NightlyRun 1); (New-NightlyRun 2); (New-NightlyRun 3); (New-NightlyRun 4 @('aot.Android')); (New-NightlyRun 5))
+			$f = @(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs)
+			$f.Test | Should -Be @('Aot.Flaky')
+			$f[0].NightlyRuns | Should -Be 4
+		}
+
+		It 'leaves out nightlies that could not be read' {
+			$obs = @((New-NightlyObs 'Aot.Broken' 1); (New-NightlyObs 'Aot.Broken' 2))
+			$runs = @((New-NightlyRun 1); (New-NightlyRun 2))
+			@(Get-FlakyTests -Observations $obs -MinBranches 3 -NightlyRuns $runs) | Should -BeNullOrEmpty
+		}
 	}
 
 	It 'skips excluded tests, whatever their data row' {
@@ -409,6 +488,13 @@ Describe 'Format-FlakyReport' {
 		$report | Should -Not -BeLike '*Foo.Bar*'
 	}
 
+	It 'explains the nightly criterion and counts failed nightlies' {
+		$nightly = [pscustomobject]@{ Test = 'Ns.Class.Aot'; Cases = @(); Branches = 1; Builds = 2; Nightlies = 2; NightlyRuns = 5; Platforms = @('Android Skia Runtime Tests'); OnMaster = $true; LastBuildId = 9; LastBranch = 'master'; LastDate = [datetime]'2026-12-01' }
+		$r = Format-FlakyReport -Flaky @($nightly) -Days 7 -BuildCount 300 -NightlyBuilds 7
+		$r | Should -BeLike '*or in at least 2 of the nightly builds that ran it (but not all of them)*'
+		$r | Should -BeLike '*<summary><b>1. Class.Aot</b> · 1 branch ★ · 2 builds · 2/5 nightlies</summary>*'
+	}
+
 	It 'caps the entries and keeps the marker' {
 		$report | Should -Not -BeLike '*Class.Test4*'
 		$report | Should -BeLike '*2 more*'
@@ -445,6 +531,16 @@ Describe 'Get-TestObservations' {
 		$o[0].Branch | Should -Be 'dev/x'
 		$o[0].Platform | Should -Be 'macOS Skia Runtime Tests'
 		$o[0].BuildId | Should -Be 7
+	}
+
+	It 'marks observations from scheduled builds as nightly' {
+		$build = [pscustomobject]@{ id = 8; reason = 'schedule'; sourceBranch = 'refs/heads/master'; finishTime = '2026-12-01T00:00:00Z' }
+		@(Get-TestObservations -Build $build -FailedResults (New-SampleResults) -Runs (New-SampleRuns))[0].Nightly | Should -BeTrue
+	}
+
+	It 'records the lane the test failed in' {
+		$build = [pscustomobject]@{ id = 8; reason = 'schedule'; sourceBranch = 'refs/heads/master'; finishTime = '2026-12-01T00:00:00Z' }
+		@(Get-TestObservations -Build $build -FailedResults (New-SampleResults) -Runs (New-SampleRuns))[0].Phases | Should -Be @('runtime_tests_skia_macos.Build')
 	}
 }
 
@@ -797,7 +893,7 @@ Describe 'Breaks vs flickers' {
 		$both.Phases.Add('mac.Skia')
 		$builds = @(
 			(New-LaneBuild 3 @($both) -Ran @('linux.Skia', 'mac.Skia')),
-			(New-LaneBuild 2 @((New-LaneFailure 'test:x' 'linux.Skia'))),
+			(New-LaneBuild 2 @((New-LaneFailure 'test:x' 'linux.Skia')) -Ran @('linux.Skia', 'mac.Skia')),
 			(New-LaneBuild 1 @((New-LaneFailure 'test:x' 'mac.Skia')) -Ran @('mac.Skia')))
 		$c = @(Get-ConfirmedFailures -Builds $builds)
 		$c.Count | Should -Be 1
@@ -887,12 +983,15 @@ Describe 'Status issue' {
 		$p.Fixes.Count | Should -Be 1
 	}
 
-	It 'keeps a break awaiting recovery in one lane when the same test is confirmed in another' {
+	It 'keeps a break awaiting recovery in one lane when the same test is confirmed in another, without a second row' {
 		$open = New-StatusIssue 5 -Breaks @((New-Break 'x'))
 		$other = New-Break 'x'
 		$other.phases = @('c.d')
 		$p = Select-StatusAction -Confirmed @($other) -OpenIssues @($open) -Builds @((New-StateBuild 2 @('x')), (New-StateBuild 1 @('x')))
-		$p.Lingering.phases | Should -Be @('a.b')
+		$p.Lingering | Should -BeNullOrEmpty
+		$p.Folded.phases | Should -Be @('a.b')
+		$marker = Read-StatusMarker (Format-StatusBody -Breaks $p.Breaks -Lingering $p.Lingering -Folded $p.Folded)
+		@($marker.breaks.phases) | Should -Be @('c.d', 'a.b')
 	}
 
 	It 'closes once every break passed again' {
@@ -960,6 +1059,13 @@ Describe 'Status issue' {
 		(Read-StatusMarker $body).breaks[0].title | Should -Be 'Master CI: a --> b fails'
 	}
 
+	It 'keeps a nightly-only break open across the push builds that skip its lane' {
+		$open = [pscustomobject]@{ number = 5; title = 't'; body = Format-StatusBody -Breaks @((New-Break 'x')) }
+		$skipped = { param($Id) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Signatures = @(); RanPhases = @(); PassedPhases = @() } }
+		(Select-StatusAction -OpenIssues @($open) -Builds @((& $skipped 4), (& $skipped 3), (New-StateBuild 2), (New-StateBuild 1 @('x')))).Action | Should -Be 'update'
+		(Select-StatusAction -OpenIssues @($open) -Builds @((& $skipped 4), (New-StateBuild 3), (& $skipped 2), (New-StateBuild 1))).Action | Should -Be 'close'
+	}
+
 	It 'titles the issue after the first break' {
 		Format-StatusTitle @((New-Break 'x' -Title 'Master CI: 2 Given_A tests fail (Linux)'), (New-Break 'y')) | Should -Be 'Master CI is failing: 2 Given_A tests fail (Linux) (+1 more)'
 	}
@@ -967,5 +1073,234 @@ Describe 'Status issue' {
 	It 'lists the signatures open issues track for the flaky report' {
 		$tracked = @(Get-TrackedSignatures -OpenIssues @((New-StatusIssue 5 @((New-Break 'x', 'y'))), (New-LegacyIssue 3 'z'), [pscustomobject]@{ number = 1; body = 'unrelated' }))
 		$tracked | Should -Be @('x', 'y', 'z')
+	}
+}
+
+Describe 'Build window' {
+	BeforeAll {
+		function New-WindowFailure { param($Sig, $Phase) $f = New-Failure $Sig 'test'; $f.TestName = $Sig; $f.Phases.Add($Phase); $f }
+		function New-WindowBuild {
+			param($Id, $QueueTime, [string[]]$Ran, [object[]]$Failures = @())
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; QueueTime = $QueueTime; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @() }
+		}
+	}
+
+	It 'does not confirm a lane that only builds older than a week ran' {
+		$x = New-WindowFailure 'test:x' 'android.Native'
+		$builds = @(
+			(New-WindowBuild 4 '2026-12-08T10:00:00Z' @('linux.Skia')),
+			(New-WindowBuild 3 '2026-12-07T10:00:00Z' @('linux.Skia')),
+			(New-WindowBuild 2 '2026-07-16T10:00:00Z' @('linux.Skia', 'android.Native') @($x)),
+			(New-WindowBuild 1 '2026-04-02T10:00:00Z' @('linux.Skia', 'android.Native') @($x)))
+		@(Get-ConfirmedFailures -Builds $builds) | Should -BeNullOrEmpty
+	}
+
+	It 'bounds the suspect range of a nightly break to the builds within the week' {
+		$x = New-WindowFailure 'test:x' 'aot.Ios'
+		$builds = @(
+			(New-WindowBuild 5 '2026-12-08T10:00:00Z' @('linux.Skia')),
+			(New-WindowBuild 4 '2026-12-08T02:00:00Z' @('linux.Skia', 'aot.Ios') @($x)),
+			(New-WindowBuild 3 '2026-12-07T02:00:00Z' @('linux.Skia', 'aot.Ios') @($x)),
+			(New-WindowBuild 2 '2026-07-16T10:00:00Z' @('linux.Skia', 'aot.Ios')))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		$c.Count | Should -Be 1
+		$r = Get-SuspectRange -Builds $builds -Failure $c[0]
+		$r.FirstBad.Id | Should -Be 3
+		$r.Good | Should -BeNullOrEmpty
+	}
+
+	It 'leaves out nightlies and manual builds a week older than the newest build' {
+		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
+		$recent = @((& $b 5 '2026-12-08T09:00:00Z'), (& $b 4 '2026-12-07T08:00:00Z'))
+		$nightly = @((& $b 3 '2026-12-08T02:00:00Z'), (& $b 2 '2026-07-16T02:00:00Z'), (& $b 1 '2026-04-02T02:00:00Z'))
+		@(Select-HealthBuilds -Recent $recent -Nightly $nightly).id | Should -Be @(5, 3, 4)
+	}
+}
+
+Describe 'A break on a push lane and its nightly twin' {
+	BeforeAll {
+		$script:push = 'android.Skia'
+		$script:night = 'android.WebGpu'
+		function New-TwinFailure { param([string[]]$Lanes) $f = New-Failure 'test:x' 'test'; $f.TestName = 'x'; foreach ($l in $Lanes) { $f.Phases.Add($l) }; $f }
+		function New-TwinBuild {
+			param($Id, [string[]]$Ran, [string[]]$Failing = @())
+			$failures = @(if ($Failing.Count -gt 0) { New-TwinFailure $Failing })
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Failures = $failures; Signatures = @($failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @($Ran | Where-Object { $Failing -notcontains $_ }) }
+		}
+		function New-TwinBreak { param([string[]]$Lanes) [pscustomobject]@{ key = 'k'; signature = 'test:x'; signatures = @('test:x'); intermittent = $false; isInfra = $false; phases = $Lanes; title = 'Master CI: x fails'; details = 'd'; goodSha = 'g'; badSha = 'b' } }
+		function Invoke-Run {
+			param([object[]]$Confirmed, $Issue, [object[]]$Builds = @())
+			$p = Select-StatusAction -Confirmed $Confirmed -OpenIssues @($Issue | Where-Object { $_ }) -Builds $Builds
+			$body = Format-StatusBody -Breaks $p.Breaks -Lingering $p.Lingering -Folded $p.Folded -Attempted $p.Attempted
+			[pscustomobject]@{ Plan = $p; Issue = [pscustomobject]@{ number = 5; title = 't'; body = $body } }
+		}
+	}
+
+	It 'attempts one fix as the nightly lane joins and recovers first, with one row throughout' {
+		$run1 = Invoke-Run -Confirmed @((New-TwinBreak @($push)))
+		$run1.Plan.Fixes.Count | Should -Be 1
+
+		$run2 = Invoke-Run -Confirmed @((New-TwinBreak @($push, $night))) -Issue $run1.Issue -Builds @((New-TwinBuild 3 @($push, $night) @($push, $night)), (New-TwinBuild 2 @($push) @($push)))
+		$run2.Plan.Fixes | Should -BeNullOrEmpty
+		$run2.Plan.Lingering | Should -BeNullOrEmpty
+
+		# The fix merged: the push lane passes, the nightly lane fails until the next nightly.
+		$run3 = Invoke-Run -Confirmed @((New-TwinBreak @($night))) -Issue $run2.Issue -Builds @((New-TwinBuild 6 @($push)), (New-TwinBuild 5 @($push)), (New-TwinBuild 4 @($push, $night) @($night)), (New-TwinBuild 3 @($push, $night) @($push, $night)))
+		$run3.Plan.Fixes | Should -BeNullOrEmpty
+		$run3.Plan.Lingering | Should -BeNullOrEmpty
+		([regex]::Matches($run3.Issue.body, '(?m)^- x fails|^## \d+\. x fails')).Count | Should -Be 1
+	}
+
+	It 'keeps a push lane that has not recovered out of sight while the test is a break elsewhere' {
+		$run1 = Invoke-Run -Confirmed @((New-TwinBreak @($push, $night)))
+		$run2 = Invoke-Run -Confirmed @((New-TwinBreak @($night))) -Issue $run1.Issue -Builds @((New-TwinBuild 3 @($push)), (New-TwinBuild 2 @($push) @($push)))
+		$run2.Plan.Fixes | Should -BeNullOrEmpty
+		$run2.Plan.Lingering | Should -BeNullOrEmpty
+		$run2.Plan.Folded.phases | Should -Be @($push)
+		$run2.Issue.body | Should -Not -BeLike '*Waiting to recover*'
+	}
+
+	It 'takes the suspect range from the push lane, not from nightly to nightly' {
+		$builds = @(
+			(New-TwinBuild 5 @($push, $night) @($push, $night)),
+			(New-TwinBuild 4 @($push) @($push)),
+			(New-TwinBuild 3 @($push) @($push)),
+			(New-TwinBuild 2 @($push)),
+			(New-TwinBuild 1 @($push, $night)))
+		$r = Get-SuspectRange -Builds $builds -Failure (New-TwinFailure @($push, $night))
+		$r.FirstBad.Id | Should -Be 3
+		$r.Good.Id | Should -Be 2
+	}
+
+	It 'recovers each lane over the builds that ran that lane' {
+		$builds = @(
+			(New-TwinBuild 4 @($push)),
+			(New-TwinBuild 3 @($push)),
+			(New-TwinBuild 2 @($push, $night)),
+			(New-TwinBuild 1 @($push, $night) @($push)))
+		Test-Recovered -Builds $builds -Signature 'test:x' -Phases @($push, $night) | Should -BeTrue
+		Test-Recovered -Builds @($builds[2], $builds[3]) -Signature 'test:x' -Phases @($push, $night) | Should -BeFalse
+	}
+}
+
+Describe 'Failure details of a confirmed lane' {
+	BeforeAll {
+		function New-LaneTestFailure {
+			param($Phase, $Platform, $RunId)
+			$f = New-Failure 'test:N.Given_A.When_B' 'test'
+			$f.TestName = 'N.Given_A.When_B'
+			$f.Phases.Add($Phase)
+			$f.Platforms.Add($Platform)
+			$f.Results.Add([pscustomobject]@{ RunId = $RunId; ResultId = 1; Platform = $Platform; Phase = $Phase })
+			$f
+		}
+		function New-DetailBuild { param($Id, [string[]]$Ran, [object[]]$Failures) [pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Failures = $Failures; Signatures = @($Failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @() } }
+	}
+
+	It 'takes the title, platforms and results from the lane that broke, not a newer flicker elsewhere' {
+		$both = @('linux.Skia', 'ios.NativeAot')
+		$builds = @(
+			(New-DetailBuild 5 @('linux.Skia') @((New-LaneTestFailure 'linux.Skia' 'Linux (JIT) Skia' 50))),
+			(New-DetailBuild 4 $both @((New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 40))),
+			(New-DetailBuild 3 $both @((New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 30))))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		$c.Count | Should -Be 1
+		@($c[0].Phases) | Should -Be @('ios.NativeAot')
+		@($c[0].Platforms) | Should -Be @('iOS NativeAOT')
+		@($c[0].Results).RunId | Should -Be @(40)
+		Format-IssueTitle $c[0] | Should -Be 'Master CI: Given_A.When_B fails (iOS NativeAOT)'
+		(Get-NewestFailingBuild -Builds $builds -Failure $c[0]).Id | Should -Be 4
+	}
+
+	It 'keeps only the results of the confirmed lanes when one build failed it in several' {
+		$f = New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 40
+		$f.Platforms.Add('Linux (JIT) Skia')
+		$f.Phases.Add('linux.Skia')
+		$f.Results.Add([pscustomobject]@{ RunId = 41; ResultId = 1; Platform = 'Linux (JIT) Skia'; Phase = 'linux.Skia' })
+		$both = @('linux.Skia', 'ios.NativeAot')
+		$builds = @((New-DetailBuild 4 $both @($f)), (New-DetailBuild 3 $both @((New-LaneTestFailure 'ios.NativeAot' 'iOS NativeAOT' 30))))
+		$c = @(Get-ConfirmedFailures -Builds $builds)
+		@($c[0].Platforms) | Should -Be @('iOS NativeAOT')
+		@($c[0].Results).RunId | Should -Be @(40)
+	}
+
+	It 'records the lane of each failed test result' {
+		$test = (New-SampleSnapshot 1).Failures | Where-Object Kind -EQ 'test'
+		@($test.Results.Phase | Select-Object -Unique) | Should -Be @($test.Phases)
+	}
+}
+
+Describe 'Nightly-only lanes that come and go' {
+	BeforeAll {
+		$script:aot = 'aot.Ios'
+		$script:skia = 'linux.Skia'
+		function New-NightlyBuild {
+			param($Id, [string[]]$Ran, [string[]]$Failing = @(), $Reason = 'schedule')
+			$failures = @(foreach ($l in $Failing) { $f = New-Failure 'test:x' 'test'; $f.TestName = 'x'; $f.Phases.Add($l); $f })
+			[pscustomobject]@{ Id = $Id; Number = "n$Id"; Url = "u$Id"; Sha = "sha$Id"; Reason = $Reason; Failures = $failures; Signatures = @($failures | ForEach-Object Signature); RanPhases = $Ran; PassedPhases = @($Ran | Where-Object { $Failing -notcontains $_ }) }
+		}
+	}
+
+	It 'calls a nightly lane that failed, passed and failed twice intermittent' {
+		$builds = @(
+			(New-NightlyBuild 6 @($skia) -Reason 'individualCI'),
+			(New-NightlyBuild 5 @($skia, $aot) @($aot)),
+			(New-NightlyBuild 4 @($skia, $aot) @($aot) -Reason 'manual'),
+			(New-NightlyBuild 3 @($skia, $aot)),
+			(New-NightlyBuild 2 @($skia, $aot) @($aot)))
+		@(Get-ConfirmedFailures -Builds $builds).Count | Should -Be 1
+		$p = Get-NightlyLanePasses -Signatures @('test:x') -Phases @($aot) -Builds $builds
+		$p.Passed | Should -Be 1
+		$p.Ran | Should -Be 3
+		$p.Builds.Id | Should -Be @(3)
+	}
+
+	It 'does not confirm a nightly lane that failed, passed and failed' {
+		$builds = @((New-NightlyBuild 3 @($aot) @($aot)), (New-NightlyBuild 2 @($aot)), (New-NightlyBuild 1 @($aot) @($aot)))
+		@(Get-ConfirmedFailures -Builds $builds) | Should -BeNullOrEmpty
+	}
+
+	It 'leaves a break that passed before it started and failed in every nightly since confirmed' {
+		$builds = @(
+			(New-NightlyBuild 5 @($skia) -Reason 'individualCI'),
+			(New-NightlyBuild 4 @($skia, $aot) @($aot)),
+			(New-NightlyBuild 3 @($skia, $aot) @($aot)),
+			(New-NightlyBuild 2 @($skia, $aot)),
+			(New-NightlyBuild 1 @($skia, $aot)))
+		@(Get-ConfirmedFailures -Builds $builds).Count | Should -Be 1
+		(Get-NightlyLanePasses -Signatures @('test:x') -Phases @($aot) -Builds $builds).Passed | Should -Be 0
+	}
+
+	It 'leaves lanes that push builds run to the PR check' {
+		$builds = @(
+			(New-NightlyBuild 4 @($skia) @($skia) -Reason 'individualCI'),
+			(New-NightlyBuild 3 @($skia, $aot) @($skia)),
+			(New-NightlyBuild 2 @($skia, $aot)),
+			(New-NightlyBuild 1 @($skia) @($skia) -Reason 'individualCI'))
+		(Get-NightlyLanePasses -Signatures @('test:x') -Phases @($skia) -Builds $builds).Passed | Should -Be 0
+	}
+
+	It 'does not count a nightly that skipped the lane or failed before its tests' {
+		$setupFailed = New-NightlyBuild 3 @($aot)
+		$setupFailed.PassedPhases = @()
+		$builds = @((New-NightlyBuild 4 @($aot) @($aot)), $setupFailed, (New-NightlyBuild 2 @($skia)), (New-NightlyBuild 1 @($aot) @($aot)))
+		$p = Get-NightlyLanePasses -Signatures @('test:x') -Phases @($aot) -Builds $builds
+		$p.Passed | Should -Be 0
+		$p.Ran | Should -Be 1
+	}
+
+	It 'records why the build ran' {
+		$b = New-AdoBuild 1
+		$b | Add-Member -NotePropertyName reason -NotePropertyValue 'schedule'
+		(New-BuildSnapshot -Build $b -Timeline (New-Timeline @())).Reason | Should -Be 'schedule'
+	}
+}
+
+Describe 'Select-HealthBuilds' {
+	It 'merges push and nightly builds newest first, without duplicates' {
+		$b = { param($Id, $Queued) [pscustomobject]@{ id = $Id; queueTime = $Queued } }
+		$recent = @((& $b 5 '2026-12-05T09:00:00Z'), (& $b 4 '2026-12-05T08:00:00Z'), (& $b 3 '2026-12-05T02:00:00Z'))
+		$nightly = @((& $b 3 '2026-12-05T02:00:00Z'), (& $b 1 '2026-12-04T02:00:00Z'))
+		@(Select-HealthBuilds -Recent $recent -Nightly $nightly).id | Should -Be @(5, 4, 3, 1)
 	}
 }

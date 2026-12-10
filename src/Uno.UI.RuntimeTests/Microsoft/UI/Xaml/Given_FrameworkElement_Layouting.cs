@@ -129,7 +129,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml.FrameworkElementTests
 
 		[TestMethod]
 		// https://github.com/unoplatform/uno-private/issues/801
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.UIKit)]
 		public async Task When_LayoutUpdated_Should_Not_Keep_Elements_Alive()
 		{
 			var wr = GetWeakReference();
@@ -186,7 +186,7 @@ namespace Uno.UI.Tests.Windows_UI_Xaml.FrameworkElementTests
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_DP_IsEnabled_Null()
 		{
 			var grid = new UserControl();

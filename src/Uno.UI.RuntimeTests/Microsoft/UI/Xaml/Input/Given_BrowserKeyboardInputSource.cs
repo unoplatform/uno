@@ -13,7 +13,7 @@ using Windows.UI.Core;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 public class Given_BrowserKeyboardInputSource
 {
 	// Verifies the full Web Skia keyboard ingress: OnNativeKeyboardEvent

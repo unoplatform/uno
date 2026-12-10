@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// with FocusState.Keyboard, which drew keyboard focus visuals (and keyboard tooltips) after pointer input.
 	/// </summary>
 	[TestClass]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public class Given_WasmFocusMirroring
 	{
 		[TestInitialize]

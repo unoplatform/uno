@@ -23,7 +23,7 @@ public partial class Given_PasswordBox
 {
 	[TestMethod]
 	[PlatformSensitive]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia & ~RuntimeTestPlatforms.SkiaTvOS)] // https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform & ~RuntimeTestPlatforms.TvOS)] // https://github.com/unoplatform/uno/issues/9080
 	public async Task When_PasswordChar_Visual_Comparison()
 	{
 		// Test password with 4 characters 
@@ -92,7 +92,7 @@ public partial class Given_PasswordBox
 
 	[TestMethod]
 	[PlatformSensitive]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_PasswordChar_Special_Characters()
 	{
 		// Test with various special characters
@@ -139,7 +139,7 @@ public partial class Given_PasswordBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_PasswordChar_Set()
 	{
 		var passwordBox = new PasswordBox();
@@ -158,7 +158,7 @@ public partial class Given_PasswordBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_PasswordChar_Set_To_Invalid()
 	{
 		string[] invalidValues = ["", null, "AB", "LongString"];
@@ -171,7 +171,7 @@ public partial class Given_PasswordBox
 
 #if HAS_UNO
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia & ~RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform & ~RuntimeTestPlatforms.Wasm)]
 	public async Task When_Copy_Cut_Does_Not_Leak_Password()
 	{
 		if (!Uno.Foundation.Extensibility.ApiExtensibility.IsRegistered<ApplicationModel.DataTransfer.IClipboardExtension>())

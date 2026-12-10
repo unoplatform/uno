@@ -43,7 +43,7 @@ namespace SamplesApp.UITests.Windows_UI_Xaml.DragAndDropTests
 		[Ignore("Flaky")]
 #else
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit)] // https://github.com/unoplatform/uno-private/issues/809
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit)] // https://github.com/unoplatform/uno-private/issues/809
 #endif
 		public async Task When_Dragging_TreeView_Item()
 		{

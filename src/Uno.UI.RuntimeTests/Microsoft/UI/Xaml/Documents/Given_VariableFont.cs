@@ -25,7 +25,7 @@ public class Given_VariableFont
 	// The shaped advances must come from the same weight instance as the drawn outlines, otherwise
 	// a bold variable font is drawn with its regular instance's spacing.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[DataRow((ushort)300)]
 	[DataRow((ushort)400)]
 	[DataRow((ushort)600)]
@@ -58,7 +58,7 @@ public class Given_VariableFont
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Bold_Then_Shaped_Wider_Than_Normal()
 	{
 		var data = await LoadVariableFontData();

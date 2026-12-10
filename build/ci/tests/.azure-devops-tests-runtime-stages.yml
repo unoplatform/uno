@@ -50,12 +50,12 @@ stages:
       # Software rendering costs per pixel: the Android lane's screen size keeps each group inside the run timeout.
       browserSize: '1280x800'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_browser_threads
   displayName: Tests - WebAssembly Threads (Interpreter)
   # On pull requests only when they touch WebAssembly, threading or the test infrastructure (determine-test-scope.ps1).
-  condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true')))
+  condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true'))))
   dependsOn:
     - Setup
 
@@ -112,12 +112,12 @@ stages:
       testResultLabel: '-webgpu'
       appExtras: '-e UNO_WEBGPU 1 -e UNO_WEBGPU_LOG warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_android_nativeaot
   displayName: Tests - Android (NativeAOT)
-  # Master only: its build alone takes longer than a pull request's JIT build and tests together.
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  # Never on pull requests, nightly on master: its build alone takes longer than a pull request's JIT build and tests together.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
   dependsOn:
     - Setup
 
@@ -183,12 +183,12 @@ stages:
       variant: 'webgpu'
       appEnvironment: 'UNO_WEBGPU=1 UNO_WEBGPU_LOG=warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_ios_nativeaot
   displayName: Tests - iOS (NativeAOT)
-  # Master only, build included: it takes about three times as long as the ReadyToRun build.
-  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  # Never on pull requests, nightly on master, build included: it takes about three times as long as the ReadyToRun build.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
   # Builds from source and never consumes native-assets-macos, so it need not wait for that stage.
   dependsOn:
     - Setup
@@ -293,7 +293,6 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_WebGpu'
       renderer: 'WebGPU'
       testRunTitle: 'Linux (JIT) WebGPU Runtime Tests'
@@ -310,7 +309,6 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
       useWeston: 'true'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Wayland'
       testRunTitle: 'Linux Wayland Skia Runtime Tests'
       testResultLabel: '-wayland'
@@ -332,7 +330,6 @@ stages:
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Framebuffer'
       testRunTitle: 'Linux Framebuffer (JIT) Skia Runtime Tests'
       testResultLabel: '-framebuffer'

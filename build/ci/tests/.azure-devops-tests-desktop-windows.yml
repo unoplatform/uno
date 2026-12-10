@@ -20,6 +20,8 @@ jobs:
   pool:
     vmImage: ${{ parameters.vmImage }}
 
+  condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.ScreenshotsRequired'], 'true')))
+
   variables:
     SamplesAppArtifactName: samplesapp-desktop-skia
     SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
@@ -27,7 +29,9 @@ jobs:
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
 
   steps:
-  - checkout: none
+  # The checkout builds the screenshot comparer (templates/screenshot-compare.yml).
+  - checkout: self
+    fetchDepth: 1
 
   - task: DownloadPipelineArtifact@2
     displayName: Downloading $(SamplesAppArtifactName)
@@ -36,8 +40,6 @@ jobs:
       path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
 
   - template: ../templates/dotnet-install.yml
-    parameters:
-      haveCheckout: false
 
   - script: |
         cd $(SamplesAppArtifactPath)
@@ -45,8 +47,15 @@ jobs:
 
     displayName: Run Snapshot Tests
 
+  - template: ../templates/screenshot-compare.yml
+    parameters:
+      platform: skia-windows
+      screenshotsPath: $(build.artifactstagingdirectory)/screenshots/skia-windows-screenshots
+
+  # Target-branch builds are the comparison baselines, so only they publish every screenshot;
+  # a PR build's changes are in its screenshot-compare-skia-windows report.
   - task: PublishBuildArtifacts@1
-    condition: always()
+    condition: and(always(), ne(variables['Build.Reason'], 'PullRequest'))
     retryCountOnTaskFailure: 3
     inputs:
       PathtoPublish: $(build.artifactstagingdirectory)

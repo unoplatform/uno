@@ -394,7 +394,7 @@ public class Given_MobileAccessibilityCapabilityMatrix
 	// Mobile-gated: heading boolean is the direct path; exact level has no native spoken equivalent.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task T070_Mobile_HeadingLevel_Direct_Boolean_Observed_In_Snapshot()
 	{
 		var text = new TextBlock { Text = "Section heading" };
@@ -412,7 +412,7 @@ public class Given_MobileAccessibilityCapabilityMatrix
 	// Mobile-gated: IsEnabled -> snapshot.Enabled is a direct native field.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task T070_Mobile_IsEnabled_Direct_Snapshot_Field_Reflects_Disabled_State()
 	{
 		var button = new Button { Content = "Probe", IsEnabled = false };
@@ -609,7 +609,7 @@ public class Given_MobileAccessibilityCapabilityMatrix
 	// Mobile-gated: snapshot.Password must be true for a PasswordBox.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task T071_Mobile_PasswordBox_Snapshot_Password_Field_Is_True()
 	{
 		var box = new PasswordBox();
@@ -626,7 +626,7 @@ public class Given_MobileAccessibilityCapabilityMatrix
 	// Mobile-gated: AutomationId must never appear in the spoken Name field.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task T071_Mobile_AutomationId_Does_Not_Bleed_Into_Snapshot_Name()
 	{
 		const string machineId = "t071_id_redaction_probe";

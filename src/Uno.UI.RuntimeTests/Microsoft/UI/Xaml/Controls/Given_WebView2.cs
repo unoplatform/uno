@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 [RunsOnUIThread]
 [TestClass]
 [PlatformSensitive]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWayland)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Islands | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland)]
 public class Given_WebView2
 {
 	[TestMethod]
@@ -140,7 +140,7 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaWin32)] // Temporarily disabled due to #11997
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.Win32)] // Temporarily disabled due to #11997
 	public async Task When_ExecuteScriptAsync_Has_No_Result()
 	{
 		async Task Do()
@@ -166,7 +166,7 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaWin32)] // Temporarily disabled due to #11997
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.Win32)] // Temporarily disabled due to #11997
 	public async Task When_ExecuteScriptAsync()
 	{
 		async Task Do()
@@ -198,7 +198,7 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaWin32)] // Temporarily disabled due to #11997
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.Win32)] // Temporarily disabled due to #11997
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26294")]
 	[DataRow(@"'hello ""world""'", @"""hello \""world\""""")]
 	[DataRow(@"'line 1\nline 2'", @"""line 1\nline 2""")]
@@ -240,7 +240,7 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaWin32)] // Temporarily disabled due to #11997
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.Win32)] // Temporarily disabled due to #11997
 	public async Task When_ExecuteScriptAsync_String()
 	{
 		async Task Do()
@@ -271,10 +271,10 @@ public class Given_WebView2
 	[Ignore("Crashes")]
 #endif
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit // Flaky on UIKit - #9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit // Flaky on UIKit - #9080
 #if RUNTIME_NATIVE_AOT
 		// TODO: figure out why it's hanging on Android+NativeAOT: 
-		| RuntimeTestPlatforms.SkiaAndroid
+		| RuntimeTestPlatforms.Android
 #endif // RUNTIME_NATIVE_AOT
 	)]
 	public async Task When_LocalFolder_File()
@@ -308,7 +308,7 @@ public class Given_WebView2
 			await TestServices.WindowHelper.WaitFor(() => navigated, 3000);
 			await TestServices.WindowHelper.WaitFor(() => !string.IsNullOrEmpty(message), 2000);
 
-			if (RuntimeTestsPlatformHelper.CurrentPlatform is RuntimeTestPlatforms.SkiaX11) // On X11 we double escape. This makes sense because in site.js, we stringify a string. Other webkit-based implementations get this wrong
+			if (RuntimeTestsPlatformHelper.CurrentPlatform is RuntimeTestPlatforms.X11) // On X11 we double escape. This makes sense because in site.js, we stringify a string. Other webkit-based implementations get this wrong
 			{
 				Assert.AreEqual("\"\\\"rgb(255, 0, 0)\\\"\"", message);
 			}
@@ -323,7 +323,7 @@ public class Given_WebView2
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23641")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_DocumentTitle_Before_Navigation()
 	{
 		var border = new Border();
@@ -350,7 +350,7 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaWin32)] // Temporarily disabled due to #11997
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.Win32)] // Temporarily disabled due to #11997
 	public async Task When_ExecuteScriptAsync_Non_String()
 	{
 		async Task Do()
@@ -378,7 +378,7 @@ public class Given_WebView2
 
 #if HAS_UNO
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Secondary_Windows_Closed_Then_WebView_Still_Works()
 	{
 		// A closed NSWindow used to be freed mid-close, and a later WKWebView attach crashed the process.
@@ -425,12 +425,12 @@ public class Given_WebView2
 
 	[TestMethod]
 	// Fails on iOS https://github.com/unoplatform/uno/issues/9080
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS
 #if RUNTIME_NATIVE_AOT
 		// Fails on Android+NativeAOT: https://github.com/dotnet/android/issues/12542
-		| RuntimeTestPlatforms.SkiaAndroid
+		| RuntimeTestPlatforms.Android
 #endif // RUNTIME_NATIVE_AOT
-		| RuntimeTestPlatforms.SkiaTvOS // tvOS: see uno-private#2337
+		| RuntimeTestPlatforms.TvOS // tvOS: see uno-private#2337
 	)]
 	public async Task When_WebMessageReceived()
 	{
@@ -490,7 +490,7 @@ public class Given_WebView2
 
 		await TestServices.WindowHelper.WaitFor(() => message is not null, 2000);
 
-		if (RuntimeTestsPlatformHelper.CurrentPlatform is RuntimeTestPlatforms.SkiaX11) // On X11 we double escape. If we fix this, other cases break.
+		if (RuntimeTestsPlatformHelper.CurrentPlatform is RuntimeTestPlatforms.X11) // On X11 we double escape. If we fix this, other cases break.
 		{
 			Assert.AreEqual("\"{\\\"some\\\":[\\\"values\\\",\\\"in\\\",\\\"json\\\",1]}\"", message);
 		}
@@ -501,12 +501,12 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS
 #if RUNTIME_NATIVE_AOT
 		// Hangs on Android+NativeAOT: https://github.com/dotnet/android/issues/12542
-		| RuntimeTestPlatforms.SkiaAndroid
+		| RuntimeTestPlatforms.Android
 #endif // RUNTIME_NATIVE_AOT
-		| RuntimeTestPlatforms.SkiaTvOS // tvOS: see uno-private#2337
+		| RuntimeTestPlatforms.TvOS // tvOS: see uno-private#2337
 	)]
 	public async Task When_WebMessageReceived_After_RemoveAdd()
 	{
@@ -614,7 +614,7 @@ public class Given_WebView2
 #if !WINAPPSDK
 	[TestMethod]
 	[CombinatorialData]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaTvOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.TvOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
 	public async Task When_Navigate_Unsupported_Scheme(bool handled)
 	{
 		var border = new Border();

@@ -39,7 +39,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 	public class Given_BitmapSource
 	{
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_SetSource_Then_StreamClonedSynchronously()
 		{
 			var sut = new BitmapImage();
@@ -81,7 +81,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 
 #if __SKIA__
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.TvOS)]
 		public async Task When_LocalResource_ScaleQualifier()
 		{
 			var path = new Uri("ms-appx:///Assets/scale-test.png");
@@ -96,7 +96,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 		// The ms-appdata load never completes on Skia Linux, and the awaited TCS has no timeout, so the job hangs to its limit (#23967).
 		// Android goes silent the same way: first seen under NativeAOT (#24271), then on plain Android Skia
 		// once #24003 fixed the shard partition and the test actually started running there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Android)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23967")]
 		// Backstop for the storage calls below, which the inner WaitAsync does not cover.
 		[Timeout(60000)]
@@ -124,7 +124,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_BundleImages_Loaded_StreamsAreDisposed()
 		{
 			var panel = new StackPanel { Orientation = Orientation.Horizontal };
@@ -188,7 +188,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 
 		[TestMethod]
 		// Same Skia Linux hang as When_MsAppData (#23967): never reached in CI, but it awaits the same unbounded TCS.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaX11)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.X11)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23967")]
 		public async Task When_MsAppData_StreamDisposed_FileNotLocked()
 		{
@@ -513,7 +513,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 
 #if UNO_DRAWING_SKIA
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Workers_Are_Reused()
 		{
 			// The workers are called directly because a failed browser decode falls back to SKCodec, so the image would

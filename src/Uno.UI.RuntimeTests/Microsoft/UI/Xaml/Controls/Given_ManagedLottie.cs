@@ -27,7 +27,7 @@ public class Given_ManagedLottie
 {
 	[TestMethod]
 	[PlatformSensitive]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Lottie_Renders_And_Animates()
 	{
 		var source = new LottieVisualSource();
@@ -81,7 +81,7 @@ public class Given_ManagedLottie
 
 	[TestMethod]
 	[PlatformSensitive]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Trim_Animation_Renders_And_Animates()
 	{
 		// 4930-checkbox-animation.json exercises trim paths (tm) + ellipses + fills/strokes — the managed engine's
@@ -133,7 +133,7 @@ public class Given_ManagedLottie
 		""";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[DataRow(0.75f, DisplayName = "after the last keyframe")]
 	[DataRow(1.0f, DisplayName = "at the end of the timeline")]
 	public async Task When_Legacy_Keyframes_End_Then_Value_Holds(float progress)
@@ -157,7 +157,7 @@ public class Given_ManagedLottie
 		""";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Trim_Follows_Group_Then_Group_Paths_Are_Trimmed()
 	{
 		var pixels = await RenderManagedAsync(TrimAfterGroupJson, 0.5f);
@@ -178,7 +178,7 @@ public class Given_ManagedLottie
 			+ "{'ty':'tr','p':{'a':0,'k':[0,0]},'a':{'a':0,'k':[0,0]},'s':{'a':0,'k':[100,100]},'r':{'a':0,'k':0},'o':{'a':0,'k':100}}]}";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Precomp_With_Split_Position_Then_Asset_Renders_At_It()
 	{
 		// A 10x10 red square at the origin of an asset, shown by a precomp layer placed at (25, 15) by a split position.
@@ -195,7 +195,7 @@ public class Given_ManagedLottie
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Groups_Overlap_Then_First_Is_On_Top()
 	{
 		// Same square twice: blue first in the list, red second. Lottie stacks shapes like layers, first on top.
@@ -209,7 +209,7 @@ public class Given_ManagedLottie
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_Layer_Is_Translucent_Then_It_Fades_As_A_Whole()
 	{
 		// Two identical red squares in a 50% layer: one 50% red over white, not two 50% squares stacking to 75%.
