@@ -131,28 +131,32 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			UpdateCommonStates(useTransitions: IsLoaded);
 			OnIsSelectedChanged();
 
-			Selector?.NotifyListItemSelected(this, oldIsSelected, newIsSelected);
-
-			if (IsListViewBaseItem)
+			// MUX Reference SelectorItem_Partial.cpp, OnIsSelectedChanged
+			var spParentSelector = Selector;
+			if (spParentSelector is not null)
 			{
-				// MUX Reference SelectorItem_Partial.cpp, line 77
-				ChangeVisualState(true);
+				spParentSelector.NotifyListItemSelected(this, oldIsSelected, newIsSelected);
+				spParentSelector.RaiseIsSelectedChangedAutomationEvent(this, newIsSelected);
 			}
 
-			// Raise IsSelected property changed event for accessibility (WinUI parity).
-			// Screen readers use this to announce selection state changes.
-			// A container being prepared or recycled only mirrors its new item: that isn't a selection change.
-			if (Selector?.IsPreparingContainer != true && AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged))
+			// TODO Uno: the other SelectorItems still drive their states through UpdateCommonStates.
+			if (IsListViewBaseItem)
 			{
-				// A ListBoxItem's container peer carries the event too.
-				var peer = GetOrCreateAutomationPeer();
-				if (peer is Automation.Peers.SelectorItemAutomationPeer or Automation.Peers.ListBoxItemAutomationPeer)
-				{
-					peer.RaisePropertyChangedEvent(
-						Automation.SelectionItemPatternIdentifiers.IsSelectedProperty,
-						oldIsSelected,
-						newIsSelected);
-				}
+				ChangeVisualState(true);
+			}
+		}
+
+		// MUX Reference ItemAutomationPeer_Partial.cpp, RaiseAutomationIsSelectedChanged
+		// TODO Uno: WinUI raises it on the item's ItemAutomationPeer; here the container's peer carries it.
+		internal void RaiseAutomationIsSelectedChanged(bool isSelected)
+		{
+			var peer = GetOrCreateAutomationPeer();
+			if (peer is Automation.Peers.SelectorItemAutomationPeer or Automation.Peers.ListBoxItemAutomationPeer)
+			{
+				peer.RaisePropertyChangedEvent(
+					Automation.SelectionItemPatternIdentifiers.IsSelectedProperty,
+					!isSelected,
+					isSelected);
 			}
 		}
 
