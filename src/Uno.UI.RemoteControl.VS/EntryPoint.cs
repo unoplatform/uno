@@ -64,7 +64,7 @@ public partial class EntryPoint : IDisposable
 	private IdeChannelClient? _ideChannelClient;
 	private ProfilesObserver? _debuggerObserver;
 	private InfoBarFactory? _infoBarFactory;
-	private GlobalJsonObserver? _globalJsonObserver;
+	private UnoSdkVersionObserver? _unoSdkVersionObserver;
 	private _dispSolutionEvents_BeforeClosingEventHandler? _closeHandler;
 	private _dispBuildEvents_OnBuildBeginEventHandler? _onBuildBeginHandler;
 	private _dispBuildEvents_OnBuildDoneEventHandler? _onBuildDoneHandler;
@@ -201,7 +201,7 @@ public partial class EntryPoint : IDisposable
 		{
 			_infoBarFactory = new InfoBarFactory(infoBarFactory, shell);
 
-			_globalJsonObserver = new GlobalJsonObserver(asyncPackage, _dte, _infoBarFactory, _debugAction, _infoAction, _warningAction, _errorAction);
+			_unoSdkVersionObserver = new UnoSdkVersionObserver(asyncPackage, _dte, _infoBarFactory, _debugAction, _infoAction, _warningAction, _errorAction);
 		}
 
 		_ = _debuggerObserver.ObserveProfilesAsync();
@@ -921,7 +921,7 @@ public partial class EntryPoint : IDisposable
 		_dte.Events.BuildEvents.OnBuildBegin -= _onBuildBeginHandler;
 		_dte.Events.BuildEvents.OnBuildDone -= _onBuildDoneHandler;
 		_dte.Events.BuildEvents.OnBuildProjConfigBegin -= _onBuildProjConfigBeginHandler;
-		_globalJsonObserver?.Dispose();
+		_unoSdkVersionObserver?.Dispose();
 		_debuggerObserver?.Dispose();
 		_infoBarFactory?.Dispose();
 		_unoMenuCommand?.Dispose();

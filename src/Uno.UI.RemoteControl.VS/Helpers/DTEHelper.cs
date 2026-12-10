@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading.Tasks;
 using EnvDTE;
 using EnvDTE80;
+using Microsoft.VisualStudio;
 using Microsoft.VisualStudio.ProjectSystem;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
@@ -58,6 +59,98 @@ internal static class DTEHelper
 		ThreadHelper.ThrowIfNotOnUIThread();
 
 		return project.Properties?.Item("OutputType")?.Value is prjOutputTypeEx.prjOutputTypeEx_Library or prjOutputTypeEx.prjOutputTypeEx_WinMDObj;
+	}
+
+	/// <summary>Whether this is the placeholder Visual Studio shows for an unloaded project.</summary>
+	public static bool IsUnloaded(this EnvDTE.Project project)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+		return project.IsKind(EnvDTE.Constants.vsProjectKindUnmodeled);
+	}
+
+	/// <summary>Whether this is "Miscellaneous Files", which holds the files open outside any project.</summary>
+	public static bool IsMiscellaneousFiles(this EnvDTE.Project project)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+		return project.IsKind(EnvDTE.Constants.vsProjectKindMisc);
+	}
+
+	public static bool IsSolutionFolder(this EnvDTE.Project project)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+		return project.IsKind(ProjectKinds.vsProjectKindSolutionFolder);
+	}
+
+	private static bool IsKind(this EnvDTE.Project project, string kind)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+
+		try
+		{
+			return string.Equals(project.Kind, kind, StringComparison.OrdinalIgnoreCase);
+		}
+		catch (Exception e) when (!ErrorHandler.IsCriticalException(e))
+		{
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// The project for logs: its path, or for an item with no file (Miscellaneous Files, a solution folder, an unloaded
+	/// project) its name and what it is.
+	/// </summary>
+	public static string Describe(this EnvDTE.Project project)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+
+		var name = project.GetNameOrDefault();
+		try
+		{
+			if (project.IsMiscellaneousFiles())
+			{
+				var files = new List<string>();
+				if (project.ProjectItems is { } items)
+				{
+					foreach (ProjectItem item in items)
+					{
+						files.Add(item.Name);
+					}
+				}
+
+				return $"{name} (files open outside a project: {(files.Count > 0 ? string.Join(", ", files) : "none")})";
+			}
+
+			if (project.IsSolutionFolder())
+			{
+				return $"{name} (solution folder)";
+			}
+
+			if (project.IsUnloaded())
+			{
+				return $"{name} (unloaded project)";
+			}
+
+			return project.FileName is { Length: > 0 } fileName ? fileName : $"{name} (kind {project.Kind})";
+		}
+		catch (Exception e) when (!ErrorHandler.IsCriticalException(e))
+		{
+			return name;
+		}
+	}
+
+	/// <summary>The project's name, for logs; "(unknown)" when it can't be read.</summary>
+	public static string GetNameOrDefault(this EnvDTE.Project project)
+	{
+		ThreadHelper.ThrowIfNotOnUIThread();
+
+		try
+		{
+			return project.Name is { Length: > 0 } name ? name : "(unknown)";
+		}
+		catch (Exception e) when (!ErrorHandler.IsCriticalException(e))
+		{
+			return "(unknown)";
+		}
 	}
 
 	public static async ValueTask<IEnumerable<Project>> GetProjectsAsync(this DTE dte, ProjectAttribute? attributes = null)

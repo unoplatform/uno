@@ -21,6 +21,8 @@
 
 	<ItemGroup>
 		<Compile Include="..\Uno.UI.RemoteControl.Host\IDEChannel\IdeMessageSerializer.cs" Link="IDEChannel\IdeMessageSerializer.cs" />
+		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\FileSetWatcher.cs" Link="Helpers\FileSetWatcher.cs" />
+		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\UnoSdkVersionResolver.cs" Link="Helpers\UnoSdkVersionResolver.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
