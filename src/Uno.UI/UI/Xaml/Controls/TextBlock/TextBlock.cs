@@ -42,28 +42,16 @@ using Uno.UI.Xaml.Media;
 using Uno.UI.Xaml.Core.Scaling;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Internal;
+using Microsoft.UI.Xaml.Controls.Text.Core;
 
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, IScrollContentOffsetObserver
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, IScrollContentOffsetObserver, ITextLinkInputOwner, ILinkDecorationsHost
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
 		private IDisposable _foregroundBrushChangedSubscription;
-
-		private Hyperlink HyperlinkOver
-		{
-			get => _selectionState?.HyperlinkOver;
-			set
-			{
-				if (HyperlinkOver != value)
-				{
-					EnsureSelectionState().HyperlinkOver = value;
-					UpdateProtectedCursor();
-				}
-			}
-		}
 
 		private bool _subscribeToPointerEvents;
 
@@ -737,7 +725,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// The cursor while hovering a hyperlink takes precedence over the text-selection I-beam,
 		// matching WinUI where the innermost element wins the cursor resolution.
 		private void UpdateProtectedCursor() =>
-			ProtectedCursor = HyperlinkOver is not null
+			ProtectedCursor = _selectionState?.Links?.Current is not null
 				? InputSystemCursor.Create(InputSystemCursorShape.Hand)
 				: IsTextSelectionEnabled
 					? InputSystemCursor.Create(InputSystemCursorShape.IBeam)
@@ -1116,26 +1104,10 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			if (that.FindHyperlinkAt(e) is Hyperlink hyperlink)
-			{
-				if (!that.CapturePointer(e.Pointer))
-				{
-					return;
-				}
-
-				// CTextBlock::OnPointerPressed: with selection on, the link's press goes to the manager too, before it is
-				// handled. It puts the caret at the press unless the press is inside a selection already shown. WinUI marks the
-				// link pressed first; the order doesn't matter here, as the pressed brush keeps the layout (TryUpdateForegrounds).
-				if (that.EnsureSelectionManager() is { } linkManager && that.EnsureTextView() is { } linkView)
-				{
-					linkManager.OnPointerPressed(that, e, linkView);
-				}
-
-				hyperlink.SetPointerPressed(e.Pointer);
-				e.Handled = true;
-				that.CompleteGesture(); // Make sure to mute Tapped
-			}
-			else if (that.EnsureSelectionManager() is { } manager && that.EnsureTextView() is { } view)
+			// CTextBlock::OnPointerPressed: a link press is the link's, and the selection manager's too while selection is on;
+			// the manager captures.
+			var link = TextElementPointerInput.OnPointerPressed(that, that, e);
+			if (that.EnsureSelectionManager() is { } manager && that.EnsureTextView() is { } view)
 			{
 				if (e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
 				{
@@ -1151,6 +1123,11 @@ namespace Microsoft.UI.Xaml.Controls
 				// barrel button; touch selects on the tap.
 				manager.OnPointerPressed(that, e, view);
 			}
+
+			if (link is not null)
+			{
+				e.Handled = true;
+			}
 		};
 
 		private static readonly PointerEventHandler OnPointerReleased = (object sender, PointerRoutedEventArgs e) =>
@@ -1160,29 +1137,9 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var linkPress = that.IsHyperlinkPressedBy(e.Pointer);
-			if (that.IsCaptured(e.Pointer))
-			{
-				var hyperlink = that.FindHyperlinkAt(e);
-				// On UWP we don't get the Tapped event if we tapped a hyperlink, so make sure to abort it.
-				if (hyperlink is { })
-				{
-					that.CompleteGesture();
-				}
-
-				// On UWP we don't get any CaptureLost, so make sure to manually release the capture silently
-				that.ReleasePointerCapture(e.Pointer.UniqueId, muteEvent: true);
-
-				// KNOWN ISSUE:
-				// On UWP the 'click' event is raised **after** the PointerReleased ... but deferring the event on the Dispatcher
-				// would move it after the PointerExited. So prefer to raise it before (actually like a Button).
-				if (!(hyperlink?.ReleasePointerPressed(e.Pointer) ?? false))
-				{
-					// We failed to find the hyperlink that made this capture but we ** silently ** removed the capture,
-					// so we won't receive the CaptureLost. So make sure to AbortPointerPressed on the Hyperlink which made the capture.
-					that.AbortHyperlinkCaptures(e.Pointer);
-				}
-			}
+			// The press is the link's until the tap that follows the release.
+			var linkPress = that._selectionState?.Links?.Pressed is not null;
+			TextElementPointerInput.OnPointerReleased(that, that, e);
 
 			if (that.SelectionManager is { } manager)
 			{
@@ -1214,8 +1171,6 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					that._selectionState?.FlyoutController?.OnPressEndedWithoutRelease();
 				}
-
-				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
 			}
 		};
 
@@ -1224,17 +1179,25 @@ namespace Microsoft.UI.Xaml.Controls
 		// handled.
 		private static readonly PointerEventHandler OnSelectionCaptureLost = (sender, e) =>
 		{
-			if (sender is TextBlock that && that.SelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+			if (sender is not TextBlock that)
+			{
+				return;
+			}
+
+			TextElementPointerInput.OnPointerCaptureLost(that);
+			if (that.SelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
 			{
 				manager.OnPressEndedWithoutRelease();
 			}
 		};
 
-		// A press the system cancels gets no release either.
+		// A press the system cancels gets no release either. WinUI raises PointerCaptureLost for a canceled pointer even with no
+		// capture (PointerInputProcessor::ProcessPointerInput); Uno doesn't, so the cancel does what that capture-lost would.
 		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
 		{
 			if (sender is TextBlock that)
 			{
+				TextElementPointerInput.OnPointerCaptureLost(that);
 				if (that.SelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
 				{
 					manager.OnPressEndedWithoutRelease();
@@ -1250,12 +1213,9 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var hyperlink = that.FindHyperlinkAt(e);
-			if (that.HyperlinkOver != hyperlink)
+			if (that.HasHyperlink || that._selectionState?.Links is not null)
 			{
-				that.HyperlinkOver?.ReleasePointerOver(e.Pointer);
-				that.HyperlinkOver = hyperlink;
-				hyperlink?.SetPointerOver(e.Pointer);
+				TextElementPointerInput.OnPointerMoved(that, that, e);
 			}
 
 			if (that.IsTextSelectionEnabled && that.SelectionManager is { } manager && that.EnsureTextView() is { } view)
@@ -1264,61 +1224,13 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		};
 
-		private static readonly PointerEventHandler OnPointerEntered = (sender, e) =>
-		{
-			if (sender is not TextBlock { HasHyperlink: true } that)
-			{
-				return;
-			}
-
-			// This assertion fails because we don't release pointer captures on PointerExited in InputManager
-			// TODO: make it such that this assertion doesn't fail
-			// global::System.Diagnostics.Debug.Assert(that.HyperlinkOver == null);
-
-			var hyperlink = that.FindHyperlinkAt(e);
-
-			that.HyperlinkOver = hyperlink;
-			hyperlink?.SetPointerOver(e.Pointer);
-		};
-
 		private static readonly PointerEventHandler OnPointerExit = (sender, e) =>
 		{
-			if (sender is not TextBlock { HasHyperlink: true } that)
+			if (sender is TextBlock that)
 			{
-				return;
+				TextElementPointerInput.OnPointerExited(that);
 			}
-
-			that.HyperlinkOver?.ReleasePointerOver(e.Pointer);
-			that.HyperlinkOver = null;
 		};
-
-		private bool IsHyperlinkPressedBy(Pointer pointer)
-		{
-			for (var i = 0; i < _hyperlinks.Count; i++)
-			{
-				if (_hyperlinks[i].IsPressedBy(pointer))
-				{
-					return true;
-				}
-			}
-
-			return false;
-		}
-
-		private bool AbortHyperlinkCaptures(Pointer pointer)
-		{
-			var aborted = false;
-			foreach (var hyperlink in _hyperlinks.ToList()) // .ToList() : for a strange reason on WASM the collection gets modified
-			{
-				aborted |= hyperlink.AbortPointerPressed(pointer);
-				aborted |= hyperlink.ReleasePointerOver(pointer);
-			}
-
-			aborted |= HyperlinkOver?.ReleasePointerOver(pointer) ?? false;
-			HyperlinkOver = null;
-
-			return aborted;
-		}
 
 		private readonly ObservableCollection<Hyperlink> _hyperlinks = new();
 		// Lazy: almost no TextBlock contains a hyperlink.
@@ -1335,19 +1247,15 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void UpdateHyperlinks()
 		{
-			global::System.Diagnostics.Debug.Assert(HyperlinkOver is null || _hyperlinks.Count(h => h == HyperlinkOver) == 1);
-
 			if (UseInlinesFastPath) // i.e. no Inlines
 			{
 				if (HasHyperlink)
 				{
-					// Make sure to clear the pressed state of removed hyperlinks
 					foreach (var hyperlink in _hyperlinks)
 					{
-						hyperlink.AbortAllPointerState();
+						TextElementPointerInput.OnLinkRemoved(this, hyperlink);
 					}
 
-					HyperlinkOver = null;
 					_hyperlinks.Clear();
 					_hyperlinkSet?.Clear();
 				}
@@ -1355,7 +1263,6 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			HyperlinkOver = null;
 			var previousHyperLinks = _hyperlinkSet is { Count: > 0 } ? new HashSet<Hyperlink>(_hyperlinkSet) : null;
 			_hyperlinks.Clear();
 			_hyperlinkSet?.Clear();
@@ -1373,19 +1280,17 @@ namespace Microsoft.UI.Xaml.Controls
 				previousHyperLinks?.Remove(hyperlink);
 			}
 
-			// Make sure to clear the pressed state of removed hyperlinks
 			if (previousHyperLinks is not null)
 			{
 				foreach (var removed in previousHyperLinks)
 				{
-					removed.AbortAllPointerState();
+					TextElementPointerInput.OnLinkRemoved(this, removed);
 				}
 			}
 		}
 
 		private void UpdateHyperlinks(IReadOnlyList<Inline> removed, IReadOnlyList<Inline> inserted)
 		{
-			HyperlinkOver = null;
 			List<Hyperlink> changedHyperlinks = null;
 			foreach (var inline in removed)
 			{
@@ -1398,7 +1303,7 @@ namespace Microsoft.UI.Xaml.Controls
 					if (_hyperlinkSet.Remove(hyperlink))
 					{
 						_hyperlinks.Remove(hyperlink);
-						hyperlink.AbortAllPointerState();
+						TextElementPointerInput.OnLinkRemoved(this, hyperlink);
 					}
 				}
 			}
@@ -1435,17 +1340,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private bool HasHyperlink
-		{
-			get
-			{
-				var hasHyperlink = _hyperlinks.Count > 0;
-
-				global::System.Diagnostics.Debug.Assert(!(!hasHyperlink && HyperlinkOver is not null));
-
-				return hasHyperlink;
-			}
-		}
+		private bool HasHyperlink => _hyperlinks.Count > 0;
 
 		private bool SubscribeToPointerEvents
 		{
@@ -1466,7 +1361,6 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerPressedEvent, OnPointerPressed);
 					InsertHandler(PointerReleasedEvent, OnPointerReleased);
 					InsertHandler(PointerMovedEvent, OnPointerMoved);
-					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
 					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
@@ -1478,7 +1372,6 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerPressedEvent, OnPointerPressed);
 					RemoveHandler(PointerReleasedEvent, OnPointerReleased);
 					RemoveHandler(PointerMovedEvent, OnPointerMoved);
-					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
 					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
@@ -1488,15 +1381,6 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
-		{
-#if __SKIA__
-			// Most text has no link: skip resolving the character under the pointer.
-			return HasHyperlink ? LayoutView.GetHyperlinkAt(e.GetCurrentPoint(this).Position) : null;
-#else
-			return null;
-#endif
-		}
 		#endregion
 
 		// layoutChanged: an input of the text's layout changed, so positions have no rect until MeasureOverride lays it out again.
@@ -2574,6 +2458,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnTapped(TappedRoutedEventArgs e)
 		{
+			// CTextBlock::OnTapped: a tap on the pressed link clicks it, and the manager doesn't see it.
+			if (TextElementPointerInput.OnTapped(this, this, e))
+			{
+				return;
+			}
+
 			if (EnsureSelectionManager() is { } manager && EnsureTextView() is { } view)
 			{
 				manager.OnTapped(this, e, view);

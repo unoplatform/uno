@@ -2243,6 +2243,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	{
 		var drawFills = (layers & TextDrawLayers.Fills) != 0;
 		var drawDecorations = (layers & TextDrawLayers.Decorations) != 0;
+		var hidesLinkUnderline = drawDecorations && HasHiddenLinkUnderline();
 		var drawGlyphs = (layers & TextDrawLayers.Glyphs) != 0;
 		var drawTop = (layers & TextDrawLayers.Top) != 0;
 		if ((layers & TextDrawLayers.Caret) == 0)
@@ -2630,7 +2631,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 					? global::Microsoft.UI.Text.UnderlineType.Single
 					: global::Microsoft.UI.Text.UnderlineType.None);
 			var hasUnderline = underline is not global::Microsoft.UI.Text.UnderlineType.None and not global::Microsoft.UI.Text.UnderlineType.Undefined
-				&& (underline != global::Microsoft.UI.Text.UnderlineType.Words || !cv.containsOnlyWhitespace);
+				&& (underline != global::Microsoft.UI.Text.UnderlineType.Words || !cv.containsOnlyWhitespace)
+				// A link pointed at or pressed hides its underline (CHyperlink::UpdateUnderline); a TOM underline stays. A run
+				// inside the link with its own underline loses it too: a run break doesn't tell its own decorations from the
+				// link's.
+				&& !(hidesLinkUnderline && !runBreaksSpan[runBreakIndex].underlineType.HasValue && GetHyperlinkAtIndex(cv.start) is { IsUnderlineHidden: true });
 			if (drawDecorations && !clusterHidden && (runDecorations != TextDecorations.None || hasUnderline))
 			{
 				// Underline/strikethrough are filled rects whose top edge sits at baseline + the font's
@@ -3670,7 +3675,41 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 		_hyperlinkHitTestForTesting?.Invoke();
 		var index = GetIndexAt(point, false, false);
-		if (index == -1)
+		return index == -1 ? null : GetHyperlinkAtIndex(index);
+	}
+
+	// The characters [start, end) of a link in this layout, or (0, 0) if it has none of them.
+	internal (int start, int end) GetHyperlinkRange(Hyperlink hyperlink)
+	{
+		var (start, end) = (int.MaxValue, int.MinValue);
+		foreach (var range in _hyperlinkRanges)
+		{
+			if (range.hyperlink == hyperlink)
+			{
+				(start, end) = (Math.Min(start, range.start), Math.Max(end, range.end));
+			}
+		}
+
+		return start < end ? (start, end) : (0, 0);
+	}
+
+	// Whether a link in this layout hides its underline: the draw then checks each underlined cluster's link.
+	private bool HasHiddenLinkUnderline()
+	{
+		foreach (var range in _hyperlinkRanges)
+		{
+			if (range.hyperlink.IsUnderlineHidden)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private Hyperlink? GetHyperlinkAtIndex(int index)
+	{
+		if (_hyperlinkRanges.Count == 0)
 		{
 			return null;
 		}

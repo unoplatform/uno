@@ -21,6 +21,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Internal;
+using Microsoft.UI.Xaml.Controls.Text.Core;
 using Microsoft.UI.Input;
 using Uno.Disposables;
 using Uno.Extensions;
@@ -579,6 +580,21 @@ namespace Microsoft.UI.Xaml.Controls
 			InvalidateInlineAndRequireRepaint();
 		}
 
+		// The underline is only drawn: the link's block draws again, nothing is laid out.
+		void ILinkDecorationsHost.InvalidateLinkDecorations(Hyperlink link)
+		{
+			DependencyObject? element = link;
+			while (element is TextElement and not Block)
+			{
+				element = element.GetParent() as DependencyObject;
+			}
+
+			if (element is not Block block || !InvalidateBlockBands(block))
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
 		// The index of the block a foreground change came from last: a change that reaches many blocks comes in block order.
 		private int _lastForegroundBlock;
 
@@ -741,18 +757,6 @@ namespace Microsoft.UI.Xaml.Controls
 			IsTextTrimmed = isTrimmed;
 		}
 
-		// The flat index of the text position at a point, through the text view.
-		private int GetCharacterIndexAtPointCore(Point point)
-		{
-			if (_pTextView is not { } view || _pageNode is null || _pageNode.IsMeasureDirty() || _pageNode.IsArrangeDirty())
-			{
-				return -1;
-			}
-
-			var position = view.PixelPositionToTextPosition(point, false, out _);
-			return view.GetCharacterIndex((int)position);
-		}
-
 		// Called by a link hit-test that resolves a text position, in this element or an overflow column. The callers
 		// skip the hit-test for content without links, so that never reaches it.
 		private static Action? _hyperlinkHitTestForTesting;
@@ -819,6 +823,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void OnTapped(TappedRoutedEventArgs e)
 		{
+			// CRichTextBlock::OnTapped: a tap on the pressed link clicks it, and the manager doesn't see it.
+			if (TextElementPointerInput.OnTapped(this, this, e))
+			{
+				return;
+			}
+
 			if (IsTextSelectionEnabled && _pSelectionManager is { } manager && _pTextView is { } view)
 			{
 				manager.OnTapped(this, e, view);

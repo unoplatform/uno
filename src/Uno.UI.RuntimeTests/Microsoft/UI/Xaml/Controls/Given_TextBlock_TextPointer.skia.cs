@@ -284,13 +284,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(laidOut, SecondCharacter(), "Collapsed");
 			var brush = run.Foreground;
 
-			var pointer = new Pointer(1, global::Microsoft.UI.Input.PointerDeviceType.Mouse, isInContact: false, isInRange: true);
-			link.SetPointerOver(pointer);
+			link.SetVisualState(HyperlinkVisualState.PointerOver);
 			await WindowHelper.WaitForIdle();
 			Assert.AreNotSame(brush, run.Foreground, "The hover brush");
 			Assert.AreEqual(laidOut, SecondCharacter(), "Hovered");
 
-			link.ReleasePointerOver(pointer);
+			link.SetVisualState(HyperlinkVisualState.Normal);
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(laidOut, SecondCharacter(), "Hover ended");
 		}
