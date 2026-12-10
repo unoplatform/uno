@@ -25,7 +25,7 @@
             BorderThickness="8"
             CornerRadius="5">
             <Border.Background>
-                <ImageBrush ImageSource="https://upload.wikimedia.org/wikipedia/commons/b/b3/1606_Hondius_and_Mercator_Map_of_Mexico_-_Geographicus_-_HispaniaeNovaMexico-mercator-1606.jpg" />
+                <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/map-of-mexico-1606.jpg" />
             </Border.Background>
         </Border>
     </StackPanel>

@@ -151,8 +151,8 @@
     <MediaPlayerElement
         AreTransportControlsEnabled="True"
         AutoPlay="True"
-        PosterSource="https://bitmovin-a.akamaihd.net/content/sintel/poster.png"
-        Source="https://ia800201.us.archive.org/12/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4">
+        PosterSource="https://uno-assets.platform.uno/tests/images/big-buck-bunny-poster.png"
+        Source="https://uno-assets.platform.uno/tests/videos/big-buck-bunny-512kb.mp4">
         <!--<MediaPlayerElement.TransportControls>
 			<MediaTransportControls Style="{StaticResource MediaTransportControlsMinimalStyle}" />
 		</MediaPlayerElement.TransportControls>-->
