@@ -32,7 +32,7 @@ namespace UITests.Windows_UI_Xaml_Media.LoadedImageSurface
 	{
 		protected override void OnConnected()
 		{
-			var surface = Microsoft.UI.Xaml.Media.LoadedImageSurface.StartLoadFromUri(new Uri("https://avatars.githubusercontent.com/u/52228309?s=200&v=4"));
+			var surface = Microsoft.UI.Xaml.Media.LoadedImageSurface.StartLoadFromUri(new Uri("https://uno-assets.platform.uno/tests/images/uno-logo-avatar.png"));
 			surface.LoadCompleted += (s, o) =>
 			{
 				if (o.Status == Microsoft.UI.Xaml.Media.LoadedImageSourceLoadStatus.Success)

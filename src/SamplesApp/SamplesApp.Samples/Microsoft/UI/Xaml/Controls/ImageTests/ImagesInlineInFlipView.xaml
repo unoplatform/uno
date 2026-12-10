@@ -15,7 +15,7 @@
                     x:Name="image1"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Source="http://lh5.ggpht.com/mKuevNSOL2rtQ932ZamBfXPkvBd-YIo6Odv7wXeQt8U-DW4c6zFutDbLMr6tWuaD6kappbIcgnPK-9TNKs9HRPwF5K1-cH20YOqx5WRO" />
+                    Source="https://uno-assets.platform.uno/tests/images/google-doodle-collage-portrait.jpg" />
                 <TextBlock
                     Width="400"
                     Height="200"
@@ -32,7 +32,7 @@
                     x:Name="image2"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Source="http://lh4.ggpht.com/C7mtHaKoVyLzz6x8P2GCMmGASSiw5NEiKSid0dVEhI6_GcRB80fY5U2rkyNgy64GlSmcQT1SMl48BSoObGhWqU3xehC8I4QIXG-Py04o" />
+                    Source="https://uno-assets.platform.uno/tests/images/google-doodle-handwriting.gif" />
             </FlipView>
         </StackPanel>
     </StackPanel>

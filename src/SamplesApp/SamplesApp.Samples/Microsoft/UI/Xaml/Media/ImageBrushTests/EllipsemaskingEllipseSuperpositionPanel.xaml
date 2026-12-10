@@ -14,7 +14,7 @@
                     <Ellipse.Fill>
                         <ImageBrush
                             x:Name="imageBrush1"
-                            ImageSource="http://homepages.cae.wisc.edu/~ece533/images/baboon.png"
+                            ImageSource="https://uno-assets.platform.uno/tests/images/mandrill.png"
                             Stretch="Fill" />
                     </Ellipse.Fill>
                 </Ellipse>
@@ -22,7 +22,7 @@
                     <Ellipse.Fill>
                         <ImageBrush
                             x:Name="imageBrush2"
-                            ImageSource="http://homepages.cae.wisc.edu/~ece533/images/monarch.png"
+                            ImageSource="https://uno-assets.platform.uno/tests/images/monarch-butterfly.png"
                             Stretch="Fill" />
                     </Ellipse.Fill>
                 </Ellipse>

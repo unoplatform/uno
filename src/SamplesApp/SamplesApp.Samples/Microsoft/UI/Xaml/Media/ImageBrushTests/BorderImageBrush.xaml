@@ -15,7 +15,7 @@
             BorderThickness="30"
             CornerRadius="50,0,25,10">
             <Border.Background>
-                <ImageBrush x:Name="imageBrush1" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                <ImageBrush x:Name="imageBrush1" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
             </Border.Background>
         </Border>
 
@@ -27,7 +27,7 @@
             BorderThickness="30"
             CornerRadius="10,0,10,0">
             <Border.BorderBrush>
-                <ImageBrush x:Name="imageBrush2" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                <ImageBrush x:Name="imageBrush2" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
             </Border.BorderBrush>
         </Border>
 
@@ -39,7 +39,7 @@
             BorderThickness="1"
             CornerRadius="100">
             <Border.Background>
-                <ImageBrush x:Name="imageBrush3" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                <ImageBrush x:Name="imageBrush3" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
             </Border.Background>
         </Border>
 
@@ -50,7 +50,7 @@
             BorderBrush="Red"
             BorderThickness="48,24,12,6">
             <Border.Background>
-                <ImageBrush x:Name="imageBrush4" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                <ImageBrush x:Name="imageBrush4" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
             </Border.Background>
         </Border>
     </StackPanel>
