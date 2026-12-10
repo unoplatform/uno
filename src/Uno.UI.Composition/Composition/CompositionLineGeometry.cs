@@ -1,6 +1,9 @@
 ﻿#nullable enable
 
+using System;
 using System.Numerics;
+
+using static Microsoft.UI.Composition.SubPropertyHelpers;
 
 namespace Microsoft.UI.Composition
 {
@@ -24,6 +27,38 @@ namespace Microsoft.UI.Composition
 		{
 			get => _end;
 			set => SetProperty(ref _end, value);
+		}
+
+		internal override object GetAnimatableProperty(string propertyName, string subPropertyName)
+		{
+			if (propertyName.Equals(nameof(Start), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, Start);
+			}
+			else if (propertyName.Equals(nameof(End), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, End);
+			}
+			else
+			{
+				return base.GetAnimatableProperty(propertyName, subPropertyName);
+			}
+		}
+
+		private protected override void SetAnimatableProperty(ReadOnlySpan<char> propertyName, ReadOnlySpan<char> subPropertyName, object? propertyValue)
+		{
+			if (propertyName.Equals(nameof(Start), StringComparison.OrdinalIgnoreCase))
+			{
+				Start = UpdateVector2(subPropertyName, Start, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(End), StringComparison.OrdinalIgnoreCase))
+			{
+				End = UpdateVector2(subPropertyName, End, propertyValue);
+			}
+			else
+			{
+				base.SetAnimatableProperty(propertyName, subPropertyName, propertyValue);
+			}
 		}
 	}
 }
