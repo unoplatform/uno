@@ -346,7 +346,7 @@ public class Given_ListView_Issues_Layout
 
 	[TestMethod]
 	// WinUI leaves an item whose position was estimated partly outside the viewport (item 400 ends 92 px below it).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16246")]
 	public async Task When_Variable_Heights_ScrollIntoView_Then_Item_Fully_In_Viewport()
 	{

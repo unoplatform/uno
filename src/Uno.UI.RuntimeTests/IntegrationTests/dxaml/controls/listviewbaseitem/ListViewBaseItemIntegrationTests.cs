@@ -30,7 +30,7 @@ using static Private.Infrastructure.TestServices;
 namespace Microsoft.UI.Xaml.Tests.Enterprise
 {
 	[TestClass]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public partial class ListViewBaseItemIntegrationTests : BaseDxamlTestClass
 	{
 		// Merges a dictionary that turns on rounded chrome for the lifetime of the helper.

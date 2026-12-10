@@ -16,7 +16,7 @@ namespace Microsoft.UI.Xaml.Tests.Controls;
 [TestClass]
 [RequiresFullWindow]
 [RequiresScaling(1.0f)]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class ItemsStackPanelIntegrationTests : BaseDxamlTestClass
 {
 	private const int s_itemCount = 3;

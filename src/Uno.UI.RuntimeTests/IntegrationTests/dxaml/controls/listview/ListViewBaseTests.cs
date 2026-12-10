@@ -31,7 +31,7 @@ using UIExecutor = MUXControlsTestApp.Utilities.RunOnUIThread;
 namespace Microsoft.UI.Xaml.Tests.Enterprise;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public partial class ListViewBaseTests
 {
 	[ClassInitialize]
@@ -885,7 +885,7 @@ public partial class ListViewBaseTests
 	[RequiresFullWindow]
 	// TODO Uno: WinUI's touch drag runs through DirectManipulation (AutomaticDragHelper), which takes the pointer
 	// away from the item. Uno's touch drag leaves the pointer with the item, so no PointerCaptureLost is raised.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task ValidateListViewVisualStateOnCaptureLostTouch()
 	{
 		await ValidateListViewItemPointerOverVisualStateOnCaptureLost(false /* isPenInsteadOfTouch */);
