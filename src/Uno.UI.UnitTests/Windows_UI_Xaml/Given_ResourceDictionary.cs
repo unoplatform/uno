@@ -1243,5 +1243,45 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			Assert.AreEqual(Colors.Blue, ((SolidColorBrush)SUT.border02.Background).Color);
 			Assert.AreEqual(Colors.Green, ((SolidColorBrush)SUT.border03.Background).Color);
 		}
+
+		[TestMethod]
+		public void When_GetLazyInitializerMethods_Then_Lists_Own_Merged_And_Theme_Initializers()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+			var merged = new ResourceDictionary { ["MergedKey"] = new WeakResourceInitializer(app, CreateMergedResource) };
+			var theme = new ResourceDictionary { ["ThemeKey"] = new WeakResourceInitializer(app, CreateThemeResource) };
+			var dictionary = new ResourceDictionary { ["OwnKey"] = new WeakResourceInitializer(app, CreateOwnResource) };
+			dictionary.MergedDictionaries.Add(merged);
+			dictionary.ThemeDictionaries.Add("Light", theme);
+
+			var methods = dictionary.GetLazyInitializerMethods();
+
+			CollectionAssert.AreEquivalent(
+				new[] { nameof(CreateOwnResource), nameof(CreateMergedResource), nameof(CreateThemeResource) },
+				methods.Select(m => m.Name).ToArray());
+		}
+
+		[TestMethod]
+		public void When_GetLazyInitializerMethods_Then_No_Initializer_Runs()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+			var created = 0;
+			var dictionary = new ResourceDictionary
+			{
+				["WeakKey"] = new WeakResourceInitializer(app, _ => created++),
+				["PlainKey"] = new ResourceDictionary.ResourceInitializer(() => created++),
+			};
+
+			var methods = dictionary.GetLazyInitializerMethods();
+
+			Assert.AreEqual(2, methods.Count);
+			Assert.AreEqual(0, created);
+		}
+
+		private static object CreateOwnResource(object owner) => new SolidColorBrush(Colors.Red);
+
+		private static object CreateMergedResource(object owner) => new SolidColorBrush(Colors.Green);
+
+		private static object CreateThemeResource(object owner) => new SolidColorBrush(Colors.Blue);
 	}
 }
