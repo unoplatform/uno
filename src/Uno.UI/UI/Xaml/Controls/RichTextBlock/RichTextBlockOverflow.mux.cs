@@ -347,6 +347,9 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 				{
 					_pMaster = ((RichTextBlockOverflow)_pPreviousLink).GetMaster();
 				}
+
+				// CRichTextBlockOverflow::SetupLinkedBlockLayout takes the master's cursor.
+				UpdateProtectedCursor();
 			}
 
 			// A selectable master's column recognizes holds for the master's manager (CRichTextBlockOverflow::OnHolding).
@@ -594,6 +597,7 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 	private void ResetMaster()
 	{
 		_pMaster = null;
+		UpdateProtectedCursor();
 		DeletePageNode();
 	}
 
