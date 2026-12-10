@@ -386,6 +386,78 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
+	// A link press that ends without a tap (a drag along the link) leaves no link press behind: the next pen tap on the
+	// selected text brings up the selection flyout, as the same tap does with no link drag before it. The drag is the mouse's:
+	// the injected pen leaves the element on its lift, which ends a link press anyway; a real pen lifted in range doesn't.
+	[TestMethod]
+	[Timeout(60_000)]
+	[DataRow(false, false)]
+	[DataRow(false, true)]
+	[DataRow(true, false)]
+	[DataRow(true, true)]
+	public async Task When_Link_Dragged_Then_Pen_Tap_On_Selection_Opens_Flyout(bool richTextBlock, bool linkDragFirst)
+	{
+		var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+		var link = new Hyperlink { Inlines = { new Run { Text = "a long link to drag along" } } };
+		var clicked = false;
+		link.Click += (_, _) => clicked = true;
+		FrameworkElement sut;
+		Action selectAll;
+		if (richTextBlock)
+		{
+			var rtb = new RichTextBlock { FontSize = 24, IsTextSelectionEnabled = true, SelectionFlyout = flyout };
+			rtb.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "select this " }, link } });
+			(sut, selectAll) = (rtb, rtb.SelectAll);
+		}
+		else
+		{
+			var tb = new TextBlock { FontSize = 24, IsTextSelectionEnabled = true, SelectionFlyout = flyout };
+			tb.Inlines.Add(new Run { Text = "select this " });
+			tb.Inlines.Add(link);
+			(sut, selectAll) = (tb, tb.SelectAll);
+		}
+
+		var injector = InputInjector.TryCreate()!;
+		var mouse = injector.GetMouse();
+		try
+		{
+			await LoadBelowRoom(sut);
+			var bounds = sut.GetAbsoluteBounds();
+			var y = bounds.GetCenter().Y;
+			if (linkDragFirst)
+			{
+				var linkLeft = bounds.X + ((Run)link.Inlines[0]).ContentStart!.GetCharacterRect(LogicalDirection.Forward).X;
+				mouse.MoveTo(new Point(linkLeft + 20, y));
+				mouse.Press();
+				mouse.MoveTo(new Point(linkLeft + 120, y), steps: 6);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(HyperlinkVisualState.Pressed, link.VisualState, "the drag runs along the link");
+				mouse.Release();
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(clicked, "the drag is no tap");
+			}
+
+			selectAll();
+			await WindowHelper.WaitForIdle();
+			using (var pen = injector.GetPen())
+			{
+				pen.Press(new Point(bounds.X + 15, y));
+				pen.Release();
+			}
+
+			await WindowHelper.WaitForIdle();
+			await Task.Delay(300);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(flyout.IsOpen, "the pen tap on the selection brings up its flyout");
+		}
+		finally
+		{
+			mouse.Dispose();
+			await Cleanup();
+		}
+	}
+
 	// Uno keeps a line break out of a double-clicked word only after the manager selected that word: a double tap it
 	// leaves alone (here, raised from another source) doesn't touch the selection.
 	[TestMethod]
@@ -1000,10 +1072,10 @@ public class Given_TextBlock_SelectionManager
 		}
 	}
 
-	// CTextBlock::OnPointerPressed passes a link's press to the manager too (TextSelectionManager::OnSelectionPointerPressed):
-	// a click on a link puts the caret at the press, unless it lands inside a selection already shown (focused). The
-	// "inside, shown" rows are Uno's: WinUI's link takes focus first, so the block's selection is no longer shown when its
-	// manager checks (TextSelectionManager::IsSelectionVisible) and the press collapses it there too.
+	// CTextBlock::OnPointerPressed focuses the link, then passes its press to the manager
+	// (TextSelectionManager::OnSelectionPointerPressed): the block's selection is no longer shown when the manager checks
+	// (TextSelectionManager::IsSelectionVisible), so a click on a link puts the caret at the press, inside a selection
+	// already shown too. The manager's press then focuses the block.
 	[TestMethod]
 	[Timeout(60_000)]
 	[DataRow(FlowDirection.LeftToRight, "outside")]
@@ -1049,16 +1121,9 @@ public class Given_TextBlock_SelectionManager
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(1, clicks, "the link is clicked once");
-			if (press == "inside, shown")
-			{
-				Assert.AreEqual("select this link", sut.SelectedText, "a press inside a selection already shown keeps it");
-			}
-			else
-			{
-				Assert.AreEqual("", sut.SelectedText, "the press collapses the selection");
-				var caret = sut.SelectionStart!.Offset;
-				Assert.IsTrue(caret > link.ContentStart!.Offset && caret < link.ContentEnd!.Offset, $"The caret is at the press, in the link: {caret} in ({link.ContentStart!.Offset}, {link.ContentEnd!.Offset})");
-			}
+			Assert.AreEqual("", sut.SelectedText, "the press collapses the selection");
+			var caret = sut.SelectionStart!.Offset;
+			Assert.IsTrue(caret > link.ContentStart!.Offset && caret < link.ContentEnd!.Offset, $"The caret is at the press, in the link: {caret} in ({link.ContentStart!.Offset}, {link.ContentEnd!.Offset})");
 			Assert.AreEqual(FocusState.Pointer, sut.FocusState, "the manager's press focuses the block");
 		}
 		finally
