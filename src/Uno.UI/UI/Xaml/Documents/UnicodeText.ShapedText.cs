@@ -563,6 +563,15 @@ internal readonly partial struct UnicodeText
 				}
 			}
 		}
+
+		// The layout's runs took a new brush in place (UpdateForegrounds).
+		internal void UpdateForeground(int inlineIndex, Brush? foreground)
+		{
+			if (_inlineStates is { } states && (uint)inlineIndex < (uint)states.Length)
+			{
+				states[inlineIndex] = states[inlineIndex] with { Foreground = foreground };
+			}
+		}
 	}
 
 	/// <summary>Everything <see cref="ShapedText"/> reads from an inline.</summary>

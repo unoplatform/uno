@@ -237,7 +237,36 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			OnInlinesChangedPartial();
+			if (brushOnly && TryUpdateForegrounds())
+			{
+				return;
+			}
+
 			InvalidateTextBlock(layoutChanged: !brushOnly);
+		}
+
+		// A brush only colors what is drawn (CTextBlock only re-renders): while the layout is current its runs take the new
+		// brushes, as RichTextBlock's paragraph layouts do (UnicodeParagraphLayout.UpdateForegrounds), so a link's hover or
+		// press keeps every position's rect for a hit test before the next layout.
+		private bool TryUpdateForegrounds()
+		{
+			if (IsTextLayoutStale || IsMeasureDirty || IsArrangeDirty || OwningTextBox is not null || CustomTextLayout is not null
+				|| ParsedText is not UnicodeText text)
+			{
+				return false;
+			}
+
+			text.UpdateForegrounds(Inlines.TraversedTree.leafTree, withContainers: false);
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateLayers(TextDrawLayers.Glyphs | TextDrawLayers.Decorations);
+			}
+			else
+			{
+				Visual.Compositor.InvalidateRender(Visual);
+			}
+
+			return true;
 		}
 
 		partial void OnInlinesChangedPartial();
@@ -652,6 +681,13 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				OnForegroundChangedPartial();
+
+				// WinUI only re-renders for its own Foreground (CTextBlock::OnPropertySetImpl), so it keeps the layout the same way.
+				if (!layoutChanged && TryUpdateForegrounds())
+				{
+					return;
+				}
+
 				InvalidateTextBlock(layoutChanged);
 			}
 			catch (Exception e)
@@ -1088,8 +1124,8 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 
 				// CTextBlock::OnPointerPressed: with selection on, the link's press goes to the manager too, before it is
-				// handled. It puts the caret at the press unless the press is inside a selection already shown. Uno: before the
-				// link's pressed brush, which dirties the block's measure and with it the view's hit test until the next layout.
+				// handled. It puts the caret at the press unless the press is inside a selection already shown. WinUI marks the
+				// link pressed first; the order doesn't matter here, as the pressed brush keeps the layout (TryUpdateForegrounds).
 				if (that.EnsureSelectionManager() is { } linkManager && that.EnsureTextView() is { } linkView)
 				{
 					linkManager.OnPointerPressed(that, e, linkView);
@@ -1463,8 +1499,8 @@ namespace Microsoft.UI.Xaml.Controls
 		#endregion
 
 		// layoutChanged: an input of the text's layout changed, so positions have no rect until MeasureOverride lays it out again.
-		// A brush only changes what is drawn (CTextBlock only re-renders): the text is laid out again here to draw it, but the
-		// layout a rect comes from stays right.
+		// A brush only changes what is drawn (CTextBlock only re-renders): when the layout isn't current (TryUpdateForegrounds
+		// refused), the text is laid out again here to draw it, but the layout a rect comes from stays right.
 		internal void InvalidateTextBlock(bool layoutChanged = true)
 		{
 			if (layoutChanged)

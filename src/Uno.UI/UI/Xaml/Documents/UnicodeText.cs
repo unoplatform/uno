@@ -1199,8 +1199,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	internal void UpdateForegrounds(IEnumerable<Inline> inlines, bool withContainers)
 	{
 		var i = 0;
+		var inlineIndex = 0;
 		foreach (var inline in inlines)
 		{
+			// The shaping a later layout may reuse records the brushes too: it must match them, or a brush set back to the
+			// one it was shaped with would reuse runs still holding this one.
+			_shapedText?.UpdateForeground(inlineIndex++, inline.Foreground);
 			if (string.IsNullOrEmpty(inline.GetText()) && !(withContainers && inline is InlineUIContainer))
 			{
 				continue;
