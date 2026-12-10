@@ -1,87 +1,96 @@
+#nullable enable
+
 using System;
 using DirectUI;
-using Uno.Foundation.Logging;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Xaml;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-// Uno specific: WinUI's VirtualizingStackPanel layout is not ported. Under a Selector (e.g. the default ListBox template),
-// the panel borrows the ItemsStackPanel virtualization, like CarouselPanel. Under a plain ItemsControl, which adds the item
-// containers itself, it stacks them without virtualizing, as WinUI does.
-public partial class VirtualizingStackPanel : Primitives.OrientedVirtualizingPanel, IOrientedPanel
+// Not a port of WinUI's OrientedVirtualizingPanel-based VirtualizingStackPanel, which needs IScrollInfo and a working
+// ItemContainerGenerator. Under a Selector (e.g. the default ListBox template) Uno borrows the ItemsStackPanel stacking
+// strategy instead, like CarouselPanel. Under a plain ItemsControl the panel stacks the containers that the ItemsControl
+// adds, without virtualizing, as WinUI does when the panel has no scroll owner.
+// TODO Uno: port the real OrientedVirtualizingPanel-based VirtualizingStackPanel, see #26974.
+public partial class VirtualizingStackPanel : ModernCollectionBasePanel, IOrientedPanel
 {
-	// Created on first use, so that a panel which only stacks never hooks the virtualization to its ScrollViewer.
-	private ItemsStackPanelLayout _layout;
-
 	public VirtualizingStackPanel()
 	{
-		Loading += OnVirtualizingStackPanelLoading;
+		StackingLayoutStrategy strategy = new();
+		SetLayoutStrategyBase(strategy);
+		strategy.SetVirtualizationDirection(Orientation.Vertical);
 	}
 
 	/// <summary>
 	/// Gets or sets a value that describes the horizontal or vertical orientation of stacked content.
 	/// </summary>
-	[GeneratedDependencyProperty(Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
+	[GeneratedDependencyProperty(DefaultValue = Orientation.Vertical, ChangedCallback = true, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
 	public partial Orientation Orientation { get; set; }
 
-	private static Orientation GetOrientationDefaultValue() => Orientation.Vertical;
+	private void OnOrientationChanged(Orientation oldValue, Orientation newValue)
+	{
+		if (oldValue == newValue)
+		{
+			return;
+		}
 
-	private bool IsVirtualizingLayout => ItemsOwner is { ManagesItemsPanelChildren: false };
+		if (IsVirtualizingLayout)
+		{
+			CacheFirstVisibleElementBeforeOrientationChange();
+		}
 
-	internal override Orientation? PhysicalOrientation => Orientation;
+		Strategy.SetVirtualizationDirection(newValue);
+
+		if (IsVirtualizingLayout)
+		{
+			ReevaluateGroupHeaderStrategy();
+			ProcessOrientationChange();
+		}
+	}
+
+	private StackingLayoutStrategy Strategy => (StackingLayoutStrategy)GetLayoutStrategy();
+
+	/// <summary>
+	/// Whether the panel generates and virtualizes the containers itself, rather than stacking those its ItemsControl adds.
+	/// </summary>
+	internal bool IsVirtualizingLayout => ItemsOwner is Selector;
+
+	private protected override bool NeedsSpecialItem() => Strategy.NeedsSpecialItem();
+
+	private protected override bool NeedsSpecialGroup() => Strategy.NeedsSpecialGroup();
+
+	private protected override int GetSpecialItemIndex() => Strategy.GetSpecialItemIndex();
+
+	private protected override int GetSpecialGroupIndex() => Strategy.GetSpecialGroupIndex();
+
+	private protected override void RegisterSpecialContainerSize(int itemIndex, Size containerDesiredSize)
+		=> Strategy.RegisterSpecialContainerSize(itemIndex, containerDesiredSize);
+
+	private protected override void RegisterSpecialHeaderSize(int groupIndex, Size headerDesiredSize)
+		=> Strategy.RegisterSpecialHeaderSize(groupIndex, headerDesiredSize);
+
+	private protected override void SetGroupHeaderStrategy(GroupHeaderStrategy strategy)
+		=> Strategy.SetGroupHeaderStrategy(strategy);
+
+	private protected override float GetAverageHeaderSize() => Strategy.GetAverageHeaderSize();
+
+	private protected override float GetAverageContainerSize() => Strategy.GetAverageContainerSize();
 
 	Orientation IOrientedPanel.LogicalOrientation => Orientation;
 
 	Orientation IOrientedPanel.PhysicalOrientation => Orientation;
 
+	internal override Orientation? PhysicalOrientation => Orientation;
+
 	protected override Size MeasureOverride(Size availableSize)
-		=> IsVirtualizingLayout ? GetOrCreateLayout().MeasureOverride(availableSize) : MeasureStack(availableSize);
+		=> IsVirtualizingLayout ? base.MeasureOverride(availableSize) : MeasureStack(availableSize);
 
 	protected override Size ArrangeOverride(Size finalSize)
-		=> IsVirtualizingLayout ? GetOrCreateLayout().ArrangeOverride(finalSize) : ArrangeStack(finalSize);
-
-	private protected override VirtualizingPanelLayout GetLayouterCore() => GetOrCreateLayout();
-
-	private ItemsStackPanelLayout GetOrCreateLayout(bool isLoading = false)
-	{
-		if (_layout is null)
-		{
-			_layout = new ItemsStackPanelLayout();
-			_layout.BindToEquivalentProperty(this, nameof(Orientation));
-
-			if (isLoading)
-			{
-				_layout.InitializeWhileLoading(this);
-			}
-			else
-			{
-				_layout.Initialize(this);
-			}
-		}
-
-		return _layout;
-	}
-
-	// The layout hooks itself to the ScrollViewer and the ItemsControl on Loading, so it must exist by then.
-	private void OnVirtualizingStackPanelLoading(FrameworkElement sender, object args)
-	{
-		if (_layout is null && IsVirtualizingLayout)
-		{
-			GetOrCreateLayout(isLoading: true);
-		}
-	}
-
-	private bool _stackLogged;
+		=> IsVirtualizingLayout ? base.ArrangeOverride(finalSize) : ArrangeStack(finalSize);
 
 	private Size MeasureStack(Size availableSize)
 	{
-		if (!_stackLogged && this.Log().IsEnabled(LogLevel.Debug))
-		{
-			_stackLogged = true;
-			this.Log().Debug($"Stacking the items without virtualizing: {ItemsOwner?.GetType().Name ?? "no ItemsControl"} manages the children.");
-		}
-
 		var isHorizontal = Orientation == Orientation.Horizontal;
 		var childAvailableSize = isHorizontal
 			? new Size(double.PositiveInfinity, availableSize.Height)
