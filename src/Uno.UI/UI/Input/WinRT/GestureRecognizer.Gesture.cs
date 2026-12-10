@@ -32,6 +32,8 @@ namespace Windows.UI.Input
 			private readonly GestureRecognizer _recognizer;
 			private DispatcherQueueTimer? _holdingTimer;
 			private HoldingState? _holdingState;
+			private readonly object? _source;
+			private bool _isPartOfDoubleTap;
 
 			public ulong PointerIdentifier { get; }
 
@@ -42,6 +44,8 @@ namespace Windows.UI.Input
 			public global::Microsoft.UI.Input.PointerPoint? Up { get; private set; }
 
 			public bool IsCompleted { get; private set; }
+
+			public bool IsDoubleTap { get; }
 
 			public bool HasMovedOutOfTapRange { get; private set; }
 
@@ -55,20 +59,31 @@ namespace Windows.UI.Input
 				private set;
 			}
 
-			public Gesture(GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint down)
+			public Gesture(GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint down, bool isPartOfDoubleTap, object? source)
 			{
 				_recognizer = recognizer;
+				_source = source;
 				Settings = recognizer._gestureSettings & GestureSettingsHelper.SupportedGestures; // Keep only flags of supported gestures, so we can more quickly disable us if possible
 
 				Down = down;
 				PointerIdentifier = GetPointerIdentifier(down);
 				PointerType = (PointerDeviceType)down.PointerDevice.PointerDeviceType;
 
+				if (isPartOfDoubleTap)
+				{
+					JoinDoubleTap();
+					if (IsCompleted)
+					{
+						return;
+					}
+				}
+
 				// This is how WinUI behaves: it will fire the double tap
 				// on Down for a double tap instead of the Up.
 				if (TryRecognizeMultiTap())
 				{
 					IsCompleted = true;
+					IsDoubleTap = true;
 				}
 				else if (SupportsHolding())
 				{
@@ -123,6 +138,17 @@ namespace Windows.UI.Input
 				TryRecognize();
 			}
 
+			/// <summary>
+			/// Makes this press part of a double-tap that another recognizer raised for two presses on the same element:
+			/// like on WinUI, it is neither a tap nor a double-tap, and it ends this recognizer's run of taps.
+			/// </summary>
+			public void JoinDoubleTap()
+			{
+				_isPartOfDoubleTap = true;
+				_recognizer._lastSingleTap = default;
+				PreventGestures(GestureSettings.Tap | GestureSettings.DoubleTap);
+			}
+
 			public void PreventGestures(GestureSettings gestures)
 			{
 				if ((gestures & GestureSettings.Hold) != 0)
@@ -151,7 +177,7 @@ namespace Windows.UI.Input
 			private bool TryRecognizeTap()
 			{
 				var isTapGesture = IsTapGesture(LeftButton, this);
-				if (isTapGesture)
+				if (isTapGesture && !_isPartOfDoubleTap)
 				{
 					// Returning before the single tap is recorded also prevents the hold from starting a double-tap.
 					if (_recognizer.SuppressesTapOnHold && PointerType is PointerDeviceType.Touch or PointerDeviceType.Pen && IsHeld())
@@ -166,6 +192,7 @@ namespace Windows.UI.Input
 
 					// Note: Up cannot be 'null' here!
 					_recognizer._lastSingleTap = (PointerIdentifier, Up!.Timestamp, Up.Position);
+					_recognizer._lastSingleTapSource = _source;
 
 					if (Settings.HasFlag(GestureSettings.Tap))
 					{
@@ -182,7 +209,10 @@ namespace Windows.UI.Input
 				if (Settings.HasFlag(GestureSettings.DoubleTap) && IsMultiTapGesture(_recognizer._lastSingleTap, Down))
 				{
 					_recognizer._lastSingleTap = default; // The Recognizer supports only double tap, even on UWP
-					_recognizer.Tapped?.Invoke(_recognizer, new TappedEventArgs(Down.PointerId, PointerType, Down.Position, tapCount: 2));
+					_recognizer.Tapped?.Invoke(_recognizer, new TappedEventArgs(Down.PointerId, PointerType, Down.Position, tapCount: 2)
+					{
+						IsDoubleTapOfSameElement = _source is not null && ReferenceEquals(_source, _recognizer._lastSingleTapSource),
+					});
 
 					return true;
 				}

@@ -23,6 +23,11 @@ public partial class TappedEventArgs
 
 	internal uint PointerId { get; }
 
+	/// <summary>
+	/// Whether this is a double-tap of two presses on the same element, raised by an element's recognizer.
+	/// </summary>
+	internal bool IsDoubleTapOfSameElement { get; init; }
+
 	public uint TapCount { get; }
 
 	[global::Uno.NotImplemented]
