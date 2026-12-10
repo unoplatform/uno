@@ -1389,6 +1389,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 							horizontalOffset = Math.Max(availableWindowRect.X, horizontalOffset);
 						}
 					}
+
+					// Like WinUI's final "nudge the popup into view" step: a presenter centered or right-aligned on a point near the left edge is moved into the available area
+					if (presenterSize.Width <= availableWindowRect.Width && horizontalOffset < availableWindowRect.X)
+					{
+						horizontalOffset = availableWindowRect.X;
+					}
 				}
 				else
 				{
