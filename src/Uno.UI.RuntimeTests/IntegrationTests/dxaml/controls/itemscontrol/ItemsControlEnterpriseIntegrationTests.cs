@@ -17,7 +17,7 @@ using static Private.Infrastructure.TestServices;
 namespace Microsoft.UI.Xaml.Tests.Enterprise;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class ItemsControlEnterpriseIntegrationTests : BaseDxamlTestClass
 {
 	[Flags]
@@ -73,7 +73,7 @@ public class ItemsControlEnterpriseIntegrationTests : BaseDxamlTestClass
 	}
 
 	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	[TestMethod]
 	[RequiresFullWindow]
 	public async Task VerifyTabOrderWithOnceTabNavigation()
@@ -104,7 +104,7 @@ public class ItemsControlEnterpriseIntegrationTests : BaseDxamlTestClass
 	}
 
 	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	[TestMethod]
 	[RequiresFullWindow]
 	public async Task VerifyTabOrderWithOnceTabNavigationHeaderAndFooter()
@@ -115,7 +115,7 @@ public class ItemsControlEnterpriseIntegrationTests : BaseDxamlTestClass
 	}
 
 	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	[TestMethod]
 	[RequiresFullWindow]
 	public async Task VerifyTabOrderWithVirtualizedItemsAndLocalTabNavigation()
@@ -298,7 +298,7 @@ public class ItemsControlEnterpriseIntegrationTests : BaseDxamlTestClass
 	}
 
 	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	[TestMethod]
 	[RequiresFullWindow]
 	public async Task VerifyTabOrderWithGroupedItemsAndOnceTabNavigation()
@@ -324,7 +324,7 @@ public class ItemsControlEnterpriseIntegrationTests : BaseDxamlTestClass
 	}
 
 	// Tab past the last element leaves the app for the browser on WASM instead of wrapping around.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	[TestMethod]
 	[RequiresFullWindow]
 	public async Task VerifyTabOrderWithGroupedItemsOnceTabNavigationHeaderAndFooter()

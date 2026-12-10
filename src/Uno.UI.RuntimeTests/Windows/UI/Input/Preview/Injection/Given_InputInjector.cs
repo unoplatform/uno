@@ -244,7 +244,7 @@ public class Given_InputInjector
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(PointerDeviceType.Touch)]
 	[DataRow(PointerDeviceType.Pen)]
 	public async Task When_Move_With_TimeOffset_Then_FrameId_Advances(PointerDeviceType type)

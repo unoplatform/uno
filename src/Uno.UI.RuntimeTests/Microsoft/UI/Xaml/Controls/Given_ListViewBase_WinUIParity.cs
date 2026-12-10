@@ -105,7 +105,7 @@ public class Given_ListViewBase_WinUIParity
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Reorder_Plain_List_Then_Source_Moved()
 	{
 		// ListViewBase::ReorderItemsTo takes any IBindableVector. A List<T> raises no change, so containers stay.
