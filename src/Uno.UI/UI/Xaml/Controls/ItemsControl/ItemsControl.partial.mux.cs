@@ -21,7 +21,11 @@ namespace Microsoft.UI.Xaml.Controls;
 
 partial class ItemsControl : IGeneratorHost
 {
-	private protected ICustomGeneratorItemsHost CustomItemsHost => ItemsPanelRoot as ICustomGeneratorItemsHost;
+	private protected ICustomGeneratorItemsHost CustomItemsHost =>
+#if HAS_UNO // TODO Uno: VirtualizingStackPanel only generates its containers under a Selector, see #26974.
+		ItemsPanelRoot is VirtualizingStackPanel { IsVirtualizingLayout: false } ? null :
+#endif
+		ItemsPanelRoot as ICustomGeneratorItemsHost;
 
 	private IItemContainerMapping ItemContainerMapping => CustomItemsHost?.GetItemContainerMapping();
 
@@ -464,7 +468,7 @@ partial class ItemsControl : IGeneratorHost
 		UpdateTickContextCounters();
 		m_elementCountReorderedThisLayoutTick += (int)nCount;
 
-		if (ItemsPanelRoot is ICustomGeneratorItemsHost customItemsHost)
+		if (CustomItemsHost is { } customItemsHost)
 		{
 			customItemsHost.NotifyOfItemsReordered(nCount);
 		}

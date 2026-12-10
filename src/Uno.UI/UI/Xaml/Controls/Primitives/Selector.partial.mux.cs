@@ -583,7 +583,7 @@ partial class Selector
 	}
 
 	// List of all items that are currently selected
-	private protected IList<object?>? SelectedItemsInternal => m_tpDataSourceAsSelectionInfo is null ? m_tpSelectedItemsImpl : null;
+	internal IList<object?>? SelectedItemsInternal => m_tpDataSourceAsSelectionInfo is null ? m_tpSelectedItemsImpl : null;
 
 	// List of all ranges that are currently selected
 	private protected IReadOnlyList<ItemIndexRange> SelectedRangesInternal
@@ -1130,6 +1130,9 @@ partial class Selector
 
 		try
 		{
+#if HAS_UNO
+			IsPreparingContainer = true;
+#endif
 			base.PrepareContainerForItemOverride(element, item);
 
 			// TODO Uno: a plain Selector generates ContentPresenter containers, which have no selection state.
@@ -1200,6 +1203,9 @@ partial class Selector
 		}
 		finally
 		{
+#if HAS_UNO
+			IsPreparingContainer = false;
+#endif
 			AllowSelectionReentrancy();
 		}
 	}

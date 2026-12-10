@@ -144,8 +144,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			// A container being prepared or recycled only mirrors its new item: that isn't a selection change.
 			if (Selector?.IsPreparingContainer != true && AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged))
 			{
-				// A ListBoxItem's container peer carries the event too: Uno never recycles ListBox
-				// containers, so its IsSelected always belongs to the item it shows.
+				// A ListBoxItem's container peer carries the event too.
 				var peer = GetOrCreateAutomationPeer();
 				if (peer is Automation.Peers.SelectorItemAutomationPeer or Automation.Peers.ListBoxItemAutomationPeer)
 				{
