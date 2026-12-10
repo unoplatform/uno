@@ -47,6 +47,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		//private int m_lastFocusedIndex;
 
 		private bool m_inCollectionChange;
+		private bool _isPreparingContainer;
+
+		// While a container is prepared, its IsSelected only mirrors the item it now shows.
+		internal bool IsPreparingContainer => _isPreparingContainer;
 
 		/// <summary>
 		/// This is always true for <see cref="FlipView"/> and <see cref="ComboBox"/>, and depends on the value of <see cref="ListViewBase.SelectionMode"/> for <see cref="ListViewBase"/>.
@@ -103,6 +107,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal void OnSelectorItemIsSelectedChanged(SelectorItem container, bool oldIsSelected, bool newIsSelected)
 		{
+			if (_isPreparingContainer)
+			{
+				// The container only shows the selection: a recycled one resets to its new item's state, which must not
+				// deselect an equal item that is selected.
+				return;
+			}
+
 			var item = ItemFromContainer(container);
 
 			ChangeSelectedItem(item, oldIsSelected, newIsSelected);
@@ -472,7 +483,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				EventHandler<object> currentChangedHandler = OnCollectionViewCurrentChanged;
 				_collectionViewSubscription.Disposable = Disposable.Create(() => collectionView.CurrentChanged -= currentChangedHandler);
 				collectionView.CurrentChanged += currentChangedHandler;
-				SelectedIndex = collectionView.CurrentPosition;
+
+				if (IsSingleSelection)
+				{
+					SelectedIndex = collectionView.CurrentPosition;
+				}
 			}
 			else
 			{
@@ -502,7 +517,16 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 			if (element is SelectorItem selectorItem)
 			{
-				selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+				var wasPreparingContainer = _isPreparingContainer;
+				try
+				{
+					_isPreparingContainer = true;
+					selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+				}
+				finally
+				{
+					_isPreparingContainer = wasPreparingContainer;
+				}
 			}
 
 			var newIndex = IndexFromContainer(element);
@@ -989,10 +1013,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			return !isItemsHostInvalid && isInLiveTree && !m_skipScrollIntoView && !m_inCollectionChange;
 		}
 
+		// Uno specific: whether the selection is scrolled into view when it changes.
+		private protected virtual bool ScrollsSelectionIntoView => false;
+
 		private void ScrollIntoView(int index, bool animateIfBringIntoView, ScrollIntoViewAlignment alignment)
 		{
 			// Uno specific: FlipView positions its own viewport (SetOffsetToSelectedIndex).
-			if (this is ListViewBase or ComboBox)
+			if (ScrollsSelectionIntoView)
 			{
 				ScrollIntoViewInternal(ItemFromIndex(index), isHeader: false, isFooter: false, isFromPublicAPI: false, alignment, offset: 0, animateIfBringIntoView);
 			}
