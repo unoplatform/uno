@@ -54,8 +54,8 @@ partial class TextBlock : ITextViewHost
 
 	ITextView? ITextViewHost.GetTextView() => EnsureTextView();
 
-	// Laid-out text is the engine's; only the placeholder a block holds before its first measure is a ParsedText.
-	internal bool HasTextLayout => ParsedText is not Microsoft.UI.Xaml.Documents.ParsedText;
+	// Laid-out text is the engine's; a block holds the empty placeholder only before its first measure.
+	internal bool HasTextLayout => ParsedText is not EmptyParsedText;
 
 	// CTextBlock::EnsureTextBlockView: the view exists once something asks for positions or rects. An editor's display
 	// block maps its own positions and never has one.
