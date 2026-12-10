@@ -75,10 +75,10 @@ internal class CliManager
 			if (AppCommandHandler.AppVerbIndex(originalArgs) is var appIndex and >= 0)
 			{
 				var appWorkspaceResolution = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
-				var appWorkingDirectory = appWorkspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
+				LogWarnings(appWorkspaceResolution);
 				return await new AppCommandHandler(_logger).RunAsync(
 					originalArgs[(appIndex + 1)..],
-					noStart => EnsureHostAsync(appWorkingDirectory, appWorkspaceResolution.SelectedSolutionPath, noStart));
+					noStart => EnsureHostAsync(requestedWorkingDirectory, appWorkspaceResolution, noStart));
 			}
 
 			var isDisco = originalArgs is { Length: > 0 } &&
@@ -108,16 +108,13 @@ internal class CliManager
 				workspaceResolution = commandWorkspace.Resolution;
 				workingDirectory = workspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
 
-				foreach (var warning in workspaceResolution.Warnings)
-				{
-					// disco and health report it in their output: below Error, logs go to stdout, where their JSON goes.
-					_logger.Log(isDisco || isHealth ? LogLevel.Debug : LogLevel.Warning, "{Warning}", warning);
-				}
+				// disco and health report them in their output: below Error, logs go to stdout, where their JSON goes.
+				LogWarnings(workspaceResolution, isDisco || isHealth ? LogLevel.Debug : LogLevel.Warning);
 			}
 
 			if (isDisco && discoAddInsOnly)
 			{
-				return await RunDiscoAddInsOnlyAsync(workingDirectory!, outputJson: discoJson);
+				return await RunDiscoAddInsOnlyAsync(workingDirectory!, workspaceResolution, outputJson: discoJson);
 			}
 
 			if (isDisco && discoJson)
@@ -133,17 +130,28 @@ internal class CliManager
 
 			if (isHealth)
 			{
-				return await RunHealthAsync(requestedWorkingDirectory, workspaceResolution!, healthJson);
+				return await RunHealthAsync(requestedWorkingDirectory, workspaceResolution!, commandWorkspace!.IgnoredSolutionWarning, healthJson);
 			}
 
 			if (originalArgs is { Length: > 0 } && string.Equals(originalArgs[0], "login", StringComparison.OrdinalIgnoreCase))
 			{
-				var loginWorkspace = (await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride)).EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
-				return await OpenSettings(originalArgs, loginWorkspace);
+				var loginResolution = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
+				LogWarnings(loginResolution);
+				return await OpenSettings(originalArgs, loginResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory, loginResolution);
+			}
+
+			var isStart = originalArgs.Length == 0 ||
+				string.Equals(originalArgs[0], "start", StringComparison.OrdinalIgnoreCase);
+
+			// The folder's global.json could still give a version here, and hide why the solution doesn't resolve.
+			if (isStart && workspaceResolution is { IsResolved: false, UnoSdkProblem: UnoSdkProblem.ProjectsDisagree or UnoSdkProblem.Unreadable })
+			{
+				_logger.LogError("{Error}", workspaceResolution.UnoSdkError);
+				return 1;
 			}
 
 			workingDirectory ??= requestedWorkingDirectory;
-			var hostLaunchPlan = await _unoToolsLocator.ResolveHostExecutableAsync(workingDirectory);
+			var hostLaunchPlan = await _unoToolsLocator.ResolveHostExecutableAsync(workingDirectory, workspaceResolution);
 
 			if (hostLaunchPlan is null)
 			{
@@ -154,12 +162,9 @@ internal class CliManager
 
 			// Resolve add-ins via convention-based discovery for the start command
 			string? resolvedAddIns = null;
-			var isStart = originalArgs.Length == 0 ||
-				string.Equals(originalArgs[0], "start", StringComparison.OrdinalIgnoreCase);
-
 			if (isStart)
 			{
-				resolvedAddIns = ResolveAddInsForCommand(workingDirectory);
+				resolvedAddIns = ResolveAddInsForCommand(workingDirectory, workspaceResolution);
 
 				// Launch in direct mode (no --command=start) so that ALL arguments
 				// reach the host via IConfiguration, even on older host binaries
@@ -190,6 +195,14 @@ internal class CliManager
 		{
 			_logger.LogError(ex, "Error running command: {ErrorMessage}", ex.Message);
 			return 1;
+		}
+	}
+
+	private void LogWarnings(WorkspaceResolution workspaceResolution, LogLevel level = LogLevel.Warning)
+	{
+		foreach (var warning in workspaceResolution.Warnings)
+		{
+			_logger.Log(level, "{Warning}", warning);
 		}
 	}
 
@@ -231,7 +244,7 @@ internal class CliManager
 			{
 				_logger.LogWarning(
 					"--solution does not resolve: {Reason} It stays selected and starts once it resolves.",
-					DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: true).Message);
+					DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: true, workspaceResolution.UnoSdkProblem, workspaceResolution.UnoSdkError).Message);
 			}
 		}
 		else
@@ -352,23 +365,29 @@ internal class CliManager
 				return new(resolution, solutionArgument.FilteredArgs, solutionPath);
 			}
 
-			ignoredReason = DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: false).Message;
+			ignoredReason = DiscoveryIssueMapper.MapUnresolvedSelection(solutionPath, selectionIsKept: false, resolution.UnoSdkProblem, resolution.UnoSdkError).Message;
 		}
 
 		var discovered = await ResolveWorkspaceAsync(requestedWorkingDirectory, hasExplicitWorkspaceOverride);
-		if (ignoredReason is not null)
+		if (ignoredReason is null)
 		{
-			discovered = discovered with { Warnings = [.. discovered.Warnings, $"{ignoredReason} {IgnoredSolutionOutcome}"] };
+			return new(discovered, solutionArgument.FilteredArgs, solutionArgument.SolutionPath);
 		}
 
-		return new(discovered, solutionArgument.FilteredArgs, solutionArgument.SolutionPath);
+		var ignoredSolutionWarning = $"{ignoredReason} {IgnoredSolutionOutcome}";
+		return new(
+			discovered with { Warnings = [.. discovered.Warnings, ignoredSolutionWarning] },
+			solutionArgument.FilteredArgs,
+			solutionArgument.SolutionPath,
+			ignoredSolutionWarning);
 	}
 
 	internal const string IgnoredSolutionOutcome = "The workspace is discovered from the folder instead of from --solution.";
 
 	/// <param name="ArgsWithoutSolution">The arguments without --solution: start gives the host <paramref name="SolutionPath"/> instead.</param>
 	/// <param name="SolutionPath">The full path of a usable --solution, even one that did not select the workspace.</param>
-	private sealed record CommandWorkspace(WorkspaceResolution Resolution, string[] ArgsWithoutSolution, string? SolutionPath);
+	/// <param name="IgnoredSolutionWarning">The one of the resolution's warnings that says why --solution is ignored, if it is.</param>
+	private sealed record CommandWorkspace(WorkspaceResolution Resolution, string[] ArgsWithoutSolution, string? SolutionPath, string? IgnoredSolutionWarning = null);
 
 	internal void LogVersionBanner()
 	{
@@ -383,9 +402,9 @@ internal class CliManager
 			: $"Uno Platform DevServer CLI - Version {version}";
 	}
 
-	private async Task<int> RunDiscoAddInsOnlyAsync(string workingDirectory, bool outputJson)
+	private async Task<int> RunDiscoAddInsOnlyAsync(string workingDirectory, WorkspaceResolution? workspaceResolution, bool outputJson)
 	{
-		var addInsValue = ResolveAddInsForCommand(workingDirectory);
+		var addInsValue = ResolveAddInsForCommand(workingDirectory, workspaceResolution);
 		if (addInsValue is null)
 		{
 			if (outputJson)
@@ -416,11 +435,13 @@ internal class CliManager
 	///   <c>""</c>    — discovery succeeded but found zero add-ins (skip MSBuild fallback),
 	///   non-empty   — semicolon-separated DLL paths.
 	/// </summary>
-	private string? ResolveAddInsForCommand(string workingDirectory)
+	/// <param name="workspaceResolution">The command's workspace: without it, only global.json gives the Uno.Sdk version.</param>
+	private string? ResolveAddInsForCommand(string workingDirectory, WorkspaceResolution? workspaceResolution)
 	{
 		try
 		{
-			var discovery = _unoToolsLocator.DiscoverAsync(workingDirectory).GetAwaiter().GetResult();
+			// An unresolved workspace would end the discovery, when the folder may still give a version.
+			var discovery = _unoToolsLocator.DiscoverAsync(workingDirectory, workspaceResolution is { IsResolved: true } ? workspaceResolution : null).GetAwaiter().GetResult();
 			if (discovery.PackagesJsonPath is null)
 			{
 				_logger.LogDebug("No packages.json found, skipping convention-based add-in discovery");
@@ -468,7 +489,7 @@ internal class CliManager
 		return info.Errors.Count > 0 ? 1 : 0;
 	}
 
-	private async Task<int> RunHealthAsync(string requestedWorkingDirectory, WorkspaceResolution workspaceResolution, bool outputJson)
+	private async Task<int> RunHealthAsync(string requestedWorkingDirectory, WorkspaceResolution workspaceResolution, string? ignoredSolutionWarning, bool outputJson)
 	{
 		var workingDirectory = workspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
 		var info = await _unoToolsLocator.DiscoverAsync(workingDirectory, workspaceResolution);
@@ -499,7 +520,9 @@ internal class CliManager
 				Code = IssueCode.WorkspaceNotResolved,
 				Severity = ValidationSeverity.Warning,
 				Message = warning,
-				Remediation = "Pass the path of an existing local .sln or .slnx whose nearest global.json declares Uno.Sdk in msbuild-sdks, or leave --solution out.",
+				Remediation = warning == ignoredSolutionWarning
+					? "Pass the path of an existing local .sln or .slnx an Uno.Sdk version applies to, or leave --solution out."
+					: "Set the same Uno.Sdk version everywhere the message names one, and fix the files it says can't be read.",
 			})]);
 
 		if (outputJson)
@@ -530,9 +553,9 @@ internal class CliManager
 		}
 	}
 
-	private async Task<int> OpenSettings(string[] originalArgs, string workingDirectory)
+	private async Task<int> OpenSettings(string[] originalArgs, string workingDirectory, WorkspaceResolution workspaceResolution)
 	{
-		var studioExecutable = await _unoToolsLocator.ResolveSettingsExecutableAsync(workingDirectory);
+		var studioExecutable = await _unoToolsLocator.ResolveSettingsExecutableAsync(workingDirectory, workspaceResolution);
 
 		if (studioExecutable is null)
 		{
@@ -1141,11 +1164,20 @@ internal class CliManager
 	/// <c>start</c> does when none is registered, unless <paramref name="noStart"/>. Null when no solution was
 	/// resolved, no host may be started, or the start failed.
 	/// </summary>
-	private async Task<int?> EnsureHostAsync(string workingDirectory, string? solutionPath, bool noStart)
+	private async Task<int?> EnsureHostAsync(string requestedWorkingDirectory, WorkspaceResolution workspaceResolution, bool noStart)
 	{
-		if (string.IsNullOrWhiteSpace(solutionPath))
+		var workingDirectory = workspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
+		if (workspaceResolution.SelectedSolutionPath is not { Length: > 0 } solutionPath)
 		{
-			_logger.LogError("No solution resolved under {Directory}; pass --solution-dir <path>.", workingDirectory);
+			if (workspaceResolution.UnoSdkError is { } unoSdkError)
+			{
+				_logger.LogError("No solution under {Directory} can be used: {Reason}", workingDirectory, unoSdkError);
+			}
+			else
+			{
+				_logger.LogError("No solution resolved under {Directory}; pass --solution-dir <path>.", workingDirectory);
+			}
+
 			return null;
 		}
 
@@ -1162,14 +1194,14 @@ internal class CliManager
 			return null;
 		}
 
-		var hostLaunchPlan = await _unoToolsLocator.ResolveHostExecutableAsync(workingDirectory);
+		var hostLaunchPlan = await _unoToolsLocator.ResolveHostExecutableAsync(workingDirectory, workspaceResolution);
 		if (hostLaunchPlan is null)
 		{
 			return null; // errors already logged
 		}
 
 		var exitCode = await CreateStartCommandHandler().RunAsync(
-			hostLaunchPlan.HostPath, ["start"], workingDirectory, ResolveAddInsForCommand(workingDirectory),
+			hostLaunchPlan.HostPath, ["start"], workingDirectory, ResolveAddInsForCommand(workingDirectory, workspaceResolution),
 			solutionPath, enableMajorRollForward: hostLaunchPlan.RequiresMajorRollForward);
 
 		if (exitCode != 0)

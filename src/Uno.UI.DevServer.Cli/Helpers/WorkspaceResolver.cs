@@ -3,10 +3,14 @@ using Microsoft.Extensions.Logging;
 
 namespace Uno.UI.DevServer.Cli.Helpers;
 
-internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolutionFileFinder? solutionFileFinder = null) : IWorkspaceResolver
+internal sealed class WorkspaceResolver(
+	ILogger<WorkspaceResolver> logger,
+	ISolutionFileFinder? solutionFileFinder = null,
+	WorkspaceUnoSdkResolver? unoSdkResolver = null) : IWorkspaceResolver
 {
 	private readonly ILogger<WorkspaceResolver> _logger = logger;
 	private readonly ISolutionFileFinder _solutionFileFinder = solutionFileFinder ?? new FileSystemSolutionFileFinder();
+	private readonly WorkspaceUnoSdkResolver _unoSdkResolver = unoSdkResolver ?? new WorkspaceUnoSdkResolver();
 
 	public async Task<WorkspaceResolution> ResolveAsync(string requestedDirectory)
 	{
@@ -23,56 +27,44 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 		}
 
 		var candidates = new List<WorkspaceCandidate>();
-		// Per-resolution cache: every new resolve call rebuilds this dictionary.
-		var globalJsonCache = new Dictionary<string, (string? sdkPackage, string? sdkVersion)>(StringComparer.Ordinal);
+		var unoSdkProblems = new List<(string SolutionPath, UnoSdkResolution UnoSdk)>();
+		var unreadableSolutions = new List<UnreadableSolution>();
+		var watchedFiles = new List<string>();
 
 		foreach (var solutionPath in solutionFiles.OrderBy(PathComparison.Normalize, StringComparer.Ordinal))
 		{
-			var solutionDirectory = Path.GetDirectoryName(solutionPath);
-			if (string.IsNullOrWhiteSpace(solutionDirectory))
+			var (candidate, unoSdk) = await ResolveCandidateAsync(solutionPath);
+			unreadableSolutions.AddRange(UnreadableSolution.From(solutionPath, unoSdk));
+			watchedFiles.AddRange(unoSdk?.WatchedFiles ?? []);
+			if (candidate is not null)
 			{
-				continue;
+				candidates.Add(candidate);
 			}
-
-			string? currentDirectory = Path.GetFullPath(solutionDirectory);
-			while (currentDirectory is not null)
+			else if (unoSdk is { Error: not null })
 			{
-				var globalJsonPath = Path.Combine(currentDirectory, "global.json");
-				if (File.Exists(globalJsonPath))
-				{
-					var parsed = await GetCachedGlobalJsonResultAsync(globalJsonPath, globalJsonCache);
-					if (!string.IsNullOrWhiteSpace(parsed.sdkPackage) && !string.IsNullOrWhiteSpace(parsed.sdkVersion))
-					{
-						candidates.Add(new WorkspaceCandidate(
-							solutionPath,
-							currentDirectory,
-							globalJsonPath,
-							GetDirectoryDistance(currentDirectory, solutionDirectory),
-							parsed.sdkPackage!,
-							parsed.sdkVersion!));
-					}
-
-					break;
-				}
-
-				var parent = Directory.GetParent(currentDirectory);
-				currentDirectory = parent?.FullName;
+				unoSdkProblems.Add((solutionPath, unoSdk));
 			}
 		}
 
 		if (candidates.Count == 0)
 		{
+			var (problem, error) = SummarizeProblems(unoSdkProblems);
 			return new WorkspaceResolution
 			{
 				RequestedWorkingDirectory = normalizedRequestedDirectory,
 				ResolutionKind = WorkspaceResolutionKind.NoValidWorkspace,
 				CandidateSolutions = [.. solutionFiles],
+				UnoSdkProblem = problem,
+				UnoSdkError = error,
+				UnreadableSolutions = unreadableSolutions,
+				WatchedFiles = watchedFiles,
 			};
 		}
 
-		var bestDistance = candidates.Min(candidate => candidate.GlobalJsonDistance);
+		// Without a global.json, every workspace is its solution's own folder: the requested folder then decides.
+		var bestDistance = candidates.Min(GetDistances);
 		var bestCandidates = candidates
-			.Where(candidate => candidate.GlobalJsonDistance == bestDistance)
+			.Where(candidate => GetDistances(candidate) == bestDistance)
 			.OrderBy(candidate => PathComparison.Normalize(candidate.SolutionPath), StringComparer.Ordinal)
 			.ToList();
 
@@ -83,6 +75,8 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 				RequestedWorkingDirectory = normalizedRequestedDirectory,
 				ResolutionKind = WorkspaceResolutionKind.Ambiguous,
 				CandidateSolutions = [.. solutionFiles],
+				UnreadableSolutions = unreadableSolutions,
+				WatchedFiles = watchedFiles,
 			};
 		}
 
@@ -91,18 +85,37 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 			? WorkspaceResolutionKind.CurrentDirectory
 			: WorkspaceResolutionKind.AutoDiscovered;
 
-		return new WorkspaceResolution
+		return selected.ToResolution(normalizedRequestedDirectory, resolutionKind, WorkspaceSelectionSource.Automatic, solutionFiles) with
 		{
-			RequestedWorkingDirectory = normalizedRequestedDirectory,
-			EffectiveWorkspaceDirectory = selected.WorkspaceDirectory,
-			SelectedSolutionPath = selected.SolutionPath,
-			SelectedGlobalJsonPath = selected.GlobalJsonPath,
-			UnoSdkPackage = selected.SdkPackage,
-			UnoSdkVersion = selected.SdkVersion,
-			ResolutionKind = resolutionKind,
-			SelectionSource = WorkspaceSelectionSource.Automatic,
-			CandidateSolutions = [.. solutionFiles],
+			UnreadableSolutions = unreadableSolutions,
+			WatchedFiles = watchedFiles,
 		};
+
+		(int ToWorkspace, int ToRequestedDirectory) GetDistances(WorkspaceCandidate candidate)
+			=> (candidate.WorkspaceDistance, GetDirectoryDistance(normalizedRequestedDirectory, Path.GetDirectoryName(candidate.SolutionPath)!));
+	}
+
+	/// <summary>Why no solution has a version: what is wrong with those that have pins or can't be read, else with all of them.</summary>
+	private static (UnoSdkProblem Problem, string? Error) SummarizeProblems(IReadOnlyList<(string SolutionPath, UnoSdkResolution UnoSdk)> problems)
+	{
+		const int MaxReported = 3;
+
+		var faulty = problems.Where(problem => problem.UnoSdk.Problem != UnoSdkProblem.NotFound).ToList();
+		var reported = faulty.Count > 0 ? faulty : problems;
+		if (reported.Count == 0)
+		{
+			return (UnoSdkProblem.None, null);
+		}
+
+		if (problems.Count == 1)
+		{
+			return (reported[0].UnoSdk.Problem, reported[0].UnoSdk.Error);
+		}
+
+		var errors = string.Join(" ", reported.Take(MaxReported).Select(problem => $"{problem.SolutionPath}: {problem.UnoSdk.Error}"));
+		return (
+			reported.All(problem => problem.UnoSdk.Problem == reported[0].UnoSdk.Problem) ? reported[0].UnoSdk.Problem : UnoSdkProblem.None,
+			reported.Count > MaxReported ? $"{errors} (and {reported.Count - MaxReported} more)" : errors);
 	}
 
 	public async Task<WorkspaceResolution> ResolveExplicitWorkspaceAsync(string requestedDirectory)
@@ -114,35 +127,38 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 			return resolved with { SelectionSource = WorkspaceSelectionSource.UserSelected };
 		}
 
-		var globalJsonPath = Path.Combine(normalizedRequestedDirectory, "global.json");
-		if (!File.Exists(globalJsonPath))
+		// A folder without a solution is a workspace when its own global.json (not one above it), UNO_SDK_VERSION or
+		// --sdk-version gives the Uno.Sdk version.
+		var unoSdk = _unoSdkResolver.ResolveForDirectory(normalizedRequestedDirectory, searchParents: false);
+		if (!unoSdk.IsResolved)
 		{
-			return resolved;
-		}
-
-		var parsed = await GlobalJsonLocator.ParseGlobalJsonFileForUnoSdkAsync(globalJsonPath, _logger);
-		if (string.IsNullOrWhiteSpace(parsed.sdkPackage) || string.IsNullOrWhiteSpace(parsed.sdkVersion))
-		{
-			return new WorkspaceResolution
-			{
-				RequestedWorkingDirectory = normalizedRequestedDirectory,
-				SelectedGlobalJsonPath = globalJsonPath,
-				ResolutionKind = WorkspaceResolutionKind.NoValidWorkspace,
-				SelectionSource = WorkspaceSelectionSource.UserSelected,
-				CandidateSolutions = [],
-			};
+			return unoSdk.GlobalJsonPath is null && unoSdk.Problem != UnoSdkProblem.InvalidOverride
+				? resolved
+				: new WorkspaceResolution
+				{
+					RequestedWorkingDirectory = normalizedRequestedDirectory,
+					ResolutionKind = WorkspaceResolutionKind.NoValidWorkspace,
+					SelectionSource = WorkspaceSelectionSource.UserSelected,
+					CandidateSolutions = [],
+					UnoSdkProblem = unoSdk.Problem,
+					UnoSdkError = unoSdk.Error,
+					Warnings = unoSdk.Warnings,
+				};
 		}
 
 		return new WorkspaceResolution
 		{
 			RequestedWorkingDirectory = normalizedRequestedDirectory,
 			EffectiveWorkspaceDirectory = normalizedRequestedDirectory,
-			SelectedGlobalJsonPath = globalJsonPath,
-			UnoSdkPackage = parsed.sdkPackage,
-			UnoSdkVersion = parsed.sdkVersion,
+			SelectedGlobalJsonPath = unoSdk.GlobalJsonPin is not null ? unoSdk.GlobalJsonPath : null,
+			UnoSdkPackage = unoSdk.Package,
+			UnoSdkVersion = unoSdk.Version,
+			UnoSdkSource = unoSdk.Source,
+			UnoSdkSourcePath = unoSdk.SourcePath,
 			ResolutionKind = WorkspaceResolutionKind.CurrentDirectory,
 			SelectionSource = WorkspaceSelectionSource.UserSelected,
 			CandidateSolutions = [],
+			Warnings = unoSdk.Warnings,
 		};
 	}
 
@@ -155,8 +171,9 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 
 	/// <summary>
 	/// Resolves the workspace of an explicitly chosen solution, wherever it is: <paramref name="candidateSolutions"/>
-	/// are suggestions reported alongside the result, never a filter. The workspace is the folder of the nearest
-	/// global.json above the solution, which must declare an Uno SDK.
+	/// are suggestions reported alongside the result, never a filter. It needs an Uno.Sdk version (see
+	/// <see cref="UnoSdkVersionResolver"/>); the workspace is the folder of the global.json declaring it, if any, else
+	/// the solution's own folder.
 	/// </summary>
 	internal async Task<WorkspaceResolution> ResolveSolutionAsync(
 		string requestedDirectory,
@@ -166,7 +183,6 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 	{
 		var normalizedRequestedDirectory = Path.GetFullPath(requestedDirectory);
 		var normalizedSolutionPath = Path.GetFullPath(solutionPath);
-		var globalJsonCache = new Dictionary<string, (string? sdkPackage, string? sdkVersion)>(StringComparer.Ordinal);
 
 		if (!File.Exists(normalizedSolutionPath))
 		{
@@ -175,18 +191,23 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 				: WorkspaceResolutionKind.NoValidWorkspace);
 		}
 
-		var resolved = await ResolveSolutionCoreAsync(
-			normalizedRequestedDirectory,
-			normalizedSolutionPath,
-			candidateSolutions,
-			selectionSource,
-			globalJsonCache);
-		return resolved is not null
-			? resolved with { IsExplicitSolutionSelection = true }
-			: Unresolved(WorkspaceResolutionKind.NoValidWorkspace);
+		var (candidate, unoSdk) = await ResolveCandidateAsync(normalizedSolutionPath);
+		if (candidate is null)
+		{
+			return Unresolved(WorkspaceResolutionKind.NoValidWorkspace, unoSdk);
+		}
+
+		var resolutionKind = PathComparison.PathsEqual(candidate.WorkspaceDirectory, normalizedRequestedDirectory)
+			? WorkspaceResolutionKind.CurrentDirectory
+			: WorkspaceResolutionKind.AutoDiscovered;
+		return candidate.ToResolution(normalizedRequestedDirectory, resolutionKind, selectionSource, candidateSolutions) with
+		{
+			IsExplicitSolutionSelection = true,
+			UnreadableSolutions = [.. UnreadableSolution.From(normalizedSolutionPath, unoSdk)],
+		};
 
 		// An unresolved explicit selection keeps its path: it stays selected (and watched) until it resolves.
-		WorkspaceResolution Unresolved(WorkspaceResolutionKind kind)
+		WorkspaceResolution Unresolved(WorkspaceResolutionKind kind, UnoSdkResolution? unoSdk = null)
 			=> new()
 			{
 				RequestedWorkingDirectory = normalizedRequestedDirectory,
@@ -195,73 +216,41 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 				CandidateSolutions = candidateSolutions,
 				SelectionSource = selectionSource,
 				IsExplicitSolutionSelection = true,
+				UnoSdkProblem = unoSdk?.Problem ?? UnoSdkProblem.None,
+				UnoSdkError = unoSdk?.Error,
+				Warnings = unoSdk?.Warnings ?? [],
+				UnreadableSolutions = [.. UnreadableSolution.From(normalizedSolutionPath, unoSdk)],
+				WatchedFiles = unoSdk?.WatchedFiles ?? [],
 			};
 	}
 
-	private async Task<WorkspaceResolution?> ResolveSolutionCoreAsync(
-		string requestedDirectory,
-		string solutionPath,
-		IReadOnlyList<string> candidateSolutions,
-		WorkspaceSelectionSource selectionSource,
-		Dictionary<string, (string? sdkPackage, string? sdkVersion)> globalJsonCache)
+	/// <summary>
+	/// The workspace of one solution, when an Uno.Sdk version applies to it: the folder of the global.json declaring the
+	/// Uno.Sdk, else the solution's own folder.
+	/// </summary>
+	private async Task<(WorkspaceCandidate? Candidate, UnoSdkResolution? UnoSdk)> ResolveCandidateAsync(string solutionPath)
 	{
 		var solutionDirectory = Path.GetDirectoryName(solutionPath);
 		if (string.IsNullOrWhiteSpace(solutionDirectory))
 		{
-			return null;
+			return (null, null);
 		}
 
-		string? currentDirectory = Path.GetFullPath(solutionDirectory);
-		while (currentDirectory is not null)
+		var unoSdk = await _unoSdkResolver.ResolveForSolutionAsync(solutionPath);
+		if (!unoSdk.IsResolved)
 		{
-			var globalJsonPath = Path.Combine(currentDirectory, "global.json");
-			if (File.Exists(globalJsonPath))
-			{
-				var parsed = await GetCachedGlobalJsonResultAsync(globalJsonPath, globalJsonCache);
-				if (!string.IsNullOrWhiteSpace(parsed.sdkPackage) && !string.IsNullOrWhiteSpace(parsed.sdkVersion))
-				{
-					var resolutionKind = PathComparison.PathsEqual(currentDirectory, requestedDirectory)
-						? WorkspaceResolutionKind.CurrentDirectory
-						: WorkspaceResolutionKind.AutoDiscovered;
-
-					return new WorkspaceResolution
-					{
-						RequestedWorkingDirectory = requestedDirectory,
-						EffectiveWorkspaceDirectory = currentDirectory,
-						SelectedSolutionPath = solutionPath,
-						SelectedGlobalJsonPath = globalJsonPath,
-						UnoSdkPackage = parsed.sdkPackage,
-						UnoSdkVersion = parsed.sdkVersion,
-						ResolutionKind = resolutionKind,
-						SelectionSource = selectionSource,
-						CandidateSolutions = [.. candidateSolutions],
-					};
-				}
-
-				break;
-			}
-
-			var parent = Directory.GetParent(currentDirectory);
-			currentDirectory = parent?.FullName;
+			_logger.LogDebug("{Solution} is not an Uno workspace: {Reason}", solutionPath, unoSdk.Error);
+			return (null, unoSdk);
 		}
 
-		return null;
-	}
-
-	private async Task<(string? sdkPackage, string? sdkVersion)> GetCachedGlobalJsonResultAsync(
-		string globalJsonPath,
-		Dictionary<string, (string? sdkPackage, string? sdkVersion)> globalJsonCache)
-	{
-		var normalizedGlobalJsonPath = PathComparison.Normalize(globalJsonPath);
-		if (globalJsonCache.TryGetValue(normalizedGlobalJsonPath, out var cached))
-		{
-			return cached;
-		}
-
-		var parsed = await GlobalJsonLocator.ParseGlobalJsonFileForUnoSdkAsync(globalJsonPath, _logger);
-		var result = (parsed.sdkPackage, parsed.sdkVersion);
-		globalJsonCache[normalizedGlobalJsonPath] = result;
-		return result;
+		var unoGlobalJson = unoSdk.GlobalJsonPin is not null ? unoSdk.GlobalJsonPath : null;
+		var workspaceDirectory = Path.GetDirectoryName(unoGlobalJson) ?? Path.GetFullPath(solutionDirectory);
+		return (new WorkspaceCandidate(
+			solutionPath,
+			workspaceDirectory,
+			unoGlobalJson,
+			GetDirectoryDistance(workspaceDirectory, solutionDirectory),
+			unoSdk), unoSdk);
 	}
 
 	private static int GetDirectoryDistance(string workspaceDirectory, string solutionDirectory)
@@ -288,10 +277,32 @@ internal sealed class WorkspaceResolver(ILogger<WorkspaceResolver> logger, ISolu
 	private sealed record WorkspaceCandidate(
 		string SolutionPath,
 		string WorkspaceDirectory,
-		string GlobalJsonPath,
-		int GlobalJsonDistance,
-		string SdkPackage,
-		string SdkVersion);
+		string? GlobalJsonPath,
+		int WorkspaceDistance,
+		UnoSdkResolution UnoSdk)
+	{
+		public WorkspaceResolution ToResolution(
+			string requestedDirectory,
+			WorkspaceResolutionKind kind,
+			WorkspaceSelectionSource selectionSource,
+			IReadOnlyList<string> candidateSolutions)
+			=> new()
+			{
+				RequestedWorkingDirectory = requestedDirectory,
+				EffectiveWorkspaceDirectory = WorkspaceDirectory,
+				SelectedSolutionPath = SolutionPath,
+				SelectedGlobalJsonPath = GlobalJsonPath,
+				UnoSdkPackage = UnoSdk.Package,
+				UnoSdkVersion = UnoSdk.Version,
+				UnoSdkSource = UnoSdk.Source,
+				UnoSdkSourcePath = UnoSdk.SourcePath,
+				ResolutionKind = kind,
+				SelectionSource = selectionSource,
+				CandidateSolutions = [.. candidateSolutions],
+				Warnings = UnoSdk.Warnings,
+				WatchedFiles = UnoSdk.WatchedFiles,
+			};
+	}
 }
 
 internal sealed record WorkspaceResolution
@@ -302,6 +313,18 @@ internal sealed record WorkspaceResolution
 	public string? SelectedGlobalJsonPath { get; init; }
 	public string? UnoSdkPackage { get; init; }
 	public string? UnoSdkVersion { get; init; }
+
+	/// <summary>Where <see cref="UnoSdkVersion"/> came from.</summary>
+	public UnoSdkSource UnoSdkSource { get; init; }
+
+	/// <summary>The project or global.json <see cref="UnoSdkVersion"/> came from, or the variable or flag that gave it.</summary>
+	public string? UnoSdkSourcePath { get; init; }
+
+	/// <summary>Why no Uno.Sdk version applies to the solution, or to each of the discovered ones, when that is why it does not resolve.</summary>
+	public string? UnoSdkError { get; init; }
+
+	public UnoSdkProblem UnoSdkProblem { get; init; }
+
 	public required WorkspaceResolutionKind ResolutionKind { get; init; }
 	public WorkspaceSelectionSource SelectionSource { get; init; } = WorkspaceSelectionSource.Automatic;
 	public IReadOnlyList<string> CandidateSolutions { get; init; } = [];
@@ -314,12 +337,25 @@ internal sealed record WorkspaceResolution
 	public bool IsExplicitSolutionSelection { get; init; }
 
 	/// <summary>
-	/// Why the workspace is not the one the caller asked for, such as a --solution that could not select it. Discovery
-	/// reports these with its own warnings.
+	/// Why the workspace is not the one the caller asked for, such as a --solution that could not select it, or an
+	/// Uno.Sdk pin that loses to another one. Discovery reports these with its own warnings.
 	/// </summary>
 	public IReadOnlyList<string> Warnings { get; init; } = [];
 
+	/// <summary>The solutions of which a file couldn't be read, so this resolution says nothing reliable about them.</summary>
+	public IReadOnlyList<UnreadableSolution> UnreadableSolutions { get; init; } = [];
+
+	/// <summary>The projects and global.json files the Uno.Sdk version was looked for in, for every solution considered.</summary>
+	public IReadOnlyList<string> WatchedFiles { get; init; } = [];
+
 	public bool IsResolved => !string.IsNullOrWhiteSpace(EffectiveWorkspaceDirectory);
+}
+
+/// <param name="Error">Which of its files (the solution, a project or global.json) can't be read, and why.</param>
+internal sealed record UnreadableSolution(string SolutionPath, string Error)
+{
+	public static IEnumerable<UnreadableSolution> From(string solutionPath, UnoSdkResolution? unoSdk)
+		=> unoSdk is { ReadErrors.Count: > 0 } ? [new(solutionPath, string.Join(" ", unoSdk.ReadErrors))] : [];
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]

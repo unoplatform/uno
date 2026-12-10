@@ -47,10 +47,10 @@ Static mapper that converts `DiscoveryInfo` fields into `ValidationIssue[]`. Iss
 
 | IssueCode | Severity | Trigger | Early exit? |
 |-----------|----------|---------|-------------|
-| `WorkspaceNotResolved` | Fatal | Solutions exist, but none resolve to a valid Uno workspace | Yes |
+| `WorkspaceNotResolved` | Fatal | Solutions exist, but no Uno.Sdk version applies to any of them; the message carries the reason (none pinned, an invalid `--sdk-package`, a file that can't be read) | Yes |
+| `UnoSdkPinsConflict` | Fatal | The app projects use different Uno.Sdk versions, whether or not the workspace resolved; the message names both | Yes |
 | `WorkspaceAmbiguous` | Warning | Multiple Uno workspaces match equally well | Yes |
-| `GlobalJsonNotFound` | Fatal | `GlobalJsonPath` is null | Yes |
-| `UnoSdkNotInGlobalJson` | Fatal | `UnoSdkPackage` or `UnoSdkVersion` is null | Yes |
+| `UnoSdkVersionNotFound` | Fatal | The workspace resolved, but no project, `global.json`, flag or variable gives an Uno.Sdk version | Yes |
 | `SdkNotInCache` | Fatal | `UnoSdkPath` is null | Yes |
 | `PackagesJsonNotFound` | Warning | `PackagesJsonPath` is null | No |
 | `DotNetNotFound` | Fatal | `DotNetVersion` is null | No |
@@ -58,6 +58,8 @@ Static mapper that converts `DiscoveryInfo` fields into `ValidationIssue[]`. Iss
 | `HostBinaryNotFound` | Fatal | Package path + TFM known but `HostPath` is null | No |
 | `AddInPackageNotCached` | Warning | Settings version known but path is null | No |
 | `AddInDiscoveryFallback` | Warning | `AddInDiscoveryFailed` is true | No |
+
+Older versions of the CLI report `GlobalJsonNotFound` (no `global.json`) or `UnoSdkNotInGlobalJson` (it doesn't declare the Uno.Sdk) instead of `UnoSdkVersionNotFound`, from when only `global.json` could set the version.
 
 ## Runtime Issues (`HealthService`)
 
@@ -81,9 +83,21 @@ Three codes exist in the `IssueCode` enum but are **not currently mapped** in CL
 - `AddInLoadFailed`
 - `AddInBinaryNotFound`
 
+## Uno.Sdk version
+
+`UnoSdkVersionResolver` (shared with the Visual Studio extension) finds the Uno.Sdk version of a solution without running MSBuild:
+
+1. The app projects decide (`OutputType` `Exe`/`WinExe` in the project file; every project when none sets it). Each uses its `Sdk` attribute (`Sdk="Uno.Sdk/x.y.z"`, or `<Sdk Name="Uno.Sdk" Version="x.y.z" />`), else the `msbuild-sdks` of the nearest `global.json` above the solution, as NuGet's SDK resolver does. App projects using different versions are an error naming both.
+2. A library pinning another version, and a `global.json` entry an app's attribute overrides, are reported as warnings. Such a library needs fixing: MSBuild uses the first version it resolves for both (`MSB4240`), which is the app's when building the app, but can be the library's when building the solution.
+3. `--sdk-version` / `--sdk-package`, else `UNO_SDK_VERSION` / `UNO_SDK_PACKAGE`, only when no app has a version; otherwise they are reported as ignored. They don't apply to a solution none of whose projects uses the Uno.Sdk, so a non-Uno solution next to an Uno one doesn't become a candidate.
+
+A version that isn't a NuGet version (1 to 4 numbers, optional pre-release and build metadata) is ignored with a warning, from any source.
+
+The workspace is the folder of the `global.json` declaring the Uno.Sdk, else the solution's folder. `disco` reports where the version came from as `sdkSource` (`project`, `global.json`, `environment`, `command-line`) and `sdkSourcePath`. Editing a `.csproj`, `global.json` or solution re-resolves the workspace, also for a project the solution lists from outside the workspace folder. While one of them can't be read, for example because an edit left it malformed, a running DevServer keeps its workspace and version, with a warning.
+
 ## Solution selection
 
-`uno_app_select_solution` accepts the absolute local path of any `.sln`/`.slnx` whose nearest `global.json` declares the Uno SDK, inside or outside the workspace: `candidateSolutions` are suggestions, not a filter. An explicit selection (that tool, or `--solution` at startup) stays in place across file changes and MCP roots until another one is made; while it is not served, health is unhealthy, still reports it as `SelectedSolutionPath`, and raises `WorkspaceNotResolved` naming the cause (the file is missing, or its nearest `global.json` has no usable Uno SDK, or there is none) in place of the `HostCrashed` / `HostUnreachable` advice to wait.
+`uno_app_select_solution` accepts the absolute local path of any `.sln`/`.slnx` an Uno.Sdk version applies to (see [Uno.Sdk version](#unosdk-version)), inside or outside the workspace: `candidateSolutions` are suggestions, not a filter. An explicit selection (that tool, or `--solution` at startup) stays in place across file changes and MCP roots until another one is made; while it is not served, health is unhealthy, still reports it as `SelectedSolutionPath`, and raises `WorkspaceNotResolved` (or `UnoSdkPinsConflict`) naming the cause (the file is missing, or no Uno.Sdk version applies to it, and why) in place of the `HostCrashed` / `HostUnreachable` advice to wait.
 
 ## Notable HealthReport Fields
 

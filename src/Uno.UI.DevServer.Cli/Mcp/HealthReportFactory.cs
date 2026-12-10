@@ -104,7 +104,7 @@ internal static class HealthReportFactory
 					"(MCP support requires Uno.WinUI.DevServer 6.6 or later).",
 				Remediation = "Upgrade the Uno.WinUI.DevServer (or Uno.UI.DevServer) NuGet package in " +
 					"your project to version 6.6 or later. If the project uses the Uno.Sdk, update " +
-					"the SDK version in global.json. Hot Reload and other WebSocket-based features " +
+					"its version in the project's Sdk attribute or in global.json. Hot Reload and other WebSocket-based features " +
 					"may still work with the current version, but MCP tools require the upgrade.",
 			});
 		}

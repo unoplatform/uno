@@ -11,10 +11,14 @@ using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.DevServer.Cli.Helpers;
 
-internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInResolver? addInResolver = null)
+internal class UnoToolsLocator(
+	ILogger<UnoToolsLocator> logger,
+	TargetsAddInResolver? addInResolver = null,
+	WorkspaceUnoSdkResolver? unoSdkResolver = null)
 {
 	private readonly ILogger<UnoToolsLocator> _logger = logger;
 	private readonly TargetsAddInResolver? _addInResolver = addInResolver;
+	private readonly WorkspaceUnoSdkResolver _unoSdkResolver = unoSdkResolver ?? new WorkspaceUnoSdkResolver();
 	private string? _workDirectory;
 
 	public async Task<DiscoveryInfo> DiscoverAsync(string workDirectory)
@@ -46,11 +50,15 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 				ResolutionKind = workspaceResolution.ResolutionKind,
 				SelectionSource = workspaceResolution.SelectionSource,
 				CandidateSolutions = workspaceResolution.CandidateSolutions,
+				UnoSdkError = workspaceResolution.UnoSdkError,
+				UnoSdkProblem = workspaceResolution.UnoSdkProblem,
 				DiscoveryDurationMs = discoveryStopwatch.ElapsedMilliseconds,
 				Warnings = workspaceResolution.Warnings,
 				Errors = workspaceResolution.ResolutionKind == WorkspaceResolutionKind.NoCandidates
 					? []
-					: ["Workspace could not be resolved."],
+					: workspaceResolution.UnoSdkError is { } workspaceUnoSdkError
+						? ["Workspace could not be resolved.", workspaceUnoSdkError]
+						: ["Workspace could not be resolved."],
 			};
 		}
 
@@ -74,23 +82,23 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 		var warnings = new List<string>(workspaceResolution.Warnings);
 		var errors = new List<string>();
 
-		var globalJsonResult = await GlobalJsonLocator.ParseGlobalJsonForUnoSdkAsync(workDirectory, _logger);
-		globalJsonPath = globalJsonResult.globalJsonPath;
-		unoSdkPackage = globalJsonResult.sdkPackage;
-		unoSdkVersion = globalJsonResult.sdkVersion;
-		if (globalJsonPath is not null)
+		// The workspace resolver already found the version; a bare directory still needs it.
+		var unoSdk = workspaceResolution.UnoSdkVersion is null
+			? await _unoSdkResolver.ResolveAsync(workDirectory, workspaceResolution.SelectedSolutionPath)
+			: null;
+		globalJsonPath = unoSdk is null ? UnoSdkVersionResolver.FindGlobalJson(workDirectory) : unoSdk.GlobalJsonPath;
+		unoSdkPackage = unoSdk is null ? workspaceResolution.UnoSdkPackage : unoSdk.Package;
+		unoSdkVersion = unoSdk is null ? workspaceResolution.UnoSdkVersion : unoSdk.Version;
+		var unoSdkSourceKind = unoSdk?.Source ?? workspaceResolution.UnoSdkSource;
+		unoSdkSource = UnoSdkVersionResolver.ToDisplayName(unoSdkSourceKind);
+		unoSdkSourcePath = unoSdk is null ? workspaceResolution.UnoSdkSourcePath : unoSdk.SourcePath;
+		if (unoSdk is not null)
 		{
-			unoSdkSource = "global.json";
-			unoSdkSourcePath = globalJsonPath;
-		}
-
-		if (globalJsonResult.globalJsonPath is null)
-		{
-			errors.Add("No global.json found in current directory or parent directories.");
-		}
-		else if (unoSdkPackage is null || unoSdkVersion is null)
-		{
-			errors.Add("global.json does not define Uno.Sdk or Uno.Sdk.Private in msbuild-sdks.");
+			warnings.AddRange(unoSdk.Warnings);
+			if (unoSdk.Error is { } unoSdkError)
+			{
+				errors.Add(unoSdkError);
+			}
 		}
 
 		if (!string.IsNullOrWhiteSpace(unoSdkPackage) && !string.IsNullOrWhiteSpace(unoSdkVersion))
@@ -274,6 +282,8 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 			GlobalJsonPath = globalJsonPath,
 			UnoSdkSource = unoSdkSource,
 			UnoSdkSourcePath = unoSdkSourcePath,
+			UnoSdkError = unoSdk?.Error,
+			UnoSdkProblem = unoSdk?.Problem ?? UnoSdkProblem.None,
 			UnoSdkPackage = unoSdkPackage,
 			UnoSdkVersion = unoSdkVersion,
 			UnoSdkPath = unoSdkPath,
@@ -297,13 +307,12 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 		};
 	}
 
-	public async Task<string?> ResolveSettingsExecutableAsync(string workDirectory)
+	/// <param name="workspace">The resolved workspace, which has the Uno.Sdk version; null to look for it in <paramref name="workDirectory"/>'s global.json.</param>
+	public async Task<string?> ResolveSettingsExecutableAsync(string workDirectory, WorkspaceResolution? workspace = null)
 	{
-		var sdkVersion = await GetSdkVersionFromGlobalJson(workDirectory);
-
+		var sdkVersion = await ResolveUnoSdkAsync(workDirectory, workspace);
 		if (sdkVersion.sdkVersion == null || sdkVersion.sdkPackage == null)
 		{
-			_logger.LogError("Could not determine SDK version from global.json.");
 			return null;
 		}
 
@@ -329,12 +338,12 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 		return studioPath;
 	}
 
-	public async Task<HostLaunchPlan?> ResolveHostExecutableAsync(string workDirectory)
+	/// <param name="workspace">The resolved workspace, which has the Uno.Sdk version; null to look for it in <paramref name="workDirectory"/>'s global.json.</param>
+	public async Task<HostLaunchPlan?> ResolveHostExecutableAsync(string workDirectory, WorkspaceResolution? workspace = null)
 	{
-		var sdkVersion = await GetSdkVersionFromGlobalJson(workDirectory);
+		var sdkVersion = await ResolveUnoSdkAsync(workDirectory, workspace);
 		if (sdkVersion.sdkVersion == null || sdkVersion.sdkPackage == null)
 		{
-			_logger.LogError("Could not determine SDK version from global.json.");
 			return null;
 		}
 		_logger.LogDebug("SDK Version: {SdkPackage} {SdkVersion}", sdkVersion.sdkPackage, sdkVersion.sdkVersion);
@@ -356,28 +365,31 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 		return plan;
 	}
 
-	private async Task<(string? sdkPackage, string? sdkVersion)> GetSdkVersionFromGlobalJson(string searchDirectory)
+	private async Task<(string? sdkPackage, string? sdkVersion)> ResolveUnoSdkAsync(string workDirectory, WorkspaceResolution? workspace)
 	{
-		var result = await ParseGlobalJsonForUnoSdk(searchDirectory);
-		if (result.globalJsonPath is null)
+		if (workspace is { UnoSdkPackage: { } package, UnoSdkVersion: { } version })
 		{
-			_logger.LogError("No global.json found in current directory or parent directories. Please run this command from within a project that uses Uno SDK.");
+			_logger.LogDebug("Uno.Sdk {SdkPackage} {SdkVersion}, from {Source}", package, version, workspace.UnoSdkSourcePath);
+			return (package, version);
+		}
+
+		var unoSdk = await _unoSdkResolver.ResolveAsync(workDirectory, workspace?.SelectedSolutionPath);
+		foreach (var warning in unoSdk.Warnings)
+		{
+			// The commands that get here without a workspace (list, cleanup) only need a host, whichever version it has.
+			_logger.LogDebug("{Warning}", warning);
+		}
+
+		if (!unoSdk.IsResolved)
+		{
+			// The workspace knows why its solutions have no version; the folder alone doesn't.
+			_logger.LogError("{Error}", workspace?.UnoSdkError ?? unoSdk.Error);
 			return (null, null);
 		}
 
-		_logger.LogDebug("Found global.json: {GlobalJsonPath}", result.globalJsonPath);
-
-		if (result.sdkPackage is null || result.sdkVersion is null)
-		{
-			_logger.LogWarning("global.json does not define Uno.Sdk or Uno.Sdk.Private in msbuild-sdks.");
-			return (null, null);
-		}
-
-		return (result.sdkPackage, result.sdkVersion);
+		_logger.LogDebug("Uno.Sdk {SdkPackage} {SdkVersion}, from {Source}", unoSdk.Package, unoSdk.Version, unoSdk.SourcePath);
+		return (unoSdk.Package, unoSdk.Version);
 	}
-
-	private async Task<(string? globalJsonPath, string? sdkPackage, string? sdkVersion)> ParseGlobalJsonForUnoSdk(string searchDirectory)
-		=> await GlobalJsonLocator.ParseGlobalJsonForUnoSdkAsync(searchDirectory, _logger);
 
 	// Targets the tool's own floor so the lowest supported SDK can still restore it
 	internal static string GetInstallerProjectContents(string packageId, string version)

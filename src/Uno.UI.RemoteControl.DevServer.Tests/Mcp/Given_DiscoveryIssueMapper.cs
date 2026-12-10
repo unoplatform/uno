@@ -65,19 +65,19 @@ public class Given_DiscoveryIssueMapper
 	}
 
 	[TestMethod]
-	public void WhenGlobalJsonMissing_ReportsGlobalJsonNotFound()
+	public void WhenGlobalJsonMissing_ReportsUnoSdkVersionNotFound()
 	{
 		var discovery = new DiscoveryInfo { GlobalJsonPath = null };
 
 		var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
 
 		issues.Should().HaveCount(1);
-		issues[0].Code.Should().Be(IssueCode.GlobalJsonNotFound);
+		issues[0].Code.Should().Be(IssueCode.UnoSdkVersionNotFound);
 		issues[0].Severity.Should().Be(ValidationSeverity.Fatal);
 	}
 
 	[TestMethod]
-	public void WhenNoUnoSdk_ReportsUnoSdkNotInGlobalJson()
+	public void WhenGlobalJsonHasNoUnoSdk_ReportsUnoSdkVersionNotFound()
 	{
 		var discovery = new DiscoveryInfo
 		{
@@ -89,8 +89,34 @@ public class Given_DiscoveryIssueMapper
 		var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
 
 		issues.Should().HaveCount(1);
-		issues[0].Code.Should().Be(IssueCode.UnoSdkNotInGlobalJson);
+		issues[0].Code.Should().Be(IssueCode.UnoSdkVersionNotFound);
 		issues[0].Severity.Should().Be(ValidationSeverity.Fatal);
+	}
+
+	[TestMethod]
+	[DataRow(nameof(UnoSdkProblem.ProjectsDisagree), nameof(IssueCode.UnoSdkPinsConflict), "same Uno.Sdk version")]
+	[DataRow(nameof(UnoSdkProblem.InvalidOverride), nameof(IssueCode.WorkspaceNotResolved), "UNO_SDK_PACKAGE")]
+	[DataRow(nameof(UnoSdkProblem.Unreadable), nameof(IssueCode.WorkspaceNotResolved), "can be read")]
+	[Description("A version that is set but unusable isn't reported as a missing one, whether or not the workspace resolved")]
+	public void WhenTheVersionIsUnusable_ReportsTheReason(string problem, string code, string remediation)
+	{
+		var discoveries = new[] { WorkspaceResolutionKind.CurrentDirectory, WorkspaceResolutionKind.NoValidWorkspace }
+			.Select(resolutionKind => new DiscoveryInfo
+			{
+				ResolutionKind = resolutionKind,
+				UnoSdkProblem = Enum.Parse<UnoSdkProblem>(problem),
+				UnoSdkError = "the reason",
+			});
+		foreach (var discovery in discoveries)
+		{
+			var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
+
+			issues.Should().ContainSingle();
+			issues[0].Code.ToString().Should().Be(code);
+			issues[0].Severity.Should().Be(ValidationSeverity.Fatal);
+			issues[0].Message.Should().Contain("the reason");
+			issues[0].Remediation.Should().Contain(remediation);
+		}
 	}
 
 	[TestMethod]
@@ -297,8 +323,8 @@ public class Given_DiscoveryIssueMapper
 	}
 
 	[TestMethod]
-	[Description("No global.json at all → exactly one GlobalJsonNotFound issue, no cascading errors")]
-	public void FullDegradedScenario_NoGlobalJson_ReportsExactlyGlobalJsonNotFound()
+	[Description("No global.json at all → exactly one UnoSdkVersionNotFound issue, no cascading errors")]
+	public void FullDegradedScenario_NoGlobalJson_ReportsExactlyUnoSdkVersionNotFound()
 	{
 		var discovery = new DiscoveryInfo
 		{
@@ -309,7 +335,7 @@ public class Given_DiscoveryIssueMapper
 		var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
 
 		issues.Should().HaveCount(1);
-		issues[0].Code.Should().Be(IssueCode.GlobalJsonNotFound);
+		issues[0].Code.Should().Be(IssueCode.UnoSdkVersionNotFound);
 	}
 
 	[TestMethod]
@@ -359,20 +385,20 @@ public class Given_DiscoveryIssueMapper
 	}
 
 	[TestMethod]
-	[Description("A selected solution whose nearest global.json does not declare the Uno SDK names that global.json, which the .NET SDK resolution stops at")]
-	public void MapUnresolvedSelection_WhenNearestGlobalJsonHasNoUnoSdk_NamesIt()
+	[Description("A selected solution no Uno.Sdk version applies to carries the resolver's reason, and asks to pin the version in a project or the solution's global.json")]
+	public void MapUnresolvedSelection_WhenNoUnoSdkVersion_CarriesTheReason()
 	{
 		var root = CreateTempDirectory();
 
 		try
 		{
-			var globalJson = CreateNonUnoGlobalJson(root);
 			var solution = CreateFile(root, "src", "App.slnx");
 
-			var issue = DiscoveryIssueMapper.MapUnresolvedSelection(solution, selectionIsKept: true);
+			var issue = DiscoveryIssueMapper.MapUnresolvedSelection(solution, selectionIsKept: true, UnoSdkProblem.NotFound, "No Uno.Sdk version found.");
 
 			issue.Code.Should().Be(IssueCode.WorkspaceNotResolved);
-			issue.Message.Should().Contain(globalJson).And.Contain("Uno.Sdk");
+			issue.Message.Should().Contain(solution).And.Contain("No Uno.Sdk version found.");
+			issue.Remediation.Should().Contain("Sdk attribute").And.Contain("the solution's global.json");
 		}
 		finally
 		{
@@ -381,8 +407,8 @@ public class Given_DiscoveryIssueMapper
 	}
 
 	[TestMethod]
-	[Description("A selected solution with no global.json above it says so, naming the solution, and asks for one next to it: only that folder is watched")]
-	public void MapUnresolvedSelection_WhenNoGlobalJson_SaysNoneWasFound()
+	[Description("App projects using different Uno.Sdk versions are fixed by aligning them, not by adding a global.json, which their pins would win over")]
+	public void MapUnresolvedSelection_WhenProjectsDisagree_AsksToAlignThem()
 	{
 		var root = CreateTempDirectory();
 
@@ -390,10 +416,10 @@ public class Given_DiscoveryIssueMapper
 		{
 			var solution = CreateFile(root, "src", "App.slnx");
 
-			var issue = DiscoveryIssueMapper.MapUnresolvedSelection(solution, selectionIsKept: true);
+			var issue = DiscoveryIssueMapper.MapUnresolvedSelection(solution, selectionIsKept: false, UnoSdkProblem.ProjectsDisagree, "The app projects use different Uno.Sdk versions");
 
-			issue.Message.Should().Contain("No global.json").And.Contain(solution);
-			issue.Remediation.Should().Contain("next to the solution");
+			issue.Message.Should().Contain("The app projects use different Uno.Sdk versions");
+			issue.Remediation.Should().Contain("same Uno.Sdk version").And.NotContain("global.json");
 		}
 		finally
 		{

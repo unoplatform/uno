@@ -21,7 +21,7 @@ public class Given_CliCommandProcess
 			var result = await RunCliCommandAsync(root, "list");
 
 			result.ExitCode.Should().Be(1);
-			result.CombinedOutput.Should().Contain("Could not determine SDK version from global.json.");
+			result.CombinedOutput.Should().Contain("No Uno.Sdk version found.");
 			result.CombinedOutput.Should().NotContain(bogusVersion);
 		}
 		finally
@@ -44,7 +44,7 @@ public class Given_CliCommandProcess
 			var result = await RunCliCommandAsync(root, "cleanup");
 
 			result.ExitCode.Should().Be(1);
-			result.CombinedOutput.Should().Contain("Could not determine SDK version from global.json.");
+			result.CombinedOutput.Should().Contain("No Uno.Sdk version found.");
 			result.CombinedOutput.Should().NotContain(bogusVersion);
 		}
 		finally
@@ -68,7 +68,7 @@ public class Given_CliCommandProcess
 
 			result.ExitCode.Should().Be(1);
 			result.CombinedOutput.Should().Contain(bogusVersion);
-			result.CombinedOutput.Should().NotContain("Could not determine SDK version from global.json.");
+			result.CombinedOutput.Should().NotContain("No Uno.Sdk version found.");
 		}
 		finally
 		{
