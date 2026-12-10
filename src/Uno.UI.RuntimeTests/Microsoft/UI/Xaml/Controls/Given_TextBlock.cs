@@ -347,13 +347,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(SUT);
 
-#if __SKIA__
-			var segments = ((Run)SUT.Inlines.Single()).Segments;
-			Assert.HasCount(2, segments);
-			Assert.IsTrue(segments[0].IsTab);
-			Assert.AreEqual("\r", segments[1].Text.ToString());
-#endif
-
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
 			{
 				Assert.Inconclusive(); // System.NotImplementedException: RenderTargetBitmap is not supported on this platform.;

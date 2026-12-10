@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Documents.RichTextServices;
@@ -36,9 +35,6 @@ internal sealed class RecordedTextDrawingContext : TextDrawingContext
 	public override void Clear() => _lines.Clear();
 
 	public override bool HasRenderingData => _lines.Count > 0;
-
-	public override void DrawGlyphRun(Point position, double runWidth, IReadOnlyList<GlyphInfo> glyphs, FontDetails font, WeakReference<DependencyObject>? brushSource, Rect? clipRect)
-		=> throw new NotSupportedException("Lines are recorded whole.");
 
 	public override void DrawLine(Point position, double width, double thickness, byte bidirectionalLevel, WeakReference<DependencyObject>? brushSource, Rect? clipRect)
 		=> throw new NotSupportedException("Lines are recorded whole.");

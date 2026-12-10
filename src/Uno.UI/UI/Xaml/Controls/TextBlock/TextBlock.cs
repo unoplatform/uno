@@ -1580,7 +1580,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		private (Size availableSize, Size outSize, TextAlignment? alignment) _lastParsedTextCreationValues = (Size.Empty, Size.Empty, TextAlignment.Left);
-		private IParsedText _parsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+		private IParsedText _parsedText = EmptyParsedText.Instance;
 
 		// Draw replays the parsed text, so a new parse (in measure or arrange) is what calls for a repaint; an arrange
 		// that only moves the block keeps its recording.
@@ -1882,7 +1882,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var availableSizeWithoutPadding = availableSize.Subtract(padding).AtLeastZero();
 			if (ParsedText is MathParsedText)
 			{
-				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+				ParsedText = EmptyParsedText.Instance;
 			}
 			// Unwrapped, untrimmed text breaks into the same lines and has the same size at any width, which only places the
 			// lines (alignment, right-to-left). An unbounded measure, as a horizontally scrolling viewer gives, lays it out at the

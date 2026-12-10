@@ -50,7 +50,7 @@ public partial class Given_UnicodeTextOptions
 		var width = Layout([R("aaaa bb")], double.PositiveInfinity).GetLineForTests(0).WidthWithoutTrailingSpaces + 1;
 
 		// The resumed layout ends a line at its resume index, inside "bbbb", which isn't a break opportunity.
-		var resumed = LayoutAfter(ParsedText.Empty, inlines, width, new UnicodeTextOptions { ResumeIndex = 7 });
+		var resumed = LayoutAfter(EmptyParsedText.Instance, inlines, width, new UnicodeTextOptions { ResumeIndex = 7 });
 		Assert.IsTrue(resumed.KeepsShaping, "The layout should keep its shaping for the next one.");
 
 		var next = LayoutAfter(resumed, inlines, width);

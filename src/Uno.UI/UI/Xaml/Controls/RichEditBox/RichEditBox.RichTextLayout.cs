@@ -133,7 +133,7 @@ partial class RichEditBox
 			if (_owner._textBoxView?.DisplayBlock is not { } block)
 			{
 				size = default;
-				return ParsedText.Empty;
+				return EmptyParsedText.Instance;
 			}
 
 			_owner._richLayoutCreateCount++;
