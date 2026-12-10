@@ -1,0 +1,67 @@
+# One snapshot job: captures every SamplesApp sample with the given renderer, then compares the screenshots
+# with the target branch (templates/screenshot-compare.yml).
+parameters:
+  jobName: ''
+  displayName: ''
+  renderer: 'Skia'   # 'WebGPU' renders on Mesa's lavapipe: the hosted agents have no GPU
+  platform: ''       # names the screenshots folder, the PR comment and the report artifact
+  vmImage: ''
+  XAML_FLAVOR_BUILD: ''
+
+jobs:
+- job: ${{ parameters.jobName }}
+  displayName: '${{ parameters.displayName }}'
+  timeoutInMinutes: 60
+  cancelTimeoutInMinutes: 0
+
+  pool:
+    vmImage: ${{ parameters.vmImage }}
+
+  condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.ScreenshotsRequired'], 'true')))
+
+  variables:
+    SamplesAppArtifactName: samplesapp-desktop-skia
+    SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+    ScreenshotsPath: $(build.artifactstagingdirectory)/screenshots/${{ parameters.platform }}-screenshots
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
+    ${{ if eq(parameters.renderer, 'WebGPU') }}:
+      UNO_WEBGPU: 1
+      UNO_WEBGPU_LOG: warn
+      # Vulkan only, so a missing lavapipe fails the run instead of quietly falling back to WARP.
+      UNO_WEBGPU_BACKENDS: vulkan
+
+  steps:
+  # The checkout builds the screenshot comparer (templates/screenshot-compare.yml).
+  - checkout: self
+    fetchDepth: 1
+
+  - task: DownloadPipelineArtifact@2
+    displayName: Downloading $(SamplesAppArtifactName)
+    inputs:
+      artifact: $(SamplesAppArtifactName)
+      path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
+
+  - template: ../templates/dotnet-install.yml
+
+  - ${{ if eq(parameters.renderer, 'WebGPU') }}:
+    - template: ../templates/windows-install-lavapipe.yml
+
+  - script: |
+        cd $(SamplesAppArtifactPath)
+        dotnet SamplesApp.dll --auto-screenshots=$(ScreenshotsPath)
+    displayName: Run Snapshot Tests
+
+  - template: ../templates/screenshot-compare.yml
+    parameters:
+      platform: ${{ parameters.platform }}
+      screenshotsPath: $(ScreenshotsPath)
+
+  # Target-branch builds are the comparison baselines, so only they publish every screenshot;
+  # a PR build's changes are in its screenshot-compare-${{ parameters.platform }} report.
+  - task: PublishBuildArtifacts@1
+    condition: and(always(), ne(variables['Build.Reason'], 'PullRequest'))
+    retryCountOnTaskFailure: 3
+    inputs:
+      PathtoPublish: $(build.artifactstagingdirectory)
+      ArtifactName: screenshot-tests-results
+      ArtifactType: Container
