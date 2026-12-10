@@ -58,7 +58,8 @@ public class Given_Services
 		var zipPath = Path.Join(dir, "artifact.zip");
 		using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
 		{
-			zip.CreateEntry("screenshot-tests-results/screenshots/skia-windows-screenshots/UITests-1/A.png").Open().Write(TestImages.Solid(2, 2, 1, 1, 1).EncodePng());
+			using var entry = zip.CreateEntry("screenshot-tests-results/screenshots/skia-windows-screenshots/UITests-1/A.png").Open();
+			entry.Write(TestImages.Solid(2, 2, 1, 1, 1).EncodePng());
 		}
 
 		var root = Path.Join(dir, "out");
