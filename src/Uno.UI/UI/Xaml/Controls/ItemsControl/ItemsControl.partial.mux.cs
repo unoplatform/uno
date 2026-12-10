@@ -22,8 +22,8 @@ namespace Microsoft.UI.Xaml.Controls;
 partial class ItemsControl : IGeneratorHost
 {
 	private protected ICustomGeneratorItemsHost CustomItemsHost =>
-#if HAS_UNO // TODO Uno: VirtualizingStackPanel only generates its containers under a Selector, see #26974.
-		ItemsPanelRoot is VirtualizingStackPanel { IsVirtualizingLayout: false } ? null :
+#if HAS_UNO // TODO Uno: VirtualizingStackPanel only generates its containers when it has a scroll owner, see #26974.
+		ItemsPanelRoot is ModernCollectionBasePanel { GeneratesContainers: false } ? null :
 #endif
 		ItemsPanelRoot as ICustomGeneratorItemsHost;
 
@@ -117,8 +117,7 @@ partial class ItemsControl : IGeneratorHost
 			return;
 		}
 
-		int ToFlatIndex(int indexInSection) =>
-			IsGrouping ? GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(indexInSection, section)) : indexInSection;
+		int ToFlatIndex(int indexInSection) => GetFlatIndexFromSection(indexInSection, section);
 
 		void Notify(CollectionChange change, int index) =>
 			NotifyCustomItemsHost(host, new VectorChangedEventArgs(change, (uint)index));
@@ -1156,7 +1155,7 @@ partial class ItemsControl : IGeneratorHost
 
 		if (panel is not null)
 		{
-			var modernPanel = panel as ModernCollectionBasePanel;
+			var modernPanel = ModernCollectionBasePanel.AsGeneratingPanel(panel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 			Debug.Assert(modernPanel is not null);
 
 			if (isGroupItemIndex)
@@ -1319,7 +1318,7 @@ partial class ItemsControl : IGeneratorHost
 			{
 				Panel itemsPanel = ItemsPanelRoot;
 
-				if (itemsPanel is ModernCollectionBasePanel)
+				if (ModernCollectionBasePanel.AsGeneratingPanel(itemsPanel) is not null) // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 				{
 					isPositionedInGarbageSection = ModernCollectionBasePanel.ElementIsPositionedInGarbageSection(itemContainerUIE);
 				}
@@ -1383,5 +1382,5 @@ partial class ItemsControl : IGeneratorHost
 	}
 
 	// Helper for determining if this ItemsControl uses an IModernCollectionBasePanel-implementing panel.
-	private protected bool ShouldCustomizeTabNavigation() => ItemsPanelRoot is ModernCollectionBasePanel;
+	private protected bool ShouldCustomizeTabNavigation() => ModernCollectionBasePanel.AsGeneratingPanel(ItemsPanelRoot) is not null; // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 }

@@ -1130,9 +1130,6 @@ partial class Selector
 
 		try
 		{
-#if HAS_UNO
-			IsPreparingContainer = true;
-#endif
 			base.PrepareContainerForItemOverride(element, item);
 
 			// TODO Uno: a plain Selector generates ContentPresenter containers, which have no selection state.
@@ -1203,9 +1200,6 @@ partial class Selector
 		}
 		finally
 		{
-#if HAS_UNO
-			IsPreparingContainer = false;
-#endif
 			AllowSelectionReentrancy();
 		}
 	}
@@ -1488,7 +1482,9 @@ partial class Selector
 						var spItemsControlAutomationPeer = spAutomationPeer as ItemsControlAutomationPeer;
 						if (spItemsControlAutomationPeer is not null)
 						{
-#if !HAS_UNO // TODO Uno: SelectorItem raises the IsSelected change itself, ItemAutomationPeer has no RaiseAutomationIsSelectedChanged.
+#if HAS_UNO // TODO Uno: raised on the container's peer, ItemAutomationPeer has no RaiseAutomationIsSelectedChanged.
+							(pContainer as SelectorItem)?.RaiseAutomationIsSelectedChanged(isSelected);
+#else
 							var spItemAutomationPeer = spItemsControlAutomationPeer.CreateItemAutomationPeer(spItem);
 							if (spItemAutomationPeer is not null)
 							{
@@ -2593,7 +2589,7 @@ partial class Selector
 
 		// If we have a ModernCollectionPanel, we're going to delegate the work there
 		var spPanel = ItemsPanelRoot;
-		var spModernPanel = spPanel as ModernCollectionBasePanel;
+		var spModernPanel = ModernCollectionBasePanel.AsGeneratingPanel(spPanel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 		if (spModernPanel is not null && !isHeader && !isFooter)
 		{
 			// our panel can deal with group headers and items, not with the ListView.Header property
@@ -2894,7 +2890,7 @@ partial class Selector
 				// are only animated for modern panels. So for consistency, moves within headers are only animated for modern panels as well.
 
 				var spPanel = ItemsPanelRoot;
-				var spModernPanel = spPanel as ModernCollectionBasePanel;
+				var spModernPanel = ModernCollectionBasePanel.AsGeneratingPanel(spPanel); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 
 				animate = spModernPanel is not null;
 			}
@@ -3685,7 +3681,7 @@ partial class Selector
 		var spItemsPanelRoot = ItemsPanelRoot;
 		if (spItemsPanelRoot is not null)
 		{
-			var spIModernCollectionBasePanel = spItemsPanelRoot as ModernCollectionBasePanel;
+			var spIModernCollectionBasePanel = ModernCollectionBasePanel.AsGeneratingPanel(spItemsPanelRoot); // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 			if (spIModernCollectionBasePanel is not null)
 			{
 				// get the data from the panel
