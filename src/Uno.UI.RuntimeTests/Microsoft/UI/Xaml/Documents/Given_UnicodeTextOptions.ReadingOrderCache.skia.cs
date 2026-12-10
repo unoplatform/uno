@@ -19,7 +19,7 @@ public partial class Given_UnicodeTextOptions
 		await WaitForFonts(inlines, 1000);
 		var leftToRight = new UnicodeTextOptions { ParagraphDirection = FlowDirection.LeftToRight };
 
-		var detected = LayoutAfter(ParsedText.Empty, inlines, 1000);
+		var detected = LayoutAfter(EmptyParsedText.Instance, inlines, 1000);
 		var next = LayoutAfter(detected, inlines, 1000, leftToRight);
 		var fresh = Layout(inlines, 1000, options: leftToRight);
 

@@ -19,7 +19,7 @@ public partial class Given_UnicodeTextOptions
 		await WaitForFonts(inlines, 1000);
 		var fromRuns = new UnicodeTextOptions { ParagraphDirectionFromRuns = true };
 
-		var embedded = LayoutAfter(ParsedText.Empty, inlines, 1000);
+		var embedded = LayoutAfter(EmptyParsedText.Instance, inlines, 1000);
 		var next = LayoutAfter(embedded, inlines, 1000, fromRuns);
 		var fresh = Layout(inlines, 1000, options: fromRuns);
 
@@ -43,7 +43,7 @@ public partial class Given_UnicodeTextOptions
 		var inlines = new Inline[] { R(text, runDirection) };
 		await WaitForFonts(inlines, 120);
 		var fromRuns = new UnicodeTextOptions { ParagraphDirectionFromRuns = true };
-		var first = LayoutAfter(ParsedText.Empty, inlines, 120, fromRuns);
+		var first = LayoutAfter(EmptyParsedText.Instance, inlines, 120, fromRuns);
 		var reused = LayoutAfter(first, inlines, 120, fromRuns);
 		var fresh = Layout(inlines, 120, options: fromRuns);
 		Assert.IsTrue(reused.SharesShapingWith(first), "Precondition: the shaping is reused.");
