@@ -70,11 +70,11 @@ The table is grouped into sections. Each row shows a **key** and a **value**. Wh
 
 | Key | What it tells you |
 |-----|-------------------|
-| `sdkSource` | How the SDK was found (typically `global.json`) |
-| `sdkSourcePath` | Full path to the file that declares the SDK |
-| `globalJsonPath` | Full path to the nearest `global.json` |
+| `sdkSource` | Where the SDK version comes from: `project` (an app project's `Sdk` attribute), `global.json`, `environment` (`UNO_SDK_VERSION`) or `command-line` (`--sdk-version`) |
+| `sdkSourcePath` | Full path to the project or `global.json` that sets the version, or the name of the environment variable or option |
+| `globalJsonPath` | Full path to the nearest `global.json`, if there is one |
 | `sdkPackage` | SDK package id (`Uno.Sdk` or `Uno.Sdk.Private`) |
-| `sdkVersion` | SDK version declared in `global.json` |
+| `sdkVersion` | SDK version the app uses. See [Managing the Uno.Sdk version](xref:Uno.Features.Uno.Sdk#managing-the-unosdk-version) for how it is chosen |
 | `sdkPath` | Resolved path in the NuGet cache |
 | `packagesJsonPath` | Path to the SDK's `packages.json` manifest |
 
@@ -119,8 +119,8 @@ A `<null>` value means the component could not be resolved. Use the hint next to
 
 | Key shows `<null>` | What to check |
 |---------------------|---------------|
-| `globalJsonPath` | No `global.json` found — run `disco` from your solution directory |
-| `sdkPackage` / `sdkVersion` | `global.json` exists but does not declare `Uno.Sdk` (or `Uno.Sdk.Private`) under `msbuild-sdks` |
+| `globalJsonPath` | No `global.json` found. This is fine when the app project sets the version in its `Sdk` attribute |
+| `sdkSource` / `sdkPackage` / `sdkVersion` | No usable `Uno.Sdk` version — `errors` says what was checked, see [No Uno.Sdk version found](#no-unosdk-version-found) |
 | `sdkPath` | The SDK package is not restored — run `dotnet restore` |
 | `packagesJsonPath` | SDK package is restored but `packages.json` is missing inside it — the package may be corrupted |
 | `devServerPackageVersion` | `Uno.WinUI.DevServer` is not listed in `packages.json` |
@@ -160,15 +160,19 @@ uno-devserver disco --addins-only --json
 
 ## Common diagnostic scenarios
 
-### No `global.json` found
+### No Uno.Sdk version found
 
 ```text
-globalJsonPath     <null> (missing global.json in working directory or parents)
+sdkVersion         <null> (missing Uno.Sdk in a project's Sdk attribute or global.json's msbuild-sdks)
 ```
 
-You are running `disco` outside of an Uno Platform workspace. Change to a directory that contains — or is beneath — the `global.json` file declaring your `Uno.Sdk` version. A solution file is not required: solution-less workspaces are resolved through `global.json`.
+Either `disco` runs outside of an Uno Platform workspace, or nothing sets the `Uno.Sdk` version. Run it from the directory of your solution, or name the solution with `--solution`. If no version is set, add it to the app project's `Sdk` attribute:
 
-If your workspace genuinely has no `global.json`, create one next to your project that declares the `Uno.Sdk` version:
+```xml
+<Project Sdk="Uno.Sdk/6.6.29">
+```
+
+or to a `global.json` next to your solution or above it:
 
 ```json
 {
@@ -181,7 +185,19 @@ If your workspace genuinely has no `global.json`, create one next to your projec
 See [Updating the Uno Platform version](xref:Uno.Development.UpgradeUnoNuget) for details.
 
 > [!NOTE]
-> Declaring the version inline in the project file (`<Project Sdk="Uno.Sdk/6.6.29">`) is enough to build, but the Dev Server tooling resolves the `Uno.Sdk` version from `global.json` only — a `global.json` is still required for `disco` and the dev loop.
+> A solution file is not required, but without one the Dev Server reads no project: set the version in `global.json`, or pass it with `--sdk-version` or `UNO_SDK_VERSION`.
+
+### App projects using different versions
+
+```text
+errors:
+- Workspace could not be resolved.
+- The app projects use different Uno.Sdk versions: Uno.Sdk 6.6.29 in C:\src\MyApp\MyApp.csproj, and Uno.Sdk 6.5.36 in C:\src\Other\Other.csproj. Use the same version in every app project.
+```
+
+The Dev Server runs one `Uno.Sdk` version per solution, so it doesn't choose between them. Set the same version in both projects. A library using another version than the app is only a warning.
+
+With `--json`, the reason is also in `unoSdkError`.
 
 ### Several solutions in the same folder
 
@@ -193,7 +209,7 @@ candidateSolutions:
 - C:\src\MyApp\MyApp-Copy.sln
 ```
 
-`resolutionKind` is `Ambiguous`: more than one solution shares the same `global.json`, and `disco` cannot tell which one you work with. Name it with `--solution`, for example `uno-devserver disco --solution MyApp.sln`. Visual Studio and VS Code pass the solution they opened, so they are not affected. If `--solution` cannot be used, `warnings` says why.
+`resolutionKind` is `Ambiguous`: more than one Uno Platform solution is equally close to the folder, and `disco` cannot tell which one you work with. A solution in the folder itself wins over those in its subfolders. Name it with `--solution`, for example `uno-devserver disco --solution MyApp.sln`. Visual Studio and VS Code pass the solution they opened, so they are not affected. If `--solution` cannot be used, `warnings` says why.
 
 ### SDK package not restored
 
@@ -201,7 +217,7 @@ candidateSolutions:
 sdkPath            <null> (missing restored Uno.Sdk package in NuGet cache)
 ```
 
-The Uno SDK version declared in `global.json` has not been restored yet. Run `dotnet restore` and try again.
+The Uno SDK version shown as `sdkVersion` has not been restored yet. Run `dotnet restore` and try again.
 
 ### Host not found for current .NET version
 
