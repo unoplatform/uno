@@ -62,8 +62,8 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	/// <summary>Gets a snapshot of the handles of the realized items.</summary>
 	internal IntPtr[] GetRealizedHandles()
 	{
-		var handles = new IntPtr[_realizedHandleSet.Count];
-		_realizedHandleSet.CopyTo(handles);
+		var handles = new IntPtr[_realizedIndices.Count];
+		_realizedIndices.Keys.CopyTo(handles, 0);
 		return handles;
 	}
 
