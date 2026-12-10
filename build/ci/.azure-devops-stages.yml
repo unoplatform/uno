@@ -13,14 +13,18 @@ stages:
       clean: true
       persistCredentials: true
       sparseCheckoutPatterns: |
-        # root files are needed for versioning and build scripts
+        # root files are needed for versioning and build scripts; the next line also matches all root folders
         /*
         doc/**
         README.md
         README/**
         build/**
+        # read by setup/.azure-devops-setup-validate-packages.yml
         src/Directory.Packages.props
         src/Uno.Sdk/packages.json
+        src/Uno.Sdk/Tasks/ImplicitPackagesResolver.cs
+        src/Uno.Sdk/targets/Uno.Implicit.Packages.targets
+        src/Uno.Sdk/Sdk/Sdk.props.buildschema.json
 
     - template: templates/gitversion-run.yml
     - template: setup/.azure-devops-setup-commitsar.yml
