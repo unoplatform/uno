@@ -27,9 +27,9 @@ partial class TextBlock
 	//
 	// A plain TextBlock takes WinUI's default TextMode::DWriteLayout branch, which returns the first
 	// line's baseline straight from the layout metrics — measured from the content box, so padding is
-	// NOT included (WinUI adds padding separately, e.g. in GetActualHeight). Uno's kept ParsedText
-	// engine measures the same content box, so FirstLineBaseline matches directly (and returns 0
-	// before the first measure, matching WinUI's m_hasBeenMeasured guard).
+	// NOT included (WinUI adds padding separately, e.g. in GetActualHeight). Uno's layout measures the
+	// same content box, so FirstLineBaseline matches directly. Before the first measure the empty
+	// placeholder gives 20, where WinUI gives 0 (no layout yet, and m_hasBeenMeasured is false).
 	internal void GetBaselineOffset(out float pBaselineOffset)
 		=> pBaselineOffset = ParsedText.FirstLineBaseline;
 }

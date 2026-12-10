@@ -1113,7 +1113,7 @@ public class Given_TextBlock_ShapingCache
 		public IParsedText Create(Size availableSize, Inline[] inlines, FontDetails defaultFontDetails, UnicodeText.IFontCacheUpdateListener fontListener, Microsoft.UI.Xaml.Media.Brush defaultForeground, TextAlignment? textAlignment, out Size size)
 		{
 			size = default;
-			return ParsedText.Empty;
+			return EmptyParsedText.Instance;
 		}
 	}
 
