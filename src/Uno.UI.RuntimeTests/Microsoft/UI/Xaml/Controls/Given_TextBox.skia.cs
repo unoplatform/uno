@@ -10296,6 +10296,54 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(string.Empty, SUT.Text, "Alt+S should not insert any character.");
 		}
 
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaUIKit)] // Apple keyboard layouts have no AltGr
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26873")]
+		// Characters from the Polish (Programmer) and Hungarian layouts.
+		[DataRow(VirtualKey.Z, 'ż')]
+		[DataRow(VirtualKey.Y, '>')]
+		[DataRow(VirtualKey.X, 'ź')]
+		[DataRow(VirtualKey.C, 'ć')]
+		[DataRow(VirtualKey.V, '@')]
+		[DataRow(VirtualKey.A, 'ą')]
+		public async Task When_AltGr_Character_Shares_Shortcut_Key_Then_It_Is_Typed(VirtualKey key, char character)
+		{
+			if (DeviceTargetHelper.UsesAppleKeyboardLayout)
+			{
+				// WASM in a browser on an Apple device reports as SkiaWasm, so the attribute can't exclude it.
+				return;
+			}
+
+			using var _ = new TextBoxFeatureConfigDisposable();
+
+			var SUT = new TextBox();
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Focus(FocusState.Programmatic);
+				await WindowHelper.WaitForIdle();
+
+				foreach (var c in "abc")
+				{
+					SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.None, VirtualKeyModifiers.None, unicodeKey: c));
+					await WindowHelper.WaitForIdle();
+				}
+
+				// AltGr is reported as Ctrl+Alt.
+				SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, key, VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu, unicodeKey: character));
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("abc" + character, SUT.Text);
+				Assert.AreEqual(4, SUT.SelectionStart);
+				Assert.AreEqual(0, SUT.SelectionLength);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		private double DistancePointToSegment(Point p, Point a, Point b)
 		{
 			var ax = a.X; var ay = a.Y;
