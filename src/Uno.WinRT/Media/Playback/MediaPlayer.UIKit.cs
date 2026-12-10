@@ -520,6 +520,17 @@ namespace Windows.Media.Playback
 
 		public bool IsVideo { get; set; }
 
+		// Referenced by MediaTransportControls, which compiles against the reference API.
+		[Uno.NotImplemented]
+		public void PreviousTrack()
+		{
+		}
+
+		[Uno.NotImplemented]
+		public void NextTrack()
+		{
+		}
+
 		private void OnSeekCompleted(bool finished)
 		{
 			if (finished)

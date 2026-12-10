@@ -386,6 +386,17 @@ namespace Windows.Media.Playback
 
 		public bool IsVideo { get; set; }
 
+		// Referenced by MediaTransportControls, which compiles against the reference API.
+		[NotImplemented]
+		public void PreviousTrack()
+		{
+		}
+
+		[NotImplemented]
+		public void NextTrack()
+		{
+		}
+
 		internal void UpdateVideoStretch(VideoStretch stretch)
 		{
 			_currentStretch = stretch;
