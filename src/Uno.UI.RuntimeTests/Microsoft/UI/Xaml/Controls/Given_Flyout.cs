@@ -454,6 +454,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			finally
 			{
 				flyout.Hide();
+				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
 
