@@ -54,6 +54,48 @@ public class Given_CompositionGeometry
 		}
 	}
 
+	// Regression for #27042: CompositionRoundedRectangleGeometry and CompositionLineGeometry didn't
+	// expose their Vector2 properties as animatable, so animating them was silently ignored.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27042")]
+	// WinUI evaluates expressions in the compositor process, so the animated values aren't readable back.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_RoundedRectangle_And_Line_Animated_By_Expression()
+	{
+		var compositor = await GetCompositorAsync();
+
+		var rounded = compositor.CreateRoundedRectangleGeometry();
+		rounded.StartAnimation("Size", compositor.CreateExpressionAnimation("Vector2(240, 60)"));
+		rounded.StartAnimation("Offset", compositor.CreateExpressionAnimation("Vector2(5, 6)"));
+		rounded.StartAnimation("CornerRadius", compositor.CreateExpressionAnimation("Vector2(40, 40)"));
+
+		var subProperty = compositor.CreateRoundedRectangleGeometry();
+		subProperty.StartAnimation("CornerRadius.X", compositor.CreateExpressionAnimation("12"));
+
+		var line = compositor.CreateLineGeometry();
+		line.StartAnimation("Start", compositor.CreateExpressionAnimation("Vector2(1, 2)"));
+		line.StartAnimation("End", compositor.CreateExpressionAnimation("Vector2(3, 4)"));
+
+		try
+		{
+			Assert.AreEqual(new Vector2(240, 60), rounded.Size);
+			Assert.AreEqual(new Vector2(5, 6), rounded.Offset);
+			Assert.AreEqual(new Vector2(40, 40), rounded.CornerRadius);
+			Assert.AreEqual(new Vector2(12, 0), subProperty.CornerRadius);
+			Assert.AreEqual(new Vector2(1, 2), line.Start);
+			Assert.AreEqual(new Vector2(3, 4), line.End);
+		}
+		finally
+		{
+			rounded.StopAnimation("Size");
+			rounded.StopAnimation("Offset");
+			rounded.StopAnimation("CornerRadius");
+			subProperty.StopAnimation("CornerRadius.X");
+			line.StopAnimation("Start");
+			line.StopAnimation("End");
+		}
+	}
+
 	// Regression: CompositionSpriteShape.StrokeDashArray returned null until assigned, so
 	// LottieGen output doing `shape.StrokeDashArray.Add(...)` threw a NullReferenceException.
 	// WinUI returns a live, mutable collection.
