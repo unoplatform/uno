@@ -155,11 +155,14 @@ Solution: Move your Uno solution/project(s) to a different location, one that is
 
 The DevServer package (Uno.WinUI.DevServer or Uno.UI.DevServer) is intended for development builds only and provides features such as Hot Reload and Remote Control debugging. These features should not be included in optimized/release builds.
 
+The `Uno.Sdk` reports a variation of this error when an optimized build finds the DevServer, Hot Design or App MCP package in the restored package graph while the project does not reference it. `Uno.Sdk` only adds these packages to non-optimized (Debug) restores, but NuGet restore is not per-configuration: `obj/project.assets.json` is shared by all configurations. A Debug restore (e.g. `dotnet restore`, or an IDE restoring for another configuration) followed by `dotnet build -c Release --no-restore` therefore leaves those packages in the build.
+
 To fix this issue:
 
+- If the project doesn't reference the package, restore again with the configuration being built: build without `--no-restore`, or run `dotnet restore -p:Configuration=Release` (passing the same properties as the build). If the error persists, a referenced project or package references it
 - If you're building for release, remove the `PackageReference` to `Uno.WinUI.DevServer` or `Uno.UI.DevServer` from your project file
 - If you need to keep the package reference, set `<Optimize>false</Optimize>` in your project configuration
-- Consider using conditional package references that only include DevServer in Debug configuration:
+- Consider using conditional package references that only include DevServer in Debug configuration (restore with the configuration you build, as above):
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
