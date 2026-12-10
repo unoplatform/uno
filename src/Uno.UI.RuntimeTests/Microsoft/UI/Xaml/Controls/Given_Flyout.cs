@@ -419,6 +419,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Background = new SolidColorBrush(Colors.Tomato),
 			};
 			var flyout = new Flyout { Content = content };
+#if WINAPPSDK
+			flyout.ShouldConstrainToRootBounds = true;
+#endif
 			var target = new Border
 			{
 				Width = 100,
