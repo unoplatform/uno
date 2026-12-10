@@ -13,7 +13,7 @@ internal enum ComparisonStatus
 
 	Removed,
 
-	/// <summary>Differs, but the image also changed across recent baselines: likely nondeterministic.</summary>
+	/// <summary>Differs, but the capture never settled or also changed across recent baselines: likely nondeterministic.</summary>
 	Unstable,
 }
 

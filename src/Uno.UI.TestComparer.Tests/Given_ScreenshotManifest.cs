@@ -77,6 +77,46 @@ public class Given_ScreenshotManifest
 		manifest.Images.Keys.Should().BeEquivalentTo("One.png");
 	}
 
+	[TestMethod]
+	public void When_Capture_Listed_As_Unstable_Then_Entry_Is_Flagged()
+	{
+		var root = TestImages.CreateTempDirectory();
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Spinner.png");
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Static.png");
+		File.WriteAllLines(Path.Join(root, "UITests-1", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
+
+		var manifest = ScreenshotManifest.Build(root);
+
+		manifest.Images["Spinner.png"].Unstable.Should().BeTrue();
+		manifest.Images["Static.png"].Unstable.Should().BeFalse();
+	}
+
+	[TestMethod]
+	public void When_Unstable_List_Is_In_Another_Folder_Then_It_Does_Not_Apply()
+	{
+		var root = TestImages.CreateTempDirectory();
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-1/Spinner.png");
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "UITests-2/Other.png");
+		File.WriteAllLines(Path.Join(root, "UITests-2", ScreenshotManifest.UnstableCapturesFileName), ["Spinner.png"]);
+
+		var manifest = ScreenshotManifest.Build(root);
+
+		manifest.Images["Spinner.png"].Unstable.Should().BeFalse();
+	}
+
+	[TestMethod]
+	public void When_Png_Is_Unreadable_Then_It_Is_Skipped()
+	{
+		var root = TestImages.CreateTempDirectory();
+		TestImages.Solid(3, 3, 9, 9, 9).Save(root, "Good.png");
+		File.WriteAllBytes(Path.Join(root, "Broken.png"), []);
+
+		var manifest = ScreenshotManifest.Build(root);
+
+		manifest.Images.Keys.Should().BeEquivalentTo("Good.png");
+		manifest.Unreadable.Should().BeEquivalentTo("Broken.png");
+	}
+
 	private static byte[] Encode(RgbaImage image, SKPngEncoderFilterFlags filters, int zlibLevel)
 	{
 		using var bitmap = image.ToBitmap();

@@ -41,7 +41,14 @@ internal static class ScreenshotComparison
 			}
 		}
 
-		var removed = baseline.Manifest.Images.Where(p => !current.Images.ContainsKey(p.Key)).ToList();
+		// A screenshot whose capture failed is missing from the current images, but it wasn't removed.
+		var unreadable = current.Unreadable.ToHashSet(StringComparer.Ordinal);
+		foreach (var (name, entry) in baseline.Manifest.Images.Where(p => unreadable.Contains(p.Key)))
+		{
+			entries.Add(new() { Name = name, Status = ComparisonStatus.Unstable, TotalPixels = entry.Width * entry.Height });
+		}
+
+		var removed = baseline.Manifest.Images.Where(p => !current.Images.ContainsKey(p.Key) && !unreadable.Contains(p.Key)).ToList();
 		await Parallel.ForEachAsync(removed, new ParallelOptions { MaxDegreeOfParallelism = options.Parallelism, CancellationToken = ct }, async (pair, token) =>
 		{
 			var before = await baseline.Images.GetAsync(pair.Value, token);
@@ -92,7 +99,10 @@ internal static class ScreenshotComparison
 		};
 	}
 
-	// Changed across recent baselines, or flipped back to an older one: the sample renders nondeterministically.
+	// Never settled while captured, changed across recent baselines, or flipped back to an older one:
+	// the sample renders nondeterministically.
 	private static bool IsUnstable(IReadOnlyList<ScreenshotManifest> history, string name, ManifestEntry baseline, ManifestEntry current)
-		=> history.Any(older => older.Images.TryGetValue(name, out var entry) && (entry.Hash != baseline.Hash || entry.Hash == current.Hash));
+		=> baseline.Unstable
+			|| current.Unstable
+			|| history.Any(older => older.Images.TryGetValue(name, out var entry) && (entry.Hash != baseline.Hash || entry.Hash == current.Hash));
 }

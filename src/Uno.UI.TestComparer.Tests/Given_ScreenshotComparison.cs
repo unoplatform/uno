@@ -90,6 +90,36 @@ public class Given_ScreenshotComparison
 	}
 
 	[TestMethod]
+	public async Task When_Current_Capture_Never_Settled_Then_It_Is_Unstable()
+	{
+		File.WriteAllLines(Path.Join(_currentRoot, "UITests-2", ScreenshotManifest.UnstableCapturesFileName), ["Changed.png"]);
+
+		var report = await RunAsync(new ComparisonOptions());
+
+		report.Entries.Single(e => e.Name == "Changed.png").Status.Should().Be(ComparisonStatus.Unstable);
+	}
+
+	[TestMethod]
+	public async Task When_Baseline_Capture_Never_Settled_Then_It_Is_Unstable()
+	{
+		File.WriteAllLines(Path.Join(_baselineRoot, "UITests-1", ScreenshotManifest.UnstableCapturesFileName), ["Changed.png"]);
+
+		var report = await RunAsync(new ComparisonOptions());
+
+		report.Entries.Single(e => e.Name == "Changed.png").Status.Should().Be(ComparisonStatus.Unstable);
+	}
+
+	[TestMethod]
+	public async Task When_Current_Screenshot_Is_Unreadable_Then_It_Is_Unstable_Not_Removed()
+	{
+		File.WriteAllBytes(Path.Join(_currentRoot, "UITests-2", "Removed.png"), []);
+
+		var report = await RunAsync(new ComparisonOptions());
+
+		report.Entries.Single(e => e.Name == "Removed.png").Status.Should().Be(ComparisonStatus.Unstable);
+	}
+
+	[TestMethod]
 	public async Task When_No_Baseline_Then_Nothing_Is_Reported_As_Changed()
 	{
 		var report = await ScreenshotComparison.RunAsync(
