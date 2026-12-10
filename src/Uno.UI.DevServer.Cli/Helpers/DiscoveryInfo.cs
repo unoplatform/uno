@@ -50,14 +50,21 @@ public sealed class DiscoveryInfo
 	public string? GlobalJsonPath { get; init; }
 
 	/// <summary>
-	/// Gets the source used to resolve the Uno SDK (e.g. global.json, project).
+	/// Gets where the Uno SDK version came from: project, global.json, environment or command-line.
 	/// </summary>
 	public string? UnoSdkSource { get; init; }
 
 	/// <summary>
-	/// Gets the path associated with the Uno SDK source (e.g. global.json or project file).
+	/// Gets the project or global.json the Uno SDK version came from, or the environment variable or flag that gave it.
 	/// </summary>
 	public string? UnoSdkSourcePath { get; init; }
+
+	/// <summary>
+	/// Gets why no Uno SDK version could be used, e.g. none is pinned, or the projects pin different ones.
+	/// </summary>
+	public string? UnoSdkError { get; init; }
+
+	internal UnoSdkProblem UnoSdkProblem { get; init; }
 
 	/// <summary>
 	/// Gets the Uno SDK package id (Uno.Sdk or Uno.Sdk.Private).

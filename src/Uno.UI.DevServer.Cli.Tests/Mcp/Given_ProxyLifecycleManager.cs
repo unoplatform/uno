@@ -1357,6 +1357,7 @@ public class Given_ProxyLifecycleManager
 		ProxyLifecycleManager.IsWorkspaceMutationPath(Path.Combine(Path.GetTempPath(), "repo", "global.json")).Should().BeTrue();
 		ProxyLifecycleManager.IsWorkspaceMutationPath(Path.Combine(Path.GetTempPath(), "repo", "App.sln")).Should().BeTrue();
 		ProxyLifecycleManager.IsWorkspaceMutationPath(Path.Combine(Path.GetTempPath(), "repo", "App.slnx")).Should().BeTrue();
+		ProxyLifecycleManager.IsWorkspaceMutationPath(Path.Combine(Path.GetTempPath(), "repo", "App", "App.csproj")).Should().BeTrue("its Sdk attribute can pin the Uno.Sdk version");
 		ProxyLifecycleManager.IsWorkspaceMutationPath(Path.Combine(Path.GetTempPath(), "repo", "README.md")).Should().BeFalse();
 		ProxyLifecycleManager.IsWorkspaceMutationPath(null).Should().BeFalse();
 	}
@@ -1923,6 +1924,98 @@ public class Given_ProxyLifecycleManager
 
 			GetPrivateField<Task?>(monitor, "_monitor").Should().BeNull();
 			GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
+		}
+		finally
+		{
+			if (subject is not null)
+			{
+				await StopWatcherAndMonitorAsync(subject);
+			}
+
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("global.json", "{ \"msbuild-sdks\": ")]
+	[DataRow("App.slnx", "<Solution>")]
+	[DataRow("App.csproj", "<Project Sdk=\"Uno.Sdk\">")]
+	[Description("A file that can't be read, e.g. half written, keeps the running DevServer; once it can be read again, its content applies")]
+	public async Task WhenAWorkspaceFileCannotBeRead_TheSessionIsKeptUntilItCan(string fileName, string brokenContent)
+	{
+		var root = CreateTempDirectory();
+		ProxyLifecycleManager? subject = null;
+
+		try
+		{
+			var workspace = await CreateUnoWorkspaceAsync(root, "src", "App.slnx", "6.6.0-dev.1");
+			await File.WriteAllTextAsync(Path.Combine(workspace, "App.slnx"), """<Solution><Project Path="App.csproj" /></Solution>""");
+			await File.WriteAllTextAsync(Path.Combine(workspace, "App.csproj"), """<Project Sdk="Uno.Sdk" />""");
+			var resolvedWorkspace = await new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance).ResolveAsync(root);
+			resolvedWorkspace.UnoSdkVersion.Should().Be("6.6.0-dev.1");
+
+			var created = CreateSubject();
+			subject = created.Subject;
+			SetPrivateField(subject, "_currentDirectory", root);
+			SetPrivateField(subject, "_devServerPort", 0);
+			SetPrivateField(subject, "_forwardedArgs", new List<string>());
+			await subject.ApplyWorkspaceResolutionAsync(resolvedWorkspace, WorkspaceTransitionTrigger.FileSystem);
+
+			var brokenFile = Path.Combine(workspace, fileName);
+			var content = await File.ReadAllTextAsync(brokenFile);
+			await File.WriteAllTextAsync(brokenFile, brokenContent);
+			await subject.ReevaluateWorkspaceAsync(WorkspaceTransitionTrigger.FileSystem);
+
+			created.HealthService.DevServerStarted.Should().BeTrue();
+			GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").Should().BeSameAs(resolvedWorkspace);
+
+			await File.WriteAllTextAsync(brokenFile, content);
+			await File.WriteAllTextAsync(Path.Combine(workspace, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.6.0-dev.2"}}""");
+			await subject.ReevaluateWorkspaceAsync(WorkspaceTransitionTrigger.FileSystem);
+
+			GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").UnoSdkVersion.Should().Be("6.6.0-dev.2");
+		}
+		finally
+		{
+			if (subject is not null)
+			{
+				await StopWatcherAndMonitorAsync(subject);
+			}
+
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	[TestMethod]
+	[Description("The files that decide the version can be outside the workspace folder: a project the solution lists from elsewhere, or a global.json above it")]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task WhenAFileOutsideTheWorkspaceChangesTheVersion_ItIsSeen(bool isProject)
+	{
+		var root = CreateTempDirectory();
+		ProxyLifecycleManager? subject = null;
+
+		try
+		{
+			var workspace = Path.Combine(root, "src");
+			var changed = isProject ? Path.Combine(root, "shared", "App.csproj") : Path.Combine(root, "global.json");
+			Directory.CreateDirectory(workspace);
+			Directory.CreateDirectory(Path.Combine(root, "shared"));
+			await File.WriteAllTextAsync(Path.Combine(root, "shared", "App.csproj"), isProject ? """<Project Sdk="Uno.Sdk/6.6.0-dev.1" />""" : """<Project Sdk="Uno.Sdk" />""");
+			await File.WriteAllTextAsync(Path.Combine(root, "global.json"), isProject ? "{}" : """{"msbuild-sdks":{"Uno.Sdk":"6.6.0-dev.1"}}""");
+			await File.WriteAllTextAsync(Path.Combine(workspace, "App.slnx"), """<Solution><Project Path="../shared/App.csproj" /></Solution>""");
+			var resolvedWorkspace = await new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance).ResolveAsync(workspace);
+
+			subject = CreateSubject().Subject;
+			SetPrivateField(subject, "_currentDirectory", workspace);
+			SetPrivateField(subject, "_devServerPort", 0);
+			SetPrivateField(subject, "_forwardedArgs", new List<string>());
+			await subject.ApplyWorkspaceResolutionAsync(resolvedWorkspace, WorkspaceTransitionTrigger.FileSystem);
+			GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").UnoSdkVersion.Should().Be("6.6.0-dev.1");
+
+			await File.WriteAllTextAsync(changed, (await File.ReadAllTextAsync(changed)).Replace("dev.1", "dev.2"));
+
+			await WaitUntilAsync(() => GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").UnoSdkVersion == "6.6.0-dev.2");
 		}
 		finally
 		{

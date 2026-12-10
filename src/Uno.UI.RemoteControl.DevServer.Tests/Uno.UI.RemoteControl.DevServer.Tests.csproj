@@ -60,7 +60,8 @@
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\ProcessChainEntry.cs" Link="Helpers\ProcessChainEntry.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\SolutionFileFinder.cs" Link="Helpers\SolutionFileFinder.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\ISolutionFileFinder.cs" Link="Helpers\ISolutionFileFinder.cs" />
-		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\GlobalJsonLocator.cs" Link="Helpers\GlobalJsonLocator.cs" />
+		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\UnoSdkVersionResolver.cs" Link="Helpers\UnoSdkVersionResolver.cs" />
+		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\WorkspaceUnoSdkResolver.cs" Link="Helpers\WorkspaceUnoSdkResolver.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\IWorkspaceResolver.cs" Link="Helpers\IWorkspaceResolver.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\PathComparison.cs" Link="Helpers\PathComparison.cs" />
 		<Compile Include="..\Uno.UI.DevServer.Cli\Helpers\WorkspaceResolver.cs" Link="Helpers\WorkspaceResolver.cs" />

@@ -30,12 +30,12 @@ internal class ProxyLifecycleManager
 		Name = "uno_app_select_solution",
 		Description =
 			"Selects the Uno solution the DevServer serves for this session and (re)starts the DevServer for it. "
-			+ "Accepts the absolute local path of any existing .sln or .slnx whose nearest global.json declares the Uno SDK, "
+			+ "Accepts the absolute local path of any existing .sln or .slnx with an Uno.Sdk version, pinned in its projects' Sdk attribute or in the nearest global.json, "
 			+ "inside or outside the current workspace; uno_health lists the discovered candidateSolutions as suggestions. "
 			+ "The selection stays in place until another one is made. Use it when uno_health reports WorkspaceAmbiguous or to change solutions. "
 			+ "Pass forceRestart=true to force a restart even when the same solution is already selected.",
 		InputSchema = JsonSerializer.Deserialize<JsonElement>(
-			"""{"type":"object","required":["solutionPath"],"properties":{"solutionPath":{"type":"string","description":"Absolute path to the .sln or .slnx file to use for this session."},"forceRestart":{"type":"boolean","description":"When true, forces a full DevServer restart even if the solution is already selected. Useful after external changes such as editing global.json or running dotnet restore."}}}"""),
+			"""{"type":"object","required":["solutionPath"],"properties":{"solutionPath":{"type":"string","description":"Absolute path to the .sln or .slnx file to use for this session."},"forceRestart":{"type":"boolean","description":"When true, forces a full DevServer restart even if the solution is already selected. Useful after external changes such as changing the Uno.Sdk version or running dotnet restore."}}}"""),
 		Annotations = new() { Title = "Select Solution", IdempotentHint = false, ReadOnlyHint = false, OpenWorldHint = false },
 	};
 
@@ -90,6 +90,7 @@ internal class ProxyLifecycleManager
 	private string[] _roots = [];
 	private FileSystemWatcher? _workspaceMutationWatcher;
 	private string? _workspaceMutationWatcherRoot;
+	private readonly FileSetWatcher _outsideFilesWatcher;
 	private CancellationTokenSource? _workspaceMutationDebounceCts;
 	// Tracks whether any relevant filesystem mutation happened since the
 	// last resolved snapshot.
@@ -121,6 +122,8 @@ internal class ProxyLifecycleManager
 			ResolutionKind = workspaceResolution.ResolutionKind,
 			SelectionSource = workspaceResolution.SelectionSource,
 			IsExplicitSolutionSelection = workspaceResolution.IsExplicitSolutionSelection,
+			UnoSdkError = workspaceResolution.UnoSdkError,
+			UnoSdkProblem = workspaceResolution.UnoSdkProblem,
 			CandidateSolutions = workspaceResolution.CandidateSolutions.Count > 0
 				? workspaceResolution.CandidateSolutions
 				: null,
@@ -147,6 +150,13 @@ internal class ProxyLifecycleManager
 		_workspaceResolver = workspaceResolver;
 		_solutionFileFinder = solutionFileFinder ?? new FileSystemSolutionFileFinder();
 		_workspaceMutationWatcherFactory = workspaceMutationWatcherFactory ?? (root => new FileSystemWatcher(root));
+		_outsideFilesWatcher = new FileSetWatcher(
+			path =>
+			{
+				_logger.LogTrace("Workspace mutation detected outside the workspace folder for {Path}", path);
+				ScheduleWorkspaceReevaluation();
+			},
+			(folder, e) => _logger.LogDebug(e, "Not watching {Folder}", folder));
 	}
 
 	internal ConnectionState ConnectionState => _connectionState;
@@ -295,8 +305,8 @@ internal class ProxyLifecycleManager
 		{
 			return CreateRejectedSelectionResult(
 				normalizedSolutionPath,
-				"The DevServer cannot start for this solution: no global.json declaring an Uno SDK applies to it.",
-				[DiscoveryIssueMapper.MapUnresolvedSelection(normalizedSolutionPath, selectionIsKept: false)]);
+				"The DevServer cannot start for this solution: no Uno.Sdk version applies to it.",
+				[DiscoveryIssueMapper.MapUnresolvedSelection(normalizedSolutionPath, selectionIsKept: false, nextResolution.UnoSdkProblem, nextResolution.UnoSdkError)]);
 		}
 
 		var previousResolution = _workspaceResolution;
@@ -437,6 +447,24 @@ internal class ProxyLifecycleManager
 		var nextResolution = GetSelectedSolution(_workspaceResolution) is { } selectedSolution
 			? await ReevaluateSelectedSolutionAsync(selectedSolution)
 			: await _workspaceResolver.ResolveAsync(workspaceRoot);
+
+		// A file being written, or broken by an edit, doesn't mean the Uno.Sdk is gone: its next change reevaluates again.
+		// A file that couldn't be read when the workspace was resolved either must not freeze it.
+		if (_workspaceResolution is { IsResolved: true, SelectedSolutionPath: { } currentSolution }
+			&& nextResolution.UnreadableSolutions.FirstOrDefault(solution => PathComparison.PathsEqual(solution.SolutionPath, currentSolution)) is { } unreadable
+			&& !_workspaceResolution.UnreadableSolutions.Contains(unreadable))
+		{
+			_logger.LogWarning("Keeping the current workspace {Workspace} until its files can be read: {Reason}", _workspaceResolution.EffectiveWorkspaceDirectory, unreadable.Error);
+			return;
+		}
+
+		if (!nextResolution.IsResolved && _workspaceResolution is { IsResolved: true } && GetSelectedSolution(_workspaceResolution) is { } unresolvedSolution)
+		{
+			_logger.LogWarning(
+				"The selected solution {Solution} no longer resolves (deleted, or no Uno.Sdk version applies to it anymore); its DevServer is stopped until it does.",
+				unresolvedSolution);
+		}
+
 		await ApplyWorkspaceResolutionAsync(nextResolution, trigger, ct: ct);
 	}
 
@@ -453,28 +481,17 @@ internal class ProxyLifecycleManager
 	{
 		// The suggestions keep coming from where the session was when the solution was selected.
 		var suggestionsRoot = _workspaceResolution?.RequestedWorkingDirectory ?? Path.GetDirectoryName(selectedSolution) ?? selectedSolution;
-		var nextResolution = await _workspaceResolver.ResolveSolutionAsync(suggestionsRoot, selectedSolution);
-		if (nextResolution.IsResolved)
-		{
-			return nextResolution;
-		}
 
-		// Unresolved but still selected (the resolver keeps the path): the session degrades, and starts again on this
+		// When unresolved, it stays selected (the resolver keeps the path): the session degrades, and starts again on this
 		// solution once it is back.
-		if (_workspaceResolution?.IsResolved == true)
-		{
-			_logger.LogWarning(
-				"The selected solution {Solution} no longer resolves (deleted, or its global.json no longer declares an Uno SDK); its DevServer is stopped until it does.",
-				selectedSolution);
-		}
-
-		return nextResolution;
+		return await _workspaceResolver.ResolveSolutionAsync(suggestionsRoot, selectedSolution);
 	}
 
 	/// <summary>
 	/// Where to watch a selected solution: its workspace while it resolves; otherwise the folder of the nearest
 	/// global.json above it (whose Uno SDK may come back), or the nearest folder that still exists (the solution's own
-	/// folder may be gone, e.g. during a branch switch), so restoring it is seen and restarts the session.
+	/// folder may be gone, e.g. during a branch switch), so restoring it, or pinning the Uno.Sdk in one of its projects,
+	/// is seen and restarts the session.
 	/// </summary>
 	private static string GetSelectedSolutionObservationRoot(WorkspaceResolution? resolution, string selectedSolution)
 	{
@@ -484,7 +501,7 @@ internal class ProxyLifecycleManager
 		}
 
 		var solutionDirectory = Path.GetDirectoryName(selectedSolution) ?? selectedSolution;
-		if (GlobalJsonLocator.FindGlobalJson(solutionDirectory) is { } globalJsonPath
+		if (UnoSdkVersionResolver.FindGlobalJson(solutionDirectory) is { } globalJsonPath
 			&& Path.GetDirectoryName(globalJsonPath) is { } globalJsonDirectory)
 		{
 			return globalJsonDirectory;
@@ -629,7 +646,9 @@ internal class ProxyLifecycleManager
 		var fileName = Path.GetFileName(path);
 		return string.Equals(fileName, "global.json", StringComparison.OrdinalIgnoreCase)
 			|| string.Equals(fileName, "project.assets.json", StringComparison.OrdinalIgnoreCase)
-			|| SolutionFileFinder.IsSolutionFile(path);
+			|| SolutionFileFinder.IsSolutionFile(path)
+			// A project's Sdk attribute can pin the Uno.Sdk version.
+			|| UnoSdkVersionResolver.IsDotNetProject(path);
 	}
 
 	private string? GetRootPath(string rootUri)
@@ -840,6 +859,7 @@ internal class ProxyLifecycleManager
 				_workspaceMutationWatcherRoot = workspaceRoot;
 
 				_logger.LogTrace("Started workspace mutation watcher for {WorkspaceRoot}", workspaceRoot);
+				WatchFilesOutsideRoot(workspaceRoot);
 			}
 			catch (Exception ex)
 			{
@@ -867,6 +887,21 @@ internal class ProxyLifecycleManager
 		}
 	}
 
+	/// <summary>
+	/// Watches the files that decide the Uno.Sdk version from outside <paramref name="workspaceRoot"/>: a project the
+	/// solution lists from another folder, or a global.json above it.
+	/// </summary>
+	private void WatchFilesOutsideRoot(string workspaceRoot)
+	{
+		var files = (_workspaceResolution?.WatchedFiles ?? []).Where(file => !IsPathWithinRoot(file, workspaceRoot)).ToList();
+
+		// Enabling a watcher can block, as for the root's.
+		if (!Task.Run(() => _outsideFilesWatcher.Watch(files)).Wait(TimeSpan.FromSeconds(10)))
+		{
+			_logger.LogWarning("Watching the files outside {WorkspaceRoot} timed out; their changes may not be seen", workspaceRoot);
+		}
+	}
+
 	internal ValueTask StopWorkspaceMutationWatcherAsync()
 	{
 		var debounceCts = Interlocked.Exchange(ref _workspaceMutationDebounceCts, null);
@@ -891,6 +926,7 @@ internal class ProxyLifecycleManager
 			_workspaceMutationWatcherRoot = null;
 		}
 
+		_outsideFilesWatcher.Watch([]);
 		watcherToDispose?.Dispose();
 		return ValueTask.CompletedTask;
 	}
@@ -922,6 +958,11 @@ internal class ProxyLifecycleManager
 			_logger.LogTrace("Workspace mutation detected for {Path} ({ChangeType})", args.FullPath, args.ChangeType);
 		}
 
+		ScheduleWorkspaceReevaluation();
+	}
+
+	private void ScheduleWorkspaceReevaluation()
+	{
 		Interlocked.Increment(ref _workspaceMutationGeneration);
 		var debounceCts = ReplaceWorkspaceMutationDebounceSource(ref _workspaceMutationDebounceCts);
 
@@ -1105,13 +1146,14 @@ internal class ProxyLifecycleManager
 	private async Task EnsureWorkspaceMutationWatcherMatchesCurrentRootAsync()
 	{
 		var expectedRoot = GetWorkspaceObservationRoot();
-		if (PathComparison.PathsEqual(_workspaceMutationWatcherRoot, expectedRoot))
-		{
-			return;
-		}
-
 		try
 		{
+			if (_workspaceMutationWatcherRoot is { } watchedRoot && PathComparison.PathsEqual(watchedRoot, expectedRoot))
+			{
+				WatchFilesOutsideRoot(watchedRoot);
+				return;
+			}
+
 			await StopWorkspaceMutationWatcherAsync();
 			StartWorkspaceMutationWatcher();
 		}
