@@ -8,13 +8,21 @@ namespace Uno.UI.Tasks.Tests;
 /// A single-project Uno app written to a test directory, with an offline feed of stub packages, which the tests
 /// evaluate, restore and build with <c>dotnet msbuild</c> out of process.
 /// </summary>
+/// <remarks>
+/// By default the app imports the SDK from this repository's source tree, and msbuild runs from the repository root.
+/// With <see cref="UnoSdkTestAppOptions.PackedSdk"/>, it resolves the packed SDK from the feed through its
+/// <c>Sdk</c> attribute instead, and msbuild runs from the test directory, outside the repository.
+/// </remarks>
 internal sealed class UnoSdkTestApp
 {
-	private UnoSdkTestApp(string project, string[] targetFrameworks, LocalPackageFeed feed)
+	private readonly string _workingDirectory;
+
+	private UnoSdkTestApp(string project, string[] targetFrameworks, LocalPackageFeed feed, string workingDirectory)
 	{
 		Project = project;
 		TargetFrameworks = targetFrameworks;
 		Feed = feed;
+		_workingDirectory = workingDirectory;
 	}
 
 	public string Project { get; }
@@ -29,6 +37,7 @@ internal sealed class UnoSdkTestApp
 	public static UnoSdkTestApp Write(string directory, string targetFrameworks, UnoSdkTestAppOptions? options = null)
 	{
 		options ??= new();
+		var feed = new LocalPackageFeed(directory);
 		var app = Directory.CreateDirectory(Path.Join(directory, "App")).FullName;
 		if (options.CentralVersions)
 		{
@@ -42,20 +51,32 @@ internal sealed class UnoSdkTestApp
 
 		var frameworks = targetFrameworks.Split(';').Select(BuiltUnoSdk.TargetFramework).ToArray();
 		var project = Path.Join(app, "App.csproj");
-		new XDocument(new XElement("Project",
-			BuiltUnoSdk.UsingTasks(),
-			new XElement("Import", new XAttribute("Project", RepositoryPaths.Get("src", "Uno.Sdk", "Sdk", "Sdk.props"))),
+		var content = new XElement("Project",
 			new XElement("PropertyGroup",
 				new XElement(frameworks.Length == 1 ? "TargetFramework" : "TargetFrameworks", string.Join(';', frameworks)),
 				new XElement("OutputType", "Exe"),
 				new XElement("UnoSingleProject", "true"),
 				options.UnoFeatures is null ? null : new XElement("UnoFeatures", options.UnoFeatures),
 				new XElement("NuGetAudit", "false"),
-				new XElement("RestorePackagesPath", Path.Join(directory, "packages"))),
-			new XElement("ItemGroup", options.References),
-			new XElement("Import", new XAttribute("Project", RepositoryPaths.Get("src", "Uno.Sdk", "Sdk", "Sdk.targets")))))
-			.Save(project);
-		return new UnoSdkTestApp(project, frameworks, new LocalPackageFeed(directory));
+				new XElement("RestorePackagesPath", feed.PackagesFolder)),
+			new XElement("ItemGroup", options.References));
+		File.WriteAllText(Path.Join(app, "Program.cs"), "static class Program { static void Main() { } }");
+
+		if (options.PackedSdk is { } sdk)
+		{
+			feed.AddPackage(sdk.Package);
+			content.Add(new XAttribute("Sdk", options.SdkVersionInProject ? $"{PackedUnoSdk.PackageId}/{sdk.Version}" : PackedUnoSdk.PackageId));
+			new XDocument(content).Save(project);
+			return new UnoSdkTestApp(project, frameworks, feed, directory);
+		}
+
+		content.AddFirst(
+			BuiltUnoSdk.UsingTasks(),
+			new XElement("Import", new XAttribute("Project", RepositoryPaths.Get("src", "Uno.Sdk", "Sdk", "Sdk.props"))));
+		content.Add(new XElement("Import", new XAttribute("Project", RepositoryPaths.Get("src", "Uno.Sdk", "Sdk", "Sdk.targets"))));
+		new XDocument(content).Save(project);
+		// From the repository root, so its global.json picks the SDK.
+		return new UnoSdkTestApp(project, frameworks, feed, RepositoryPaths.Root);
 	}
 
 	/// <summary>The package references and central versions each target framework has once the SDK added its own.</summary>
@@ -109,9 +130,12 @@ internal sealed class UnoSdkTestApp
 		return [.. assets.RootElement.GetProperty("libraries").EnumerateObject().Select(library => library.Name)];
 	}
 
-	// From the repository root, so its global.json picks the SDK.
+	/// <summary>Builds the app, once restored.</summary>
+	public DotnetMSBuild.Result Build(params string[] arguments)
+		=> Run([Project, "-t:Build", .. arguments]);
+
 	private DotnetMSBuild.Result Run(IEnumerable<string> arguments)
-		=> DotnetMSBuild.Run(RepositoryPaths.Root, arguments);
+		=> DotnetMSBuild.Run(_workingDirectory, arguments, new Dictionary<string, string> { ["NUGET_PACKAGES"] = Feed.PackagesFolder });
 
 	private static JsonDocument ParseOutput(DotnetMSBuild.Result result)
 	{
@@ -147,4 +171,13 @@ internal sealed record UnoSdkTestAppOptions
 
 	/// <summary>The project's <c>UnoFeatures</c>, if any.</summary>
 	public string? UnoFeatures { get; init; }
+
+	/// <summary>The packed SDK to resolve through the project's <c>Sdk</c> attribute, rather than importing the source tree's.</summary>
+	public PackedUnoSdk? PackedSdk { get; init; }
+
+	/// <summary>
+	/// With <see cref="PackedSdk"/>, whether the <c>Sdk</c> attribute carries the version (<c>Uno.Sdk.Private/x.y.z</c>)
+	/// or leaves it to <c>global.json</c>.
+	/// </summary>
+	public bool SdkVersionInProject { get; init; } = true;
 }

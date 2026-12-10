@@ -9,7 +9,8 @@ internal static class DotnetMSBuild
 {
 	private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
-	public static Result Run(string workingDirectory, IEnumerable<string> arguments)
+	/// <param name="environment">Variables to set for msbuild, on top of the test host's.</param>
+	public static Result Run(string workingDirectory, IEnumerable<string> arguments, IReadOnlyDictionary<string, string>? environment = null)
 	{
 		var startInfo = new ProcessStartInfo("dotnet")
 		{
@@ -25,6 +26,10 @@ internal static class DotnetMSBuild
 		startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 		// Keeps the first-run banner of a fresh SDK out of stdout, which -getProperty/-getItem callers parse as JSON.
 		startInfo.Environment["DOTNET_NOLOGO"] = "1";
+		foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+		{
+			startInfo.Environment[name] = value;
+		}
 
 		using var process = Process.Start(startInfo)!;
 		var stdout = process.StandardOutput.ReadToEndAsync();
