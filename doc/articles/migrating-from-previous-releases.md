@@ -79,6 +79,9 @@ API and changes a few signatures to match WinUI:
 - `CarouselPanel` and `ItemsStackPanel` no longer declare their own `MeasureOverride` and
   `ArrangeOverride`, and `ListViewBase` no longer overrides `OnDataContextChanged` and
   `OnItemsSourceChanged`. Code that overrides them in a subclass and calls `base` still compiles.
+- `VirtualizingStackPanel` derives from `ModernCollectionBasePanel`, like `CarouselPanel`, and no
+  longer from `OrientedVirtualizingPanel` and `VirtualizingPanel`, whose members were not
+  implemented. Code that casts it to either type needs to use `VirtualizingStackPanel` or `Panel`.
 - Several overrides take the WinUI parameter names (for example `ScrollViewer.OnKeyDown(e)` and
   `ItemsPresenter.MeasureOverride(availableSize)`), which only matters for callers using named
   arguments.
