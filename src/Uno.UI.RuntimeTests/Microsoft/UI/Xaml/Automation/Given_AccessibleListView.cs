@@ -766,7 +766,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			{
 				listView.UpdateLayout();
 			}
-			await TestServices.WindowHelper.WaitForIdle();
+
+			// On WinUI the idle queue can drain before the layout tick realizes the inserted item's container.
+			await UITestHelper.WaitFor(() => listView.ContainerFromItem("Inserted") is not null, timeoutMS: 5000, message: "Timed out waiting for the inserted item's container.");
 
 			var names = new List<string>();
 			foreach (var child in peer.GetChildren())
