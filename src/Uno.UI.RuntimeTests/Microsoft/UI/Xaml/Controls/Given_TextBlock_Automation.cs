@@ -371,6 +371,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(lines[0], line.GetText(-1), "The first line again");
 		}
 
+		// Wrapping breaks after a hyphen between letters, and never before a hyphen (UAX #14 LB21: no break before HY), so
+		// "$123-" stays whole whether or not the number breaks after it. Each block is narrower than its text and a little
+		// wider than its first part.
+		[TestMethod]
+		[DataRow("Alpha-Beta", "Alpha-", true)]
+		[DataRow("$123-.456", "$123-", false)]
+		[RequiresScaling(1f)]
+		public async Task When_TextBlock_Wraps_At_Hyphen(string text, string firstLineStart, bool breaksThere)
+		{
+			var sut = CreateBlock(text, width: WidthOf(firstLineStart) + 4);
+			await LoadAsync(sut);
+
+			var provider = GetTextProvider(sut);
+			var line = provider.DocumentRange.Clone();
+			line.MoveEndpointByRange(TextPatternRangeEndpoint.End, line, TextPatternRangeEndpoint.Start);
+			line.ExpandToEnclosingUnit(TextUnit.Line);
+			var lines = new List<string> { line.GetText(-1) };
+			while (line.Move(TextUnit.Line, 1) == 1 && lines.Count <= text.Length)
+			{
+				lines.Add(line.GetText(-1));
+			}
+
+			var all = "Lines: " + string.Join(" | ", lines);
+			Assert.AreEqual(text, string.Concat(lines), "The lines together read the text once");
+			if (breaksThere)
+			{
+				Assert.AreEqual(firstLineStart, lines[0], all);
+			}
+			else
+			{
+				StringAssert.StartsWith(lines[0], firstLineStart, all);
+			}
+		}
+
 		// Word moves from the end of the text stop at each word start, as they do forward from the start.
 		// WinUI counts two more stops backward than there are words (-1 and -2 both land on "gamma", -4 and -5 on
 		// "alpha "): microsoft/microsoft-ui-xaml#13076.
