@@ -241,7 +241,8 @@ public class Given_TextBlock_ShapingCache
 	[PlatformSensitive]
 	public async Task When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush()
 	{
-		// The shaping holds each run's brush: the next layout must draw with the new one.
+		// The shaping holds each run's brush. A brush change takes it in place, so the layout the width change makes keeps
+		// the shaping and draws with the new brush.
 		var SUT = new TextBlock { Text = Sentence, TextWrapping = TextWrapping.Wrap, Width = 300, FontSize = 24 };
 		WindowHelper.WindowContent = new Border { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White), Child = SUT };
 		await WindowHelper.WaitForLoaded(SUT);
@@ -252,7 +253,7 @@ public class Given_TextBlock_ShapingCache
 		SUT.Width = 200;
 		await WindowHelper.WaitForIdle();
 
-		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
+		Assert.IsTrue(Layout(SUT).SharesShapingWith(shaped));
 		var screenshot = await UITestHelper.ScreenShot(SUT);
 		ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height), Microsoft.UI.Colors.Red, tolerance: 60);
 	}
