@@ -65,27 +65,18 @@ public partial class SelectorAutomationPeer : ItemsControlAutomationPeer, ISelec
 
 	private IReadOnlyList<object> GetSelectedItems()
 	{
-		if (SelectorOwner?.MultiSelectionItems is { } selectedItems)
+		if (SelectorOwner?.SelectedItemsInternal is { Count: > 0 } selectedItems)
 		{
-			if (selectedItems.Count > 0)
+			var copy = new List<object>(selectedItems.Count);
+			foreach (var item in selectedItems)
 			{
-				var copy = new object[selectedItems.Count];
-				for (var i = 0; i < selectedItems.Count; i++)
+				if (item is not null)
 				{
-					copy[i] = selectedItems[i];
+					copy.Add(item);
 				}
-
-				return copy;
 			}
 
-			return SelectorOwner.SelectedItem != null
-				? new[] { SelectorOwner.SelectedItem }
-				: Array.Empty<object>();
-		}
-
-		if (SelectorOwner?.SelectedItem != null)
-		{
-			return new[] { SelectorOwner.SelectedItem };
+			return copy;
 		}
 
 		return Array.Empty<object>();
