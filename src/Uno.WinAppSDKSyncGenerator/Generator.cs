@@ -81,6 +81,8 @@ namespace Uno.WinAppSDKSyncGenerator
 			// Uno hosts ItemsStackPanel and ItemsWrapGrid on ModernCollectionBasePanel, the same as CarouselPanel.
 			BaseXamlNamespace + ".Controls.ItemsStackPanel",
 			BaseXamlNamespace + ".Controls.ItemsWrapGrid",
+			// Until it is ported (#26974), VirtualizingStackPanel stacks on ModernCollectionBasePanel too.
+			BaseXamlNamespace + ".Controls.VirtualizingStackPanel",
 			// Uno's RelativeSource is not a DependencyObject and carries Mode as a plain property.
 			BaseXamlNamespace + ".Data.RelativeSource",
 			// Uno's WebView2 derives from Control to reuse templating; WinUI derives from FrameworkElement.
