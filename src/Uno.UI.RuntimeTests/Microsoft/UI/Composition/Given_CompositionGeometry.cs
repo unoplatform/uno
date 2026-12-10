@@ -62,6 +62,7 @@ public class Given_CompositionGeometry
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_RoundedRectangle_And_Line_Animated_By_Expression()
 	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 
 		var rounded = compositor.CreateRoundedRectangleGeometry();
