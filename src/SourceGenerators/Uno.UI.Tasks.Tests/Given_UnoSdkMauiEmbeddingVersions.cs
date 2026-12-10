@@ -1,7 +1,5 @@
 #nullable enable
 
-using System.IO.Compression;
-using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Xml.Linq;
 using AwesomeAssertions;
@@ -12,10 +10,10 @@ namespace Uno.UI.Tasks.Tests;
 public class Given_UnoSdkMauiEmbeddingVersions
 {
 	[TestMethod]
-	[DataRow("net10.0-desktop", false)]
-	[DataRow("net10.0-browserwasm", false)]
-	[DataRow("net10.0-desktop", true)]
-	[DataRow("net10.0-browserwasm", true)]
+	[DataRow("netX-desktop", false)]
+	[DataRow("netX-browserwasm", false)]
+	[DataRow("netX-desktop", true)]
+	[DataRow("netX-browserwasm", true)]
 	public void When_Library_Requires_A_Newer_Maui_Patch_Then_Restore_Uses_It(string targetFramework, bool centralVersions)
 		=> Restore(targetFramework, centralVersions, libraryVersion: "10.0.110", expectedVersion: "10.0.110");
 
@@ -23,17 +21,17 @@ public class Given_UnoSdkMauiEmbeddingVersions
 	[DataRow("10.0.101")]
 	[DataRow("10.0.110")]
 	public void When_No_Library_Raises_Maui_Then_Embedding_Supplies_The_Minimum(string embeddingMinimum)
-		=> Restore("net10.0-desktop", centralVersions: false, expectedVersion: embeddingMinimum, embeddingMinimum: embeddingMinimum);
+		=> Restore("netX-desktop", centralVersions: false, expectedVersion: embeddingMinimum, embeddingMinimum: embeddingMinimum);
 
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
 	public void When_MauiVersion_Is_Explicit_Then_Restore_Honors_It(bool lateOverride)
-		=> Restore("net10.0-desktop", centralVersions: true, mauiVersion: "10.0.110", lateOverride: lateOverride, expectedVersion: "10.0.110");
+		=> Restore("netX-desktop", centralVersions: true, mauiVersion: "10.0.110", lateOverride: lateOverride, expectedVersion: "10.0.110");
 
 	[TestMethod]
 	public void When_An_Explicit_Pin_Conflicts_With_The_Library_Then_Downgrade_Remains_An_Error()
-		=> Restore("net10.0-desktop", centralVersions: true, mauiVersion: "10.0.101", libraryVersion: "10.0.110", expectedVersion: "10.0.101", expectedDowngrade: true);
+		=> Restore("netX-desktop", centralVersions: true, mauiVersion: "10.0.101", libraryVersion: "10.0.110", expectedVersion: "10.0.101", expectedDowngrade: true);
 
 	[TestMethod]
 	[DataRow("MauiNativeEmbedding")]
@@ -42,7 +40,7 @@ public class Given_UnoSdkMauiEmbeddingVersions
 	{
 		WithDirectory(directory =>
 		{
-			var selection = Evaluate(directory, "net10.0-desktop", "10.0.110", lateOverride: false, features);
+			var selection = Evaluate(directory, "netX-desktop", "10.0.110", lateOverride: false, features);
 			selection.Controls.Should().BeTrue();
 			selection.MauiVersion.Should().Be("10.0.110");
 		});
@@ -54,17 +52,12 @@ public class Given_UnoSdkMauiEmbeddingVersions
 		WithDirectory(directory =>
 		{
 			var selection = Evaluate(directory, targetFramework, mauiVersion, lateOverride);
-			var feed = Directory.CreateDirectory(Path.Join(directory, "feed")).FullName;
-			WritePackage(feed, "Microsoft.Maui.Controls", "10.0.101");
-			WritePackage(feed, "Microsoft.Maui.Controls", "10.0.110");
-			WritePackage(feed, "Uno.Maui.Embedding", "1.0.0", embeddingMinimum);
-			new XDocument(new XElement("configuration",
-				new XElement("packageSources", new XElement("clear"), new XElement("add", new XAttribute("key", "fixture"), new XAttribute("value", feed))),
-				new XElement("fallbackPackageFolders", new XElement("clear"))))
-				.Save(Path.Join(directory, "NuGet.Config"));
+			var feed = new LocalPackageFeed(directory);
+			feed.WritePackage("Microsoft.Maui.Controls", "10.0.101");
+			feed.WritePackage("Microsoft.Maui.Controls", "10.0.110");
+			feed.WritePackage("Uno.Maui.Embedding", "1.0.0", ("Microsoft.Maui.Controls", $"[{embeddingMinimum},)"));
 
-			var framework = new FrameworkName(AppContext.TargetFrameworkName!).Version;
-			var tfm = $"net{framework.Major}.{framework.Minor}";
+			var tfm = BuiltUnoSdk.TargetFramework("netX");
 			var app = Directory.CreateDirectory(Path.Join(directory, "App")).FullName;
 			var references = new XElement("ItemGroup", Reference("Uno.Maui.Embedding", "1.0.0", centralVersions));
 			if (selection.Controls)
@@ -106,7 +99,7 @@ public class Given_UnoSdkMauiEmbeddingVersions
 	{
 		XElement Version() => new("PropertyGroup", new XElement("MauiVersion", mauiVersion));
 		var project = new XElement("Project",
-			new XElement("PropertyGroup", new XElement("TargetFramework", targetFramework), new XElement("OutputType", "Exe"),
+			new XElement("PropertyGroup", new XElement("TargetFramework", BuiltUnoSdk.TargetFramework(targetFramework)), new XElement("OutputType", "Exe"),
 				new XElement("UnoSingleProject", "true"), new XElement("UnoFeatures", features)));
 		if (!lateOverride && mauiVersion is not null)
 		{
@@ -152,33 +145,6 @@ public class Given_UnoSdkMauiEmbeddingVersions
 			.Select(package => new XElement("PackageVersion", new XAttribute("Include", package.Id), new XAttribute("Version", package.Version!))))))
 			.Save(Path.Join(directory, "Directory.Packages.props"));
 
-	private static void WritePackage(string feed, string id, string version, string? controlsMinimum = null)
-	{
-		using var archive = ZipFile.Open(Path.Join(feed, $"{id}.{version}.nupkg"), ZipArchiveMode.Create);
-		var metadata = new XElement("metadata", new XElement("id", id), new XElement("version", version),
-			new XElement("authors", "Uno SDK test fixture"), new XElement("description", "Offline dependency resolution fixture"));
-		if (controlsMinimum is not null)
-		{
-			metadata.Add(new XElement("dependencies", new XElement("dependency", new XAttribute("id", "Microsoft.Maui.Controls"),
-				new XAttribute("version", $"[{controlsMinimum},)"))));
-		}
-		using (var stream = archive.CreateEntry(id + ".nuspec").Open())
-		{
-			new XDocument(new XElement("package", metadata)).Save(stream);
-		}
-		archive.CreateEntry("lib/netstandard2.0/_._");
-	}
-
 	private static void WithDirectory(Action<string> test)
-	{
-		var directory = Directory.CreateTempSubdirectory("uno-sdk-maui-versions-").FullName;
-		try
-		{
-			test(directory);
-		}
-		finally
-		{
-			DotnetMSBuild.TryDeleteDirectory(directory);
-		}
-	}
+		=> DotnetMSBuild.WithTempDirectory("uno-sdk-maui-versions-", test);
 }

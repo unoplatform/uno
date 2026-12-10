@@ -242,7 +242,7 @@ CPM and the Uno.Sdk implicit packages coexist automatically:
 
 - The SDK keeps managing the versions of its implicit packages (based on the Uno Platform version from `global.json` and the `*Version` properties above).
 - If your `Directory.Packages.props` contains a `<PackageVersion>` entry for a package the SDK already references implicitly, the SDK removes that central entry during restore, so it cannot conflict with the SDK-managed version. To change the version of an implicit package, use the matching `*Version` property or take over the package with an explicit reference (see below) — a lone `<PackageVersion>` entry has no effect.
-- If your project declares its own `<PackageReference>` for a package the SDK would otherwise add implicitly — versioned centrally, via `Version`, or via `VersionOverride` — the SDK backs off and your reference wins.
+- If your project declares its own `<PackageReference>` for a package the SDK would otherwise add implicitly — versioned centrally or via `VersionOverride` (or via `Version` in a project that doesn't use CPM, since CPM rejects it with [NU1008](https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1008)) — the SDK backs off and your reference wins.
 
 A typical `Directory.Packages.props` only needs entries for the packages *you* add — implicit packages need none:
 
