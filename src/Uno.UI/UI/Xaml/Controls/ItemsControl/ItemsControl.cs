@@ -767,6 +767,34 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal int GetGroupCount(int groupIndex) => IsGrouping ? GetGroupAt(groupIndex).GroupItems.Count : 0;
 
+		/// <summary>
+		/// The number of items in a group of the source. Unlike <see cref="GetGroupCount"/>, this doesn't need the groups
+		/// to be displayed: the items panel resets <see cref="IsGrouping"/> for a grouped source without a GroupStyle.
+		/// </summary>
+		internal int GetSourceGroupCount(int groupIndex)
+			=> CollectionGroups is { } groups && (uint)groupIndex < (uint)groups.Count && groups[groupIndex] is ICollectionViewGroup group
+				? group.GroupItems.Count
+				: 0;
+
+		/// <summary>
+		/// The flat index of an item reported by the collection of a group of the source.
+		/// </summary>
+		internal int GetFlatIndexFromSection(int indexInSection, int section)
+		{
+			if (IsGrouping)
+			{
+				return GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(indexInSection, section));
+			}
+
+			var flatIndex = indexInSection;
+			for (var i = 0; i < section; i++)
+			{
+				flatIndex += GetSourceGroupCount(i);
+			}
+
+			return flatIndex;
+		}
+
 		internal int GetDisplayGroupCount(int displaySection) => IsGrouping ? GetGroupAtDisplaySection(displaySection).GroupItems.Count : 0;
 
 		internal object UnwrapItemsSource() =>
@@ -968,15 +996,17 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void UpdateGroupCounts()
 		{
-			if (CollectionGroups != null)
+			if (CollectionGroups is { } groups)
 			{
-				var counts = new List<int>();
-				for (int i = 0; i < CollectionGroups.Count; i++)
+				if (_groupCounts?.Length != groups.Count)
 				{
-					var group = CollectionGroups[i] as ICollectionViewGroup;
-					counts.Add(group.GroupItems.Count);
+					_groupCounts = new int[groups.Count];
 				}
-				_groupCounts = counts.ToArray();
+
+				for (int i = 0; i < groups.Count; i++)
+				{
+					_groupCounts[i] = (groups[i] as ICollectionViewGroup)?.GroupItems.Count ?? 0;
+				}
 			}
 			else
 			{
@@ -987,8 +1017,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// During an update, this will represent the group state immediately prior to the update.
 		/// </summary>
-		internal int GetCachedGroupCount(int groupIndex)
-			=> _groupCounts[groupIndex];
+		internal int? GetCachedGroupCount(int groupIndex)
+			=> _groupCounts is { } counts && (uint)groupIndex < (uint)counts.Length ? counts[groupIndex] : null;
 
 		private void OnItemsSourceCollectionChanged(object sender, NotifyCollectionChangedEventArgs args)
 			=> OnItemsSourceSingleCollectionChanged(sender, args, section: 0);
@@ -1016,6 +1046,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
+
+			UpdateGroupCounts();
 		}
 
 		/// <summary>
@@ -1035,6 +1067,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
+
+			// The groups are observed by index, so their subscriptions have to follow the new set of groups.
+			ObserveCollectionChanged();
 		}
 
 		internal virtual void OnGroupPropertyChanged(ICollectionViewGroup group, int groupIndex)

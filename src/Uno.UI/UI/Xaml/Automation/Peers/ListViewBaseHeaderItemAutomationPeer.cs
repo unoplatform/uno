@@ -64,7 +64,7 @@ public partial class ListViewBaseHeaderItemAutomationPeer : FrameworkElementAuto
 			var spItemsControlAutomationPeer = GetParentItemsControlAutomationPeer();
 
 			if (spItemsControlAutomationPeer?.Owner is ItemsControl spItemsControl
-				&& spItemsControl.ItemsPanelRoot is ModernCollectionBasePanel spModernPanel)
+				&& ModernCollectionBasePanel.AsGeneratingPanel(spItemsControl.ItemsPanelRoot) is { } spModernPanel) // TODO Uno: a generating panel, see ModernCollectionBasePanel.AsGeneratingPanel (#26974).
 			{
 				returnValue = spModernPanel.GetTotalGroupCount();
 			}
