@@ -104,4 +104,35 @@ public class Given_VirtualizingStackPanel
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	[TestMethod]
+	public async Task When_ItemsPresenter_In_Template_ScrollViewer_Then_Virtualized()
+	{
+		const int count = 1000;
+		var sut = new ItemsControl
+		{
+			Width = 200,
+			Height = 200,
+			ItemsSource = Enumerable.Range(0, count).Select(i => $"Item {i}").ToArray(),
+			ItemsPanel = (ItemsPanelTemplate)XamlReader.Load(
+				"<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><VirtualizingStackPanel /></ItemsPanelTemplate>"),
+			Template = (ControlTemplate)XamlReader.Load(
+				"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ItemsControl'><ScrollViewer><ItemsPresenter /></ScrollViewer></ControlTemplate>"),
+		};
+
+		try
+		{
+			await UITestHelper.Load(sut, x => x.IsLoaded);
+			await WindowHelper.WaitForIdle();
+
+			// The panel has a scroll owner, so it only realizes the containers around the viewport.
+			Assert.IsNotNull(sut.ContainerFromIndex(0));
+			Assert.IsNull(sut.ContainerFromIndex(count - 1));
+			Assert.IsTrue(sut.ItemsPanelRoot.Children.Count < count, $"Expected a virtualized panel, got {sut.ItemsPanelRoot.Children.Count} containers.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
