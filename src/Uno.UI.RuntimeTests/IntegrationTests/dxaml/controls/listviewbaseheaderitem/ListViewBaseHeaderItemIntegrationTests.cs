@@ -16,7 +16,7 @@ using static Private.Infrastructure.TestServices;
 namespace Microsoft.UI.Xaml.Tests.Controls;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class ListViewBaseHeaderItemIntegrationTests : BaseDxamlTestClass
 {
 	private static async Task SetupMoCoWithVariousVisualStates<T>(string type)

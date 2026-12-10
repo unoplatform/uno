@@ -203,7 +203,7 @@ public class Given_ListView_IncrementalLoading
 
 	[TestMethod]
 	// On WinUI, the operation LoadMoreItemsAsync returns never completes for this managed source, though the source completes its load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_LoadMoreItemsAsync_Called_Then_Items_Are_Added_And_Count_Returned(bool grid)
@@ -221,7 +221,7 @@ public class Given_ListView_IncrementalLoading
 
 	[TestMethod]
 	// On WinUI, the operation LoadMoreItemsAsync returns never completes for this managed source, though the source completes its load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(1.0)]
 	[DataRow(3.0)]
 	[DataRow(5.0)]
@@ -270,7 +270,7 @@ public class Given_ListView_IncrementalLoading
 
 	[TestMethod]
 	// On WinUI, the operation LoadMoreItemsAsync returns never completes for this managed source, though the source completes its load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_HasMoreItems_False_Then_Loading_Stops(bool grid)
@@ -363,7 +363,7 @@ public class Given_ListView_IncrementalLoading
 
 	[TestMethod]
 	// On WinUI, a failed load rethrows from the completion handler and takes down the app.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Load_Fails_Then_Later_Loads_Still_Work(bool grid)
@@ -379,7 +379,7 @@ public class Given_ListView_IncrementalLoading
 
 	[TestMethod]
 	// On WinUI, the operation LoadMoreItemsAsync returns never completes for this managed source, though the source completes its load.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Manual_Load_Fails_Then_Next_Manual_Load_Works()
 	{
 		IncrementalSource source = new(100, 1000) { FailCount = 1 };

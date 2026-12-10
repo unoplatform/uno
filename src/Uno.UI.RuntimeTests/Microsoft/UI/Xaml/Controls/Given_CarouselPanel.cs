@@ -235,7 +235,7 @@ public class Given_CarouselPanel
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Open_Arrow_Keys_Move_Past_The_Viewport()
 	{
 		ComboBox sut = new() { ItemsSource = CreateItems(100), SelectedIndex = 0 };
@@ -276,7 +276,7 @@ public class Given_CarouselPanel
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Closed_Arrow_Keys_Change_Selection_Without_Opening()
 	{
 		ComboBox sut = new() { ItemsSource = CreateItems(100), SelectedIndex = 10 };
@@ -299,7 +299,7 @@ public class Given_CarouselPanel
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Closed_By_Enter_Then_Focus_Returns_And_Selection_Commits()
 	{
 		ComboBox sut = new() { ItemsSource = CreateItems(100), SelectedIndex = 40 };
@@ -320,7 +320,7 @@ public class Given_CarouselPanel
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Closed_By_Escape_Then_Focus_Returns_And_Selection_Restores()
 	{
 		ComboBox sut = new()

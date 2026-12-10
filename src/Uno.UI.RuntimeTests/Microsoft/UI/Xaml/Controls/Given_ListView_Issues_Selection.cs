@@ -517,7 +517,7 @@ public class Given_ListView_Issues_Selection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // XamlReader can't resolve test assembly types on WinAppSDK
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // XamlReader can't resolve test assembly types on WinAppSDK
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/4597")]
 	public async Task When_ItemsControl_Item_Content_DataContext_Is_Set_Only_To_Item()
