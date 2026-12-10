@@ -1491,7 +1491,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
 		{
 #if __SKIA__
-			return LayoutView.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
+			// Most text has no link: skip resolving the character under the pointer.
+			return HasHyperlink ? LayoutView.GetHyperlinkAt(e.GetCurrentPoint(this).Position) : null;
 #else
 			return null;
 #endif

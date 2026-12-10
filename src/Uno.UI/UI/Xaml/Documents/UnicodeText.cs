@@ -251,6 +251,29 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	// The element's FlowDirection, as opposed to _rtl, the base direction detected from the text.
 	private readonly bool _flowRightToLeft;
 	private readonly List<(int start, int end, Hyperlink hyperlink)> _hyperlinkRanges;
+
+	// The lookups below run per pointer move: a comparer made per call would allocate each time.
+	private static readonly Comparer<(int start, int end, LinkedListNode<Cluster> cluster)> _clusterStartComparer =
+		Comparer<(int start, int end, LinkedListNode<Cluster> cluster)>.Create(static (a, b) => a.start.CompareTo(b.start));
+	private static readonly Comparer<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)> _lineHeightComparer =
+		Comparer<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>.Create(
+			static (a, b) => a.prefixSummedHeight.CompareTo(b.prefixSummedHeight));
+	private static readonly Comparer<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> _clusterWidthComparer =
+		Comparer<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)>.Create(
+			static (a, b) => a.sumUntilAfterCluster.CompareTo(b.sumUntilAfterCluster));
+	private static readonly Comparer<(int start, int end, Hyperlink hyperlink)> _hyperlinkStartComparer =
+		Comparer<(int start, int end, Hyperlink hyperlink)>.Create(static (a, b) => a.start.CompareTo(b.start));
+	private static readonly Comparer<Line> _lineEndComparer = Comparer<Line>.Create(static (a, b) => a.end.CompareTo(b.end));
+
+	// Called by a link hit-test that resolves a character index, which a text without links never reaches.
+	private static Action? _hyperlinkHitTestForTesting;
+
+	internal static IDisposable SetHyperlinkHitTestForTesting(Action onHitTest)
+	{
+		var previous = _hyperlinkHitTestForTesting;
+		_hyperlinkHitTestForTesting = onHitTest;
+		return Uno.Disposables.Disposable.Create(() => _hyperlinkHitTestForTesting = previous);
+	}
 	// Lazy: word boundaries feed selection/word-navigation/spell-check, never measure — computing them (an ICU
 	// break-iterator pass) on every Text change is pure waste for labels that are only ever rendered.
 	// (Boxed because this is a readonly struct, and shared by the layouts of one ShapedText.)
@@ -3451,7 +3474,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	{
 		var clusterIndex = _indexToCluster.BinarySearch(
 			(index, index, null!),
-			Comparer<(int start, int end, LinkedListNode<Cluster> cluster)>.Create(static (a, b) => a.start.CompareTo(b.start)));
+			_clusterStartComparer);
 
 		if (clusterIndex < 0)
 		{
@@ -3589,8 +3612,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		{
 			lineIndex = _xyTable.BinarySearch(
 				((float)p.Y, null!, default),
-				Comparer<(float prefixSummedHeight, List<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)> prefixSummedWidths, Line line)>.Create(
-					static (a, b) => a.prefixSummedHeight.CompareTo(b.prefixSummedHeight)));
+				_lineHeightComparer);
 
 			if (lineIndex < 0)
 			{
@@ -3622,8 +3644,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		var prefixSummedWidths = _xyTable[lineIndex].prefixSummedWidths;
 		var clusterIndex = prefixSummedWidths.BinarySearch(
 			((float)p.X - GetAlignmentOffsetForLine(line), null!),
-			Comparer<(float sumUntilAfterCluster, LinkedListNode<Cluster> cluster)>.Create(
-				static (a, b) => a.sumUntilAfterCluster.CompareTo(b.sumUntilAfterCluster)));
+			_clusterWidthComparer);
 
 		if (clusterIndex < 0)
 		{
@@ -3642,20 +3663,21 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 	public Hyperlink? GetHyperlinkAt(Point point)
 	{
+		if (_hyperlinkRanges.Count == 0)
+		{
+			return null;
+		}
+
+		_hyperlinkHitTestForTesting?.Invoke();
 		var index = GetIndexAt(point, false, false);
 		if (index == -1)
 		{
 			return null;
 		}
 
-		if (_hyperlinkRanges.Count == 0)
-		{
-			return null;
-		}
-
 		var rangeIndex = _hyperlinkRanges.BinarySearch(
 			(index, 0, null!),
-			Comparer<(int start, int length, Hyperlink hyperlink)>.Create(static (a, b) => a.start.CompareTo(b.start)));
+			_hyperlinkStartComparer);
 
 		if (rangeIndex < 0)
 		{
@@ -3731,7 +3753,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 		var lineIndex = _lines.BinarySearch(
 			new Line { end = index + 1 },
-			Comparer<Line>.Create(static (a, b) => a.end.CompareTo(b.end)));
+			_lineEndComparer);
 
 		if (lineIndex < 0)
 		{
