@@ -128,7 +128,7 @@ public class Given_ListView_Issues_Interaction
 
 	// https://github.com/unoplatform/uno/issues/9392
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper does not inject keys on WinAppSDK
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper does not inject keys on WinAppSDK
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/9392")]
 	public async Task When_Arrow_Down_Past_Viewport_Keeps_Navigating()
@@ -165,7 +165,7 @@ public class Given_ListView_Issues_Interaction
 
 	// https://github.com/unoplatform/uno/issues/24919
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // KeyboardHelper does not inject keys on WinAppSDK
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper does not inject keys on WinAppSDK
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24919")]
 	[DataRow("GamepadRightShoulder", true)]
@@ -480,7 +480,7 @@ public class Given_ListView_Issues_Interaction
 	// https://github.com/unoplatform/uno/issues/22484
 	[TestMethod]
 	// On WinUI the hit at item 3's center lands in item 2's ListViewItemPresenter (cause not found).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22484")]
 	public async Task When_FindElementsInHostCoordinates_Over_ListViewItem_Includes_Container()

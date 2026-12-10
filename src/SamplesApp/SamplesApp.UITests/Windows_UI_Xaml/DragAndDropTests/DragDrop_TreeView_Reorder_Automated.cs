@@ -182,7 +182,7 @@ namespace SamplesApp.UITests.Windows_UI_Xaml.DragAndDropTests
 			}
 #if __UNO__
 			static bool AreItemsAtRest(TreeView treeView)
-				=> Uno.UI.Extensions.ViewExtensions.EnumerateDescendants(treeView).OfType<TreeViewItem>().All(item =>
+				=> Uno.UI.Extensions.VisualTreeExtensions.EnumerateDescendants(treeView).OfType<TreeViewItem>().All(item =>
 					item.Visual.Opacity == 1
 					&& item.Visual.TransformMatrix.M41 == 0
 					&& item.Visual.TransformMatrix.M42 == 0);
