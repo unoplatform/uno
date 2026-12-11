@@ -249,29 +249,5 @@ internal sealed class ParagraphTextSource : TextSource, ISkiaParagraphSource
 	float ISkiaParagraphSource.DefaultLineHeight
 		=> (float)((m_pContentOwner as Microsoft.UI.Xaml.Controls.RichTextBlock)?.FontSize ?? 14.0);
 
-	float ISkiaParagraphSource.LineHeight
-	{
-		get
-		{
-			if (m_pParagraph is { } paragraph && paragraph.IsDependencyPropertySet(Block.LineHeightProperty))
-			{
-				return (float)paragraph.LineHeight;
-			}
-			return (float)((m_pContentOwner as Microsoft.UI.Xaml.Controls.RichTextBlock)?.LineHeight ?? 0.0);
-		}
-	}
-
-	LineStackingStrategy ISkiaParagraphSource.LineStackingStrategy
-	{
-		get
-		{
-			if (m_pParagraph is { } paragraph && paragraph.IsDependencyPropertySet(Block.LineStackingStrategyProperty))
-			{
-				return paragraph.LineStackingStrategy;
-			}
-			return (m_pContentOwner as Microsoft.UI.Xaml.Controls.RichTextBlock)?.LineStackingStrategy ?? LineStackingStrategy.MaxHeight;
-		}
-	}
-
 	#endregion
 }

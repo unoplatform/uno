@@ -45,6 +45,8 @@ internal sealed class SkiaFont : IFont
 
 	public float CapHeight => _metrics.CapHeight;
 
+	// DirectWrite, FreeType and CoreText all report the font's line gap as Skia's leading.
+	public float LineGap => Math.Max(0, _metrics.Leading);
 
 	public float? UnderlinePosition => _metrics.UnderlinePosition;
 
