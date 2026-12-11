@@ -393,11 +393,7 @@
             Height="800"
             Margin="1"
             VerticalAlignment="Top"
-            AutomationProperties.Name="markupItemsView">
-            <ItemsView.ItemTransitionProvider>
-                <LinedFlowLayoutItemCollectionTransitionProvider />
-            </ItemsView.ItemTransitionProvider>
-        </ItemsView>
+            AutomationProperties.Name="markupItemsView" />
 
         <Canvas
             x:Name="canvasLinedFlowLayoutLockedItems"

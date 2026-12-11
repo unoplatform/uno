@@ -32,7 +32,10 @@ namespace UITests.Windows_UI_Xaml_Controls.ScrollViewerTests
 			Rows.ItemsSource = Enumerable.Range(1, 60).Select(i => $"Row {i}").ToArray();
 
 			Viewport.Loaded += OnViewportLoaded;
-			Viewport.LayoutUpdated += OnViewportLayoutUpdated;
+			var viewport = Viewport;
+			viewport.LayoutUpdated += OnViewportLayoutUpdated;
+			// LayoutUpdated keeps firing after this page leaves the tree, when its named fields are gone.
+			Unloaded += (_, _) => viewport.LayoutUpdated -= OnViewportLayoutUpdated;
 			Viewport.ViewChanged += (_, _) => UpdateStatus();
 			StandaloneScrollBar.ValueChanged += (_, _) => UpdateStatus();
 		}

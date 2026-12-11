@@ -86,7 +86,7 @@ namespace Uno.UI.Runtime.Win32
 					return new LRESULT(0);
 				}
 			}
-			catch (Exception e)
+			catch (Exception e) when (!NativeDispatcher.PropagateUnhandledExceptions)
 			{
 				typeof(Win32EventLoop).LogError()?.Error($"Exception in {nameof(WndProc)}", e);
 			}
