@@ -199,7 +199,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWasm)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25733")]
 	public async Task When_Read_Refused_By_Browser_Then_Not_Logged_As_Error()
 	{
@@ -215,7 +215,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWasm)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25733")]
 	public async Task When_Read_Fails_Then_Logged_As_Error()
 	{
@@ -230,7 +230,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWasm)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25733")]
 	public async Task When_Item_Read_Not_Allowed_Then_Logged_As_Error()
 	{
