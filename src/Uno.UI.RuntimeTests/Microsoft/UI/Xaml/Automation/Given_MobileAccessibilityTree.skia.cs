@@ -14,6 +14,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
+using Windows.UI.ViewManagement;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
@@ -317,7 +318,19 @@ public partial class Given_MobileAccessibilityTree
 			flyout.ShowAt(button);
 			await TestServices.WindowHelper.WaitForLoaded(subItem);
 			subItem.Open();
-			await TestServices.WindowHelper.WaitForLoaded(leaf);
+			try
+			{
+				await TestServices.WindowHelper.WaitForLoaded(leaf);
+			}
+			catch (AssertFailedException e)
+			{
+				// Tells a submenu that never opened from one that opened without laying out its items.
+				throw new AssertFailedException(
+					$"{e.Message} Flyout open: {flyout.IsOpen}, submenu open: {subItem.IsOpen}, sub item loaded: {subItem.IsLoaded}, "
+					+ $"leaf loaded: {leaf.IsLoaded}, leaf size: {leaf.ActualWidth}x{leaf.ActualHeight}, "
+					+ $"input pane: {InputPane.GetForCurrentView().OccludedRect}.",
+					e);
+			}
 			await TestServices.WindowHelper.WaitForIdle();
 
 			var nodes = MobileAccessibilityTestHelper.GetPeerTree(
