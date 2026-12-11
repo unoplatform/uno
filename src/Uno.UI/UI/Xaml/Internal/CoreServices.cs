@@ -322,7 +322,11 @@ namespace Uno.UI.Xaml.Core
 
 		private static void InvalidateTextScaleRecursive(UIElement element)
 		{
-			if (element is TextBlock or RichTextBlock)
+			if (element is TextBlock textBlockToScale)
+			{
+				textBlockToScale.InvalidateTextLayout();
+			}
+			else if (element is RichTextBlock)
 			{
 				element.InvalidateMeasure();
 			}

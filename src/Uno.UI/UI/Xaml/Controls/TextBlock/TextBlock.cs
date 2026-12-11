@@ -1417,8 +1417,54 @@ namespace Microsoft.UI.Xaml.Controls
 		private void InvalidateTextBlock()
 		{
 			InvalidateTextBlockPartial();
+			InvalidateTextLayout();
+		}
+
+		// A measure keeps the layout it has unless an input of the layout changed: every such change comes through here.
+		// A bare InvalidateMeasure (an ancestor, a sibling, the app) re-measures without laying the text out again.
+		internal void InvalidateTextLayout()
+		{
+			_lastParsedTextCreationValues.availableSize = Size.Empty;
 			InvalidateMeasure();
 		}
+
+		// A property that affects measure is treated as an input of the layout, which covers the ones without a callback
+		// of their own, inherited ones included (FlowDirection, IsTextScaleFactorEnabled), except the element's own
+		// layout properties below.
+		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
+		{
+			base.OnPropertyChanged2(args);
+			if (args.Property.Metadata is FrameworkPropertyMetadata metadata
+				&& metadata.Options.HasAffectsMeasure()
+				&& !ChangesOnlyTheOfferedSize(args.Property))
+			{
+				_lastParsedTextCreationValues.availableSize = Size.Empty;
+			}
+		}
+
+		// The text is never laid out from these: they change the size measure offers it (the size check compares that),
+		// or whether it is measured at all (Visibility).
+		private static bool ChangesOnlyTheOfferedSize(DependencyProperty property)
+			=> property == MarginProperty
+			|| property == WidthProperty
+			|| property == HeightProperty
+			|| property == MinWidthProperty
+			|| property == MinHeightProperty
+			|| property == MaxWidthProperty
+			|| property == MaxHeightProperty
+			|| property == HorizontalAlignmentProperty
+			|| property == VerticalAlignmentProperty
+			|| property == VisibilityProperty;
+
+		// Whether the layout the block has is the one laying the text out in availableSize would give: no input changed
+		// since (an input change empties the size it was made for), and the size is the same or one the layout doesn't
+		// depend on. Measure asks for an exact match; arrange may accept a size its own rounding produces.
+		private bool IsTextLayoutValidFor(Size availableSizeWithoutPadding, bool exact)
+			=> !_lastParsedTextCreationValues.availableSize.IsEmpty
+			&& _lastParsedTextCreationValues.alignment == GetAdjustedTextAlignment()
+			&& (_lastParsedTextCreationValues.availableSize == availableSizeWithoutPadding
+				|| ParsedText is UnicodeText parsed
+					&& (exact ? parsed.IsLayoutExactFor(availableSizeWithoutPadding) : parsed.IsLayoutValidFor(availableSizeWithoutPadding)));
 
 		partial void InvalidateTextBlockPartial();
 
@@ -1531,7 +1577,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (!ReferenceEquals(_endingParagraphLayout, value))
 				{
 					_endingParagraphLayout = value;
-					InvalidateMeasure();
+					InvalidateTextLayout();
 				}
 			}
 		}
@@ -1545,7 +1591,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (_endingParagraphAlignment != value)
 				{
 					_endingParagraphAlignment = value;
-					InvalidateMeasure();
+					InvalidateTextLayout();
 				}
 			}
 		}
@@ -1559,7 +1605,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (_alignmentIncludesTrailingWhitespace != value)
 				{
 					_alignmentIncludesTrailingWhitespace = value;
-					InvalidateMeasure();
+					InvalidateTextLayout();
 				}
 			}
 		}
@@ -1573,7 +1619,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (_ignoreTrailingCharacterSpacing != value)
 				{
 					_ignoreTrailingCharacterSpacing = value;
-					InvalidateMeasure();
+					InvalidateTextLayout();
 				}
 			}
 		}
@@ -1641,7 +1687,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					_isSpellCheckEnabled = value;
 					// The corrections are computed with the layout.
-					InvalidateMeasure();
+					InvalidateTextLayout();
 				}
 			}
 		}
@@ -1656,7 +1702,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (!_defaultTabStop.Equals(value))
 				{
 					_defaultTabStop = value;
-					InvalidateMeasure();
+					InvalidateTextLayout();
 				}
 			}
 		}
@@ -1681,13 +1727,26 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			var padding = Padding;
 			var availableSizeWithoutPadding = availableSize.Subtract(padding).AtLeastZero();
-			if (ParsedText is MathParsedText)
+			// A measure keeps the layout when nothing it depends on changed. Not one with inline objects (laying it out is
+			// what measures them) or one from a math layout. A TextBlock's own text must also still read as it was shaped: a
+			// TextBox's display block is told of every change to its text.
+			Size desiredSize;
+			if (ParsedText is UnicodeText { HasInlineObjects: false } parsed
+				&& (OwningTextBox is not null || parsed.IsShapingCurrentFor(Inlines.TraversedTree.leafTree, FlowDirection))
+				&& IsTextLayoutValidFor(availableSizeWithoutPadding, exact: true))
 			{
-				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+				desiredSize = _lastParsedTextCreationValues.outSize;
 			}
-			ParsedText = ParseText(availableSizeWithoutPadding, out var desiredSize);
-			_textLayoutWidth = availableSizeWithoutPadding.Width;
-			_textLayoutVersion++;
+			else
+			{
+				if (ParsedText is MathParsedText)
+				{
+					ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+				}
+				ParsedText = ParseText(availableSizeWithoutPadding, out desiredSize);
+				_textLayoutWidth = availableSizeWithoutPadding.Width;
+				_textLayoutVersion++;
+			}
 
 			desiredSize = desiredSize.Add(padding);
 
@@ -1821,19 +1880,14 @@ namespace Microsoft.UI.Xaml.Controls
 			var padding = Padding;
 			var availableSizeWithoutPadding = finalSize.Subtract(padding);
 
-			// There's no reason to re-parse the text if the available size hasn't changed since the last measure/arrange.
-			// Note that MeasureOverride doesn't have these checks. If something in the text block has changed that would
-			// require a re-parse, the ParseText call during the measure pass will catch it. There are no changes that
-			// would require a re-parse that would invalidate arrange but not measure, except TextAlignment, which we explicitly check.
-			// A size change only counts in a dimension the layout used: a single left-aligned line is arranged at any height.
+			// The same check as measure's: arrange lays the text out again only for a size the layout depends on, or an
+			// input that changed since (TextAlignment is the one an arrange alone can see change).
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
-			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
-				&& !(ParsedText is UnicodeText parsed && parsed.IsLayoutValidFor(availableSizeWithoutPadding));
-			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
+			if (_lastParsedTextCreationValues.availableSize.IsEmpty || _lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
 			}
-			else if (sizeChanged)
+			else if (!IsTextLayoutValidFor(availableSizeWithoutPadding, exact: false))
 			{
 				if (CustomTextLayout is null
 					&& ParsedText is UnicodeText measured
@@ -2003,7 +2057,7 @@ namespace Microsoft.UI.Xaml.Controls
 			InvalidateInlineAndRequireRepaint();
 		}
 
-		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
+		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateTextLayout();
 
 		void IBlock.Invalidate(bool updateText) => InvalidateInlineAndRequireRepaint();
 		string IBlock.GetText() => Text;

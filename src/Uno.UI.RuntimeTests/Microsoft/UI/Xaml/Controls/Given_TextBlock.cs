@@ -881,6 +881,348 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.AreSame(measured, SUT.ParsedText);
 			}
 		}
+
+		private static string LinesOfText(int count) => string.Join("\n", Enumerable.Range(0, count).Select(i => $"line {i} lorem ipsum dolor sit amet"));
+
+		// The layouts measure made: TextLayoutVersion counts them.
+		[TestMethod]
+		[DataRow("InvalidateMeasure", DisplayName = "InvalidateMeasure")]
+		[DataRow("AncestorHeight", DisplayName = "An ancestor's height changes, one line")]
+		[DataRow("GridRow", DisplayName = "A sibling's row grows in a Grid, one line")]
+		[DataRow("NoWrapWidth", DisplayName = "An ancestor's width changes, one left-aligned line")]
+		[DataRow("UnrelatedProperty", DisplayName = "A property the layout doesn't read (Opacity, Tag)")]
+		public async Task When_Measured_Again_With_Unchanged_Inputs_Then_The_Layout_Is_Kept(string scenario)
+		{
+			var SUT = new TextBlock { Text = scenario == "InvalidateMeasure" ? LinesOfText(40) : "Hello", TextWrapping = scenario == "InvalidateMeasure" ? TextWrapping.Wrap : TextWrapping.NoWrap };
+			var sibling = new Border { Height = 50 };
+			var grid = new Grid { Width = 300, Height = 200, RowDefinitions = { new RowDefinition(), new RowDefinition { Height = GridLength.Auto } } };
+			Grid.SetRow(sibling, 1);
+			grid.Children.Add(SUT);
+			grid.Children.Add(sibling);
+			WindowHelper.WindowContent = grid;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			var version = SUT.TextLayoutVersion;
+			var layout = SUT.ParsedText;
+			var measuredWithSize = global::Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetAvailableSize(SUT);
+
+			switch (scenario)
+			{
+				case "InvalidateMeasure": SUT.InvalidateMeasure(); break;
+				case "AncestorHeight": grid.Height = 260; break;
+				case "GridRow": sibling.Height = 90; break;
+				case "NoWrapWidth": grid.Width = 340; break;
+				case "UnrelatedProperty": SUT.Opacity = 0.5; SUT.Tag = "x"; SUT.InvalidateMeasure(); break;
+			}
+			SUT.UpdateLayout();
+			await WindowHelper.WaitForIdle();
+
+			if (scenario is "AncestorHeight" or "GridRow" or "NoWrapWidth")
+			{
+				Assert.AreNotEqual(measuredWithSize, global::Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetAvailableSize(SUT), "The scenario measures the text at another size.");
+			}
+			Assert.AreEqual(version, SUT.TextLayoutVersion, "No new layout.");
+			Assert.AreSame(layout, SUT.ParsedText);
+		}
+
+		[TestMethod]
+		[DataRow("Text")]
+		[DataRow("RunTextInPlace")]
+		[DataRow("InheritedFontSize")]
+		[DataRow("InheritedFlowDirection")]
+		[DataRow("IsTextScaleFactorEnabled")]
+		[DataRow("FontLoaded")]
+		[DataRow("WidthBelowAPixel")]
+		[DataRow("HeightDropsALine")]
+		[DataRow("HeightRestoresALine")]
+		[DataRow("Foreground")]
+		[DataRow("RunForeground")]
+		[DataRow("MaxLines")]
+		[DataRow("TextAlignment")]
+		[DataRow("LineHeight")]
+		[DataRow("CharacterSpacing")]
+		[DataRow("TextDecorations")]
+		[DataRow("FontWeight")]
+		[DataRow("TextTrimming")]
+		[DataRow("SpellCheck")]
+		[DataRow("DefaultTabStop")]
+		[DataRow("EndingParagraphLayout")]
+		[DataRow("EndingParagraphAlignment")]
+		[DataRow("AlignmentIncludesTrailingWhitespace")]
+		[DataRow("IgnoreTrailingCharacterSpacing")]
+		[DataRow("CustomTextLayout")]
+		[DataRow("SystemTextScale")]
+		public async Task When_A_Layout_Input_Changes_Then_Measure_Lays_Out_Again(string input)
+		{
+			var run = new Run { Text = "line 0 lorem ipsum dolor sit amet" };
+			var SUT = new TextBlock { TextWrapping = TextWrapping.Wrap, UseLayoutRounding = false };
+			SUT.Inlines.Add(run);
+			SUT.Inlines.Add(new LineBreak());
+			SUT.Inlines.Add(new Run { Text = "line 1 lorem ipsum" });
+			var host = new UserControl { Content = SUT, UseLayoutRounding = false };
+			var root = new Border { Width = 300, Height = 400, Child = host, UseLayoutRounding = false };
+			WindowHelper.WindowContent = root;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(2, SUT.ParsedText.VisualLineCount);
+			var linesHeight = SUT.DesiredSize.Height;
+			if (input == "HeightRestoresALine")
+			{
+				root.Height = linesHeight / 2;
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(1, SUT.ParsedText.VisualLineCount, "Measured at a height that drops a line.");
+			}
+			var version = SUT.TextLayoutVersion;
+			var lines = SUT.ParsedText.VisualLineCount;
+			var fontScale = Uno.UI.Xaml.Core.CoreServices.Instance.FontScale;
+			var customLayout = new CountingTextLayout();
+
+			try
+			{
+				switch (input)
+				{
+					case "Text": SUT.Text = "other"; break;
+					case "RunTextInPlace": run.Text = "changed in place"; break;
+					case "InheritedFontSize": host.FontSize = 30; break;
+					case "InheritedFlowDirection": root.FlowDirection = FlowDirection.RightToLeft; break;
+					case "IsTextScaleFactorEnabled": SUT.IsTextScaleFactorEnabled = false; break;
+					case "FontLoaded": ((UnicodeText.IFontCacheUpdateListener)SUT).Invalidate(); break;
+					case "WidthBelowAPixel": root.Width = 299.6; break;
+					case "HeightDropsALine": root.Height = linesHeight / 2; break;
+					case "HeightRestoresALine": root.Height = 400; break;
+					case "Foreground": SUT.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red); break;
+					case "RunForeground": run.Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red); break;
+					case "MaxLines": SUT.MaxLines = 1; break;
+					case "TextAlignment": SUT.TextAlignment = TextAlignment.Right; break;
+					case "LineHeight": SUT.LineHeight = 40; break;
+					case "CharacterSpacing": SUT.CharacterSpacing = 100; break;
+					case "TextDecorations": SUT.TextDecorations = TextDecorations.Underline; break;
+					case "FontWeight": SUT.FontWeight = Microsoft.UI.Text.FontWeights.Bold; break;
+					case "TextTrimming": SUT.TextTrimming = TextTrimming.CharacterEllipsis; break;
+					case "SpellCheck": SUT.IsSpellCheckEnabled = true; break;
+					case "DefaultTabStop": SUT.DefaultTabStop = 100; break;
+					// The paragraph and tab settings a RichEditBox sets on its display block.
+					case "EndingParagraphLayout": SUT.EndingParagraphLayout = new ParagraphLayoutInfo { LeftIndent = 10 }; break;
+					case "EndingParagraphAlignment": SUT.EndingParagraphAlignment = TextAlignment.Right; break;
+					case "AlignmentIncludesTrailingWhitespace": SUT.AlignmentIncludesTrailingWhitespace = true; break;
+					case "IgnoreTrailingCharacterSpacing": SUT.IgnoreTrailingCharacterSpacing = true; break;
+					case "CustomTextLayout": SUT.CustomTextLayout = customLayout; break;
+					case "SystemTextScale": Uno.UI.Xaml.Core.CoreServices.Instance.UpdateFontScale(fontScale * 1.5); break;
+				}
+				SUT.UpdateLayout();
+				await WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				if (input == "SystemTextScale")
+				{
+					Uno.UI.Xaml.Core.CoreServices.Instance.UpdateFontScale(fontScale);
+				}
+			}
+
+			Assert.IsGreaterThan(version, SUT.TextLayoutVersion, "Measure laid the text out again.");
+			if (input == "CustomTextLayout")
+			{
+				Assert.IsGreaterThan(0, customLayout.Layouts, "The custom layout laid the text out.");
+			}
+			if (input == "HeightDropsALine")
+			{
+				Assert.IsLessThan(lines, SUT.ParsedText.VisualLineCount);
+			}
+			else if (input == "HeightRestoresALine")
+			{
+				Assert.IsGreaterThan(lines, SUT.ParsedText.VisualLineCount);
+			}
+		}
+
+		private sealed class CountingTextLayout : ICustomTextLayout
+		{
+			internal int Layouts { get; private set; }
+
+			public IParsedText Create(Size availableSize, Inline[] inlines, FontDetails defaultFontDetails, UnicodeText.IFontCacheUpdateListener fontListener, Brush defaultForeground, TextAlignment? textAlignment, out Size size)
+			{
+				Layouts++;
+				size = default;
+				return Microsoft.UI.Xaml.Documents.ParsedText.Empty;
+			}
+		}
+
+		// No run carries these on an empty text: only the property hook reaches the layout (the caret side, the line height).
+		[TestMethod]
+		[DataRow("FlowDirection")]
+		[DataRow("IsTextScaleFactorEnabled")]
+		public async Task When_An_Inherited_Input_Changes_On_An_Empty_Text_Then_Measure_Lays_Out_Again(string input)
+		{
+			// An empty text is 0 wide whatever its Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
+			var SUT = new TextBlock { Width = 100, Height = 20 };
+			var root = new Border { Width = 300, Height = 100, Child = SUT };
+			WindowHelper.WindowContent = root;
+			await WindowHelper.WaitForLoaded(SUT, x => x.IsLoaded);
+			await WindowHelper.WaitForIdle();
+			var version = SUT.TextLayoutVersion;
+
+			if (input == "FlowDirection")
+			{
+				root.FlowDirection = FlowDirection.RightToLeft;
+			}
+			else
+			{
+				SUT.IsTextScaleFactorEnabled = false;
+			}
+			SUT.UpdateLayout();
+
+			Assert.IsGreaterThan(version, SUT.TextLayoutVersion, "Measure laid the text out again.");
+		}
+
+		// Each changes only the size the text is offered: the layout is kept when that size is one it doesn't depend on,
+		// and it is the layout a new one would be.
+		[TestMethod]
+		[DataRow("Margin")]
+		[DataRow("Width")]
+		[DataRow("Height")]
+		[DataRow("MinWidth")]
+		[DataRow("MinHeight")]
+		[DataRow("MaxWidth")]
+		[DataRow("MaxHeight")]
+		[DataRow("HorizontalAlignment")]
+		[DataRow("VerticalAlignment")]
+		[DataRow("Visibility")]
+		public async Task When_A_Layout_Property_Of_The_Block_Changes_Then_The_Layout_Is_Kept(string property)
+		{
+			var SUT = new TextBlock { Text = "Hello" };
+			WindowHelper.WindowContent = new Grid { Width = 300, Height = 200, Children = { SUT } };
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			var version = SUT.TextLayoutVersion;
+			var layout = SUT.ParsedText;
+
+			switch (property)
+			{
+				case "Margin": SUT.Margin = new Thickness(10, 20, 30, 40); break;
+				case "Width": SUT.Width = 250; break;
+				case "Height": SUT.Height = 50; break;
+				case "MinWidth": SUT.MinWidth = 350; break;
+				case "MinHeight": SUT.MinHeight = 150; break;
+				case "MaxWidth": SUT.MaxWidth = 250; break;
+				case "MaxHeight": SUT.MaxHeight = 30; break;
+				case "HorizontalAlignment": SUT.HorizontalAlignment = HorizontalAlignment.Center; break;
+				case "VerticalAlignment": SUT.VerticalAlignment = VerticalAlignment.Bottom; break;
+				case "Visibility":
+					SUT.Visibility = Visibility.Collapsed;
+					SUT.UpdateLayout();
+					SUT.Visibility = Visibility.Visible;
+					break;
+			}
+			SUT.UpdateLayout();
+
+			Assert.AreEqual(version, SUT.TextLayoutVersion, "No new layout.");
+			Assert.AreSame(layout, SUT.ParsedText);
+
+			// The kept layout is the one a new layout at this size gives.
+			var keptSize = SUT.DesiredSize;
+			var keptLines = SUT.ParsedText.VisualLineCount;
+			SUT.InvalidateTextLayout();
+			SUT.UpdateLayout();
+			Assert.AreEqual(version + 1, SUT.TextLayoutVersion, "A new layout.");
+			Assert.AreEqual(keptSize, SUT.DesiredSize);
+			Assert.AreEqual(keptLines, SUT.ParsedText.VisualLineCount);
+		}
+
+		[TestMethod]
+		public async Task When_A_Long_Text_Is_Collapsed_Then_Shown_Then_Nothing_Is_Laid_Out_Again()
+		{
+			var SUT = new TextBlock { Text = LinesOfText(200), TextWrapping = TextWrapping.Wrap };
+			WindowHelper.WindowContent = new Grid { Width = 300, Height = 400, Children = { SUT } };
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			var version = SUT.TextLayoutVersion;
+
+			SUT.Visibility = Visibility.Collapsed;
+			SUT.UpdateLayout();
+			SUT.Visibility = Visibility.Visible;
+			SUT.UpdateLayout();
+
+			Assert.AreEqual(version, SUT.TextLayoutVersion);
+		}
+
+		[TestMethod]
+		public async Task When_Text_Has_An_Inline_Object_Then_A_Measure_Lays_It_Out_Again()
+		{
+			// An object run, as RichEditBox's inline images are.
+			var SUT = new TextBlock();
+			SUT.Inlines.Add(new Run { Text = "before " });
+			SUT.Inlines.Add(new Run { Text = "\uFFFC", InlineObject = new InlineObjectInfo(null, null, 20, 10, 8, Microsoft.UI.Text.VerticalCharacterAlignment.Baseline) });
+			WindowHelper.WindowContent = new Grid { Width = 300, Height = 200, Children = { SUT } };
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(SUT.ParsedText is UnicodeText { HasInlineObjects: true }, "The layout has an inline object.");
+			var version = SUT.TextLayoutVersion;
+
+			// Laying the text out is what measures its inline objects.
+			SUT.InvalidateMeasure();
+			SUT.UpdateLayout();
+
+			Assert.IsGreaterThan(version, SUT.TextLayoutVersion);
+		}
+
+		[TestMethod]
+		public async Task When_TextBox_Alignment_Becomes_Explicit_Then_Its_Display_Is_Laid_Out_Again()
+		{
+			var SUT = new TextBox { Width = 300, Text = "abc" };
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			var displayBlock = SUT.Core.TextBoxView.DisplayBlock;
+			var version = displayBlock.TextLayoutVersion;
+
+			// The same value as the default: only the display block's adjusted alignment (from the text, or Left) changes.
+			SUT.TextAlignment = TextAlignment.Left;
+			displayBlock.InvalidateMeasure();
+			SUT.UpdateLayout();
+
+			Assert.IsGreaterThan(version, displayBlock.TextLayoutVersion);
+		}
+
+		[TestMethod]
+		public async Task When_RichEditBox_Header_Changes_Then_Its_Display_Is_Laid_Out_Again()
+		{
+			// A paint-only refresh of the display block: a kept layout wouldn't repaint it.
+			var SUT = new RichEditBox { Width = 300, Height = 120, IsSpellCheckEnabled = false };
+			SUT.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "abc");
+			WindowHelper.WindowContent = SUT;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+			var displayBlock = ((IImeSessionHost)SUT).TextBoxView!.DisplayBlock;
+			var version = displayBlock.TextLayoutVersion;
+
+			SUT.Header = "Header";
+			SUT.UpdateLayout();
+
+			Assert.IsGreaterThan(version, displayBlock.TextLayoutVersion);
+		}
+
+		[TestMethod]
+		public async Task When_Measured_Again_Then_The_Bytes_Do_Not_Grow_With_The_Text()
+		{
+			var bytes = new List<long>();
+			foreach (var count in new[] { 50, 5_000 })
+			{
+				var SUT = new TextBlock { Text = LinesOfText(count), TextWrapping = TextWrapping.Wrap };
+				// A bounded height: in an unbounded one, arrange lays a multi-line text out again at its own height.
+				WindowHelper.WindowContent = new Grid { Width = 400, Height = 600, Children = { SUT } };
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitForIdle();
+
+				SUT.InvalidateMeasure();
+				var before = GC.GetAllocatedBytesForCurrentThread();
+				SUT.UpdateLayout();
+				bytes.Add(GC.GetAllocatedBytesForCurrentThread() - before);
+			}
+
+			Console.WriteLine($"A re-measure allocated {bytes[0]} B at 50 lines, {bytes[1]} B at 5,000 lines.");
+			Assert.IsLessThan(1024 * 1024, bytes[1], $"A re-measure of 5,000 lines allocated {bytes[1]} B; laying them out allocates tens of MB.");
+		}
 #endif
 
 		[TestMethod]
