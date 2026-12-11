@@ -25,7 +25,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 // the control's direction. Injected input and HyperlinkAutomationPeer have no WinUI counterpart to run against here.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 public class Given_RichTextBlock_TextReadingOrder_Skia
 {
 	private static (RichTextBlock Sut, Hyperlink Link) Create(TextReadingOrder readingOrder)
