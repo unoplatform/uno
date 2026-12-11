@@ -18,7 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_TextTrimming_MixedDirection
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs a Hebrew fallback font.
 	[DataRow("he-latin", FlowDirection.RightToLeft, 160)]
 	[DataRow("latin", FlowDirection.RightToLeft, 120)]
 	[DataRow("hebrew", FlowDirection.RightToLeft, 100)]
