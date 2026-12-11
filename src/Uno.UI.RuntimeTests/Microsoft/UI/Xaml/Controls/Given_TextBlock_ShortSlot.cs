@@ -423,7 +423,7 @@ public class Given_TextBlock_ShortSlot
 
 	// A TextBox's display block is measured at an unbounded height: every line is kept, in any box.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Short_TextBox_Keeps_Lines()
 	{
 #if HAS_UNO
