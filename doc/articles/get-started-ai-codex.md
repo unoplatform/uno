@@ -46,10 +46,10 @@ From a terminal, install the plugin:
 
 ```text
 codex plugin marketplace add unoplatform/studio
-codex plugin install uno-platform-studio@uno-platform
+codex plugin add uno-platform-studio@uno-platform
 ```
 
-For the full skill catalog, update instructions, and other installation options, see [Use the plugin in OpenAI Codex CLI](xref:Uno.PlatformStudio.Plugin.Codex).
+To install the `uno-dev` agent, update the plugin, or find the list of skills, see [Use the plugin in OpenAI Codex CLI](xref:Uno.PlatformStudio.Plugin.Codex).
 
 ## Next Steps
 
