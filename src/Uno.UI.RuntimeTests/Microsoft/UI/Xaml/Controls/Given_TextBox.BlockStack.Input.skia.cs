@@ -106,7 +106,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A double-click on block 2's first word, held and dragged back into block 1: the selection grows by words, through
 		// the word lookups at the block edge.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // As When_Chunk_DoubleTapHeld: flaky on Skia WASM #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // As When_Chunk_DoubleTapHeld: flaky on Skia WASM #9080
 		public async Task When_Word_Selection_Dragged_Back_Across_Block_Edge_Then_Selection_Is_As_In_Whole_Text()
 		{
 			using var _ = BlockLength(32);
@@ -195,7 +195,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A touch gripper dragged from block 1's last line into block 2's first, in aligned text: the selection as the drag
 		// goes, and the loupe's copy of the text, which takes its alignment and width from the layout.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)] // The iOS convention's loupe, drawn by Uno where the host has none
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)] // The iOS convention's loupe, drawn by Uno where the host has none
 		[DataRow(TextAlignment.Right)]
 		[DataRow(TextAlignment.Center)]
 		public async Task When_Gripper_Dragged_Across_Block_Edge_Then_Selection_And_Loupe_Are_As_In_Whole_Text(TextAlignment alignment)
