@@ -1263,7 +1263,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// once the task is over, so the TextBox doesn't keep it while the composition goes on.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Preedit_Removed_Alone()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -1297,7 +1297,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// sync leaves it to that fallback.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Preedit_Removed_Then_Announced_Commit_Never_Applied()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2208,7 +2208,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// input, and the candidate lands with the input event that follows. TextCompositionEnded sees the candidate.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Candidate_Committed_Before_Input_Event()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2235,7 +2235,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// removes it. TextCompositionEnded sees the text without it.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Composition_Cancelled_Before_Input_Event()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2262,7 +2262,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// candidate in place: the removal is reported with the insertion, not as an emptied composition.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Preedit_Removed_Before_Candidate_Committed()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2290,7 +2290,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// commit, not a keystroke that ends the wait.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Preedit_Removed_After_Candidate_Committed()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2350,7 +2350,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// its own and no compositionupdate, then compositionend. The insertion's data is what the composition holds.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Candidate_Committed_Before_Compositionend()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2383,7 +2383,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// putting it back before compositionend. Handlers don't see the composition emptied and refilled.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Candidate_Applied_Then_Committed()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -2414,7 +2414,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// says it is gone. Put back by the commit, the text reads as unchanged.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Repeated_Preedit_Removed_Before_Commit()
 		{
 			var SUT = await LoadFocusedForBrowserIme("aa");
@@ -2442,7 +2442,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// input event: the composition still ends.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Selected_Composition_Cancelled_Without_Input_Event()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2507,7 +2507,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// its place: the composition ends as cancelled, once the text without the preedit is synced.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Announced_Commit_Then_Preedit_Removed_Only()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2534,7 +2534,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// the same task: the composition ends as it would have at compositionend, then the keystroke is a plain edit.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Announced_Commit_Never_Applied_Then_Key()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -2560,7 +2560,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The same, with the next keystroke starting a new composition: the first one ends before the second starts.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Announced_Commit_Never_Applied_Then_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
