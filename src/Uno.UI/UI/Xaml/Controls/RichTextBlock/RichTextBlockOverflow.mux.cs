@@ -24,6 +24,13 @@ namespace Microsoft.UI.Xaml.Controls;
 partial class RichTextBlockOverflow : ILinkedTextContainer
 {
 	// Fields unique to RichTextBlockOverflow.
+	// CRichTextBlockOverflow::m_layoutRoundingHeightAdjustment: how much layout rounding added to the desired height.
+	internal float m_layoutRoundingHeightAdjustment;
+
+	// Where the page's (0, 0) is in this element: the padding and the layout-rounding adjustment
+	// (PageNode::GetContentRenderingOffset), for drawing and hit-testing alike.
+	internal Point TextOrigin => new(Padding.Left, Padding.Top + m_layoutRoundingHeightAdjustment);
+
 	private RichTextBlock? _pMaster;
 	private ILinkedTextContainer? _pPreviousLink;
 
@@ -249,11 +256,16 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 			}
 		}
 
+		m_layoutRoundingHeightAdjustment = 0;
 		if (GetUseLayoutRounding())
 		{
 			var plateauScale = RootScale.GetRasterizationScaleForElement(this);
+			var pageNodeHeight = desiredSize.Height;
 			desiredSize.Width = ((int)Math.Ceiling(desiredSize.Width * plateauScale)) / plateauScale;
 			desiredSize.Height = ((int)Math.Ceiling(desiredSize.Height * plateauScale)) / plateauScale;
+
+			// The text is drawn at the bottom of the rounded-up box (PageNode::GetContentRenderingOffset).
+			m_layoutRoundingHeightAdjustment = (float)(desiredSize.Height - pageNodeHeight);
 		}
 
 		return desiredSize;
@@ -448,7 +460,8 @@ partial class RichTextBlockOverflow : ILinkedTextContainer
 	{
 		var drawingSession = session.Session;
 		drawingSession.Save();
-		drawingSession.Translate((float)Padding.Left, (float)Padding.Top);
+		var origin = TextOrigin;
+		drawingSession.Translate((float)origin.X, (float)origin.Y);
 
 		foreach (var layout in _paragraphLayouts)
 		{

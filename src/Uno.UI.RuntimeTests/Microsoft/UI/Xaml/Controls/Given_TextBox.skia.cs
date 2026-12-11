@@ -4084,14 +4084,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			using var mouse = injector.GetMouse();
 
 			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			// The TextBox's centre is less than half a pixel into a line, which the injected pointer rounds away from: aim
+			// inside the line.
+			var center = bounds.GetCenter() + new Point(0, 4);
+			mouse.MoveTo(center);
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
-			mouse.MoveTo(bounds.GetCenter() - new Point(40, 10));
+			mouse.MoveTo(center - new Point(40, 10));
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();
@@ -4239,7 +4242,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			using var mouse = injector.GetMouse();
 
 			var bounds = SUT.GetAbsoluteBounds();
-			mouse.MoveTo(bounds.GetCenter());
+			// The TextBox's centre is less than half a pixel into a line, which the injected pointer rounds away from: aim
+			// inside the line.
+			var center = bounds.GetCenter() + new Point(0, 4);
+			mouse.MoveTo(center);
 			await WindowHelper.WaitForIdle();
 
 			mouse.Press();

@@ -424,12 +424,17 @@ internal static class BlockLayoutHelpers
 
 		MUX_ASSERT(pPageOwner != null);
 
-		// TODO Uno (integrate): m_layoutRoundingHeightAdjustment — RichTextBlock / RichTextBlockOverflow / TextBlock
-		// store a layout-rounding height adjustment computed during measure. There is no Uno DP/field for this yet,
-		// so all branches currently fall through to 0. Wire this up when the rounding adjustment is ported.
-		if (pPageOwner is RichTextBlock || pPageOwner is RichTextBlockOverflow || pPageOwner is TextBlock)
+		if (pPageOwner is RichTextBlock pRichTextBlock)
 		{
-			layoutRoundingHeightAdjustment = 0.0f;
+			layoutRoundingHeightAdjustment = pRichTextBlock.m_layoutRoundingHeightAdjustment;
+		}
+		else if (pPageOwner is RichTextBlockOverflow pRichTextBlockOverflow)
+		{
+			layoutRoundingHeightAdjustment = pRichTextBlockOverflow.m_layoutRoundingHeightAdjustment;
+		}
+		else if (pPageOwner is TextBlock pTextBlock)
+		{
+			layoutRoundingHeightAdjustment = pTextBlock.LayoutRoundingHeightAdjustment;
 		}
 		else
 		{
