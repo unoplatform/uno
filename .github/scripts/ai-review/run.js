@@ -82,11 +82,13 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 	const spent = await spend(budget.totalName(now));
 	if (!budget.hasBudget(spent, config.dailyBudget)) {
 		core.notice(`Skipping AI review of PR #${pr.number}: daily budget used (${spent ?? 'unknown'}/${config.dailyBudget} on ${day} UTC).`);
+		await commentBudgetSkip(github, context, pr, config);
 		return;
 	}
 	const authorSpent = await spend(budget.authorName(now, pr.user.id));
 	if (!budget.hasBudget(authorSpent, config.dailyPerAuthor)) {
 		core.notice(`Skipping AI review of PR #${pr.number}: daily per-author budget used (${authorSpent ?? 'unknown'}/${config.dailyPerAuthor} on ${day} UTC).`);
+		await commentBudgetSkip(github, context, pr, config);
 		return;
 	}
 
@@ -112,6 +114,18 @@ async function manualGate({ github, context, core, env }) {
 	core.info(`Reviewing PR #${number} at ${pr.head.sha} on request.`);
 	setReviewOutputs(core, pr, '', '');
 	core.setOutput('force', 'true');
+}
+
+// Once per PR, and not when the budget is switched off on purpose.
+async function commentBudgetSkip(github, context, pr, config) {
+	if (config.dailyBudget === 0) {
+		return;
+	}
+	const { owner, repo } = context.repo;
+	const comments = await listAll(github, github.rest.issues.listComments, { owner, repo, issue_number: pr.number });
+	if (!gates.hasBudgetSkipComment(comments)) {
+		await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: gates.budgetSkipComment() });
+	}
 }
 
 // Empty spend names mean nothing is recorded or re-checked (maintainers).

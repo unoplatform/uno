@@ -3,6 +3,7 @@
 const MUTE_LABEL = 'pr-reviewer-muted';
 const REVIEW_MARKER_PREFIX = '<!-- uno-ai-review:sha=';
 const SIZE_SKIP_MARKER = '<!-- uno-ai-review:size-skip -->';
+const BUDGET_SKIP_MARKER = '<!-- uno-ai-review:budget-skip -->';
 const BOT_LOGIN = 'github-actions[bot]';
 const MAINTAINER_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const MAINTAINER_PERMISSIONS = ['admin', 'maintain', 'write'];
@@ -44,8 +45,16 @@ function hasReviewForSha(reviews, sha) {
 	return (reviews || []).some(r => r?.user?.login === BOT_LOGIN && typeof r.body === 'string' && r.body.includes(marker));
 }
 
+function hasBotComment(comments, marker) {
+	return (comments || []).some(c => c?.user?.login === BOT_LOGIN && typeof c.body === 'string' && c.body.includes(marker));
+}
+
 function hasSizeSkipComment(comments) {
-	return (comments || []).some(c => c?.user?.login === BOT_LOGIN && typeof c.body === 'string' && c.body.includes(SIZE_SKIP_MARKER));
+	return hasBotComment(comments, SIZE_SKIP_MARKER);
+}
+
+function hasBudgetSkipComment(comments) {
+	return hasBotComment(comments, BUDGET_SKIP_MARKER);
 }
 
 // `author_association` can show private org members as CONTRIBUTOR, so the
@@ -94,13 +103,23 @@ function sizeSkipComment(pr, config) {
 		SIZE_SKIP_MARKER,
 		`The automated AI first-pass review was skipped: this PR changes ${changedLines} lines in ${pr.changed_files} files, over the limit of ${config.maxChangedLines} lines / ${config.maxChangedFiles} files.`,
 		'',
-		'Splitting it into smaller PRs makes it easier to review, for humans too.',
+		'Splitting it into smaller PRs makes it easier to review, for humans too. A maintainer can still start the review by hand.',
+	].join('\n');
+}
+
+function budgetSkipComment() {
+	return [
+		BUDGET_SKIP_MARKER,
+		'The automated AI first-pass review was skipped: today\'s budget for reviews of outside contributions is used up.',
+		'',
+		'Pushes on a later day are reviewed as usual, and a maintainer can start the review by hand. This comment is posted once per PR.',
 	].join('\n');
 }
 
 module.exports = {
 	MUTE_LABEL,
 	SIZE_SKIP_MARKER,
+	BUDGET_SKIP_MARKER,
 	BOT_LOGIN,
 	DEFAULTS,
 	readConfig,
@@ -110,6 +129,8 @@ module.exports = {
 	reviewMarker,
 	hasReviewForSha,
 	hasSizeSkipComment,
+	hasBudgetSkipComment,
 	decide,
 	sizeSkipComment,
+	budgetSkipComment,
 };
