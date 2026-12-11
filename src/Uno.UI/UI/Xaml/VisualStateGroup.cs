@@ -26,6 +26,10 @@ namespace Microsoft.UI.Xaml
 
 		private (VisualState state, VisualTransition transition) _current;
 
+		// The Completed handler of the transition in progress: removed when another state change interrupts it, so
+		// that it doesn't apply its state when that same transition storyboard runs to the end later.
+		private (Storyboard storyboard, EventHandler<object> handler) _pendingTransition;
+
 		public event VisualStateChangedEventHandler CurrentStateChanging;
 
 		public event VisualStateChangedEventHandler CurrentStateChanged;
@@ -237,6 +241,12 @@ namespace Microsoft.UI.Xaml
 				this.Log().DebugFormat("Go to state [{0}/{1}] on [{2}]", Name, state?.Name, element);
 			}
 
+			if (_pendingTransition.storyboard is { } interruptedTransition)
+			{
+				interruptedTransition.Completed -= _pendingTransition.handler;
+				_pendingTransition = default;
+			}
+
 			var currentValues = _current;
 			var targetValues = (state, transition: FindTransition(currentValues.state?.Name, state?.Name));
 
@@ -306,12 +316,18 @@ namespace Microsoft.UI.Xaml
 
 				// Note: As of 2021-08-16 win 19043, if the transitionAnimation is Repeat=Forever, we actually never apply the state!
 
-				transitionAnimation.Completed += OnTransitionCompleted;
+				EventHandler<object> onTransitionCompleted = OnTransitionCompleted;
+				_pendingTransition = (transitionAnimation, onTransitionCompleted);
+				transitionAnimation.Completed += onTransitionCompleted;
 				transitionAnimation.Begin();
 
 				void OnTransitionCompleted(object s, object a)
 				{
 					transitionAnimation.Completed -= OnTransitionCompleted;
+					if (_pendingTransition.storyboard == transitionAnimation)
+					{
+						_pendingTransition = default;
+					}
 
 					if (target.animation is { } stateAnimation)
 					{
