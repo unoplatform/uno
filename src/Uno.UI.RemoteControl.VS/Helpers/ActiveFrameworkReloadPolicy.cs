@@ -14,7 +14,10 @@ internal static class ActiveFrameworkReloadPolicy
 	internal const string WasmTargetFrameworkIdentifier = "browserwasm";
 
 	private static readonly Version _anyTargetFrameworkPositionVersion = new(17, 12);
+	// GeneratedRegex is not available on .NET Framework, which the VS extension targets.
+#pragma warning disable SYSLIB1045
 	private static readonly Regex _targetFrameworkIdentifierRegex = new(@"net(\d+\.\d+)-(?<tfi>\w+)(\d+\.\d+\.\d+)?");
+#pragma warning restore SYSLIB1045
 
 	internal static string? GetTargetFrameworkIdentifier(string framework)
 	{
