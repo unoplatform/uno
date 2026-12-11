@@ -26,7 +26,7 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 	private const string Bootstrapper = "globalThis.Uno.WebAssembly.Bootstrap.Bootstrapper";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Launch_Throws_Before_First_Frame()
 	{
 		using var _ = new SplashScreenState(isRemoved: false);
@@ -53,7 +53,7 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Launch_Throws_After_First_Frame()
 	{
 		using var _ = new SplashScreenState(isRemoved: true);
@@ -65,7 +65,7 @@ public class Given_WebAssemblyBrowserHost_StartupFailure
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Bootstrapper_Has_Its_Own_Failure_Screen()
 	{
 		using var _ = new SplashScreenState(isRemoved: false);
