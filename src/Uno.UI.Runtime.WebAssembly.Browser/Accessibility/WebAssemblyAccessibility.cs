@@ -221,6 +221,48 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		public int ColumnCount { get; set; } = columnCount;
 	}
 
+	/// <summary>
+	/// The last aria-label, indices and selection written for a grid row or cell. A virtualized grid
+	/// recycles its rows in place (and its peers raise no event for the new content), so these are
+	/// re-read from the peers whenever the grid scrolls, selects or rebinds.
+	/// </summary>
+	private readonly Dictionary<IntPtr, GridItemState> _gridItems = new();
+
+	private sealed class GridItemState(AutomationPeer peer, UIElement? owner, bool isRow, int rowIndex, int colIndex, string? label, bool selectable, bool selected, AutomationPeer? firstCell)
+	{
+		private WeakReference<AutomationPeer>? _firstCell = firstCell is null ? null : new(firstCell);
+
+		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
+		public WeakReference<UIElement>? Owner { get; } = owner is null ? null : new(owner);
+		public bool IsRow { get; } = isRow;
+		public int RowIndex { get; set; } = rowIndex;
+		public int ColIndex { get; set; } = colIndex;
+		public string? Label { get; set; } = label;
+		public bool Selectable { get; set; } = selectable;
+		public bool Selected { get; set; } = selected;
+
+		// The row's first cell, which a row peer without position or selection takes them from.
+		public AutomationPeer? FirstCell
+		{
+			get => _firstCell is not null && _firstCell.TryGetTarget(out var cell) ? cell : null;
+			set
+			{
+				if (value is null)
+				{
+					_firstCell = null;
+				}
+				else if (_firstCell is null)
+				{
+					_firstCell = new(value);
+				}
+				else
+				{
+					_firstCell.SetTarget(value);
+				}
+			}
+		}
+	}
+
 	private sealed class ColumnHeaderState(AutomationPeer peer, string? sort)
 	{
 		public WeakReference<AutomationPeer> Peer { get; } = new(peer);
@@ -448,6 +490,19 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			TryRegisterComboBox(child);
 			TryRealizeComboBoxItem(child);
 
+			// A header row exists only once its first column header does, so it is emitted before that header.
+			if (isChildSemantic
+				&& !_semanticParentMap.ContainsKey(parent.Visual.Handle)
+				&& child.GetOrCreateAutomationPeer()?.GetAutomationControlType() is AutomationControlType.HeaderItem
+				&& IsInTrackedGrid(parent))
+			{
+				var headerRowParent = FindSemanticParent(parent);
+				if (AddSemanticElement(headerRowParent, parent, null))
+				{
+					_semanticParentMap[parent.Visual.Handle] = headerRowParent;
+				}
+			}
+
 			// Find the nearest semantic ancestor for this child
 			var semanticParent = FindSemanticParent(parent);
 
@@ -548,6 +603,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			_relationshipPeers.Remove(childHandle);
 			_grids.Remove(childHandle);
 			_columnHeaders.Remove(childHandle);
+			_gridItems.Remove(childHandle);
 			if (_semanticParentMap.TryGetValue(childHandle, out var semanticParent))
 			{
 				if (this.Log().IsEnabled(LogLevel.Trace))
@@ -1352,6 +1408,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		@this._relationshipRefreshQueued = false;
 		@this._grids.Clear();
 		@this._columnHeaders.Clear();
+		@this._gridItems.Clear();
 		@this._gridRefreshQueued = false;
 		@this._onChildAddedDepth = 0;
 		@this._rootElementHandle = IntPtr.Zero;
@@ -2016,12 +2073,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	internal void TrackGrid(AutomationPeer peer, IntPtr handle, int rowCount, int columnCount)
 		=> _grids[handle] = new GridState(peer, rowCount, columnCount);
 
+	internal void TrackGridItem(IntPtr handle, AutomationPeer peer, UIElement? owner, bool isRow, int rowIndex, int colIndex, string? label, bool selectable, bool selected, AutomationPeer? firstCell = null)
+		=> _gridItems[handle] = new GridItemState(peer, owner, isRow, rowIndex, colIndex, label, selectable, selected, firstCell);
+
 	internal void TrackColumnHeader(AutomationPeer peer, IntPtr handle, string? sort)
 		=> _columnHeaders[handle] = new ColumnHeaderState(peer, sort);
 
 	private void QueueGridRefresh()
 	{
-		if (!_isAccessibilityEnabled || IsDisposed || _gridRefreshQueued || (_grids.Count == 0 && _columnHeaders.Count == 0))
+		if (!_isAccessibilityEnabled || IsDisposed || _gridRefreshQueued || (_grids.Count == 0 && _columnHeaders.Count == 0 && _gridItems.Count == 0))
 		{
 			return;
 		}
@@ -2063,6 +2123,47 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		{
 			UpdateColumnHeaderSort(handle);
 		}
+
+		foreach (var handle in _gridItems.Keys.ToArray())
+		{
+			UpdateGridItem(handle);
+		}
+	}
+
+	private void UpdateGridItem(IntPtr handle)
+	{
+		if (!_gridItems.TryGetValue(handle, out var state))
+		{
+			return;
+		}
+
+		if (!HasSemanticElement(handle) || !state.Peer.TryGetTarget(out var peer))
+		{
+			_gridItems.Remove(handle);
+			return;
+		}
+
+		if (state.IsRow)
+		{
+			var owner = state.Owner is not null && state.Owner.TryGetTarget(out var ownerElement) ? ownerElement : null;
+			var firstCell = state.FirstCell;
+			var (rowIndex, selectable, selected) = SemanticElementFactory.GetGridRowState(peer, owner, ref firstCell);
+			state.FirstCell = firstCell;
+			if (rowIndex != state.RowIndex || selectable != state.Selectable || selected != state.Selected)
+			{
+				(state.RowIndex, state.Selectable, state.Selected) = (rowIndex, selectable, selected);
+				NativeMethods.UpdateGridRowState(handle, rowIndex, selectable, selected);
+			}
+		}
+		else
+		{
+			var (label, rowIndex, colIndex, selectable, selected) = SemanticElementFactory.GetGridCellState(peer);
+			if (label != state.Label || rowIndex != state.RowIndex || colIndex != state.ColIndex || selectable != state.Selectable || selected != state.Selected)
+			{
+				(state.Label, state.RowIndex, state.ColIndex, state.Selectable, state.Selected) = (label, rowIndex, colIndex, selectable, selected);
+				NativeMethods.UpdateGridCellState(handle, label, rowIndex, colIndex, selectable, selected);
+			}
+		}
 	}
 
 	private bool IsInTrackedGrid(UIElement element)
@@ -2082,6 +2183,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		return false;
 	}
+
+	// The children scan creates their peers, so it only runs inside a tracked grid, the only place a header row is valid.
+	private bool IsColumnHeaderRow(UIElement element)
+		=> IsInTrackedGrid(element) && AriaMapper.IsColumnHeaderRow(element);
 
 	private void UpdateColumnHeaderSort(IntPtr handle)
 	{
@@ -2136,8 +2241,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	{
 		// Elements with AccessibilityView="Raw" are excluded from the accessibility tree entirely.
 		// This matches WinUI3 behavior where Raw elements are not exposed to UIA.
+		// The exception is the toolkit's column headers presenter: its peer is not a content element, so it
+		// reads as Raw, but it is the header row that its (content) column headers must be children of.
 		var accessibilityView = AutomationProperties.GetAccessibilityView(element);
-		if (accessibilityView == AccessibilityView.Raw)
+		if (accessibilityView == AccessibilityView.Raw && !IsColumnHeaderRow(element))
 		{
 			return false;
 		}
@@ -2240,6 +2347,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		// Scroll ports need semantic nodes for scroll interaction
 		if (element.IsScrollPort)
+		{
+			return true;
+		}
+
+		// A column headers presenter without a peer of its own is still the header row of its grid.
+		if (IsColumnHeaderRow(element))
 		{
 			return true;
 		}
@@ -2861,6 +2974,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return "dialog";
 		}
 
+		if (peer is null && IsColumnHeaderRow(element))
+		{
+			return "row";
+		}
+
 		// Prefer AriaMapper role (covers Image, Group, etc.) over FindHtmlRole.
 		var role = (peer is not null ? AriaMapper.GetAriaRole(peer.GetAutomationControlType()) : null)
 			?? AutomationProperties.FindHtmlRole(element);
@@ -2964,7 +3082,19 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			}
 		}
 
+		// A grid raises its selection and focus events on peers that have no element of their own, so a
+		// selection change is only observable through them.
+		QueueGridRefreshForPeer(peer);
+
 		base.NotifyAutomationEvent(peer, eventId);
+	}
+
+	private void QueueGridRefreshForPeer(AutomationPeer peer)
+	{
+		if (_gridItems.Count > 0 && TryGetPeerOwner(peer, out var owner) && IsInTrackedGrid(owner))
+		{
+			QueueGridRefresh();
+		}
 	}
 
 	// WASM overrides the full property change routing because it has
@@ -2973,6 +3103,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	protected override void NotifyPropertyChangedEventCore(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
 	{
 		peer = peer.ResolveProviderPeer(resolveEventsSource: true);
+
+		// A virtualized grid recycles its rows in place and reports the new content only as scroll
+		// or selection changes on its own peer.
+		QueueGridRefreshForPeer(peer);
 
 		if (automationProperty == RichEditBoxAutomationPeer.IsSpellCheckEnabledProperty
 			&& TryGetPeerOwner(peer, out var element))
@@ -3731,6 +3865,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		_relationshipPeers.Clear();
 		_grids.Clear();
 		_columnHeaders.Clear();
+		_gridItems.Clear();
 		// The rebuild reads every element's current state, which supersedes re-adds waiting on a composition.
 		_reAddsAfterComposition.Clear();
 
@@ -3954,6 +4089,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridCounts")]
 		internal static partial void UpdateGridCounts(IntPtr handle, int rowCount, int columnCount);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridRowState")]
+		internal static partial void UpdateGridRowState(IntPtr handle, int rowIndex, bool selectable, bool selected);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateGridCellState")]
+		internal static partial void UpdateGridCellState(IntPtr handle, string? label, int rowIndex, int colIndex, bool selectable, bool selected);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateAriaSort")]
 		internal static partial void UpdateAriaSort(IntPtr handle, string sort);
