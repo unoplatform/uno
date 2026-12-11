@@ -83,6 +83,37 @@ Reviewers can only work through so many PRs, and when a few authors hold most of
 
 The PR intake bot (the checklist comment on every PR) enforces the cap: a PR marked ready past it goes back to draft, with a comment listing your ready PRs. When you are over the cap, your oldest 10 ready PRs stay ready and newer ones go to draft.
 
+### Large changes need an agreed design
+
+Agree on the design in an issue before you write a large change. Rewriting a big PR after review costs everyone more than a design discussion up front. A PR needs a linked issue labelled `design-approved` (or the label on the PR itself) when it:
+
+- changes more than about **1,000 lines** (added plus deleted), not counting generated code (`Generated/`, `*.g.cs`), source generator golden files, screenshot baselines, ported WinUI tests (files with a `MUX Reference` header) and documentation;
+- adds a new subsystem, i.e. a new top-level project or directory under `src/`;
+- adds public API that isn't WinUI API, i.e. anything outside the `Microsoft.*` and `Windows.*` namespaces.
+
+The process:
+
+1. Open an issue (or use the existing one) describing the problem, the proposed design, and the public API it adds.
+2. The core team discusses it and, once agreed, labels it `design-approved`.
+3. Link the issue in the PR description. If the label is added after the PR is open, comment `/intake recheck`.
+
+Without approval, the PR intake bot converts the PR to draft. Porting WinUI code 1:1 is usually approved quickly, since the design is WinUI's; still open the issue first if the port is large.
+
+### What belongs in Uno Platform core
+
+The core repository (`unoplatform/uno`) holds the WinUI API surface and what it needs to run on every platform: the XAML runtime, controls that exist in WinUI, the platform hosts and renderers, and the build and tooling around them. Other things usually belong elsewhere:
+
+- **Controls and helpers that WinUI doesn't have** (extra panels, card views, navigation bars, behaviors, converters): [Uno Toolkit](https://github.com/unoplatform/uno.toolkit.ui).
+- **App architecture** (navigation, dependency injection, configuration, HTTP, authentication, MVUX): [Uno Extensions](https://github.com/unoplatform/uno.extensions).
+- **Themes and design systems** (Material, Cupertino, Simple): [Uno Themes](https://github.com/unoplatform/uno.themes).
+- **Integrations with third-party libraries or services**: a community package, published from your own repository. We're happy to link to it from the docs.
+
+If you're not sure where something belongs, ask in an issue before writing code.
+
+### Bulk and sweep PRs
+
+Changes that touch many areas mechanically (WinUI sync updates, parity sweeps, platform gap fixes, renames, analyzer cleanups) should be batched into a few larger, scheduled PRs, each covering one theme, rather than a steady stream of small ones. Agree on the batch in an issue first. A single PR with one review is easier on the queue than twenty PRs that each need a reviewer to load the same context.
+
 ### Using AI tools
 
 AI tools are welcome, but you must understand and be able to explain every change you submit, and pull requests or issues opened by autonomous agents are closed. See the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) for details.

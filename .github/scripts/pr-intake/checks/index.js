@@ -21,6 +21,7 @@ const CHECKS = [
 	require('./breaking-change'),
 	require('./screenshots'),
 	require('./public-api-docs'),
+	require('./design-gate'),
 	require('./forbidden-files'),
 	require('./target-branch'),
 	require('./author-cap'),
