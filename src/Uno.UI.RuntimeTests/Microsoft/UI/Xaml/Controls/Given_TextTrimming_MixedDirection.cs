@@ -282,7 +282,7 @@ public partial class Given_TextTrimming_MixedDirection
 
 	[TestMethod]
 	// Needs a Hebrew fallback font, which only Windows is known to have here.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	// Hebrew then Latin, a right-to-left paragraph cut inside the Latin: the ellipsis after the Latin, between the runs.
 	[DataRow("he-latin", FlowDirection.RightToLeft, TextReadingOrder.DetectFromContent, TextTrimming.CharacterEllipsis, 160, TextAlignment.Left, "K.K")]
 	[DataRow("he-latin", FlowDirection.LeftToRight, TextReadingOrder.DetectFromContent, TextTrimming.CharacterEllipsis, 160, TextAlignment.Left, "K.K")]
@@ -328,7 +328,7 @@ public partial class Given_TextTrimming_MixedDirection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow("he-latin-long", FlowDirection.RightToLeft, 120, "K.K")]
 	[DataRow("he-latin-long", FlowDirection.LeftToRight, 120, "K.K")]
 	[DataRow("latin-he-long", FlowDirection.LeftToRight, 160, ".K")]
@@ -354,7 +354,7 @@ public partial class Given_TextTrimming_MixedDirection
 
 	[TestMethod]
 	// Needs a Hebrew fallback font, which only Windows is known to have here.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	// Cut inside a run of the line MaxLines ends early: the ellipsis follows it.
 	[DataRow("he-word-latin-he", FlowDirection.RightToLeft, 130, "K.K")]
 	[DataRow("latin-he-latin", FlowDirection.LeftToRight, 120, "K.K")]
@@ -379,7 +379,7 @@ public partial class Given_TextTrimming_MixedDirection
 
 	[TestMethod]
 	// Needs a Hebrew fallback font, which only Windows is known to have here.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	// After a hard line break, the second line is Hebrew then Latin in a left-to-right text. Cut inside the Hebrew: the
 	// ellipsis ends the Hebrew, on its left.
 	[DataRow(90, ".K")]
@@ -401,7 +401,7 @@ public partial class Given_TextTrimming_MixedDirection
 	// Not on WinUI: there a Language with digit substitution, such as ar-SA, puts the ellipsis at the paragraph's end
 	// (measured: ellipsis 4..14, letters 19..147 at 100 %; 4..15, letters 20..148 at 125 %, ".K"),
 	// microsoft/microsoft-ui-xaml#13083. Needs a Hebrew fallback font.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Language_Mixed_Line_Trimmed()
 	{
 		// The same placement as with any other Language: cut inside the Latin, the ellipsis follows it.
@@ -422,7 +422,7 @@ public partial class Given_TextTrimming_MixedDirection
 	// Not on WinUI: there a non-zero CharacterSpacing puts the ellipsis at the paragraph's end (measured: ellipsis 6..16,
 	// letters 21..157 at 100 % and 21..158 at 125 %, ".K"), microsoft/microsoft-ui-xaml#13083.
 	// Needs a Hebrew fallback font.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_CharacterSpacing_Mixed_Line_Trimmed()
 	{
 		// The same placement as with the default CharacterSpacing: cut inside the Latin, the ellipsis follows it.
@@ -443,7 +443,7 @@ public partial class Given_TextTrimming_MixedDirection
 	// (measured at 100 % and 125 %: "…Hello wonder" for the first row, the far left for "he-latin", the far right for
 	// "latin-he"), microsoft/microsoft-ui-xaml#13083, so these rows are not run on WinUI.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Not on WinUI (above); needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Not on WinUI (above); needs a Hebrew fallback font.
 	[DataRow("latin", FlowDirection.RightToLeft, TextReadingOrder.UseFlowDirection, 120, "R.")]
 	[DataRow("he-latin", FlowDirection.RightToLeft, TextReadingOrder.DetectFromContent, 160, "R.B")]
 	[DataRow("he-latin", FlowDirection.LeftToRight, TextReadingOrder.DetectFromContent, 160, "R.B")]
@@ -485,7 +485,7 @@ public partial class Given_TextTrimming_MixedDirection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Not on WinUI (see When_Mixed_Runs_Trimmed); needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Not on WinUI (see When_Mixed_Runs_Trimmed); needs a Hebrew fallback font.
 	[DataRow("he-latin", FlowDirection.RightToLeft, TextTrimming.CharacterEllipsis, 160, "R.B")]
 	[DataRow("he-latin", FlowDirection.RightToLeft, TextTrimming.WordEllipsis, 180, "R.B")]
 	[DataRow("latin-he", FlowDirection.LeftToRight, TextTrimming.CharacterEllipsis, 140, "R.B")]
@@ -505,7 +505,7 @@ public partial class Given_TextTrimming_MixedDirection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow("hebrew", FlowDirection.RightToLeft, 100, ".B")]
 	[DataRow("latin", FlowDirection.LeftToRight, 120, "R.")]
 	public async Task When_SingleDirection_RichTextBlock_Trimmed(string content, FlowDirection flowDirection, int width, string expected)
@@ -524,7 +524,7 @@ public partial class Given_TextTrimming_MixedDirection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	public async Task When_RichTextBlock_Line_Fits_Before_Hidden_Text()
 	{
 		// MaxLines hides the text after a line that fits, so the line gets the paragraph's ellipsis without a cut. The hidden
@@ -544,7 +544,7 @@ public partial class Given_TextTrimming_MixedDirection
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Not on WinUI (see When_Mixed_Runs_Trimmed); needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Not on WinUI (see When_Mixed_Runs_Trimmed); needs a Hebrew fallback font.
 	public async Task When_Mixed_RichTextBlockOverflow_Trimmed()
 	{
 		// The overflow's last line is trimmed with the master's TextTrimming: the same rule there. The master holds one
