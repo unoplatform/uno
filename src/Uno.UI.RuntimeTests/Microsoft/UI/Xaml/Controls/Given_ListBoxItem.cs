@@ -74,6 +74,29 @@ public class Given_ListBoxItem
 	}
 
 	[TestMethod]
+	public async Task When_Selected_Item_Focused_Then_Selection_Not_Active()
+	{
+		var (list, items) = CreateList();
+
+		try
+		{
+			await UITestHelper.Load(list);
+
+			list.SelectedIndex = 1;
+			items[1].Focus(FocusState.Pointer);
+			await WindowHelper.WaitForIdle();
+
+			// Only the ListBox itself being focused activates the selection, not one of its items.
+			Assert.AreEqual(FocusState.Pointer, items[1].FocusState);
+			Assert.AreEqual("SelectedUnfocused", GetCommonState(items[1]));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Disabled_Then_Disabled_Unless_Content_Is_Control(bool contentIsControl)
@@ -107,9 +130,10 @@ public class Given_ListBoxItem
 	}
 
 	[TestMethod]
-#if !HAS_INPUT_INJECTOR
+#if !HAS_INPUT_INJECTOR && !WINAPPSDK
 	[Ignore("InputInjector is not supported on this platform.")]
 #endif
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI's InputInjector rejects the DevTools mouse input (E_INVALIDARG).
 	public async Task When_Mouse_Over_Pressed_And_Released_Then_States_Follow()
 	{
 		var (list, items) = CreateList();
@@ -148,9 +172,10 @@ public class Given_ListBoxItem
 	}
 
 	[TestMethod]
-#if !HAS_INPUT_INJECTOR
+#if !HAS_INPUT_INJECTOR && !WINAPPSDK
 	[Ignore("InputInjector is not supported on this platform.")]
 #endif
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI's InputInjector rejects the DevTools mouse input (E_INVALIDARG).
 	public async Task When_Pressed_And_Exited_Then_Not_Selected()
 	{
 		var (list, items) = CreateList();
@@ -184,9 +209,10 @@ public class Given_ListBoxItem
 	}
 
 	[TestMethod]
-#if !HAS_INPUT_INJECTOR
+#if !HAS_INPUT_INJECTOR && !WINAPPSDK
 	[Ignore("InputInjector is not supported on this platform.")]
 #endif
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI's InputInjector rejects the DevTools mouse input (E_INVALIDARG).
 	public async Task When_Right_Clicked_Then_Not_Selected()
 	{
 		var (list, items) = CreateList();
