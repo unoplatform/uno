@@ -28,6 +28,8 @@ namespace Microsoft.UI.Xaml.Data
 		private readonly bool _isElementNameSource;
 		private readonly ElementNameSubject _elementNameSubject;
 		private bool _isBindingSuspended;
+		private bool _isApplyingBinding;
+		private bool _isApplyingExplicitSource;
 		private ValueGetterHandler _valueGetter;
 		private ValueSetterHandler _valueSetter;
 
@@ -209,7 +211,9 @@ namespace Microsoft.UI.Xaml.Data
 			}
 
 			ApplyTemplateBindingParent();
+			_isApplyingExplicitSource = true;
 			ApplyExplicitSource();
+			_isApplyingExplicitSource = false;
 			ApplyElementName();
 		}
 
@@ -658,6 +662,7 @@ namespace Microsoft.UI.Xaml.Data
 				return;
 			}
 
+			_isApplyingBinding = true;
 			var weakDataContext = GetWeakDataContext();
 			if (weakDataContext?.IsAlive ?? false)
 			{
@@ -724,7 +729,17 @@ namespace Microsoft.UI.Xaml.Data
 			}
 
 			_isBindingSuspended = false;
+			_isApplyingBinding = false;
 		}
+
+		/// <summary>
+		/// Whether a target that rejects an element that already has a parent fails the caller, as on WinUI, where
+		/// SetBinding with an explicit source (BindingExpression::OnAttach) and a templated parent's property change both
+		/// return the target's error. Updates that follow a DataContext change or a template being applied only log it.
+		/// </summary>
+		private bool SurfacesError(Exception error)
+			=> UIElement.IsAlreadyChildError(error)
+				&& (_isApplyingExplicitSource || (ParentBinding.IsTemplateBinding && !_isApplyingBinding));
 
 		internal void OnValueChanged(object o)
 		{
@@ -870,6 +885,21 @@ namespace Microsoft.UI.Xaml.Data
 				}
 				catch (Exception e)
 				{
+					if (SurfacesError(e))
+					{
+						_IsCurrentlyPushing = false;
+						if (_isApplyingExplicitSource)
+						{
+							// SetBinding fails, so this expression is never stored: let go of its source.
+							Dispose();
+						}
+
+						// A template binding's error leaves the property change part-way: the property keeps its value (as
+						// measured on WinUI), but change subscribers after this binding don't hear of it. The app's code is wrong
+						// at this point, so that is accepted rather than delaying the throw past the notification.
+						throw;
+					}
+
 					if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Error))
 					{
 						this.Log().Error("Failed to apply binding to property [{0}] on [{1}] ({2})".InvariantCultureFormat(TargetPropertyDetails, _targetOwnerType, e.Message), e);

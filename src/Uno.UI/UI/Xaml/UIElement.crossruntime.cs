@@ -120,9 +120,11 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			throw isContentProperty
+			Exception error = isContentProperty
 				? new ArgumentException("Element is already the child of another element.", "value")
 				: new COMException("Element is already the child of another element.", unchecked((int)0x800F1000));
+			error.Data[AlreadyChildErrorKey] = true;
+			throw error;
 		}
 
 		// Whether the ItemsControl whose items host holds the element (as its own container, or within one) lists it.
@@ -154,6 +156,13 @@ namespace Microsoft.UI.Xaml
 
 			parent.RemoveChild(child);
 		}
+
+		private const string AlreadyChildErrorKey = "Uno.UI.ElementAlreadyChild";
+
+		/// <summary>
+		/// Whether <paramref name="error"/> is a rejection from <see cref="EnsureCanBeChild"/>.
+		/// </summary>
+		internal static bool IsAlreadyChildError(Exception error) => error.Data.Contains(AlreadyChildErrorKey);
 
 		/// <summary>
 		/// The coercion of a content property: rejects an element that already has a parent (<see cref="EnsureCanBeChild"/>),
