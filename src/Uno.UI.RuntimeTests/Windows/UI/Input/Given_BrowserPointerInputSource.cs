@@ -123,7 +123,7 @@ public class Given_BrowserPointerInputSource
 
 #if HAS_UNO
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Thumb_Released_Outside_Page_Then_Drag_Completes()
 	{
 		var thumb = new Thumb
