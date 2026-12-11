@@ -15,6 +15,7 @@ The goal is a review queue that only holds PRs a reviewer can act on: typed, lin
 | PR type labels | `type-labels` job in `labeler.yml` | Adds a label for each type ticked under **PR Type**, and removes it when the author un-ticks it |
 | Path labels | `triage` job in `labeler.yml` | Adds area labels from changed paths (`.github/labeler.yml`) and assigns the PR to its author |
 | Cost labels | `cost-labels` job in `labeler.yml` | Keeps `small-pr`, `has-tests` and `by-area-owner` up to date on every push |
+| Screenshots label | `media-labels` job in `labeler.yml` | Keeps `has-screenshots` up to date when the description changes: set while it shows an image or a video |
 | Intake dashboard | `pr-intake.yml` | Posts one checklist comment per PR, sets the `pr-intake` commit status and, when enforcing, converts PRs with failing checks to draft |
 | Review relay | `pr-intake-review.yml` | Re-runs the dashboard when a review is submitted, including on fork PRs |
 | Commands | `pr-intake.yml` | Runs `/intake` comment commands |
@@ -56,6 +57,7 @@ The bot keeps a single **PR intake checklist** comment up to date on each PR, an
 | Conventional Commit title | The title doesn't follow Conventional Commits | yes | yes |
 | Test or sample included | A bug fix, feature or WinUI port without test or sample changes | yes | yes |
 | Breaking change described | 💥 ticked, but **What changed?** is empty | yes | no |
+| Screenshots for visual changes | XAML, theme or composition files changed, but the description shows no image or video (skipped when only refactoring, tests, build, dependency or docs types are ticked) | yes | no |
 | Docs for new Uno API | New non-WinUI public API without a change under `doc/` | yes | no |
 | Design approved | Large or new-subsystem PR without `design-approved` | no | yes |
 | No forbidden files | Stray local files (`crosstargeting_override.props`, `.binlog`, `.stackdump`, IDE settings, ...) | yes | yes |
