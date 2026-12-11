@@ -5847,7 +5847,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("Text", SUT.SelectedText);
 
 			// clicking inside the selected area keeps the selection
-			finger.Press(SUT.GetAbsoluteBoundsRect().GetCenter());
+			finger.Press(GetCaretPoint(SUT, 7));
 			finger.Release();
 			await WindowHelper.WaitForIdle();
 			Assert.AreEqual(TextBoxCore.CaretDisplayMode.CaretWithThumbsBothEndsShowing, SUT.CaretMode);
@@ -6191,6 +6191,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			TapAsSeparateGesture(point);
 			await WindowHelper.WaitFor(IsMenuOpen, timeoutMS: 3000, message: "tapping the selection should open the edit menu");
 			Assert.AreEqual("Text", SUT.SelectedText, "tapping the selection must not collapse it");
+		}
+
+		// Native iOS: a selection handle sits over its selection, so tapping it toggles the edit menu like a tap on the
+		// selection. The tap that hides the menu reaches the handle once the transient menu has already closed.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		public async Task When_Touch_Tap_On_Handle_Toggles_Flyout_iOS()
+		{
+			using var _ = new DisposableAction(() =>
+				VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).ForEach((_, p) => p.IsOpen = false));
+
+			var SUT = await LoadFocusedTextBox_iOS("Some Text");
+			bool IsMenuOpen() => (SUT.SelectionFlyout as TextCommandBarFlyout)?.IsOpen == true;
+
+			var point = GetCaretPoint(SUT, 7);
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using (var finger = injector.GetFinger())
+			{
+				finger.Press(point);
+				finger.Release();
+				await WindowHelper.WaitForIdle();
+				finger.Press(point);
+				finger.Release();
+			}
+			await WindowHelper.WaitFor(IsMenuOpen, timeoutMS: 3000, message: "the double-tap should open the edit menu");
+			await UITestHelper.WaitForRender(frameCount: 2); // the handles are laid out per frame
+			Assert.AreEqual("Text", SUT.SelectedText);
+			Assert.IsNotNull(SUT.VisibleGrippersForTesting, "the selected word should show its handles");
+
+			// Tapping the end handle while the menu shows hides it, keeping the selection.
+			await Task.Delay(600); // past the multi-tap window
+			var handle = SUT.VisibleGrippersForTesting!.Value.end.GetAbsoluteBoundsRect();
+			TapAsSeparateGesture(new Point(handle.GetCenter().X, handle.Bottom - 2));
+			await WindowHelper.WaitFor(() => !IsMenuOpen(), message: "tapping a handle while the menu shows should hide it");
+			await Task.Delay(600); // a reopen would come after the multi-tap window
+			Assert.IsFalse(IsMenuOpen(), "the menu must stay hidden");
+			Assert.AreEqual("Text", SUT.SelectedText, "the tap must not change the selection");
 		}
 
 		// A selection the app made in code (e.g. a select-all on focus) shows no handles; a tap in it places the caret,
@@ -6965,8 +7002,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// The text under the caret is what the loupe centers on.
 			var textBlock = canvas.Children.OfType<TextBlock>().Single();
 			var caretRect = SUT.TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(SUT.SelectionStart);
-			var caretMiddle = new Point(caretRect.X, caretRect.Y + (caretRect.Height / 2));
-			var inLoupe = textBlock.TransformToVisual(canvas).TransformPoint(caretMiddle);
+			// Where the engine puts the caret in the copy, found without its text view.
+			var caretMiddle = TextPhysical.Point(textBlock, new Point(caretRect.X, caretRect.Y + (caretRect.Height / 2)));
+			var inLoupe = canvas.TransformToVisual(null).Inverse!.TransformPoint(caretMiddle);
 			Assert.AreEqual(canvas.Width / 2, inLoupe.X, 1.5, "the caret's text is horizontally centered in the loupe");
 			Assert.AreEqual(canvas.Height / 2, inLoupe.Y, 1.5, "the caret's text is vertically centered in the loupe");
 
@@ -7019,8 +7057,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var source = SUT.TextBoxView.DisplayBlock;
 			static double ScreenX(TextBlock block, int index)
 			{
-				var rect = block.ParsedText.GetRectForIndex(index);
-				return block.TransformToVisual(null).TransformPoint(new Point(rect.X, rect.Y + (rect.Height / 2))).X;
+				var rect = block.ParsedText.GetCaretRect(index, TextBlock.CaretThickness);
+				return TextPhysical.X(block, rect.X);
 			}
 
 			var caret = SUT.SelectionStart;
@@ -7364,7 +7402,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var displayBlock = textBox.TextBoxView.DisplayBlock;
 			var rect = displayBlock.ParsedText.GetRectForIndex(index);
-			return displayBlock.TransformToVisual(null).TransformPoint(new Point(rect.Left + 1, rect.Top + (rect.Height / 2)));
+			// One pixel into the character in the engine, placed physically without the text view.
+			return TextPhysical.Point(displayBlock, new Point(rect.Left + 1, rect.Top + (rect.Height / 2)));
 		}
 
 		// Injected touches continue from the previous gesture's timestamp (+1ms), so back-to-back taps from one injector
@@ -7787,7 +7826,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			var displayBlock = textBox.TextBoxView.DisplayBlock;
 			var rect = displayBlock.ParsedText.GetRectForIndex(index);
-			return displayBlock.TransformToVisual(null).TransformPoint(new Point(rect.Left + rect.Width * fractionOfWidth, rect.Top + rect.Height / 2));
+			return TextPhysical.Point(displayBlock, new Point(rect.Left + rect.Width * fractionOfWidth, rect.Top + rect.Height / 2));
 		}
 
 		// Regression: tapping the single Android insertion handle re-sampled the finger point, which sits on the
@@ -11638,7 +11677,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsFalse(SUT.IsComposing, "an app-assigned Text must cancel the composition");
 		}
 
-		private class FakeImeTextBoxExtension : IImeTextBoxExtension
+		internal class FakeImeTextBoxExtension : IImeTextBoxExtension
 		{
 			public bool IsComposing { get; private set; }
 			public bool EndImeSessionCalled { get; set; }

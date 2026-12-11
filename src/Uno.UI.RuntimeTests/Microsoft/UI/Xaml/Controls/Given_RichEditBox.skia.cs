@@ -47,7 +47,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var displayBlock = GetDisplayBlock(editor);
 				Assert.AreEqual(1, displayBlock.Opacity);
-				Assert.AreEqual("managed", displayBlock.Text);
+				Assert.AreEqual("managed", editor.GetRenderedTextForTesting());
 			}
 			finally
 			{
@@ -621,13 +621,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				SUT.TextChanging += (_, _) =>
 				{
 					textChangingRaised = true;
-					Assert.AreEqual(string.Empty, displayBlock.Text);
+					Assert.AreEqual(string.Empty, SUT.GetRenderedTextForTesting());
 				};
 				SUT.TextChanged += (_, _) =>
 				{
 					textChangedRaised = true;
 					Assert.IsTrue(setTextReturned);
-					Assert.AreEqual("updated", displayBlock.Text);
+					Assert.AreEqual("updated", SUT.GetRenderedTextForTesting());
 				};
 
 				SUT.Document.SetText(TextSetOptions.None, "updated");
@@ -767,6 +767,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 			finally
 			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		public async Task When_Mouse_Drags_In_A_Row_Each_Selects()
+		{
+			// A mouse selection opens the SelectionFlyout in a transient show mode. The next press, next to the flyout,
+			// closes it and must still reach the RichEditBox to start a new selection, as on WinUI.
+			var SUT = new RichEditBox { Width = 480, Height = 320, TextWrapping = TextWrapping.Wrap };
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Document.SetText(TextSetOptions.None, string.Join(" ", Enumerable.Repeat("lorem ipsum dolor sit amet", 40)));
+				await WindowHelper.WaitForIdle();
+				Assert.IsNotNull(SUT.SelectionFlyout);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+
+				// Each drag starts where the previous one ended, under the flyout that drag opened.
+				var drags = new[] { (from: 2, to: 30), (from: 30, to: 8), (from: 8, to: 40), (from: 40, to: 4) };
+				for (var i = 0; i < drags.Length; i++)
+				{
+					var (from, to) = drags[i];
+					if (i > 0)
+					{
+						Assert.IsTrue(SUT.SelectionFlyout.IsOpen, $"Drag {i}: the previous mouse selection should have opened the SelectionFlyout.");
+					}
+
+					mouse.MoveTo(GetTextPoint(SUT, from), steps: 1);
+					mouse.Press();
+					await WindowHelper.WaitForIdle();
+					mouse.MoveTo(GetTextPoint(SUT, to), steps: 10);
+					mouse.Release();
+					await WindowHelper.WaitForIdle();
+
+					var selection = SUT.Document.Selection;
+					var message = $"Drag {i} from {from} to {to} selected {selection.StartPosition}..{selection.EndPosition}.";
+					Assert.IsLessThanOrEqualTo(1, Math.Abs(selection.StartPosition - Math.Min(from, to)), message);
+					Assert.IsLessThanOrEqualTo(1, Math.Abs(selection.EndPosition - Math.Max(from, to)), message);
+
+					await WindowHelper.WaitFor(() => SUT.SelectionFlyout.IsOpen, message: $"Drag {i}: the SelectionFlyout should open.");
+				}
+			}
+			finally
+			{
+				SUT.SelectionFlyout?.Hide();
 				WindowHelper.WindowContent = null;
 			}
 		}
@@ -1553,8 +1603,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				var block = GetDisplayBlock(SUT);
-				var markers = block.Inlines
-					.OfType<Run>()
+				var markers = SUT.GetRenderedRunsForTesting()
 					.Select(run => run.ParagraphLayout?.MarkerText)
 					.Where(marker => marker is not null)
 					.ToArray();
@@ -1619,7 +1668,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				var block = GetDisplayBlock(SUT);
-				var rtlRun = block.Inlines.OfType<Run>().First(run => run.Text.Contains("אבג", StringComparison.Ordinal));
+				var rtlRun = SUT.GetRenderedRunsForTesting().First(run => run.Text.Contains("אבג", StringComparison.Ordinal));
 				Assert.AreEqual(FlowDirection.RightToLeft, rtlRun.FlowDirection);
 				Assert.IsTrue(rtlRun.ParagraphLayout?.RightToLeft);
 				Assert.AreEqual("1.", rtlRun.ParagraphLayout?.MarkerText);
@@ -1688,7 +1737,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				ConfigureMarker(SUT.Document.GetRange(12, 12).ParagraphFormat, MarkerType.JapanSimplifiedChinese);
 				await WindowHelper.WaitForIdle();
 
-				var markers = GetDisplayBlock(SUT).Inlines.OfType<Run>()
+				var markers = SUT.GetRenderedRunsForTesting()
 					.Select(run => run.ParagraphLayout?.MarkerText)
 					.Where(marker => marker is not null)
 					.ToArray();
@@ -2204,7 +2253,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var contentElement = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 				var block = contentElement?.Content as TextBlock;
 				Assert.IsNotNull(block);
-				var run = block.Inlines.OfType<Run>().Single();
+				var run = SUT.GetRenderedRunsForTesting().Single();
 				Assert.AreEqual(global::Windows.UI.Text.FontStretch.Expanded, run.FontStretch);
 				Assert.AreEqual(Microsoft.UI.Colors.Gold, run.CharacterBackground);
 
@@ -2246,7 +2295,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = source.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 			var block = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(block);
-			var runs = block.Inlines.OfType<Run>().ToArray();
+			var runs = source.GetRenderedRunsForTesting().ToArray();
 			Assert.AreEqual((ushort)350, runs[0].FontWeight.Weight);
 			Assert.AreEqual((ushort)900, runs[1].FontWeight.Weight);
 
@@ -2297,7 +2346,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var block = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement")?.Content as TextBlock;
 				Assert.IsNotNull(block);
-				Assert.AreEqual((ushort)400, block.Inlines.OfType<Run>().Single().FontWeight.Weight);
+				Assert.AreEqual((ushort)400, SUT.GetRenderedRunsForTesting().Single().FontWeight.Weight);
 			}
 			finally
 			{
@@ -2443,7 +2492,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var displayBlock = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement")?.Content as TextBlock;
 				Assert.IsNotNull(displayBlock);
-				Assert.IsTrue(SUT.UsesBoundedRichLayout);
 				Assert.HasCount(0, displayBlock.Inlines);
 				Assert.AreEqual(8200, SUT.Document.TextLength);
 				Assert.IsGreaterThan(0, displayBlock.ParsedText.GetRectForIndex(SUT.Document.TextLength - 1).Height);
@@ -2600,14 +2648,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.AreSame(failure, Assert.ThrowsExactly<InvalidOperationException>(() => SUT.Document.SetText(TextSetOptions.None, "abc")));
 				GetTextWithoutFinalEop(SUT.Document, out var nested);
 				Assert.AreEqual("nested", nested);
-				Assert.AreEqual("nested", GetDisplayBlock(SUT).Text);
+				Assert.AreEqual("nested", SUT.GetRenderedTextForTesting());
 				Assert.AreEqual(1, changingCount);
 
 				SUT.Document.SetText(TextSetOptions.None, "next");
 				await WindowHelper.WaitForIdle();
 				GetTextWithoutFinalEop(SUT.Document, out var text);
 				Assert.AreEqual("next", text);
-				Assert.AreEqual("next", GetDisplayBlock(SUT).Text);
+				Assert.AreEqual("next", SUT.GetRenderedTextForTesting());
 				Assert.AreEqual(2, changingCount);
 			}
 			finally
@@ -2701,7 +2749,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var contentElement = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement");
 				var block = contentElement?.Content as TextBlock;
 				Assert.IsNotNull(block);
-				Assert.IsTrue(block.Inlines.OfType<Run>().Single().CharacterSpacing > 0);
+				Assert.IsTrue(SUT.GetRenderedRunsForTesting().Single().CharacterSpacing > 0);
 
 				SUT.Document.GetRange(3, 3).GetPoint(HorizontalCharacterAlignment.Left, VerticalCharacterAlignment.Top, PointOptions.ClientCoordinates, out var point);
 				var recovered = SUT.Document.GetRangeFromPoint(point, PointOptions.ClientCoordinates);
@@ -3312,8 +3360,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		// A link is drawn in the theme's hyperlink colour and underlined, unlike the text after it.
 		[TestMethod]
-		public async Task When_Link_Renders_As_Hyperlink_Inline()
+		public async Task When_Link_Renders_Coloured_And_Underlined()
 		{
 			var SUT = new RichEditBox();
 			WindowHelper.WindowContent = SUT;
@@ -3326,9 +3375,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var contentElement = SUT.FindFirstDescendant<ScrollViewer>(sv => sv.Name == "ContentElement");
 			var displayBlock = contentElement?.Content as TextBlock;
 			Assert.IsNotNull(displayBlock);
-			Assert.IsInstanceOfType<Hyperlink>(displayBlock.Inlines[0]);
-			var hyperlink = (Hyperlink)displayBlock.Inlines[0];
-			Assert.AreEqual("link", ((Run)hyperlink.Inlines[0]).Text);
+			var runs = SUT.GetRenderedRunsForTesting();
+			var link = runs.Single(run => run.Text == "link");
+			var plain = runs.Single(run => run.Text.Contains("plain", StringComparison.Ordinal));
+			Assert.IsTrue(link.TextDecorations.HasFlag(global::Windows.UI.Text.TextDecorations.Underline), "the link is underlined");
+			Assert.IsFalse(plain.TextDecorations.HasFlag(global::Windows.UI.Text.TextDecorations.Underline), "the text after it isn't");
+			Assert.AreNotEqual(((Microsoft.UI.Xaml.Media.SolidColorBrush)plain.Foreground).Color, ((Microsoft.UI.Xaml.Media.SolidColorBrush)link.Foreground).Color, "the link has its own colour");
 		}
 
 		[TestMethod]
@@ -3343,7 +3395,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				var block = SUT.FindFirstDescendant<ScrollViewer>(viewer => viewer.Name == "ContentElement")?.Content as TextBlock;
-				var run = block?.Inlines.OfType<Run>().Single();
+				var run = SUT.GetRenderedRunsForTesting().Single();
 				Assert.IsNotNull(run);
 				Assert.AreEqual(12f, SUT.Document.GetRange(0, 4).CharacterFormat.Size);
 				Assert.AreEqual(16d, run.FontSize, 0.01);
@@ -3425,7 +3477,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				var block = contentElement?.Content as TextBlock;
 				Assert.IsNotNull(block);
 				Assert.AreEqual(RichEditTextDocument.MathRenderingFontFamilyName, block.FontFamily.Source);
-				Assert.IsTrue(block.Inlines.OfType<Run>().All(run =>
+				Assert.IsTrue(SUT.GetRenderedRunsForTesting().All(run =>
 					run.FontFamily.Source == RichEditTextDocument.MathRenderingFontFamilyName));
 			}
 			finally
@@ -3598,7 +3650,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				Assert.AreEqual(2, SUT.Document.CharacterRunCount);
-				Assert.AreEqual(2, GetDisplayBlock(SUT).Inlines.Count);
+				Assert.HasCount(2, SUT.GetRenderedRunsForTesting());
 				SUT.Document.GetRange(0, 1).GetRect(PointOptions.ClientCoordinates, out var first, out _);
 				SUT.Document.GetRange(1, 2).GetRect(PointOptions.ClientCoordinates, out var second, out _);
 				Assert.AreEqual(20, first.Width, 1);
@@ -3961,13 +4013,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var block = FindDisplayBlock(SUT);
 			Assert.IsNotNull(block, "The DisplayBlock hosting the text should be in the visual tree.");
 
-			// Baseline: no paragraph-alignment override is active, so IsTextAlignmentSetToDefault is true.
+			// Baseline: no paragraph-alignment override is active, so IsTextAlignmentDetectedFromContent is true.
 			// While it is true, the shared TextBlock renders with its own default alignment regardless of
 			// the block's TextAlignment property value (see GetAdjustedTextAlignment), which mirrors the
 			// control-level TextAlignment DP. Capture that default rather than hard-coding it: the DP's
 			// metadata default is default(TextAlignment) == Center, which is a framework-wide constant, not
 			// something this feature controls.
-			Assert.IsTrue(((ITextBoxViewHost)SUT).IsTextAlignmentSetToDefault);
+			Assert.IsTrue(((ITextBoxViewHost)SUT).IsTextAlignmentDetectedFromContent);
 			var controlDefaultAlignment = ((ITextBoxViewHost)SUT).TextAlignment;
 			Assert.AreEqual(controlDefaultAlignment, block.TextAlignment);
 
@@ -3980,7 +4032,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(TextAlignment.Right, SUT.ParagraphAlignmentOverride);
 			Assert.AreEqual(TextAlignment.Right, block.TextAlignment);
-			Assert.IsFalse(((ITextBoxViewHost)SUT).IsTextAlignmentSetToDefault);
+			Assert.IsFalse(((ITextBoxViewHost)SUT).IsTextAlignmentDetectedFromContent);
 
 			// Relinquishing the paragraph alignment (the model default is Left) clears the override and
 			// hands the block back to the control-level DP default.
@@ -3988,7 +4040,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.IsNull(SUT.ParagraphAlignmentOverride);
-			Assert.IsTrue(((ITextBoxViewHost)SUT).IsTextAlignmentSetToDefault);
+			Assert.IsTrue(((ITextBoxViewHost)SUT).IsTextAlignmentDetectedFromContent);
 			Assert.AreEqual(controlDefaultAlignment, block.TextAlignment);
 		}
 

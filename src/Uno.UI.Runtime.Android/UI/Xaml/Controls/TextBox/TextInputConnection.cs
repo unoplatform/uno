@@ -498,15 +498,14 @@ class TextInputConnection : BaseInputConnection
 
 		// Set insertion marker location so the IME candidate window
 		// appears near the caret rather than at a default position.
-		if (_activeHost is { TextBoxView.DisplayBlock.ParsedText: { } parsedText, XamlRoot: { } xamlRoot })
+		if (_activeHost is { TextBoxView.DisplayBlock: { ParsedText: not null } displayBlock, XamlRoot: { } xamlRoot })
 		{
 			var selEnd = _activeHost.SelectionStart + _activeHost.SelectionLength;
-			var caretRect = parsedText.GetRectForIndex(selEnd);
-			var transform = _activeHost.TextBoxView.DisplayBlock.TransformToVisual(null);
-			var caretPoint = transform.TransformPoint(
-				new Windows.Foundation.Point(caretRect.Left, caretRect.Top));
-			var caretBottom = transform.TransformPoint(
-				new Windows.Foundation.Point(caretRect.Left, caretRect.Top + caretRect.Height));
+			// The caret's rect, not its left point: under a mirror its left point is its physical right edge.
+			var caretRect = displayBlock.LayoutView.GetCaretRect(selEnd, TextBlock.CaretThickness);
+			var bounds = displayBlock.TransformToVisual(null).TransformBounds(caretRect);
+			var caretPoint = new Windows.Foundation.Point(bounds.Left, bounds.Top);
+			var caretBottom = new Windows.Foundation.Point(bounds.Left, bounds.Bottom);
 			var scale = xamlRoot.RasterizationScale;
 
 			// Coordinates are in screen pixels. We use an identity matrix

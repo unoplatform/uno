@@ -5,6 +5,8 @@
 
 #nullable enable
 
+using static Microsoft.UI.Xaml.Controls._Tracing;
+
 namespace Microsoft.UI.Xaml.Controls;
 
 internal sealed partial class TextSelectionManager
@@ -68,6 +70,32 @@ internal sealed partial class TextSelectionManager
 
 	// Mirrors the WinUI OnTapped guard that checks whether either gripper currently has pointer capture.
 	private bool AreGrippersBeingManipulated() => m_owner.AreGrippersBeingManipulated;
+
+	//------------------------------------------------------------------------
+	//  Method:   TextSelectionManager::NotifyGripperPositionChanged (Uno: the selection write)
+	//
+	//  Synopsis: A dragged gripper moved the selection to [start, end). The
+	//            presenter already ordered the range, prevented an empty
+	//            selection and swapped the grippers on a crossover; WinUI's
+	//            snapping calculator is not ported.
+	//------------------------------------------------------------------------
+	public void SelectFromGripper(uint start, uint end)
+	{
+		MUX_ASSERT(m_pTextSelection != null && start < end);
+
+		GetSelectionStartEndOffsets(out var previousStartOffset, out var previousEndOffset);
+		if (start == previousStartOffset && end == previousEndOffset)
+		{
+			return;
+		}
+
+		m_pTextSelection!.Select(start, end, c_defaultGravity);
+
+		NotifySelectionChanged(
+			previousStartOffset,
+			previousEndOffset,
+			false /* fHideGrippers */);
+	}
 
 	// ---- Caret browsing (deferred) ------------------------------------------
 	//
