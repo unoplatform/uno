@@ -87,12 +87,13 @@ internal sealed class Win32TextBoxNotificationsProviderSingleton : ITextBoxNotif
 		// Get the character index at the caret position (caret is at SelectionStart for backward selections)
 		var index = core.IsBackwardSelection ? core.SelectionStart : core.SelectionStart + core.SelectionLength;
 
-		// Get the rect for the character at the caret position (in DisplayBlock-local DIPs)
-		var rect = textBoxView.DisplayBlock.ParsedText.GetRectForIndex(index);
+		// The caret's rect (in DisplayBlock-local DIPs)
+		var rect = textBoxView.DisplayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness);
 
-		// Transform from DisplayBlock coordinates to root coordinates (root DIPs = client DIPs)
-		var transform = textBoxView.DisplayBlock.TransformToVisual(null);
-		var point = transform.TransformPoint(new Point(rect.Left, rect.Top));
+		// Transform from DisplayBlock coordinates to root coordinates (root DIPs = client DIPs): the rect, not its left
+		// point, which under a mirror is the caret's physical right edge.
+		var bounds = textBoxView.DisplayBlock.TransformToVisual(null).TransformBounds(rect);
+		var point = new Point(bounds.Left, bounds.Top);
 
 		// Convert from DIPs to client-area physical pixels
 		var scale = core.Owner.XamlRoot.RasterizationScale;
