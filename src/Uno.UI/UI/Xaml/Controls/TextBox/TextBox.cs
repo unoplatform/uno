@@ -666,7 +666,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnTapped(e);
 
-			_core.OnTapped(e);
+			// As TextBox::OnTapped (TextBox_Partial.cpp): a tap on the delete button stays unhandled.
+			if (!_core.IsFromDeleteButton(e))
+			{
+				_core.OnTapped(e);
+			}
+
 			OnTappedPartial();
 		}
 
