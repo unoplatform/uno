@@ -379,13 +379,14 @@ public partial class Given_UnicodeTextOptions
 	[DataRow(FlowDirection.RightToLeft)]
 	public void When_Continuation_Follows_Line_Break_Split_Across_Runs(FlowDirection flowDirection)
 	{
-		// The break is found in the whole text, not in a run, so a CRLF split across two runs is one break, and the line
-		// ends after its LF, before the tag character that starts the second run's text.
+		// A CR that ends one run and an LF that starts the next are two breaks, as on WinUI: the LF's line ends after it,
+		// before the tag character that starts the second run's text.
 		var tag = char.ConvertFromUtf32(0xE0041);
 		var layout = Layout(new Inline[] { R("ab\r"), R("\n" + tag + "cd") }, 1000, flowDirection);
 
-		Assert.AreEqual(2, layout.LineCount);
-		Assert.AreEqual(4, layout.GetLineForTests(0).End);
+		Assert.AreEqual(3, layout.LineCount);
+		Assert.AreEqual(3, layout.GetLineForTests(0).End);
+		Assert.AreEqual(4, layout.GetLineForTests(1).End);
 	}
 
 	[TestMethod]
