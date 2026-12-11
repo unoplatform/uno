@@ -3,8 +3,6 @@
 
 // MUX Reference PathIconSource_Partial.cpp
 
-#nullable enable
-
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Controls;
@@ -13,9 +11,9 @@ namespace Microsoft.UI.Xaml.Controls;
 
 public partial class PathIconSource : IconSource
 {
-	public Geometry? Data
+	public Geometry Data
 	{
-		get => (Geometry?)GetValue(DataProperty);
+		get => (Geometry)GetValue(DataProperty);
 		set => SetValue(DataProperty, value);
 	}
 
@@ -24,7 +22,7 @@ public partial class PathIconSource : IconSource
 
 	protected override IconElement CreateIconElementCore()
 	{
-		Geometry? data = Data;
+		Geometry data = Data;
 
 		var pathIcon = new PathIcon();
 
