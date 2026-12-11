@@ -648,6 +648,12 @@ internal static partial class NativeUno
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_mediaplayer_set_rate(nint media, float rate);
 
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial void uno_mediaplayer_clear_source(nint media);
+
+	[LibraryImport("libUnoNativeMac.dylib")]
+	internal static partial void uno_mediaplayer_dispose(nint media);
+
 	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
 	internal static partial void uno_mediaplayer_set_source_path(nint media, string path);
 

@@ -96,21 +96,40 @@ namespace Windows.Media.Playback
 				}
 			}
 
+			// The item notifications are observed for every item in the app: only this player's own items concern it.
 			public EventHandler<AVPlayerItemErrorEventArgs> OnMediaFailed { get; }
 			private void OnMediaFailedCore(object? sender, AVPlayerItemErrorEventArgs args)
-				=> _target.GetTarget()?.OnMediaFailed(new Exception(args.Error.LocalizedDescription));
+			{
+				if (_target.GetTarget() is { } player && player.IsOwnItem(args.Notification.Object))
+				{
+					player.OnMediaFailed(new Exception(args.Error.LocalizedDescription));
+				}
+			}
 
 			public EventHandler<NSNotificationEventArgs> OnMediaStalled { get; }
 			private void OnMediaStalledCore(object? sender, NSNotificationEventArgs args)
-				=> _target.GetTarget()?.OnMediaFailed();
+			{
+				if (_target.GetTarget() is { } player && player.IsOwnItem(args.Notification.Object))
+				{
+					player.OnMediaFailed();
+				}
+			}
 
 			public EventHandler<NSNotificationEventArgs> OnMediaEnded { get; }
 			private void OnMediaEndedCore(object? sender, NSNotificationEventArgs args)
-				=> _target.GetTarget()?.OnMediaEnded(sender, args);
+			{
+				if (_target.GetTarget() is { } player && player.IsOwnItem(args.Notification.Object))
+				{
+					player.OnMediaEnded(sender, args);
+				}
+			}
 		}
 
 		private Observer _observer;
 		private AVQueuePlayer? _player;
+
+		private bool IsOwnItem(NSObject? item)
+			=> item is AVPlayerItem playerItem && _player is { } player && (player.CurrentItem == playerItem || Array.IndexOf(player.Items, playerItem) >= 0);
 		private AVPlayerLayer _videoLayer;
 		private NSObject _periodicTimeObserverObject;
 		private NSObject _itemFailedToPlayToEndTimeNotification;
