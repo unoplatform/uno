@@ -221,11 +221,9 @@ public class Given_XBind_UnresolvedSourceMember
 	/// </remarks>
 	[TestMethod]
 	[GitHubWorkItem(Issue)]
-	[DataRow(true)]
-	[DataRow(false)]
-	public void When_Unresolved_Intermediate_Is_Null_And_Selector_Has_No_Null_Check_Then_Target_Unchanged(bool handleExceptions)
+	public void When_Unresolved_Intermediate_Is_Null_And_Selector_Has_No_Null_Check_Then_Binding_Fails()
 	{
-		FeatureConfiguration.BindingExpression.HandleSetTargetValueExceptions = handleExceptions;
+		FeatureConfiguration.BindingExpression.HandleSetTargetValueExceptions = true;
 
 		var source = new Item("root");
 		var sut = new Border { Tag = "untouched" };
@@ -233,7 +231,7 @@ public class Given_XBind_UnresolvedSourceMember
 		sut.SetBinding(FrameworkElement.TagProperty, OneWay(s => (true, ((IItem)s).Child!.Title), "Child.Title"));
 		sut.DataContext = source;
 
-		Assert.AreEqual("untouched", sut.Tag);
+		Assert.IsNull(sut.Tag);
 
 		source.SetChild(new Item("child"));
 
@@ -241,7 +239,21 @@ public class Given_XBind_UnresolvedSourceMember
 
 		source.SetChild(null);
 
-		Assert.AreEqual("child", sut.Tag);
+		Assert.IsNull(sut.Tag);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem(Issue)]
+	public void When_Unresolved_Intermediate_Is_Null_And_Selector_Has_No_Null_Check_Then_Throws_Without_Exception_Handling()
+	{
+		FeatureConfiguration.BindingExpression.HandleSetTargetValueExceptions = false;
+
+		var source = new Item("root");
+		var sut = new Border { Tag = "untouched" };
+
+		sut.SetBinding(FrameworkElement.TagProperty, OneWay(s => (true, ((IItem)s).Child!.Title), "Child.Title"));
+
+		Assert.ThrowsExactly<NullReferenceException>(() => sut.DataContext = source);
 	}
 
 	[TestMethod]
