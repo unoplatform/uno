@@ -107,9 +107,11 @@ internal sealed class MathParsedText : IParsedText
 	public bool IsBaseDirectionRightToLeft => false;
 
 	// Math isn't spell-checked, so it has no squiggles to draw.
-	public void DrawSpellCheckSquiggles(IDrawingSession session, Color color)
+	public void AddSpellCheckSquiggles(List<SpellCheckSquiggle> squiggles, int firstLine, int lineCount)
 	{
 	}
+
+	public bool HasSpellCheckSquiggles => false;
 
 	public float FirstLineBaseline => (float)_baseline;
 
@@ -2038,6 +2040,7 @@ internal sealed class MathParsedText : IParsedText
 				FontWeight = source.FontWeight,
 				Foreground = foreground ?? source.Foreground,
 				FlowDirection = FlowDirection.LeftToRight,
+				OwnerSetsFlowDirection = true,
 			};
 		}
 
