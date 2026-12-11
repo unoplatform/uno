@@ -109,7 +109,7 @@ public class Given_RichTextBlock_TextReadingOrder
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24339")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(TextReadingOrder.UseFlowDirection, true)]
 	[DataRow(TextReadingOrder.DetectFromContent, false)]
 	public async Task When_TextReadingOrder_UseFlowDirection_Hebrew(TextReadingOrder readingOrder, bool periodOnTheRight)
@@ -154,7 +154,7 @@ public class Given_RichTextBlock_TextReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(TextReadingOrder.UseFlowDirection, true)]
 	[DataRow(TextReadingOrder.DetectFromContent, false)]
 	public async Task When_TextReadingOrder_Per_Paragraph(TextReadingOrder readingOrder, bool hebrewPeriodOnTheRight)
@@ -180,7 +180,7 @@ public class Given_RichTextBlock_TextReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow("Hello", "שלום", FlowDirection.RightToLeft, true)]
 	[DataRow("123", "שלום", FlowDirection.LeftToRight, false)]
 	[DataRow("שלום", "Hello", FlowDirection.LeftToRight, false)]
@@ -364,7 +364,7 @@ public class Given_RichTextBlock_TextReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(TextReadingOrder.UseFlowDirection)]
 	[DataRow(TextReadingOrder.DetectFromContent)]
 	public async Task When_Hyperlink_Hit_Test_Follows_Reading_Order(TextReadingOrder readingOrder)
