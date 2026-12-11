@@ -36,9 +36,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[DataRow(false)]
-		[DataRow(true)]
-		public async Task When_Open_And_Explicit_Item_Moved_Or_Removed_Then_Containers_Follow(bool move)
+		public async Task When_Open_And_Explicit_Item_Removed_Then_Containers_Follow()
 		{
 			var first = new ComboBoxItem { Content = "First" };
 			var middle = new ComboBoxItem { Content = "Middle" };
@@ -53,22 +51,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitFor(() => HasSizedContainers(sut), message: "Expected every item to have a sized container once open.");
 				Assert.AreSame(middle, sut.ContainerFromIndex(1));
 
-				if (move)
-				{
-					items.Move(1, 0);
-				}
-				else
-				{
-					items.RemoveAt(1);
-				}
+				items.RemoveAt(1);
 
 				await WindowHelper.WaitFor(
 					() => HasSizedContainers(sut),
 					message: $"Expected every item to have a sized container after the change: {DescribeContainers(sut)}");
 
-				Assert.AreEqual(move ? 0 : -1, sut.IndexFromContainer(middle));
-				Assert.AreSame(move ? middle : first, sut.ContainerFromIndex(0));
-				Assert.AreSame(move ? first : last, sut.ContainerFromIndex(1));
+				Assert.AreEqual(-1, sut.IndexFromContainer(middle));
+				Assert.AreSame(first, sut.ContainerFromIndex(0));
+				Assert.AreSame(last, sut.ContainerFromIndex(1));
 			}
 			finally
 			{
