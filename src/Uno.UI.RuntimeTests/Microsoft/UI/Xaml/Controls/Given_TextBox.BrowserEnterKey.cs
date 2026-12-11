@@ -23,7 +23,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Hardware_Keyboard_Enter_Pressed()
 	{
@@ -44,7 +44,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Hardware_Keyboard_Enter_Moves_Focus_On_Release()
 	{
@@ -78,7 +78,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Hardware_Keyboard_Enter_Is_Named_On_Release_Only()
 	{
@@ -98,7 +98,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Hardware_Keyboard_Enter_Is_Named_On_Release_After_Line_Break()
 	{
@@ -119,7 +119,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow("Process", "KeyA", 229, DisplayName = "A key the IME takes")]
 	[DataRow("Shift", "ShiftLeft", 16, DisplayName = "A modifier")]
@@ -152,7 +152,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Key_Goes_Down_Before_Enter_Named_On_Release_After_Line_Break_Is_Released()
 	{
@@ -181,7 +181,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow("Enter", 13, true, DisplayName = "Enter named on its press")]
 	[DataRow("Process", 229, false, DisplayName = "Enter named on its release only")]
@@ -211,7 +211,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Enter_Has_No_Code()
 	{
@@ -232,7 +232,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Enter_Has_No_Code_And_TextBox_Accepts_Returns()
 	{
@@ -265,7 +265,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(false, "Enter", DisplayName = "A key with a code")]
 	[DataRow(true, "Enter", DisplayName = "A key with a code, TextBox accepts returns")]
@@ -301,7 +301,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(false, false, DisplayName = "A letter")]
 	[DataRow(true, false, DisplayName = "A letter, TextBox accepts returns")]
@@ -345,7 +345,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(true, DisplayName = "On its KeyDown")]
 	[DataRow(false, DisplayName = "On its KeyUp")]
@@ -409,7 +409,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(false, false, DisplayName = "Alone")]
 	[DataRow(true, false, DisplayName = "Alone, TextBox accepts returns")]
@@ -455,7 +455,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Enter_Is_Named_On_Release_Only()
 	{
@@ -474,7 +474,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Enter_Is_Named_On_Release_After_Line_Break()
 	{
@@ -494,7 +494,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Enter_Is_Never_Named()
 	{
@@ -517,7 +517,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Line_Break_Comes_Without_Key_Events()
 	{
@@ -539,7 +539,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Line_Break_Follows_Hardware_Keyboard_Enter()
 	{
@@ -560,7 +560,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_SoftKeyboard_Line_Break_Follows_Hardware_Keyboard_Enter_That_Moved_Focus()
 	{
@@ -605,7 +605,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(true, false, DisplayName = "Its release goes to the document")]
 	[DataRow(false, false, DisplayName = "Its release is lost")]
@@ -674,7 +674,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Enter_And_Numpad_Enter_Presses_Overlap()
 	{
@@ -697,7 +697,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(true, DisplayName = "A soft keyboard's, named on its release only")]
 	[DataRow(false, DisplayName = "One the input only gets the release of")]
@@ -746,7 +746,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Hardware_Keyboard_Enter_Is_Held()
 	{
@@ -768,7 +768,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	[DataRow(true, DisplayName = "Named on its press, then a press named on its release only")]
 	[DataRow(false, DisplayName = "Named on its release only, then a press named on its press")]
@@ -801,7 +801,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25173")]
 	public async Task When_Hardware_Keyboard_Enter_Pressed_On_Another_Control_Is_Released_On_The_TextBox()
 	{
