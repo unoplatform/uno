@@ -175,6 +175,16 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	private const int MaxPooledOps = 16 * 1024;
 	private const int MaxPooledVerts = 1024 * 1024;
 
+	// The lists a compiled recording keeps for its whole life (its ops, each stamp's ops and buffers). New recordings
+	// appear all the time while scrolling, and allocating these afresh put them past Mono's 8 KB large-object
+	// threshold, so the large-object space filled and forced full collections (15-20 ms on wasm).
+	internal readonly KeptListPool<DrawOp> KeptOps = new();
+	internal readonly KeptListPool<nint> KeptPtrs = new();
+	// Entries whose kept lists go back to the pools at the next frame start. Released from any thread, they are
+	// returned on the render thread, which also evicts stamps, so a list only ever has one owner handing it back.
+	private readonly System.Collections.Concurrent.ConcurrentQueue<WebGpuGeometryCache> _pendingKeptLists = new();
+	internal void DeferKeptListsRelease(WebGpuGeometryCache entry) => _pendingKeptLists.Enqueue(entry);
+
 	internal List<DrawOp> RentOps()
 	{
 		lock (_opsPool)
@@ -296,6 +306,20 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		_pendingClipSlots.Clear();
 		foreach (var a in _pendingAtlasSlots) { Atlas.Free(a); }
 		_pendingAtlasSlots.Clear();
+		while (_pendingKeptLists.TryDequeue(out var entry))
+		{
+			foreach (var st in entry.Stamps)
+			{
+				KeptOps.Return(st.Ops);
+				KeptPtrs.Return(st.Bufs);
+				st.Ops = null;
+				st.Bufs = null;
+			}
+			KeptOps.Return(entry.Ops);
+			entry.Ops = null;
+		}
+		KeptOps.BeginFrame();
+		KeptPtrs.BeginFrame();
 		Atlas.BeginFrame(FrameSeq);
 
 		// Free the arena entries whose owning recording was disposed.

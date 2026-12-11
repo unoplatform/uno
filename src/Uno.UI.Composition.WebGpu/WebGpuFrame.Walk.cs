@@ -643,7 +643,7 @@ internal sealed unsafe partial class WebGpuFrame
 			// Shared entries are released by their last holder (or the pool sweep), never by whoever rebuilds first.
 			if (entry is not null) { ReleaseEntry(entry); }
 			var owned = new OwnedResources();
-			var built = new List<DrawOp>();
+			var built = RentOps();
 			bool hasPath = false; foreach (var c in rr.Commands) { if (c is PathCmd) { hasPath = true; break; } }
 			int atlasBefore = WebGpuCoverage.AtlasHit + WebGpuCoverage.AtlasBaked;
 			int maskBefore = WebGpuCoverage.ClipMasksBaked + WebGpuCoverage.FillMasksBaked + WebGpuCoverage.FillMaskHits;
@@ -651,10 +651,14 @@ internal sealed unsafe partial class WebGpuFrame
 			BuildCoalesced(rr.Commands, built, owned, atlasScale: atlasSafe ? scale : null, maskScale: atlasSafe ? scale : MaskScale(rm), place: new Vector2(rm.M31, rm.M32));
 			RealizeOwnedVertices(built, owned);
 			owned.ClipMemo = null;
-			bool hasPathClip = false; foreach (var o in built) { if (o.Clip.Paths is not null) { hasPathClip = true; break; } }
+			// Built in a frame's scratch list, kept in a pooled one of its exact size class.
+			var kept = _d.KeptOps.Rent(built.Count);
+			kept.AddRange(built);
+			ReturnOps(built);
+			bool hasPathClip = false; foreach (var o in kept) { if (o.Clip.Paths is not null) { hasPathClip = true; break; } }
 			entry = new WebGpuGeometryCache
 			{
-				Ops = built,
+				Ops = kept,
 				Owned = owned,
 				Device = _d,
 				HasAtlas = (WebGpuCoverage.AtlasHit + WebGpuCoverage.AtlasBaked) != atlasBefore,
@@ -726,6 +730,8 @@ internal sealed unsafe partial class WebGpuFrame
 				if (reuse is not null)
 				{
 					if (reuse.Owned is not null) { _d.DeferRelease(reuse.Owned); }
+					_d.KeptOps.Return(reuse.Ops);
+					_d.KeptPtrs.Return(reuse.Bufs);
 					reuse.Owned = null; reuse.Bufs = null; reuse.Ops = null;
 				}
 			}
@@ -760,8 +766,8 @@ internal sealed unsafe partial class WebGpuFrame
 				return;
 			}
 			var stampOwned = fresh ? new OwnedResources() : slot.Owned;
-			var stamped = fresh ? new List<DrawOp>(entry.Ops.Count) : slot.Ops;
-			var bufs = fresh ? new List<nint>(entry.Ops.Count) : slot.Bufs;
+			var stamped = fresh ? _d.KeptOps.Rent(entry.Ops.Count) : slot.Ops;
+			var bufs = fresh ? _d.KeptPtrs.Rent(entry.Ops.Count) : slot.Bufs;
 			// A move, not a rotation or a scale, onto the clip the slot already holds: then only placement changes
 			// and each op's ClipU can be patched where it lies. This is the scrolling case, which is the one that
 			// restamps every op of every record every frame.
