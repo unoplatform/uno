@@ -4,6 +4,8 @@ const MUTE_LABEL = 'pr-reviewer-muted';
 const REVIEW_MARKER_PREFIX = '<!-- uno-ai-review:sha=';
 const SIZE_SKIP_MARKER = '<!-- uno-ai-review:size-skip -->';
 const BOT_LOGIN = 'github-actions[bot]';
+const MAINTAINER_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+const MAINTAINER_PERMISSIONS = ['admin', 'maintain', 'write'];
 
 const DEFAULTS = Object.freeze({
 	maxChangedLines: 1500,
@@ -46,9 +48,20 @@ function hasSizeSkipComment(comments) {
 	return (comments || []).some(c => c?.user?.login === BOT_LOGIN && typeof c.body === 'string' && c.body.includes(SIZE_SKIP_MARKER));
 }
 
+// `author_association` can show private org members as CONTRIBUTOR, so the
+// caller falls back to the author's repository permission.
+function isMaintainerAssociation(pr) {
+	return MAINTAINER_ASSOCIATIONS.includes(pr?.author_association);
+}
+
+function isMaintainerPermission(permission) {
+	return MAINTAINER_PERMISSIONS.includes(permission);
+}
+
 // Cheap gates first, then the ones that cost API calls (handled by the caller).
+// Maintainers skip the size limit; the budget is the caller's (they skip it too).
 // Returns { review: true } or { review: false, reason, sizeComment? }.
-function decide(pr, config) {
+function decide(pr, config, { maintainer = false } = {}) {
 	if (pr.state !== 'open') {
 		return { review: false, reason: `PR is ${pr.state}` };
 	}
@@ -65,7 +78,7 @@ function decide(pr, config) {
 		return { review: false, reason: `PR has the '${MUTE_LABEL}' label` };
 	}
 	const changedLines = (pr.additions || 0) + (pr.deletions || 0);
-	if (changedLines > config.maxChangedLines || (pr.changed_files || 0) > config.maxChangedFiles) {
+	if (!maintainer && (changedLines > config.maxChangedLines || (pr.changed_files || 0) > config.maxChangedFiles)) {
 		return {
 			review: false,
 			reason: `PR changes ${changedLines} lines in ${pr.changed_files} files (limit ${config.maxChangedLines} lines / ${config.maxChangedFiles} files)`,
@@ -91,6 +104,8 @@ module.exports = {
 	BOT_LOGIN,
 	DEFAULTS,
 	readConfig,
+	isMaintainerAssociation,
+	isMaintainerPermission,
 	parseIntOr,
 	reviewMarker,
 	hasReviewForSha,

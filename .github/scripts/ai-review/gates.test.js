@@ -37,6 +37,20 @@ test('decide skips oversized PRs and asks for the size comment', () => {
 	assert.equal(gates.decide(pr({ changed_files: 11 }), config).sizeComment, true);
 });
 
+test('decide lets maintainers past the size limit, not the other gates', () => {
+	const big = { additions: 5000, changed_files: 500 };
+	assert.equal(gates.decide(pr(big), config, { maintainer: true }).review, true);
+	assert.equal(gates.decide(pr({ ...big, draft: true }), config, { maintainer: true }).review, false);
+	assert.equal(gates.decide(pr({ labels: ['pr-reviewer-muted'] }), config, { maintainer: true }).review, false);
+});
+
+test('maintainer checks', () => {
+	assert.ok(gates.isMaintainerAssociation({ author_association: 'MEMBER' }));
+	assert.ok(!gates.isMaintainerAssociation({ author_association: 'CONTRIBUTOR' }));
+	assert.ok(gates.isMaintainerPermission('maintain'));
+	assert.ok(!gates.isMaintainerPermission('triage'));
+});
+
 test('readConfig uses defaults for missing or invalid values', () => {
 	assert.deepEqual(gates.readConfig({}), {
 		maxChangedLines: gates.DEFAULTS.maxChangedLines,

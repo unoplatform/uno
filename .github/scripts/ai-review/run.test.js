@@ -39,7 +39,7 @@ function makeCore() {
 	return core;
 }
 
-function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = [], diff = '' } = {}) {
+function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = [], diff = '', permission = null } = {}) {
 	const calls = { createReview: [], createComment: [], artifactQueries: [] };
 	const listReviews = () => {};
 	const listComments = () => {};
@@ -57,6 +57,17 @@ function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = []
 						throw e;
 					}
 					return { data: {} };
+				},
+			},
+			repos: {
+				getCollaboratorPermissionLevel: async args => {
+					calls.permission = args.username;
+					if (!permission) {
+						const e = new Error('Not Found');
+						e.status = 404;
+						throw e;
+					}
+					return { data: { permission } };
 				},
 			},
 			issues: {
@@ -169,6 +180,32 @@ test('gate: daily budget stops reviews', async () => {
 	assert.equal((await runGate({ env: { AI_REVIEW_DAILY_PER_AUTHOR: '2' }, artifacts: author })).core.outputs.review, 'false');
 	const zero = await runGate({ env: { AI_REVIEW_DAILY_BUDGET: '0' } });
 	assert.equal(zero.core.outputs.review, 'false');
+});
+
+test('gate: maintainers skip the budget and the size limit and record no spend', async () => {
+	const spent = Array.from({ length: 3 }, () => ({ name: 'ai-review-spend-2026-12-02', workflow_run: { repository_id: 1, head_repository_id: 1, head_branch: 'master' } }));
+	for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+		const { core, github } = await runGate({
+			pr: makePr({ author_association: association, additions: 5000, changed_files: 500 }),
+			env: { AI_REVIEW_DAILY_BUDGET: '3' },
+			artifacts: spent,
+		});
+		assert.equal(core.outputs.review, 'true', association);
+		assert.equal(core.outputs.spend_total_name, '');
+		assert.equal(core.outputs.spend_author_name, '');
+		assert.equal(github.calls.artifactQueries.length, 0);
+		assert.equal(github.calls.createComment.length, 0);
+	}
+});
+
+test('gate: write access counts as maintainer when the association hides it', async () => {
+	const pr = makePr({ author_association: 'CONTRIBUTOR', additions: 5000 });
+	const writer = await runGate({ pr, permission: 'write' });
+	assert.equal(writer.core.outputs.review, 'true');
+	assert.equal(writer.github.calls.permission, 'contributor');
+	const reader = await runGate({ pr, permission: 'read' });
+	assert.equal(reader.core.outputs.review, 'false');
+	assert.equal(reader.github.calls.createComment.length, 1);
 });
 
 const DIFF = 'diff --git a/a.cs b/a.cs\n--- a/a.cs\n+++ b/a.cs\n@@ -1,1 +1,2 @@\n context\n+added @someone\n';

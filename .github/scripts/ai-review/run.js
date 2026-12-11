@@ -48,7 +48,8 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 		return;
 	}
 
-	const decision = gates.decide(pr, config);
+	const maintainer = await isMaintainer(github, context, pr);
+	const decision = gates.decide(pr, config, { maintainer });
 	if (!decision.review) {
 		core.notice(`Skipping AI review of PR #${pr.number}: ${decision.reason}.`);
 		if (decision.sizeComment) {
@@ -66,6 +67,12 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 		return;
 	}
 
+	if (maintainer) {
+		core.info(`Reviewing PR #${pr.number} at ${pr.head.sha} (maintainer: no budget or size limit).`);
+		setReviewOutputs(core, pr, '', '');
+		return;
+	}
+
 	const spend = async name => budget.countSpend(spendPager(github, context, name), spendOpts(context, name));
 	const day = budget.utcDay(now);
 	const spent = await spend(budget.totalName(now));
@@ -80,11 +87,33 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 	}
 
 	core.info(`Reviewing PR #${pr.number} at ${pr.head.sha} (budget ${spent + 1}/${config.dailyBudget}, author ${authorSpent + 1}/${config.dailyPerAuthor}).`);
+	setReviewOutputs(core, pr, budget.totalName(now), budget.authorName(now, pr.user.id));
+}
+
+// Empty spend names mean nothing is recorded or re-checked (maintainers).
+function setReviewOutputs(core, pr, spendTotalName, spendAuthorName) {
 	core.setOutput('review', 'true');
 	core.setOutput('pr_number', String(pr.number));
 	core.setOutput('head_sha', pr.head.sha);
-	core.setOutput('spend_total_name', budget.totalName(now));
-	core.setOutput('spend_author_name', budget.authorName(now, pr.user.id));
+	core.setOutput('spend_total_name', spendTotalName);
+	core.setOutput('spend_author_name', spendAuthorName);
+}
+
+async function isMaintainer(github, context, pr) {
+	if (gates.isMaintainerAssociation(pr)) {
+		return true;
+	}
+	if (!pr.user?.login) {
+		return false;
+	}
+	try {
+		const { owner, repo } = context.repo;
+		const { data } = await github.rest.repos.getCollaboratorPermissionLevel({ owner, repo, username: pr.user.login });
+		return gates.isMaintainerPermission(data?.permission);
+	} catch {
+		// 404 for non-collaborators.
+		return false;
+	}
 }
 
 function spendPager(github, context, name) {
