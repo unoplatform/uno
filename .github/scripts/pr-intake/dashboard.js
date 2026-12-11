@@ -15,6 +15,21 @@ function isExempt(user, config) {
 	return user?.type === 'Bot' || config.exemptAuthors.includes(user?.login);
 }
 
+/** Open PRs for a check or workflow run. Fork PRs are not listed on the run, so they are found by head SHA. */
+async function pullsForRun({ github, owner, repo, run }) {
+	const linked = (run.pull_requests ?? [])
+		.filter(p => p.base?.repo?.full_name === `${owner}/${repo}` || !p.base?.repo)
+		.map(p => p.number);
+	if (linked.length > 0) {
+		return linked;
+	}
+	const { data } = await github.request('GET /search/issues', {
+		q: `repo:${owner}/${repo} is:pr is:open ${run.head_sha}`,
+		per_page: 10,
+	});
+	return data.items.map(i => i.number);
+}
+
 /** PR numbers affected by the triggering event. */
 async function resolvePullNumbers({ github, context, env }) {
 	const { owner, repo } = context.repo;
@@ -25,20 +40,13 @@ async function resolvePullNumbers({ github, context, env }) {
 			return [payload.pull_request.number];
 		case 'issue_comment':
 			return payload.issue?.pull_request ? [payload.issue.number] : [];
-		case 'check_run': {
-			const linked = (payload.check_run.pull_requests ?? [])
-				.filter(p => p.base?.repo?.full_name === `${owner}/${repo}` || !p.base?.repo)
-				.map(p => p.number);
-			if (linked.length > 0) {
-				return linked;
-			}
-			// Fork PRs are not listed on the check run; find them by head SHA.
-			const { data } = await github.request('GET /search/issues', {
-				q: `repo:${owner}/${repo} is:pr is:open ${payload.check_run.head_sha}`,
-				per_page: 10,
-			});
-			return data.items.map(i => i.number);
-		}
+		case 'check_run':
+			return pullsForRun({ github, owner, repo, run: payload.check_run });
+		case 'workflow_run':
+			// The review relay (pr-intake-review.yml); the payload only says which commit, everything else is re-read.
+			return payload.workflow_run.event === 'pull_request_review'
+				? pullsForRun({ github, owner, repo, run: payload.workflow_run })
+				: [];
 		case 'workflow_dispatch':
 			return env.PR_NUMBER ? [Number(env.PR_NUMBER)] : [];
 		default:
@@ -174,13 +182,15 @@ async function processPull({ github, context, core, number, options }) {
 		}
 	}
 
-	// A completed CI run only refreshes an existing dashboard, so it never races the PR event creating one.
-	if (!existing && context.eventName === 'check_run') {
+	// Run events only refresh an existing dashboard, so they never race the PR event creating one.
+	if (!existing && (context.eventName === 'check_run' || context.eventName === 'workflow_run')) {
 		core.info(`#${number} has no dashboard yet, skipping.`);
 		return null;
 	}
 
 	const ctx = await buildContext({ github, owner, repo, pr, config });
+	ctx.event = { name: context.eventName, action: context.payload?.action ?? null };
+	ctx.now = now;
 	const results = await evaluateChecks(checks, ctx, state);
 	const decision = decide(results, { enforce, isDraft: pr.draft });
 
@@ -208,7 +218,7 @@ async function processPull({ github, context, core, number, options }) {
 	if (drafted) {
 		await github.rest.issues.createComment({
 			owner, repo, issue_number: number,
-			body: `Converted to draft because these checks fail: ${decision.failing.filter(r => r.draftOnFail).map(r => `**${r.title}**`).join(', ')}. See the [checklist](${dashboardUrl}); click **Ready for review** once they pass.`,
+			body: `Converted to draft because these checks fail: ${decision.failing.filter(r => r.draftOnFail).map(r => `**${r.title}**`).join(', ')}. The [checklist](${dashboardUrl}) says how to fix them; then click **Ready for review**.`,
 		});
 	}
 

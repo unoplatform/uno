@@ -1,0 +1,22 @@
+# Relay for the PR intake dashboard: a review on a fork PR runs with a read-only
+# token and no secrets, so this workflow does nothing but finish. Its completion
+# triggers `workflow_run` in pr-intake.yml, which runs in the base repository,
+# finds the PR by head SHA and re-reads the reviews through the API. Nothing from
+# this run (no artifact, no output) is trusted or read.
+
+name: PR intake review relay
+
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  relay:
+    if: github.repository == 'unoplatform/uno'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Hand off to the PR intake workflow
+        run: echo "Review submitted; pr-intake.yml re-evaluates the PR."

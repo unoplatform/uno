@@ -24,6 +24,7 @@ const CHECKS = [
 	require('./forbidden-files'),
 	require('./target-branch'),
 	require('./author-cap'),
+	require('./changes-requested'),
 	require('./mergeable'),
 	require('./ci'),
 ];
