@@ -10,6 +10,9 @@ namespace Microsoft.UI.Xaml.Documents.BlockLayout;
 
 // Static helpers shared by the text views (RichTextBlockView / TextBlockView) for
 // mapping embedded elements to text positions.
+// They loop over the inline collections by index: a foreach would box the collection's enumerator, once per paragraph
+// a position walk passes. An inline's position count is read from its collection's cache: a run's own count reads its
+// Text through the property store, the larger part of what visiting an inline costs.
 internal static class TextBlockViewHelpers
 {
 	// TextBlocks and RichTextBlocks contain several hidden characters. These constants
@@ -17,6 +20,10 @@ internal static class TextBlockViewHelpers
 	public const int PlaceHolderPositionsForInlines = 2;
 	public const int PlaceHolderOpenSpan = 1;
 	public const int PlaceHolderCloseSpan = 1;
+
+	// The inlines of the collections the position walks have walked into, for tests: counted per collection, so as to
+	// cost nothing per inline.
+	internal static long InlinesVisited { get; private set; }
 
 	// Takes a number of visible characters (charCount) and translates it to the actual
 	// character position (adjusted for hidden positions) in the block.
@@ -26,10 +33,20 @@ internal static class TextBlockViewHelpers
 		ref int charCount,
 		ref int adjustedPosition)
 	{
-		foreach (var inl in inlines)
+		// Uno: a count past every character of the collection passes it whole, as the loop below would.
+		var characters = (int)inlines.GetCharacterCount();
+		if (charCount > characters)
 		{
-			inl.GetPositionCount(out var curInlineLengthUnsigned);
-			int curInlineLength = (int)curInlineLengthUnsigned;
+			charCount -= characters;
+			adjustedPosition += GetInnerPositionCount(inlines);
+			return false;
+		}
+
+		InlinesVisited += inlines.Count;
+		for (var index = 0; index < inlines.Count; index++)
+		{
+			var inl = inlines[index];
+			int curInlineLength = (int)inlines.GetPositionCountAt(index);
 
 			// Look at Runs, LineBreaks (inlines that can't be nested)
 			// to see if the position is contained in them
@@ -103,10 +120,20 @@ internal static class TextBlockViewHelpers
 		ref int charCount,
 		ref int position)
 	{
-		foreach (var inl in inlines)
+		// Uno: a position past every position of the collection passes it whole, as the loop below would.
+		var positions = GetInnerPositionCount(inlines);
+		if (position > positions)
 		{
-			inl.GetPositionCount(out var curInlineLengthUnsigned);
-			int curInlineLength = (int)curInlineLengthUnsigned;
+			position -= positions;
+			charCount += (int)inlines.GetCharacterCount();
+			return false;
+		}
+
+		InlinesVisited += inlines.Count;
+		for (var index = 0; index < inlines.Count; index++)
+		{
+			var inl = inlines[index];
+			int curInlineLength = (int)inlines.GetPositionCountAt(index);
 
 			// Look at Runs, LineBreaks (inlines that can't be nested)
 			// to see if the character index is contained in them
@@ -165,13 +192,26 @@ internal static class TextBlockViewHelpers
 		return false;
 	}
 
+	// The positions of the collection's inlines, without the two the collection reserves for its ends.
+	private static int GetInnerPositionCount(InlineCollection inlines)
+	{
+		if (inlines.Count == 0)
+		{
+			return 0;
+		}
+
+		inlines.GetPositionCount(out var positions);
+		return (int)positions - PlaceHolderPositionsForInlines;
+	}
+
 	// Walks the inline collection accumulating the text offset and returns true (updating
 	// positionOfIUC) when the InlineUIContainer is found.
 	public static bool FindIUCPositionInInlines(InlineCollection inlines, InlineUIContainer iuc, ref uint positionOfIUC)
 	{
-		foreach (var inl in inlines)
+		for (var index = 0; index < inlines.Count; index++)
 		{
-			inl.GetPositionCount(out var curInlineLength);
+			var inl = inlines[index];
+			var curInlineLength = inlines.GetPositionCountAt(index);
 
 			// Count positions in Runs, LineBreaks (inlines that can't be nested)
 			if (inl is Run or LineBreak)
