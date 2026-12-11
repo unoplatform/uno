@@ -22,6 +22,13 @@ test('decide skips drafts, closed PRs and muted PRs without a comment', () => {
 	}
 });
 
+test('decide skips bot PRs without a comment', () => {
+	const d = gates.decide(pr({ user: { login: 'mergify[bot]', type: 'Bot' } }), config);
+	assert.equal(d.review, false);
+	assert.ok(!d.sizeComment);
+	assert.equal(gates.decide(pr({ user: { login: 'someone', type: 'User' } }), config).review, true);
+});
+
 test('decide skips oversized PRs and asks for the size comment', () => {
 	assert.equal(gates.decide(pr({ additions: 60, deletions: 40 }), config).review, true);
 	const lines = gates.decide(pr({ additions: 60, deletions: 41 }), config);
