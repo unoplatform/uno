@@ -36,13 +36,30 @@ function readConfig(env) {
 	};
 }
 
-function reviewMarker(sha) {
-	return `${REVIEW_MARKER_PREFIX}${sha} -->`;
+const REVIEW_MARKER_RE = /<!-- uno-ai-review:sha=([0-9a-f]{40})(?: base=([0-9a-f]{40}))? -->/;
+
+// The base lets the next review rebuild this commit's PR diff and review only what changed.
+function reviewMarker(sha, baseSha = null) {
+	return baseSha ? `${REVIEW_MARKER_PREFIX}${sha} base=${baseSha} -->` : `${REVIEW_MARKER_PREFIX}${sha} -->`;
+}
+
+// Our reviews only: the sanitizer stops model output from forging the marker,
+// and anyone else's review is ignored.
+function parseOwnReview(r) {
+	if (r?.user?.login !== BOT_LOGIN || typeof r.body !== 'string') {
+		return null;
+	}
+	const m = REVIEW_MARKER_RE.exec(r.body);
+	return m ? { id: r.id, sha: m[1], base: m[2] ?? null, body: r.body } : null;
+}
+
+function latestOwnReview(reviews) {
+	const own = (reviews || []).map(parseOwnReview).filter(Boolean);
+	return own.length > 0 ? own.reduce((a, b) => (b.id > a.id ? b : a)) : null;
 }
 
 function hasReviewForSha(reviews, sha) {
-	const marker = reviewMarker(sha);
-	return (reviews || []).some(r => r?.user?.login === BOT_LOGIN && typeof r.body === 'string' && r.body.includes(marker));
+	return (reviews || []).some(r => parseOwnReview(r)?.sha === sha);
 }
 
 function hasBotComment(comments, marker) {
@@ -127,6 +144,7 @@ module.exports = {
 	isMaintainerPermission,
 	parseIntOr,
 	reviewMarker,
+	latestOwnReview,
 	hasReviewForSha,
 	hasSizeSkipComment,
 	hasBudgetSkipComment,

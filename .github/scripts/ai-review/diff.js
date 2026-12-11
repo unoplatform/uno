@@ -95,26 +95,82 @@ function clip(text) {
 	return text.length > MAX_LINE_CHARS ? `${text.slice(0, MAX_LINE_CHARS)} [... ${text.length - MAX_LINE_CHARS} more characters]` : text;
 }
 
+function fileKey(f) {
+	return f.path ?? f.oldPath ?? f.headerPath;
+}
+
+function countTexts(lines, kind) {
+	const counts = new Map();
+	for (const l of lines) {
+		if (l.kind === kind) {
+			counts.set(l.text, (counts.get(l.text) || 0) + 1);
+		}
+	}
+	return counts;
+}
+
+function takeNew(lines, kind, oldCounts) {
+	const fresh = [];
+	for (const l of lines) {
+		if (l.kind !== kind) {
+			continue;
+		}
+		const left = oldCounts.get(l.text) || 0;
+		if (left > 0) {
+			oldCounts.set(l.text, left - 1);
+		} else {
+			fresh.push(l);
+		}
+	}
+	return fresh;
+}
+
+// What the PR's own changes gained since an earlier version of its diff. Lines
+// are matched by content, not number, so a rebase or a merge from the base
+// branch that leaves the PR's changes alone counts as no change.
+// Returns { changed: Map<key, { added: Set<newLine>, deleted: number }>, unchanged: [key], dropped: [key] }.
+function deltaSince(oldFiles, newFiles) {
+	const oldByKey = new Map(oldFiles.map(f => [fileKey(f), f]));
+	const changed = new Map();
+	const unchanged = [];
+	for (const f of newFiles) {
+		const key = fileKey(f);
+		const old = oldByKey.get(key);
+		oldByKey.delete(key);
+		const added = takeNew(f.lines, 'add', old ? countTexts(old.lines, 'add') : new Map());
+		const deleted = takeNew(f.lines, 'del', old ? countTexts(old.lines, 'del') : new Map());
+		if (!old || added.length > 0 || deleted.length > 0 || f.binary !== old.binary || f.deleted !== old.deleted) {
+			changed.set(key, { added: new Set(added.map(l => l.newLine)), deleted: deleted.length, deletedLines: new Set(deleted) });
+		} else {
+			unchanged.push(key);
+		}
+	}
+	return { changed, unchanged, dropped: [...oldByKey.keys()] };
+}
+
 // Diff rendered for the model with new-file line numbers in a left gutter,
 // so it can cite lines without counting. Very long (minified) lines are clipped.
-function annotate(files) {
+// With a delta, lines that changed since the previous review start with `>`.
+function annotate(files, delta = null) {
 	const out = [];
 	for (const f of files) {
 		const name = f.path ?? (f.deleted ? `${f.oldPath} (deleted)` : f.headerPath ?? '(unknown path)');
 		out.push(`=== FILE: ${name}${f.binary ? ' (binary)' : ''}`);
+		const fresh = delta?.changed.get(fileKey(f));
+		const mark = l => (!delta ? '' : (l.kind === 'add' && fresh?.added.has(l.newLine)) || (l.kind === 'del' && fresh?.deletedLines.has(l)) ? '> ' : '  ');
 		for (const l of f.lines) {
 			switch (l.kind) {
 				case 'hunk':
 					out.push(l.text);
 					break;
 				case 'add':
-					out.push(`${String(l.newLine).padStart(6)} + ${clip(l.text)}`);
+					out.push(`${mark(l)}${String(l.newLine).padStart(6)} + ${clip(l.text)}`);
 					break;
 				case 'ctx':
-					out.push(`${String(l.newLine).padStart(6)}   ${clip(l.text)}`);
+					out.push(`${mark(l)}${String(l.newLine).padStart(6)}   ${clip(l.text)}`);
 					break;
 				case 'del':
-					out.push(`${''.padStart(6)} - ${clip(l.text)}`);
+					out.push(`${mark(l)}${''.padStart(6)} - ${clip(l.text)}`);
 					break;
 			}
 		}
@@ -122,4 +178,4 @@ function annotate(files) {
 	return out.join('\n');
 }
 
-module.exports = { parseDiff, commentableLines, annotate, MAX_LINE_CHARS };
+module.exports = { parseDiff, commentableLines, annotate, deltaSince, fileKey, MAX_LINE_CHARS };

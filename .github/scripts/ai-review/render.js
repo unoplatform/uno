@@ -43,7 +43,7 @@ const VERDICT_TEXT = {
 
 // Builds the single review to post. Findings that don't land on a commentable
 // diff line are folded into the body rather than dropped.
-function buildReview({ output, commentable, headSha, model }) {
+function buildReview({ output, commentable, headSha, baseSha = null, sinceSha = null, model }) {
 	const inline = [];
 	const leftover = [];
 	for (const f of output.findings) {
@@ -74,8 +74,8 @@ function buildReview({ output, commentable, headSha, model }) {
 	parts.push(
 		'',
 		'---',
-		`<sub>Automated, advisory review by ${sanitize(model, 60)} of commit ${headSha.slice(0, 10)}. It is not a maintainer review and does not approve or block the PR. Maintainers can stop these reviews with the \`${MUTE_LABEL}\` label.</sub>`,
-		reviewMarker(headSha),
+		`<sub>Automated, advisory review by ${sanitize(model, 60)} of ${sinceSha ? `the changes since commit ${sinceSha.slice(0, 10)}, up to commit ${headSha.slice(0, 10)}` : `commit ${headSha.slice(0, 10)}`}. It is not a maintainer review and does not approve or block the PR. Maintainers can stop these reviews with the \`${MUTE_LABEL}\` label.</sub>`,
+		reviewMarker(headSha, baseSha),
 	);
 
 	return { body: parts.join('\n'), comments: inline };

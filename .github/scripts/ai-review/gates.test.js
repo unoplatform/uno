@@ -80,3 +80,21 @@ test('size-skip comment is posted once per PR', () => {
 	assert.equal(gates.hasSizeSkipComment([{ user: { login: 'github-actions[bot]' }, body }]), true);
 	assert.equal(gates.hasSizeSkipComment([{ user: { login: 'someone' }, body }]), false);
 });
+
+test('latestOwnReview picks our newest review and reads the base', () => {
+	const a = 'a'.repeat(40);
+	const b = 'b'.repeat(40);
+	const base = 'c'.repeat(40);
+	const reviews = [
+		{ id: 1, user: { login: gates.BOT_LOGIN }, body: `x ${gates.reviewMarker(a)}` },
+		{ id: 3, user: { login: 'mallory' }, body: gates.reviewMarker('d'.repeat(40), base) },
+		{ id: 2, user: { login: gates.BOT_LOGIN }, body: `y ${gates.reviewMarker(b, base)}` },
+	];
+	const latest = gates.latestOwnReview(reviews);
+	assert.equal(latest.id, 2);
+	assert.equal(latest.sha, b);
+	assert.equal(latest.base, base);
+	assert.equal(gates.latestOwnReview(reviews.slice(0, 1)).base, null);
+	assert.equal(gates.latestOwnReview([]), null);
+	assert.ok(gates.hasReviewForSha(reviews, b) && gates.hasReviewForSha(reviews, a));
+});
