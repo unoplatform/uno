@@ -960,8 +960,7 @@ namespace Microsoft.UI.Xaml
 				// then we have to change origin of Clipping rectangle
 				// which allows us to visually keep it at the same place
 #if SUPPORTS_RTL
-				// Uno: the visual's flow direction flip is the parent/child test, but text surfaces carry the flip in
-				// the opposite case (WinUI un-mirrors them in the text drawing context). Rect.Empty would turn into NaN.
+				// Uno: the visual's flow direction flip. Rect.Empty would turn into NaN.
 				if (!clipRect.IsEmpty && !GetFlowDirectionTransform().IsIdentity)
 				{
 					clipRect.X = RenderSize.Width - (clipRect.X + clipRect.Width);
