@@ -117,6 +117,7 @@ namespace Microsoft.UI.Xaml.Controls
 			base.OnUnloaded();
 
 			DetachScrollBars();
+			_keepIndicatorsShowing = false;
 			ResetScrollIndicator();
 
 			OnUnloadedPartial();
@@ -1085,6 +1086,9 @@ namespace Microsoft.UI.Xaml.Controls
 			if (_verticalScrollbar != null)
 			{
 				_verticalScrollbar.Scroll -= OnVerticalScrollBarScrolled;
+				_verticalScrollbar.PointerExited -= OnScrollBarPointerExited;
+				_verticalScrollbar.ThumbDragStarted -= OnScrollBarThumbDragStarted;
+				_verticalScrollbar.ThumbDragCompleted -= OnScrollBarThumbDragCompleted;
 				_verticalScrollbar.PointerEntered -= ShowScrollBarSeparator;
 				_verticalScrollbar.PointerExited -= HideScrollBarSeparator;
 			}
@@ -1092,6 +1096,9 @@ namespace Microsoft.UI.Xaml.Controls
 			if (_horizontalScrollbar != null)
 			{
 				_horizontalScrollbar.Scroll -= OnHorizontalScrollBarScrolled;
+				_horizontalScrollbar.PointerExited -= OnScrollBarPointerExited;
+				_horizontalScrollbar.ThumbDragStarted -= OnScrollBarThumbDragStarted;
+				_horizontalScrollbar.ThumbDragCompleted -= OnScrollBarThumbDragCompleted;
 				_horizontalScrollbar.PointerEntered -= ShowScrollBarSeparator;
 				_horizontalScrollbar.PointerExited -= HideScrollBarSeparator;
 			}
@@ -1111,6 +1118,9 @@ namespace Microsoft.UI.Xaml.Controls
 			if (_verticalScrollbar is { } vertical)
 			{
 				vertical.Scroll += OnVerticalScrollBarScrolled;
+				vertical.PointerExited += OnScrollBarPointerExited;
+				vertical.ThumbDragStarted += OnScrollBarThumbDragStarted;
+				vertical.ThumbDragCompleted += OnScrollBarThumbDragCompleted;
 				hasManagedVerticalScrollBar = true;
 
 				PointerMoved += ShowScrollIndicator;
@@ -1124,6 +1134,9 @@ namespace Microsoft.UI.Xaml.Controls
 			if (_horizontalScrollbar is { } horizontal)
 			{
 				horizontal.Scroll += OnHorizontalScrollBarScrolled;
+				horizontal.PointerExited += OnScrollBarPointerExited;
+				horizontal.ThumbDragStarted += OnScrollBarThumbDragStarted;
+				horizontal.ThumbDragCompleted += OnScrollBarThumbDragCompleted;
 				hasManagedHorizontalScrollBar = true;
 
 				if (!hasManagedVerticalScrollBar)
@@ -1656,16 +1669,40 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region Scroll indicators visual states (Managed scroll bars only)
 
-		private static readonly TimeSpan _indicatorResetDelay = FeatureConfiguration.ScrollViewer.DefaultAutoHideDelay ?? TimeSpan.FromSeconds(4);
+		// null (the default) hides the indicators as WinUI does, see OnIndicatorStateStoryboardCompleted.
+		// A value waits that long after the last interaction before the template's NoIndicator transition starts.
+		private static readonly TimeSpan? _indicatorResetDelay = FeatureConfiguration.ScrollViewer.DefaultAutoHideDelay;
 		private static readonly bool _indicatorResetDisabled = _indicatorResetDelay == TimeSpan.MaxValue;
+
+		// WinUI starts the hide on the tick after the state's storyboard completes, and the next pointer move enters the
+		// state again. Waiting for the pointer to rest this long instead spares a pair of state changes per move.
+		private static readonly TimeSpan _indicatorRestTime = TimeSpan.FromMilliseconds(100);
+
 		private DispatcherQueueTimer? _indicatorResetTimer;
 		private string? _indicatorState;
 		//private bool m_isInIntermediateViewChangedMode;
 		//private bool m_isViewChangedRaisedInIntermediateMode;
 		//private bool m_isDraggingThumb;
 
+		// Set while a scrollbar thumb is dragged.
+		private bool _keepIndicatorsShowing;
+		private long _lastIndicatorShowTime; // Stopwatch.GetTimestamp()
+		private IndicatorStates _hookedIndicatorStates;
+
+		[Flags]
+		private enum IndicatorStates : byte
+		{
+			None = 0,
+			Mouse = 1,
+			Touch = 2,
+		}
+
 		private void PrepareScrollIndicator() // OnApplyTemplate
 		{
+			// MUX Reference: ScrollViewer::OnApplyTemplate (ScrollViewer_Partial.cpp)
+			_keepIndicatorsShowing = false;
+			_hookedIndicatorStates = IndicatorStates.None;
+
 			if (_indicatorResetDisabled)
 			{
 				ShowScrollIndicator(PointerDeviceType.Mouse, forced: true);
@@ -1676,15 +1713,96 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		// WinUI hooks the indicator states' storyboards in OnApplyTemplate. Here a state is hooked when first entered, so that
+		// a ScrollViewer whose indicators never show doesn't build them, and they build in the VisualStateGroup's resource scope.
+		// MUX Reference: ScrollViewer::OnApplyTemplate (ScrollViewer_Partial.cpp)
+		private void HookIndicatorStateStoryboard(string stateName)
+		{
+			if (GetTemplateRoot() is not FrameworkElement root)
+			{
+				return;
+			}
+
+			foreach (var group in VisualStateManager.GetVisualStateGroups(root))
+			{
+				foreach (var state in group.States)
+				{
+					if (state.Name != stateName)
+					{
+						continue;
+					}
+
+					if (state.Storyboard is { } storyboard)
+					{
+						storyboard.Completed -= OnIndicatorStateStoryboardCompleted; // OnApplyTemplate may run again over the same template
+						storyboard.Completed += OnIndicatorStateStoryboardCompleted;
+
+						// It may have completed inside the GoToState that entered the state.
+						if (storyboard.State is Media.Animation.Timeline.TimelineState.Filling
+							|| (storyboard.State is Media.Animation.Timeline.TimelineState.Stopped && !group.HasPendingTransition))
+						{
+							OnIndicatorStateStoryboardCompleted(storyboard, this);
+						}
+					}
+
+					return;
+				}
+			}
+		}
+
+		// Once the indicator state's storyboard has run and the pointer rests, go to NoIndicator: the template's transition to it
+		// holds the indicators for ScrollViewerSeparatorContractDelay (MouseIndicator) or 0.5 s (TouchIndicator) before hiding them.
+		// MUX Reference: ScrollViewer::IndicatorStateStoryboardCompleted (ScrollViewer_Partial.cpp)
+		private void OnIndicatorStateStoryboardCompleted(object? sender, object e)
+		{
+			if (_indicatorState is not (VisualStates.ScrollingIndicator.Mouse or VisualStates.ScrollingIndicator.Touch)
+				|| _indicatorResetTimer is { IsRunning: true })
+			{
+				return;
+			}
+
+			StartIndicatorResetTimer(_indicatorRestTime);
+		}
+
+		// A show only records its time and starts no timer: the pending timer checks the time when it fires, and re-arms
+		// for the rest of the wait if a show came since.
+		private void StartIndicatorResetTimer(TimeSpan interval)
+		{
+			if (_indicatorResetTimer is null)
+			{
+				var weakRef = WeakReferencePool.RentSelfWeakReference(this);
+				_indicatorResetTimer = new DispatcherQueueTimer { IsRepeating = false };
+				_indicatorResetTimer.Tick += (snd, e) => (weakRef.Target as ScrollViewer)?.OnIndicatorResetTimerTick();
+			}
+
+			_indicatorResetTimer.Interval = interval;
+			_indicatorResetTimer.Start();
+		}
+
+		private void OnIndicatorResetTimerTick()
+		{
+			var restTime = _indicatorResetDelay ?? _indicatorRestTime;
+			var rested = Stopwatch.GetElapsedTime(_lastIndicatorShowTime);
+			if (rested < restTime)
+			{
+				StartIndicatorResetTimer(restTime - rested);
+				return;
+			}
+
+			ResetScrollIndicator();
+		}
+
 		private static void ShowScrollIndicator(object sender, PointerRoutedEventArgs e) // OnPointerMove
 			=> (sender as ScrollViewer)?.ShowScrollIndicator(e.Pointer.PointerDeviceType);
 
-		private void ShowScrollIndicator(PointerDeviceType type, bool forced = false)
+		internal void ShowScrollIndicator(PointerDeviceType type, bool forced = false)
 		{
 			if (!forced && !ComputedIsVerticalScrollEnabled && !ComputedIsHorizontalScrollEnabled)
 			{
 				return;
 			}
+
+			_lastIndicatorShowTime = Stopwatch.GetTimestamp();
 
 			var indicatorState = type switch
 			{
@@ -1693,28 +1811,32 @@ namespace Microsoft.UI.Xaml.Controls
 			};
 			if (_indicatorState != indicatorState) // Avoid costly GoToState if useless
 			{
-				VisualStateManager.GoToState(this, indicatorState, true);
+				// Set first: the state's storyboard may complete before GoToState returns, and its handler checks the state.
 				_indicatorState = indicatorState;
-			}
+				VisualStateManager.GoToState(this, indicatorState, true);
 
-			if (_indicatorResetDisabled)
-			{
-				return;
+				var hookedState = type == PointerDeviceType.Touch ? IndicatorStates.Touch : IndicatorStates.Mouse;
+				if (_indicatorResetDelay is null && (_hookedIndicatorStates & hookedState) == 0)
+				{
+					_hookedIndicatorStates |= hookedState;
+					HookIndicatorStateStoryboard(indicatorState);
+				}
 			}
 
 			// Automatically hide the scroll indicator after a delay without any interaction
-			if (_indicatorResetTimer == null)
+			if (!_indicatorResetDisabled && _indicatorResetDelay is { } delay && _indicatorResetTimer is not { IsRunning: true })
 			{
-				var weakRef = WeakReferencePool.RentSelfWeakReference(this);
-				_indicatorResetTimer = new DispatcherQueueTimer
-				{
-					Interval = _indicatorResetDelay,
-					IsRepeating = false
-				};
-				_indicatorResetTimer.Tick += (snd, e) => (weakRef.Target as ScrollViewer)?.ResetScrollIndicator();
+				StartIndicatorResetTimer(delay);
 			}
-			_indicatorResetTimer.Start(); // Starts or restarts the reset timer
 		}
+
+		// A touch or pen pan, its fling, or a pan chained from a descendant moves the content with no pointer move reaching
+		// the ScrollViewer. WinUI shows the indicators on every offset change; a touch manipulation shows the panning
+		// indicators, unless the mouse indicators are showing.
+		// MUX Reference: ScrollViewer::InvalidateScrollInfoImpl, ScrollViewer::OnDirectManipulationStateChanged and
+		// ScrollViewer::ShowIndicators (ScrollViewer_Partial.cpp)
+		internal void ShowScrollIndicatorForManipulation()
+			=> ShowScrollIndicator(_indicatorState == VisualStates.ScrollingIndicator.Mouse ? PointerDeviceType.Mouse : PointerDeviceType.Touch);
 
 		private static void ResetScrollIndicator(object sender, RoutedEventArgs _) // OnUnloaded
 			=> (sender as ScrollViewer)?.ResetScrollIndicator(forced: true);
@@ -1728,17 +1850,57 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_indicatorResetTimer?.Stop();
 
-			if (!forced && ((_horizontalScrollbar?.IsPointerOver ?? false) || (_verticalScrollbar?.IsPointerOver ?? false)))
+			if (!forced && (_keepIndicatorsShowing || (_horizontalScrollbar?.IsPointerOver ?? false) || (_verticalScrollbar?.IsPointerOver ?? false)))
 			{
 				// We don't auto hide the indicators if the pointer is over it!
-				// Note: the pointer has to move over this ScrollViewer to exit the ScrollBar, so we will restart the reset timer!
+				// Note: leaving the ScrollBar hides them again, see OnScrollBarPointerExited.
 				return;
 			}
 
-			VisualStateManager.GoToState(this, VisualStates.ScrollingIndicator.None, true);
 			_indicatorState = VisualStates.ScrollingIndicator.None;
+			VisualStateManager.GoToState(this, VisualStates.ScrollingIndicator.None, true);
 
 			VisualStateManager.GoToState(this, VisualStates.ScrollBarsSeparator.Collapsed, true);
+		}
+
+		// The indicator storyboard may have completed while a pointer, mouse or touch, was over the scrollbar. Nothing else
+		// retries the hide: this also runs when the contact is cancelled.
+		// MUX Reference: ScrollViewer::OnVerticalScrollbarPointerExited (ScrollViewer_Partial.cpp)
+		private void OnScrollBarPointerExited(object sender, PointerRoutedEventArgs e) // ScrollBar.OnPointerExited
+		{
+			if (_indicatorResetDelay is not null || _keepIndicatorsShowing || _indicatorState is not (VisualStates.ScrollingIndicator.Mouse or VisualStates.ScrollingIndicator.Touch))
+			{
+				return;
+			}
+
+			var other = sender == _verticalScrollbar ? _horizontalScrollbar : _verticalScrollbar;
+			if (other?.IsPointerOver ?? false)
+			{
+				return;
+			}
+
+			ResetScrollIndicator(forced: true);
+		}
+
+		// MUX Reference: ScrollViewer::OnScrollBarThumbDragStarted (ScrollViewer_Partial.cpp)
+		private void OnScrollBarThumbDragStarted(object sender, DragStartedEventArgs e)
+		{
+			_keepIndicatorsShowing = true;
+			ShowScrollIndicator(PointerDeviceType.Mouse, forced: true);
+		}
+
+		// MUX Reference: ScrollViewer::OnScrollBarThumbDragCompleted (ScrollViewer_Partial.cpp)
+		private void OnScrollBarThumbDragCompleted(object sender, DragCompletedEventArgs e)
+		{
+			_keepIndicatorsShowing = false;
+			if (_indicatorResetDelay is null)
+			{
+				ResetScrollIndicator();
+			}
+			else
+			{
+				ShowScrollIndicator(PointerDeviceType.Mouse, forced: true); // Counts the delay from the release
+			}
 		}
 
 		private void ShowScrollBarSeparator(object sender, PointerRoutedEventArgs e) // ScrollBar.OnPointerEntered
