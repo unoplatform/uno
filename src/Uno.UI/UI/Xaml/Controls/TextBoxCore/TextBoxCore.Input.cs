@@ -115,9 +115,15 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	TextAlignment ITextBoxViewHost.TextAlignment => TextAlignment;
 
-	TextReadingOrder ITextBoxViewHost.TextReadingOrder => TextReadingOrder.UseFlowDirection;
+	// WinUI's TextBox.TextReadingOrder defaults to DetectFromContent, which CTextBoxView applies: a TextBox lays its text
+	// out by content.
+	TextReadingOrder ITextBoxViewHost.TextReadingOrder => TextReadingOrder.DetectFromContent;
 
 	void ITextBoxViewHost.UpdateLayout() => Owner.UpdateLayout();
+
+	void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+	void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
 
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
@@ -176,7 +182,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	int ITextBoxViewHost.CompositionUnderlineLength => CompositionUnderlineLength;
 
-	bool ITextBoxViewHost.IsTextAlignmentSetToDefault => !IsTextAlignmentExplicitlySet;
+	bool ITextBoxViewHost.IsTextAlignmentDetectedFromContent => TextAlignment is TextAlignment.DetectFromContent;
 
 	private TextViewEditor _editorField;
 
@@ -312,13 +318,13 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		_proofingMenu.Items.Clear();
 
-		if (TextBoxView?.DisplayBlock?.ParsedText is not UnicodeText unicodeText)
+		if (TextBoxView?.DisplayBlock?.ParsedText is not ITextLayoutReader layout)
 		{
 			return;
 		}
 
 		// Find correction at cursor position
-		var correction = unicodeText.GetCorrectionAtIndex(SelectionStart);
+		var correction = layout.GetCorrectionAtIndex(SelectionStart);
 		if (correction is null)
 		{
 			return;
@@ -327,7 +333,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var (correctionStart, correctionEnd) = correction.Value;
 
 		// Get suggestions (matches WinUI AddSpellingSuggestions, max 3 suggestions)
-		var suggestionsResult = unicodeText.GetSpellCheckSuggestions(correctionStart, correctionEnd);
+		var suggestionsResult = layout.GetSpellCheckSuggestions(correctionStart, correctionEnd);
 		if (suggestionsResult is not { } result || result.suggestions.Count == 0)
 		{
 			return;
@@ -409,6 +415,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	partial void OnUnloadedPartial()
 	{
+		// A scroll still waiting for its layout waits again once the box is back in the tree.
+		_host.Owner.LayoutUpdated -= OnLayoutUpdatedForScroll;
 		_textBoxNotificationsSingleton?.OnLeaveVisualTree(this);
 		EndImeSession();
 		DetachImeGeometryTracking();
@@ -425,8 +433,46 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		_clipboardChangeSubscription.Disposable = null;
 	}
 
+	private void ScrollAfterLayout()
+	{
+		if (!_scrollWaitsForLayout)
+		{
+			_scrollWaitsForLayout = true;
+			_host.Owner.LayoutUpdated += OnLayoutUpdatedForScroll;
+		}
+	}
+
+	private void OnLayoutUpdatedForScroll(object sender, object e)
+	{
+		if (_contentElement is ScrollViewer sv && TextBoxView is { } view && !view.DisplayBlock.IsLaidOutIn(sv))
+		{
+			return;
+		}
+
+		CancelScrollAfterLayout();
+		UpdateScrolling();
+	}
+
+	// A scroll evaluated on a laid-out box replaces the one that waits: the latest request wins.
+	private void CancelScrollAfterLayout()
+	{
+		if (_scrollWaitsForLayout)
+		{
+			_scrollWaitsForLayout = false;
+			_host.Owner.LayoutUpdated -= OnLayoutUpdatedForScroll;
+		}
+	}
+
 	partial void OnLoadedPartial()
 	{
+		_scrollLandsAtOnce = true;
+		if (_scrollWaitsForLayout)
+		{
+			_host.Owner.LayoutUpdated += OnLayoutUpdatedForScroll;
+		}
+
+		// Now rather than dispatched: Loaded follows the layout, and the frame drawn next then already shows the caret.
+		UpdateScrolling();
 		_textBoxNotificationsSingleton?.OnEnteredVisualTree(this);
 		if (_imeGeometryTrackingRequested)
 		{
@@ -791,7 +837,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		{
 			// SelectInternal sets _selectionEndsAtTheStart and _caretXOffset on its own
 			_selection.selectionEndsAtTheStart = false;
-			_caretXOffset = (float)(TextBoxView?.DisplayBlock.ParsedText.GetRectForIndex(start + length).Left ?? 0);
+			_caretXOffset = (float)(TextBoxView?.DisplayBlock.LayoutView.GetIndexX(start + length) ?? 0);
 		}
 
 		var selection = (start, length, _selection.selectionEndsAtTheStart);
@@ -871,7 +917,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			{
 				displayBlock.RenderCaret = null;
 			}
-			((IBlock)TextBoxView.DisplayBlock).Invalidate(false);
+			// A banded display block's Selection and RenderCaret setters record again only their bands.
+			if (TextBandHost.Find(TextBoxView.DisplayBlock.Visual) is null)
+			{
+				((IBlock)TextBoxView.DisplayBlock).Invalidate(false);
+			}
 
 			var currentSelection = (SelectionStart, SelectionLength, IsBackwardSelection);
 			if (currentSelection != _lastNotifiedSelection)
@@ -943,11 +993,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			: SelectionStart + SelectionLength;
 
 		// Get the rect for the character at the position
-		var rect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(index);
+		var view = TextBoxView.DisplayBlock.LayoutView;
+		var rect = view.GetRectForIndex(index);
 
 		// Transform from DisplayBlock coordinates to TextBox coordinates
 		var transform = TextBoxView.DisplayBlock.TransformToVisual(Owner);
-		var point = transform.TransformPoint(new Point(rect.Left, rect.Bottom));
+		var point = transform.TransformPoint(new Point(view.GetIndexX(index), rect.Bottom));
 
 		return point;
 	}
@@ -1030,11 +1081,12 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			// Line 5424-5441: Get selection bounds and adjust flyout position
 			var position = _lastPointerPosition;
 
-			if (TextBoxView?.DisplayBlock?.ParsedText is { } parsedText)
+			if (TextBoxView?.DisplayBlock is { ParsedText: not null } flyoutBlock)
 			{
 				// Get selection bounding rect in DisplayBlock coordinates
-				var startRect = parsedText.GetRectForIndex(SelectionStart);
-				var endRect = parsedText.GetRectForIndex(SelectionStart + SelectionLength);
+				var view = flyoutBlock.LayoutView;
+				var startRect = view.GetRectForIndex(SelectionStart);
+				var endRect = view.GetRectForIndex(SelectionStart + SelectionLength);
 
 				// Compute union of start and end rects for full selection bounds
 				var selectionTop = Math.Min(startRect.Top, endRect.Top);
@@ -1093,8 +1145,9 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				? _selection.start
 				: _selection.start + _selection.length;
 
-			var caretRect = parsedText.GetRectForIndex(selectionEnd);
-			caretRect = caretRect with { Width = Math.Max(caretRect.Width, TextBlock.CaretThickness) };
+			var engineRect = parsedText.GetRectForIndex(selectionEnd);
+			// Widened before the view maps it, so a mirrored caret widens on its ink's side.
+			var caretRect = displayBlock.LayoutView.FromEngine(engineRect with { Width = Math.Max(engineRect.Width, TextBlock.CaretThickness) });
 
 			// Transform from TextBlock coordinate space to TextBox coordinate space
 			var transform = displayBlock.TransformToVisual(Owner);
@@ -1129,7 +1182,20 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				index = Math.Clamp(caretDragIndex, 0, Text.Length);
 			}
 
-			var caretRect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(index) with { Width = TextBlock.CaretThickness };
+			var displayBlock = TextBoxView.DisplayBlock;
+			if (!displayBlock.IsLaidOutIn(sv))
+			{
+				// Measured on a layout without the text (collapsed, not arranged yet, before the text set's layout pass, or
+				// before a direction change is arranged), the target would be wrong: scroll after the layout that has it,
+				// landing at once or animating as this request would have.
+				ScrollAfterLayout();
+				return;
+			}
+
+			CancelScrollAfterLayout();
+			var landAtOnce = _scrollLandsAtOnce;
+			_scrollLandsAtOnce = false;
+			var caretRect = displayBlock.ToScrollOffsetSpace(sv, displayBlock.GetActiveEndRect(index, putSelectionEndInVisibleViewport && _caretDragPreviewIndex is null ? selectionStart : index, Text.Length, sv.ViewportWidth));
 
 			// Because the caret is only a single-pixel wide, and because screens can't draw in fractions of a pixel,
 			// we need to add Math.Ceiling to ensure that the caret is (fully) included in the visible viewport. This
@@ -1138,7 +1204,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 			var newVerticalOffset = verticalOffset.AtMost(caretRect.Top).AtLeast(caretRect.Bottom - sv.ViewportHeight);
 
-			sv.ChangeView(newHorizontalOffset, newVerticalOffset, null);
+			sv.ChangeView(newHorizontalOffset, newVerticalOffset, null, disableAnimation: landAtOnce);
 		}
 
 		// When the TextBox's internal scrolling is disabled, an outer ScrollViewer
@@ -1507,8 +1573,9 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			_selection.selectionEndsAtTheStart = caret < anchor;
 			if (DisplayBlockInlines is { })
 			{
-				var caretRect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(caret);
-				_caretXOffset = (float)(caret >= anchor ? caretRect.Left : caretRect.Right);
+				var view = TextBoxView.DisplayBlock.LayoutView;
+				var caretRect = view.Engine.GetRectForIndex(caret);
+				_caretXOffset = (float)view.ToElementX(caret >= anchor ? caretRect.Left : caretRect.Right);
 			}
 
 			if (!Select(normalizedStart, normalizedLength))
@@ -1935,7 +2002,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	bool ITextSelectionGripperHost.OnGripperTapped(PointerPoint press, int anchorIndex)
 	{
 		var displayBlock = TextBoxView.DisplayBlock;
-		var anchorRect = displayBlock.ParsedText.GetRectForIndex(anchorIndex);
+		var anchorRect = displayBlock.LayoutView.GetRectForIndex(anchorIndex);
 		// Without an inverse (a singular transform), the tap counts as one at the handle.
 		var fingerPoint = ToTouchTextPoint(displayBlock.TransformToVisual(null).Inverse?.TransformPoint(press.Position) ?? new Point(anchorRect.X, anchorRect.Y));
 

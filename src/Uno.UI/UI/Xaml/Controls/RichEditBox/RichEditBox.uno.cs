@@ -35,6 +35,8 @@ namespace Microsoft.UI.Xaml.Controls
 		private FocusState _imeFocusOrigin;
 		private bool _pendingUpdateScrolling;
 		private int? _pendingScrollingTargetIndex;
+		private bool _scrollLandsAtOnce;
+		private bool _scrollWaitsForLayout;
 		private int? _bringIntoViewTargetIndex;
 		private ScrollViewer? _imeScrollViewer;
 		private bool _isImeLayoutTrackingAttached;
@@ -246,11 +248,61 @@ namespace Microsoft.UI.Xaml.Controls
 			OnManagedPlaceholderPresenterChanged(m_tpPlaceholderTextPresenter);
 			ShowPlaceholderTextHandler(IsEmpty());
 			AttachImeGeometryTracking();
-			DispatchUpdateScrolling();
+			LandNextScrollAtOnce();
+			if (_scrollWaitsForLayout)
+			{
+				LayoutUpdated += OnLayoutUpdatedForScroll;
+			}
+
+			// Now rather than dispatched: Loaded follows the layout, and the frame drawn next then already shows the caret.
+			UpdateScrolling();
+		}
+
+		// A scroll to the caret caused by a load or a text set from code lands at once, as WinUI's view does; every other one
+		// animates. The flag is set by those two and cleared by user input, and the first scroll evaluated with a viewport
+		// laid out with the text consumes it, whether it moves the view or not.
+		internal void LandNextScrollAtOnce() => _scrollLandsAtOnce = true;
+
+		private void ClearLandAtOnce() => _scrollLandsAtOnce = false;
+
+		private void ScrollAfterLayout(int index)
+		{
+			_pendingScrollingTargetIndex = index;
+			if (!_scrollWaitsForLayout)
+			{
+				_scrollWaitsForLayout = true;
+				LayoutUpdated += OnLayoutUpdatedForScroll;
+			}
+		}
+
+		private void OnLayoutUpdatedForScroll(object? sender, object e)
+		{
+			if (_contentElement is ScrollViewer scrollViewer && _textBoxView?.DisplayBlock is { } displayBlock && !displayBlock.IsLaidOutIn(scrollViewer))
+			{
+				return;
+			}
+
+			// Now, in this layout pass, so the frame it draws already shows the target.
+			var index = _pendingScrollingTargetIndex ?? GetActiveSelectionIndex();
+			CancelScrollAfterLayout();
+			UpdateScrollingToIndex(index);
+		}
+
+		// A scroll evaluated on a laid-out box replaces the one that waits: the latest request wins.
+		private void CancelScrollAfterLayout()
+		{
+			if (_scrollWaitsForLayout)
+			{
+				_scrollWaitsForLayout = false;
+				_pendingScrollingTargetIndex = null;
+				LayoutUpdated -= OnLayoutUpdatedForScroll;
+			}
 		}
 
 		private protected override void OnUnloaded()
 		{
+			// A scroll still waiting for its layout waits again once the box is back in the tree.
+			LayoutUpdated -= OnLayoutUpdatedForScroll;
 			_placeholderTextChangedSubscription.Disposable = null;
 			StopHeightAnimation();
 			EndImeSession();
@@ -318,11 +370,12 @@ namespace Microsoft.UI.Xaml.Controls
 				&& _textBoxView?.DisplayBlock is { } displayBlock)
 			{
 				var caret = _bringIntoViewTargetIndex ?? GetActiveSelectionIndex();
-				var caretRect = displayBlock.ParsedText.GetRectForIndex(caret);
-				caretRect = caretRect with
+				var engineRect = displayBlock.ParsedText.GetRectForIndex(caret);
+				// Widened before the view maps it, so a mirrored caret widens on its ink's side.
+				var caretRect = displayBlock.LayoutView.FromEngine(engineRect with
 				{
-					Width = Math.Max(TextBlock.CaretThickness, caretRect.Width),
-				};
+					Width = Math.Max(TextBlock.CaretThickness, engineRect.Width),
+				});
 				e.TargetRect = displayBlock.TransformToVisual(this).TransformBounds(caretRect);
 			}
 		}
@@ -394,6 +447,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 		ContentControl? ITextBoxViewHost.ContentElement => _contentElement;
 
+		// The display block's layout reads the document, and the editor's selection is the document's.
+		bool ITextBoxViewHost.DisplayBlockHoldsNoText => true;
+
+		void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+		void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
+
 		FontFamily ITextBoxViewHost.FontFamily => _document?.IsMathMode == true
 			? new FontFamily(global::Microsoft.UI.Text.RichEditTextDocument.MathRenderingFontFamilyName)
 			: FontFamily;
@@ -412,6 +472,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		string ITextBoxViewHost.ProcessTextInput(string newText, int selectionStart, int selectionLength)
 		{
+			ClearLandAtOnce();
 			TryUpdateTextFromNative(newText, selectionStart, selectionLength);
 			return GetPlainTextContent();
 		}
@@ -424,11 +485,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		int ITextBoxViewHost.CompositionUnderlineLength => Math.Max(0, _compositionLength - _compositionResolvedLength);
 
-		// When the paragraph model projects a uniform alignment onto the DisplayBlock
-		// (see ApplyParagraphAlignment), report the alignment as explicitly set so the shared TextBlock
-		// uses DisplayBlock.TextAlignment instead of deferring to the default. Otherwise fall back to the
-		// control-level TextAlignment DP precedence.
-		bool ITextBoxViewHost.IsTextAlignmentSetToDefault =>
+		// The DisplayBlock detects the alignment from the content only while TextAlignment is at its default and
+		// no uniform paragraph alignment is projected onto the block (see ApplyParagraphAlignment); otherwise it
+		// uses DisplayBlock.TextAlignment.
+		// TODO Uno: this still decides from the precedence, not the value as TextBox does, so a TextAlignment set to
+		// DetectFromContent draws like Left. WinUI's RichEditBox doesn't detect from the content at all.
+		bool ITextBoxViewHost.IsTextAlignmentDetectedFromContent =>
 			_paragraphAlignmentOverride is null
 			&& ((DependencyObject)this)
 				.GetCurrentHighestValuePrecedence(TextAlignmentProperty) is DependencyPropertyValuePrecedences.DefaultValue;
@@ -531,12 +593,26 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var caretRect = displayBlock.ParsedText.GetRectForIndex(index) with { Width = TextBlock.CaretThickness };
+			if (!displayBlock.IsLaidOutIn(scrollViewer))
+			{
+				// Measured on a layout without the text (collapsed, not arranged yet, before the text set's layout pass, or
+				// before a direction change is arranged), the target would be wrong: scroll after the layout that has it,
+				// landing at once or animating as this request would have.
+				ScrollAfterLayout(index);
+				return;
+			}
+
+			CancelScrollAfterLayout();
+			var landAtOnce = _scrollLandsAtOnce;
+			_scrollLandsAtOnce = false;
+			var selectionEnd = _selection.start + _selection.length;
+			var otherEnd = index == selectionEnd ? _selection.start : index == _selection.start ? selectionEnd : index;
+			var caretRect = displayBlock.ToScrollOffsetSpace(scrollViewer, displayBlock.GetActiveEndRect(index, otherEnd, GetPlainTextLength(), scrollViewer.ViewportWidth));
 			var horizontalOffset = Math.Min(scrollViewer.HorizontalOffset, caretRect.Left);
 			horizontalOffset = Math.Max(horizontalOffset, Math.Ceiling(caretRect.Right - scrollViewer.ViewportWidth + TextBlock.CaretThickness));
 			var verticalOffset = Math.Min(scrollViewer.VerticalOffset, caretRect.Top);
 			verticalOffset = Math.Max(verticalOffset, caretRect.Bottom - scrollViewer.ViewportHeight);
-			scrollViewer.ChangeView(horizontalOffset, verticalOffset, null);
+			scrollViewer.ChangeView(horizontalOffset, verticalOffset, null, landAtOnce);
 
 			if (FocusState != FocusState.Unfocused && scrollViewer.VerticalScrollMode == ScrollMode.Disabled)
 			{
