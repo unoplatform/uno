@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Text;
@@ -40,6 +41,13 @@ internal readonly partial struct UnicodeText : IParsedText
 	private const int UBIDI_LTR = 0;
 	private const int UBIDI_RTL = 1;
 	private const string HorizontalEllipsis = "\u2026";
+	private const string ObjectReplacementCharacter = "\uFFFC";
+	private static readonly InlineObjectInfo _emptyInlineObject = new(null, null, 0, 0, 0, global::Microsoft.UI.Text.VerticalCharacterAlignment.Baseline);
+
+	// Runs right after the paragraph BiDi pass, while ICU still points into the buffers it was given for the
+	// line reordering below. Tests use it to disturb the managed heap and the shared array pool in that window.
+	internal static Action<int>? ParagraphBidiResolvedForTests;
+
 	// Unicode rules P2-P3: the first strong character sets the paragraph level, otherwise the flow direction does.
 	internal static bool IsRightToLeftParagraph(string text, FlowDirection flowDirection)
 	{
@@ -48,6 +56,8 @@ internal readonly partial struct UnicodeText : IParsedText
 			return flowDirection is FlowDirection.RightToLeft;
 		}
 
+		// ICU reads the text as it is: U+001C-U+001E stay the paragraph separators they are, and the search for the first
+		// strong character stops at one, as WinUI's does.
 		using var _ = ICU.CreateBiDiAndSetPara(text, 0, text.Length, flowDirection is FlowDirection.RightToLeft ? UBIDI_DEFAULT_RTL : UBIDI_DEFAULT_LTR, out var bidi);
 		return ICU.GetMethod<ICU.ubidi_getParaLevel>()(bidi) is UBIDI_RTL;
 	}
@@ -127,7 +137,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	// Per-run formatting shared by every cluster of the run. RichEditBox-only state sits behind one reference, null for
 	// plain TextBlock/TextBox runs.
-	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, TextDecorations decorations, float characterSpacing, RichRunState? rich)
+	private readonly record struct RunBreak(int end, Brush? foreground, FlowDirection direction, bool directionMark, TextDecorations decorations, float characterSpacing, RichRunState? rich)
 	{
 		public global::Windows.UI.Color? background => rich?.Background;
 		public bool hidden => rich?.Hidden ?? false;
@@ -224,6 +234,7 @@ internal readonly partial struct UnicodeText : IParsedText
 	private readonly TextAlignment _textAlignment;
 	private readonly FontDetails _defaultFontDetails;
 	private readonly List<Line> _lines;
+	private readonly int _firstResumedLine;
 	private readonly float? _endingNewLineLineHeight;
 	private readonly float _endingLineContentTop;
 	private readonly float _endingLineBaselineOffset;
@@ -287,9 +298,14 @@ internal readonly partial struct UnicodeText : IParsedText
 		out Size calculatedSize,
 		ShapingCache? shapingCache = null,
 		bool suppressEndingNewLineLine = false,
+		in UnicodeTextOptions options = default,
 		IParsedText? previousLayout = null) // the layout this one replaces, whose shaping is reused if made from the same inputs; null not to keep this one's
 	{
 		CI.Assert(maxLines >= 0);
+		var resumeIndex = options.ResumeIndex;
+		var forcedEllipsisLine = options.ForcedEllipsisLine ?? -1;
+		var trimmingWidth = options.TrimmingWidth ?? (float)availableSize.Width;
+		var inlineContainers = options.InlineContainers;
 		_endingParagraphLayout = endingParagraphLayout;
 		_endingParagraphAlignment = endingParagraphAlignment;
 		_defaultForeground = defaultForeground;
@@ -303,14 +319,15 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		ShapedText shaped;
 		ShapedText.FreshShaping? fresh;
-		if (previousLayout is not null && inlines is Inline[] inlineArray)
+		// The size of an InlineUIContainer is measured when shaping, so a shaping that holds one isn't reused.
+		if (previousLayout is not null && inlines is Inline[] inlineArray && inlineContainers is null)
 		{
 			shaped = ShapedText.GetOrCreate(previousLayout is UnicodeText previous ? previous._shapedText : null, inlineArray, flowDirection, fontListener, shapingCache, out fresh);
 			_shapedText = shaped.IsReusable ? shaped : null;
 		}
 		else
 		{
-			shaped = ShapedText.CreateOnce(inlines, flowDirection, fontListener, shapingCache, out fresh);
+			shaped = ShapedText.CreateOnce(inlines, flowDirection, fontListener, shapingCache, inlineContainers, resumeIndex, out fresh);
 			_shapedText = null;
 		}
 		using var freshBiDi = fresh?.BiDi ?? default;
@@ -322,9 +339,14 @@ internal readonly partial struct UnicodeText : IParsedText
 		var inlineObjects = shaped.InlineObjects;
 		var paragraphAlignments = shaped.ParagraphAlignments;
 		var paragraphLayouts = shaped.ParagraphLayouts;
+		if ((uint)resumeIndex > (uint)_text.Length)
+		{
+			ThrowResumeIndexOutsideText(resumeIndex, _text.Length);
+		}
 		if (_text.Length == 0)
 		{
 			_lines = [];
+			_firstResumedLine = 0;
 			_defaultFontDetails = defaultFontDetails;
 			_rtl = flowDirection is FlowDirection.RightToLeft;
 			_textAlignment = textAlignment ?? TextAlignment.Left;
@@ -354,6 +376,17 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		var lineOpportunityBreaks = shaped.GetLineOpportunityBreaks(textWrapping, textTrimming);
+		if (resumeIndex > 0)
+		{
+			// The line before the resume index ends there, as it did in the layout that broke there. The breaks are the
+			// shaping's, shared with other layouts of the text, so this layout takes a copy.
+			var resumeBreak = lineOpportunityBreaks.BinarySearch(resumeIndex);
+			if (resumeBreak < 0)
+			{
+				lineOpportunityBreaks = new List<int>(lineOpportunityBreaks);
+				lineOpportunityBreaks.Insert(~resumeBreak, resumeIndex);
+			}
+		}
 		_bidiBreaks = shaped.BidiBreaks;
 		var trivialLtr = shaped.TrivialLtr;
 		_rtl = shaped.Rtl;
@@ -362,10 +395,19 @@ internal readonly partial struct UnicodeText : IParsedText
 		// shaping has just opened one, otherwise it is opened again here.
 		using var reusedShapingBiDi = trivialLtr || fresh is not null ? default : ParagraphBiDi.Create(_text, _runBreaks, flowDirection);
 		var bidi = fresh is not null ? freshBiDi.Handle : reusedShapingBiDi.Handle;
+		// Null when ICU reads _text itself; otherwise the index in ICU's text of each index in _text (see ParagraphBiDi.Create).
+		var textToBidi = fresh is not null ? freshBiDi.TextToBidi : reusedShapingBiDi.TextToBidi;
+
+		ParagraphBidiResolvedForTests?.Invoke(_text.Length);
 
 		_glyphs = shaped.Glyphs;
 		// Line breaking changes the clusters (tab widths, line indices, bidi order, ellipsis), so each layout has its own.
 		var clusterBreaks = fresh?.Clusters ?? shaped.CopyClusters();
+
+		if (resumeIndex > 0 && resumeIndex < _text.Length)
+		{
+			ValidateResumeIndex(_text, clusterBreaks, resumeIndex);
+		}
 
 		Dictionary<int, global::Microsoft.UI.Text.TabLeader>? tabLeaders = null;
 		// Narrowed by each size comparison below that can change the layout (see TryReuseForSize). Starting at 0, they never
@@ -499,7 +541,9 @@ internal readonly partial struct UnicodeText : IParsedText
 						maxHeightFontDetailsInChunkUnderTest = currentClusterBreak.Value.fontDetails;
 					}
 
-					if (textWrapping is TextWrapping.Wrap && IsGreater(chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, effectiveAvailableWidth, ref minWidth, ref maxWidthExclusive))
+					// The text before the resume index was laid out by a previous layout, so it never wraps here.
+					var beforeResumeIndex = resumeIndex > 0 && currentClusterBreak.Value.end <= resumeIndex;
+					if (textWrapping is TextWrapping.Wrap && !beforeResumeIndex && IsGreater(chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, effectiveAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
 						// The chunk being built can't fit on an empty line on its own — we have to break mid-chunk.
 						// If it can fit on a line, then it will be moved as a whole to the next line during the
@@ -573,6 +617,7 @@ internal readonly partial struct UnicodeText : IParsedText
 						// The width only matters, and so only narrows the reuse range, where the line can break.
 						if (textWrapping is not TextWrapping.NoWrap
 							&& currentLineEnd != -1
+							&& !beforeResumeIndex
 							&& IsGreater(lineWidth + chunkUnderTestWidth - chunkUnderTestTrailingSpaceWidth, effectiveAvailableWidth, ref minWidth, ref maxWidthExclusive))
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine!, lines.Count == 0, false);
@@ -620,7 +665,9 @@ internal readonly partial struct UnicodeText : IParsedText
 							}
 						}
 
-						if (IsLineBreak(_text, currentClusterBreak.Value.end))
+						// The text end is flushed below, as the last line.
+						if (IsLineBreak(_text, currentClusterBreak.Value.end)
+							|| (currentClusterBreak.Value.end == resumeIndex && resumeIndex < _text.Length))
 						{
 							var (h, b) = GetLineHeightAndBaselineOffset(textLineBounds, lineStackingStrategy, lineHeight, maxHeightFontDetailsInCurrentLine, lines.Count == 0, false);
 							lines.Add(new Line(lines.Count == 0 ? 0 : lines[^1].end, currentLineEnd, lines.Count == 0 ? clusterBreaks.First! : lines[^1].clusterLast.Next!, currentLineClusterLast, lineWidth, lineWidthWithoutTrailingSpaces, h, b));
@@ -666,6 +713,16 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 		ApplyParagraphJustification(lines, _text, (float)availableSize.Width, textAlignment!.Value);
 
+		var firstResumedLine = 0;
+		while (resumeIndex > 0 && firstResumedLine < lines.Count && lines[firstResumedLine].start < resumeIndex)
+		{
+			firstResumedLine++;
+		}
+		if (options.ForcedEllipsisLine is { } forcedLine && forcedLine < firstResumedLine)
+		{
+			ThrowForcedEllipsisLineBeforeResume(forcedLine, firstResumedLine);
+		}
+
 		var textEndsInLineBreak = IsLineBreak(_text, _text.Length);
 		// Lines that do not fit the available height are dropped below, so the height only matters past one line.
 		_layoutUsesAvailableHeight = lines.Count + (textEndsInLineBreak ? 1 : 0) > 1;
@@ -689,16 +746,20 @@ internal readonly partial struct UnicodeText : IParsedText
 					? terminalBlockHeight
 					: 0;
 			var actualLineCount = lines.Count + (textEndsInLineBreak ? 1 : 0);
-			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1) || (lineIndex < actualLineCount - 1 && IsGreater(nextLineHeight + totalHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive));
+			var isEarlyLastLine = (maxLines > 0 && maxLines < actualLineCount && lineIndex == maxLines - 1)
+				|| (lineIndex < actualLineCount - 1 && IsGreater(nextLineHeight + totalHeight, availableSize.Height, ref minHeight, ref maxHeightExclusive))
+				|| lineIndex == forcedEllipsisLine;
 
 			var lineWidth = line.width;
 			LinkedListNode<Cluster> lastClusterIncludedInLine = line.clusterLast;
 			var trimAvailableWidth = line.paragraphLayout is { } trimPl
-				? Math.Max(0, (float)availableSize.Width
+				? Math.Max(0, trimmingWidth
 					- GetParagraphLeftInset(trimPl, line.isFirstLineOfParagraph)
 					- GetParagraphRightInset(trimPl, line.isFirstLineOfParagraph))
-				: (float)availableSize.Width;
-			if (textTrimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis && (isEarlyLastLine || IsGreater(line.widthWithoutTrailingSpaces, trimAvailableWidth, ref minWidth, ref maxWidthExclusive)))
+				: trimmingWidth;
+			if (textTrimming is TextTrimming.CharacterEllipsis or TextTrimming.WordEllipsis
+				&& lineIndex >= firstResumedLine // the unwrapped lines of a previous layout
+				&& (isEarlyLastLine || IsGreater(line.widthWithoutTrailingSpaces, trimAvailableWidth, ref minWidth, ref maxWidthExclusive)))
 			{
 				IEnumerable<LinkedListNode<Cluster>> possibleTrimPoints;
 				if (textTrimming is TextTrimming.WordEllipsis)
@@ -747,6 +808,7 @@ internal readonly partial struct UnicodeText : IParsedText
 					}
 					if (!hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
+						(trimPoint, lineWidth) = KeepOverflowingObject(inlineObjects, line, trimPoint, lineWidth);
 						var clusterEnd = line.clusterLast.Next;
 						for (var clusterNode = trimPoint.Next; clusterNode is not null && clusterNode != clusterEnd;)
 						{
@@ -877,12 +939,17 @@ internal readonly partial struct UnicodeText : IParsedText
 			var lineRtl = line.paragraphLayout?.RightToLeft ?? _rtl;
 			var ellipsisCluster = line.hasEllipsis ? line.clusterLast : null;
 			var limit = line.hasEllipsis ? line.clusterLast.Value.start : line.clusterLast.Value.end;
+			// ubidi_setLine rejects a line that crosses an ICU paragraph. Each of those ends at a hard line break (see
+			// ParagraphBiDi.Create), so a line lies in one, and in ICU's copy the line ends right after its last
+			// character: an embedding character that follows may belong to the next paragraph.
+			var bidiLineStart = ToBidiIndex(textToBidi, line.start);
+			var bidiLineLimit = limit > line.start ? ToBidiIndex(textToBidi, limit - 1) + 1 : bidiLineStart;
 			var lineBidi = ICU.GetMethod<ICU.ubidi_open>()();
-			ICU.GetMethod<ICU.ubidi_setLine>()(bidi, line.start, limit, lineBidi, out var setLineErrorCode);
+			ICU.GetMethod<ICU.ubidi_setLine>()(bidi, bidiLineStart, bidiLineLimit, lineBidi, out var setLineErrorCode);
 			ICU.CheckErrorCode<ICU.ubidi_setLine>(setLineErrorCode);
 			using var lineBidiDisposable = new DisposableStruct<IntPtr>(static bidi => ICU.GetMethod<ICU.ubidi_close>()(bidi), lineBidi);
 
-			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(_text.Length);
+			var logicalToVisualMap = ArrayPool<int>.Shared.Rent(bidiLineLimit - bidiLineStart);
 			using var logicalToVisualMapDisposable = new DisposableStruct<int[]>(static logicalToVisualMap => ArrayPool<int>.Shared.Return(logicalToVisualMap), logicalToVisualMap);
 
 			fixed (int* logicalToVisualMapPtr = logicalToVisualMap)
@@ -893,14 +960,14 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			var levels = ICU.GetMethod<ICU.ubidi_getLevels>()(lineBidi, out var getLevelsErrorCode);
 			ICU.CheckErrorCode<ICU.ubidi_getLevels>(getLevelsErrorCode);
-			var levelsSpan = new Span<byte>(levels.ToPointer(), limit - line.start);
+			var levelsSpan = new Span<byte>(levels.ToPointer(), bidiLineLimit - bidiLineStart);
 
 			var clusterBeforeBegin = line.clusterStart.Previous;
 
 			var nodes = new List<LinkedListNode<Cluster>>();
 			for (var (clusterNode, end) = (line.clusterStart, (ellipsisCluster ?? line.clusterLast.Next)); clusterNode != end;)
 			{
-				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[clusterNode.Value.start - line.start] % 2 == 1 };
+				clusterNode!.Value = clusterNode.Value with { rtl = levelsSpan[ToBidiIndex(textToBidi, clusterNode.Value.start) - bidiLineStart] % 2 == 1 };
 				var next = clusterNode.Next;
 				nodes.Add(clusterNode);
 				clusterBreaks.Remove(clusterNode);
@@ -913,7 +980,9 @@ internal readonly partial struct UnicodeText : IParsedText
 				ellipsisCluster.Value = ellipsisCluster.Value with { indexInLine = lineRtl ? 0 : nodes.Count };
 			}
 
-			nodes.Sort((node1, node2) => logicalToVisualMap[node1.Value.start - line.start].CompareTo(logicalToVisualMap[node2.Value.start - line.start]));
+			var lineTextToBidi = textToBidi; // captured instead of textToBidi, which would put a closure on every layout
+			nodes.Sort((node1, node2) => logicalToVisualMap[ToBidiIndex(lineTextToBidi, node1.Value.start) - bidiLineStart]
+				.CompareTo(logicalToVisualMap[ToBidiIndex(lineTextToBidi, node2.Value.start) - bidiLineStart]));
 
 			for (var index = 0; index < nodes.Count; index++)
 			{
@@ -975,6 +1044,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 
 		_lines = lines;
+		_firstResumedLine = Math.Min(firstResumedLine, lines.Count);
 		_markerShapes = markerShapes;
 		_inlineObjects = inlineObjects;
 		_tabLeaders = tabLeaders;
@@ -1083,6 +1153,47 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	internal bool SharesShapingWith(in UnicodeText other) => _shapedText is not null && ReferenceEquals(_shapedText, other._shapedText);
 
+	// Appends a placeholder character the size of the hosted element. U+FFFC breaks on both sides (line break class CB).
+	private static Dictionary<int, InlineObjectInfo> AppendInlineContainer(InlineUIContainer container, Func<InlineUIContainer, InlineObjectInfo?> measure, int resumeIndex, FlowDirection flowDirection, StringBuilder text, Dictionary<int, InlineObjectInfo>? inlineObjects, List<int> scriptBreaks, List<(int end, FontDetails fontDetails)> fontBreaks, List<RunBreak> runBreaks)
+	{
+		var objectStart = text.Length;
+		text.Append(ObjectReplacementCharacter[0]);
+		inlineObjects ??= new();
+		// One before the resume index was laid out by a previous layout.
+		inlineObjects[objectStart] = (objectStart >= resumeIndex ? measure(container) : null) ?? _emptyInlineObject;
+		scriptBreaks.Add(objectStart + 1);
+		fontBreaks.Add((objectStart + 1, container.FontInfo));
+		runBreaks.Add(new RunBreak(objectStart + 1, container.Foreground, flowDirection, false, TextDecorations.None, 0, null));
+		return inlineObjects;
+	}
+
+	/// <summary>
+	/// Takes the current foreground of the inlines this was laid out from, in the same order. Only drawing reads a
+	/// run's brush, so a brush change needs no layout. <paramref name="withContainers"/> says whether the layout was
+	/// given <see cref="UnicodeTextOptions.InlineContainers"/>, which give each container a run of its own.
+	/// </summary>
+	internal void UpdateForegrounds(IEnumerable<Inline> inlines, bool withContainers)
+	{
+		var i = 0;
+		foreach (var inline in inlines)
+		{
+			if (string.IsNullOrEmpty(inline.GetText()) && !(withContainers && inline is InlineUIContainer))
+			{
+				continue;
+			}
+
+			if (i == _runBreaks.Count)
+			{
+				break;
+			}
+
+			_runBreaks[i] = _runBreaks[i] with { foreground = inline.Foreground };
+			i++;
+		}
+
+		CI.Assert(i == _runBreaks.Count);
+	}
+
 	/// <summary>
 	/// Whether laying the same text out in <paramref name="availableSize"/> would give this exact result, because the
 	/// dimensions that differ from the size this was parsed with are not ones the layout depends on.
@@ -1090,6 +1201,106 @@ internal readonly partial struct UnicodeText : IParsedText
 	internal bool IsLayoutValidFor(Size availableSize)
 		=> (!_layoutUsesAvailableWidth || availableSize.Width == _availableSize.Width)
 		&& (!_layoutUsesAvailableHeight || availableSize.Height == _availableSize.Height);
+
+	// The option checks throw from these helpers, which keep the throws out of the constructor: as it grows, its loops
+	// get slower.
+	private static void ThrowResumeIndexOutsideText(int resumeIndex, int length)
+		=> throw new ArgumentOutOfRangeException("options", $"{nameof(UnicodeTextOptions.ResumeIndex)} {resumeIndex} is outside the text (length {length}).");
+
+	// A previous layout never starts a line inside a cluster, or between the two halves of a CRLF.
+	private static void ValidateResumeIndex(string text, LinkedList<Cluster> clusters, int resumeIndex)
+	{
+		if (!IsClusterEnd(clusters, resumeIndex) || (text[resumeIndex - 1] == '\r' && text[resumeIndex] == '\n'))
+		{
+			throw new ArgumentException($"{nameof(UnicodeTextOptions.ResumeIndex)} {resumeIndex} is inside a cluster or a line break; a layout resumes only where a line can start.", "options");
+		}
+	}
+
+	private static void ThrowForcedEllipsisLineBeforeResume(int forcedEllipsisLine, int firstResumedLine)
+		=> throw new ArgumentOutOfRangeException("options", $"{nameof(UnicodeTextOptions.ForcedEllipsisLine)} {forcedEllipsisLine} is before the first resumed line, {firstResumedLine}.");
+
+	private static bool IsClusterEnd(LinkedList<Cluster> clusters, int index)
+	{
+		for (var node = clusters.First; node is not null && node.Value.start < index; node = node.Next)
+		{
+			if (node.Value.end == index)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static readonly global::System.Buffers.SearchValues<char> _hardLineBreaks = global::System.Buffers.SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
+
+	// A line ends only at a cluster's end, and HarfBuzz joins a continuation character (a combining mark, a variation
+	// selector, a tag character) to the cluster before it, even a line break's; the line would then run past ICU's paragraph
+	// end. Continuations aren't ASCII, so a run is ended after a hard break wherever a non-ASCII character follows it
+	// (where that character's script differs from the break's, the run already ends there).
+	private static void EndShapingRunsAtHardBreaks(string text, bool allAscii, List<int> scriptBreaks)
+	{
+		if (allAscii)
+		{
+			return;
+		}
+
+		List<int>? runEnds = null;
+		var start = 0;
+		int index;
+		while (start < text.Length && (index = text.AsSpan(start).IndexOfAny(_hardLineBreaks)) >= 0)
+		{
+			var end = start + index + 1;
+			if (text[end - 1] == '\r' && end < text.Length && text[end] == '\n')
+			{
+				end++;
+			}
+			if (end < text.Length && text[end] >= 0x80 && !_hardLineBreaks.Contains(text[end]))
+			{
+				(runEnds ??= new()).Add(end);
+			}
+			start = end;
+		}
+
+		if (runEnds is not null)
+		{
+			MergeSortedBreaks(scriptBreaks, runEnds);
+		}
+	}
+
+	// Merges two ascending lists into the first one, in one pass, keeping each position once.
+	// In place, from the back: breaks grows by added's count and fills from its end, then closes the gap a shared
+	// position leaves.
+	private static void MergeSortedBreaks(List<int> breaks, List<int> added)
+	{
+		var i = breaks.Count - 1;
+		var j = added.Count - 1;
+		CollectionsMarshal.SetCount(breaks, breaks.Count + added.Count);
+		var merged = CollectionsMarshal.AsSpan(breaks);
+		var k = merged.Length;
+		while (j >= 0)
+		{
+			if (i >= 0 && merged[i] >= added[j])
+			{
+				if (merged[i] == added[j])
+				{
+					j--;
+				}
+				merged[--k] = merged[i--];
+			}
+			else
+			{
+				merged[--k] = added[j--];
+			}
+		}
+
+		// merged[0..i] were in place already; the rest starts at k.
+		var gap = k - (i + 1);
+		if (gap > 0)
+		{
+			merged[k..].CopyTo(merged[(i + 1)..]);
+			CollectionsMarshal.SetCount(breaks, breaks.Count - gap);
+		}
+	}
 
 	// Printable ASCII (plus tab) has no mandatory line breaks and needs no ICU break analysis for NoWrap text.
 	private static bool IsAsciiWithoutLineBreaks(string text)
@@ -1105,12 +1316,47 @@ internal readonly partial struct UnicodeText : IParsedText
 		return true;
 	}
 
+	// Line Services never breaks an object, so a collapsed line keeps the object it overflows at, and the ellipsis follows it.
+	// Returns the values rather than taking them by reference, so the constructor's locals stay out of memory.
+	private static (LinkedListNode<Cluster> trimPoint, float lineWidth) KeepOverflowingObject(Dictionary<int, InlineObjectInfo>? inlineObjects, Line line, LinkedListNode<Cluster> trimPoint, float lineWidth)
+	{
+		if (inlineObjects is null)
+		{
+			return (trimPoint, lineWidth);
+		}
+
+		// The whitespace the trim moved back over sits before the object, so the object is still where the line ran out.
+		var width = 0f;
+		for (var node = trimPoint; node != line.clusterLast && node.Next is { } next; node = next)
+		{
+			width += next.Value.width;
+			if (inlineObjects.ContainsKey(next.Value.start))
+			{
+				return (next, lineWidth + width);
+			}
+
+			if (!next.Value.containsOnlyWhitespace)
+			{
+				break;
+			}
+		}
+
+		return (trimPoint, lineWidth);
+	}
+
 	private static IEnumerable<LinkedListNode<Cluster>> EnumeratePossibleCharacterTrimmingBreaks(Line line)
 	{
 		for (var i = line.clusterLast; ; i = i.Previous!)
 		{
 			if (i == line.clusterStart)
 			{
+				// As in WinUI, a line never trims to nothing: with no room, it keeps its first cluster, a leading space
+				// too, and the ellipsis. A line of one cluster isn't trimmed.
+				if (i != line.clusterLast)
+				{
+					yield return i;
+				}
+
 				yield break;
 			}
 
@@ -1139,6 +1385,20 @@ internal readonly partial struct UnicodeText : IParsedText
 
 		return (possibleTrimPoints, lineBreakOpportunitiesLookupStart);
 	}
+
+	private static int ToBidiIndex(int[]? textToBidi, int index) => textToBidi is null ? index : textToBidi[index];
+
+	// The number of characters of the text before an index in ICU's copy of it.
+	private static int ToTextIndex(int[] textToBidi, int textLength, int bidiIndex)
+	{
+		var index = Array.BinarySearch(textToBidi, 0, textLength + 1, bidiIndex);
+		return index >= 0 ? index : ~index;
+	}
+
+	// ICU lists the runs in visual order, but the shaping walks them with the other breaks in the order of the text.
+	// Sorted rather than read with ubidi_getLogicalRun, which searches the runs from the first on each call.
+	private static void SortInTextOrder(List<(int end, FlowDirection direction)> bidiBreaks)
+		=> CollectionsMarshal.AsSpan(bidiBreaks).Sort(static (x, y) => x.end.CompareTo(y.end));
 
 	// Walks the intersection of run, script, bidi and font breaks without materializing a list of shaping runs.
 	private struct ShapingRunEnumerator
@@ -1309,6 +1569,9 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	private readonly global::System.Runtime.CompilerServices.StrongBox<List<SpellCheckSquiggle>?> _spellCheckSquiggles = new();
 
+	// Shared by the draws without squiggles; never written.
+	private static readonly List<SpellCheckSquiggle> _noSquiggles = new();
+
 	// A long wave is drawn as repeats of one chunk this many periods wide: one small shape a backend can cache and
 	// cull per chunk, rather than a path as long as the word (a 100K-character word made one of 18M edges).
 	private const int SpellCheckSquiggleChunkPeriods = 40;
@@ -1422,6 +1685,196 @@ internal readonly partial struct UnicodeText : IParsedText
 		(int startIndex, int length)? compositionRange,
 		bool suppressBackplate,
 		Color? foregroundOverride)
+		=> DrawLines(owner, session, null, caret, highlighters, compositionRange, suppressBackplate, foregroundOverride);
+
+	/// <summary>
+	/// How <see cref="DrawLines"/> draws a line. <see cref="GetLineDraw"/> gives the values that draw it where
+	/// <see cref="Draw"/> does.
+	/// </summary>
+	/// <param name="Line">The line, numbered as in <see cref="GetLineInfo"/>.</param>
+	/// <param name="Translation">How far the line's contents move from where the layout puts them (the
+	/// <see cref="UnicodeTextLineInfo"/> coordinates), on both axes. Zero draws the line where <see cref="Draw"/> does.</param>
+	/// <param name="BandTop">The top of the band that the line's character background, highlight, selection and
+	/// high-contrast fills and its caret cover, where it is drawn: <see cref="Translation"/> doesn't move it.</param>
+	/// <param name="BandHeight">The height of that band.</param>
+	internal readonly record struct LineDraw(int Line, Vector2 Translation, float BandTop, float BandHeight);
+
+	/// <summary>Draws a line where <see cref="Draw"/> does: no translation, and the line box as the band.</summary>
+	internal LineDraw GetLineDraw(int lineIndex)
+	{
+		var info = GetLineInfo(lineIndex);
+		return new LineDraw(lineIndex, Vector2.Zero, info.Top, info.Height);
+	}
+
+	// The glyphs of one font in one color, drawn as one glyph run per chunk of lines: a recording replayed clipped can
+	// then skip the chunks outside the clip, while a renderer that pays per run (WebGPU) draws few of them.
+	private sealed class GlyphBatch
+	{
+		public const int LinesPerRun = 32;
+
+		public readonly List<ushort> Glyphs = new();
+		public readonly List<Vector2> Positions = new();
+		// Where each run's glyphs start.
+		public readonly List<int> RunStarts = new();
+		public int LastLine = -1;
+		public int RunFirstLine = -1;
+		public float FontSize;
+
+		// Called before the glyphs of a cluster on that line are added.
+		public void OnLine(int line)
+		{
+			if (line == LastLine)
+			{
+				return;
+			}
+
+			if (RunStarts.Count == 0 || line < RunFirstLine || line - RunFirstLine >= LinesPerRun)
+			{
+				RunStarts.Add(Glyphs.Count);
+				RunFirstLine = line;
+			}
+
+			LastLine = line;
+		}
+
+		public void Clear(bool trim)
+		{
+			DrawBuffers.Reset(Glyphs, trim);
+			DrawBuffers.Reset(Positions, trim);
+			DrawBuffers.Reset(RunStarts, trim);
+			LastLine = RunFirstLine = -1;
+		}
+	}
+
+	// The working collections of a draw. Painting runs on every invalidation, often once per paragraph, so the UI thread
+	// reuses one set instead of allocating it per call; a nested draw gets its own.
+	private sealed class DrawBuffers
+	{
+		public readonly RangeSlicer<(CompositionBrush? background, Brush foreground)> Highlights = new(0, 0);
+		// Keyed by the packed ARGB color: Color isn't IEquatable, so a Color key would box on every lookup.
+		public readonly Dictionary<(uint color, bool outline), Dictionary<IFont, GlyphBatch>> Glyphs = new();
+		public readonly List<TextDecorationDrawInfo> TextDecorations = new();
+		public readonly List<(float x1, float x2, float top, float thickness, Color color)> TextDecorationLines = new();
+		public readonly Dictionary<(int wordIndex, int lineIndex, float scale), (float left, float right, float y)> SpellCheckUnderlines = new();
+		public readonly List<(float x1, float x2, float y, Color color)> CompositionUnderlines = new();
+		private readonly Stack<Dictionary<IFont, GlyphBatch>> _freeFontMaps = new();
+		private readonly Stack<GlyphBatch> _freeBatches = new();
+		public bool InUse;
+
+		public Dictionary<IFont, GlyphBatch> RentFontMap() => _freeFontMaps.Count > 0 ? _freeFontMaps.Pop() : new();
+
+		public GlyphBatch RentBatch(float fontSize)
+		{
+			var batch = _freeBatches.Count > 0 ? _freeBatches.Pop() : new GlyphBatch();
+			batch.FontSize = fontSize;
+			return batch;
+		}
+
+		public void Clear()
+		{
+			// A draw that fits an ordinary page lets go of what a larger one grew the buffers to, the batches it didn't use
+			// included. A larger draw keeps them all: the batches it rents next time come back in another order.
+			var glyphCount = 0;
+			foreach (var fontMap in Glyphs.Values)
+			{
+				foreach (var batch in fontMap.Values)
+				{
+					glyphCount += batch.Glyphs.Count;
+				}
+			}
+
+			var trim = glyphCount <= MaxKeptCapacity;
+			if (trim)
+			{
+				foreach (var idle in _freeBatches)
+				{
+					idle.Clear(trim);
+				}
+			}
+
+			foreach (var fontMap in Glyphs.Values)
+			{
+				foreach (var batch in fontMap.Values)
+				{
+					batch.Clear(trim);
+					_freeBatches.Push(batch);
+				}
+
+				fontMap.Clear();
+				_freeFontMaps.Push(fontMap);
+			}
+
+			Glyphs.Clear();
+			Reset(TextDecorations, trim);
+			Reset(TextDecorationLines, trim);
+			Reset(CompositionUnderlines, trim);
+			SpellCheckUnderlines.Clear();
+			if (trim && SpellCheckUnderlines.EnsureCapacity(0) > MaxKeptCapacity)
+			{
+				SpellCheckUnderlines.TrimExcess();
+			}
+		}
+
+		// The buffers keep the capacity of an ordinary page of text, about 16K glyphs (32 KB of ids and 128 KB of
+		// positions). What a larger draw grew them to stays while draws keep needing it, as when a long text is repainted,
+		// and goes after the first draw that fits: regrowing it on every paint would allocate more.
+		private const int MaxKeptCapacity = 16 * 1024;
+
+		public static void Reset<T>(List<T> list, bool trim)
+		{
+			list.Clear();
+			if (trim && list.Capacity > MaxKeptCapacity)
+			{
+				list.Capacity = 0;
+			}
+		}
+	}
+
+	[ThreadStatic]
+	private static DrawBuffers? _drawBuffers;
+
+	private static uint PackColor(Color color) => (uint)color.A << 24 | (uint)color.R << 16 | (uint)color.G << 8 | color.B;
+
+	private static Color UnpackColor(uint color) => Color.FromArgb((byte)(color >> 24), (byte)(color >> 16), (byte)(color >> 8), (byte)color);
+
+	/// <summary>
+	/// Draws the given lines, each at its own position. Null draws every line where the layout put it, as
+	/// <see cref="Draw"/> does.
+	/// </summary>
+	internal void DrawLines(UIElement owner, in Visual.PaintingSession session,
+		IReadOnlyList<LineDraw>? lines,
+		(int index, CompositionBrush brush, float thickness)? caret,
+		IEnumerable<TextHighlighter> highlighters,
+		(int startIndex, int length)? compositionRange,
+		bool suppressBackplate,
+		Color? foregroundOverride)
+	{
+		var buffers = _drawBuffers ??= new DrawBuffers();
+		if (buffers.InUse)
+		{
+			buffers = new DrawBuffers();
+		}
+
+		buffers.InUse = true;
+		try
+		{
+			DrawLines(owner, session, lines, caret, highlighters, compositionRange, suppressBackplate, foregroundOverride, buffers);
+		}
+		finally
+		{
+			buffers.Clear();
+			buffers.InUse = false;
+		}
+	}
+
+	private void DrawLines(UIElement owner, in Visual.PaintingSession session,
+		IReadOnlyList<LineDraw>? lines,
+		(int index, CompositionBrush brush, float thickness)? caret,
+		IEnumerable<TextHighlighter> highlighters,
+		(int startIndex, int length)? compositionRange,
+		bool suppressBackplate,
+		Color? foregroundOverride,
+		DrawBuffers buffers)
 	{
 		var useHighContrastAdjustment = owner.UseHighContrastAdjustment();
 		var effectiveOpacity = useHighContrastAdjustment && session.Opacity > 0
@@ -1435,7 +1888,8 @@ internal readonly partial struct UnicodeText : IParsedText
 			? WithOpacity(highContrastBackground, effectiveOpacity)
 			: default;
 
-		var highlighterSlicer = new RangeSlicer<(CompositionBrush? background, Brush foreground)>(0, _text.Length);
+		var highlighterSlicer = buffers.Highlights;
+		highlighterSlicer.Reset(0, _text.Length);
 		SolidColorBrush? defaultHighlighterForeground = null;
 		SolidColorBrush? defaultHighlighterBackground = null;
 		var defaultHighlighterBrushesResolved = false;
@@ -1461,13 +1915,13 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 		}
 
-		Dictionary<(Color color, bool outline), Dictionary<IFont, (List<ushort> glyphs, List<Vector2> positions, float fontSize)>> colorAndOutlineToFontToGlyphs = new();
-		List<TextDecorationDrawInfo> textDecorations = new();
+		var colorAndOutlineToFontToGlyphs = buffers.Glyphs;
+		var textDecorations = buffers.TextDecorations;
 		List<(float x1, float x2, float baseline, Color color, FontDetails font, global::Microsoft.UI.Text.TabLeader leader)>? tabLeaders = null;
-		Dictionary<(int wordIndex, int lineIndex, float scale), (float left, float right, float y)> spellCheckUnderlines = new();
-		List<(float x1, float x2, float y, Color color)> compositionUnderlines = new();
+		var spellCheckUnderlines = buffers.SpellCheckUnderlines;
+		var compositionUnderlines = buffers.CompositionUnderlines;
 		List<(IImage image, object key, Rect destination)>? inlineObjectImages = null;
-		List<(float x1, float x2, float top, float thickness, Color color)> textDecorationLines = new();
+		var textDecorationLines = buffers.TextDecorationLines;
 
 		Rect? caretRect = default;
 
@@ -1476,8 +1930,46 @@ internal readonly partial struct UnicodeText : IParsedText
 		var highlighterSlices = highlighterSlicer.GetSegments();
 		var highlighterIndex = 0;
 		Rect? pendingHighContrastBackplate = null;
-		for (var clusterIndex = 0; clusterIndex < _clustersInLogicalOrder.Count; clusterIndex++)
+		// Most clusters take the batch of the one before them, and every cluster of a line its line's values.
+		GlyphBatch? lastBatch = null;
+		(uint color, bool outline, IFont? font) lastBatchKey = default;
+		var cachedLineIndex = -1;
+		float cachedLineTop = 0, cachedLineAlignment = 0;
+		// Selection and highlight fills of adjacent clusters, drawn as one rectangle.
+		Rect? pendingSelection = null;
+		CompositionBrush? pendingSelectionBrush = null;
+		// With explicit lines, the clusters of one line after another, each line at its own place.
+		var lineDrawIndex = -1;
+		var previousLineStart = -1;
+		var lineClustersEnd = lines is null ? _clustersInLogicalOrder.Count : 0;
+		LineDraw lineDraw = default;
+		LineDraw? endingLineDraw = null;
+		for (var clusterIndex = 0; ; clusterIndex++)
 		{
+			while (lines is not null && clusterIndex >= lineClustersEnd && ++lineDrawIndex < lines.Count)
+			{
+				lineDraw = lines[lineDrawIndex];
+				if (lineDraw.Line >= _lines.Count)
+				{
+					endingLineDraw = lineDraw;
+					continue;
+				}
+
+				(clusterIndex, lineClustersEnd) = (GetFirstClusterOfLine(lineDraw.Line), GetFirstClusterOfLine(lineDraw.Line + 1));
+				// The lines may come in any order. The indices only move forward, so lines in order continue where the
+				// previous one ended, and a line that starts at or before the previous one's start scans from the beginning.
+				if (clusterIndex <= previousLineStart)
+				{
+					(highlighterIndex, runBreakIndex, wordBoundariesIndex) = (0, 0, 0);
+				}
+
+				previousLineStart = clusterIndex;
+			}
+			if (clusterIndex >= lineClustersEnd)
+			{
+				break;
+			}
+
 			var cluster = _clustersInLogicalOrder[clusterIndex];
 			while (highlighterSlices[highlighterIndex].End <= cluster.Value.start)
 			{
@@ -1502,11 +1994,25 @@ internal readonly partial struct UnicodeText : IParsedText
 
 			var lineIndex = cluster.Value.lineIndex;
 			var line = _lines[lineIndex];
-			var y = GetLineContentTop(lineIndex);
+			if (lineIndex != cachedLineIndex)
+			{
+				(cachedLineIndex, cachedLineTop, cachedLineAlignment) = (lineIndex, GetLineContentTop(lineIndex), GetAlignmentOffsetForLine(line));
+			}
+			var y = cachedLineTop;
 			var unalignedX = cluster.Value.indexInLine == 0
 				? 0
 				: _xyTable[lineIndex].prefixSummedWidths[cluster.Value.indexInLine - 1].sumUntilAfterCluster;
-			var alignmentOffset = GetAlignmentOffsetForLine(line);
+			// The x of the line's left edge, and the band its fills and caret cover.
+			float alignmentOffset, bandTop, bandHeight;
+			if (lines is null)
+			{
+				(alignmentOffset, bandTop, bandHeight) = (cachedLineAlignment, y, line.lineHeight);
+			}
+			else
+			{
+				y += lineDraw.Translation.Y;
+				(alignmentOffset, bandTop, bandHeight) = (cachedLineAlignment + lineDraw.Translation.X, lineDraw.BandTop, lineDraw.BandHeight);
+			}
 			var positionAcc = new Vector2(unalignedX + alignmentOffset, y + line.baselineOffset);
 			var fontDetails = cluster.Value.fontDetails;
 			var clusterHidden = GetRunHidden(cluster.Value, _runBreaks);
@@ -1532,17 +2038,25 @@ internal readonly partial struct UnicodeText : IParsedText
 			else if (shouldRenderCluster)
 			{
 				var color = GetForegroundColor(_runBreaks[runBreakIndex].foreground);
-				var key = (color, GetRunOutline(cluster.Value, _runBreaks));
-				if (!colorAndOutlineToFontToGlyphs.TryGetValue(key, out var fontToGlyphs))
+				var key = (PackColor(color), GetRunOutline(cluster.Value, _runBreaks));
+				if (lastBatch is not { } batch
+					|| lastBatchKey.color != key.Item1
+					|| lastBatchKey.outline != key.Item2
+					|| !ReferenceEquals(lastBatchKey.font, fontDetails.FontHandle))
 				{
-					colorAndOutlineToFontToGlyphs[key] = fontToGlyphs = new Dictionary<IFont, (List<ushort> glyphs, List<Vector2> positions, float fontSize)>();
+					if (!colorAndOutlineToFontToGlyphs.TryGetValue(key, out var fontToGlyphs))
+					{
+						colorAndOutlineToFontToGlyphs[key] = fontToGlyphs = buffers.RentFontMap();
+					}
+					if (!fontToGlyphs.TryGetValue(fontDetails.FontHandle, out batch))
+					{
+						fontToGlyphs[fontDetails.FontHandle] = batch = buffers.RentBatch(fontDetails.FontSize);
+					}
+					(lastBatch, lastBatchKey) = (batch, (key.Item1, key.Item2, fontDetails.FontHandle));
 				}
-				if (!fontToGlyphs.TryGetValue(fontDetails.FontHandle, out var glyphsAndPositions))
-				{
-					fontToGlyphs[fontDetails.FontHandle] = glyphsAndPositions = (new List<ushort>(), new List<Vector2>(), fontDetails.FontSize);
-				}
-				var glyphs = glyphsAndPositions.glyphs;
-				var positions = glyphsAndPositions.positions;
+				batch.OnLine(lineIndex);
+				var glyphs = batch.Glyphs;
+				var positions = batch.Positions;
 
 				var characterSpacing = GetClusterCharacterSpacing(cluster.Value, _runBreaks, _text);
 				for (var glyphNode = cluster.Value.glyphStart; ; glyphNode = glyphNode.Next!)
@@ -1587,10 +2101,11 @@ internal readonly partial struct UnicodeText : IParsedText
 			// Floor every edge and +1 the trailing edges so adjacent background
 			// rects always overlap by 1 px, preventing antialiased-edge seams.
 			var backgroundRect = new Rect(
-				new Point(MathF.Floor(unalignedX + alignmentOffset), MathF.Floor(y)),
-				new Point(MathF.Floor(unalignedX + alignmentOffset + cluster.Value.width) + 1, MathF.Floor(y + line.lineHeight) + 1));
+				new Point(MathF.Floor(unalignedX + alignmentOffset), MathF.Floor(bandTop)),
+				new Point(MathF.Floor(unalignedX + alignmentOffset + cluster.Value.width) + 1, MathF.Floor(bandTop + bandHeight) + 1));
 			if (!clusterHidden && !useHighContrastAdjustment && _runBreaks[runBreakIndex].background is { } characterBackground)
 			{
+				FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
 				session.Session.DrawRect(backgroundRect, WithOpacity(characterBackground, effectiveOpacity));
 			}
 			if (useHighContrastAdjustment
@@ -1622,8 +2137,26 @@ internal readonly partial struct UnicodeText : IParsedText
 				{
 					session.Session.DrawRect(backgroundRect, WithOpacity(highContrastSelectionBackground, effectiveOpacity));
 				}
+				else if (effectiveOpacity >= 1 && selectionBackground is CompositionColorBrush { Color.A: 255 })
+				{
+					// Opaque, so one rectangle covers exactly the pixels of the clusters' overlapping ones.
+					if (pendingSelection is { } pending
+						&& ReferenceEquals(pendingSelectionBrush, selectionBackground)
+						&& AreAdjacent(pending, backgroundRect))
+					{
+						pendingSelection = new Rect(
+							new Point(Math.Min(pending.Left, backgroundRect.Left), pending.Top),
+							new Point(Math.Max(pending.Right, backgroundRect.Right), pending.Bottom));
+					}
+					else
+					{
+						FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
+						(pendingSelection, pendingSelectionBrush) = (backgroundRect, selectionBackground);
+					}
+				}
 				else
 				{
+					FlushSelection(session.Session, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
 					selectionBackground.TryPaint(session.Session, effectiveOpacity, backgroundRect);
 				}
 			}
@@ -1764,20 +2297,21 @@ internal readonly partial struct UnicodeText : IParsedText
 				if (caretIndex >= cluster.Value.start && caretIndex < cluster.Value.end)
 				{
 					caretRect = cluster.Value.rtl
-						? new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX - caretThickness, y), new Point(cluster.Value.width + alignmentOffset + unalignedX, y + line.lineHeight))
-						: new Rect(new Point(alignmentOffset + unalignedX, y), new Point(alignmentOffset + unalignedX + caretThickness, y + line.lineHeight));
+						? new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX - caretThickness, bandTop), new Point(cluster.Value.width + alignmentOffset + unalignedX, bandTop + bandHeight))
+						: new Rect(new Point(alignmentOffset + unalignedX, bandTop), new Point(alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
 				}
 				else if (_endingNewLineLineHeight is null && caretIndex >= cluster.Value.start && clusterIndex == _clustersInLogicalOrder.Count - 1)
 				{
 					caretRect = cluster.Value.rtl
-						? new Rect(new Point(alignmentOffset + unalignedX - caretThickness, y), new Point(alignmentOffset + unalignedX, y + line.lineHeight))
-						: new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX, y), new Point(cluster.Value.width + alignmentOffset + unalignedX + caretThickness, y + line.lineHeight));
+						? new Rect(new Point(alignmentOffset + unalignedX - caretThickness, bandTop), new Point(alignmentOffset + unalignedX, bandTop + bandHeight))
+						: new Rect(new Point(cluster.Value.width + alignmentOffset + unalignedX, bandTop), new Point(cluster.Value.width + alignmentOffset + unalignedX + caretThickness, bandTop + bandHeight));
 				}
 			}
 		}
 
 		var drawingSession = session.Session;
 
+		FlushSelection(drawingSession, ref pendingSelection, pendingSelectionBrush, effectiveOpacity);
 		FlushHighContrastBackplate(drawingSession, ref pendingHighContrastBackplate, highContrastBackplateColor);
 
 		// WinUI renders the decoration lines before the glyphs (D2DTextDrawingContext::HWRender calls
@@ -1791,19 +2325,26 @@ internal readonly partial struct UnicodeText : IParsedText
 		// Outline glyphs are assembled into a path (drawn neutrally); color glyphs (emoji) become images.
 		foreach (var ((color, outline), fontToGlyphs) in colorAndOutlineToFontToGlyphs)
 		{
-			var paintColor = color;
-			foreach (var (font, (glyphs, positions, fontSize)) in fontToGlyphs)
+			var paintColor = UnpackColor(color);
+			foreach (var (font, batch) in fontToGlyphs)
 			{
-				var glyphSpan = CollectionsMarshal.AsSpan(glyphs);
-				var positionSpan = CollectionsMarshal.AsSpan(positions);
+				var allGlyphs = CollectionsMarshal.AsSpan(batch.Glyphs);
+				var allPositions = CollectionsMarshal.AsSpan(batch.Positions);
+				for (var run = 0; run < batch.RunStarts.Count; run++)
+				{
+					var start = batch.RunStarts[run];
+					var end = run + 1 < batch.RunStarts.Count ? batch.RunStarts[run + 1] : allGlyphs.Length;
+					var glyphSpan = allGlyphs[start..end];
+					var positionSpan = allPositions[start..end];
 
-				if (outline)
-				{
-					drawingSession.StrokeGlyphRun(font, glyphSpan, positionSpan, 0, paintColor, Math.Max(1, fontSize / 24));
-				}
-				else
-				{
-					drawingSession.DrawGlyphRun(font, glyphSpan, positionSpan, 0, paintColor);
+					if (outline)
+					{
+						drawingSession.StrokeGlyphRun(font, glyphSpan, positionSpan, 0, paintColor, Math.Max(1, batch.FontSize / 24));
+					}
+					else
+					{
+						drawingSession.DrawGlyphRun(font, glyphSpan, positionSpan, 0, paintColor);
+					}
 				}
 			}
 		}
@@ -1813,6 +2354,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		// Draw paragraph list markers on the first visual line of each paragraph
 		DrawParagraphMarkers(
 			session,
+			lines,
 			foregroundOverride ?? (useHighContrastAdjustment ? WithOpacity(highContrastForeground, effectiveOpacity) : null));
 
 		if (inlineObjectImages is not null)
@@ -1823,12 +2365,12 @@ internal readonly partial struct UnicodeText : IParsedText
 			}
 		}
 
-		var squiggles = new List<SpellCheckSquiggle>(spellCheckUnderlines.Count);
+		List<SpellCheckSquiggle>? squiggles = null;
 		foreach (var ((_, _, scale), (left, right, midY)) in spellCheckUnderlines)
 		{
-			squiggles.Add(new SpellCheckSquiggle(left, right, midY, scale));
+			(squiggles ??= new(spellCheckUnderlines.Count)).Add(new SpellCheckSquiggle(left, right, midY, scale));
 		}
-		_spellCheckSquiggles.Value = squiggles;
+		_spellCheckSquiggles.Value = squiggles ?? _noSquiggles;
 
 		foreach (var (x1, x2, underlineY, color) in compositionUnderlines)
 		{
@@ -1838,11 +2380,11 @@ internal readonly partial struct UnicodeText : IParsedText
 					color, 1);
 		}
 
-		if (caretRect is null && caret?.index == _text.Length) // ending new line or empty text
+		if (caretRect is null && caret?.index == _text.Length && (lines is null || endingLineDraw is not null)) // ending new line or empty text
 		{
-			var alignmentOffset = GetAlignmentOffsetForLine(null);
-			var top = _endingLineContentTop;
-			var height = _endingNewLineLineHeight ?? _defaultFontDetails.LineHeight;
+			var (alignmentOffset, top, height) = endingLineDraw is { } ending
+				? (GetAlignmentOffsetForLine(null) + ending.Translation.X, ending.BandTop, ending.BandHeight)
+				: (GetAlignmentOffsetForLine(null), _endingLineContentTop, _endingNewLineLineHeight ?? _defaultFontDetails.LineHeight);
 			caretRect = IsLineRightToLeft(null)
 				? new Rect(new Point(alignmentOffset - caret.Value.thickness, top), new Point(alignmentOffset, top + height))
 				: new Rect(new Point(alignmentOffset, top), new Point(alignmentOffset + caret.Value.thickness, top + height));
@@ -1854,11 +2396,33 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 	}
 
-	private void DrawParagraphMarkers(in Visual.PaintingSession session, Color? foregroundOverride)
+	// A marker moves with its line.
+	private void DrawParagraphMarkers(in Visual.PaintingSession session, IReadOnlyList<LineDraw>? lines, Color? foregroundOverride)
 	{
 		var runBreakIndex = 0;
-		for (var lineIndex = 0; lineIndex < _lines.Count; lineIndex++)
+		var previousLineStart = -1;
+		for (var i = 0; i < (lines?.Count ?? _lines.Count + 1); i++)
 		{
+			var lineIndex = lines?[i].Line ?? i;
+			var (dx, dy) = lines is null ? (0f, 0f) : (lines[i].Translation.X, lines[i].Translation.Y);
+			if (lineIndex >= _lines.Count)
+			{
+				if (_endingNewLineLineHeight is not null
+					&& _endingParagraphLayout is { MarkerText.Length: > 0 } endingLayout)
+				{
+					DrawParagraphMarker(
+						session,
+						endingLayout,
+						_defaultFontDetails.FontHandle,
+						(float)_availableSize.Width,
+						dx,
+						_endingLineContentTop + _endingLineBaselineOffset + dy,
+						_defaultForeground,
+						foregroundOverride);
+				}
+				continue;
+			}
+
 			var line = _lines[lineIndex];
 			if (!line.isFirstLineOfParagraph
 				|| line.paragraphLayout is not { MarkerText.Length: > 0 } layout)
@@ -1866,6 +2430,13 @@ internal readonly partial struct UnicodeText : IParsedText
 				continue;
 			}
 
+			// As in DrawLines: lines in order continue the scan, and a line at or before the previous one starts it again.
+			if (line.start <= previousLineStart)
+			{
+				runBreakIndex = 0;
+			}
+
+			previousLineStart = line.start;
 			while (runBreakIndex < _runBreaks.Count - 1 && _runBreaks[runBreakIndex].end <= line.start)
 			{
 				runBreakIndex++;
@@ -1877,23 +2448,30 @@ internal readonly partial struct UnicodeText : IParsedText
 				layout,
 				font,
 				(float)_availableSize.Width,
-				GetLineContentTop(lineIndex) + line.baselineOffset,
+				dx,
+				GetLineContentTop(lineIndex) + line.baselineOffset + dy,
 				_runBreaks[runBreakIndex].foreground,
 				foregroundOverride);
 		}
+	}
 
-		if (_endingNewLineLineHeight is not null
-			&& _endingParagraphLayout is { MarkerText.Length: > 0 } endingLayout)
+	// The index in _clustersInLogicalOrder of a line's first cluster, or of the end for the line after the last.
+	private int GetFirstClusterOfLine(int lineIndex)
+	{
+		var (low, high) = (0, _clustersInLogicalOrder.Count);
+		while (low < high)
 		{
-			DrawParagraphMarker(
-				session,
-				endingLayout,
-				_defaultFontDetails.FontHandle,
-				(float)_availableSize.Width,
-				_endingLineContentTop + _endingLineBaselineOffset,
-				_defaultForeground,
-				foregroundOverride);
+			var middle = (low + high) / 2;
+			if (_clustersInLogicalOrder[middle].Value.lineIndex < lineIndex)
+			{
+				low = middle + 1;
+			}
+			else
+			{
+				high = middle;
+			}
 		}
+		return low;
 	}
 
 	private sealed record MarkerShape(ushort[] Glyphs, Vector2[] Positions, Rect Ink);
@@ -1916,6 +2494,7 @@ internal readonly partial struct UnicodeText : IParsedText
 		ParagraphLayoutInfo layout,
 		IFont font,
 		float totalWidth,
+		float dx,
 		float baseline,
 		Brush? foreground,
 		Color? foregroundOverride)
@@ -1930,7 +2509,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			_ => markerAnchor - markerBounds.Width,
 		};
 		session.Session.Save();
-		session.Session.Translate((float)(markerLeft - markerBounds.Left), 0);
+		session.Session.Translate((float)(markerLeft - markerBounds.Left) + dx, 0);
 		session.Session.DrawGlyphRun(font, glyphs, positions, baseline, foregroundOverride ?? BrushToColor(foreground, session.Opacity));
 		session.Session.Restore();
 	}
@@ -2209,11 +2788,28 @@ internal readonly partial struct UnicodeText : IParsedText
 	private static Color WithOpacity(Color color, float opacity) =>
 		Color.FromArgb((byte)(color.A * opacity), color.R, color.G, color.B);
 
+	// Selection fills merge only when they touch or overlap on the same band, so the merged rectangle covers exactly their
+	// pixels.
+	private static bool AreAdjacent(Rect current, Rect next) =>
+		next.Top == current.Top
+		&& next.Bottom == current.Bottom
+		&& next.Left <= current.Right
+		&& next.Right >= current.Left;
+
 	private static bool CanMergeHighContrastBackplates(Rect current, Rect next) =>
 		Math.Abs(current.Top - next.Top) <= 1f
 		&& Math.Abs(current.Bottom - next.Bottom) <= 1f
 		&& next.Left <= current.Right + 1
 		&& next.Right >= current.Left - 1;
+
+	private static void FlushSelection(IDrawingSession drawingSession, ref Rect? pendingSelection, CompositionBrush? brush, float opacity)
+	{
+		if (pendingSelection is { } selection)
+		{
+			brush?.TryPaint(drawingSession, opacity, selection);
+			pendingSelection = null;
+		}
+	}
 
 	private static void FlushHighContrastBackplate(IDrawingSession drawingSession, ref Rect? pendingBackplate, Color color)
 	{
@@ -2605,6 +3201,46 @@ internal readonly partial struct UnicodeText : IParsedText
 
 	public bool IsBaseDirectionRightToLeft => _rtl;
 
+	/// <summary>The first line at or after <see cref="UnicodeTextOptions.ResumeIndex"/>; the line count when none is.</summary>
+	internal int FirstResumedLine => _firstResumedLine;
+
+	internal int LineCount => _lines.Count;
+
+	internal readonly record struct ClusterForTests(int Start, int End, bool RightToLeft, float X, float Width, ushort[] Glyphs);
+
+	internal readonly record struct LineForTests(int Start, int End, float Width, float WidthWithoutTrailingSpaces, float Height, float Baseline, bool HasEllipsis, ClusterForTests[] Clusters);
+
+	// A line's clusters in visual order, with their x in the layout's coordinates.
+	internal LineForTests GetLineForTests(int lineIndex)
+	{
+		var line = _lines[lineIndex];
+		var alignmentOffset = GetAlignmentOffsetForLine(line);
+		var clusters = new List<ClusterForTests>();
+		var x = alignmentOffset;
+		for (var node = line.clusterStart; ; node = node.Next!)
+		{
+			var glyphs = new List<ushort>();
+			for (var glyph = node.Value.glyphStart; ; glyph = glyph.Next!)
+			{
+				glyphs.Add(glyph.Value.GlyphId);
+				if (glyph == node.Value.glyphLast)
+				{
+					break;
+				}
+			}
+			clusters.Add(new(node.Value.start, node.Value.end, node.Value.rtl, x, node.Value.width, glyphs.ToArray()));
+			x += node.Value.width;
+			if (node == line.clusterLast)
+			{
+				break;
+			}
+		}
+		return new(line.start, line.end, line.width, line.widthWithoutTrailingSpaces, line.lineHeight, line.baselineOffset, line.hasEllipsis, clusters.ToArray());
+	}
+
+	// The paragraph's bidi runs as the shaping reads them: the end of each run in the text, and its direction.
+	internal IReadOnlyList<(int end, FlowDirection direction)> BidiRunsForTests => _bidiBreaks;
+
 	// The alignment the layout used, relative to the FlowDirection it was laid out with (Left = start):
 	// a default-aligned TextBox gets one from its content's direction.
 	internal TextAlignment TextAlignment => _textAlignment;
@@ -2762,6 +3398,27 @@ internal readonly partial struct UnicodeText : IParsedText
 	// ICU UScriptCode values.
 	private const int UScriptCommon = 0;
 	private const int UScriptInherited = 1;
+
+	// The characters HarfBuzz hides in any font (its is_default_ignorable, src/hb-unicode.hh, 14.4.0, the version
+	// HarfBuzzSharp ships, less U+180B-U+180E): a font that lacks one still shapes it as a blank, so it
+	// stays in the font of the text around it. A fallback font would split the shaping run and, without a blank glyph of
+	// its own (Apple's LastResort), draw a box. Unicode's Default_Ignorable_Code_Point isn't used as is: HarfBuzz draws the
+	// Hangul fillers (U+115F, U+1160, U+3164, U+FFA0), U+180F and U+1BCA0-U+1BCA3 like any character, and a Mongolian font
+	// draws U+180B-U+180E (the free variation selectors and the vowel separator), so those still go to fallback, which
+	// finds a font that draws them.
+	private static bool IsDefaultIgnorable(int codepoint) => codepoint switch
+	{
+		0x00AD or 0x034F or 0x061C or 0xFEFF => true,
+		>= 0x17B4 and <= 0x17B5 => true,
+		>= 0x200B and <= 0x200F => true,
+		>= 0x202A and <= 0x202E => true,
+		>= 0x2060 and <= 0x206F => true,
+		>= 0xFE00 and <= 0xFE0F => true,
+		>= 0xFFF0 and <= 0xFFF8 => true,
+		>= 0x1D173 and <= 0x1D17A => true,
+		>= 0xE0000 and <= 0xE0FFF => true,
+		_ => false,
+	};
 
 	/// <param name="fontPending">
 	/// Whether a font that could take this codepoint is still loading: the listener is then invalidated when it loads,
@@ -2924,6 +3581,7 @@ internal readonly partial struct UnicodeText : IParsedText
 			var line = lines[lineIndex];
 			var minTop = 0f;
 			var maxBottom = line.lineHeight;
+			var (objectsTop, objectsBottom, onlyObjects) = (float.MaxValue, float.MinValue, true);
 			for (var node = line.clusterStart; ; node = node.Next!)
 			{
 				if (GetInlineObject(node.Value, inlineObjects) is { } inlineObject)
@@ -2931,6 +3589,11 @@ internal readonly partial struct UnicodeText : IParsedText
 					var top = GetInlineObjectTop(inlineObject, line.lineHeight, line.baselineOffset);
 					minTop = Math.Min(minTop, top);
 					maxBottom = Math.Max(maxBottom, top + inlineObject.Height);
+					(objectsTop, objectsBottom) = (Math.Min(objectsTop, top), Math.Max(objectsBottom, top + inlineObject.Height));
+				}
+				else
+				{
+					onlyObjects = false;
 				}
 
 				if (node == line.clusterLast)
@@ -2939,7 +3602,13 @@ internal readonly partial struct UnicodeText : IParsedText
 				}
 			}
 
-			if (minTop < 0 || maxBottom > line.lineHeight)
+			if (onlyObjects)
+			{
+				// As in Line Services, a line of objects alone is as tall as they are: no text, so no font metrics.
+				(minTop, maxBottom) = (objectsTop, objectsBottom);
+			}
+
+			if (onlyObjects || minTop < 0 || maxBottom > line.lineHeight)
 			{
 				lines[lineIndex] = line with
 				{
