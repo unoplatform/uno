@@ -128,15 +128,27 @@ internal record UnitTestMethodInfo
 
 	public bool IsIgnored(out string? ignoreMessage)
 	{
-		bool shouldIgnoreClass = IsIgnored(Method, out string? ignoreMessageOnClass);
-		bool shouldIgnoreMethod = IsIgnored(Method.DeclaringType!, out string? ignoreMessageOnMethod);
-		ignoreMessage = ignoreMessageOnClass;
-		if (string.IsNullOrEmpty(ignoreMessage) && shouldIgnoreMethod)
+		if (IsIgnored(Method, out ignoreMessage))
 		{
-			ignoreMessage = ignoreMessageOnMethod;
+			return true;
 		}
 
-		return shouldIgnoreClass || shouldIgnoreMethod;
+		// Every class from the one being run up to the one declaring the method: a derived class narrows, a base class still applies.
+		for (var type = TestClassType; type is not null; type = type.BaseType)
+		{
+			if (IsIgnored(type, out ignoreMessage))
+			{
+				return true;
+			}
+
+			if (type == Method.DeclaringType)
+			{
+				break;
+			}
+		}
+
+		ignoreMessage = null;
+		return false;
 	}
 
 	public IEnumerable<TestCase> GetCases()
@@ -174,7 +186,7 @@ internal record UnitTestMethodInfo
 	}
 
 	private string GetFullName()
-		=> Method.DeclaringType?.FullName is { } declaringTypeName
-			? $"{declaringTypeName}.{Name}"
+		=> TestClassType.FullName is { } testClassName
+			? $"{testClassName}.{Name}"
 			: Name;
 }

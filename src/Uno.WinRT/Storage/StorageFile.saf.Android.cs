@@ -78,6 +78,8 @@ namespace Windows.Storage
 
 			public override Task<StorageStreamTransaction> OpenTransactedWriteAsync(CancellationToken ct, StorageOpenOptions option) => throw new NotImplementedException();
 
+			protected override ImplementationBase CreateReference() => new SafFile(_directoryDocument);
+
 			protected override bool IsEqual(ImplementationBase implementation)
 			{
 				if (implementation is SafFile otherFile)

@@ -276,6 +276,11 @@ namespace Windows.Storage
 				return Task.FromResult<IReadOnlyList<IStorageItem>>(items.AsReadOnly());
 			}
 
+			internal NSUrl NsUrl => _nsUrl;
+
+			/// <summary>The URL of the folder the user picked, which this one is in.</summary>
+			internal NSUrl RootNsUrl => _parent?.Implementation is SecurityScopedFolder parent ? parent.RootNsUrl : _nsUrl;
+
 			public override Task<StorageFolder?> GetParentAsync(CancellationToken token) => Task.FromResult(_parent);
 
 			public override Task<IStorageItem?> TryGetItemAsync(string name, CancellationToken token)
