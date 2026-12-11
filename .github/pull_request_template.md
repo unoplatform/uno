@@ -7,6 +7,22 @@
      Small PRs with tests are reviewed first. Put independent changes in separate PRs, and stack changes that build on each other:
      open each PR against the branch of the PR it depends on. -->
 
+## Screenshots or recordings 📸
+
+<!-- Optional, but expected for any visual or UX change: add before/after screenshots, or a short recording when
+     motion or interaction is the point, and say which platform(s) they come from. Delete this section otherwise.
+     From the command line, use `gh pr create --attach` or `gh pr edit --attach`, see
+     https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli : a local path you reference here,
+     like ![Before](./before.png), is replaced with the uploaded file. Put a video's ![](./demo.mp4) alone in its own paragraph.
+     In the browser, drag the files into this box instead.
+     Uploads are public: capture only the app, with no other windows, notifications or personal data in the frame.
+     The PR is labeled `has-screenshots` once its description shows an image or a video.
+
+| Before | After |
+| ------ | ----- |
+| ![Before](./before.png) | ![After](./after.png) |
+-->
+
 ## PR Type:
 
 <!-- Tick every type that applies, then delete the boxes you didn't tick. The PR is labeled from what is left. -->
