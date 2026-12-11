@@ -485,7 +485,8 @@ namespace Microsoft.UI.Xaml
 			return args.Handled;
 		}
 
-		private const string UnhandledExceptionReportedKey = "Uno.UI.UnhandledExceptionReported";
+		// An object key, unlike a string, cannot be forged by the code that throws.
+		private static readonly object UnhandledExceptionReportedKey = new();
 
 		/// <summary>
 		/// Raises <see cref="UnhandledException"/> for the given exception and returns whether a handler marked it
