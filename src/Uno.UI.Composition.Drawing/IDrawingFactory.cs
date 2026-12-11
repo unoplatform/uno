@@ -42,7 +42,9 @@ public interface IDrawingFactory
 	/// <summary>
 	/// Uploads raw BGRA8888-premultiplied pixels (tightly packed, <paramref name="pixelWidth"/> × <paramref name="pixelHeight"/>
 	/// × 4 bytes) into a backend-specific GPU texture. The pixels-in-hand sibling of <see cref="CreateTexture(IImage)"/>
-	/// for a caller that already holds bytes. The caller owns and disposes the result.
+	/// for a caller that already holds bytes. The caller owns and disposes the result. Meant for pixels rasterized at
+	/// about the size they are drawn: a backend need not build a mip chain for them, so content that is drawn much
+	/// smaller should go through <see cref="CreateTexture(IImage)"/>.
 	/// </summary>
 	ITexture CreateTexture(int pixelWidth, int pixelHeight, ReadOnlySpan<byte> bgraPremul);
 
