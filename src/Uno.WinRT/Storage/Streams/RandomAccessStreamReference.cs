@@ -44,10 +44,11 @@ namespace Windows.Storage.Streams
 		public static RandomAccessStreamReference CreateFromStream(IRandomAccessStream stream)
 			=> new RandomAccessStreamReference(ct =>
 			{
-				// Each open gets its own position, and disposing it leaves the caller's stream open.
+				// As on WinUI, each open clones the source, so it has its own position and lifetime, and a source that can't be cloned fails the open.
+				// No Seek(0): Uno's clones start at 0, and some Android document streams can't seek.
 				var clone = stream.CloneStream();
-				clone.Seek(0);
-				return Task.FromResult(clone.TrySetContentType());
+				var contentType = (stream as IRandomAccessStreamWithContentType)?.ContentType ?? RandomAccessStreamWithContentType.DefaultContentType;
+				return Task.FromResult(clone.TrySetContentType(contentType));
 			});
 
 		private readonly Func<IAsyncOperation<IRandomAccessStreamWithContentType>> _open;
