@@ -85,6 +85,7 @@ partial class RichEditBox
 	/// <inheritdoc />
 	protected override void OnPointerPressed(PointerRoutedEventArgs pArgs)
 	{
+		ClearLandAtOnce();
 		base.OnPointerPressed(pArgs);
 		OnPointerPressedCore(pArgs);
 	}
@@ -252,6 +253,7 @@ partial class RichEditBox
 	/// <inheritdoc />
 	protected override void OnKeyDown(KeyRoutedEventArgs pArgs)
 	{
+		ClearLandAtOnce();
 		base.OnKeyDown(pArgs);
 		OnKeyDownCore(pArgs);
 	}
