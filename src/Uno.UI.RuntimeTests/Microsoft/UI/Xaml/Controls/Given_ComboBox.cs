@@ -34,6 +34,55 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	[RunsOnUIThread]
 	public class Given_ComboBox
 	{
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Open_And_Explicit_Item_Moved_Or_Removed_Then_Containers_Follow(bool move)
+		{
+			var first = new ComboBoxItem { Content = "First" };
+			var middle = new ComboBoxItem { Content = "Middle" };
+			var last = new ComboBoxItem { Content = "Last" };
+			var items = new ObservableCollection<ComboBoxItem> { first, middle, last };
+			var sut = new ComboBox { Width = 220, ItemsSource = items, SelectedIndex = 0 };
+
+			try
+			{
+				await UITestHelper.Load(sut);
+				sut.IsDropDownOpen = true;
+				await WindowHelper.WaitFor(() => HasSizedContainers(sut), message: "Expected every item to have a sized container once open.");
+				Assert.AreSame(middle, sut.ContainerFromIndex(1));
+
+				if (move)
+				{
+					items.Move(1, 0);
+				}
+				else
+				{
+					items.RemoveAt(1);
+				}
+
+				await WindowHelper.WaitFor(
+					() => HasSizedContainers(sut),
+					message: $"Expected every item to have a sized container after the change: {DescribeContainers(sut)}");
+
+				Assert.AreEqual(move ? 0 : -1, sut.IndexFromContainer(middle));
+				Assert.AreSame(move ? middle : first, sut.ContainerFromIndex(0));
+				Assert.AreSame(move ? first : last, sut.ContainerFromIndex(1));
+			}
+			finally
+			{
+				sut.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+
+			static bool HasSizedContainers(ComboBox comboBox)
+				=> Enumerable.Range(0, comboBox.Items.Count).All(i => comboBox.ContainerFromIndex(i) is FrameworkElement { ActualWidth: > 0, ActualHeight: > 0 });
+
+			static string DescribeContainers(ComboBox comboBox)
+				=> string.Join(", ", Enumerable.Range(0, comboBox.Items.Count).Select(i => comboBox.ContainerFromIndex(i) is FrameworkElement c ? $"{i}:{c.ActualWidth}x{c.ActualHeight} loaded={c.IsLoaded}" : $"{i}:null"));
+		}
+
 		private ResourceDictionary _testsResources;
 
 		private Style CounterComboBoxContainerStyle => _testsResources["CounterComboBoxContainerStyle"] as Style;
