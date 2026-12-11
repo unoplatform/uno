@@ -170,7 +170,7 @@ public class Given_Calendar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinRT throws after SetToMin, see When_Julian_Calendar.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinRT throws after SetToMin, see When_Julian_Calendar.
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24761")]
 	[DataRow("ar-SA", "JulianCalendar")]
 	[DataRow("fa-IR", "JulianCalendar")]
@@ -252,7 +252,7 @@ public class Given_Calendar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinRT uses the language's own digits (ה׳תשפ״ד, ١٤٤٥).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinRT uses the language's own digits (ה׳תשפ״ד, ١٤٤٥).
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24761")]
 	[DataRow("en-US", "HebrewCalendar", "5784", "5", "5")]
 	[DataRow("ar-SA", "", "1445", "7", "3")]
