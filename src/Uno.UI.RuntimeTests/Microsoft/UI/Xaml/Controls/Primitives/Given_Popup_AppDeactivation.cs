@@ -23,7 +23,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives;
 public class Given_Popup_AppDeactivation
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
 	[DynamicDependency("OnPause", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
@@ -61,7 +61,7 @@ public class Given_Popup_AppDeactivation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
 	[DynamicDependency("OnPause", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
@@ -105,7 +105,7 @@ public class Given_Popup_AppDeactivation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
 	[DynamicDependency("OnPause", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
@@ -134,7 +134,7 @@ public class Given_Popup_AppDeactivation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands)] // An island has no window to report a state for.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)] // An island has no window to report a state for.
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
 	[DynamicDependency("OnPause", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
