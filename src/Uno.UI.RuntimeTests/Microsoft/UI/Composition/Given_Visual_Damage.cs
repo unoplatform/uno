@@ -581,7 +581,7 @@ public class Given_Visual_Damage
 	// A reordered child keeps its place and content, so only the move itself can report that the overlap changes.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26952")]
 	public async Task When_Child_Is_Moved_Then_Its_Area_Is_Damaged()
 	{

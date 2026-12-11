@@ -95,7 +95,7 @@ public class Given_ElementCompositionPreview
 	// Uno doesn't reject a value WinUI does: it still draws under the child visual.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26951")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI rejects a Canvas.ZIndex above 1,000,000.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI rejects a Canvas.ZIndex above 1,000,000.
 	public async Task When_Child_ZIndex_Above_WinUI_Max_Then_Child_Visual_Drawn_Last()
 	{
 		var grid = new Grid
