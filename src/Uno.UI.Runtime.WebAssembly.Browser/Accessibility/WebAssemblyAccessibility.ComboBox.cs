@@ -238,6 +238,9 @@ internal partial class WebAssemblyAccessibility
 		var index = comboBox.IndexFromContainer(item);
 		if (index < 0)
 		{
+			// The items panel attaches some containers before it maps them to their item, e.g. the first item's,
+			// which it measures ahead of the others. Emit those once the layout pass is over.
+			QueueComboBoxItemSync(comboBox);
 			return;
 		}
 
@@ -266,6 +269,86 @@ internal partial class WebAssemblyAccessibility
 			selectable: true,
 			selected,
 			active: false);
+	}
+
+	private HashSet<ComboBox>? _pendingComboBoxItemSyncs;
+	private bool _isComboBoxItemSyncScheduled;
+
+	private void QueueComboBoxItemSync(ComboBox comboBox)
+	{
+		(_pendingComboBoxItemSyncs ??= new()).Add(comboBox);
+		if (!_isComboBoxItemSyncScheduled)
+		{
+			_isComboBoxItemSyncScheduled = comboBox.DispatcherQueue.TryEnqueue(FlushComboBoxItemSyncs);
+			if (!_isComboBoxItemSyncScheduled)
+			{
+				_pendingComboBoxItemSyncs.Clear();
+			}
+		}
+	}
+
+	private void FlushComboBoxItemSyncs()
+	{
+		_isComboBoxItemSyncScheduled = false;
+		if (_pendingComboBoxItemSyncs is not { Count: > 0 } pending)
+		{
+			return;
+		}
+
+		_pendingComboBoxItemSyncs = null;
+		if (!IsAccessibilityEnabled)
+		{
+			return;
+		}
+
+		foreach (var comboBox in pending)
+		{
+			if (comboBox.IsDropDownOpen && comboBox.ItemsPanelRoot is { } itemsHost)
+			{
+				SyncComboBoxItems(comboBox, itemsHost);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Brings the options of an open dropdown in line with its realized containers: a container that kept its
+	/// place in the panel through a collection change gets its new index, and one without an option gets it.
+	/// </summary>
+	private void SyncComboBoxItems(ComboBox comboBox, Panel itemsHost)
+	{
+		var totalCount = comboBox.Items.Count;
+		List<ComboBoxItem>? unrealized = null;
+
+		foreach (var child in itemsHost.Children)
+		{
+			// A recycled container has no index.
+			if (child is not ComboBoxItem item || comboBox.IndexFromContainer(item) is not (>= 0 and var index))
+			{
+				continue;
+			}
+
+			if (_comboBoxListBoxes.TryGetValue(comboBox, out var region) &&
+				region.TryGetRealizedIndex(item.Visual.Handle, out var realizedIndex))
+			{
+				if (realizedIndex != index)
+				{
+					region.OnItemIndexChanged(item.Visual.Handle, index, totalCount);
+				}
+			}
+			else
+			{
+				(unrealized ??= new()).Add(item);
+			}
+		}
+
+		// After the index updates, so that a new option doesn't evict the one that held its index.
+		if (unrealized is not null)
+		{
+			foreach (var item in unrealized)
+			{
+				TryRealizeComboBoxItem(item);
+			}
+		}
 	}
 
 	/// <summary>
