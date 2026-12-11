@@ -19,6 +19,7 @@ const CHECKS = [
 	require('./title'),
 	require('./tests-changed'),
 	require('./breaking-change'),
+	require('./screenshots'),
 	require('./public-api-docs'),
 	require('./forbidden-files'),
 	require('./target-branch'),

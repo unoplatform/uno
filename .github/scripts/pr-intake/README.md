@@ -62,11 +62,14 @@ To avoid flapping:
 | `title` | Conventional Commit title | yes | yes |
 | `tests-changed` | Test or sample included (when bug fix, feature or WinUI port is ticked) | yes | yes |
 | `breaking-change` | Breaking change described under What changed? (when ticked) | yes | no |
+| `screenshots` | Screenshots or a recording in the description (when XAML, theme or composition files change, unless only refactoring, tests, build, dependency or docs types are ticked) | yes | no |
 | `public-api-docs` | Docs for new Uno API | yes | no |
 | `forbidden-files` | No forbidden files | yes | yes |
 | `target-branch` | Targets `master`, `release/*`, or another open PR's branch | yes | yes |
 | `mergeable` | No merge conflicts | no | yes |
 | `ci` | CI green | no | no |
+
+`screenshots` uses the same detector as the `has-screenshots` label (`.github/scripts/pr-labels/media-labels.js`): an image or a video in the description, outside comments and code.
 
 `public-api-docs` heuristic: looks at added lines in `src/**/*.cs` (not `Generated/`, tests, samples or source generators) for `public` types or members (not `override`). It reads the file's `namespace`; `Microsoft.*` and `Windows.*` are WinUI surface documented by Microsoft and are ignored. Anything else needs a change under `doc/`, or a waiver.
 

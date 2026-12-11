@@ -15,6 +15,7 @@ const targetBranch = require('./checks/target-branch');
 const forbiddenFiles = require('./checks/forbidden-files');
 const publicApiDocs = require('./checks/public-api-docs');
 const ci = require('./checks/ci');
+const screenshots = require('./checks/screenshots');
 
 function ctx({ body = '## PR Type:\n- [x] 🐞 Bugfix', title: t = 'fix: Something', files = [], baseRef = 'master', stackParent = null, mergeable: m = true, mergeableState = 'clean', ciState = { state: 'success', failed: [] }, contents = {} } = {}) {
 	return {
@@ -100,6 +101,38 @@ test('breaking-change: needs a description only when ticked', () => {
 	assert.equal(breakingChange.evaluate(ctx({ body: breaking('') })).status, 'fail');
 	assert.equal(breakingChange.evaluate(ctx({ body: '## PR Type:\n- [x] 🐞 Bugfix' })).status, 'skip');
 	assert.equal(breakingChange.draftOnFail, false);
+});
+
+test('screenshots: asked for only when visual files change', () => {
+	const shot = '![After](https://github.com/user-attachments/assets/0f6b1c1e-4a7d-4a52-9d55-1a2b3c4d5e6f)';
+	const bugfix = extra => `## Screenshots or recordings 📸\n\n<!-- add them -->\n${extra}\n\n## PR Type:\n- [x] 🐞 Bugfix`;
+	for (const file of [
+		'src/Uno.UI/UI/Xaml/Controls/Button/Button.xaml',
+		'src/Uno.UI.FluentTheme.v2/Resources/Button.xaml',
+		'src/Uno.UI/Themes/Generic.xaml',
+		'src/Uno.UI.Composition/Composition/Visual.cs',
+		'src/Uno.UI.Composition.Skia/Drawing/Renderer.cs',
+	]) {
+		assert.equal(screenshots.evaluate(ctx({ body: bugfix(''), files: [file] })).status, 'fail', file);
+		assert.equal(screenshots.evaluate(ctx({ body: bugfix(shot), files: [file] })).status, 'pass', file);
+	}
+	for (const file of [
+		'src/Uno.UI/UI/Xaml/Controls/Button/Button.cs',
+		'src/SamplesApp/UITests.Shared/Foo.xaml',
+		'src/Uno.UI.RuntimeTests/Tests/Foo.xaml',
+		{ filename: 'src/Uno.UI/Themes/Old.xaml', status: 'removed' },
+	]) {
+		assert.equal(screenshots.evaluate(ctx({ body: bugfix(''), files: [file] })).status, 'skip', JSON.stringify(file));
+	}
+	assert.equal(screenshots.draftOnFail, false);
+});
+
+test('screenshots: skipped for types that change no visuals', () => {
+	const files = ['src/Uno.UI/Themes/Generic.xaml'];
+	assert.equal(screenshots.evaluate(ctx({ body: '## PR Type:\n- [x] 🔄 Refactoring or code style', files })).status, 'skip');
+	assert.equal(screenshots.evaluate(ctx({ body: '## PR Type:\n- [x] 🔄 Refactoring or code style\n- [x] 🧪 Tests', files })).status, 'skip');
+	assert.equal(screenshots.evaluate(ctx({ body: '## PR Type:\n- [x] 🔄 Refactoring or code style\n- [x] ✨ Feature', files })).status, 'fail');
+	assert.equal(screenshots.evaluate(ctx({ body: 'no template', files })).status, 'fail');
 });
 
 test('public-api-docs: ticking documentation is not enough, a doc file must change', async () => {
