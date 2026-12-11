@@ -59,3 +59,17 @@ test('hasBudget: zero disables, cap is exclusive', () => {
 	assert.equal(budget.hasBudget(4, 5), true);
 	assert.equal(budget.hasBudget(5, 5), false);
 });
+
+test('rankOf counts entries recorded before our own', () => {
+	const entry = (id, runId) => artifact({ id }, { id: runId });
+	const trusted = [entry(30, 3), entry(10, 1), entry(20, 2)];
+	assert.equal(budget.rankOf(trusted, 1), 0);
+	assert.equal(budget.rankOf(trusted, 3), 2);
+	assert.equal(budget.rankOf(trusted, 9), 3); // not listed yet: everything counts as earlier
+	assert.equal(budget.rankOf(null, 1), null);
+});
+
+test('listSpend returns only trusted artifacts', async () => {
+	const list = await budget.listSpend(async () => ({ artifacts: [artifact({ id: 1 }), artifact({ id: 2 }, { head_repository_id: 9 })] }), opts);
+	assert.deepEqual(list.map(a => a.id), [1]);
+});

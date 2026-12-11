@@ -240,6 +240,23 @@ test('review: falls back to a body-only review when GitHub rejects a position', 
 	assert.match(github.calls.createReview[1].body, /Issue/);
 });
 
+test('review: runs racing past the gate re-check the caps before calling the model', async () => {
+	const entry = (id, runId) => ({ id, name: 'ai-review-spend-2026-12-02', workflow_run: { id: runId, repository_id: 1, head_repository_id: 1, head_branch: 'master' } });
+	// Three runs passed the gate with budget 2; we (run 777) recorded last.
+	const artifacts = [entry(1, 100), entry(2, 101), entry(3, 777)];
+	const env = { ...reviewEnv(), AI_REVIEW_DAILY_BUDGET: '2', AI_REVIEW_SPEND_TOTAL_NAME: 'ai-review-spend-2026-12-02' };
+	const late = makeGithub({ diff: DIFF, artifacts });
+	const seen = [];
+	await review({ github: late, context: makeContext(), core: makeCore(), env, fetchImpl: fakeFetch(OUTPUT, seen) });
+	assert.equal(seen.length, 0);
+	assert.equal(late.calls.createReview.length, 0);
+
+	const early = makeGithub({ diff: DIFF, artifacts: [entry(1, 777), entry(2, 100), entry(3, 101)] });
+	await review({ github: early, context: makeContext(), core: makeCore(), env, fetchImpl: fakeFetch(OUTPUT, seen) });
+	assert.equal(seen.length, 1);
+	assert.equal(early.calls.createReview.length, 1);
+});
+
 test('review: model failure posts nothing', async () => {
 	const github = makeGithub({ diff: DIFF });
 	const failing = async () => ({ ok: false, status: 400, json: async () => ({}) });
