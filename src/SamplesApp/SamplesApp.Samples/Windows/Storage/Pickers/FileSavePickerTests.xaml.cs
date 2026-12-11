@@ -24,7 +24,10 @@ namespace UITests.Shared.Windows_Storage.Pickers
 		Description =
 			"Allows testing all features of FileSavePicker. Not selecting a file should not cause an exception. " +
 			"Default extension should work on Windows. " +
-			"When the requested file does not exist yet, it should be created before the picker returns.")]
+			"When the requested file does not exist yet, it should be created before the picker returns. " +
+			"'Write and complete' writes a line to the picked file and calls CachedFileManager.CompleteUpdatesAsync, and shows the status it " +
+			"returns. On iOS, the save mode picks when the system's save sheet is shown: when picking (PickDestination, the default), or when " +
+			"completing (ExportOnComplete).")]
 	public sealed partial class FileSavePickerTests : Page
 	{
 		public FileSavePickerTests()
@@ -63,7 +66,29 @@ namespace UITests.Shared.Windows_Storage.Pickers
 				WinRTFeatureConfiguration.Storage.Pickers.WasmConfiguration = WasmPickerConfiguration.FileSystemAccessApiWithFallback;
 			}));
 #endif
+#if HAS_UNO
+			var iosSaveMode = WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode;
+			Disposables.Add(Disposable.Create(() => WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode = iosSaveMode));
+#endif
 		}
+
+#if HAS_UNO
+		public IosFileSavePickerMode[] IosSaveModes { get; } = Enum.GetValues<IosFileSavePickerMode>();
+
+		public IosFileSavePickerMode IosSaveMode
+		{
+			get => WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode;
+			set
+			{
+				WinRTFeatureConfiguration.Storage.Pickers.IosFileSavePickerMode = value;
+				RaisePropertyChanged();
+			}
+		}
+#else
+		public string[] IosSaveModes { get; } = [];
+
+		public string IosSaveMode { get; set; }
+#endif
 
 		public PickerLocationId[] SuggestedStartLocations { get; } = Enum.GetValues<PickerLocationId>();
 
@@ -235,6 +260,32 @@ namespace UITests.Shared.Windows_Storage.Pickers
 		}
 
 		public void ClearSuggestedSaveFile() => SuggestedSaveFile = null;
+
+		public async void WriteAndComplete()
+		{
+			ErrorMessage = string.Empty;
+			StatusMessage = string.Empty;
+
+			// Another file can be picked meanwhile, so the same file is written and completed.
+			var file = PickedFile;
+			if (file is null)
+			{
+				ErrorMessage = "Pick a file first.";
+				return;
+			}
+
+			try
+			{
+				CachedFileManager.DeferUpdates(file);
+				await FileIO.WriteTextAsync(file, $"Written by the FileSavePicker sample at {DateTime.Now:T}.");
+				var status = await CachedFileManager.CompleteUpdatesAsync(file);
+				StatusMessage = $"CompleteUpdatesAsync returned {status}.";
+			}
+			catch (Exception ex)
+			{
+				ErrorMessage = $"Exception occurred: {ex}.";
+			}
+		}
 
 		public async void PickSaveFile()
 		{
