@@ -24,6 +24,7 @@ $external_docs = @{
     "uno.chefs"          = @{ ref="d3591606dae2e5f4892ab4872a8dd94c2fc9e211" }  #latest main commit
     "hd-docs"            = @{ ref="2b17758ce3665f347e2df1bc835dab48986bae06"; dest="studio/Hot Design" } #main commit matching the uno.hotdesign release/stable/2.0 docs
     "studio-docs"        = @{ ref="63d500cb865d71b39c375370d9d4db69b0b29815" }  #latest main commit
+    "studio"             = @{ ref="06b54792cc00bb000c632ab785efba8d719d6eb6" }  #latest release/stable/7.0 branch commit
 }
 
 $uno_git_url = "https://github.com/unoplatform/"
