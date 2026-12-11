@@ -268,7 +268,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // No second thread to read from.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // No second thread to read from.
 		public async Task When_Text_Read_Off_The_UI_Thread_It_Gets_The_Last_Written_Text()
 		{
 			// Off the UI thread, a read doesn't build the text from inlines the UI thread may be changing, and doesn't write
