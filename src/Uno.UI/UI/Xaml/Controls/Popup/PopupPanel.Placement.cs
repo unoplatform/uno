@@ -195,6 +195,14 @@ partial class PopupPanel
 #endif
 					}
 
+					if (Flyout is not null)
+					{
+						var fullRect = GetFullFlyoutRect(childDesiredSize, visibleBounds, maxSize);
+						childDesiredSize = fullRect.Size;
+						finalPosition = new Point(fullRect.X, fullRect.Y);
+						break;
+					}
+
 					finalPosition = new Point(
 #if __SKIA__
 						x: FindOptimalOffset(childDesiredSize.Width, visibleBounds.X, visibleBounds.Width, (Parent as FrameworkElement)?.ActualWidth ?? ActualWidth),
@@ -278,7 +286,12 @@ partial class PopupPanel
 		// Like WinUI's CalculatePlacementPrivate, a flyout that fits nowhere is resized next to its target, from the preferred placement.
 		// TODO Uno: Uno resizes as soon as the rect leaves the area, while WinUI's TestAgainstLimitsAndPlace only checks the room
 		// between the target and the area's edge (above the target for Top), so WinUI keeps a target behind the input pane unresized.
-		if (!placementFits && Flyout is { CanResizePresenter: true } && visibleBounds.Width > 0 && visibleBounds.Height > 0)
+		// A full flyout isn't: CalculatePlacementPrivate returns its area before any fallback.
+		if (!placementFits
+			&& preferredPlacement != FlyoutBase.MajorPlacementMode.Full
+			&& Flyout is { CanResizePresenter: true }
+			&& visibleBounds.Width > 0
+			&& visibleBounds.Height > 0)
 		{
 			var resizedPlacement = preferredPlacement;
 			var position = new Point(finalRect.X, finalRect.Y);
@@ -339,6 +352,32 @@ partial class PopupPanel
 		}
 
 		return finalRect;
+	}
+
+	// Whether a full flyout stretched to the window keeps its top where it is when the input pane comes up, rather than moving
+	// below the status bar as WinUI's container would put it. Either way it ends at the pane.
+	internal static bool StretchedFullFlyoutKeepsTopAboveInputPane { get; set; } = true;
+
+	// MUX Reference FlyoutBase_partial.cpp: FlyoutBase::CalculateAvailableWindowRect gives a full flyout the visible bounds less the
+	// input pane (container), and CalculatePlacementPrivate gives the presenter that rect, capped at its MaxWidth/MaxHeight and
+	// centered in it. It's never resized next to a target (ResizeToFit).
+	// Uno differs for a presenter whose maximum size reaches the window's on both axes: unless
+	// FeatureConfiguration.Popup.ConstrainByVisibleBounds, it covers the window, a phone's bars included, as apps use it for a
+	// full-screen surface. With the input pane up, it ends at the pane.
+	private static Rect GetFullFlyoutRect(Size window, Rect container, Size maxSize)
+	{
+		var stretched = !FeatureConfiguration.Popup.ConstrainByVisibleBounds && maxSize.Width >= window.Width && maxSize.Height >= window.Height;
+		if (stretched)
+		{
+			var inputPaneUp = RectHelper.Intersect(new Rect(default, window), InputPane.GetForCurrentView().OccludedRect).Height > 0;
+			var top = inputPaneUp && !StretchedFullFlyoutKeepsTopAboveInputPane ? container.Y : 0;
+			var bottom = inputPaneUp ? container.Bottom : window.Height;
+			return new Rect(0, top, window.Width, Math.Max(0, bottom - top));
+		}
+
+		var width = Math.Min(maxSize.Width, container.Width);
+		var height = Math.Min(maxSize.Height, container.Height);
+		return new Rect(container.X + (container.Width - width) / 2, container.Y + (container.Height - height) / 2, width, height);
 	}
 
 	// Return true if placement is along vertical axis, false otherwise.
