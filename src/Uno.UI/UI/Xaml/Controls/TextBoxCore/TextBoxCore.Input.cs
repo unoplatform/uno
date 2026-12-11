@@ -499,6 +499,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	partial void OnTextAlignmentChangedPartial(TextAlignment newValue)
 	{
 		TextBoxView?.SetTextAlignment();
+		// CTextBoxBase::OnTextAlignmentChanged updates the keyboard's paragraph direction too.
+		if (Owner.FocusState != FocusState.Unfocused)
+		{
+			UpdateCaretParagraphDirection();
+		}
 	}
 
 	partial void SetInputReturnTypePlatform(InputReturnType inputReturnType)

@@ -39,6 +39,22 @@ internal static class InputHelper
 		return result.ToString();
 	}
 
+	[DllImport("kernel32.dll")]
+	private static extern unsafe int GetLocaleInfoW(uint locale, uint lcType, int* lcData, int cchData);
+
+	/// <summary>
+	/// Whether the calling thread's keyboard layout writes right to left, read as WinUI reads it
+	/// (TextBoxBase.cpp, CTextBoxBase::UpdateKeyboardLCID: LOCALE_IREADINGLAYOUT of the layout's language).
+	/// </summary>
+	public static unsafe bool IsWindowsKeyboardLayoutRightToLeft()
+	{
+		const uint LOCALE_IREADINGLAYOUT = 0x70, LOCALE_RETURN_NUMBER = 0x20000000;
+		var languageId = (uint)((nint)GetKeyboardLayout(0) & 0xFFFF);
+		var readingLayout = 0;
+		return GetLocaleInfoW(languageId, LOCALE_IREADINGLAYOUT | LOCALE_RETURN_NUMBER, &readingLayout, sizeof(int) / sizeof(char)) != 0
+			&& readingLayout == 1;
+	}
+
 	public static string WindowsKeyCodeToUnicode(uint keyCode) => InputToUnicode(keyCode, MapVirtualKey(keyCode, 0));
 	// For a scancode table, see https://www.win.tue.nl/~aeb/linux/kbd/scancodes-10.html
 	public static string WindowsScancodeToUnicode(uint scanCode) => InputToUnicode(MapVirtualKey(scanCode, 1), scanCode);

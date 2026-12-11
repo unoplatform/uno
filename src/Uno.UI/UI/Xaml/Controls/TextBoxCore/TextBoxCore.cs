@@ -577,6 +577,7 @@ internal sealed partial class TextBoxCore
 		{
 			AnimationDesired = false
 		});
+		UpdateCaretParagraphDirection();
 	}
 
 	internal void ApplyTemplate()
