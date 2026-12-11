@@ -656,10 +656,9 @@ internal sealed class UiaTextProviderWrapper : IUiaTextProvider
 	}
 
 	public IUiaTextRangeProvider? RangeFromPoint(UiaPoint point)
-	{
-		var range = _inner.RangeFromPoint(new Windows.Foundation.Point(point.X, point.Y));
-		return range is not null ? new UiaTextRangeProviderWrapper(range, _accessibility) : null;
-	}
+		=> UiaTextProvider2Wrapper.Wrap(
+			Win32UiaCoordinateMath.RangeFromScreenPoint(_inner, point.X, point.Y, _accessibility.GetClientArea()),
+			_accessibility);
 
 	public IUiaTextRangeProvider? DocumentRange
 	{
@@ -745,10 +744,7 @@ internal sealed class UiaTextRangeProviderWrapper : IUiaTextRangeProvider, IUiaT
 		};
 
 	public double[] GetBoundingRectangles()
-	{
-		_inner.GetBoundingRectangles(out var rects);
-		return rects ?? Array.Empty<double>();
-	}
+		=> Win32UiaCoordinateMath.GetScreenRects(_inner, _accessibility.GetClientArea());
 
 	public IRawElementProviderSimple? GetEnclosingElement()
 	{
@@ -936,7 +932,9 @@ internal sealed class UiaTextProvider2Wrapper : IUiaTextProvider2
 	}
 
 	public IUiaTextRangeProvider? RangeFromPoint(UiaPoint point)
-		=> Wrap(_inner.RangeFromPoint(new Windows.Foundation.Point(point.X, point.Y)), _accessibility);
+		=> Wrap(
+			Win32UiaCoordinateMath.RangeFromScreenPoint(_inner, point.X, point.Y, _accessibility.GetClientArea()),
+			_accessibility);
 
 	public IUiaTextRangeProvider? DocumentRange => Wrap(_inner.DocumentRange, _accessibility);
 	public SupportedTextSelection SupportedTextSelection => _inner.SupportedTextSelection;
@@ -998,7 +996,9 @@ internal sealed class UiaTextEditProviderWrapper : IUiaTextEditProvider
 	}
 
 	public IUiaTextRangeProvider? RangeFromPoint(UiaPoint point)
-		=> UiaTextProvider2Wrapper.Wrap(_inner.RangeFromPoint(new Windows.Foundation.Point(point.X, point.Y)), _accessibility);
+		=> UiaTextProvider2Wrapper.Wrap(
+			Win32UiaCoordinateMath.RangeFromScreenPoint(_inner, point.X, point.Y, _accessibility.GetClientArea()),
+			_accessibility);
 
 	public IUiaTextRangeProvider? DocumentRange => UiaTextProvider2Wrapper.Wrap(_inner.DocumentRange, _accessibility);
 	public SupportedTextSelection SupportedTextSelection => _inner.SupportedTextSelection;

@@ -444,10 +444,10 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			var rect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(selectionStart + selectionLength);
+			var rect = TextBoxView.DisplayBlock.LayoutView.GetRectForIndex(selectionStart + selectionLength);
 			var x = _caretXOffset;
 			var y = (newLineIndex + 0.5) * rect.Height; // 0.5 is to get the center of the line, rect.Height is line height
-			var index = Math.Max(0, TextBoxView.DisplayBlock.ParsedText.GetIndexAt(new Point(x, y), true, true));
+			var index = Math.Max(0, TextBoxView.DisplayBlock.LayoutView.GetIndexAt(new Point(x, y), true, true));
 			var (newLineStart, newLineLength, newLineFirst, newLineLast, _) = TextBoxView.DisplayBlock.ParsedText.GetLineAt(index);
 			if (text.Length > index - 1
 				&& newLineLength > 1 // this check is for cases where the line has nothing but \r (i.e. is empty)

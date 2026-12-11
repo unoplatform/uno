@@ -1,5 +1,5 @@
-// Minimal ITextRangeProvider implementation. TextBox and TextBlock ranges retain
-// their existing offset behavior. RichEditBox ranges retain a live TOM range so
+// Minimal ITextRangeProvider implementation. TextBox ranges retain their existing
+// offset behavior. RichEditBox ranges retain a live TOM range so
 // UIA clients can keep providers across document edits.
 
 #nullable enable
@@ -476,10 +476,6 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 					_start = 0;
 					_end = text.Length;
 				}
-				break;
-			case TextUnit.Paragraph when _owner is TextBlock:
-				_start = 0;
-				_end = text.Length;
 				break;
 			case TextUnit.Paragraph:
 			case TextUnit.Line:
@@ -985,20 +981,19 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 #if __SKIA__
 		if (_owner is RichEditBox richEditBox)
 		{
-			if (richEditBox.Document.TryGetRangeRectangles(
-				_start,
-				_end,
-				Microsoft.UI.Text.PointOptions.None,
-				out var rectangles))
+			if (richEditBox.Document.TryGetRangeRectanglesInRoot(_start, _end, out var rectangles))
 			{
+				// Clipped as the other text providers clip: a line scrolled out stays, as an empty rect.
+				var viewportClip = richEditBox.GetTextViewportClipInRoot();
 				returnValue = new double[rectangles.Length * 4];
 				for (var i = 0; i < rectangles.Length; i++)
 				{
+					var clipped = UIElement.ClipToRootViewport(rectangles[i], viewportClip);
 					var offset = i * 4;
-					returnValue[offset] = rectangles[i].X;
-					returnValue[offset + 1] = rectangles[i].Y;
-					returnValue[offset + 2] = rectangles[i].Width;
-					returnValue[offset + 3] = rectangles[i].Height;
+					returnValue[offset] = clipped.X;
+					returnValue[offset + 1] = clipped.Y;
+					returnValue[offset + 2] = clipped.Width;
+					returnValue[offset + 3] = clipped.Height;
 				}
 				return;
 			}
@@ -1185,6 +1180,22 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		bool forward,
 		out int start,
 		out int end)
+#if __SKIA__
+		=> TryGetTextSegment(owner, GetParsedText(owner), text, unit, position, forward, out start, out end);
+#else
+		=> TryGetTextSegment(owner, null, text, unit, position, forward, out start, out end);
+#endif
+
+	// The layout, when given, supplies the word, line and page boundaries of text laid out as it.
+	internal static bool TryGetTextSegment(
+		FrameworkElement? owner,
+		IParsedText? layout,
+		string text,
+		TextUnit unit,
+		int position,
+		bool forward,
+		out int start,
+		out int end)
 	{
 		position = Math.Clamp(position, 0, text.Length);
 		start = -1;
@@ -1207,19 +1218,26 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 			case TextUnit.Character:
 				return TryGetCharacterSegment(text, position, forward, out start, out end);
 			case TextUnit.Word:
-				return TryGetWordSegment(owner, text, position, forward, out start, out end);
+				return TryGetWordSegment(layout, text, position, forward, out start, out end);
 			case TextUnit.Line:
-				return TryGetLineSegment(owner, text, position, forward, out start, out end);
+				return TryGetLineSegment(layout, text, position, forward, out start, out end);
 			case TextUnit.Paragraph:
 				return TryGetParagraphSegment(text, position, forward, out start, out end);
 			case TextUnit.Page:
-				return TryGetPageSegment(owner, text, position, forward, out start, out end);
+				return TryGetPageSegment(owner, layout, text, position, forward, out start, out end);
 			default:
 				return false;
 		}
 	}
 
 	internal static int GetSupportedTextGranularities(FrameworkElement? owner, string text)
+#if __SKIA__
+		=> GetSupportedTextGranularities(owner, GetParsedText(owner), text);
+#else
+		=> GetSupportedTextGranularities(owner, null, text);
+#endif
+
+	internal static int GetSupportedTextGranularities(FrameworkElement? owner, IParsedText? layout, string text)
 	{
 		if (text.Length == 0)
 		{
@@ -1238,7 +1256,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		{
 			granularities |= line;
 		}
-		else if (GetParsedText(owner) is not null)
+		else if (layout is not null)
 		{
 			granularities |= line;
 			if (owner is { ActualHeight: > 0 })
@@ -1391,7 +1409,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 	}
 
 	private static bool TryGetWordSegment(
-		FrameworkElement? owner,
+		IParsedText? layout,
 		string text,
 		int position,
 		bool forward,
@@ -1399,7 +1417,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		out int end)
 	{
 #if __SKIA__
-		if (GetParsedText(owner) is { } parsedText)
+		if (layout is { } parsedText)
 		{
 			var current = position;
 			while (forward ? current < text.Length : current > 0)
@@ -1525,7 +1543,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 #endif
 
 	private static bool TryGetLineSegment(
-		FrameworkElement? owner,
+		IParsedText? layout,
 		string text,
 		int position,
 		bool forward,
@@ -1538,7 +1556,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		}
 
 #if __SKIA__
-		if (GetParsedText(owner) is { } parsedText &&
+		if (layout is { } parsedText &&
 			TryGetParsedLines(parsedText, text, out var lines))
 		{
 			var currentIndex = FindLineIndex(lines, position);
@@ -1648,6 +1666,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 
 	private static bool TryGetPageSegment(
 		FrameworkElement? owner,
+		IParsedText? layout,
 		string text,
 		int position,
 		bool forward,
@@ -1656,7 +1675,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 	{
 #if __SKIA__
 		if (owner is { ActualHeight: > 0 } &&
-			GetParsedText(owner) is { } parsedText &&
+			layout is { } parsedText &&
 			TryGetParsedLines(parsedText, text, out var lines))
 		{
 			var currentIndex = FindLineIndex(lines, position);
@@ -1810,7 +1829,6 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		=> owner switch
 		{
 			ITextBoxHost { Core: { IsPassword: false } core } => core.TextBoxView?.DisplayBlock?.ParsedText,
-			TextBlock textBlock => textBlock.ParsedText,
 			_ => null,
 		};
 #endif
@@ -1851,7 +1869,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		{
 			richEditBox.Document.Selection.SetRange(_start, _end);
 		}
-		// No-op for read-only text containers (TextBlock, etc.).
+		// No-op for read-only text containers.
 	}
 
 	public void AddToSelection() { /* Multiple selections not supported. */ }

@@ -33,30 +33,16 @@ using Uno.UI.Helpers;
 using Uno.UI.Helpers.Boxes;
 using Uno.UI.Xaml;
 using Uno.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Controls.Text.Core;
 
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Blocks))]
-	public partial class RichTextBlock : FrameworkElement, IThemeChangeAware
+	public partial class RichTextBlock : FrameworkElement, IThemeChangeAware, ITextLinkInputOwner, ILinkDecorationsHost
 	{
 		private IDisposable? _foregroundBrushChangedSubscription;
 
-		private bool _isPressed;
-		private Range _selectionOnPointerPressed;
-
-		private Hyperlink? _hyperlinkOver; // do not use: use HyperlinkOver instead
-		private Hyperlink? HyperlinkOver
-		{
-			get => _hyperlinkOver;
-			set
-			{
-				if (_hyperlinkOver != value)
-				{
-					_hyperlinkOver = value;
-					UpdateProtectedCursor();
-				}
-			}
-		}
+		private TextLinkPointerState? _linkPointerState;
 
 		private bool _subscribeToPointerEvents;
 		private Action? _foregroundChanged;
@@ -75,8 +61,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (_selection != value)
 			{
+				var drawn = _selection;
 				_selection = value;
+				// A banded page records again only the bands of the characters whose selected state changed.
+				_selectionBandsInvalidated = InvalidateSelectionBands(drawn, value);
 				OnSelectionChanged();
+				_selectionBandsInvalidated = false;
 			}
 		}
 
@@ -200,9 +190,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region Pointer events
 
-		private static bool SupportsSelection(PointerRoutedEventArgs args)
-			=> args.Pointer.PointerDeviceType is PointerDeviceType.Mouse;
-
 		private static readonly RightTappedEventHandler OnRightTapped = (object sender, RightTappedRoutedEventArgs e) =>
 		{
 			if (sender is not RichTextBlock that || !that.IsTextSelectionEnabled)
@@ -221,6 +208,15 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		};
 
+		// CRichTextBlock::OnHolding: the selection manager's, which focuses the block for a touch hold.
+		private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
+		{
+			if (IsTextSelectionEnabled && _pSelectionManager is { } manager && _pTextView is { } view)
+			{
+				manager.OnHolding(this, args, view);
+			}
+		}
+
 		private static readonly PointerEventHandler OnPointerPressed = (object sender, PointerRoutedEventArgs e) =>
 		{
 			if (sender is not RichTextBlock that)
@@ -233,40 +229,21 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			that._isPressed = true;
-
-			if (that.FindHyperlinkAt(e) is Hyperlink hyperlink)
+			if (e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
 			{
-				if (!that.CapturePointer(e.Pointer))
-				{
-					return;
-				}
+				that.FlyoutController.OnTouchPressed(e);
+			}
 
-				hyperlink.SetPointerPressed(e.Pointer);
+			// CRichTextBlock::OnPointerPressed: a link press is the link's alone (processSelection = false), so the selection
+			// manager neither captures nor moves the selection, and the link keeps the focus it took.
+			var link = TextElementPointerInput.OnPointerPressed(that, that, e);
+			if (link is not null)
+			{
 				e.Handled = true;
-				that.CompleteGesture();
 			}
 			else if (that.IsTextSelectionEnabled && that._pSelectionManager is { } manager && that._pTextView is { } view)
 			{
 				manager.OnPointerPressed(that, e, view);
-			}
-			else if (that.IsTextSelectionEnabled && SupportsSelection(e))
-			{
-				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
-				that._selectionOnPointerPressed = that.Selection;
-				if (index >= 0)
-				{
-					that.Selection = new Range(index, index);
-				}
-
-				e.Handled = true;
-				if (!Internal.TextControlFlyoutHelper.IsOpen(that.ContextFlyout))
-				{
-					that.Focus(FocusState.Pointer);
-				}
-
-				that.CapturePointer(e.Pointer);
 			}
 		};
 
@@ -277,35 +254,26 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			if (that._isPressed && that.IsTextSelectionEnabled && that.FindHyperlinkAt(e) is { })
-			{
-				that.Selection = new Range(0, 0);
-			}
-
-			that._isPressed = false;
-
-			if (that.IsCaptured(e.Pointer))
-			{
-				var hyperlink = that.FindHyperlinkAt(e);
-				if (hyperlink is { })
-				{
-					that.CompleteGesture();
-				}
-
-				that.ReleasePointerCapture(e.Pointer.UniqueId, muteEvent: true);
-
-				if (!(hyperlink?.ReleasePointerPressed(e.Pointer) ?? false))
-				{
-					that.AbortHyperlinkCaptures(e.Pointer);
-				}
-			}
+			// The press is the link's until the tap that follows the release.
+			var linkPress = that._linkPointerState?.Pressed is not null;
+			TextElementPointerInput.OnPointerReleased(that, that, e);
 
 			if (that.IsTextSelectionEnabled && that._pSelectionManager is { } manager && that._pTextView is { } view)
 			{
 				manager.OnPointerReleased(that, e, view);
 			}
+			else
+			{
+				// Uno: a press that ends without a release passed to the manager ends its drag, or a later hover would select.
+				that._pSelectionManager?.OnPressEndedWithoutRelease();
+			}
 
-			that.OnPointerReleasedForSelectionFlyout(e);
+			// A link tap is the link's: CRichTextBlock::OnTapped leaves the manager out, so no selection flyout comes up.
+			if (!linkPress)
+			{
+				that.OnPointerReleasedForSelectionFlyout(e);
+			}
+
 			e.Handled |= that.IsTextSelectionEnabled;
 		};
 
@@ -313,13 +281,42 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (sender is RichTextBlock that)
 			{
-				that._isPressed = false;
-				if (SupportsSelection(e))
+				// A pan that starts with the finger on the text ends the press here, with no release.
+				if (e.CanceledByDirectManipulation)
 				{
-					that.Selection = that._selectionOnPointerPressed;
+					that._flyoutController?.OnPressEndedWithoutRelease();
 				}
+			}
+		};
 
-				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+		// The drag's capture is lost: the release won't reach the manager. Registered for handled events too, as WinUI's
+		// OnPointerCaptureLost is a class handler, and the capture-lost an explicit release raises can arrive handled.
+		private static readonly PointerEventHandler OnSelectionCaptureLost = (sender, e) =>
+		{
+			if (sender is not RichTextBlock that)
+			{
+				return;
+			}
+
+			TextElementPointerInput.OnPointerCaptureLost(that);
+			if (that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+			{
+				manager.OnPressEndedWithoutRelease();
+			}
+		};
+
+		// A press the system cancels gets no release either. WinUI raises PointerCaptureLost for a canceled pointer even with no
+		// capture (PointerInputProcessor::ProcessPointerInput); Uno doesn't, so the cancel does what that capture-lost would.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is RichTextBlock that)
+			{
+				TextElementPointerInput.OnPointerCaptureLost(that);
+				if (that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+				{
+					manager.OnPressEndedWithoutRelease();
+				}
+				that._flyoutController?.OnPressEndedWithoutRelease();
 			}
 		};
 
@@ -330,68 +327,24 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var hyperlink = that.FindHyperlinkAt(e);
-			if (that.HyperlinkOver != hyperlink)
+			if (that.HasHyperlink || that._linkPointerState is not null)
 			{
-				that.HyperlinkOver?.ReleasePointerOver(e.Pointer);
-				that.HyperlinkOver = hyperlink;
-				hyperlink?.SetPointerOver(e.Pointer);
+				TextElementPointerInput.OnPointerMoved(that, that, e);
 			}
 
 			if (that.IsTextSelectionEnabled && that._pSelectionManager is { } manager && that._pTextView is { } view)
 			{
 				manager.OnPointerMoved(that, e, view);
-				return;
 			}
-
-			if (that._isPressed && that.IsTextSelectionEnabled && SupportsSelection(e))
-			{
-				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
-				if (index >= 0)
-				{
-					that.Selection = that.Selection with { end = index };
-				}
-			}
-		};
-
-		private static readonly PointerEventHandler OnPointerEntered = (sender, e) =>
-		{
-			if (sender is not RichTextBlock { HasHyperlink: true } that)
-			{
-				return;
-			}
-
-			var hyperlink = that.FindHyperlinkAt(e);
-			that.HyperlinkOver = hyperlink;
-			hyperlink?.SetPointerOver(e.Pointer);
 		};
 
 		private static readonly PointerEventHandler OnPointerExit = (sender, e) =>
 		{
-			if (sender is not RichTextBlock { HasHyperlink: true } that)
+			if (sender is RichTextBlock that)
 			{
-				return;
+				TextElementPointerInput.OnPointerExited(that);
 			}
-
-			that.HyperlinkOver?.ReleasePointerOver(e.Pointer);
-			that.HyperlinkOver = null;
 		};
-
-		private bool AbortHyperlinkCaptures(Pointer pointer)
-		{
-			var aborted = false;
-			foreach (var hyperlink in _hyperlinks.ToList())
-			{
-				aborted |= hyperlink.AbortPointerPressed(pointer);
-				aborted |= hyperlink.ReleasePointerOver(pointer);
-			}
-
-			aborted |= HyperlinkOver?.ReleasePointerOver(pointer) ?? false;
-			HyperlinkOver = null;
-
-			return aborted;
-		}
 
 		private readonly ObservableCollection<Hyperlink> _hyperlinks = new();
 
@@ -413,7 +366,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private void UpdateHyperlinks()
 		{
-			HyperlinkOver = null;
 			var previousHyperLinks = _hyperlinks.ToHashSet();
 			_hyperlinks.Clear();
 
@@ -431,7 +383,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			foreach (var removed in previousHyperLinks)
 			{
-				removed.AbortAllPointerState();
+				TextElementPointerInput.OnLinkRemoved(this, removed);
 			}
 		}
 
@@ -496,36 +448,47 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerPressedEvent, OnPointerPressed);
 					InsertHandler(PointerReleasedEvent, OnPointerReleased);
 					InsertHandler(PointerMovedEvent, OnPointerMoved);
-					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
+					if (IsTextSelectionEnabled)
+					{
+						// IsTextSelectionEnabled defaults to true, so its changed callback, which turns holds on, may never run.
+						EnsureContextMenuGesturesEnabled();
+					}
 				}
 				else
 				{
 					RemoveHandler(PointerPressedEvent, OnPointerPressed);
 					RemoveHandler(PointerReleasedEvent, OnPointerReleased);
 					RemoveHandler(PointerMovedEvent, OnPointerMoved);
-					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}
 		}
 
-		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
-		{
-			return FindHyperlinkAtSkia(e);
-		}
+		TextLinkPointerState? ITextLinkInputOwner.LinkPointerState => _linkPointerState;
+
+		TextLinkPointerState ITextLinkInputOwner.EnsureLinkPointerState() => _linkPointerState ??= new();
+
+		void ITextLinkInputOwner.OnLinkUnderPointerChanged() => UpdateProtectedCursor();
+
+		// Most text has no link: skip resolving the text position under the pointer.
+		Hyperlink? ITextLinkInputOwner.HitTestLink(Point point) => HasHyperlink ? HitTestLink(point) : null;
 
 		#endregion
 
 
 		public override string GetAccessibilityInnerText() => GetPlainText();
 
-		private protected override double GetActualWidth() => GetContentSize().Width;
-		private protected override double GetActualHeight() => GetContentSize().Height;
+		private protected override double GetActualWidthCore() => GetContentSize().Width;
+		private protected override double GetActualHeightCore() => GetContentSize().Height;
 
 		// CRichTextBlock::GetActualWidth/GetActualHeight report what the block layout engine
 		// measured rather than the framework's DesiredSize, so neither an explicit size on the
@@ -555,14 +518,6 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		void IThemeChangeAware.OnThemeChanged() => OnForegroundChanged();
-
-		/// <summary>
-		/// Gets the character index at the given point, searching across all paragraphs.
-		/// </summary>
-		private int GetCharacterIndexAtPoint(Point point, bool extended = false)
-		{
-			return GetCharacterIndexAtPointSkia(point, extended);
-		}
 
 		/// <summary>
 		/// Copies the current selection to the clipboard.
