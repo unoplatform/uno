@@ -115,7 +115,7 @@ public class Given_MenuBar
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 	// Injects the mouse, which would take over the real pointer on WinUI.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Flyout_Open_And_Press_On_Other_Item_Then_Press_Reaches_It()
 	{
 		var (_, items) = await Load(("File", true, 1), ("Edit", true, 1));
