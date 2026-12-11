@@ -42,6 +42,11 @@ namespace Microsoft.UI.Xaml.Controls
 		private IDisposable? _foregroundBrushChangedSubscription;
 
 		private bool _isPressed;
+
+		// The selection when a touch press found the selection flyout open, or closed it on its way in (a transient flyout
+		// passes that press on once closed, see FlyoutBase.WasDismissedBy). A tap that leaves the selection as it was
+		// just closes the flyout, rather than showing it again.
+		private Range? _selectionAtFlyoutClosingPress;
 		private Range _selectionOnPointerPressed;
 
 		private Hyperlink? _hyperlinkOver; // do not use: use HyperlinkOver instead
@@ -235,6 +240,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 			that._isPressed = true;
 
+			if (e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
+			{
+				that._selectionAtFlyoutClosingPress = that.SelectionFlyout is { } selectionFlyout && (selectionFlyout.IsOpen || selectionFlyout.WasDismissedBy(e))
+					? that.Selection
+					: null;
+			}
+
 			if (that.FindHyperlinkAt(e) is Hyperlink hyperlink)
 			{
 				if (!that.CapturePointer(e.Pointer))
@@ -319,7 +331,22 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
+				// A pan that starts with the finger on the text ends the press here, with no release to consume the record.
+				if (e.CanceledByDirectManipulation)
+				{
+					that._selectionAtFlyoutClosingPress = null;
+				}
+
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// A press the system cancels gets no release either.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is RichTextBlock that)
+			{
+				that._selectionAtFlyoutClosingPress = null;
 			}
 		};
 
@@ -499,6 +526,7 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
 				}
 				else
@@ -509,6 +537,7 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}
