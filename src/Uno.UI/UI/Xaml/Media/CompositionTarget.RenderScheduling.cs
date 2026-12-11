@@ -203,42 +203,48 @@ public partial class CompositionTarget
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(EnqueueRenderCallback)}");
 		NativeDispatcher.CheckThreadAccess();
 
-		Interlocked.Exchange(ref _shouldEnqueueRenderOnNextNativePlatformFrameRequested, true);
-
-		// Once per native frame, before a record this callback may make.
-		SampleFrameTimestamp();
-
-		lock (_renderingStateGate)
+		try
 		{
-			LogRenderState();
-			AssertRenderStateMachine();
-			if (_renderedAheadOfTime)
-			{
-				_renderedAheadOfTime = false;
-				if (_renderRequestedAfterAheadOfTimePaint)
-				{
-					_renderRequestedAfterAheadOfTimePaint = false;
-					this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(EnqueueRenderCallback)}: rendered ahead of time and got a new frame request since. Doing nothing this tick and rescheduling another tick");
-					((ICompositionTarget)this).RequestNewFrame();
-				}
-				else
-				{
-					this.LogTrace()?.Trace($"{nameof(EnqueueRenderCallback)}: rendered ahead of time and no new frame was requested since.");
-				}
-			}
-			else if (RenderRequested)
-			{
-				RenderRequested = false;
-				this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)} fired from {nameof(EnqueueRenderCallback)}");
-				Render();
-			}
-			AssertRenderStateMachine();
-			LogRenderState();
-		}
+			Interlocked.Exchange(ref _shouldEnqueueRenderOnNextNativePlatformFrameRequested, true);
 
-		// One native frame, one tick: ticking from every dispatcher pump would free-run the drivers between two
-		// vsyncs, sampling clock jitter into the motion and running a layout pass each time.
-		ArmFrameTick();
+			// Once per native frame, before a record this callback may make.
+			SampleFrameTimestamp();
+
+			lock (_renderingStateGate)
+			{
+				LogRenderState();
+				AssertRenderStateMachine();
+				if (_renderedAheadOfTime)
+				{
+					_renderedAheadOfTime = false;
+					if (_renderRequestedAfterAheadOfTimePaint)
+					{
+						_renderRequestedAfterAheadOfTimePaint = false;
+						this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(EnqueueRenderCallback)}: rendered ahead of time and got a new frame request since. Doing nothing this tick and rescheduling another tick");
+						((ICompositionTarget)this).RequestNewFrame();
+					}
+					else
+					{
+						this.LogTrace()?.Trace($"{nameof(EnqueueRenderCallback)}: rendered ahead of time and no new frame was requested since.");
+					}
+				}
+				else if (RenderRequested)
+				{
+					RenderRequested = false;
+					this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)} fired from {nameof(EnqueueRenderCallback)}");
+					Render();
+				}
+				AssertRenderStateMachine();
+				LogRenderState();
+			}
+		}
+		finally
+		{
+			// One native frame, one tick: ticking from every dispatcher pump would free-run the drivers between two
+			// vsyncs, sampling clock jitter into the motion and running a layout pass each time.
+			// Armed even when the render throws, so a reported exception does not stop the frame loop.
+			ArmFrameTick();
+		}
 	}
 
 	/// <summary>
