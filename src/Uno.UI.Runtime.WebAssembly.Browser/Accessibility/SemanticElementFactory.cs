@@ -84,7 +84,7 @@ internal static partial class SemanticElementFactory
 			SemanticElementType.Tree => CreateTreeElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.TreeItem => CreateTreeItemElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.Grid => CreateGridElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
-			SemanticElementType.GridRow => CreateGridRowElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
+			SemanticElementType.GridRow => CreateGridRowElement(peer, handle, parentHandle, index, x, y, width, height, attributes, owner, isFocusable),
 			SemanticElementType.GridCell => CreateGridCellElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.ColumnHeader => CreateColumnHeaderElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.Menu => CreateMenuElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
@@ -1007,14 +1007,13 @@ internal static partial class SemanticElementFactory
 		float width,
 		float height,
 		AriaAttributes attributes,
+		UIElement? owner,
 		bool isFocusable)
 	{
-		// aria-rowindex is 1-based. The row peer (DataGridRowAutomationPeer) does not report a
-		// position, so emit it only when one is actually known — otherwise 0, which the JS omits.
-		// (Previously this defaulted to 1, making every row announce "row 1".) The per-row index is
-		// still conveyed by each cell's aria-rowindex, sourced from IGridItemProvider.Row.
-		var rowIndex = attributes.PositionInSet is > 0 ? attributes.PositionInSet.Value : 0;
-		var (selectable, selected) = GetSelectionState(peer);
+		// A header row (a Header peer) has no cells to take a position or selection from, and nothing to refresh.
+		var isHeaderRow = peer.GetAutomationControlType() is AutomationControlType.Header;
+		AutomationPeer? firstCell = null;
+		var (rowIndex, selectable, selected) = GetGridRowState(peer, isHeaderRow ? null : owner, ref firstCell);
 
 		NativeMethods.CreateGridRowElement(
 			parentHandle,
@@ -1028,7 +1027,105 @@ internal static partial class SemanticElementFactory
 			selectable,
 			selected,
 			isFocusable);
+		if (!isHeaderRow)
+		{
+			WebAssemblyAccessibility.Instance.TrackGridItem(handle, peer, owner, isRow: true, rowIndex, 0, null, selectable, selected, firstCell);
+		}
+
 		return true;
+	}
+
+	/// <summary>
+	/// Reads a grid row's 1-based aria-rowindex and selection. The row peer (DataGridRowAutomationPeer)
+	/// reports neither a position nor the SelectionItem pattern, so both come from the row's first cell
+	/// (IGridItemProvider.Row, and a row is selected when its cells are). 0 omits the index.
+	/// </summary>
+	/// <param name="firstCell">The cell found by a previous call, reused while it is still in the row; updated when it is searched again.</param>
+	internal static (int RowIndex, bool Selectable, bool Selected) GetGridRowState(AutomationPeer peer, UIElement? owner, ref AutomationPeer? firstCell)
+	{
+		var positionInSet = AriaMapper.GetAriaAttributes(peer).PositionInSet;
+		var rowIndex = positionInSet is > 0 ? positionInSet.Value : 0;
+
+		var (selectable, selected) = GetSelectionState(peer);
+		if ((rowIndex == 0 || !selectable) && owner is not null)
+		{
+			// A recycled row keeps its cell containers, so the search only runs again once the cell left the row.
+			if (firstCell is null || !IsCellOfRow(firstCell, owner))
+			{
+				firstCell = FindFirstCellPeer(owner, 0);
+			}
+
+			if (firstCell is not null)
+			{
+				if (rowIndex == 0 && firstCell.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItem)
+				{
+					rowIndex = gridItem.Row + 1;
+				}
+
+				if (!selectable)
+				{
+					(selectable, selected) = GetSelectionState(firstCell);
+				}
+			}
+		}
+
+		return (rowIndex, selectable, selected);
+	}
+
+	private const int MaxCellDepth = 3;
+
+	private static AutomationPeer? FindFirstCellPeer(UIElement element, int depth)
+	{
+		foreach (var child in element.GetChildren())
+		{
+			var childPeer = child.GetOrCreateAutomationPeer();
+			if (childPeer?.GetPattern(PatternInterface.GridItem) is IGridItemProvider)
+			{
+				return childPeer;
+			}
+
+			if (depth < MaxCellDepth && FindFirstCellPeer(child, depth + 1) is { } nested)
+			{
+				return nested;
+			}
+		}
+
+		return null;
+	}
+
+	private static bool IsCellOfRow(AutomationPeer cell, UIElement row)
+	{
+		var current = (cell as FrameworkElementAutomationPeer)?.Owner?.GetParent() as UIElement;
+		for (var depth = 0; current is not null && depth <= MaxCellDepth; depth++)
+		{
+			if (current == row)
+			{
+				return true;
+			}
+
+			current = current.GetParent() as UIElement;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Reads a grid cell's aria-label, 1-based aria-rowindex/aria-colindex and selection.
+	/// </summary>
+	internal static (string? Label, int RowIndex, int ColIndex, bool Selectable, bool Selected) GetGridCellState(AutomationPeer peer)
+	{
+		var rowIndex = 0;
+		var colIndex = 0;
+		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItemProvider)
+		{
+			// ARIA aria-rowindex/aria-colindex are 1-based; GridItemProvider is 0-based
+			rowIndex = gridItemProvider.Row + 1;
+			colIndex = gridItemProvider.Column + 1;
+		}
+
+		var label = ResolveLabelledByIdRef(peer) is null ? AriaMapper.GetAriaAttributes(peer).Label : null;
+		var (selectable, selected) = GetSelectionState(peer);
+		return (label, rowIndex, colIndex, selectable, selected);
 	}
 
 	/// <summary>
@@ -1046,17 +1143,7 @@ internal static partial class SemanticElementFactory
 		AriaAttributes attributes,
 		bool isFocusable)
 	{
-		var rowIndex = 0;
-		var colIndex = 0;
-
-		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItemProvider)
-		{
-			// ARIA aria-rowindex/aria-colindex are 1-based; GridItemProvider is 0-based
-			rowIndex = gridItemProvider.Row + 1;
-			colIndex = gridItemProvider.Column + 1;
-		}
-
-		var (selectable, selected) = GetSelectionState(peer);
+		var (label, rowIndex, colIndex, selectable, selected) = GetGridCellState(peer);
 
 		NativeMethods.CreateGridCellElement(
 			parentHandle,
@@ -1066,12 +1153,13 @@ internal static partial class SemanticElementFactory
 			y,
 			width,
 			height,
-			attributes.Label,
+			label,
 			rowIndex,
 			colIndex,
 			selectable,
 			selected,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackGridItem(handle, peer, null, isRow: false, rowIndex, colIndex, label, selectable, selected);
 		return true;
 	}
 
