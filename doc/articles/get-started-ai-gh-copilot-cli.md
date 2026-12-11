@@ -41,7 +41,7 @@ copilot plugin marketplace add unoplatform/studio
 copilot plugin install uno-platform-studio@uno-platform
 ```
 
-For the full skill catalog, update instructions, and other installation options, see [Use the plugin in GitHub Copilot CLI](xref:Uno.PlatformStudio.Plugin.CopilotCli).
+To start the `uno-dev` agent, update the plugin, or find the list of skills, see [Use the plugin in GitHub Copilot CLI](xref:Uno.PlatformStudio.Plugin.CopilotCli).
 
 ## Next Steps
 
