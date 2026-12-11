@@ -15,7 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage;
 // After iOS offloads a picked iCloud file and brings it back, it can refuse every in-place change of the file with EEXIST, until the file is
 // replaced. A simulator has no iCloud, so these tests make the system refuse the changes of a file through a test hook, as the device did.
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_StorageFile_RefusedChanges
 {
 	private const int EEXIST = 17;
