@@ -2038,6 +2038,7 @@ internal sealed class MathParsedText : IParsedText
 				FontWeight = source.FontWeight,
 				Foreground = foreground ?? source.Foreground,
 				FlowDirection = FlowDirection.LeftToRight,
+				OwnerSetsFlowDirection = true,
 			};
 		}
 
