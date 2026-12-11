@@ -263,7 +263,7 @@ public class Given_FontFamily_List
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Listed_Family_Draws_Then_Layout_Allocates_No_More_Than_With_That_Family_Alone()
 	{
 		// Every character misses Roboto and is looked up in the list: that lookup must not allocate.
