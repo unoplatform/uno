@@ -12,7 +12,7 @@ using static Private.Infrastructure.TestServices;
 namespace Uno.UI.RuntimeTests.Tests;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 public class Given_BrowserDragDrop
 {
 	[TestMethod]
