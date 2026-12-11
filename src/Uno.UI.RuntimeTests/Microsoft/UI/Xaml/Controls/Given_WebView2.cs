@@ -466,13 +466,13 @@ public class Given_WebView2
 				try{
 					let message = {"some": ['values',"in","json",1]};
 
-					if (window.hasOwnProperty("chrome") && typeof chrome.webview !== undefined) {
+					if (window.hasOwnProperty("chrome") && typeof chrome.webview !== 'undefined') {
 						// Windows
 						chrome.webview.postMessage(message);
 					} else if (window.hasOwnProperty("unoWebView")) {
 						// Android
 						unoWebView.postMessage(JSON.stringify(message));
-					} else if (window.hasOwnProperty("webkit") && typeof webkit.messageHandlers !== undefined) {
+					} else if (window.hasOwnProperty("webkit") && typeof webkit.messageHandlers !== 'undefined') {
 						// iOS and macOS
 						webkit.messageHandlers.unoWebView.postMessage(JSON.stringify(message));
 					}
@@ -539,11 +539,11 @@ public class Given_WebView2
 				try{
 					let message = {"test": "postmessage"};
 
-					if (window.hasOwnProperty("chrome") && typeof chrome.webview !== undefined) {
+					if (window.hasOwnProperty("chrome") && typeof chrome.webview !== 'undefined') {
 						chrome.webview.postMessage(message);
 					} else if (window.hasOwnProperty("unoWebView")) {
 						unoWebView.postMessage(JSON.stringify(message));
-					} else if (window.hasOwnProperty("webkit") && typeof webkit.messageHandlers !== undefined) {
+					} else if (window.hasOwnProperty("webkit") && typeof webkit.messageHandlers !== 'undefined') {
 						webkit.messageHandlers.unoWebView.postMessage(JSON.stringify(message));
 					}
 				}
