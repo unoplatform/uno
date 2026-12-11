@@ -23,13 +23,11 @@ partial class TextBlock
 
 	// CTextBlock::GetBaselineOffset
 	//
-	// Synopsis: Gets distance to baseline of first line from top of control.
+	// Summary: Retrieve baseline offset from TextView.
 	//
-	// A plain TextBlock takes WinUI's default TextMode::DWriteLayout branch, which returns the first
-	// line's baseline straight from the layout metrics — measured from the content box, so padding is
-	// NOT included (WinUI adds padding separately, e.g. in GetActualHeight). Uno's kept ParsedText
-	// engine measures the same content box, so FirstLineBaseline matches directly (and returns 0
-	// before the first measure, matching WinUI's m_hasBeenMeasured guard).
+	// WinUI's two text paths disagree here. Its block layout (inline content, a non-default CharacterSpacing or Clip
+	// trimming) counts the top padding (ContainerNode::GetBaselineAlignmentOffset); its DirectWrite fast path (Text
+	// otherwise) doesn't. Uno lays out every TextBlock the same way, so it takes the block layout's value for all.
 	internal void GetBaselineOffset(out float pBaselineOffset)
-		=> pBaselineOffset = ParsedText.FirstLineBaseline;
+		=> pBaselineOffset = (float)LayoutView.FirstLineBaseline;
 }
