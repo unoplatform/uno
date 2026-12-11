@@ -125,6 +125,11 @@ namespace Microsoft.UI.Xaml.Controls
 			var hasListFormatting = document.HasListParagraphFormatting;
 			var renderInvalidation = document.ConsumeRenderInvalidation();
 			var block = _textBoxView.DisplayBlock;
+			if (document.TextVersion != _renderedTextVersion
+				&& global::Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(this) is global::Microsoft.UI.Xaml.Automation.Peers.RichEditBoxAutomationPeer automationPeer)
+			{
+				automationPeer.OnDocumentTextEdited(renderInvalidation, block);
+			}
 			if (!ReferenceEquals(_renderedFragmentOwner, block))
 			{
 				_renderedFragmentOwner = block;
