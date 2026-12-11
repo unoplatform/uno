@@ -10,9 +10,9 @@
 // fork tokens are read-only, so they cannot delete ours either. Artifacts are
 // not evicted under storage pressure the way Actions caches are.
 //
-// Concurrent runs can both read N-1 and both proceed, so the cap can be
-// overshot by the number of runs racing at the same moment; the per-author cap
-// bounds how much of that one author can cause.
+// Concurrent runs can all read N-1 and pass the gate. So after recording its own
+// entry, a run counts the trusted entries created before it (`rankOf`) and only
+// calls the model when that rank is still within the cap.
 
 const TOTAL_PREFIX = 'ai-review-spend-';
 const AUTHOR_PREFIX = 'ai-review-author-';
@@ -42,23 +42,42 @@ function countTrusted(artifacts, opts) {
 	return (artifacts || []).filter(a => isTrusted(a, opts)).length;
 }
 
-// Counts trusted artifacts named `name`, page by page. Returns null when there
+// Lists trusted artifacts named `name`, page by page. Returns null when there
 // are too many to page through (someone flooding the name): callers fail closed.
-async function countSpend(listPage, opts) {
-	let count = 0;
+async function listSpend(listPage, opts) {
+	const trusted = [];
 	for (let page = 1; page <= MAX_PAGES; page++) {
 		const data = await listPage(page);
 		const artifacts = Array.isArray(data?.artifacts) ? data.artifacts : [];
-		count += countTrusted(artifacts, opts);
+		trusted.push(...artifacts.filter(a => isTrusted(a, opts)));
 		if (artifacts.length < 100) {
-			return count;
+			return trusted;
 		}
 	}
 	return null;
+}
+
+async function countSpend(listPage, opts) {
+	const trusted = await listSpend(listPage, opts);
+	return trusted === null ? null : trusted.length;
+}
+
+// How many trusted entries were recorded before the one of run `runId`. If that
+// entry is not listed yet, all of them are counted as earlier (fails closed).
+function rankOf(trusted, runId) {
+	if (trusted === null) {
+		return null;
+	}
+	const own = trusted.filter(a => a.workflow_run?.id === runId).map(a => a.id);
+	if (own.length === 0) {
+		return trusted.length;
+	}
+	const ownId = Math.min(...own);
+	return trusted.filter(a => a.id < ownId).length;
 }
 
 function hasBudget(spent, budget) {
 	return spent !== null && budget > 0 && spent < budget;
 }
 
-module.exports = { utcDay, totalName, authorName, isTrusted, countTrusted, countSpend, hasBudget, MAX_PAGES };
+module.exports = { utcDay, totalName, authorName, isTrusted, countTrusted, listSpend, countSpend, rankOf, hasBudget, MAX_PAGES };

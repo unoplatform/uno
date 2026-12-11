@@ -66,12 +66,7 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 		return;
 	}
 
-	const repoId = context.payload.repository.id;
-	const defaultBranch = context.payload.repository.default_branch;
-	const spend = async name => budget.countSpend(
-		async page => (await github.request('GET /repos/{owner}/{repo}/actions/artifacts', { owner, repo, name, per_page: 100, page })).data,
-		{ name, repoId, defaultBranch },
-	);
+	const spend = async name => budget.countSpend(spendPager(github, context, name), spendOpts(context, name));
 	const day = budget.utcDay(now);
 	const spent = await spend(budget.totalName(now));
 	if (!budget.hasBudget(spent, config.dailyBudget)) {
@@ -90,6 +85,37 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 	core.setOutput('head_sha', pr.head.sha);
 	core.setOutput('spend_total_name', budget.totalName(now));
 	core.setOutput('spend_author_name', budget.authorName(now, pr.user.id));
+}
+
+function spendPager(github, context, name) {
+	const { owner, repo } = context.repo;
+	return async page => (await github.request('GET /repos/{owner}/{repo}/actions/artifacts', { owner, repo, name, per_page: 100, page })).data;
+}
+
+function spendOpts(context, name) {
+	return { name, repoId: context.payload.repository.id, defaultBranch: context.payload.repository.default_branch };
+}
+
+// The gate's count can be stale when several runs pass it at once. Our ledger
+// entries are recorded by now, so only go ahead if they rank within the caps.
+async function confirmSpend({ github, context, core, env }) {
+	const config = gates.readConfig(env);
+	const checks = [
+		[env.AI_REVIEW_SPEND_TOTAL_NAME, config.dailyBudget],
+		[env.AI_REVIEW_SPEND_AUTHOR_NAME, config.dailyPerAuthor],
+	];
+	for (const [name, cap] of checks) {
+		if (!name) {
+			continue;
+		}
+		const trusted = await budget.listSpend(spendPager(github, context, name), spendOpts(context, name));
+		const rank = budget.rankOf(trusted, context.runId);
+		if (!budget.hasBudget(rank, cap)) {
+			core.notice(`Skipping AI review: '${name}' is over its cap of ${cap} after concurrent runs (rank ${rank ?? 'unknown'}).`);
+			return false;
+		}
+	}
+	return true;
 }
 
 async function callModel({ request, apiKey, fetchImpl, core }) {
@@ -120,6 +146,10 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 	const headSha = env.AI_REVIEW_HEAD_SHA;
 	if (!Number.isSafeInteger(number) || !/^[0-9a-f]{40}$/.test(headSha || '')) {
 		throw new Error('gate outputs are missing');
+	}
+
+	if (!(await confirmSpend({ github, context, core, env }))) {
+		return;
 	}
 
 	const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
