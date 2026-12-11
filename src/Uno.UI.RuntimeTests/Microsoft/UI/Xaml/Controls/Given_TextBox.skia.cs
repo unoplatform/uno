@@ -280,7 +280,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// both back once the composition ends.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composes_Past_MaxLength_In_The_Middle_Keeps_The_Caret()
 		{
 			var SUT = await LoadFocusedForBrowserIme("abcd", maxLength: 4);
@@ -708,7 +708,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// TextCompositionChanged handler reads the composed text out of Text, after TextChanging, as it can on WinUI.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Changed_Handler_Reads_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("hi ");
@@ -738,7 +738,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// that text doesn't land in the newly focused TextBox.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_Browser_Ime_Started_Handler_Moves_Focus(bool secondAcceptsReturn)
@@ -771,7 +771,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// focused TextBox.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_Browser_Ime_Ended_Handler_Moves_Focus(bool secondAcceptsReturn)
@@ -806,7 +806,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The preedit matches the text already at its start, which must not pass for the composition being in Text.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composition_Repeats_Existing_Character()
 		{
 			var SUT = await LoadFocusedForBrowserIme("a");
@@ -833,7 +833,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// caret, and TextCompositionChanged sees all of it in Text.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composition_Extends_Existing_Text()
 		{
 			var SUT = await LoadFocusedForBrowserIme("abc@");
@@ -864,7 +864,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// which "b" is the preedit, so the composition keeps the start it was inserted at.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Caret_Moved_Inside_Preedit_Repeating_Text()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab");
@@ -890,7 +890,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The IME deletes the whole preedit and moves its caret away: the composition is left empty where the preedit was.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composition_Preedit_Emptied()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -920,7 +920,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// committed text in its place. A commit equal to the preedit needs nothing more, so the composition ends at once.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Commit_Equal_To_Preedit_Ends_At_Once()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -951,7 +951,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// already restored, so nothing is left to wait for.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_WebKit_Preedit_Removed_Before_Cancel()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab ");
@@ -978,7 +978,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// events report stay within the text.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composition_Coerced_Shorter_Than_Its_Start()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab");
@@ -1022,7 +1022,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// stays in the TextBox it was typed in. A multi-line TextBox gets a new textarea, a single-line one the same input.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_Browser_Ime_Changed_Handler_Moves_Focus(bool secondAcceptsReturn)
@@ -1059,7 +1059,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// so the composition ends with the replacement.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Same_TextBox_Refocused_During_Composition()
 		{
 			DisableAccessibility();
@@ -1105,7 +1105,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// with the removal.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Input_Detached_During_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1136,7 +1136,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// once, so the keyboard's next keystrokes build on the TextBox's text instead of on the rejected character.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composition_Rejected_By_BeforeTextChanging()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1174,7 +1174,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// input until the IME converts it, here into text within the limit, which the TextBox then takes.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Kana_Composes_Past_TextChanging_Limit()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1217,7 +1217,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// into text within MaxLength, which the TextBox then takes.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Kana_Composes_Past_MaxLength()
 		{
 			var SUT = await LoadFocusedForBrowserIme("", maxLength: 2);
@@ -1254,7 +1254,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// characters within MaxLength.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Pinyin_Reading_Past_MaxLength_Converts_Within_It()
 		{
 			var SUT = await LoadFocusedForBrowserIme("", maxLength: 4);
@@ -1293,7 +1293,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// reporting its text again unchanged, the caret moved inside the preedit, is no new edit: the composition goes on.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Filtered_Composition_Reported_Again_Stays_Open()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1321,7 +1321,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// its length, and the input still takes the TextBox's text back at once.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Same_Length_Replacement_Is_Refused()
 		{
 			var SUT = await LoadFocusedForBrowserIme("ab");
@@ -1366,7 +1366,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// read-only TextBox on WinUI.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Read_Only_TextBox_Keeps_Keyboard_And_Selection()
 		{
 			var SUT = await LoadFocusedForBrowserIme("one two");
@@ -1406,7 +1406,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// turning editable, since mobile browsers open the soft keyboard when an element takes focus.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Focus_Moves_From_Read_Only_TextBox()
 		{
 			DisableAccessibility();
@@ -1436,7 +1436,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// the focused one, since mobile browsers show or hide the soft keyboard when an element takes focus.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Read_Only_Toggled_On_Focused_TextBox()
 		{
 			var SUT = await LoadFocusedForBrowserIme("one");
@@ -1466,7 +1466,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// compositionend. Typing resumes once it is editable again.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_TextBox_Made_Read_Only_During_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1510,7 +1510,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// dispatcher runs: the caret is already back where the refused edit started, so the next one lands there.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Input_Refused_Then_Next_Key_Follows_At_Once()
 		{
 			var SUT = await LoadFocusedForBrowserIme("abc");
@@ -1544,7 +1544,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Samsung Keyboard's code-less Backspace in a PasswordBox: the browser applies it, as it does in a TextBox.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Soft_Keyboard_Backspace_Has_No_Code_In_PasswordBox()
 		{
 			DisableAccessibility();
@@ -1577,7 +1577,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// composition and typing continues at the new caret rather than at the end of the composition.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Caret_Moved_During_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1608,7 +1608,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// browser then ends the composition of the input it removed, which must not land in the newly focused TextBox.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Composition_Ends_On_Replaced_Input()
 		{
 			DisableAccessibility();
@@ -1646,7 +1646,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// make the keyboard move the caret back to the end of the word).
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Multiline_Line_Break_During_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("", acceptsReturn: true);
@@ -1680,7 +1680,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A caret move the keyboard makes in a multi-line TextBox's textarea reaches the TextBox.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Multiline_Selection_Follows_Native()
 		{
 			DisableAccessibility();
@@ -1706,7 +1706,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// what the hidden input ends up with.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Text_Set_By_TextCompositionEnded_Handler()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");
@@ -1741,7 +1741,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// compositionend and selectionchange.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Ime_Text_Cleared_During_Composition()
 		{
 			var SUT = await LoadFocusedForBrowserIme("");

@@ -628,7 +628,7 @@ public partial class Given_RichEditBox
 	// A composition goes past MaxLength. The document keeps what fits; the composition keeps its text until it ends, as a
 	// conversion IME may still bring it within MaxLength, and the input then takes the document's text.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_Past_MaxLength_Applies_At_Its_End()
 	{
 		var sut = new RichEditBox { MaxLength = 3 };
@@ -678,7 +678,7 @@ public partial class Given_RichEditBox
 	// A key composed in the middle of a full document: once the composition ends, the input takes the document's text back
 	// with the caret where the composition started.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_Past_MaxLength_In_The_Middle_Keeps_The_Caret()
 	{
 		var sut = new RichEditBox { MaxLength = 3 };
@@ -722,7 +722,7 @@ public partial class Given_RichEditBox
 
 	// Upper case keeps the length: the document's casing is reconciled when the composition ends, which goes on meanwhile.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_With_Upper_Casing_Stays_Open()
 	{
 		var sut = new RichEditBox { CharacterCasing = CharacterCasing.Upper };
@@ -755,7 +755,7 @@ public partial class Given_RichEditBox
 	// A composition starts right after protected text, so the document refuses its text: the input takes the document's
 	// text back at once, with its caret, and the composition ends.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_Refused_By_Protected_Text_Is_Written_Back()
 	{
 		var sut = new RichEditBox();
@@ -829,7 +829,7 @@ public partial class Given_RichEditBox
 	// Gboard re-opens the composition on the whole token when a letter follows it: the preedit starts before the caret,
 	// and the input event after compositionupdate puts it in the hidden input's value.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_Reopened_On_Existing_Text_Changed_Sees_The_Preedit()
 	{
 		var sut = new RichEditBox();
@@ -873,7 +873,7 @@ public partial class Given_RichEditBox
 
 	// A read-only RichEditBox makes the hidden input read-only, so the soft keyboard doesn't open for it.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Read_Only_Hidden_Input_Follows_IsReadOnly()
 	{
 		var sut = new RichEditBox { IsReadOnly = true };
