@@ -307,6 +307,13 @@ public partial class ComboBox : Selector
 					// Keep track of the former parent, so we can put the item back when the dropdown is shown
 					_selectionParentInDropdown = (itemView.GetVisualTreeParent() as IWeakReferenceProvider)?.WeakReference;
 				}
+
+				if (itemView.GetVisualTreeParent() != _contentPresenter)
+				{
+					// The view moves from its item in the dropdown to the selection box (RestoreSelectedItem puts it back):
+					// an element has one parent, so it leaves the item first.
+					itemView.RemoveFromParentElement();
+				}
 			}
 			else
 			{
@@ -373,6 +380,7 @@ public partial class ComboBox : Selector
 			&& comboBoxItem?.Content == selectionView
 			&& selectionView.GetVisualTreeParent() != dropdownParent)
 		{
+			selectionView.RemoveFromParentElement();
 			dropdownParent.AddChild(selectionView);
 		}
 	}

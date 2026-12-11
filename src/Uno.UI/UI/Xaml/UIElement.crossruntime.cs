@@ -40,6 +40,49 @@ namespace Microsoft.UI.Xaml
 		// Lets VisualTreeHelper index _children directly while no x:Load placeholder is in it (nearly always).
 		internal int _elementStubChildrenCount;
 
+		/// <summary>
+		/// The element that lists this one among its children, if any. Within Uno, only <see cref="AddChild"/> parents an
+		/// element's visual to another element's visual (and <see cref="RemoveChild"/> or <see cref="ClearChildren"/> takes it
+		/// out), so a null visual parent, the common case, answers with one field read.
+		/// </summary>
+		/// <remarks>
+		/// A parent that was garbage-collected without removing its children no longer holds anything: its visual, which
+		/// this one still references, is let go here (as WinUI's collection destructor clears its children's association).
+		/// </remarks>
+		internal UIElement GetParentElement()
+		{
+			if (_visual?.Parent is not { } parentVisual)
+			{
+				return null;
+			}
+
+			if (parentVisual.Owner is { } owner)
+			{
+				if (owner.Target is UIElement parent)
+				{
+					return parent;
+				}
+
+				if (!owner.IsAlive)
+				{
+					parentVisual.Children.Remove(_visual);
+				}
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// Whether an element lists this one among its children (see <see cref="GetParentElement"/>).
+		/// </summary>
+		internal bool IsChildOfElement => GetParentElement() is not null;
+
+		/// <summary>
+		/// Removes this element from the element that lists it among its children, if any: the first step of moving it
+		/// to another parent.
+		/// </summary>
+		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+
 		// A child added again to the parent it already has is listed twice (WinUI throws); removals from that parent then
 		// keep finding the first entry. Rare, so kept outside the element: null unless it ever happened.
 		private static ConditionalWeakTable<UIElement, object> _parentsWithDuplicateChildren;

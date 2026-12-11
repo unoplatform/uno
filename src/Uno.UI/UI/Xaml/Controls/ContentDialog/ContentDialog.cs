@@ -1,6 +1,7 @@
 ﻿#pragma warning disable 67
 
 using System;
+using System.Collections.Specialized;
 using System.Threading.Tasks;
 
 using Uno.Client;
@@ -206,6 +207,7 @@ namespace Microsoft.UI.Xaml.Controls
 					m_isShowing = false;
 					_popup.IsOpen = false;
 					_popup.Child = null;
+					ReturnToHost();
 					UpdateVisualState();
 					Closed?.Invoke(this, new ContentDialogClosedEventArgs(result));
 
@@ -306,6 +308,7 @@ namespace Microsoft.UI.Xaml.Controls
 					PrepareContent();
 				}
 
+				LeaveHostWhileShown();
 				_popup.Child = this;
 
 				m_isShowing = true;
@@ -325,6 +328,96 @@ namespace Microsoft.UI.Xaml.Controls
 					return await _tcs.Task;
 				}
 			});
+
+		// Uno specific: WinUI shows a dialog that is in the visual tree where it is (it moves only the dialog's layout root
+		// into its popup: PlacementMode.TransplantedRootInPopup). Uno shows the whole dialog in its popup, so a dialog that
+		// an element lists among its children leaves it while shown (an element has one parent) and goes back on hide.
+		// The host lets go of the dialog if, while it is shown, a panel host is cleared (as WinUI's Clear() would take the
+		// dialog out of it) or a content host's property stops naming the dialog. Siblings added to or removed from a panel
+		// host don't concern it: it goes back next to the sibling it was before. Uno's Clear() raises the removal of the
+		// remaining children, so a removal that empties the panel counts as a clear; a Clear() of a panel that held only
+		// the dialog changes nothing Uno can observe, so the dialog goes back into that panel.
+		private WeakReference<UIElement> _hostWhileShown;
+		private int _indexInHost;
+		private UIElement _siblingAfterInHost;
+		private bool _hostChangedWhileShown;
+
+		private void LeaveHostWhileShown()
+		{
+			if (GetParentElement() is not { } host)
+			{
+				return;
+			}
+
+			_hostWhileShown = new WeakReference<UIElement>(host);
+			_hostChangedWhileShown = false;
+			if (host is Panel panel)
+			{
+				_indexInHost = panel.Children.IndexOf(this);
+				_siblingAfterInHost = _indexInHost + 1 < panel.Children.Count ? panel.Children[_indexInHost + 1] : null;
+				panel.Children.RemoveAt(_indexInHost);
+				panel.Children.CollectionChanged += OnHostChildrenChanged;
+			}
+			else
+			{
+				// Only the visual leaves: a content host's property keeps naming the dialog, which tells on return whether the host still wants it.
+				_indexInHost = host.GetChildren().IndexOf(this);
+				host.RemoveChild(this);
+			}
+		}
+
+		private void OnHostChildrenChanged(object sender, NotifyCollectionChangedEventArgs e)
+		{
+			if (e.Action == NotifyCollectionChangedAction.Reset
+				|| e.Action == NotifyCollectionChangedAction.Remove && sender is UIElementCollection { Count: 0 })
+			{
+				_hostChangedWhileShown = true;
+			}
+		}
+
+		private void ReturnToHost()
+		{
+			if (_hostWhileShown is null)
+			{
+				return;
+			}
+
+			var hostRef = _hostWhileShown;
+			var siblingAfter = _siblingAfterInHost;
+			_hostWhileShown = null;
+			_siblingAfterInHost = null;
+			if (!hostRef.TryGetTarget(out var host))
+			{
+				return;
+			}
+
+			if (host is Panel panel)
+			{
+				panel.Children.CollectionChanged -= OnHostChildrenChanged;
+			}
+
+			var hostWantsDialog = !_hostChangedWhileShown && host switch
+			{
+				Border border => border.Child == this,
+				ContentPresenter presenter => presenter.Content == this,
+				UserControl userControl => userControl.Content == this,
+				_ => true,
+			};
+			if (!hostWantsDialog || IsChildOfElement)
+			{
+				return;
+			}
+
+			if (host is Panel returnPanel)
+			{
+				var index = siblingAfter is not null ? returnPanel.Children.IndexOf(siblingAfter) : -1;
+				returnPanel.Children.Insert(index >= 0 ? index : Math.Min(_indexInHost, returnPanel.Children.Count), this);
+			}
+			else
+			{
+				host.AddChild(this, Math.Min(_indexInHost, host.GetChildren().Count));
+			}
+		}
 
 		public event TypedEventHandler<ContentDialog, ContentDialogClosedEventArgs> Closed;
 
