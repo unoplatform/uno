@@ -347,6 +347,7 @@ internal sealed partial class TextBoxCore
 	// Tapping a box that was already focused re-shows the keyboard the user may have hidden, as WinUI does from
 	// OnTappedCore; a drag (selecting, or panning) is no tap, so it doesn't. A tap that focuses the box already shows
 	// it through the focus change.
+	// Like CTextBoxBase::OnTapped (TextBoxBase.cpp), the tap is then handled, focused or not, so ancestors ignore it.
 	internal void OnTapped(TappedRoutedEventArgs args)
 	{
 #if __SKIA__
@@ -355,6 +356,30 @@ internal sealed partial class TextBoxCore
 			NotifyFocusedAgain();
 		}
 #endif
+
+		args.Handled = true;
+	}
+
+	// TextBox::ValidateEvent (TextBox_Partial.cpp): an event from the delete button isn't the text's.
+	internal bool IsFromDeleteButton(RoutedEventArgs args)
+		=> IsFromPart(_deleteButton?.GetTarget(), args);
+
+	// As WinUI's ValidateEvent: the original source is the part or one of its visual descendants
+	// (DependencyObject::IsAncestorOf counts the element itself).
+	internal static bool IsFromPart(UIElement? part, RoutedEventArgs args)
+	{
+		if (part is null || args.OriginalSource is not FrameworkElement source)
+		{
+			return false;
+		}
+
+		DependencyObject? current = source;
+		while (current is not null && current != part)
+		{
+			current = VisualTreeHelper.GetParent(current);
+		}
+
+		return current == part;
 	}
 
 	// Entry points for hooks whose caller stayed on the control.

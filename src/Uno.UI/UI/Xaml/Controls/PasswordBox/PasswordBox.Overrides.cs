@@ -34,7 +34,11 @@ partial class PasswordBox
 	{
 		base.OnTapped(e);
 
-		_core.OnTapped(e);
+		// As PasswordBox::OnTapped (PasswordBox_Partial.cpp): a tap on the reveal button stays unhandled.
+		if (!TextBoxCore.IsFromPart(_revealButton, e))
+		{
+			_core.OnTapped(e);
+		}
 	}
 
 	protected override void OnDoubleTapped(DoubleTappedRoutedEventArgs args)
