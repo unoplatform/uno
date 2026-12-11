@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Uno.UI.Xaml.Core;
@@ -149,6 +150,8 @@ partial class ListBox
 	protected override void OnKeyDown(KeyRoutedEventArgs args)
 	{
 		var handled = false;
+		VirtualKeyModifiers nModifierKeys;
+		var mode = SelectionMode.Single;
 		var newFocusedIndex = -1;
 
 		base.OnKeyDown(args);
@@ -159,19 +162,32 @@ partial class ListBox
 		}
 
 		var key = args.Key;
-		// TODO Uno: WinUI reads the global keyboard state (CoreImports::Input_GetKeyboardModifiers), which injected keys don't update.
-		var nModifierKeys = args.KeyboardModifiers;
+#if HAS_UNO
+		// TODO Uno: injected keys don't update the key state GetKeyboardModifiers reads, so the event's modifiers are used.
+		using var modifiersScope = SetCurrentInputModifiers(args.KeyboardModifiers);
+#endif
 
 		switch (key)
 		{
 			case VirtualKey.Enter:
+				{
+					// TODO: Query for accepts return attached property when bug#99090 is fixed
+					var acceptsReturn = true;
+					if (!acceptsReturn)
+					{
+						break;
+					}
+				}
+				goto case VirtualKey.Space;
 			case VirtualKey.Space:
-				if (VirtualKeyModifiers.Menu != (nModifierKeys & VirtualKeyModifiers.Menu))
+				nModifierKeys = GetKeyboardModifiers();
+				if (VirtualKeyModifiers.Menu != (nModifierKeys &
+					(VirtualKeyModifiers.Menu | VirtualKeyModifiers.Menu)))
 				{
 					// KeyRoutedEventArgs.OriginalSource (used by WPF) isn't available in Silverlight; use FocusManager.GetFocusedElement instead
 					if (args.OriginalSource is ListBoxItem spListBoxItem)
 					{
-						HandleItemSelection(spListBoxItem, false, nModifierKeys);
+						HandleItemSelection(spListBoxItem, false);
 						handled = true;
 					}
 				}
@@ -194,8 +210,10 @@ partial class ListBox
 				}
 				break;
 			case VirtualKey.A:
-				if (SelectionMode != SelectionMode.Single)
+				mode = SelectionMode;
+				if (mode != SelectionMode.Single)
 				{
+					nModifierKeys = GetKeyboardModifiers();
 					if (VirtualKeyModifiers.Control ==
 						(nModifierKeys & VirtualKeyModifiers.Control))
 					{
@@ -230,7 +248,8 @@ partial class ListBox
 			newFocusedIndex = Math.Min(newFocusedIndex, (int)nCount - 1);
 			if (0 <= newFocusedIndex)
 			{
-				var mode = SelectionMode;
+				mode = SelectionMode;
+				nModifierKeys = GetKeyboardModifiers();
 
 				if (mode == SelectionMode.Extended &&
 					(VirtualKeyModifiers.Shift ==
@@ -274,33 +293,50 @@ partial class ListBox
 		}
 	}
 
-#if HAS_UNO // TODO Uno: stands in for OnSelectorItemClicked: SelectorItem focuses itself on pointer release before calling
-	// this, and SetExpectingGotFocusEventFromParentInteraction isn't ported.
-	internal override void OnItemClicked(int clickedIndex, VirtualKeyModifiers modifiers)
+	// Handler for when a ListBoxItem is clicked
+	// allows different behavior based on the current SelectionMode
+	internal override bool OnSelectorItemClicked(SelectorItem pSelectorItem)
 	{
-		if (ContainerFromIndex(clickedIndex) is ListBoxItem spListBoxItem)
+		bool pFocused;
+
+		if (pSelectorItem is ListBoxItem spListBoxItem)
 		{
-			HandleItemSelection(spListBoxItem, true, modifiers);
+			var alreadyHasFocus = spListBoxItem.HasFocus();
+
+			pFocused = spListBoxItem.Focus(FocusState.Pointer);
+
+			if (pFocused)
+			{
+				HandleItemSelection(spListBoxItem, true);
+			}
+
+			pFocused = spListBoxItem.HasFocus();
+			if (pFocused && !alreadyHasFocus)
+			{
+				spListBoxItem.SetExpectingGotFocusEventFromParentInteraction(true);
+			}
 		}
 		else
 		{
-			base.OnItemClicked(clickedIndex, modifiers);
+			pFocused = base.OnSelectorItemClicked(pSelectorItem);
 		}
+
+		return pFocused;
 	}
-#endif
 
 	// Select item(s) based on current selection mode
 	private void HandleItemSelection(
 		ListBoxItem pListBoxItem,
-		bool isMouseSelection,
-		// TODO Uno: the modifiers come with the input event, see OnKeyDown.
-		VirtualKeyModifiers nModifierKeys)
+		bool isMouseSelection)
 	{
 		var mode = SelectionMode;
+
+		VirtualKeyModifiers nModifierKeys;
 
 		switch (mode)
 		{
 			case SelectionMode.Single:
+				nModifierKeys = GetKeyboardModifiers();
 				if (VirtualKeyModifiers.Control ==
 					(nModifierKeys & VirtualKeyModifiers.Control))
 				{
@@ -317,6 +353,7 @@ partial class ListBox
 				break;
 
 			case SelectionMode.Extended:
+				nModifierKeys = GetKeyboardModifiers();
 				if ((VirtualKeyModifiers.Shift ==
 					(nModifierKeys & VirtualKeyModifiers.Shift)) &&
 					(VirtualKeyModifiers.Control ==
@@ -359,8 +396,7 @@ partial class ListBox
 				var spContainer = ContainerFromIndex((int)itemIndex);
 				if (spContainer is ListBoxItem spListBoxItem)
 				{
-					// TODO Uno: ListBoxItem::ChangeVisualState isn't ported, so nothing picks Selected or SelectedUnfocused from IsSelectionActive yet.
-					spListBoxItem.UpdateVisualState(true);
+					spListBoxItem.ChangeVisualStateFromOwner(true);
 				}
 			}
 		}
@@ -442,6 +478,9 @@ partial class ListBox
 				break;
 		}
 	}
+
+	// Create ListBoxAutomationPeer to represent the ListBox.
+	protected override AutomationPeer OnCreateAutomationPeer() => new ListBoxAutomationPeer(this);
 
 	/// <summary>
 	/// Causes the object to scroll into view.

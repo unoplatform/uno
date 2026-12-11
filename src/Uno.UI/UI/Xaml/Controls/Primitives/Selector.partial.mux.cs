@@ -1234,7 +1234,7 @@ partial class Selector
 
 	// Called when a SelectorItem is clicked
 	// Allows subclasses (e.g. ListBox) to change behavior
-	private protected virtual bool OnSelectorItemClicked(SelectorItem pSelectorItem)
+	internal virtual bool OnSelectorItemClicked(SelectorItem pSelectorItem)
 	{
 		var bIsSelected = true;
 
