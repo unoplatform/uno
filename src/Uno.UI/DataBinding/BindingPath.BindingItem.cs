@@ -36,6 +36,8 @@ namespace Uno.UI.DataBinding
 				AllowPrivateMembers = 1 << 1,
 				IsDependencyProperty = 1 << 2,
 				IsDependencyPropertyValueSet = 1 << 3,
+				HasSource = 1 << 4,
+				IsSourceUnset = 1 << 5,
 			}
 
 			public BindingItem(BindingItem next, string property) :
@@ -133,7 +135,12 @@ namespace Uno.UI.DataBinding
 
 			private void OnDataContextChanged()
 			{
-				if (DataContext != null)
+				var source = DataContext;
+
+				SetFlag(source is not null, Flags.HasSource);
+				SetFlag(source == DependencyProperty.UnsetValue, Flags.IsSourceUnset);
+
+				if (source != null)
 				{
 					ClearCachedGetters();
 					if (_propertyChanged.Disposable != null)
@@ -292,6 +299,37 @@ namespace Uno.UI.DataBinding
 
 				return GetSourceValue(_valueGetter!);
 			}
+
+			/// <summary>
+			/// Whether a source was assigned, even if it has been collected since: it is only held weakly.
+			/// </summary>
+			internal bool HasSource => (_flags & Flags.HasSource) != 0;
+
+			/// <summary>
+			/// Whether the assigned source is <see cref="DependencyProperty.UnsetValue"/>: the previous step had nothing to read.
+			/// </summary>
+			internal bool IsSourceUnset => (_flags & Flags.IsSourceUnset) != 0;
+
+			/// <summary>
+			/// Whether the member cannot be found on the type of the assigned source.
+			/// </summary>
+			internal bool IsMemberUnresolved
+			{
+				get
+				{
+					BuildValueGetter();
+
+					return _valueGetter is { } getter && BindingPropertyHelper.IsUnresolvedMember(getter);
+				}
+			}
+
+			/// <summary>
+			/// The type of the source the member cannot be found on, the first time it is reported for that type.
+			/// </summary>
+			internal Type? ReportUnresolvedMember()
+				=> _valueGetter is { } getter && BindingPropertyHelper.TryReportUnresolvedMember(getter)
+					? _dataContextType
+					: null;
 
 			private object? GetSourceValue(ValueGetterHandler getter)
 			{
