@@ -30,6 +30,9 @@ internal sealed class SkottieLottieRenderer : ILottieRenderer
 		private readonly object _gate = new();
 		private readonly InvalidationController _invalidationController = new();
 		private SkiaSharp.Skottie.Animation? _animation;
+		// The fallback's raster target, kept while the area keeps its size: a playing animation renders every frame.
+		private SKSurface? _surface;
+		private int _surfaceWidth, _surfaceHeight;
 
 		public SkottieLottieAnimation(SkiaSharp.Skottie.Animation animation)
 		{
@@ -68,11 +71,15 @@ internal sealed class SkottieLottieRenderer : ILottieRenderer
 				// own backend mint a native texture from the pixels — a foreign texture wouldn't be accepted by DrawImage.
 				var width = Math.Max(1, (int)Math.Ceiling(area.Width));
 				var height = Math.Max(1, (int)Math.Ceiling(area.Height));
-				var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
-				using var surface = SKSurface.Create(info);
-				if (surface is null)
+				if (_surface is not { } surface || _surfaceWidth != width || _surfaceHeight != height)
 				{
-					return;
+					_surface?.Dispose();
+					_surface = surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+					if (surface is null)
+					{
+						return;
+					}
+					(_surfaceWidth, _surfaceHeight) = (width, height);
 				}
 
 				surface.Canvas.Clear(SKColors.Transparent);
@@ -103,6 +110,8 @@ internal sealed class SkottieLottieRenderer : ILottieRenderer
 				_invalidationController.End();
 				_animation.Dispose();
 				_animation = null;
+				_surface?.Dispose();
+				_surface = null;
 			}
 		}
 	}
