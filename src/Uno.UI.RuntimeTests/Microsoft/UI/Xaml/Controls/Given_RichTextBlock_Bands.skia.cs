@@ -26,7 +26,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 // records again only where it touches them, and an overflow element's page has bands of its own.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 public class Given_RichTextBlock_Bands
 {
 	private static readonly string[] Latin = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi aliquip ex ea commodo consequat".Split(' ');
