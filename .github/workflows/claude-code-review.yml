@@ -26,7 +26,8 @@
 #      persist credentials. Third-party-free: only `actions/*`, pinned by SHA.
 #   6. Gates: drafts, `pr-reviewer-muted` label, size limit (one short comment),
 #      daily budget overall and per author (an artifact ledger that only
-#      default-branch runs count toward; see budget.js).
+#      default-branch runs count toward, re-checked after recording so runs
+#      racing each other can't overshoot it; see budget.js).
 # Settings: repo variables AI_REVIEW_DAILY_BUDGET (default 40, 0 disables),
 # AI_REVIEW_DAILY_PER_AUTHOR (5), AI_REVIEW_MAX_CHANGED_LINES (1500),
 # AI_REVIEW_MAX_CHANGED_FILES (100), AI_REVIEW_MODEL (claude-sonnet-5-5).
@@ -127,6 +128,10 @@ jobs:
           AI_REVIEW_PR_NUMBER: ${{ steps.gate.outputs.pr_number }}
           AI_REVIEW_HEAD_SHA: ${{ steps.gate.outputs.head_sha }}
           AI_REVIEW_MODEL: ${{ vars.AI_REVIEW_MODEL }}
+          AI_REVIEW_DAILY_BUDGET: ${{ vars.AI_REVIEW_DAILY_BUDGET }}
+          AI_REVIEW_DAILY_PER_AUTHOR: ${{ vars.AI_REVIEW_DAILY_PER_AUTHOR }}
+          AI_REVIEW_SPEND_TOTAL_NAME: ${{ steps.gate.outputs.spend_total_name }}
+          AI_REVIEW_SPEND_AUTHOR_NAME: ${{ steps.gate.outputs.spend_author_name }}
         with:
           script: |
             const { review } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ai-review/run.js`);
