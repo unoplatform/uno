@@ -429,7 +429,7 @@ public class Given_TextBlock_Bidi
 	[DataRow(0x1D, FlowDirection.RightToLeft)]
 	[DataRow(0x1E, FlowDirection.LeftToRight)]
 	[DataRow(0x1E, FlowDirection.RightToLeft)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew font.
 	public async Task When_Information_Separator_Between_Hebrew_Words(int separator, FlowDirection flowDirection)
 	{
 		var sut = CreateTextBlock(flowDirection, R("אבג", Colors.Red), R(((char)separator).ToString(), Colors.Green), R("דהו", Colors.Blue));
@@ -454,7 +454,7 @@ public class Given_TextBlock_Bidi
 	[DataRow(0x1C, FlowDirection.LeftToRight)]
 	[DataRow(0x1E, FlowDirection.LeftToRight)]
 	[DataRow(0x1E, FlowDirection.RightToLeft)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew font.
 	public async Task When_Information_Separator_Before_Hebrew(int separator, FlowDirection flowDirection)
 	{
 		// One paragraph, whose first strong character is Latin, so "def" stays right of the Hebrew word. Had the separator
@@ -599,7 +599,7 @@ public class Given_TextBlock_Bidi
 	[TestMethod]
 	// WinUI ends the override at the separator, as at a paragraph separator, so "d!" is drawn right of "c" there. ICU reads
 	// the separator as a segment separator, which doesn't end it.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Override_Spans_Information_Separator()
 	{
 		var sut = CreateTextBlock(
