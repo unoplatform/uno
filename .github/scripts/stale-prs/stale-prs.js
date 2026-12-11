@@ -76,11 +76,15 @@ function isBotActor(actor, botLogins) {
 	return botLogins.some(b => b.toLowerCase() === login);
 }
 
-function isBotCommit(event, botLogins) {
-	const author = event.author || {};
-	const name = author.name || '';
-	const email = author.email || '';
+function isBotIdentity(identity, botLogins) {
+	const name = (identity && identity.name) || '';
+	const email = (identity && identity.email) || '';
 	return /\[bot\]/i.test(name) || /\[bot\]/i.test(email) || botLogins.some(b => b.toLowerCase() === name.toLowerCase());
+}
+
+// Bot cherry-picks (master-sync) keep the human author, so the committer has to be checked too.
+function isBotCommit(event, botLogins) {
+	return isBotIdentity(event.author, botLogins) || isBotIdentity(event.committer, botLogins);
 }
 
 // Returns { at, by } for each human activity in a REST timeline, ignoring bots and the stale label itself.
@@ -98,6 +102,7 @@ function humanActivities(timeline, options) {
 			continue;
 		}
 
+		// The timeline has no push time, so this is the committer date: pushing old, un-rebased commits does not count.
 		if (e.event === 'committed') {
 			const at = (e.committer && e.committer.date) || (e.author && e.author.date);
 			if (at && !isBotCommit(e, o.botLogins)) {
@@ -108,7 +113,7 @@ function humanActivities(timeline, options) {
 
 		if (e.event === 'line-commented') {
 			for (const c of e.comments || []) {
-				if (!isBotActor(c.user, o.botLogins)) {
+				if (c.user && c.created_at && !isBotActor(c.user, o.botLogins)) {
 					result.push({ at: new Date(c.created_at), by: c.user.login });
 				}
 			}
@@ -152,7 +157,7 @@ function hasLabel(pr, name) {
 	return (pr.labels || []).some(l => (typeof l === 'string' ? l : l.name).toLowerCase() === name.toLowerCase());
 }
 
-// Decides what to do with one open PR: 'none' | 'mark' | 'unmark' | 'close'.
+// Decides what to do with one open PR: 'none' | 'mark' | 'unmark' | 'relabel' | 'close'.
 function decide(pr, timeline, now, options) {
 	const o = { ...DEFAULT_OPTIONS, ...options };
 	const isStale = hasLabel(pr, o.staleLabel);
@@ -163,9 +168,17 @@ function decide(pr, timeline, now, options) {
 	}
 
 	const last = lastHumanActivity(pr, timeline, o);
+	const idleDays = (now - last) / DAY_MS;
 
 	if (isStale) {
-		const labeledAt = staleLabeledAt(timeline, o.staleLabel) || new Date(pr.updated_at);
+		const labeledAt = staleLabeledAt(timeline, o.staleLabel);
+		if (!labeledAt) {
+			// Nothing dates the label (`updated_at` is bumped by bots); re-applying it starts the close window today.
+			return idleDays >= o.daysBeforeStale
+				? { action: 'relabel', reason: 'stale label has no labeled event' }
+				: { action: 'unmark', reason: `human activity on ${last.toISOString()}` };
+		}
+
 		if (last > labeledAt) {
 			return { action: 'unmark', reason: `human activity on ${last.toISOString()}` };
 		}
@@ -176,10 +189,30 @@ function decide(pr, timeline, now, options) {
 			: { action: 'none', reason: `stale for ${Math.floor(staleDays)} days` };
 	}
 
-	const idleDays = (now - last) / DAY_MS;
 	return idleDays >= o.daysBeforeStale
 		? { action: 'mark', reason: `no human activity since ${last.toISOString()}` }
 		: { action: 'none', reason: `idle for ${Math.floor(idleDays)} days` };
+}
+
+// API writes per action, so maxOperations caps writes rather than PRs.
+const ACTION_WRITES = Object.freeze({ mark: 2, unmark: 1, relabel: 2, close: 2 });
+
+async function apply(github, o, owner, repo, pr, action) {
+	const issue = { owner, repo, issue_number: pr.number };
+	if (action === 'mark') {
+		// Label first: if the comment then fails, the notice is lost rather than posted twice.
+		await github.rest.issues.addLabels({ ...issue, labels: [o.staleLabel] });
+		await github.rest.issues.createComment({ ...issue, body: staleMessage(o) });
+	} else if (action === 'unmark') {
+		await github.rest.issues.removeLabel({ ...issue, name: o.staleLabel });
+	} else if (action === 'relabel') {
+		await github.rest.issues.removeLabel({ ...issue, name: o.staleLabel });
+		await github.rest.issues.addLabels({ ...issue, labels: [o.staleLabel] });
+	} else if (action === 'close') {
+		// Close first, so a failed comment is never posted again on the next run.
+		await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
+		await github.rest.issues.createComment({ ...issue, body: closeMessage(o) });
+	}
 }
 
 // Whether a PR is worth a timeline fetch at all: it must be old enough to go stale, or already stale.
@@ -191,7 +224,7 @@ function isCandidate(pr, now, options) {
 async function run({ github, context, core, options = {}, now = new Date() }) {
 	const o = { ...DEFAULT_OPTIONS, ...options };
 	const { owner, repo } = context.repo;
-	const summary = { mark: [], unmark: [], close: [], skipped: [] };
+	const summary = { mark: [], unmark: [], relabel: [], close: [], skipped: [], failed: [] };
 	let operations = 0;
 
 	const prs = await github.paginate(github.rest.pulls.list, {
@@ -207,48 +240,52 @@ async function run({ github, context, core, options = {}, now = new Date() }) {
 	core.info(`${prs.length} open PRs, ${candidates.length} old enough to check.`);
 
 	for (const pr of candidates) {
-		const timeline = await github.paginate(github.rest.issues.listEventsForTimeline, {
-			owner,
-			repo,
-			issue_number: pr.number,
-			per_page: 100,
-		});
+		try {
+			const timeline = await github.paginate(github.rest.issues.listEventsForTimeline, {
+				owner,
+				repo,
+				issue_number: pr.number,
+				per_page: 100,
+			});
 
-		const { action, reason } = decide(pr, timeline, now, o);
-		if (action === 'none') {
-			continue;
-		}
+			const { action, reason } = decide(pr, timeline, now, o);
+			if (action === 'none') {
+				continue;
+			}
 
-		if (operations >= o.maxOperations) {
-			summary.skipped.push(pr.number);
-			continue;
-		}
+			if (operations + ACTION_WRITES[action] > o.maxOperations) {
+				summary.skipped.push(pr.number);
+				continue;
+			}
 
-		core.info(`#${pr.number}: ${action} (${reason})${o.dryRun ? ' [dry run]' : ''}`);
-		summary[action].push(pr.number);
-		operations++;
+			if (action === 'relabel') {
+				core.warning(`#${pr.number}: ${reason}; re-applying it so the close window starts today.`);
+			}
 
-		if (o.dryRun) {
-			continue;
-		}
+			core.info(`#${pr.number}: ${action} (${reason})${o.dryRun ? ' [dry run]' : ''}`);
+			summary[action].push(pr.number);
+			operations += ACTION_WRITES[action];
 
-		const issue = { owner, repo, issue_number: pr.number };
-		if (action === 'mark') {
-			await github.rest.issues.addLabels({ ...issue, labels: [o.staleLabel] });
-			await github.rest.issues.createComment({ ...issue, body: staleMessage(o) });
-		} else if (action === 'unmark') {
-			await github.rest.issues.removeLabel({ ...issue, name: o.staleLabel });
-		} else if (action === 'close') {
-			await github.rest.issues.createComment({ ...issue, body: closeMessage(o) });
-			await github.rest.pulls.update({ owner, repo, pull_number: pr.number, state: 'closed' });
+			if (!o.dryRun) {
+				await apply(github, o, owner, repo, pr, action);
+			}
+		} catch (error) {
+			core.warning(`#${pr.number}: failed, moving on: ${error.message}`);
+			summary.failed.push(pr.number);
 		}
 	}
 
 	if (summary.skipped.length > 0) {
-		core.warning(`Hit maxOperations (${o.maxOperations}); ${summary.skipped.length} PRs left for the next run: ${summary.skipped.join(', ')}`);
+		core.warning(`Hit maxOperations (${o.maxOperations} writes); ${summary.skipped.length} PRs left for the next run: ${summary.skipped.join(', ')}`);
 	}
 
-	core.info(`Marked ${summary.mark.length}, unmarked ${summary.unmark.length}, closed ${summary.close.length}.`);
+	core.info(`Marked ${summary.mark.length}, unmarked ${summary.unmark.length}, relabeled ${summary.relabel.length}, closed ${summary.close.length}.`);
+
+	// Every PR got its turn; fail the run so broken ones don't go unnoticed.
+	if (summary.failed.length > 0) {
+		throw new Error(`${summary.failed.length} PRs failed: ${summary.failed.join(', ')}`);
+	}
+
 	return summary;
 }
 
