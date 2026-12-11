@@ -929,6 +929,11 @@ namespace Microsoft.UI.Xaml
 			InvokeOnLaunched();
 		}
 
+		// Only a font file can have a manifest beside it: a family name such as "Segoe UI" parses as a relative URI, whose
+		// ".manifest" sibling can't be built into a Uri.
+		internal static bool TryGetFontFileUri(string fontFamily, [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Uri? uri)
+			=> Uri.TryCreate(fontFamily, UriKind.Absolute, out uri);
+
 		private static async Task PreloadFonts()
 		{
 			try
@@ -936,7 +941,7 @@ namespace Microsoft.UI.Xaml
 				var symbolsFontTask = FontFamilyHelper.PreloadAsync(new FontFamily(FeatureConfiguration.Font.SymbolsFont), FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 
 				var textFontManifestSuccess = false;
-				if (Uri.TryCreate(FeatureConfiguration.Font.DefaultTextFontFamily, UriKind.RelativeOrAbsolute, out var uri))
+				if (TryGetFontFileUri(FeatureConfiguration.Font.DefaultTextFontFamily, out var uri))
 				{
 					try
 					{
