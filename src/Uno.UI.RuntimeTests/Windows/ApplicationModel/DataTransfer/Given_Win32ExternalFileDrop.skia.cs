@@ -25,7 +25,7 @@ namespace Uno.UI.RuntimeTests.Tests;
 // Drives the window's OLE drop target in-process, the way DoDragDrop calls it, with the formats Explorer and Outlook offer.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 public class Given_Win32ExternalFileDrop
 {
 	private const string Content = "Dropped file content";
