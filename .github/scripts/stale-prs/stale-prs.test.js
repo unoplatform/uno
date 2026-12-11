@@ -76,6 +76,30 @@ test('human commits and force pushes count, bot ones do not', () => {
 	assert.equal(stale.decide(pr(), [humanPush], NOW).action, 'none');
 });
 
+test('human commits cherry-picked by a bot do not count', () => {
+	const cherryPick = {
+		event: 'committed',
+		author: { name: 'Jane', email: 'jane@example.com', date: daysAgo(80) },
+		committer: { name: 'github-actions[bot]', email: '41898282+github-actions[bot]@users.noreply.github.com', date: daysAgo(3) },
+	};
+
+	assert.equal(stale.decide(pr(), [cherryPick], NOW).action, 'mark');
+	assert.equal(stale.decide(pr({ labels: [{ name: 'stale' }] }), [labeled('stale', appBot('github-actions[bot]'), 11), cherryPick], NOW).action, 'close');
+});
+
+test('a rebase unmarks a stale PR, pushing old commits does not', () => {
+	const stalePr = pr({ labels: [{ name: 'stale' }] });
+	const label = labeled('stale', appBot('github-actions[bot]'), 11);
+	const commit = committedDays => ({
+		event: 'committed',
+		author: { name: 'Jane', email: 'jane@example.com', date: daysAgo(90) },
+		committer: { name: 'Jane', email: 'jane@example.com', date: daysAgo(committedDays) },
+	});
+
+	assert.equal(stale.decide(stalePr, [label, commit(1)], NOW).action, 'unmark');
+	assert.equal(stale.decide(stalePr, [label, commit(90)], NOW).action, 'close');
+});
+
 test('reviews and review threads by humans count', () => {
 	const review = { event: 'reviewed', user: human('reviewer'), submitted_at: daysAgo(5) };
 	assert.equal(stale.decide(pr(), [review], NOW).action, 'none');
@@ -85,6 +109,12 @@ test('reviews and review threads by humans count', () => {
 
 	const thread = { event: 'line-commented', comments: [{ user: human('reviewer'), created_at: daysAgo(5) }] };
 	assert.equal(stale.decide(pr(), [thread], NOW).action, 'none');
+});
+
+test('review comments from deleted users are skipped', () => {
+	const thread = { event: 'line-commented', comments: [{ user: null, created_at: daysAgo(5) }] };
+
+	assert.equal(stale.decide(pr(), [thread], NOW).action, 'mark');
 });
 
 test('mentions, subscriptions and cross-references are not activity', () => {
@@ -134,6 +164,13 @@ test('the latest stale label event wins', () => {
 	];
 
 	assert.equal(stale.decide(pr({ labels: [{ name: 'stale' }] }), timeline, NOW).action, 'none');
+});
+
+test('a stale label without a labeled event is re-dated, not timed by updated_at', () => {
+	const stalePr = pr({ labels: [{ name: 'stale' }], updated_at: daysAgo(0) });
+
+	assert.equal(stale.decide(stalePr, [], NOW).action, 'relabel');
+	assert.equal(stale.decide(stalePr, [comment(human('contributor'), 5)], NOW).action, 'unmark');
 });
 
 test('exempt labels skip a PR and clear an existing stale label', () => {
@@ -189,6 +226,7 @@ test('run marks, unmarks and closes through the API', async () => {
 		pr({ number: 2, labels: [{ name: 'stale' }] }),
 		pr({ number: 3, labels: [{ name: 'stale' }] }),
 		pr({ number: 4, created_at: daysAgo(5) }),
+		pr({ number: 5, labels: [{ name: 'stale' }] }),
 	];
 	const timelines = {
 		2: [labeled('stale', appBot('github-actions[bot]'), 15)],
@@ -201,9 +239,10 @@ test('run marks, unmarks and closes through the API', async () => {
 	assert.deepEqual(summary.mark, [1]);
 	assert.deepEqual(summary.close, [2]);
 	assert.deepEqual(summary.unmark, [3]);
+	assert.deepEqual(summary.relabel, [5]);
 	assert.deepEqual(
 		calls.map(c => `${c.name}#${c.params.issue_number ?? c.params.pull_number}`),
-		['addLabels#1', 'createComment#1', 'createComment#2', 'pulls.update#2', 'removeLabel#3'],
+		['addLabels#1', 'createComment#1', 'pulls.update#2', 'createComment#2', 'removeLabel#3', 'removeLabel#5', 'addLabels#5'],
 	);
 });
 
@@ -216,7 +255,31 @@ test('run respects dryRun and maxOperations', async () => {
 	assert.equal(dry.calls.length, 0);
 
 	const capped = fakeGitHub(prs, {});
-	const cappedSummary = await stale.run({ github: capped.github, context, core, now: NOW, options: { maxOperations: 2 } });
+	const cappedSummary = await stale.run({ github: capped.github, context, core, now: NOW, options: { maxOperations: 5 } });
 	assert.deepEqual(cappedSummary.mark, [1, 2]);
 	assert.deepEqual(cappedSummary.skipped, [3]);
+	assert.equal(capped.calls.length, 4);
+});
+
+test('run keeps going past a failing PR and fails at the end', async () => {
+	const prs = [pr({ number: 1 }), pr({ number: 2 })];
+	const { github, calls } = fakeGitHub(prs, {});
+	github.rest.issues.addLabels = async params => {
+		if (params.issue_number === 1) {
+			throw new Error('secondary rate limit');
+		}
+		calls.push({ name: 'addLabels', params });
+		return {};
+	};
+	const warnings = [];
+
+	await assert.rejects(
+		stale.run({ github, context, core: { info() {}, warning: w => warnings.push(w) }, now: NOW }),
+		/1 PRs failed: 1/,
+	);
+	assert.deepEqual(
+		calls.map(c => `${c.name}#${c.params.issue_number}`),
+		['addLabels#2', 'createComment#2'],
+	);
+	assert.match(warnings[0], /#1: failed/);
 });
