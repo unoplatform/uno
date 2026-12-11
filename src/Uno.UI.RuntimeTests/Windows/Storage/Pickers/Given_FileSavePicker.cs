@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Pickers;
 // makes UIKit drop the export sheet's presentation, or close the sheet, or dismiss the sheet as app code would. [GitHubWorkItem] is on each
 // test: it only applies to methods.
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_FileSavePicker
 {
 	private static readonly TimeSpan _sheetTimeout = TimeSpan.FromSeconds(30);

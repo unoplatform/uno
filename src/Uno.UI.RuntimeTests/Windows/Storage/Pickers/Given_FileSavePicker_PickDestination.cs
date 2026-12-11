@@ -18,7 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Pickers;
 // the user picks, at pick time. The sheet itself needs a user, so the tests end it as the user would: they move the file to a folder of
 // their own, as the picker does when the user saves there, or cancel it. [GitHubWorkItem] is on each test: it only applies to methods.
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_FileSavePicker_PickDestination
 {
 	private static readonly TimeSpan _sheetTimeout = TimeSpan.FromSeconds(30);
