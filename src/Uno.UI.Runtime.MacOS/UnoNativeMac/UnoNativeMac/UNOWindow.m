@@ -1089,15 +1089,16 @@ VirtualKeyModifiers get_modifiers(NSEventModifierFlags mods)
 
 UniChar get_unicode(NSEvent *event)
 {
-    UniCharCount count = 1;
-    UniChar unicode[count];
-    CGEventKeyboardGetUnicodeString(event.CGEvent, count, &count, unicode);
+    // Some keys (F17-F20, the JIS keys) produce no character: the call then returns count = 0 and writes nothing.
+    UniChar unicode[1] = { 0 };
+    UniCharCount count = 0;
+    CGEventKeyboardGetUnicodeString(event.CGEvent, 1, &count, unicode);
 #if DEBUG
     if (count > 1) {
         NSLog(@"get_unicode - more than one unicode character returned");
     }
 #endif
-    return unicode[0];
+    return count > 0 ? unicode[0] : 0;
 }
 
 static window_mouse_callback_fn_ptr window_mouse_event;
