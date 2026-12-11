@@ -13,7 +13,8 @@
                 "exclude": [
                     "**/includes/**",
                     "articles/external/uno.samples/**",
-                    "articles/external/studio/**"
+                    "articles/external/studio/**",
+                    "articles/external/studio-docs/Agent/toc.yml"
                 ]
             },
             {
