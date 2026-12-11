@@ -377,7 +377,27 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// TODO Uno: WinUI also calls this when a DirectManipulation starts (ListViewBase_Partial.cpp:988); Uno relies on the Holding Canceled gesture.
+		/// <summary>
+		/// Clears the hold look of the list when the given item is the one held, e.g. when it is recycled during the hold.
+		/// </summary>
+		/// <remarks>
+		/// Its gesture is then dropped without a Holding Canceled. WinUI also keeps the hold state on leave, but clears it when
+		/// a DirectManipulation starts, which Uno doesn't (see below); without this, the other items would stay in their hold look.
+		/// </remarks>
+		internal void ClearHoldingStateOf(ListViewBaseItem item)
+		{
+			if (m_tpHoldingItem == item)
+			{
+				var wasHolding = m_isHolding;
+				ClearHoldingState();
+				if (wasHolding)
+				{
+					ChangeSelectorItemsVisualState(true);
+				}
+			}
+		}
+
+		// TODO Uno: WinUI also calls this when a DirectManipulation starts (ListViewBase_Partial.cpp:988); Uno relies on the Holding Canceled gesture and on ClearHoldingStateOf at recycle.
 		internal void ClearHoldingState()
 		{
 			if (m_tpHoldingItem is { } holdingItem)
