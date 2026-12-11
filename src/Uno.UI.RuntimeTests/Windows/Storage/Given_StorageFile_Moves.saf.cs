@@ -13,7 +13,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 {
 	// Storage Access Framework files and folders, on files the app owns: a provider's would need the user to pick them.
 	[TestClass]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	public class Given_StorageFile_Moves_Saf : Given_StorageFile_Moves_Base
 	{
 		protected override Task<StorageFolder> CreateFolderAsync()

@@ -12,7 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage
 {
 	// File System Access files and folders, in the browser's origin private file system: the pickers' would need a user gesture.
 	[TestClass]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public class Given_StorageFile_Moves_BrowserFileSystem : Given_StorageFile_Moves_Base
 	{
 		protected override bool SupportsIsEqual => false;
