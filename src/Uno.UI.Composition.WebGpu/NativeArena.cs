@@ -1,7 +1,7 @@
 // Native memory for what a recording or a frame keeps until it is released: allocated by bumping a pointer, freed
 // all at once. The GC never traces or copies it, which is the point -- a recording lives until its visual repaints,
 // so anything it holds on the managed heap survives a collection and is copied into an older generation.
-#nullable disable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
