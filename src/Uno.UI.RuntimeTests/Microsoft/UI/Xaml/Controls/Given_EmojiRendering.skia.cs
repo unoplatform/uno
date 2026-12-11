@@ -25,7 +25,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 // (U+1F440 EYES is mostly black and white). Never exact colours or positions, which depend on the font's version.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 public class Given_EmojiRendering
 {
 	private const double FontSize = 32;

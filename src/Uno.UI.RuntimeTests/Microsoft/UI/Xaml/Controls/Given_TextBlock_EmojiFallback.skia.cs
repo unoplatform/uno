@@ -85,7 +85,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Emoji_Font_Loaded_Then_Coverage_Matches_Its_Cmap()
 	{
 		var font = (await GetEmojiFont(16)).FontHandle;
@@ -112,7 +112,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Emoji_Fallback_Loads_Shapes_And_Renders_Zwj_Cluster()
 	{
 		const string emoji = "\U0001F469\U0001F3FD\u200D\U0001F4BB"; // woman technologist, medium skin tone
@@ -146,7 +146,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Emoji_Font_Used_At_Several_Sizes_Then_Its_File_Is_Loaded_Once()
 	{
 		var provider = new CountingProvider(FontProvider.Current);
@@ -161,7 +161,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Emoji_Font_Fetched_Then_Its_Bytes_Are_Read_Once()
 	{
 		var before = GC.GetAllocatedBytesForCurrentThread();
@@ -207,7 +207,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[DataRow("not a font", DisplayName = "the response isn't a font")]
 	[DataRow("404", DisplayName = "an error status")]
 	public async Task When_Emoji_Font_Fails_Then_A_Symbol_That_A_Text_Font_Has_Is_Drawn_With_It(string how)
@@ -277,7 +277,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Emoji_Response_Is_Not_A_Font_Then_It_Fails_Once_Where_It_Is_Loaded()
 	{
 		// Used as it arrives, as a text font is: bytes that aren't a font fail to load, logged once, and aren't asked for again.
@@ -336,7 +336,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Fallback_Family_Named_Before_It_Is_Fetched_Then_It_Still_Loads()
 	{
 		// Noto Sans Tifinagh: a fallback family nothing else here needs, so it hasn't been fetched yet.
