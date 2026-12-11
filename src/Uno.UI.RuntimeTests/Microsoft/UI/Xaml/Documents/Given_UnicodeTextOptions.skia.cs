@@ -302,7 +302,7 @@ public partial class Given_UnicodeTextOptions
 	[TestMethod]
 	[Timeout(120_000)]
 	// About 127,000 layouts: 2 s on Skia Desktop (Win32), but 17 s on WASM and more on a phone.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public void When_Any_Character_Between_Words()
 	{
 		for (var c = 0; c <= 0xFFFF; c++)
