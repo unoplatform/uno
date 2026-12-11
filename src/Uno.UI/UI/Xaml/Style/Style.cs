@@ -4,12 +4,12 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Uno.Foundation.Logging;
 using Uno.UI;
+using Uno.UI.DataBinding;
 
 namespace Microsoft.UI.Xaml
 {
@@ -42,8 +42,18 @@ namespace Microsoft.UI.Xaml
 		/// The xaml scope in force at the time the Style was created.
 		/// </summary>
 		private readonly XamlScope _xamlScope;
-		private Dictionary<object, SetterBase>? _settersMap;
-		private SetterBase[]? _flattenedSetters;
+		private Dictionary<object, DeclaredSetter>? _settersMap;
+		private DeclaredSetter[]? _flattenedSetters;
+
+		/// <summary>
+		/// A setter of the flattened hierarchy, with the style that declares it.
+		/// </summary>
+		private readonly struct DeclaredSetter(SetterBase setter, Style owner)
+		{
+			public SetterBase Setter { get; } = setter;
+
+			public Style Owner { get; } = owner;
+		}
 
 		public Style()
 		{
@@ -79,11 +89,11 @@ namespace Microsoft.UI.Xaml
 			BasedOn?.Seal();
 		}
 
-		private bool TryGetAdjustedSetter(DependencyPropertyValuePrecedences baseValueSource, DependencyObject dependencyObject, SetterBase originalSetter, [NotNullWhen(true)] out SetterBase? adjustedSetter)
+		private bool TryGetAdjustedSetter(DependencyPropertyValuePrecedences baseValueSource, DependencyObject dependencyObject, SetterBase originalSetter, out DeclaredSetter adjustedSetter)
 		{
 			if (originalSetter is not Setter { Property: { } property })
 			{
-				adjustedSetter = null;
+				adjustedSetter = default;
 				return false;
 			}
 
@@ -95,7 +105,7 @@ namespace Microsoft.UI.Xaml
 				// In Uno, we use >= instead because our precedence enum is opposite order of WinUI's one.
 				if (baseValueSource >= oldBaseValueSource)
 				{
-					adjustedSetter = null;
+					adjustedSetter = default;
 					return false;
 				}
 			}
@@ -122,8 +132,32 @@ namespace Microsoft.UI.Xaml
 				return true;
 			}
 
-			adjustedSetter = null;
+			adjustedSetter = default;
 			return false;
+		}
+
+		/// <summary>
+		/// Applies a setter in the XAML scope of the style that declares it, so its resource keys resolve where that style
+		/// is declared (as WinUI resolves them when it parses the style), not in the scope of the style applying it:
+		/// an explicit style's setter applied by the built-in style, or a BasedOn style's setter from another dictionary.
+		/// </summary>
+		private void ApplySetter(in DeclaredSetter declared, DependencyObject o)
+		{
+			if (declared.Owner == this)
+			{
+				declared.Setter.ApplyTo(o);
+				return;
+			}
+
+			ResourceResolver.PushNewScope(declared.Owner._xamlScope);
+			try
+			{
+				declared.Setter.ApplyTo(o);
+			}
+			finally
+			{
+				ResourceResolver.PopScope();
+			}
 		}
 
 		internal void ApplyTo(DependencyObject o, DependencyPropertyValuePrecedences precedence)
@@ -159,16 +193,16 @@ namespace Microsoft.UI.Xaml
 						{
 							try
 							{
-								if (TryGetAdjustedSetter(precedence, o, _flattenedSetters[i], out var adjustedSetter))
+								if (TryGetAdjustedSetter(precedence, o, _flattenedSetters[i].Setter, out var adjustedSetter))
 								{
 									using (o.OverrideLocalPrecedence(DependencyPropertyValuePrecedences.Style))
 									{
-										adjustedSetter.ApplyTo(o);
+										ApplySetter(adjustedSetter, o);
 									}
 								}
 								else
 								{
-									_flattenedSetters[i].ApplyTo(o);
+									ApplySetter(_flattenedSetters[i], o);
 								}
 							}
 							catch (Exception ex)
@@ -220,9 +254,9 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		internal bool TryGetPropertyValue(DependencyProperty dp, out object? value)
+		internal bool TryGetPropertyValue(DependencyProperty dp, DependencyObject target, out object? value)
 		{
-			if (EnsureSetterMap().TryGetValue(dp, out var setter) && setter.TryGetSetterValue(out value) && value != DependencyProperty.UnsetValue)
+			if (EnsureSetterMap().TryGetValue(dp, out var declared) && TryGetSetterValue(declared, target, out value) && value != DependencyProperty.UnsetValue)
 			{
 				return true;
 			}
@@ -232,14 +266,45 @@ namespace Microsoft.UI.Xaml
 		}
 
 		/// <summary>
+		/// Reads a setter's value as applying it to <paramref name="target"/> resolves it.
+		/// </summary>
+		/// <remarks>
+		/// A {ThemeResource} setter's value comes from the target's tree once applied (the resource bindings walk that
+		/// <see cref="ApplyTo"/> ends with, as WinUI resolves it), so it is read the same way. Anything else is read in
+		/// the declaring style's scope, which is always pushed: the ambient scope of a read is not the declaring one, even
+		/// when the setter is this style's own.
+		/// </remarks>
+		private static bool TryGetSetterValue(in DeclaredSetter declared, DependencyObject target, out object? value)
+		{
+			if (declared.Setter is Setter { ThemeResourceKey: { } key, Property: { } property } setter
+				&& (setter.ResourceBindingUpdateReason & ResourceUpdateReason.ThemeResource) != 0
+				&& target is FrameworkElement element
+				&& ResourceResolver.TryElementTreeRetrieval(key, setter.ThemeResourceContext, element, out var resolved))
+			{
+				value = BindingPropertyHelper.Convert(property.Type, resolved);
+				return true;
+			}
+
+			ResourceResolver.PushNewScope(declared.Owner._xamlScope);
+			try
+			{
+				return declared.Setter.TryGetSetterValue(out value);
+			}
+			finally
+			{
+				ResourceResolver.PopScope();
+			}
+		}
+
+		/// <summary>
 		/// Creates a flattened list of setter methods for the whole hierarchy of
 		/// styles.
 		/// </summary>
-		private IDictionary<object, SetterBase> EnsureSetterMap()
+		private Dictionary<object, DeclaredSetter> EnsureSetterMap()
 		{
 			if (_settersMap == null)
 			{
-				_settersMap = new Dictionary<object, SetterBase>();
+				_settersMap = new Dictionary<object, DeclaredSetter>();
 
 				EnumerateSetters(this, _settersMap);
 
@@ -252,7 +317,7 @@ namespace Microsoft.UI.Xaml
 		/// <summary>
 		/// Enumerates all the styles for the complete hierarchy.
 		/// </summary>
-		private static void EnumerateSetters(Style style, Dictionary<object, SetterBase> map)
+		private static void EnumerateSetters(Style style, Dictionary<object, DeclaredSetter> map)
 		{
 			style.Seal();
 
@@ -273,7 +338,7 @@ namespace Microsoft.UI.Xaml
 						{
 							throw new InvalidOperationException("Property must be set on Setter used in Style"); // TODO: We should also support Setter.Target inside Style https://docs.microsoft.com/en-us/uwp/api/windows.ui.xaml.setter#remarks
 						}
-						map[s.Property] = setter;
+						map[s.Property] = new(setter, style);
 					}
 				}
 			}

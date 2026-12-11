@@ -854,6 +854,27 @@ namespace Uno.UI
 				|| TrySystemResourceRetrieval(resourceKey, out value);
 		}
 
+		/// <summary>
+		/// Resolves a key from <paramref name="owner"/>'s position as the load-time resource bindings walk does: the
+		/// resources of the element and its ancestors, then the owning application's or the top-level resources, in the
+		/// owner's theme.
+		/// </summary>
+		internal static bool TryElementTreeRetrieval(in SpecializedResourceDictionary.ResourceKey resourceKey, object context, FrameworkElement owner, out object value)
+		{
+			using var themeScope = CoreServices.Instance.ScopeRequestedThemeForSubTree(ThemeResolution.ResolveOwnerTheme(owner));
+
+			foreach (var dictionary in owner.EnumerateResourceDictionaries(includeAppResources: false))
+			{
+				if (dictionary.TryGetValue(resourceKey, out value, shouldCheckSystem: false))
+				{
+					return true;
+				}
+			}
+
+			return TryOwningApplicationRetrieval(resourceKey, context, owner, out value, out _)
+				|| TryTopLevelRetrieval(resourceKey, context, out value);
+		}
+
 		private static Application FindContentHostApplication(DependencyObject owner)
 		{
 			object candidate = owner;
