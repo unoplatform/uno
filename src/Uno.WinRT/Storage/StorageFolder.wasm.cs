@@ -16,9 +16,6 @@ namespace Windows.Storage
 	{
 		private static TaskCompletionSource<bool> _storageInitialized = new TaskCompletionSource<bool>();
 
-		internal void MakePersistent()
-			=> MakePersistent(this);
-
 		private static async Task TryInitializeStorage()
 		{
 			if (typeof(StorageFolder).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
