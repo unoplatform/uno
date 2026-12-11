@@ -150,7 +150,7 @@ public class Given_DrawingBackend_Allocations
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // the browser's queue writes aren't batched
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // the browser's queue writes aren't batched
 	public async Task When_A_Submit_Writes_More_Than_The_Upload_Cap_Then_It_Is_Staged_In_Parts()
 	{
 		var factory = await LoadFactory();
