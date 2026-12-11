@@ -14,6 +14,12 @@ To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.De
 
 This change is tracked by [issue #26577](https://github.com/unoplatform/uno/issues/26577).
 
+### Composition visuals can't be inserted while they have a parent
+
+`VisualCollection.InsertAtTop`, `InsertAtBottom`, `InsertAbove` and `InsertBelow` now throw an `ArgumentException`, as on WinUI, when the visual already has a parent, including when it is already in the same collection. Previously the visual was added anyway and could be drawn in two places. To move a visual to another container, or to bring it to the front of its own, call `Remove` on its current collection before inserting it again.
+
+This change is tracked by [issue #26955](https://github.com/unoplatform/uno/issues/26955).
+
 ### `Uno.WinUI.GooglePlay` no longer references Play Core
 
 `Uno.WinUI.GooglePlay` (the `GooglePlay` Uno Feature) now depends on `Xamarin.Google.Android.Play.Review` instead of the deprecated `Xamarin.Google.Android.Play.Core`, which Google Play Console flags as incompatible with `targetSdkVersion` 34 and higher. No code change is needed for [in-app reviews](xref:Uno.Features.StoreContext).

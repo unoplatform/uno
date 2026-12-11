@@ -69,6 +69,7 @@ public class Given_ContainerVisual
 		parent1.Children.InsertAtTop(child);
 		Assert.IsTrue(child.TotalMatrix.IsIdentity);
 
+		parent1.Children.Remove(child);
 		parent2.Children.InsertAtTop(child);
 		Assert.IsFalse(child.TotalMatrix.IsIdentity);
 	}
