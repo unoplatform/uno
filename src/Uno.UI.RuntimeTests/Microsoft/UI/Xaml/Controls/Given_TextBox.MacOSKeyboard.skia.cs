@@ -23,7 +23,7 @@ public partial class Given_TextBox
 	// Cmd+X and Cmd+V are left out, as they would change the pasteboard.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23644")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23646")]
 	[DataRow("TextBox", "a", (ushort)0, 0UL, false, "abca", false)]
@@ -111,7 +111,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23646")]
 	public async Task When_MacOS_Function_Key_Handled_In_KeyDown()
 	{
@@ -142,7 +142,7 @@ public partial class Given_TextBox
 	// keys it doesn't, for which macOS still gives a control code.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23646")]
 	[DataRow("Backspace", (ushort)51, 0UL, "\b")]
 	[DataRow("Tab", (ushort)48, 0UL, "\t")]
@@ -175,7 +175,7 @@ public partial class Given_TextBox
 	// A sign-in form: Return in the PasswordBox moves focus on, without marking the key handled.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23644")]
 	public async Task When_MacOS_Return_Moves_Focus_From_PasswordBox()
 	{
@@ -202,7 +202,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23646")]
 	public async Task When_MacOS_Tab_In_RichEditBox()
 	{
@@ -227,7 +227,7 @@ public partial class Given_TextBox
 	// A help key: an F1 accelerator handles the key, so a focused TextBox stays silent.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23646")]
 	public async Task When_MacOS_Function_Key_Is_KeyboardAccelerator()
 	{
@@ -257,7 +257,7 @@ public partial class Given_TextBox
 	// A PC keyboard's menu key requests the context menu, as on Windows, and the menu it opens keeps the key silent.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23646")]
 	public async Task When_MacOS_Menu_Key_Requests_Context_Menu()
 	{
