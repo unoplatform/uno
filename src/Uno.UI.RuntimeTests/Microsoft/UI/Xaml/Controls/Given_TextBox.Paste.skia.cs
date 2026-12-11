@@ -103,7 +103,7 @@ public class Given_TextBox_Paste
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27039")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 	[DataRow("0", "\U0001F468\u200D\U0001F469x", "0\U0001F468\u200D", DisplayName = "Room for half a joined emoji")]
 	[DataRow("01", "\U0001F468\u200D\U0001F469x", "01\U0001F468\u200D", DisplayName = "Room for less than half a joined emoji")]
 	public Task When_Pasted_Text_Is_Shortened_Within_A_Joined_Emoji(string text, string pasted, string expectedText)
@@ -209,7 +209,7 @@ public class Given_TextBox_Paste
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[DataRow("text/html", "<img>", "0123", 1, 2, DisplayName = "No text, an image")]
 	[DataRow("text/plain", "ab", "0ab3", 3, 0, DisplayName = "Text")]
 	[DataRow("text/plain", "", "03", 1, 0, DisplayName = "Empty text")]
@@ -236,7 +236,7 @@ public class Given_TextBox_Paste
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_The_Semantic_Element_Pastes_No_Text()
 	{
 		try
@@ -263,7 +263,7 @@ public class Given_TextBox_Paste
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25998")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_The_Browser_Pastes_No_Text_Into_A_RichEditBox()
 	{
 		try
