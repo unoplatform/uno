@@ -333,7 +333,12 @@ namespace Microsoft.UI.Xaml.Controls
 			var text = GetPlainTextContent();
 			var oldText = text;
 			var historyKind = global::Microsoft.UI.Text.TextHistoryKind.None;
-			var rtl = _textBoxView.DisplayBlock.ParsedText.IsBaseDirectionRightToLeft;
+			// Left and Right swap in a right-to-left paragraph: the one at the caret's active end, decided for each press, as on
+			// WinUI (measured by hand: at a boundary between paragraphs of opposite directions, whose ends sit on the same side,
+			// the caret alternates between them).
+			var activeEnd = Math.Clamp(selectionStart + selectionLength, 0, text.Length);
+			var rtl = args.Key is VirtualKey.Left or VirtualKey.Right
+				&& Document.GetRange(activeEnd, activeEnd).ParagraphFormat.RightToLeft == global::Microsoft.UI.Text.FormatEffect.On;
 
 			switch (args.Key)
 			{
@@ -653,12 +658,17 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				var insertedLength = 0;
-				RunWithDeferredSelectionSync(() => insertedLength = Document.ReplaceRange(
-					start,
-					end,
-					insert,
-					checkTextLimit: false,
-					historyKind: historyKind));
+				var paragraphDirection = GetInputParagraphDirection(start, end, insert);
+				RunWithDeferredSelectionSync(() =>
+				{
+					SetParagraphDirection(start, start, paragraphDirection);
+					insertedLength = Document.ReplaceRange(
+						start,
+						end,
+						insert,
+						checkTextLimit: false,
+						historyKind: historyKind);
+				});
 				var inputStateVersionBeforeSelection = _interactiveInputStateVersion;
 				var targetSelection = (start: start + insertedLength, length: 0, selectionEndsAtTheStart: false);
 				var selectionWillChange = _selection != targetSelection;
@@ -854,8 +864,10 @@ namespace Microsoft.UI.Xaml.Controls
 			try
 			{
 				var insertedLength = 0;
+				var paragraphDirection = GetInputParagraphDirection(diff.Start, oldEnd, insert);
 				RunWithDeferredSelectionSync(() =>
 				{
+					SetParagraphDirection(diff.Start, diff.Start, paragraphDirection);
 					insertedLength = Document.ReplaceRange(
 						diff.Start,
 						oldEnd,
@@ -1343,9 +1355,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			// During BatchDisplayUpdates the logical document/selection may advance while the DisplayBlock
-			// intentionally still contains the previous text. Clamp only the rendered range until the batch
-			// is applied; the TOM selection remains unchanged.
-			var displayedLength = displayBlock.Text?.Length ?? 0;
+			// intentionally still shows the previous text. Clamp only the rendered range until the batch
+			// is applied; the TOM selection remains unchanged. The display block holds no text of its own
+			// (its layout reads the document), so the clamp is the length last rendered.
+			var displayedLength = _renderedTextLength;
 			var renderedStart = Math.Clamp(_selection.start, 0, displayedLength);
 			var renderedEnd = Math.Clamp(_selection.start + _selection.length, renderedStart, displayedLength);
 			displayBlock.Selection = new TextBlock.Range(renderedStart, renderedEnd);
