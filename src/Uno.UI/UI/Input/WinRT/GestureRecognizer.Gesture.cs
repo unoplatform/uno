@@ -33,6 +33,8 @@ namespace Windows.UI.Input
 			private DispatcherQueueTimer? _holdingTimer;
 			private HoldingState? _holdingState;
 			private readonly object? _source;
+			private readonly ulong _pressId = _currentPressId;
+			private readonly bool _isDoubleTapEnabled;
 			private bool _isPartOfDoubleTap;
 
 			public ulong PointerIdentifier { get; }
@@ -59,11 +61,12 @@ namespace Windows.UI.Input
 				private set;
 			}
 
-			public Gesture(GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint down, bool isPartOfDoubleTap, object? source)
+			public Gesture(GestureRecognizer recognizer, global::Microsoft.UI.Input.PointerPoint down, bool isDoubleTapEnabled, bool isPartOfDoubleTap, object? source)
 			{
 				_recognizer = recognizer;
 				_source = source;
-				Settings = recognizer._gestureSettings & GestureSettingsHelper.SupportedGestures; // Keep only flags of supported gestures, so we can more quickly disable us if possible
+				_isDoubleTapEnabled = isDoubleTapEnabled;
+				Settings = recognizer.GetPressSettings(isDoubleTapEnabled, source);
 
 				Down = down;
 				PointerIdentifier = GetPointerIdentifier(down);
@@ -82,8 +85,22 @@ namespace Windows.UI.Input
 				// on Down for a double tap instead of the Up.
 				if (TryRecognizeMultiTap())
 				{
-					IsCompleted = true;
 					IsDoubleTap = true;
+					if (_recognizer._gestureSettings.HasFlag(GestureSettings.DoubleTap))
+					{
+						// An element that listens to DoubleTapped: its double-tap ends the gesture of the press, as it always did.
+						IsCompleted = true;
+					}
+					else
+					{
+						// A double-tap from IsDoubleTapEnabled alone: the press is no tap, but it can still be held (touch right-tap and context menu).
+						_isPartOfDoubleTap = true;
+						PreventGestures(GestureSettings.Tap | GestureSettings.DoubleTap);
+						if (!IsCompleted && SupportsHolding())
+						{
+							StartHoldingTimer();
+						}
+					}
 				}
 				else if (SupportsHolding())
 				{
@@ -191,8 +208,11 @@ namespace Windows.UI.Input
 					}
 
 					// Note: Up cannot be 'null' here!
-					_recognizer._lastSingleTap = (PointerIdentifier, Up!.Timestamp, Up.Position);
+					// Like WinUI, which resets an element's tracker when its IsDoubleTapEnabled changes (ElementGestureTracker::SetConfiguration),
+					// a tap made while double-taps were disabled doesn't start one.
+					_recognizer._lastSingleTap = _isDoubleTapEnabled ? (PointerIdentifier, Up!.Timestamp, Up.Position) : default;
 					_recognizer._lastSingleTapSource = _source;
+					_recognizer._lastSingleTapPressId = _isDoubleTapEnabled ? _pressId : 0;
 
 					if (Settings.HasFlag(GestureSettings.Tap))
 					{

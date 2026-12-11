@@ -257,7 +257,7 @@ internal partial class InputManager
 					result += _manager.Raise(
 						Event,
 						new VisualTreeHelper.Branch(reRouted.From, reRouted.To),
-						new PointerRoutedEventArgs(reRouted.Args.CoreArgs, reRouted.To) { CanBubbleNatively = false });
+						new PointerRoutedEventArgs(reRouted.Args.CoreArgs, reRouted.To) { CanBubbleNatively = false, PressId = reRouted.Args.PressId });
 				}
 
 				return result;

@@ -134,11 +134,12 @@ namespace Windows.UI.Input
 		}
 
 		public void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value)
-			=> ProcessDownEvent(value, isPartOfDoubleTap: false, source: null);
+			=> ProcessDownEvent(value, isDoubleTapEnabled: true, isPartOfDoubleTap: false, source: null);
 
+		/// <param name="isDoubleTapEnabled">False when the element under the pointer doesn't allow this press to make a double-tap, whatever the <see cref="GestureSettings"/>.</param>
 		/// <param name="isPartOfDoubleTap">Whether this press is the second press of a double-tap of two presses on the same element that another recognizer raises.</param>
 		/// <param name="source">An identity of the element the press hit, compared by reference, which must not keep the element alive. Null (an app-owned recognizer) never makes a double-tap one of the same element.</param>
-		internal void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value, bool isPartOfDoubleTap, object source)
+		internal void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value, bool isDoubleTapEnabled, bool isPartOfDoubleTap, object source)
 		{
 			// Must be evaluated before the manipulation is updated below, as a press which lands while the
 			// manipulation is coasting aborts it.
@@ -155,19 +156,30 @@ namespace Windows.UI.Input
 			}
 
 			// Create a Gesture responsible to recognize single-pointer gestures
-			var gesture = new Gesture(this, value, isPartOfDoubleTap, source);
-			if (gesture.IsDoubleTap)
+			var gesture = new Gesture(this, value, isDoubleTapEnabled, isPartOfDoubleTap, source);
+#if IS_UNO_UI_PROJECT
+			if (Owner is global::Microsoft.UI.Xaml.UIElement { IsActiveInVisualTree: false })
+			{
+				// A handler of the gesture (DoubleTapped) removed the owner from the live tree: it keeps nothing of the press, not even a ManipulationStarting.
+				gesture.ProcessComplete();
+				return;
+			}
+#endif
+
+			if (gesture.IsDoubleTap && gesture.IsCompleted)
 			{
 				if (previousGesture != null)
 				{
 					_gestures.Remove(value.Pointer);
 				}
-
-				return;
 			}
-			_gestures[value.Pointer] = gesture;
+			else
+			{
+				_gestures[value.Pointer] = gesture;
+			}
 
-			// Create or update a Manipulation responsible to recognize multi-pointer and drag gestures
+			// Create or update a Manipulation responsible to recognize multi-pointer and drag gestures.
+			// Also for the second press of a double-tap: tap, then a quick press and drag still drags.
 			if (_isManipulationOrDragEnabled)
 			{
 				Manipulation.AddPointer(this, value);
@@ -304,6 +316,28 @@ namespace Windows.UI.Input
 		#region Tap (includes DoubleTap and RightTap)
 		private (ulong id, ulong ts, Point position) _lastSingleTap;
 		private object _lastSingleTapSource;
+		private ulong _lastSingleTapPressId;
+
+		// Counts the presses dispatched to UIElements, any pointer, as a tap may pair only with the press right after it.
+		// Not by timestamp: injected presses can share one.
+		[ThreadStatic]
+		private static ulong _currentPressId;
+
+		/// <summary>
+		/// Forgets the last tap, so that the next press can't pair with it into a double-tap.
+		/// </summary>
+		internal void ForgetLastTap()
+		{
+			_lastSingleTap = default;
+			_lastSingleTapSource = null;
+			_lastSingleTapPressId = 0;
+		}
+
+		/// <summary>
+		/// Numbers a press dispatched to the UIElements, once per press.
+		/// </summary>
+		internal static ulong OnElementPress(ulong pressId)
+			=> pressId is 0 ? ++_currentPressId : pressId;
 
 		public event TypedEventHandler<GestureRecognizer, TappedEventArgs> Tapped;
 		public event TypedEventHandler<GestureRecognizer, RightTappedEventArgs> RightTapped;
@@ -313,10 +347,50 @@ namespace Windows.UI.Input
 			=> _gestureSettings.HasFlag(GestureSettings.DoubleTap) && Gesture.IsMultiTapGesture(_lastSingleTap, value);
 
 		/// <summary>
+		/// Whether this recognizer would pair the given press on the given source with its last tap, for a source that allows double-taps.
+		/// </summary>
+		internal bool CanBeDoubleTap(global::Microsoft.UI.Input.PointerPoint value, object source)
+			=> GetPressSettings(isDoubleTapEnabled: true, source).HasFlag(GestureSettings.DoubleTap) && Gesture.IsMultiTapGesture(_lastSingleTap, value);
+
+		/// <summary>
 		/// Whether this recognizer would pair the given press with its last tap as a double-tap of two presses on the given source.
 		/// </summary>
 		internal bool CanBeDoubleTapOfSameSource(global::Microsoft.UI.Input.PointerPoint value, object source)
-			=> CanBeDoubleTap(value) && ReferenceEquals(source, _lastSingleTapSource);
+			=> source is not null
+				&& ReferenceEquals(source, _lastSingleTapSource)
+				&& GetPressSettings(isDoubleTapEnabled: true, source).HasFlag(GestureSettings.DoubleTap)
+				&& Gesture.IsMultiTapGesture(_lastSingleTap, value);
+
+		/// <summary>
+		/// The gestures a press on the given source can raise.
+		/// </summary>
+		/// <remarks>
+		/// WinUI tracks gestures per element under the pointer, where double-tap is on unless its IsDoubleTapEnabled is false
+		/// (CInputServices::IsInteractionSupported, CInteractionManager::GetInteractionEngine). So, whatever its settings, a recognizer
+		/// of an element pairs two presses on the same element, and none on an element that disables double-taps.
+		/// </remarks>
+		private GestureSettings GetPressSettings(bool isDoubleTapEnabled, object source)
+		{
+			var settings = _gestureSettings & GestureSettingsHelper.SupportedGestures; // Keep only flags of supported gestures, so we can more quickly disable us if possible
+			if (!isDoubleTapEnabled)
+			{
+				settings &= ~GestureSettings.DoubleTap;
+			}
+			else if (IsLastTapSource(source))
+			{
+				settings |= GestureSettings.DoubleTap;
+			}
+
+			return settings;
+		}
+
+		// The press of the last tap hit the given source, and no press of any pointer came since: one on another element ends the run of taps,
+		// even though this recognizer didn't see it.
+		private bool IsLastTapSource(object source)
+			=> source is not null
+				&& _lastSingleTapPressId is not 0
+				&& ReferenceEquals(source, _lastSingleTapSource)
+				&& _lastSingleTapPressId + 1 == _currentPressId;
 		#endregion
 
 		#region Dragging
