@@ -22,14 +22,9 @@ $external_docs = @{
     "workshops"          = @{ ref="3515c29e03dea36cf2206d797d1bf9f8620370e3" }  #latest master commit
     "uno.samples"        = @{ ref="da93d84026032f3ad07dc41ab5e044c88d232027" }  #latest master commit
     "uno.chefs"          = @{ ref="d3591606dae2e5f4892ab4872a8dd94c2fc9e211" }  #latest main commit
-<<<<<<< HEAD
     "hd-docs"            = @{ ref="46b346981684f702d475dc8fb6a5a273a7fc4cc6"; dest="studio/Hot Design" } #latest main commit
     "studio-docs"        = @{ ref="63d500cb865d71b39c375370d9d4db69b0b29815" }  #latest main commit
-=======
-    "hd-docs"            = @{ ref="811e10bdbeb365ebf1c438306f280c5dae199cce"; dest="studio/Hot Design" } #latest main commit
-    "studio-docs"        = @{ ref="154700c3dc4f46ac3f482f87f183f0dde068a68b" }  #latest main commit
     "studio"             = @{ ref="8f009e357cda7f18eb74ea28724f781bba1d51fb" }  #latest main commit
->>>>>>> 65bd88d (docs: Import the Uno Platform Studio agent plugin docs from unoplatform/studio)
 }
 
 $uno_git_url = "https://github.com/unoplatform/"
