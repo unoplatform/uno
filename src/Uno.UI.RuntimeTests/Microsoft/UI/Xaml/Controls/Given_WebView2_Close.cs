@@ -12,7 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
 public class Given_WebView2_Close
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25736")]
 	public async Task When_Closed_Then_CoreWebView2_Is_Null_And_Members_Fail()
 	{
@@ -50,7 +50,7 @@ public class Given_WebView2_Close
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25736")]
 	public async Task When_Closed_From_CoreWebView2Initialized_Before_Template_Then_EnsureCoreWebView2Async_Completes()
 	{
