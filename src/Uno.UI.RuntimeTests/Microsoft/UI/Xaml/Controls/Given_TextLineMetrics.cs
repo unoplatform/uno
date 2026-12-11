@@ -44,7 +44,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// System fonts with and without a line gap, with DirectWrite's reading of their tables.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow("Segoe UI", "segoeui.ttf", 14.0)]
 		[DataRow("Segoe UI", "segoeui.ttf", 24.0)]
 		[DataRow("Arial", "arial.ttf", 14.0)]
@@ -215,7 +215,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// (WinUI takes a line's metrics from the declared family only), but its line gap doesn't: here the fallback is
 		// shorter than the declared font without its gap and taller with it, so the line stays the declared font's.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26807")]
 		public async Task When_Fallback_Font_Has_A_Line_Gap()
 		{
