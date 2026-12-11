@@ -248,6 +248,16 @@ partial class RichEditBox
 				paragraph.Top);
 		}
 
+		public Rect GetCaretRect(int adjustedIndex, double thickness)
+		{
+			var paragraph = _paragraphs[FindParagraphForIndex(adjustedIndex)];
+			return Offset(
+				paragraph.ParsedText.GetCaretRect(
+					Math.Clamp(adjustedIndex - paragraph.Start, 0, paragraph.Length),
+					thickness),
+				paragraph.Top);
+		}
+
 		public TextGeometryPositionInfo GetGeometryPosition(int adjustedIndex)
 		{
 			var paragraph = _paragraphs[FindParagraphForIndex(adjustedIndex)];
