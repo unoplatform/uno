@@ -142,6 +142,13 @@ namespace Microsoft.UI.Xaml
 		internal void UpdateRenderTransformSize(Size newSize)
 			=> _renderTransform?.UpdateSize(newSize);
 
+		// What the ActualWidth/ActualHeight properties report. WinUI's property getters call a virtual that TextBlock and
+		// RichTextBlock override with their text's size (CTextBlock::GetActualWidth), while ActualSize and the framework read
+		// the layout's size, GetActualWidth() below (CUIElement::GetActualSize), which they don't override.
+		private protected virtual double GetActualWidthCore() => GetActualWidth();
+
+		private protected virtual double GetActualHeightCore() => GetActualHeight();
+
 		private protected override double GetActualHeight()
 		{
 			var height = Height;
