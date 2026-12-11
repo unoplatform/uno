@@ -55,6 +55,11 @@ function decide(pr, config) {
 	if (pr.draft) {
 		return { review: false, reason: 'PR is a draft' };
 	}
+	// Backports (mergify), dependency bumps and sync PRs: already reviewed or not worth the budget.
+	// Dependabot-triggered workflow_run jobs also get no secrets, so the call would fail anyway.
+	if (pr.user?.type === 'Bot') {
+		return { review: false, reason: `PR is by the bot ${pr.user.login}` };
+	}
 	const labels = (pr.labels || []).map(l => (typeof l === 'string' ? l : l?.name));
 	if (labels.includes(MUTE_LABEL)) {
 		return { review: false, reason: `PR has the '${MUTE_LABEL}' label` };
