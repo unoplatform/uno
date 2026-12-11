@@ -208,6 +208,33 @@ test('gate: write access counts as maintainer when the association hides it', as
 	assert.equal(reader.github.calls.createComment.length, 1);
 });
 
+async function runManualGate(input, gh = {}) {
+	const github = makeGithub(gh);
+	const core = makeCore();
+	const context = { ...makeContext(), eventName: 'workflow_dispatch' };
+	await gate({ github, context, core, env: { AI_REVIEW_MANUAL_PR: input }, now: NOW });
+	return { github, core };
+}
+
+test('manual gate: reviews drafts, muted and oversized PRs without budget or dedupe', async () => {
+	const pr = makePr({ draft: true, additions: 9000, labels: [{ name: 'pr-reviewer-muted' }] });
+	const reviewed = [{ user: { login: 'github-actions[bot]' }, body: reviewMarker(SHA) }];
+	const { core, github } = await runManualGate('5', { pr, reviews: reviewed });
+	assert.equal(core.outputs.review, 'true');
+	assert.equal(core.outputs.force, 'true');
+	assert.equal(core.outputs.spend_total_name, '');
+	assert.equal(github.calls.artifactQueries.length, 0);
+});
+
+test('manual gate: rejects bad input and closed or foreign PRs', async () => {
+	for (const input of ['', '0', '5; rm -rf /', '12345678']) {
+		assert.equal((await runManualGate(input)).core.outputs.review, 'false', input);
+	}
+	assert.equal((await runManualGate('5', { pr: makePr({ state: 'closed' }) })).core.outputs.review, 'false');
+	const foreign = makePr({ base: { ref: 'master', sha: '9'.repeat(40), repo: { full_name: 'someone/uno' } } });
+	assert.equal((await runManualGate('5', { pr: foreign })).core.outputs.review, 'false');
+});
+
 const DIFF = 'diff --git a/a.cs b/a.cs\n--- a/a.cs\n+++ b/a.cs\n@@ -1,1 +1,2 @@\n context\n+added @someone\n';
 
 function workspace() {
@@ -292,6 +319,16 @@ test('review: runs racing past the gate re-check the caps before calling the mod
 	await review({ github: early, context: makeContext(), core: makeCore(), env, fetchImpl: fakeFetch(OUTPUT, seen) });
 	assert.equal(seen.length, 1);
 	assert.equal(early.calls.createReview.length, 1);
+});
+
+test('review: a forced review posts even when the commit already has one', async () => {
+	const reviews = [{ user: { login: 'github-actions[bot]' }, body: reviewMarker(SHA) }];
+	const normal = makeGithub({ diff: DIFF, reviews });
+	await review({ github: normal, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: fakeFetch(OUTPUT, []) });
+	assert.equal(normal.calls.createReview.length, 0);
+	const forced = makeGithub({ diff: DIFF, reviews });
+	await review({ github: forced, context: makeContext(), core: makeCore(), env: { ...reviewEnv(), AI_REVIEW_FORCE: 'true' }, fetchImpl: fakeFetch(OUTPUT, []) });
+	assert.equal(forced.calls.createReview.length, 1);
 });
 
 test('review: model failure posts nothing', async () => {
