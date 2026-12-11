@@ -76,6 +76,12 @@
 		// Whether that release was the input's last key event, with no keydown since: a keyup of Enter without a code
 		// that comes then (an injected hardware key's) is that press released again too.
 		private static softEnterReleasedLast: boolean;
+		// The codes of the keys whose press an IME took (to compose, pick a candidate, commit or cancel), until their
+		// release, which is the IME's too: the confirming Enter's comes after compositionend, as a plain Enter.
+		private static imeKeyDowns = new Set<string>();
+		// Whether a composition ended on the focused text input since the last keydown or the release of a key the IME
+		// took: WebKit sends the key that commits it then.
+		private static imeCompositionEndedSinceKeyDown: boolean;
 		private static compositionGeneration: number = 0;
 
 		private static waitingAsyncOnSelectionChange: boolean;
@@ -554,6 +560,8 @@
 		// it tells Enter by, so the press is recorded here too: it may have started off the
 		// TextBox inputs, and whatever an earlier press of the key left behind is over.
 		public static onKeyDownAtDocument(ev: KeyboardEvent) {
+			BrowserInvisibleTextBoxViewExtension.imeKeyDowns.delete(ev.code);
+			BrowserInvisibleTextBoxViewExtension.imeCompositionEndedSinceKeyDown = false;
 			const enterCode = BrowserInvisibleTextBoxViewExtension.enterCodeOf(ev);
 			BrowserInvisibleTextBoxViewExtension.lastKeyDownEnterCode = enterCode;
 			BrowserInvisibleTextBoxViewExtension.lastKeyDownNamedEnter = enterCode === "" && ev.key === "Enter";
@@ -565,10 +573,14 @@
 		}
 
 		// Called by BrowserKeyboardInputSource for a keyup that reached the document: ends the press of
-		// Enter, and returns whether its release was raised along with the press, in which case it must
-		// not be raised again. The input a press started on may be gone by its keyup, which then does
+		// Enter, and returns whether its release must not be raised: it was raised along with the press,
+		// or an IME took the press. The input a press started on may be gone by its keyup, which then does
 		// not pass the input's handler.
 		public static onKeyUpAtDocument(ev: KeyboardEvent): boolean {
+			if (BrowserInvisibleTextBoxViewExtension.endImeKeyPress(ev)) {
+				return true;
+			}
+
 			if (!BrowserInvisibleTextBoxViewExtension.isEnterKeyEvent(ev)) {
 				return false;
 			}
@@ -587,6 +599,38 @@
 				BrowserInvisibleTextBoxViewExtension.softEnterReleased = true;
 			}
 			return raised;
+		}
+
+		private static hasKeyCode(ev: KeyboardEvent): boolean {
+			return ev.code !== "" && ev.code !== "Unidentified";
+		}
+
+		// Whether an IME took this press of a physical key to compose, pick a candidate, commit or cancel: the keydown is
+		// sent while composing, or, as WebKit sends the key that commits a composition, as the IME's key (keyCode 229,
+		// "Process") right after compositionend. Otherwise the IME's key is left to the other handling, as are Android
+		// soft keyboards' keys, which have keyCode 229 but no code.
+		private static isImeKeyDown(ev: KeyboardEvent): boolean {
+			return ev.isComposing
+				|| (BrowserInvisibleTextBoxViewExtension.hasKeyCode(ev)
+					&& (ev.keyCode === BrowserInvisibleTextBoxViewExtension.ANDROID_IME_KEYCODE || ev.key === "Process")
+					&& BrowserInvisibleTextBoxViewExtension.imeCompositionEndedSinceKeyDown);
+		}
+
+		// Ends the press of the key this keyup releases if an IME took it, and returns whether it did.
+		private static endImeKeyPress(ev: KeyboardEvent): boolean {
+			if (!BrowserInvisibleTextBoxViewExtension.hasKeyCode(ev) || !BrowserInvisibleTextBoxViewExtension.imeKeyDowns.delete(ev.code)) {
+				return false;
+			}
+
+			// The composition this key ended is done with: Chromium and Gecko release the key after compositionend.
+			BrowserInvisibleTextBoxViewExtension.imeCompositionEndedSinceKeyDown = false;
+
+			if (BrowserInvisibleTextBoxViewExtension.isEnterKeyEvent(ev)) {
+				BrowserInvisibleTextBoxViewExtension.endEnterPress(BrowserInvisibleTextBoxViewExtension.enterCodeOf(ev));
+				BrowserInvisibleTextBoxViewExtension.softEnterReleased = false;
+				BrowserInvisibleTextBoxViewExtension.softEnterReleasedLast = false;
+			}
+			return true;
 		}
 
 		// Whether a keyup of Enter that has this code releases again a press raised and released already.
@@ -624,6 +668,8 @@
 		// the character natively AND via the managed path, producing duplicated input.
 		public static attachTextInputKeyHandlers(input: HTMLInputElement | HTMLTextAreaElement, acceptsReturn: boolean) {
 			input.addEventListener("compositionend", () => {
+				// An input that lost focus mid-composition (replaced by focus()) ends it for no TextBox.
+				BrowserInvisibleTextBoxViewExtension.imeCompositionEndedSinceKeyDown = input === document.activeElement;
 				// An IME takes the hardware Enter that commits a composition, and its keyup that follows names the key.
 				BrowserInvisibleTextBoxViewExtension.softEnterReleased = false;
 				BrowserInvisibleTextBoxViewExtension.softEnterReleasedLast = false;
@@ -642,7 +688,7 @@
 				BrowserInvisibleTextBoxViewExtension.lastKeyDownEnterCode = enterCode;
 				BrowserInvisibleTextBoxViewExtension.lastKeyDownNamedEnter = false;
 				BrowserInvisibleTextBoxViewExtension.endSoftEnterRelease(ev);
-				const hasCode = ev.code !== "" && ev.code !== "Unidentified";
+				const hasCode = BrowserInvisibleTextBoxViewExtension.hasKeyCode(ev);
 				const namesKey = ev.key !== "" && ev.key !== "Unidentified" && ev.key !== "Process";
 				const isOtherKey = (hasCode || namesKey) && enterCode === ""
 					&& ev.key !== "Enter" && ev.keyCode !== 13;
@@ -651,12 +697,19 @@
 					BrowserInvisibleTextBoxViewExtension.enterLineBreaks.delete(enterCode);
 				}
 
-				// During IME composition, let the browser/IME handle all keys.
-				// stopPropagation prevents BrowserKeyboardInputSource from calling preventDefault.
-				if (ev.isComposing) {
+				// A key an IME takes is the IME's, release included: the browser and the IME handle it, and the TextBox
+				// gets neither its press nor its release, so the Enter that commits a composition is not an Enter.
+				// stopPropagation prevents BrowserKeyboardInputSource from raising it and calling preventDefault.
+				const isImeKeyDown = BrowserInvisibleTextBoxViewExtension.isImeKeyDown(ev);
+				BrowserInvisibleTextBoxViewExtension.imeCompositionEndedSinceKeyDown = false;
+				if (isImeKeyDown) {
+					if (hasCode) {
+						BrowserInvisibleTextBoxViewExtension.imeKeyDowns.add(ev.code);
+					}
 					ev.stopPropagation();
 					return;
 				}
+				BrowserInvisibleTextBoxViewExtension.imeKeyDowns.delete(ev.code);
 
 				if (ev.ctrlKey || (ev.metaKey && BrowserInvisibleTextBoxViewExtension.isMacOS)) {
 					// Due to browser security considerations, we need to let the clipboard operations be handled natively.
@@ -703,6 +756,13 @@
 				const acceptsReturnNow = input === BrowserInvisibleTextBoxViewExtension.inputElement
 					? BrowserInvisibleTextBoxViewExtension.acceptsReturn
 					: acceptsReturn;
+
+				if (BrowserInvisibleTextBoxViewExtension.endImeKeyPress(ev)) {
+					// The IME took the press: the release is its too, even after compositionend, where it looks like a
+					// release of a soft keyboard's Enter.
+					ev.stopPropagation();
+					return;
+				}
 
 				const enterCode = BrowserInvisibleTextBoxViewExtension.enterCodeOf(ev);
 				if (BrowserInvisibleTextBoxViewExtension.isEnterKeyEvent(ev)
@@ -802,6 +862,8 @@
 			// Supersede any detach a preceding managed blur scheduled: focus is moving between
 			// TextBoxes, and detaching in between would dismiss the soft keyboard (see blur).
 			BrowserInvisibleTextBoxViewExtension.detachGeneration++;
+			// A composition that ended before this TextBox took the input (committed with the mouse, say) is not its.
+			BrowserInvisibleTextBoxViewExtension.imeCompositionEndedSinceKeyDown = false;
 
 			const semanticElement = document.getElementById(`uno-semantics-${handle}`);
 			if (semanticElement && document.activeElement === semanticElement) {
