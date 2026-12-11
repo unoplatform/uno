@@ -1279,6 +1279,20 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	internal static bool HasNativeElements() => _nativeHosts.Count > 0;
 
+	/// <summary>The content of the native host whose visual is <paramref name="visual"/>, or null.</summary>
+	internal static object GetNativeHostContent(Visual visual)
+	{
+		foreach (var host in _nativeHosts)
+		{
+			if (host.Visual == visual)
+			{
+				return host.Content;
+			}
+		}
+
+		return null;
+	}
+
 	partial void InitializePlatform()
 	{
 		_nativeElementHostingExtension = new Lazy<INativeElementHostingExtension>(() =>

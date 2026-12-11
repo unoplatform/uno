@@ -36,7 +36,7 @@ static NSMutableSet<NSView*> *transients;
     if (self) {
         _originalFrame = frame;
         _originalAutoresizingMask = view.autoresizingMask;
-        // layer-backed so `uno_window_clip_svg` can mask it
+        // layer-backed so `uno_window_clip_view_svg` can mask it
         self.wantsLayer = YES;
         [view removeFromSuperview];
         view.frame = self.bounds;

@@ -2,6 +2,7 @@
 //  UNOWindow.m
 //
 
+#import <objc/runtime.h>
 #import "UNOWindow.h"
 #import "MouseButtons.h"
 #import "UNOApplication.h"
@@ -1304,121 +1305,110 @@ CGFloat readNextCoord(const char *svg, int *position, long length)
     return result;
 }
 
-bool uno_window_clip_svg(UNOWindow* window, const char* svg)
-{
-    if (svg) {
-        CGFloat scale = window.screen.backingScaleFactor;
-#if DEBUG
-        NSLog(@"uno_window_clip_svg %@ %@ %s scale: %g", window, window.renderingView.layer.description, svg, scale);
-#endif
-        NSArray<__kindof NSView *> *subviews = window.renderingView.subviews;
-        for (int i = 0; i < subviews.count; i++) {
-            NSView* view = subviews[i];
-            NSRect frame = view.frame;
-            // if called too early the element might not have been arranged and it's values cannot be used yet
-            if (NSIsEmptyRect(frame))
-                return false;
+// Masks `view` to `svg`, a path in the window's pixels (the rendering view's coordinates times `scale`): the view
+// shows only inside it. A null `svg` hides the view.
+static char uno_window_mask_svg_key;
 
-            CGFloat vx = frame.origin.x;
-            CGFloat vy = frame.origin.y;
-#if DEBUG
-            NSLog(@"uno_window_clip_svg subview %d %@ layer %@ mask %@", i, view, view.layer, view.layer.mask);
-#endif
-            CGMutablePathRef path = CGPathCreateMutable();
-            // small subset of an SVG path parser handling trusted input of integer-based points
-            long length = strlen(svg);
-            for (int i=0; i < length;) {
-                CGFloat x, y, x2, y2;
-                char op = svg[i];
-                switch (op) {
-                    case 'M':
-                        i++; // skip M
-                        x = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y = readNextCoord(svg, &i, length);
-                        // there might not be a separator (not required before the next op)
+static void uno_window_mask_view(NSView* view, const char* _Nullable svg, CGFloat scale)
+{
+    CGFloat vx = view.frame.origin.x;
+    CGFloat vy = view.frame.origin.y;
+    CGMutablePathRef path = CGPathCreateMutable();
+    if (svg) {
+        // small subset of an SVG path parser handling trusted input of integer-based points
+        long length = strlen(svg);
+        for (int i=0; i < length;) {
+            CGFloat x, y, x2, y2;
+            char op = svg[i];
+            switch (op) {
+                case 'M':
+                    i++; // skip M
+                    x = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y = readNextCoord(svg, &i, length);
+                    // there might not be a separator (not required before the next op)
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathMoveToPoint %g %g - position %d", x, y, i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathMoveToPoint %g %g - position %d", x, y, i);
 #endif
-                        x = (x / scale - vx);
-                        y = (y / scale - vy);
-                        CGPathMoveToPoint(path, nil, x, y);
-                        break;
-                    case 'L':
-                        i++; // skip L
-                        x = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y = readNextCoord(svg, &i, length);
-                        // there might not be a separator (not required before the next op)
+                    x = (x / scale - vx);
+                    y = (y / scale - vy);
+                    CGPathMoveToPoint(path, nil, x, y);
+                    break;
+                case 'L':
+                    i++; // skip L
+                    x = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y = readNextCoord(svg, &i, length);
+                    // there might not be a separator (not required before the next op)
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathAddLineToPoint %g %g - position %d", x, y, i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathAddLineToPoint %g %g - position %d", x, y, i);
 #endif
-                        x = (x / scale - vx);
-                        y = (y / scale - vy);
-                        CGPathAddLineToPoint(path, nil, x, y);
-                        break;
-                    case 'Q':
-                        i++; // skip Z
-                        x = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        x2 = readNextCoord(svg, &i, length);
-                        i++; // skip separator
-                        y2 = readNextCoord(svg, &i, length);
-                        // there might not be a separator (not required before the next op)
+                    x = (x / scale - vx);
+                    y = (y / scale - vy);
+                    CGPathAddLineToPoint(path, nil, x, y);
+                    break;
+                case 'Q':
+                    i++; // skip Z
+                    x = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    x2 = readNextCoord(svg, &i, length);
+                    i++; // skip separator
+                    y2 = readNextCoord(svg, &i, length);
+                    // there might not be a separator (not required before the next op)
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathAddQuadCurveToPoint %g %g %g %g - position %d", x, y, x2, y2, i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathAddQuadCurveToPoint %g %g %g %g - position %d", x, y, x2, y2, i);
 #endif
-                        x = (x / scale - vx);
-                        y = (y / scale - vy);
-                        x2 = (x2 / scale - vx);
-                        y2 = (y2 / scale - vy);
-                        CGPathAddQuadCurveToPoint(path, nil, x, y, x2, y2);
-                        break;
-                    case 'Z':
-                        i++; // skip Z
+                    x = (x / scale - vx);
+                    y = (y / scale - vy);
+                    x2 = (x2 / scale - vx);
+                    y2 = (y2 / scale - vy);
+                    CGPathAddQuadCurveToPoint(path, nil, x, y, x2, y2);
+                    break;
+                case 'Z':
+                    i++; // skip Z
 #if DEBUG_PARSER
-                        NSLog(@"uno_window_clip_svg parsing CGPathCloseSubpath - position %d", i);
+                    NSLog(@"uno_window_clip_svg parsing CGPathCloseSubpath - position %d", i);
 #endif
-                        CGPathCloseSubpath(path);
-                        break;
+                    CGPathCloseSubpath(path);
+                    break;
 #if DEBUG
-                    default:
-                        if (op != ' ') {
-                            NSLog(@"uno_window_clip_svg parsing unknown op %c at position %d", op, i);
-                        }
-                        i++; // skip unknown op
-                        break;
+                default:
+                    if (op != ' ') {
+                        NSLog(@"uno_window_clip_svg parsing unknown op %c at position %d", op, i);
+                    }
+                    i++; // skip unknown op
+                    break;
 #endif
-                }
-            }
-            CAShapeLayer* mask = view.layer.mask;
-            if (mask == nil) {
-                view.layer.mask = mask = [[CAShapeLayer alloc] init];
-            }
-            mask.fillColor = NSColor.blueColor.CGColor; // anything but clearColor
-            mask.fillRule = kCAFillRuleEvenOdd;
-            mask.path = path;
-        }
-    } else {
-#if DEBUG
-        NSLog(@"uno_window_clip_svg %@ %@ reset", window, window.renderingView.layer.description);
-#endif
-        NSArray<__kindof NSView *> *subviews = window.renderingView.subviews;
-        for (int i = 0; i < subviews.count; i++) {
-            NSView* view = subviews[i];
-#if DEBUG
-            NSLog(@"uno_window_clip_svg reset subview %d %@ layer %@ mask %@", i, view, view.layer, view.layer.mask);
-#endif
-            CAShapeLayer* mask = view.layer.mask;
-            if (mask != nil) {
-                mask.fillColor = NSColor.clearColor.CGColor;
-                mask.fillRule = kCAFillRuleEvenOdd;
-                mask.path = nil;
             }
         }
     }
+    CAShapeLayer* mask = view.layer.mask;
+    if (mask == nil) {
+        view.layer.mask = mask = [[CAShapeLayer alloc] init];
+    }
+    mask.fillColor = NSColor.blueColor.CGColor; // anything but clearColor
+    mask.fillRule = kCAFillRuleEvenOdd;
+    mask.path = path;
+    CGPathRelease(path);
+    // the path is relative to the view's origin, so the view's position is part of what was applied
+    objc_setAssociatedObject(view, &uno_window_mask_svg_key, svg ? [NSString stringWithFormat:@"%g %@ %s", scale, NSStringFromPoint(view.frame.origin), svg] : nil, OBJC_ASSOCIATION_COPY_NONATOMIC);
+}
+
+bool uno_window_clip_view_svg(UNOWindow* window, NSView* view, const char* _Nullable svg)
+{
+    // not arranged yet: the path can't be placed in it
+    if (view.superview != window.renderingView || NSIsEmptyRect(view.frame)) {
+        return false;
+    }
+    // set only when it changed: a scrolled view gets a new path every frame, a still one never
+    NSString* applied = objc_getAssociatedObject(view, &uno_window_mask_svg_key);
+    CGFloat scale = window.screen.backingScaleFactor;
+    if (svg && view.layer.mask && [applied isEqualToString:[NSString stringWithFormat:@"%g %@ %s", scale, NSStringFromPoint(view.frame.origin), svg]]) {
+        return true;
+    }
+    uno_window_mask_view(view, svg, scale);
     return true;
 }
 
