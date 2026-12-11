@@ -16,10 +16,10 @@ using static Private.Infrastructure.TestServices;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
 	// Links added, moved and removed stay reachable by pointer, including on a TextBlock whose only reason to take
-	// pointer input is its links. SkiaWasm is excluded (mouse injection), as in Given_RichTextBlock_Input.
+	// pointer input is its links. Wasm is excluded (mouse injection), as in Given_RichTextBlock_Input.
 	[TestClass]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public class Given_TextBlock_Hyperlinks_Input
 	{
 		private static async Task ClickAt(Point point)
