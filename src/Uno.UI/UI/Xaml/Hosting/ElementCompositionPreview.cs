@@ -69,6 +69,9 @@ public partial class ElementCompositionPreview
 		var container = new Composition.ContainerVisual(element.Visual.Compositor) { Comment = ChildVisualName };
 		container.Children.InsertAtTop(visual);
 		element.Visual.Children.InsertAtTop(container);
+
+		// Drawn after every child element, however it was added or its Canvas.ZIndex.
+		container.IsDrawnLast = true;
 #endif
 	}
 
