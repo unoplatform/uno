@@ -19,14 +19,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		private const string ManifestFont = "ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf";
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // The browser has no installed fonts.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // The browser has no installed fonts.
 		public async Task When_Installed_Family_Then_True()
 		{
 			Assert.IsTrue(await Preload(GetInstalledFamily()));
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Installed_Family_Other_Style_Then_True()
 		{
 			// Whether the family has a black italic face or the style is synthesized, the face is that family's.
