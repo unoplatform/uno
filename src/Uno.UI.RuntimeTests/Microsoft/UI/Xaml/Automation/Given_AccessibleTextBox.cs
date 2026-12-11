@@ -1058,11 +1058,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Range_Moves_By_Int32_MinValue_Then_It_Clamps_Without_Overflow()
 		{
 			var textBlock = new TextBlock { Text = "alpha beta gamma" };
 			await UITestHelper.Load(textBlock);
+			await UITestHelper.WaitForRender();
 
 			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
 			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
@@ -1076,11 +1076,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 			var moved = range.Move(TextUnit.Word, int.MinValue);
 
+			// The range stops on the first word, as on WinUI.
 			Assert.IsTrue(moved < 0);
-			Assert.AreEqual(0, range.CompareEndpoints(
-				TextPatternRangeEndpoint.Start,
-				textProvider!.DocumentRange,
-				TextPatternRangeEndpoint.Start));
+			Assert.AreEqual("alpha ", range.GetText(-1));
 		}
 	}
 }

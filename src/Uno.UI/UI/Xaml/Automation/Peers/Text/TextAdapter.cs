@@ -3,7 +3,7 @@
 
 // MUX Reference textadapter.cpp, TextAdapter.h, tag winui3/release/2.4.0, commit e8442d07a
 
-// TODO Uno: unify the DirectUI minimal TextAdapter onto this faithful port (cross-control, separate effort).
+// TODO Uno: unify the editors' DirectUI TextAdapter onto this faithful port (cross-control, separate effort).
 
 #nullable enable
 
@@ -25,12 +25,12 @@ namespace Microsoft.UI.Xaml.Automation.Peers.Text;
 //  TextAdapter
 //
 //  Faithful port of the core CTextAdapter (the ITextProvider implementation for
-//  RichTextBlock / RichTextBlockOverflow). WinUI splits this between the core
+//  TextBlock / RichTextBlock / RichTextBlockOverflow). WinUI splits this between the core
 //  CTextAdapter (the logic ported here) and the projection TextAdapter_partial.cpp
 //  (the WinRT marshalling). Uno folds both into this single managed class that
 //  implements the public ITextProvider surface directly.
 //
-//  m_pTextOwner is the owning RichTextBlock / RichTextBlockOverflow. The static
+//  m_pTextOwner is the owning TextBlock / RichTextBlock / RichTextBlockOverflow. The static
 //  helpers type-switch on it exactly as the C++ helpers switch on KnownTypeIndex.
 //
 //---------------------------------------------------------------------------
@@ -391,6 +391,10 @@ internal sealed partial class TextAdapter : ITextProvider
 
 		switch (pObject)
 		{
+			case TextBlock pTbl:
+				startTextPointer = pTbl.ContentStart;
+				endTextPointer = pTbl.ContentEnd;
+				break;
 			case RichTextBlock pRTbl:
 				startTextPointer = pRTbl.ContentStart;
 				endTextPointer = pRTbl.ContentEnd;
@@ -399,7 +403,6 @@ internal sealed partial class TextAdapter : ITextProvider
 				startTextPointer = GetOverflowContentStart(pRTblo);
 				endTextPointer = GetOverflowContentEnd(pRTblo);
 				break;
-				// TODO Uno (UIA): TextBlock content pointers (served today by the DirectUI.TextAdapter path).
 		}
 	}
 
@@ -413,6 +416,10 @@ internal sealed partial class TextAdapter : ITextProvider
 
 		switch (pObject)
 		{
+			case TextBlock pTbl:
+				selectionStartTextPointer = pTbl.SelectionStart;
+				selectionEndTextPointer = pTbl.SelectionEnd;
+				break;
 			case RichTextBlock pRTbl:
 				selectionStartTextPointer = pRTbl.SelectionStart;
 				selectionEndTextPointer = pRTbl.SelectionEnd;
@@ -462,9 +469,9 @@ internal sealed partial class TextAdapter : ITextProvider
 
 	// Helper to get the ITextView specific to the different control. For a RTB or RTBOverflow, returns the
 	// TextView for just this element (no knowledge of linked layout) — the single-element view.
-	// TODO Uno: WinUI also returns CTextBlock::GetTextView(); Uno's TextBlock renders through UnicodeText and has no ITextView.
 	internal static ITextView? GetTextView(FrameworkElement? pObject) => pObject switch
 	{
+		TextBlock pTbl => ((ITextViewHost)pTbl).GetTextView(),
 		RichTextBlock pRTbl => pRTbl.GetSingleElementTextView(),
 		RichTextBlockOverflow pRTblo => pRTblo.GetSingleElementTextView(),
 		_ => null,
@@ -473,6 +480,7 @@ internal sealed partial class TextAdapter : ITextProvider
 	// Helper to get the TextContainer specific to the different control.
 	internal static ITextContainer? GetTextContainer(FrameworkElement? pObject) => pObject switch
 	{
+		TextBlock pTbl => pTbl.Inlines,
 		RichTextBlock pRTbl => pRTbl.Blocks.GetTextContainer(),
 		RichTextBlockOverflow pRTblo => pRTblo.GetMaster()?.Blocks.GetTextContainer(),
 		_ => null,
@@ -495,6 +503,7 @@ internal sealed partial class TextAdapter : ITextProvider
 	// Helper to get the TextSelectionManager specific to the different control.
 	internal static TextSelectionManager? GetSelectionManager(FrameworkElement? pObject) => pObject switch
 	{
+		TextBlock pTbl => pTbl.GetSelectionManager(),
 		RichTextBlock pRTbl => pRTbl.GetSelectionManager(),
 		RichTextBlockOverflow pRTblo => pRTblo.GetMaster()?.GetSelectionManager(),
 		_ => null,

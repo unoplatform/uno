@@ -267,8 +267,8 @@ disposed by the caller). Obtained from `FontDetails.FontHandle`.
 The `IFont` seam above is the text boundary of the **render** abstraction: it takes *already-shaped* input
 (glyph indices + positions) and produces neutral `IGeometry`/`IImage`. Everything upstream of it — **shaping**
 (string → glyphs+positions) and the **text engine** (segmentation, bidi, script, line wrapping, alignment,
-trimming, hit-testing, caret) — lives in `Uno.UI`'s text layer (`FontDetails`, `UnicodeText`, `ParsedText`,
-`Run`, `Inline`) and is **not** part of the pluggable backend SPI. A render backend never sees it.
+trimming, hit-testing, caret) — lives in `Uno.UI`'s text layer (`FontDetails`, `UnicodeText`, `Run`,
+`Inline`) and is **not** part of the pluggable backend SPI. A render backend never sees it.
 
 Decisions:
 
@@ -291,7 +291,7 @@ Decisions:
 
 The priority for the text layer is to remove **SkiaSharp** from it (HarfBuzz + ICU are native but *not* Skia —
 the goal is Skia-less, not zero-native). "Text logic" = the layout/measure/draw code (`FontDetails`,
-`UnicodeText`, `ParsedText`, `Run`, `Inline`) — it must talk only to `IFont` + neutral types. A *backend*
+`UnicodeText`, `Run`, `Inline`) — it must talk only to `IFont` + neutral types. A *backend*
 font impl (`SkiaFont`) may still use SkiaSharp internally; `ManagedFont` is the Skia-free impl. What Skia
 provides today falls into six jobs, and each has a home:
 
@@ -311,12 +311,12 @@ and consumes the neutral `GlyphRun` (pixel-space), so `UnicodeText`/`Run`/`Inlin
 reference `HarfBuzzSharp` at all.
 
 **Status:** the `IFont` absorption is **done and validated** — the text layout/measure/draw code (`FontDetails`,
-`Inline`, `UnicodeText`, `ParsedText`, `Run`) reads shaping/metrics/coverage only through `IFont`, and the
+`Inline`, `UnicodeText`, `Run`) reads shaping/metrics/coverage only through `IFont`, and the
 engine no longer imports `HarfBuzzSharp`. Shaping moved onto `IFont.Shape` (each backend owns its HarfBuzz face;
 `GetFontTable`/`UnitsPerEm` are off the seam). `Given_TextBlock` runtime tests pass **103/103** on both the
 default Skia path *and* the fully Skia-less managed-font path (`ManagedFont.Shape` end-to-end); `Given_TextBox`
 is unchanged at its pre-existing headless baseline (19 failures before and after this change — 18 pointer +
-1 tab-AA — none introduced here). The **value-type sweep is also done** — `UnicodeText`/`ParsedText` layout &
+1 tab-AA — none introduced here). The **value-type sweep is also done** — `UnicodeText` layout &
 draw code uses `Vector2`/`Rect`/`Color`/`IGeometry`. **Still Skia in the text layer:** only font
 resolution/fallback — the `IFontProvider` seam has a Skia-backed default (`SkiaFontProvider`); native providers
 (CoreText/DirectWrite/fontconfig) are the remaining step to a Skia-*free* core on every platform.

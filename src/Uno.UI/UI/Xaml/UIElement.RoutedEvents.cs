@@ -1066,7 +1066,16 @@ namespace Microsoft.UI.Xaml
 					OnContextRequestedCore(this, this, (ContextRequestedEventArgs)args);
 				}
 			}
+			else if (routedEvent == HoldingEvent)
+			{
+				OnHoldingClassHandler((HoldingRoutedEventArgs)args);
+			}
 			// Future: Add other class handlers here (ContextCanceled, etc.)
+		}
+
+		// WinUI's OnHolding override, as the text elements' (CTextBlock::OnHolding): it costs no handler per instance.
+		private protected virtual void OnHoldingClassHandler(HoldingRoutedEventArgs args)
+		{
 		}
 	}
 }

@@ -130,7 +130,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_selection = (selStart, selEnd - selStart, selectionEndsAtTheStart);
 			Document.SetSelectionRangeInternal(selStart, selEnd, selectionEndsAtTheStart: selectionEndsAtTheStart);
 			var caret = selectionEndsAtTheStart ? selStart : selEnd;
-			_caretXOffset = (float)_textBoxView.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+			_caretXOffset = (float)_textBoxView.DisplayBlock.LayoutView.GetIndexX(caret);
 
 			// Touch focus can be delivered after PointerReleased has already selected a word and
 			// requested thumbs. TextBox performs its TouchTap after its synchronous focus update;
@@ -175,7 +175,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_selection = (start, end - start, isBackward);
 			Document.SetSelectionRangeInternal(start, end, selectionEndsAtTheStart: isBackward);
-			_caretXOffset = (float)view.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+			_caretXOffset = (float)view.DisplayBlock.LayoutView.GetIndexX(caret);
 			CaretMode = RichEditCaretDisplayMode.ThumblessCaretShowing;
 		}
 
@@ -226,6 +226,13 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				InvalidatePendingInteractiveLineFeed();
 				return;
+			}
+
+			// The key handlers read lines and words from the display block's layout, which still has the previous text
+			// right after a text set from code: lay it out first, as TextBox does when its text is set.
+			if (_textBoxView.DisplayBlock.IsMeasureDirty)
+			{
+				UpdateLayout();
 			}
 
 			var pendingLineFeedPosition = _pendingInteractiveLineFeedPosition;
@@ -1266,7 +1273,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var caret = selectionEndsAtTheStart ? start : end;
 			if (_textBoxView is { } view)
 			{
-				_caretXOffset = (float)view.DisplayBlock.ParsedText.GetRectForIndex(caret).Left;
+				_caretXOffset = (float)view.DisplayBlock.LayoutView.GetIndexX(caret);
 			}
 
 			try
@@ -1343,9 +1350,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			// During BatchDisplayUpdates the logical document/selection may advance while the DisplayBlock
-			// intentionally still contains the previous text. Clamp only the rendered range until the batch
-			// is applied; the TOM selection remains unchanged.
-			var displayedLength = displayBlock.Text?.Length ?? 0;
+			// intentionally still shows the previous text. Clamp only the rendered range until the batch
+			// is applied; the TOM selection remains unchanged. The display block holds no text of its own
+			// (its layout reads the document), so the clamp is the length last rendered.
+			var displayedLength = _renderedTextLength;
 			var renderedStart = Math.Clamp(_selection.start, 0, displayedLength);
 			var renderedEnd = Math.Clamp(_selection.start + _selection.length, renderedStart, displayedLength);
 			displayBlock.Selection = new TextBlock.Range(renderedStart, renderedEnd);
@@ -1368,10 +1376,14 @@ namespace Microsoft.UI.Xaml.Controls
 				displayBlock.RenderCaret = null;
 			}
 
-			((IBlock)displayBlock).Invalidate(false);
+			// A banded display block's Selection and RenderCaret setters record again only their bands.
+			if (TextBandHost.Find(displayBlock.Visual) is null)
+			{
+				((IBlock)displayBlock).Invalidate(false);
 
-			var visual = displayBlock.Visual;
-			visual.Compositor.InvalidateRender(visual);
+				var visual = displayBlock.Visual;
+				visual.Compositor.InvalidateRender(visual);
+			}
 		}
 
 		/// <summary>

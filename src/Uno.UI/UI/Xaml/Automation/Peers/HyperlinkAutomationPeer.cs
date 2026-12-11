@@ -169,7 +169,7 @@ internal partial class HyperlinkAutomationPeer : AutomationPeer, IInvokeProvider
 	}
 
 	// CCoreServices::GetTextElementBoundingRect -> CRichTextBlock::GetTextElementBoundRect: the range's
-	// text bounds, unioned because a link wraps, then transformed to screen space.
+	// text bounds, unioned because a link wraps, then transformed to screen space and clipped.
 	protected override Rect GetBoundingRectangleCore()
 	{
 		if (GetLinkBounds(out var element) is not { Length: > 0 } bounds)
@@ -183,7 +183,7 @@ internal partial class HyperlinkAutomationPeer : AutomationPeer, IInvokeProvider
 			union.Union(bounds[i]);
 		}
 
-		return element.TransformToVisual(null).TransformBounds(union);
+		return element.ClipToRootViewport(element.TransformToVisual(null).TransformBounds(union));
 	}
 
 	protected override bool IsKeyboardFocusableCore() => true;
@@ -196,12 +196,16 @@ internal partial class HyperlinkAutomationPeer : AutomationPeer, IInvokeProvider
 		}
 
 		// We're looking for the point at the start of the link, so we only care about the first
-		// rectangle, and return its top-left because the length is determined from there.
-		var first = bounds[0];
-		var point = element.TransformToVisual(null).TransformPoint(new Point(first.Left, first.Top));
+		// rectangle, and return its top-left because the length is determined from there. Clipped as
+		// TransformToWorldSpace clips it: a link scrolled out of view has no clickable point.
+		var first = element.ClipToRootViewport(element.TransformToVisual(null).TransformBounds(bounds[0]));
+		if (first.Width <= 0 || first.Height <= 0)
+		{
+			return default;
+		}
 
 		// Round up the Y pixel so we don't get the previous line when there is more than one line.
-		return new Point(point.X, Math.Ceiling(point.Y));
+		return new Point(first.X, Math.Ceiling(first.Y));
 	}
 
 	// A TextElement has no bounding-box API, so the containing control owns the geometry.
@@ -223,8 +227,10 @@ internal partial class HyperlinkAutomationPeer : AutomationPeer, IInvokeProvider
 	protected override bool IsOffscreenCore()
 	{
 		// TODO Uno: Should delegate to containing TextBlock/RichTextBlock's
-		// automation peer IsOffscreenHelper. For now, default to visible.
-		return false;
+		// automation peer IsOffscreenHelper first.
+		// As WinUI: an on-screen element must not have an empty BoundingRectangle, so a link clipped out of view
+		// (e.g. scrolled out of a ScrollViewer) is off-screen.
+		return GetBoundingRectangleCore() is { Width: <= 0 } or { Height: <= 0 };
 	}
 
 	/// <summary>
