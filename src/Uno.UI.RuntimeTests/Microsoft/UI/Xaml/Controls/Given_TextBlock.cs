@@ -2208,7 +2208,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		// Injects touch, which would take over the real pointer on WinUI.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_IsTextSelectionEnabled_Touch_Tap_On_Selection_Slips_Past_Edge_Closes_Flyout()
 		{
 			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
@@ -2262,7 +2262,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		// Injects touch, which would take over the real pointer on WinUI.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_IsTextSelectionEnabled_Touch_Press_On_Selection_Pans_Then_Gripper_Tap_Shows_Flyout()
 		{
 #if !__SKIA__
@@ -2341,7 +2341,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		// Injects touch, which would take over the real pointer on WinUI.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_IsTextSelectionEnabled_Touch_Press_On_Selection_Pans_Within_Text_Then_Gripper_Tap_Shows_Flyout()
 		{
 #if !__SKIA__

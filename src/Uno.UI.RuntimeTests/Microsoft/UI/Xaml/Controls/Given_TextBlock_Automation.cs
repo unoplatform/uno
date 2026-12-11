@@ -375,7 +375,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// WinUI counts two more stops backward than there are words (-1 and -2 both land on "gamma", -4 and -5 on
 		// "alpha "): microsoft/microsoft-ui-xaml#13076.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_TextBlock_TextPattern_Moves_By_Word_Backward(bool fromRun)
@@ -669,7 +669,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// "ab דה cd"; 1 rect, 50.0 wide, for "אב 12 גד"), as UI Automation's one rect per line allows; it covers the
 		// same area, so Uno keeps one rect per run everywhere and this runs on Uno only.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(DirectionRuns.ThreeRuns)]
 		[DataRow(DirectionRuns.DigitsInHebrewWholeLine)]
 		public async Task When_TextBlock_TextPattern_Range_Bounds_Direction_Runs_Whole_Line_Of_Run(DirectionRuns kase)
