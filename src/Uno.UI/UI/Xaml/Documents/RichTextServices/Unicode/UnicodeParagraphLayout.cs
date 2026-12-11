@@ -204,6 +204,7 @@ internal sealed class UnicodeParagraphLayout
 			TrimmingWidth = Trimming == TextTrimming.None ? null : (float)TrimmingWidth,
 			ForcedEllipsisLine = forcedEllipsisLine,
 			InlineContainers = _containers.Length == 0 ? null : GetInlineObjectInfo,
+			SpaceAsTextBlock = true,
 		};
 
 		return new UnicodeText(
@@ -228,7 +229,7 @@ internal sealed class UnicodeParagraphLayout
 			endingParagraphAlignment: null,
 			_source.DefaultForeground,
 			alignmentIncludesTrailingWhitespace: false,
-			ignoreTrailingCharacterSpacing: true,
+			ignoreTrailingCharacterSpacing: false,
 			out _,
 			options: options);
 	}

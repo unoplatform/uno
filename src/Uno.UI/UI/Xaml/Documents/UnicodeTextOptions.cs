@@ -52,4 +52,11 @@ internal readonly record struct UnicodeTextOptions
 	/// the one detected from this layout's own text. Null detects it.
 	/// </summary>
 	public bool? BaseRightToLeft { get; init; }
+
+	/// <summary>
+	/// Spaces the characters as WinUI's TextBlock and RichTextBlock do: not after the last character before a hard line
+	/// break or the end of the text, with each gap on the side its character advances to. False spaces every character
+	/// alike, as the editors do.
+	/// </summary>
+	public bool SpaceAsTextBlock { get; init; }
 }
