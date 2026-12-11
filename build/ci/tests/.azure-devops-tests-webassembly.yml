@@ -11,6 +11,8 @@ parameters:
   crossOriginIsolated: false
   # Names the job and its test run; the job name is concatenated with the matrix group name.
   renderer: 'Skia'
+  # How the tested app runs its .NET code ('Interpreter' or 'AOT'); names the test step and run.
+  executionMode: 'Interpreter'
   testResultLabel: ''
   # UNO_* variables handed to the app through the URL's env= parameter, e.g. 'UNO_WEBGPU=1'.
   appEnvironment: ''
@@ -32,7 +34,7 @@ parameters:
 
 jobs:
 ##
-## WebAssembly (Interpreter)
+## WebAssembly runtime tests
 ##
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.renderer }}'
@@ -122,7 +124,7 @@ jobs:
     timeoutInMinutes: 10
 
   - bash: build/test-scripts/wasm-run-skia-runtime-tests.sh
-    displayName: Run WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests
+    displayName: Run WebAssembly (${{ parameters.executionMode }}) ${{ parameters.renderer }} Runtime Tests
     env:
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
       UNO_TEST_APP_ENVIRONMENT: ${{ parameters.appEnvironment }}
@@ -136,9 +138,9 @@ jobs:
     condition: and(always(), ne(variables['UNO_TESTS_STEP_RAN'], 'false'))
     inputs:
       ${{ if and(eq(variables['Build.Reason'], 'PullRequest'), in(variables['System.PullRequest.TargetBranch'], 'master', 'refs/heads/master')) }}:
-        testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests'
+        testRunTitle: 'WebAssembly (${{ parameters.executionMode }}) ${{ parameters.renderer }} Runtime Tests'
       ${{ else }}:
-        testRunTitle: 'WebAssembly (Interpreter) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+        testRunTitle: 'WebAssembly (${{ parameters.executionMode }}) ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-browserwasm${{ parameters.testResultLabel }}-runtime-tests-results.xml'
       # The run step's list-failed --report fails the job and annotates each failed test.
