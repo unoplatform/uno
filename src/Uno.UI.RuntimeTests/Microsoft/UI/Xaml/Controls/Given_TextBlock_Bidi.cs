@@ -301,7 +301,7 @@ public class Given_TextBlock_Bidi
 	[TestMethod]
 	// WinUI keeps these spaces in the run's right-to-left embedding, between "ab" and the run (a 36 px gap here).
 	// Uno resets spaces at the end of a line to the paragraph's level, as UAX #9 L1 says, and always has.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Differing_Run_Ends_With_Spaces()
 	{
 		var sut = CreateTextBlock(FlowDirection.LeftToRight, R("ab", Colors.Black), R("cd!!     ", Colors.Blue, FlowDirection.RightToLeft));
@@ -378,7 +378,7 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno's text engine
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno's text engine
 	public async Task When_Bidi_Buffers_Outlive_SetPara()
 	{
 #if HAS_UNO
@@ -444,7 +444,7 @@ public class Given_TextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Uno's shaping cache
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Uno's shaping cache
 	public async Task When_Width_Changes_A_Reused_Shaping_Keeps_The_Run_Embedding()
 	{
 #if HAS_UNO
