@@ -201,7 +201,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("TallCard")]
 		[DataRow("WidthCapped")]
 		[DataRow("Default")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 		public async Task When_TextBox_In_Full_Flyout_Focused_Then_The_Keyboard_Leaves_It_Visible(string kind)
 		{
 			var window = Window;

@@ -30,7 +30,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("text, long then short")]
 		[DataRow("text with CRLF, long then short")]
 		[DataRow("text, long then short, WordEllipsis")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public Task When_Only_A_Line_Before_The_Last_Is_Trimmed_Then_IsTextTrimmed_Is_True(string content) => AssertTrimmed(content);
 
 		private static async Task AssertTrimmed(string content)
