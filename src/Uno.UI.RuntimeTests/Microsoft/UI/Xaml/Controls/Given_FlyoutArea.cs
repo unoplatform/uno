@@ -73,7 +73,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[DataRow(false)]
 		[DataRow(true)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_CalendarDatePicker_In_Window_Shorter_Than_Calendar_Then_Keeps_Its_Height_On_WinUI(bool constrainToWindow)
 		{
 			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
@@ -243,7 +243,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow("TallCard")]
 		[DataRow("WidthCapped")]
 		[DataRow("Default")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 		public async Task When_TextBox_In_Full_Flyout_Focused_Then_The_Keyboard_Leaves_It_Visible(string kind)
 		{
 			var window = Window;
@@ -515,7 +515,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// The same in a secondary window shorter than the calendar.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 		public async Task When_CalendarDatePicker_In_Window_Shorter_Than_Calendar_Then_Measured_With_It()
 		{
 			var picker = new CalendarDatePicker { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
