@@ -323,6 +323,13 @@ namespace Microsoft.UI.Xaml.Controls
 				// and is the one that decides when to mark as handled. However, this alternative is visually
 				// close (even though not identical)
 				e.Handled = success;
+
+				if (success)
+				{
+					// On WinUI the offset change shows the indicators, so they stay while the wheel scrolls under a still pointer.
+					// MUX Reference: ScrollViewer::InvalidateScrollInfoImpl and ScrollViewer::OnPointerWheelChanged (ScrollViewer_Partial.cpp)
+					Scroller?.ShowScrollIndicator(Microsoft.UI.Input.PointerDeviceType.Mouse);
+				}
 			}
 		}
 

@@ -30,6 +30,9 @@ namespace Microsoft.UI.Xaml
 		// that it doesn't apply its state when that same transition storyboard runs to the end later.
 		private (Storyboard storyboard, EventHandler<object> handler) _pendingTransition;
 
+		/// <summary>Whether a transition runs, so the target state's storyboard has not begun yet.</summary>
+		internal bool HasPendingTransition => _pendingTransition.storyboard is not null;
+
 		public event VisualStateChangedEventHandler CurrentStateChanging;
 
 		public event VisualStateChangedEventHandler CurrentStateChanged;

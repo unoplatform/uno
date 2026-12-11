@@ -392,8 +392,10 @@ namespace Uno.UI
 			public static ScrollViewerUpdatesMode DefaultUpdatesMode { get; set; } = ScrollViewerUpdatesMode.AsynchronousIdle;
 
 			/// <summary>
-			/// Defines the delay after which the scrollbars hide themselves when pointer is not over.<br/>
-			/// Default is 4 sec.<br/>
+			/// Defines how long the scrollbars stay shown after the last interaction before they start to hide.<br/>
+			/// Default is null: no extra wait, as on WinUI. The template's hold alone keeps them, 2 seconds in the
+			/// default template (ScrollViewerSeparatorContractDelay). A value waits that long before the hold;
+			/// null used to mean 4 seconds, so setting 4 seconds gives the former timing.<br/>
 			/// Setting this to <see cref="TimeSpan.MaxValue"/> will completely disable the auto hide feature.
 			/// </summary>
 			/// <remarks>This is effective only for managed scrollbars (WASM, macOS and Skia for now)</remarks>
