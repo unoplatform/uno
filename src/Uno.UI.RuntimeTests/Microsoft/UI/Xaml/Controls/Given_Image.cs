@@ -1370,7 +1370,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25543")]
 		[DataRow("ms-appx:///Assets/Formats/animated.gif", 480)]
 		[DataRow("ms-appx:///Assets/Formats/animated.webp", 24)]
