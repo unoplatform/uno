@@ -166,7 +166,7 @@ public class Given_RichTextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.LeftToRight, TextAlignment.Left, "left")]
 	[DataRow(FlowDirection.LeftToRight, TextAlignment.Right, "right")]
 	[DataRow(FlowDirection.LeftToRight, TextAlignment.Center, "center")]
@@ -208,7 +208,7 @@ public class Given_RichTextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	public async Task When_Mixed_Bidi_Text()
 	{
 		// Row 12: "abc אבג def" in a left-to-right control; the Hebrew word reads right to left inside the line.
@@ -233,7 +233,7 @@ public class Given_RichTextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs an Arabic fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs an Arabic fallback font, which only Windows is known to have here.
 	public async Task When_Digits_In_Rtl_Text()
 	{
 		// Row 07: "سعر 25 دولار" in a right-to-left control: the words read right to left, the number left to right.
@@ -515,7 +515,7 @@ public class Given_RichTextBlock_Bidi
 	[TestMethod]
 	// A WriteableBitmap doesn't render on WinUI here (twice), so WinUI's side is not observable; the same flip as the Grid's
 	// applies.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_Rtl_Hosted_Image_Is_Mirrored(FlowDirection flowDirection)
@@ -601,7 +601,7 @@ public class Given_RichTextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.RightToLeft)]
 	[DataRow(FlowDirection.LeftToRight)]
 	public async Task When_InlineUIContainer_In_Rtl_Hebrew_Paragraph(FlowDirection flowDirection)
@@ -688,7 +688,7 @@ public class Given_RichTextBlock_Bidi
 	// WinUI mirrors the children of an overflow whose own direction differs from its master's by the master's
 	// direction, and draws a nested TextBlock with mirrored glyphs there. Each child renders by its own FlowDirection
 	// here, as everywhere else.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(FlowDirection.RightToLeft, FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.LeftToRight, FlowDirection.RightToLeft)]
 	[DataRow(FlowDirection.RightToLeft, FlowDirection.RightToLeft)]
@@ -863,7 +863,7 @@ public class Given_RichTextBlock_Bidi
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs an Arabic fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs an Arabic fallback font, which only Windows is known to have here.
 	public async Task When_Paragraph_Split_Across_Overflow_Keeps_Bidi()
 	{
 		// An Arabic paragraph whose overflow starts with Latin text: the overflow's line keeps the paragraph's right-to-left

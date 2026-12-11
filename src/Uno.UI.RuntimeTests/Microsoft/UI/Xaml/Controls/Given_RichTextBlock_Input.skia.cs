@@ -594,7 +594,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[Timeout(120_000)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24748")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs an Arabic fallback font, which only Windows is known to have here.
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs an Arabic fallback font, which only Windows is known to have here.
 		public async Task When_RightToLeft_Click_On_Drawn_Arabic_Hyperlink_Raises_Click()
 			=> await AssertClickOnDrawnHyperlink(FlowDirection.RightToLeft, TextAlignment.Left, "رابط");
 
