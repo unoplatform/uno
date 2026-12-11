@@ -393,8 +393,7 @@
             Height="800"
             Margin="1"
             VerticalAlignment="Top"
-            AutomationProperties.Name="markupItemsView">
-        </ItemsView>
+            AutomationProperties.Name="markupItemsView" />
 
         <Canvas
             x:Name="canvasLinedFlowLayoutLockedItems"
