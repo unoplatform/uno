@@ -25,6 +25,9 @@ internal sealed partial class TextBoxCore
 	// Test hook: whether the Uno-drawn loupe is painted.
 	internal bool IsManagedLoupeShowing => _managedLoupe?.IsShowing is true;
 
+	// Test hook: the Uno-drawn loupe's copy of the display block.
+	internal TextBlock? ManagedLoupeTextForTesting => _managedLoupe?.TextForTesting;
+
 	/// <summary>
 	/// Shows the loupe at the caret for <paramref name="caretIndex"/>, or moves it there if already showing.
 	/// </summary>
@@ -37,7 +40,7 @@ internal sealed partial class TextBoxCore
 			return;
 		}
 
-		var localCaret = displayBlock.ParsedText.GetRectForIndex(caretIndex) with { Width = TextBlock.CaretThickness };
+		var localCaret = displayBlock.LayoutView.GetCaretRect(caretIndex, TextBlock.CaretThickness);
 		var toRoot = displayBlock.TransformToVisual(null);
 
 		if (FeatureConfiguration.TextBox.UseNativeTextLoupe && !_isNativeLoupeUnavailable && NativeLoupe is { } loupe)
@@ -70,11 +73,11 @@ internal sealed partial class TextBoxCore
 		_managedLoupe ??= new TextBoxTouchLoupe();
 		if (_isManagedLoupeActive)
 		{
-			_managedLoupe.Move(xamlRoot, localCaret, toRoot);
+			_managedLoupe.Move(xamlRoot, localCaret, toRoot, displayBlock.ParsedText.GetCaretRect(caretIndex, TextBlock.CaretThickness).Left);
 		}
 		else
 		{
-			_managedLoupe.Show(xamlRoot, displayBlock, localCaret, toRoot);
+			_managedLoupe.Show(xamlRoot, displayBlock, localCaret, toRoot, displayBlock.ParsedText.GetCaretRect(caretIndex, TextBlock.CaretThickness).Left);
 			_isManagedLoupeActive = true;
 		}
 	}

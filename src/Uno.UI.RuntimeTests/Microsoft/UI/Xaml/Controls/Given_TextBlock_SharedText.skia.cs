@@ -58,6 +58,69 @@ public class Given_TextBlock_SharedText
 	}
 
 	[TestMethod]
+	[DataRow("LeftToRight")]
+	[DataRow("RightToLeft")]
+	[DataRow("Bidi")]
+	public async Task When_Translucent_Highlight_Has_No_Seams_Within_A_Line(string kind)
+	{
+		// The clusters' fill rectangles overlap by a pixel, so a translucent fill drawn cluster by cluster is darker where
+		// they meet. Drawn per line, merged in visual order, it is one even rectangle.
+		var (text, flow) = kind switch
+		{
+			"LeftToRight" => ("abcdefghijklmnop", FlowDirection.LeftToRight),
+			"RightToLeft" => ("\u05D0\u05D1\u05D2\u05D3\u05D4\u05D5\u05D6\u05D7\u05D8\u05D9", FlowDirection.RightToLeft),
+			_ => ("abcde \u05D0\u05D1\u05D2\u05D3\u05D4 fghij", FlowDirection.LeftToRight),
+		};
+		var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		var textBlock = new TextBlock
+		{
+			Text = text,
+			FontSize = 24,
+			Foreground = transparent,
+			FlowDirection = flow,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+		};
+		textBlock.TextHighlighters.Add(new Microsoft.UI.Xaml.Documents.TextHighlighter
+		{
+			Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0x80, 0xFF, 0, 0)),
+			Foreground = transparent,
+			Ranges = { new Microsoft.UI.Xaml.Documents.TextRange { StartIndex = 0, Length = text.Length } },
+		});
+
+		try
+		{
+			var host = new Border { Width = 400, Height = 60, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Child = textBlock };
+			await UITestHelper.Load(host);
+			var box = textBlock.ParsedText.GetVisualLine(0).Bounds;
+			var y = (int)(box.Top + box.Height / 2);
+
+			var screenshot = await UITestHelper.ScreenShot(host);
+			var white = Microsoft.UI.Colors.White;
+			int first = -1, last = -1;
+			for (var x = 0; x < screenshot.Width; x++)
+			{
+				if (screenshot.GetPixel(x, y) != white)
+				{
+					first = first < 0 ? x : first;
+					last = x;
+				}
+			}
+			Assert.IsGreaterThan(50, last - first, "The highlight is drawn.");
+
+			var expected = screenshot.GetPixel((first + last) / 2, y);
+			for (var x = first + 2; x <= last - 2; x++)
+			{
+				ImageAssert.HasColorAt(screenshot, x, y, expected, tolerance: 2);
+			}
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_CharacterSpacing_Combining_Mark_Gets_Spacing_Once()
 	{
 		// U+0301 on 'x' has no precomposed form, so the cluster keeps two glyphs.
