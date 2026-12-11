@@ -229,7 +229,10 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 	private void RebuildPathsAndCornerClip()
 	{
 		// clear old state
+		// Both clips are private to this visual (callers only get AddRef'd geometries from them), so they can be disposed.
+		_childClipCausedByCornerRadius?.Dispose();
 		_childClipCausedByCornerRadius = null;
+		_backgroundClip?.Dispose();
 		_backgroundClip = null;
 
 		var borderLeft = (float)_borderThickness.Left;
@@ -392,6 +395,10 @@ internal class BorderVisual(Compositor compositor) : ContainerVisual(compositor)
 	{
 		_prePaintingRoundRect?.geometry.Release();
 		_prePaintingRoundRect = null;
+		_childClipCausedByCornerRadius?.Dispose();
+		_childClipCausedByCornerRadius = null;
+		_backgroundClip?.Dispose();
+		_backgroundClip = null;
 		base.DisposeInternal();
 	}
 
