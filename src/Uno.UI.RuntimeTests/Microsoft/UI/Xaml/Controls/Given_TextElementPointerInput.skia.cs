@@ -26,7 +26,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 // and the link's visual state follows the pointer.
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 public class Given_TextElementPointerInput
 {
 	private const int DoubleTapDelay = 600;

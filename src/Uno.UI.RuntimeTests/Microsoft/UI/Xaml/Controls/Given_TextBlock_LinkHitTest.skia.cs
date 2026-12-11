@@ -85,7 +85,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A selectable TextBlock handles the move; without a link it should cost no more than one that doesn't.
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Pointer_Moves_Over_TextBlock_Without_Links()
 		{
 			var text = string.Join("\n", MakeLines(250));
@@ -113,7 +113,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Link_Added_Later_Then_Hit_Tested()
 		{
 			var textBlock = new TextBlock { Width = 400, IsTextSelectionEnabled = true };
@@ -166,7 +166,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Pointer_Moves_Over_RichTextBlock_Without_Links()
 		{
 			var SUT = CreateRichTextBlock(250);
@@ -194,7 +194,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Pointer_Moves_Over_RichTextBlockOverflow_Without_Links()
 		{
 			var master = CreateRichTextBlock(20);
