@@ -30,7 +30,7 @@ public class Given_DisplayInformation_Win32ScaleOverride
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Started_With_Override_Then_Content_Is_Drawn_At_Its_Scale()
 	{
 		var scale = GetOverrideOrInconclusive();
@@ -95,7 +95,7 @@ public class Given_DisplayInformation_Win32ScaleOverride
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Started_With_Override_Then_Window_Keeps_Its_Size_At_Another_Dpi()
 	{
 		var scale = GetOverrideOrInconclusive();
