@@ -97,6 +97,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25572")]
 		[DataRow(2024, 1, "يناير")]
 		[DataRow(2100, 3, "مارس")]
@@ -122,6 +123,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25572")]
 		public async Task When_Date_Selected_Then_Automation_Name_Has_The_Long_Date()
 		{
