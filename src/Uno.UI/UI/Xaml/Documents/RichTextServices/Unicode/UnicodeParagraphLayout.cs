@@ -242,6 +242,7 @@ internal sealed class UnicodeParagraphLayout
 			InlineContainers = _containers.Length == 0 ? null : GetInlineObjectInfo,
 			// TextStore::Initialize: the paragraph reads in the flow direction unless TextReadingOrder is DetectFromContent.
 			ParagraphDirection = LayoutKey.DetectReadingOrder ? DetectParagraphDirection() : LayoutKey.FlowDirection,
+			SpaceAsTextBlock = true,
 		};
 
 		return new UnicodeText(
@@ -266,7 +267,7 @@ internal sealed class UnicodeParagraphLayout
 			endingParagraphAlignment: null,
 			_source.DefaultForeground,
 			alignmentIncludesTrailingWhitespace: false,
-			ignoreTrailingCharacterSpacing: true,
+			ignoreTrailingCharacterSpacing: false,
 			out _,
 			options: options);
 	}

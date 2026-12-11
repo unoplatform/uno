@@ -1843,6 +1843,8 @@ namespace Microsoft.UI.Xaml.Controls
 					IgnoreTrailingCharacterSpacing,
 					out size,
 					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
+					// An editor spaces its text as RichEdit does, after every character.
+					options: new() { SpaceAsTextBlock = !isTextBoxOwned },
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 
