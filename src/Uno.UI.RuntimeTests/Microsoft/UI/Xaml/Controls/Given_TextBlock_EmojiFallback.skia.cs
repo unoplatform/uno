@@ -449,7 +449,7 @@ public class Given_TextBlock_EmojiFallback
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Packaged_File_Opened_For_Reading_Then_It_Streams_Over_Http()
 	{
 		var uri = new Uri("ms-appx:///Assets/Fonts/NotoSansArabic-Regular.ttf");
