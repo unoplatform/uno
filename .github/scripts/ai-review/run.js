@@ -23,6 +23,10 @@ async function listAll(github, route, params) {
 // gates, and check the budget. Outputs `review=true` plus the PR number.
 async function gate({ github, context, core, env = process.env, now = new Date() }) {
 	core.setOutput('review', 'false');
+	core.setOutput('force', 'false');
+	if (context.eventName === 'workflow_dispatch') {
+		return manualGate({ github, context, core, env });
+	}
 	const { owner, repo } = context.repo;
 	const repoFullName = `${owner}/${repo}`;
 	const run = context.payload.workflow_run;
@@ -88,6 +92,26 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 
 	core.info(`Reviewing PR #${pr.number} at ${pr.head.sha} (budget ${spent + 1}/${config.dailyBudget}, author ${authorSpent + 1}/${config.dailyPerAuthor}).`);
 	setReviewOutputs(core, pr, budget.totalName(now), budget.authorName(now, pr.user.id));
+}
+
+// Started by someone with write access: no gates beyond an open PR to this repo,
+// no budget, and a review even if this commit already has one.
+async function manualGate({ github, context, core, env }) {
+	const { owner, repo } = context.repo;
+	const text = String(env.AI_REVIEW_MANUAL_PR ?? '').trim();
+	const number = /^\d{1,7}$/.test(text) ? Number(text) : 0;
+	if (number <= 0) {
+		core.warning(`Not a pull request number: '${text}'.`);
+		return;
+	}
+	const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+	if (pr.state !== 'open' || pr.base?.repo?.full_name !== `${owner}/${repo}`) {
+		core.notice(`Not reviewing PR #${number}: it is ${pr.state} or targets another repository.`);
+		return;
+	}
+	core.info(`Reviewing PR #${number} at ${pr.head.sha} on request.`);
+	setReviewOutputs(core, pr, '', '');
+	core.setOutput('force', 'true');
 }
 
 // Empty spend names mean nothing is recorded or re-checked (maintainers).
@@ -229,10 +253,12 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 
 	const output = await callModel({ request, apiKey: env.ANTHROPIC_API_KEY, fetchImpl, core });
 
-	const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: number });
-	if (gates.hasReviewForSha(reviews, headSha)) {
-		core.notice(`PR #${number} got an AI review for ${headSha} in the meantime; not posting another.`);
-		return;
+	if (env.AI_REVIEW_FORCE !== 'true') {
+		const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: number });
+		if (gates.hasReviewForSha(reviews, headSha)) {
+			core.notice(`PR #${number} got an AI review for ${headSha} in the meantime; not posting another.`);
+			return;
+		}
 	}
 
 	const post = async commentable => {
