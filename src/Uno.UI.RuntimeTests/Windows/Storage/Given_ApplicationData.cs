@@ -46,7 +46,7 @@ public class Given_ApplicationData
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25560")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[DataRow(nameof(ApplicationData.LocalFolder))]
 	[DataRow(nameof(ApplicationData.RoamingFolder))]
 	[DataRow(nameof(ApplicationData.SharedLocalFolder))]
