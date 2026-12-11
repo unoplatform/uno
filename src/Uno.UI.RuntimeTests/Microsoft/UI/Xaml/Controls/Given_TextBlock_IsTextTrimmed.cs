@@ -776,7 +776,7 @@ public class Given_TextBlock_IsTextTrimmed
 	// and the one the label comes from stays. The report is about Uno only.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21426")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Trimmed_Shows_A_Button_It_Settles()
 	{
 		const string Text = "A large text to force the text was trimmed and check if the behaviour is correct.";
