@@ -383,7 +383,8 @@ internal readonly partial struct UnicodeText
 					state.DirectionMark,
 					state.Decorations,
 					state.CharacterSpacing,
-					state.Rich));
+					state.Rich,
+					state.FontInfo));
 				fontBreaks.Add((inlineStart + inlineText.Length, currentFontDetails));
 
 				if (state.Hyperlink is { } hyperLink)
