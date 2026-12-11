@@ -1,0 +1,65 @@
+# PR intake dashboard: one checklist comment per PR, a `pr-intake` commit status,
+# and (when PR_INTAKE_ENFORCE == 'true') converting PRs with failing checks to draft.
+# Logic lives in .github/scripts/pr-intake (see its README).
+#
+# SECURITY: these triggers run with a write token on fork PRs. The job only checks
+# out the DEFAULT branch (never PR head code), and PR titles, bodies and comments
+# are read by the script from the event payload, never interpolated into `run:`.
+
+name: PR intake
+
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
+  issue_comment:
+    types: [created]
+  check_run:
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to re-evaluate
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: pr-intake-${{ github.event.pull_request.number || github.event.issue.number || github.event.check_run.head_sha || github.event.inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  dashboard:
+    if: >
+      github.repository == 'unoplatform/uno' && (
+        github.event_name == 'pull_request_target' ||
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.user.type != 'Bot' && contains(github.event.comment.body, '/intake')) ||
+        (github.event_name == 'check_run' && (github.event.check_run.name == 'Uno.UI - CI' || github.event.check_run.name == 'Uno.UI - docs'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+      statuses: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Evaluate PR
+        uses: actions/github-script@v9
+        env:
+          PR_INTAKE_ENFORCE: ${{ vars.PR_INTAKE_ENFORCE }}
+          PR_INTAKE_BOT_LOGIN: ${{ vars.PR_INTAKE_BOT_LOGIN }}
+          PR_NUMBER: ${{ github.event.inputs.pr }}
+        with:
+          # Optional App/PAT token, needed if GITHUB_TOKEN can't convert PRs to draft.
+          github-token: ${{ secrets.PR_INTAKE_TOKEN || secrets.GITHUB_TOKEN }}
+          script: |
+            const { run } = require(`${process.env.GITHUB_WORKSPACE}/.github/scripts/pr-intake/dashboard.js`);
+            await run({ github, context, core });
