@@ -1901,8 +1901,179 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 #endif
 
+		// A CR that ends one inline and an LF that starts the next are two line breaks; only a CR LF inside one Run is one.
+		// The line of each TextPointer offset (element edges included) was measured on WinUI (Windows App SDK 2.5.1).
+		[TestMethod]
+		[DataRow("a\r|\nb", "0000111222", false)]
+		[DataRow("a\r|\r|\nb", "0000111222333", false)]
+		[DataRow("a\r|\n", "000011122", false)]
+		[DataRow("a\r|*\nb", "0000111222", false)]
+		[DataRow("a\r|LB|b", "00001112222", false)]
+		[DataRow("a\r||\nb", "000011111222", false)]
+		[DataRow("[a\r]|\nb", "000001111222", false)]
+		[DataRow("H[a\r]|\nb", "000001111222", false)]
+		[DataRow("a|[\r]|\nb", "00000001111222", false)]
+		[DataRow("a\r\r|\nb", "00001222333", false)]
+		[DataRow("a\r|\n\nb", "00001112333", false)]
+		[DataRow("a\r|\nb\r|\nc", "000011122333444", false)]
+		[DataRow("אב\r|\nגד", "000001112222", true)]
+		[DataRow("אב\r|\nab", "000001112222", true)]
+		[DataRow("a\r\nb", "00000111", false)]
+		[DataRow("a|\r\nb", "0000000111", false)]
+		[DataRow("a\r\n|b", "0000011111", false)]
+		[DataRow("a\n|LB|b", "00001112222", false)]
+		[DataRow("אב\r\nגד", "0000001111", true)]
+		public async Task When_CR_And_LF_In_Different_Inlines(string inlines, string lineOfEachOffset, bool rightToLeft)
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				VerticalAlignment = VerticalAlignment.Top,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+			};
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual((lineOfEachOffset.Max() - '0' + 1) * lineHeight, sut.ActualHeight, "height");
+			Assert.AreEqual(lineOfEachOffset, LineBreakInlines.GetLineOfEachOffset(sut.ContentStart, sut.ContentEnd, lineHeight), "line of each offset");
+		}
+
+		// An LF that starts an inline is a caret stop, after a CR of another inline or not: the empty line between the two
+		// breaks holds the caret. Measured on WinUI (Windows App SDK 2.5.1): where a selection from the LF starts, its text.
+		[TestMethod]
+		[DataRow("a\r|\nb", 6, 6, 8, "\nb")]
+		[DataRow("a\r|\r|\nb", 9, 9, 11, "\nb")]
+		[DataRow("a\r||\nb", 8, 8, 10, "\nb")]
+		[DataRow("[a\r]|\nb", 8, 8, 10, "\nb")]
+		[DataRow("a\r\r|\nb", 7, 7, 9, "\nb")]
+		[DataRow("a\r|\n", 6, 6, 7, "\n")]
+		[DataRow("a\r|LB|b", 6, 6, 10, null)]
+		public async Task When_CR_And_LF_In_Different_Inlines_Caret(string inlines, int lfOffset, int selectionStart, int selectionEnd, string selected)
+		{
+			var sut = new TextBlock { IsTextSelectionEnabled = true };
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+
+			sut.Select(sut.ContentStart.GetPositionAtOffset(lfOffset, LogicalDirection.Forward), sut.ContentStart.GetPositionAtOffset(selectionEnd, LogicalDirection.Forward));
+			Assert.AreEqual(selectionStart, sut.SelectionStart.Offset, "selection start");
+			if (selected is not null)
+			{
+				// Not for a LineBreak: Uno reads its text as LF, WinUI as CR LF.
+				Assert.AreEqual(selected, sut.SelectedText, "selected text");
+			}
+		}
+
+		[TestMethod]
+		public async Task When_Run_Text_Makes_And_Ends_CR_And_LF_In_Different_Inlines()
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock { FontSize = 20, LineHeight = lineHeight, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, VerticalAlignment = VerticalAlignment.Top };
+			var second = new Run { Text = "xb" };
+			sut.Inlines.Add(new Run { Text = "a\r" });
+			sut.Inlines.Add(second);
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(2 * lineHeight, sut.ActualHeight, "before");
+
+			second.Text = "\nb";
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(3 * lineHeight, sut.ActualHeight, "CR and LF in different inlines");
+
+			second.Text = "xb";
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(2 * lineHeight, sut.ActualHeight, "after");
+		}
+
+		// MaxLines counts the line between a CR and an LF of different inlines, as on WinUI (Windows App SDK 2.5.1).
+		[TestMethod]
+		[DataRow(1)]
+		[DataRow(2)]
+		public async Task When_MaxLines_Cuts_At_CR_And_LF_In_Different_Inlines(int maxLines)
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				VerticalAlignment = VerticalAlignment.Top,
+				MaxLines = maxLines,
+				TextTrimming = TextTrimming.CharacterEllipsis,
+			};
+			foreach (var inline in LineBreakInlines.Build("a\r|\nb"))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual(maxLines * lineHeight, sut.ActualHeight);
+		}
+
 #if HAS_UNO // GetMouse is not available on WinUI
 		#region IsTextSelectionEnabled
+
+		// The empty line between a CR and an LF of two inlines holds the caret stop before the LF: a drag to it selects the
+		// CR, a drag from it selects the LF on (the position is a caret stop on WinUI, which keeps a selection made there).
+		[TestMethod]
+		[DataRow(false, "a\r")]
+		[DataRow(true, "\nb")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Drag_On_Line_Between_CR_And_LF(bool fromEmptyLine, string expected)
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			foreach (var inline in LineBreakInlines.Build("a\r|\nb"))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			var bounds = await UITestHelper.Load(sut);
+			Assert.AreEqual(3 * lineHeight, bounds.Height, "lines");
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			var (from, to) = fromEmptyLine
+				? (new Point(bounds.X + 1, bounds.Y + 1.5 * lineHeight), new Point(bounds.Right - 1, bounds.Y + 2.5 * lineHeight))
+				: (new Point(bounds.X + 1, bounds.Y + 0.5 * lineHeight), new Point(bounds.X + 1, bounds.Y + 1.5 * lineHeight));
+			mouse.MoveTo(from);
+			mouse.Press();
+			mouse.MoveTo(to);
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
 
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR

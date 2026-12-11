@@ -22,6 +22,173 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	{
 		#region Basic Rendering
 
+		// A CR that ends one inline and an LF that starts the next are two line breaks; only a CR LF inside one Run is one.
+		// The line of each TextPointer offset (element edges included) was measured on WinUI (Windows App SDK 2.5.1). The
+		// paragraph's end position, last, is left out: it isn't one of the breaks.
+		[TestMethod]
+		[DataRow("a\r|\nb", "000011122", false)]
+		[DataRow("a\r|\r|\nb", "000011122233", false)]
+		[DataRow("a\r|*\nb", "000011122", false)]
+		[DataRow("a\r|LB|b", "0000111222", false)]
+		[DataRow("a\r||\nb", "00001111122", false)]
+		[DataRow("[a\r]|\nb", "00000111122", false)]
+		[DataRow("a\r\r|\nb", "0000122233", false)]
+		[DataRow("a\r|\nb\r|\nc", "00001112233344", false)]
+		[DataRow("אב\r|\nגד", "00000111222", true)]
+		[DataRow("a\r\nb", "0000011", false)]
+		[DataRow("a|\r\nb", "000000011", false)]
+		public async Task When_CR_And_LF_In_Different_Inlines(string inlines, string lineOfEachOffset, bool rightToLeft)
+		{
+			const double lineHeight = 30;
+			var paragraph = new Paragraph();
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				paragraph.Inlines.Add(inline);
+			}
+			var sut = new RichTextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				VerticalAlignment = VerticalAlignment.Top,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+			};
+			sut.Blocks.Add(paragraph);
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual((lineOfEachOffset.Max() - '0' + 1) * lineHeight, sut.ActualHeight, "height");
+			var lines = LineBreakInlines.GetLineOfEachOffset(sut.ContentStart, sut.ContentEnd, lineHeight);
+			Assert.AreEqual(lineOfEachOffset, lines.Substring(0, lines.Length - 1), "line of each offset");
+		}
+
+		// The offset before an LF is a caret stop, unless a CR comes before it in the same Run. Measured on WinUI (Windows App
+		// SDK 2.5.1): the offset a selection from the LF starts at, and the text it holds.
+		[TestMethod]
+		[DataRow("a\r|\nb", 6, 6, 8, "\nb")]
+		[DataRow("a\r|\r|\nb", 9, 9, 11, "\nb")]
+		[DataRow("a\r||\nb", 8, 8, 10, "\nb")]
+		[DataRow("[a\r]|\nb", 8, 8, 10, "\nb")]
+		[DataRow("a\r\r|\nb", 7, 7, 9, "\nb")]
+		[DataRow("a\r|\n", 6, 6, 7, "\n")]
+		[DataRow("a\r|LB|b", 6, 6, 10, "\r\nb")]
+		[DataRow("a\r\nb", 4, 3, 6, "\r\nb")]
+		[DataRow("a\r\n|b", 4, 3, 8, "\r\nb")]
+		public async Task When_CR_And_LF_In_Different_Inlines_Caret(string inlines, int lfOffset, int selectionStart, int selectionEnd, string selected)
+		{
+			var paragraph = new Paragraph();
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				paragraph.Inlines.Add(inline);
+			}
+			var sut = new RichTextBlock { IsTextSelectionEnabled = true };
+			sut.Blocks.Add(paragraph);
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+
+			sut.Select(sut.ContentStart.GetPositionAtOffset(lfOffset, LogicalDirection.Forward), sut.ContentStart.GetPositionAtOffset(selectionEnd, LogicalDirection.Forward));
+			Assert.AreEqual(selectionStart, sut.SelectionStart.Offset, "selection start");
+			Assert.AreEqual(selected, sut.SelectedText, "selected text");
+		}
+
+		[TestMethod]
+		public async Task When_Run_Text_Makes_And_Ends_CR_And_LF_In_Different_Inlines()
+		{
+			const double lineHeight = 30;
+			var second = new Run { Text = "xb" };
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "a\r" });
+			paragraph.Inlines.Add(second);
+			var sut = new RichTextBlock { FontSize = 20, LineHeight = lineHeight, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, VerticalAlignment = VerticalAlignment.Top };
+			sut.Blocks.Add(paragraph);
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(2 * lineHeight, sut.ActualHeight, "before");
+
+			second.Text = "\nb";
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(3 * lineHeight, sut.ActualHeight, "CR and LF in different inlines");
+
+			second.Text = "xb";
+			await UITestHelper.WaitForRender();
+			Assert.AreEqual(2 * lineHeight, sut.ActualHeight, "after");
+		}
+
+		// MaxLines counts the line between a CR and an LF of different inlines, as on WinUI (Windows App SDK 2.5.1).
+		[TestMethod]
+		[DataRow(1)]
+		[DataRow(2)]
+		public async Task When_MaxLines_Cuts_At_CR_And_LF_In_Different_Inlines(int maxLines)
+		{
+			const double lineHeight = 30;
+			var paragraph = new Paragraph();
+			foreach (var inline in LineBreakInlines.Build("a\r|\nb"))
+			{
+				paragraph.Inlines.Add(inline);
+			}
+			var sut = new RichTextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				VerticalAlignment = VerticalAlignment.Top,
+				MaxLines = maxLines,
+				TextTrimming = TextTrimming.CharacterEllipsis,
+			};
+			sut.Blocks.Add(paragraph);
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual(maxLines * lineHeight, sut.ActualHeight);
+			Assert.IsTrue(sut.IsTextTrimmed);
+		}
+
+		// An overflow continues at the line it is given, the one between a CR and an LF of different inlines included.
+		// Measured on WinUI (Windows App SDK 2.5.1): the lines the overflow shows.
+		[TestMethod]
+		[DataRow("a\r|\nb", 1, 2)]
+		[DataRow("a\r|\nb", 2, 1)]
+		[DataRow("a\r\r|\nb", 1, 3)]
+		[DataRow("a\r\r|\nb", 2, 2)]
+		[DataRow("a\r\nb", 1, 1)]
+		public async Task When_Overflow_Starts_At_CR_And_LF_In_Different_Inlines(string inlines, int masterLines, int overflowLines)
+		{
+			const double lineHeight = 30;
+			var paragraph = new Paragraph();
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				paragraph.Inlines.Add(inline);
+			}
+			var overflow = new RichTextBlockOverflow { VerticalAlignment = VerticalAlignment.Top };
+			var sut = new RichTextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				Height = masterLines * lineHeight,
+				OverflowContentTarget = overflow,
+			};
+			sut.Blocks.Add(paragraph);
+			var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+			panel.Children.Add(sut);
+			panel.Children.Add(overflow);
+
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+			await UITestHelper.WaitForRender();
+
+			Assert.IsTrue(sut.HasOverflowContent);
+			Assert.AreEqual(overflowLines * lineHeight, overflow.ActualHeight, "overflow lines");
+		}
+
 		[TestMethod]
 		public async Task When_Simple_Text()
 		{
