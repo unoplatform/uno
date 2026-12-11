@@ -518,7 +518,7 @@ public partial class Given_RichEditBox
 	[DataRow(false, ParagraphAlignment.Right, 20.0, 12.0, 12)]
 	[DataRow(false, ParagraphAlignment.Undefined, 250.0, 12.0, 18)]
 	// Needs a font with Hebrew letters, as When_Hebrew_Paragraph_Base_Is_Its_Flag does.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public Task When_Clicking_Beside_A_Hebrew_Line(bool rightToLeftParagraph, ParagraphAlignment alignment, double x, double y, int expected)
 		=> AssertClickBesideLine("hebrew", rightToLeftParagraph, alignment, x, y, expected);
 
@@ -555,7 +555,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Other_Rtl_Paragraph_Holds_An_Isolate()
 	{
 		// A bidi isolate in one flagged paragraph leaves the other flagged paragraphs as RichEdit resolves them.
@@ -593,7 +593,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[DataRow(ParagraphAlignment.Left)]
 	[DataRow(ParagraphAlignment.Right)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Ltr_Paragraph_Starts_With_Hebrew_Caret_At_Line_Start(ParagraphAlignment alignment)
 	{
 		try
@@ -651,7 +651,7 @@ public partial class Given_RichEditBox
 	// Undo restores a paragraph's flag and alignment, as a word processor's undo does. WinUI's Document.Undo leaves the
 	// flag on (measured), so this is Uno's own behavior.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Undo_After_RightToLeft_Restores_Alignment()
 	{
 		try

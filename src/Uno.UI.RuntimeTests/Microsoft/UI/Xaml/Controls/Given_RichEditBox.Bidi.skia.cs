@@ -16,7 +16,7 @@ public partial class Given_RichEditBox
 	// there too, not at the line's right edge.
 	[TestMethod]
 	// Needs a font with Hebrew letters: Segoe UI has them, other platforms depend on their fallback fonts.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Rtl_Line_Leftmost_Character_Rect_Is_On_Its_Ink()
 	{
 		try
