@@ -23,8 +23,12 @@ internal sealed partial class WasmImeTextBoxExtension : IImeTextBoxExtension
 
 	private bool _isComposing;
 	private bool _restartPending;
+	private int _compositionStart = -1;
 
 	public bool IsComposing => _isComposing;
+
+	/// <summary>Where the browser's composition starts in the input's text (0 until reported), or -1 when there is none.</summary>
+	internal int CompositionStart => _isComposing ? Math.Max(_compositionStart, 0) : -1;
 
 	public event EventHandler? CompositionStarted;
 	public event EventHandler<ImeCompositionEventArgs>? CompositionUpdated;
@@ -85,10 +89,28 @@ internal sealed partial class WasmImeTextBoxExtension : IImeTextBoxExtension
 		}
 	}
 
+	// The host refused an edit of the composition (BeforeTextChanging, read-only) or cut its text before the composition:
+	// its text goes back to the input at once instead of when the composition ends, so the keyboard's next keystrokes
+	// build on the text the host kept. Replacing the input's value ends the browser's composition, so it ends for the
+	// host too. Returns whether one was open.
+	internal static bool EndRefusedComposition()
+	{
+		if (!Instance._isComposing)
+		{
+			return false;
+		}
+
+		BrowserInvisibleTextBoxViewExtension.InvalidateComposition();
+		Instance._isComposing = false;
+		Instance.CompositionEnded?.Invoke(Instance, EventArgs.Empty);
+		return true;
+	}
+
 	[JSExport]
 	private static void OnCompositionStarted()
 	{
 		Instance._isComposing = true;
+		Instance._compositionStart = -1;
 		BrowserInvisibleTextBoxViewExtension.RunSyncingFromNative(static () => Instance.CompositionStarted?.Invoke(Instance, EventArgs.Empty));
 	}
 
@@ -107,6 +129,7 @@ internal sealed partial class WasmImeTextBoxExtension : IImeTextBoxExtension
 		{
 			return;
 		}
+		Instance._compositionStart = compositionStart;
 		BrowserInvisibleTextBoxViewExtension.RunSyncingFromNative(() => Instance.CompositionUpdated?.Invoke(Instance, new ImeCompositionEventArgs(text, cursorPosition, textAlreadyApplied: true, compositionStart: compositionStart)));
 	}
 
@@ -137,6 +160,26 @@ internal sealed partial class WasmImeTextBoxExtension : IImeTextBoxExtension
 	private static Task OnCompositionCompletedAsync(string text)
 	{
 		OnCompositionCompleted(text);
+
+		return Task.CompletedTask;
+	}
+
+	[JSExport]
+	private static void OnCompositionEnded()
+	{
+		if (!Instance._isComposing)
+		{
+			return;
+		}
+
+		Instance._isComposing = false;
+		BrowserInvisibleTextBoxViewExtension.RunSyncingFromNative(static () => Instance.CompositionEnded?.Invoke(Instance, EventArgs.Empty));
+	}
+
+	[JSExport]
+	private static Task OnCompositionEndedAsync()
+	{
+		OnCompositionEnded();
 
 		return Task.CompletedTask;
 	}
