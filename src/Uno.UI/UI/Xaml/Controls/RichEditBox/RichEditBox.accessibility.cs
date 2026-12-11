@@ -81,12 +81,12 @@ namespace Microsoft.UI.Xaml.Controls
 		internal IReadOnlyList<Documents.RichEditSpellingAnnotationInfo> GetAccessibilitySpellingAnnotations()
 		{
 			if (!IsSpellCheckEnabled
-				|| _textBoxView?.DisplayBlock.ParsedText is not Documents.UnicodeText unicodeText)
+				|| _textBoxView?.DisplayBlock.ParsedText is not Documents.ITextLayoutReader layout)
 			{
 				return Array.Empty<Documents.RichEditSpellingAnnotationInfo>();
 			}
 
-			return unicodeText.GetSpellingAnnotations();
+			return layout.GetSpellingAnnotations();
 		}
 
 		internal bool TryGetAccessibilityRangeBounds(int start, int end, out Rect bounds)
@@ -94,31 +94,18 @@ namespace Microsoft.UI.Xaml.Controls
 			bounds = default;
 			if (Visibility != Visibility.Visible
 				|| !IsLoaded
-				|| !TryGetRangeRectangles(
-					start,
-					end,
-					global::Microsoft.UI.Text.PointOptions.ClientCoordinates,
-					out var rectangles)
+				|| !TryGetRangeRectanglesInRoot(start, end, out var rectangles)
 				|| rectangles.Length == 0)
 			{
 				return false;
 			}
 
-			var transform = TransformToVisual(null);
 			var left = double.PositiveInfinity;
 			var top = double.PositiveInfinity;
 			var right = double.NegativeInfinity;
 			var bottom = double.NegativeInfinity;
-			foreach (var rectangle in rectangles)
+			foreach (var transformed in rectangles)
 			{
-				var viewportRectangle = _contentElement is ScrollViewer scrollViewer
-					? new Rect(
-						rectangle.X - scrollViewer.HorizontalOffset,
-						rectangle.Y - scrollViewer.VerticalOffset,
-						rectangle.Width,
-						rectangle.Height)
-					: rectangle;
-				var transformed = transform.TransformBounds(viewportRectangle);
 				left = Math.Min(left, transformed.Left);
 				top = Math.Min(top, transformed.Top);
 				right = Math.Max(right, transformed.Right);

@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
+using Uno.UI.Xaml.Core;
 using static Microsoft.UI.Xaml.Controls._Tracing;
 using static Microsoft.UI.Xaml.Documents.BlockLayout.TextGravity;
 using TextGravity = Microsoft.UI.Xaml.Documents.BlockLayout.TextGravity;
@@ -420,6 +421,21 @@ internal sealed partial class TextSelectionManager
 		pPointerArgs.Handled = true;
 	}
 
+	// Uno: a press that ends with no release passed to the manager (its capture lost, or released while selection was off)
+	// ends the drag here. WinUI's manager keeps the press, and a later hover then moves the selection.
+	public void OnPressEndedWithoutRelease()
+	{
+		m_hasPointerCapture = false;
+		m_leftClickPressed = false;
+		m_leftClickPointerId = -1;
+		m_penPressed = false;
+		m_penPointerId = -1;
+	}
+
+	// Uno: whether the press the manager tracks is this pointer's.
+	public bool IsPressedBy(uint pointerId)
+		=> m_leftClickPointerId == (int)pointerId || m_penPointerId == (int)pointerId;
+
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::OnHolding
 	//------------------------------------------------------------------------
@@ -764,8 +780,10 @@ internal sealed partial class TextSelectionManager
 
 		if (pKeyEventArgs.Key == VirtualKey.F10 && IsShiftPressed(pKeyEventArgs))
 		{
-			if (m_pTextSelection != null && !m_pTextSelection.IsEmpty() &&
-				m_owner.TryGetLastPointerPosition(out var worldPoint))
+			// The menu opens at the element's origin.
+			var worldPoint = pSender.TransformToVisual(null).TransformPoint(default);
+
+			if (m_pTextSelection != null && !m_pTextSelection.IsEmpty())
 			{
 				ShowContextMenu(
 					worldPoint,
@@ -773,6 +791,14 @@ internal sealed partial class TextSelectionManager
 					false /*isTouchInput*/);
 
 				handled = true;
+
+				// Uno: WinUI's KeyboardInputProcessor raises ContextRequested for the key even when it is handled; Uno's input
+				// manager raises it only for an unhandled one, so the manager raises it here.
+				var source = pKeyEventArgs.OriginalSource as UIElement ?? pSender;
+				VisualTree.GetContentRootForElement(source)?.InputManager.ContextMenuProcessor.RaiseContextRequestedEvent(
+					source,
+					new Point(-1, -1),
+					isTouchInput: false);
 			}
 		}
 
@@ -802,8 +828,9 @@ internal sealed partial class TextSelectionManager
 	private static bool IsShiftPressed(KeyRoutedEventArgs args)
 		=> args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Shift);
 
+	// Uno: the platform's command key (Command on macOS), as TextBox's shortcuts use.
 	private static bool IsCtrlPressed(KeyRoutedEventArgs args)
-		=> args.KeyboardModifiers.HasFlag(VirtualKeyModifiers.Control);
+		=> args.KeyboardModifiers.HasFlag(Uno.UI.Helpers.DeviceTargetHelper.PlatformCommandModifier);
 
 	private void UpdateLastSelectedTextElement()
 	{
@@ -830,7 +857,12 @@ internal sealed partial class TextSelectionManager
 	//  Synopsis: Notifies TextContainer owner that context menu is showing.
 	//------------------------------------------------------------------------
 	private void NotifyContextMenuOpening(Point point, bool isSelectionEmpty)
-		=> m_owner.RaiseContextMenuOpening(point, isSelectionEmpty);
+	{
+		if (m_pOwnerUIElement.ContextFlyout is null)
+		{
+			m_owner.RaiseContextMenuOpening(point, isSelectionEmpty);
+		}
+	}
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::GetSelectedText
@@ -854,29 +886,56 @@ internal sealed partial class TextSelectionManager
 	//------------------------------------------------------------------------
 	public Rect GetSelectionBoundingRect()
 	{
-		// Uno adaptation: WinUI aggregates per-overflow highlight rects and transforms them
-		// into the owner's coordinate space. Overflow chaining lands at Stage 9; for now we
-		// union the highlight rects of the owner's single view.
-		Rect selectionBoundingRectLocal = RectUtilCreateEmptyRect();
+		var bounds = new SelectionBounds();
 
-		ITextView? view = m_owner.GetTextView();
-		if (view != null)
+		// A RichTextBlock's linked view can't produce bounds: as in WinUI, ask the master's own view and then each
+		// overflow's, and map the overflows' rects into the master's coordinates.
+		if (m_owner is RichTextBlock richTextBlock)
 		{
-			GetSelectionHighlightRects(view, out var highlightRects);
+			bounds.Add(this, richTextBlock.GetSingleElementTextView(), toOwner: null);
+
+			for (var overflow = richTextBlock.GetNext(); overflow is not null; overflow = overflow.GetNext())
+			{
+				bounds.Add(this, overflow.GetSingleElementTextView(), overflow.TransformToVisual(richTextBlock));
+			}
+		}
+		else if (m_owner.GetTextView() is { } view)
+		{
+			bounds.Add(this, view, toOwner: null);
+		}
+
+		return bounds.ToRect();
+	}
+
+	// Uno-specific: a true union of the rects' edges. WinUI keeps the smallest left and top but the largest width
+	// and height, which isn't the union once the lines have different lefts.
+	private struct SelectionBounds
+	{
+		private double _left, _top, _right, _bottom;
+		private bool _hasAny;
+
+		public void Add(TextSelectionManager manager, ITextView? view, GeneralTransform? toOwner)
+		{
+			if (view is null)
+			{
+				return;
+			}
+
+			manager.GetSelectionHighlightRects(view, out var highlightRects);
 			foreach (var highlightRect in highlightRects)
 			{
-				selectionBoundingRectLocal.X = Math.Min(selectionBoundingRectLocal.X, highlightRect.X);
-				selectionBoundingRectLocal.Y = Math.Min(selectionBoundingRectLocal.Y, highlightRect.Y);
-				selectionBoundingRectLocal.Width = Math.Max(selectionBoundingRectLocal.Width, highlightRect.Width);
-				selectionBoundingRectLocal.Height = Math.Max(selectionBoundingRectLocal.Height, highlightRect.Height);
+				var rect = toOwner?.TransformBounds(highlightRect) ?? highlightRect;
+				_left = _hasAny ? Math.Min(_left, rect.Left) : rect.Left;
+				_top = _hasAny ? Math.Min(_top, rect.Top) : rect.Top;
+				_right = _hasAny ? Math.Max(_right, rect.Right) : rect.Right;
+				_bottom = _hasAny ? Math.Max(_bottom, rect.Bottom) : rect.Bottom;
+				_hasAny = true;
 			}
 		}
 
-		return selectionBoundingRectLocal;
+		// Rect.Empty, not a rect built with negative sizes, which throws when an app disallows them.
+		public readonly Rect ToRect() => _hasAny ? new Rect(_left, _top, _right - _left, _bottom - _top) : Rect.Empty;
 	}
-
-	private static Rect RectUtilCreateEmptyRect()
-		=> new(float.PositiveInfinity, float.PositiveInfinity, float.NegativeInfinity, float.NegativeInfinity);
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::GetSelectionHighlightRects
@@ -1027,7 +1086,13 @@ internal sealed partial class TextSelectionManager
 			containerEndPosition,
 			LineForwardCharacterBackward);
 
-		if (sendSelectionChangedNotification)
+		// Uno: a view's reserved start isn't an insertion position here, so Select moves it to the first character and the
+		// check above misses a selection that already holds everything: compare with what Select made.
+		textSelection.GetStartTextPosition(out var newStartTextPosition);
+		textSelection.GetEndTextPosition(out var newEndTextPosition);
+		newStartTextPosition.GetOffset(out var newStartOffset);
+		newEndTextPosition.GetOffset(out var newEndOffset);
+		if (sendSelectionChangedNotification && (newStartOffset != startOffset || newEndOffset != endOffset))
 		{
 			NotifySelectionChanged(
 				startOffset,
@@ -1211,6 +1276,10 @@ internal sealed partial class TextSelectionManager
 
 	// Called by the owner once the queued flyout update runs.
 	public void UpdateSelectionFlyoutVisibility() => m_isSelectionFlyoutUpdateQueued = false;
+
+	// The device of the last press, tap or double-tap the manager handled, for the owner's flyout update.
+	internal PointerDeviceType? LastInputDeviceType
+		=> m_lastInputDeviceType == (PointerDeviceType)(-1) ? null : m_lastInputDeviceType;
 
 	//------------------------------------------------------------------------
 	//  Method:   TextSelectionManager::ForceFocusLoss

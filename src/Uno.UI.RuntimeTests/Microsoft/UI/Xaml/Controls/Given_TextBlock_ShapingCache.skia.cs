@@ -241,7 +241,8 @@ public class Given_TextBlock_ShapingCache
 	[PlatformSensitive]
 	public async Task When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush()
 	{
-		// The shaping holds each run's brush: the next layout must draw with the new one.
+		// The shaping holds each run's brush. A brush change takes it in place, so the layout the width change makes keeps
+		// the shaping and draws with the new brush.
 		var SUT = new TextBlock { Text = Sentence, TextWrapping = TextWrapping.Wrap, Width = 300, FontSize = 24 };
 		WindowHelper.WindowContent = new Border { Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.White), Child = SUT };
 		await WindowHelper.WaitForLoaded(SUT);
@@ -252,7 +253,7 @@ public class Given_TextBlock_ShapingCache
 		SUT.Width = 200;
 		await WindowHelper.WaitForIdle();
 
-		Assert.IsFalse(Layout(SUT).SharesShapingWith(shaped));
+		Assert.IsTrue(Layout(SUT).SharesShapingWith(shaped));
 		var screenshot = await UITestHelper.ScreenShot(SUT);
 		ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 0, screenshot.Width, screenshot.Height), Microsoft.UI.Colors.Red, tolerance: 60);
 	}
@@ -310,8 +311,7 @@ public class Given_TextBlock_ShapingCache
 	[TestMethod]
 	public async Task When_RichEditBox_Format_Changes_Layout_Matches_A_Fresh_Editor()
 	{
-		// A small RichEditBox document is laid out by its display block's own TextBlock path: after a format change, its
-		// layout must match a fresh editor's.
+		// A RichEditBox document is laid out per block: after a format change, its layout must match a fresh editor's.
 		const string text = "Mixed formatting in a paragraph long enough to wrap onto a few lines.";
 		var SUT = new RichEditBox { Width = 300 };
 		var fresh = new RichEditBox { Width = 300 };
@@ -330,8 +330,8 @@ public class Given_TextBlock_ShapingCache
 			SUT.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, text);
 			await WindowHelper.WaitForIdle();
 			var displayBlock = GetDisplayBlock(SUT);
-			Assert.IsNull(displayBlock.CustomTextLayout, "The document should be laid out by the TextBlock itself.");
-			Assert.IsFalse(Layout(displayBlock).KeepsShaping, "An editor's display block shapes its text for each layout.");
+			Assert.IsNotNull(displayBlock.CustomTextLayout, "The document should be laid out by the editor.");
+			AssertKeepsNoShaping(SUT, displayBlock);
 			var rectBefore = displayBlock.ParsedText.GetRectForIndex(text.Length);
 
 			ApplyFormat(SUT);
@@ -798,8 +798,8 @@ public class Given_TextBlock_ShapingCache
 	[TestMethod]
 	public async Task When_RichEditBox_Width_Changes_Layout_Matches_A_Fresh_Editor()
 	{
-		// A small document goes through the display block's own TextBlock path, whose paragraph formats (justification,
-		// indents, list markers) pin the arrange reuse to each width.
+		// Paragraph formats (justification, indents, list markers) read the width: at each width, the per-block layout must
+		// match a fresh editor's.
 		RichEditBox Create(double width) => new() { Width = width };
 		void Populate(RichEditBox editor)
 		{
@@ -819,8 +819,8 @@ public class Given_TextBlock_ShapingCache
 			Populate(SUT);
 			await WindowHelper.WaitForIdle();
 			var displayBlock = GetDisplayBlock(SUT);
-			Assert.IsNull(displayBlock.CustomTextLayout, "The document should be laid out by the TextBlock itself.");
-			Assert.IsFalse(Layout(displayBlock).KeepsShaping, "An editor's display block shapes its text for each layout.");
+			Assert.IsNotNull(displayBlock.CustomTextLayout, "The document should be laid out by the editor.");
+			AssertKeepsNoShaping(SUT, displayBlock);
 
 			foreach (var width in new double[] { 280, 360, 300 })
 			{
@@ -1073,6 +1073,23 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	private static UnicodeText Layout(TextBlock textBlock) => (UnicodeText)textBlock.ParsedText;
+
+	// An editor's display block shapes its text for each layout: a short document laid out whole, or each block of a
+	// longer one, keeps no shaping for the next layout.
+	private static void AssertKeepsNoShaping(RichEditBox editor, TextBlock displayBlock)
+	{
+		if (editor.BlockStackForTesting is { } stack)
+		{
+			for (var i = 0; i < stack.Table.Count; i++)
+			{
+				Assert.IsFalse(((UnicodeText)stack.Table.Entries[i].Block!.Layout).KeepsShaping, $"Block {i} of an editor shapes its text for each layout.");
+			}
+		}
+		else
+		{
+			Assert.IsFalse(Layout(displayBlock).KeepsShaping, "An editor's display block shapes its text for each layout.");
+		}
+	}
 
 	// The block's layout, which must keep its shaping for the next one.
 	private static UnicodeText KeptShaping(TextBlock textBlock)

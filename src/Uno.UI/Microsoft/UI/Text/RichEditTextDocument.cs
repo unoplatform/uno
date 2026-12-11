@@ -334,12 +334,14 @@ namespace Microsoft.UI.Text
 		internal bool TryGetLineLayoutStamp(out long layoutVersion, out double width)
 			=> _owner.TryGetLineLayoutStamp(out layoutVersion, out width);
 
-		internal bool TryGetRangeRectangles(int start, int end, PointOptions options, out global::Windows.Foundation.Rect[] rectangles)
-			=> _owner.TryGetRangeRectangles(
+		internal bool TryGetRangeRectanglesInRoot(int start, int end, out global::Windows.Foundation.Rect[] rectangles)
+			=> _owner.TryGetRangeRectanglesInRoot(
 				Math.Clamp(start, 0, TextLength),
 				Math.Clamp(end, 0, TextLength),
-				options,
 				out rectangles);
+
+		internal global::Microsoft.UI.Text.ITextRange GetRangeFromRootPoint(global::Windows.Foundation.Point point)
+			=> _owner.TryGetIndexFromRootPoint(point, out var index) ? GetRange(index, index) : GetRange(0, 0);
 
 		internal List<(int start, int length)>? GetTextChunks(global::Microsoft.UI.Text.TextRangeUnit unit)
 		{
@@ -1838,6 +1840,7 @@ namespace Microsoft.UI.Text
 		public void SetText(global::Microsoft.UI.Text.TextSetOptions options, string value)
 		{
 			ThrowIfNotEditable(0, _textBuffer.Length);
+			_owner.LandNextScrollAtOnce();
 
 			if (options.HasFlag(global::Microsoft.UI.Text.TextSetOptions.FormatRtf)
 				&& (string.IsNullOrEmpty(value) || RichTextRtfCodec.HasRtfSignature(value)))

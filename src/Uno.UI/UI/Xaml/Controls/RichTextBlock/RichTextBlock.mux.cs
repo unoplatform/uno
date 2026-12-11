@@ -12,8 +12,10 @@ using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.System;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Documents.BlockLayout;
+using Microsoft.UI.Xaml.Documents.RichTextServices;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Input;
@@ -32,7 +34,7 @@ using Uno.UI.Xaml.Media;
 
 namespace Microsoft.UI.Xaml.Controls
 {
-	partial class RichTextBlock : UnicodeText.IFontCacheUpdateListener
+	partial class RichTextBlock : UnicodeText.IFontCacheUpdateListener, ITextSelectionFlyoutOwner
 	{
 		internal const float CaretThickness = 1;
 
@@ -43,29 +45,10 @@ namespace Microsoft.UI.Xaml.Controls
 		private bool _renderSelection;
 		private Task? _pendingFontLoad;
 		private bool _forceFocusedForContextFlyout;
-		private bool _isSelectionFlyoutUpdateQueued;
-		private PointerDeviceType _lastInputDeviceType;
-		private Point _lastPointerPosition;
+		private TextSelectionFlyoutController? _flyoutController;
 
-		/// <summary>
-		/// Layout data for a single paragraph within the RichTextBlock.
-		/// </summary>
-		internal record struct ParagraphLayout(
-			ParsedText ParsedText,
-			float YOffset,
-			int GlobalCharOffset,
-			Size Size,
-			Thickness Margin,
-			int FirstLine,
-			int LineCount,
-			int BlockIndex);
-
-		private readonly List<ParagraphLayout> _paragraphLayouts = new();
-		private Size _lastMeasuredContentSize;
-
-		// Stage 9: the ported BlockLayout engine drives measure/arrange; the node tree is the
-		// authoritative layout. _paragraphLayouts is rebuilt from the arranged tree and still
-		// backs the render/selection path (replaced by the view layer in a later step).
+		// Stage 9: the ported BlockLayout engine drives measure, arrange and drawing; the view answers
+		// hit-tests and text bounds.
 		private BlockLayoutEngine? _blockLayout;
 		private PageNode? _pageNode;
 		private RichTextBlockBreak? _break;
@@ -82,15 +65,25 @@ namespace Microsoft.UI.Xaml.Controls
 			DoubleTapped += static (s, e) => ((RichTextBlock)s).OnDoubleTapped(e);
 			KeyDown += static (s, e) => ((RichTextBlock)s).OnKeyDown(e);
 
-			GotFocus += (_, _) =>
+			GotFocus += (_, e) =>
 			{
 				_forceFocusedForContextFlyout = false;
 				UpdateSelectionRendering();
+				// CRichTextBlock::OnGotFocus
+				if (IsTextSelectionEnabled && _pSelectionManager is { } manager && GetTextView() is { } view)
+				{
+					manager.OnGotFocus(this, e, view);
+				}
 			};
-			LostFocus += (_, _) =>
+			LostFocus += (_, e) =>
 			{
 				_forceFocusedForContextFlyout = ShouldForceFocusedVisualState();
 				UpdateSelectionRendering();
+				// CRichTextBlock::OnLostFocus
+				if (IsTextSelectionEnabled && _pSelectionManager is { } manager && GetTextView() is { } view)
+				{
+					manager.OnLostFocus(this, e, view);
+				}
 			};
 		}
 
@@ -106,6 +99,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnUnloaded();
 			_forceFocusedForContextFlyout = false;
+			TextBandHost.Find(Visual)?.DiscardRecordings();
 		}
 
 		// CRichTextBlock::EnterImpl
@@ -211,14 +205,20 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			Visual.Compositor.InvalidateRender(Visual);
 
+			var drawn = false;
 			if (_pageNode is not null && !_pageNode.IsMeasureDirty())
 			{
 				_pageNode.Arrange(finalSize);
-				PopulateLayoutsFromTree();
+
+				// CRichTextBlock renders the page node after arranging it; the lines it records are painted by the visual.
+				drawn = !_pageNode.IsDrawBypassed();
+				_pageNode.Draw(false);
 			}
 
 			var result = base.ArrangeOverride(finalSize);
 			UpdateIsTextTrimmed();
+			// A long page is recorded in bands, laid out here, outside the render walk.
+			RichTextPageLines.UpdateBands(this, Visual, _pageNode, this, drawn, result.Width);
 			return result;
 		}
 
@@ -283,71 +283,17 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// Rebuilds _paragraphLayouts (render/selection data) from the arranged PageNode tree. The
-		// engine is the authoritative layout; each ParagraphNode shares one ParsedText with its lines,
-		// drawn once at the paragraph offset. Replaced by the view layer in a later step.
-		private void PopulateLayoutsFromTree()
-		{
-			_paragraphLayouts.Clear();
-
-			float accumHeight = 0;
-			float maxWidth = 0;
-			int globalCharOffset = 0;
-			int blockIndex = 0;
-			int blockCount = Blocks.Count;
-			int totalLines = 0;
-
-			for (var child = _pageNode?.GetFirstChild(); child is not null; child = child.GetNext())
-			{
-				var para = blockIndex < blockCount ? Blocks[blockIndex] as Paragraph : null;
-
-				if (child is ParagraphNode paragraphNode &&
-					para is not null &&
-					paragraphNode.GetParsedText() is { } parsed)
-				{
-					// Position and clip against the geometry the layout pass produced, never against
-					// the element's own Margin: block margins collapse (the node's bottom margin is
-					// always folded into the next sibling's top), and the arranged content box is
-					// what the lines were aligned to, which is wider than the measured width
-					// whenever the paragraph is right-aligned, centred or justified.
-					var margin = paragraphNode.GetCollapsedMargin();
-					var boxSize = paragraphNode.GetDesiredSize(); // content + collapsed margins
-					var contentSize = paragraphNode.GetContentRenderSize();
-
-					_paragraphLayouts.Add(new ParagraphLayout(
-						ParsedText: parsed,
-						YOffset: accumHeight + (float)margin.Top,
-						GlobalCharOffset: globalCharOffset,
-						Size: contentSize,
-						Margin: margin,
-						FirstLine: paragraphNode.FirstLineIndex,
-						LineCount: paragraphNode.LineCount,
-						BlockIndex: blockIndex));
-
-					accumHeight += (float)boxSize.Height;
-					maxWidth = Math.Max(maxWidth, (float)boxSize.Width);
-					totalLines += paragraphNode.LineCount;
-				}
-
-				if (para is not null)
-				{
-					globalCharOffset += GetParagraphTextLength(para);
-					if (blockIndex < blockCount - 1)
-					{
-						// "\r\n" separator, same flat char-index space the text view maps against.
-						globalCharOffset += Microsoft.UI.Xaml.Controls.Text.Core.RichTextBlockView.InterParagraphSeparatorLength;
-					}
-				}
-
-				blockIndex++;
-			}
-
-			_lastMeasuredContentSize = new Size(maxWidth, accumHeight);
-		}
-
+		// The length of the paragraph's text, summed over its leaf inlines rather than concatenated: painting and position
+		// mapping ask for it per paragraph.
 		internal static int GetParagraphTextLength(Paragraph paragraph)
 		{
-			return string.Concat(paragraph.Inlines.Select(InlineExtensions.GetText)).Length;
+			var length = 0;
+			foreach (var inline in paragraph.Inlines.TraversedTree.leafTree)
+			{
+				length += inline.GetText().Length;
+			}
+
+			return length;
 		}
 
 		private FontDetails GetDefaultFontDetails()
@@ -381,100 +327,59 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void Draw(in Visual.PaintingSession session)
 		{
-			var drawingSession = session.Session;
-			drawingSession.Save();
-			drawingSession.Translate((float)Padding.Left, (float)Padding.Top);
-
-			for (int p = 0; p < _paragraphLayouts.Count; p++)
+			if (TextBandHost.Find(Visual) is null) // else its bands draw the page
 			{
-				var layout = _paragraphLayouts[p];
-				drawingSession.Save();
-				drawingSession.Translate((float)layout.Margin.Left, layout.YOffset);
-
-				// The engine arranges only the lines that fit (MaxLines, or the slice handed to a linked
-				// overflow), but ParsedText renders the whole paragraph in one call. Clip to the arranged
-				// slice so the lines the page node left out are not overdrawn.
-				drawingSession.ClipRect(new Rect(0, 0, layout.Size.Width, layout.Size.Height));
-
-				// Build highlighters for this paragraph (including selection)
-				var paragraphHighlighters = GetParagraphHighlighters(layout, layout.BlockIndex);
-
-				layout.ParsedText.Draw(this, session, null, paragraphHighlighters, compositionRange: null, layout.FirstLine, layout.LineCount);
-
-				drawingSession.Restore();
+				RichTextPagePainter.Paint(this, _pageNode, this, session);
 			}
-
-			drawingSession.Restore();
 		}
 
-		internal IEnumerable<TextHighlighter> GetParagraphHighlighters(ParagraphLayout layout, int paragraphIndex)
+		// Whether painting needs the paragraph highlights: text highlighters or a visible selection.
+		internal bool HasParagraphHighlights => TextHighlighters.Count > 0 || (_renderSelection && Selection.start != Selection.end);
+
+		// The highlights of one paragraph, from the TextHighlighters and the selection, which are in the control's flat index
+		// space (a paragraph's characters, then "\r\n"). The engine ranges leave out an object at either end of a range.
+		internal IReadOnlyList<TextHighlighter> GetParagraphHighlighters(int paragraphStart, int paragraphLength, UnicodeParagraphLayout layout)
 		{
-			// Called once per paragraph on every paint: collect into a list instead of chaining
-			// Enumerable.Append iterators, which allocates one wrapper per highlighter per frame.
-			var result = new List<TextHighlighter>();
+			// Allocated only for a paragraph that a range touches.
+			List<TextHighlighter>? result = null;
+			var paragraphEnd = paragraphStart + paragraphLength;
 
-			// Apply TextHighlighters (translated to paragraph-local coordinates)
-			foreach (var highlighter in TextHighlighters)
+			void Add(int start, int end, Brush? background, Brush? foreground)
 			{
-				foreach (var range in highlighter.Ranges)
+				if (end > paragraphStart && start < paragraphEnd)
 				{
-					var globalStart = range.StartIndex;
-					var globalEnd = globalStart + range.Length;
-					var paraStart = layout.GlobalCharOffset;
-					var paraEnd = paraStart + GetParagraphTextLengthFromLayout(paragraphIndex);
-
-					if (globalEnd > paraStart && globalStart < paraEnd)
+					var engineStart = layout.ToEngineEnd(Math.Max(0, start - paragraphStart));
+					var engineEnd = layout.ToEngineStart(Math.Min(paragraphLength, end - paragraphStart));
+					if (engineEnd > engineStart)
 					{
-						var localStart = Math.Max(0, globalStart - paraStart);
-						var localEnd = Math.Min(paraEnd - paraStart, globalEnd - paraStart);
-						result.Add(new TextHighlighter
+						(result ??= new()).Add(new TextHighlighter
 						{
-							Background = highlighter.Background,
-							Foreground = highlighter.Foreground,
-							Ranges =
-							{
-								new TextRange { StartIndex = localStart, Length = localEnd - localStart }
-							}
+							Background = background,
+							Foreground = foreground,
+							Ranges = { new TextRange { StartIndex = engineStart, Length = engineEnd - engineStart } },
 						});
 					}
 				}
 			}
 
-			// Apply selection
-			if (_renderSelection)
+			foreach (var highlighter in TextHighlighters)
 			{
-				var selStart = Math.Min(Selection.start, Selection.end);
-				var selEnd = Math.Max(Selection.start, Selection.end);
-				var paraStart = layout.GlobalCharOffset;
-				var paraEnd = paraStart + GetParagraphTextLengthFromLayout(paragraphIndex);
-
-				if (selEnd > paraStart && selStart < paraEnd)
+				foreach (var range in highlighter.Ranges)
 				{
-					var localStart = Math.Max(0, selStart - paraStart);
-					var localEnd = Math.Min(paraEnd - paraStart, selEnd - paraStart);
-					result.Add(new TextHighlighter
-					{
-						Background = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor,
-						Foreground = DefaultBrushes.SelectedTextForegroundColor,
-						Ranges =
-						{
-							new TextRange { StartIndex = localStart, Length = localEnd - localStart }
-						}
-					});
+					Add(range.StartIndex, range.StartIndex + range.Length, highlighter.Background, highlighter.Foreground);
 				}
 			}
 
-			return result;
-		}
-
-		private int GetParagraphTextLengthFromLayout(int paragraphIndex)
-		{
-			if (paragraphIndex < Blocks.Count && Blocks[paragraphIndex] is Paragraph para)
+			if (_renderSelection)
 			{
-				return GetParagraphTextLength(para);
+				Add(
+					Math.Min(Selection.start, Selection.end),
+					Math.Max(Selection.start, Selection.end),
+					SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor,
+					DefaultBrushes.SelectedTextForegroundColor);
 			}
 
-			return 0;
+			return result ?? (IReadOnlyList<TextHighlighter>)Array.Empty<TextHighlighter>();
 		}
 
 		// the entire body of the rich text block is considered hit-testable
@@ -506,6 +411,10 @@ namespace Microsoft.UI.Xaml.Controls
 			if (IsTextSelectionEnabled)
 			{
 				EnsureContextMenuGesturesEnabled();
+				for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+				{
+					overflow.EnableHoldGesture();
+				}
 
 				// Selection went from disabled to enabled. Create selection manager if it doesn't exist.
 				if (_pSelectionManager is null)
@@ -513,7 +422,12 @@ namespace Microsoft.UI.Xaml.Controls
 					CreateTextSelectionManager();
 				}
 			}
-			else if (_pSelectionManager is not null && !((ITextSelectionManagerOwner)this).IsHighContrast)
+			else if (_pSelectionManager is not null && ((ITextSelectionManagerOwner)this).IsHighContrast)
+			{
+				// The back plate keeps the manager; a drag in progress ends, as its release won't reach it.
+				_pSelectionManager.OnPressEndedWithoutRelease();
+			}
+			else if (_pSelectionManager is not null)
 			{
 				// CRichTextBlock drops the manager once neither selection nor the back plate needs it.
 				TextSelectionManager.Destroy(ref _pSelectionManager);
@@ -536,6 +450,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			_forceFocusedForContextFlyout = false;
 			UpdateSelectionRendering();
+			_pSelectionManager?.ForceFocusLoss();
 		}
 
 		internal bool RenderSelection
@@ -555,6 +470,80 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InvalidateSelectionRender();
 			RichTextBlockOverflow.InvalidateAllOverflowRender(_pOverflowTarget);
+			if (_selectionBandsInvalidated)
+			{
+				// The repaint of a selection change, whose bands SetSelectionInternal invalidated.
+				_selectionBandsInvalidated = false;
+			}
+			else
+			{
+				InvalidatePageBands(TextDrawLayers.All);
+			}
+		}
+
+		// A highlight changes its characters' fills and their glyphs' color (a highlighter without a foreground takes the
+		// theme's, and under high contrast a highlight background makes the glyphs the selection foreground).
+		private const TextDrawLayers HighlightLayers = TextDrawLayers.Fills | TextDrawLayers.Glyphs;
+
+		// Set by SetSelectionInternal once it invalidated the bands of the characters whose selected state changed, for the
+		// repaint OnSelectionChanged asks next.
+		private bool _selectionBandsInvalidated;
+
+		// The bands of this element's page and its overflows' pages: every band of these layers records again when next
+		// visible, in O(1) per page. A page drawn as one recording is repainted by the callers' InvalidateRender.
+		private void InvalidatePageBands(TextDrawLayers layers)
+		{
+			TextBandHost.Find(Visual)?.InvalidateLayers(layers);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				TextBandHost.Find(overflow.Visual)?.InvalidateLayers(layers);
+			}
+		}
+
+		// The bands of the characters [start, end) on every banded page.
+		private void InvalidatePageBands(int start, int end, TextDrawLayers layers)
+		{
+			TextBandHost.Find(Visual)?.InvalidateRange(start, end, layers);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				TextBandHost.Find(overflow.Visual)?.InvalidateRange(start, end, layers);
+			}
+		}
+
+		/// <summary>
+		/// The selection went from <paramref name="drawn"/> to <paramref name="selection"/>: a banded page records again only
+		/// the bands of the characters whose selected state changed. False when no page is banded.
+		/// </summary>
+		internal bool InvalidateSelectionBands(Range drawn, Range selection)
+		{
+			if (!GetPagesBanded().any)
+			{
+				return false;
+			}
+
+			if (_renderSelection)
+			{
+				var (from, to) = (new TextBlock.Range(drawn.start, drawn.end), new TextBlock.Range(selection.start, selection.end));
+				TextBandHost.Find(Visual)?.InvalidateSelectionChange(from, to, HighlightLayers);
+				for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+				{
+					TextBandHost.Find(overflow.Visual)?.InvalidateSelectionChange(from, to, HighlightLayers);
+				}
+			}
+			return true;
+		}
+
+		// Whether any page of this element's content (its own, its overflows') is banded, and whether all are.
+		private (bool any, bool all) GetPagesBanded()
+		{
+			var banded = TextBandHost.Find(Visual) is not null;
+			var (any, all) = (banded, banded);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				banded = TextBandHost.Find(overflow.Visual) is not null;
+				(any, all) = (any || banded, all && banded);
+			}
+			return (any, all);
 		}
 
 		// CRichTextBlock::InvalidateSelectionRender
@@ -574,13 +563,96 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 		partial void OnForegroundChangedPartial() => InvalidateInlineAndRequireRepaint();
 
-		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
+		// Bumped when a brush in the content changes; the cached layouts take the new brushes when they next draw.
+		internal int ForegroundVersion { get; private set; }
+
+		// A run's brush changed: repaint, without laying the content out again. A banded page records again only the bands of
+		// the block's lines (a hyperlink under the pointer), the others keeping their recordings, whose brushes didn't change.
+		internal void InvalidateForeground(Block? block = null)
+		{
+			ForegroundVersion++;
+			if (block is not null && InvalidateBlockBands(block))
+			{
+				return;
+			}
+
+			InvalidateInlineAndRequireRepaint();
+		}
+
+		// The index of the block a foreground change came from last: a change that reaches many blocks comes in block order.
+		private int _lastForegroundBlock;
+
+		private bool InvalidateBlockBands(Block block)
+		{
+			var (any, all) = GetPagesBanded();
+			if (!any)
+			{
+				return false;
+			}
+
+			var blocks = Blocks;
+			var index = _lastForegroundBlock;
+			if (index >= blocks.Count || !ReferenceEquals(blocks[index], block))
+			{
+				index = index + 1 < blocks.Count && ReferenceEquals(blocks[index + 1], block) ? index + 1 : blocks.IndexOf(block);
+			}
+			if (index < 0)
+			{
+				return false;
+			}
+
+			_lastForegroundBlock = index;
+			InvalidateBlockLines(Visual, index);
+			for (var overflow = _pOverflowTarget; overflow is not null; overflow = overflow.OverflowContentTarget)
+			{
+				InvalidateBlockLines(overflow.Visual, index);
+			}
+
+			if (!all)
+			{
+				// A page drawn as one recording records again.
+				InvalidateSelectionRender();
+				RichTextBlockOverflow.InvalidateAllOverflowRender(_pOverflowTarget);
+			}
+			return true;
+
+			// The block's lines on a banded page, if it has any there: their glyphs and decorations take its brushes.
+			static void InvalidateBlockLines(ContainerVisual visual, int blockIndex)
+			{
+				if (TextBandHost.Find(visual) is { Page: { } lines } bands
+					&& blockIndex - (int)lines.Page.GetFirstChildIndex() is var child && child >= 0 && child < lines.ChildCount)
+				{
+					bands.InvalidateLines(lines.GetFirstLine(child), lines.GetFirstLine(child + 1), TextDrawLayers.Decorations | TextDrawLayers.Glyphs | TextDrawLayers.Top);
+				}
+			}
+		}
+
+		internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
+		{
+			base.OnPropertyChanged2(args);
+
+			// The overflows lay out and mirror by this element's direction (an inherited Run.FlowDirection change
+			// doesn't reach them when there is no Run), and the cached layouts depend on it.
+			if (args.Property == FlowDirectionProperty)
+			{
+				InvalidateContent();
+			}
+		}
+
+		// A font the layout fell back from has loaded: the cached paragraph layouts are stale.
+		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateContent();
 
 		partial void OnSelectionChanged()
 		{
 			InvalidateInlineAndRequireRepaint();
 			SelectedText = GetSelectedText(Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
 			RaiseSelectionChanged();
+
+			// CRichTextBlock::RaiseSelectionChangedEvent
+			if (AutomationPeer.ListenerExistsHelper(AutomationEvents.TextPatternOnTextSelectionChanged) && GetOrCreateAutomationPeer() is { } peer)
+			{
+				peer.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+			}
 		}
 
 		// The flat Selection counts a LineBreak as one character (RichTextBlockView.GetCharacterIndex), while the
@@ -669,52 +741,43 @@ namespace Microsoft.UI.Xaml.Controls
 			IsTextTrimmed = isTrimmed;
 		}
 
-		private int GetCharacterIndexAtPointSkia(Point point, bool extended)
+		// The flat index of the text position at a point, through the text view.
+		private int GetCharacterIndexAtPointCore(Point point)
 		{
-			// Adjust for padding
-			var adjustedPoint = new Point(point.X - Padding.Left, point.Y - Padding.Top);
-
-			for (int p = 0; p < _paragraphLayouts.Count; p++)
+			if (_pTextView is not { } view || _pageNode is null || _pageNode.IsMeasureDirty() || _pageNode.IsArrangeDirty())
 			{
-				var layout = _paragraphLayouts[p];
-				var paraTop = layout.YOffset;
-				var paraBottom = paraTop + layout.Size.Height;
-
-				if (adjustedPoint.Y >= paraTop && adjustedPoint.Y < paraBottom || (extended && p == _paragraphLayouts.Count - 1))
-				{
-					var localPoint = new Point(
-						adjustedPoint.X - layout.Margin.Left,
-						adjustedPoint.Y - layout.YOffset);
-					var localIndex = layout.ParsedText.GetIndexAt(localPoint, false, extended);
-					if (localIndex >= 0)
-					{
-						return layout.GlobalCharOffset + localIndex;
-					}
-				}
+				return -1;
 			}
 
-			return extended && _paragraphLayouts.Count > 0
-				? GetPlainText().Length
-				: -1;
+			var position = view.PixelPositionToTextPosition(point, false, out _);
+			return view.GetCharacterIndex((int)position);
 		}
 
-		private Hyperlink? FindHyperlinkAtSkia(PointerRoutedEventArgs e)
+		// CRichTextBlock::HitTestLink: the link that contains the text position at the point.
+		private Hyperlink? HitTestLink(Point point)
+			=> _pTextView is { } view && _pageNode is { } page
+				? HitTestLink(view, page, Blocks.GetTextContainer(), point)
+				: null;
+
+		internal static Hyperlink? HitTestLink(Microsoft.UI.Xaml.Controls.Text.Core.RichTextBlockView view, PageNode page, Microsoft.UI.Xaml.Documents.RichTextServices.ITextContainer? container, Point point)
 		{
-			var point = e.GetCurrentPoint(this).Position;
-			var adjustedPoint = new Point(point.X - Padding.Left, point.Y - Padding.Top);
-
-			for (int p = 0; p < _paragraphLayouts.Count; p++)
+			if (container is null || page.IsMeasureDirty() || page.IsArrangeDirty())
 			{
-				var layout = _paragraphLayouts[p];
-				var paraTop = layout.YOffset;
-				var paraBottom = paraTop + layout.Size.Height;
+				return null;
+			}
 
-				if (adjustedPoint.Y >= paraTop && adjustedPoint.Y < paraBottom)
+			var position = view.PixelPositionToTextPosition(point, false, out var gravity);
+			var textPosition = new Microsoft.UI.Xaml.Controls.Text.Core.PlainTextPosition(container, position, gravity);
+			if (!textPosition.GetLogicalParent(out var parent))
+			{
+				return null;
+			}
+
+			for (var element = parent; element is TextElement; element = element.GetParent() as DependencyObject)
+			{
+				if (element is Hyperlink hyperlink)
 				{
-					var localPoint = new Point(
-						adjustedPoint.X - layout.Margin.Left,
-						adjustedPoint.Y - layout.YOffset);
-					return layout.ParsedText.GetHyperlinkAt(localPoint);
+					return hyperlink;
 				}
 			}
 
@@ -763,32 +826,10 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
+			// CRichTextBlock::OnDoubleTapped: word selection belongs to the selection manager.
 			if (_pSelectionManager is { } manager && _pTextView is { } view)
 			{
 				manager.OnDoubleTapped(this, e, view);
-				return;
-			}
-
-			var index = GetCharacterIndexAtPoint(e.GetPosition(this), true);
-			if (index < 0)
-			{
-				return;
-			}
-
-			// Find which paragraph this index belongs to
-			for (int p = 0; p < _paragraphLayouts.Count; p++)
-			{
-				var layout = _paragraphLayouts[p];
-				var paraTextLen = GetParagraphTextLengthFromLayout(p);
-				if (index >= layout.GlobalCharOffset && index < layout.GlobalCharOffset + paraTextLen)
-				{
-					var localIndex = index - layout.GlobalCharOffset;
-					var chunk = layout.ParsedText.GetWordAt(localIndex, true);
-					Selection = new Range(
-						layout.GlobalCharOffset + chunk.start,
-						layout.GlobalCharOffset + chunk.start + chunk.length);
-					return;
-				}
 			}
 		}
 
@@ -802,48 +843,21 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region SelectionFlyout Support
 
+		private TextSelectionFlyoutController FlyoutController => _flyoutController ??= new(this, this);
+
 		partial void OnPointerReleasedForSelectionFlyout(PointerRoutedEventArgs e)
 		{
 			if (e.Pointer.PointerDeviceType is not PointerDeviceType.Mouse && IsTextSelectionEnabled)
 			{
-				QueueUpdateSelectionFlyoutVisibility(e.Pointer.PointerDeviceType, e.GetCurrentPoint(this).Position);
+				FlyoutController.OnPointerReleased(e);
 			}
 		}
 
-		private void QueueUpdateSelectionFlyoutVisibility(PointerDeviceType deviceType, Point position)
-		{
-			_lastInputDeviceType = deviceType;
-			_lastPointerPosition = position;
+		FlyoutBase? ITextSelectionFlyoutOwner.SelectionFlyout => SelectionFlyout;
 
-			if (!_isSelectionFlyoutUpdateQueued)
-			{
-				_isSelectionFlyoutUpdateQueued = true;
-				DispatcherQueue.TryEnqueue(() => UpdateSelectionFlyoutVisibility());
-			}
-		}
+		(int Start, int End) ITextSelectionFlyoutOwner.FlyoutSelection => (Math.Min(Selection.start, Selection.end), Math.Max(Selection.start, Selection.end));
 
-		private void UpdateSelectionFlyoutVisibility()
-		{
-			_isSelectionFlyoutUpdateQueued = false;
-
-			if (SelectionFlyout is null || TextControlFlyoutHelper.IsOpen(ContextFlyout))
-			{
-				return;
-			}
-
-			var selectionLength = Math.Abs(Selection.end - Selection.start);
-
-			if (_lastInputDeviceType is PointerDeviceType.Pen or PointerDeviceType.Touch && selectionLength > 0)
-			{
-				TextControlFlyoutHelper.ShowAt(SelectionFlyout, this, _lastPointerPosition, FlyoutShowMode.Transient);
-			}
-			else if (SelectionFlyout?.IsOpen == true)
-			{
-				SelectionFlyout.Hide();
-			}
-
-			_lastInputDeviceType = default;
-		}
+		TextSelectionManager? ITextSelectionFlyoutOwner.FlyoutSelectionManager => _pSelectionManager;
 
 		#endregion
 
@@ -906,7 +920,46 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			InvalidateInlineAndRequireRepaint();
+			if (e.Action is NotifyCollectionChangedAction.Reset || !GetPagesBanded().all)
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+			else
+			{
+				// The bands of the highlighters that came and went.
+				InvalidateHighlighterBands(e.OldItems);
+				InvalidateHighlighterBands(e.NewItems);
+			}
+
+			void InvalidateHighlighterBands(global::System.Collections.IList? highlighters)
+			{
+				foreach (var item in highlighters ?? Array.Empty<object>())
+				{
+					if (item is TextHighlighter highlighter)
+					{
+						InvalidateRangeBands(highlighter.Ranges);
+					}
+				}
+			}
+		}
+
+		// A highlighter's ranges changed (or its brushes, for all of them): only their bands, when every page is banded.
+		private void InvalidateRangeBands(global::System.Collections.IEnumerable? ranges, NotifyCollectionChangedAction action = NotifyCollectionChangedAction.Replace)
+		{
+			if (action is NotifyCollectionChangedAction.Reset || !GetPagesBanded().all)
+			{
+				// Cleared: the old ranges are gone with the event.
+				InvalidateInlineAndRequireRepaint();
+				return;
+			}
+
+			foreach (var item in ranges ?? Array.Empty<object>())
+			{
+				if (item is TextRange range && range.Length > 0)
+				{
+					InvalidatePageBands(range.StartIndex, range.StartIndex + range.Length, HighlightLayers);
+				}
+			}
 		}
 
 		private void TrackTextHighlighter(TextHighlighter highlighter)
@@ -917,9 +970,16 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var composite = new CompositeDisposable();
-			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => InvalidateInlineAndRequireRepaint()));
-			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => InvalidateInlineAndRequireRepaint()));
-			NotifyCollectionChangedEventHandler onCollectionChanged = (_, _) => InvalidateInlineAndRequireRepaint();
+			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => InvalidateRangeBands(highlighter.Ranges)));
+			composite.Add(highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => InvalidateRangeBands(highlighter.Ranges)));
+			NotifyCollectionChangedEventHandler onCollectionChanged = (_, e) =>
+			{
+				InvalidateRangeBands(e.OldItems, e.Action);
+				if (e.Action is not NotifyCollectionChangedAction.Reset)
+				{
+					InvalidateRangeBands(e.NewItems, e.Action);
+				}
+			};
 			((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged += onCollectionChanged;
 			composite.Add(Disposable.Create(() => ((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged -= onCollectionChanged));
 			_textHighlighterDisposables.Add(highlighter, composite);

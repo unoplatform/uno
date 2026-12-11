@@ -75,8 +75,12 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (_selection != value)
 			{
+				var drawn = _selection;
 				_selection = value;
+				// A banded page records again only the bands of the characters whose selected state changed.
+				_selectionBandsInvalidated = InvalidateSelectionBands(drawn, value);
 				OnSelectionChanged();
+				_selectionBandsInvalidated = false;
 			}
 		}
 
@@ -221,6 +225,15 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		};
 
+		// CRichTextBlock::OnHolding: the selection manager's, which focuses the block for a touch hold.
+		private protected override void OnHoldingClassHandler(HoldingRoutedEventArgs args)
+		{
+			if (IsTextSelectionEnabled && _pSelectionManager is { } manager && _pTextView is { } view)
+			{
+				manager.OnHolding(this, args, view);
+			}
+		}
+
 		private static readonly PointerEventHandler OnPointerPressed = (object sender, PointerRoutedEventArgs e) =>
 		{
 			if (sender is not RichTextBlock that)
@@ -234,6 +247,11 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			that._isPressed = true;
+
+			if (e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
+			{
+				that.FlyoutController.OnTouchPressed(e);
+			}
 
 			if (that.FindHyperlinkAt(e) is Hyperlink hyperlink)
 			{
@@ -253,7 +271,7 @@ namespace Microsoft.UI.Xaml.Controls
 			else if (that.IsTextSelectionEnabled && SupportsSelection(e))
 			{
 				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
+				var index = that.GetCharacterIndexAtPoint(point.Position);
 				that._selectionOnPointerPressed = that.Selection;
 				if (index >= 0)
 				{
@@ -304,6 +322,11 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				manager.OnPointerReleased(that, e, view);
 			}
+			else
+			{
+				// Uno: a press that ends without a release passed to the manager ends its drag, or a later hover would select.
+				that._pSelectionManager?.OnPressEndedWithoutRelease();
+			}
 
 			that.OnPointerReleasedForSelectionFlyout(e);
 			e.Handled |= that.IsTextSelectionEnabled;
@@ -319,7 +342,36 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
+				// A pan that starts with the finger on the text ends the press here, with no release.
+				if (e.CanceledByDirectManipulation)
+				{
+					that._flyoutController?.OnPressEndedWithoutRelease();
+				}
+
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// The drag's capture is lost: the release won't reach the manager. Registered for handled events too, as WinUI's
+		// OnPointerCaptureLost is a class handler, and the capture-lost an explicit release raises can arrive handled.
+		private static readonly PointerEventHandler OnSelectionCaptureLost = (sender, e) =>
+		{
+			if (sender is RichTextBlock that && that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+			{
+				manager.OnPressEndedWithoutRelease();
+			}
+		};
+
+		// A press the system cancels gets no release either.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is RichTextBlock that)
+			{
+				if (that._pSelectionManager is { } manager && manager.IsPressedBy(e.Pointer.PointerId))
+				{
+					manager.OnPressEndedWithoutRelease();
+				}
+				that._flyoutController?.OnPressEndedWithoutRelease();
 			}
 		};
 
@@ -347,7 +399,7 @@ namespace Microsoft.UI.Xaml.Controls
 			if (that._isPressed && that.IsTextSelectionEnabled && SupportsSelection(e))
 			{
 				var point = e.GetCurrentPoint(that);
-				var index = that.GetCharacterIndexAtPoint(point.Position, true);
+				var index = that.GetCharacterIndexAtPoint(point.Position);
 				if (index >= 0)
 				{
 					that.Selection = that.Selection with { end = index };
@@ -499,7 +551,14 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCaptureLostEvent, OnSelectionCaptureLost, handledEventsToo: true);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
+					if (IsTextSelectionEnabled)
+					{
+						// IsTextSelectionEnabled defaults to true, so its changed callback, which turns holds on, may never run.
+						EnsureContextMenuGesturesEnabled();
+					}
 				}
 				else
 				{
@@ -509,23 +568,22 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCaptureLostEvent, OnSelectionCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}
 		}
 
-		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
-		{
-			return FindHyperlinkAtSkia(e);
-		}
+		private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e) => HitTestLink(e.GetCurrentPoint(this).Position);
 
 		#endregion
 
 
 		public override string GetAccessibilityInnerText() => GetPlainText();
 
-		private protected override double GetActualWidth() => GetContentSize().Width;
-		private protected override double GetActualHeight() => GetContentSize().Height;
+		private protected override double GetActualWidthCore() => GetContentSize().Width;
+		private protected override double GetActualHeightCore() => GetContentSize().Height;
 
 		// CRichTextBlock::GetActualWidth/GetActualHeight report what the block layout engine
 		// measured rather than the framework's DesiredSize, so neither an explicit size on the
@@ -559,10 +617,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// <summary>
 		/// Gets the character index at the given point, searching across all paragraphs.
 		/// </summary>
-		private int GetCharacterIndexAtPoint(Point point, bool extended = false)
-		{
-			return GetCharacterIndexAtPointSkia(point, extended);
-		}
+		private int GetCharacterIndexAtPoint(Point point) => GetCharacterIndexAtPointCore(point);
 
 		/// <summary>
 		/// Copies the current selection to the clipboard.

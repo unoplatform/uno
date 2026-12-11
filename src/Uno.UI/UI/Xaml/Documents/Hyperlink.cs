@@ -175,6 +175,8 @@ namespace Microsoft.UI.Xaml.Documents
 			SetCurrentForeground();
 		}
 
+		internal bool IsPressedBy(Pointer pointer) => _pressedPointer?.Equals(pointer) ?? false;
+
 		internal bool ReleasePointerPressed(Pointer pointer)
 		{
 			if (_pressedPointer?.Equals(pointer) ?? false)
