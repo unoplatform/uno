@@ -127,7 +127,7 @@ partial class Given_Clipboard
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(Include, SkiaWin32)]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
 	public async Task When_Clipboard_Bitmap_Reopened_After_Dispose_Then_Reads_All_Of_It()
 	{

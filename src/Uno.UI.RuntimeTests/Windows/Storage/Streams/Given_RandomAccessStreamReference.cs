@@ -201,7 +201,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
 		// Uno only: WinUI sniffs the content type from the content.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_FromStream_Source_Clones_Have_No_ContentType_Then_Opens_Keep_The_Source_ContentType()
 		{
 			using var source = new TypedRandomAccessStream(await CreateInMemoryStream(_streamContent), "image/x-test");
@@ -216,7 +216,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
 		// Uno only: WinUI's AsRandomAccessStream() wrapper can't be cloned, so every open fails there. Uno's can, and its own
 		// Win32 clipboard and drag-and-drop bitmap references wrap a MemoryStream.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_FromStream_Over_MemoryStream_Then_Opens_Are_Independent_And_Survive_Dispose()
 		{
 			using var source = new MemoryStream(_streamContent).AsRandomAccessStream();
