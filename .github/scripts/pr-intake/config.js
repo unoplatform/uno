@@ -13,6 +13,9 @@ module.exports = {
 	// PRs may target these branches (or another open PR's branch, for stacked PRs).
 	allowedBaseBranches: [/^master$/, /^release\//],
 
+	// Ready (non-draft) PRs per author targeting an allowed base branch. Drafts and stacked PRs don't count.
+	readyPrCap: 10,
+
 	// Authors that are never evaluated. Any account of type `Bot` is exempt as well.
 	exemptAuthors: ['dependabot[bot]', 'mergify[bot]', 'github-actions[bot]', 'renovate[bot]'],
 
