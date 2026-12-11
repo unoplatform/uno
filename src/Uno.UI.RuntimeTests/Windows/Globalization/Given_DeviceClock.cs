@@ -11,7 +11,7 @@ public class Given_DeviceClock
 	// The platform's own patterns, which CurrentCulture takes on a device whose 12/24-hour setting isn't its locale's
 	// clock: en-US's for each clock, with the hour of that clock.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMobile)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Mobile)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25573")]
 	[DataRow(true)]
 	[DataRow(false)]

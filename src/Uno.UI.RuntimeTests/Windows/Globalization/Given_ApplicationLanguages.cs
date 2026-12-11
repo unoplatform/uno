@@ -166,7 +166,7 @@ public class Given_ApplicationLanguages
 	// The device's 12/24-hour setting reaches CurrentCulture as a customized time format does on Windows; .NET leaves it
 	// out on Android, iOS and macOS. At least one row differs from the culture's own clock.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25573")]
 	[DataRow(true)]
 	[DataRow(false)]
@@ -216,7 +216,7 @@ public class Given_ApplicationLanguages
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25573")]
 	[DataRow(true)]
 	[DataRow(false)]
