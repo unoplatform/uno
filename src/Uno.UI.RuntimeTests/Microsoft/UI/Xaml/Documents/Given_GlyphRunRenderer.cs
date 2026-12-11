@@ -213,7 +213,7 @@ public class Given_GlyphRunRenderer
 
 	// New data disposes the original's decoded image, while the cache still hands its texture to the clone.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25547")]
 	public void When_Inline_Image_Data_Changes_Then_A_Clone_Still_Draws_Its_Texture()
 	{
