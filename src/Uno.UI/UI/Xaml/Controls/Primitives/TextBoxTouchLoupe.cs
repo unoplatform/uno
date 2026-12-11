@@ -3,6 +3,7 @@
 using System;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Documents.TextFormatting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Uno.UI.Xaml.Core;
@@ -61,11 +62,14 @@ internal sealed class TextBoxTouchLoupe
 	// Test hook: whether the loupe is actually painted.
 	internal bool IsShowing => _popup?.IsOpen is true;
 
+	internal TextBlock TextForTesting => _text;
+
 	/// <summary>Shows the loupe magnifying <paramref name="source"/> around <paramref name="localCaret"/>.</summary>
 	/// <param name="source">The text surface being edited. Its text and font are copied.</param>
 	/// <param name="localCaret">The caret, in <paramref name="source"/>'s coordinates.</param>
 	/// <param name="toRoot">Maps <paramref name="source"/>'s coordinates to the XamlRoot's.</param>
-	public void Show(XamlRoot xamlRoot, TextBlock source, Rect localCaret, GeneralTransform toRoot)
+	/// <param name="engineCaretX">The caret's x in the source's text engine, which the copy lays out the same way.</param>
+	public void Show(XamlRoot xamlRoot, TextBlock source, Rect localCaret, GeneralTransform toRoot, double engineCaretX)
 	{
 		CopyLook(source);
 
@@ -81,7 +85,7 @@ internal sealed class TextBoxTouchLoupe
 			_popup.PopupPanel.Visual.ZIndex = VisualTree.TextBoxTouchKnobPopupZIndex;
 		}
 
-		Move(xamlRoot, localCaret, toRoot);
+		Move(xamlRoot, localCaret, toRoot, engineCaretX);
 
 		if (!_popup.IsOpen)
 		{
@@ -89,16 +93,20 @@ internal sealed class TextBoxTouchLoupe
 		}
 	}
 
-	public void Move(XamlRoot xamlRoot, Rect localCaret, GeneralTransform toRoot)
+	public void Move(XamlRoot xamlRoot, Rect localCaret, GeneralTransform toRoot, double engineCaretX)
 	{
-		// The magnified text is centered on the caret's middle: the text surface's own point goes to the loupe's center.
-		var anchorX = localCaret.X;
+		// The magnified text is centered on the caret's middle: the copy's point for the caret goes to the loupe's center.
+		// The copy is mirrored around its own width, not the source's, so its point comes from the engine's; and its flip
+		// applies after its render transform (x' = W - (scale x + offset)), so a mirrored copy's offset is solved through it.
+		var mirror = new TextFlowMirror(_text.Width, _text.IsTextMirrored);
+		var anchorX = mirror.MapX(engineCaretX);
 		var anchorY = localCaret.Y + (localCaret.Height / 2);
 		var contentCenter = new Point(_content.Width / 2, _content.Height / 2);
+		var offsetX = mirror.IsMirrored ? mirror.ViewportWidth - contentCenter.X : contentCenter.X;
 		_textTransform.Matrix = new Matrix(
 			Magnification, 0,
 			0, Magnification,
-			contentCenter.X - (Magnification * anchorX),
+			offsetX - (Magnification * anchorX),
 			contentCenter.Y - (Magnification * anchorY));
 
 		var caretHeight = localCaret.Height * Magnification;
@@ -134,7 +142,7 @@ internal sealed class TextBoxTouchLoupe
 		_text.TextWrapping = source.TextWrapping;
 		// Lay the copy out as the source was: in its layout's width, wider than the TextBlock once aligned, and with the
 		// alignment it resolved, which a default-aligned TextBox takes from the text's direction.
-		if (source.ParsedText is UnicodeText layout)
+		if (source.ParsedText is ITextLayoutReader layout)
 		{
 			_text.TextAlignment = layout.TextAlignment;
 			_text.Width = double.IsFinite(layout.AvailableSize.Width) ? layout.AvailableSize.Width : source.ActualWidth;
