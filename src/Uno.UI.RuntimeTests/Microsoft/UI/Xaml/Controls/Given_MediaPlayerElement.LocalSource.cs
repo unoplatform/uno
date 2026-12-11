@@ -22,7 +22,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// WASM (HTML5) never leaves Opening so Paused is unreachable.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Local_Source_Without_AutoPlay_Then_Opens_Paused_And_Play_Button_Plays()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -69,7 +69,7 @@ public partial class Given_MediaPlayerElement
 	[DataRow(true, false, DisplayName = "AutoPlay")]
 	[DataRow(false, true, DisplayName = "Play() in Loaded")]
 	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Local_Source_Starts_Playing_Then_Transport_Controls_Show_Pause(bool autoPlay, bool playOnLoaded)
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -160,7 +160,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_One_Of_Two_Players_Ends_Then_The_Other_Keeps_Playing()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -221,7 +221,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// LibVLC (Win32, X11) reads its disposed player right after raising MediaOpened (SharedMediaPlayerExtension.OnLoadedMetadata).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	[DataRow("ms-appx:///Assets/Videos/No_Such_Video.mp4", DisplayName = "From MediaFailed")]
 	[DataRow("ms-appx:///Assets/Videos/Getting_Started_with_Uno_Platform_for_Figma.mp4", DisplayName = "From MediaOpened")]
 	public async Task When_Player_Is_Disposed_From_Its_Own_Event_Then_Nothing_More_Is_Reported(string uri)
@@ -241,7 +241,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// The headless browser the runtime tests run in may not play this MP4, so playback isn't asserted there.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Player_Is_Disposed_From_MediaEnded_Then_Nothing_More_Is_Reported()
 	{
 		CheckMediaPlayerExtensionAvailability();
@@ -318,7 +318,7 @@ public partial class Given_MediaPlayerElement
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23656")]
 	// WASM (HTML5) never leaves Opening, so the duration isn't refreshed on bind there.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Transport_Controls_Are_Retemplated_Then_The_Position_Slider_Gets_The_Duration()
 	{
 		CheckMediaPlayerExtensionAvailability();
