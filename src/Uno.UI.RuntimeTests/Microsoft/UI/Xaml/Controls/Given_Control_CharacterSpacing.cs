@@ -223,12 +223,12 @@ public class Given_Control_CharacterSpacing
 #endif
 		Assert.AreEqual(localWidth, width, 0.01, "as wide as with a local value");
 
-		// One gap after each Latin or Hebrew character and the space, none in Arabic. WinUI adds none after the last
-		// character, Uno one (#26394), hence the range; both widths are layout-rounded.
+		// One gap after each Latin or Hebrew character and the space, none in Arabic, and none after the last character;
+		// both widths are layout-rounded.
+		static bool IsSpaced(char c) => c is (>= 'A' and <= 'z') or ' ' or (>= '\u05D0' and <= '\u05EA');
 		var gap = 200 / 1000.0 * block.FontSize;
-		var spaced = text.Count(c => c is (>= 'A' and <= 'z') or ' ' or (>= '\u05D0' and <= '\u05EA'));
-		Assert.IsGreaterThanOrEqualTo(plainWidth + Math.Max(0, spaced - 1) * gap - 1, width, "the fewest gaps");
-		Assert.IsLessThanOrEqualTo(plainWidth + spaced * gap + 1, width, "the most gaps");
+		var gaps = text.Count(IsSpaced) - (IsSpaced(text[^1]) ? 1 : 0);
+		Assert.AreEqual(plainWidth + gaps * gap, width, 1, "a gap between each two spaced characters");
 	}
 
 	[TestMethod]
