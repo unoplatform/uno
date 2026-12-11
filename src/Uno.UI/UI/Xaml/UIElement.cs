@@ -106,18 +106,15 @@ namespace Microsoft.UI.Xaml
 		}
 
 #if SUPPORTS_RTL
+		// Whether ArrangeVisual last applied a flow-direction mirror to this element's visual. That is what is drawn, and it
+		// can differ from GetFlowDirectionTransform() until the element is arranged again.
+		internal bool IsFlowDirectionMirrorApplied => _renderTransform is { FlowDirectionTransform.IsIdentity: false };
+
 		internal Matrix3x2 GetFlowDirectionTransform()
 		{
-			var inMirroredSubtree = ShouldMirrorVisual();
-
-			// Text surfaces lay their own content out for right-to-left: the engines emit glyphs in
-			// visual order and align the lines themselves, so the element-level flip would mirror
-			// output that is already correct. WinUI cancels the flip with a second mirror inside its
-			// text drawing context; here it is suppressed instead.
-			var isMirroredTextSurface = this is FrameworkElement { FlowDirection: FlowDirection.RightToLeft }
-				and (TextBlock or RichTextBlock or RichTextBlockOverflow);
-
-			return inMirroredSubtree ^ isMirroredTextSurface
+			// Text elements are mirrored like any other, as in WinUI: their text is mirrored back where it is drawn and
+			// hit-tested (TextLayoutView for TextBlock, RichTextPagePainter for RichTextBlock and its overflows).
+			return ShouldMirrorVisual()
 				? new Matrix3x2(-1.0f, 0.0f, 0.0f, 1.0f, (float)RenderSize.Width, 0.0f)
 				: Matrix3x2.Identity;
 		}
@@ -136,7 +133,7 @@ namespace Microsoft.UI.Xaml
 				{
 					// The popup panel covers the whole window and positions its child in absolute coordinates, so it never mirrors itself;
 					// popup content (whose flow direction is forwarded from the flyout's placement target) mirrors relative to the panel.
-					return fe is not PopupPanel && fe.FlowDirection != feParent.FlowDirection;
+					return fe is not PopupPanel && GetEffectiveFlowDirection(fe) != GetEffectiveFlowDirection(feParent);
 				}
 
 				parent = VisualTreeHelper.GetParent(parent);
@@ -144,6 +141,12 @@ namespace Microsoft.UI.Xaml
 
 			return false;
 		}
+
+		// The direction an element's content is laid out in. A linked RichTextBlockOverflow lays out its master's
+		// content in the master's direction and is mirrored by it, as in WinUI; the elements it hosts are compared with
+		// that direction, so each renders by its own FlowDirection.
+		internal static FlowDirection GetEffectiveFlowDirection(FrameworkElement element)
+			=> element is RichTextBlockOverflow overflow && overflow.GetMaster() is { } master ? master.FlowDirection : element.FlowDirection;
 #endif
 
 		private void SubscribeToOverridenRoutedEvents()
@@ -1368,6 +1371,9 @@ namespace Microsoft.UI.Xaml
 		}
 
 #if __SKIA__
+		/// <summary>Layout rounding at a given scale, as <see cref="LayoutRound(double)"/> rounds at the element's.</summary>
+		internal static double LayoutRoundAtScale(double value, double scaleFactor) => LayoutRound(value, scaleFactor);
+
 		private static double LayoutRound(double value, double scaleFactor)
 		{
 			double returnValue = value;
