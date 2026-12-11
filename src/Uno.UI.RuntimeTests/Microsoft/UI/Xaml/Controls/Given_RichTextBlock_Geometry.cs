@@ -236,7 +236,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The Hebrew and Arabic text needs a fallback font, which only Windows is known to have here.
 		[TestMethod]
 		[RequiresScaling(1f)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow("06-rtl-hebrew")]
 		[DataRow("18-rtl-arabic-link")]
 		public async Task When_GetPositionFromPoint_Beside_Rtl_Line(string row)
@@ -530,7 +530,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// difference: the engine takes a ligature as one cluster, whose positions all share its left edge.
 		[TestMethod]
 		[RequiresScaling(1f)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Calibri
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Calibri
 		public async Task When_Ligature_Positions_Split_It_Evenly()
 		{
 			var rtb = new RichTextBlock { Width = 400, FontSize = 20, FontFamily = new FontFamily("Calibri") };
