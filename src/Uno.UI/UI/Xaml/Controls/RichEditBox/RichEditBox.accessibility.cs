@@ -81,12 +81,12 @@ namespace Microsoft.UI.Xaml.Controls
 		internal IReadOnlyList<Documents.RichEditSpellingAnnotationInfo> GetAccessibilitySpellingAnnotations()
 		{
 			if (!IsSpellCheckEnabled
-				|| _textBoxView?.DisplayBlock.ParsedText is not Documents.UnicodeText unicodeText)
+				|| _textBoxView?.DisplayBlock.ParsedText is not Documents.ITextLayoutReader layout)
 			{
 				return Array.Empty<Documents.RichEditSpellingAnnotationInfo>();
 			}
 
-			return unicodeText.GetSpellingAnnotations();
+			return layout.GetSpellingAnnotations();
 		}
 
 		internal bool TryGetAccessibilityRangeBounds(int start, int end, out Rect bounds)

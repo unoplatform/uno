@@ -36,7 +36,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				var block = GetDisplayBlock(editor);
-				var run = block.Inlines.OfType<Run>().Single();
+				var run = editor.GetRenderedRunsForTesting().Single();
 				Assert.AreEqual("İMİX", run.Text);
 				Assert.AreEqual("tr-TR", run.RichEditLanguageTag);
 				Assert.AreEqual(TextScript.Turkish, run.RichEditTextScript);
@@ -72,7 +72,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				format.Position = 3;
 				await WindowHelper.WaitForIdle();
 
-				var run = GetDisplayBlock(editor).Inlines.OfType<Run>().Single();
+				var run = editor.GetRenderedRunsForTesting().Single();
 				Assert.AreEqual("Mixed", run.Text);
 				Assert.IsTrue(run.RichEditSmallCaps);
 				Assert.IsTrue(run.RichEditOutline);
@@ -83,7 +83,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				format.Position = -2;
 				await WindowHelper.WaitForIdle();
 
-				run = GetDisplayBlock(editor).Inlines.OfType<Run>().Single();
+				run = editor.GetRenderedRunsForTesting().Single();
 				Assert.IsFalse(run.RichEditSmallCaps);
 				Assert.IsFalse(run.RichEditOutline);
 				Assert.AreEqual(-8f / 3f, run.RichEditBaselineOffset, 0.01f);
@@ -108,7 +108,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				editor.Document.GetRange(7, 10).CharacterFormat.Subscript = FormatEffect.On;
 				await WindowHelper.WaitForIdle();
 
-				var runs = GetDisplayBlock(editor).Inlines.OfType<Run>().ToArray();
+				var runs = editor.GetRenderedRunsForTesting().ToArray();
 				Assert.HasCount(3, runs);
 				Assert.AreEqual("base", runs[0].Text);
 				Assert.AreEqual("SUP", runs[1].Text);

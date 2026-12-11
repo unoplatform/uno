@@ -485,6 +485,10 @@ namespace Microsoft.UI.Xaml.Controls
 				//		 we will apply only the final ScrollOffsets and only once.
 				ScrollOffsets = new Point(updatedHorizontalOffset, updatedVerticalOffset);
 				InvalidateViewport();
+
+				// Content that draws outside itself (a text box's spell-check squiggles) follows it from here, in the frame the
+				// content moves, rather than from ViewChanged, which an intermediate scroll raises a frame later.
+				(Content as IScrollContentOffsetObserver)?.OnScrollOffsetApplied();
 			}
 		}
 

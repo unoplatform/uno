@@ -11,14 +11,7 @@ public partial class ContentPresenter : global::Microsoft.UI.Xaml.FrameworkEleme
 	// Skipping already declared property BackgroundSizingProperty
 	// Skipping already declared property BorderBrushProperty
 	// Skipping already declared property BorderThicknessProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty CharacterSpacingProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(CharacterSpacing), typeof(int),
-		typeof(global::Microsoft.UI.Xaml.Controls.ContentPresenter),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.IntBoxes.Zero));
-#endif
+	// Skipping already declared property CharacterSpacingProperty
 	// Skipping already declared property ContentProperty
 	// Skipping already declared property ContentTemplateProperty
 	// Skipping already declared property ContentTemplateSelectorProperty
@@ -73,20 +66,7 @@ public partial class ContentPresenter : global::Microsoft.UI.Xaml.FrameworkEleme
 	// Skipping already declared property BackgroundTransition
 	// Skipping already declared property BorderBrush
 	// Skipping already declared property BorderThickness
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public int CharacterSpacing
-	{
-		get
-		{
-			return (int)this.GetValue(CharacterSpacingProperty);
-		}
-		set
-		{
-			this.SetValue(CharacterSpacingProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property CharacterSpacing
 	// Skipping already declared property Content
 	// Skipping already declared property ContentTemplate
 	// Skipping already declared property ContentTemplateSelector

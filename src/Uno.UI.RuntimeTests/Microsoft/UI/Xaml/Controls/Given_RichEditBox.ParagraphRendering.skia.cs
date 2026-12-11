@@ -51,16 +51,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				editor.Document.SetText(TextSetOptions.FormatRtf, BuildAlternatingRunRtf(8200, 1));
 				await UITestHelper.Load(editor);
-				Assert.IsTrue(editor.UsesBoundedRichLayout);
 				var block = GetDisplayBlock(editor);
 				var before = block.ParsedText.GetVisualLine(0);
-				var rebuilds = editor.BoundedRichLayoutParagraphRebuildCount;
 				editor.Document.GetText(TextGetOptions.None, out var originalText);
 
-				block.TextLineBounds = TextLineBounds.TrimToBaseline;
-				await WindowHelper.WaitForIdle();
+				var laidOut = await BlocksLaidOut(async () =>
+				{
+					block.TextLineBounds = TextLineBounds.TrimToBaseline;
+					await WindowHelper.WaitForIdle();
+				});
 
-				Assert.IsGreaterThan(rebuilds, editor.BoundedRichLayoutParagraphRebuildCount);
+				Assert.IsGreaterThan(0, laidOut);
 				Assert.IsLessThan(before.Bounds.Height, block.ParsedText.GetVisualLine(0).Bounds.Height);
 				Assert.AreEqual(block.ParsedText.GetVisualLine(0).Baseline, block.BaselineOffset, 0.1);
 				editor.Document.GetText(TextGetOptions.None, out var text);
@@ -138,7 +139,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				await WindowHelper.WaitForIdle();
 
 				var block = GetDisplayBlock(editor);
-				var run = block.Inlines.OfType<Run>().First();
+				var run = editor.GetRenderedRunsForTesting().First();
 				Assert.IsNotNull(run.ParagraphLayout);
 				Assert.HasCount(1, run.ParagraphLayout.Tabs);
 				var tab = run.ParagraphLayout.Tabs[0];

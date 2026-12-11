@@ -16,7 +16,8 @@ public partial class ContainerVisual : Visual
 {
 	private List<Visual>? _childrenInRenderOrder;
 	private bool _hasCustomRenderOrder;
-	private int? _subtreeVisualCount;
+	// See GetSubtreeState.
+	private int? _subtreeState;
 
 	private (Rect rect, bool isAncestorClip)? _layoutClip;
 
@@ -29,9 +30,9 @@ public partial class ContainerVisual : Visual
 			IsChildrenRenderOrderDirty = true;
 
 			var parent = this;
-			while (parent is not null && parent._subtreeVisualCount is not null)
+			while (parent is not null && parent._subtreeState is not null)
 			{
-				parent._subtreeVisualCount = null;
+				parent._subtreeState = null;
 				parent = parent.Parent;
 			}
 
@@ -248,19 +249,24 @@ public partial class ContainerVisual : Visual
 		return false;
 	}
 
-	internal override int GetSubTreeVisualCount()
+	// The subtree's visual count and whether it holds a visual that follows a content generation, cached together:
+	// one walk keeps both, and a children change anywhere below resets both.
+	internal override int GetSubtreeState()
 	{
-		if (_subtreeVisualCount is { } count)
+		if (_subtreeState is { } state)
 		{
-			return count;
+			return state;
 		}
 		var acc = 0;
+		var follows = FollowsContentGeneration ? SubtreeFollowsContentGenerationBit : 0;
 		foreach (var visual in Children.InnerList)
 		{
-			acc += visual.GetSubTreeVisualCount();
+			var childState = visual.GetSubtreeState();
+			acc += childState & SubtreeCountMask;
+			follows |= childState & SubtreeFollowsContentGenerationBit;
 		}
-		_subtreeVisualCount ??= Children.Count + acc;
+		_subtreeState ??= (Children.Count + acc) | follows;
 
-		return _subtreeVisualCount.Value;
+		return _subtreeState.Value;
 	}
 }

@@ -109,6 +109,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	global::Windows.UI.Text.FontWeight ITextBoxViewHost.FontWeight => Owner.FontWeight;
 
+	int ITextBoxViewHost.CharacterSpacing => Owner.CharacterSpacing;
+
 	FlowDirection ITextBoxViewHost.FlowDirection => FlowDirection;
 
 	TextWrapping ITextBoxViewHost.TextWrapping => TextWrapping;
@@ -118,6 +120,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	TextReadingOrder ITextBoxViewHost.TextReadingOrder => TextReadingOrder.UseFlowDirection;
 
 	void ITextBoxViewHost.UpdateLayout() => Owner.UpdateLayout();
+
+	void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+	void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
 
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
@@ -312,13 +318,13 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		_proofingMenu.Items.Clear();
 
-		if (TextBoxView?.DisplayBlock?.ParsedText is not UnicodeText unicodeText)
+		if (TextBoxView?.DisplayBlock?.ParsedText is not ITextLayoutReader layout)
 		{
 			return;
 		}
 
 		// Find correction at cursor position
-		var correction = unicodeText.GetCorrectionAtIndex(SelectionStart);
+		var correction = layout.GetCorrectionAtIndex(SelectionStart);
 		if (correction is null)
 		{
 			return;
@@ -327,7 +333,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var (correctionStart, correctionEnd) = correction.Value;
 
 		// Get suggestions (matches WinUI AddSpellingSuggestions, max 3 suggestions)
-		var suggestionsResult = unicodeText.GetSpellCheckSuggestions(correctionStart, correctionEnd);
+		var suggestionsResult = layout.GetSpellCheckSuggestions(correctionStart, correctionEnd);
 		if (suggestionsResult is not { } result || result.suggestions.Count == 0)
 		{
 			return;
@@ -871,7 +877,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 			{
 				displayBlock.RenderCaret = null;
 			}
-			((IBlock)TextBoxView.DisplayBlock).Invalidate(false);
+			// A banded display block's Selection and RenderCaret setters record again only their bands.
+			if (TextBandHost.Find(TextBoxView.DisplayBlock.Visual) is null)
+			{
+				((IBlock)TextBoxView.DisplayBlock).Invalidate(false);
+			}
 
 			var currentSelection = (SelectionStart, SelectionLength, IsBackwardSelection);
 			if (currentSelection != _lastNotifiedSelection)
