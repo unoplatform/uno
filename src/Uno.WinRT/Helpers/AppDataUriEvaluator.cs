@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,7 +14,7 @@ namespace Uno.Helpers
 	/// <summary>
 	/// Logic is based on https://docs.microsoft.com/en-us/windows/uwp/app-resources/uri-schemes#ms-appdata.
 	/// </summary>
-	internal static class AppDataUriEvaluator
+	internal static partial class AppDataUriEvaluator
 	{
 		private const string AppdataSchema = "ms-appdata";
 		private const string LocalFolderRoute = "local";
@@ -122,6 +123,114 @@ namespace Uno.Helpers
 			else
 			{
 				throw new InvalidOperationException($"Unsupposed URI format {uri}");
+			}
+		}
+
+		/// <summary>
+		/// Opens a uri like <see cref="ToStream"/>, except that an http or https response is read as it arrives rather than
+		/// buffered whole first, and an unsuccessful one throws. In the browser, an ms-appx uri is read over http from the app's
+		/// package folder; it isn't checked against the package's asset list, so a caller checks that first.
+		/// </summary>
+		public static async Task<Stream> OpenReadAsync(Uri uri, CancellationToken ct)
+		{
+			if (uri.Scheme.Equals("ms-appx", StringComparison.OrdinalIgnoreCase))
+			{
+				ToPackageAssetHttpUri(ref uri);
+			}
+
+			if (!uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) && !uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+			{
+				return await ToStream(uri, ct);
+			}
+
+			_httpClient ??= new HttpClient();
+			var request = new HttpRequestMessage(HttpMethod.Get, uri);
+			// In the browser, the body is otherwise copied whole into one managed array before the first read.
+			request.Options.Set(new HttpRequestOptionsKey<bool>("WebAssemblyEnableStreamingResponse"), true);
+			var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+			if (!response.IsSuccessStatusCode)
+			{
+				response.Dispose();
+				throw new HttpRequestException($"{uri} answered {(int)response.StatusCode} {response.ReasonPhrase}.", null, response.StatusCode);
+			}
+
+			try
+			{
+				return new ResponseStream(response, await response.Content.ReadAsStreamAsync(ct));
+			}
+			catch
+			{
+				response.Dispose();
+				throw;
+			}
+		}
+
+		// Where the platform serves its package's files over http (the browser), the uri of that file.
+		static partial void ToPackageAssetHttpUri(ref Uri uri);
+
+#nullable enable
+		/// <summary>
+		/// The http uri of the packaged file an ms-appx uri names: its path, still escaped, under <paramref name="packageRoot"/>.
+		/// Null, so the caller keeps the ms-appx uri, for an empty path, a "." or ".." segment (escaped or not), an escaped
+		/// separator, or a result outside the package folder or on another origin.
+		/// </summary>
+		internal static Uri? MapPackageAsset(Uri uri, Uri packageRoot)
+		{
+			// Uri resolves dot segments as it parses, so they are looked for in the uri as written.
+			var written = uri.OriginalString.Split('?', '#')[0];
+			var path = uri.AbsolutePath.TrimStart('/');
+			if (path.Length == 0
+				|| written.Split('/', '\\').Select(Uri.UnescapeDataString).Any(segment => segment is "." or "..")
+				|| path.Split('/').Select(Uri.UnescapeDataString).Any(segment => segment is "" or "." or ".." || segment.IndexOfAny(['/', '\\']) >= 0))
+			{
+				return null;
+			}
+
+			var mapped = new Uri(packageRoot, path);
+			return mapped.Scheme == packageRoot.Scheme
+				&& mapped.Authority == packageRoot.Authority
+				&& mapped.AbsolutePath.StartsWith(packageRoot.AbsolutePath, StringComparison.Ordinal)
+				? mapped
+				: null;
+		}
+#nullable restore
+
+		// Disposes the response with its content stream. Its length is the response's, when the response gives one.
+		private sealed class ResponseStream(HttpResponseMessage response, Stream content) : Stream
+		{
+			public override bool CanRead => true;
+			public override bool CanSeek => false;
+			public override bool CanWrite => false;
+			public override long Length => response.Content.Headers.ContentLength ?? throw new NotSupportedException();
+			public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+			public override int Read(byte[] buffer, int offset, int count) => content.Read(buffer, offset, count);
+
+			public override int Read(Span<byte> buffer) => content.Read(buffer);
+
+			public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => content.ReadAsync(buffer, offset, count, cancellationToken);
+
+			public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => content.ReadAsync(buffer, cancellationToken);
+
+			public override void Flush()
+			{
+			}
+
+			public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+			public override void SetLength(long value) => throw new NotSupportedException();
+
+			public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+			protected override void Dispose(bool disposing)
+			{
+				if (disposing)
+				{
+					content.Dispose();
+					response.Dispose();
+				}
+
+				base.Dispose(disposing);
 			}
 		}
 

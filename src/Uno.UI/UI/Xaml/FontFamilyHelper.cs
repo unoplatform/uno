@@ -11,6 +11,7 @@ using Windows.Storage.Helpers;
 using Windows.UI.Text;
 using Microsoft.UI.Xaml.Controls;
 using Uno.UI.Xaml.Media;
+using Uno.Foundation.Logging;
 
 namespace Microsoft.UI.Xaml;
 
@@ -18,19 +19,31 @@ internal static partial class FontFamilyHelper
 {
 
 	/// <summary>
-	/// Pre-loads a font to minimize loading time and prevent potential text re-layouts.
+	/// Pre-loads a font to minimize loading time and prevent potential text re-layouts. In the browser, a fallback family named
+	/// here, such as Noto Color Emoji, is downloaded now rather than when text first needs it.
 	/// </summary>
 	/// <returns>True if the font loaded successfully, otherwise false.</returns>
-	public static Task<bool> PreloadAsync(
+	public static async Task<bool> PreloadAsync(
 		FontFamily family,
 		FontWeight weight,
 		FontStretch stretch,
 		FontStyle style)
 	{
+		if (!global::Uno.UI.Composition.Drawing.FontProvider.IsRegistered)
+		{
+			typeof(FontFamilyHelper).LogWarn()?.Warn($"Can't preload {family.Source}: no font provider is registered yet. Preload fonts once the host is built, for example in Application.OnLaunched.");
+			return false;
+		}
+
+		if (await global::Uno.UI.Composition.Drawing.FontFallback.PreloadFamilyAsync(family.Source) is false)
+		{
+			return false;
+		}
+
 		// size doesn't matter here, we're just preloading the typeface
 		// Default value of the font is of type double and boxed in object
 		var fontSize = (float)(double)TextBlock.FontSizeProperty.Metadata.DefaultValue;
-		return FontDetailsCache.GetFont(family.Source, fontSize, weight, stretch, style)
+		return await FontDetailsCache.GetFont(family.Source, fontSize, weight, stretch, style)
 			.loadedTask
 			.ContinueWith(t => t is { IsCompletedSuccessfully: true, Result: not null });
 	}
