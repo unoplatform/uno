@@ -1,7 +1,15 @@
 #nullable enable
 
 using System;
+using System.Globalization;
+using System.Threading.Tasks;
+using Microsoft.UI;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using PointerEventArgs = global::Windows.UI.Core.PointerEventArgs;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -9,6 +17,9 @@ using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 using Windows.UI.Core;
+#if HAS_UNO
+using Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
+#endif
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Input;
 
@@ -109,4 +120,78 @@ public class Given_BrowserPointerInputSource
 
 		return captured!;
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	public async Task When_Thumb_Released_Outside_Page_Then_Drag_Completes()
+	{
+		var thumb = new Thumb
+		{
+			Width = 40,
+			Height = 40,
+			Margin = new Thickness(100),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+		};
+		var verticalChange = 0d;
+		var completed = false;
+		thumb.DragDelta += (_, e) => verticalChange += e.VerticalChange;
+		thumb.DragCompleted += (_, _) => completed = true;
+
+		// Managed code may get the dispatched browser events later (on the threads build it runs off the browser's main
+		// thread), so each step waits for its outcome. The root sees every move, whether the thumb captured it or not.
+		var lastMoveY = double.NaN;
+		var root = new Grid { Background = new SolidColorBrush(Colors.Transparent), Children = { thumb } };
+		root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => lastMoveY = e.GetCurrentPoint(null).Position.Y), handledEventsToo: true);
+
+		await UITestHelper.Load(root);
+		var (x, y) = (thumb.GetAbsoluteCenter().X, thumb.GetAbsoluteCenter().Y);
+		const double outsideY = -40;
+
+		try
+		{
+			// The sequence Chrome sends when the pointer leaves the page with the button held and is released outside:
+			// everything outside the page is targeted at the <html> element.
+			DispatchDomMouseEvent("pointerdown", "canvas", x, y, buttons: 1, button: 0);
+			DispatchDomMouseEvent("pointermove", "canvas", x, y + 10, buttons: 1);
+			DispatchDomMouseEvent("pointerout", "canvas", x, outsideY, buttons: 1, relatedTarget: "html");
+			DispatchDomMouseEvent("pointerover", "html", x, outsideY, buttons: 1, relatedTarget: "canvas");
+			DispatchDomMouseEvent("pointermove", "html", x, outsideY, buttons: 1);
+			await UITestHelper.WaitFor(() => Math.Abs(verticalChange - (outsideY - y)) <= 1, timeoutMS: 3000, message: "The thumb did not follow the pointer out of the page.");
+
+			DispatchDomMouseEvent("pointerup", "html", x, outsideY, buttons: 0, button: 0);
+			await UITestHelper.WaitFor(() => completed, timeoutMS: 3000, message: "The release outside of the page did not complete the drag.");
+			var changeAtRelease = verticalChange;
+
+			DispatchDomMouseEvent("pointerout", "html", x, y + 60, buttons: 0, relatedTarget: "canvas");
+			DispatchDomMouseEvent("pointerover", "canvas", x, y + 60, buttons: 0, relatedTarget: "html");
+			DispatchDomMouseEvent("pointermove", "canvas", x, y + 60, buttons: 0);
+			await UITestHelper.WaitFor(() => lastMoveY > y + 40, timeoutMS: 3000, message: "The move back into the page did not reach the app.");
+
+			Assert.AreEqual(changeAtRelease, verticalChange, "The thumb kept dragging after the button was released outside of the page.");
+		}
+		finally
+		{
+			if (thumb.IsDragging)
+			{
+				DispatchDomMouseEvent("pointerup", "canvas", x, y, buttons: 0, button: 0);
+			}
+		}
+	}
+
+	private static void DispatchDomMouseEvent(string type, string target, double x, double y, int buttons, int button = -1, string? relatedTarget = null)
+	{
+		static string Element(string? name) => name switch
+		{
+			"canvas" => "document.getElementById('uno-canvas')",
+			"html" => "document.documentElement",
+			_ => "null",
+		};
+
+		WasmSemanticDomHelper.InvokeBrowserJs(string.Create(
+			CultureInfo.InvariantCulture,
+			$"(function(){{ {Element(target)}.dispatchEvent(new PointerEvent('{type}', {{ bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: {x}, clientY: {y}, buttons: {buttons}, button: {button}, relatedTarget: {Element(relatedTarget)} }})); return 'ok'; }})()"));
+	}
+#endif
 }
