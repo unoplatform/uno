@@ -73,7 +73,7 @@ namespace Uno.UI.RuntimeTests.Tests.Uno_UI_Extras
 		// so it reads the layout's size: a stretched TextBlock gets the padding a Border with the same margin gets.
 		[TestMethod]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_TextBlock_Owner_Padding_Is_A_Borders()
 		{
 			async Task<Thickness> PaddingOf(FrameworkElement owner, Func<Thickness> padding)

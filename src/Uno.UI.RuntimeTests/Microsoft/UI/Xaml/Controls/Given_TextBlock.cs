@@ -687,7 +687,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// as a block with the new trimming is: a Clip block at the measured 60, any other at the arranged 300. Uno only: native
 		// WinUI keeps reporting the previous trimming's layout after such a change.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(TextTrimming.Clip, TextTrimming.None)]
 		[DataRow(TextTrimming.None, TextTrimming.Clip)]
 		public async Task When_Trimming_Changes_After_Clipped_Arrange_ActualSize_Is_A_Fresh_Blocks(TextTrimming from, TextTrimming to)
