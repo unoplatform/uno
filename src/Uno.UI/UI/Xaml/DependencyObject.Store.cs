@@ -867,7 +867,7 @@ namespace Microsoft.UI.Xaml
 			if (baseValue == DependencyProperty.UnsetValue)
 			{
 				// Removing any previously applied coercion
-				SetValueInternal(DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Coercion, propertyDetails);
+				RemoveCoercion(propertyDetails);
 
 				// CoerceValueCallback shouldn't be called when unsetting the value.
 				return;
@@ -875,7 +875,8 @@ namespace Microsoft.UI.Xaml
 
 			var options = (propertyDetails.Property.Metadata as FrameworkPropertyMetadata)?.Options ?? FrameworkPropertyMetadataOptions.Default;
 
-			if (Equals(previousValue, baseValue) && ((options & FrameworkPropertyMetadataOptions.CoerceOnlyWhenChanged) != 0))
+			// Compared as the property system does (by reference for reference types), so an app's Equals override isn't called.
+			if (!AreDifferent(previousValue, baseValue) && ((options & FrameworkPropertyMetadataOptions.CoerceOnlyWhenChanged) != 0))
 			{
 				// Value hasn't changed, don't coerce.
 				return;
@@ -900,6 +901,15 @@ namespace Microsoft.UI.Xaml
 			else // Equals(coercedValue, baseValue)
 			{
 				// The base value and the coerced value are the same. Remove any existing coercion.
+				RemoveCoercion(propertyDetails);
+			}
+		}
+
+		// Only when there is one: unsetting the coercion precedence would otherwise allocate the property's ModifiedValue.
+		private void RemoveCoercion(DependencyPropertyDetails propertyDetails)
+		{
+			if (propertyDetails.GetModifiedValue()?.IsCoerced == true)
+			{
 				SetValueInternal(DependencyProperty.UnsetValue, DependencyPropertyValuePrecedences.Coercion, propertyDetails);
 			}
 		}

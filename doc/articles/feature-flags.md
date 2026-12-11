@@ -69,6 +69,10 @@ Changing this setting at runtime re-derives the palette and raises `UISettings.C
 
 By default, `ComboBox` popup is placed in such a way that the currently selected item is centered above the `ComboBox`. If you want to adjust this behavior on non-Windows targets, set the `Uno.UI.FeatureConfiguration.ComboBox.DefaultDropDownPreferredPlacement` property.
 
+## Elements that already have a parent
+
+As on WinUI, adding an element that another element already lists as a child throws: a `COMException` from a children or items collection, and an `ArgumentException` from a content property such as `ContentControl.Content` or `Border.Child`. Remove the element from its old parent first. While an app's code is being fixed, set `Uno.UI.FeatureConfiguration.UIElement.ThrowWhenElementAlreadyHasParent` to `false` at startup: the element then moves to its new parent instead of throwing, and a warning is logged once per element type. This differs from earlier versions where the old parent is the new one: a panel given its own child again moves it instead of listing it twice, and `ItemsControl.Items.Add(x)` with `x` already shown by the same `ItemsControl` lists `x` twice but shows it once, so later index-based changes to `Items` can affect the wrong item. Default: `true`.
+
 ## Gestures
 
 ### Touch and pen holds

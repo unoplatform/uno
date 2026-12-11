@@ -223,6 +223,12 @@ public partial class Window
 		[MethodImpl(MethodImplOptions.NoInlining)] // No inlining to keep Assembly.GetCallingAssembly accurate
 		set
 		{
+			if (!ReferenceEquals(value, Content))
+			{
+				// As WinUI, before anything changes: the main window's root takes its content without a content property.
+				UIElement.EnsureCanBeChild(value, isContentProperty: true);
+			}
+
 			var host = ContentHostOverride;
 			if (host is not null)
 			{

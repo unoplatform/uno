@@ -34,6 +34,12 @@ public partial class ComboBox : Selector
 
 	internal Popup? GetPopup() => m_tpPopupPart;
 	private ContentPresenter? _contentPresenter;
+
+	/// <summary>
+	/// Whether <paramref name="presenter"/> is the selection box, which shows the selected element item itself, borrowed
+	/// from its item in the dropdown (UpdateContentPresenter and RestoreSelectedItem move it).
+	/// </summary>
+	internal bool IsSelectionBox(ContentPresenter presenter) => ReferenceEquals(_contentPresenter, presenter);
 	private TextBlock? _placeholderTextBlock;
 	private ContentPresenter? m_tpHeaderContentPresenterPart;
 	private Border? m_tpDropDownOverlayPart;
