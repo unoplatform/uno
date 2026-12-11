@@ -1089,7 +1089,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Reads Uno's display block and its layout
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Reads Uno's display block and its layout
 	public async Task When_Flagged_Words_Are_Typed_With_A_Listener_Then_No_Old_Layout_Is_Kept()
 	{
 		UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
