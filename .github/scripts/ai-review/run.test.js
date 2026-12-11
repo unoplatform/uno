@@ -235,6 +235,17 @@ test('manual gate: rejects bad input and closed or foreign PRs', async () => {
 	assert.equal((await runManualGate('5', { pr: foreign })).core.outputs.review, 'false');
 });
 
+test('gate: a budget skip comments once per PR, not when the budget is off', async () => {
+	const spent = Array.from({ length: 3 }, () => ({ name: 'ai-review-spend-2026-12-02', workflow_run: { repository_id: 1, head_repository_id: 1, head_branch: 'master' } }));
+	const first = await runGate({ env: { AI_REVIEW_DAILY_BUDGET: '3' }, artifacts: spent });
+	assert.equal(first.github.calls.createComment.length, 1);
+	const existing = [{ user: { login: 'github-actions[bot]' }, body: first.github.calls.createComment[0].body }];
+	const second = await runGate({ env: { AI_REVIEW_DAILY_BUDGET: '3' }, artifacts: spent, comments: existing });
+	assert.equal(second.github.calls.createComment.length, 0);
+	const off = await runGate({ env: { AI_REVIEW_DAILY_BUDGET: '0' } });
+	assert.equal(off.github.calls.createComment.length, 0);
+});
+
 const DIFF = 'diff --git a/a.cs b/a.cs\n--- a/a.cs\n+++ b/a.cs\n@@ -1,1 +1,2 @@\n context\n+added @someone\n';
 
 function workspace() {

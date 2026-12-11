@@ -24,10 +24,11 @@
 #      @-mentions or #refs), length-capped, inline comments only on diff lines.
 #   5. Least privilege: no `id-token`, no `contents: write`; checkout does not
 #      persist credentials. Third-party-free: only `actions/*`, pinned by SHA.
-#   6. Gates: drafts, bot PRs, `pr-reviewer-muted` label, size limit (one
-#      short comment), daily budget overall and per author (an artifact
-#      ledger that only default-branch runs count toward, re-checked after
-#      recording so runs racing each other can't overshoot it; see budget.js).
+#   6. Gates: drafts, bot PRs, `pr-reviewer-muted` label, size limit, daily
+#      budget overall and per author (each limit posts one short comment per
+#      PR when it skips a review). The budget is an artifact ledger that only
+#      default-branch runs count toward, re-checked after recording so runs
+#      racing each other can't overshoot it; see budget.js.
 #      Maintainers (author association OWNER/MEMBER/COLLABORATOR, or write
 #      access) skip the size limit and the budget and don't count toward it:
 #      the budget only bounds what outside contributors can spend.
