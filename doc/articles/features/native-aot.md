@@ -340,13 +340,6 @@ dbug: Uno.UI.DataBinding.BindingPropertyHelper[0]
       The [Message] property getter does not exist on type [Uno.Gallery.Views.Samples.ClipboardSamplePageViewModel]
 ```
 
-An `{x:Bind}` reads its value through compiled code, so it gets one even when a property is not preserved. It still finds the properties of its path by name to observe their changes. When a property that is not preserved is followed by others in the path, such as `Selected` in `{x:Bind Selected.Message, Mode=OneWay}`, the binding follows the changes of `Selected` but not those of `Message`, and a warning names the property the first time:
-
-```text
-warn: Microsoft.UI.Xaml.Data.BindingExpression[0]
-      x:Bind [Selected.Message] on [Text] of [Microsoft.UI.Xaml.Controls.TextBlock]: the member [Selected] cannot be found on [Uno.Gallery.Views.Samples.ClipboardSamplePageViewModel] at runtime, so changes made past it in the path are not observed. If its metadata was trimmed, add [Bindable] to that type or preserve the member with [DynamicDependency].
-```
-
 There are two general ways to fix this.
 
 The easiest way is to add `Microsoft.UI.Xaml.Data.BindableAttribute` to the declaring type:
