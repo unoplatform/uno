@@ -65,4 +65,11 @@ internal readonly record struct UnicodeTextOptions
 	/// embedding the runs whose direction differs from the element's.
 	/// </summary>
 	public bool ParagraphDirectionFromRuns { get; init; }
+
+	/// <summary>
+	/// Spaces the characters as WinUI's TextBlock and RichTextBlock do: not after the last character before a hard line
+	/// break or the end of the text, with each gap on the side its character advances to. False spaces every character
+	/// alike, as the editors do.
+	/// </summary>
+	public bool SpaceAsTextBlock { get; init; }
 }
