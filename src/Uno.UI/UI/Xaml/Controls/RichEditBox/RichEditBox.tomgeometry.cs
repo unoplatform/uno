@@ -30,7 +30,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			index = Math.Clamp(index, 0, GetPlainTextLength());
-			var local = displayBlock.ParsedText.GetGeometryPosition(index).CaretRect;
+			var local = displayBlock.LayoutView.GetGeometryPosition(index).CaretRect;
 			return TryTransformRectFromDisplaySpace(displayBlock, local, options, out rect);
 		}
 
@@ -43,10 +43,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			index = Math.Clamp(index, 0, GetPlainTextLength());
-			var rect = displayBlock.ParsedText.GetGeometryPosition(index).CaretRect;
+			var rect = displayBlock.LayoutView.GetGeometryPosition(index).CaretRect;
 			if (!TryTransformPointFromDisplaySpace(
 				displayBlock,
-				new Point(rect.X, displayBlock.ParsedText.GetBaselineForIndex(index)),
+				new Point(rect.X, displayBlock.LayoutView.GetBaselineForIndex(index)),
 				options,
 				out var point))
 			{
@@ -89,14 +89,14 @@ namespace Microsoft.UI.Xaml.Controls
 				(start, end) = (end, start);
 			}
 
-			var local = GetRangeRectInDisplaySpace(displayBlock, start, end);
+			var local = displayBlock.LayoutView.GetRangeBounds(start, end);
 			var kind = GetRangeGeometryKind(
 				displayBlock.ParsedText,
 				start,
 				end,
 				includesFinalEndOfParagraph,
 				isSelection);
-			kind |= GetViewportClipping(local);
+			kind |= GetViewportClipping(displayBlock, local);
 			if (!TryTransformRectFromDisplaySpace(displayBlock, local, options, out var rect))
 			{
 				result = new RichEditTextGeometryHitResult(default, kind);
@@ -125,7 +125,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			if (start == end)
 			{
-				var caret = displayBlock.ParsedText.GetGeometryPosition(start).CaretRect;
+				var caret = displayBlock.LayoutView.GetGeometryPosition(start).CaretRect;
 				if (!TryTransformRectFromDisplaySpace(displayBlock, caret, options, out var transformedCaret))
 				{
 					return false;
@@ -135,6 +135,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return true;
 			}
 
+			// Measured in the engine's coordinates, where a line's start and end are its physical left and right, then mapped.
 			var parsed = displayBlock.ParsedText;
 			var localRectangles = new List<Rect>();
 			var position = start;
@@ -168,11 +169,11 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 
 				var left = Math.Min(startRect.X, right);
-				localRectangles.Add(new Rect(
+				localRectangles.Add(displayBlock.LayoutView.FromEngine(new Rect(
 					left,
 					startRect.Y,
 					Math.Max(0, Math.Max(startRect.X, right) - left),
-					startRect.Height));
+					startRect.Height)));
 				position = segmentEnd;
 			}
 
@@ -213,10 +214,10 @@ namespace Microsoft.UI.Xaml.Controls
 				return false;
 			}
 
-			var parsedText = displayBlock.ParsedText;
+			var view = displayBlock.LayoutView;
 			var textLength = GetPlainTextLength();
-			var firstCaret = parsedText.GetGeometryPosition(0).CaretRect;
-			var lastCaret = parsedText.GetGeometryPosition(textLength).CaretRect;
+			var firstCaret = view.GetGeometryPosition(0).CaretRect;
+			var lastCaret = view.GetGeometryPosition(textLength).CaretRect;
 			var hitTestPoint = local with
 			{
 				Y = local.Y < firstCaret.Top
@@ -226,12 +227,12 @@ namespace Microsoft.UI.Xaml.Controls
 						: local.Y,
 			};
 			index = Math.Clamp(
-				parsedText.GetIndexAt(hitTestPoint, ignoreEndingNewLine: false, extendedSelection: true),
+				view.GetIndexAt(hitTestPoint, ignoreEndingNewLine: false, extendedSelection: true),
 				0,
 				textLength);
-			var position = parsedText.GetGeometryPosition(index);
+			var position = view.GetGeometryPosition(index);
 			var kind = MapGeometryKind(position.Kind);
-			kind |= GetPointViewportClipping(local);
+			kind |= GetPointViewportClipping(displayBlock, local);
 			hitResult = new RichEditTextGeometryHitResult(position.CaretRect, kind);
 			return true;
 		}
@@ -253,7 +254,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var index = options.HasFlag(PointOptions.Start) ? start : end;
-			var caretRect = displayBlock.ParsedText.GetGeometryPosition(index).CaretRect with { Width = TextBlock.CaretThickness };
+			var caretRect = displayBlock.ToScrollOffsetSpace(scrollViewer, displayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness));
 			double? horizontalOffset = null;
 			double? verticalOffset = null;
 			if (!options.HasFlag(PointOptions.NoHorizontalScroll))
@@ -290,7 +291,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var index = alignToTop ? start : end;
-			var caretRect = displayBlock.ParsedText.GetGeometryPosition(index).CaretRect with { Width = TextBlock.CaretThickness };
+			var caretRect = displayBlock.ToScrollOffsetSpace(scrollViewer, displayBlock.LayoutView.GetCaretRect(index, TextBlock.CaretThickness));
 			var horizontalOffset = Math.Max(
 				Math.Min(scrollViewer.HorizontalOffset, caretRect.Left),
 				Math.Ceiling(caretRect.Right - scrollViewer.ViewportWidth + TextBlock.CaretThickness));
@@ -304,35 +305,6 @@ namespace Microsoft.UI.Xaml.Controls
 				null,
 				disableAnimation: true);
 			return true;
-		}
-
-		private static Rect GetRangeRectInDisplaySpace(TextBlock displayBlock, int start, int end)
-		{
-			var parsed = displayBlock.ParsedText;
-			if (start == end)
-			{
-				return parsed.GetGeometryPosition(start).CaretRect;
-			}
-
-			var left = double.PositiveInfinity;
-			var right = double.NegativeInfinity;
-			var top = double.PositiveInfinity;
-			var bottom = double.NegativeInfinity;
-			for (var index = start; index < end; index++)
-			{
-				var current = parsed.GetGeometryPosition(index).CharacterRect;
-				left = Math.Min(left, current.Left);
-				right = Math.Max(right, current.Right);
-				top = Math.Min(top, current.Top);
-				bottom = Math.Max(bottom, current.Bottom);
-			}
-
-			if (double.IsPositiveInfinity(left))
-			{
-				return parsed.GetGeometryPosition(start).CaretRect;
-			}
-
-			return new Rect(left, top, right - left, bottom - top);
 		}
 
 		private RichEditTextGeometryHitKind GetRangeGeometryKind(
@@ -369,12 +341,14 @@ namespace Microsoft.UI.Xaml.Controls
 			return kind;
 		}
 
-		private RichEditTextGeometryHitKind GetViewportClipping(Rect rect)
+		private RichEditTextGeometryHitKind GetViewportClipping(TextBlock displayBlock, Rect rect)
 		{
 			if (_contentElement is not ScrollViewer scrollViewer)
 			{
 				return RichEditTextGeometryHitKind.None;
 			}
+
+			rect = displayBlock.ToScrollOffsetSpace(scrollViewer, rect);
 
 			var viewport = new Rect(
 				scrollViewer.HorizontalOffset,
@@ -402,12 +376,14 @@ namespace Microsoft.UI.Xaml.Controls
 			return kind;
 		}
 
-		private RichEditTextGeometryHitKind GetPointViewportClipping(Point point)
+		private RichEditTextGeometryHitKind GetPointViewportClipping(TextBlock displayBlock, Point point)
 		{
 			if (_contentElement is not ScrollViewer scrollViewer)
 			{
 				return RichEditTextGeometryHitKind.None;
 			}
+
+			point.X = displayBlock.ToScrollOffsetSpace(scrollViewer, new Rect(point.X, point.Y, 0, 0)).X;
 
 			var kind = RichEditTextGeometryHitKind.None;
 			if (point.Y < scrollViewer.VerticalOffset)

@@ -46,7 +46,7 @@ using Microsoft.UI.Xaml.Internal;
 namespace Microsoft.UI.Xaml.Controls
 {
 	[ContentProperty(Name = nameof(Inlines))]
-	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost
+	public partial class TextBlock : FrameworkElement, IThemeChangeAware, IBlock, UnicodeText.IFontCacheUpdateListener, ITextSelectionGripperHost, IScrollContentOffsetObserver
 	{
 		private InlineCollection _inlines;
 		private string _inlinesText; // Text derived from the content of Inlines
@@ -160,6 +160,13 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void SetupInlines();
 
 		internal void InvalidateInlines(bool updateText) => InvalidateInlines(updateText, knownText: null);
+
+		/// <summary>The owning editor's IME composition changed: its underline is drawn again, banded or not.</summary>
+		internal void InvalidateComposition()
+		{
+			InvalidateInlines(false);
+			TextBandHost.Find(Visual)?.UpdateComposition(this);
+		}
 
 		internal void InvalidateInlines(
 			string knownText,
@@ -788,6 +795,21 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#endregion
 
+		#region TextReadingOrder Dependency Property
+
+		/// <summary>
+		/// Gets or sets a value that indicates how the reading order of the text is determined: from its content (the
+		/// default), or from the <see cref="FrameworkElement.FlowDirection"/>.
+		/// </summary>
+		// CTextBlock::CTextBlock defaults it to DetectFromContent, and a change invalidates the content. No local cache, so a
+		// TextBlock gets no field for it.
+		[GeneratedDependencyProperty(DefaultValue = TextReadingOrder.DetectFromContent, LocalCache = false, Options = FrameworkPropertyMetadataOptions.AffectsMeasure)]
+		public partial TextReadingOrder TextReadingOrder { get; set; }
+
+		private void OnTextReadingOrderChanged() => InvalidateTextBlock();
+
+		#endregion
+
 		#region LineStackingStrategy Dependency Property
 
 		public LineStackingStrategy LineStackingStrategy
@@ -1407,7 +1429,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private Hyperlink FindHyperlinkAt(PointerRoutedEventArgs e)
 		{
 #if __SKIA__
-			return ParsedText.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
+			return LayoutView.GetHyperlinkAt(e.GetCurrentPoint(this).Position);
 #else
 			return null;
 #endif
@@ -1429,9 +1451,29 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public override string GetAccessibilityInnerText() => Text;
 
-		// This approximates UWP behavior
-		private protected override double GetActualWidth() => DesiredSize.Width;
-		private protected override double GetActualHeight() => DesiredSize.Height;
+		private protected override double GetActualWidthCore() => GetTextSizeWithPadding().Width;
+		private protected override double GetActualHeightCore() => GetTextSizeWithPadding().Height;
+
+		// MUX Reference TextBlock.cpp, CTextBlock::GetActualWidth/GetActualHeight: the size of the text as last laid
+		// out (in measure, or again in arrange) plus the padding. Neither the margin, the Width/MinWidth/MaxWidth, the
+		// arrange slot nor layout rounding plays a part, and it is 0 before the first measure.
+		private Size GetTextSizeWithPadding()
+		{
+			var textSize = _lastParsedTextCreationValues.outSize;
+			if (textSize.IsEmpty)
+			{
+				return default;
+			}
+
+			// MUX Reference ParagraphNode.cpp, ParagraphNode::Measure: Clip takes WinUI's block layout path, where a trimmed
+			// line counts no wider than the width it was measured at (an arrange at another width doesn't change it).
+			if (TextTrimming == TextTrimming.Clip && textSize.Width > _textLayoutWidth)
+			{
+				textSize.Width = _textLayoutWidth;
+			}
+
+			return textSize.Add(Padding);
+		}
 
 		internal override void UpdateThemeBindings(Data.ResourceUpdateReason updateReason)
 		{
@@ -1516,10 +1558,115 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (!ReferenceEquals(_parsedText, value))
 				{
+					var previous = _parsedText;
 					_parsedText = value;
-					Visual.Compositor.InvalidateRender(Visual);
+					// A banded block stack's next view: the arrange that follows records again only the bands of the lines it
+					// changed (TextBandHost.Update), not every band.
+					if (value is not BlockStackParsedText || previous is not BlockStackParsedText || TextBandHost.Find(Visual) is null)
+					{
+						InvalidateInlineAndRequireRepaint();
+					}
+					OwningTextBox?.OnDisplayBlockParsedTextChanged();
 				}
 			}
+		}
+
+		/// <summary>
+		/// Whether this TextBlock's own coordinates are mirrored, as in WinUI: a right-to-left element is mirrored, and its
+		/// text view maps its coordinates back for the engine, which lays out and draws physically.
+		/// </summary>
+		internal bool IsTextMirrored => FlowDirection == FlowDirection.RightToLeft;
+
+		/// <summary>
+		/// The text in this element's coordinates: every hit-test, rect and draw of the text goes through it, so the padding
+		/// and the mirror are applied in one place.
+		/// </summary>
+		internal TextLayoutView LayoutView => new(ParsedText, Padding, RenderSize.Width, IsTextMirrored);
+
+		// Maps a rect of this block to the space of an editor ScrollViewer's horizontal offset, and back. The offset runs the
+		// way the ScrollViewer's content is drawn, and the rect the way this block is drawn: they run opposite ways when an odd
+		// number of flow-direction mirrors is applied from this block up to the ScrollViewer. The mirrors are read as applied,
+		// not predicted from the directions, so the scroll goes where the text is drawn even while a mirror is stale.
+		// The offset is the content's position in the presenter's own space, so the walk stops below the presenter: a mirror
+		// on it or above it maps the viewport onto itself. A block outside any presenter keeps its rect.
+		internal Rect ToScrollOffsetSpace(ScrollViewer scrollViewer, Rect rect)
+		{
+			var mirrored = false;
+			for (var element = (DependencyObject)this; element is not ScrollContentPresenter && element != scrollViewer; element = VisualTreeHelper.GetParent(element))
+			{
+				if (element is null)
+				{
+					return rect;
+				}
+
+				if (element is UIElement { IsFlowDirectionMirrorApplied: true })
+				{
+					mirrored = !mirrored;
+				}
+			}
+
+			if (mirrored)
+			{
+				rect.X = scrollViewer.ExtentWidth - rect.Right;
+			}
+
+			return rect;
+		}
+
+		// Whether an editor's ScrollViewer has a viewport laid out with this block's current text, so that a scroll to one
+		// of its rects lands where the rect will be drawn. Not while the box is collapsed, out of the tree or not arranged yet.
+		internal bool IsLaidOutIn(ScrollViewer scrollViewer)
+		{
+			if (!IsActiveInVisualTree
+				|| scrollViewer.ViewportWidth <= 0
+				|| IsMeasureDirty
+				|| IsArrangeDirty
+				|| scrollViewer.IsMeasureDirty
+				|| scrollViewer.IsArrangeDirty)
+			{
+				return false;
+			}
+
+			// A collapsed box keeps its last viewport and isn't laid out again until it shows.
+			for (var element = (DependencyObject)this; element is not null; element = VisualTreeHelper.GetParent(element))
+			{
+				if (element is UIElement { Visibility: not Visibility.Visible })
+				{
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		// The rect to scroll into view for the caret at index, the active end of a selection whose other end is otherEnd: the
+		// caret where it is drawn, and also the selected character beside it on the same line, so that the end of the
+		// highlight comes into view with the caret. Where the line runs one way that character is already on the side the view
+		// comes from, and the scroll is the caret's; in a bidirectional line it can be drawn on the far side of the caret.
+		internal Rect GetActiveEndRect(int index, int otherEnd, int textLength, double viewportWidth)
+		{
+			var view = LayoutView;
+			var caret = view.GetCaretRect(index, CaretThickness);
+			var neighbor = otherEnd < index ? index - 1 : index;
+			if (otherEnd == index || neighbor < 0 || neighbor >= textLength)
+			{
+				return caret;
+			}
+
+			var character = view.GetGeometryPosition(neighbor).CharacterRect;
+			if (character.Top < caret.Bottom && caret.Top < character.Bottom)
+			{
+				var both = caret;
+				both.Union(character);
+
+				// Wider than the viewport, the pair can't be shown whole, and the caret comes first.
+				if (both.Width + CaretThickness <= viewportWidth)
+				{
+					return both;
+				}
+			}
+
+			return caret;
 		}
 
 		private ParagraphLayoutInfo? _endingParagraphLayout;
@@ -1580,6 +1727,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal event EventHandler? DrawingFinished;
 
+		internal void RaiseDrawingFinished() => DrawingFinished?.Invoke(this, EventArgs.Empty);
+
+		internal int BandCountForTesting => TextBandHost.Find(Visual)?.Count ?? 0;
+
+		internal int BandVisualCountForTesting => TextBandHost.Find(Visual)?.VisualCount ?? 0;
+
 		internal long TextLayoutVersion => _textLayoutVersion;
 
 		internal double TextLayoutWidth => _textLayoutWidth;
@@ -1630,6 +1783,8 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal ITextBoxViewHost? OwningTextBox { get; init; }
 
+		void IScrollContentOffsetObserver.OnScrollOffsetApplied() => OwningTextBox?.OnDisplayBlockScrolled();
+
 		private bool _isSpellCheckEnabled;
 
 		internal bool IsSpellCheckEnabled
@@ -1675,6 +1830,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_forceFocusedForContextFlyout = false;
 			HideGrippers();
+			TextBandHost.Find(Visual)?.DiscardRecordings();
 		}
 
 		protected override Size MeasureOverride(Size availableSize)
@@ -1685,7 +1841,20 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				ParsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
 			}
-			ParsedText = ParseText(availableSizeWithoutPadding, out var desiredSize);
+			// Unwrapped, untrimmed text breaks into the same lines and has the same size at any width, which only places the
+			// lines (alignment, right-to-left). An unbounded measure, as a horizontally scrolling viewer gives, lays it out at the
+			// width it was last laid out at, the arrange's, so the arrange keeps it instead of laying the text out again.
+			var layoutSize = availableSizeWithoutPadding;
+			if (double.IsPositiveInfinity(layoutSize.Width)
+				&& TextWrapping == TextWrapping.NoWrap
+				&& TextTrimming == TextTrimming.None
+				&& _lastParsedTextCreationValues.availableSize.Width is var lastWidth
+				&& double.IsFinite(lastWidth))
+			{
+				layoutSize.Width = lastWidth;
+			}
+
+			ParsedText = ParseText(layoutSize, out var desiredSize);
 			_textLayoutWidth = availableSizeWithoutPadding.Width;
 			_textLayoutVersion++;
 
@@ -1747,6 +1916,11 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
+					// A TextBlock is one paragraph in one direction, read from its whole text as WinUI reads inlines
+					// (TextStore::DetermineParagraphTextReadingOrder). A TextBox's display reads each of its lines on its own.
+					options: TextReadingOrder is TextReadingOrder.DetectFromContent
+						? new UnicodeTextOptions { DetectDirectionOnce = !isTextBoxOwned }
+						: new UnicodeTextOptions { ParagraphDirection = FlowDirection },
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 
@@ -1760,7 +1934,7 @@ namespace Microsoft.UI.Xaml.Controls
 		}
 
 		private TextAlignment? GetAdjustedTextAlignment() =>
-			OwningTextBox is { IsTextAlignmentSetToDefault: true }
+			OwningTextBox is { IsTextAlignmentDetectedFromContent: true }
 				? null
 				: TextAlignment;
 
@@ -1828,7 +2002,7 @@ namespace Microsoft.UI.Xaml.Controls
 			// A size change only counts in a dimension the layout used: a single left-aligned line is arranged at any height.
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
 			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
-				&& !(ParsedText is UnicodeText parsed && parsed.IsLayoutValidFor(availableSizeWithoutPadding));
+				&& !ParsedText.IsLayoutValidFor(availableSizeWithoutPadding);
 			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
@@ -1844,6 +2018,17 @@ namespace Microsoft.UI.Xaml.Controls
 					ParsedText = reused;
 					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
 				}
+				else if (CustomTextLayout is null
+					&& TextTrimming == TextTrimming.Clip
+					&& ParsedText is UnicodeText { KeepsWholeText: true } clipped)
+				{
+					// MUX Reference ParagraphNode.cpp, ParagraphNode::ArrangeCore: a clipped block keeps the lines it was measured
+					// with and places them in the arranged width; it isn't laid out again. WinUI formats each kept line again from
+					// its start at the arrange width, so the measured line ends are only WinUI's when measure dropped no line
+					// (MaxLines, the height); otherwise the text is laid out again at the arranged width.
+					ParsedText = clipped.AtSize(availableSizeWithoutPadding);
+					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
+				}
 				else
 				{
 					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
@@ -1854,6 +2039,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 			var result = base.ArrangeOverride(finalSize);
 			UpdateIsTextTrimmed();
+			// Long text is recorded in bands, laid out here, outside the render walk.
+			TextBandHost.Update(this, (TextVisual)Visual, ParsedText, padding, result.Width, IsTextMirrored);
 
 			return result;
 		}
@@ -1865,7 +2052,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (_renderSelection != value)
 				{
 					_renderSelection = value;
-					InvalidateInlineAndRequireRepaint();
+					InvalidateSelectionHighlight();
 				}
 			}
 		}
@@ -1877,6 +2064,22 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (_caretPaint != value)
 				{
+					if (TextBandHost.Find(Visual) is { } bands)
+					{
+						// The caret is in the top layer of its line's band.
+						if (_caretPaint is { } old)
+						{
+							bands.InvalidateIndex(old.index, TextDrawLayers.Top);
+						}
+						_caretPaint = value;
+						bands.SetCaret(value?.index);
+						if (value is { } caret)
+						{
+							bands.InvalidateIndex(caret.index, TextDrawLayers.Top);
+						}
+						return;
+					}
+
 					_caretPaint = value;
 					InvalidateInlineAndRequireRepaint();
 				}
@@ -1885,11 +2088,66 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal void Draw(in Visual.PaintingSession session)
 		{
-			session.Session.Save();
-			session.Session.Translate((float)Padding.Left, (float)Padding.Top);
+			if (TextBandHost.Find(Visual) is not null)
+			{
+				return; // its bands draw the text
+			}
+
+#if DEBUG
+			RichTextPagePainter.CheckCompositionMirrors(this, new TextFlowMirror(RenderSize.Width, IsTextMirrored));
+#endif
+			LayoutView.PushContentTransform(session.Session);
+			DrawText(session, 0, int.MaxValue, TextDrawLayers.All);
+			session.Session.Restore();
+			DrawingFinished?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// Fills <paramref name="highlighters"/> with what a draw highlights: the text's highlighters, then the selection's,
+		/// kept in <paramref name="selectionHighlighter"/> and changed only when the selection or its color change, so a band's
+		/// draw allocates nothing for them.
+		/// </summary>
+		internal void CollectHighlighters(List<TextHighlighter> highlighters, ref TextHighlighter? selectionHighlighter)
+		{
+			highlighters.Clear();
+			var textHighlighters = TextHighlighters;
+			for (var i = 0; i < textHighlighters.Count; i++)
+			{
+				highlighters.Add(textHighlighters[i]);
+			}
+
 			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
 			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
-			var highligherters = _renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
+			if (_renderSelection && selectionHighlightColor.Color.A != 0)
+			{
+				selectionHighlighter ??= new TextHighlighter { Ranges = { default } };
+				if (!ReferenceEquals(selectionHighlighter.Background, selectionHighlightColor))
+				{
+					selectionHighlighter.Background = selectionHighlightColor;
+				}
+				if (!ReferenceEquals(selectionHighlighter.Foreground, DefaultBrushes.SelectedTextForegroundColor))
+				{
+					selectionHighlighter.Foreground = DefaultBrushes.SelectedTextForegroundColor;
+				}
+				var (start, length) = (Math.Min(Selection.start, Selection.end), Math.Abs(Selection.start - Selection.end));
+				if (selectionHighlighter.Ranges[0].StartIndex != start || selectionHighlighter.Ranges[0].Length != length)
+				{
+					selectionHighlighter.Ranges[0] = new TextRange { StartIndex = start, Length = length };
+				}
+				highlighters.Add(selectionHighlighter);
+			}
+		}
+
+		/// <summary>
+		/// Draws these lines' layers of the text, from the text's origin (inside the padding), with <paramref name="highlighters"/>
+		/// from <see cref="CollectHighlighters"/>, or the current ones when null. A draw of some lines fills
+		/// <paramref name="lineDraws"/> with them (a new list when null).
+		/// </summary>
+		internal void DrawText(in Visual.PaintingSession session, int firstLine, int lineCount, TextDrawLayers layers, List<TextHighlighter>? highlighters = null, List<UnicodeText.LineDraw>? lineDraws = null)
+		{
+			// Like CTextBlock::UpdateSelectionHighlightColor, a null brush means the default selection color.
+			var selectionHighlightColor = SelectionHighlightColor ?? DefaultBrushes.SelectionHighlightColor;
+			IEnumerable<TextHighlighter> highligherters = highlighters ?? (_renderSelection && selectionHighlightColor.Color.A != 0 ? TextHighlighters.Append(new TextHighlighter
 			{
 				Background = selectionHighlightColor,
 				Foreground = DefaultBrushes.SelectedTextForegroundColor,
@@ -1901,20 +2159,46 @@ namespace Microsoft.UI.Xaml.Controls
 						Length = Math.Abs(Selection.start - Selection.end)
 					}
 				}
-			}) : TextHighlighters;
+			}) : TextHighlighters);
 			(int startIndex, int length)? compositionRange = null;
 			if (OwningTextBox is { IsComposing: true, CompositionUnderlineLength: > 0 } owningTextBox)
 			{
 				compositionRange = (owningTextBox.CompositionUnderlineStart, owningTextBox.CompositionUnderlineLength);
 			}
-			ParsedText.Draw(
-				this,
-				session,
-				_caretPaint is { } c ? (c.index, c.brush, CaretThickness) : null,
-				highligherters,
-				compositionRange);
-			session.Session.Restore();
-			DrawingFinished?.Invoke(this, EventArgs.Empty);
+			var caret = _caretPaint is { } c ? (c.index, c.brush, CaretThickness) : ((int, CompositionBrush, float)?)null;
+			if (firstLine == 0 && lineCount == int.MaxValue && layers == TextDrawLayers.All)
+			{
+				ParsedText.Draw(this, session, caret, highligherters, compositionRange);
+			}
+			else if (ParsedText is BlockStackParsedText stack)
+			{
+				stack.Draw(this, session, caret, highligherters, compositionRange, firstLine, lineCount, layers);
+			}
+			else
+			{
+				var text = (UnicodeText)ParsedText;
+				lineDraws ??= new();
+				lineDraws.Clear();
+				var endLine = (int)Math.Min((long)Math.Max(0, firstLine) + Math.Max(0, lineCount), text.VisualLineCount);
+				for (var line = Math.Max(0, firstLine); line < endLine; line++)
+				{
+					lineDraws.Add(text.GetLineDrawAt(line, 0));
+				}
+
+				var buffers = UnicodeText.RentDrawBuffers();
+				try
+				{
+					text.DrawLayers(this, session, lineDraws, 0, caret, highligherters, compositionRange, layers, pageLine: 0, highlightOffset: 0, buffers);
+					if ((layers & TextDrawLayers.Glyphs) != 0)
+					{
+						UnicodeText.FlushGlyphs(session.Session, buffers);
+					}
+				}
+				finally
+				{
+					UnicodeText.ReturnDrawBuffers(buffers);
+				}
+			}
 		}
 
 		/// <summary>
@@ -1941,13 +2225,21 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		private int GetCharacterIndexAtPoint(Point point, bool extended = false) => ParsedText.GetIndexAt(point, false, extended);
+		private int GetCharacterIndexAtPoint(Point point, bool extended = false) => LayoutView.GetIndexAt(point, false, extended);
 
 		// Invalidate Inlines measure and repaint text when any IBlock properties used during measuring change:
 
 		private void InvalidateInlineAndRequireRepaint()
 		{
-			Visual.Compositor.InvalidateRender(Visual);
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.SetCaret(_caretPaint?.index);
+				bands.InvalidateLayers(TextDrawLayers.All);
+			}
+			else
+			{
+				Visual.Compositor.InvalidateRender(Visual);
+			}
 		}
 
 		// InvalidateTextBlock and an inlines change invalidate measure, and the parse that follows repaints (see ParsedText),
@@ -1958,7 +2250,7 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void OnTextWrappingChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineHeightChangedPartial() => InvalidateInlineAndRequireRepaint();
 		partial void OnLineStackingStrategyChangedPartial() => InvalidateInlineAndRequireRepaint();
-		partial void OnSelectionHighlightColorChangedPartial(SolidColorBrush brush) => InvalidateInlineAndRequireRepaint();
+		partial void OnSelectionHighlightColorChangedPartial(SolidColorBrush brush) => InvalidateSelectionHighlight();
 
 		private void OnTextHighlightersChanged(object? sender, NotifyCollectionChangedEventArgs e)
 		{
@@ -1981,9 +2273,9 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					if (item is TextHighlighter highlighter)
 					{
-						var backgroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, OnTextHighlighterPropertyChanged);
-						var foregroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, OnTextHighlighterPropertyChanged);
-						NotifyCollectionChangedEventHandler onCollectionChanged = (_, _) => InvalidateInlineAndRequireRepaint();
+						var backgroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.BackgroundProperty, (_, _) => OnTextHighlighterPropertyChanged(highlighter));
+						var foregroundDisposable = highlighter.RegisterDisposablePropertyChangedCallback(TextHighlighter.ForegroundProperty, (_, _) => OnTextHighlighterPropertyChanged(highlighter));
+						NotifyCollectionChangedEventHandler onCollectionChanged = (_, e) => OnTextHighlighterRangesChanged(e);
 						var rangesDisposable = Disposable.Create(() => ((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged -= onCollectionChanged);
 						((ObservableCollection<TextRange>)highlighter.Ranges).CollectionChanged += onCollectionChanged;
 						var disposable = new CompositeDisposable();
@@ -1995,12 +2287,99 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 			}
 
-			InvalidateInlineAndRequireRepaint();
+			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
+			{
+				InvalidateHighlighterBands(bands, e.OldItems);
+				InvalidateHighlighterBands(bands, e.NewItems);
+			}
+			else
+			{
+				InvalidateHighlights();
+			}
+
+			static void InvalidateHighlighterBands(TextBandHost bands, IList? highlighters)
+			{
+				foreach (var item in highlighters ?? Array.Empty<object>())
+				{
+					if (item is TextHighlighter highlighter)
+					{
+						bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
+					}
+				}
+			}
 		}
 
-		private void OnTextHighlighterPropertyChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
+		// A highlight changes its characters' fills and their glyphs' color: a highlighter without a foreground takes the
+		// theme's, and under high contrast any highlight background makes the glyphs the selection foreground.
+		private const TextDrawLayers HighlightLayers = TextDrawLayers.Fills | TextDrawLayers.Glyphs;
+
+		private void OnTextHighlighterRangesChanged(NotifyCollectionChangedEventArgs e)
 		{
-			InvalidateInlineAndRequireRepaint();
+			if (TextBandHost.Find(Visual) is { } bands && e.Action is not NotifyCollectionChangedAction.Reset)
+			{
+				bands.InvalidateRanges(e.OldItems, HighlightLayers);
+				bands.InvalidateRanges(e.NewItems, HighlightLayers);
+			}
+			else
+			{
+				// Cleared: the old ranges are gone with the event.
+				InvalidateHighlights();
+			}
+		}
+
+		private void OnTextHighlighterPropertyChanged(TextHighlighter highlighter)
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateRanges(highlighter.Ranges, HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		private void InvalidateHighlights()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateLayers(HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		// The selection is drawn, or not, or in another color: the bands of the selected characters.
+		private void InvalidateSelectionHighlight()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				bands.InvalidateRange(Selection.start, Selection.end, HighlightLayers);
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
+		}
+
+		// A banded text records again only the bands of the characters whose selected state changed.
+		private void InvalidateSelection()
+		{
+			if (TextBandHost.Find(Visual) is { } bands)
+			{
+				var drawn = bands.DrawnSelection;
+				bands.DrawnSelection = Selection;
+				if (_renderSelection)
+				{
+					bands.InvalidateSelectionChange(drawn, Selection, HighlightLayers);
+				}
+			}
+			else
+			{
+				InvalidateInlineAndRequireRepaint();
+			}
 		}
 
 		void UnicodeText.IFontCacheUpdateListener.Invalidate() => InvalidateMeasure();
@@ -2010,11 +2389,11 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void OnSelectionChanged()
 		{
-			InvalidateInlineAndRequireRepaint();
+			InvalidateSelection();
 
 			var start = Math.Min(Selection.start, Selection.end);
 			var end = Math.Max(Selection.start, Selection.end);
-			SelectedText = Text[start..end];
+			SelectedText = OwningTextBox is { DisplayBlockHoldsNoText: true } ? string.Empty : Text[start..end];
 
 			if (start == end)
 			{
@@ -2126,8 +2505,8 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void UpdateIsTextTrimmed()
 		{
 			IsTextTrimmed = IsTextTrimmable && (
-				_lastInlinesArrangeWithPadding.Width > ActualWidth ||
-				_lastInlinesArrangeWithPadding.Height > ActualHeight
+				_lastInlinesArrangeWithPadding.Width > DesiredSize.Width ||
+				_lastInlinesArrangeWithPadding.Height > DesiredSize.Height
 			);
 		}
 
@@ -2246,12 +2625,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 				var startIndex = Math.Min(Selection.start, Selection.end);
 				var endIndex = Math.Max(Selection.start, Selection.end);
-				var startRect = ParsedText.GetRectForIndex(startIndex);
-				var endRect = ParsedText.GetRectForIndex(endIndex);
+				var view = LayoutView;
+				var startRect = view.GetRectForIndex(startIndex);
+				var endRect = view.GetRectForIndex(endIndex);
 				var selectionTop = Math.Min(startRect.Top, endRect.Top);
 
-				// Adjust for padding
-				position = new Point(position.X, selectionTop + Padding.Top);
+				position = new Point(position.X, selectionTop);
 
 				if (SelectionFlyout is { } selectionFlyout)
 				{
@@ -2303,8 +2682,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// selection if the tap landed inside it. The point is relative to the TextBlock.
 		private void TouchTap(Point point)
 		{
-			var textPoint = new Point(point.X - Padding.Left, point.Y - Padding.Top);
-			var index = Math.Max(0, ParsedText.GetIndexAt(textPoint, true, true));
+			var index = Math.Max(0, LayoutView.GetIndexAt(point, true, true));
 
 			var selStart = Math.Min(Selection.start, Selection.end);
 			var selEnd = Math.Max(Selection.start, Selection.end);
