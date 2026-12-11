@@ -495,19 +495,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24628")]
 		[DataRow("ListView")]
 		[DataRow("GridView")]
+		[DataRow("ListBox")]
 		[DataRow("ComboBox")]
-		public Task When_Item_Peer_Select_Then_Selector_Selects_Item(string selectorKind)
-			=> AssertItemPeerSelectSelectsItem(selectorKind);
-
-		[TestMethod]
-		[RunsOnUIThread]
-		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24628")]
-		// ListBox's default VirtualizingStackPanel items panel throws on measure in Uno until https://github.com/unoplatform/uno/pull/26321 lands.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Skia)]
-		public Task When_Item_Peer_Select_Then_ListBox_Selects_Item()
-			=> AssertItemPeerSelectSelectsItem("ListBox");
-
-		private static async Task AssertItemPeerSelectSelectsItem(string selectorKind)
+		public async Task When_Item_Peer_Select_Then_Selector_Selects_Item(string selectorKind)
 		{
 			Selector selector = selectorKind switch
 			{
@@ -564,19 +554,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24628")]
-		public async Task When_Item_Peer_AddToSelection_And_RemoveFromSelection_Then_Multiple_Selection_Changes()
+		[DataRow("ListView")]
+		[DataRow("ListBox")]
+		public async Task When_Item_Peer_AddToSelection_And_RemoveFromSelection_Then_Multiple_Selection_Changes(string selectorKind)
 		{
-			var listView = new ListView
-			{
-				ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" },
-				SelectionMode = ListViewSelectionMode.Multiple,
-			};
+			Selector selector = selectorKind == "ListBox"
+				? new ListBox { SelectionMode = SelectionMode.Multiple }
+				: new ListView { SelectionMode = ListViewSelectionMode.Multiple };
+			selector.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
+			var selectedItems = selector is ListBox listBox ? listBox.SelectedItems : ((ListView)selector).SelectedItems;
 
 			try
 			{
-				await UITestHelper.Load(listView);
+				await UITestHelper.Load(selector);
 
-				var peer = (ItemsControlAutomationPeer)FrameworkElementAutomationPeer.CreatePeerForElement(listView);
+				var peer = (ItemsControlAutomationPeer)FrameworkElementAutomationPeer.CreatePeerForElement(selector);
 				var alpha = (ISelectionItemProvider)peer.CreateItemAutomationPeer("Alpha").GetPattern(PatternInterface.SelectionItem);
 				var gamma = (ISelectionItemProvider)peer.CreateItemAutomationPeer("Gamma").GetPattern(PatternInterface.SelectionItem);
 
@@ -584,15 +576,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 				gamma.AddToSelection();
 				await TestServices.WindowHelper.WaitForIdle();
 
-				Assert.HasCount(2, listView.SelectedItems);
+				Assert.HasCount(2, selectedItems);
 				Assert.IsTrue(alpha.IsSelected);
 				Assert.IsTrue(gamma.IsSelected);
 
 				alpha.RemoveFromSelection();
 				await TestServices.WindowHelper.WaitForIdle();
 
-				Assert.HasCount(1, listView.SelectedItems);
-				Assert.AreEqual("Gamma", listView.SelectedItems[0]);
+				Assert.HasCount(1, selectedItems);
+				Assert.AreEqual("Gamma", selectedItems[0]);
 				Assert.IsFalse(alpha.IsSelected);
 				Assert.IsTrue(gamma.IsSelected);
 			}
@@ -776,7 +768,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			{
 				listView.UpdateLayout();
 			}
-			await TestServices.WindowHelper.WaitForIdle();
+
+			// On WinUI the idle queue can drain before the layout tick realizes the inserted item's container.
+			await UITestHelper.WaitFor(() => listView.ContainerFromItem("Inserted") is not null, timeoutMS: 5000, message: "Timed out waiting for the inserted item's container.");
 
 			var names = new List<string>();
 			foreach (var child in peer.GetChildren())
