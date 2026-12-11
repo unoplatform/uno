@@ -516,7 +516,7 @@ public partial class Given_RichEditBox
 
 	// A mouse drag from one block into a later one selects what it selects in a whole layout.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Mouse_Drags_Across_Blocks_Then_Selection_Is_As_In_Whole_Layout()
 	{
 		var text = Given_TextBox.BlockStackText("short", 1500);
@@ -847,7 +847,7 @@ public partial class Given_RichEditBox
 	[DataRow(true, false)]
 	[DataRow(false, true)]
 	[DataRow(true, true)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Link_Is_Clicked_Then_It_Navigates_At_Every_Size(bool large, bool readOnly)
 	{
 		var launched = new List<Uri>();
