@@ -247,6 +247,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 	private readonly TextAlignment? _endingParagraphAlignment;
 	private readonly Brush? _defaultForeground;
 	private readonly bool _alignmentIncludesTrailingWhitespace;
+	// Set when the text is spaced as a TextBlock's (see UnicodeTextOptions.SpaceAsTextBlock): drawing then places each
+	// glyph in its cluster by the side its gap is on.
+	private readonly bool _spacedAsTextBlock;
 	private readonly bool _rtl;
 	// The element's FlowDirection, as opposed to _rtl, the base direction detected from the text.
 	private readonly bool _flowRightToLeft;
@@ -411,6 +414,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		_glyphs = shaped.Glyphs;
 		// Line breaking changes the clusters (tab widths, line indices, bidi order, ellipsis), so each layout has its own.
 		var clusterBreaks = fresh?.Clusters ?? shaped.CopyClusters();
+		// Both drop the last gap: RichEdit's per line after breaking, a TextBlock's per hard line before it.
+		CI.Assert(!(ignoreTrailingCharacterSpacing && options.SpaceAsTextBlock));
+		if (options.SpaceAsTextBlock)
+		{
+			_spacedAsTextBlock = SpaceAsTextBlock(clusterBreaks, _text, _runBreaks, inlineObjects, _bidiBreaks, _rtl);
+		}
 
 		if (resumeIndex > 0 && resumeIndex < _text.Length)
 		{
@@ -1247,6 +1256,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return false;
 	}
 
+	// The same set as TextUnitNavigation.GetHardLineBreakLengthEndingAt.
 	private static readonly global::System.Buffers.SearchValues<char> _hardLineBreaks = global::System.Buffers.SearchValues.Create("\n\v\f\r\u0085\u2028\u2029");
 
 	// A line ends only at a cluster's end, and HarfBuzz joins a continuation character (a combining mark, a variation
@@ -2143,6 +2153,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 			var font = cluster.fontDetails;
 			var x = alignmentOffset + (cluster.indexInLine == 0 ? 0 : lineWidths[cluster.indexInLine - 1].sumUntilAfterCluster);
+			if (_spacedAsTextBlock)
+			{
+				// As the draw places the glyphs: keep both in step.
+				x += GetGlyphOffsetInCluster(cluster, GetClusterCharacterSpacing(cluster, runBreaks, _text));
+			}
 			var glyphBaseline = baseline - GetRunBaselineOffset(cluster, runBreaks);
 			float minY = 0, maxY = 0, minX = 0, maxX = cluster.width;
 			for (var glyphNode = cluster.glyphStart; ; glyphNode = glyphNode.Next!)
@@ -2456,6 +2471,10 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				var positions = batch.Positions;
 
 				var characterSpacing = GetClusterCharacterSpacing(cv, runBreaksSpan, _text);
+				if (_spacedAsTextBlock)
+				{
+					positionAcc.X += GetGlyphOffsetInCluster(cv, characterSpacing);
+				}
 				for (var glyphNode = cv.glyphStart; ; glyphNode = glyphNode.Next!)
 				{
 					ref readonly var glyph = ref glyphNode.ValueRef;
@@ -4282,6 +4301,112 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 					: line.widthWithoutTrailingSpaces - spacing,
 			};
 		}
+	}
+
+	// As WinUI's TextSegment::BalanceBidiCharacterSpacing: no gap after a hard line's last character, and a reversed run's
+	// last gap moves to the next run. Changes this layout's own clusters before line breaking; false if nothing is spaced.
+	private static bool SpaceAsTextBlock(
+		LinkedList<Cluster> clusters,
+		string text,
+		List<RunBreak> runBreaks,
+		Dictionary<int, InlineObjectInfo>? inlineObjects,
+		List<(int end, FlowDirection direction)> bidiBreaks,
+		bool rightToLeft)
+	{
+		var runs = CollectionsMarshal.AsSpan(runBreaks);
+		var spaced = false;
+		foreach (ref readonly var run in runs)
+		{
+			if (run.characterSpacing != 0)
+			{
+				spaced = true;
+				break;
+			}
+		}
+		if (!spaced)
+		{
+			return false;
+		}
+
+		var paragraphDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+		var bidiRun = 0;
+		for (var node = clusters.First; node is not null; node = node.Next)
+		{
+			var cluster = node.Value;
+			while (bidiRun < bidiBreaks.Count - 1 && bidiBreaks[bidiRun].end <= cluster.start)
+			{
+				bidiRun++;
+			}
+			if (!CanMoveCharacterSpacing(cluster, text, runs, inlineObjects)
+				|| GetClusterCharacterSpacing(cluster, runs, text) is not (var spacing and not 0))
+			{
+				continue;
+			}
+
+			if (EndsHardLine(text, cluster.end))
+			{
+				node.Value = cluster with { width = cluster.width - spacing };
+			}
+			else if (bidiBreaks[bidiRun] is { direction: var direction, end: var runEnd }
+				&& direction != paragraphDirection
+				&& runEnd == cluster.end
+				&& bidiRun + 1 < bidiBreaks.Count
+				&& bidiBreaks[bidiRun + 1].direction == paragraphDirection
+				&& node.Next is { } next
+				// As on WinUI, a tab takes it too: its stop absorbs it.
+				&& (next.Value.containsTab ? !GetRunHidden(next.Value, runs) : CanMoveCharacterSpacing(next.Value, text, runs, inlineObjects)))
+			{
+				node.Value = cluster with { width = cluster.width - spacing };
+				// WinUI drops a negative one (LineServicesGetGlyphPositions): the receiver's own gap may already use up its advance.
+				if (spacing > 0)
+				{
+					next.Value = next.Value with { width = next.Value.width + spacing };
+				}
+			}
+		}
+		return true;
+	}
+
+	// A cluster whose glyphs a gap can be moved around: not a tab, an inline object, hidden text or a line break.
+	private static bool CanMoveCharacterSpacing(in Cluster cluster, string text, ReadOnlySpan<RunBreak> runs, Dictionary<int, InlineObjectInfo>? inlineObjects)
+		=> !cluster.containsTab
+			&& !GetRunHidden(cluster, runs)
+			&& !IsHardLineBreak(text[cluster.start])
+			&& GetInlineObject(cluster, inlineObjects) is null;
+
+	// Whether a cluster ending at this index is the last of a hard line or of the text.
+	private static bool EndsHardLine(string text, int clusterEnd)
+		=> clusterEnd == text.Length || IsHardLineBreak(text[clusterEnd]);
+
+	// The engine's own hard line break set.
+	private static bool IsHardLineBreak(char c)
+		=> _hardLineBreaks.Contains(c);
+
+	// Where a cluster's glyphs start, for text spaced as a TextBlock's: a character's own gap is on the side it advances
+	// to, and a gap moved to it from a reversed run is on its leading side in the paragraph's direction.
+	private float GetGlyphOffsetInCluster(in Cluster cluster, float ownSpacing)
+	{
+		// Whitespace isn't drawn and justification widens it; objects, tabs and hidden text carry no gap.
+		if (cluster.containsOnlyWhitespace || !CanMoveCharacterSpacing(cluster, _text, CollectionsMarshal.AsSpan(_runBreaks), _inlineObjects))
+		{
+			return 0;
+		}
+		var gaps = cluster.width - GetGlyphAdvance(cluster.glyphStart, cluster.glyphLast);
+		if (gaps == 0)
+		{
+			return 0;
+		}
+
+		// Its own gap, unless it ends a paragraph (or gave it away, which only a reversed run's character does).
+		var own = EndsHardLine(_text, cluster.end) ? 0 : ownSpacing;
+		// The paragraph direction SpaceAsTextBlock moved the gaps by.
+		return (cluster.rtl, _rtl) switch
+		{
+			(true, true) => own,
+			(true, false) => gaps,
+			(false, true) => 0,
+			(false, false) => gaps - own,
+		};
 	}
 
 	private static void ApplyParagraphJustification(List<Line> lines, string text, float totalWidth, TextAlignment defaultAlignment)
