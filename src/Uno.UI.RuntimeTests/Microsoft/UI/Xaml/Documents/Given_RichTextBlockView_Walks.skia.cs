@@ -112,7 +112,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		// A drag step costs the same bytes whatever the number of paragraphs before the pointer.
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Drag_Over_Many_Paragraphs_Then_Bytes_Do_Not_Grow()
 		{
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
@@ -156,7 +156,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		// The position walks one pointer gesture makes, in a RichTextBlock with links and in one without.
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Pointer_Gestures_Then_Walks_Are_Few()
 		{
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
@@ -227,7 +227,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 		// bounds, once each.
 		[TestMethod]
 		[Timeout(120_000)]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Injected input
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Injected input
 		public async Task When_Drag_In_Last_Of_Many_Overflows_Then_Walks_Are_Few()
 		{
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
