@@ -252,7 +252,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// in a TextBox that accepts returns or wraps. The italic Arial row passes without the fix too (Arial's italic face has
 		// the regular metrics): it pins WinUI's behavior with a real font.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow("Ag\u65E5\u672C", false, false)]
 		[DataRow("Ag\U0001F600", false, false)]
 		[DataRow("Ag\u0E01\u0E32", false, false)]
@@ -316,7 +316,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A paragraph's line break, which Arial has no glyph for, doesn't bring a fallback font's height into a RichEditBox
 		// line: both lines are as tall, give or take the rounding of their rectangles to whole pixels.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 		public async Task When_RichEditBox_Line_Ends_In_A_Line_Break()
 		{
@@ -334,7 +334,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// single-line TextBox does. Masked, the bullets come from the declared font. At 40 px the line is taller than the
 		// template's minimum height.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 		public async Task When_PasswordBox_Has_A_Fallback_Character()
 		{
@@ -354,7 +354,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The same everywhere, through a test font provider: the fallback font and the bold and italic faces of
 		// ScaledFaceFamily are the line-gap font at 1.5 times the size, so each would make the line taller.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow("fallback")]
 		[DataRow("bold")]
 		[DataRow("italic")]
@@ -413,7 +413,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// AcceptsReturn and the loupe's override choose whether a line follows the drawn fonts. Changing either on a loaded
 		// element must lay its text out again, whatever else keeps a measured layout.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 		public async Task When_AcceptsReturn_Changes_Then_The_Line_Follows_The_New_Rule()
 		{
@@ -448,7 +448,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 		public async Task When_Loupe_Line_Rule_Changes_Then_The_Copy_Follows_It()
 		{
@@ -484,7 +484,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The touch loupe's copy of a single-line TextBox's text lays its lines out as the box does, so the magnified text
 		// stays on the caret when a fallback font draws part of it.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26830")]
 		public async Task When_Loupe_Copies_A_Single_Line_TextBox()
 		{
