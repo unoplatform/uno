@@ -185,8 +185,12 @@ namespace Uno.UI.Xaml.Core
 				}
 			}
 
-			foreach (var window in ApplicationHelper.WindowsInternal)
+			// Indexed: a Loaded or layout handler can open or close a window while this runs.
+			var windows = ApplicationHelper.WindowsInternal;
+			for (var i = 0; i < windows.Count; i++)
 			{
+				var window = windows[i];
+
 				// A window without bounds (minimized) would only be laid out at 0x0.
 				if (window.RootElement is not { } root || (root.XamlRoot is { } xamlRoot && !HasBounds(xamlRoot)))
 				{
