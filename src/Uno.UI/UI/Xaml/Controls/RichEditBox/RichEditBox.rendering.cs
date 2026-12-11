@@ -1144,6 +1144,7 @@ namespace Microsoft.UI.Xaml.Controls
 				RichEditTextScript = format.TextScript,
 				RichEditSmallCaps = format.SmallCaps && !format.AllCaps,
 				RichEditOutline = format.Outline,
+				OwnerSetsFlowDirection = true,
 			};
 			run.CharacterBackground = format.Background;
 			run.IsHidden = format.Hidden;
