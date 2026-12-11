@@ -1166,7 +1166,7 @@ public class Given_FlowDirection
 	// On WinUI a MenuFlyout is always a windowed popup, which flips against the monitor rather than the window, so it
 	// doesn't flip at the window's edge there. Uno's popups are never windowed: a menu takes the window's branch, as
 	// When_Flyout_Shown_At_Point_Near_Left_Edge does on both.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_MenuFlyout_Shown_At_Point_Near_Left_Edge(FlowDirection flowDirection)
