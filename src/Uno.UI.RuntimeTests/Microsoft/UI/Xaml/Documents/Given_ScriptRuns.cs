@@ -130,7 +130,7 @@ public partial class Given_ScriptRuns
 	[TestMethod]
 	// Needs a system colour emoji font, as on Windows, macOS, iOS and Android. Linux images don't reliably have one, and
 	// the browser has no emoji fallback font yet.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	public async Task When_Element_Font_Has_Joiner_Then_Emoji_Sequence_Stays_Whole()
 	{

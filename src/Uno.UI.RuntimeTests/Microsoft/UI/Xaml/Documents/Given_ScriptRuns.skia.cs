@@ -33,7 +33,7 @@ public partial class Given_ScriptRuns
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26961")]
 	// Needs a system colour emoji font, as on Windows, macOS, iOS and Android.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wasm)]
 	public async Task When_Token_Is_Followed_By_An_Emoji_Then_It_Stays_Whole()
 		// 31 characters and an emoji (a surrogate pair): the run ends at the font change, with 31 characters.
 		=> await AssertMeasuresAsItsPieces("aaaaaaaaaaaaaaaaaaaaaaaaaaaaP.b|" + char.ConvertFromUtf32(0x1F600));
