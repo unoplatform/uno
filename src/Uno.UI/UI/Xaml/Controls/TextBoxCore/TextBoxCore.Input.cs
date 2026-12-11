@@ -119,6 +119,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	void ITextBoxViewHost.UpdateLayout() => Owner.UpdateLayout();
 
+	void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+	void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
+
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
 	// An edit the platform's input field already applied, with the caret it left there. Like a key the TextBox handles,
