@@ -132,7 +132,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.LeftToRight, true)]
 	[DataRow(FlowDirection.RightToLeft, true)]
 	[DataRow(FlowDirection.LeftToRight, false)]
@@ -159,7 +159,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow("Hello\n#", FlowDirection.LeftToRight, true)]
 	[DataRow("Hello\r#", FlowDirection.RightToLeft, true)]
 	[DataRow("Hello\r\n#", FlowDirection.LeftToRight, true)]
@@ -229,7 +229,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow("123", TextAlignment.DetectFromContent)]
 	[DataRow("", TextAlignment.DetectFromContent)]
 	[DataRow("123", TextAlignment.Left)]
@@ -267,7 +267,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	// the same text in Runs reads from the first strong character anywhere (above): two layouts for one label. Uno reads
 	// every TextBlock as the Runs one
 	// (microsoft/microsoft-ui-xaml#13074). Each row has WinUI's value, measured at 100 % and 125 %.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Hebrew font; WinUI's Text differs, see above.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Hebrew font; WinUI's Text differs, see above.
 	[DataRow("123\r#", FlowDirection.LeftToRight, TextAlignment.Left, false)] // WinUI: dots right
 	[DataRow("123\r#", FlowDirection.LeftToRight, TextAlignment.DetectFromContent, false)] // WinUI: dots right, lines at the left edge
 	[DataRow("\r#", FlowDirection.LeftToRight, TextAlignment.Left, false)] // WinUI: dots right
@@ -299,7 +299,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	public async Task When_UseFlowDirection_Aligns_From_Whole_Text()
 	{
 		// UseFlowDirection reads every line left to right here, but DetectFromContent alignment still takes its side from
@@ -324,7 +324,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	[TestMethod]
 	// With UseFlowDirection too, WinUI aligns Text by its first paragraph, where the Runs above go by the Hebrew: the
 	// same WinUI issue as When_First_Line_Has_No_Strong_Character_Text. Uno aligns both by the whole text.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Hebrew font; WinUI's Text differs, see above.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Hebrew font; WinUI's Text differs, see above.
 	public async Task When_UseFlowDirection_Aligns_From_Whole_Text_Text()
 	{
 		// WinUI: both lines at the left edge. Every line reads left to right (the dots right of the Hebrew), and goes to the
@@ -350,7 +350,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(false, "\u001C", FlowDirection.LeftToRight, TextReadingOrder.DetectFromContent)]
 	[DataRow(false, "\u001D", FlowDirection.LeftToRight, TextReadingOrder.DetectFromContent)]
 	[DataRow(false, "\u001E", FlowDirection.RightToLeft, TextReadingOrder.DetectFromContent)]
@@ -392,7 +392,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_Explicit_Run_FlowDirection_Marks_The_Direction(FlowDirection flowDirection)
@@ -419,7 +419,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_Explicit_Run_FlowDirection_Aligns_With_UseFlowDirection(FlowDirection flowDirection)
@@ -445,7 +445,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_LineBreak_Nested_First_Line_Has_No_Strong_Character(bool hyperlink)
@@ -482,7 +482,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	public async Task When_Text_Changes_Then_Direction_Follows()
 	{
 		// The direction read for one text isn't kept for the next: Latin first, then Hebrew first, then a narrower block
@@ -526,7 +526,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_LineBreak_Then_Wrapped_Line(FlowDirection flowDirection)
@@ -551,7 +551,7 @@ public class Given_TextBlock_LineBreak_ReadingOrder
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)] // Needs a Hebrew fallback font, which only Windows is known to have here.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)] // Needs a Hebrew fallback font, which only Windows is known to have here.
 	[DataRow(FlowDirection.LeftToRight)]
 	[DataRow(FlowDirection.RightToLeft)]
 	public async Task When_LineBreak_Selection_Follows_Direction(FlowDirection flowDirection)
