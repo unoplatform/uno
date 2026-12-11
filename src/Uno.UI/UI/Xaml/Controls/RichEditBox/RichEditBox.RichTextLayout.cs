@@ -614,6 +614,8 @@ partial class RichEditBox
 	{
 		private bool _isUpdating;
 
+		public ReusableRichLayoutRun() => OwnerSetsFlowDirection = true;
+
 		internal UnicodeText.IFontCacheUpdateListener? FontListener { get; set; }
 
 		internal void BeginUpdate() => _isUpdating = true;
