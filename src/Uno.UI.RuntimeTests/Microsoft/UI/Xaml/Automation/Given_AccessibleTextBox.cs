@@ -514,7 +514,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		[DataRow(false, DisplayName = "Single-line")]
 		[DataRow(true, DisplayName = "Multi-line, the browser reports \\n")]
@@ -543,7 +543,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		[DataRow(false, DisplayName = "Single-line")]
 		[DataRow(true, DisplayName = "Multi-line, the browser reports \\n")]
@@ -571,7 +571,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		[DataRow(true, DisplayName = "Read-only")]
 		[DataRow(false, DisplayName = "Disabled")]
@@ -607,7 +607,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_SemanticPasswordBox_Input_Exceeds_MaxLength_Then_It_Is_Refused()
 		{

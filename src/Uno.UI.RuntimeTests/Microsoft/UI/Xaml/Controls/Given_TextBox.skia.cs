@@ -577,7 +577,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// way back to where it was.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Input_Is_Refused_By_MaxLength_Then_Selection_Stays()
 		{
@@ -610,7 +610,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// to refuse the edit, and undo puts the whole text back.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Input_Deletes_From_Text_Longer_Than_MaxLength()
 		{
@@ -639,7 +639,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Input_Adds_To_Text_Longer_Than_MaxLength()
 		{
@@ -665,7 +665,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// changes right after the edit, because the selection the browser reports later would clear that caret too.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Input_Edits_Read_Only_TextBox_Then_Text_From_Code_Starts_At_Zero()
 		{
@@ -691,7 +691,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// outside change that ends the composition.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Ime_Update_Is_Refused_Then_Text_From_Code_Ends_Composition()
 		{
@@ -723,7 +723,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// An edit that didn't go in records nothing, so it has no future to delete either.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Input_Is_Refused_Then_Redo_Stays()
 		{
@@ -757,7 +757,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A refused edit in the middle of a typing run doesn't end the run: undo takes back what the run did apply.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Input_Is_Refused_During_A_Typing_Run()
 		{
@@ -787,7 +787,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// neighbor at the caret, no undo step, and the input goes back to the TextBox's text once the composition ends.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Ime_Is_Refused_Then_Range_Stays_On_The_Text()
 		{
@@ -828,7 +828,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 		public async Task When_Browser_Ime_Grows_Past_MaxLength_Then_Range_Stays_On_The_Text()
 		{

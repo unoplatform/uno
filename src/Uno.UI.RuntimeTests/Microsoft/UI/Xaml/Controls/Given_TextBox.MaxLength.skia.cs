@@ -563,7 +563,7 @@ public partial class Given_TextBox_MaxLength
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Browser_Input_Is_Refused_By_MaxLength()
 	{
 		try
