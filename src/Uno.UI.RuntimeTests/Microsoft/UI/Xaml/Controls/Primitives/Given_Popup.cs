@@ -344,6 +344,220 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			popup.IsOpen = false;
 		}
 
+		[TestMethod]
+		[RequiresFullWindow]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/20479")]
+		public async Task When_Open_And_Parent_ScrollViewer_Scrolls()
+		{
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, VerticalOffset = 20 };
+			var anchor = new Border { Height = 10, Margin = new Thickness(0, 200, 0, 0), Child = popup };
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { anchor, new Border { Height = 2000 } } },
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = sv;
+				await WindowHelper.WaitForLoaded(anchor);
+
+				double GetOffsetFromAnchor() =>
+					child.TransformToVisual(null).TransformPoint(default).Y - anchor.TransformToVisual(null).TransformPoint(default).Y;
+
+				async Task ScrollTo(double offset)
+				{
+					sv.ChangeView(null, offset, null, disableAnimation: true);
+					await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - offset) < 1, message: $"The ScrollViewer should reach VerticalOffset {offset}.");
+					await WindowHelper.WaitForIdle();
+				}
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				var expected = GetOffsetFromAnchor();
+
+				await ScrollTo(100);
+				Assert.AreEqual(expected, GetOffsetFromAnchor(), 1, "Popup content should follow its parent when scrolled.");
+
+				popup.IsOpen = false;
+				await WindowHelper.WaitForIdle();
+				popup.IsOpen = true;
+				await WindowHelper.WaitForIdle();
+
+				await ScrollTo(0);
+				Assert.AreEqual(expected, GetOffsetFromAnchor(), 1, "Popup content should still follow its parent after being reopened.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		[Ignore("Effective viewport changes stop propagating through a scroll port scrolled out of view (no BringIntoViewDistance support).")]
+		public async Task When_Open_And_Nested_ScrollViewer_Scrolled_Out_Of_View()
+		{
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, VerticalOffset = 20 };
+			var anchor = new Border { Height = 10, Child = popup };
+			var inner = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Height = 100,
+				Content = new StackPanel { Children = { anchor, new Border { Height = 500 } } },
+			};
+			var outer = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { new Border { Height = 200 }, inner, new Border { Height = 2000 } } },
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = outer;
+				await WindowHelper.WaitForLoaded(anchor);
+
+				double GetOffsetFromAnchor() =>
+					child.TransformToVisual(null).TransformPoint(default).Y - anchor.TransformToVisual(null).TransformPoint(default).Y;
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				var expected = GetOffsetFromAnchor();
+
+				// The inner ScrollViewer (200..300) leaves the outer viewport at 300, then the outer one keeps scrolling.
+				foreach (var offset in new[] { 250d, 400, 500 })
+				{
+					outer.ChangeView(null, offset, null, disableAnimation: true);
+					await WindowHelper.WaitFor(() => Math.Abs(outer.VerticalOffset - offset) < 1, message: $"The outer ScrollViewer should reach VerticalOffset {offset}.");
+					await WindowHelper.WaitForIdle();
+
+					Assert.AreEqual(expected, GetOffsetFromAnchor(), 1, $"Popup content should follow its parent at outer offset {offset}.");
+				}
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Open_And_Parent_Moves_Without_Scrolling()
+		{
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, VerticalOffset = 20 };
+			var anchor = new Border { Height = 10, Child = popup };
+			var spacer = new Border { Height = 100 };
+			var root = new StackPanel { Children = { spacer, anchor } };
+
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(anchor);
+
+				double GetAnchorY() => anchor.TransformToVisual(null).TransformPoint(default).Y;
+				double GetOffsetFromAnchor() => child.TransformToVisual(null).TransformPoint(default).Y - GetAnchorY();
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+				var expected = GetOffsetFromAnchor();
+				var anchorYBefore = GetAnchorY();
+
+				spacer.Height = 250;
+
+				// On WinUI the idle queue can be reached before the next layout pass.
+				await WindowHelper.WaitFor(() => Math.Abs(GetAnchorY() - (anchorYBefore + 150)) < 1, message: "The anchor itself should have moved down by 150px.");
+				await WindowHelper.WaitFor(() => Math.Abs(GetOffsetFromAnchor() - expected) < 1, message: "Popup content should follow its parent when a layout change moves it.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Open_And_PlacementTarget_Scrolls()
+		{
+			var target = new Border { Width = 100, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { new Border { Height = 200 }, target, new Border { Height = 2000 } } },
+			};
+			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			// The popup is outside the ScrollViewer: only its placement target scrolls.
+			var popup = new Popup { Child = child, PlacementTarget = target, DesiredPlacement = PopupPlacementMode.Bottom };
+
+			try
+			{
+				WindowHelper.WindowContent = new Grid { Children = { sv, popup } };
+				await WindowHelper.WaitForLoaded(target);
+
+				double GetOffsetFromTarget() =>
+					child.TransformToVisual(null).TransformPoint(default).Y - target.TransformToVisual(null).TransformPoint(default).Y;
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+				var expected = GetOffsetFromTarget();
+
+				sv.ChangeView(null, 100, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - 100) < 1, message: "The ScrollViewer should reach VerticalOffset 100.");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(expected, GetOffsetFromTarget(), 1, "Popup content should follow its placement target when it scrolls.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Flyout_Open_And_Target_Scrolls()
+		{
+			var target = new Border { Width = 100, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { new Border { Height = 200 }, target, new Border { Height = 2000 } } },
+			};
+			var content = new Border { Width = 80, Height = 40, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var flyout = new Flyout { Content = content };
+
+			try
+			{
+				WindowHelper.WindowContent = sv;
+				await WindowHelper.WaitForLoaded(target);
+
+				flyout.ShowAt(target);
+				await WindowHelper.WaitFor(() => content.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+
+				double GetY(UIElement element) => element.TransformToVisual(null).TransformPoint(default).Y;
+				var targetYBefore = GetY(target);
+				var contentYBefore = GetY(content);
+
+				sv.ChangeView(null, 100, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - 100) < 1, message: "The ScrollViewer should reach VerticalOffset 100.");
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(targetYBefore - 100, GetY(target), 1, "The flyout target itself should have scrolled up by 100px.");
+				Assert.IsTrue(flyout.IsOpen, "The flyout should still be open after scrolling.");
+				Assert.AreEqual(contentYBefore, GetY(content), 1, "A flyout is placed when it opens: it should not follow its target when it scrolls.");
+			}
+			finally
+			{
+				flyout.Hide();
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
 #if HAS_UNO // FeatureConfiguration is Uno-only
 		[TestMethod]
 		[CombinatorialData]

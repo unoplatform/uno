@@ -17,6 +17,10 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 	private ManagedWeakReference _lastFocusedElement;
 	private FocusState _lastFocusState = FocusState.Unfocused;
 	private IDisposable _openPopupRegistration;
+	private FrameworkElement _trackedPlacementTarget;
+
+	private static readonly TypedEventHandler<FrameworkElement, EffectiveViewportChangedEventArgs> _onEffectiveViewportChangedWhileOpen =
+		static (sender, _) => ((Popup)sender).PopupPanel?.InvalidateArrange();
 
 	public event EventHandler<object> Closed;
 	public event EventHandler<object> Opened;
@@ -41,9 +45,37 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		{
 			PropagateFocusProperties();
 		}
+		else if (args.Property == PlacementTargetProperty && IsOpen)
+		{
+			TrackPlacementTarget(isOpen: true);
+		}
 
 		base.OnPropertyChanged2(args);
 	}
+
+	private void TrackPlacementTarget(bool isOpen)
+	{
+		// Flyouts place their popup once, when it opens.
+		var target = isOpen && AssociatedFlyout is null ? PlacementTarget : null;
+		if (target == _trackedPlacementTarget)
+		{
+			return;
+		}
+
+		if (_trackedPlacementTarget is { } previous)
+		{
+			previous.EffectiveViewportChanged -= OnPlacementTargetEffectiveViewportChanged;
+		}
+
+		_trackedPlacementTarget = target;
+		if (target is not null)
+		{
+			target.EffectiveViewportChanged += OnPlacementTargetEffectiveViewportChanged;
+		}
+	}
+
+	private void OnPlacementTargetEffectiveViewportChanged(FrameworkElement sender, EffectiveViewportChangedEventArgs args)
+		=> PopupPanel?.InvalidateArrange();
 
 	private protected override void OnUnloaded()
 	{
@@ -92,6 +124,11 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 				_openPopupRegistration = xamlRoot.VisualTree.PopupRoot.RegisterOpenPopup(this);
 			}
 
+			// The child is laid out in the PopupRoot from this popup's (or its placement target's) position, so it must be
+			// re-arranged when an ancestor scrolls or moves them, which doesn't invalidate the PopupPanel.
+			EffectiveViewportChanged += _onEffectiveViewportChangedWhileOpen;
+			TrackPlacementTarget(isOpen: true);
+
 			if (IsLightDismissEnabled || AssociatedFlyout is { })
 			{
 				if (IsLightDismissEnabled)
@@ -121,6 +158,8 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		else
 		{
 			_openPopupRegistration?.Dispose();
+			EffectiveViewportChanged -= _onEffectiveViewportChangedWhileOpen;
+			TrackPlacementTarget(isOpen: false);
 
 			BackButtonIntegration.UnregisterListener(this);
 
