@@ -760,10 +760,12 @@ namespace Microsoft.UI.Xaml.Data
 					return;
 				}
 
-				var canSetTarget = _updateSources?.None(s => s.ValueType == null) ?? true;
-				if (canSetTarget)
+				if (CanReadXBindSources(out var hasUnreadableStep))
 				{
-					var (isResolved, value) = ParentBinding.XBindSelector(DataContext);
+					var (isResolved, value) = hasUnreadableStep
+						? InvokeXBindSelectorPastUnreadableStep()
+						: ParentBinding.XBindSelector(DataContext);
+
 					if (isResolved)
 					{
 						SetTargetValueSafe(value);
@@ -817,6 +819,62 @@ namespace Microsoft.UI.Xaml.Data
 			else
 			{
 				SetTargetValue();
+			}
+		}
+
+		/// <summary>
+		/// Whether no source path of the x:Bind is known to be broken.
+		/// </summary>
+		/// <param name="hasUnreadableStep">Whether a path goes through a member that only the selector can read.</param>
+		private bool CanReadXBindSources(out bool hasUnreadableStep)
+		{
+			hasUnreadableStep = false;
+
+			if (_updateSources is { } sources)
+			{
+				foreach (var source in sources)
+				{
+					if (source.IsKnownBroken(out var isUnreadable))
+					{
+						return false;
+					}
+
+					if (isUnreadable)
+					{
+						hasUnreadableStep = true;
+
+						if (source.ReportUnreadableStep() is { } step
+							&& this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Warning))
+						{
+							this.Log().Warn(
+								$"x:Bind [{source.Path}] on [{TargetName}] of [{_view.Target?.GetType() ?? _targetOwnerType}]: the member [{step.Member}] cannot be found on [{step.SourceType}] at runtime, " +
+								"so changes made past it in the path are not observed. If its metadata was trimmed, add [Bindable] to that type or preserve the member with [DynamicDependency].");
+						}
+					}
+				}
+			}
+
+			return true;
+		}
+
+		/// <remarks>
+		/// A selector generated without null checks throws on a null step. That step cannot be told apart
+		/// from one that is only unreadable, so the path is handled as one that provides no value.
+		/// </remarks>
+		private (bool, object) InvokeXBindSelectorPastUnreadableStep()
+		{
+			try
+			{
+				return ParentBinding.XBindSelector(DataContext);
+			}
+			catch (NullReferenceException e)
+			{
+				if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+				{
+					this.Log().Debug($"Binding path does not provide a value [{TargetPropertyDetails}] on [{_targetOwnerType}] ({e.Message})");
+				}
+
+				return (false, null);
 			}
 		}
 
