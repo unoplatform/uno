@@ -35,7 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		// WinUI registers Left and reports Left after ClearValue. Uno keeps DetectFromContent until Left means the
 		// start in a RightToLeft TextBox, as Uno draws Left on the physical left today.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_TextBox_TextAlignment_Cleared_Reports_DetectFromContent()
 		{
 			var SUT = new TextBox { TextAlignment = TextAlignment.Right };
@@ -54,7 +54,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, InkSide.Left)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Left)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Right)]
@@ -71,7 +71,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, InkSide.Left)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Left)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Right)]
@@ -88,7 +88,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(FlowDirection.LeftToRight)]
 		[DataRow(FlowDirection.RightToLeft)]
 		public async Task When_TextBox_TextAlignment_DetectFromContent_From_Style_Text_Detects(FlowDirection flowDirection)
@@ -120,7 +120,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, TextAlignment.Left, InkSide.Left)]
 		[DataRow(LatinText, TextAlignment.Center, InkSide.Center)]
 		[DataRow(LatinText, TextAlignment.Right, InkSide.Right)]
@@ -142,7 +142,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// WinUI reports Left after ClearValue, and Left is the start of a RightToLeft TextBox there. Uno keeps
 		// DetectFromContent until it draws Left at the start too, so its cleared TextBox keeps detecting.
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, false, InkSide.Left)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, false, InkSide.Left)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight, false, InkSide.Right)]
@@ -165,7 +165,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, false)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, true)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, false)]
@@ -191,7 +191,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		// WinUI reports Left after ClearValue (see When_TextBox_TextAlignment_Cleared_Text_Detects).
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight)]
 		[DataRow(LatinText, FlowDirection.RightToLeft)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight)]
@@ -214,7 +214,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// A screenshot of a focused WinUI PasswordBox shows no caret.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[DataRow(FlowDirection.LeftToRight)]
 		[DataRow(FlowDirection.RightToLeft)]
 		public async Task When_PasswordBox_Masked_Caret_Same_For_Any_Script(FlowDirection flowDirection)
@@ -312,7 +312,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, InkSide.Left)]
 		[DataRow(ArabicText, FlowDirection.RightToLeft, InkSide.Right)]
 		[DataRow(HebrewText, FlowDirection.RightToLeft, InkSide.Right)]
@@ -327,7 +327,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		// As in WinUI, a PasswordBox aligns its text to its start rather than detecting from the content.
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Right)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Left)]
 		[DataRow(HebrewText, FlowDirection.LeftToRight, InkSide.Left)]
@@ -341,7 +341,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic or Hebrew glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, InkSide.Left)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Left)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Right)]
@@ -367,7 +367,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RequiresScaling(1f)]
 		// WinUI only draws the editable text while the ComboBox is being edited with keyboard focus.
 		// tvOS has no system font with Arabic glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)]
 		[DataRow(LatinText, FlowDirection.LeftToRight, InkSide.Left)]
 		[DataRow(LatinText, FlowDirection.RightToLeft, InkSide.Left)]
 		[DataRow(ArabicText, FlowDirection.LeftToRight, InkSide.Right)]
@@ -392,7 +392,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresScaling(1f)]
 		// tvOS has no system font with Arabic glyphs.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)]
 		public async Task When_NumberBox_TextBox_Stays_Left()
 		{
 			// LeftToRight only: WinUI draws a RightToLeft NumberBox's Left at its start.
