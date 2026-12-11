@@ -152,7 +152,7 @@ public class Given_TextElement_ForegroundBrush
 	[PlatformSensitive]
 	// WinUI draws an underline at full opacity whatever its brush's Opacity, while the glyphs take it:
 	// microsoft/microsoft-ui-xaml#13082. Uno fades both.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false, false, false)]
 	[DataRow(false, false, true)]
 	[DataRow(false, true, false)]
@@ -524,7 +524,7 @@ public class Given_TextElement_ForegroundBrush
 	[TestMethod]
 	[PlatformSensitive]
 	// On WinUI, adding the run to the second TextBlock throws a COMException (0x800F1000).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Run_Moves_To_Another_TextBlock_Then_Brush_Follows(bool rightToLeft)
@@ -592,7 +592,7 @@ public class Given_TextElement_ForegroundBrush
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Collection of native WinUI objects isn't observable from managed code.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Collection of native WinUI objects isn't observable from managed code.
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Brush_Shared_By_Short_Lived_Text_Then_Brush_Keeps_Nothing(bool richText)
@@ -621,7 +621,7 @@ public class Given_TextElement_ForegroundBrush
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Collection of native WinUI objects isn't observable from managed code.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Collection of native WinUI objects isn't observable from managed code.
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_Brush_Outlives_Text_Then_Text_Is_Collected(bool richText)
