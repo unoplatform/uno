@@ -24,10 +24,13 @@
 #      @-mentions or #refs), length-capped, inline comments only on diff lines.
 #   5. Least privilege: no `id-token`, no `contents: write`; checkout does not
 #      persist credentials. Third-party-free: only `actions/*`, pinned by SHA.
-#   6. Gates: drafts, `pr-reviewer-muted` label, size limit (one short comment),
-#      daily budget overall and per author (an artifact ledger that only
-#      default-branch runs count toward, re-checked after recording so runs
-#      racing each other can't overshoot it; see budget.js).
+#   6. Gates: drafts, bot PRs, `pr-reviewer-muted` label, size limit (one
+#      short comment), daily budget overall and per author (an artifact
+#      ledger that only default-branch runs count toward, re-checked after
+#      recording so runs racing each other can't overshoot it; see budget.js).
+#      Maintainers (author association OWNER/MEMBER/COLLABORATOR, or write
+#      access) skip the size limit and the budget and don't count toward it:
+#      the budget only bounds what outside contributors can spend.
 # Settings: repo variables AI_REVIEW_DAILY_BUDGET (default 40, 0 disables),
 # AI_REVIEW_DAILY_PER_AUTHOR (5), AI_REVIEW_MAX_CHANGED_LINES (1500),
 # AI_REVIEW_MAX_CHANGED_FILES (100), AI_REVIEW_MODEL (claude-sonnet-5-5).
@@ -99,13 +102,13 @@ jobs:
 
       # Spend is recorded before the model call, so failed calls count too.
       - name: Prepare budget ledger entry
-        if: steps.gate.outputs.review == 'true'
+        if: steps.gate.outputs.review == 'true' && steps.gate.outputs.spend_total_name != ''
         run: |
           mkdir -p "$RUNNER_TEMP/ai-review-spend"
           echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/ai-review-spend/run"
 
       - name: Record spend (daily total)
-        if: steps.gate.outputs.review == 'true'
+        if: steps.gate.outputs.review == 'true' && steps.gate.outputs.spend_total_name != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.gate.outputs.spend_total_name }}
@@ -113,7 +116,7 @@ jobs:
           retention-days: 2
 
       - name: Record spend (per author)
-        if: steps.gate.outputs.review == 'true'
+        if: steps.gate.outputs.review == 'true' && steps.gate.outputs.spend_total_name != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.gate.outputs.spend_author_name }}
