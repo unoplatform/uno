@@ -29,7 +29,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25183")]
 	public async Task When_Focused_TextBox_Tapped_On_iOS_Then_Input_Focused_Again()
 	{
@@ -70,7 +70,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25183")]
 	public async Task When_Focused_TextBox_Tapped_Off_iOS_Then_Input_Left_Alone()
 	{
@@ -98,7 +98,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25183")]
 	public async Task When_Another_TextBox_Tapped_On_iOS_Then_Input_Focused_Again()
 	{
@@ -127,7 +127,7 @@ public partial class Given_TextBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25183")]
 	public async Task When_Focused_TextBox_Clicked_With_Mouse_On_iOS_Then_Next_Click_Left_Alone()
 	{
