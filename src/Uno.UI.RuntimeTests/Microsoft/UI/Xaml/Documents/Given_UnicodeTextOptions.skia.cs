@@ -185,7 +185,7 @@ public partial class Given_UnicodeTextOptions
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs a Hebrew fallback font.
 	public async Task When_Resumed_Lines_Equal_Full_Layout_Lines_Rtl()
 	{
 		var inlines = new Inline[] { R(Hebrew + " " + Hebrew) };
@@ -195,7 +195,7 @@ public partial class Given_UnicodeTextOptions
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs an Arabic fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs an Arabic fallback font.
 	public async Task When_Resumed_After_Emergency_Break_Arabic()
 	{
 		// One Arabic word wider than the line: the lines break inside it, and every glyph keeps the joining form it has in
@@ -207,7 +207,7 @@ public partial class Given_UnicodeTextOptions
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs a Hebrew fallback font.
 	public async Task When_Resumed_In_Rtl_Paragraph_Starting_With_Latin()
 	{
 		// The paragraph is right-to-left (its first strong character is Hebrew); the line the layout resumes at starts with
@@ -540,7 +540,7 @@ public partial class Given_UnicodeTextOptions
 	[DataRow("RTL")]
 	[DataRow("Mixed")]
 	[DataRow("Differing run")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)] // Needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)] // Needs a Hebrew fallback font.
 	public async Task When_Line_API_Round_Trips_Bidi(string row)
 	{
 		var (inlines, flowDirection) = row switch
