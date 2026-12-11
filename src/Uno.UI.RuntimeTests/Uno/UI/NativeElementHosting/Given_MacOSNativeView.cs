@@ -214,7 +214,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // WebGPU on macOS keeps the previous native clip when a popup opens
 	public async Task When_Popup_With_View_Over_View_Then_Lower_View_Is_Hidden_Under_It()
 	{
@@ -270,7 +270,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_View_Over_View_Without_Xaml_Between_Then_Lower_View_Shows_Under_It()
 	{
 		// Picture in picture: nothing opaque lies between them, so the lower view shows wherever the upper one doesn't paint.
@@ -312,7 +312,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Upper_View_Is_Clipped_By_Its_Ancestor_Then_Only_Its_Visible_Part_Covers_The_Lower_One()
 	{
 		var (lowerView, lowerWrapper) = CreateHostedView();
@@ -363,7 +363,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Upper_View_Is_Partly_Scrolled_Out_Then_It_Does_Not_Cover_The_Lower_One_There()
 	{
 		var (lowerView, lowerWrapper) = CreateHostedView();
@@ -410,7 +410,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // WebGPU on macOS keeps the previous native clip when a popup opens
 	public async Task When_ContentDialog_Hosts_A_View_Over_A_View_Then_The_Lower_One_Stays_Hidden()
 	{
@@ -466,7 +466,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Video_Under_WebView2_Without_Xaml_Between_Then_Each_Keeps_Its_Own_Area()
 	{
 		var video = new MediaPlayerElement
@@ -507,7 +507,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Two_Videos_Side_By_Side_Under_Xaml_Then_Each_Is_Cut_Only_Where_It_Is_Covered()
 	{
 		MediaPlayerElement CreateVideo() => new()
@@ -568,7 +568,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // WebGPU on macOS keeps the previous native clip when a popup opens
 	[DataRow(true, DisplayName = "XAML between")]
 	[DataRow(false, DisplayName = "Nothing between")]
@@ -716,7 +716,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23657")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // WebGPU on macOS keeps the previous native clip when a popup opens
 	public async Task When_ContentDialog_Video_Is_Letterboxed_Then_The_Video_Behind_Stays_Hidden_In_Its_Bars()
 	{
