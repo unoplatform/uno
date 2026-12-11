@@ -1157,6 +1157,7 @@ public class Given_ListBox
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI only reads the first item of a collection change that covers several, so its view keeps the second group.
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/1362")]
 	public async Task When_Grouped_And_Several_Groups_Removed_At_Once_Then_Multi_Selection_Kept()
 	{
