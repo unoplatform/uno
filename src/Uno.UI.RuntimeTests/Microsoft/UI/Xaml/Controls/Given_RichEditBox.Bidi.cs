@@ -60,7 +60,7 @@ public partial class Given_RichEditBox
 	[DataRow(false)]
 	[DataRow(true)]
 	// Needs a font with Hebrew letters: Segoe UI has them, other platforms depend on their fallback fonts.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Rtl_RichEditBox_Hebrew_Keeps_Ltr_Base(bool afterLatinParagraph)
 	{
 		try
