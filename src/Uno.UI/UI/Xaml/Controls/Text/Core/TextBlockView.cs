@@ -175,9 +175,10 @@ internal sealed class TextBlockView : ITextView
 		var index = Math.Max(0, view.GetIndexAt(pixelCoordinate, ignoreEndingNewLine: !bIncludeNewline, extendedSelection: true));
 
 		// Uno: a hit on the far half of a CRLF's CR lands between the CR and the LF, where no caret stops: it is the CR's start,
-		// the line's end.
+		// the line's end. A CR and an LF of two inlines are two breaks on two lines, with a caret stop between them.
 		var text = m_pTextBlock.Text;
-		if (index > 0 && index < text.Length && text[index - 1] == '\r' && text[index] == '\n')
+		if (index > 0 && index < text.Length && text[index - 1] == '\r' && text[index] == '\n'
+			&& view.GetLineAt(index - 1).lineIndex == view.GetLineAt(index).lineIndex)
 		{
 			index--;
 		}

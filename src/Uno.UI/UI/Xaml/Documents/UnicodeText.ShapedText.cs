@@ -160,8 +160,8 @@ internal readonly partial struct UnicodeText
 
 			if (_lineOpportunityBreaks is null)
 			{
-				// Line breaking is a document-level operation. Computing boundaries per inline can split a
-				// CRLF pair when character formatting changes between its two code units.
+				// Line breaking is a document-level operation: computed per inline, a word whose formatting
+				// changes midway would get a break opportunity there.
 				var breaks = new List<int>();
 				AppendBoundaries(/* Line */ 2, Text, 0, breaks);
 				_lineOpportunityBreaks = breaks;
@@ -273,6 +273,16 @@ internal readonly partial struct UnicodeText
 					{
 						stringBuilder.Append(pendingText);
 						pendingText = null;
+					}
+					// A CR that ends one inline and an LF that starts the next are two line breaks, as on WinUI, but ICU and
+					// the break helpers read any CR LF as one. The layout text takes the CRs that end here as LFs, which
+					// break the same; all of them, as an LF would pair with a CR before it.
+					if (inlineText[0] == '\n' && stringBuilder[^1] == '\r')
+					{
+						for (var i = stringBuilder.Length - 1; i >= 0 && stringBuilder[i] == '\r'; i--)
+						{
+							stringBuilder[i] = '\n';
+						}
 					}
 					stringBuilder.Append(inlineText);
 				}
