@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Microsoft.UI;
+using Microsoft.UI.Composition;
 using Windows.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -71,6 +72,37 @@ public class Given_ContainerVisual
 
 		parent2.Children.InsertAtTop(child);
 		Assert.IsFalse(child.TotalMatrix.IsIdentity);
+	}
+
+	[TestMethod]
+	public void When_Deep_Chain_Is_Dirty_Then_Leaf_TotalMatrix_Does_Not_Overflow_Stack()
+	{
+		const int Depth = 20_000;
+		var compositor = TestServices.WindowHelper.XamlRoot.Compositor;
+
+		// Built bottom-up so that each insertion is cheap; every visual starts with a dirty matrix.
+		var leaf = compositor.CreateContainerVisual();
+		leaf.Offset = new Vector3(1, 0, 0);
+		var middle = default(ContainerVisual);
+		var top = leaf;
+		for (var i = 1; i < Depth; i++)
+		{
+			var parent = compositor.CreateContainerVisual();
+			parent.Offset = new Vector3(1, 0, 0);
+			parent.Children.InsertAtTop(top);
+			top = parent;
+			if (i == Depth / 2)
+			{
+				middle = parent;
+			}
+		}
+
+		Assert.AreEqual(Depth, leaf.TotalMatrix.Translation.X);
+		Assert.AreEqual(Depth / 2, middle!.TotalMatrix.Translation.X);
+
+		top.Offset = new Vector3(Depth, 0, 0);
+
+		Assert.AreEqual(2 * Depth - 1, leaf.TotalMatrix.Translation.X);
 	}
 
 	[TestMethod]
