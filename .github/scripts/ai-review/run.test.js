@@ -39,16 +39,18 @@ function makeCore() {
 	return core;
 }
 
-function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = [], diff = '', permission = null } = {}) {
+function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = [], diff = '', diffs = {}, reviewComments = [], permission = null } = {}) {
 	const calls = { createReview: [], createComment: [], artifactQueries: [] };
 	const listReviews = () => {};
 	const listComments = () => {};
+	const listCommentsForReview = () => {};
 	const github = {
 		calls,
 		rest: {
 			pulls: {
 				get: async () => ({ data: pr }),
 				listReviews,
+				listCommentsForReview,
 				createReview: async args => {
 					calls.createReview.push(args);
 					if (github.rejectInline && args.comments.length > 0) {
@@ -75,14 +77,18 @@ function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = []
 				createComment: async args => calls.createComment.push(args),
 			},
 		},
-		paginate: async route => (route === listReviews ? reviews : route === listComments ? comments : []),
+		paginate: async route => (route === listReviews ? reviews : route === listComments ? comments : route === listCommentsForReview ? reviewComments : []),
 		request: async (route, params) => {
 			if (route.includes('/actions/artifacts')) {
 				calls.artifactQueries.push(params);
 				return { data: { artifacts: artifacts.filter(a => a.name === params.name) } };
 			}
 			if (route.includes('/compare/{basehead}')) {
-				calls.compare = params.basehead;
+				calls.compare = calls.compare ?? params.basehead;
+				(calls.compares ??= []).push(params.basehead);
+				if (params.basehead in diffs) {
+					return { data: diffs[params.basehead] };
+				}
 				return { data: diff };
 			}
 			throw new Error(`unexpected ${route}`);
@@ -295,7 +301,7 @@ test('review: posts exactly one COMMENT review with constrained content', async 
 	assert.equal(posted.commit_id, SHA);
 	assert.deepEqual(posted.comments.map(c => c.line), [2]);
 	assert.ok(!/@maintainer/.test(posted.body));
-	assert.ok(posted.body.includes(reviewMarker(SHA)));
+	assert.ok(posted.body.includes(reviewMarker(SHA, '9'.repeat(40))));
 });
 
 test('review: does not post when the head moved', async () => {
@@ -347,4 +353,68 @@ test('review: model failure posts nothing', async () => {
 	const failing = async () => ({ ok: false, status: 400, json: async () => ({}) });
 	await assert.rejects(review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: failing }));
 	assert.equal(github.calls.createReview.length, 0);
+});
+
+const BASE = '9'.repeat(40);
+const OLD_BASE = '8'.repeat(40);
+const PREV = '7'.repeat(40);
+
+function fileDiff(file, start, lines) {
+	return [`diff --git a/${file} b/${file}`, `--- a/${file}`, `+++ b/${file}`, `@@ -${start},1 +${start},${lines.length} @@`, ...lines].join('\n');
+}
+
+const PREV_DIFF = [fileDiff('a.cs', 1, [' context', '+first']), fileDiff('b.cs', 10, [' ctx', '+bee'])].join('\n');
+const prevReview = (base = OLD_BASE) => ({ id: 41, user: { login: 'github-actions[bot]' }, body: `Earlier summary ${reviewMarker(PREV, base)}` });
+
+test('gate: no review and no budget when the PR changes match the last review (rebase)', async () => {
+	const rebased = [fileDiff('a.cs', 5, [' context', '+first']), fileDiff('b.cs', 40, [' ctx', '+bee'])].join('\n');
+	const { core, github } = await runGate({
+		reviews: [prevReview()],
+		diffs: { [`${BASE}...${SHA}`]: rebased, [`${OLD_BASE}...${PREV}`]: PREV_DIFF },
+	});
+	assert.equal(core.outputs.review, 'false');
+	assert.equal(github.calls.artifactQueries.length, 0);
+	assert.ok(core.logs.some(l => l.includes('same as at the last AI review')));
+});
+
+test('review: a re-review sends only changed files and comments only on new lines', async () => {
+	const next = [fileDiff('a.cs', 1, [' context', '+first', '+second']), fileDiff('b.cs', 20, [' ctx', '+bee'])].join('\n');
+	const github = makeGithub({
+		reviews: [prevReview()],
+		reviewComments: [{ path: 'a.cs', line: 2, body: 'OLD INLINE FINDING' }],
+		diffs: { [`${BASE}...${SHA}`]: next, [`${OLD_BASE}...${PREV}`]: PREV_DIFF },
+	});
+	const seen = [];
+	const output = { ...OUTPUT, findings: [
+		{ path: 'a.cs', line: 3, severity: 'medium', title: 'New', body: 'B' },
+		{ path: 'a.cs', line: 2, severity: 'low', title: 'Old line', body: 'B' },
+	] };
+	await review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: fakeFetch(output, seen) });
+	const user = JSON.parse(seen[0].init.body).messages[0].content;
+	assert.ok(user.includes('=== FILE: a.cs'));
+	assert.ok(!user.includes('=== FILE: b.cs'));
+	assert.ok(user.includes('unchanged since then (not shown): b.cs'));
+	assert.ok(user.includes('OLD INLINE FINDING') && user.includes('Earlier summary'));
+	const posted = github.calls.createReview[0];
+	assert.deepEqual(posted.comments.map(c => c.line), [3]);
+	assert.match(posted.body, /Old line/);
+	assert.match(posted.body, /changes since commit 7777777777/);
+	assert.ok(posted.body.includes(reviewMarker(SHA, BASE)));
+});
+
+test('review: an older review without a base gives a full review that still sees it', async () => {
+	const github = makeGithub({ diff: DIFF, reviews: [prevReview(null)] });
+	const seen = [];
+	await review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: fakeFetch(OUTPUT, seen) });
+	const user = JSON.parse(seen[0].init.body).messages[0].content;
+	assert.ok(user.includes('Earlier summary'));
+	assert.ok(!user.includes('changed since your previous review'));
+	assert.deepEqual(github.calls.createReview[0].comments.map(c => c.line), [2]);
+});
+
+test('review: a manual review ignores earlier reviews', async () => {
+	const github = makeGithub({ diff: DIFF, reviews: [prevReview()] });
+	const seen = [];
+	await review({ github, context: makeContext(), core: makeCore(), env: { ...reviewEnv(), AI_REVIEW_FORCE: 'true' }, fetchImpl: fakeFetch(OUTPUT, seen) });
+	assert.ok(!JSON.parse(seen[0].init.body).messages[0].content.includes('Earlier summary'));
 });

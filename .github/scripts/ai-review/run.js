@@ -8,7 +8,7 @@ const path = require('node:path');
 const { parseArtifact, verifyRunAndPr } = require('./validate');
 const gates = require('./gates');
 const budget = require('./budget');
-const { parseDiff, commentableLines, annotate } = require('./diff');
+const { parseDiff, commentableLines, annotate, deltaSince, fileKey } = require('./diff');
 const prompt = require('./prompt');
 const { buildReview } = require('./render');
 
@@ -70,6 +70,11 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 		core.notice(`PR #${pr.number} already has an AI review for ${pr.head.sha}.`);
 		return;
 	}
+	// A rebase or base-branch merge that leaves the PR's changes alone: no review, no budget.
+	if (await unchangedSinceLastReview({ github, context, pr })) {
+		core.notice(`Skipping AI review of PR #${pr.number}: its changes are the same as at the last AI review.`);
+		return;
+	}
 
 	if (maintainer) {
 		core.info(`Reviewing PR #${pr.number} at ${pr.head.sha} (maintainer: no budget or size limit).`);
@@ -126,6 +131,17 @@ async function commentBudgetSkip(github, context, pr, config) {
 	if (!gates.hasBudgetSkipComment(comments)) {
 		await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: gates.budgetSkipComment() });
 	}
+}
+
+async function unchangedSinceLastReview({ github, context, pr }) {
+	let files;
+	try {
+		files = parseDiff(await fetchDiff(github, context, pr.base.sha, pr.head.sha));
+	} catch {
+		return false;
+	}
+	const prev = await previousReview({ github, context, number: pr.number, files, withText: false });
+	return prev?.delta ? prev.delta.changed.size === 0 : false;
 }
 
 // Empty spend names mean nothing is recorded or re-checked (maintainers).
@@ -185,6 +201,62 @@ async function confirmSpend({ github, context, core, env }) {
 	return true;
 }
 
+// Three-dot compare by SHA, like the PR view, so the diff is pinned to the commits.
+async function fetchDiff(github, context, base, head) {
+	const { owner, repo } = context.repo;
+	let text;
+	try {
+		const res = await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', {
+			owner,
+			repo,
+			basehead: `${base}...${head}`,
+			headers: { accept: 'application/vnd.github.v3.diff' },
+		});
+		text = String(res.data);
+	} catch (e) {
+		throw new Error(`HTTP ${e.status ?? '?'}, likely too large`);
+	}
+	if (text.length > MAX_DIFF_CHARS) {
+		throw new Error(`${text.length} characters`);
+	}
+	return text;
+}
+
+// Our latest review of an earlier commit. `delta` is what the PR's changes gained
+// since then (null when that review's diff can't be rebuilt: older marker, or
+// commits gone after a force-push), `text` its findings for the model.
+async function previousReview({ github, context, number, files, withText }) {
+	const { owner, repo } = context.repo;
+	const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: number });
+	const prev = gates.latestOwnReview(reviews);
+	if (!prev) {
+		return null;
+	}
+	let delta = null;
+	if (prev.base) {
+		try {
+			delta = deltaSince(parseDiff(await fetchDiff(github, context, prev.base, prev.sha)), files);
+		} catch {
+			delta = null;
+		}
+	}
+	let text = '';
+	if (withText) {
+		const comments = await listAll(github, github.rest.pulls.listCommentsForReview, { owner, repo, pull_number: number, review_id: prev.id });
+		text = [prev.body, ...comments.map(c => `- ${c.path}:${c.line ?? c.original_line ?? '?'}: ${c.body}`)].join('\n');
+	}
+	return { sha: prev.sha, delta, text };
+}
+
+function onlyChangedLines(commentable, delta) {
+	const map = new Map();
+	for (const [path, lines] of commentable) {
+		const added = delta.changed.get(path)?.added;
+		map.set(path, new Set([...lines].filter(l => added?.has(l))));
+	}
+	return map;
+}
+
 async function callModel({ request, apiKey, fetchImpl, core }) {
 	for (let attempt = 1; ; attempt++) {
 		const res = await fetchImpl(prompt.API_URL, {
@@ -225,26 +297,27 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 		return;
 	}
 
-	// Compare by SHA (three-dot, like the PR view) so the diff is the one for the gated commit.
 	let diffText;
 	try {
-		const res = await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', {
-			owner,
-			repo,
-			basehead: `${pr.base.sha}...${headSha}`,
-			headers: { accept: 'application/vnd.github.v3.diff' },
-		});
-		diffText = String(res.data);
+		diffText = await fetchDiff(github, context, pr.base.sha, headSha);
 	} catch (e) {
-		core.notice(`Skipping AI review of PR #${number}: diff unavailable (HTTP ${e.status ?? '?'}), likely too large.`);
-		return;
-	}
-	if (diffText.length > MAX_DIFF_CHARS) {
-		core.notice(`Skipping AI review of PR #${number}: diff is ${diffText.length} characters.`);
+		core.notice(`Skipping AI review of PR #${number}: diff unavailable (${e.message}).`);
 		return;
 	}
 
 	const files = parseDiff(diffText);
+	const prev = env.AI_REVIEW_FORCE === 'true' ? null : await previousReview({ github, context, number, files, withText: true });
+	const delta = prev?.delta ?? null;
+	if (delta && delta.changed.size === 0) {
+		core.notice(`PR #${number}: its changes are the same as at the last AI review (${prev.sha}); nothing new to review.`);
+		return;
+	}
+	const shown = delta ? files.filter(f => delta.changed.has(fileKey(f))) : files;
+	const previous = prev && { sha: prev.sha, text: prev.text, ...(delta && { unchanged: delta.unchanged, dropped: delta.dropped }) };
+	if (delta) {
+		core.info(`Re-reviewing ${shown.length} of ${files.length} files changed since ${prev.sha}.`);
+	}
+
 	const root = env.GITHUB_WORKSPACE;
 	const request = prompt.buildRequest({
 		model: env.AI_REVIEW_MODEL || prompt.DEFAULT_MODEL,
@@ -262,7 +335,8 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 			deletions: pr.deletions,
 			changed_files: pr.changed_files,
 		},
-		annotatedDiff: annotate(files),
+		annotatedDiff: annotate(shown, delta),
+		previous,
 	});
 
 	const output = await callModel({ request, apiKey: env.ANTHROPIC_API_KEY, fetchImpl, core });
@@ -276,13 +350,13 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 	}
 
 	const post = async commentable => {
-		const { body, comments } = buildReview({ output, commentable, headSha, model: request.model });
+		const { body, comments } = buildReview({ output, commentable, headSha, baseSha: pr.base.sha, sinceSha: delta ? prev.sha : null, model: request.model });
 		await github.rest.pulls.createReview({ owner, repo, pull_number: number, commit_id: headSha, event: 'COMMENT', body, comments });
 		return comments.length;
 	};
 	let inlineCount;
 	try {
-		inlineCount = await post(commentableLines(files));
+		inlineCount = await post(delta ? onlyChangedLines(commentableLines(shown), delta) : commentableLines(files));
 	} catch (e) {
 		if (e.status !== 422) {
 			throw e;

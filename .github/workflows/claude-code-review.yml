@@ -22,6 +22,12 @@
 #   4. Posts the output itself, constrained: one `COMMENT` review per head SHA
 #      (never approve / request changes), sanitized (no HTML, images,
 #      @-mentions or #refs), length-capped, inline comments only on diff lines.
+#      Re-reviews cover only what changed since our last review: the review
+#      marker records the commit and base it saw, the job rebuilds that diff
+#      and compares the PR's changed lines by content. Unchanged changes (a
+#      rebase or a merge from master) get no review; otherwise the model sees
+#      only the changed files, the new lines marked, and its earlier findings,
+#      and inline comments go only on new lines. Manual runs review everything.
 #   5. Least privilege: no `id-token`, no `contents: write`; checkout does not
 #      persist credentials. Third-party-free: only `actions/*`, pinned by SHA.
 #   6. Gates: drafts, bot PRs, `pr-reviewer-muted` label, size limit, daily

@@ -96,3 +96,24 @@ test('parseResponse rejects refusals, truncation and garbage', () => {
 	assert.throws(() => prompt.parseResponse({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'nope' }] }), /JSON/);
 	assert.throws(() => prompt.parseResponse(response({ verdict: 'approve', summary: '', findings: [] })), /schema/);
 });
+
+test('a previous review goes in the untrusted user turn; re-review rules in system', () => {
+	const req = prompt.buildRequest({
+		reviewMd: 'R',
+		agentsMd: 'A',
+		meta: {},
+		annotatedDiff: '> 3 + new',
+		previous: { sha: '7'.repeat(40), text: 'OLD FINDING', unchanged: ['b.cs'], dropped: ['gone.cs'] },
+		nonce: 'n1',
+	});
+	assert.ok(req.system.includes('Re-reviews'));
+	assert.ok(!req.system.includes('OLD FINDING'));
+	const user = req.messages[0].content;
+	const close = user.lastIndexOf('</untrusted-n1>');
+	for (const text of ['OLD FINDING', 'b.cs', 'gone.cs', 'changed since your previous review']) {
+		assert.ok(user.indexOf(text) > user.indexOf('<untrusted-n1>') && user.indexOf(text) < close, text);
+	}
+	const full = prompt.buildRequest({ reviewMd: 'R', agentsMd: 'A', meta: {}, annotatedDiff: 'd', previous: { sha: '7'.repeat(40), text: 'OLD' }, nonce: 'n2' });
+	assert.ok(!full.messages[0].content.includes('changed since your previous review'));
+	assert.ok(full.messages[0].content.includes('OLD'));
+});

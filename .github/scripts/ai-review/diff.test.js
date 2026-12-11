@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseDiff, commentableLines, annotate, MAX_LINE_CHARS } = require('./diff');
+const { parseDiff, commentableLines, annotate, deltaSince, MAX_LINE_CHARS } = require('./diff');
 
 const DIFF = [
 	'diff --git a/src/A.cs b/src/A.cs',
@@ -71,4 +71,43 @@ test('annotate clips minified lines', () => {
 	const text = annotate(parseDiff(['diff --git a/m.js b/m.js', '--- a/m.js', '+++ b/m.js', '@@ -0,0 +1 @@', `+${long}`, ''].join('\n')));
 	assert.ok(text.length < MAX_LINE_CHARS + 200);
 	assert.match(text, /more characters/);
+});
+
+function fileDiff(path, start, lines) {
+	return [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, `@@ -${start},1 +${start},${lines.length} @@`, ...lines].join('\n');
+}
+
+const OLD = [fileDiff('a.cs', 1, [' context', '+first']), fileDiff('b.cs', 10, [' ctx', '+bee']), fileDiff('gone.cs', 1, [' x', '+y'])].join('\n');
+
+test('deltaSince: a rebase that only moves the PR changes is no change', () => {
+	const moved = [fileDiff('a.cs', 7, [' context', '+first']), fileDiff('b.cs', 30, [' ctx', '+bee']), fileDiff('gone.cs', 1, [' x', '+y'])].join('\n');
+	const delta = deltaSince(parseDiff(OLD), parseDiff(moved));
+	assert.equal(delta.changed.size, 0);
+	assert.deepEqual(delta.unchanged, ['a.cs', 'b.cs', 'gone.cs']);
+});
+
+test('deltaSince: finds new lines by content, new files and dropped files', () => {
+	const next = [fileDiff('a.cs', 1, [' context', '+first', '+second', '-removed']), fileDiff('b.cs', 20, [' ctx', '+bee']), fileDiff('new.cs', 1, ['+n'])].join('\n');
+	const delta = deltaSince(parseDiff(OLD), parseDiff(next));
+	assert.deepEqual([...delta.changed.keys()], ['a.cs', 'new.cs']);
+	assert.deepEqual([...delta.changed.get('a.cs').added], [3]);
+	assert.equal(delta.changed.get('a.cs').deleted, 1);
+	assert.deepEqual(delta.unchanged, ['b.cs']);
+	assert.deepEqual(delta.dropped, ['gone.cs']);
+});
+
+test('deltaSince: a duplicated line counts as new', () => {
+	const next = fileDiff('a.cs', 1, [' context', '+first', '+first']);
+	const delta = deltaSince(parseDiff(fileDiff('a.cs', 1, [' context', '+first'])), parseDiff(next));
+	assert.deepEqual([...delta.changed.get('a.cs').added], [3]);
+});
+
+test('annotate marks lines changed since the previous review', () => {
+	const files = parseDiff(fileDiff('a.cs', 1, [' context', '+first', '+second', '-removed']));
+	const delta = deltaSince(parseDiff(fileDiff('a.cs', 1, [' context', '+first'])), files);
+	const lines = annotate(files, delta).split('\n');
+	assert.ok(lines.some(l => /^> +3 \+ second$/.test(l)));
+	assert.ok(lines.some(l => /^> +- removed$/.test(l)));
+	assert.ok(lines.some(l => /^ {2} +2 \+ first$/.test(l)));
+	assert.ok(!annotate(files).includes('>'));
 });
