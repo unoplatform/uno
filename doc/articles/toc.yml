@@ -475,6 +475,8 @@
         href: contributing/guidelines/updating-dependencies.md
       - name: Guidelines for issue triage
         href: contributing/guidelines/issue-triage.md
+      - name: PR intake for maintainers
+        href: contributing/guidelines/pr-intake.md
       - name: Guidelines for implementing a new WinUI/WinRT feature
         href: contributing/guidelines/implementing-a-new-winui-winrt-feature.md
       - name: Porting from WinUI

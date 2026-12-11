@@ -323,3 +323,99 @@ test('enforced: a large PR without design approval is drafted; the PR label lets
 	assert.equal(passed.results.find(r => r.id === 'design-gate').status, 'pass');
 	assert.equal(ok.calls.graphql.length, 0);
 });
+
+const CODEOWNERS = [
+	'*                     @unoplatform/uno-core-team',
+	'/src/Uno.UI/Text/     @textowner',
+	'/src/Uno.UI.Runtime*/ @unoplatform/runtime-owners',
+].join('\n');
+
+/** Adds CODEOWNERS, team membership and PR write operations to the fake. */
+function withTriage(github, { pr, teamMembers = [], codeownersRefs = [] }) {
+	const ops = [];
+	github.ops = ops;
+	github.rest.repos.getContent = async ({ path, ref }) => {
+		if (path !== '.github/CODEOWNERS') {
+			throw Object.assign(new Error('Not Found'), { status: 404 });
+		}
+		codeownersRefs.push(ref);
+		return { data: { type: 'file', content: Buffer.from(CODEOWNERS).toString('base64') } };
+	};
+	github.rest.teams = {
+		getMembershipForUserInOrg: async ({ team_slug, username }) => {
+			if (!teamMembers.includes(`${team_slug}:${username}`)) {
+				throw Object.assign(new Error('Not Found'), { status: 404 });
+			}
+			return { data: { state: 'active' } };
+		},
+	};
+	github.rest.pulls.update = async params => {
+		ops.push(['update', params]);
+		Object.assign(pr, params.state ? { state: params.state } : {}, params.title ? { title: params.title } : {});
+		return { data: {} };
+	};
+	github.rest.pulls.updateBranch = async params => { ops.push(['updateBranch', params]); return { data: {} }; };
+	github.rest.issues.getLabel = async ({ name }) => ({ data: { name } });
+	github.rest.issues.addLabels = async params => { ops.push(['addLabels', params]); return { data: [] }; };
+	return github;
+}
+
+const textFiles = ['src/Uno.UI/Text/TextBlock.cs', 'src/Uno.UI.RuntimeTests/T.cs'];
+
+test('a code owner of a changed file can close the PR; the catch-all line does not count', async () => {
+	const pr = makePr();
+	const refs = [];
+	const github = withTriage(fakeGitHub({ pr, files: textFiles }), { pr, codeownersRefs: refs });
+	await runWith(github, commentEvent('/intake close', 'textowner'));
+	assert.deepEqual(github.ops, [['update', { owner: 'unoplatform', repo: 'uno', pull_number: 7, state: 'closed' }]]);
+	assert.deepEqual(github.calls.reactions, ['+1']);
+	assert.deepEqual(refs, ['master']);
+
+	const other = makePr();
+	const core = withTriage(fakeGitHub({ pr: other, files: ['src/Uno.UI/Other.cs'] }), { pr: other, teamMembers: ['uno-core-team:corey'] });
+	await runWith(core, commentEvent('/intake close', 'corey'));
+	assert.deepEqual(core.ops, []);
+	assert.ok(core.calls.created.some(b => /code owner of the files changed in this PR/.test(b)));
+});
+
+test('team owners are resolved through team membership', async () => {
+	const pr = makePr();
+	const github = withTriage(fakeGitHub({ pr, files: ['src/Uno.UI.Runtime.X11/Host.cs'] }), { pr, teamMembers: ['runtime-owners:rita'] });
+	await runWith(github, commentEvent('/intake add-label "platform/linux"', 'rita'));
+	assert.deepEqual(github.ops.map(o => o[0]), ['addLabels']);
+	assert.deepEqual(github.ops[0][1].labels, ['platform/linux']);
+});
+
+test('CODEOWNERS is read from the default branch when the PR is stacked', async () => {
+	const pr = makePr({ base: { ref: 'dev/alice/part-1' } });
+	const refs = [];
+	const github = withTriage(fakeGitHub({ pr, files: textFiles, openPulls: [{ number: 6 }] }), { pr, codeownersRefs: refs });
+	const event = commentEvent('/intake mark-draft', 'textowner');
+	event.payload.repository = { default_branch: 'master' };
+	await runWith(github, event);
+	assert.deepEqual(refs, ['master']);
+	assert.deepEqual(github.calls.graphql, [{ id: 'PR_node' }]);
+});
+
+test('reopen on a closed PR reopens it and refreshes the dashboard', async () => {
+	const pr = makePr({ state: 'closed' });
+	const github = withTriage(fakeGitHub({ pr, files: textFiles }), { pr });
+	const [outcome] = await runWith(github, commentEvent('/intake reopen', 'textowner'));
+	assert.deepEqual(github.ops.map(o => o[1].state), ['open']);
+	assert.ok(outcome.results);
+	assert.deepEqual(github.calls.reactions, ['+1']);
+
+	const closed = makePr({ state: 'closed' });
+	const refused = withTriage(fakeGitHub({ pr: closed, files: textFiles }), { pr: closed });
+	const outcomes = await runWith(refused, commentEvent('/intake update-branch', 'textowner'));
+	assert.deepEqual(outcomes, [null]);
+	assert.ok(refused.calls.created.some(b => /closed/.test(b)));
+	assert.deepEqual(refused.ops, []);
+});
+
+test('update-branch passes the expected head SHA', async () => {
+	const pr = makePr();
+	const github = withTriage(fakeGitHub({ pr, files: textFiles }), { pr });
+	await runWith(github, commentEvent('/intake update'));
+	assert.deepEqual(github.ops, [['updateBranch', { owner: 'unoplatform', repo: 'uno', pull_number: 7, expected_head_sha: 'abc123' }]]);
+});

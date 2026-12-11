@@ -10,6 +10,8 @@ Speed up issue management.
 
 The detailed list of labels can be found at <https://github.com/unoplatform/uno/labels>.
 
+Pull requests are triaged with the help of automation, described in [PR intake for maintainers](xref:Uno.Contributing.PrIntake).
+
 While working on triaging issues, you may not have the privilege to assign a specific label and in that case add a comment in the issue with your findings.
 
 Here are a few predetermined searches on issues for convenience:

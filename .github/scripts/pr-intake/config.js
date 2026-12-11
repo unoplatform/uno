@@ -31,6 +31,9 @@ module.exports = {
 		],
 	},
 
+	// Labels only maintainers may add or remove with `/intake add-label` / `remove-label`; code owners may not.
+	protectedLabels: ['design-approved'],
+
 	// Authors that are never evaluated. Any account of type `Bot` is exempt as well.
 	exemptAuthors: ['dependabot[bot]', 'mergify[bot]', 'github-actions[bot]', 'renovate[bot]'],
 

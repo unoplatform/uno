@@ -2,6 +2,8 @@
 
 Scripts behind the PR intake process: the PR type labels from the PR template, and the PR dashboard bot. Both run from `actions/github-script` after checking out the **default branch**, so PR head code is never executed.
 
+For how maintainers use it (waiving checks, design approval, turning enforcement on), see [PR intake for maintainers](../../../doc/articles/contributing/guidelines/pr-intake.md).
+
 Run the tests with:
 
 ```bash
@@ -16,7 +18,8 @@ node --test ".github/scripts/**/*.test.js"
 | `type-labels.js` | Syncs the PR type labels (`type-labels` job in `labeler.yml`) |
 | `config.js` | Status name, comment trigger, CI check names, allowed base branches, exempt bots, forbidden files |
 | `checks/` | One file per dashboard check; `checks/index.js` is the registry |
-| `commands.js` | Comment commands (`/intake ignore`, ...) |
+| `commands.js` | Comment commands (`/intake ignore`, `/intake close`, ...) |
+| `../pr-labels/codeowners.js` | CODEOWNERS matching, shared with the cost labels |
 | `engine.js` | Runs checks, applies waivers, decides status and drafting |
 | `state.js` | Hidden state (waivers) stored in the dashboard comment |
 | `render.js` | Dashboard and reply markdown |
@@ -92,7 +95,22 @@ Comment on the PR, one command per line (lines in code fences or quotes are igno
 - `/intake unignore "<check>"`
 - `/intake recheck`
 
-The PR author and anyone with write access may run them. Success adds a 👍 reaction; errors get a short reply.
+The PR author and anyone with write access may run them.
+
+Triage commands, for code owners of the changed files and maintainers, so area owners can triage without write access:
+
+| Command | Who |
+|---|---|
+| `/intake mark-draft` | author, code owner, maintainer |
+| `/intake update-branch` (alias `update`): merges the base branch in | author, code owner, maintainer |
+| `/intake close` | author, code owner, maintainer |
+| `/intake reopen` (works on closed PRs) | code owner, maintainer |
+| `/intake add-label "<label>"`, `/intake remove-label "<label>"`: existing labels only; `config.protectedLabels` (`design-approved`) are maintainer-only | code owner, maintainer |
+| `/intake rename "<title>"` | code owner, maintainer |
+
+"Code owner" means the commenter is listed in `.github/CODEOWNERS` for at least one file the PR changes: gitignore-style patterns, last match wins, and the catch-all `*` line doesn't count (otherwise the whole core team would own everything). CODEOWNERS is read from the PR's base branch, or from the default branch when the PR is stacked (the author controls a stack parent's branch). Team owners (`@unoplatform/<team>`) are recognized only if the token can read team membership (an App token with *Members: read*); `GITHUB_TOKEN` can't, so list people directly or use `PR_INTAKE_TOKEN`. Other commands on a closed PR are refused.
+
+Success adds a 👍 reaction; refusals and errors get a short reply saying why.
 
 ## Extending
 
@@ -141,9 +159,10 @@ Add an entry to `COMMANDS` in `commands.js`:
 {
 	name: 'mycommand',                 // `/intake mycommand ...`
 	usage: 'mycommand "<arg>"',
-	allowed: 'author-or-writer',       // or 'writer'
-	run({ args, actor, state, checks, now }) {
+	allowed: 'author-or-writer',       // 'writer', 'owner-or-writer' or 'author-owner-or-writer'
+	async run({ args, actor, access, state, checks, now, pr, ops, config }) {
 		state.something = args[0];      // state is saved in the dashboard comment
+		await ops.addLabel('x');        // GitHub writes, see commandOps in dashboard.js
 		return { ok: true, message: 'Done.' };
 	},
 }
