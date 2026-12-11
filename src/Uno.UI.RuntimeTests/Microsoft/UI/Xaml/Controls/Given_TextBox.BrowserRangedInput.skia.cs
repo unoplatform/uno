@@ -17,7 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	{
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(true)]
 		[DataRow(false)]
 		public async Task When_Browser_Keystroke_Is_Written_As_An_Edit(bool acceptsReturn)
@@ -65,7 +65,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// carry the whole pair, or a lone surrogate reaches the browser.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Keystroke_Edit_Splits_Surrogate_Pair()
 		{
 			var SUT = await LoadFocusedForRangedInput("a\U0001F600b", acceptsReturn: true, caret: 4);
@@ -101,7 +101,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// and the TextBox, taking them as they are, writes nothing back.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Soft_Keyboard_Edit_Is_Read_As_An_Edit()
 		{
 			var SUT = await LoadFocusedForRangedInput("one\rtwo", acceptsReturn: true, caret: 7);
@@ -131,7 +131,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// text back, and the next keystroke is read as an edit again.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow("MaxLength", "abc", "abc")]
 		[DataRow("TextChanging", "abcd", "ABCD")]
 		public async Task When_Browser_Soft_Keyboard_Edit_Is_Changed_By_TextBox(string change, string typed, string kept)
@@ -181,7 +181,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// An app's Text, a paste and an undo write the whole text; keystrokes between them are edits.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Text_Paste_And_Undo_Write_Whole_Text()
 		{
 			var SUT = await LoadFocusedForRangedInput("hello", acceptsReturn: true, caret: 5);
@@ -247,7 +247,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// edit of what the TextBox thinks the input holds, so the TextBox's whole text goes back.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Input_Changed_Unseen_Then_Keystroke_Writes_Whole_Text()
 		{
 			var SUT = await LoadFocusedForRangedInput("abc", acceptsReturn: true, caret: 3);
@@ -276,7 +276,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A composition is read whole, as the IME's events need; the keystroke after it is an edit again.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Composition_Is_Read_Whole()
 		{
 			var SUT = await LoadFocusedForRangedInput("ab", acceptsReturn: false, caret: 2);
@@ -315,7 +315,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// other text, so the TextBox's text must go back to it, or the next keystroke would be read from the other text.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Soft_Keyboard_Edit_Handler_Sets_Text_Away_And_Back()
 		{
 			var SUT = await LoadFocusedForRangedInput("ab", acceptsReturn: true, caret: 2);
@@ -361,7 +361,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// written whole, every time, and the TextBox never sees an exception.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow("throws")]
 		[DataRow("refuses")]
 		[DataRow("missing")]
@@ -440,7 +440,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// typed: the TextBox steps through its own, and the browser can still redo after its undo.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow("plain", false, true)]
 		[DataRow("TextChanging", false, true)]
 		[DataRow("TextChanging", false, false)]
@@ -498,7 +498,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// input's value, which the browser doesn't record. Its undo and redo reach all of the TextBox's steps.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(true)]
 		[DataRow(false)]
 		public async Task When_Browser_Own_Undo_And_Redo_Have_Fewer_Steps_Than_TextBox(bool isEditingCommand)
@@ -529,7 +529,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// An app's Text empties the TextBox's history, but not always the browser's, whose undo and redo then change nothing.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(true)]
 		[DataRow(false)]
 		public async Task When_Browser_Own_Undo_And_Redo_Without_A_TextBox_Step(bool isEditingCommand)
@@ -558,7 +558,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// not come back in the second.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(true)]
 		[DataRow(false)]
 		public async Task When_Browser_Own_Undo_And_Redo_After_Focus_Moved_To_Another_TextBox(bool isEditingCommand)
@@ -593,7 +593,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// browser's would replay the text an upper-casing handler replaced.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Own_Undo_Ends_Composition_Then_TextBox_History_Is_Followed()
 		{
 			var SUT = await LoadFocusedForRangedInput("", acceptsReturn: false, caret: 0);
@@ -634,7 +634,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// The same undo when a TextCompositionEnded handler moves focus: it must not reach the TextBox that got the focus.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Own_Undo_Ends_Composition_And_Handler_Moves_Focus()
 		{
 			DisableAccessibility();
@@ -668,7 +668,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// keep its text.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Own_Undo_Is_Queued_And_Focus_Moves()
 		{
 			if (!Uno.Foundation.WebAssemblyThreading.IsThreadingEnabled)
@@ -710,7 +710,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// A RichEditBox takes what the browser's undo and redo leave in the input, also when the undo ends a composition.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Own_Undo_Ends_Composition_In_RichEditBox()
 		{
 			DisableAccessibility();
@@ -745,7 +745,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Which engines write edits, from the user agent where userAgentData is missing (it exists only on HTTPS and localhost).
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public void When_Browser_Engine_Is_Detected_For_Edit_Writes()
 		{
 			var table = new (string Name, string UserAgent, bool WritesEdits)[]
