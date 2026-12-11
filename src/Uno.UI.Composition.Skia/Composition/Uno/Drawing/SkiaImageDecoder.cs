@@ -18,8 +18,13 @@ internal static class SkiaImageDecoder
 
 	public static bool TryDecode(Stream stream, int? targetWidth, int? targetHeight, [NotNullWhen(true)] out ImageFrames? frames)
 	{
-		using var managedStream = new SKManagedStream(stream);
-		using var codec = SKCodec.Create(managedStream);
+		// The codec reads from native memory rather than calling back into the stream for every read, seek and
+		// length query; on an AOT-compiled WebAssembly app the WebP codec's queries through those callbacks never
+		// completed.
+		using var data = stream is MemoryStream memory && memory.TryGetBuffer(out var buffer)
+			? SKData.CreateCopy(buffer.AsSpan((int)Math.Min(memory.Position, buffer.Count)))
+			: SKData.Create(stream);
+		using var codec = data is null ? null : SKCodec.Create(data);
 		if (codec is null)
 		{
 			frames = null;
