@@ -17,7 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage;
 // A file picked on iOS is reached through a security scope, which each stream holds while it is open. The simulator starts a scope only
 // outside the app's container, so these tests stand in for starting and stopping one, and record the file's content at each stop.
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_StorageFile_SecurityScope
 {
 	private string _folder = string.Empty;
