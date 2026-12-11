@@ -11,14 +11,7 @@ public partial class Control : global::Microsoft.UI.Xaml.FrameworkElement
 	// Skipping already declared property BackgroundSizingProperty
 	// Skipping already declared property BorderBrushProperty
 	// Skipping already declared property BorderThicknessProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty CharacterSpacingProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(CharacterSpacing), typeof(int),
-		typeof(global::Microsoft.UI.Xaml.Controls.Control),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(global::Uno.UI.Helpers.Boxes.IntBoxes.Zero));
-#endif
+	// Skipping already declared property CharacterSpacingProperty
 	// Skipping already declared property CornerRadiusProperty
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
@@ -73,20 +66,7 @@ public partial class Control : global::Microsoft.UI.Xaml.FrameworkElement
 	// Skipping already declared property BackgroundSizing
 	// Skipping already declared property BorderBrush
 	// Skipping already declared property BorderThickness
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public int CharacterSpacing
-	{
-		get
-		{
-			return (int)this.GetValue(CharacterSpacingProperty);
-		}
-		set
-		{
-			this.SetValue(CharacterSpacingProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-		}
-	}
-#endif
+	// Skipping already declared property CharacterSpacing
 	// Skipping already declared property CornerRadius
 	// Skipping already declared property DefaultStyleKey
 	// Skipping already declared property DefaultStyleResourceUri

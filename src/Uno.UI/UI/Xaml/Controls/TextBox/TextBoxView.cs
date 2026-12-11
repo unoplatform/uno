@@ -166,6 +166,7 @@ namespace Microsoft.UI.Xaml.Controls
 				DisplayBlock.FontStyle = host.FontStyle;
 				DisplayBlock.FontStretch = host.FontStretch;
 				DisplayBlock.FontWeight = host.FontWeight;
+				DisplayBlock.CharacterSpacing = host.CharacterSpacing;
 			}
 			// TODO: Propagate font family to the native InputWidget via _textBoxExtension.
 		}
@@ -221,6 +222,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			else
 			{
+				UpdateBlockStack(text);
 				DisplayBlock.Text = text;
 			}
 
