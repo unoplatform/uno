@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 [Ignore("Builds and dispatches Android input events through reflection, which NativeAOT trims away.")]
 #endif
