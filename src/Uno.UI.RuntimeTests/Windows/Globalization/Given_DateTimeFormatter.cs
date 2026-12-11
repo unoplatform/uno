@@ -581,7 +581,7 @@ public class Given_DateTimeFormatter
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinRT uses Hebrew numerals (ה׳/ה׳/ה׳תשפ״ד).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinRT uses Hebrew numerals (ה׳/ה׳/ה׳תשפ״ד).
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25572")]
 	public void When_Calendar_Is_Hebrew_Then_Numbers_Follow_It()
 	{
