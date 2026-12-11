@@ -326,6 +326,61 @@ namespace Uno.UI.Tests.Windows_UI_Input
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27529")]
+		public void DoubleTapped_Then_Move_Starts_Manipulation()
+		{
+			// The press that completes a double-tap is still part of the manipulation: a tap, then a quick press and drag still drags.
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap | GestureSettings.DoubleTap | ManipulationsWithoutInertia };
+			var taps = new List<uint>();
+			sut.Tapped += (_, e) => taps.Add(e.TapCount);
+			var step = GestureRecognizer.Manipulation.StartTouch.TranslateX;
+
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessUpEvent(25, 25);
+
+			var result = new ManipulationRecorder(sut);
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessMoveEvent(25 + step, 25);
+
+			CollectionAssert.AreEqual(new uint[] { 1, 2 }, taps);
+			result.ShouldBe(
+				v => v.Starting(),
+				v => v.Started().At(25, 25).WithCumulative(step, 0)
+			);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27529")]
+		public void DoubleTapped_Then_Release_Raises_Nothing_Else()
+		{
+			// The second press of a double-tap raises the same manipulation events as any press that doesn't move, and no second tap.
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap | GestureSettings.DoubleTap | ManipulationsWithoutInertia };
+			var events = new List<string>();
+			sut.Tapped += (_, e) => events.Add($"Tapped{e.TapCount}");
+			sut.RightTapped += (_, _) => events.Add("RightTapped");
+			sut.Holding += (_, e) => events.Add($"Holding:{e.HoldingState}");
+			sut.ManipulationStarting += (_, _) => events.Add("ManipulationStarting");
+			sut.ManipulationStarted += (_, _) => events.Add("ManipulationStarted");
+			sut.ManipulationUpdated += (_, _) => events.Add("ManipulationUpdated");
+			sut.ManipulationCompleted += (_, _) => events.Add("ManipulationCompleted");
+
+			sut.ProcessDownEvent(25, 25);
+			sut.ProcessUpEvent(25, 25);
+			var firstPress = string.Join(" ", events.Where(e => e.StartsWith("Manipulation", StringComparison.Ordinal)));
+			StringAssert.Contains(firstPress, "ManipulationStarting");
+			events.Clear();
+
+			sut.ProcessDownEvent(26, 26);
+			sut.ProcessMoveEvent(27, 27);
+			sut.ProcessUpEvent(27, 27);
+
+			var secondPress = string.Join(" ", events.Where(e => e.StartsWith("Manipulation", StringComparison.Ordinal)));
+			Assert.AreEqual(firstPress, secondPress, $"All events: {string.Join(" ", events)}");
+			CollectionAssert.AreEqual(new[] { "Tapped2" }, events.Where(e => !e.StartsWith("Manipulation", StringComparison.Ordinal)).ToArray(), $"All events: {string.Join(" ", events)}");
+			Assert.IsFalse(sut.IsActive);
+		}
+
+		[TestMethod]
 #if RUNTIME_NATIVE_AOT
 		[Ignore(".BeEquivalentTo() unsupported under NativeAOT; see: https://github.com/AwesomeAssertions/AwesomeAssertions/issues/290")]
 #endif  // RUNTIME_NATIVE_AOT
