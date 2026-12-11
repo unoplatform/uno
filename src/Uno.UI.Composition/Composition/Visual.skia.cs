@@ -56,6 +56,10 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private Vector2 _anchorPoint = Vector2.Zero; // Backing for scroll offsets
 	private int _zIndex;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
+	[ThreadStatic]
+	private static List<Visual>? _dirtyMatrixChain;
+	[ThreadStatic]
+	private static Stack<ContainerVisual>? _pendingDirtyMatrices;
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
 	private IRenderRecord? _content;
@@ -249,11 +253,54 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <summary>Marks the matrix dirty without invalidating shadow or children-picture caches — the variant
 	/// the ancestor-move cascade uses, since a pure ancestor move keeps every descendant's local-space cache
 	/// valid (see <see cref="SetMatrixDirty"/>).</summary>
-	internal virtual bool SetMatrixDirtyFromAncestor()
+	internal bool SetMatrixDirtyFromAncestor()
 	{
-		var matrixDirty = (_flags & VisualFlags.MatrixDirty) != 0;
+		if ((_flags & VisualFlags.MatrixDirty) != 0)
+		{
+			// The cascade below keeps every descendant of a dirty visual dirty too.
+			return false;
+		}
+
 		_flags |= VisualFlags.MatrixDirty;
-		return !matrixDirty;
+
+		if (this is ContainerVisual { Children.InnerList.Count: > 0 })
+		{
+			SetDescendantMatricesDirty();
+		}
+
+		return true;
+	}
+
+	// Iterative rather than recursive so deep trees can't overflow the stack (see UpdateDirtyAncestorChain).
+	private void SetDescendantMatricesDirty()
+	{
+		var pending = _pendingDirtyMatrices ?? new Stack<ContainerVisual>();
+		_pendingDirtyMatrices = null;
+
+		try
+		{
+			pending.Push((ContainerVisual)this);
+			while (pending.TryPop(out var container))
+			{
+				// InnerList avoids boxing the enumerator: VisualCollection.GetEnumerator returns IEnumerator<Visual> to match WinUI.
+				foreach (var child in container.Children.InnerList)
+				{
+					if ((child._flags & VisualFlags.MatrixDirty) == 0)
+					{
+						child._flags |= VisualFlags.MatrixDirty;
+						if (child is ContainerVisual { Children.InnerList.Count: > 0 } childContainer)
+						{
+							pending.Push(childContainer);
+						}
+					}
+				}
+			}
+		}
+		finally
+		{
+			pending.Clear();
+			_pendingDirtyMatrices = pending;
+		}
 	}
 
 	/// <summary>
@@ -266,41 +313,80 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	{
 		get
 		{
-			// Due to the layout of the matrices and how they're multiplied, a scaling transform followed by a
-			// translating transform will actually scale the translation. i.e.
-			// MatrixThatTranslatesBy50 * MatrixThatScalesBy2 = MatrixThatScalesBy2ThenTranslatesBy100
-			// This contradicts the traditional linear algebraic definitions, but works out in practice (e.g.
-			// if the canvas is scaled very early, you want all the offsets to scale with it)
-			// https://learn.microsoft.com/en-us/xamarin/xamarin-forms/user-interface/graphics/skiasharp/transforms/matrix
 			if ((_flags & VisualFlags.MatrixDirty) != 0)
 			{
-				_flags &= ~VisualFlags.MatrixDirty;
-
-				var localMatrix = Matrix4x4.Identity;
-
-				// Start out with the final matrix of the parent
-				var matrix = Parent?.TotalMatrix ?? Matrix4x4.Identity;
-
-				// Set the position of the visual on the canvas (i.e. change coordinates system to the "XAML element" one)
-				var offsetMatrix = GetOffsetMatrix();
-				if (!offsetMatrix.IsIdentity)
+				if (Parent is { } parent && (parent._flags & VisualFlags.MatrixDirty) != 0)
 				{
-					localMatrix = offsetMatrix;
-					matrix = offsetMatrix * matrix;
+					UpdateDirtyAncestorChain();
 				}
-
-				// Apply the rending transformation matrix (i.e. change coordinates system to the "rendering" one)
-				if (GetTransform() is { IsIdentity: false } transform)
+				else
 				{
-					localMatrix = transform * localMatrix;
-					matrix = transform * matrix;
+					UpdateTotalMatrix();
 				}
-
-				_totalMatrix = (matrix, localMatrix);
 			}
 
 			return _totalMatrix.matrix;
 		}
+	}
+
+	// Recursing through Parent.TotalMatrix costs a stack frame per dirty ancestor, which overflows the
+	// WebAssembly interpreter's stack in deep trees. A dirty visual's dirty ancestors are contiguous
+	// (the dirty flag cascades down), so collect them and update them top-down instead.
+	private void UpdateDirtyAncestorChain()
+	{
+		var chain = _dirtyMatrixChain ?? new List<Visual>();
+		_dirtyMatrixChain = null;
+
+		try
+		{
+			for (Visual? visual = this; visual is not null && (visual._flags & VisualFlags.MatrixDirty) != 0; visual = visual.Parent)
+			{
+				chain.Add(visual);
+			}
+
+			for (var i = chain.Count - 1; i >= 0; i--)
+			{
+				chain[i].UpdateTotalMatrix();
+			}
+		}
+		finally
+		{
+			chain.Clear();
+			_dirtyMatrixChain = chain;
+		}
+	}
+
+	private void UpdateTotalMatrix()
+	{
+		// Due to the layout of the matrices and how they're multiplied, a scaling transform followed by a
+		// translating transform will actually scale the translation. i.e.
+		// MatrixThatTranslatesBy50 * MatrixThatScalesBy2 = MatrixThatScalesBy2ThenTranslatesBy100
+		// This contradicts the traditional linear algebraic definitions, but works out in practice (e.g.
+		// if the canvas is scaled very early, you want all the offsets to scale with it)
+		// https://learn.microsoft.com/en-us/xamarin/xamarin-forms/user-interface/graphics/skiasharp/transforms/matrix
+		_flags &= ~VisualFlags.MatrixDirty;
+
+		var localMatrix = Matrix4x4.Identity;
+
+		// Start out with the final matrix of the parent, which callers have already brought up to date.
+		var matrix = Parent?.TotalMatrix ?? Matrix4x4.Identity;
+
+		// Set the position of the visual on the canvas (i.e. change coordinates system to the "XAML element" one)
+		var offsetMatrix = GetOffsetMatrix();
+		if (!offsetMatrix.IsIdentity)
+		{
+			localMatrix = offsetMatrix;
+			matrix = offsetMatrix * matrix;
+		}
+
+		// Apply the rending transformation matrix (i.e. change coordinates system to the "rendering" one)
+		if (GetTransform() is { IsIdentity: false } transform)
+		{
+			localMatrix = transform * localMatrix;
+			matrix = transform * matrix;
+		}
+
+		_totalMatrix = (matrix, localMatrix);
 	}
 
 	// TotalMatrix without the parent's: this visual's own transform and position within its parent.

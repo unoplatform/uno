@@ -231,23 +231,6 @@ public partial class ContainerVisual : Visual
 			: IntersectOwned(baseClip, arrangeClip);
 	}
 
-	internal override bool SetMatrixDirtyFromAncestor()
-	{
-		if (base.SetMatrixDirtyFromAncestor())
-		{
-			// We use InnerList to avoid boxing the enumerator.
-			// Currently, VisualCollection.GetEnumerator returns IEnumerator<Visual> instead of a concrete struct type to match WinUI API surface.
-			foreach (var child in Children.InnerList)
-			{
-				child.SetMatrixDirtyFromAncestor();
-			}
-
-			return true;
-		}
-
-		return false;
-	}
-
 	internal override int GetSubTreeVisualCount()
 	{
 		if (_subtreeVisualCount is { } count)
