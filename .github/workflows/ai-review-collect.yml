@@ -4,6 +4,11 @@
 # token, and a fork can even rewrite this file. It only records which PR and
 # commit the run belongs to; the privileged workflow treats that as a hint and
 # verifies it against GitHub's own data before doing anything.
+#
+# Pushes to community PRs are debounced: the run waits 5 minutes and a newer
+# push cancels it (the privileged workflow skips cancelled runs), so only the
+# last push of a burst is reviewed. A fork can drop the wait in its copy of
+# this file; that only costs it reviews against its own daily cap.
 
 name: AI Review Collect
 
@@ -13,12 +18,22 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: ai-review-collect-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   collect:
     if: github.repository == 'unoplatform/uno' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
+      - name: Wait for further pushes (community PRs)
+        if: >
+          github.event.action == 'synchronize' &&
+          !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+        run: sleep 300
+
       - name: Record PR number and head SHA
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
