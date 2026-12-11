@@ -30,7 +30,7 @@ public class Given_DisplayInformation_Win32ScaleOverride
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Started_With_Override_Then_Content_Is_Drawn_At_Its_Scale()
 	{
 		var scale = GetOverrideOrInconclusive();
@@ -95,7 +95,7 @@ public class Given_DisplayInformation_Win32ScaleOverride
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26789")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Started_With_Override_Then_Client_Area_Keeps_Its_Size_At_Another_Dpi()
 	{
 		var scale = GetOverrideOrInconclusive();
@@ -241,15 +241,6 @@ public class Given_DisplayInformation_Win32ScaleOverride
 	[DllImport("user32.dll")]
 	private static extern uint GetDpiForWindow(nint hwnd);
 
-	[DllImport("user32.dll", EntryPoint = "SendMessageW")]
-	private static extern nint SendMessage(nint hWnd, uint msg, nuint wParam, ref SIZE lParam);
-
-	[DllImport("user32.dll", EntryPoint = "SendMessageW")]
-	private static extern nint SendMessage(nint hWnd, uint msg, nuint wParam, ref RECT lParam);
-
-	[DllImport("user32.dll")]
-	[return: MarshalAs(UnmanagedType.Bool)]
-	private static extern bool PrintWindow(nint hwnd, nint hdcBlt, uint nFlags);
 	private const int GWL_STYLE = -16;
 
 	[DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
@@ -259,6 +250,15 @@ public class Given_DisplayInformation_Win32ScaleOverride
 	[return: MarshalAs(UnmanagedType.Bool)]
 	private static extern bool AdjustWindowRectExForDpi(ref RECT lpRect, uint dwStyle, [MarshalAs(UnmanagedType.Bool)] bool bMenu, uint dwExStyle, uint dpi);
 
+	[DllImport("user32.dll", EntryPoint = "SendMessageW")]
+	private static extern nint SendMessage(nint hWnd, uint msg, nuint wParam, ref SIZE lParam);
+
+	[DllImport("user32.dll", EntryPoint = "SendMessageW")]
+	private static extern nint SendMessage(nint hWnd, uint msg, nuint wParam, ref RECT lParam);
+
+	[DllImport("user32.dll")]
+	[return: MarshalAs(UnmanagedType.Bool)]
+	private static extern bool PrintWindow(nint hwnd, nint hdcBlt, uint nFlags);
 
 	[DllImport("gdi32.dll")]
 	private static extern nint CreateCompatibleDC(nint hdc);
