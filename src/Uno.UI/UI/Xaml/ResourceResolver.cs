@@ -1306,14 +1306,17 @@ namespace Uno.UI
 		}
 
 		internal static bool TryRetrieveDictionaryForSource(Uri source, out ResourceDictionary resourceDictionary)
+			=> TryRetrieveDictionaryForSource(source?.AbsoluteUri, out resourceDictionary);
+
+		internal static bool TryRetrieveDictionaryForSource(string absoluteUri, out ResourceDictionary resourceDictionary)
 		{
-			if (source?.AbsoluteUri is not { } absoluteUriString)
+			if (absoluteUri is null)
 			{
 				resourceDictionary = null;
 				return false;
 			}
 
-			if (_registeredDictionariesByUri.TryGetValue(absoluteUriString, out var factory))
+			if (_registeredDictionariesByUri.TryGetValue(absoluteUri, out var factory))
 			{
 				resourceDictionary = factory();
 				return true;
