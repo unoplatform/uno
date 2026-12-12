@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -68,12 +66,26 @@ namespace Microsoft.UI.Xaml
 
 		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
 
-		// A child added again to the parent it already has is listed twice (WinUI throws); removals from that parent then
-		// keep finding the first entry. Rare, so kept outside the element: null unless it ever happened.
-		private static ConditionalWeakTable<UIElement, object> _parentsWithDuplicateChildren;
-		private static readonly object _duplicateChildrenMarker = new();
+		// Throws as WinUI's CDOCollection::PreAddToCollection does when another element lists the child, whether or not that
+		// element is in the live tree; WinUI's indexer reaches it too, as its SetAt inserts the new element before it removes the
+		// old one. (WinUI's OnAssociationFailure first frees an element that is only kept for an unload transition or a hide
+		// animation; Uno has neither and unparents a removed element at once.)
+		// An insert index out of range is reported as such (WinUI checks it first, PresentationFrameworkCollection::InsertAt).
+		// WinUI reports this as a COMException with HRESULT 0x800F1000; Uno throws InvalidOperationException with it.
+		internal static void EnsureCanBeChild(UIElement child, bool indexInRange = true)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is null)
+			{
+				return;
+			}
 
-		private bool MayHaveDuplicateChildren => _parentsWithDuplicateChildren?.TryGetValue(this, out _) == true;
+			if (!indexInRange)
+			{
+				throw new ArgumentOutOfRangeException("index");
+			}
+
+			throw new InvalidOperationException("Element is already the child of another element.") { HResult = unchecked((int)0x800F1000) };
+		}
 
 		// Even if this a concept of FrameworkElement, the loaded state is handled by the UIElement in order to avoid
 		// to cast to FrameworkElement each time a child is added or removed.
