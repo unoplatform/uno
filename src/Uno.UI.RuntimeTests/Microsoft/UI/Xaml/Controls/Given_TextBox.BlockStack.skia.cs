@@ -766,6 +766,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				(new[] { "LineStackingStrategy", "lineStackingStrategy" }, () => block.LineStackingStrategy = LineStackingStrategy.BlockLineHeight, () => block.LineStackingStrategy = LineStackingStrategy.MaxHeight),
 				(new[] { "TextLineBounds", "textLineBounds" }, () => block.TextLineBounds = TextLineBounds.Tight, () => block.TextLineBounds = TextLineBounds.Full),
 				(new[] { "FlowDirection", "flowDirection" }, () => box.FlowDirection = FlowDirection.RightToLeft, () => box.FlowDirection = FlowDirection.LeftToRight),
+				(new[] { "TextReadingOrder" }, () => box.TextReadingOrder = TextReadingOrder.UseFlowDirection, () => box.ClearValue(TextBox.TextReadingOrderProperty)),
 				(new[] { "TextAlignment", "textAlignment" }, () => box.TextAlignment = TextAlignment.Right, () => box.ClearValue(TextBox.TextAlignmentProperty)),
 				(new[] { "TextWrapping", "textWrapping" }, () => box.TextWrapping = TextWrapping.NoWrap, () => box.TextWrapping = TextWrapping.Wrap),
 				(new[] { "IsSpellCheckEnabled", "isSpellCheckEnabled" }, () => box.IsSpellCheckEnabled = true, () => box.IsSpellCheckEnabled = false),
