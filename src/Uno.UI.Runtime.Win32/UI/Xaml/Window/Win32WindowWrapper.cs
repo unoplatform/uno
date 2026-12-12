@@ -22,6 +22,7 @@ using Uno.UI.NativeElementHosting;
 using Uno.UI.Runtime;
 using Uno.UI.Runtime.Win32.UI.Xaml.Window;
 using Uno.UI.Xaml.Controls;
+using Uno.UI.Xaml.Core;
 using Windows.Devices.Input;
 using Windows.Foundation;
 using Windows.Graphics;
@@ -92,6 +93,8 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 			throw new InvalidOperationException($"{nameof(PInvoke.RegisterClassEx)} failed: {Win32Helper.GetErrorMessage()}");
 		}
 	}
+
+	private bool _launchWindowingModeApplied;
 
 	// https://learn.microsoft.com/en-us/windows/win32/learnwin32/creating-a-window
 	public Win32WindowWrapper(Window window, XamlRoot xamlRoot) : base(window, xamlRoot)
@@ -221,6 +224,74 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		if (hResult.Failed)
 		{
 			this.LogError()?.Error($"{nameof(PInvoke.DwmSetWindowAttribute)} failed: {Win32Helper.GetErrorMessage(hResult)}");
+		}
+	}
+
+	// Applied when the window is first shown: AppWindow.SetNativeWindow resets the presenter after the wrapper is constructed.
+	private void ApplyPreferredLaunchWindowingMode()
+	{
+		if (Window is not { } window)
+		{
+			return;
+		}
+
+		// The main window is Window.InitialWindow, the first window created: a late Window.Current call can replace it.
+		var mode = ApplicationView.PreferredLaunchWindowingMode;
+		var decision = LaunchWindowingModeResolver.Resolve(
+			mode,
+			isMainWindow: window == Window.InitialWindow,
+			_launchWindowingModeApplied,
+			hasOverlappedPresenter: window.AppWindow.Presenter is OverlappedPresenter);
+
+		if (decision is not (LaunchWindowingDecision.NotMainWindow or LaunchWindowingDecision.AlreadyApplied))
+		{
+			_launchWindowingModeApplied = true;
+		}
+
+		try
+		{
+			switch (decision)
+			{
+				case LaunchWindowingDecision.NotMainWindow:
+					this.LogDebug()?.Debug("Skipping the preferred launch windowing mode: not the main window.");
+					break;
+				case LaunchWindowingDecision.AlreadyApplied:
+					this.LogDebug()?.Debug("Skipping the preferred launch windowing mode: already applied.");
+					break;
+				case LaunchWindowingDecision.CustomPresenter:
+					this.LogDebug()?.Debug($"Skipping the preferred launch windowing mode: the app set a {window.AppWindow.Presenter.Kind} presenter.");
+					break;
+				case LaunchWindowingDecision.FullScreen:
+					window.AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
+					break;
+				case LaunchWindowingDecision.Maximize:
+					_pendingState = OverlappedPresenterState.Maximized;
+					break;
+				case LaunchWindowingDecision.CompactOverlayUnsupported:
+					this.LogWarn()?.Warn($"{nameof(ApplicationViewWindowingMode.CompactOverlay)} launch mode is not supported on Win32, using {nameof(ApplicationViewWindowingMode.Auto)}.");
+					break;
+			}
+		}
+		catch (Exception e)
+		{
+			this.LogError()?.Error($"Failed to apply the preferred launch windowing mode {mode}.", e);
+			RestoreDefaultPresenter(window);
+		}
+	}
+
+	// The launch mode is only applied over the default overlapped presenter, so that is what a failed attempt goes back to.
+	private void RestoreDefaultPresenter(Window window)
+	{
+		try
+		{
+			if (window.AppWindow.Presenter is not OverlappedPresenter)
+			{
+				window.AppWindow.SetPresenter(AppWindowPresenterKind.Default);
+			}
+		}
+		catch (Exception e)
+		{
+			this.LogError()?.Error("Failed to restore the default presenter after the launch windowing mode failed.", e);
 		}
 	}
 
@@ -749,6 +820,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 	protected override void ShowCore()
 	{
 		UpdateClientAreaExtension();
+		ApplyPreferredLaunchWindowingMode();
 		if (Window?.AppWindow.Presenter is FullScreenPresenter)
 		{
 			// The window takes a split second to be rerendered with the fullscreen window size but

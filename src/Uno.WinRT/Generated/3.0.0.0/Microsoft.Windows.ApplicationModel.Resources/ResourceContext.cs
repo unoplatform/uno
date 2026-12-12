@@ -2,26 +2,12 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.Windows.ApplicationModel.Resources;
 
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
+#if false || false || false || false || false || false
 [global::Uno.NotImplemented]
 #endif
 public partial class ResourceContext : global::Microsoft.Windows.ApplicationModel.Resources.IResourceContext
 {
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	internal ResourceContext()
-	{
-	}
-#endif
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public global::System.Collections.Generic.IDictionary<string, string> QualifierValues
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.Windows.ApplicationModel.Resources.ResourceContext", "QualifierValues");
-		}
-	}
-#endif
+	// Skipping already declared property QualifierValues
 	// Forced skipping of method Microsoft.Windows.ApplicationModel.Resources.ResourceContext.QualifierValues.get
 	// Processing: Microsoft.Windows.ApplicationModel.Resources.IResourceContext
 }
