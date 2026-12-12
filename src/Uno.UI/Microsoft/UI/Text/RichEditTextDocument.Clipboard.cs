@@ -52,14 +52,17 @@ namespace Microsoft.UI.Text
 
 		internal DataPackage? CreateClipboardDataPackage(int start, int end)
 		{
-			var text = GetTextInRange(start, end);
-			if (text.Length == 0)
+			// Like WinUI, the plain-text representation uses CRLF for paragraph marks and line breaks.
+			// A span that only covers the omitted final paragraph mark yields nothing to copy.
+			var plainText = GetTextInRange(start, end, global::Microsoft.UI.Text.TextGetOptions.UseCrlf);
+			if (plainText.Length == 0)
 			{
 				return null;
 			}
 
+			var text = GetTextInRange(start, end);
 			var dataPackage = new DataPackage();
-			dataPackage.SetText(text);
+			dataPackage.SetText(plainText);
 			if (_owner.ClipboardCopyFormat != global::Microsoft.UI.Xaml.Controls.RichEditClipboardFormat.PlainText
 				&& CanPossiblyEncodeRtf(start, end))
 			{

@@ -1224,7 +1224,7 @@ namespace Microsoft.UI.Text
 			var oldLength = _textBuffer.Length;
 			ThrowIfNotEditable(0, oldLength);
 			ValidateFragment(fragment);
-			var text = NormalizeRichTextLineEndings(fragment.Text);
+			var text = fragment.Text;
 			var maxLength = checkTextLimit ? _owner.MaxLength : 0;
 			if (maxLength > 0 && text.Length > maxLength)
 			{
@@ -1984,11 +1984,9 @@ namespace Microsoft.UI.Text
 					effectiveOptions);
 		}
 
-		// Like WinUI, converting line endings or filtering hidden text omits the final EOP unless AllowFinalEop is set.
+		// Like WinUI, every option except AllowFinalEop omits the final EOP: only TextGetOptions.None keeps it.
 		private static bool OmitsFinalEop(global::Microsoft.UI.Text.TextGetOptions options)
-			=> options.HasFlag(global::Microsoft.UI.Text.TextGetOptions.UseLf)
-				|| options.HasFlag(global::Microsoft.UI.Text.TextGetOptions.UseCrlf)
-				|| options.HasFlag(global::Microsoft.UI.Text.TextGetOptions.NoHidden);
+			=> (options & ~global::Microsoft.UI.Text.TextGetOptions.AllowFinalEop) != global::Microsoft.UI.Text.TextGetOptions.None;
 
 		private static string ConvertTextForGetOptions(string text, global::Microsoft.UI.Text.TextGetOptions options)
 		{
@@ -1999,18 +1997,16 @@ namespace Microsoft.UI.Text
 				throw new ArgumentException("UseLf and UseCrlf cannot be combined.", nameof(options));
 			}
 
+			// Paragraph marks (\r) and line breaks (\v) both become the requested line ending.
 			return useLf
-				? text.Replace('\r', '\n')
+				? text.Replace('\r', '\n').Replace('\v', '\n')
 				: useCrlf
-					? text.Replace("\r", "\r\n")
+					? text.Replace("\r", "\r\n").Replace("\v", "\r\n")
 					: text;
 		}
 
 		private static string NormalizeLineEndings(string value)
 			=> value.Replace("\r\n", "\r").Replace('\n', '\r');
-
-		private static string NormalizeRichTextLineEndings(string value)
-			=> value.Replace("\r\n", "\r");
 
 		/// <summary>
 		/// Pauses rendering of the document until the matching <see cref="ApplyDisplayUpdates"/> is
