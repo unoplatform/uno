@@ -453,3 +453,35 @@ public App()
 ```
 
 As this is quite complex, you can find a working implementation of a folder-based save file picker in [Uno.Samples repository](https://github.com/unoplatform/Uno.Samples/tree/master/UI/FileSavePickeriOS). You can modify and adjust this implementation as you see fit for your specific use case.
+
+## File and folder names on iOS and macOS
+
+On iOS, a file or folder name from a picker can look the same on screen as the name typed in your app and still be a different string. For a file named `Résumé.txt`, `file.Name == "Résumé.txt"` is `false`. This is because iOS returns accented and composite characters in decomposed form, even when the name is stored composed on disk: `é` (U+00E9) comes back as `e` followed by a combining acute accent (U+0065 U+0301). Uno passes these names on as iOS reports them.
+
+This applies to the files and folders from the pickers and to the items in a picked folder, in their `Name`, `DisplayName`, `FileType` and `Path`. It affects:
+
+* Latin letters with accents, including Vietnamese
+* Greek letters with an accent, such as `ή`
+* Cyrillic `й` and `ё`
+* Arabic letters such as `أ` and `آ`
+* Hangul syllables
+* Japanese kana with voiced marks, such as `ダ` and `パ`
+* Devanagari letters such as `क़`
+
+On macOS, the file open picker returns names as they are stored on disk, which can be in either form, and the file save picker returns the name the user typed in decomposed form. The items listed in a picked folder on macOS also keep the name as it is stored on disk. So on macOS, too, don't assume either form: the advice below applies there as well.
+
+To handle such names:
+
+* **Comparing, storing or sending a name:** normalize it to the composed form first, the form typed text has. Do this before you compare it with a typed or stored name, before you store it, and before you send it to another system:
+
+  ```csharp
+  var name = file.Name.Normalize(); // NormalizationForm.FormC, the composed form
+  ```
+
+* **Accessing the file:** use `Path`, and pass it back to Uno, exactly as returned. Don't normalize it.
+
+Keep in mind:
+
+* With `InvariantGlobalization` enabled, `string.Normalize()` returns the string unchanged. Such an app needs a normalization implementation that carries its own Unicode data, or should keep globalization enabled, which is the default for iOS apps.
+* The decomposed form isn't exactly Unicode's form D: a few compatibility characters, such as the angstrom sign `Å` (U+212B), keep the form they are stored in. This doesn't matter when both names are normalized to the composed form before comparing.
+* The name a file is stored under and the name a picker reports for it can be different strings, so compare names only after normalizing both.
