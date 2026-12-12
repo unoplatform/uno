@@ -273,10 +273,17 @@ internal sealed class TextSelectionGripperPresenter
 	{
 		args.Handled = true;
 
+		var gripper = (CaretWithStemAndThumb)sender;
+		if (gripper.HasPointerCapture && !IsGripperPointer(gripper, args))
+		{
+			// Another pointer is already manipulating this gripper: ignore the press (mirrors WinUI
+			// CTextSelectionGripper::OnPointerPressed).
+			return;
+		}
+
 		// Dismiss the selection flyout on press; it re-appears on release (or yields to the context menu on hold).
 		_host.OnGripperPressed();
 
-		var gripper = (CaretWithStemAndThumb)sender;
 		if (gripper.CapturePointer(args.Pointer))
 		{
 			gripper.SetStemVisible(true);
@@ -298,8 +305,9 @@ internal sealed class TextSelectionGripperPresenter
 	private void OnGripperPointerMoved(object sender, PointerRoutedEventArgs args)
 	{
 		var gripper = (CaretWithStemAndThumb)sender;
-		if (!gripper.HasPointerCapture)
+		if (!gripper.HasPointerCapture || !IsGripperPointer(gripper, args))
 		{
+			// Only the pointer that pressed the gripper drags it.
 			return;
 		}
 		args.Handled = true;
@@ -352,10 +360,20 @@ internal sealed class TextSelectionGripperPresenter
 
 	private void OnGripperPointerReleased(object sender, PointerRoutedEventArgs args)
 	{
+		var gripper = (CaretWithStemAndThumb)sender;
+		// Read before ClearGripperPointerState consumes the press.
+		var previous = gripper.LastPointerDown;
+		if (previous is null || !IsGripperPointer(gripper, args))
+		{
+			// A release can reach a gripper that did not receive the matching press: there is no press on record, or
+			// the press belongs to another pointer, whose drag must go on (mirrors WinUI
+			// CTextSelectionGripper::PointerReleasedWorker).
+			args.Handled = true;
+			return;
+		}
+
 		ClearGripperPointerState(sender, args);
 
-		var gripper = (CaretWithStemAndThumb)sender;
-		var previous = gripper.LastPointerDown;
 		var current = args.GetCurrentPoint(null);
 
 		var holdDuration = current.Timestamp - previous.Timestamp;
@@ -388,15 +406,27 @@ internal sealed class TextSelectionGripperPresenter
 	{
 		args.Handled = true;
 		var gripper = (CaretWithStemAndThumb)sender;
+		gripper.LastPointerDown = null;
 		gripper.SetStemVisible(false);
 		gripper.ReleasePointerCaptures();
 	}
 
 	private void OnGripperPointerLost(object sender, PointerRoutedEventArgs args)
 	{
+		if (!IsGripperPointer((CaretWithStemAndThumb)sender, args))
+		{
+			// Not the pointer this gripper was pressed with, or a capture loss that follows its release.
+			args.Handled = true;
+			return;
+		}
+
 		ClearGripperPointerState(sender, args);
 		_host.OnGripperPointerLost();
 	}
+
+	/// <summary>Is this event from the pointer whose press the gripper has on record?</summary>
+	private static bool IsGripperPointer(CaretWithStemAndThumb gripper, PointerRoutedEventArgs args)
+		=> gripper.LastPointerDown is { } press && press.PointerId == args.Pointer.PointerId;
 
 	private static bool IsMultiTapGesture((ulong id, ulong ts, Point position) previousTap, PointerPoint down)
 	{
