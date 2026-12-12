@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>$(NetUnitTests)</TargetFramework>
+		<IsPackable>false</IsPackable>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="MSTest" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Linked rather than referenced: the generator project loads MSBuild and Roslyn workspaces, which these tests don't need. -->
+		<Compile Include="..\Uno.WinAppSDKSyncGenerator\ImplementedFor.cs" Link="ImplementedFor.cs" />
+		<Compile Include="..\Uno.WinAppSDKSyncGenerator\UnoTargets.cs" Link="UnoTargets.cs" />
+	</ItemGroup>
+
+</Project>
