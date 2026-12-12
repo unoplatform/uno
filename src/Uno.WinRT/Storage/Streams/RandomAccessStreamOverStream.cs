@@ -78,10 +78,20 @@ namespace Windows.Storage.Streams
 					return new MemoryStream(bytes).AsRandomAccessStream();
 				}
 
+				if (_stream is FileStream fileStream && TryReopen(fileStream) is { } reopened)
+				{
+					return reopened.AsRandomAccessStream();
+				}
+
+				if (_stream.Length > Array.MaxLength)
+				{
+					throw new NotSupportedException("The stream is too large to be cloned in memory.");
+				}
+
 				var previousPosition = _stream.Position;
 				try
 				{
-					var memoryStream = new MemoryStream((int)Size);
+					var memoryStream = new MemoryStream((int)_stream.Length);
 					_stream.Position = 0;
 					_stream.CopyTo(memoryStream);
 					memoryStream.Position = 0;
@@ -91,6 +101,26 @@ namespace Windows.Storage.Streams
 				{
 					_stream.Position = previousPosition;
 				}
+			}
+		}
+
+		// A file is cloned by opening it again rather than by copying it into memory.
+		private static FileStream? TryReopen(FileStream stream)
+		{
+			try
+			{
+				if (stream.CanWrite)
+				{
+					stream.Flush();
+				}
+
+				var access = (stream.CanRead ? FileAccess.Read : 0) | (stream.CanWrite ? FileAccess.Write : 0);
+				return new FileStream(stream.Name, FileMode.Open, access, FileShare.ReadWrite | FileShare.Delete);
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+			{
+				// The original was opened without sharing, or the path is gone: fall back to a copy.
+				return null;
 			}
 		}
 
