@@ -25,6 +25,9 @@ namespace Uno.UI.Tests.Windows_Globalization
 		[DataRow(1.5d, 1, 2, "1.50")]
 		[DataRow(1.567d, 1, 2, "1.567")]
 		[DataRow(1.5602d, 1, 2, "1.5602")]
+		[DataRow(1e10d, 1, 2, "10000000000.00")]
+		[DataRow(-3e9d, 1, 2, "-3000000000.00")]
+		[DataRow(-0.5d, 1, 2, "-0.50")]
 		[DataRow(0d, 0, 0, "0")]
 		[DataRow(-0d, 0, 0, "0")]
 		[DataRow(0d, 0, 2, ".00")]
@@ -44,6 +47,8 @@ namespace Uno.UI.Tests.Windows_Globalization
 		}
 
 		[TestMethod]
+		[DataRow(1234, 1, 2, "1,234.00")]
+		[DataRow(5, 0, 2, "5.00")]
 		[DataRow(1234, 2, 0, "1,234")]
 		[DataRow(1234, 6, 0, "001,234")]
 		[DataRow(1234.56, 2, 2, "1,234.56")]

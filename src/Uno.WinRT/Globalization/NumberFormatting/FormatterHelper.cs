@@ -89,39 +89,67 @@ namespace Uno.Globalization.NumberFormatting
 
 		private void AppendFormatIntegerPart(double value, StringBuilder stringBuilder)
 		{
-			var integerPart = (int)Math.Truncate(value);
+			var integerPart = Math.Truncate(value);
 
-			if (integerPart == 0 &&
+			if (integerPart == 0d &&
 				IntegerDigits == 0)
 			{
 				return;
 			}
 
-			var formatBuilder = StringBuilderCache.Acquire();
+			// The integer part of a double can exceed int.MaxValue, so it is
+			// formatted from the double itself instead of an (int) cast.
+			if (value.IsNegative())
+			{
+				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
+				integerPart = Math.Abs(integerPart);
+			}
+
+			var digits = integerPart.ToString("F0", CultureInfo.InvariantCulture);
+
+			if (digits.Length < IntegerDigits)
+			{
+				digits = digits.PadLeft(IntegerDigits, '0');
+			}
 
 			if (IsGrouped)
 			{
-				formatBuilder.Append("{0:");
-				formatBuilder.Append('0', IntegerDigits - 1);
-				formatBuilder.Append(",0}");
+				AppendGrouped(digits, stringBuilder);
 			}
 			else
 			{
-				formatBuilder.Append("{0:D");
-				formatBuilder.Append(IntegerDigits);
-				formatBuilder.Append('}');
+				stringBuilder.Append(digits);
+			}
+		}
+
+		private static void AppendGrouped(string digits, StringBuilder stringBuilder)
+		{
+			var numberFormat = CultureInfo.InvariantCulture.NumberFormat;
+			var groupSeparator = numberFormat.NumberGroupSeparator;
+			var groupSize = numberFormat.NumberGroupSizes[0];
+			var firstGroupLength = digits.Length % groupSize;
+
+			if (firstGroupLength > 0)
+			{
+				stringBuilder.Append(digits, 0, firstGroupLength);
 			}
 
-			var format = StringBuilderCache.GetStringAndRelease(formatBuilder);
-			stringBuilder.AppendFormat(CultureInfo.InvariantCulture, format, integerPart);
+			for (var index = firstGroupLength; index < digits.Length; index += groupSize)
+			{
+				if (index > 0)
+				{
+					stringBuilder.Append(groupSeparator);
+				}
+
+				stringBuilder.Append(digits, index, groupSize);
+			}
 		}
 
 		private void AppendFormatFractionPart(double value, StringBuilder stringBuilder)
 		{
 			var numberDecimalSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator;
 
-			var integerPart = (int)Math.Truncate(value);
-			var integerPartLen = integerPart.GetLength();
+			var integerPartLen = value.GetLength();
 			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
 			var rounded = Math.Round(value, fractionDigits, MidpointRounding.AwayFromZero);
 			var needZeros = value == rounded;
