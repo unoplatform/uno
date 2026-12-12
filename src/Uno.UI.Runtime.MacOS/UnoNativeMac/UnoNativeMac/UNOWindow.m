@@ -500,6 +500,13 @@ bool uno_window_resize(NSWindow *window, double width, double height)
     return result;
 }
 
+void uno_window_get_content_size(NSWindow *window, double *width, double *height)
+{
+    CGSize size = [window contentRectForFrameRect:window.frame].size;
+    *width = size.width;
+    *height = size.height;
+}
+
 void uno_window_set_min_size(NSWindow *window, double width, double height)
 {
 #if DEBUG

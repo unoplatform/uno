@@ -145,10 +145,12 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 		var h = size.Height / RasterizationScale;
 		if (NativeUno.uno_window_resize(_nativeWindow.Handle, w, h))
 		{
+			// The window's min and max sizes can constrain the request, so publish what was applied.
+			NativeUno.uno_window_get_content_size(_nativeWindow.Handle, out var appliedWidth, out var appliedHeight);
 			// setFrame completes synchronously. Publish this size before the next Resize can replace it:
 			// the metal path reports the size from the next draw cycle, which would coalesce consecutive
 			// resizes into one event and leave AppWindow.Size stale until a frame is drawn.
-			OnHostSizeChanged(new Size(w, h));
+			OnHostSizeChanged(new Size(appliedWidth, appliedHeight));
 			// e.g. the traffic lights leave the content in full screen
 			UpdateTitleBarInsets();
 		}
