@@ -51,11 +51,6 @@ namespace Microsoft.UI.Xaml.Input
 		private DependencyObject? _focusingElement;
 
 		/// <summary>
-		/// Focused element's AutomationPeer.
-		/// </summary>
-		private AutomationPeer? _focusedAutomationPeer;
-
-		/// <summary>
 		/// Represents the focus target.
 		/// </summary>
 		private DependencyObject? _focusTarget;
@@ -2036,9 +2031,6 @@ namespace Microsoft.UI.Xaml.Input
 
 				if (pAP != null)
 				{
-					_focusedAutomationPeer = pAP;
-					// Also update the static focused peer so HasKeyboardFocusImpl() returns true.
-					// In WinUI this is kept coherent via m_tpAP; in Uno we sync explicitly here.
 					SetFocusedAutomationPeer(pAP);
 					var apToRaiseEvent = pAP.EventsSource ?? pAP;
 					apToRaiseEvent.RaiseAutomationEvent(AutomationEvents.AutomationFocusChanged);
@@ -2047,7 +2039,6 @@ namespace Microsoft.UI.Xaml.Input
 
 			if (pAP == null)
 			{
-				_focusedAutomationPeer = null;
 				SetFocusedAutomationPeer(null);
 			}
 		}
