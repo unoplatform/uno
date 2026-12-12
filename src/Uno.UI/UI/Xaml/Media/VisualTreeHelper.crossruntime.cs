@@ -17,7 +17,7 @@ namespace Microsoft.UI.Xaml.Media
 
 				if (currentPosition != -1)
 				{
-					parentElement.RemoveChild(oldView);
+					parentElement.RemoveChildAt(currentPosition, oldView);
 
 					parentElement.AddChild(newView, currentPosition);
 				}

@@ -1112,16 +1112,42 @@ namespace Microsoft.UI.Xaml.Controls
 					&& args.NewItems.Count == 1)
 				{
 					var index = args.NewStartingIndex;
-					var container = ItemsPanelRoot.Children[index];
-					LocalCleanupContainer(container);
+					var oldContainer = ItemsPanelRoot.Children[index];
+					LocalCleanupContainer(oldContainer);
 
-					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
+					// An item set to itself that is its own container stays where it is; otherwise the old container leaves
+					// before the new one is prepared, so an element item it presented is free for the new one.
+					var container = GetContainerForIndex(index);
+					if (ReferenceEquals(container, oldContainer))
+					{
+						PrepareContainerForIndex(container, index);
+					}
+					else
+					{
+						ItemsPanelRoot.Children.RemoveAt(index);
+						PrepareContainerForIndex(container, index);
+						ItemsPanelRoot.Children.Insert(index, (UIElement)container);
+					}
+
 					RequestLayoutPartial();
 					return;
 				}
 			}
 
 			// Generic implementation when fast paths cannot be used (e.g. when the ItemsSource is assigned)
+
+			// An element item has one parent: a container that presents one lets go of it before the new containers are
+			// prepared, as WinUI's generator removes containers before it adds new ones.
+			HashSet<DependencyObject> cleanedUp = null;
+			foreach (var child in ItemsPanelRoot.Children)
+			{
+				if (child is ContentControl { IsOwnContainer: false, Content: UIElement }
+					or ContentPresenter { IsOwnContainer: false, Content: UIElement })
+				{
+					LocalCleanupContainer(child);
+					(cleanedUp ??= new()).Add(child);
+				}
+			}
 
 			var containers =
 				(GetItems() ?? Enumerable.Empty<object>())
@@ -1132,7 +1158,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 			foreach (var removed in results.Removed)
 			{
-				LocalCleanupContainer(removed);
+				if (cleanedUp?.Contains(removed) != true)
+				{
+					LocalCleanupContainer(removed);
+				}
 			}
 
 			RequestLayoutPartial();

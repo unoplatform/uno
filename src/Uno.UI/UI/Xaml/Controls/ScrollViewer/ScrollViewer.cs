@@ -930,7 +930,14 @@ namespace Microsoft.UI.Xaml.Controls
 
 
 			var scpTemplatePart = GetTemplateChild(Parts.WinUI3.Scroller) ?? GetTemplateChild(Parts.Uwp.ScrollContentPresenter);
+			var previousPresenter = _presenter;
 			_presenter = scpTemplatePart as _ScrollContentPresenter;
+
+			if (previousPresenter is not null && previousPresenter != _presenter)
+			{
+				// The previous template's presenter lets go of the content, which the new one presents.
+				previousPresenter.Content = null;
+			}
 
 			_isTemplateApplied = _presenter != null;
 

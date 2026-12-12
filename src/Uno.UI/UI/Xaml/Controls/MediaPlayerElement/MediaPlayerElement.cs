@@ -186,6 +186,8 @@ namespace Microsoft.UI.Xaml.Controls
 					ApplicationView.GetForWindowId(XamlRoot.HostWindow.AppWindow.Id).TryEnterFullScreenMode();
 
 					_mediaPlayerPresenter?.RequestFullScreen();
+					// The layout root leaves this element for the full window root, and comes back on exit.
+					_layoutRoot?.RemoveFromParentElement();
 					XamlRoot.VisualTree.FullWindowMediaRoot.DisplayFullscreen(_layoutRoot);
 				}
 				else
@@ -194,7 +196,10 @@ namespace Microsoft.UI.Xaml.Controls
 					XamlRoot.VisualTree.FullWindowMediaRoot.DisplayFullscreen(null);
 
 #if __SKIA__
-					this.AddChild(_layoutRoot);
+					if (_layoutRoot is { IsChildOfElement: false })
+					{
+						this.AddChild(_layoutRoot);
+					}
 					_mediaPlayerPresenter?.ExitFullScreen();
 #else
 					_mediaPlayerPresenter?.ExitFullScreen();

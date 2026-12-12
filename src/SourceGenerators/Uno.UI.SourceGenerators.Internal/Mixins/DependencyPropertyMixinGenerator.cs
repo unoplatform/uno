@@ -72,7 +72,11 @@ public sealed class DependencyPropertyMixinGenerator : IIncrementalGenerator
 					sb.AppendLine($"\t\t\t\ttypeof({cls.Name}),");
 					sb.AppendLine($"\t\t\t\tnew FrameworkPropertyMetadata(");
 					sb.AppendLine($"\t\t\t\t\tdefaultValue: {GetBoxedDefaultValue(dp.PropertyType, dp.DefaultValue)},");
-					sb.AppendLine($"\t\t\t\t\toptions: FrameworkPropertyMetadataOptions.{dp.FrameworkPropertyOption},");
+					sb.AppendLine($"\t\t\t\t\toptions: FrameworkPropertyMetadataOptions.{string.Join(" | FrameworkPropertyMetadataOptions.", dp.FrameworkPropertyOptions)},");
+					if (dp.CoerceValueCallback is { } coerceValueCallback)
+					{
+						sb.AppendLine($"\t\t\t\t\tcoerceValueCallback: {coerceValueCallback},");
+					}
 					sb.AppendLine($"\t\t\t\t\tpropertyChangedCallback: (s, e) => (({cls.Name})s)?.On{dp.Name}Changed(({dp.PropertyType})e.OldValue, ({dp.PropertyType})e.NewValue)");
 					sb.AppendLine($"\t\t\t\t)");
 					sb.AppendLine($"\t\t\t);");
@@ -193,16 +197,18 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 		public string DefaultValue { get; }
 		public string Condition { get; }
 		public string Modifier { get; }
-		public string FrameworkPropertyOption { get; }
+		public string[] FrameworkPropertyOptions { get; }
+		public string? CoerceValueCallback { get; }
 
-		public PropertyDefinition(string name, string propertyType, string defaultValue, string condition = "true", string modifier = "", string frameworkPropertyOption = "None")
+		public PropertyDefinition(string name, string propertyType, string defaultValue, string condition = "true", string modifier = "", string[]? frameworkPropertyOptions = null, string? coerceValueCallback = null)
 		{
+			CoerceValueCallback = coerceValueCallback;
 			Name = name;
 			PropertyType = propertyType;
 			DefaultValue = defaultValue;
 			Condition = condition;
 			Modifier = string.IsNullOrEmpty(modifier) ? "" : modifier + " ";
-			FrameworkPropertyOption = frameworkPropertyOption;
+			FrameworkPropertyOptions = frameworkPropertyOptions ?? new[] { "None" };
 		}
 	}
 
@@ -219,10 +225,10 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 				new PropertyDefinition("BackgroundSizing", "BackgroundSizing", "default"),
 				new PropertyDefinition("HorizontalContentAlignment", "HorizontalAlignment",
 					"HorizontalAlignment.Center",
-					frameworkPropertyOption: "AffectsArrange"),
+					frameworkPropertyOptions: new[] { "AffectsArrange" }),
 				new PropertyDefinition("VerticalContentAlignment", "VerticalAlignment",
 					"VerticalAlignment.Center",
-					frameworkPropertyOption: "AffectsArrange"),
+					frameworkPropertyOptions: new[] { "AffectsArrange" }),
 			}),
 			new ClassDefinition("ComboBox", "true", "public", new[]
 			{
@@ -236,9 +242,9 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 			new ClassDefinition("ListViewBase", "true", "public", new[]
 			{
 				new PropertyDefinition("Header", "object", "null"),
-				new PropertyDefinition("HeaderTemplate", "DataTemplate", "null", frameworkPropertyOption: "ValueDoesNotInheritDataContext"),
+				new PropertyDefinition("HeaderTemplate", "DataTemplate", "null", frameworkPropertyOptions: new[] { "ValueDoesNotInheritDataContext" }),
 				new PropertyDefinition("Footer", "object", "null"),
-				new PropertyDefinition("FooterTemplate", "DataTemplate", "null", frameworkPropertyOption: "ValueDoesNotInheritDataContext"),
+				new PropertyDefinition("FooterTemplate", "DataTemplate", "null", frameworkPropertyOptions: new[] { "ValueDoesNotInheritDataContext" }),
 				new PropertyDefinition("SelectionMode", "ListViewSelectionMode", "ListViewSelectionMode.Single"),
 				new PropertyDefinition("IsItemClickEnabled", "bool", "false"),
 				new PropertyDefinition("DataFetchSize", "double", "3d"),
@@ -302,7 +308,8 @@ using Microsoft.UI.Xaml.Controls.Primitives;";
 			new ClassDefinition("Popup", "true", "public", new[]
 			{
 				new PropertyDefinition("IsOpen", "bool", "false"),
-				new PropertyDefinition("Child", "UIElement", "null", frameworkPropertyOption: "ValueInheritsDataContext"),
+				// Rejects an element that is already a child before the property changes, as Border.Child does.
+				new PropertyDefinition("Child", "UIElement", "null", frameworkPropertyOptions: new[] { "ValueInheritsDataContext", "CoerceOnlyWhenChanged" }, coerceValueCallback: "global::Microsoft.UI.Xaml.UIElement.CoerceContentElement"),
 				new PropertyDefinition("IsLightDismissEnabled", "bool", "false"),
 			}),
 		}),

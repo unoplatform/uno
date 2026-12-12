@@ -50,6 +50,15 @@ partial class ToolTipService
 			if (objectIn is FrameworkElement frameworkElement)
 			{
 				var objectInParent = objectIn.GetParent();
+				if (objectInParent is ContentPresenter presenter
+					&& presenter.GetTemplatedParent() is ToolTip presentingToolTip
+					&& ReferenceEquals(presentingToolTip.Content, objectIn))
+				{
+					// Uno specific: once the ToolTip's template presents the element, the template's ContentPresenter is its
+					// parent here, where WinUI's logical parent is still the ToolTip.
+					objectInParent = presentingToolTip;
+				}
+
 				if (objectInParent is ToolTip parentToolTip)
 				{
 					// Uno specific: shared by more than one owner, so it must no longer be reused in place.

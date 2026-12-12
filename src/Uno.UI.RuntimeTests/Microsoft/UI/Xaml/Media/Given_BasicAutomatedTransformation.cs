@@ -3,6 +3,8 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using Uno.UI.RuntimeTests.Helpers;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using static Private.Infrastructure.TestServices;
 
@@ -193,6 +195,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 
 		private async Task<RawBitmap> Arrange(FrameworkElement SUT)
 		{
+			// The host is shown alone, so it leaves the page it was declared in first.
+			((Panel)VisualTreeHelper.GetParent(SUT)).Children.Remove(SUT);
 			await UITestHelper.Load(SUT);
 			var result = await UITestHelper.ScreenShot(SUT);
 			await WindowHelper.WaitForIdle();

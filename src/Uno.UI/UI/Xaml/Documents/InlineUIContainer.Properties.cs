@@ -27,7 +27,9 @@ partial class InlineUIContainer
 			typeof(InlineUIContainer),
 			new FrameworkPropertyMetadata(
 				defaultValue: null,
-				propertyChangedCallback: (s, e) => ((InlineUIContainer)s).OnChildChanged(e.NewValue as UIElement)
+				options: FrameworkPropertyMetadataOptions.CoerceOnlyWhenChanged,
+				propertyChangedCallback: (s, e) => ((InlineUIContainer)s).OnChildChanged(e.NewValue as UIElement),
+				coerceValueCallback: UIElement.CoerceContentElement
 			)
 		);
 

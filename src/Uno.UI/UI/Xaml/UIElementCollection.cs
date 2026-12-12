@@ -23,8 +23,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public void Insert(int index, UIElement item)
 		{
-			item.SetParent(_owner);
-
 			InsertCore(index, item);
 			OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item, index));
 		}
@@ -42,10 +40,7 @@ namespace Microsoft.UI.Xaml.Controls
 			get { return GetAtIndexCore(index); }
 			set
 			{
-				value.SetParent(_owner);
-
 				var previousItem = SetAtIndexCore(index, value);
-				previousItem.SetParent(null);
 
 				OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, value, previousItem, index));
 			}
@@ -57,10 +52,6 @@ namespace Microsoft.UI.Xaml.Controls
 
 		public void Add(UIElement item)
 		{
-#if !__CROSSRUNTIME__ // SetParent is already called in AddCore and calling it here messes up the check inside AddCore for a preexisting parent. VerifyNavigationViewItemToolTipPaneDisplayMode (in DEBUG) fails otherwise because Enter is called multiple times on the same element
-			item.SetParent(_owner);
-#endif
-
 			AddCore(item);
 			OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, item));
 		}

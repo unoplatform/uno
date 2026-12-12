@@ -101,8 +101,9 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			typeof(ContentPresenter),
 			new FrameworkPropertyMetadata(
 				defaultValue: null,
-				options: FrameworkPropertyMetadataOptions.AffectsMeasure,
-				propertyChangedCallback: (s, e) => ((ContentPresenter)s)?.OnContentChanged(e.OldValue, e.NewValue)
+				options: FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.CoerceOnlyWhenChanged,
+				propertyChangedCallback: (s, e) => ((ContentPresenter)s)?.OnContentChanged(e.OldValue, e.NewValue),
+				coerceValueCallback: CoerceContentElement
 			)
 		);
 
@@ -979,6 +980,39 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 	}
 
+	/// <summary>
+	/// The Content to show as the root, when it is an element no other element has taken: after this presenter released it
+	/// (<see cref="TryReleaseContentElement"/>), it shows nothing rather than claim it back when it is shown again.
+	/// </summary>
+	private View PresentableContentView
+	{
+		get
+		{
+			if (Content is not View view)
+			{
+				return null;
+			}
+
+			var parent = view.GetParentElement();
+			return parent is null || parent == this ? view : null;
+		}
+	}
+
+	/// <summary>
+	/// WinUI CContentPresenter::PerformEmergencyInvalidation: outside the live tree, a presenter gives up the element it
+	/// presents as its Content when another parent claims it.
+	/// </summary>
+	internal bool TryReleaseContentElement(UIElement element)
+	{
+		if (IsActiveInVisualTree || !ReferenceEquals(_contentTemplateRoot, element) || !ReferenceEquals(Content, element))
+		{
+			return false;
+		}
+
+		ContentTemplateRoot = null;
+		return true;
+	}
+
 	public void UpdateContentTemplateRoot()
 	{
 		if (Visibility == Visibility.Collapsed)
@@ -1012,7 +1046,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		if (!object.Equals(dataTemplate, _dataTemplateUsedLastUpdate))
 		{
 			_dataTemplateUsedLastUpdate = dataTemplate;
-			ContentTemplateRoot = dataTemplate?.LoadContentCached(this) ?? Content as View;
+			ContentTemplateRoot = dataTemplate?.LoadContentCached(this) ?? PresentableContentView;
 			if (ContentTemplateRoot != null)
 			{
 				IsUsingDefaultTemplate = false;
@@ -1028,10 +1062,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			SetContentTemplateRootToPlaceholder();
 		}
 
-		if (ContentTemplateRoot == null && Content is View contentView && dataTemplate == null)
+		if (ContentTemplateRoot == null && PresentableContentView is { } contentView && dataTemplate == null)
 		{
 			// No template and Content is a View, set it directly as root
-			ContentTemplateRoot = contentView as View;
+			ContentTemplateRoot = contentView;
 		}
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;

@@ -68,7 +68,7 @@ namespace Uno.UI
 			/// Enable a mode that simplifies accessibility by automatically grouping accessible elements into top-level accessible elements. The default value is false.
 			/// </summary>
 			/// <remarks>
-			/// When enabled, the accessibility name of top-level accessible elements (elements that return a non-null AutomationPeer in <see cref="UIElement.OnCreateAutomationPeer()"/> and/or have <see cref="AutomationProperties.Name" /> set to a non-empty string)
+			/// When enabled, the accessibility name of top-level accessible elements (elements that return a non-null AutomationPeer in <see cref="Microsoft.UI.Xaml.UIElement.OnCreateAutomationPeer()"/> and/or have <see cref="AutomationProperties.Name" /> set to a non-empty string)
 			/// will be an aggregate of the accessibility name of all child accessible elements.
 			///
 			/// For example, if you have a <see cref="Button"/> that contains 3 <see cref="TextBlock"/> "A" "B" "C", the accessibility name of the <see cref="Button"/> will be "A, B, C".
@@ -423,6 +423,22 @@ namespace Uno.UI
 			public static int ShowDelay { get; set; } = 1000;
 
 			public static int ShowDuration { get; set; } = 5000;
+		}
+
+		public static class UIElement
+		{
+			/// <summary>
+			/// Whether adding an element that another element already has as a child (to a panel's <c>Children</c>, to an
+			/// <c>ItemsControl</c>'s <c>Items</c>, or to a content property such as <c>Border.Child</c> or <c>ContentControl.Content</c>)
+			/// throws, as it does on WinUI. Defaults to true.
+			/// </summary>
+			/// <remarks>
+			/// This is a way out while an app fixes code that relied on the old behavior. When false, the element moves from its
+			/// old parent to the new one instead of throwing, and a warning is logged once per element type. An element can
+			/// show in one place only, so fix the code (remove the element from its parent first, or create a new one) rather
+			/// than keep this off.
+			/// </remarks>
+			public static bool ThrowWhenElementAlreadyHasParent { get; set; } = true;
 		}
 
 		public static class WebView2

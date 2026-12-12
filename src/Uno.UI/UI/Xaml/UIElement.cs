@@ -1600,27 +1600,16 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			var currentParent = child.GetParent() as UIElement;
-
-			// Remove child from current parent, if any
-			if (currentParent != this && currentParent != null)
-			{
-				// ---IMPORTANT---
-				// This behavior is different than UWP:
-				// On UWP the behavior would be to throw an "Element already has a logical parent" exception.
-
-				// It is done here to align Wasm with Android and iOS where the control is
-				// simply "moved" when attached to another parent.
-
-				// This could lead to "child kidnapping", like the one happening in ComboBox & ComboBoxItem
-
-				this.Log().Info($"{this}.AddChild({child}): Removing child {child} from its current parent {currentParent}.");
-				currentParent.RemoveChild(child);
-			}
+			// An element has one parent: one that is already listed somewhere (here included) is rejected before anything
+			// changes, as WinUI's children collection does (CDOCollection::PreAddToCollection). A caller moving it removes
+			// it from its parent first.
+			EnsureCanBeChild(child, isContentProperty: false);
 
 			child.SetParent(this);
 
-			if (index is { } actualIndex && actualIndex != _children.Count)
+			// (With FeatureConfiguration.UIElement.ThrowWhenElementAlreadyHasParent off, EnsureCanBeChild may have moved the child
+			// out of this element, leaving the index past the end.)
+			if (index is { } actualIndex && actualIndex < _children.Count)
 			{
 				var currentVisual = _children[actualIndex];
 				_children.Insert(actualIndex, child);
@@ -1694,30 +1683,73 @@ namespace Microsoft.UI.Xaml
 
 		internal bool RemoveChild(UIElement child)
 		{
-			if (_children.Remove(child))
+			var index = IndexOfChild(child);
+			if (index < 0)
 			{
-				TrackStubChild(child, -1);
-				UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
-				InnerRemoveChild(child);
-
-				// Force a new measure of this element
-				InvalidateMeasure();
-
-				return true;
+				return false;
 			}
 
-			return false;
+			RemoveChildAtCore(index);
+			return true;
+		}
+
+		/// <summary>
+		/// Removes <paramref name="child"/>, expected at <paramref name="index"/>: without searching for it when it is there.
+		/// </summary>
+		internal void RemoveChildAt(int index, UIElement child)
+		{
+			if ((uint)index < (uint)_children.Count && ReferenceEquals(_children[index], child))
+			{
+				RemoveChildAtCore(index);
+			}
+			else
+			{
+				RemoveChild(child);
+			}
+		}
+
+		// Children are mostly removed at either end (a list recycling its containers, a stack of popups, a content swap).
+		private int IndexOfChild(UIElement child)
+		{
+			var children = _children;
+			var last = children.Count - 1;
+			if (last >= 0)
+			{
+				if (ReferenceEquals(children[0], child))
+				{
+					return 0;
+				}
+
+				if (ReferenceEquals(children[last], child))
+				{
+					return last;
+				}
+			}
+
+			return children.IndexOf(child);
+		}
+
+		private void RemoveChildAtCore(int index)
+		{
+			var child = _children[index];
+			_children.RemoveAt(index);
+			TrackStubChild(child, -1);
+			UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
+			InnerRemoveChild(child, index);
+
+			// Force a new measure of this element
+			InvalidateMeasure();
 		}
 
 		internal UIElement ReplaceChild(int index, UIElement child)
 		{
 			var previous = _children[index];
 
-			if (!ReferenceEquals(child, previous))
-			{
-				RemoveChild(previous);
-				AddChild(child, index);
-			}
+			// Before the previous child goes; WinUI rejects the element even when it is the one at this index.
+			EnsureCanBeChild(child, isContentProperty: false);
+
+			RemoveChildAt(index, previous);
+			AddChild(child, index);
 
 			return previous;
 		}
@@ -1748,12 +1780,21 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		private void InnerRemoveChild(UIElement child)
+		/// <param name="index">The index the child had among the children, or -1 if unknown.</param>
+		private void InnerRemoveChild(UIElement child, int index = -1)
 		{
 			child.SetParent(null);
-			if (Visual != null)
+			if (Visual is { } visual)
 			{
-				Visual.Children.Remove(child.Visual);
+				// A child's visual sits at its index among the children, unless other visuals were inserted below them
+				// (counted by the difference of the counts) or between them: the search covers that.
+				var visuals = visual.Children;
+				if (index < 0
+					|| !(visuals.RemoveIfAt(child.Visual, index)
+						|| visuals.RemoveIfAt(child.Visual, index + visuals.Count - _children.Count - 1)))
+				{
+					visuals.Remove(child.Visual);
+				}
 			}
 			OnChildRemoved(child);
 		}

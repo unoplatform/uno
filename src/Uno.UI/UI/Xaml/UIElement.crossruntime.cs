@@ -39,6 +39,156 @@ namespace Microsoft.UI.Xaml
 		// Lets VisualTreeHelper index _children directly while no x:Load placeholder is in it (nearly always).
 		internal int _elementStubChildrenCount;
 
+		/// <summary>
+		/// The element that lists this one among its children, if any. Within Uno, only <see cref="AddChild"/> parents an
+		/// element's visual to another element's visual (and <see cref="RemoveChild"/> or <see cref="ClearChildren"/> takes it
+		/// out), so a null visual parent, the common case, answers with one field read.
+		/// </summary>
+		/// <remarks>
+		/// A parent that was garbage-collected without removing its children no longer holds anything: its visual, which
+		/// this one still references, is let go here (as WinUI's collection destructor clears its children's association).
+		/// </remarks>
+		internal UIElement GetParentElement()
+		{
+			if (_visual?.Parent is not { } parentVisual)
+			{
+				return null;
+			}
+
+			if (parentVisual.Owner is { } owner)
+			{
+				if (owner.Target is UIElement parent)
+				{
+					return parent;
+				}
+
+				if (!owner.IsAlive)
+				{
+					parentVisual.Children.Remove(_visual);
+				}
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// Whether an element lists this one among its children (see <see cref="GetParentElement"/>).
+		/// </summary>
+		internal bool IsChildOfElement => GetParentElement() is not null;
+
+		/// <summary>
+		/// Removes this element from the element that lists it among its children, if any: the first step of moving it
+		/// to another parent.
+		/// </summary>
+		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+
+		/// <summary>
+		/// Makes sure <paramref name="child"/> can be given a parent, as WinUI checks an element's association before a
+		/// collection (CDOCollection::PreAddToCollection) or a content property (CDependencyObject::VerifyCanAssociate)
+		/// accepts it. An element that another element still lists among its children is rejected, before anything changes;
+		/// a caller moving it removes it from its parent first. Every rejection goes through here.
+		/// </summary>
+		/// <param name="isContentProperty">Whether a content property (rather than a collection) takes the element: WinUI
+		/// reports E_INVALIDARG then, and E_NER_INVALID_OPERATION otherwise.</param>
+		internal static void EnsureCanBeChild(UIElement child, bool isContentProperty)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is not { } parent)
+			{
+				return;
+			}
+
+			// A parent outside the live tree lets go of the element, so the answer doesn't depend on whether a garbage collection
+			// ran: on WinUI a view of a dropped page is rejected until its old parent is collected, and accepted after
+			// (measured). Uno accepts it either way, unless an ItemsControl still lists it: that list is alive, as WinUI
+			// rejects then, and would claim the element back when it regenerates its containers.
+			if (!parent.IsActiveInVisualTree && !IsListedByItemsControl(child, parent))
+			{
+				// WinUI CContentPresenter::PerformEmergencyInvalidation: a presenter outside the live tree gives up the content
+				// it presents. (Uno's presenter shows its content as soon as Content is set, where WinUI's waits for the tree,
+				// so this also covers a presenter that was never shown.)
+				if (parent is not ContentPresenter presenter || !presenter.TryReleaseContentElement(child))
+				{
+					parent.RemoveChild(child);
+				}
+
+				return;
+			}
+
+			if (!FeatureConfiguration.UIElement.ThrowWhenElementAlreadyHasParent)
+			{
+				MoveFromParentElement(child, parent);
+				return;
+			}
+
+			Exception error = isContentProperty
+				? new ArgumentException("Element is already the child of another element.", "value")
+				: new COMException("Element is already the child of another element.", unchecked((int)0x800F1000));
+			error.Data[AlreadyChildErrorKey] = true;
+			throw error;
+		}
+
+		// Whether the ItemsControl whose items host holds the element (as its own container, or within one) lists it.
+		private static bool IsListedByItemsControl(UIElement child, UIElement parent)
+		{
+			for (var current = parent; current is not null; current = current.GetParentElement())
+			{
+				if (current is Panel { IsItemsHost: true } host)
+				{
+					return host.ItemsOwner is { } owner && owner.IndexFromItem(child) >= 0;
+				}
+			}
+
+			return false;
+		}
+
+		private static HashSet<Type> _typesMovedFromParent;
+
+		// FeatureConfiguration.UIElement.ThrowWhenElementAlreadyHasParent off: the element moves, as before Uno threw.
+		private static void MoveFromParentElement(UIElement child, UIElement parent)
+		{
+			if ((_typesMovedFromParent ??= new()).Add(child.GetType()) && _log.IsEnabled(LogLevel.Warning))
+			{
+				_log.LogWarning(
+					$"A {child.GetType()} that already has a parent ({parent.GetType()}) was added to another element: it was moved, because " +
+					"FeatureConfiguration.UIElement.ThrowWhenElementAlreadyHasParent is false. WinUI throws here; remove the element from its " +
+					"parent first. This is logged once per element type.");
+			}
+
+			parent.RemoveChild(child);
+		}
+
+		private const string AlreadyChildErrorKey = "Uno.UI.ElementAlreadyChild";
+
+		/// <summary>
+		/// Whether <paramref name="error"/> is a rejection from <see cref="EnsureCanBeChild"/>.
+		/// </summary>
+		internal static bool IsAlreadyChildError(Exception error) => error.Data.Contains(AlreadyChildErrorKey);
+
+		/// <summary>
+		/// The coercion of a content property: rejects an element that already has a parent (<see cref="EnsureCanBeChild"/>),
+		/// so the property keeps its value when it throws.
+		/// </summary>
+		/// <remarks>
+		/// Coercion runs at every precedence, so an element set below a value that wins (a Style value under a local one)
+		/// is checked too, and rejected if it has a parent, though it would not be shown.
+		/// </remarks>
+		internal static object CoerceContentElement(DependencyObject owner, object baseValue, DependencyPropertyValuePrecedences precedence)
+		{
+			// Uno specific: a ComboBox's selection box borrows the selected element from its item, which keeps it as its
+			// content (the item's template presenter shows it again once the box gives it back).
+			if (baseValue is UIElement element
+				&& element.GetParentElement() is ContentPresenter selectionBox
+				&& selectionBox.GetTemplatedParent() is ComboBox comboBox
+				&& comboBox.IsSelectionBox(selectionBox)
+				&& (owner is ComboBoxItem || owner is ContentPresenter presenter && presenter.GetTemplatedParent() is ComboBoxItem))
+			{
+				return baseValue;
+			}
+
+			EnsureCanBeChild(baseValue as UIElement, isContentProperty: true);
+			return baseValue;
+		}
+
 		// Even if this a concept of FrameworkElement, the loaded state is handled by the UIElement in order to avoid
 		// to cast to FrameworkElement each time a child is added or removed.
 		internal bool IsLoaded { get; set; }

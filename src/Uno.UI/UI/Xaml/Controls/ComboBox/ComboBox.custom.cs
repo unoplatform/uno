@@ -34,6 +34,12 @@ public partial class ComboBox : Selector
 
 	internal Popup? GetPopup() => m_tpPopupPart;
 	private ContentPresenter? _contentPresenter;
+
+	/// <summary>
+	/// Whether <paramref name="presenter"/> is the selection box, which shows the selected element item itself, borrowed
+	/// from its item in the dropdown (UpdateContentPresenter and RestoreSelectedItem move it).
+	/// </summary>
+	internal bool IsSelectionBox(ContentPresenter presenter) => ReferenceEquals(_contentPresenter, presenter);
 	private TextBlock? _placeholderTextBlock;
 	private ContentPresenter? m_tpHeaderContentPresenterPart;
 	private Border? m_tpDropDownOverlayPart;
@@ -307,6 +313,13 @@ public partial class ComboBox : Selector
 					// Keep track of the former parent, so we can put the item back when the dropdown is shown
 					_selectionParentInDropdown = (itemView.GetVisualTreeParent() as IWeakReferenceProvider)?.WeakReference;
 				}
+
+				if (itemView.GetVisualTreeParent() != _contentPresenter)
+				{
+					// The view moves from its item in the dropdown to the selection box (RestoreSelectedItem puts it back):
+					// an element has one parent, so it leaves the item first.
+					itemView.RemoveFromParentElement();
+				}
 			}
 			else
 			{
@@ -373,6 +386,7 @@ public partial class ComboBox : Selector
 			&& comboBoxItem?.Content == selectionView
 			&& selectionView.GetVisualTreeParent() != dropdownParent)
 		{
+			selectionView.RemoveFromParentElement();
 			dropdownParent.AddChild(selectionView);
 		}
 	}
