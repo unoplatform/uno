@@ -1331,21 +1331,32 @@ partial class ItemsView
 		{
 			if (TryGetElement(index) is { } element)
 			{
+				// Uno specific: WinUI increments the count after SetFocus, because it raises BringIntoViewRequested
+				// asynchronously. Uno raises it synchronously from SetFocus, so OnScrollViewBringingIntoView would run
+				// before the increment and the count would never go back to 0.
+				bool expectsNavigationKeyBringIntoView = expectBringIntoView && m_scrollView is not null;
+
+				if (expectsNavigationKeyBringIntoView)
+				{
+					m_navigationKeyBringIntoViewPendingCount++;
+
+					//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_STR_INT, METH_NAME, this, L"m_navigationKeyBringIntoViewPendingCount incremented", m_navigationKeyBringIntoViewPendingCount);
+				}
+
 				bool success = CppWinRTHelpers.SetFocus(element, focusState);
 
 				//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_STR_INT_INT, METH_NAME, this, L"index", index, success);
+
+				if (!success && expectsNavigationKeyBringIntoView && m_navigationKeyBringIntoViewPendingCount > 0)
+				{
+					m_navigationKeyBringIntoViewPendingCount--;
+				}
 
 				if (success)
 				{
 					if (m_scrollView is { } scrollView)
 					{
-						if (expectBringIntoView)
-						{
-							m_navigationKeyBringIntoViewPendingCount++;
-
-							//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_STR_INT, METH_NAME, this, L"m_navigationKeyBringIntoViewPendingCount incremented", m_navigationKeyBringIntoViewPendingCount);
-						}
-						else if (startBringIntoView)
+						if (!expectBringIntoView && startBringIntoView)
 						{
 							//ITEMSVIEW_TRACE_INFO_DBG(*this, TRACE_MSG_METH_METH, METH_NAME, this, L"UIElement::StartBringIntoView");
 
