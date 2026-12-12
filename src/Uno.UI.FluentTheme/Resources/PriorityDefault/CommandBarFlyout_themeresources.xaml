@@ -503,7 +503,8 @@
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <TextBlock x:Name="OverflowCheckGlyph" Text="&#xE73E;" Foreground="{ThemeResource CommandBarFlyoutAppBarButtonForeground}" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,4,14,4" Opacity="0" Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw" />
-              <Grid x:Name="IconAndLabelPanel" VerticalAlignment="Top">
+              <!-- UNO WORKAROUND: WinUI top-aligns this panel, so without primary labels the toggle icon sits above the AppBarButton icons (microsoft/microsoft-ui-xaml#10581). HasPrimaryLabels still sets Top. -->
+              <Grid x:Name="IconAndLabelPanel" VerticalAlignment="Center">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="*" />
                   <RowDefinition Height="Auto" />
