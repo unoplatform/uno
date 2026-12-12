@@ -35,6 +35,9 @@ internal static partial class SystemThemeHelper
 		}
 	}
 
+	static partial void CanObserveThemeChangesPlatform(ref bool result) =>
+		result = GetExtension() is not null;
+
 	static partial void ObserveThemeChangesPlatform()
 	{
 		if (GetExtension() is { } extension)
