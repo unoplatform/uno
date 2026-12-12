@@ -313,14 +313,7 @@ If your project is an executable that merely links `Uno.WinUI` as a library — 
 
 <a name="unob0028"></a>
 
-### UNOB0028: The UnoSplashScreenColor property is no longer supported, or an optional implicit package was skipped
-
-This code is reported for two unrelated causes. The text of the diagnostic tells which one applies:
-
-- A warning that the `UnoSplashScreenColor` property is no longer supported: see [The UnoSplashScreenColor property is no longer supported](#unob0028-the-unosplashscreencolor-property-is-no-longer-supported).
-- A build message, shown at `normal` verbosity or higher, that the implicit reference to a package was skipped: see [An optional implicit package was skipped](#unob0028-an-optional-implicit-package-was-skipped).
-
-#### UNOB0028: The UnoSplashScreenColor property is no longer supported
+### UNOB0028: The UnoSplashScreenColor property is no longer supported
 
 Uno Platform 7.0 removed the `UnoSplashScreenColor` property. The Uno.SDK ignores it, so the splash screen background falls back to its default (`#FFFFFF`, or the browser theme on WebAssembly). Rename it:
 
@@ -331,17 +324,6 @@ Uno Platform 7.0 removed the `UnoSplashScreenColor` property. The Uno.SDK ignore
 ```
 
 The same applies to `UnoSplashScreen` items declared by hand: use `BackgroundColor="#FFFFFF"` instead of `Color="#FFFFFF"`. See [Splash screen](xref:Uno.Development.SplashScreen) for the related `UnoSplashScreenDarkBackgroundColor` and `UnoSplashScreenDarkFile` properties.
-
-#### UNOB0028: An optional implicit package was skipped
-
-Some packages the Uno.Sdk adds implicitly are optional and only exist from a given version of their package group. `Uno.HotTesting.Reactive`, added for the `MVUX` feature in non-optimized builds, first ships with the 7.4 builds of Uno.Extensions. This message means the Uno.Extensions version resolved for your project is older than that, is a floating version or a range, or is missing from the Uno.Sdk package manifest, so the package was left out instead of being restored at a mismatched version.
-
-The rest of the build is unaffected. If you need the package:
-
-- Use an `UnoExtensionsVersion` of 7.4 or later, as an exact version, or
-- Reference the package explicitly with a version that matches your Uno.Extensions packages.
-
-To stop the Uno.Sdk from adding it at all, set `UnoDisableHotTesting` to `true`.
 
 ### UNOB0030: The SkiaRenderer Uno Feature is ignored in a library
 
@@ -418,6 +400,17 @@ To fix this, if the project relies on the native embedding of Uno.Extensions, re
 The `UnoWebGpuNative` property selects the WebGPU library that an app using the `WebGpu` Uno Feature ships on native targets: `Dawn`, the default, or `WgpuNative`. The build reports this error when the property is set to any other value, rather than silently falling back to one of them.
 
 To fix this, set `UnoWebGpuNative` to `Dawn` or `WgpuNative`, or remove it to use Dawn. See [Choosing the WebGPU library](xref:uno.features.renderer.webgpu#choosing-the-webgpu-library).
+
+### UNOB0038: An optional implicit package was skipped
+
+Some packages the Uno.Sdk adds implicitly are optional and only exist from a given version of their package group. `Uno.HotTesting.Reactive`, added for the `MVUX` feature in non-optimized builds, first ships with the 7.4 builds of Uno.Extensions. This message means the Uno.Extensions version resolved for your project is older than that, is a floating version or a range, or is missing from the Uno.Sdk package manifest, so the package was left out instead of being restored at a mismatched version.
+
+The rest of the build is unaffected. If you need the package:
+
+- Use an `UnoExtensionsVersion` of 7.4 or later, as an exact version, or
+- Reference the package explicitly with a version that matches your Uno.Extensions packages.
+
+To stop the Uno.Sdk from adding it at all, set `UnoDisableHotTesting` to `true`.
 
 ## Compiler Errors
 
