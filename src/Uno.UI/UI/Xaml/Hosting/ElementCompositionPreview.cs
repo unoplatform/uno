@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System.Linq;
+using System.Numerics;
 using Microsoft.UI.Composition;
 
 namespace Microsoft.UI.Xaml.Hosting;
@@ -75,7 +76,16 @@ public partial class ElementCompositionPreview
 #if __SKIA__
 	public static void SetIsTranslationEnabled(UIElement element, bool value)
 	{
-		element.Visual.IsTranslationEnabled = value;
+		var visual = element.Visual;
+		visual.IsTranslationEnabled = value;
+
+		// Like WinUI (CUIElement::EnsureTranslationInitialized), expose "Translation" in the property set as soon as
+		// translation is enabled, so reads and expressions see (0,0,0) before anything animates it.
+		// An existing value is kept, and the entry stays when translation is disabled, as in WinUI.
+		if (value && visual.Properties.TryGetVector3("Translation", out _) == CompositionGetValueStatus.NotFound)
+		{
+			visual.Properties.InsertVector3("Translation", Vector3.Zero);
+		}
 	}
 #endif
 }
