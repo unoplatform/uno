@@ -7,6 +7,8 @@ internal class Win32NativeWindowFactoryExtension : INativeWindowFactoryExtension
 {
 	public bool SupportsClosingCancellation => true;
 
+	public bool SupportsDispatcherShutdownMode => true;
+
 	public bool SupportsMultipleWindows => true;
 
 	public INativeWindowWrapper CreateWindow(Window window, XamlRoot xamlRoot) => new Win32WindowWrapper(window, xamlRoot);

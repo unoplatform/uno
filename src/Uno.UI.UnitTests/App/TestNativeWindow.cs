@@ -40,6 +40,8 @@ internal sealed class TestNativeWindowFactoryExtension : INativeWindowFactoryExt
 
 	public bool SupportsClosingCancellation => false;
 
+	public bool SupportsDispatcherShutdownMode => false;
+
 	public INativeWindowWrapper CreateWindow(Window window, XamlRoot xamlRoot)
 		=> new TestNativeWindowWrapper(window, xamlRoot);
 }

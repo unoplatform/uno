@@ -74,6 +74,12 @@ internal class X11WindowWrapper : NativeWindowWrapperBase
 
 	protected override void CloseCore()
 	{
+		// A Closed handler that calls Application.Exit() closes the window before its own Window.Close() gets here.
+		if (_host.Closed.IsCompleted)
+		{
+			return;
+		}
+
 		var x11Window = _host.RootX11Window;
 		if (this.Log().IsEnabled(LogLevel.Information))
 		{

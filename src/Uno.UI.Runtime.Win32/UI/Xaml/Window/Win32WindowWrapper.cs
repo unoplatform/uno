@@ -66,6 +66,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 
 	private Win32Accessibility? _accessibility;
 	private bool _rendererDisposed;
+	private bool _destroyed;
 	private bool _forcePaintOnNextEraseBkgndOrNcPaint = true;
 
 	private string? _iconPath;
@@ -283,6 +284,14 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 		{
 			typeof(Win32WindowWrapper).LogError()?.Error($"An unhandled exception was thrown while processing win32 message 0x{msg:X4}.", e);
 			return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
+		}
+		finally
+		{
+			if (msg == PInvoke.WM_NCDESTROY)
+			{
+				// The last message the window receives.
+				_hwndToWrapper.Remove(hwnd);
+			}
 		}
 	}
 
@@ -572,6 +581,7 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 	private void OnWmDestroy()
 	{
 		this.LogTrace()?.Trace($"WndProc received a {nameof(PInvoke.WM_DESTROY)} message.");
+		_destroyed = true;
 		Win32SystemThemeHelperExtension.Instance.SystemThemeChanged -= OnSystemThemeChanged;
 		if (_window is not null)
 		{
@@ -799,6 +809,13 @@ internal partial class Win32WindowWrapper : NativeWindowWrapperBase, IXamlRootHo
 
 	protected override void CloseCore()
 	{
+		// A Closed handler that calls Application.Exit() destroys the window before its own Window.Close() gets here.
+		if (_destroyed)
+		{
+			this.LogTrace()?.Trace($"Window {_hwnd.Value.ToString("X", CultureInfo.InvariantCulture)} is already destroyed.");
+			return;
+		}
+
 		this.LogInfo()?.Info($"Forcibly closing window {_hwnd.Value.ToString("X", CultureInfo.InvariantCulture)}");
 
 		StopRenderThread();

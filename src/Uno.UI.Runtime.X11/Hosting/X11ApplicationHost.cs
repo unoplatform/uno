@@ -223,6 +223,15 @@ public partial class X11ApplicationHost : UnoPlatformHost, IApplicationHost, IDi
 			Thread.Sleep(100);
 		}
 
+		// The UI thread may still run what closed the last window, such as the CoreApplication.Exiting handlers
+		// Application.Exit() raises afterwards; the process ends with this thread.
+		if (_eventLoop is not null)
+		{
+			var uiThreadDone = new TaskCompletionSource();
+			_eventLoop.Schedule(() => uiThreadDone.TrySetResult());
+			uiThreadDone.Task.Wait(TimeSpan.FromSeconds(5));
+		}
+
 		if (this.Log().IsEnabled(LogLevel.Debug))
 		{
 			this.Log().Debug($"{nameof(X11ApplicationHost)} is exiting");
