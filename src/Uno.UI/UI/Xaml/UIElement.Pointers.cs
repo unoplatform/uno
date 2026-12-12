@@ -779,15 +779,6 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		internal void CompleteGesturesOnTree()
-		{
-			this.CompleteGesture();
-			foreach (var element in VisualTreeHelper.EnumerateVisualTreeAncestors(this))
-			{
-				(element as UIElement)?.CompleteGesture();
-			}
-		}
-
 		/// <summary>
 		/// Indicates that the last pointer down processed by this element's gesture recognizer is what aborted a
 		/// coasting manipulation of this element (cf. GestureRecognizer.LastDownStoppedInertia).
