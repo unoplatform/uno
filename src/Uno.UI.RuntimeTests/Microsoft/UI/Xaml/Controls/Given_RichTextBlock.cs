@@ -52,6 +52,230 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[DataRow(14d)]
+		[DataRow(40d)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Height_Matches_One_Line(double fontSize)
+		{
+			static RichTextBlock Create(double fontSize, params Inline[] inlines)
+			{
+				var paragraph = new Paragraph();
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+
+				var richTextBlock = new RichTextBlock { FontSize = fontSize };
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			}
+
+			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
+			{
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { richTextBlock },
+				};
+				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+				return richTextBlock.ActualHeight;
+			}
+
+			var oneLine = await MeasureHeight(Create(fontSize, new Run { Text = "x" }));
+			var noBlocks = await MeasureHeight(new RichTextBlock { FontSize = fontSize });
+			var emptyParagraph = await MeasureHeight(Create(fontSize));
+			var trailingLineBreak = await MeasureHeight(Create(fontSize, new Run { Text = "x" }, new LineBreak()));
+
+			Assert.AreEqual(oneLine, noBlocks, 0.5, "No blocks");
+			Assert.AreEqual(oneLine, emptyParagraph, 0.5, "Empty paragraph");
+			Assert.AreEqual(2 * oneLine, trailingLineBreak, 0.5, "Trailing line break");
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Paragraph_Height_Uses_Paragraph_Font()
+		{
+			// The font is set on the Paragraph only; the RichTextBlock keeps its default family and size.
+			const string RobotoAsset = "ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf#Roboto";
+			const double ParagraphFontSize = 40;
+			var roboto = new FontFamily(RobotoAsset);
+
+#if HAS_UNO
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(roboto, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal), "The Roboto font failed to load.");
+#endif
+
+			static RichTextBlock Create(FontFamily paragraphFontFamily, params Inline[] inlines)
+			{
+				var paragraph = new Paragraph { FontSize = ParagraphFontSize };
+				if (paragraphFontFamily is not null)
+				{
+					paragraph.FontFamily = paragraphFontFamily;
+				}
+
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+
+				var richTextBlock = new RichTextBlock();
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			}
+
+			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
+			{
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { richTextBlock },
+				};
+				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+				return richTextBlock.ActualHeight;
+			}
+
+			try
+			{
+				var defaultFamilyLine = await MeasureHeight(Create(null, new Run { Text = "x" }));
+				var robotoLine = await MeasureHeight(Create(roboto, new Run { Text = "x" }));
+				var robotoEmpty = await MeasureHeight(Create(roboto));
+
+				// Roboto's line spacing differs from the default font's, so the check below can only pass
+				// if the empty line takes the paragraph's family, not just its size.
+				Assert.IsTrue(Math.Abs(defaultFamilyLine - robotoLine) > 1,
+					$"Expected Roboto ({robotoLine}) and the default font ({defaultFamilyLine}) to have different line heights");
+				Assert.AreEqual(robotoLine, robotoEmpty, 0.5, "Empty paragraph with its own font");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Paragraph_Font_Loads_Later()
+		{
+#if HAS_UNO
+			const float ParagraphFontSize = 40;
+
+			// Fonts are cached per uri, so a copy under a new path is guaranteed not to be loaded yet.
+			// A symbol font is used so its line height can't match whichever text font the machine falls back to.
+			var coldFontPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"uno-26395-{Guid.NewGuid():N}.ttf");
+			var fontFile = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf"));
+			await fontFile.CopyAsync(
+				await Windows.Storage.StorageFolder.GetFolderFromPathAsync(System.IO.Path.GetDirectoryName(coldFontPath)),
+				System.IO.Path.GetFileName(coldFontPath));
+			var coldFont = new FontFamily(new Uri(coldFontPath).AbsoluteUri + "#SymbolsRuntimeTest01");
+
+			try
+			{
+				// The cache entry the empty paragraph's layout reads: the fallback font until the file has loaded.
+				var (fallback, loadedTask) = Microsoft.UI.Xaml.Documents.TextFormatting.FontDetailsCache.GetFont(
+					coldFont.Source, ParagraphFontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
+				Assert.IsFalse(loadedTask.IsCompleted, "Expected the font file load to complete asynchronously");
+
+				var SUT = new RichTextBlock();
+				SUT.Blocks.Add(new Paragraph { FontFamily = coldFont, FontSize = ParagraphFontSize });
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { SUT },
+				};
+
+				SUT.UpdateLayout();
+				Assert.AreEqual(fallback.LineHeight, SUT.ActualHeight, 0.5, "Expected the fallback font's line height while the font loads");
+
+				var loaded = await loadedTask;
+				Assert.AreEqual("SymbolsRuntimeTest01", loaded.FontHandle.FamilyName);
+				Assert.IsTrue(Math.Abs(loaded.LineHeight - fallback.LineHeight) > 1,
+					$"Expected the loaded font ({loaded.LineHeight}) and the fallback ({fallback.LineHeight}) to have different line heights");
+
+				await WindowHelper.WaitFor(
+					() => Math.Abs(SUT.ActualHeight - loaded.LineHeight) < 0.5,
+					timeoutMS: 5000,
+					message: $"Expected the empty paragraph to take the loaded font's line height ({loaded.LineHeight}) once it loaded, got {SUT.ActualHeight}");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+				try
+				{
+					System.IO.File.Delete(coldFontPath);
+				}
+				catch (Exception ex)
+				{
+					// Best effort: the loaded font may keep the file open.
+					Console.WriteLine($"Failed to delete '{coldFontPath}': {ex.Message}");
+				}
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
+		public async Task When_Empty_Height_Matches_One_Line_With_Text_Scale()
+		{
+#if HAS_UNO
+			static RichTextBlock Create(params Inline[] inlines)
+			{
+				var paragraph = new Paragraph();
+				foreach (var inline in inlines)
+				{
+					paragraph.Inlines.Add(inline);
+				}
+
+				var richTextBlock = new RichTextBlock();
+				richTextBlock.Blocks.Add(paragraph);
+				return richTextBlock;
+			}
+
+			static async Task<double> MeasureHeight(RichTextBlock richTextBlock)
+			{
+				WindowHelper.WindowContent = new StackPanel
+				{
+					HorizontalAlignment = HorizontalAlignment.Left,
+					VerticalAlignment = VerticalAlignment.Top,
+					Children = { richTextBlock },
+				};
+				await WindowHelper.WaitForLoaded(richTextBlock, x => x.IsLoaded);
+				await WindowHelper.WaitForIdle();
+				return richTextBlock.ActualHeight;
+			}
+
+			var originalOverride = FeatureConfiguration.Font.TextScaleFactor;
+			try
+			{
+				var unscaledLine = await MeasureHeight(Create(new Run { Text = "x" }));
+
+				FeatureConfiguration.Font.TextScaleFactor = 1.5;
+
+				var oneLine = await MeasureHeight(Create(new Run { Text = "x" }));
+				var emptyParagraph = await MeasureHeight(Create());
+
+				Assert.IsTrue(oneLine > unscaledLine + 1, $"Expected the text scale to apply ({oneLine} vs {unscaledLine} unscaled)");
+				Assert.AreEqual(oneLine, emptyParagraph, 0.5, "Empty paragraph");
+			}
+			finally
+			{
+				FeatureConfiguration.Font.TextScaleFactor = originalOverride;
+				WindowHelper.WindowContent = null;
+			}
+#else
+			await Task.CompletedTask;
+#endif
+		}
+
+		[TestMethod]
 		public async Task When_BaselineOffset_Reflects_First_Line()
 		{
 			var SUT = new RichTextBlock { FontSize = 24 };

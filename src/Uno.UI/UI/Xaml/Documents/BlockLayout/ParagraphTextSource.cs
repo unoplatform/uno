@@ -7,9 +7,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents.RichTextServices;
+using Uno.UI.Dispatching;
 using Windows.UI.Text;
 using static Microsoft.UI.Xaml.Controls._Tracing;
 
@@ -40,6 +42,7 @@ internal sealed class ParagraphTextSource : TextSource, ISkiaParagraphSource
 	private readonly Paragraph? m_pParagraph;
 	private readonly FrameworkElement m_pContentOwner;
 	private ParagraphNode? m_pParagraphNode;
+	private Task? m_pendingDefaultFontLoad;
 
 	// Creates an instance of this ParagraphTextSource. If the owning control is
 	// a TextBlock, pContent may be null since the TextBlock acts as a paragraph in this case.
@@ -246,8 +249,41 @@ internal sealed class ParagraphTextSource : TextSource, ISkiaParagraphSource
 		return null;
 	}
 
+	// Like WinUI's LsTextLine::CalculateLineMetrics, a line with no content is as tall as a line of the
+	// paragraph's default font, not FontSize tall.
+	// TODO Uno: WinUI also applies TextLineBounds to this height (CCompositeFontFamily::GetTextLineBoundsMetrics).
 	float ISkiaParagraphSource.DefaultLineHeight
-		=> (float)((m_pContentOwner as Microsoft.UI.Xaml.Controls.RichTextBlock)?.FontSize ?? 14.0);
+	{
+		get
+		{
+			var (details, loadedTask) = BlockLayoutHelpers.GetDefaultFont(m_pParagraph, m_pContentOwner);
+			if (loadedTask.IsCompletedSuccessfully)
+			{
+				return loadedTask.Result.LineHeight;
+			}
+
+			// Like Inline.FontInfo: lay out again once the font arrives, as an empty paragraph has no run to do it.
+			if (m_pendingDefaultFontLoad != loadedTask)
+			{
+				m_pendingDefaultFontLoad = loadedTask;
+				var owner = new WeakReference<FrameworkElement>(m_pContentOwner);
+				loadedTask.ContinueWith(_ => NativeDispatcher.Main.Enqueue(() =>
+				{
+					switch (owner.TryGetTarget(out var target) ? target : null)
+					{
+						case RichTextBlock richTextBlock:
+							richTextBlock.OnFontLoaded();
+							break;
+						case TextBlock textBlock:
+							textBlock.OnFontLoaded();
+							break;
+					}
+				}));
+			}
+
+			return details.LineHeight;
+		}
+	}
 
 	float ISkiaParagraphSource.LineHeight
 	{
