@@ -458,6 +458,66 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			}
 		}
 
+		[TestMethod]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Mouse_Drags_ScrollViewer_Thumb_Then_ViewChanged_Is_Intermediate_Until_Released()
+		{
+			// WinUI (ScrollViewer::HandleVerticalScroll) raises intermediate ViewChanged events while the thumb
+			// is dragged, and the final one when it is released.
+			var SUT = new ScrollViewer
+			{
+				Width = 200,
+				Height = 300,
+				VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+				Content = new Border { Width = 180, Height = 2000, Background = new SolidColorBrush(Colors.Blue) },
+			};
+
+			var records = new List<bool>();
+			SUT.ViewChanged += (_, e) => records.Add(e.IsIntermediate);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			try
+			{
+				await UITestHelper.Load(SUT);
+
+				var scrollBar = FindTemplateChild<ScrollBar>(SUT, "VerticalScrollBar");
+				Assert.IsNotNull(scrollBar, "The ScrollViewer template should contain a VerticalScrollBar.");
+
+				// Hovering expands the bar to its mouse indicator, which is where the draggable thumb lives.
+				mouse.MoveTo(Center(scrollBar.GetAbsoluteBounds()));
+				await TestServices.WindowHelper.WaitFor(
+					() => FindTemplateChild<Thumb>(scrollBar, "VerticalThumb") is { ActualWidth: > 0, ActualHeight: > 0 },
+					message: "The vertical thumb should be laid out once the mouse hovers the scrollbar.");
+
+				var thumb = FindTemplateChild<Thumb>(scrollBar, "VerticalThumb");
+				var start = Center(thumb.GetAbsoluteBounds());
+
+				mouse.MoveTo(start);
+				mouse.Press();
+				mouse.MoveTo(new Point(start.X, start.Y + 60), steps: 20);
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(records.Count > 0, "Dragging the thumb should raise ViewChanged.");
+				CollectionAssert.DoesNotContain(records, false, "ViewChanged must stay intermediate while the thumb is still held.");
+
+				mouse.Release();
+				await TestServices.WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(SUT.VerticalOffset > 0, $"The thumb drag should scroll, but VerticalOffset is {SUT.VerticalOffset}.");
+				Assert.IsFalse(records[^1], "Releasing the thumb should raise a final, non-intermediate ViewChanged.");
+				Assert.AreEqual(1, records.Count(isIntermediate => !isIntermediate), $"Expected a single final ViewChanged, got [{string.Join(", ", records)}].");
+			}
+			finally
+			{
+				mouse.Release();
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
 		private static ScrollViewer CreateScrollViewer(ScrollBarVisibility verticalScrollBarVisibility = ScrollBarVisibility.Visible)
 			=> new ScrollViewer
 			{

@@ -1167,12 +1167,20 @@ namespace Microsoft.UI.Xaml.Controls
 			// recompute coerces toward this offset instead of snapping back to a stale programmatic one.
 			_verticalOffsetIntent = ValidateVerticalOffsetIntent(offset);
 
+			// Like WinUI (ScrollViewer::HandleVerticalScroll), a thumb drag is applied synchronously but as intermediate
+			// updates, and EndScroll raises the final ViewChanged.
 			ChangeViewCore(
 				horizontalOffset: null,
 				verticalOffset: offset,
 				zoomFactor: null,
 				disableAnimation: immediate,
-				shouldSnap: true);
+				shouldSnap: true,
+				isIntermediate: e.ScrollEventType == ScrollEventType.ThumbTrack);
+
+			if (e.ScrollEventType == ScrollEventType.EndScroll)
+			{
+				PublishFinalScrollOffsets();
+			}
 		}
 
 		private void OnHorizontalScrollBarScrolled(object sender, ScrollEventArgs e)
@@ -1200,7 +1208,13 @@ namespace Microsoft.UI.Xaml.Controls
 				verticalOffset: null,
 				zoomFactor: null,
 				disableAnimation: immediate,
-				shouldSnap: true);
+				shouldSnap: true,
+				isIntermediate: e.ScrollEventType == ScrollEventType.ThumbTrack);
+
+			if (e.ScrollEventType == ScrollEventType.EndScroll)
+			{
+				PublishFinalScrollOffsets();
+			}
 		}
 		#endregion
 
@@ -1639,7 +1653,8 @@ namespace Microsoft.UI.Xaml.Controls
 			double? verticalOffset,
 			float? zoomFactor,
 			bool disableAnimation,
-			bool shouldSnap)
+			bool shouldSnap,
+			bool isIntermediate = false)
 		{
 			if (horizontalOffset is null && verticalOffset is null && zoomFactor is null)
 			{
@@ -1651,7 +1666,7 @@ namespace Microsoft.UI.Xaml.Controls
 				AdjustOffsetsForSnapPoints(ref horizontalOffset, ref verticalOffset, zoomFactor, canBypassSingle: true);
 			}
 
-			return ChangeViewNative(horizontalOffset, verticalOffset, zoomFactor, disableAnimation);
+			return ChangeViewNative(horizontalOffset, verticalOffset, zoomFactor, disableAnimation, isIntermediate);
 		}
 
 		#region Scroll indicators visual states (Managed scroll bars only)
