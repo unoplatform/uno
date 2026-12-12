@@ -94,7 +94,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
 		public async Task When_Empty_Paragraph_Height_Uses_Paragraph_Font()
 		{
@@ -157,7 +157,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
 		public async Task When_Empty_Paragraph_Font_Loads_Later()
 		{
@@ -221,7 +221,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
 		public async Task When_Empty_Height_Matches_One_Line_With_Text_Scale()
 		{
