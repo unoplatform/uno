@@ -6,6 +6,21 @@ uid: Uno.Development.MigratingFromPreviousReleases
 
 To upgrade to the latest version of Uno Platform, [follow our guide](xref:Uno.Development.UpgradeUnoNuget).
 
+## Uno Platform 7.2
+
+### Adding an element that already has a parent throws
+
+`Panel.Children` and `ItemsControl.Items` now reject an element that still has a parent, as on WinUI: `Add`, `Insert` and the indexer throw an `InvalidOperationException`. Before, the element was moved silently.
+
+Remove the element from its old parent first, even if that parent is no longer in the visual tree:
+
+```csharp
+oldPanel.Children.Remove(element);
+newPanel.Children.Add(element);
+```
+
+This change is tracked by [issue #26954](https://github.com/unoplatform/uno/issues/26954).
+
 ## Uno Platform 7.1
 
 ### Removal of `StackLayout.DisableVirtualization`
