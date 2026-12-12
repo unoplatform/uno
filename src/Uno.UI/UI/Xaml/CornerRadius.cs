@@ -82,7 +82,7 @@ public partial struct CornerRadius : IEquatable<CornerRadius>
 #pragma warning disable UnoInternal0002
 	/// <inheritdoc />
 	public override string ToString()
-		=> "TopLeft: {0}, TopRight: {1}, BottomRight: {2}, BottomLeft: {3}".InvariantCultureFormat(TopLeft, TopRight, BottomRight, BottomLeft);
+		=> "{0},{1},{2},{3}".InvariantCultureFormat(TopLeft, TopRight, BottomRight, BottomLeft);
 
 	internal string ToStringCompact()
 		=> string.Format(CultureInfo.InvariantCulture, "[CornerRadius: {0}-{1}-{2}-{3}]", TopLeft, TopRight, BottomRight, BottomLeft);
