@@ -14,7 +14,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Input;
 public class Given_InputActivationListener
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Window_Activated_State_Is_Not_Deactivated()
 	{
 		var window = new Window();
@@ -38,7 +38,7 @@ public class Given_InputActivationListener
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Key_Window_Changes_Activation_Follows()
 	{
 		var window = new Window();

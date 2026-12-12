@@ -1020,21 +1020,16 @@ internal sealed partial class TextBoxCore
 
 		var selectionStart = SelectionStart;
 		var selectionLength = SelectionLength;
-		var currentText = Text;
+		var text = Text;
 		var adjustedClipboardText = clipboardText;
-
-		if (selectionLength > 0)
-		{
-			currentText = currentText.Remove(selectionStart, selectionLength);
-		}
 
 		if (MaxLength > 0)
 		{
-			var clipboardRangeToBePasted = Math.Max(0, Math.Min(clipboardText.Length, MaxLength - currentText.Length));
+			var clipboardRangeToBePasted = Math.Max(0, Math.Min(clipboardText.Length, MaxLength - (text.Length - selectionLength)));
 			adjustedClipboardText = clipboardText[..clipboardRangeToBePasted];
 		}
 
-		currentText = currentText.Insert(selectionStart, adjustedClipboardText);
+		var currentText = string.Concat(text.AsSpan(0, selectionStart), adjustedClipboardText, text.AsSpan(selectionStart + selectionLength));
 		PasteFromClipboardPartial(adjustedClipboardText, selectionStart, currentText);
 
 #if __SKIA__

@@ -13,6 +13,7 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 
 [TestClass]
+[PlatformSensitive]
 public partial class Given_TextBox_ContextMenuPosition
 {
 	[TestMethod]
@@ -142,7 +143,7 @@ public partial class Given_TextBox_ContextMenuPosition
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaWasm)] // Flaky on iOS Skia and Wasm Skia https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.Wasm)] // Flaky on iOS Skia and Wasm Skia https://github.com/unoplatform/uno/issues/9080
 	public async Task When_TextBox_Has_ContextFlyout_Keyboard_Trigger_Shows_Flyout()
 	{
 		var flyoutOpened = false;

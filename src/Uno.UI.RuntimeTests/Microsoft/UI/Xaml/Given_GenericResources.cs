@@ -66,7 +66,7 @@ public class Given_GenericResources
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12839")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_GridView_Default_Style_Uses_WrapPanel()
 	{
 		// ItemsWrapGrid is not implemented on Skia, so the overlay swaps in a WrapPanel.
@@ -79,7 +79,7 @@ public class Given_GenericResources
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12839")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_ScrollViewer_Implicit_Style_Is_Based_On_Default()
 	{
 		var defaultStyle = Application.Current!.Resources["DefaultScrollViewerStyle"] as Style;
@@ -93,7 +93,7 @@ public class Given_GenericResources
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/12839")]
 	// Same hosts as Given_WebView2: these have no native web view to attach.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.SkiaFrameBuffer | RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Islands | RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland)]
 	public async Task When_WebView2_Default_Template_Hosts_Native_View()
 	{
 		// CoreWebView2.GetNativeWebViewFromTemplate only attaches a native view when the first
@@ -119,7 +119,7 @@ public class Given_GenericResources
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_WebView2_On_Wayland_Has_No_Native_View()
 	{
 		var sut = new WebView2 { Width = 100, Height = 100 };

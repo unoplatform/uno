@@ -233,7 +233,7 @@ public partial class Given_MobileAccessibilityActions
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	[DataRow(2147483648d, false)]
 	[DataRow(-2147483649d, false)]
 	[DataRow(1.000000000000001, false)]
@@ -321,7 +321,7 @@ public partial class Given_MobileAccessibilityActions
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_ItemClick_Row_Is_Activated_Then_ItemClick_Is_Raised()
 	{
 		var listView = new ListView
@@ -346,7 +346,7 @@ public partial class Given_MobileAccessibilityActions
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_A_Repeated_Item_Is_Activated_Then_That_Occurrence_Is_Selected()
 	{
 		var duplicate = "Duplicate item";
@@ -379,7 +379,7 @@ public partial class Given_MobileAccessibilityActions
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_Advanced_Actions_Are_Advertised_Then_Native_Hook_Executes_Providers()
 	{
 		var control = new AdvancedActionControl { Width = 100, Height = 100 };
