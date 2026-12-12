@@ -200,7 +200,7 @@ internal sealed class Win32VulkanGraphicsContext : ISwapChain, IVulkanDeviceCont
 		return _vk.CurrentRenderTarget;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		_presented = false;
 		// No frame was acquired this tick (the compositor skipped drawing — e.g. no recorded frame yet or empty

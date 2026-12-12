@@ -19,10 +19,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// Verifies that the Android accessibility adapter records the expected
 /// <see cref="AccessibilityNativeEventRecord"/> entries and sends native signals
 /// for property changes, structure changes, and automation events.
-/// No Android types are referenced; tests run only on SkiaAndroid.
+/// No Android types are referenced; tests run only on Android.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public class Given_MobileAccessibilityEvents_Android
 {
 	private static AccessibilityNativeEventRecord[] GetAndClearEvents(XamlRoot root)

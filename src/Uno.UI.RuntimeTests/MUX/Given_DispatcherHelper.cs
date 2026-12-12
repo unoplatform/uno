@@ -6,6 +6,7 @@ using Uno.UI.Helpers.WinUI;
 namespace Uno.UI.RuntimeTests.MUX;
 
 [TestClass]
+[PlatformSensitive]
 public class Given_DispatcherHelper
 {
 	[TestMethod]

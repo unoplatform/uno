@@ -6,7 +6,7 @@ pull_request_rules:
       - base=master
 
       # All Azure builds should be green:
-      - status-success=Uno.UI - CI
+      - check-success=Uno.UI - CI
 
       # CLA check must pass:
       #- "status-success=license/cla"

@@ -67,6 +67,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[DataRow(200)]
 		[DataRow(10)]
@@ -144,6 +145,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		[RequiresScaling(1f)]
 		public async Task When_TranslateTransform_And_Clip()
@@ -1227,6 +1229,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		public async Task When_Measure_Explicitly_Called()
 		{
@@ -1300,7 +1303,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Visual_Offset_Changes_HitTest()
 		{
 			var sut = new Button
@@ -1405,7 +1408,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Element_Has_Translation_HitTest()
 		{
 			var sut = new Button()
@@ -1448,7 +1451,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Element_Has_Translation_InjectedPointer()
 		{
 			var sut = new Button()
@@ -1494,7 +1497,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Element_Has_Translation_And_Visual_Has_Offset()
 		{
 			var sut = new Button()
@@ -1538,9 +1541,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 #endif
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 		// WinUI's RenderTargetBitmap returns a 0x0 capture once a child has a non-zero Translation.Z.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Translation_On_Load()
 		{
 			var sut = new Rectangle()

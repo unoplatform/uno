@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media
 		// straight from the sfnt tables and emits them through the neutral IPathBuilder — produces the same outline
 		// the Skia backend does for the same font+glyph, for both simple and composite (accented) glyphs.
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public void Alternative_Font_Backend_Matches_Skia_Outline()
 		{
 			const float size = 64f;

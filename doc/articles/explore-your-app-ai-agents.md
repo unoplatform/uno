@@ -49,7 +49,7 @@ In other words: while traditional Uno tests are written and maintained by develo
 
 Alongside the MCPs, Uno Platform ships a catalog of agent skills — covering areas such as MVUX, navigation, Uno Toolkit controls, theming, and UI testing — installed through the `uno-platform-studio` plugin, or as standalone skill folders. Once installed, your agent selects the relevant skills automatically as it works on your prompts; no special command is required.
 
-See [Skills & Plugins](xref:Uno.PlatformStudio.Skills) for the full catalog and the installation steps for each agent.
+See [Uno Platform Studio agent plugin](xref:Uno.PlatformStudio.Plugin.Overview) for the full catalog and the installation steps for each agent.
 
 ## Sample prompts for MCP tools
 

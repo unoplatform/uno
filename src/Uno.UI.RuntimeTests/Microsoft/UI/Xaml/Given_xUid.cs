@@ -17,6 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 public class Given_xUid
 {
 	[TestMethod]
+	[PlatformSensitive]
 	public void When_xUid()
 	{
 		var SUT = new When_xUid();
@@ -29,6 +30,7 @@ public class Given_xUid
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public void When_xUid_On_Root()
 	{
 		var SUT = new When_xUid_On_Root();

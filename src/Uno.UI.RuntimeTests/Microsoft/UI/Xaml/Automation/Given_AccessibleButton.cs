@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, patterns, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleButton
 	{
 #if HAS_UNO
@@ -241,7 +242,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Button_Is_Focusable_Then_Dom_Is_Button_With_Tabindex()
 		{
 			var button = new Button { Content = "Click Me", IsTabStop = true };
@@ -263,7 +264,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Button_Is_Disabled_Then_Dom_AriaDisabled_Is_True()
 		{
 			var button = new Button { Content = "Disabled Button", IsEnabled = false };
@@ -285,7 +286,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Button_Has_AutomationName_Then_Dom_AriaLabel_Is_Set()
 		{
 			var button = new Button { Content = "Click" };
@@ -304,7 +305,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23802")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Button_With_PathIcon_And_AutomationName_Then_Dom_AriaLabel_Is_Set()
 		{
 			var button = new Button
@@ -340,7 +341,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23802")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Button_With_PathIcon_Gets_AutomationName_Then_Dom_AriaLabel_Is_Updated()
 		{
 			var button = new Button

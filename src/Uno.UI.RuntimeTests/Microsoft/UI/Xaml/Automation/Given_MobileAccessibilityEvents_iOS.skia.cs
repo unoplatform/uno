@@ -18,10 +18,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// <summary>
 /// Verifies <see cref="AccessibilityNativeEventRecord"/> entries produced by the iOS adapter
 /// for property changes, structural mutations, announcements, text changes, and selection changes.
-/// Gated to SkiaIOS; no UIKit references.
+/// Gated to IOS; no UIKit references.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_MobileAccessibilityEvents_iOS
 {
 	private static AccessibilityNativeEventRecord[] GetEvents(XamlRoot root)

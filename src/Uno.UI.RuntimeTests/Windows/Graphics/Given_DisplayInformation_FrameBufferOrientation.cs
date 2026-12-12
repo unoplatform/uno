@@ -15,7 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Graphics;
 
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaFrameBuffer)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.FrameBuffer)]
 public class Given_DisplayInformation_FrameBufferOrientation
 {
 	[TestMethod]

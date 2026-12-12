@@ -26,6 +26,7 @@ namespace Microsoft.UI.Xaml.Data
 		private ManagedWeakReference _explicitSourceStore;
 		private readonly bool _isCompiledSource;
 		private readonly bool _isElementNameSource;
+		private readonly ElementNameSubject _elementNameSubject;
 		private bool _isBindingSuspended;
 		private ValueGetterHandler _valueGetter;
 		private ValueSetterHandler _valueSetter;
@@ -51,8 +52,26 @@ namespace Microsoft.UI.Xaml.Data
 
 		private object ExplicitSource
 		{
-			get => _explicitSourceStore?.Target;
-			set => _explicitSourceStore = WeakReferencePool.RentWeakReference(this, value);
+			get => _explicitSourceStore?.TargetOrNull;
+			set
+			{
+				if (value is null)
+				{
+					// Nothing to reference: renting would still take a handle for the owner.
+					_explicitSourceStore = null;
+					return;
+				}
+
+				// ElementName bindings set the same element again on every Loaded: keep the reference rather than
+				// renting a new one each time (the replaced one isn't returned, since a path may still hold it).
+				if (_explicitSourceStore is { IsDisposed: false } current
+					&& ReferenceEquals(current.TargetOrNull, value))
+				{
+					return;
+				}
+
+				_explicitSourceStore = WeakReferencePool.RentWeakReference(this, value);
+			}
 		}
 
 		private BindingPath[] _updateSources;
@@ -72,14 +91,14 @@ namespace Microsoft.UI.Xaml.Data
 					return ExplicitSource;
 				}
 
-				return _dataContext?.Target;
+				return _dataContext?.TargetOrNull;
 			}
 			set
 			{
 				if (!_disposed &&
 					!ParentBinding.IsTemplateBinding &&
 					ExplicitSource == null &&
-					DependencyObject.AreDifferent(_dataContext?.Target, value))
+					DependencyObject.AreDifferent(_dataContext?.TargetOrNull, value))
 				{
 					var previousContext = _dataContext;
 
@@ -176,25 +195,13 @@ namespace Microsoft.UI.Xaml.Data
 					.ToArray();
 			}
 
-			if (ParentBinding.ElementNameSubject != null)
-			{
-				_isElementNameSource = true;
-			}
-			else if (ParentBinding.ElementName != null)
-			{
-				// ElementName is resolved through the ElementNameSubject set by the XAML code generator
-				// and the runtime reader. A Binding created in code with only the name set cannot be
-				// resolved yet, but it must still count as explicitly sourced so that it doesn't silently
-				// bind the name as a property path against the DataContext.
-				_isElementNameSource = true;
-
-				if (this.Log().IsEnabled(LogLevel.Warning))
-				{
-					this.Log().LogWarning(
-						$"The binding on {TargetName} sets ElementName '{ParentBinding.ElementName}' without an ElementNameSubject. " +
-						"ElementName bindings created in code are not supported yet, use the XAML syntax instead.");
-				}
-			}
+			// A Binding created in code only carries the name, so it is resolved like a name the XAML generator
+			// couldn't find in the file: through the namescopes, when the target loads. An explicit source wins, as on WinUI.
+			_elementNameSubject = ParentBinding.ElementNameSubject
+				?? (ParentBinding is { ElementName: { } elementName, Source: null, RelativeSource: null }
+					? new ElementNameSubject(isRuntimeBound: true, elementName)
+					: null);
+			_isElementNameSource = _elementNameSubject is not null;
 
 			if (!(GetWeakDataContext()?.IsAlive ?? false))
 			{
@@ -269,7 +276,7 @@ namespace Microsoft.UI.Xaml.Data
 					[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Owner and property types are kept by the generated BindableMetadata")]
 					object ConvertBack() => ParentBinding.Converter.ConvertBack(
 						value,
-						_bindingPath.ValueType,
+						ParentBinding.XBindSourceType ?? _bindingPath.ValueType,
 						ParentBinding.ConverterParameter,
 						ParentBinding.ConverterLanguage
 					);
@@ -418,13 +425,26 @@ namespace Microsoft.UI.Xaml.Data
 
 		internal void ApplyElementName()
 		{
-			if (ParentBinding.ElementNameSubject is { } elementNameSubject)
+			if (_disposed)
+			{
+				// Would rent a reference that nothing returns any more.
+				return;
+			}
+
+			if (_elementNameSubject is { } elementNameSubject)
 			{
 
 				if (elementNameSubject.IsLoadTimeBound)
 				{
 					// ElementName references in outer scopes will be resolvable on loading
 					var target = NameScope.FindInNamescopes(_view?.Target as DependencyObject, elementNameSubject.Name);
+					if (target is null
+						&& _view?.Target is UIElement { IsActiveInVisualTree: true } bindingTarget
+						&& this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+					{
+						this.Log().Debug($"ElementName [{elementNameSubject.Name}] was not found in the namescopes of [{bindingTarget}] for [{TargetPropertyDetails}].");
+					}
+
 					ExplicitSource = target;
 					ApplyExplicitSource();
 				}
@@ -432,6 +452,11 @@ namespace Microsoft.UI.Xaml.Data
 				{
 					void applySource()
 					{
+						if (_disposed)
+						{
+							return;
+						}
+
 						ExplicitSource = elementNameSubject.ElementInstance;
 						ApplyExplicitSource();
 					}
@@ -523,6 +548,11 @@ namespace Microsoft.UI.Xaml.Data
 			{
 				void applySource()
 				{
+					if (_disposed)
+					{
+						return;
+					}
+
 					ExplicitSource = sourceSubject.ElementInstance;
 					ApplyExplicitSource();
 				}
@@ -620,6 +650,14 @@ namespace Microsoft.UI.Xaml.Data
 
 		private void ApplyBinding()
 		{
+			if (_disposed)
+			{
+				// A disposed expression stays in its store's binding list, which still resumes and re-themes it.
+				// Its references are returned, so applying it now would write the fallback (or the default) into a
+				// target that another binding or a local value owns.
+				return;
+			}
+
 			var weakDataContext = GetWeakDataContext();
 			if (weakDataContext?.IsAlive ?? false)
 			{
@@ -935,9 +973,32 @@ namespace Microsoft.UI.Xaml.Data
 
 		public void Dispose()
 		{
-			_subscription.Dispose();
-			_bindingPath.Dispose();
+			// First: callbacks raised while disposing must not re-apply this expression.
 			_disposed = true;
+
+			try
+			{
+				_subscription.Dispose();
+				_bindingPath.Dispose();
+				if (_updateSources is not null)
+				{
+					foreach (var updateSource in _updateSources)
+					{
+						updateSource.Dispose();
+					}
+				}
+			}
+			finally
+			{
+				// The paths, which may have shared these references, have released them.
+				var dataContext = _dataContext;
+				_dataContext = null;
+				WeakReferencePool.ReturnWeakReference(this, dataContext);
+
+				var explicitSource = _explicitSourceStore;
+				_explicitSourceStore = null;
+				WeakReferencePool.ReturnWeakReference(this, explicitSource);
+			}
 		}
 	}
 }

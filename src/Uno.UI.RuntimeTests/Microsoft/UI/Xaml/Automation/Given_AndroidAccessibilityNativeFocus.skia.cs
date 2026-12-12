@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public class Given_AndroidAccessibilityNativeFocus
 {
 	private const int KeycodeTab = 61;

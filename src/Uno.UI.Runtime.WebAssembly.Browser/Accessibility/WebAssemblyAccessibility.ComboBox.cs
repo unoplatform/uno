@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -28,6 +29,9 @@ internal partial class WebAssemblyAccessibility
 	// (semantic tree walk consults it for every Popup it encounters). Populated lazily on
 	// DropDownOpened (the Popup may not exist at registration time) and cleared on close.
 	private readonly Dictionary<Popup, ComboBox> _comboBoxByPopup = new();
+	// aria-controls IDREF of an open dropdown's listbox, keyed by the combobox head handle. Merged into
+	// the authored ControlledPeers by UpdateRelationships, the single writer of aria-controls.
+	private readonly Dictionary<IntPtr, string> _implicitAriaControls = new();
 
 	/// <summary>
 	/// Subscribes to a ComboBox's dropdown lifecycle so its listbox region can be torn down
@@ -136,6 +140,10 @@ internal partial class WebAssemblyAccessibility
 		return true;
 	}
 
+	private static bool IsDropDownOption(UIElement element)
+		=> element is ComboBoxItem item &&
+			ItemsControl.ItemsControlFromItemContainer(item) is ComboBox { IsDropDownOpen: true };
+
 	/// <summary>
 	/// True when <paramref name="element"/> is a ComboBox whose open dropdown holds the XAML focus.
 	/// </summary>
@@ -193,11 +201,13 @@ internal partial class WebAssemblyAccessibility
 	{
 		if (_comboBoxListBoxes.TryGetValue(comboBox, out var region))
 		{
-			region.Dispose();
 			_comboBoxListBoxes.Remove(comboBox);
+			_virtualizedRegions.Remove(region);
+			_semanticParentMap.Remove(region.ContainerHandle);
+			region.Dispose();
 
-			// Drop the head's relationships to the now-removed listbox.
-			NativeMethods.UpdateAriaControls(comboBox.Visual.Handle, string.Empty);
+			// Drop the head's relationships to the now-removed listbox, keeping any authored ControlledPeers.
+			SetImplicitAriaControls(comboBox.Visual.Handle, null);
 			NativeMethods.UpdateActiveDescendant(comboBox.Visual.Handle, IntPtr.Zero);
 		}
 	}
@@ -238,18 +248,24 @@ internal partial class WebAssemblyAccessibility
 		}
 
 		var totalCount = comboBox.Items.Count;
-		var offset = GetOffsetRelativeToSemanticParent(item, region.ContainerHandle);
+		var bounds = GetSemanticElementBounds(item, region.ContainerHandle);
 		var label = item.GetOrCreateAutomationPeer()?.GetName() ?? string.Empty;
+		var selected = comboBox.AutomationPeerIsSelected(index, comboBox.ItemFromIndex(index));
 
+		// The head, not the listbox, carries this combobox's aria-activedescendant: it follows the
+		// focused option (TryActivateDropDownItem), not the selected one.
 		region.OnItemRealized(
 			item.Visual.Handle,
 			index,
 			totalCount,
-			offset.X, offset.Y,
-			item.Visual.Size.X, item.Visual.Size.Y,
+			(float)bounds.X, (float)bounds.Y,
+			(float)bounds.Width, (float)bounds.Height,
 			"option",
-			label);
-		NativeMethods.UpdateSelectionState(item.Visual.Handle, item.IsSelected);
+			label,
+			ownsSelection: true,
+			selectable: true,
+			selected,
+			active: false);
 	}
 
 	/// <summary>
@@ -293,11 +309,17 @@ internal partial class WebAssemblyAccessibility
 			label,
 			multiselectable: false);
 		_comboBoxListBoxes[comboBox] = region;
+		_virtualizedRegions.Add(region);
+
+		// The fallback listbox is attached directly to the DOM semantics root. Preserve an
+		// existing node's registered parent, otherwise position this host in root coordinates.
+		_semanticParentMap.TryAdd(itemsHost.Visual.Handle, IntPtr.Zero);
+		UpdateSemanticElementPositioning(itemsHost, _semanticParentMap[itemsHost.Visual.Handle]);
 
 		// WAI-ARIA combobox pattern: the head owns the popup listbox via aria-controls so
 		// screen readers associate the two separate DOM subtrees and aria-activedescendant
 		// can reference options that live outside the head's own subtree.
-		NativeMethods.UpdateAriaControls(comboBox.Visual.Handle, $"uno-semantics-{region.ContainerHandle}");
+		SetImplicitAriaControls(comboBox.Visual.Handle, $"uno-semantics-{region.ContainerHandle}");
 
 		if (this.Log().IsEnabled(LogLevel.Debug))
 		{
@@ -305,5 +327,41 @@ internal partial class WebAssemblyAccessibility
 		}
 
 		return region;
+	}
+
+	private void SetImplicitAriaControls(IntPtr headHandle, string? listBoxId)
+	{
+		if (listBoxId is null)
+		{
+			if (!_implicitAriaControls.Remove(headHandle))
+			{
+				return;
+			}
+		}
+		else
+		{
+			_implicitAriaControls[headHandle] = listBoxId;
+		}
+
+		if (_relationshipPeers.TryGetValue(headHandle, out var state) && state.Peer.TryGetTarget(out var peer))
+		{
+			// Re-resolve the authored relations so the written IDREFs and their cache stay in sync.
+			UpdateRelationships(peer, headHandle);
+		}
+		else
+		{
+			NativeMethods.UpdateAriaControls(headHandle, listBoxId ?? string.Empty);
+		}
+	}
+
+	private SemanticElementFactory.RelationshipIds WithImplicitAriaControls(IntPtr handle, SemanticElementFactory.RelationshipIds ids)
+	{
+		if (!_implicitAriaControls.TryGetValue(handle, out var implicitId)
+			|| ids.Controls.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(implicitId))
+		{
+			return ids;
+		}
+
+		return ids with { Controls = ids.Controls.Length == 0 ? implicitId : $"{ids.Controls} {implicitId}" };
 	}
 }

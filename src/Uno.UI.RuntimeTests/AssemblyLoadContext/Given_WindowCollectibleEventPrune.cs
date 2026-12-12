@@ -25,7 +25,7 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 // now-unreferenced collectible target within a bounded GC.Collect() loop. The mobile and browser
 // runtimes have non-deterministic/conservative GC and don't reliably reclaim it, so the assertion is
 // unreliable there. Coverage stays on desktop Skia + WinAppSDK.
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.Android)]
 public class Given_WindowCollectibleEventPrune
 {
 	[TestMethod]

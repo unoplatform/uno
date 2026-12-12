@@ -43,7 +43,7 @@ internal sealed class HeadlessSwapChain : ISwapChain
 		return _target;
 	}
 
-	public void Present() { }
+	public void Present(Windows.Foundation.Rect[]? damage) { }
 
 	public void Dispose()
 	{

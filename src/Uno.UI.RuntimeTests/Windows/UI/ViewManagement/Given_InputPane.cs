@@ -28,7 +28,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_OccludedRect_Set_Then_Focused_TextBox_Scrolled_Into_View()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom" };
@@ -68,7 +68,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Focused_TextBox_Has_Content_Below_Then_Scrolled_Above_Occlusion()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "middle" };
@@ -114,7 +114,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Field_In_Panel_Starting_Near_Occlusion_Then_Brought_Above_It()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "panel field" };
@@ -162,7 +162,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Field_Not_In_ScrollViewer_Then_Brought_Above_Occlusion()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom", VerticalAlignment = VerticalAlignment.Bottom };
@@ -188,7 +188,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Focus_Moves_While_Occluded_Then_New_Field_Brought_Above_Occlusion()
 	{
 		var first = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "first" };
@@ -231,7 +231,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Content_Moved_Above_Occlusion_Then_Tap_Hits_Rendered_Element()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "field" };
@@ -280,7 +280,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_AutoSuggestBox_In_Moved_Content_Then_Suggestions_Fit_Visible_Area()
 	{
 		var autoSuggestBox = new AutoSuggestBox { MaxSuggestionListHeight = 2000 };
@@ -335,7 +335,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIOS)] // iOS CI: the content does not scroll back once the occlusion clears
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // iOS CI: the content does not scroll back once the occlusion clears
 	public async Task When_OccludedRect_Cleared_Then_Content_Restored()
 	{
 		var appPadding = new Thickness(10, 20, 30, 40);
@@ -380,11 +380,64 @@ public class Given_InputPane
 		}
 	}
 
+	// The keyboard hides while the window has no content, e.g. while an app swaps its root page: the root must still be restored.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26579")]
+	public async Task When_OccludedRect_Cleared_Without_Window_Content_Then_Next_Content_Not_Moved()
+	{
+		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom" };
+		var scrollViewer = new ScrollViewer
+		{
+			Content = new StackPanel
+			{
+				Children =
+				{
+					new Border { Height = 2000 },
+					textBox,
+				},
+			},
+		};
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(scrollViewer);
+
+			scrollViewer.ChangeView(null, scrollViewer.ScrollableHeight, null, disableAnimation: true);
+			await WindowHelper.WaitForIdle();
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight / 2);
+			await WaitForAboveOcclusion(textBox, occludedTop);
+
+			WindowHelper.WindowContent = null;
+			inputPane.OccludedRect = new Rect(0, 0, 0, 0);
+			await WindowHelper.WaitForIdle();
+
+			// Bringing an element near the bottom into view must not move the root: the keyboard is gone.
+			var bottomButton = new Button { Content = "bottom", VerticalAlignment = VerticalAlignment.Bottom };
+			var page = new Grid { Children = { bottomButton } };
+			await UITestHelper.Load(page);
+			bottomButton.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(0, GetTop(page), 0.5, "The content was left moved for a keyboard that is no longer shown.");
+		}
+		finally
+		{
+			await ClearOcclusion(inputPane);
+		}
+	}
+
 	// A sign-in card centered in a full-window ScrollViewer, far above the keyboard, must not move.
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Focused_Element_Not_Occluded_Then_Centered_Content_Is_Not_Moved()
 	{
 		var (scrollViewer, card, textBox) = BuildCenteredCardPage();
@@ -417,7 +470,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaAndroid)] // Android CI: the baseline is captured with the layout already shifted
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Android)] // Android CI: the baseline is captured with the layout already shifted
 	public async Task When_App_Ensured_Focused_Element_In_View_Then_Layout_Untouched()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom", VerticalAlignment = VerticalAlignment.Bottom };
@@ -453,7 +506,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Occluded_Field_In_Viewport_Sized_Content_Then_Scrolled_Above_Occlusion()
 	{
 		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "bottom", VerticalAlignment = VerticalAlignment.Bottom };
@@ -486,7 +539,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Opened_While_Occluded_Then_Placed_Above_Occlusion()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.25);
@@ -518,7 +571,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Field_Focused_Then_Flyout_Moved_Above_Occlusion()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.25);
@@ -562,7 +615,7 @@ public class Given_InputPane
 	[RequiresFullWindow]
 	[DataRow(true)]
 	[DataRow(false)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Taller_Than_Area_Above_Occlusion_Then_Resized_To_Fit(bool occludeBeforeOpening)
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.6);
@@ -620,7 +673,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Flyout_Fits_No_Side_Of_Visible_Button_Then_Resized_To_Fit()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.6, buttonTop: WindowHeight * 0.2);
@@ -671,7 +724,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Resized_Flyout_Reopened_While_Occluded_Then_Resized_Again()
 	{
 		var page = BuildBottomFlyoutPage(listMaxHeight: WindowHeight * 0.6);
@@ -713,7 +766,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: focusing a TextBox brings up the device's keyboard, whose real occlusion replaces the simulated one
 	public async Task When_Resized_Flyout_Content_Widens_Then_Presenter_Widens()
 	{
 		var widening = new Border { Width = 160, Height = 20 };
@@ -753,7 +806,7 @@ public class Given_InputPane
 	[TestMethod]
 	[RunsOnUIThread]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_CalendarDatePicker_Flyout_Does_Not_Fit_Then_Not_Resized()
 	{
 		var picker = new CalendarDatePicker { VerticalAlignment = VerticalAlignment.Bottom };

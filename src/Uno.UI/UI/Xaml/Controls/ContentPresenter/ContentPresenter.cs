@@ -178,13 +178,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	#region BackgroundSizing DepedencyProperty
 	[GeneratedDependencyProperty(DefaultValue = default(BackgroundSizing), ChangedCallback = true)]
-	public static DependencyProperty BackgroundSizingProperty { get; } = CreateBackgroundSizingProperty();
-
-	public BackgroundSizing BackgroundSizing
-	{
-		get => GetBackgroundSizingValue();
-		set => SetBackgroundSizingValue(value);
-	}
+	public partial BackgroundSizing BackgroundSizing { get; set; }
 	private void OnBackgroundSizingChanged(DependencyPropertyChangedEventArgs e)
 	{
 		this.UpdateBackgroundSizing();
@@ -330,14 +324,8 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	#region FontStretch
 
-	public FontStretch FontStretch
-	{
-		get => GetFontStretchValue();
-		set => SetFontStretchValue(value);
-	}
-
 	[GeneratedDependencyProperty(ChangedCallbackName = nameof(OnFontStretchChanged), DefaultValue = FontStretch.Normal, Options = FrameworkPropertyMetadataOptions.Inherits)]
-	public static DependencyProperty FontStretchProperty { get; } = CreateFontStretchProperty();
+	public partial FontStretch FontStretch { get; set; }
 	#endregion
 
 	#region TextWrapping Dependency Property
@@ -581,13 +569,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 	private static CornerRadius GetCornerRadiusDefaultValue() => default(CornerRadius);
 
 	[GeneratedDependencyProperty(ChangedCallback = true)]
-	public static DependencyProperty CornerRadiusProperty { get; } = CreateCornerRadiusProperty();
-
-	public CornerRadius CornerRadius
-	{
-		get => GetCornerRadiusValue();
-		set => SetCornerRadiusValue(value);
-	}
+	public partial CornerRadius CornerRadius { get; set; }
 
 	private protected virtual void OnCornerRadiusChanged(CornerRadius oldValue, CornerRadius newValue)
 	{
@@ -656,8 +638,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 				pdpTarget = ContentPresenter.ContentTemplateSelectorProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
 				var store = ((DependencyObject)this);
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentTemplateSelectorProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -668,8 +649,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				pdpTarget = ContentPresenter.ContentTemplateProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentTemplateProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -680,8 +660,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 				pdpTarget = ContentPresenter.ContentProperty;
 				global::System.Diagnostics.Debug.Assert(pdpTarget is { });
-				if (store.GetCurrentHighestValuePrecedence(pdpTarget) == DependencyPropertyValuePrecedences.DefaultValue &&
-					!store.IsPropertyTemplateBound(pdpTarget))
+				if (CanHookUpToTemplatedParent(pdpTarget))
 				{
 					DependencyProperty pdpSource = ContentControl.ContentProperty;
 					global::System.Diagnostics.Debug.Assert(pdpSource is { });
@@ -1011,7 +990,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 
 		//ContentTemplate/ContentTemplateSelector will only be applied to a control with no Template, normally the innermost element
-		var dataTemplate = this.ResolveContentTemplate();
+		var dataTemplate = this.ResolveContentTemplate() ?? ResolveTemplateFromPendingSelectorHookUp();
 
 		// Subscribe to template updates so presenter can refresh when factory changes (when feature is activated)
 		if (TemplateManager.IsDataTemplateDynamicUpdateEnabled)
@@ -1054,6 +1033,39 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;
 	}
+
+	/// <summary>
+	/// The templated parent's ContentTemplateSelector is hooked up during the presenter's first measure pass
+	/// (via ApplyTemplate), but Content can arrive earlier as soon as the control template is materialized.
+	/// Resolve what that hook-up will provide rather than materializing a throwaway ImplicitTextBlock placeholder
+	/// before the first measure.
+	/// Calling the selector speculatively means it runs twice per container (here and once hooked up); fine for cached templates.
+	/// </summary>
+	private DataTemplate ResolveTemplateFromPendingSelectorHookUp()
+	{
+		if (_appliedTemplate
+			|| IsNativeHost
+			|| Content is null
+			|| ContentTemplateSelector is not null
+			|| GetTemplatedParent() is not ContentControl { ContentTemplateSelector: { } selector } templatedParent
+			|| !CanHookUpToTemplatedParent(ContentTemplateSelectorProperty))
+		{
+			return null;
+		}
+
+		// Once hooked up too, the templated parent's ContentTemplate takes precedence over its selector.
+		if (templatedParent.ContentTemplate is not null && CanHookUpToTemplatedParent(ContentTemplateProperty))
+		{
+			return null;
+		}
+
+		return DataTemplateHelper.ResolveTemplate(null, selector, Content, this);
+	}
+
+	// MUX: IsPropertyDefault(pdpTarget) && !IsPropertyTemplateBound(pdpTarget) in CContentPresenter::ApplyTemplate.
+	private bool CanHookUpToTemplatedParent(DependencyProperty property)
+		=> this.GetCurrentHighestValuePrecedence(property) == DependencyPropertyValuePrecedences.DefaultValue
+			&& !this.IsPropertyTemplateBound(property);
 
 	private void SetContentTemplateRootToPlaceholder()
 	{

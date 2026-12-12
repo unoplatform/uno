@@ -249,7 +249,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[RunsOnUIThread]
 	public void When_MathML_Rejects_Malformed_Or_Overly_Complex_Structures()
 	{
@@ -313,6 +313,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Fraction_Layout_Renders_A_Bar_With_Ink_Above_And_Below()
 	{

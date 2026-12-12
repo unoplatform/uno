@@ -82,9 +82,9 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	// SkiaWasm excluded: ScrollIntoView/virtualization realization stalls under the headless xvfb browser (flaky). #23524
+	// Wasm excluded: ScrollIntoView/virtualization realization stalls under the headless xvfb browser (flaky). #23524
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Virtualized_Item_In_Light_Island_Under_Dark_Ambient_Resolves_Light()
 	{
 		// S1. A ListView item realized (initially and after ScrollIntoView) inside a
@@ -204,9 +204,9 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	// SkiaWasm excluded: ScrollIntoView/virtualization realization stalls under the headless xvfb browser (flaky). #23524
+	// Wasm excluded: ScrollIntoView/virtualization realization stalls under the headless xvfb browser (flaky). #23524
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Nested_Template_Cell_Scrolled_Into_View_Resolves_Light()
 	{
 		// S3. A cell materialized on scroll — through a nested ContentControl template, like a data
@@ -491,7 +491,7 @@ public class Given_Theme_Materialization
 #if HAS_UNO
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ToggleSwitch_PointerOver_Keyframe_In_Light_Island_Resolves_Light()
 	{
 		// Faithful repro of the reported ToggleSwitch hover-stroke bug. A ToggleSwitch in a Light island
@@ -554,8 +554,8 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	// NativeWinUI excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// WinAppSDK excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Frame_Navigates_After_Theme_Switch_New_Page_Inherits_Theme()
 	{
 		// Repro of the reported GC Toolkit bug: the app root's RequestedTheme is switched to Dark (the
@@ -608,8 +608,8 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	// NativeWinUI excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// WinAppSDK excluded: Frame.Navigate triggers a fatal 0xC0000005 access violation. https://github.com/unoplatform/uno/issues/23477
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Navigated_ToggleSwitch_PointerOver_In_Light_Island_Resolves_Light()
 	{
 		// Faithful repro of the Stopwatch ToggleSwitch hover bug: a stable Light island (root
@@ -652,7 +652,7 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Cached_Page_Renavigated_After_Theme_Switch_Inherits_Theme()
 	{
 		// Repro of the reported GC Toolkit bug: a Frame page with NavigationCacheMode is themed, the
@@ -698,12 +698,12 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_App_Theme_Switches_ThemeResource_Values_Update()
 	{
 		// Public app-dark-switch regression guard. Switching app Light→Dark must flip bound
 		// {ThemeResource} values (and nested elements). (Largely fixed already; this guards against
-		// regression.) App-level theme switching is Uno-only, so the test is excluded on NativeWinUI.
+		// regression.) App-level theme switching is Uno-only, so the test is excluded on WinAppSDK.
 		using var _ = ThemeHelper.UseApplicationLightTheme();
 		await WindowHelper.WaitForIdle();
 
@@ -974,7 +974,7 @@ public class Given_Theme_Materialization
 #if HAS_UNO
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_HighContrast_Active_Selects_HighContrast_Dictionary()
 	{
 		// D8 (Phase 6): high contrast is an OS/app-global dimension OR-ed onto the base theme. When HC is
@@ -1033,7 +1033,7 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_HighContrast_Toggles_Existing_ThemeResource_Updates()
 	{
 		var hcSentinel = Color.FromArgb(0xFF, 0x00, 0xFF, 0x00);
@@ -1183,7 +1183,7 @@ public class Given_Theme_Materialization
 
 	[TestMethod]
 	[RequiresFullWindow]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Flyout_On_Live_Button_NonUIElement_DOs_Inherit_Island_Theme()
 	{
 		// Mechanism test for the CDependencyObject-level Enter walk (DependencyObject.mux.cs,

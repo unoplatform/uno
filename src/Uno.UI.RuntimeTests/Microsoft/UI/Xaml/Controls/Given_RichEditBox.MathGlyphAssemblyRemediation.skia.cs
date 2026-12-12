@@ -58,7 +58,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Tall_Math_Table_Uses_Available_Math_Font_And_Preserves_Hit_Testing()
 	{
 		var editor = new RichEditBox
@@ -117,7 +117,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Tall_Math_Table_Uses_Browser_Safe_Vertical_Glyphs()
 	{
 		var editor = new RichEditBox

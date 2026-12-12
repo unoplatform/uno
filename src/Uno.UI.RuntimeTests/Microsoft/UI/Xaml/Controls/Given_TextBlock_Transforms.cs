@@ -12,6 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_TextBlock_Transforms
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24894")]
 	[DataRow("None")]
 	[DataRow("Translate")]

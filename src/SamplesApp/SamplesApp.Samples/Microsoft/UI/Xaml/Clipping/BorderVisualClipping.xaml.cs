@@ -13,7 +13,7 @@ namespace UITests.Windows_UI_Xaml.Clipping;
 [Sample("Clipping")]
 public sealed partial class BorderVisualClipping : Page, IWaitableSample
 {
-	private const string ImageUrl = "http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg";
+	private const string ImageUrl = "https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg";
 
 	public BorderVisualClipping()
 	{

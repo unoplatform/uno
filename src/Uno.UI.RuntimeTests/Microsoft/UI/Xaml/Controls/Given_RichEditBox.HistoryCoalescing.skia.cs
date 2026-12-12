@@ -85,7 +85,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[DataRow("backspace", "a")]
 		[DataRow("delete", "d")]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Wasm_Native_Selection_Echo_Preserves_Delete_Coalescing(string operation, string expectedAfterDelete)
 		{
 			var box = new RichEditBox();
@@ -123,7 +123,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Wasm_Native_Caret_Move_Breaks_Typing_Coalescing()
 		{
 			var box = new RichEditBox();

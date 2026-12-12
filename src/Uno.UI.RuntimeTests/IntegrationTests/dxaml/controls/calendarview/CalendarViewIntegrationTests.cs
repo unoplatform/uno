@@ -32,7 +32,7 @@ using Uno.UI.RuntimeTests;
 namespace Microsoft.UI.Xaml.Tests.Enterprise
 {
 	[TestClass]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public partial class CalendarViewIntegrationTests : BaseDxamlTestClass
 	{
 
@@ -145,7 +145,7 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task TestSelection()
 		{
 			TestCleanupWrapper cleanup;
@@ -752,7 +752,7 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task TestViewMode()
 		{
 			TestCleanupWrapper cleanup;
@@ -1661,7 +1661,7 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 #if __SKIA__
 		[Ignore("UNO TODO - This test is failing on iOS/macOS/Android/Skia")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task CalendarPanelLayoutTestStretchTest()
 		{
 			TestCleanupWrapper cleanup;
@@ -4288,7 +4288,7 @@ namespace Microsoft.UI.Xaml.Tests.Enterprise
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task CanChangeStyle()
 		{
 			TestCleanupWrapper cleanup;

@@ -35,6 +35,10 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 	// activity must re-arm it rather than inherit an "already signaled" state.
 	private int _awaitingFirstFrame;
 
+	// Set once the main window's first frame is committed, re-armed with the gate. The activity's other windows wait for
+	// it: Android removes the splash when any of them draws, and the main window can draw well after the gate releases.
+	private int _awaitingMainWindowFrame;
+
 	private Rect _previousTrueVisibleBounds;
 
 	public NativeWindowWrapper(ApplicationActivity activity)
@@ -123,9 +127,8 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 	{
 		var (windowSize, visibleBounds) = GetVisualBounds();
 
-		SetBoundsAndVisibleBounds(new Rect(default, windowSize), visibleBounds);
 		var size = new Windows.Graphics.SizeInt32((int)(windowSize.Width * RasterizationScale), (int)(windowSize.Height * RasterizationScale));
-		SetSizes(size, size);
+		SetGeometry(size, size, new Rect(default, windowSize), visibleBounds);
 		ApplySystemOverlaysTheming();
 
 		if (_previousTrueVisibleBounds != visibleBounds)
@@ -338,7 +341,11 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 #pragma warning restore 618
 	}
 
-	internal void ArmFirstFrameGate() => Volatile.Write(ref _awaitingFirstFrame, 1);
+	internal void ArmFirstFrameGate()
+	{
+		Volatile.Write(ref _awaitingMainWindowFrame, 1);
+		Volatile.Write(ref _awaitingFirstFrame, 1);
+	}
 
 	/// <summary>
 	/// Called on the GL/Vulkan render thread after each presented frame.
@@ -346,6 +353,25 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 	/// </summary>
 	internal bool TryReleaseFirstFrameGate()
 		=> Volatile.Read(ref _awaitingFirstFrame) == 1 && Interlocked.Exchange(ref _awaitingFirstFrame, 0) == 1;
+
+	/// <summary>
+	/// Holds the draws of another window of the activity until the main window has drawn. Android removes the splash once
+	/// any of the activity's windows draws, which would otherwise leave the main window on screen undrawn: black.
+	/// </summary>
+	internal void HoldDrawsUntilMainWindowDrawn(View view) => view.ViewTreeObserver.AddOnPreDrawListener(new MainWindowDrawHold(this, view));
+
+	private void OnMainWindowDrawing(View decorView)
+	{
+		var drawn = new Java.Lang.Runnable(() => Volatile.Write(ref _awaitingMainWindowFrame, 0));
+		if (OperatingSystem.IsAndroidVersionAtLeast(29))
+		{
+			decorView.ViewTreeObserver.RegisterFrameCommitCallback(drawn);
+		}
+		else
+		{
+			decorView.Post(drawn);
+		}
+	}
 
 	private void AddPreDrawListener()
 	{
@@ -383,10 +409,42 @@ internal class NativeWindowWrapper : NativeWindowWrapperBase, INativeWindowWrapp
 				&& Volatile.Read(ref _windowWrapper._awaitingFirstFrame) == 0)
 			{
 				_windowWrapper.RemovePreDrawListener();
+				if (_windowWrapper._activity.Window?.DecorView is { } decorView)
+				{
+					_windowWrapper.OnMainWindowDrawing(decorView);
+				}
 				return true;
 			}
 
 			return false;
+		}
+	}
+
+	private sealed class MainWindowDrawHold : Java.Lang.Object, ViewTreeObserver.IOnPreDrawListener
+	{
+		private readonly NativeWindowWrapper _windowWrapper;
+		private readonly View _view;
+
+		public MainWindowDrawHold(NativeWindowWrapper windowWrapper, View view)
+		{
+			_windowWrapper = windowWrapper;
+			_view = view;
+		}
+
+		public MainWindowDrawHold(IntPtr handle, JniHandleOwnership transfer)
+			: base(handle, transfer)
+		{
+		}
+
+		public bool OnPreDraw()
+		{
+			if (Volatile.Read(ref _windowWrapper._awaitingMainWindowFrame) != 0)
+			{
+				return false;
+			}
+
+			_view.ViewTreeObserver.RemoveOnPreDrawListener(this);
+			return true;
 		}
 	}
 }

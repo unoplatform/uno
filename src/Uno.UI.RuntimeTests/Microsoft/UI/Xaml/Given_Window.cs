@@ -22,6 +22,7 @@ using Colors = Microsoft.UI.Colors;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
 [TestClass]
+[PlatformSensitive]
 public class Given_Window
 {
 	[TestCleanup]
@@ -294,7 +295,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_Vulkan_Then_Device_Is_DXGIs_First_Hardware_Adapter()
 	{
 		// WinUI renders on DXGI's first hardware adapter: the primary display's, or the app's choice in the Windows graphics settings.
@@ -321,7 +322,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Swapchain_Missing_Then_Next_Frame_Recovers()
 	{
 		const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -361,7 +362,104 @@ public class Given_Window
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	public void When_Vulkan_Render_Image_Resized_Then_Swapchain_Matches_Window()
+	{
+		var (vulkan, display, hwnd) = GetVulkanDisplay();
+		var window = TestServices.WindowHelper.CurrentTestWindow;
+		var previousSize = window.AppWindow.Size;
+		try
+		{
+			// The device lock keeps the render thread from presenting, so no driver gets to report the swapchain as
+			// out of date: only the resize itself can bring the swapchain to the window's new size.
+			using (var deviceLock = (IDisposable)vulkan.GetType().GetMethod("Lock")!.Invoke(vulkan, null)!)
+			{
+				var clientSize = ResizeClientArea(window, hwnd, previousSize);
+				vulkan.GetType().GetMethod("ResizeRenderImage")!.Invoke(vulkan, [clientSize.Width, clientSize.Height]);
+
+				Assert.AreEqual(Format(clientSize), Format(SwapchainSize(display)), "The swapchain kept its previous size, so frames are scaled into it.");
+			}
+		}
+		finally
+		{
+			window.AppWindow.Resize(previousSize);
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	public async Task When_Window_Resized_Then_Vulkan_Swapchain_Follows()
+	{
+		var (_, display, hwnd) = GetVulkanDisplay();
+		var window = TestServices.WindowHelper.CurrentTestWindow;
+		var previousSize = window.AppWindow.Size;
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) });
+		try
+		{
+			// Many drivers report a resized window's swapchain as out of date on the next present, but Mesa's Win32 one
+			// (Dozen, lavapipe) and Qualcomm's Adreno one never do: only those fail here without the resize recreating it.
+			var clientSize = ResizeClientArea(window, hwnd, previousSize);
+			await TestServices.WindowHelper.WaitFor(
+				() => SwapchainSize(display).Equals(clientSize),
+				message: $"The swapchain kept its previous size after the window was resized to {Format(clientSize)}: {Format(SwapchainSize(display))}.");
+		}
+		finally
+		{
+			window.AppWindow.Resize(previousSize);
+		}
+	}
+
+	// CI's Skia Windows agents have no GPU or Vulkan driver, so these tests are inconclusive there. Run them locally with
+	// UNO_WIN32_RENDERER=Vulkan, or in CI after installing Mesa lavapipe as the WebGPU runtime tests job does.
+	private static (object Vulkan, object Display, nint Hwnd) GetVulkanDisplay()
+	{
+		const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+		var wrapper = TestServices.WindowHelper.CurrentTestWindow.NativeWrapper;
+		var context = wrapper.GetType().GetField("_context", Private)!.GetValue(wrapper);
+		if (context?.GetType().GetProperty("Kind")?.GetValue(context)?.ToString() != "Vulkan")
+		{
+			Assert.Inconclusive("The window did not negotiate a Vulkan context.");
+		}
+
+		var vulkan = context.GetType().GetField("_vk", Private)!.GetValue(context)!;
+		var display = vulkan.GetType().GetField("_display", Private)!.GetValue(vulkan)!;
+		return (vulkan, display, ((Uno.UI.NativeElementHosting.Win32NativeWindow)wrapper.NativeWindow).Hwnd);
+	}
+
+	private static Windows.Graphics.SizeInt32 SwapchainSize(object display)
+		=> (Windows.Graphics.SizeInt32)display.GetType().GetProperty("Size")!.GetValue(display)!;
+
+	private static string Format(Windows.Graphics.SizeInt32 size) => $"{size.Width}x{size.Height}";
+
+	private static Windows.Graphics.SizeInt32 ResizeClientArea(Window window, nint hwnd, Windows.Graphics.SizeInt32 previousSize)
+	{
+		GetClientRect(hwnd, out var before);
+		window.AppWindow.Resize(new Windows.Graphics.SizeInt32(previousSize.Width - 40, previousSize.Height - 30));
+		GetClientRect(hwnd, out var after);
+
+		if (after.Right == before.Right && after.Bottom == before.Bottom)
+		{
+			Assert.Inconclusive("The window could not be resized.");
+		}
+
+		return new Windows.Graphics.SizeInt32(after.Right - after.Left, after.Bottom - after.Top);
+	}
+
+	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+	private struct Win32Rect
+	{
+		public int Left, Top, Right, Bottom;
+	}
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")]
+	private static extern bool GetClientRect(nint hWnd, out Win32Rect rect);
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_Probing_Vulkan_Devices_Then_Software_Comes_Last_In_Loader_Order()
 	{
 		var getProbeOrder = Type.GetType("Uno.UI.Runtime.Vulkan.Interop.VulkanDevice, Uno.UI.Runtime", throwOnError: true)!
@@ -425,7 +523,7 @@ public class Given_Window
 	[RunsOnUIThread]
 	[DataRow(ElementTheme.Dark, (byte)0x20)]
 	[DataRow(ElementTheme.Light, (byte)0xF3)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Window_On_Another_Adapters_Display_Then_Backdrop_Falls_Back_Until_It_Returns(ElementTheme theme, byte expected)
 	{
 		var wrapper = TestServices.WindowHelper.CurrentTestWindow.NativeWrapper;
@@ -630,6 +728,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Secondary_Window_From_Xaml()
 	{
@@ -714,7 +813,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
 	public async Task When_Window_Closed_Is_Handled()
 	{
 		AssertSupportsMultipleWindows();
@@ -803,7 +902,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	[RunsOnUIThread]
 	public async Task When_FullScreen_After_Activate()
 	{
@@ -850,7 +949,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UIKit)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25510")]
 	public void When_Scene_Lifecycle_Window_Hosted_In_Application_Scene()
 	{
@@ -885,7 +984,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UIKit)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25510")]
 	public async Task When_Url_Opened_Then_Activation_Reported()
 	{

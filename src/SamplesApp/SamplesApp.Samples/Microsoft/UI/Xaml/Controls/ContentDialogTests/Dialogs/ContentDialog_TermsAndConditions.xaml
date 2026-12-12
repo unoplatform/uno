@@ -29,7 +29,7 @@
                 Width="50"
                 Height="50"
                 Margin="10"
-                Source="https://s3.amazonaws.com/uno-website-assets/wp-content/uploads/2018/08/22113759/UnoLogoSmall.png" />
+                Source="https://uno-assets.platform.uno/tests/images/uno-logo-small.png" />
         </StackPanel>
     </ScrollViewer>
 </ContentDialog>

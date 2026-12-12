@@ -1,4 +1,4 @@
-// The encode-side shapes: what one GPU draw is (DrawOp), the geometry a replayed recording keeps on the GPU, and
+﻿// The encode-side shapes: what one GPU draw is (DrawOp), the geometry a replayed recording keeps on the GPU, and
 // the state a pass-encode carries as it walks its ops.
 #nullable disable
 using System;
@@ -71,6 +71,26 @@ internal enum DrawKind
 }
 
 /// <summary>
+/// A clip bind group and the dynamic offset of its uniform: one group serves every clip slot of a slab buffer, so a
+/// recording's clip is the shared group plus its slot's offset. A plain group binds at offset 0.
+/// </summary>
+internal readonly unsafe struct ClipBinding : IEquatable<ClipBinding>
+{
+	public readonly BindGroup* Bg;
+	public readonly uint Offset;
+
+	public ClipBinding(BindGroup* bg, uint offset) { Bg = bg; Offset = offset; }
+
+	public static implicit operator ClipBinding(BindGroup* bg) => new(bg, 0);
+
+	public bool Equals(ClipBinding other) => Bg == other.Bg && Offset == other.Offset;
+	public override bool Equals(object obj) => obj is ClipBinding other && Equals(other);
+	public override int GetHashCode() => HashCode.Combine((nint)Bg, Offset);
+	public static bool operator ==(ClipBinding a, ClipBinding b) => a.Equals(b);
+	public static bool operator !=(ClipBinding a, ClipBinding b) => !a.Equals(b);
+}
+
+/// <summary>
 /// One GPU draw of a pass: its pipeline (by kind), the vertices it draws (a range of a vertex buffer), the bind group
 /// of its texture or gradient, and the clip it draws under. Two consecutive ops merge into one draw when they differ
 /// only in their vertex range and that range is contiguous (see the encoder).
@@ -83,7 +103,7 @@ internal unsafe struct DrawOp
 	public uint Count;         // vertices; a BackdropSegment keeps its index into the pass's backdrops here
 	public BindGroup* Group1;  // the image / gradient bind group; Zero for a solid or rounded rect
 	public ClipData Clip;
-	public BindGroup* ClipBg;
+	public ClipBinding ClipBg;
 	/// <summary>Where the recording this op belongs to sits. Zero = it is already in device space.</summary>
 	public BindGroup* SiteBg;
 	/// <summary>Its site's slot, whose scissor box the encode reads. Zero = the op carries its own.</summary>
@@ -115,20 +135,20 @@ internal unsafe struct DrawOp
 	public Vector4 Extent;
 
 	/// <summary>An op drawing a range of the pass's shared buffer for its kind.</summary>
-	public static DrawOp Shared(DrawKind kind, uint firstVertex, uint count, BindGroup* group1, in ClipData clip, BindGroup* clipBg)
+	public static DrawOp Shared(DrawKind kind, uint firstVertex, uint count, BindGroup* group1, in ClipData clip, ClipBinding clipBg)
 		=> new() { Kind = kind, FirstVertex = firstVertex, Count = count, Group1 = group1, Clip = clip, ClipBg = clipBg };
 
 	/// <summary>An op drawing a vertex buffer of its own from its start.</summary>
-	public static DrawOp Own(DrawKind kind, nint verts, uint count, BindGroup* group1, in ClipData clip, BindGroup* clipBg)
+	public static DrawOp Own(DrawKind kind, nint verts, uint count, BindGroup* group1, in ClipData clip, ClipBinding clipBg)
 		=> new() { Kind = kind, Verts = verts, Count = count, Group1 = group1, Clip = clip, ClipBg = clipBg };
 
 	public static DrawOp Backdrop(int index, in ClipData clip)
 		=> new() { Kind = DrawKind.BackdropSegment, Count = (uint)index, Clip = clip };
 
 	/// <summary>The same draw under another clip: what a restamp of an arena op produces.</summary>
-	public DrawOp WithClip(in ClipData clip, BindGroup* clipBg) { var o = this; o.Clip = clip; o.ClipBg = clipBg; return o; }
+	public DrawOp WithClip(in ClipData clip, ClipBinding clipBg) { var o = this; o.Clip = clip; o.ClipBg = clipBg; return o; }
 
-	public DrawOp WithClipSite(in ClipData clip, BindGroup* clipBg, BindGroup* siteBg, nint siteSlot) { var o = this; o.Clip = clip; o.ClipBg = clipBg; o.SiteBg = siteBg; o.SiteSlot = siteSlot; return o; }
+	public DrawOp WithClipSite(in ClipData clip, ClipBinding clipBg, BindGroup* siteBg, nint siteSlot) { var o = this; o.Clip = clip; o.ClipBg = clipBg; o.SiteBg = siteBg; o.SiteSlot = siteSlot; return o; }
 
 	public bool SharesBuffer => Verts == 0;
 }
@@ -175,12 +195,11 @@ internal sealed class WebGpuGeometryCache
 	public long SitesFrame;
 	public long ContentKey;
 	public long IdleSince;
-	// Its bags were handed back to free atlas room; the next replay rebuilds it. See WebGpuFrame.EvictAtlasHolders.
-	public bool Evicted;
-	// Built while the atlas had no room, so some of its fills fell back to geometry: rebuilt once an eviction ran.
-	public long StarvedBeforeEviction = -1;
 	// The command list this was built from, kept for the equality check that guards against a hash collision.
 	public List<WebGpuCommand> Src;
+	// The native memory of the recording this was built from, which its ops' clips and Src point into: held for as
+	// long as the entry, since a shared entry outlives the recording that built it.
+	public NativeArena SrcArena;
 	// Set by whichever path frees the entry for good. Its holders release on the UI or finalizer thread while the
 	// render thread evicts and sweeps, and two of them can each conclude they hold the last reference.
 	private int _released;
@@ -196,8 +215,9 @@ internal sealed class WebGpuGeometryCache
 			return false;
 		}
 
-		foreach (var st in Stamps) { device.DeferCompiledRelease(null, st.Owned); device.DeferSiteRelease(st.SiteBg, st.SiteSlot); }
+		foreach (var st in Stamps) { device.DeferCompiledRelease(null, st.Owned); device.DeferSiteRelease(st.SiteBg, st.SiteSlot); device.DeferNativeFree(st.TakeKept()); }
 		device.DeferCompiledRelease(Owned, null);
+		device.DeferArenaRelease(System.Threading.Interlocked.Exchange(ref SrcArena, null));
 		return true;
 	}
 }
@@ -220,6 +240,40 @@ internal sealed unsafe class StampSlot
 	public BindGroup* SiteBg;
 	/// <summary>Its ops were built independent of where the site sits, so a move can reuse them untouched.</summary>
 	public bool SiteOps;
+
+	// Clip holds the session clip it was stamped under, compared on every later replay. The session's entries live
+	// in the frame's recording, gone once that frame is, so the stamp keeps its own copy.
+	// Swapped atomically: the entry's final release (any thread) takes it while the render thread may be growing it.
+	private nint _kept;
+	private int _keptCapacity;
+
+	public ClipData Keep(in ClipData session, WebGpuDevice device)
+	{
+		var clip = session;
+		var n = session.Entries.Length;
+		if (n == 0)
+		{
+			return clip;
+		}
+		var kept = (ClipEntry*)_kept;
+		if (kept is null || n > _keptCapacity)
+		{
+			kept = (ClipEntry*)System.Runtime.InteropServices.NativeMemory.Alloc((nuint)(n * sizeof(ClipEntry)));
+			_keptCapacity = n;
+			device.DeferNativeFree(System.Threading.Interlocked.Exchange(ref _kept, (nint)kept));
+		}
+		session.Entries.Span.CopyTo(new Span<ClipEntry>(kept, n));
+		clip.Entries = new ClipEntries(kept, n);
+		return clip;
+	}
+
+	/// <summary>Hands the copy over for a deferred free, with the stamp.</summary>
+	public nint TakeKept()
+	{
+		Clip.Entries = default;
+		_keptCapacity = 0;
+		return System.Threading.Interlocked.Exchange(ref _kept, 0);
+	}
 }
 
 /// <summary>
@@ -255,6 +309,7 @@ internal unsafe struct PassEncoder
 	private RenderPassEncoder* _pass;
 	private RenderPipeline* _pipe;
 	private BindGroup* _bg0, _bg1, _bg2, _bg3;
+	private uint _off1, _off2;
 	private Buffer* _vb;
 	private nuint _vbOffset, _vbSize;
 	private int _sx, _sy, _sw, _sh;
@@ -307,6 +362,20 @@ internal unsafe struct PassEncoder
 		else if (group == 2) { if (bg == _bg2) { return; } _bg2 = bg; }
 		else if (group == 3) { if (bg == _bg3) { return; } _bg3 = bg; }
 		_api.RenderPassEncoderSetBindGroup(_pass, group, bg, 0, null);
+	}
+
+	// The clip group: its layout takes a dynamic offset, so the same group at another offset is a new binding.
+	public void ClipBg(uint group, ClipBinding clip)
+	{
+		if (group == 1) { if (clip.Bg == _bg1 && clip.Offset == _off1) { return; } _bg1 = clip.Bg; _off1 = clip.Offset; }
+		else { if (clip.Bg == _bg2 && clip.Offset == _off2) { return; } _bg2 = clip.Bg; _off2 = clip.Offset; }
+		BindClip(_api, _pass, group, clip);
+	}
+
+	public static void BindClip(WebGPU api, RenderPassEncoder* pass, uint group, ClipBinding clip)
+	{
+		var offset = clip.Offset;
+		api.RenderPassEncoderSetBindGroup(pass, group, clip.Bg, 1, &offset);
 	}
 
 	public void Vb(Buffer* buf, nuint offset, nuint size)

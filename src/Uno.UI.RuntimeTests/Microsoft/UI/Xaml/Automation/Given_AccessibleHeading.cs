@@ -24,6 +24,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// HeadingLevel change.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibleHeading
 {
 #if HAS_UNO
@@ -63,7 +64,7 @@ public class Given_AccessibleHeading
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[DataRow(AutomationHeadingLevel.Level1, 1, "h1")]
 	[DataRow(AutomationHeadingLevel.Level2, 2, "h2")]
 	[DataRow(AutomationHeadingLevel.Level3, 3, "h3")]
@@ -85,7 +86,7 @@ public class Given_AccessibleHeading
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[DataRow(AutomationHeadingLevel.Level7, 7)]
 	[DataRow(AutomationHeadingLevel.Level8, 8)]
 	[DataRow(AutomationHeadingLevel.Level9, 9)]
@@ -106,7 +107,7 @@ public class Given_AccessibleHeading
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_HeadingLevel_Changes_At_Runtime_Then_AriaLevel_Live_Syncs()
 	{
 		// T036 (best-effort live-sync): aria-level updates on a runtime HeadingLevel change.

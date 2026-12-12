@@ -26,7 +26,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24871")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.UIKit)]
 		public void When_Probed_By_Assembly_Name()
 		{
 			Assert.IsTrue(Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent("Windows.System.MemoryManager, Uno.WinRT", "AppMemoryUsage"));
@@ -35,7 +35,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_System
 #if HAS_UNO
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24871")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.UIKit)]
 		public void When_Pools_Check_MemoryManager()
 		{
 			Assert.IsTrue(new Uno.Buffers.DefaultArrayPoolPlatformProvider().CanUseMemoryManager, "ArrayPool");

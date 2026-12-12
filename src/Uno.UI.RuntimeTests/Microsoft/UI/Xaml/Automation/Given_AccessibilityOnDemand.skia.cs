@@ -22,12 +22,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// never turn on a screen reader and should not pay for one.
 /// </summary>
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class Given_AccessibilityOnDemand
 {
 	[TestMethod]
 	// A macOS window an earlier test queried keeps its native tree, and so its peers, in sync.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 	public async Task When_ItemsSource_Changes_Then_ListView_Peer_Is_Not_Created()
 	{
 		using var _ = await SuspendAccessibilityClient();
@@ -51,7 +52,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_No_Client_Then_Scrolling_A_ListView_Creates_No_Automation_Peers()
 	{
 		using var _ = await SuspendAccessibilityClient();
@@ -81,7 +82,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_First_Queried_Then_Tree_Includes_Content_Added_Without_A_Client()
 	{
 		using var _ = await SuspendAccessibilityClient();
@@ -101,7 +102,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Win32)]
 	public void When_Checking_For_Listeners_Then_Nothing_Is_Allocated()
 	{
 		// TextBlock asks on every text change.
@@ -117,7 +118,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_No_Client_Then_Visual_Tree_Changes_Are_Not_Routed_Until_The_First_Query()
 	{
 		using var suspended = await SuspendAccessibilityClient();
@@ -126,9 +127,11 @@ public class Given_AccessibilityOnDemand
 		var childAdded = UIElementAccessibilityHelper.ExternalOnChildAdded;
 		var childRemoved = UIElementAccessibilityHelper.ExternalOnChildRemoved;
 		var visualChanged = VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged;
+		var visualTransformChanged = VisualAccessibilityHelper.ExternalOnVisualTransformChanged;
 		UIElementAccessibilityHelper.ExternalOnChildAdded = null;
 		UIElementAccessibilityHelper.ExternalOnChildRemoved = null;
 		VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = null;
+		VisualAccessibilityHelper.ExternalOnVisualTransformChanged = null;
 		try
 		{
 			var button = new Button { Content = "Moved without a client" };
@@ -137,6 +140,7 @@ public class Given_AccessibilityOnDemand
 			await TestServices.WindowHelper.WaitForIdle();
 
 			Assert.IsNull(VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged, "Without a client, layout must not pay for routing.");
+			Assert.IsNull(VisualAccessibilityHelper.ExternalOnVisualTransformChanged);
 			Assert.IsNull(UIElementAccessibilityHelper.ExternalOnChildAdded);
 
 			var xamlRoot = button.XamlRoot!;
@@ -144,6 +148,7 @@ public class Given_AccessibilityOnDemand
 				?? AccessibilityPeerHelper.IOSAllNodeSnapshotsForRootAccessor?.Invoke(xamlRoot);
 
 			Assert.IsNotNull(VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged, "The first query must start routing.");
+			Assert.IsNotNull(VisualAccessibilityHelper.ExternalOnVisualTransformChanged);
 			Assert.IsNotNull(UIElementAccessibilityHelper.ExternalOnChildAdded);
 			Assert.IsNotNull(UIElementAccessibilityHelper.ExternalOnChildRemoved);
 		}
@@ -152,11 +157,12 @@ public class Given_AccessibilityOnDemand
 			UIElementAccessibilityHelper.ExternalOnChildAdded = childAdded;
 			UIElementAccessibilityHelper.ExternalOnChildRemoved = childRemoved;
 			VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged = visualChanged;
+			VisualAccessibilityHelper.ExternalOnVisualTransformChanged = visualTransformChanged;
 		}
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_No_Bridge_Was_Ever_Enabled_Then_The_Router_Short_Circuits_Until_The_First_Query()
 	{
 		using var suspended = await SuspendAccessibilityClient();
@@ -179,7 +185,7 @@ public class Given_AccessibilityOnDemand
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_Changed_Before_Any_Bridge_Was_Enabled_Then_The_First_Query_Sees_The_Change()
 	{
 		using var suspended = await SuspendAccessibilityClient();

@@ -479,7 +479,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Focused_Input_Options_Refresh_DOM_Input()
 	{
 		var sut = new RichEditBox
@@ -528,7 +528,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Semantic_Composition_Commit_Is_Single_Undo_Unit()
 	{
 		await global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.EnsureAccessibilityEnabledAsync();
@@ -577,7 +577,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Composition_Commit_And_Cancel_Follow_Browser_Events()
 	{
 		var sut = new RichEditBox();
@@ -627,7 +627,7 @@ public partial class Given_RichEditBox
 
 	// Firefox dispatches the commit's input event after compositionend. The commit still belongs to the composition.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_Commit_Input_Follows_CompositionEnd()
 	{
 		var sut = new RichEditBox();
@@ -665,7 +665,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Wasm_External_Edit_Invalidates_Stale_Composition_Callbacks()
 	{
 		var sut = new RichEditBox();
@@ -702,7 +702,7 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Focused_Wasm_RichEditBox_Is_Retemplated_Native_Input_Is_Transferred()
 	{
 		var sut = new RichEditBox();

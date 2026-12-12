@@ -152,7 +152,7 @@ internal partial class FrameBufferPointerInputSource
 			frameId: (uint)timestamp, // UNO TODO: How should set the frame, timestamp may overflow.
 			timestamp: timestampInMicroseconds,
 			device: PointerDevice.For(PointerDeviceType.Mouse),
-			pointerId: 0,
+			pointerId: 1, // Not 0, which means "no pointer" (e.g. in Slider); 1 like the mouse on Win32.
 			rawPosition: MousePosition,
 			position: MousePosition,
 			isInContact: properties.HasPressedButton,

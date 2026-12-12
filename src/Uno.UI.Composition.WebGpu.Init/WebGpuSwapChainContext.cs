@@ -136,7 +136,7 @@ fn s2l(c: f32) -> f32 { if (c <= 0.04045) { return c / 12.92; } return pow((c + 
 	// rather than leaving the window behind until something else changes.
 	private bool _presentOwed;
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (_disposed || _target is null)
 		{

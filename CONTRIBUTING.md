@@ -72,6 +72,10 @@ Pull requests should all be made to the **master** branch.
 
 All commits **must** be in the [Conventional Commits format](doc/articles/uno-development/git-conventional-commits.md). We use this to automatically generate release notes for new releases.
 
+**Using AI tools**
+
+AI tools are welcome, but you must understand and be able to explain every change you submit, and autonomous agents may not open pull requests or issues. Read the [AI contribution policy](AI_POLICY.md) before you contribute.
+
 **Commit/Pull Request Format**
 
 ```

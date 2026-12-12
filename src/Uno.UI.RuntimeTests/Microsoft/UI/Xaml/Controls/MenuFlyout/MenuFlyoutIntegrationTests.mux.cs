@@ -3194,7 +3194,7 @@ public class MenuFlyoutIntegrationTests
 			   // TODO: Replace the inline MaxHeight style with a test-level window size override
 			   // once SetWindowSizeOverride is implemented for the runtime test harness (#23018).
 			   // The explicit MaxHeight is required so ScrollableHeight > 0 is deterministic on
-			   // SkiaWasm / SkiaIOS, where VisibleBounds is otherwise unbounded.
+			   // Wasm / IOS, where VisibleBounds is otherwise unbounded.
 			   menuFlyout = (MenuFlyout)(XamlReader.Load(
 				   "<MenuFlyout x:Name='menuFlyout' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' >" +
 				   "    <MenuFlyout.MenuFlyoutPresenterStyle>" +
@@ -3283,7 +3283,7 @@ public class MenuFlyoutIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIOS)] // Cascading sub-menu closes on mouse move past the sub-item boundary https://github.com/unoplatform/uno/issues/23032
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.IOS)] // Cascading sub-menu closes on mouse move past the sub-item boundary https://github.com/unoplatform/uno/issues/23032
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // Same as above: the slower frames of a GPU-less agent expose it
 	public async Task ValidateSubMenuItemWithLongItems()
 	{
@@ -5891,7 +5891,7 @@ public class MenuFlyoutIntegrationTests
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS)] // MenuFlyout does not honor ScreenHelper.OverrideVisibleBounds on iOS Skia https://github.com/unoplatform/uno/issues/23031
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS)] // MenuFlyout does not honor ScreenHelper.OverrideVisibleBounds on iOS Skia https://github.com/unoplatform/uno/issues/23031
 	public async Task VerifyLargeNonWindowedMenuIsPositionedCorrectly()
 	{
 		using var visibleBoundsOverride = ScreenHelper.OverrideVisibleBounds(

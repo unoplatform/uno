@@ -19,7 +19,7 @@ public class Given_BorderVisual
 	// the panel would never stay stable long enough to be collapsed into a cached picture.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Rows_Enter_Viewport_While_Scrolling_Then_Content_Is_Collapsed()
 	{
 #if __SKIA__

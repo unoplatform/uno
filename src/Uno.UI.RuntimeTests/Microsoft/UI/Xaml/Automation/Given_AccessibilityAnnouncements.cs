@@ -10,10 +10,11 @@ using Uno.UI.RuntimeTests.Helpers;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
 [TestClass]
+[PlatformSensitive]
 public class Given_AccessibilityAnnouncements
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Polite_Announcement_Then_Implementation_Receives_Message()
 	{
 #if HAS_UNO
@@ -36,7 +37,7 @@ public class Given_AccessibilityAnnouncements
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Assertive_Announcement_Then_Implementation_Receives_Message()
 	{
 #if HAS_UNO
@@ -59,7 +60,7 @@ public class Given_AccessibilityAnnouncements
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Accessibility_Is_Disabled_Then_Announcement_Is_Not_Routed()
 	{
 #if HAS_UNO

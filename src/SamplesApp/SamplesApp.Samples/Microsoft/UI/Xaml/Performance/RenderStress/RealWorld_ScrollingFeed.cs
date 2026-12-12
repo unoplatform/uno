@@ -21,7 +21,7 @@ namespace UITests.Windows_UI_Xaml.Performance.RenderStress
 	/// viewport repaints during scroll, and reports fps / avg+max frame time. Compare across the Skia and WebGPU
 	/// builds; <c>UNO_PERF_COUNT</c> sets the card count, <c>UNO_LOG_FPS=1</c> prints to the console.
 	/// </summary>
-	[Sample("Performance", Name = "RealWorld_ScrollingFeed", Description = "Real-UI perf: an auto-scrolling card feed (image+gradient+text+shadow), the mix a real app repaints while scrolling. Compare fps/frame-time across Skia and the WebGPU builds.")]
+	[Sample("Performance", Name = "RealWorld_ScrollingFeed", Description = "Real-UI perf: an auto-scrolling card feed (image+gradient+text+shadow), the mix a real app repaints while scrolling. Compare fps/frame-time across Skia and the WebGPU builds.", IgnoreInSnapshotTests = true)]
 	public sealed class RealWorld_ScrollingFeed : Page
 	{
 		private static readonly string[] _thumbs =

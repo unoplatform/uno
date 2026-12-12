@@ -17,6 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 public class Given_Background
 {
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Border_Background_Renders()
 	{
 		var SUT = new Border
@@ -32,6 +33,7 @@ public class Given_Background
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Panel_Background_Renders()
 	{
 		var SUT = new Grid
@@ -47,6 +49,7 @@ public class Given_Background
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_ContentPresenter_Background_Renders()
 	{
 		var SUT = new ContentPresenter

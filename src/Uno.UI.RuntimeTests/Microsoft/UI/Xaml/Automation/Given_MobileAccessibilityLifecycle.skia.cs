@@ -23,10 +23,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// <summary>
 /// Verifies Android native accessibility focus lifecycle via shared hooks:
 /// focus request, loop stability, removed-node recovery, and modal filtering.
-/// Runs only on the SkiaAndroid target where the hooks are registered.
+/// Runs only on the Android target where the hooks are registered.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 public partial class Given_MobileAccessibilityLifecycle
 {
 	// Helpers
@@ -330,7 +330,7 @@ public partial class Given_MobileAccessibilityLifecycle
 /// <c>specs/005-mobile-a11y-automation/tasks.md</c>.
 /// </remarks>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public class Given_MobileAccessibilityLifecycle_IOS
 {
 	// Helpers

@@ -53,23 +53,52 @@ namespace Uno.UI.RuntimeTests.Helpers
 				return Disposable.Empty;
 			}
 
-			resources.MergedDictionaries.Remove(xamlResources);
-			ForceReload();
 #if HAS_UNO
-			// TODO Uno: WinUI has no resource swapping
-			Microsoft.UI.Xaml.Controls.Primitives.ListViewBaseItemPresenter.ClearIsRoundedListViewBaseItemChromeEnabledCache();
+			// Live Fluent-templated elements lose their keys while the Fluent resources are gone, which is
+			// the WinUI crash above. Uno is lenient unless asked otherwise, so keep it lenient for this swap.
+			var throwOnUnresolvedResource = Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+			Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = false;
 #endif
-
-			IDisposable restore = null;
-			restore = Disposable.Create(() =>
+			try
 			{
-				_pendingUwpStylesRestores.Remove(restore);
-				resources.MergedDictionaries.Insert(0, xamlResources);
+				resources.MergedDictionaries.Remove(xamlResources);
 				ForceReload();
 #if HAS_UNO
 				// TODO Uno: WinUI has no resource swapping
 				Microsoft.UI.Xaml.Controls.Primitives.ListViewBaseItemPresenter.ClearIsRoundedListViewBaseItemChromeEnabledCache();
 #endif
+			}
+			catch
+			{
+				if (!resources.MergedDictionaries.Contains(xamlResources))
+				{
+					resources.MergedDictionaries.Insert(0, xamlResources);
+				}
+#if HAS_UNO
+				Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = throwOnUnresolvedResource;
+#endif
+				throw;
+			}
+
+			IDisposable restore = null;
+			restore = Disposable.Create(() =>
+			{
+				_pendingUwpStylesRestores.Remove(restore);
+				try
+				{
+					resources.MergedDictionaries.Insert(0, xamlResources);
+					ForceReload();
+#if HAS_UNO
+					// TODO Uno: WinUI has no resource swapping
+					Microsoft.UI.Xaml.Controls.Primitives.ListViewBaseItemPresenter.ClearIsRoundedListViewBaseItemChromeEnabledCache();
+#endif
+				}
+				finally
+				{
+#if HAS_UNO
+					Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = throwOnUnresolvedResource;
+#endif
+				}
 			});
 			_pendingUwpStylesRestores.Add(restore);
 

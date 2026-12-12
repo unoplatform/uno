@@ -223,6 +223,8 @@
         href: xref:Uno.Guides.AddUnoToExistingSolution
       - name: Using the Skia Desktop
         href: xref:Uno.Skia.Desktop
+      - name: Wayland
+        href: features/using-wayland.md
       - name: Linux Framebuffer
         href: features/using-linux-framebuffer.md
       - name: Headless (offscreen)
@@ -243,6 +245,8 @@
         href: xref:Uno.Guides.UsingTheServerProject
       - name: Hosting a WebAssembly app
         href: xref:Uno.Development.HostWebAssemblyApp
+      - name: WebAssembly Multithreading
+        href: xref:Uno.Features.WasmMultithreading
 
     - name: Debugging
       items:
@@ -407,6 +411,8 @@
         href: uno-development/contributing-intro.md
       - name: Code of Conduct
         href: https://github.com/unoplatform/uno/blob/master/CODE_OF_CONDUCT.md
+      - name: AI contribution policy
+        href: https://github.com/unoplatform/uno/blob/master/AI_POLICY.md
       - name: Ways to contribute
         href: uno-development/ways-to-contribute.md
       - name: How Uno works
@@ -471,6 +477,8 @@
         href: contributing/guidelines/issue-triage.md
       - name: Guidelines for implementing a new WinUI/WinRT feature
         href: contributing/guidelines/implementing-a-new-winui-winrt-feature.md
+      - name: Porting from WinUI
+        href: contributing/guidelines/porting-from-winui.md
       - name: Adding documentation
         href: uno-development/doc-on-docs.md
       - name: DocFX
@@ -505,7 +513,9 @@
     - name: App
       href: external/studio-docs/App/toc.yml
     - name: Agent
-      href: external/studio-docs/Agent/toc.yml
+      href: xref:Uno.PlatformStudio.Agent
+    - name: Agent Plugin
+      href: external/studio/doc/toc.yml
     - name: Uno MCPs
       href: xref:Uno.Features.Uno.MCPs
     - name: Hot Reload

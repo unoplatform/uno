@@ -13,6 +13,9 @@ internal static class DeviceTargetHelper
 
 	private static readonly Lazy<BrowserHostPlatform> _browserHost = new(GetBrowserHostPlatform);
 
+	// Probes the runtime, not the OS, so it needs no update when a platform changes runtime.
+	internal static bool IsMonoRuntime { get; } = Type.GetType("Mono.RuntimeStructs") is not null;
+
 	internal static bool IsNonDesktop() =>
 		OperatingSystem.IsBrowser() ||
 		IsMobile();
