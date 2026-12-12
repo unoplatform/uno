@@ -712,8 +712,12 @@ namespace Microsoft.UI.Xaml.Controls
 				? (ViewportWidth, ViewportHeight, ScrollableWidth, ScrollableHeight, HorizontalOffset, VerticalOffset)
 				: default;
 
-			ViewportHeight = vpHeight;
-			ViewportWidth = vpWidth;
+			// Like WinUI, the viewport is only published once the ScrollViewer has been hooked up to content.
+			if (_hasHadContent)
+			{
+				ViewportHeight = vpHeight;
+				ViewportWidth = vpWidth;
+			}
 
 			if (_presenter?.CustomContentExtent is { } customExtent)
 			{
@@ -993,6 +997,8 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			base.OnContentChanged(oldValue, newValue);
 
+			_hasHadContent |= newValue is not null;
+
 			if (_presenter is not null)
 			{
 				ApplyScrollContentPresenterContent(newValue);
@@ -1031,6 +1037,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		#region Managed scroll bars support
 		private bool _isTemplateApplied;
+		private bool _hasHadContent;
 		private ScrollBar? _verticalScrollbar;
 		private ScrollBar? _horizontalScrollbar;
 		private bool _isVerticalScrollBarMaterialized;
