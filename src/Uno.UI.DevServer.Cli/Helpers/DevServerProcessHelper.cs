@@ -8,6 +8,7 @@ using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Uno.UI.DevServer.Cli.Mcp.Setup;
 using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.DevServer.Cli.Helpers;
@@ -68,7 +69,7 @@ internal static class DevServerProcessHelper
 
 		var psi = new ProcessStartInfo
 		{
-			FileName = useDotnet ? "dotnet" : hostPath,
+			FileName = useDotnet ? CliCommandRunner.ResolveExecutablePath("dotnet") : hostPath,
 			UseShellExecute = false,
 			CreateNoWindow = true,
 			RedirectStandardOutput = redirectOutput,
