@@ -1,14 +1,11 @@
 ﻿#nullable enable
 
 using System;
-using System.Collections.Generic;
 using Microsoft.UI.Content;
 using Microsoft.UI.Windowing;
-using Microsoft.UI.Windowing.Native;
 using Microsoft.UI.Xaml;
 using Uno.Disposables;
 using Uno.Foundation.Logging;
-using Uno.UI.Dispatching;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.UI.Core;
@@ -35,8 +32,8 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 	private protected Window? _window;
 	private float _rasterizationScale;
 	private StagedChanges _staged;
-	private bool _publishingChanges;
-	private List<Action>? _deferredWindowChanges;
+	// The kinds published by batches nested in the one being published.
+	private StagedChanges _superseded;
 	private readonly SerialDisposable _presenterSubscription = new SerialDisposable();
 
 	protected NativeWindowWrapperBase(Window window, XamlRoot xamlRoot) : this()
@@ -231,45 +228,13 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 
 	protected void StagePresenterChange() => _staged |= StagedChanges.Presenter;
 
-	bool INativeAppWindow.TryDeferWindowChange(Action change)
-	{
-		if (!_publishingChanges)
-		{
-			return false;
-		}
-
-		(_deferredWindowChanges ??= new()).Add(change);
-		return true;
-	}
-
 	/// <summary>
 	/// Raises the events of the staged changes once each, in WinUI's order: AppWindow.Changed for the size and position,
 	/// then for the presenter, then the visible bounds and Window.SizeChanged, and XamlRoot.Changed last.
+	/// A handler that changes the window again can make the host publish from inside this call, as WinUI raises nested
+	/// events in place. The kinds published there are not raised again by the enclosing batch.
 	/// </summary>
 	protected void PublishChanges()
-	{
-		var wasPublishingChanges = _publishingChanges;
-		_publishingChanges = true;
-		try
-		{
-			PublishStagedChanges();
-		}
-		finally
-		{
-			_publishingChanges = wasPublishingChanges;
-			if (!wasPublishingChanges && _deferredWindowChanges is { } changes)
-			{
-				_deferredWindowChanges = null;
-				// Let the current native transition finish delivering its callbacks before starting the next one.
-				foreach (var change in changes)
-				{
-					NativeDispatcher.Main.Enqueue(change);
-				}
-			}
-		}
-	}
-
-	private void PublishStagedChanges()
 	{
 		var staged = _staged;
 		_staged = StagedChanges.None;
@@ -278,6 +243,20 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 			return;
 		}
 
+		var supersededBefore = _superseded;
+		_superseded = StagedChanges.None;
+		try
+		{
+			RaiseStagedChanges(staged);
+		}
+		finally
+		{
+			_superseded |= supersededBefore | staged;
+		}
+	}
+
+	private void RaiseStagedChanges(StagedChanges staged)
+	{
 		// The scale reaches the XamlRoot before any handler runs, but its Changed event is held back and raised once,
 		// with the size change, at the end.
 		using var xamlRootChanged = XamlRoot?.VisualTree.ContentRoot.DeferXamlRootChanged();
@@ -285,23 +264,24 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		{
 			RaiseContentIslandStateChanged(ContentIslandStateChangedEventArgs.RasterizationScaleChange);
 		}
-		if ((staged & (StagedChanges.Size | StagedChanges.Position)) != 0)
+		// Checked again before each event: the handlers of the previous one may have published newer values.
+		if ((staged & ~_superseded & (StagedChanges.Size | StagedChanges.Position)) != 0)
 		{
 			_window?.AppWindow.OnAppWindowChanged(new AppWindowChangedEventArgs()
 			{
-				DidSizeChange = (staged & StagedChanges.Size) != 0,
-				DidPositionChange = (staged & StagedChanges.Position) != 0,
+				DidSizeChange = (staged & ~_superseded & StagedChanges.Size) != 0,
+				DidPositionChange = (staged & ~_superseded & StagedChanges.Position) != 0,
 			});
 		}
-		if ((staged & StagedChanges.Presenter) != 0)
+		if ((staged & ~_superseded & StagedChanges.Presenter) != 0)
 		{
 			_window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
 		}
-		if ((staged & StagedChanges.VisibleBounds) != 0)
+		if ((staged & ~_superseded & StagedChanges.VisibleBounds) != 0)
 		{
 			VisibleBoundsChanged?.Invoke(this, _visibleBounds);
 		}
-		if ((staged & StagedChanges.Bounds) != 0)
+		if ((staged & ~_superseded & StagedChanges.Bounds) != 0)
 		{
 			SizeChanged?.Invoke(this, _bounds.Size);
 			RaiseContentIslandStateChanged(ContentIslandStateChangedEventArgs.ActualSizeChange);

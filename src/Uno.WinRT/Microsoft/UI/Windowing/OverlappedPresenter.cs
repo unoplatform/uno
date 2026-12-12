@@ -209,11 +209,6 @@ public partial class OverlappedPresenter : AppWindowPresenter
 	/// <param name="activateWindow">true if the window should be made active; otherwise, false.</param>
 	public void Restore(bool activateWindow)
 	{
-		if (Owner?.NativeAppWindow?.TryDeferWindowChange(() => Restore(activateWindow)) == true)
-		{
-			return;
-		}
-
 		if (Native is not null)
 		{
 			Native.Restore(activateWindow);
@@ -230,11 +225,6 @@ public partial class OverlappedPresenter : AppWindowPresenter
 	/// </summary>
 	public void Maximize()
 	{
-		if (Owner?.NativeAppWindow?.TryDeferWindowChange(() => Maximize()) == true)
-		{
-			return;
-		}
-
 		if (Native is not null)
 		{
 			Native.Maximize();
@@ -257,11 +247,6 @@ public partial class OverlappedPresenter : AppWindowPresenter
 	/// <param name="activateWindow">true if the window should be made active; otherwise, false.</param>
 	public void Minimize(bool activateWindow)
 	{
-		if (Owner?.NativeAppWindow?.TryDeferWindowChange(() => Minimize(activateWindow)) == true)
-		{
-			return;
-		}
-
 		if (Native is not null)
 		{
 			Native.Minimize(activateWindow);

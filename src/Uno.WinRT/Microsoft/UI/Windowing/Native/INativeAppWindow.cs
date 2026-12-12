@@ -26,13 +26,6 @@ internal interface INativeAppWindow
 
 	DispatcherQueue DispatcherQueue { get; }
 
-	/// <summary>
-	/// Defers a window change requested from inside a window event handler until the current
-	/// notification batch has finished publishing, so nested or out-of-order events are not raised.
-	/// Returns false when no batch is publishing and the change must run directly.
-	/// </summary>
-	bool TryDeferWindowChange(Action change);
-
 	void Destroy();
 
 	void Hide();
