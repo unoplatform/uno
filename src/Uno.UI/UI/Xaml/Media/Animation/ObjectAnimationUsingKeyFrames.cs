@@ -33,6 +33,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private KeyFrameScheduler<object> _frameScheduler;
 		private IKeyFrame<object> _currentFrame;
 		private (int count, TimeSpan time) _playStatus;
+		private bool _isStartingIteration;
 
 		public ObjectAnimationUsingKeyFrames()
 		{
@@ -111,7 +112,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				KeyFrames,
 				OnFrame,
 				OnFramesEnd);
-			_frameScheduler.Start();
+			StartIteration();
 		}
 
 		void ITimeline.Stop()
@@ -241,11 +242,35 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			if (RepeatBehavior.ShouldRepeat(_playStatus.time, _playStatus.count))
 			{
-				Replay();
-				return;
+				if (!_isStartingIteration)
+				{
+					Replay();
+					return;
+				}
+
+				// Like WinUI, an iteration of zero length (it ended while it was starting) is not repeated:
+				// repeating it would recurse here without end. A forever repeat of it holds the end value
+				// and never completes, as its duration is infinite for the parent.
+				if (RepeatBehavior.Type == RepeatBehaviorType.Forever)
+				{
+					return;
+				}
 			}
 
 			End();
+		}
+
+		private void StartIteration()
+		{
+			_isStartingIteration = true;
+			try
+			{
+				_frameScheduler!.Start();
+			}
+			finally
+			{
+				_isStartingIteration = false;
+			}
 		}
 
 		/// <summary>
@@ -299,7 +324,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				KeyFrames,
 				OnFrame,
 				OnFramesEnd);
-			_frameScheduler.Start();
+			StartIteration();
 		}
 
 		/// <summary>
