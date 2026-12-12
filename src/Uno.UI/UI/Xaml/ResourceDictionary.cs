@@ -958,6 +958,45 @@ namespace Microsoft.UI.Xaml
 			=> _values.Keys.Select(k => ConvertKey(k)).ToList();
 
 		/// <summary>
+		/// Lists the methods that create the lazy entries of this dictionary, its merged dictionaries and its theme
+		/// dictionaries, without running them. Lets a design-time tool compile them before they are first needed.
+		/// </summary>
+		/// <returns>Each initializer method once.</returns>
+		internal IReadOnlyCollection<global::System.Reflection.MethodInfo> GetLazyInitializerMethods()
+		{
+			var methods = new HashSet<global::System.Reflection.MethodInfo>();
+			CollectLazyInitializerMethods(methods, new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance));
+			return methods;
+		}
+
+		private void CollectLazyInitializerMethods(HashSet<global::System.Reflection.MethodInfo> methods, HashSet<ResourceDictionary> visited)
+		{
+			if (!visited.Add(this))
+			{
+				return;
+			}
+
+			foreach (var pair in _values)
+			{
+				if (pair.Value is LazyInitializer lazy)
+				{
+					methods.Add(lazy.Initializer.Target is WeakResourceInitializer weak ? weak.GeneratedMethod : lazy.Initializer.Method);
+				}
+				else if (pair.Value is ResourceDictionary nested)
+				{
+					nested.CollectLazyInitializerMethods(methods, visited);
+				}
+			}
+
+			foreach (var merged in _mergedDictionaries)
+			{
+				merged?.CollectLazyInitializerMethods(methods, visited);
+			}
+
+			_themeDictionaries?.CollectLazyInitializerMethods(methods, visited);
+		}
+
+		/// <summary>
 		/// Enumerates key-value pairs without materializing lazy entries.
 		/// Lazy or alias entries are resolved transiently (the resolved value is returned
 		/// but NOT stored back to the dictionary, preserving theme-aware re-resolution).
