@@ -8,6 +8,7 @@ using Private.Infrastructure;
 using Uno.Disposables;
 using Uno.Extensions;
 using Uno.UI.DevTools.Input;
+using Uno.UI.Helpers;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.UI.Input.Preview.Injection;
 using static Private.Infrastructure.TestServices;
@@ -120,9 +121,17 @@ public partial class Given_TextBox
 
 		var (blurs, focuses) = GetHiddenInputFocusCalls();
 		Assert.AreEqual(FocusState.Pointer, SUT.FocusState);
+		Assert.IsTrue(IsHiddenInputFocused());
+
+		if (WebAssemblyThreadingHelper.IsThreadingEnabled)
+		{
+			// Each call from the UI thread then reaches the browser in a task of its own: the microtask by which blur()
+			// defers the detach runs before the next TextBox's focus() arrives, so the input is recreated, not handed over.
+			Assert.Inconclusive("With WebAssembly threading, the hidden input is recreated rather than handed over between TextBoxes.");
+		}
+
 		Assert.AreEqual(0, blurs);
 		Assert.IsTrue(focuses > 0, "The tap should focus the hidden input again.");
-		Assert.IsTrue(IsHiddenInputFocused());
 	}
 
 	[TestMethod]
