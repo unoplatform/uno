@@ -15,7 +15,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 {
 	private readonly SelectedTreeNodeVector m_selectedNodes;
 	private readonly SelectedItemsVector m_selectedItems;
-	private readonly Dictionary<object, TreeViewNode> m_itemToNodeMap;
 
 	private TreeViewNode m_originNode;
 	private TreeViewList m_TreeViewList;
@@ -39,8 +38,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 		var selectedItems = new SelectedItemsVector();
 		selectedItems.SetViewModel(this);
 		m_selectedItems = selectedItems;
-
-		m_itemToNodeMap = new Dictionary<object, TreeViewNode>();
 	}
 
 	~TreeViewViewModel()
@@ -706,9 +703,53 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
-		if (m_itemToNodeMap.TryGetValue(item, out var result))
+		// Look in the visible rows first. They are the tree's nodes in tree order without the collapsed parts, so an item
+		// on screen is found without walking the collapsed parts before it. An item that is not visible falls back to the
+		// search of the whole tree below.
+		if (m_TreeView is { } treeView)
 		{
-			return result;
+			// Uno-specific: exact reference matches stay ahead of Equals matches across the whole tree.
+			return GetVisibleNodeWithContent(item, matchByReference: true)
+				?? treeView.GetAssociatedNode(item, matchByReference: true)
+				?? GetVisibleNodeWithContent(item, matchByReference: false)
+				?? treeView.GetAssociatedNode(item, matchByReference: false);
+		}
+
+		return null;
+	}
+
+	private TreeViewNode GetVisibleNodeWithContent(object item, bool matchByReference)
+	{
+		if (item is null)
+		{
+			return null;
+		}
+
+		var origin = m_originNode;
+		var size = Count;
+		for (var i = 0; i < size; i++)
+		{
+			var node = GetNodeAt(i);
+			if (node.Content is { } content)
+			{
+				var matches = matchByReference
+					? ReferenceEquals(content, item)
+					: object.Equals(content, item);
+				if (matches)
+				{
+					// A row can briefly outlive its node's removal while app code runs from a change notification. Like the
+					// tree search, count only a node that is still in this tree.
+					var ancestor = node.Parent;
+					while (ancestor != null && ancestor != origin)
+					{
+						ancestor = ancestor.Parent;
+					}
+					if (ancestor != null)
+					{
+						return node;
+					}
+				}
+			}
 		}
 
 		return null;
@@ -748,11 +789,7 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 					if (IsContentMode)
 					{
-						// Uno-specific: a Reset (e.g. ItemsSource collection Clear) removes the nodes but
-						// left their item -> node mappings behind, retaining every cleared item (and, when
-						// items come from a collectible AssemblyLoadContext, pinning that ALC) for the
-						// TreeView's lifetime. Drop mappings whose node is no longer attached to the origin.
-						PruneDetachedNodesFromItemMap();
+						PruneDetachedSelectedNodes();
 					}
 
 					break;
@@ -767,11 +804,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 			case (CollectionChange.ItemInserted):
 				{
 					var targetNode = sender.Children[index];
-
-					if (IsContentMode)
-					{
-						m_itemToNodeMap[targetNode.Content] = targetNode;
-					}
 
 					var parentNode = targetNode.Parent;
 					int nextNodeIndex = GetNextIndexInFlatTree(parentNode);
@@ -809,10 +841,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 					{
 						var removedNode = GetRemovedChildTreeViewNodeByIndex(removingNodeParent, index);
 						RemoveNodeAndDescendantsFromView(removedNode);
-						if (IsContentMode)
-						{
-							m_itemToNodeMap.Remove(removedNode.Content);
-						}
 					}
 
 					break;
@@ -835,12 +863,6 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 						RemoveNodeAndDescendantsFromView(removedNode);
 						Insert(removedNodeIndex, targetNode);
-
-						if (IsContentMode)
-						{
-							m_itemToNodeMap.Remove(removedNode.Content);
-							m_itemToNodeMap.Add(targetNode.Content, targetNode);
-						}
 					}
 
 					break;
@@ -849,31 +871,11 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 	}
 
 	/// <summary>
-	/// Uno-specific: removes <see cref="m_itemToNodeMap"/> entries whose node is no longer attached to
-	/// the origin node. The WinUI-derived collection-change handling only removes mappings on
-	/// <c>ItemRemoved</c> with an expanded parent; a <c>Reset</c> (collection Clear) or a removal under a
-	/// collapsed parent leaks the mapping — and with it the item — for the TreeView's lifetime.
+	/// Uno-specific: removes selected nodes that are no longer attached to the origin node.
 	/// </summary>
-	private void PruneDetachedNodesFromItemMap()
+	private void PruneDetachedSelectedNodes()
 	{
-		List<object> keysToRemove = null;
-		foreach (var pair in m_itemToNodeMap)
-		{
-			if (IsDetachedFromOrigin(pair.Value))
-			{
-				(keysToRemove ??= new List<object>()).Add(pair.Key);
-			}
-		}
-
-		if (keysToRemove is not null)
-		{
-			foreach (var key in keysToRemove)
-			{
-				m_itemToNodeMap.Remove(key);
-			}
-		}
-
-		// The selection vectors are a second retention path with the same defect: a selected node
+		// The selection vectors are a retention path: a selected node
 		// removed via Reset stays in m_selectedNodes / m_selectedItems indefinitely, keeping the node
 		// and its item alive. Prune detached selected nodes the same way the ItemRemoved/Reset cases
 		// above do — via SelectedTreeNodeVector.RemoveAtCore, which keeps m_selectedItems in sync and
