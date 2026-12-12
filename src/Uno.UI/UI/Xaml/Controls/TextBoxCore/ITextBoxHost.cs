@@ -101,6 +101,8 @@ internal interface ITextBoxHost
 
 	TextAlignment TextAlignment { get; }
 
+	TextReadingOrder TextReadingOrder { get; }
+
 	CharacterCasing CharacterCasing { get; }
 
 	bool IsTextPredictionEnabled { get; }

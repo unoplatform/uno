@@ -52,6 +52,9 @@ partial class PasswordBox : ITextBoxHost
 	// start in right-to-left).
 	TextAlignment ITextBoxHost.TextAlignment => TextAlignment.Left;
 
+	// Explicit, like TextBox's: an implicit one would make the public getter virtual (a binary break).
+	TextReadingOrder ITextBoxHost.TextReadingOrder => TextReadingOrder;
+
 	bool ITextBoxHost.IsPointerOver => _isPointerOver;
 
 	int ITextBoxHost.MaxLength => MaxLength;

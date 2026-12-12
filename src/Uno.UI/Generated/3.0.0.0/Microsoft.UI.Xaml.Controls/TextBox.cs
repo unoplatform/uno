@@ -60,14 +60,7 @@ public partial class TextBox : global::Microsoft.UI.Xaml.Controls.Control
 #endif
 	// Skipping already declared property TextAlignmentProperty
 	// Skipping already declared property TextProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty TextReadingOrderProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(TextReadingOrder), typeof(global::Microsoft.UI.Xaml.TextReadingOrder),
-		typeof(global::Microsoft.UI.Xaml.Controls.TextBox),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.TextReadingOrder)));
-#endif
+	// Skipping already declared property TextReadingOrderProperty
 	// Skipping already declared property TextWrappingProperty
 	// Skipping already declared property AcceptsReturn
 	// Skipping already declared property CanPasteClipboardContent
@@ -149,20 +142,7 @@ public partial class TextBox : global::Microsoft.UI.Xaml.Controls.Control
 	// Skipping already declared property SelectionStart
 	// Skipping already declared property Text
 	// Skipping already declared property TextAlignment
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.TextReadingOrder TextReadingOrder
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.TextReadingOrder)this.GetValue(TextReadingOrderProperty);
-		}
-		set
-		{
-			this.SetValue(TextReadingOrderProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property TextReadingOrder
 	// Skipping already declared property TextWrapping
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.TextBox.TextBox()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.TextBox.TextBox()
