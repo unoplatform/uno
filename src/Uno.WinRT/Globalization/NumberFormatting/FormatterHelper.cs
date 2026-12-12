@@ -9,21 +9,40 @@ namespace Uno.Globalization.NumberFormatting
 {
 	internal partial class FormatterHelper : ISignificantDigitsOption, ISignedZeroOption
 	{
+		private int _integerDigits = 1;
+		private int _fractionDigits = 2;
+		private int _significantDigits;
+
 		public FormatterHelper()
 		{
 		}
 
 		public bool IsDecimalPointAlwaysDisplayed { get; set; }
 
-		public int IntegerDigits { get; set; } = 1;
+		public int IntegerDigits
+		{
+			get => _integerDigits;
+			set => _integerDigits = ValidateDigits(value, nameof(IntegerDigits));
+		}
 
 		public bool IsGrouped { get; set; }
 
-		public int FractionDigits { get; set; } = 2;
+		public int FractionDigits
+		{
+			get => _fractionDigits;
+			set => _fractionDigits = ValidateDigits(value, nameof(FractionDigits));
+		}
 
 		public bool IsZeroSigned { get; set; }
 
-		public int SignificantDigits { get; set; }
+		public int SignificantDigits
+		{
+			get => _significantDigits;
+			set => _significantDigits = ValidateDigits(value, nameof(SignificantDigits));
+		}
+
+		private static int ValidateDigits(int value, string paramName)
+			=> value >= 0 ? value : throw new ArgumentException("The digit count cannot be negative.", paramName);
 
 		public bool TryValidate(double value, out string text)
 		{
@@ -83,58 +102,83 @@ namespace Uno.Globalization.NumberFormatting
 
 		public void AppendFormatDouble(double value, StringBuilder stringBuilder)
 		{
-			AppendFormatIntegerPart(value, stringBuilder);
-			AppendFormatFractionPart(value, stringBuilder);
+			var plain = MathExtensions.ToPlainString(Math.Abs(value));
+			var separatorIndex = plain.IndexOf('.');
+			var integerDigits = separatorIndex == -1 ? plain : plain.Substring(0, separatorIndex);
+			var fraction = separatorIndex == -1 ? "" : plain.Substring(separatorIndex + 1);
+
+			AppendFormatIntegerPart(value < 0, integerDigits, stringBuilder);
+			AppendFormatFractionPart(integerDigits.Length, fraction, stringBuilder);
 		}
 
-		private void AppendFormatIntegerPart(double value, StringBuilder stringBuilder)
+		public void AppendFormatInteger(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
 		{
-			var integerPart = (int)Math.Truncate(value);
-
-			if (integerPart == 0 &&
-				IntegerDigits == 0)
+			if (magnitude == 0)
 			{
+				AppendFormatZero(stringBuilder);
 				return;
 			}
 
-			var formatBuilder = StringBuilderCache.Acquire();
+			AppendFormatIntegerDigits(isNegative, magnitude, stringBuilder);
 
-			if (IsGrouped)
-			{
-				formatBuilder.Append("{0:");
-				formatBuilder.Append('0', IntegerDigits - 1);
-				formatBuilder.Append(",0}");
-			}
-			else
-			{
-				formatBuilder.Append("{0:D");
-				formatBuilder.Append(IntegerDigits);
-				formatBuilder.Append('}');
-			}
-
-			var format = StringBuilderCache.GetStringAndRelease(formatBuilder);
-			stringBuilder.AppendFormat(CultureInfo.InvariantCulture, format, integerPart);
-		}
-
-		private void AppendFormatFractionPart(double value, StringBuilder stringBuilder)
-		{
-			var numberDecimalSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator;
-
-			var integerPart = (int)Math.Truncate(value);
-			var integerPartLen = integerPart.GetLength();
-			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
-			var rounded = Math.Round(value, fractionDigits, MidpointRounding.AwayFromZero);
-			var needZeros = value == rounded;
-			var formattedFractionPart = needZeros ? value.ToString($"F{fractionDigits}", CultureInfo.InvariantCulture) : value.ToString(CultureInfo.InvariantCulture);
-			var indexOfDecimalSeperator = formattedFractionPart.LastIndexOf(numberDecimalSeparator, StringComparison.Ordinal);
-
-			if (indexOfDecimalSeperator != -1)
-			{
-				stringBuilder.Append(formattedFractionPart, indexOfDecimalSeperator, formattedFractionPart.Length - indexOfDecimalSeperator);
-			}
-			else if (IsDecimalPointAlwaysDisplayed)
+			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - magnitude.GetLength());
+			if (fractionDigits > 0 || IsDecimalPointAlwaysDisplayed)
 			{
 				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator);
+				stringBuilder.Append('0', fractionDigits);
+			}
+		}
+
+		private void AppendFormatIntegerPart(bool isNegative, string integerDigits, StringBuilder stringBuilder)
+		{
+			if (integerDigits == "0" &&
+				IntegerDigits == 0)
+			{
+				if (isNegative)
+				{
+					stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
+				}
+
+				return;
+			}
+
+			AppendFormatIntegerDigits(isNegative, integerDigits, stringBuilder);
+		}
+
+		private void AppendFormatIntegerDigits(bool isNegative, ulong magnitude, StringBuilder stringBuilder)
+			=> AppendFormatIntegerDigits(isNegative, magnitude.ToString(CultureInfo.InvariantCulture), stringBuilder);
+
+		private void AppendFormatIntegerDigits(bool isNegative, string digits, StringBuilder stringBuilder)
+		{
+			if (isNegative)
+			{
+				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NegativeSign);
+			}
+
+			var length = Math.Max(digits.Length, IntegerDigits);
+			var groupSeparator = CultureInfo.InvariantCulture.NumberFormat.NumberGroupSeparator;
+
+			for (var i = 0; i < length; i++)
+			{
+				if (IsGrouped && i > 0 && (length - i) % 3 == 0)
+				{
+					stringBuilder.Append(groupSeparator);
+				}
+
+				var digitIndex = i - (length - digits.Length);
+				stringBuilder.Append(digitIndex < 0 ? '0' : digits[digitIndex]);
+			}
+		}
+
+		private void AppendFormatFractionPart(int integerPartLen, string fraction, StringBuilder stringBuilder)
+		{
+			var fractionDigits = Math.Max(FractionDigits, SignificantDigits - integerPartLen);
+
+			if (fraction.Length > 0 || fractionDigits > 0 || IsDecimalPointAlwaysDisplayed)
+			{
+				stringBuilder.Append(CultureInfo.InvariantCulture.NumberFormat.NumberDecimalSeparator);
+				stringBuilder.Append(fraction);
+				stringBuilder.Append('0', Math.Max(0, fractionDigits - fraction.Length));
 			}
 		}
 
