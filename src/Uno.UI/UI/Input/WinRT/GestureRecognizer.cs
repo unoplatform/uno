@@ -134,6 +134,11 @@ namespace Windows.UI.Input
 		}
 
 		public void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value)
+			=> ProcessDownEvent(value, isPartOfDoubleTap: false, source: null);
+
+		/// <param name="isPartOfDoubleTap">Whether this press is the second press of a double-tap of two presses on the same element that another recognizer raises.</param>
+		/// <param name="source">An identity of the element the press hit, compared by reference, which must not keep the element alive. Null (an app-owned recognizer) never makes a double-tap one of the same element.</param>
+		internal void ProcessDownEvent(global::Microsoft.UI.Input.PointerPoint value, bool isPartOfDoubleTap, object source)
 		{
 			// Must be evaluated before the manipulation is updated below, as a press which lands while the
 			// manipulation is coasting aborts it.
@@ -150,10 +155,9 @@ namespace Windows.UI.Input
 			}
 
 			// Create a Gesture responsible to recognize single-pointer gestures
-			var gesture = new Gesture(this, value);
-			if (gesture.IsCompleted)
+			var gesture = new Gesture(this, value, isPartOfDoubleTap, source);
+			if (gesture.IsDoubleTap)
 			{
-				// This usually means that the gesture already detected a double tap
 				if (previousGesture != null)
 				{
 					_gestures.Remove(value.Pointer);
@@ -249,6 +253,17 @@ namespace Windows.UI.Input
 			_manipulation?.Complete();
 		}
 
+		/// <summary>
+		/// Makes the given press part of a double-tap that another recognizer raised for two presses on the same element.
+		/// </summary>
+		internal void JoinDoubleTap(PointerIdentifier pointerId)
+		{
+			if (_gestures.TryGetValue(pointerId, out var gesture))
+			{
+				gesture.JoinDoubleTap();
+			}
+		}
+
 		/// <returns>The set of events that can be raised by this recognizer for this pointer ID</returns>
 		internal GestureSettings PreventEvents(PointerIdentifier pointerId, GestureSettings events)
 		{
@@ -288,6 +303,7 @@ namespace Windows.UI.Input
 
 		#region Tap (includes DoubleTap and RightTap)
 		private (ulong id, ulong ts, Point position) _lastSingleTap;
+		private object _lastSingleTapSource;
 
 		public event TypedEventHandler<GestureRecognizer, TappedEventArgs> Tapped;
 		public event TypedEventHandler<GestureRecognizer, RightTappedEventArgs> RightTapped;
@@ -295,6 +311,12 @@ namespace Windows.UI.Input
 
 		public bool CanBeDoubleTap(global::Microsoft.UI.Input.PointerPoint value)
 			=> _gestureSettings.HasFlag(GestureSettings.DoubleTap) && Gesture.IsMultiTapGesture(_lastSingleTap, value);
+
+		/// <summary>
+		/// Whether this recognizer would pair the given press with its last tap as a double-tap of two presses on the given source.
+		/// </summary>
+		internal bool CanBeDoubleTapOfSameSource(global::Microsoft.UI.Input.PointerPoint value, object source)
+			=> CanBeDoubleTap(value) && ReferenceEquals(source, _lastSingleTapSource);
 		#endregion
 
 		#region Dragging

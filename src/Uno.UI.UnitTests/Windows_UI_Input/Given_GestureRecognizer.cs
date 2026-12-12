@@ -233,6 +233,41 @@ namespace Uno.UI.Tests.Windows_UI_Input
 		}
 
 		[TestMethod]
+		public void DoubleTapped_When_DoubleTap_Enabled_After_Tap()
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25, ts: 0);
+			sut.ProcessUpEvent(26, 26, ts: 1);
+			sut.GestureSettings |= GestureSettings.DoubleTap;
+
+			sut.CanBeDoubleTap(GetPoint(25, 25, ts: 2)).Should().BeTrue();
+			sut.ProcessDownEvent(25, 25, ts: 2);
+			sut.ProcessUpEvent(25, 25, ts: 3);
+
+			taps.Select(t => t.TapCount).Should().Equal(1u, 2u);
+		}
+
+		[TestMethod]
+		public void DoubleTapped_When_DoubleTap_Enabled_During_First_Tap()
+		{
+			var sut = new GestureRecognizer { GestureSettings = GestureSettings.Tap };
+			var taps = new List<TappedEventArgs>();
+			sut.Tapped += (snd, e) => taps.Add(e);
+
+			sut.ProcessDownEvent(25, 25, ts: 0);
+			sut.GestureSettings |= GestureSettings.DoubleTap;
+			sut.ProcessUpEvent(26, 26, ts: 1);
+
+			sut.ProcessDownEvent(25, 25, ts: 2);
+			sut.ProcessUpEvent(25, 25, ts: 3);
+
+			taps.Select(t => t.TapCount).Should().Equal(1u, 2u);
+		}
+
+		[TestMethod]
 #if RUNTIME_NATIVE_AOT
 		[Ignore(".BeEquivalentTo() unsupported under NativeAOT; see: https://github.com/AwesomeAssertions/AwesomeAssertions/issues/290")]
 #endif  // RUNTIME_NATIVE_AOT

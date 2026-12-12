@@ -1041,7 +1041,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			mouse.Release();
 
 			Assert.AreEqual(1, outerBorderDoubleTaps);
-			Assert.AreEqual(2, childBorderTaps); // This doesn't look right. It should be 1.
+			Assert.AreEqual(1, childBorderTaps); // As on WinUI, the second press is a double-tap, not a tap.
 		}
 #endif
 
