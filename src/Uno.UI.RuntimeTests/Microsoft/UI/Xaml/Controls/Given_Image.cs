@@ -871,6 +871,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_SVGImageSource_Opacity()
+		{
+			var svgImageSource = new SvgImageSource();
+			Assert.AreEqual(SvgImageSourceLoadStatus.Success, await svgImageSource.SetSourceAsync(CreateSvgStream("black")));
+			var image = new Image() { Source = svgImageSource, Width = 100, Height = 100, Opacity = 0.5 };
+			var border = new Border() { Background = new SolidColorBrush(Colors.White), Child = image };
+			await UITestHelper.Load(border);
+
+#if HAS_UNO
+			await AssertCenterColor(border, Color.FromArgb(255, 128, 128, 128));
+#endif
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_BitmapImage_Opacity()
+		{
+			// Same scene as the SVG test, with a 1x1 opaque black PNG.
+			var bytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==");
+			var bitmap = new BitmapImage();
+			await bitmap.SetSourceAsync(System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(new System.IO.MemoryStream(bytes)));
+			var image = new Image() { Source = bitmap, Width = 100, Height = 100, Stretch = Stretch.Fill, Opacity = 0.5 };
+			var border = new Border() { Background = new SolidColorBrush(Colors.White), Child = image };
+			await UITestHelper.Load(border);
+
+#if HAS_UNO
+			await AssertCenterColor(border, Color.FromArgb(255, 128, 128, 128));
+#endif
+		}
+
 		private static Windows.Storage.Streams.IRandomAccessStream CreateSvgStream(string fill)
 			=> System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(new System.IO.MemoryStream(Encoding.UTF8.GetBytes($"<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><rect width='100' height='100' fill='{fill}'/></svg>")));
 

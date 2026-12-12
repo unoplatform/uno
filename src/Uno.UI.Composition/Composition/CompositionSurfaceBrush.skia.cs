@@ -91,7 +91,23 @@ namespace Microsoft.UI.Composition
 			{
 				session.Save();
 				session.ClipRect(bounds);
+				// Paintable surfaces (e.g. SVG) draw straight into the session: apply the opacity through a layer
+				var opacityFilter = opacity < 1 ? session.Factory.CreateColorMatrixColorFilter(
+				[
+					1, 0, 0, 0, 0,
+					0, 1, 0, 0, 0,
+					0, 0, 1, 0, 0,
+					0, 0, 0, opacity, 0,
+				]) : null;
+				if (opacityFilter is not null)
+				{
+					session.SaveLayer(opacityFilter);
+				}
 				paintableSurface.Paint(session, opacity, bounds);
+				if (opacityFilter is not null)
+				{
+					session.Restore();
+				}
 				session.Restore();
 				return true;
 			}
