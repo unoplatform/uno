@@ -21,6 +21,9 @@ The Uno Platform not only allows you to maximize reuse of C#, XAML, and .NET inv
 > [!TIP]
 > Read the UWP/WinUI & Uno documentation first to better understand the capabilities of the platform.
 
+> [!NOTE]
+> Uno Islands, which hosted Uno Platform content inside a WPF app, was removed in Uno Platform 7.0 along with the WPF host, so it is no longer available as a gradual migration path. See [WPF host and Uno Islands removed](xref:Uno.Development.MigratingToUno7.Packages#wpf-host-and-uno-islands-removed-unowinuiskiawpf-unowinuixamlhostskiawpf).
+
 ## Limitations
 
 The vast majority of your codebase will simply "move across". Existing XAML structure, business logic, and view models can simply be reused. You'll need to recompile old code, and won't have access to framework-only APIs. You may encounter APIs that aren't implemented or controls where a subset of the functionality is presently unsupported. Additionally, the following contain substantial enough differences from WPF to require extra research upfront:
