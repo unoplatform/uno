@@ -810,6 +810,7 @@ public class Given_AppWindow
 		var appWindow = window.AppWindow;
 		var presenter = (OverlappedPresenter)appWindow.Presenter;
 		var presenterChanges = new List<OverlappedPresenterState>();
+		var sizeChangedCount = 0;
 		var requestedSize = new SizeInt32(400, 300);
 		(OverlappedPresenterState State, SizeInt32 Size)? afterRestore = null;
 		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
@@ -833,14 +834,18 @@ public class Given_AppWindow
 			await TestServices.WindowHelper.WaitForIdle();
 
 			appWindow.Changed += OnChanged;
+			window.SizeChanged += (_, _) => sizeChangedCount++;
 			presenter.Maximize();
 			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => afterRestore is not null));
 			await TestServices.WindowHelper.WaitForIdle();
 
 			Assert.AreEqual((OverlappedPresenterState.Restored, requestedSize), afterRestore.Value, "Restore() is applied before it returns.");
-			// WinUI raises no presenter change here and Uno raises one for the restore, but neither may report the
-			// superseded maximize after it.
-			CollectionAssert.DoesNotContain(presenterChanges, OverlappedPresenterState.Maximized, string.Join(", ", presenterChanges));
+			// Nothing of the superseded maximize follows. WinUI raises neither event here; Uno raises each once, for the
+			// restore itself.
+			var changes = $"presenter: {string.Join(", ", presenterChanges)}; Window.SizeChanged: {sizeChangedCount}";
+			CollectionAssert.DoesNotContain(presenterChanges, OverlappedPresenterState.Maximized, changes);
+			Assert.IsTrue(presenterChanges.Count <= 1, changes);
+			Assert.IsTrue(sizeChangedCount <= 1, changes);
 		}
 		finally
 		{
@@ -850,8 +855,10 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.NativeWinUI)]
-	public async Task When_Resize_Is_Clamped_From_SizeChanged_Handler()
+	public async Task When_Resize_Is_Clamped_From_Handler(bool fromAppWindowChanged)
 	{
 		AssertSizingSupport();
 
@@ -866,20 +873,31 @@ public class Given_AppWindow
 			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => appWindow.Size.Width == 500));
 			await TestServices.WindowHelper.WaitForIdle();
 
+			void Clamp()
+			{
+				if (appWindow.Size.Width > 600)
+				{
+					appWindow.Resize(new SizeInt32(600, appWindow.Size.Height));
+					events.Add($"Resize returned {appWindow.Size.Width}");
+				}
+			}
 			appWindow.Changed += (_, args) =>
 			{
 				if (args.DidSizeChange)
 				{
 					events.Add($"AppWindow.Size {appWindow.Size.Width}");
+					if (fromAppWindowChanged)
+					{
+						Clamp();
+					}
 				}
 			};
 			window.SizeChanged += (_, _) =>
 			{
 				events.Add($"Window.SizeChanged {appWindow.Size.Width}");
-				if (appWindow.Size.Width > 600)
+				if (!fromAppWindowChanged)
 				{
-					appWindow.Resize(new SizeInt32(600, appWindow.Size.Height));
-					events.Add($"Resize returned {appWindow.Size.Width}");
+					Clamp();
 				}
 			};
 			content.XamlRoot.Changed += (_, _) => events.Add($"XamlRoot.Changed {appWindow.Size.Width}");
@@ -888,15 +906,18 @@ public class Given_AppWindow
 			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => events.Exists(e => e.StartsWith("XamlRoot.Changed", StringComparison.Ordinal))));
 			await TestServices.WindowHelper.WaitForIdle();
 
-			string[] expected =
-			[
-				"AppWindow.Size 700",
-				"Window.SizeChanged 700",
-				"AppWindow.Size 600",
-				"Window.SizeChanged 600",
-				"Resize returned 600",
-				"XamlRoot.Changed 600",
-			];
+			// A clamp from AppWindow.Changed supersedes the outer Window.SizeChanged.
+			string[] expected = fromAppWindowChanged
+				? ["AppWindow.Size 700", "AppWindow.Size 600", "Window.SizeChanged 600", "Resize returned 600", "XamlRoot.Changed 600"]
+				:
+				[
+					"AppWindow.Size 700",
+					"Window.SizeChanged 700",
+					"AppWindow.Size 600",
+					"Window.SizeChanged 600",
+					"Resize returned 600",
+					"XamlRoot.Changed 600",
+				];
 			CollectionAssert.AreEqual(expected, events, string.Join(", ", events));
 		}
 		finally
