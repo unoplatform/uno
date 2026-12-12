@@ -1,10 +1,10 @@
 ﻿#nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Windows.UI.Text;
 
 namespace Uno.UI.Xaml.Media;
@@ -18,8 +18,91 @@ internal static class FontManifestHelpers
 		Equivalent,
 	}
 
+	// Read with Utf8JsonReader rather than JsonSerializer: this runs before the first frame, and it is the only JSON
+	// parsed at startup, so the serializer's one-time metadata setup would cost more than the manifest itself.
 	internal static FontManifest? DeserializeManifest(Stream manifestStream)
-		=> JsonSerializer.Deserialize<FontManifest>(manifestStream, FontManifestSerializerContext.Default.FontManifest);
+	{
+		using var buffer = new MemoryStream();
+		manifestStream.CopyTo(buffer);
+		ReadOnlySpan<byte> json = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+		if (json.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+		{
+			json = json[3..];
+		}
+
+		var reader = new Utf8JsonReader(json, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+		if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+		{
+			return null;
+		}
+
+		var manifest = new FontManifest();
+		while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+		{
+			if (!reader.ValueTextEquals("fonts"u8))
+			{
+				reader.Read();
+				reader.Skip();
+				continue;
+			}
+
+			reader.Read();
+			if (reader.TokenType == JsonTokenType.Null)
+			{
+				continue;
+			}
+
+			var fonts = new List<FontInfo>();
+			while (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
+			{
+				fonts.Add(ReadFontInfo(ref reader));
+			}
+
+			manifest.Fonts = fonts.ToArray();
+		}
+
+		return manifest;
+	}
+
+	private static FontInfo ReadFontInfo(ref Utf8JsonReader reader)
+	{
+		var info = new FontInfo();
+		while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+		{
+			if (reader.ValueTextEquals("font_style"u8))
+			{
+				reader.Read();
+				info.FontStyle = ReadEnum<FontStyle>(ref reader);
+			}
+			else if (reader.ValueTextEquals("font_weight"u8))
+			{
+				reader.Read();
+				info.FontWeight = reader.GetUInt16();
+			}
+			else if (reader.ValueTextEquals("font_stretch"u8))
+			{
+				reader.Read();
+				info.FontStretch = ReadEnum<FontStretch>(ref reader);
+			}
+			else if (reader.ValueTextEquals("family_name"u8))
+			{
+				reader.Read();
+				info.FamilyName = reader.GetString()!;
+			}
+			else
+			{
+				reader.Read();
+				reader.Skip();
+			}
+		}
+
+		return info;
+	}
+
+	private static T ReadEnum<T>(ref Utf8JsonReader reader) where T : struct, Enum
+		=> reader.TokenType == JsonTokenType.Number
+			? (T)Enum.ToObject(typeof(T), reader.GetInt32())
+			: Enum.Parse<T>(reader.GetString()!, ignoreCase: true);
 
 	internal static string GetFamilyNameFromManifest(Stream jsonStream, FontWeight weight, FontStyle style, FontStretch stretch)
 	{
