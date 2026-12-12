@@ -691,10 +691,13 @@ namespace Uno.UI.Runtime {
 
 			// pointer events may have some side effects (like changing focus or opening a context menu on right clicking)
 			// We blanket-disable all the native behaviour so we don't have to whack-a-mole all the edge cases.
-			// We only allow wheel events with ctrl key pressed to allow zooming in/out when BrowserInputHelper.isBrowserZoomEnabled is true.
-			const isZooming = BrowserInputHelper.isBrowserZoomEnabled && evt instanceof WheelEvent && evt.ctrlKey;
+			// A wheel keeps its default unless it was handled, so an embedded app lets the host page scroll; ctrl+wheel
+			// (browser zoom) is still blocked when BrowserInputHelper.isBrowserZoomEnabled is false.
+			const isWheel = evt instanceof WheelEvent;
+			const isBlockedZoom = isWheel && evt.ctrlKey && !BrowserInputHelper.isBrowserZoomEnabled;
 			if (result == HtmlEventDispatchResult.PreventDefault ||
-				!isZooming) {
+				!isWheel ||
+				isBlockedZoom) {
 				evt.preventDefault();
 			}
 		}
