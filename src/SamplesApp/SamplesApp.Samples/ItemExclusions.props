@@ -49,6 +49,12 @@
 		<None Include="$(MSBuildThisFileDirectory)Microsoft\UI\Xaml\Controls\WebView2Tests\**"
 		      Link="Microsoft\UI\Xaml\Controls\WebView2Tests\%(RecursiveDir)%(Filename)%(Extension)" />
 
+		<!-- AppTaskInfo is experimental and is not projected by Microsoft.Windows.SDK.NET.Ref. -->
+		<Page Remove="$(MSBuildThisFileDirectory)Windows\UI\Shell\**" />
+		<Compile Remove="$(MSBuildThisFileDirectory)Windows\UI\Shell\**" />
+		<None Include="$(MSBuildThisFileDirectory)Windows\UI\Shell\**"
+		      Link="Windows\UI\Shell\%(RecursiveDir)%(Filename)%(Extension)" />
+
 		<!-- Input validation is Uno-only: the Uno.UI.Xaml.Controls.Validation attached properties do nothing on WinAppSDK -->
 		<Page Remove="$(MSBuildThisFileDirectory)Uno\UI\Xaml\Controls\Validation\**" />
 		<Compile Remove="$(MSBuildThisFileDirectory)Uno\UI\Xaml\Controls\Validation\**" />
