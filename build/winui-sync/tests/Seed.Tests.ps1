@@ -272,6 +272,31 @@ Describe 'seed-area.ps1' {
 		$area.uno.sources | Should -Be @('src/Controls/Bar.cs')
 	}
 
+	It 'does not add mirrored theme XAML as a source' {
+		$up = New-TestUpstream -Path (Join-Path $TestDrive 'up10')
+		$c1 = Add-TestCommit $up @{
+			'dxaml/lib/Bar_Partial.cpp'                         = '1'
+			'dxaml/lib/Baz_Partial.cpp'                         = '1'
+			'controls/dev/CommonStyles/Bar_themeresources.xaml' = '<Res />'
+			'controls/dev/CommonStyles/Baz_themeresources.xaml' = '<Res />'
+		} -Tag 'winui3/release/1.0.0'
+		$uno = Join-Path $TestDrive 'uno10'
+		$theme = 'src/Uno.UI.FluentTheme/Resources/PriorityDefault'
+		New-CsFile "$uno/src/Controls/Bar.cs" "// MUX Reference Bar_Partial.cpp, commit $($c1.Substring(0, 10))"
+		New-CsFile "$uno/$theme/Bar_themeresources.xaml" '<ResourceDictionary />'
+		New-CsFile "$uno/$theme/Baz_themeresources.xaml" '<ResourceDictionary />'
+		$manifest = Write-TestManifest (Join-Path $uno 'areas') @()
+
+		& "$PSScriptRoot/../seed-area.ps1" -Id bar -Title Bar -UpstreamRepo $up -UnoRoot $uno -ManifestPath $manifest -UnoSources 'src/Controls/Bar.cs' `
+			-UpstreamSources 'dxaml/lib/Bar_Partial.cpp', 'dxaml/lib/Baz_Partial.cpp' `
+			-Mirror "controls/dev/CommonStyles/Bar_themeresources.xaml=$theme/Bar_themeresources.xaml" -Write | Out-Null
+
+		$area = @(Get-SyncAreas -ManifestPath $manifest)[0]
+		$area.upstream.sources | Should -Be @('dxaml/lib/Bar_Partial.cpp', 'dxaml/lib/Baz_Partial.cpp', 'controls/dev/CommonStyles/Baz_themeresources.xaml')
+		$area.uno.sources | Should -Be @('src/Controls/Bar.cs', "$theme/Baz_themeresources.xaml")
+		$area.mirror[0].uno | Should -Be "$theme/Bar_themeresources.xaml"
+	}
+
 	It 'writes a mirror-only entry and rejects a mirrored file upstream does not have' {
 		$up = New-TestUpstream -Path (Join-Path $TestDrive 'up8')
 		$c1 = Add-TestCommit $up @{ 'dxaml/themes/generic.xaml' = '<Root />' } -Tag 'winui3/release/1.0.0'

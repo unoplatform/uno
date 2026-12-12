@@ -45,9 +45,12 @@ $latest = Get-LatestStableTag -UpstreamRepo $UpstreamRepo
 if (-not $NoThemeXaml -and $UpstreamSources.Count -gt 0) {
 	$covered = { param($path, $roots) [bool](@($roots) | Where-Object { $path -eq $_.Trim('/') -or $path.StartsWith("$($_.Trim('/'))/") }) }
 	$added = @()
+	# Mirrored files are replaced by the sync, so they must not be listed as sources too.
+	$mirrorUno = @($mirrorPairs | ForEach-Object { $_.uno })
+	$mirrorUpstream = @($mirrorPairs | ForEach-Object { $_.upstream })
 	foreach ($theme in Find-AreaThemeXaml -UpstreamRepo $UpstreamRepo -Ref $latest.Sha -UnoRoot $UnoRoot -UpstreamSources $UpstreamSources) {
-		if (-not (& $covered $theme.Uno $UnoSources)) { $UnoSources += $theme.Uno; $added += "  uno:      $($theme.Uno)" }
-		if ($theme.Upstream -and -not (& $covered $theme.Upstream $UpstreamSources)) { $UpstreamSources += $theme.Upstream; $added += "  upstream: $($theme.Upstream)" }
+		if (-not (& $covered $theme.Uno ($UnoSources + $mirrorUno))) { $UnoSources += $theme.Uno; $added += "  uno:      $($theme.Uno)" }
+		if ($theme.Upstream -and -not (& $covered $theme.Upstream ($UpstreamSources + $mirrorUpstream))) { $UpstreamSources += $theme.Upstream; $added += "  upstream: $($theme.Upstream)" }
 	}
 	if ($added) {
 		"Theme XAML added to the mapping (-NoThemeXaml to leave it out):"
