@@ -505,7 +505,12 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 			case TextUnit.Character:
 				if (_start < text.Length)
 				{
-					_end = Math.Min(_start + 1, text.Length);
+					// Span the whole text element, as MoveEndpointByUnit does, so a surrogate pair isn't split.
+					var boundaries = StringInfo.ParseCombiningCharacters(text);
+					var index = Array.BinarySearch(boundaries, _start);
+					index = index >= 0 ? index : ~index - 1;
+					_start = boundaries[index];
+					_end = index + 1 < boundaries.Length ? boundaries[index + 1] : text.Length;
 				}
 				break;
 			case TextUnit.Format:
@@ -536,7 +541,13 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		var lastPosition = rangeEnd > rangeStart
 			? Math.Clamp(rangeEnd - 1, 0, text.Length - 1)
 			: firstPosition;
-		var cursor = 0;
+
+		// Scan from the unit before the range rather than from the document start, so the cost doesn't grow
+		// with the text preceding the range. Page segments depend on where the scan starts, so pages still start at 0.
+		var cursor = unit != TextUnit.Page
+			&& TryGetTextSegment(owner, text, unit, firstPosition, forward: false, out var previousStart, out _)
+				? previousStart
+				: 0;
 		var lastSegmentStart = -1;
 		var lastSegmentEnd = -1;
 
@@ -1083,6 +1094,51 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		}
 #endif
 
+		return _start == _end || count == 0 || unit == TextUnit.Page
+			? MoveInsertionPoint(unit, count)
+			: MoveSpan(unit, count);
+	}
+
+	// ITextRangeProvider::Move on a non-empty range: collapse to the start of its unit, move by whole units,
+	// then span one unit there. A move that would leave no unit to span is not made, and a range that
+	// can't move at all stays unchanged.
+	private int MoveSpan(TextUnit unit, int count)
+	{
+		var originalStart = _start;
+		var originalEnd = _end;
+
+		_end = _start;
+		ExpandToEnclosingUnit(unit);
+		var spansDocument = _start == 0 && _end == GetOwnerTextLength();
+		_end = _start;
+
+		// A unit that spans the whole document (e.g. a TextBlock paragraph) leaves no other unit to move to.
+		var moved = spansDocument ? 0 : MoveInsertionPoint(unit, count);
+		if (moved != 0)
+		{
+			var spanned = MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1);
+			if (spanned == 0 && moved > 0)
+			{
+				// Moved past the last unit: step back onto it.
+				moved += MoveInsertionPoint(unit, -1);
+				if (moved != 0)
+				{
+					MoveEndpointByUnit(TextPatternRangeEndpoint.End, unit, 1);
+				}
+			}
+		}
+
+		if (moved == 0)
+		{
+			_start = originalStart;
+			_end = originalEnd;
+		}
+
+		return moved;
+	}
+
+	private int MoveInsertionPoint(TextUnit unit, int count)
+	{
 		if (TryGetRichEditRange(out var range) && TryMapTextUnit(unit, out var rangeUnit))
 		{
 			var startBefore = range.StartPosition;
@@ -1104,18 +1160,10 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 				// WinUI treats moving a range by Page or Document as a no-op.
 				return 0;
 
-			case TextUnit.Character:
-				{
-					var actual = Math.Clamp(_start + count, 0, text.Length) - _start;
-					_start += actual;
-					_end = _start;
-					return actual;
-				}
-
 			default:
 				{
-					// Word/Line/Paragraph/Format move by real units, matching the segmentation
-					// used by MoveEndpointByUnit instead of approximating with characters.
+					// Move by the same units as MoveEndpointByUnit (text elements for Character),
+					// so both agree on unit boundaries, e.g. never inside a surrogate pair.
 					var target = MovePosition(_owner, text, _start, unit, count, out var unitsMoved);
 					_start = target;
 					_end = _start;
@@ -1336,7 +1384,7 @@ internal sealed class TextRangeAdapter : ITextRangeProvider, ITextRangeProvider2
 		var boundaries = StringInfo.ParseCombiningCharacters(text);
 		var boundaryIndex = Array.BinarySearch(boundaries, position);
 		boundaryIndex = boundaryIndex >= 0 ? boundaryIndex : ~boundaryIndex;
-		var targetIndex = Math.Clamp(boundaryIndex + count, 0, boundaries.Length);
+		var targetIndex = (int)Math.Clamp((long)boundaryIndex + count, 0, boundaries.Length);
 		unitsMoved = targetIndex - boundaryIndex;
 		return targetIndex < boundaries.Length ? boundaries[targetIndex] : text.Length;
 	}
