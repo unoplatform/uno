@@ -96,6 +96,29 @@ The `UNO_SHOW_FPS`, `UNO_LOG_FPS` and `UNO_PERF_*` environment variables turn on
 
 By default, SamplesApp starts in debugging mode on localhost, making it inaccessible from external devices, even if they are on the same network. To remedy this, you can utilize Visual Studio Dev Tunnels to establish an externally accessible URL for your application. For more details, refer to the [Microsoft Learn documentation](https://learn.microsoft.com/aspnet/core/test/dev-tunnels). If the option doesn't appear initially, consider running a rebuild of the `SamplesApp.Wasm` project.
 
+### The WebAssembly AOT build and its profile
+
+`-p:UnoWasmAot=true` publishes SamplesApp for WebAssembly with AOT compilation, for performance work. No CI job builds it.
+
+The build is profile-guided: Uno.Sdk uses `Platforms/WebAssembly/aot.profile`, and only the methods that profile lists are compiled. The rest run in the interpreter. Methods added or renamed after the profile was recorded are interpreted too, so re-record the profile when the code it should cover changes:
+
+1. Publish a profiling build:
+
+   ```bash
+   dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -f net11.0-browserwasm -p:UnoTargetFrameworkOverride=net11.0-browserwasm -p:WasmShellGenerateAOTProfile=true
+   ```
+
+2. Serve `bin/Release/net11.0-browserwasm/publish/wwwroot`, and run the workload in it. The checked-in profile was recorded over these runtime tests, opened with `?--runtime-tests=<results file>&--runtime-test-filter=<filter>`, where the filter is base64 with `=` replaced by `!`:
+
+   ```text
+   Given_RichTextBlock|Given_SkiaTextFormatter|Given_TextFormatter|Given_BlockLayoutEngine|Given_HyperlinkAutomation|Given_UnicodeTextOptions|Given_TextBlock|Given_TextBox|Given_RichEditBox|Given_PasswordBox|Given_ScrollViewer|Given_ItemsRepeater|Given_ListView
+   ```
+
+3. When the tests have finished, press Shift+Alt+P in the page: the bootstrapper downloads `aot.profile`. Replace `Platforms/WebAssembly/aot.profile` with it.
+4. Delete the `obj/Release/net11.0-browserwasm/wasm/for-publish` and `obj/Release/net11.0-browserwasm/webcil` folders before the next AOT publish. The AOT step doesn't notice a new profile. The IL stripping and Webcil steps after it reuse their earlier output for an assembly that hasn't changed, so deleting only the compiled output can publish methods with neither IL nor compiled code, and the app aborts with `NIY encountered`.
+
+To check that a method is compiled, list the symbols of the published object file: `llvm-nm --defined-only obj/Release/net11.0-browserwasm/wasm/for-publish/Uno.UI.dll.o | grep <method>`.
+
 ## Sample organization
 
 Samples are located in the [`SamplesApp.Samples` folder](https://github.com/unoplatform/uno/tree/master/src/SamplesApp/SamplesApp.Samples). UI-related samples are generally grouped by control, or by functional area for samples that aren't specific to a particular control (eg `VisualStateTests`). Non-UI samples are generally grouped by namespace of the tested feature.
