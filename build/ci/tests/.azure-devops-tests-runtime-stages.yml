@@ -36,6 +36,20 @@ stages:
       timeoutInMinutes: 120
       publishTimeoutInMinutes: 105
 
+  # TEMPORARY comparison (#27547): the same AOT build, compiled in parallel on the self-hosted pool. Nothing consumes
+  # its artifact; it only times the build against the hosted one above.
+  - template: .azure-devops-tests-webassembly-build.yml
+    parameters:
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Tests_Build_Browser_SelfHosted'
+      displayName: 'Build Samples App (self-hosted, comparison)'
+      artifactName: 'samplesapp-wasm-skia-selfhosted'
+      publishArguments: '-p:UnoWasmAot=true -p:WasmAotFileName=none'
+      timeoutInMinutes: 120
+      publishTimeoutInMinutes: 105
+
   - template: .azure-devops-tests-webassembly.yml
     parameters:
       vmLinuxImage: '${{ parameters.vmLinuxImage }}'

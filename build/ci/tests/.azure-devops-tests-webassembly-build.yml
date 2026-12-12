@@ -1,5 +1,7 @@
 parameters:
   vmLinuxImage: ''
+  # A self-hosted pool to build on instead of the hosted image.
+  vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
   jobName: 'Skia_Tests_Build_Browser'
   displayName: 'Build Samples App'
@@ -19,8 +21,11 @@ jobs:
   timeoutInMinutes: ${{ parameters.timeoutInMinutes }}
   cancelTimeoutInMinutes: 0
 
-  pool:
-    vmImage: ${{ parameters.vmLinuxImage }}
+  ${{ if ne(parameters.vmLinuxPool, '') }}:
+    pool: ${{ parameters.vmLinuxPool }}
+  ${{ else }}:
+    pool:
+      vmImage: ${{ parameters.vmLinuxImage }}
 
   variables:
     CombinedConfiguration: Release|Any CPU
