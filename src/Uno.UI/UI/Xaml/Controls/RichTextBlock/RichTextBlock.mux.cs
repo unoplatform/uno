@@ -513,11 +513,17 @@ namespace Microsoft.UI.Xaml.Controls
 					CreateTextSelectionManager();
 				}
 			}
-			else if (_pSelectionManager is not null && !((ITextSelectionManagerOwner)this).IsHighContrast)
+			else
 			{
-				// CRichTextBlock drops the manager once neither selection nor the back plate needs it.
-				TextSelectionManager.Destroy(ref _pSelectionManager);
-				Selection = default;
+				// Without selection, a hold or right tap on the text goes to the parent's context menu.
+				DisableUnusedContextMenuGestures();
+
+				if (_pSelectionManager is not null && !((ITextSelectionManagerOwner)this).IsHighContrast)
+				{
+					// CRichTextBlock drops the manager once neither selection nor the back plate needs it.
+					TextSelectionManager.Destroy(ref _pSelectionManager);
+					Selection = default;
+				}
 			}
 		}
 

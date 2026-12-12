@@ -729,6 +729,32 @@ namespace Microsoft.UI.Xaml
 			GestureRecognizer.GestureSettings |= GestureSettings.RightTap | GestureSettings.Hold;
 		}
 
+		/// <summary>
+		/// Drops the gestures <see cref="EnsureContextMenuGesturesEnabled"/> enabled once neither a context menu nor a handler on this element needs them,
+		/// so a hold or right tap is recognized by the parent which has the menu.
+		/// </summary>
+		private protected void DisableUnusedContextMenuGestures()
+		{
+			if (!IsGestureRecognizerCreated
+				|| CountHandler(ContextRequestedEvent) != 0
+				|| (ContextFlyout is not null && this.IsDependencyPropertySet(ContextFlyoutProperty)))
+			{
+				return;
+			}
+
+			var unused = GestureSettings.None;
+			if (CountHandler(HoldingEvent) == 0)
+			{
+				unused |= GestureSettings.Hold;
+			}
+			if (CountHandler(RightTappedEvent) == 0)
+			{
+				unused |= GestureSettings.RightTap;
+			}
+
+			GestureRecognizer.GestureSettings &= ~unused;
+		}
+
 		partial void PrepareManagedGestureEventBubbling(RoutedEvent routedEvent, ref RoutedEventArgs args, ref BubblingMode bubblingMode)
 		{
 			// When we bubble a gesture event from a child, we make sure to abort any pending gesture/manipulation on the current element
