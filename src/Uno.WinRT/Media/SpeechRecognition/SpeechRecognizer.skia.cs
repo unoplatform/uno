@@ -158,7 +158,7 @@ public partial class SpeechRecognizer : IDisposable
 
 	private async Task<SpeechRecognitionResult> RecognizeCoreAsync(CancellationToken ct)
 	{
-		var extension = _extension ?? throw new NotSupportedException("SpeechRecognizer is not available on this platform.");
+		var extension = GetExtension();
 
 		lock (_gate)
 		{
@@ -760,6 +760,16 @@ public partial class SpeechRecognizer : IDisposable
 		if (_isDisposed)
 		{
 			throw new ObjectDisposedException(nameof(SpeechRecognizer));
+		}
+	}
+
+	// Dispose clears the extension: report a closed recognizer as such, like WinUI, rather than as unsupported.
+	private ISpeechRecognizerExtension GetExtension()
+	{
+		lock (_gate)
+		{
+			ThrowIfDisposedLocked();
+			return _extension ?? throw new NotSupportedException("SpeechRecognizer is not available on this platform.");
 		}
 	}
 
