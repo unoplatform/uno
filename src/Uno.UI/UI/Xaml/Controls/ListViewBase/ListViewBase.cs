@@ -856,6 +856,7 @@ namespace Microsoft.UI.Xaml.Controls
 					var removedContainers = CaptureContainers(args.OldStartingIndex, args.OldItems.Count);
 					RemoveItems(args.OldStartingIndex, args.OldItems.Count, section);
 					RepairIndices();
+					DetachRemovedOwnContainers(removedContainers);
 					CleanUpContainers(removedContainers);
 
 					break;
@@ -1055,6 +1056,19 @@ namespace Microsoft.UI.Xaml.Controls
 			foreach (var container in containersToCleanup)
 			{
 				CleanUpContainer(container);
+			}
+		}
+
+		// Uno specific: the layouter takes a removed container out of the panel only at its next measure. An item that is its
+		// own container leaves the panel now, as with WinUI's generator, so the app can add it again right away (a move).
+		private static void DetachRemovedOwnContainers(ICollection<DependencyObject> removedContainers)
+		{
+			foreach (var container in removedContainers)
+			{
+				if (container is UIElement { IsOwnContainer: true } element)
+				{
+					element.RemoveFromParentElement();
+				}
 			}
 		}
 

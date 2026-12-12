@@ -40,6 +40,34 @@ namespace Microsoft.UI.Xaml
 		// Lets VisualTreeHelper index _children directly while no x:Load placeholder is in it (nearly always).
 		internal int _elementStubChildrenCount;
 
+		// The element that lists this one as a child: only AddChild parents an element's visual to another's, so a null
+		// visual parent answers with one read. A collected parent's visual lets go of this one (as WinUI's collection
+		// destructor clears its children's association).
+		internal UIElement GetParentElement()
+		{
+			if (_visual?.Parent is not { } parentVisual)
+			{
+				return null;
+			}
+
+			if (parentVisual.Owner is { } owner)
+			{
+				if (owner.Target is UIElement parent)
+				{
+					return parent;
+				}
+
+				if (!owner.IsAlive)
+				{
+					parentVisual.Children.Remove(_visual);
+				}
+			}
+
+			return null;
+		}
+
+		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+
 		// A child added again to the parent it already has is listed twice (WinUI throws); removals from that parent then
 		// keep finding the first entry. Rare, so kept outside the element: null unless it ever happened.
 		private static ConditionalWeakTable<UIElement, object> _parentsWithDuplicateChildren;
