@@ -77,6 +77,7 @@ namespace Microsoft.UI.Xaml.Controls
 			LineStackingStrategy LineStackingStrategy,
 			TextLineBounds TextLineBounds,
 			FlowDirection FlowDirection,
+			TextReadingOrder TextReadingOrder,
 			TextAlignment? TextAlignment,
 			TextWrapping TextWrapping,
 			bool IsSpellCheckEnabled,
@@ -145,6 +146,7 @@ namespace Microsoft.UI.Xaml.Controls
 				block.LineStackingStrategy,
 				block.TextLineBounds,
 				block.FlowDirection,
+				block.TextReadingOrder,
 				textAlignment,
 				block.TextWrapping,
 				block.IsSpellCheckEnabled,
@@ -254,7 +256,12 @@ namespace Microsoft.UI.Xaml.Controls
 				_shapingCache,
 				suppressEndingNewLineLine: !request.IsLast,
 				includeLineGap: false,
-				options: new UnicodeTextOptions { BaseRightToLeft = request.BaseRightToLeft });
+				options: new UnicodeTextOptions
+				{
+					BaseRightToLeft = request.BaseRightToLeft,
+					// As the display block's whole-text layout does: every paragraph takes the box's direction, whatever its text.
+					ParagraphDirection = block.TextReadingOrder is TextReadingOrder.DetectFromContent ? null : block.FlowDirection,
+				});
 		}
 	}
 }

@@ -164,6 +164,7 @@ internal sealed partial class TextBoxCore
 	partial void OnIsSpellCheckEnabledChangedPartial(bool newValue);
 	partial void OnIsTextPredictionEnabledChangedPartial(bool newValue);
 	partial void OnTextAlignmentChangedPartial(TextAlignment newValue);
+	partial void OnTextReadingOrderChangedPartial();
 	partial void OnFocusStateChangedPartial(FocusState focusState, bool initial);
 	partial void OnPointerPressedPartial(PointerRoutedEventArgs args);
 	partial void OnPointerReleasedPartial(PointerRoutedEventArgs args, bool wasFocused);
@@ -923,6 +924,8 @@ internal sealed partial class TextBoxCore
 	internal void OnIsTextPredictionEnabledChanged(bool newValue) => OnIsTextPredictionEnabledChangedPartial(newValue);
 
 	internal void OnTextAlignmentChanged(TextAlignment newValue) => OnTextAlignmentChangedPartial(newValue);
+
+	internal void OnTextReadingOrderChanged() => OnTextReadingOrderChangedPartial();
 
 	internal void OnFocusStateChanged(FocusState oldValue, FocusState newValue, bool initial)
 	{

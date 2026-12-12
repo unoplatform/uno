@@ -65,6 +65,16 @@ partial class TextBox
 		set => CanPasteClipboardContent = value;
 	}
 
+	/// <summary>
+	/// Gets or sets a value that indicates how the reading order of the text is determined: from its content (the
+	/// default), or from the <see cref="FrameworkElement.FlowDirection"/>.
+	/// </summary>
+	// CTextBoxBase starts it at DetectFromContent, and a change calls OnBidiOptionsChanged.
+	[GeneratedDependencyProperty(DefaultValue = TextReadingOrder.DetectFromContent, LocalCache = false)]
+	public partial TextReadingOrder TextReadingOrder { get; set; }
+
+	private void OnTextReadingOrderChanged() => _core.OnTextReadingOrderChanged();
+
 	public static DependencyProperty SelectionFlyoutProperty { get; } =
 		DependencyProperty.Register(
 			nameof(SelectionFlyout), typeof(FlyoutBase), typeof(TextBox),
