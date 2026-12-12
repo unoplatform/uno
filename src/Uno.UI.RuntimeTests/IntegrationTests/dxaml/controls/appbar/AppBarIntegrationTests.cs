@@ -83,41 +83,35 @@ namespace Windows.UI.Tests.Enterprise
 
 			await TestServices.WindowHelper.WaitForIdle();
 
-			//UNO TODO: Implement TopAppBar
 			// Verify enter/leave for top appbar.
-			//	LOG_OUTPUT(L"Verify enter/leave for top appbar.");
-			//	RunOnUIThread([&]()
+			LOG_OUTPUT("Verify enter/leave for top appbar.");
+			await RunOnUIThread(() =>
+			{
+				page.TopAppBar = appBar;
+				appBar.IsOpen = true;
+			});
+			await hasLoadedEvent.WaitForDefault();
 
-			//{
-			//		page->TopAppBar = appBar;
-			//		appBar->IsOpen = true;
-			//	});
-			//	hasLoadedEvent->WaitForDefault();
+			await RunOnUIThread(() =>
+			{
+				page.TopAppBar = null;
+			});
+			await hasUnloadedEvent.WaitForDefault();
 
-			//	RunOnUIThread([&]()
-
-			//{
-			//		page->TopAppBar = nullptr;
-			//	});
-			//	hasUnloadedEvent->WaitForDefault();
-
-			//UNO TODO: Implement BottomAppBar
 			// Verify enter/leave for bottom appbar.
-			//LOG_OUTPUT(L"Verify enter/leave for bottom appbar.");
-			//RunOnUIThread([&]()
+			LOG_OUTPUT("Verify enter/leave for bottom appbar.");
+			await RunOnUIThread(() =>
+			{
+				page.BottomAppBar = appBar;
+				appBar.IsOpen = true;
+			});
+			await hasLoadedEvent.WaitForDefault();
 
-			//{
-			//	page->BottomAppBar = appBar;
-			//	appBar->IsOpen = true;
-			//});
-			//hasLoadedEvent->WaitForDefault();
-
-			//RunOnUIThread([&]()
-
-			//{
-			//	page->BottomAppBar = nullptr;
-			//});
-			//hasUnloadedEvent->WaitForDefault();
+			await RunOnUIThread(() =>
+			{
+				page.BottomAppBar = null;
+			});
+			await hasUnloadedEvent.WaitForDefault();
 
 			// Verify enter/leave for inline appbar.
 			LOG_OUTPUT("Verify enter/leave for inline appbar.");
@@ -162,56 +156,35 @@ namespace Windows.UI.Tests.Enterprise
 			});
 			await WindowHelper.WaitForIdle();
 
-			//UNO TODO: Implement TapAppBar
 			// Verify open/close for top appbar.
-			//LOG_OUTPUT(L"Verify open/close for top appbar.");
-			//RunOnUIThread([&]()
+			LOG_OUTPUT("Verify open/close for top appbar.");
+			await RunOnUIThread(() =>
+			{
+				page.TopAppBar = appBar;
+				appBar.IsOpen = true;
+			});
+			await openedEvent.WaitForDefault();
 
-			//{
-			//		page->TopAppBar = appBar;
-			//		appBar->IsOpen = true;
-			//	});
-			//	openedEvent->WaitForDefault();
+			await RunOnUIThread(() => appBar.IsOpen = false);
+			await closedEvent.WaitForDefault();
 
-			//	RunOnUIThread([&]()
+			await RunOnUIThread(() => page.TopAppBar = null);
+			await WindowHelper.WaitForIdle();
 
-			//{
-			//	appBar->IsOpen = false;
-			//});
-			//closedEvent->WaitForDefault();
+			// Verify open/close for bottom appbar.
+			LOG_OUTPUT("Verify open/close for bottom appbar.");
+			await RunOnUIThread(() =>
+			{
+				page.BottomAppBar = appBar;
+				appBar.IsOpen = true;
+			});
+			await openedEvent.WaitForDefault();
 
-			//RunOnUIThread([&]()
+			await RunOnUIThread(() => appBar.IsOpen = false);
+			await closedEvent.WaitForDefault();
 
-			//{
-			//		page->TopAppBar = nullptr;
-			//	});
-			//	TestServices::WindowHelper->WaitForIdle();
-
-			//UNO TODO: Implement BottomAppBar
-			//	// Verify open/close for bottom appbar.
-			//	LOG_OUTPUT(L"Verify open/close for bottom appbar.");
-			//	RunOnUIThread([&]()
-
-			//{
-			//	page->BottomAppBar = appBar;
-			//	appBar->IsOpen = true;
-			//});
-			//openedEvent->WaitForDefault();
-
-			//RunOnUIThread([&]()
-
-			//{
-			//		appBar->IsOpen = false;
-			//	});
-			//	closedEvent->WaitForDefault();
-
-			//	RunOnUIThread([&]()
-
-			//{
-			//		page->BottomAppBar = nullptr;
-			//	});
-			//	TestServices::WindowHelper->WaitForIdle();
-			//}
+			await RunOnUIThread(() => page.BottomAppBar = null);
+			await WindowHelper.WaitForIdle();
 
 			// Verify open/close for inline appbar.
 			LOG_OUTPUT("Verify open/close for inline appbar.");
@@ -230,7 +203,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that Top and Bottom (and not Inline) AppBars open/close in response to ContextMenu key.")]
-		[Ignore("KeyboardHelper and Top/Bottom AppBar missing implementation")]
+		[Ignore("ContextMenu key does not reach a Popup-hosted Top/BottomAppBar. #24486")]
 		public async Task CanOpenAndCloseUsingKeyboard()
 		{
 			TestCleanupWrapper cleanup;
@@ -258,9 +231,8 @@ namespace Windows.UI.Tests.Enterprise
 
 			await RunOnUIThread(() =>
 			{
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//topAppBar = page.TopAppBar;
-				//bottomAppBar = page.BottomAppBar;
+				topAppBar = page.TopAppBar;
+				bottomAppBar = page.BottomAppBar;
 				inlineAppBar = ((Panel)page.Content).FindName("inlineAppBar") as AppBar;
 			});
 			await WindowHelper.WaitForIdle();
@@ -284,7 +256,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that only non-sticky AppBars can be closed by using the Escape key.")]
-		[Ignore("KeyboardHelper and Top/Bottom AppBar missing implementation")]
+		[Ignore("Esc does not reach a Popup-hosted Top/BottomAppBar. #24486")]
 		public async Task CanCloseNonStickyAppBarUsingEscapeKey()
 		{
 			TestCleanupWrapper cleanup;
@@ -330,16 +302,13 @@ namespace Windows.UI.Tests.Enterprise
 				RoutedEventHandler gotFocusHandler = (s, e) => focusSequence += "[" + ((FrameworkElement)e.OriginalSource).Tag + "]";
 
 				pageGotFocusRegistration.Attach(page, gotFocusHandler);
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//topAppBarGotFocusRegistration.Attach(page.TopAppBar, gotFocusHandler);
-				//bottomAppBarGotFocusRegistration.Attach(page.BottomAppBar, gotFocusHandler);
+				topAppBarGotFocusRegistration.Attach(page.TopAppBar, gotFocusHandler);
+				bottomAppBarGotFocusRegistration.Attach(page.BottomAppBar, gotFocusHandler);
 
-				//TODO: TopAppBar not implemented
-				//stickyTopAppBar = page.TopAppBar;
+				stickyTopAppBar = page.TopAppBar;
 				stickyTopAppBar.IsSticky = true;
 
-				//TODO: BottomAppBar not implemented
-				//bottomAppBar = page.BottomAppBar;
+				bottomAppBar = page.BottomAppBar;
 
 				var panel = (Panel)page.Content;
 				inlineAppBar = (AppBar)panel.FindName("inlineAppBar");
@@ -422,7 +391,7 @@ namespace Windows.UI.Tests.Enterprise
 		[Description("Validates that AppBar opens/closes in response to mouse input.")]
 		[TestProperty("TestPass:IncludeOnlyOn", "Desktop")]
 		[TestProperty("Hosting:Mode", "UAP")]
-		[Ignore("MouseHelper not implemented")]
+		[Ignore("Right-click on the page does not toggle Top/BottomAppBar: ContentRootEventListener does not handle RightTapped yet.")]
 		public async Task CanOpenAndCloseUsingMouse()
 		{
 			await CanOpenAndCloseUsingRightTappedEvent(usePen: false);
@@ -431,7 +400,7 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that AppBar opens/closes in response to pen + barrel button.")]
 		[TestProperty("TestPass:IncludeOnlyOn", "Desktop")]
-		[Ignore("MouseHelper not implemented")]
+		[Ignore("Pen input injection is not implemented in the test helpers.")]
 		public async Task CanOpenAndCloseUsingPen()
 		{
 			await CanOpenAndCloseUsingRightTappedEvent(usePen: true);
@@ -469,9 +438,8 @@ namespace Windows.UI.Tests.Enterprise
 				bottomClosedRegistration.Attach(bottomAppBar, (s, e) => bottomClosedEvent.Set());
 
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//page.TopAppBar = topAppBar;
-				//page.BottomAppBar = bottomAppBar;
+				page.TopAppBar = topAppBar;
+				page.BottomAppBar = bottomAppBar;
 
 				page.Focus(FocusState.Keyboard);
 			});
@@ -516,8 +484,11 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that an AppBar with AppBar.ClosedDisplayMode=Minimal can be opened by clicking the bar itself.")]
 		[TestProperty("TestPass:IncludeOnlyOn", "Desktop")]
+		// The docked bars are hosted at the window edges, so the page has to be window-sized for the
+		// space it reserves for them to leave room for the inline bar - the embedded test root sizes
+		// the page to its content instead.
+		[RequiresFullWindow]
 #if !__SKIA__
-		[Ignore("Test is failing on non-Skia targets https://github.com/unoplatform/uno/issues/17984")]
 #endif
 		public async Task CanOpenMinimalAppBarUsingMouse()
 		{
@@ -525,29 +496,26 @@ namespace Windows.UI.Tests.Enterprise
 
 			var page = await SetupTopBottomInlineAppBarsPage();
 
-			//AppBar topAppBar = null;
-			//AppBar bottomAppBar = null;
+			AppBar topAppBar = null;
+			AppBar bottomAppBar = null;
 			AppBar inlineAppBar = null;
 
 			await RunOnUIThread(() =>
 			{
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//topAppBar = page.TopAppBar;
-				//bottomAppBar = page.BottomAppBar;
+				topAppBar = page.TopAppBar;
+				bottomAppBar = page.BottomAppBar;
 				inlineAppBar = (AppBar)((Panel)page.Content).FindName("inlineAppBar");
 			});
 			await WindowHelper.WaitForIdle();
 
-			//UNO TODO: Implement Top/Bottom AppBars
-			//CanOpenMinimalAppBarUsingMouseHelper(topAppBar);
-			//CanOpenMinimalAppBarUsingMouseHelper(bottomAppBar);
+			await CanOpenMinimalAppBarUsingMouseHelper(topAppBar);
+			await CanOpenMinimalAppBarUsingMouseHelper(bottomAppBar);
 			await CanOpenMinimalAppBarUsingMouseHelper(inlineAppBar);
 		}
 
 		[TestMethod]
 		[Description("Validates tapping on the '...' button opens both AppBars if at least one is closed, and closes them if they're both open.")]
 		[TestProperty("TestPass:ExcludeOn", "WindowsCore")]
-		[Ignore("BottomAppBar not implemented")]
 		public async Task CanOpenAndCloseUsingExpandButton()
 		{
 			TestCleanupWrapper cleanup;
@@ -563,9 +531,8 @@ namespace Windows.UI.Tests.Enterprise
 
 			await RunOnUIThread(() =>
 			{
-				//TODO: BottomAppBar not implemented
-				//bottomOpenedRegistration.Attach(page.BottomAppBar, (s, e) => bottomOpenedEvent.Set());
-				//bottomClosedRegistration.Attach(page.BottomAppBar, (s, e) => bottomClosedEvent.Set());
+				bottomOpenedRegistration.Attach(page.BottomAppBar, (s, e) => bottomOpenedEvent.Set());
+				bottomClosedRegistration.Attach(page.BottomAppBar, (s, e) => bottomClosedEvent.Set());
 
 				expandButton = (Button)TreeHelper.GetVisualChildByName(page.BottomAppBar, "ExpandButton");
 			});
@@ -587,7 +554,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that Tab navigation works on AppBar child items.")]
-		[Ignore("BottomAppBar/TopAppBar not implemented")]
+		[Ignore("Tab traversal does not cycle out of the AppBar Popup. #24486")]
 		public async Task CanTabThroughChildItems()
 		{
 			TestCleanupWrapper cleanup;
@@ -609,8 +576,7 @@ namespace Windows.UI.Tests.Enterprise
 			await RunOnUIThread(() =>
 			{
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar = new AppBar();
+				page.TopAppBar = new AppBar();
 				page.TopAppBar.IsOpen = true;
 				page.TopAppBar.IsSticky = true;
 
@@ -630,8 +596,7 @@ namespace Windows.UI.Tests.Enterprise
 					topGotFocusRegistrations.Add(gotFocusRegistration);
 				}
 
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = new AppBar();
+				page.BottomAppBar = new AppBar();
 				page.BottomAppBar.IsOpen = true;
 				page.BottomAppBar.IsSticky = true;
 
@@ -688,7 +653,6 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that items in an app bar are clickable.")]
 		[TestProperty("TestPass:ExcludeOn", "WindowsCore")]
-		[Ignore("Test is failing on all targets https://github.com/unoplatform/uno/issues/17984")]
 		public async Task CanClickAButtonInAnAppBar()
 		{
 			TestCleanupWrapper cleanup;
@@ -715,30 +679,27 @@ namespace Windows.UI.Tests.Enterprise
 				loadedRegistration.Attach(appBar, (s, e) => appBarLoadedEvent.Set());
 
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar = appBar;
+				page.TopAppBar = appBar;
 			});
 			await appBarLoadedEvent.WaitForDefault();
 
 			// Wait for edge theme animation to finish.
 			await WindowHelper.WaitForIdle();
 
-			//UNO TODO: Implement TopAppBar
-			//LOG_OUTPUT("Validate clicking a button in the top app bar.");
-			//TestServices.InputHelper.Tap(button);
-			//await clickedEvent.WaitForDefault();
+			LOG_OUTPUT("Validate clicking a button in the top app bar.");
+			TestServices.InputHelper.Tap(button);
+			await clickedEvent.WaitForDefault();
 
-			//UNO TODO: Implement BottomAppBar
-			//LOG_OUTPUT("Validate clicking a button in the bottom app bar.");
-			//await RunOnUIThread(() =>
-			//{
-			//	page.TopAppBar = null;
-			//	page.BottomAppBar = appBar;
-			//});
-			//await WindowHelper.WaitForIdle();
+			LOG_OUTPUT("Validate clicking a button in the bottom app bar.");
+			await RunOnUIThread(() =>
+			{
+				page.TopAppBar = null;
+				page.BottomAppBar = appBar;
+			});
+			await WindowHelper.WaitForIdle();
 
-			//TestServices.InputHelper.Tap(button);
-			//await clickedEvent.WaitForDefault();
+			TestServices.InputHelper.Tap(button);
+			await clickedEvent.WaitForDefault();
 
 			LOG_OUTPUT("Validate clicking a button in an inline app bar.");
 			await RunOnUIThread(() =>
@@ -754,7 +715,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that the AppBar.ClosedDisplayMode property is accessible and has the correct default value in Threshold.")]
-		[Ignore("TopAppBar not implemented")]
 		public async Task CanGetAndSetClosedDisplayMode()
 		{
 			TestCleanupWrapper cleanup;
@@ -765,12 +725,10 @@ namespace Windows.UI.Tests.Enterprise
 
 			await RunOnUIThread(() =>
 			{
-				//TODO: TopAppBar not implemented
-				//VERIFY_ARE_EQUAL(page.TopAppBar.ClosedDisplayMode, AppBarClosedDisplayMode.Minimal);
+				VERIFY_ARE_EQUAL(page.TopAppBar.ClosedDisplayMode, AppBarClosedDisplayMode.Minimal);
 
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Compact;
-				//VERIFY_ARE_EQUAL(page.TopAppBar.ClosedDisplayMode, AppBarClosedDisplayMode.Compact);
+				page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Compact;
+				VERIFY_ARE_EQUAL(page.TopAppBar.ClosedDisplayMode, AppBarClosedDisplayMode.Compact);
 			});
 		}
 
@@ -838,7 +796,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that setting ClosedDisplayMode to Hidden removes the AppBar from the visual tree.")]
-		[Ignore("TopAppBar not implemented")]
 		public async Task CanHideAppBarWithHiddenClosedDisplayMode()
 		{
 			TestCleanupWrapper cleanup;
@@ -848,8 +805,7 @@ namespace Windows.UI.Tests.Enterprise
 			await RunOnUIThread(() =>
 			{
 				LOG_OUTPUT("Set TopAppBar.ClosedDisplayMode to Hidden.");
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Hidden;
+				page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Hidden;
 			});
 			await WindowHelper.WaitForIdle();
 
@@ -858,8 +814,7 @@ namespace Windows.UI.Tests.Enterprise
 				VERIFY_ARE_EQUAL(page.TopAppBar.ActualHeight, 0);
 
 				LOG_OUTPUT("Now set TopAppBar.ClosedDisplayMode back to Minimal.");
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Minimal;
+				page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Minimal;
 			});
 			await WindowHelper.WaitForIdle();
 
@@ -912,7 +867,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the focus stays on the current focused element and does not shift to the AppBar when a closed AppBar is added dynamically.")]
-		[Ignore("BottomAppBar not implemented")]
 		public async Task ValidateFocusShiftWhenClosedAppBarIsAdded()
 		{
 			TestCleanupWrapper cleanup;
@@ -932,8 +886,7 @@ namespace Windows.UI.Tests.Enterprise
 			// Add Closed Compact AppBar dynamically.
 			await RunOnUIThread(() =>
 			{
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = appBar;
+				page.BottomAppBar = appBar;
 			});
 			await WindowHelper.WaitForIdle();
 
@@ -947,7 +900,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the focus shift between last focused element and an opened AppBar when it is added dynamically.")]
-		[Ignore("BottomAppBar not implemented")]
 		public async Task ValidateFocusShiftWhenOpenedAppBarIsAdded()
 		{
 			TestCleanupWrapper cleanup;
@@ -968,8 +920,7 @@ namespace Windows.UI.Tests.Enterprise
 			// Add Closed Compact AppBar dynamically.
 			await RunOnUIThread(() =>
 			{
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = appBar;
+				page.BottomAppBar = appBar;
 			});
 			await WindowHelper.WaitForIdle();
 
@@ -984,7 +935,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the focus shift between last focused element and the appBarButton of a closed AppBar when it is opened/closed.")]
-		[Ignore("BottomAppBar not implemented")]
 		public async Task ValidateFocusShiftWhenClosedUnfocusedAppBarIsOpenedAndClosed()
 		{
 			TestCleanupWrapper cleanup;
@@ -1005,8 +955,7 @@ namespace Windows.UI.Tests.Enterprise
 			// Add Closed Compact AppBar dynamically.
 			await RunOnUIThread(() =>
 			{
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = appBar;
+				page.BottomAppBar = appBar;
 			});
 			await WindowHelper.WaitForIdle();
 
@@ -1037,7 +986,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the focus stays on the AppBar if it was was already there before the AppBar was opened/closed.")]
-		[Ignore("BottomAppBar not implemented")]
+		[Ignore("Popup-hosted AppBar is not a visual child of the Page. #24486")]
 		public async Task ValidateFocusShiftWhenClosedFocusedAppBarIsOpenedAndClosed()
 		{
 			TestCleanupWrapper cleanup;
@@ -1049,8 +998,7 @@ namespace Windows.UI.Tests.Enterprise
 			// Add Closed Compact AppBar dynamically.
 			await RunOnUIThread(() =>
 			{
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = appBar;
+				page.BottomAppBar = appBar;
 			});
 			await WindowHelper.WaitForIdle();
 
@@ -1088,7 +1036,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that resizing the AppBar after opening and closing causes its width to properly get updated.")]
-		[Ignore("BottomAppBar not implemented")]
 		public async Task CanResizeAppBarAfterOpeningAndClosing()
 		{
 			TestCleanupWrapper cleanup;
@@ -1200,7 +1147,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that AppBars can be placed inside a root (example: Popup, or MediaElement) which requires the LTE to be parented explicitly.")]
-		[Ignore("LTE not implemented")]
 		public async Task ValidateAppBarWithParentedLTE()
 		{
 			// ParentedLTE here refers to the fact that an AppBar placed inside a PopupRoot or
@@ -1261,7 +1207,7 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that setting AppBar.ClosedDisplayMode causes the tab experience to be different when closed depending on the visible items that exist.")]
 		[TestProperty("Hosting:Mode", "UAP")]
-		[Ignore("TopAppBar/BottomAppBar not implemented")]
+		[Ignore("Tab traversal does not cycle out of the AppBar Popup. #24486")]
 		public async Task CanClosedDisplayModesAffectTabbingWhenClosed()
 		{
 			TestCleanupWrapper cleanup;
@@ -1275,7 +1221,9 @@ namespace Windows.UI.Tests.Enterprise
 			var topAppBarGotFocusRegistration = CreateSafeEventRegistration<AppBar, RoutedEventHandler>("GotFocus");
 			var bottomAppBarGotFocusRegistration = CreateSafeEventRegistration<AppBar, RoutedEventHandler>("GotFocus");
 
-			rootPage = (Page)XamlReader.Load(@"
+			// WinUI loads this page with LoadXamlFileOnUIThread - parsing a tree that instantiates
+			// IconElements off the UI thread trips Uno's dependency-property thread affinity check.
+			await RunOnUIThread(() => rootPage = (Page)XamlReader.Load(@"
 				<Page
 					xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
 					xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
@@ -1305,7 +1253,7 @@ namespace Windows.UI.Tests.Enterprise
 						<Button x:Name=""ExternalButton"" Tag=""B"" Content=""Button outside AppBar"" VerticalAlignment=""Center"" />
 					</Grid>
 				</Page>
-			");
+			"));
 			loadedRegistration.Attach(rootPage, (s, e) => loadedEvent.Set());
 
 			string focusSequence = "";
@@ -1315,12 +1263,11 @@ namespace Windows.UI.Tests.Enterprise
 			{
 				button = (Button)TreeHelper.GetVisualChildByName(rootPage, "ExternalButton");
 
-				RoutedEventHandler gotFocusHandler = (s, e) => focusSequence = "[" + ((FrameworkElement)e.OriginalSource).Tag + "]";
+				RoutedEventHandler gotFocusHandler = (s, e) => focusSequence += "[" + ((FrameworkElement)e.OriginalSource).Tag + "]";
 
 				pageGotFocusRegistration.Attach(rootPage, gotFocusHandler);
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//topAppBarGotFocusRegistration.Attach(rootPage.TopAppBar, gotFocusHandler);
-				//bottomAppBarGotFocusRegistration.Attach(rootPage.BottomAppBar, gotFocusHandler);
+				topAppBarGotFocusRegistration.Attach(rootPage.TopAppBar, gotFocusHandler);
+				bottomAppBarGotFocusRegistration.Attach(rootPage.BottomAppBar, gotFocusHandler);
 
 				SetWindowContent(rootPage);
 			});
@@ -1367,7 +1314,7 @@ namespace Windows.UI.Tests.Enterprise
 		[TestMethod]
 		[Description("Validates that setting AppBar.ClosedDisplayMode to Hidden and IsSticky to false on all AppBars causes the WinBlue tabbing experience to occur.")]
 		[TestProperty("Hosting:Mode", "UAP")]
-		[Ignore("TopAppBar/BottomAppBar not implemented")]
+		[Ignore("Tab traversal enters the AppBar Popup at the wrong bar. #24486")]
 		public async Task ValidateWinBlueTabbingIsPreserved()
 		{
 			TestCleanupWrapper cleanup;
@@ -1381,7 +1328,9 @@ namespace Windows.UI.Tests.Enterprise
 			var topAppBarGotFocusRegistration = CreateSafeEventRegistration<AppBar, RoutedEventHandler>("GotFocus");
 			var bottomAppBarGotFocusRegistration = CreateSafeEventRegistration<AppBar, RoutedEventHandler>("GotFocus");
 
-			rootPage = (Page)XamlReader.Load(@"
+			// WinUI loads this page with LoadXamlFileOnUIThread - parsing a tree that instantiates
+			// IconElements off the UI thread trips Uno's dependency-property thread affinity check.
+			await RunOnUIThread(() => rootPage = (Page)XamlReader.Load(@"
 				<Page
 					xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
 					xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"">
@@ -1411,7 +1360,7 @@ namespace Windows.UI.Tests.Enterprise
 						<Button x:Name=""ExternalButton"" Tag=""B"" Content=""Button outside AppBar"" VerticalAlignment=""Center"" />
 					</Grid>
 				</Page>
-			");
+			"));
 			loadedRegistration.Attach(rootPage, (s, e) => loadedEvent.Set());
 
 			string focusSequence = "";
@@ -1421,12 +1370,11 @@ namespace Windows.UI.Tests.Enterprise
 			{
 				button = (Button)TreeHelper.GetVisualChildByName(rootPage, "ExternalButton");
 
-				RoutedEventHandler gotFocusHandler = (s, e) => focusSequence = "[" + ((FrameworkElement)e.OriginalSource).Tag + "]";
+				RoutedEventHandler gotFocusHandler = (s, e) => focusSequence += "[" + ((FrameworkElement)e.OriginalSource).Tag + "]";
 
 				pageGotFocusRegistration.Attach(rootPage, gotFocusHandler);
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//topAppBarGotFocusRegistration.Attach(rootPage.TopAppBar, gotFocusHandler);
-				//bottomAppBarGotFocusRegistration.Attach(rootPage.BottomAppBar, gotFocusHandler);
+				topAppBarGotFocusRegistration.Attach(rootPage.TopAppBar, gotFocusHandler);
+				bottomAppBarGotFocusRegistration.Attach(rootPage.BottomAppBar, gotFocusHandler);
 
 				SetWindowContent(rootPage);
 			});
@@ -1440,12 +1388,10 @@ namespace Windows.UI.Tests.Enterprise
 
 				topExpandButton.Tag = "TEB";
 				bottomExpandButton.Tag = "BEB";
-				//TODO: TopAppBar not implemented
-				//rootPage.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Hidden;
+				rootPage.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Hidden;
 				rootPage.TopAppBar.IsSticky = false;
 				rootPage.TopAppBar.IsOpen = true;
-				//TODO: BottomAppBar not implemented
-				//rootPage.BottomAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Hidden;
+				rootPage.BottomAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Hidden;
 				rootPage.BottomAppBar.IsSticky = false;
 				rootPage.BottomAppBar.IsOpen = true;
 			});
@@ -1471,7 +1417,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that AppBars can be closed by pressing the Back button.")]
-		[Ignore("TopAppBar/BottomAppBar not implemented")]
 		public async Task CanCloseAppBarUsingBackButton()
 		{
 			TestCleanupWrapper cleanup;
@@ -1488,7 +1433,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that AppBars can be closed by pressing the B button when using a gamepad.")]
-		[Ignore("TopAppBar/BottomAppBar not implemented")]
+		[Ignore("Gamepad B does not reach a Popup-hosted Top/BottomAppBar. #24486")]
 		public async Task CanCloseAppBarUsingGamepadB()
 		{
 			await CanCloseAppBarUsingDevice(InputDevice.Gamepad);
@@ -1496,7 +1441,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that AppBars can be closed by pressing the Escape keyboard key.")]
-		[Ignore("TopAppBar/BottomAppBar not implemented")]
+		[Ignore("Esc does not reach a Popup-hosted Top/BottomAppBar. #24486")]
 		public async Task CanCloseAppBarUsingEsc()
 		{
 			await CanCloseAppBarUsingDevice(InputDevice.Keyboard);
@@ -1537,7 +1482,6 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("When the AppBar is Disabled, the expand button should be greyed out")]
-		[Ignore("BottomAppBar not implemented")]
 		public async Task ValidateExpandButtonVisualInDisabledState()
 		{
 			TestCleanupWrapper cleanup;
@@ -1552,8 +1496,7 @@ namespace Windows.UI.Tests.Enterprise
 			{
 				appBar = new AppBar();
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = appBar;
+				page.BottomAppBar = appBar;
 
 				expectedBrushEnabled = (Brush)Application.Current.Resources.Lookup("SystemControlForegroundBaseHighBrush");
 				expectedBrushDisabled = (Brush)Application.Current.Resources.Lookup("SystemControlDisabledBaseMediumLowBrush");
@@ -1633,6 +1576,8 @@ namespace Windows.UI.Tests.Enterprise
 
 			double expectedAppBarWidth = 400;
 
+			// 48 is what AppBarThemeCompactHeight resolves to once the Fluent CommandBar theme
+			// resources are merged over the base dictionary - same as WinUI's own ValidateFootprint.
 			double expectedAppBarCompactClosedHeight = 48;
 			double expectedAppBarCompactOpenHeight = 48;
 
@@ -1742,7 +1687,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates the behavior of the LightDismissOverlayMode property when set on Top/Bottom app bars.")]
-		[Ignore("TopAppBar/BottomAppBar not implemented. TestServices.Utilities.GetPopupOverlayElement not implemented")]
+		[Ignore("Popup.LightDismissOverlayMode defaults to Auto in Uno and Off in WinUI.")]
 		public async Task ValidateLightDismissOverlayModeForTopBottomAppBars()
 		{
 			TestCleanupWrapper cleanup;
@@ -1755,9 +1700,8 @@ namespace Windows.UI.Tests.Enterprise
 				var bottomAppBar = new AppBar();
 
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//page.TopAppBar = topAppBar;
-				//page.BottomAppBar = bottomAppBar;
+				page.TopAppBar = topAppBar;
+				page.BottomAppBar = bottomAppBar;
 
 				SetWindowContent(page);
 			});
@@ -1882,9 +1826,8 @@ namespace Windows.UI.Tests.Enterprise
 				bottomAppBar.IsOpen = true;
 
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//page.TopAppBar = topAppBar;
-				//page.BottomAppBar = bottomAppBar;
+				page.TopAppBar = topAppBar;
+				page.BottomAppBar = bottomAppBar;
 
 				SetWindowContent(page);
 			});
@@ -2032,7 +1975,7 @@ namespace Windows.UI.Tests.Enterprise
 
 		[TestMethod]
 		[Description("Validates that the brush used for the overlay for top/bottom app bars matches the 'AppBarLightDismissOverlayBackground' resource.")]
-		[Ignore("TopAppBar not implemented. GetPopupOverlayElement not implemented.")]
+		[Ignore("GetPopupOverlayElement returns null: Uno draws the popup overlay as the PopupPanel background.")]
 		public async Task ValidateOverlayBrushForTopBottomAppBars()
 		{
 			TestCleanupWrapper cleanup;
@@ -2046,8 +1989,7 @@ namespace Windows.UI.Tests.Enterprise
 				topAppBar.IsOpen = true;
 
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar = topAppBar;
+				page.TopAppBar = topAppBar;
 
 				SetWindowContent(page);
 			});
@@ -2196,9 +2138,8 @@ namespace Windows.UI.Tests.Enterprise
 
 			await RunOnUIThread(() =>
 			{
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//topAppBar = page.TopAppBar;
-				//bottomAppBar = page.BottomAppBar;
+				topAppBar = page.TopAppBar;
+				bottomAppBar = page.BottomAppBar;
 				inlineAppBar = (AppBar)((Panel)page.Content).FindName("inlineAppBar");
 			});
 			await WindowHelper.WaitForIdle();
@@ -2336,13 +2277,11 @@ namespace Windows.UI.Tests.Enterprise
 			{
 				page = WindowHelper.SetupSimulatedAppPage();
 
-				//TODO: TopAppBar not implemented
-				//page.TopAppBar = new AppBar();
+				page.TopAppBar = new AppBar();
 
 				if (setClosedDisplayModeValues)
 				{
-					//TODO: TopAppBar not implemented
-					//page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Minimal;
+					page.TopAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Minimal;
 				}
 
 				var topStackPanel = new StackPanel();
@@ -2357,13 +2296,11 @@ namespace Windows.UI.Tests.Enterprise
 				topButton1.Label = "Second button";
 				topStackPanel.Children.Add(topButton2);
 
-				//TODO: BottomAppBar not implemented
-				//page.BottomAppBar = new AppBar();
+				page.BottomAppBar = new AppBar();
 
 				if (setClosedDisplayModeValues)
 				{
-					//TODO: BottomAppBar not implemented
-					//page.BottomAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Compact;
+					page.BottomAppBar.ClosedDisplayMode = AppBarClosedDisplayMode.Compact;
 				}
 
 				var bottomStackPanel = new StackPanel();
@@ -2404,6 +2341,23 @@ namespace Windows.UI.Tests.Enterprise
 			var closedRegistration = CreateSafeEventRegistration<AppBar, EventHandler<object>>("Closed");
 			AttachOpenedAndClosedHandlers(appBar, openedEvent, openedRegistration, closedEvent, closedRegistration);
 
+			// Uno specific: AppBar raises Closed from the IsOpen frame, but the DisplayModeStates
+			// transition keeps running for another ~167ms, and until it completes the bar still covers -
+			// and so swallows clicks aimed at - whatever sits beneath it. dxaml's IdleSynchronizer waits
+			// animations out before returning from WaitForIdle; WindowHelper.WaitForIdle does not.
+			// VisualStateGroup.CurrentState is assigned before the transition runs, so the event is the
+			// only reliable signal that it finished.
+			var transitionCompleted = new Event();
+			VisualStateGroup displayModeStates = null;
+			void OnDisplayModeStateChanged(object sender, VisualStateChangedEventArgs args) => transitionCompleted.Set();
+
+			await RunOnUIThread(() =>
+			{
+				displayModeStates = GetDisplayModeStates(appBar);
+				VERIFY_IS_NOT_NULL(displayModeStates);
+				displayModeStates.CurrentStateChanged += OnDisplayModeStateChanged;
+			});
+
 			await RunOnUIThread(async () => appBarBounds = await ControlHelper.GetBounds(appBar));
 			await WindowHelper.WaitForIdle();
 
@@ -2413,8 +2367,29 @@ namespace Windows.UI.Tests.Enterprise
 			TestServices.InputHelper.LeftMouseClick(appBar);
 			await openedEvent.WaitForDefault();
 
+			transitionCompleted.Reset();
 			await RunOnUIThread(() => appBar.IsOpen = false);
 			await closedEvent.WaitForDefault();
+			await transitionCompleted.WaitForDefault();
+
+			await RunOnUIThread(() => displayModeStates.CurrentStateChanged -= OnDisplayModeStateChanged);
+		}
+
+		private static VisualStateGroup GetDisplayModeStates(AppBar appBar)
+		{
+			if (VisualTreeHelper.GetChildrenCount(appBar) > 0 &&
+				VisualTreeHelper.GetChild(appBar, 0) is FrameworkElement layoutRoot)
+			{
+				foreach (var group in VisualStateManager.GetVisualStateGroups(layoutRoot))
+				{
+					if (group.Name == "DisplayModeStates")
+					{
+						return group;
+					}
+				}
+			}
+
+			return null;
 		}
 
 		private async Task<Page> SetupTopBottomInlineAppBarsPage()
@@ -2434,9 +2409,8 @@ namespace Windows.UI.Tests.Enterprise
 					</StackPanel>");
 
 				page = WindowHelper.SetupSimulatedAppPage();
-				//TODO: TopAppBar/BottomAppBar not implemented
-				//page.TopAppBar = topAppBar;
-				//page.BottomAppBar = bottomAppBar;
+				page.TopAppBar = topAppBar;
+				page.BottomAppBar = bottomAppBar;
 				SetPageContent(panel, page);
 			});
 			await WindowHelper.WaitForIdle();

@@ -1,0 +1,63 @@
+{
+  "id": "appbar",
+  "title": "AppBar",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "dxaml/xcp/dxaml/lib/AppBar_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBar_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarButton_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarButton_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarButtonAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarButtonAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarElementContainer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarElementContainer_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarLightDismiss_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarLightDismiss_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarLightDismissAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarLightDismissAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarSeparator_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarSeparator_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarToggleButton_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarToggleButtonAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/AppBarToggleButtonAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/ApplicationBarService_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/ApplicationBarService_Partial.h",
+      "dxaml/xcp/dxaml/lib/AppBarButtonHelpers.h",
+      "dxaml/xcp/dxaml/lib/IApplicationBarService.h",
+      "dxaml/xcp/components/controls/LightDismissOverlay/inc/LightDismissOverlayHelper.h"
+    ],
+    "tests": [
+      "controls/dev/CommonStyles/TestUI/AppBarPage.xaml",
+      "controls/dev/CommonStyles/TestUI/AppBarPage.xaml.cs"
+    ]
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/AppBar",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/AppBarLightDismissAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Controls/LightDismissOverlayHelper.cs",
+      "src/Uno.UI/UI/Xaml/Controls/IHasLightDismissOverlay.cs"
+    ],
+    "tests": [
+      "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/AppBarTests"
+    ]
+  },
+  "mirror": [
+    {
+      "upstream": "controls/dev/CommonStyles/AppBarButton_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarButton_themeresources.xaml"
+    },
+    {
+      "upstream": "controls/dev/CommonStyles/AppBarSeparator_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarSeparator_themeresources.xaml"
+    },
+    {
+      "upstream": "controls/dev/CommonStyles/AppBarToggleButton_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/AppBarToggleButton_themeresources.xaml"
+    }
+  ]
+}
