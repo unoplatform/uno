@@ -234,6 +234,9 @@ public sealed unsafe class WebGpuTexture : DrawingResource, ITexture
 	/// <summary>Every texel is fully opaque, so a plain draw of it hides what it covers. False when unknown.</summary>
 	internal bool IsOpaque;
 
+	/// <summary>Whether an uploaded texture holds BGRA texels; null for a render target, which has the device's format.</summary>
+	internal bool? IsBgra;
+
 	internal WebGpuTexture(WebGpuDevice device, Texture* tex, TextureView* view, int width, int height)
 	{
 		_d = device;
@@ -258,7 +261,42 @@ public sealed unsafe class WebGpuTexture : DrawingResource, ITexture
 	{
 		_d = device;
 		PixelWidth = width; PixelHeight = height;
-		UploadBgra(device, width, height, bgraPremul);
+		if (width <= 0 || height <= 0)
+		{
+			UploadBgra(device, width, height, bgraPremul);
+			return;
+		}
+		var bytes = (long)width * height * 4;
+		if (bytes > int.MaxValue || bgraPremul.Length < bytes)
+		{
+			throw new ArgumentException($"Expected {bytes} bytes of tightly packed BGRA pixels for {width}x{height}, got {bgraPremul.Length}.", nameof(bgraPremul));
+		}
+		UploadBgraAsIs(device, width, height, bgraPremul);
+	}
+
+	// These pixels are usually rasterized at about the size they are drawn (a Lottie frame, an SVG, a canvas element),
+	// often anew every frame, so they go up as they are: BGRA, which the GPU samples natively, and without a mip
+	// chain, like the Skia backend's raster images. Neither the channel swap nor the downsampling costs a copy.
+	private void UploadBgraAsIs(WebGpuDevice device, int w, int h, ReadOnlySpan<byte> bgra)
+	{
+		var opaque = true;
+		for (int i = 3; i < w * h * 4; i += 4)
+		{
+			if (bgra[i] != 255)
+			{
+				opaque = false;
+				break;
+			}
+		}
+		IsOpaque = opaque;
+		IsBgra = true;
+		var td = new TextureDescriptor { Size = new Extent3D { Width = (uint)w, Height = (uint)h, DepthOrArrayLayers = 1 }, Format = TextureFormat.Bgra8Unorm, MipLevelCount = 1, SampleCount = 1, Dimension = TextureDimension.Dimension2D, Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst | TextureUsage.CopySrc };
+		Tex = Api.DeviceCreateTexture(device.Dev, &td);
+		View = Api.TextureCreateView(Tex, null);
+		var dst = new ImageCopyTexture { Texture = Tex, Aspect = TextureAspect.All, MipLevel = 0, Origin = default };
+		var layout = new TextureDataLayout { BytesPerRow = (uint)(w * 4), RowsPerImage = (uint)h };
+		var ext = new Extent3D { Width = (uint)w, Height = (uint)h, DepthOrArrayLayers = 1 };
+		fixed (byte* p = bgra) { Api.QueueWriteTexture(device.Q, &dst, p, (nuint)(w * h * 4), &layout, &ext); }
 	}
 
 	private void UploadBgra(WebGpuDevice device, int w, int h, ReadOnlySpan<byte> bgra)
@@ -287,6 +325,7 @@ public sealed unsafe class WebGpuTexture : DrawingResource, ITexture
 			alphaAnd &= bgra[i + 3];
 		}
 		IsOpaque = rgba.Length > 0 && alphaAnd == 255;
+		IsBgra = false;
 		// A full mip chain: a draw that minifies the image then samples the level near its on-screen size instead of
 		// striding across the full-resolution one, which is what makes large images bandwidth-bound.
 		var td = new TextureDescriptor { Size = new Extent3D { Width = (uint)w, Height = (uint)h, DepthOrArrayLayers = 1 }, Format = TextureFormat.Rgba8Unorm, MipLevelCount = (uint)MipLevels(w, h), SampleCount = 1, Dimension = TextureDimension.Dimension2D, Usage = TextureUsage.TextureBinding | TextureUsage.CopyDst | TextureUsage.CopySrc };
@@ -452,7 +491,7 @@ public sealed partial class WebGpuDrawingFactory : IDrawingFactory<IWebGpuRender
 	unsafe Queue* IWebGpuTextureInterop.Queue => _device.Q;
 	TextureFormat IWebGpuTextureInterop.RenderTextureFormat => TextureFormat.Rgba8Unorm;
 
-	// RGBA like the uploaded textures, so the image pipeline samples it the same way.
+	// RGBA like the textures uploaded from images, so the image pipeline samples it the same way.
 	unsafe ITexture IWebGpuTextureInterop.CreateRenderTexture(int pixelWidth, int pixelHeight, out Texture* texture, out TextureView* textureView)
 	{
 		pixelWidth = Math.Max(1, pixelWidth);
@@ -501,7 +540,7 @@ public sealed partial class WebGpuDrawingFactory : IDrawingFactory<IWebGpuRender
 		}
 
 		int w = t.PixelWidth, h = t.PixelHeight;
-		bool srcBgra = _device.ColorFormat == TextureFormat.Bgra8Unorm;
+		bool srcBgra = t.IsBgra ?? _device.ColorFormat == TextureFormat.Bgra8Unorm;
 		if (!OperatingSystem.IsBrowser())
 		{
 			return ReadPixels(t, srcBgra);

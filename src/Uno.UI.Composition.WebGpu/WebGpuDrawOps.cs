@@ -217,6 +217,7 @@ internal sealed class WebGpuGeometryCache
 
 		foreach (var st in Stamps) { device.DeferCompiledRelease(null, st.Owned); device.DeferSiteRelease(st.SiteBg, st.SiteSlot); device.DeferNativeFree(st.TakeKept()); }
 		device.DeferCompiledRelease(Owned, null);
+		device.DeferKeptListsRelease(this);
 		device.DeferArenaRelease(System.Threading.Interlocked.Exchange(ref SrcArena, null));
 		return true;
 	}
