@@ -263,23 +263,33 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var matched = false;
 
+			// The line takes its height and baseline from the declared font, not from the fallback font that draws it,
+			// so the two texts sit at different heights. Their drawings are compared wherever they are, with the
+			// expected one moved by less than a pixel so that both baselines fall at the same place within a pixel.
+			var baselineShift = new TranslateTransform();
+			expected.RenderTransform = baselineShift;
+			var expectedHost = new Border { Child = expected };
+
 			await UITestHelper.Load(new StackPanel
 			{
 				Children =
 				{
-					expected,
+					expectedHost,
 					SUT
 				}
 			});
 
 			Action OnFrameRendered = async () =>
 			{
+				static double Fraction(double value) => value - Math.Floor(value);
+				baselineShift.Y = Fraction(SUT.BaselineOffset) - Fraction(expected.BaselineOffset);
+
 				var screenshot1 = await UITestHelper.ScreenShot(SUT);
-				var screenshot2 = await UITestHelper.ScreenShot(expected);
+				var screenshot2 = await UITestHelper.ScreenShot(expectedHost);
 
 				var rect = ImageAssert.GetColorBounds(screenshot2, ((SolidColorBrush)DefaultBrushes.TextForegroundBrush).Color);
 
-				matched = rect is { Width: > 0, Height: > 0 } && await ImageAssert.AreRenderTargetBitmapsEqualAsync(screenshot1.Bitmap, screenshot2.Bitmap);
+				matched = rect is { Width: > 0, Height: > 0 } && AreInksEqual(screenshot1, screenshot2);
 			};
 
 			var compositionTarget = (CompositionTarget)expected.Visual.CompositionTarget!;
@@ -290,6 +300,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await UITestHelper.WaitFor(() => matched, 60000);
 		}
 #pragma warning restore MSTEST0045
+
+		private static bool AreInksEqual(RawBitmap actual, RawBitmap expected)
+		{
+			if (GetInkBounds(actual) is not { } a || GetInkBounds(expected) is not { } e || a.Size != e.Size)
+			{
+				return false;
+			}
+
+			for (var y = 0; y < a.Height; y++)
+			{
+				for (var x = 0; x < a.Width; x++)
+				{
+					if (actual.GetPixel(a.X + x, a.Y + y) != expected.GetPixel(e.X + x, e.Y + y))
+					{
+						return false;
+					}
+				}
+			}
+
+			return true;
+		}
+
+		// The pixels that differ from the top right one, which the text leaves empty.
+		private static Rectangle? GetInkBounds(RawBitmap bitmap)
+		{
+			var background = bitmap.GetPixel(bitmap.Width - 1, 0);
+			int left = int.MaxValue, top = int.MaxValue, right = -1, bottom = -1;
+			for (var y = 0; y < bitmap.Height; y++)
+			{
+				for (var x = 0; x < bitmap.Width; x++)
+				{
+					if (bitmap.GetPixel(x, y) != background)
+					{
+						(left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
+					}
+				}
+			}
+
+			return right < 0 ? null : Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+		}
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]

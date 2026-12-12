@@ -459,6 +459,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	partial void OnAcceptsReturnChangedPartial(bool newValue)
 	{
 		TextBoxView?.UpdateProperties();
+		// A single-line TextBox's lines follow the drawn fonts (TextBlock.LineFollowsDrawnFonts): lay the text out again.
+		TextBoxView?.DisplayBlock.InvalidateInlines(updateText: false);
 		ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.AcceptsReturn);
 	}
 

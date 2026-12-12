@@ -36,7 +36,8 @@ internal sealed class TextBoxTouchLoupe
 
 	public TextBoxTouchLoupe()
 	{
-		_text = new TextBlock { RenderTransform = _textTransform };
+		// A copy of the TextBox's text, so it is laid out the TextBox's way.
+		_text = new TextBlock { RenderTransform = _textTransform, ExcludeLineGap = true };
 		_caret = new Rectangle { Width = 1.5 };
 		_content = new Canvas
 		{
@@ -60,6 +61,8 @@ internal sealed class TextBoxTouchLoupe
 
 	// Test hook: whether the loupe is actually painted.
 	internal bool IsShowing => _popup?.IsOpen is true;
+
+	internal TextBlock TextForTesting => _text;
 
 	/// <summary>Shows the loupe magnifying <paramref name="source"/> around <paramref name="localCaret"/>.</summary>
 	/// <param name="source">The text surface being edited. Its text and font are copied.</param>
@@ -132,6 +135,7 @@ internal sealed class TextBoxTouchLoupe
 		_text.FontStretch = source.FontStretch;
 		_text.CharacterSpacing = source.CharacterSpacing;
 		_text.TextWrapping = source.TextWrapping;
+		_text.LineFollowsDrawnFontsOverride = source.LineFollowsDrawnFonts;
 		// Lay the copy out as the source was: in its layout's width, wider than the TextBlock once aligned, and with the
 		// alignment it resolved, which a default-aligned TextBox takes from the text's direction.
 		if (source.ParsedText is UnicodeText layout)
