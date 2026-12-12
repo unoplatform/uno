@@ -574,8 +574,32 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 		{
 			ScanCode = scanCode,
 		};
-		return new KeyEventArgs("keyboard", key, mods, status, unicode == 0 ? null : (char)unicode);
+		return new KeyEventArgs("keyboard", key, mods, status, GetCharacter(key, unicode));
 	}
+
+	// macOS gives a character to keys Windows sends no WM_CHAR for, and a TextBox typed it: 0x10 for every function
+	// key, 0x1C-0x1F for the arrows, 0x0B for Page Up. Keep the characters Windows sends, Backspace, Tab, Escape and
+	// Return included, as WinUI raises CharacterReceived for them. Other control codes come from keys the host doesn't
+	// map (0x10 for the JIS Eisu and Kana keys), which Windows sends none for either.
+	private static char? GetCharacter(VirtualKey key, ushort unicode)
+		=> unicode == 0 || IsKeyWithoutCharacter(key) ? null
+			// the keypad's Enter, for which Windows sends '\r'
+			: unicode == 0x03 ? '\r'
+			: char.IsControl((char)unicode) && unicode is not ('\b' or '\t' or '\r' or 0x1B) ? null
+			: (char)unicode;
+
+	private static bool IsKeyWithoutCharacter(VirtualKey key)
+		=> key is (>= VirtualKey.F1 and <= VirtualKey.F24)
+			or VirtualKey.Left or VirtualKey.Up or VirtualKey.Right or VirtualKey.Down
+			or VirtualKey.Home or VirtualKey.End or VirtualKey.PageUp or VirtualKey.PageDown
+			or VirtualKey.Insert or VirtualKey.Delete or VirtualKey.Help or VirtualKey.Clear;
+
+	// What OnRawKeyDown returns to the native side (UNOWindow.m, sendEvent:).
+	private const int KeyDownNotHandled = 0;
+	private const int KeyDownHandled = 1;
+	// A PasswordBox types without an input method session, so the native side has no command to decide an unhandled
+	// key with, and would answer every such key with the error sound.
+	private const int KeyDownNotHandledInTextInput = 2;
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static int OnRawKeyDown(nint handle, VirtualKey key, VirtualKeyModifiers mods, uint scanCode, ushort unicode)
@@ -600,11 +624,18 @@ internal class MacOSWindowHost : IXamlRootHost, IUnoKeyboardInputSource, IUnoCor
 			var keyDown = window?.KeyDown;
 			if (keyDown is null)
 			{
-				return 0;
+				return KeyDownNotHandled;
 			}
+			// Taken before the handlers run: one that moves focus on Return (a sign-in form) leaves the key unhandled.
+			var inPasswordBox = FocusManager.GetFocusedElement(window!._xamlRoot) is Microsoft.UI.Xaml.Controls.PasswordBox;
 			var args = CreateArgs(key, mods, scanCode, unicode);
 			keyDown.Invoke(window!, args);
-			return args.Handled ? 1 : 0;
+			if (args.Handled || args.ContextRequestHandled)
+			{
+				return KeyDownHandled;
+			}
+
+			return inPasswordBox ? KeyDownNotHandledInTextInput : KeyDownNotHandled;
 		}
 		catch (Exception e)
 		{
