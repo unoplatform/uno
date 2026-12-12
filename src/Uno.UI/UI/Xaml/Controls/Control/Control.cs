@@ -54,7 +54,7 @@ namespace Microsoft.UI.Xaml.Controls
 			set => SetValue(BackgroundProperty, value);
 		}
 
-		public static DependencyProperty BackgroundProperty { get; } =
+		public static new DependencyProperty BackgroundProperty { get; } =
 			DependencyProperty.Register(
 				nameof(Background),
 				typeof(Brush),

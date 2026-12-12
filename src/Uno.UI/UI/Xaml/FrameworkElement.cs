@@ -510,6 +510,14 @@ namespace Microsoft.UI.Xaml
 		// Theming members (RequestedTheme, ActualTheme, theme walk, foreground
 		// freezing, etc.) are in FrameworkElement.Theming.cs.
 
+		/// <summary>
+		/// WinUI declares <c>BackgroundProperty</c> on <c>Control</c> only, but some library
+		/// resources (CommunityToolkit's Segmented style) address it through
+		/// <c>FrameworkElement.BackgroundProperty</c>. Forward the lookup so those resources
+		/// resolve instead of throwing <c>MissingMethodException</c>.
+		/// </summary>
+		public static DependencyProperty BackgroundProperty => Microsoft.UI.Xaml.Controls.Control.BackgroundProperty;
+
 		[GeneratedDependencyProperty]
 		public static DependencyProperty FocusVisualSecondaryThicknessProperty { get; } = CreateFocusVisualSecondaryThicknessProperty();
 

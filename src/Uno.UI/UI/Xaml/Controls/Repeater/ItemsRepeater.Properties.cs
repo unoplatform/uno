@@ -12,7 +12,7 @@ namespace Microsoft.UI.Xaml.Controls
 			=> ((ItemsRepeater)snd).OnPropertyChanged(args);
 
 		#region Background (DP)
-		public static DependencyProperty BackgroundProperty { get; } = DependencyProperty.Register(
+		public static new DependencyProperty BackgroundProperty { get; } = DependencyProperty.Register(
 			nameof(Background), typeof(Brush), typeof(ItemsRepeater), new FrameworkPropertyMetadata(default(Brush)));
 
 		public Brush Background
