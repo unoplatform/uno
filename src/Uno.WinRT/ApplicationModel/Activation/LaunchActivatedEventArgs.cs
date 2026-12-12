@@ -59,4 +59,16 @@ public sealed partial class LaunchActivatedEventArgs : ILaunchActivatedEventArgs
 	/// Indicates whether the app was pre-launched.
 	/// </summary>
 	public bool PrelaunchActivated => false; // No platform other than UWP supports prelaunch yet.
+
+	/// <summary>
+	/// Gets the user that the app was activated for.
+	/// </summary>
+	/// <remarks>
+	/// Uno has a single user: the one running the process.
+	/// <para>
+	/// This is a UWP member: <c>Microsoft.UI.Xaml.LaunchActivatedEventArgs</c> has no <c>User</c>, and on WinAppSDK this property throws an <see cref="System.InvalidCastException"/>.
+	/// Cross-platform code should cast <c>AppInstance.GetCurrent().GetActivatedEventArgs().Data</c> to <c>IActivatedEventArgsWithUser</c> instead.
+	/// </para>
+	/// </remarks>
+	public global::Windows.System.User User { get; } = global::Windows.System.User.Current;
 }
