@@ -75,6 +75,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private UIElement? _focusSearchRoot;
 	private DirectUI.FocusController? _focusController;
 	private bool _suppressDeparture;
+	// Set by MirrorFocusToBrowser. It only suppresses focus echoes the browser raises synchronously inside
+	// FocusSemanticElement; a deferred focus event (e.g. while the document is inactive) still reaches OnFocus.
+	private bool _mirroringFocusToBrowser;
 	internal ModalFocusScope? ActiveModalScope { get; set; }
 	private readonly List<VirtualizedSemanticRegion> _virtualizedRegions = new();
 	private readonly List<WeakReference<UIElement>> _reAddsAfterComposition = new();
@@ -1873,6 +1876,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				BrowserInvisibleTextBoxViewExtension.DetachNativeInputPreservingFocus();
 			}
 
+			// The browser raises focus synchronously while XAML focus is being mirrored to the DOM: that echo is not
+			// a new focus change, and re-applying it as FocusState.Keyboard drew keyboard focus visuals after pointer input.
+			if (instance._mirroringFocusToBrowser)
+			{
+				return;
+			}
+
 			if (instance._focusSynchronizer is { } synchronizer)
 			{
 				synchronizer.OnBrowserFocus(handle, owner);
@@ -3611,7 +3621,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					// An option of an open dropdown never takes DOM focus: the focus synchronizer keeps it on the head.
 					if (HasSemanticElement(focusElement.Visual.Handle) && !IsDropDownOption(focusElement))
 					{
-						NativeMethods.FocusSemanticElement(focusElement.Visual.Handle);
+						MirrorFocusToBrowser(focusElement.Visual.Handle);
 						mirroredFocusElement = focusElement;
 					}
 				}
@@ -3709,7 +3719,25 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	{
 		if (HasSemanticElement(handle))
 		{
+			MirrorFocusToBrowser(handle);
+		}
+	}
+
+	/// <summary>
+	/// Moves browser focus to the semantic element of an element XAML already focused, without the browser's
+	/// synchronous focus event coming back through <see cref="OnFocus"/> as a new focus change.
+	/// </summary>
+	private void MirrorFocusToBrowser(IntPtr handle)
+	{
+		var wasMirroring = _mirroringFocusToBrowser;
+		_mirroringFocusToBrowser = true;
+		try
+		{
 			NativeMethods.FocusSemanticElement(handle);
+		}
+		finally
+		{
+			_mirroringFocusToBrowser = wasMirroring;
 		}
 	}
 
@@ -3782,7 +3810,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		// Re-creating (or moving) the nodes drops browser focus while XAML focus is unchanged, so no GotFocus restores it.
 		if (restoreFocus && ResolveToSemanticHandle(focused!) is var newFocusHandle && newFocusHandle != IntPtr.Zero)
 		{
-			NativeMethods.FocusSemanticElement(newFocusHandle);
+			MirrorFocusToBrowser(newFocusHandle);
 		}
 	}
 
