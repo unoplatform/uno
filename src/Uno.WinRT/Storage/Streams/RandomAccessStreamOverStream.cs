@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http.Headers;
+using Microsoft.Win32.SafeHandles;
 using Windows.Foundation;
 using Windows.Storage.Streams;
 using Uno;
@@ -78,10 +79,59 @@ namespace Windows.Storage.Streams
 					return new MemoryStream(bytes).AsRandomAccessStream();
 				}
 
+				// Derived streams can override I/O, and write-only streams can be append-only.
+				if (_stream is FileStream { CanRead: true } fileStream
+					&& fileStream.GetType() == typeof(FileStream)
+					&& Path.IsPathFullyQualified(fileStream.Name))
+				{
+					var canWrite = fileStream.CanWrite;
+					if (canWrite)
+					{
+						fileStream.Flush();
+					}
+
+					SafeFileHandle? handle = null;
+					var handleReferenced = false;
+					try
+					{
+						var path = fileStream.Name;
+						if (OperatingSystem.IsLinux() && Directory.Exists("/proc/self/fd"))
+						{
+							// Keep the descriptor valid until the clone opens the same file.
+							handle = fileStream.SafeFileHandle;
+							handle.DangerousAddRef(ref handleReferenced);
+							path = $"/proc/self/fd/{handle.DangerousGetHandle()}";
+						}
+
+						var clone = File.Open(path, new FileStreamOptions
+						{
+							Mode = FileMode.Open,
+							Access = canWrite ? FileAccess.ReadWrite : FileAccess.Read,
+							// FileStream does not expose its original share flags. Existing handles still enforce their sharing rules.
+							Share = FileShare.ReadWrite | FileShare.Delete,
+							Options = fileStream.IsAsync ? FileOptions.Asynchronous : FileOptions.None,
+							// Read directly from the file so later reads see flushed writes.
+							BufferSize = 0,
+						});
+						return new RandomAccessStreamOverStream(clone);
+					}
+					catch (Exception e) when (!canWrite && (e is IOException or UnauthorizedAccessException))
+					{
+						// A read-only file can still be copied through its existing handle.
+					}
+					finally
+					{
+						if (handleReferenced)
+						{
+							handle!.DangerousRelease();
+						}
+					}
+				}
+
 				var previousPosition = _stream.Position;
 				try
 				{
-					var memoryStream = new MemoryStream((int)Size);
+					var memoryStream = new MemoryStream();
 					_stream.Position = 0;
 					_stream.CopyTo(memoryStream);
 					memoryStream.Position = 0;

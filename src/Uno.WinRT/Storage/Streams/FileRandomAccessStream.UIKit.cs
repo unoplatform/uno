@@ -8,7 +8,7 @@ namespace Windows.Storage.Streams
 	public partial class FileRandomAccessStream
 	{
 		internal static FileRandomAccessStream CreateSecurityScoped(NSUrl url, FileAccess access, FileShare share) =>
-			new FileRandomAccessStream(SecurityScoped.Create(url, access, share));
+			new FileRandomAccessStream(SecurityScoped.Create(url, access, share, FileMode.OpenOrCreate));
 
 		private class SecurityScoped : ImplementationBase
 		{
@@ -23,7 +23,7 @@ namespace Windows.Storage.Streams
 				_share = share;
 			}
 
-			public static SecurityScoped Create(NSUrl url, FileAccess access, FileShare share)
+			public static SecurityScoped Create(NSUrl url, FileAccess access, FileShare share, FileMode mode)
 			{
 				// In order to be able to CloneStream() and Get<Input|Output>Stream(),
 				// no matter the provided share, we enforce to 'share' the 'access'.
@@ -31,7 +31,7 @@ namespace Windows.Storage.Streams
 				share &= ~readWriteAccess;
 				share |= readWriteAccess;
 
-				Func<Stream> streamBuilder = () => File.Open(url.Path, FileMode.OpenOrCreate, access, share);
+				Func<Stream> streamBuilder = () => File.Open(url.Path, mode, access, share);
 				var securityScopedStream = new SecurityScopeStreamWrapper(url, streamBuilder);
 				return new SecurityScoped(securityScopedStream, url, access, share);
 			}
@@ -43,7 +43,7 @@ namespace Windows.Storage.Streams
 					throw new NotSupportedException("The file has not been opened for read.");
 				}
 
-				Func<Stream> streamBuilder = () => File.Open(_url.Path, FileMode.OpenOrCreate, FileAccess.Read, _share);
+				Func<Stream> streamBuilder = () => File.Open(_url.Path, FileMode.Open, FileAccess.Read, _share);
 				var securityScopedStream = new SecurityScopeStreamWrapper(_url, streamBuilder);
 				securityScopedStream.Seek((long)position, SeekOrigin.Begin);
 
@@ -57,7 +57,7 @@ namespace Windows.Storage.Streams
 					throw new NotSupportedException("The file has not been opened for write.");
 				}
 
-				Func<Stream> streamBuilder = () => File.Open(_url.Path, FileMode.OpenOrCreate, FileAccess.Write, _share);
+				Func<Stream> streamBuilder = () => File.Open(_url.Path, FileMode.Open, FileAccess.Write, _share);
 				var securityScopedStream = new SecurityScopeStreamWrapper(_url, streamBuilder);
 				securityScopedStream.Seek((long)position, SeekOrigin.Begin);
 
@@ -65,7 +65,7 @@ namespace Windows.Storage.Streams
 			}
 
 			public override IRandomAccessStream CloneStream()
-				=> CreateSecurityScoped(_url, _access, _share);
+				=> new FileRandomAccessStream(Create(_url, _access, _share, FileMode.Open));
 		}
 	}
 }

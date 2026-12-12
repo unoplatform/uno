@@ -171,6 +171,29 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27226")]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaIslands)]
+		public async Task When_FileDeleted_Then_ReopensFailWithoutRecreatingFile()
+		{
+			var path = Path.GetTempFileName();
+			try
+			{
+				var file = await StorageFile.GetFileFromPathAsync(path);
+				using var stream = await file.OpenAsync(FileAccessMode.ReadWrite);
+				File.Delete(path);
+
+				Assert.ThrowsExactly<FileNotFoundException>(() => stream.CloneStream().Dispose());
+				Assert.ThrowsExactly<FileNotFoundException>(() => stream.GetInputStreamAt(0).Dispose());
+				Assert.ThrowsExactly<FileNotFoundException>(() => stream.GetOutputStreamAt(0).Dispose());
+				Assert.IsFalse(File.Exists(path));
+			}
+			finally
+			{
+				File.Delete(path);
+			}
+		}
+
+		[TestMethod]
 		public async Task When_CreateFile_GenerateUnique_Not_Exists()
 		{
 			var path = "";
