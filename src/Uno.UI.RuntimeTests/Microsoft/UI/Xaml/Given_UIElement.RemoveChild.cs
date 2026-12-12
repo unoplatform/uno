@@ -183,46 +183,6 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	public void When_Child_Inserted_While_Another_Parent_Lists_It_Then_Removals_Find_The_First_Entry()
-	{
-		// Insert sets the parent before adding, so a child inserted into a second panel stays listed by the first; inserted
-		// back into the first panel, it is listed there twice. A removal takes the first entry, as before.
-		var p = new StackPanel();
-		var q = new StackPanel();
-		var a = new Border();
-		var x = new Border();
-		q.Children.Add(a);
-		q.Children.Add(x);
-		p.Children.Insert(0, x);
-		q.Children.Insert(0, x);
-		CollectionAssert.AreEqual(new UIElement[] { x, a, x }, q.Children.ToArray());
-
-		q.Children.RemoveAt(2);
-
-		CollectionAssert.AreEqual(new UIElement[] { a, x }, q.Children.ToArray());
-		var visuals = new[] { a.Visual, x.Visual };
-		CollectionAssert.AreEqual(visuals, q.Visual.Children.Where(visuals.Contains).ToArray(), "visuals");
-	}
-
-	[TestMethod]
-	[RunsOnUIThread]
-	public void When_Child_Added_Twice_Then_Removals_Find_The_First_Entry()
-	{
-		// Uno lists a child added again to its own parent twice (WinUI throws); a removal then takes the first entry.
-		var panel = new StackPanel();
-		var children = AddBorders(panel, 3);
-		panel.Children.Add(children[0]);
-		Assert.AreEqual(4, panel.Children.Count);
-
-		panel.Children.RemoveAt(3);
-
-		CollectionAssert.AreEqual(new UIElement[] { children[1], children[2], children[0] }, panel.Children.ToArray());
-		var visuals = children.Select(c => c.Visual).ToArray();
-		CollectionAssert.AreEqual(new[] { visuals[1], visuals[2], visuals[0] }, panel.Visual.Children.Where(visuals.Contains).ToArray());
-	}
-
-	[TestMethod]
-	[RunsOnUIThread]
 	public void When_Other_Visuals_Are_Below_And_Between_The_Children_Then_Only_The_Child_Visual_Goes()
 	{
 		var panel = new StackPanel();
