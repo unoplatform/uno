@@ -800,6 +800,52 @@ public class Given_AppWindow
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27227")]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaMacOS)]
+	public async Task When_Restored_From_Maximize_Changed_Handler()
+	{
+		var window = new Window { Content = new Grid() };
+		var appWindow = window.AppWindow;
+		var presenter = (OverlappedPresenter)appWindow.Presenter;
+		var transitions = new List<OverlappedPresenterState>();
+		var restoreRequested = false;
+		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
+		{
+			if (args.DidSizeChange && !restoreRequested && presenter.State == OverlappedPresenterState.Maximized)
+			{
+				restoreRequested = true;
+				presenter.Restore();
+			}
+			if (args.DidPresenterChange)
+			{
+				transitions.Add(presenter.State);
+			}
+		}
+
+		try
+		{
+			var requestedSize = new SizeInt32(400, 300);
+			appWindow.Resize(requestedSize);
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => appWindow.Size.Equals(requestedSize)));
+			await ActivateAndWaitForBounds(window, () => { });
+			await UITestHelper.WaitForRender(frameCount: 2, timeoutMS: 5000);
+
+			appWindow.Changed += OnChanged;
+			presenter.Maximize();
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => transitions.Count >= 2));
+			await UITestHelper.WaitForRender(frameCount: 2, timeoutMS: 5000);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { OverlappedPresenterState.Maximized, OverlappedPresenterState.Restored }, transitions);
+		}
+		finally
+		{
+			appWindow.Changed -= OnChanged;
+			window.Close();
+		}
+	}
+
 	private async Task RecordStateChange(Action<OverlappedPresenter> change, OverlappedPresenterState state, string[] expected, bool maximizeFirst = false)
 	{
 		var content = new Grid();

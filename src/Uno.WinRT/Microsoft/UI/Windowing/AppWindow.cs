@@ -174,13 +174,25 @@ partial class AppWindow
 	/// Moves the window to the specified point in screen coordinates.
 	/// </summary>
 	/// <param name="position">The point to move the window to in screen coordinates.</param>
-	public void Move(PointInt32 position) => _nativeAppWindow.Move(position);
+	public void Move(PointInt32 position)
+	{
+		if (!_nativeAppWindow.TryDeferWindowChange(() => _nativeAppWindow.Move(position)))
+		{
+			_nativeAppWindow.Move(position);
+		}
+	}
 
 	/// <summary>
 	/// Resizes the window to the specified size.
 	/// </summary>
 	/// <param name="size">The height and width of the window in screen coordinates.</param>
-	public void Resize(SizeInt32 size) => _nativeAppWindow.Resize(size);
+	public void Resize(SizeInt32 size)
+	{
+		if (!_nativeAppWindow.TryDeferWindowChange(() => _nativeAppWindow.Resize(size)))
+		{
+			_nativeAppWindow.Resize(size);
+		}
+	}
 
 	/// <summary>
 	/// Applies the specified presenter to the window.
@@ -188,7 +200,7 @@ partial class AppWindow
 	/// <param name="appWindowPresenter">The presenter to apply to the window.</param>
 	public void SetPresenter(AppWindowPresenter appWindowPresenter)
 	{
-		if (_presenter == appWindowPresenter)
+		if (_nativeAppWindow.TryDeferWindowChange(() => SetPresenter(appWindowPresenter)) || _presenter == appWindowPresenter)
 		{
 			return;
 		}

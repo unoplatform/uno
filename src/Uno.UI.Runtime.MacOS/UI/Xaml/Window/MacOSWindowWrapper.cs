@@ -143,7 +143,15 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 		// user input in physical pixels transformed into logical pixels
 		var w = size.Width / RasterizationScale;
 		var h = size.Height / RasterizationScale;
-		NativeUno.uno_window_resize(_nativeWindow.Handle, w, h);
+		if (NativeUno.uno_window_resize(_nativeWindow.Handle, w, h))
+		{
+			// setFrame completes synchronously. Publish this size before the next Resize can replace it:
+			// the metal path reports the size from the next draw cycle, which would coalesce consecutive
+			// resizes into one event and leave AppWindow.Size stale until a frame is drawn.
+			OnHostSizeChanged(new Size(w, h));
+			// e.g. the traffic lights leave the content in full screen
+			UpdateTitleBarInsets();
+		}
 	}
 
 	public override PointInt32 ConvertLocalToScreen(Point localPoint)
