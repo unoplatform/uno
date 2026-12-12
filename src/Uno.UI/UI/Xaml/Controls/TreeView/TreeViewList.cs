@@ -402,6 +402,8 @@ public partial class TreeViewList : ListView
 		}
 
 #if HAS_UNO // #15214: workaround for initial selection being lost
+		// TODO Uno: Deviates from WinUI, probably temporary. With {Binding}, WinUI doesn't select from a preset
+		// SelectedItem or model IsSelected on load (#15214). Compare compiled x:Bind on WinUI, then align.
 		// Done here rather than in OnContainerContentChanging: that is raised once the container has its
 		// template, and TreeViewItem.OnApplyTemplate would first reset IsSelected from the unselected node.
 		if (itemContainer.IsSelected || ListViewModel.TreeView.PendingSelectedItem == item)
@@ -419,15 +421,15 @@ public partial class TreeViewList : ListView
 		=> m_staleSelectionItem is not null && node is not null
 			&& (ReferenceEquals(node, m_staleSelectionItem) || ReferenceEquals(node.Content, m_staleSelectionItem));
 
-	internal override void ChangeSelectedItem(object item, bool oldIsSelected, bool newIsSelected)
+	internal override void NotifyListItemSelected(Primitives.SelectorItem pSelectorItem, bool oldValue, bool bIsSelected)
 	{
 		// A stale IsSelected pushed by the item's binding while its container is prepared must not change the selection.
-		if (m_staleSelectionItem is not null && ReferenceEquals(item, m_staleSelectionItem))
+		if (m_staleSelectionItem is not null && ReferenceEquals(ItemFromContainer(pSelectorItem), m_staleSelectionItem))
 		{
 			return;
 		}
 
-		base.ChangeSelectedItem(item, oldIsSelected, newIsSelected);
+		base.NotifyListItemSelected(pSelectorItem, oldValue, bIsSelected);
 	}
 #endif
 
@@ -454,7 +456,7 @@ public partial class TreeViewList : ListView
 	protected override AutomationPeer OnCreateAutomationPeer() =>
 		new TreeViewListAutomationPeer(this);
 
-	internal string GetDropTargetDropEffect()
+	internal new string GetDropTargetDropEffect()
 	{
 		if (string.IsNullOrEmpty(m_dropTargetDropEffectString))
 		{

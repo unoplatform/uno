@@ -44,11 +44,12 @@ public class Given_AutomationPeer_AutomaticProperties
 
 	[TestMethod]
 	[RunsOnUIThread]
-	public async Task When_Selected_Item_Container_Recycled_Then_IsSelected_Not_Raised()
+	public async Task When_Selected_Item_Container_Recycled_Then_IsSelected_Raised()
 	{
 		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = Enumerable.Range(0, 1000).Select(i => $"Item {i}").ToArray() };
 		await UITestHelper.Load(sut);
-		sut.SelectedIndex = 0;
+		// Uno specific: the stacking strategy that the panel borrows keeps the first item's container pinned, so another one is selected.
+		sut.SelectedIndex = 2;
 		await UITestHelper.WaitForIdle();
 
 		var scrollViewer = sut.FindFirstDescendant<ScrollViewer>()!;
@@ -61,8 +62,12 @@ public class Given_AutomationPeer_AutomaticProperties
 			scrollViewer.ChangeView(null, 0, null, disableAnimation: true);
 			await UITestHelper.WaitForIdle();
 
-			Assert.AreEqual(0, listener.Changes.Count(change => change.Property == SelectionItemPatternIdentifiers.IsSelectedProperty));
-			Assert.AreEqual(0, sut.SelectedIndex);
+			// WinUI raises the event for the IsSelected changes of a container (SelectorItem::OnIsSelectedChanged), and
+			// Selector::PrepareContainerForItemOverride sets it for the item that a recycled container now shows.
+			var changes = listener.Changes.Where(change => change.Property == SelectionItemPatternIdentifiers.IsSelectedProperty).ToArray();
+			Assert.IsTrue(changes.Any(change => Equals(change.NewValue, false)), "Expected the recycled container to raise IsSelected=false.");
+			Assert.IsTrue(changes.Any(change => Equals(change.NewValue, true)), "Expected the container prepared for the selected item to raise IsSelected=true.");
+			Assert.AreEqual(2, sut.SelectedIndex);
 		}
 		finally
 		{

@@ -2,7 +2,7 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Xaml.Controls;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial class ListViewPersistenceHelper
@@ -12,18 +12,6 @@ public partial class ListViewPersistenceHelper
 	{
 	}
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static string GetRelativeScrollPosition(global::Microsoft.UI.Xaml.Controls.ListViewBase listViewBase, global::Microsoft.UI.Xaml.Controls.ListViewItemToKeyHandler itemToKeyHandler)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewPersistenceHelper", "GetRelativeScrollPosition(ListViewBase listViewBase, ListViewItemToKeyHandler itemToKeyHandler)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Windows.Foundation.IAsyncAction SetRelativeScrollPositionAsync(global::Microsoft.UI.Xaml.Controls.ListViewBase listViewBase, string relativeScrollPosition, global::Microsoft.UI.Xaml.Controls.ListViewKeyToItemHandler keyToItemHandler)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.ListViewPersistenceHelper", "SetRelativeScrollPositionAsync(ListViewBase listViewBase, string relativeScrollPosition, ListViewKeyToItemHandler keyToItemHandler)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewPersistenceHelper.GetRelativeScrollPosition(Microsoft.UI.Xaml.Controls.ListViewBase, Microsoft.UI.Xaml.Controls.ListViewItemToKeyHandler)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.ListViewPersistenceHelper.SetRelativeScrollPositionAsync(Microsoft.UI.Xaml.Controls.ListViewBase, string, Microsoft.UI.Xaml.Controls.ListViewKeyToItemHandler)
 }

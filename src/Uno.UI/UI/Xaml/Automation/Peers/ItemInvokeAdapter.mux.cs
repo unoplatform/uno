@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-// MUX Reference ItemInvokeAdapter_Partial.cpp, commit 8463f45
+// MUX Reference ItemInvokeAdapter_Partial.cpp
 
 #nullable enable
 
@@ -27,8 +27,8 @@ internal sealed class ItemInvokeAdapter : IInvokeProvider
 	public void Invoke()
 	{
 		if (_automationPeerWeakRef.TryGetTarget(out var automationPeer) &&
-			automationPeer.Owner is SelectorItem listViewBaseItem &&
-			ItemsControl.ItemsControlFromItemContainer(listViewBaseItem) is ListViewBase parentListViewBase)
+			automationPeer.Owner is ListViewBaseItem listViewBaseItem &&
+			listViewBaseItem.GetParentListView() is { } parentListViewBase)
 		{
 			// Notify that UIAutomation has invoked action on ListViewBaseItem
 			parentListViewBase.AutomationItemClick(listViewBaseItem);
