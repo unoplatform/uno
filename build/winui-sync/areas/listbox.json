@@ -1,0 +1,43 @@
+{
+  "id": "listbox",
+  "title": "ListBox",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "dxaml/xcp/dxaml/lib/ListBox_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/ListBox_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBox.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBox.g.h",
+      "dxaml/xcp/dxaml/lib/ListBoxItem_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/ListBoxItem_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxItem.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxItem.g.h",
+      "dxaml/xcp/dxaml/lib/ListBoxAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/ListBoxAutomationPeer_Partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/ListBoxItemAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/ListBoxItemAutomationPeer_partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxItemAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxItemAutomationPeer.g.h",
+      "dxaml/xcp/dxaml/lib/ListBoxItemDataAutomationPeer_Partial.cpp",
+      "dxaml/xcp/dxaml/lib/ListBoxItemDataAutomationPeer_partial.h",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxItemDataAutomationPeer.g.cpp",
+      "dxaml/xcp/dxaml/lib/winrtgeneratedclasses/ListBoxItemDataAutomationPeer.g.h"
+    ]
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/ListBox",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/ListBoxAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/ListBoxItemAutomationPeer.cs",
+      "src/Uno.UI/UI/Xaml/Automation/Peers/ListBoxItemDataAutomationPeer.cs"
+    ]
+  },
+  "mirror": [
+    {
+      "upstream": "controls/dev/CommonStyles/ListBox_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/ListBox_themeresources.xaml"
+    }
+  ]
+}

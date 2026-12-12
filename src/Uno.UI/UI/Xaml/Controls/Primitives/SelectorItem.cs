@@ -65,6 +65,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private bool IsListViewBaseItem => this is ListViewBaseItem;
 
+		// TODO Uno: ListViewBaseItem and ListBoxItem are ported from WinUI and drive their own visual states and focus
+		// notifications; the other SelectorItems still use the legacy logic below.
+		private bool IsPortedItem => this is ListViewBaseItem or ListBoxItem;
+
 		/// <remarks>
 		/// Ensure that the ContentControl will create its children even
 		/// if it has no parent view. This is critical for the recycling panels,
@@ -140,7 +144,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			}
 
 			// TODO Uno: the other SelectorItems still drive their states through UpdateCommonStates.
-			if (IsListViewBaseItem)
+			if (IsPortedItem)
 			{
 				ChangeVisualState(true);
 			}
@@ -202,9 +206,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateVisualStates(bool useTransitions)
 		{
-			if (IsListViewBaseItem)
+			if (IsPortedItem)
 			{
-				// ListViewBaseItem drives its states through ChangeVisualState.
 				return;
 			}
 
@@ -218,7 +221,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateCommonStates(bool useTransitions, bool isMouse = false, ManipulationUpdateKind manipulationUpdate = ManipulationUpdateKind.None)
 		{
-			if (IsListViewBaseItem)
+			if (IsPortedItem)
 			{
 				return;
 			}
@@ -301,7 +304,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		private void UpdateDisabledStates(bool useTransitions)
 		{
-			if (IsListViewBaseItem)
+			if (IsPortedItem)
 			{
 				return;
 			}
@@ -313,9 +316,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		internal void UpdateMultiSelectStates(bool useTransitions)
 		{
-			if (IsListViewBaseItem)
+			if (IsPortedItem)
 			{
-				// ListViewBaseItem drives its states through ChangeVisualState.
 				return;
 			}
 
@@ -419,6 +421,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <inheritdoc />
 		protected override void OnPointerPressed(PointerRoutedEventArgs e)
 		{
+			// TODO Uno: ListBoxItem ports WinUI's own press and click handling.
+			if (this is ListBoxItem)
+			{
+				base.OnPointerPressed(e);
+				return;
+			}
+
 			if (ShouldHandlePressed
 				&& IsItemClickEnabled
 				&& e.GetCurrentPoint(null) is { Properties.IsLeftButtonPressed: true } point)
@@ -445,6 +454,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		/// <inheritdoc />
 		private void OnPointerReleasedPrivate(PointerRoutedEventArgs args)
 		{
+			if (this is ListBoxItem)
+			{
+				return;
+			}
+
 			if (args.Handled)
 			{
 				CleanUpPointerState(args);
@@ -510,13 +524,13 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		{
 			base.OnGotFocus(e);
 
-			if (!IsListViewBaseItem)
+			if (!IsPortedItem)
 			{
 				ChangeVisualState(true);
 			}
 
 			// MUX Reference ComboBoxItem_Partial.cpp and FlipViewItem_Partial.cpp: inform the parent selector.
-			if (!IsListViewBaseItem)
+			if (!IsPortedItem)
 			{
 				Selector?.ItemFocused(this);
 			}
@@ -526,7 +540,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		{
 			base.OnLostFocus(e);
 
-			if (!IsListViewBaseItem)
+			if (!IsPortedItem)
 			{
 				Selector?.ItemUnfocused(this);
 				ChangeVisualState(true);
