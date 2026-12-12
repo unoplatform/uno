@@ -170,7 +170,7 @@ public partial class Compass
 				var azimuthInRadians = _orientation[0];
 				var magneticNorth = (Java.Lang.Math.ToDegrees(azimuthInRadians) + 360.0) % 360.0;
 
-				var trueNorth = double.NaN;
+				double? trueNorth = null;
 
 				if (_geolocator is not null)
 				{
