@@ -26,12 +26,13 @@ stages:
 
   jobs:
   # AOT-compiled, so the app and its staging site run the renderers at AOT speed rather than the interpreter's.
-  # WasmAotFileName=none compiles everything rather than what the checked-in AOT profile lists.
+  # WasmAotFileName=none compiles everything rather than what the checked-in AOT profile lists. One assembly at a
+  # time: compiled in parallel, the AOT compilers ran the hosted agent out of memory.
   - template: .azure-devops-tests-webassembly-build.yml
     parameters:
       vmLinuxImage: '${{ parameters.vmLinuxImage }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      publishArguments: '-p:UnoWasmAot=true -p:WasmAotFileName=none'
+      publishArguments: '-p:UnoWasmAot=true -p:WasmAotFileName=none -p:DisableParallelAot=true'
       timeoutInMinutes: 120
       publishTimeoutInMinutes: 105
 
