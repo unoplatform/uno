@@ -42,6 +42,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17231")]
 	[RequiresFullWindow]
 	public async Task When_Default_ListView_Selected_Matches_WinUI_Look()
@@ -95,6 +96,7 @@ public partial class Given_ListViewItemPresenter
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19707")]
 	[RequiresFullWindow]
 	public async Task When_DefaultListViewItemStyle_BasedOn_Override_Selection_Works()

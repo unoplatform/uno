@@ -79,6 +79,54 @@ As on WinUI, a touch or pen hold is a right-tap: it raises no `Tapped` nor `Doub
 
 Set `Uno.UI.FeatureConfiguration.InputValidation.IsEnabled` to `true` at startup, before any page is created, to surface the `INotifyDataErrorInfo` errors of a binding source on the bound control. Default: `false`. The `Uno.UI.FeatureConfiguration.InputValidation.ValidationProperties` map selects which property of a control type is validated. See [Input validation](xref:Uno.Features.InputValidation).
 
+## Surfacing swallowed errors
+
+By default, Uno Platform catches and logs some errors that WinUI would report. An exception thrown by an input event handler, a dispatcher callback or a missing resource key then looks like a control that does nothing, instead of a crash. The flags below make Uno Platform behave like WinUI: the error is reported and, if nobody handles it, the app fails. All of them default to `false`, and are best turned on while developing to find latent bugs. Set them before any UI is created, typically in the `App` constructor:
+
+```csharp
+#if HAS_UNO
+Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = true;
+Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions = true;
+Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+#endif
+```
+
+### Input event handlers
+
+`Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions` reports every exception thrown by an app handler of an input event (pointer, keyboard, tapped, ...) through `Application.UnhandledException`, once per failing handler. If a subscriber sets `e.Handled = true`, the event keeps routing to the remaining handlers, as WinUI does. Otherwise the exception propagates. Exceptions thrown by the framework's own class handlers are still caught and logged.
+
+```csharp
+public App()
+{
+    InitializeComponent();
+#if HAS_UNO
+    Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateInputExceptions = true;
+#endif
+    UnhandledException += (s, e) =>
+    {
+        Log(e.Exception);
+        e.Handled = true; // keep running; leave it false to let the app fail
+    };
+}
+```
+
+### Dispatcher callbacks
+
+`Uno.UI.FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions` raises `Application.UnhandledException` for exceptions thrown by work scheduled on the `DispatcherQueue` or `CoreDispatcher`. The exception only propagates (and typically crashes the app) when it is left unhandled; setting `e.Handled = true` swallows it, as before.
+
+### Unresolved resources
+
+`Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource` turns resource lookup failures into exceptions, which catches typos in resource keys and keys missing from a theme dictionary:
+
+- A `{StaticResource}` that is still unresolved once its owner is loaded throws a `XamlParseException`. WinUI throws while parsing the XAML (`0x802B000A`); Uno Platform resolves some keys later, once the tree scope is known, so an earlier miss is not reported.
+- A `{ThemeResource}` throws a `XamlParseException` only if its reference never resolved.
+- When a theme switch (for example setting `RequestedTheme`) lands on a dictionary that lacks the key a `{ThemeResource}` is pinned to, the setter throws a `COMException` (`0x800F1000`), as WinUI does. Like WinUI, the lookup first falls back to the global and system theme resources.
+
+Without the flag, these failures are only logged and the property keeps its previous value.
+
+> [!NOTE]
+> These flags only exist on Uno Platform targets, so guard them with `#if HAS_UNO` in code shared with WinAppSDK. The defaults may change in a future release.
+
 ## Popups
 
 ### Constraining by visible bounds

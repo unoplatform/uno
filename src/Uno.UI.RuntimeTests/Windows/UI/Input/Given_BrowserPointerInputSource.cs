@@ -28,7 +28,7 @@ public class Given_BrowserPointerInputSource
 	private const int UpdateX2 = 4; // forward button updated
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23509")]
 	[DataRow(PointerDown, ButtonsX2, UpdateX2, PointerUpdateKind.XButton2Pressed, DisplayName = "Forward button down => XButton2Pressed")]
 	[DataRow(PointerUp, 0, UpdateX2, PointerUpdateKind.XButton2Released, DisplayName = "Forward button up => XButton2Released")]
@@ -42,7 +42,7 @@ public class Given_BrowserPointerInputSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Touch_PointerIds_Are_Negative_Then_Each_Touch_Is_A_Distinct_Pointer()
 	{
 		// Safari 27 on iPadOS gives each touch a large negative pointerId, one more than the previous touch.

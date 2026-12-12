@@ -14,7 +14,7 @@ public class Given_RandomAccessStreamOverStream
 	[DataRow(false)]
 	[DataRow(true)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27226")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_CloneStream_Then_UsesLiveFile(bool openThroughReference)
 	{
 		var path = Path.GetTempFileName();
@@ -46,7 +46,7 @@ public class Given_RandomAccessStreamOverStream
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27226")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_CloneStream_Then_SeesFlushedOverwrite()
 	{
 		var path = Path.GetTempFileName();
@@ -73,7 +73,7 @@ public class Given_RandomAccessStreamOverStream
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27226")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWayland | RuntimeTestPlatforms.SkiaFrameBuffer)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wayland | RuntimeTestPlatforms.FrameBuffer)]
 	public void When_CloneStream_Of_Replaced_File_Then_ReadsOriginal()
 	{
 		var path = Path.GetTempFileName();
@@ -99,7 +99,7 @@ public class Given_RandomAccessStreamOverStream
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27226")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_CloneStream_Of_Unshared_File_Then_FallsBackToCopy()
 	{
 		var path = Path.GetTempFileName();

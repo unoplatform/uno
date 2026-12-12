@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// must never leak into the resolved label (and therefore never into aria-label).
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public class Given_AccessibleAria
 	{
 #if HAS_UNO
@@ -224,7 +225,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_AutomationId_On_Wasm_Then_XamlAutomationId_Attribute_Is_Set()
 		{
 			const string automationId = "wasm-button-automation-id";
@@ -255,7 +256,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Nameless_Control_On_Wasm_Then_No_AriaLabel_Attribute()
 		{
 			// A CheckBox with no Name and no Content — the only nameless case the factory checkbox
@@ -289,7 +290,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveRegion_TextBlock_On_Wasm_Then_AriaLive_And_XamlAutomationId_Are_Emitted()
 		{
 			const string automationId = "ButtonsStatus";
@@ -320,7 +321,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveRegion_TextBlock_Text_Changes_Then_AriaLabel_Updates()
 		{
 			var textBlock = new TextBlock { Text = "Ready" };
@@ -347,7 +348,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveSetting_Changes_Then_AriaLive_Updates()
 		{
 			var region = new Grid { Width = 100, Height = 30 };
@@ -379,7 +380,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBlock_Becomes_Live_Then_AriaLive_Is_Emitted()
 		{
 			var textBlock = new TextBlock { Text = "Ready" };
@@ -402,7 +403,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ItemStatus_Changes_Then_AriaBusy_Updates()
 		{
 			var region = new Grid { Width = 100, Height = 30 };
@@ -429,7 +430,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Peer_Overrides_ItemStatus_Then_AriaBusy_Follows_The_Peer()
 		{
 			var region = new ItemStatusOverrideGrid { Width = 100, Height = 30, PeerItemStatus = "Busy" };
@@ -454,7 +455,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Unnamed_Live_Container_Changes_Then_Aria_Follows()
 		{
 			// No Name/LabeledBy: the Grid has no automation peer, yet it is emitted as a live region.
@@ -482,7 +483,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Container_Toggles_LiveSetting_Then_Node_And_Focus_Are_Kept()
 		{
 			var button = new Button { Content = "Inside" };
@@ -508,7 +509,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Container_Becomes_Live_Then_Reading_Order_And_Focus_Are_Kept()
 		{
 			var first = new Button { Content = "First" };
@@ -550,7 +551,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Detached_Element_Gets_LiveSetting_Then_Tree_And_Focus_Are_Kept()
 		{
 			var button = new Button { Content = "Focused" };
@@ -575,7 +576,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Browser_Focus_Is_Outside_App_Then_LiveSetting_Change_Does_Not_Take_It()
 		{
 			var inner = new Button { Content = "Inner" };
@@ -609,7 +610,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_Focused_Then_Native_Input_Blur_Keeps_Xaml_Focus()
 		{
 			var textBox = new TextBox { Width = 200 };
@@ -630,7 +631,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_Is_Composing_Then_Container_ReAdd_Waits_For_CompositionEnd()
 		{
 			var textBox = new TextBox { Width = 200 };
@@ -660,7 +661,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Realized_ListViewItem_AccessibilityView_Changes_Then_Node_Keeps_Its_Position()
 		{
 			var listView = new ListView { ItemsSource = new[] { "Alpha", "Beta" }, Height = 200 };
@@ -698,7 +699,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Realized_TextBlock_Toggles_LiveSetting_Then_AriaLive_Updates()
 		{
 			var textBlock = new TextBlock { Text = "Status" };
@@ -739,7 +740,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NonLive_TextBlock_Text_Changes_Then_AriaLabel_Updates()
 		{
 			var textBlock = new TextBlock { Text = "Initial" };
@@ -773,7 +774,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationView_Items_Realized_Before_Enable_Then_Each_Emits_Semantic_Node()
 		{
 			var home = new NavigationViewItem { Content = "Home" };
@@ -809,7 +810,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationView_Item_Is_Selected_Then_Its_Node_Keeps_Aria_Selected()
 		{
 			var home = new NavigationViewItem { Content = "Home" };
@@ -853,7 +854,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Element_Collapsed_Then_No_Semantic_Node_While_Visible_Sibling_Emits()
 		{
 			var hidden = new Button { Content = "HiddenBtn", Visibility = Visibility.Collapsed };
@@ -882,7 +883,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationView_Has_Raw_Separator_Then_It_Is_Not_Emitted()
 		{
 			var item = new NavigationViewItem { Content = "Home" };
@@ -920,7 +921,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Collapsed_Element_Becomes_Visible_Then_Semantic_Node_Is_Emitted()
 		{
 			var visibleSibling = new Button { Content = "VisibleSibling" };
@@ -958,7 +959,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_NavigationViewItem_Focused_Then_Its_Own_Semantic_Node_Receives_DOM_Focus()
 		{
 			var home = new NavigationViewItem { Content = "Home" };
@@ -1007,7 +1008,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Repeater_Is_AccessibilityView_Raw_Then_Not_Emitted_As_Listbox()
 		{
 			var sibling = new Button { Content = "Sibling" };
@@ -1032,7 +1033,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_AccessibilityView_Changes_Then_Wasm_Semantic_Membership_Is_Rebuilt()
 		{
 			var button = new Button { Content = "Membership target" };
@@ -1063,7 +1064,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Unnamed_Main_Landmark_Then_Role_Kept_But_Unnamed_Region_Dropped()
 		{
 			// Explicit sizes on the empty Borders so the StackPanel has a measurable footprint.
@@ -1090,7 +1091,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LandmarkType_Changes_Then_Role_Is_Gated_And_Restored()
 		{
 			var button = new Button { Width = 100, Height = 30 };
@@ -1121,7 +1122,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LocalizedLandmarkType_Changes_Then_RoleDescription_Updates()
 		{
 			var button = new Button { Content = "Open", Width = 100, Height = 30 };
@@ -1170,7 +1171,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LabeledBy_Semantic_Element_Then_AriaLabelledBy_References_Labeller()
 		{
 			// Named TextBlock => kept as a semantic node (IsSemanticElement true). Placed first so its
@@ -1207,7 +1208,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LabeledBy_NonSemantic_Element_Then_No_Dangling_AriaLabelledBy()
 		{
 			// AccessibilityView=Raw => excluded from the AT tree (IsSemanticElement false), so it has no
@@ -1243,7 +1244,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Landmark_Then_RoleDescription_Emitted_But_Unnamed_Omitted()
 		{
 			// Borders need an explicit footprint — UITestHelper.Load gates on non-zero ActualSize.
@@ -1280,7 +1281,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_PositionInSet_On_NonSupporting_Role_Then_Label_Has_No_NofM()
 		{
 			var button = new Button { Content = "Next" };
@@ -1308,7 +1309,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LiveRegion_Then_AriaLive_Set_But_No_AriaAtomic()
 		{
 			var status = new TextBlock { Text = "Ready" };
@@ -1337,7 +1338,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Control_Without_Authored_LocalizedType_Then_No_RoleDescription()
 		{
 			var button = new Button { Content = "Save" };
@@ -1360,7 +1361,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Named_Control_With_Authored_LocalizedType_Then_RoleDescription_Emitted()
 		{
 			var button = new Button { Content = "Play" };
@@ -1386,7 +1387,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_LabeledBy_Following_Sibling_Then_AriaLabelledBy_Backfilled()
 		{
 			// Labelled control is added FIRST; its labeller is a following sibling built afterwards, so the
@@ -1446,7 +1447,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsDataValidForForm_False_On_Wasm_Then_AriaInvalid_Attribute_Is_Set()
 		{
 			var invalidField = new TextBox { Text = "bad" };
@@ -1472,7 +1473,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsDataValidForForm_Toggled_On_Wasm_Then_AriaInvalid_Live_Syncs()
 		{
 			var field = new TextBox { Text = "value" };

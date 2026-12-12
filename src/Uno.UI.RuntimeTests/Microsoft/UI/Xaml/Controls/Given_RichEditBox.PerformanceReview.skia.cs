@@ -24,7 +24,7 @@ public partial class Given_RichEditBox
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Loaded_Large_Story_Local_Key_Edit_Stays_Range_Based()
 	{
 		using var imeDisposable = RichEditBox.SetImeExtensionForTesting(new FakeImeTextBoxExtension());
@@ -79,7 +79,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	public async Task When_Android_Accessibility_Listens_Large_Story_Key_Edit_Stays_Range_Based()
 	{
 		using var imeDisposable = RichEditBox.SetImeExtensionForTesting(new FakeImeTextBoxExtension());
@@ -184,7 +184,7 @@ public partial class Given_RichEditBox
 	// Crossing the character threshold requires shaping a single 2 MiB paragraph, whose cluster graph
 	// exceeds the 32-bit browser heap. When_Bounded_Layout_Ends_Fragment_Heavy_Story_Is_Released covers
 	// the same release contract on WebAssembly through the fragment threshold.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 	// The 2 MiB line is one glyph run whose vertices exceed WebGPU's 256 MB buffer limit, which aborts the process.
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
 	public async Task When_Bounded_Layout_Ends_Large_Story_Is_Released()
@@ -392,7 +392,7 @@ public partial class Given_RichEditBox
 	[DataRow(false)]
 	[DataRow(true)]
 	// Mono's conservative GC does not deterministically reclaim weakly referenced strings.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.UIKit)]
 	public void When_Large_Initial_Story_Is_Replaced_Or_Deleted_Original_Source_Is_Collectible(bool delete)
 	{
 		var document = new RichEditBox().Document;

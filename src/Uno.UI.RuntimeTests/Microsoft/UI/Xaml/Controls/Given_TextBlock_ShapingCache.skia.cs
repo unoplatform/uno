@@ -238,6 +238,7 @@ public class Given_TextBlock_ShapingCache
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Foreground_Changes_The_Next_Layout_Uses_The_New_Brush()
 	{
 		// The shaping holds each run's brush: the next layout must draw with the new one.
@@ -259,6 +260,7 @@ public class Given_TextBlock_ShapingCache
 	[TestMethod]
 	[DataRow(false, DisplayName = "Set on the TextBlock")]
 	[DataRow(true, DisplayName = "Inherited from a parent")]
+	[PlatformSensitive]
 	public async Task When_Foreground_Changes_To_An_Equal_Brush_The_Old_Brush_Is_Not_Drawn(bool inherited)
 	{
 		// SolidColorBrush.Equals compares colors, but the text draws with the brush its layout keeps: once the TextBlock uses
