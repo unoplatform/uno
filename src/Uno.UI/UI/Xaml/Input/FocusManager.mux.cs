@@ -85,6 +85,8 @@ namespace Microsoft.UI.Xaml.Input
 		/// </summary>
 		private XYFocus _xyFocus = new XYFocus();
 
+		internal void ClearXYFocusCache() => _xyFocus.ClearCache();
+
 		/// <summary>
 		/// This is a leftover from Silverlight times :-) .
 		/// When the platform cannot support tabbing out of plugin, we will act as if
