@@ -779,7 +779,7 @@ namespace Microsoft.UI.Text
 					position += 4;
 					continue;
 				}
-				if (!char.IsLetter(symbol))
+				if (!char.IsAsciiLetter(symbol))
 				{
 					if (symbol == '~')
 					{
@@ -1077,7 +1077,7 @@ namespace Microsoft.UI.Text
 						position += 4;
 						continue;
 					}
-					if (!char.IsLetter(symbol))
+					if (!char.IsAsciiLetter(symbol))
 					{
 						if (symbol == '~')
 						{
