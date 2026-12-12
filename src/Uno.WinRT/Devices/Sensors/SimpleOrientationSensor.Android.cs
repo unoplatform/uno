@@ -14,6 +14,7 @@ using Android.Database;
 using Android.OS;
 using System.Threading.Tasks;
 using System.Threading;
+using Uno.Devices.Sensors.Helpers;
 
 namespace Windows.Devices.Sensors
 {
@@ -333,15 +334,15 @@ namespace Windows.Devices.Sensors
 
 			public void OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Sensor?.Type != _gravitySensorType || e?.Values == null)
+				if (e is null || e.Sensor?.Type != _gravitySensorType || SensorHelpers.CopyValues(e) is not { } values)
 				{
 					return;
 				}
 
 				// All units are negatives compared to iOS : https://developer.android.com/reference/android/hardware/SensorEvent#values
-				var gravityX = -(double)e.Values[0];
-				var gravityY = -(double)e.Values[1];
-				var gravityZ = -(double)e.Values[2];
+				var gravityX = -(double)values[0];
+				var gravityY = -(double)values[1];
+				var gravityZ = -(double)values[2];
 
 				var simpleOrientation = ToSimpleOrientation(gravityX, gravityY, gravityZ, _threshold, _simpleOrientationSensor._currentOrientation);
 				_simpleOrientationSensor.SetCurrentOrientation(simpleOrientation);

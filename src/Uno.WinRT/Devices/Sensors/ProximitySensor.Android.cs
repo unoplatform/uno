@@ -113,7 +113,7 @@ public partial class ProximitySensor
 
 		void ISensorEventListener.OnSensorChanged(SensorEvent? e)
 		{
-			if (e?.Values?.FirstOrDefault() is not float distanceInCm)
+			if (e is null || SensorHelpers.CopyValues(e)?.FirstOrDefault() is not float distanceInCm)
 			{
 				return;
 			}
