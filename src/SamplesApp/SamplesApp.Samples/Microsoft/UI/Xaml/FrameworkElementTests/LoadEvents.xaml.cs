@@ -25,6 +25,7 @@ namespace UITests.Shared.Windows_UI_Xaml.FrameworkElementTests
 		}
 
 		private Panel _unloadTextParent;
+		private bool _unloadReceived;
 
 		private async void OnUnloadTextLoaded(object sender, RoutedEventArgs e)
 		{
@@ -44,6 +45,14 @@ namespace UITests.Shared.Windows_UI_Xaml.FrameworkElementTests
 
 		private async void OnUnloadTextUnloaded(object sender, RoutedEventArgs e)
 		{
+			// Once: on Uno, a handler hooked in XAML isn't unhooked by -=, and the sample leaving would add the block again.
+			if (_unloadReceived)
+			{
+				return;
+			}
+
+			_unloadReceived = true;
+
 			var block = (TextBlock)sender;
 			block.Text = "[OK] Unloaded event received";
 			block.Unloaded -= OnUnloadTextUnloaded;
