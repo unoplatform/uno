@@ -654,6 +654,10 @@ public partial class Given_TextBox_MaxLength
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
 	public async Task When_A_Handler_Throws_During_A_Deletion()
 	{
+		var thrown = new InvalidOperationException("Thrown by the test.");
+		// The tests app reports input exceptions to Application.UnhandledException: handle this one so the input goes on.
+		Microsoft.UI.Xaml.UnhandledExceptionEventHandler onUnhandledException = (_, e) => e.Handled |= e.Exception == thrown;
+		Application.Current.UnhandledException += onUnhandledException;
 		try
 		{
 			// Not recorded on WinUI. The deletion that threw leaves no undo step, and the next edits are recorded as usual.
@@ -664,7 +668,7 @@ public partial class Given_TextBox_MaxLength
 				if (throwOnce)
 				{
 					throwOnce = false;
-					throw new InvalidOperationException("Thrown by the test.");
+					throw thrown;
 				}
 			};
 
@@ -686,6 +690,7 @@ public partial class Given_TextBox_MaxLength
 		}
 		finally
 		{
+			Application.Current.UnhandledException -= onUnhandledException;
 			WindowHelper.WindowContent = null;
 		}
 	}
