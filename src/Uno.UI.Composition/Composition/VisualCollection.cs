@@ -80,13 +80,34 @@ namespace Microsoft.UI.Composition
 
 		public void Remove(Visual child)
 		{
-			if (_visuals.Remove(child))
+			var index = _visuals.IndexOf(child);
+			if (index >= 0)
 			{
-				child.Parent = null;
-				RemovePartial(child);
-
-				CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Remove, child));
+				RemoveAt(index, child);
 			}
+		}
+
+		/// <summary>
+		/// Removes <paramref name="child"/> if it is at <paramref name="index"/>, without searching for it.
+		/// </summary>
+		internal bool RemoveIfAt(Visual child, int index)
+		{
+			if ((uint)index >= (uint)_visuals.Count || !ReferenceEquals(_visuals[index], child))
+			{
+				return false;
+			}
+
+			RemoveAt(index, child);
+			return true;
+		}
+
+		private void RemoveAt(int index, Visual child)
+		{
+			_visuals.RemoveAt(index);
+			child.Parent = null;
+			RemovePartial(child);
+
+			CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Remove, child));
 		}
 		partial void RemovePartial(Visual child);
 
