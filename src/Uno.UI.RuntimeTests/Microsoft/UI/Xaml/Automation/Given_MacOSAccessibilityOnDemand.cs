@@ -5,7 +5,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 
@@ -115,6 +118,90 @@ public class Given_MacOSAccessibilityOnDemand
 			Assert.AreEqual(6, (int)range.Location, "AXSelectedTextRange.location");
 			Assert.AreEqual(5, (int)range.Length, "AXSelectedTextRange.length");
 			Assert.AreEqual("World", GetString(objc_msgSend(nativeTextBox, sel_registerName("accessibilitySelectedText"))));
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25244")]
+	public async Task When_Focused_Before_First_Query_Then_Window_Reports_It_As_Focused()
+	{
+		var window = new Window();
+		try
+		{
+			var textBox = new TextBox { Text = "Focused early" };
+			window.Content = new StackPanel { Children = { new Button { Content = "Other" }, textBox } };
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(textBox, FocusManager.GetFocusedElement(textBox.XamlRoot!));
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			Assert.IsFalse(IsTreeInitialized(accessibility), "no client has queried the window yet");
+
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
+			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the native tree");
+
+			var focused = objc_msgSend(windowHandle, sel_registerName("accessibilityFocusedUIElement"));
+			Assert.AreEqual(
+				nativeTextBox,
+				focused,
+				$"AXFocusedUIElement must be the focused TextBox (got {Marshal.PtrToStringUTF8(object_getClassName(focused))} / {GetString(objc_msgSend(focused, sel_registerName("accessibilityRole")))})");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25244")]
+	public async Task When_Tree_Rebuilt_Then_Window_Still_Reports_Focused_Element()
+	{
+		var window = new Window();
+		try
+		{
+			var other = new Button { Content = "Other" };
+			var textBox = new TextBox { Text = "Focused" };
+			window.Content = new StackPanel { Children = { other, textBox } };
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			// Changing the AccessibilityView of an unfocused element rebuilds the native tree, which resets its focus.
+			AutomationProperties.SetAccessibilityView(other, AccessibilityView.Raw);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
+			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the rebuilt native tree");
+
+			var focused = objc_msgSend(windowHandle, sel_registerName("accessibilityFocusedUIElement"));
+			Assert.AreEqual(
+				nativeTextBox,
+				focused,
+				$"AXFocusedUIElement must still be the focused TextBox (got {Marshal.PtrToStringUTF8(object_getClassName(focused))} / {GetString(objc_msgSend(focused, sel_registerName("accessibilityRole")))})");
 		}
 		finally
 		{
