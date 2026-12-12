@@ -26,26 +26,13 @@ stages:
 
   jobs:
   # AOT-compiled, so the app and its staging site run the renderers at AOT speed rather than the interpreter's.
-  # WasmAotFileName=none compiles everything rather than what the checked-in AOT profile lists. One assembly at a
-  # time: compiled in parallel, the AOT compilers ran the hosted agent out of memory.
-  - template: .azure-devops-tests-webassembly-build.yml
-    parameters:
-      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
-      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      publishArguments: '-p:UnoWasmAot=true -p:WasmAotFileName=none -p:DisableParallelAot=true'
-      timeoutInMinutes: 120
-      publishTimeoutInMinutes: 105
-
-  # TEMPORARY comparison (#27547): the same AOT build, compiled in parallel on the self-hosted pool. Nothing consumes
-  # its artifact; it only times the build against the hosted one above.
+  # WasmAotFileName=none compiles everything rather than what the checked-in AOT profile lists. On the self-hosted
+  # pool: the hosted agents run out of memory on this build, even compiling one assembly at a time.
   - template: .azure-devops-tests-webassembly-build.yml
     parameters:
       vmLinuxImage: '${{ parameters.vmLinuxImage }}'
       vmLinuxPool: '${{ parameters.vmLinuxPool }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      jobName: 'Skia_Tests_Build_Browser_SelfHosted'
-      displayName: 'Build Samples App (self-hosted, comparison)'
-      artifactName: 'samplesapp-wasm-skia-selfhosted'
       publishArguments: '-p:UnoWasmAot=true -p:WasmAotFileName=none'
       timeoutInMinutes: 120
       publishTimeoutInMinutes: 105
