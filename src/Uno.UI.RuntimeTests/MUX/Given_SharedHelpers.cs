@@ -1,5 +1,8 @@
 ﻿#if HAS_UNO
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.AnimatedVisuals;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 using Uno.UI.Helpers.WinUI;
@@ -46,6 +49,24 @@ public class Given_SharedHelpers
 		Assert.IsFalse(actionTriggered);
 
 		await TestServices.WindowHelper.WaitFor(() => actionTriggered);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27156")]
+	public void When_MakeIconElementFrom_AnimatedIconSource()
+	{
+		var visualSource = new AnimatedAcceptVisualSource();
+		var fallback = new SymbolIconSource { Symbol = Symbol.Accept };
+		var foreground = new SolidColorBrush(Microsoft.UI.Colors.Red);
+		var iconSource = new AnimatedIconSource { Source = visualSource, FallbackIconSource = fallback, Foreground = foreground };
+
+		var animatedIcon = SharedHelpers.MakeIconElementFrom(iconSource) as AnimatedIcon;
+
+		Assert.IsNotNull(animatedIcon, "An AnimatedIconSource should produce an AnimatedIcon.");
+		Assert.AreSame(visualSource, animatedIcon.Source);
+		Assert.AreSame(fallback, animatedIcon.FallbackIconSource);
+		Assert.AreSame(foreground, animatedIcon.Foreground);
 	}
 }
 #endif

@@ -759,6 +759,27 @@ namespace Uno.UI.Helpers.WinUI
 
 				return pathIcon;
 			}
+			else if (iconSource is Microsoft.UI.Xaml.Controls.AnimatedIconSource animatedIconSource)
+			{
+				AnimatedIcon animatedIcon = new AnimatedIcon();
+
+				if (animatedIconSource.Source is { } source)
+				{
+					animatedIcon.Source = source;
+				}
+
+				if (animatedIconSource.FallbackIconSource is { } fallbackIconSource)
+				{
+					animatedIcon.FallbackIconSource = fallbackIconSource;
+				}
+
+				if (animatedIconSource.Foreground is { } foreground)
+				{
+					animatedIcon.Foreground = foreground;
+				}
+
+				return animatedIcon;
+			}
 
 			return null;
 		}
