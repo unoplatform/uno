@@ -157,21 +157,52 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26395")]
 		public async Task When_Empty_Paragraph_Font_Loads_Later()
 		{
 #if HAS_UNO
 			const float ParagraphFontSize = 40;
 
-			// Fonts are cached per uri, so a copy under a new path is guaranteed not to be loaded yet.
 			// A symbol font is used so its line height can't match whichever text font the machine falls back to.
-			var coldFontPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"uno-26395-{Guid.NewGuid():N}.ttf");
 			var fontFile = await Windows.Storage.StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf"));
-			await fontFile.CopyAsync(
-				await Windows.Storage.StorageFolder.GetFolderFromPathAsync(System.IO.Path.GetDirectoryName(coldFontPath)),
-				System.IO.Path.GetFileName(coldFontPath));
-			var coldFont = new FontFamily(new Uri(coldFontPath).AbsoluteUri + "#SymbolsRuntimeTest01");
+			byte[] fontBytes;
+			using (var fontStream = await System.IO.WindowsRuntimeStorageExtensions.OpenStreamForReadAsync(fontFile))
+			using (var buffer = new System.IO.MemoryStream())
+			{
+				await fontStream.CopyToAsync(buffer);
+				fontBytes = buffer.ToArray();
+			}
+
+			// File uris load synchronously, so the font is served over loopback http and held until released: the load
+			// stays pending for exactly as long as the test needs. The uri is unique, so the font isn't cached yet.
+			var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+			listener.Start();
+			var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+			var server = Task.Run(async () =>
+			{
+				using var client = await listener.AcceptTcpClientAsync();
+				using var stream = client.GetStream();
+				var request = new byte[4096];
+				var requestLength = 0;
+				while (!System.Text.Encoding.ASCII.GetString(request, 0, requestLength).Contains("\r\n\r\n"))
+				{
+					var read = await stream.ReadAsync(request, requestLength, request.Length - requestLength);
+					if (read == 0)
+					{
+						return;
+					}
+
+					requestLength += read;
+				}
+
+				await release.Task;
+				var header = System.Text.Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: font/ttf\r\nContent-Length: {fontBytes.Length}\r\nConnection: close\r\n\r\n");
+				await stream.WriteAsync(header, 0, header.Length);
+				await stream.WriteAsync(fontBytes, 0, fontBytes.Length);
+			});
+			var coldFont = new FontFamily($"http://127.0.0.1:{port}/uno-26395-{Guid.NewGuid():N}.ttf#SymbolsRuntimeTest01");
 
 			try
 			{
@@ -192,6 +223,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				SUT.UpdateLayout();
 				Assert.AreEqual(fallback.LineHeight, SUT.ActualHeight, 0.5, "Expected the fallback font's line height while the font loads");
 
+				release.SetResult();
 				var loaded = await loadedTask;
 				Assert.AreEqual("SymbolsRuntimeTest01", loaded.FontHandle.FamilyName);
 				Assert.IsTrue(Math.Abs(loaded.LineHeight - fallback.LineHeight) > 1,
@@ -205,14 +237,15 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			finally
 			{
 				WindowHelper.WindowContent = null;
+				release.TrySetResult();
+				listener.Stop();
 				try
 				{
-					System.IO.File.Delete(coldFontPath);
+					await server;
 				}
 				catch (Exception ex)
 				{
-					// Best effort: the loaded font may keep the file open.
-					Console.WriteLine($"Failed to delete '{coldFontPath}': {ex.Message}");
+					Console.WriteLine($"Font server stopped with an error: {ex.Message}");
 				}
 			}
 #else
