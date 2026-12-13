@@ -181,7 +181,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsFalse(loadedTask.IsCompleted, "Expected the font file load to complete asynchronously");
 
 				var SUT = new RichTextBlock();
-				SUT.Blocks.Add(new Paragraph { FontFamily = coldFont, FontSize = ParagraphFontSize });
+				SUT.Blocks.Add(new Paragraph { FontFamily = coldFont, FontSize = ParagraphFontSize, IsTextScaleFactorEnabled = false });
 				WindowHelper.WindowContent = new StackPanel
 				{
 					HorizontalAlignment = HorizontalAlignment.Left,
