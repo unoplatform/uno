@@ -40,9 +40,10 @@
 				return;
 			}
 
-			// We use the dataItems only for enter, no needs to copy them every time!
+			// The items are listed at enter and again at drop: some browsers (Safari) list only some of them, or none, before the drop.
 			let dataItems = "";
 			let allowedOperations = "";
+			let hasFiles = false;
 			if (evt.type == "dragenter") {
 				if (BrowserDragDropExtension._pendingDropId > 0) {
 					// For the same reason as above, we ignore all dragenter if there is already a pending active drop
@@ -50,14 +51,12 @@
 				}
 				BrowserDragDropExtension._pendingDropId = ++BrowserDragDropExtension._nextDropId;
 
-				const items = new Array<any>();
-				for (let itemId = 0; itemId < evt.dataTransfer.items.length; itemId++) {
-					const item = evt.dataTransfer.items[itemId];
-					items.push({ id: itemId, kind: item.kind, type: item.type });
-				}
-				dataItems = JSON.stringify(items);
+				dataItems = BrowserDragDropExtension.listItems(evt.dataTransfer, false);
+				hasFiles = Array.prototype.indexOf.call(evt.dataTransfer.types, "Files") >= 0;
 				allowedOperations = evt.dataTransfer.effectAllowed;
 			} else if (evt.type == "drop") {
+				dataItems = BrowserDragDropExtension.listItems(evt.dataTransfer, true);
+
 				// Make sure to get **ALL** items content **before** returning from drop
 				// (data.items and each instance of item will be cleared)
 				BrowserDragDropExtension._idToContent.set(BrowserDragDropExtension._pendingDropId, BrowserDragDropExtension.beginRetrieveItems(evt.dataTransfer));
@@ -69,6 +68,7 @@
 					allowedOperations,
 					evt.dataTransfer.dropEffect,
 					dataItems,
+					hasFiles,
 					evt.timeStamp,
 					evt.clientX,
 					evt.clientY,
@@ -100,6 +100,16 @@
 					BrowserDragDropExtension._lastAcceptedOperation = undefined;
 				}
 			}
+		}
+
+		private static listItems(data: DataTransfer, withDirectories: boolean): string {
+			const items = new Array<any>();
+			for (let itemId = 0; itemId < data.items.length; itemId++) {
+				const item = data.items[itemId];
+				const entry = withDirectories && item.kind == "file" && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+				items.push({ id: itemId, kind: item.kind, type: item.type, isDirectory: !!entry && entry.isDirectory });
+			}
+			return JSON.stringify(items);
 		}
 
 		private static beginRetrieveItems(data: DataTransfer): Array<Promise<FileSystemHandle | WebkitFileSystemEntry | File | string | null>> {
