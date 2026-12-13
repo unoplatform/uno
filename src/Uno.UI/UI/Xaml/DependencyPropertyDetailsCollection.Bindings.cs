@@ -220,6 +220,26 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		// Drops the bindings to the templated parent. The values they set stay, except (releasesElements) an element in a
+		// content property.
+		internal void ClearTemplateBindings(bool releasesElements = false)
+		{
+			var bindings = _bindings.Data;
+			for (var i = 0; i < bindings.Length; i++)
+			{
+				if (bindings[i].ParentBinding.IsTemplateBinding)
+				{
+					var details = bindings[i].TargetPropertyDetails;
+					ClearBinding(details);
+
+					if (releasesElements && details.Property.RejectsElementWithParent && Owner.GetValue(details.Property) is UIElement)
+					{
+						Owner.ClearValue(details.Property);
+					}
+				}
+			}
+		}
+
 		private void CacheInheritedDataContext(object dataContext)
 		{
 			if (_inheritedDataContextRef is { } previous)
