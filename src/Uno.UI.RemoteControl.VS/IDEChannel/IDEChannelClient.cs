@@ -74,7 +74,8 @@ internal class IdeChannelClient
 			? $"{duration.TotalMinutes:0} minutes"
 			: $"{duration.TotalMilliseconds:0} ms";
 
-	public void ConnectToHost()
+	/// <param name="hostToken">Lifetime of the dev-server host: the client is disposed when it is cancelled.</param>
+	public void ConnectToHost(CancellationToken hostToken)
 	{
 		_IDEChannelCancellation?.Cancel();
 		var cts = new CancellationTokenSource();
@@ -171,6 +172,20 @@ internal class IdeChannelClient
 #pragma warning restore VSTHRD103
 			}
 		}, ct);
+
+		// The host exited, was replaced or stopped: nothing will serve this pipe, stop waiting for it.
+		// This runs inside the host's Cancel() (OnExitAsync, StopDevServer): it must not throw, or the restart or the kill would be skipped.
+		hostToken.Register(() =>
+		{
+			try
+			{
+				Dispose();
+			}
+			catch (Exception e)
+			{
+				_logger.Debug($"Failed to dispose the IDE channel client: {e.Message}");
+			}
+		});
 	}
 
 	public async Task SendToDevServerAsync(IdeMessage message, CancellationToken ct)
