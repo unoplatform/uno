@@ -21,9 +21,7 @@ partial class GroupItem
 	private bool m_bWasHidden;
 #endif
 	private ItemsControl? m_tpItemsControl;
-#pragma warning disable CS0649 // Only assigned in #if !HAS_UNO code.
 	private WeakReference<ListViewBase>? m_wrParentListViewBaseWeakRef;
-#pragma warning restore CS0649
 	private ICollectionViewGroup? m_tpCVG;
 	private Control? m_tpHeaderControl;
 }

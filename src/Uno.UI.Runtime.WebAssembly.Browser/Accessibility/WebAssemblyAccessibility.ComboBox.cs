@@ -303,9 +303,9 @@ internal partial class WebAssemblyAccessibility
 
 		foreach (var comboBox in pending)
 		{
-			if (comboBox.IsDropDownOpen && comboBox.ItemsPanelRoot is { } itemsHost)
+			if (comboBox.IsDropDownOpen && comboBox.ItemsPanelRoot is not null)
 			{
-				SyncComboBoxItems(comboBox, itemsHost);
+				SyncComboBoxItems(comboBox);
 			}
 		}
 	}
@@ -314,12 +314,13 @@ internal partial class WebAssemblyAccessibility
 	/// Brings the options of an open dropdown in line with its realized containers: a container that kept its
 	/// place in the panel through a collection change gets its new index, and one without an option gets it.
 	/// </summary>
-	private void SyncComboBoxItems(ComboBox comboBox, Panel itemsHost)
+	private void SyncComboBoxItems(ComboBox comboBox)
 	{
 		var totalCount = comboBox.Items.Count;
 		List<ComboBoxItem>? unrealized = null;
 
-		foreach (var child in itemsHost.Children)
+		// Not the panel's children: a grouped ComboBox may hold GroupItems there.
+		foreach (var child in comboBox.MaterializedContainers)
 		{
 			// A recycled container has no index.
 			if (child is not ComboBoxItem item || comboBox.IndexFromContainer(item) is not (>= 0 and var index))

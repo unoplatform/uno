@@ -129,6 +129,9 @@ namespace Microsoft.UI.Xaml.Controls
 		// between sections. Uno's Pivot toggles item visibility instead of panning, so the panel spans a single section.
 		internal uint GetPivotPanelMultiplierImpl() => 1u;
 
+		// The panel's children are read as the pivot items, so they can't be group items.
+		private protected override bool SupportsGroupItems => false;
+
 		private protected override void UpdateItems(NotifyCollectionChangedEventArgs args)
 		{
 			base.UpdateItems(args);

@@ -11913,10 +11913,12 @@
                 TabNavigation="Once"
                 TabIndex="1">
                             <ItemsControl.ItemContainerTransitions>
-                                <AddDeleteThemeTransition />
-                                <ContentThemeTransition />
-                                <ReorderThemeTransition />
-                                <EntranceThemeTransition IsStaggeringEnabled="False" />
+                                <TransitionCollection>
+                                    <AddDeleteThemeTransition />
+                                    <ContentThemeTransition />
+                                    <ReorderThemeTransition />
+                                    <EntranceThemeTransition IsStaggeringEnabled="False" />
+                                </TransitionCollection>
                             </ItemsControl.ItemContainerTransitions>
                         </ItemsControl>
 
