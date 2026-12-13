@@ -13,7 +13,7 @@ struct ClipboardData {
     char* rtfContent;
     char* textContent;
     char* uri;
-    char* fileUrl;
+    char* filePath;
 
     char* bitmapFormat;
     char* bitmapPath;

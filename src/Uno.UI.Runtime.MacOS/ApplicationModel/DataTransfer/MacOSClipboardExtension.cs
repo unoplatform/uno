@@ -91,9 +91,8 @@ internal class MacOSClipboardExtension : IClipboardExtension
 					new MemoryStream(bitmapData, writable: false).AsRandomAccessStream().TrySetContentType(bitmapFormat)))));
 		}
 
-		if (clipboard.FileUrl is not null)
+		if (clipboard.FilePath is { } filePath)
 		{
-			// Drag and drop will use temporary URLs similar to: file:///.file/id=1234567.1234567
 			// Files may be very large, we never want to load them until they are needed.
 			// Therefore, create a data provider used to asynchronously fetch the file.
 			dataPackage.SetDataProvider(
@@ -102,7 +101,7 @@ internal class MacOSClipboardExtension : IClipboardExtension
 				{
 					var storageItems = new List<IStorageItem>
 					{
-						await StorageFile.GetFileFromPathAsync(clipboard.FileUrl)
+						await StorageFile.GetFileFromPathAsync(filePath)
 					};
 
 					return storageItems.AsReadOnly();

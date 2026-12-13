@@ -15,7 +15,15 @@ void uno_clipboard_get_content(struct ClipboardData* data)
 {
     NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
 
+    // the URL can be a file reference URL (file:///.file/id=...), which only Foundation resolves to a path
+    const char *filePath = NULL;
     NSString *furl = [pasteboard stringForType:NSPasteboardTypeFileURL];
+    if (furl) {
+        NSURL *url = [NSURL URLWithString:furl];
+        if (url.isFileURL) {
+            filePath = url.path.UTF8String;
+        }
+    }
 
     NSData *image = [pasteboard dataForType:@"public.jpeg"];
     if (image) {
@@ -38,12 +46,9 @@ void uno_clipboard_get_content(struct ClipboardData* data)
         NSLog(@"uno_clipboard_get_content bitmap %s", data->bitmapFormat);
 #endif
         // if we have a `public.file-url` then we can return the path to the file, which avoids loading it into the app's memory (until/if needed)
-        if (furl) {
-            NSURL *url = [NSURL URLWithString:furl];
-            if (url.isFileURL) {
-                data->bitmapPath = strdup(url.fileSystemRepresentation);
-                furl = NULL;
-            }
+        if (filePath) {
+            data->bitmapPath = strdup(filePath);
+            filePath = NULL;
         } else {
             // we only have the binary data of the image
             data->bitmapSize = image.length;
@@ -69,13 +74,10 @@ void uno_clipboard_get_content(struct ClipboardData* data)
         data->uri = strdup([url UTF8String]);
     }
 
-    if (furl) {
-        NSURL *url = [NSURL fileURLWithPath:furl];
-        if (url.isFileURL) {
-            data->fileUrl = strdup(furl.UTF8String);
-        }
+    if (filePath) {
+        data->filePath = strdup(filePath);
 #if DEBUG
-    NSLog(@"NSPasteboardTypeFileURL %@", furl);
+    NSLog(@"NSPasteboardTypeFileURL %@ -> %s", furl, filePath);
 #endif
     }
 }

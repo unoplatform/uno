@@ -56,7 +56,7 @@ internal struct NativeClipboardData
 	public string? RtfContent;
 	public string? TextContent;
 	public string? Uri;
-	public string? FileUrl;
+	public string? FilePath;
 
 	public string? BitmapFormat;
 	public string? BitmapPath;
@@ -118,7 +118,7 @@ internal static unsafe class ClipboardDataMarshaller
 			RtfContent = Utf8StringMarshaller.ConvertToUnmanaged(managed.RtfContent),
 			TextContent = Utf8StringMarshaller.ConvertToUnmanaged(managed.TextContent),
 			Uri = Utf8StringMarshaller.ConvertToUnmanaged(managed.Uri),
-			FileUrl = Utf8StringMarshaller.ConvertToUnmanaged(managed.FileUrl),
+			FilePath = Utf8StringMarshaller.ConvertToUnmanaged(managed.FilePath),
 			BitmapFormat = Utf8StringMarshaller.ConvertToUnmanaged(managed.BitmapFormat),
 			BitmapPath = Utf8StringMarshaller.ConvertToUnmanaged(managed.BitmapPath),
 			BitmapData = data,
@@ -144,7 +144,7 @@ internal static unsafe class ClipboardDataMarshaller
 			RtfContent = Utf8StringMarshaller.ConvertToManaged(unmanaged.RtfContent),
 			TextContent = Utf8StringMarshaller.ConvertToManaged(unmanaged.TextContent),
 			Uri = Utf8StringMarshaller.ConvertToManaged(unmanaged.Uri),
-			FileUrl = Utf8StringMarshaller.ConvertToManaged(unmanaged.FileUrl),
+			FilePath = Utf8StringMarshaller.ConvertToManaged(unmanaged.FilePath),
 			BitmapFormat = Utf8StringMarshaller.ConvertToManaged(unmanaged.BitmapFormat),
 			BitmapPath = Utf8StringMarshaller.ConvertToManaged(unmanaged.BitmapPath),
 			BitmapData = data,
@@ -157,7 +157,7 @@ internal static unsafe class ClipboardDataMarshaller
 		Utf8StringMarshaller.Free(unmanaged.RtfContent);
 		Utf8StringMarshaller.Free(unmanaged.TextContent);
 		Utf8StringMarshaller.Free(unmanaged.Uri);
-		Utf8StringMarshaller.Free(unmanaged.FileUrl);
+		Utf8StringMarshaller.Free(unmanaged.FilePath);
 		Utf8StringMarshaller.Free(unmanaged.BitmapFormat);
 		Utf8StringMarshaller.Free(unmanaged.BitmapPath);
 		NativeMemory.Free(unmanaged.BitmapData);
@@ -169,7 +169,7 @@ internal static unsafe class ClipboardDataMarshaller
 		public byte* RtfContent;
 		public byte* TextContent;
 		public byte* Uri;
-		public byte* FileUrl;
+		public byte* FilePath;
 		public byte* BitmapFormat;
 		public byte* BitmapPath;
 		public void* BitmapData;
