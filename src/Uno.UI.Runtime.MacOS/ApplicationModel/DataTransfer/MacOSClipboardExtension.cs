@@ -76,14 +76,7 @@ internal class MacOSClipboardExtension : IClipboardExtension
 		// Each OpenReadAsync gets a stream of its own, at the start: an app may open the reference
 		// more than once, and disposing one stream must not affect the next.
 		var bitmapFormat = clipboard.BitmapFormat ?? RandomAccessStreamWithContentType.DefaultContentType;
-		if (clipboard.BitmapPath is { } bitmapPath)
-		{
-			dataPackage.SetDataProvider(
-				StandardDataFormats.Bitmap,
-				_ => Task.FromResult<object>(new RandomAccessStreamReference(_ => Task.FromResult(
-					File.OpenRead(bitmapPath).AsRandomAccessStream().TrySetContentType(bitmapFormat)))));
-		}
-		else if (clipboard.BitmapData is { Length: > 0 } bitmapData)
+		if (clipboard.BitmapData is { Length: > 0 } bitmapData)
 		{
 			dataPackage.SetDataProvider(
 				StandardDataFormats.Bitmap,
@@ -91,21 +84,12 @@ internal class MacOSClipboardExtension : IClipboardExtension
 					new MemoryStream(bitmapData, writable: false).AsRandomAccessStream().TrySetContentType(bitmapFormat)))));
 		}
 
-		if (clipboard.FilePath is { } filePath)
+		if (clipboard.FilePaths is { Length: > 0 } filePaths)
 		{
 			// Files may be very large, we never want to load them until they are needed.
-			// Therefore, create a data provider used to asynchronously fetch the file.
 			dataPackage.SetDataProvider(
 				StandardDataFormats.StorageItems,
-				async _ =>
-				{
-					var storageItems = new List<IStorageItem>
-					{
-						await StorageFile.GetFileFromPathAsync(filePath)
-					};
-
-					return storageItems.AsReadOnly();
-				});
+				_ => MacOSDragDropExtension.ResolveStorageItems(filePaths));
 		}
 
 		return dataPackage.GetView();

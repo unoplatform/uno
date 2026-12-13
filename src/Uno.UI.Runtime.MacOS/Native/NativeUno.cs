@@ -56,10 +56,9 @@ internal struct NativeClipboardData
 	public string? RtfContent;
 	public string? TextContent;
 	public string? Uri;
-	public string? FilePath;
+	public string[]? FilePaths;
 
 	public string? BitmapFormat;
-	public string? BitmapPath;
 	public byte[]? BitmapData;
 };
 #pragma warning restore 0649
@@ -118,9 +117,7 @@ internal static unsafe class ClipboardDataMarshaller
 			RtfContent = Utf8StringMarshaller.ConvertToUnmanaged(managed.RtfContent),
 			TextContent = Utf8StringMarshaller.ConvertToUnmanaged(managed.TextContent),
 			Uri = Utf8StringMarshaller.ConvertToUnmanaged(managed.Uri),
-			FilePath = Utf8StringMarshaller.ConvertToUnmanaged(managed.FilePath),
 			BitmapFormat = Utf8StringMarshaller.ConvertToUnmanaged(managed.BitmapFormat),
-			BitmapPath = Utf8StringMarshaller.ConvertToUnmanaged(managed.BitmapPath),
 			BitmapData = data,
 			BitmapSize = size,
 		};
@@ -128,6 +125,12 @@ internal static unsafe class ClipboardDataMarshaller
 
 	public static NativeClipboardData ConvertToManaged(ClipboardDataUnmanaged unmanaged)
 	{
+		var filePaths = new string[unmanaged.FileCount];
+		for (var i = 0; i < filePaths.Length; i++)
+		{
+			filePaths[i] = Utf8StringMarshaller.ConvertToManaged(unmanaged.FilePaths[i])!;
+		}
+
 		var data = Array.Empty<byte>();
 		if (unmanaged.BitmapData is not null)
 		{
@@ -144,9 +147,8 @@ internal static unsafe class ClipboardDataMarshaller
 			RtfContent = Utf8StringMarshaller.ConvertToManaged(unmanaged.RtfContent),
 			TextContent = Utf8StringMarshaller.ConvertToManaged(unmanaged.TextContent),
 			Uri = Utf8StringMarshaller.ConvertToManaged(unmanaged.Uri),
-			FilePath = Utf8StringMarshaller.ConvertToManaged(unmanaged.FilePath),
+			FilePaths = filePaths,
 			BitmapFormat = Utf8StringMarshaller.ConvertToManaged(unmanaged.BitmapFormat),
-			BitmapPath = Utf8StringMarshaller.ConvertToManaged(unmanaged.BitmapPath),
 			BitmapData = data,
 		};
 	}
@@ -157,9 +159,12 @@ internal static unsafe class ClipboardDataMarshaller
 		Utf8StringMarshaller.Free(unmanaged.RtfContent);
 		Utf8StringMarshaller.Free(unmanaged.TextContent);
 		Utf8StringMarshaller.Free(unmanaged.Uri);
-		Utf8StringMarshaller.Free(unmanaged.FilePath);
+		for (ulong i = 0; i < unmanaged.FileCount; i++)
+		{
+			Utf8StringMarshaller.Free(unmanaged.FilePaths[i]);
+		}
+		NativeMemory.Free(unmanaged.FilePaths);
 		Utf8StringMarshaller.Free(unmanaged.BitmapFormat);
-		Utf8StringMarshaller.Free(unmanaged.BitmapPath);
 		NativeMemory.Free(unmanaged.BitmapData);
 	}
 
@@ -169,9 +174,9 @@ internal static unsafe class ClipboardDataMarshaller
 		public byte* RtfContent;
 		public byte* TextContent;
 		public byte* Uri;
-		public byte* FilePath;
+		public byte** FilePaths;
+		public ulong FileCount;
 		public byte* BitmapFormat;
-		public byte* BitmapPath;
 		public void* BitmapData;
 		public ulong BitmapSize;
 	}

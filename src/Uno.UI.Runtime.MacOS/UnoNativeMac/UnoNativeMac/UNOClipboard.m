@@ -15,42 +15,35 @@ void uno_clipboard_get_content(struct ClipboardData* data)
 {
     NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
 
-    // the URL can be a file reference URL (file:///.file/id=...), which only Foundation resolves to a path
-    const char *filePath = NULL;
-    NSString *furl = [pasteboard stringForType:NSPasteboardTypeFileURL];
-    if (furl) {
-        NSURL *url = [NSURL URLWithString:furl];
-        if (url.isFileURL) {
-            filePath = url.path.UTF8String;
-        }
-    }
-
-    NSData *image = [pasteboard dataForType:@"public.jpeg"];
-    if (image) {
-        data->bitmapFormat = strdup("image/jpeg");
-    } else {
-        image = [pasteboard dataForType:@"public.png"];
-        if (image) {
-            data->bitmapFormat = strdup("image/png");
-        } else {
-            // TIFF is often present in addition to JPEG or PNG data, but we do not want to load it unless there's no alternative format
-            image = [pasteboard dataForType:@"public.tiff"];
-            if (image) {
-                data->bitmapFormat = strdup("image/tiff");
+    // File URLs are storage items only, as on Windows: the pasteboard's own image types (a file's icon) aren't read then.
+    NSArray<NSURL*> *urls = [pasteboard readObjectsForClasses:@[[NSURL class]] options:@{ NSPasteboardURLReadingFileURLsOnlyKey : @YES }];
+    if (urls.count > 0) {
+        data->filePaths = (char**)calloc(urls.count, sizeof(char*));
+        for (NSURL *url in urls) {
+            // as drag and drop: resolves file reference URLs (file:///.file/id=...) and keeps the name's Unicode form
+            const char *path = url.path.UTF8String;
+            if (path) {
+                data->filePaths[data->fileCount++] = strdup(path);
             }
         }
-    }
-
-    if (image) {
-#if DEBUG
-        NSLog(@"uno_clipboard_get_content bitmap %s", data->bitmapFormat);
-#endif
-        // if we have a `public.file-url` then we can return the path to the file, which avoids loading it into the app's memory (until/if needed)
-        if (filePath) {
-            data->bitmapPath = strdup(filePath);
-            filePath = NULL;
+    } else {
+        NSData *image = [pasteboard dataForType:@"public.jpeg"];
+        if (image) {
+            data->bitmapFormat = strdup("image/jpeg");
         } else {
-            // we only have the binary data of the image
+            image = [pasteboard dataForType:@"public.png"];
+            if (image) {
+                data->bitmapFormat = strdup("image/png");
+            } else {
+                // TIFF is often present in addition to JPEG or PNG data, but we do not want to load it unless there's no alternative format
+                image = [pasteboard dataForType:@"public.tiff"];
+                if (image) {
+                    data->bitmapFormat = strdup("image/tiff");
+                }
+            }
+        }
+
+        if (image) {
             data->bitmapSize = image.length;
             data->bitmapData = malloc(image.length);
             memcpy(data->bitmapData, image.bytes, data->bitmapSize);
@@ -74,12 +67,9 @@ void uno_clipboard_get_content(struct ClipboardData* data)
         data->uri = strdup([url UTF8String]);
     }
 
-    if (filePath) {
-        data->filePath = strdup(filePath);
 #if DEBUG
-    NSLog(@"NSPasteboardTypeFileURL %@ -> %s", furl, filePath);
+    NSLog(@"uno_clipboard_get_content %llu file(s), bitmap %s", data->fileCount, data->bitmapFormat ?: "none");
 #endif
-    }
 }
 
 bool uno_clipboard_set_content(struct ClipboardData* data)
