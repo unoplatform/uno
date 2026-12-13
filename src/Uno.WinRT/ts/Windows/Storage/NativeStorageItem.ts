@@ -1,10 +1,10 @@
 ﻿namespace Uno.Storage {
 	export class NativeStorageItem {
 
-		private static _guidToItemMap: Map<string, FileSystemHandle|File> = new Map<string, FileSystemHandle|File>();
-		private static _itemToGuidMap: Map<FileSystemHandle|File, string> = new Map<FileSystemHandle|File, string>();
+		private static _guidToItemMap: Map<string, FileSystemHandle | WebkitFileSystemEntry | File> = new Map<string, FileSystemHandle | WebkitFileSystemEntry | File>();
+		private static _itemToGuidMap: Map<FileSystemHandle | WebkitFileSystemEntry | File, string> = new Map<FileSystemHandle | WebkitFileSystemEntry | File, string>();
 
-		public static addItem(guid: string, item: FileSystemHandle | File) {
+		public static addItem(guid: string, item: FileSystemHandle | WebkitFileSystemEntry | File) {
 			NativeStorageItem._guidToItemMap.set(guid, item);
 			NativeStorageItem._itemToGuidMap.set(item, guid);
 		}
@@ -15,7 +15,7 @@
 			NativeStorageItem._itemToGuidMap.delete(handle);
 		}
 
-		public static getItem(guid: string): FileSystemHandle|File {
+		public static getItem(guid: string): FileSystemHandle | WebkitFileSystemEntry | File {
 			return NativeStorageItem._guidToItemMap.get(guid);
 		}
 
@@ -35,12 +35,12 @@
 			throw new Error("Item " + guid + " is of an unknown type. You cannot use it as a File!");
 		}
 
-		public static getGuid(item: FileSystemHandle | File): string {
+		public static getGuid(item: FileSystemHandle | WebkitFileSystemEntry | File): string {
 			return NativeStorageItem._itemToGuidMap.get(item);
 		}
 
-		public static getInfos(...items: Array<FileSystemHandle|File>): NativeStorageItemInfo[] {
-			const itemsWithoutGuids: Array<FileSystemHandle|File> = [];
+		public static getInfos(...items: Array<FileSystemHandle | WebkitFileSystemEntry | File>): NativeStorageItemInfo[] {
+			const itemsWithoutGuids: Array<FileSystemHandle | WebkitFileSystemEntry | File> = [];
 
 			for (const item of items) {
 				const guid = NativeStorageItem.getGuid(item);
@@ -58,14 +58,14 @@
 				const info = new NativeStorageItemInfo();
 				info.id = guid;
 				info.name = item.name;
-				info.isFile = item instanceof File || (item as FileSystemHandle).kind === "file";
+				info.isFile = item instanceof File || (item as FileSystemHandle).kind === "file" || (item as WebkitFileSystemEntry).isFile === true;
 				results.push(info);
 			}
 
 			return results;
 		}
 
-		private static storeItems(handles: Array<FileSystemHandle|File>) {
+		private static storeItems(handles: Array<FileSystemHandle | WebkitFileSystemEntry | File>) {
 			const missingGuids = NativeStorageItem.generateGuids(handles.length);
 			for (let i = 0; i < handles.length; i++) {
 				NativeStorageItem.addItem(missingGuids[i], handles[i]);

@@ -200,6 +200,7 @@ The table and sections below describe supported functionality and limitations fo
    This a limitations of web browsers.
    Any attempt to read it before the `Drop` will result into a timeout exception after a hard coded delay of 10 seconds.
 2. When dragging some uris from external app to uno, only the first uri will be accessible through the **WebLink** standard format ID.
+3. A dropped folder comes in the **StorageItems** as a `StorageFolder`, as on WinUI.
 
 #### Skia macOS Limitations
 
