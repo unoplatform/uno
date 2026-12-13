@@ -149,6 +149,58 @@ partial class Given_Clipboard
 		Assert.AreEqual(0ul, second.Position);
 		Assert.AreEqual(size, (ulong)ToBytes(second).Length);
 	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
+	public async Task When_Bitmap_Opened_Twice_Then_Each_Stream_Has_All_Bytes()
+	{
+		var package = new DataPackage();
+		var bytes = Convert.FromBase64String(TestPngBase64);
+		package.SetBitmap(await ToRAReferenceAsync(bytes));
+
+		Clipboard.SetContent(package);
+
+		var reference = await WaitForBitmapAsync();
+		var first = await ReadAllAsync(reference);
+		var second = await ReadAllAsync(reference);
+
+		Assert.IsTrue(first.Length > 0, "The first stream was empty.");
+		CollectionAssert.AreEqual(first, second, "The second stream did not give the same bytes as the first.");
+
+#if UNO_DRAWING_SKIA
+		SkiaImageAssert.ArePixelsEqual(bytes, second);
+#endif
+	}
+
+	// SetContent writes asynchronously on some platforms (macOS).
+	private static async Task<RandomAccessStreamReference> WaitForBitmapAsync()
+	{
+		for (var i = 0; i < 30; i++)
+		{
+			var view = Clipboard.GetContent();
+			if (view.Contains(StandardDataFormats.Bitmap))
+			{
+				return await view.GetBitmapAsync();
+			}
+
+			await UITestHelper.WaitForIdle();
+		}
+
+		Assert.Fail("The clipboard never offered a bitmap.");
+		return null;
+	}
+
+	// Reads one OpenReadAsync stream to its end and disposes it, as an app would.
+	private static async Task<byte[]> ReadAllAsync(RandomAccessStreamReference reference)
+	{
+		using var ras = await reference.OpenReadAsync();
+		using var stream = ras.AsStreamForRead();
+		using var buffer = new MemoryStream();
+		await stream.CopyToAsync(buffer);
+
+		return buffer.ToArray();
+	}
 #endif
 
 	[TestMethod]
