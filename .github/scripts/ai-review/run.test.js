@@ -62,6 +62,11 @@ function makeGithub({ pr = makePr(), reviews = [], comments = [], artifacts = []
 				},
 			},
 			repos: {
+				get: async () => ({ data: { default_branch: 'main' } }),
+				getContent: async args => {
+					(calls.winuiReads ??= []).push(args);
+					return { data: 'void ScrollViewer::ChangeView()\n{\n}' };
+				},
 				getCollaboratorPermissionLevel: async args => {
 					calls.permission = args.username;
 					if (!permission) {
@@ -293,7 +298,7 @@ test('review: posts exactly one COMMENT review with constrained content', async 
 	assert.equal(seen.length, 1);
 	assert.ok(!seen[0].init.body.includes('sk-secret'));
 	const body = JSON.parse(seen[0].init.body);
-	assert.equal(body.tools, undefined);
+	assert.ok(body.tools.length > 0 && body.tools.every(t => t.name.startsWith('winui_')));
 	assert.equal(github.calls.createReview.length, 1);
 	const posted = github.calls.createReview[0];
 	assert.equal(github.calls.compare, `${'9'.repeat(40)}...${SHA}`);
@@ -346,6 +351,49 @@ test('review: a forced review posts even when the commit already has one', async
 	const forced = makeGithub({ diff: DIFF, reviews });
 	await review({ github: forced, context: makeContext(), core: makeCore(), env: { ...reviewEnv(), AI_REVIEW_FORCE: 'true' }, fetchImpl: fakeFetch(OUTPUT, []) });
 	assert.equal(forced.calls.createReview.length, 1);
+});
+
+// Answers with the given tool calls first, then with `output`.
+function toolFetch(output, toolRounds, seen) {
+	let round = 0;
+	return async (url, init) => {
+		seen.push({ url, init });
+		const uses = toolRounds[round++];
+		const body = uses
+			? { stop_reason: 'tool_use', content: [{ type: 'thinking', thinking: '', signature: 'sig' }, ...uses] }
+			: { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(output) }] };
+		return { ok: true, status: 200, json: async () => body };
+	};
+}
+
+const READ = (id, path = 'dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp') => ({ type: 'tool_use', id, name: 'winui_read_file', input: { path, ref: 'winui3/release/1.8.4' } });
+
+test('review: runs WinUI tool calls and sends every result back in one turn', async () => {
+	const github = makeGithub({ diff: DIFF });
+	const seen = [];
+	await review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: toolFetch(OUTPUT, [[READ('a'), READ('b', '../x')]], seen) });
+	assert.equal(seen.length, 2);
+	assert.equal(github.calls.winuiReads.length, 1);
+	assert.equal(github.calls.winuiReads[0].repo, 'microsoft-ui-xaml');
+	const second = JSON.parse(seen[1].init.body);
+	const [, assistant, results] = second.messages;
+	assert.equal(assistant.role, 'assistant');
+	assert.equal(assistant.content[0].type, 'thinking');
+	assert.equal(results.role, 'user');
+	assert.deepEqual(results.content.map(r => r.tool_use_id), ['a', 'b']);
+	assert.match(results.content[0].content, /ChangeView/);
+	assert.equal(results.content[1].is_error, true);
+	assert.ok(!seen[1].init.body.includes('sk-secret'));
+	assert.equal(github.calls.createReview.length, 1);
+});
+
+test('review: a model that never stops calling tools posts nothing', async () => {
+	const github = makeGithub({ diff: DIFF });
+	const seen = [];
+	const endless = Array.from({ length: 100 }, (_, i) => [READ(`r${i}`)]);
+	await assert.rejects(review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: toolFetch(OUTPUT, endless, seen) }), /tool rounds/);
+	assert.ok(seen.length < 30);
+	assert.equal(github.calls.createReview.length, 0);
 });
 
 test('review: model failure posts nothing', async () => {

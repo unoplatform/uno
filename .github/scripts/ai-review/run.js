@@ -11,9 +11,11 @@ const budget = require('./budget');
 const { parseDiff, commentableLines, annotate, deltaSince, fileKey } = require('./diff');
 const prompt = require('./prompt');
 const { buildReview } = require('./render');
+const winui = require('./winui');
 
 const COLLECTOR_PATH = '.github/workflows/ai-review-collect.yml';
 const MAX_DIFF_CHARS = 150_000;
+const MAX_TOOL_ROUNDS = 15;
 
 async function listAll(github, route, params) {
 	return github.paginate(route, { ...params, per_page: 100 });
@@ -257,7 +259,7 @@ function onlyChangedLines(commentable, delta) {
 	return map;
 }
 
-async function callModel({ request, apiKey, fetchImpl, core }) {
+async function postMessages({ request, apiKey, fetchImpl, core }) {
 	for (let attempt = 1; ; attempt++) {
 		const res = await fetchImpl(prompt.API_URL, {
 			method: 'POST',
@@ -266,7 +268,7 @@ async function callModel({ request, apiKey, fetchImpl, core }) {
 			signal: AbortSignal.timeout(10 * 60 * 1000),
 		});
 		if (res.ok) {
-			return prompt.parseResponse(await res.json());
+			return res.json();
 		}
 		const retryable = res.status === 429 || res.status >= 500;
 		// Never log the response body verbatim: it can echo request content.
@@ -275,6 +277,28 @@ async function callModel({ request, apiKey, fetchImpl, core }) {
 			throw new Error(`Claude API request failed with HTTP ${res.status}`);
 		}
 		await new Promise(r => setTimeout(r, 15_000 * attempt));
+	}
+}
+
+// With `tools`, loops while the model asks for WinUI sources. The tools refuse
+// calls past their own budget; this cap stops a model that keeps asking anyway.
+async function callModel({ request, apiKey, fetchImpl, core, tools = null }) {
+	const messages = [...request.messages];
+	for (let round = 0; ; round++) {
+		const body = await postMessages({ request: { ...request, messages }, apiKey, fetchImpl, core });
+		if (body?.stop_reason !== 'tool_use' || !tools) {
+			if (tools) {
+				const s = tools.stats();
+				core.info(`WinUI tools: ${s.calls} calls, ${s.chars} characters, ${round} rounds.`);
+			}
+			return prompt.parseResponse(body);
+		}
+		if (round >= MAX_TOOL_ROUNDS) {
+			throw new Error(`model still wanted tools after ${MAX_TOOL_ROUNDS} tool rounds`);
+		}
+		const uses = (body.content || []).filter(b => b?.type === 'tool_use');
+		messages.push({ role: 'assistant', content: body.content });
+		messages.push({ role: 'user', content: await tools.run(uses) });
 	}
 }
 
@@ -319,7 +343,9 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 	}
 
 	const root = env.GITHUB_WORKSPACE;
+	const tools = winui.createTools({ github });
 	const request = prompt.buildRequest({
+		tools: tools.definitions,
 		model: env.AI_REVIEW_MODEL || prompt.DEFAULT_MODEL,
 		reviewMd: fs.readFileSync(path.join(root, 'REVIEW.md'), 'utf8'),
 		agentsMd: fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'),
@@ -339,7 +365,7 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 		previous,
 	});
 
-	const output = await callModel({ request, apiKey: env.ANTHROPIC_API_KEY, fetchImpl, core });
+	const output = await callModel({ request, apiKey: env.ANTHROPIC_API_KEY, fetchImpl, core, tools });
 
 	if (env.AI_REVIEW_FORCE !== 'true') {
 		const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: number });

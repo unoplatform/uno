@@ -75,7 +75,7 @@ jobs:
           github.event.workflow_run.path == '.github/workflows/ai-review-collect.yml' &&
           github.event.workflow_run.conclusion == 'success'))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     # Advisory: a flaky model call must not page anyone.
     continue-on-error: true
     permissions:

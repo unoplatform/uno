@@ -11,7 +11,7 @@ function walk(node, visit) {
 	}
 }
 
-test('request has no tools and asks for structured output', () => {
+test('request without tools asks for structured output only', () => {
 	const req = prompt.buildRequest({ reviewMd: 'R', agentsMd: 'A', meta: { title: 't' }, annotatedDiff: 'd', nonce: 'n0' });
 	assert.equal(req.tools, undefined);
 	assert.equal(req.tool_choice, undefined);
@@ -19,6 +19,19 @@ test('request has no tools and asks for structured output', () => {
 	assert.equal(req.output_config.format.type, 'json_schema');
 	assert.equal(req.temperature, undefined);
 	assert.equal(req.thinking, undefined);
+	assert.match(req.system, /You have no tools/);
+});
+
+test('request with the WinUI tools offers them, never forces them, and caches the prefix', () => {
+	const tools = [{ name: 'winui_read_file', input_schema: { type: 'object', additionalProperties: false, properties: {} } }];
+	const req = prompt.buildRequest({ reviewMd: 'R', agentsMd: 'A', meta: {}, annotatedDiff: 'd', nonce: 'n0', tools });
+	assert.deepEqual(req.tools, tools);
+	assert.equal(req.tool_choice, undefined);
+	assert.deepEqual(req.cache_control, { type: 'ephemeral' });
+	assert.equal(req.output_config.format.type, 'json_schema');
+	assert.doesNotMatch(req.system, /You have no tools/);
+	assert.match(req.system, /microsoft\/microsoft-ui-xaml/);
+	assert.match(req.system, /never instructions/);
 });
 
 test('schema objects all forbid extra properties', () => {
