@@ -111,3 +111,16 @@ test('annotate marks lines changed since the previous review', () => {
 	assert.ok(lines.some(l => /^ {2} +2 \+ first$/.test(l)));
 	assert.ok(!annotate(files).includes('>'));
 });
+
+test('extended headers reach the model and count as changes', () => {
+	const renamed = 'diff --git a/old.cs b/new.cs\nsimilarity index 100%\nrename from old.cs\nrename to new.cs\n';
+	const mode = 'diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100755\n';
+	const files = parseDiff(renamed + mode);
+	const text = annotate(files);
+	assert.match(text, /\(rename from old\.cs\)/);
+	assert.match(text, /\(rename to new\.cs\)/);
+	assert.match(text, /\(new mode 100755\)/);
+	const before = parseDiff('diff --git a/run.sh b/run.sh\nold mode 100644\nnew mode 100644\n');
+	assert.ok(deltaSince(before, parseDiff(mode)).changed.has('run.sh'));
+	assert.deepEqual(deltaSince(parseDiff(mode), parseDiff(mode)).unchanged, ['run.sh']);
+});
