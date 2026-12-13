@@ -440,6 +440,9 @@ partial class ListViewBase
 		if (pVirtualizationInformation is not null)
 		{
 			spItemData = pVirtualizationInformation.Item;
+#if HAS_UNO // TODO Uno: only a ModernCollectionBasePanel records the item, though any generated container has this information.
+			spItemData ??= ItemFromContainer(pContainer);
+#endif
 
 			// Do a quick check to see if the item is its own container before
 			// proceeding.
@@ -1980,6 +1983,9 @@ partial class ListViewBase
 						// arranged children
 						XPOINTF p = {sourcePointRelativeToTargetPanel.X, sourcePointRelativeToTargetPanel.Y};
 						IFC(CoreImports::CPanel_PanelGetClosestIndexSlow(static_cast<CPanel*>(spTargetGroupPanel.Cast<Panel>()->GetHandle()), p, &targetElementInfoInTargetPanel.m_childIndex));
+#else
+						// No closest index to offer: the caller takes the first or last item of the group.
+						return;
 #endif
 					}
 
