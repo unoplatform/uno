@@ -25,6 +25,11 @@
 			if (item instanceof File) {
 				return item as File;
 			}
+			if (item && (item as WebkitFileSystemEntry).isFile === true) {
+				const entry = item as WebkitFileSystemFileEntry;
+				return await new Promise<File>((resolve, reject) => entry.file(resolve, error =>
+					reject(new Error(`The file '${entry.name}' of a dropped folder could not be opened (${error && error.name}: ${error && error.message}).`))));
+			}
 			if (item instanceof FileSystemFileHandle) {
 				return await (item as FileSystemFileHandle).getFile();
 			}
@@ -59,6 +64,9 @@
 				info.id = guid;
 				info.name = item.name;
 				info.isFile = item instanceof File || (item as FileSystemHandle).kind === "file" || (item as WebkitFileSystemEntry).isFile === true;
+				if ((item as WebkitFileSystemEntry).isDirectory !== undefined) {
+					info.isReadOnly = true;
+				}
 				results.push(info);
 			}
 

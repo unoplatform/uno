@@ -430,6 +430,9 @@ declare namespace Uno.Storage {
         static getFilesAsync(folderGuid: string): Promise<string>;
         static getPrivateRootAsync(): Promise<string>;
         private static getEntriesAsync;
+        private static isDirectoryEntry;
+        private static isPlainName;
+        private static readEntriesAsync;
     }
 }
 declare namespace Uno.Storage {
@@ -453,6 +456,7 @@ declare namespace Uno.Storage {
         name: string;
         path: string;
         isFile: boolean;
+        isReadOnly?: boolean;
     }
 }
 declare namespace Windows.Storage {
