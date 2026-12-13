@@ -40,6 +40,35 @@ against that:
   belongs in that underlying layer, not in a local deviation from WinUI.
   Ask where the real root cause lives.
 
+### Performance
+
+Every Uno target runs the same managed UI layer, so a slow path is slow
+everywhere, and on WebAssembly it's slowest. Flag:
+
+- **Hot-path allocations:** closures, LINQ, boxing, `params` arrays, string
+  formatting or new collections in code that runs per frame, per layout pass,
+  per pointer event or per item (`MeasureOverride`, `ArrangeOverride`,
+  rendering, input handlers, `ItemsRepeater`/`ListView` realization).
+- **Layout churn:** `InvalidateMeasure`/`InvalidateArrange`/`UpdateLayout`
+  calls that aren't needed, layout passes forced from inside layout, and
+  changes that can cause layout cycles.
+- **Property system:** value types boxed on every get/set, heavy work in DP
+  change callbacks, and walking the visual tree on every change.
+- **Idle cost:** timers, polling, `CompositionTarget.Rendering` handlers or
+  per-frame callbacks that keep running when nothing changes. An idle app
+  should do no work.
+- **Leaks:** event handlers on long-lived objects (window, app, static
+  events) that are never removed and keep elements alive. WASM memory grows
+  and doesn't shrink, so leaks cost more there.
+- **Blocking:** synchronous I/O or `.Wait()`/`.Result` on the UI thread, and
+  sync-over-async.
+- **Source generators:** non-incremental pipelines, large allocations,
+  model types without value equality (they break caching), and
+  `CancellationToken` that isn't honored.
+- **Evidence:** a change that says it improves performance should come with
+  before/after measurements. A refactor of hot code should say why it's not
+  slower.
+
 Focus on:
 
 - SOLID principles, separation of concerns, and code clarity.
@@ -61,8 +90,8 @@ Focus on:
 - Root-cause-first fixes: prefer correcting broken state/lifecycle/index
   invariants over symptom-level null/bounds guards. Flag guard-only changes
   presented as complete fixes.
-- Allocations on hot paths; typed System.Text.Json source-generated
-  deserialization (no `JsonDocument` / `JsonElement` manual parsing).
+- Typed System.Text.Json source-generated deserialization (no
+  `JsonDocument` / `JsonElement` manual parsing).
 - Test coverage for new public behavior, and red/fix/green for bug fixes.
   Prefer runtime tests in `Uno.UI.RuntimeTests` for UI changes. Flag any
   deactivated, skipped, `[Ignore]`d tests, or `Assert.Inconclusive`.
