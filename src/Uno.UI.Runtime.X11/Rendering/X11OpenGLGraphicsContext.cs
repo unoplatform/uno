@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System;
+using Uno.Disposables;
 using Uno.Foundation.Logging;
 using Uno.UI.Composition.Drawing;
 using Uno.UI.Runtime;
@@ -11,12 +12,14 @@ namespace Uno.UI.Runtime.X11;
 /// Neutral OpenGL <see cref="ISwapChain"/> for X11: makes the window's GLX context current and hands the
 /// renderer a neutral <see cref="IGLRenderTarget"/>. <see cref="Present"/> swaps buffers and releases current.
 /// </summary>
-internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, IX11GpuTeardownContext
+internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, IGraphicsContextCurrent, IX11GpuTeardownContext
 {
 	private const uint DefaultFramebuffer = 0; // the GLX buffer created in X11XamlRootHost, rendered directly on screen
 
 	private readonly X11Window _x11Window;
 	private X11GLRenderTarget? _target;
+	private IntPtr _externalPbuffer;
+	private bool _externalPbufferFailed;
 	// Whether the compositor acquired a target this tick; it skips drawing entirely when there is no recorded
 	// frame yet or the bounds are empty, and swapping then shows an uninitialised back buffer.
 	private bool _frameAcquired;
@@ -48,7 +51,7 @@ internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, I
 		height = Math.Max(1, height);
 		var glXInfo = _x11Window.glXInfo!.Value;
 		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
-		MakeCurrent();
+		MakeCurrentRaw();
 		var retained = _retained.TryResize(width, height, out _contentsPreserved);
 		var id = retained ? _retained.FramebufferId : DefaultFramebuffer;
 		if (_target is null || _target.Width != width || _target.Height != height || _target.FramebufferId != id)
@@ -75,7 +78,104 @@ internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, I
 		GlxInterface.glXMakeCurrent(_x11Window.Display, X11Helper.None, IntPtr.Zero);
 	}
 
-	private void MakeCurrent()
+	/// <inheritdoc />
+	public IDisposable MakeCurrent()
+	{
+		// Same X lock the rest of this class takes: present() releases the context from another turn of the UI loop,
+		// and an unsynchronized bind here races with it (it shows up as "sometimes there is a context").
+		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
+		IntPtr previousContext = GlxInterface.glXGetCurrentContext();
+		IntPtr previousDrawable = GlxInterface.glXGetCurrentDrawable();
+		MakeCurrentExternal();
+
+		return Disposable.Create(() =>
+		{
+			using var unlockDisposable = X11Helper.XLock(_x11Window.Display);
+			GlxInterface.glXMakeCurrent(_x11Window.Display, previousDrawable, previousContext);
+		});
+	}
+
+	/// <summary>
+	/// Binds a pbuffer instead of the window. The window's default framebuffer is not a complete FBO for a
+	/// context created from another visual — which is exactly what a foreign GL consumer (an external video
+	/// renderer) probes first, so it silently falls back to a degraded path. A pbuffer is always complete.
+	/// </summary>
+	private void MakeCurrentExternal()
+	{
+		IntPtr pbuffer = EnsureExternalPbuffer();
+		if (pbuffer != IntPtr.Zero && GlxInterface.glXMakeCurrent(_x11Window.Display, pbuffer, _x11Window.glXInfo!.Value.context))
+		{
+			return;
+		}
+
+		MakeCurrentRaw();
+	}
+
+	private IntPtr EnsureExternalPbuffer()
+	{
+		if (_externalPbuffer != IntPtr.Zero || _externalPbufferFailed)
+		{
+			return _externalPbuffer;
+		}
+
+		IntPtr display = _x11Window.Display;
+		int[] attribs = new int[]
+		{
+			GlxConsts.GLX_DRAWABLE_TYPE, GlxConsts.GLX_PBUFFER_BIT,
+			GlxConsts.GLX_RED_SIZE, 8,
+			GlxConsts.GLX_GREEN_SIZE, 8,
+			GlxConsts.GLX_BLUE_SIZE, 8,
+			GlxConsts.GLX_ALPHA_SIZE, 8,
+			(int)X11Helper.None,
+		};
+
+		unsafe
+		{
+			IntPtr* fbConfigs = GlxInterface.glXChooseFBConfig(display, XLib.XDefaultScreen(display), attribs, out int count);
+			if (fbConfigs == null || count == 0)
+			{
+				_externalPbufferFailed = true;
+				this.LogError()?.Error("glXChooseFBConfig found no pbuffer-capable config for the external GL consumer.");
+				return IntPtr.Zero;
+			}
+
+			try
+			{
+				// The pbuffer has to belong to the same FBConfig family as the context: glXMakeCurrent silently
+				// fails for a mismatched one, and then the external consumer sees no current context at all.
+				for (int i = 0; i < count && _externalPbuffer == IntPtr.Zero; i++)
+				{
+					IntPtr pbuffer = GlxInterface.glXCreatePbuffer(display, fbConfigs[i], new[] { (int)X11Helper.None });
+					if (pbuffer == IntPtr.Zero)
+					{
+						continue;
+					}
+
+					if (GlxInterface.glXMakeCurrent(display, pbuffer, _x11Window.glXInfo!.Value.context))
+					{
+						_externalPbuffer = pbuffer;
+						break;
+					}
+
+					_ = GlxInterface.glXDestroyPbuffer(display, pbuffer);
+				}
+			}
+			finally
+			{
+				_ = XLib.XFree((IntPtr)fbConfigs);
+			}
+		}
+
+		if (_externalPbuffer == IntPtr.Zero)
+		{
+			_externalPbufferFailed = true;
+			this.LogError()?.Error("glXCreatePbuffer produced no drawable that this context accepts.");
+		}
+
+		return _externalPbuffer;
+	}
+
+	private void MakeCurrentRaw()
 	{
 		if (!GlxInterface.glXMakeCurrent(_x11Window.Display, _x11Window.Window, _x11Window.glXInfo!.Value.context))
 		{
@@ -86,14 +186,14 @@ internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, I
 	public void MakeCurrentForTeardown()
 	{
 		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
-		MakeCurrent();
+		MakeCurrentRaw();
 	}
 
 	public void Dispose()
 	{
 		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
 		// The GL objects belong to this context, so they have to go while it is still current.
-		MakeCurrent();
+		MakeCurrentRaw();
 		_retained.Dispose();
 		GlxInterface.glXMakeCurrent(_x11Window.Display, X11Helper.None, IntPtr.Zero);
 	}

@@ -1,4 +1,5 @@
 ﻿#if CROSSRUNTIME
+using System;
 using Microsoft.UI.Composition;
 using SkiaSharp;
 using Uno.UI.Composition.Drawing;
@@ -28,8 +29,18 @@ internal sealed class SKCanvasVisual(SKCanvasElement owner, Compositor composito
 			canvas.Save();
 			canvas.ClipRect(new SKRect(0, 0, Size.X, Size.Y), antialias: true);
 			// The factory is the backend's; hand its context over so RenderOverride can borrow textures from it.
-			owner.InvokeRenderOverride(canvas, new Size(Size.X, Size.Y),
-				(session.Session.Factory as IGraphicsContextProvider)?.GraphicsContext as GRContext);
+			// Paint runs after the host released the GL context, so anything the callback does with GL needs it
+			// bound again — including creating a render API context, which fails outright otherwise.
+			IGraphicsContextProvider? provider = session.Session.Factory as IGraphicsContextProvider;
+			IDisposable? currentScope = provider?.MakeGraphicsContextCurrent();
+			try
+			{
+				owner.InvokeRenderOverride(canvas, new Size(Size.X, Size.Y), provider?.GraphicsContext as GRContext);
+			}
+			finally
+			{
+				currentScope?.Dispose();
+			}
 			canvas.Restore();
 		}
 		else

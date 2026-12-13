@@ -66,6 +66,9 @@ internal sealed class SkiaDrawingFactory :
 	// and until the first GL present has built it.
 	public object? GraphicsContext => _glContext;
 
+	/// <inheritdoc />
+	public IDisposable? MakeGraphicsContextCurrent() => (_glDevice as IGraphicsContextCurrent)?.MakeCurrent();
+
 
 	// Typed present per kind: the target arrives already narrowed, so there is no cast/switch here.
 	public IPresentSession BeginPresent(IGLRenderTarget target, ReadOnlySpan<Rect> damage) => Damaged(PresentForGL(target), damage);

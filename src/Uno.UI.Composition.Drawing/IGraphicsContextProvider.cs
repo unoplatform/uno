@@ -19,4 +19,10 @@ public interface IGraphicsContextProvider
 {
 	/// <summary>The backend's live device context, or <c>null</c> before it exists or when there is none.</summary>
 	object? GraphicsContext { get; }
+
+	/// <summary>
+	/// Binds the backend's context to the calling thread for the duration of the returned scope, or returns
+	/// <c>null</c> when this backend does not need it (or cannot do it).
+	/// </summary>
+	IDisposable? MakeGraphicsContextCurrent();
 }
