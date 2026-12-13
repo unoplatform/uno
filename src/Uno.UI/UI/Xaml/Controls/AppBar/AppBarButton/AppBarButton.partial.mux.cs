@@ -205,7 +205,7 @@ partial class AppBarButton : ICommandBarElement2, ICommandBarElement3, ICommandB
 		AppBarButtonHelpers<AppBarButton>.OnApplyTemplate(this);
 
 #if HAS_UNO // Uno: Until ContentPresenter supports auto-fallback (https://github.com/unoplatform/uno/issues/21514)
-		SetupContentUpdate();
+		SetupContentUpdate(whileTemplateApplied: true);
 #endif
 	}
 

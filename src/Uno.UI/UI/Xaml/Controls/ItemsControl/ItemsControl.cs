@@ -1303,11 +1303,23 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				else
 				{
-					container.SetBindingInternal(contentProperty, new Binding
+					try
 					{
-						Path = displayMemberPath,
-						Source = item
-					});
+						container.SetBindingInternal(contentProperty, new Binding
+						{
+							Path = displayMemberPath,
+							Source = item
+						});
+					}
+					catch (ArgumentException error) when (UIElement.IsAlreadyChildError(error))
+					{
+						// Uno specific: the path points at an element that already has a parent (WinUI shows the value
+						// through a template and never places the element). The container stays empty; the others go on.
+						if (this.Log().IsEnabled(LogLevel.Error))
+						{
+							this.Log().LogError($"Failed to show [{displayMemberPath}] of an item ({error.Message})", error);
+						}
+					}
 
 					container.SetValue(ItemHasManualBindingExpressionProperty, true);
 				}

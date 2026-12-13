@@ -73,9 +73,56 @@ namespace Microsoft.UI.Xaml
 		// WinUI reports this as a COMException with HRESULT 0x800F1000; Uno throws InvalidOperationException with it.
 		internal static void EnsureCanBeChild(UIElement child, bool indexInRange = true)
 		{
-			if (child?._visual?.Parent is null || child.GetParentElement() is not { } parent)
+			if (KeepsParent(child, owner: null, indexInRange))
 			{
-				return;
+				throw new InvalidOperationException(AlreadyChildMessage) { HResult = unchecked((int)0x800F1000) };
+			}
+		}
+
+		// The same rule for a content property (CDependencyObject::VerifyCanAssociate), which WinUI reports as E_INVALIDARG.
+		internal static void EnsureCanBeContent(UIElement child, DependencyObject owner)
+		{
+			if (KeepsParent(child, owner))
+			{
+				throw new ArgumentException(AlreadyChildMessage, "value") { Data = { [AlreadyChildKey] = true } };
+			}
+		}
+
+		internal static bool IsAlreadyChildError(Exception error) => error is ArgumentException && error.Data.Contains(AlreadyChildKey);
+
+		// For a control that hands content to a part of its template while the template is applied. An element that another
+		// element lists moves to the part when the control takes it (as WinUI's ScrollViewer and AppBarButton do, measured);
+		// otherwise it stays where it is and the error is logged, as a template binding applied with the template does.
+		internal static void SetTemplatePartValue(DependencyObject part, DependencyProperty property, object value, bool takesElement = false)
+		{
+			if (takesElement && value is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, part))
+			{
+				element.RemoveFromParentElement();
+			}
+
+			try
+			{
+				part.SetValue(property, value);
+			}
+			catch (ArgumentException error) when (IsAlreadyChildError(error))
+			{
+				if (_log.IsEnabled(LogLevel.Error))
+				{
+					_log.Error($"Failed to set [{property.Name}] on [{part.GetType()}] while its template is applied ({error.Message})", error);
+				}
+			}
+		}
+
+		private const string AlreadyChildMessage = "Element is already the child of another element.";
+
+		// Marks the exception, so that bindings tell it from other errors.
+		private static readonly object AlreadyChildKey = new();
+
+		private static bool KeepsParent(UIElement child, DependencyObject owner, bool indexInRange = true)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is not { } parent || ReferenceEquals(parent, owner))
+			{
+				return false;
 			}
 
 			// Before an old parent lets go below, so that nothing moves.
@@ -88,10 +135,10 @@ namespace Microsoft.UI.Xaml
 			if (!parent.IsActiveInVisualTree && !IsListedByItemsControl(child, parent))
 			{
 				parent.RemoveChild(child);
-				return;
+				return false;
 			}
 
-			throw new InvalidOperationException("Element is already the child of another element.") { HResult = unchecked((int)0x800F1000) };
+			return true;
 		}
 
 		// Whether the ItemsControl whose items host holds the element (as its own container, or within one) lists it.
