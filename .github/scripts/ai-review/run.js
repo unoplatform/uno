@@ -72,8 +72,20 @@ async function gate({ github, context, core, env = process.env, now = new Date()
 		core.notice(`PR #${pr.number} already has an AI review for ${pr.head.sha}.`);
 		return;
 	}
+	// Checked before any budget is spent: a review that can't happen costs nothing.
+	let files;
+	try {
+		files = parseDiff(await fetchDiff(github, context, pr.base.sha, pr.head.sha));
+	} catch (e) {
+		core.notice(`Skipping AI review of PR #${pr.number}: diff unavailable (${e.message}).`);
+		const comments = await listAll(github, github.rest.issues.listComments, { owner, repo, issue_number: pr.number });
+		if (!gates.hasSizeSkipComment(comments)) {
+			await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body: gates.diffSkipComment() });
+		}
+		return;
+	}
 	// A rebase or base-branch merge that leaves the PR's changes alone: no review, no budget.
-	if (await unchangedSinceLastReview({ github, context, pr })) {
+	if (await unchangedSinceLastReview({ github, context, pr, files })) {
 		core.notice(`Skipping AI review of PR #${pr.number}: its changes are the same as at the last AI review.`);
 		return;
 	}
@@ -135,13 +147,7 @@ async function commentBudgetSkip(github, context, pr, config) {
 	}
 }
 
-async function unchangedSinceLastReview({ github, context, pr }) {
-	let files;
-	try {
-		files = parseDiff(await fetchDiff(github, context, pr.base.sha, pr.head.sha));
-	} catch {
-		return false;
-	}
+async function unchangedSinceLastReview({ github, context, pr, files }) {
 	const prev = await previousReview({ github, context, number: pr.number, files, withText: false });
 	return prev?.delta ? prev.delta.changed.size === 0 : false;
 }
@@ -320,6 +326,12 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 		core.notice(`PR #${number} moved to ${pr.head.sha}; the newer run will review it.`);
 		return;
 	}
+	const force = env.AI_REVIEW_FORCE === 'true';
+	const stop = gates.stopReason(pr, { force });
+	if (stop) {
+		core.notice(`Not reviewing PR #${number}: ${stop}.`);
+		return;
+	}
 
 	let diffText;
 	try {
@@ -367,7 +379,14 @@ async function review({ github, context, core, env = process.env, fetchImpl = fe
 
 	const output = await callModel({ request, apiKey: env.ANTHROPIC_API_KEY, fetchImpl, core, tools });
 
-	if (env.AI_REVIEW_FORCE !== 'true') {
+	// The model call can take minutes: check the PR again before posting.
+	const { data: latest } = await github.rest.pulls.get({ owner, repo, pull_number: number });
+	const late = latest.head.sha !== headSha ? `it moved to ${latest.head.sha}` : gates.stopReason(latest, { force });
+	if (late) {
+		core.notice(`Not posting the AI review of PR #${number}: ${late}.`);
+		return;
+	}
+	if (!force) {
 		const reviews = await listAll(github, github.rest.pulls.listReviews, { owner, repo, pull_number: number });
 		if (gates.hasReviewForSha(reviews, headSha)) {
 			core.notice(`PR #${number} got an AI review for ${headSha} in the meantime; not posting another.`);

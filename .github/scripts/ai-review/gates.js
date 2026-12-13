@@ -124,6 +124,34 @@ function sizeSkipComment(pr, config) {
 	].join('\n');
 }
 
+// The diff is too big for one review even within the line/file limits
+// (e.g. long generated lines). Shares the size-skip marker: one comment per PR.
+function diffSkipComment() {
+	return [
+		SIZE_SKIP_MARKER,
+		'The automated AI first-pass review was skipped: this PR\'s diff is too large to review in one pass.',
+		'',
+		'Splitting it into smaller PRs makes it easier to review, for humans too. A maintainer can still start the review by hand.',
+	].join('\n');
+}
+
+// Re-checked after the gate, before the model call and again before posting:
+// a PR closed, turned back into a draft or muted meanwhile gets no review.
+// A review started by hand (`force`) only needs the PR to be open.
+function stopReason(pr, { force = false } = {}) {
+	if (pr.state !== 'open') {
+		return `PR is ${pr.state}`;
+	}
+	if (force) {
+		return null;
+	}
+	if (pr.draft) {
+		return 'PR is a draft';
+	}
+	const labels = (pr.labels || []).map(l => (typeof l === 'string' ? l : l?.name));
+	return labels.includes(MUTE_LABEL) ? `PR has the '${MUTE_LABEL}' label` : null;
+}
+
 function budgetSkipComment() {
 	return [
 		BUDGET_SKIP_MARKER,
@@ -150,5 +178,7 @@ module.exports = {
 	hasBudgetSkipComment,
 	decide,
 	sizeSkipComment,
+	diffSkipComment,
 	budgetSkipComment,
+	stopReason,
 };
