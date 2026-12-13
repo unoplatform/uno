@@ -4,5 +4,6 @@
 		public name: string;
 		public path: string;
 		public isFile: boolean;
+		public isReadOnly?: boolean;
 	}
 }

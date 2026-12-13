@@ -11,7 +11,7 @@
 
 		public static async openAsync(streamId: string, fileId: string): Promise<string> {
 			const item = NativeStorageItem.getItem(fileId);
-			if (item instanceof File) {
+			if (item instanceof File || (item as WebkitFileSystemEntry).isFile === true) {
 				return "PermissionNotGranted";
 			}
 
