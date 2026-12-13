@@ -1150,6 +1150,17 @@ namespace Microsoft.UI.Xaml.Controls
 
 			// Generic implementation when fast paths cannot be used (e.g. when the ItemsSource is assigned)
 
+			// An element item has one parent: the containers about to be replaced let go of it before new ones take it.
+			HashSet<UIElement> released = null;
+			foreach (var child in ItemsPanelRoot.Children)
+			{
+				if (child is ContentControl { IsOwnContainer: false, Content: UIElement } or ContentPresenter { IsOwnContainer: false, Content: UIElement })
+				{
+					LocalCleanupContainer(child);
+					(released ??= new()).Add(child);
+				}
+			}
+
 			var containers =
 				(GetItems() ?? Enumerable.Empty<object>())
 					.Cast<object>()
@@ -1159,7 +1170,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 			foreach (var removed in results.Removed)
 			{
-				LocalCleanupContainer(removed);
+				if (released?.Contains(removed) != true)
+				{
+					LocalCleanupContainer(removed);
+				}
 			}
 
 			RequestLayoutPartial();
