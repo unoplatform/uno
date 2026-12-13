@@ -162,6 +162,8 @@
       "src/Uno.UI/UI/Xaml/Controls/ItemsControl/ItemsPresenter_ISnapPointsInfo.mux.cs",
       "src/Uno.UI/UI/Xaml/Controls/GroupItem.partial.h.mux.cs",
       "src/Uno.UI/UI/Xaml/Controls/GroupItem.partial.mux.cs",
+      "src/Uno.UI/UI/Xaml/Controls/GroupItem.uno.cs",
+      "src/Uno.UI/UI/Xaml/Controls/ItemsControl/ItemsControl.GroupItems.cs",
       "src/Uno.UI/UI/Xaml/Controls/ContainerContentChangingEventArgs.cs",
       "src/Uno.UI/UI/Xaml/Controls/ContainerContentChangingEventArgs.partial.h.mux.cs",
       "src/Uno.UI/UI/Xaml/Controls/ContainerContentChangingEventArgs.partial.mux.cs",

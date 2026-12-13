@@ -75,7 +75,9 @@ partial class ItemsControl : IGeneratorHost
 		return ppContainer;
 	}
 
-	private protected IGroupHeaderMapping GetGroupHeaderMapping() => CustomItemsHost?.GetGroupHeaderMapping();
+	private protected IGroupHeaderMapping GetGroupHeaderMapping()
+		=> CustomItemsHost?.GetGroupHeaderMapping()
+			?? (UsesGroupItems ? _groupHeaderMapping ??= new(this) : null);
 
 	private void InitializeItemContainerGenerator() => CustomItemsHost?.RegisterItemsHost(this);
 
@@ -530,7 +532,8 @@ partial class ItemsControl : IGeneratorHost
 	{
 		// ICG doesn't implement IGHM interface, so we need to manually dispatch to the right handler
 		// TODO Uno: nothing to hook up here, the Items collection always exists.
-		var groupMapping = GetGroupHeaderMapping() ?? throw new InvalidOperationException("The items panel does not map group headers.");
+		// Only a custom items host answers this, as on WinUI: GetGroupHeaderMapping also covers generated GroupItems.
+		var groupMapping = CustomItemsHost?.GetGroupHeaderMapping() ?? throw new InvalidOperationException("The items panel does not map group headers.");
 		return groupMapping.GroupHeaderContainerFromItemContainer(itemContainer);
 	}
 

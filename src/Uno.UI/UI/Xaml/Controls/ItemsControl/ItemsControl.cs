@@ -1042,7 +1042,15 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			else
 			{
-				UpdateItems(args);
+				_changedGroupSource = sender;
+				try
+				{
+					UpdateItems(args);
+				}
+				finally
+				{
+					_changedGroupSource = null;
+				}
 			}
 
 			(CachedAutomationPeer as ItemsControlAutomationPeer)?.OnItemsChanged(args);
@@ -1118,8 +1126,13 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				previousCustomItemsHost.DisconnectItemsHost();
 			}
+			else if (OwningGroupItem is { ItemsOwner: { } groupOwner } owningGroupItem)
+			{
+				groupOwner.ReleaseGroupContainers(owningGroupItem);
+			}
 			else if (ShouldItemsControlManageChildren)
 			{
+				ReleaseGroupItems();
 				ItemsPanelRoot?.Children.Clear();
 			}
 
@@ -1181,6 +1194,30 @@ namespace Microsoft.UI.Xaml.Controls
 				)
 			{
 				return;
+			}
+
+			if (OwningGroupItem is { ItemsOwner: { } groupOwner } owningGroupItem)
+			{
+				// The owner follows the changes of each group, so only a new or reset panel is filled from here.
+				if (args is null or { Action: NotifyCollectionChangedAction.Reset })
+				{
+					groupOwner.UpdateGroupContainers(owningGroupItem, this);
+				}
+
+				return;
+			}
+
+			if (UsesGroupItems)
+			{
+				UpdateGroupItems(args);
+				RequestLayoutPartial();
+				return;
+			}
+
+			if (HasGroupItems)
+			{
+				ReleaseGroupItems();
+				args = null;
 			}
 
 			object LocalCreateContainer(int index)
@@ -1847,6 +1884,17 @@ namespace Microsoft.UI.Xaml.Controls
 					.Where(child => child.GetVirtualizationInformationOrNull() is { IsRealized: true, IsHeader: false });
 			}
 
+			// The containers in a group item's panel belong to the owner of the group.
+			if (OwningGroupItem is not null)
+			{
+				return Enumerable.Empty<DependencyObject>();
+			}
+
+			if (HasGroupItems)
+			{
+				return GeneratedGroupItems.SelectMany(groupItem => groupItem.Containers, (_, entry) => entry.Container);
+			}
+
 			return ItemsPanelRoot?.Children.OfType<DependencyObject>() ?? Enumerable.Empty<DependencyObject>();
 		}
 
@@ -1943,7 +1991,9 @@ namespace Microsoft.UI.Xaml.Controls
 		internal void ChangeSelectorItemsVisualState(bool useTransitions)
 		{
 			// MUX Reference ItemsControl_Partial.cpp, ChangeSelectorItemsVisualState: every child of the panel, recycled ones included.
-			var children = ItemsPanelRoot?.Children.OfType<DependencyObject>() ?? GetItemsPanelChildren();
+			var children = HasGroupItems
+				? GetItemsPanelChildren()
+				: ItemsPanelRoot?.Children.OfType<DependencyObject>() ?? GetItemsPanelChildren();
 
 			foreach (var child in children)
 			{
