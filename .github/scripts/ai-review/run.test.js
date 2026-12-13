@@ -466,3 +466,31 @@ test('review: a manual review ignores earlier reviews', async () => {
 	await review({ github, context: makeContext(), core: makeCore(), env: { ...reviewEnv(), AI_REVIEW_FORCE: 'true' }, fetchImpl: fakeFetch(OUTPUT, seen) });
 	assert.ok(!JSON.parse(seen[0].init.body).messages[0].content.includes('Earlier summary'));
 });
+
+test('gate: a diff too large to review is skipped once, before any budget is spent', async () => {
+	const { core, github } = await runGate({ diff: 'x'.repeat(150_001) });
+	assert.equal(core.outputs.review, 'false');
+	assert.equal(github.calls.artifactQueries.length, 0);
+	assert.equal(github.calls.createComment.length, 1);
+	assert.match(github.calls.createComment[0].body, /too large/);
+});
+
+test('review: a PR turned back into a draft after the gate gets no model call', async () => {
+	const github = makeGithub({ diff: DIFF, pr: makePr({ draft: true }) });
+	const seen = [];
+	await review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: fakeFetch(OUTPUT, seen) });
+	assert.equal(seen.length, 0);
+	assert.equal(github.calls.createReview.length, 0);
+});
+
+test('review: a PR muted or closed during the model call gets nothing posted', async () => {
+	for (const change of [{ labels: [{ name: 'pr-reviewer-muted' }] }, { state: 'closed' }, { head: { sha: '3'.repeat(40), repo: { full_name: 'contributor/uno' } } }]) {
+		const github = makeGithub({ diff: DIFF });
+		let gets = 0;
+		github.rest.pulls.get = async () => ({ data: gets++ === 0 ? makePr() : makePr(change) });
+		const seen = [];
+		await review({ github, context: makeContext(), core: makeCore(), env: reviewEnv(), fetchImpl: fakeFetch(OUTPUT, seen) });
+		assert.equal(seen.length, 1);
+		assert.equal(github.calls.createReview.length, 0, JSON.stringify(change));
+	}
+});

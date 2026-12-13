@@ -98,3 +98,16 @@ test('latestOwnReview picks our newest review and reads the base', () => {
 	assert.equal(gates.latestOwnReview([]), null);
 	assert.ok(gates.hasReviewForSha(reviews, b) && gates.hasReviewForSha(reviews, a));
 });
+
+test('stopReason: closed, draft and muted PRs stop; a forced review only needs open', () => {
+	assert.equal(gates.stopReason(pr()), null);
+	assert.match(gates.stopReason(pr({ state: 'closed' })), /closed/);
+	assert.match(gates.stopReason(pr({ draft: true })), /draft/);
+	assert.match(gates.stopReason(pr({ labels: [{ name: gates.MUTE_LABEL }] })), /label/);
+	assert.equal(gates.stopReason(pr({ draft: true, labels: [{ name: gates.MUTE_LABEL }] }), { force: true }), null);
+	assert.match(gates.stopReason(pr({ state: 'closed' }), { force: true }), /closed/);
+});
+
+test('diff-skip comment shares the size-skip marker', () => {
+	assert.ok(gates.diffSkipComment().startsWith(gates.SIZE_SKIP_MARKER));
+});
