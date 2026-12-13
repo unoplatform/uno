@@ -28,6 +28,8 @@ namespace Microsoft.UI.Xaml.Data
 		private readonly bool _isElementNameSource;
 		private readonly ElementNameSubject _elementNameSubject;
 		private bool _isBindingSuspended;
+		private bool _isApplyingBinding;
+		private bool _isApplyingExplicitSource;
 		private ValueGetterHandler _valueGetter;
 		private ValueSetterHandler _valueSetter;
 
@@ -209,8 +211,26 @@ namespace Microsoft.UI.Xaml.Data
 			}
 
 			ApplyTemplateBindingParent();
-			ApplyExplicitSource();
-			ApplyElementName();
+
+			if (_isElementNameSource || ExplicitSource != null && !_isCompiledSource)
+			{
+				ApplyExplicitSourceForSetBinding();
+			}
+		}
+
+		// Only bindings with an explicit Source or an ElementName get here, so the finally costs the others nothing.
+		private void ApplyExplicitSourceForSetBinding()
+		{
+			_isApplyingExplicitSource = true;
+			try
+			{
+				ApplyExplicitSource();
+				ApplyElementName();
+			}
+			finally
+			{
+				_isApplyingExplicitSource = false;
+			}
 		}
 
 		private ManagedWeakReference GetWeakTemplatedParent()
@@ -661,40 +681,50 @@ namespace Microsoft.UI.Xaml.Data
 			var weakDataContext = GetWeakDataContext();
 			if (weakDataContext?.IsAlive ?? false)
 			{
-				// Dispose the subscription first, otherwise the previous
-				// registration may receive the new datacontext value.
-				_subscription.Disposable = null;
+				var wasApplyingBinding = _isApplyingBinding;
+				_isApplyingBinding = true;
 
-				if (_updateSources != null)
+				try
 				{
-					foreach (var bindingPath in _updateSources)
-					{
-						bindingPath.Expression = this;
+					// Dispose the subscription first, otherwise the previous
+					// registration may receive the new datacontext value.
+					_subscription.Disposable = null;
 
-						if (ParentBinding.CompiledSource != null)
-						{
-							bindingPath.DataContext = ParentBinding.CompiledSource;
-						}
-						else
-						{
-							bindingPath.SetWeakDataContext(weakDataContext);
-						}
-					}
-
-					_subscription.Disposable = new DisposableAction(() =>
+					if (_updateSources != null)
 					{
 						foreach (var bindingPath in _updateSources)
 						{
-							bindingPath.Expression = null;
-						}
-					});
+							bindingPath.Expression = this;
 
+							if (ParentBinding.CompiledSource != null)
+							{
+								bindingPath.DataContext = ParentBinding.CompiledSource;
+							}
+							else
+							{
+								bindingPath.SetWeakDataContext(weakDataContext);
+							}
+						}
+
+						_subscription.Disposable = new DisposableAction(() =>
+						{
+							foreach (var bindingPath in _updateSources)
+							{
+								bindingPath.Expression = null;
+							}
+						});
+
+					}
+					else
+					{
+						_bindingPath.Expression = this;
+						_bindingPath.SetWeakDataContext(weakDataContext);
+						_subscription.Disposable = new DisposableAction(() => _bindingPath.Expression = null);
+					}
 				}
-				else
+				finally
 				{
-					_bindingPath.Expression = this;
-					_bindingPath.SetWeakDataContext(weakDataContext);
-					_subscription.Disposable = new DisposableAction(() => _bindingPath.Expression = null);
+					_isApplyingBinding = wasApplyingBinding;
 				}
 			}
 			else
@@ -725,6 +755,12 @@ namespace Microsoft.UI.Xaml.Data
 
 			_isBindingSuspended = false;
 		}
+
+		// A target that rejects an element that already has a parent fails the caller, as on WinUI (measured): SetBinding
+		// with an explicit Source or a resolved ElementName, and an update from the source (a templated parent's property,
+		// a PropertyChanged event). Applying the binding for a template or a data context logs it, as other binding errors.
+		private bool SurfacesError(Exception error)
+			=> UIElement.IsAlreadyChildError(error) && (_isApplyingExplicitSource || !_isApplyingBinding);
 
 		internal void OnValueChanged(object o)
 		{
@@ -870,6 +906,18 @@ namespace Microsoft.UI.Xaml.Data
 				}
 				catch (Exception e)
 				{
+					if (SurfacesError(e))
+					{
+						_IsCurrentlyPushing = false;
+						if (_isApplyingExplicitSource)
+						{
+							// SetBinding fails, so this expression is never stored: let go of its source.
+							Dispose();
+						}
+
+						throw;
+					}
+
 					if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Error))
 					{
 						this.Log().Error("Failed to apply binding to property [{0}] on [{1}] ({2})".InvariantCultureFormat(TargetPropertyDetails, _targetOwnerType, e.Message), e);

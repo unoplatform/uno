@@ -210,6 +210,8 @@ namespace Microsoft.UI.Xaml
 			_properties?.ResumeBindings();
 		}
 
+		internal void ClearTemplateBindings() => _properties?.ClearTemplateBindings();
+
 		private void OnDataContextChanged(object? providedDataContext, object? actualDataContext, DependencyPropertyValuePrecedences precedence)
 		{
 			if (precedence == DependencyPropertyValuePrecedences.Inheritance && DataContextPropertyDetails?.GetBinding() is { } dataContextBinding)

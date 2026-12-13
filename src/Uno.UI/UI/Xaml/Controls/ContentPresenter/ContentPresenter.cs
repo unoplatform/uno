@@ -1008,11 +1008,24 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			Uno.UI.TemplateUpdateSubscription.Attach(this, dataTemplate, OnCurrentTemplateUpdated);
 		}
 
+		View content = null;
+		var contentResolved = false;
+		View PresentableContent()
+		{
+			if (!contentResolved)
+			{
+				contentResolved = true;
+				content = GetPresentableContent();
+			}
+
+			return content;
+		}
+
 		// Only apply the template if it has changed
 		if (!object.Equals(dataTemplate, _dataTemplateUsedLastUpdate))
 		{
 			_dataTemplateUsedLastUpdate = dataTemplate;
-			ContentTemplateRoot = dataTemplate?.LoadContentCached(this) ?? Content as View;
+			ContentTemplateRoot = dataTemplate?.LoadContentCached(this) ?? PresentableContent();
 			if (ContentTemplateRoot != null)
 			{
 				IsUsingDefaultTemplate = false;
@@ -1028,10 +1041,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 			SetContentTemplateRootToPlaceholder();
 		}
 
-		if (ContentTemplateRoot == null && Content is View contentView && dataTemplate == null)
+		if (ContentTemplateRoot == null && Content is View && dataTemplate == null && PresentableContent() is { } contentView)
 		{
 			// No template and Content is a View, set it directly as root
-			ContentTemplateRoot = contentView as View;
+			ContentTemplateRoot = contentView;
 		}
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;

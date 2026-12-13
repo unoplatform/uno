@@ -394,7 +394,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			_transportControlsPresenter = this.GetTemplateChild(TransportControlsPresenterName) as ContentPresenter;
-			_transportControlsPresenter.Content = TransportControls;
+			// WinUI fails here with an unhandled ArgumentException for transport controls that have a parent (measured); Uno logs it.
+			UIElement.SetTemplatePartValue(_transportControlsPresenter, ContentPresenter.ContentProperty, TransportControls);
 			TransportControls.ApplyTemplate();
 
 			if (MediaPlayer == null)

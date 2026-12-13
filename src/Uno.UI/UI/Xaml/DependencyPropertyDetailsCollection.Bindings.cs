@@ -220,6 +220,19 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		// Drops the bindings to the templated parent; the values they set stay.
+		internal void ClearTemplateBindings()
+		{
+			var bindings = _bindings.Data;
+			for (var i = 0; i < bindings.Length; i++)
+			{
+				if (bindings[i].ParentBinding.IsTemplateBinding)
+				{
+					ClearBinding(bindings[i].TargetPropertyDetails);
+				}
+			}
+		}
+
 		private void CacheInheritedDataContext(object dataContext)
 		{
 			if (_inheritedDataContextRef is { } previous)
