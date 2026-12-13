@@ -198,7 +198,35 @@ public abstract partial class SKCanvasElement : Grid
 		_island?.Invalidate();
 	}
 
-	internal void InvokeRenderOverride(SKCanvas canvas, Size area) => RenderOverride(canvas, area);
+	internal void InvokeRenderOverride(SKCanvas canvas, Size area) => InvokeRenderOverride(canvas, area, null);
+
+	// The backend's GL context, present only when the session paints into a GL-backed surface. Set around the
+	// callback (never across frames) so RenderOverride can wrap images that live in that same context — an
+	// SKImage borrowed from another GRContext cannot be drawn on this canvas.
+	internal void InvokeRenderOverride(SKCanvas canvas, Size area, GRContext? context)
+	{
+		RenderContext = context;
+		try
+		{
+			RenderOverride(canvas, area);
+		}
+		finally
+		{
+			RenderContext = null;
+		}
+	}
+
+	/// <summary>
+	/// The graphics context of the surface <see cref="RenderOverride"/> is drawing into, or <c>null</c> on a
+	/// software surface and outside a paint.
+	/// </summary>
+	/// <remarks>
+	/// Use it to borrow a texture that already lives on the GPU — for example
+	/// <c>SKImage.FromAdoptedTexture(RenderContext, backendTexture, GRSurfaceOrigin.TopLeft, SKColorType.Bgra8888)</c>
+	/// over a texture your own decoder filled in that same context — and draw it onto the canvas with no CPU copy.
+	/// An image created from any other context draws wrong or asserts; check for null and skip the frame instead.
+	/// </remarks>
+	protected GRContext? RenderContext { get; private set; }
 #else
 #pragma warning disable CS0109 // Member does not hide an inherited member; new keyword is not required
 	public new void Invalidate() { }

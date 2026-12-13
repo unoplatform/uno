@@ -27,7 +27,9 @@ internal sealed class SKCanvasVisual(SKCanvasElement owner, Compositor composito
 		{
 			canvas.Save();
 			canvas.ClipRect(new SKRect(0, 0, Size.X, Size.Y), antialias: true);
-			owner.InvokeRenderOverride(canvas, new Size(Size.X, Size.Y));
+			// The factory is the backend's; hand its context over so RenderOverride can borrow textures from it.
+			owner.InvokeRenderOverride(canvas, new Size(Size.X, Size.Y),
+				(session.Session.Factory as IGraphicsContextProvider)?.GraphicsContext as GRContext);
 			canvas.Restore();
 		}
 		else

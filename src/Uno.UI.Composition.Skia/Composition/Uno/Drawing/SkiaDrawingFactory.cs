@@ -20,6 +20,7 @@ internal sealed class SkiaDrawingFactory :
 	IDrawingFactory<ISoftwareRenderTarget>,
 	IDrawingFactory<IMetalRenderTarget>,
 	IDrawingFactory<IVulkanRenderTarget>,
+	IGraphicsContextProvider,
 	System.IDisposable
 {
 	private const long WebGlResourceCacheBytes = 256 * 1024 * 1024;
@@ -59,6 +60,11 @@ internal sealed class SkiaDrawingFactory :
 	}
 
 	public ICommandRecorder CreateRecording() => SkiaDrawingSession.StartRecording(this);
+
+	// The live GL context, so a caller already drawing through this factory can wrap images created in it
+	// (SKImage.FromAdoptedTexture) instead of copying them through the CPU. Null on software/Vulkan/Metal heads
+	// and until the first GL present has built it.
+	public object? GraphicsContext => _glContext;
 
 
 	// Typed present per kind: the target arrives already narrowed, so there is no cast/switch here.
