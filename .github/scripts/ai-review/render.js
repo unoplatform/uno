@@ -17,8 +17,12 @@ function sanitize(text, maxChars) {
 		.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
 		.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
 		.replace(/<(?=[A-Za-z/!?])/g, `<${ZWSP}`)
-		.replace(/!\[/g, '[')
+		.replace(/!+\[/g, '[')
 		.replace(/\]\(/g, `]${ZWSP}(`)
+		// Reference-style links and images need a definition line: break it.
+		.replace(/\]:/g, `]${ZWSP}:`)
+		// A suggestion block becomes a one-click "Commit suggestion" button.
+		.replace(/^([ \t]*(?:`{3,}|~{3,})[ \t]*)suggestion\b/gim, '$1text')
 		.replace(/:\/\//g, `:/${ZWSP}/`)
 		.replace(/\bwww\./gi, m => `${m.slice(0, 3)}${ZWSP}.`)
 		.replace(/@(?=[A-Za-z0-9])/g, `@${ZWSP}`)
