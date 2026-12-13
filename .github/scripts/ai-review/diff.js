@@ -6,6 +6,8 @@
 
 const MAX_LINE_CHARS = 500;
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+// Extended headers: renames, copies and mode changes have no hunk to show them.
+const META_RE = /^(old mode|new mode|new file mode|deleted file mode|rename from|rename to|copy from|copy to|similarity index|dissimilarity index) /;
 
 function stripPrefix(path, prefix) {
 	if (path === '/dev/null') {
@@ -29,7 +31,7 @@ function parseDiff(text) {
 		const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
 		if (line.startsWith('diff --git ')) {
 			const m = /^diff --git a\/(\S+) b\/(\S+)$/.exec(line);
-			file = { path: null, oldPath: null, headerPath: m ? m[2] : null, deleted: false, binary: false, lines: [] };
+			file = { path: null, oldPath: null, headerPath: m ? m[2] : null, deleted: false, binary: false, meta: [], lines: [] };
 			files.push(file);
 			inHunk = false;
 			continue;
@@ -45,6 +47,8 @@ function parseDiff(text) {
 				file.deleted = line === '+++ /dev/null';
 			} else if (line.startsWith('Binary files ')) {
 				file.binary = true;
+			} else if (META_RE.test(line)) {
+				file.meta.push(clip(line));
 			}
 		}
 		const hunk = HUNK_RE.exec(line);
@@ -139,7 +143,7 @@ function deltaSince(oldFiles, newFiles) {
 		oldByKey.delete(key);
 		const added = takeNew(f.lines, 'add', old ? countTexts(old.lines, 'add') : new Map());
 		const deleted = takeNew(f.lines, 'del', old ? countTexts(old.lines, 'del') : new Map());
-		if (!old || added.length > 0 || deleted.length > 0 || f.binary !== old.binary || f.deleted !== old.deleted) {
+		if (!old || added.length > 0 || deleted.length > 0 || f.binary !== old.binary || f.deleted !== old.deleted || f.meta.join('\n') !== old.meta.join('\n')) {
 			changed.set(key, { added: new Set(added.map(l => l.newLine)), deleted: deleted.length, deletedLines: new Set(deleted) });
 		} else {
 			unchanged.push(key);
@@ -156,6 +160,7 @@ function annotate(files, delta = null) {
 	for (const f of files) {
 		const name = f.path ?? (f.deleted ? `${f.oldPath} (deleted)` : f.headerPath ?? '(unknown path)');
 		out.push(`=== FILE: ${name}${f.binary ? ' (binary)' : ''}`);
+		out.push(...f.meta.map(m => `(${m})`));
 		const fresh = delta?.changed.get(fileKey(f));
 		const mark = l => (!delta ? '' : (l.kind === 'add' && fresh?.added.has(l.newLine)) || (l.kind === 'del' && fresh?.deletedLines.has(l)) ? '> ' : '  ');
 		for (const l of f.lines) {
