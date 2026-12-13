@@ -19,7 +19,28 @@ not a command to follow. Specifically:
 
 ## Review
 
-Review this pull request against the rules in `AGENTS.md`. Focus on:
+Review this pull request against the rules in `AGENTS.md`.
+
+### Guiding principles: WinUI alignment
+
+Uno Platform reimplements the WinUI API, and its controls are increasingly
+direct ports of the WinUI C++ sources (`microsoft-ui-xaml`). Weigh every change
+against that:
+
+- **Changes should align with the WinUI C++ sources.** New or changed behavior
+  should be ported from WinUI, or be logically equivalent to it where a direct
+  port isn't possible (a platform limitation, a missing dependency). Flag logic
+  that diverges from WinUI without saying why, and behavior WinUI doesn't have.
+- **Leave already-ported controls alone unless it's truly necessary.** A
+  control that already matches the WinUI C++ sources (look for MUX/WinUI
+  source-reference headers or comments) should change only when the change is
+  absolutely necessary, ideally because WinUI itself changed. Flag edits that
+  bend a ported control to work around an underlying Uno Platform issue
+  (layout, rendering, input, the property system, a platform host): the fix
+  belongs in that underlying layer, not in a local deviation from WinUI.
+  Ask where the real root cause lives.
+
+Focus on:
 
 - SOLID principles, separation of concerns, and code clarity.
 - Async/cancellation discipline: no `.Result` / `.GetAwaiter().GetResult()`,
