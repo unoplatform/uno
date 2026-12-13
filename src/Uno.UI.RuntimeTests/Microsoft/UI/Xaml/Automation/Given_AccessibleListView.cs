@@ -526,6 +526,43 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			CollectionAssert.AreEqual(sorted, names, "Item peers must follow item order, as screen readers traverse them in order.");
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Item_Inserted_Mid_Collection_Then_Item_Peer_Is_At_Its_Index(bool forceLayout)
+		{
+			var items = new System.Collections.ObjectModel.ObservableCollection<string>();
+			for (var i = 1; i <= 30; i++)
+			{
+				items.Add($"Item {i:00}");
+			}
+
+			var listView = new ListView { ItemsSource = items, Height = 200 };
+			await UITestHelper.Load(listView);
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(listView);
+
+			// Build the peer's children before the change, as a UIA client browsing the tree does.
+			Assert.AreEqual("Item 01", peer.GetChildren()[0].GetName());
+
+			items.Insert(5, "Inserted");
+			if (forceLayout)
+			{
+				listView.UpdateLayout();
+			}
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var names = new List<string>();
+			foreach (var child in peer.GetChildren())
+			{
+				names.Add(child.GetName());
+			}
+
+			Assert.IsTrue(names.Count > 6, $"Expected the realized items, got: {string.Join(", ", names)}");
+			Assert.AreEqual("Inserted", names[5], $"The inserted item must be the sixth automation child, got: {string.Join(", ", names)}");
+			Assert.AreEqual("Item 06", names[6]);
+		}
+
 		private static T FindDescendant<T>(DependencyObject parent) where T : DependencyObject
 		{
 			for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
