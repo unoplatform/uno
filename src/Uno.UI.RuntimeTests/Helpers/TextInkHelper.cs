@@ -78,6 +78,37 @@ internal static class TextInkHelper
 		return ink;
 	}
 
+	// A Hyperlink's text takes the pointer-over and pressed colours instead of its Foreground while the pointer is over
+	// it (WinUI draws a dark blue), so a link is found as the dark enough ink that isn't the red or the blue runs' rather
+	// than by its own colour. Those runs' ink keeps its full red or blue channel at the anti-aliased edges too.
+	public static InkSpan LinkInkX(RawBitmap bitmap, int top = 0, int bottom = int.MaxValue)
+	{
+		int min = int.MaxValue, max = -1;
+		bottom = Math.Min(bottom, bitmap.Height - 1);
+		for (var y = Math.Max(0, top); y <= bottom; y++)
+		{
+			for (var x = 0; x < bitmap.Width; x++)
+			{
+				var c = bitmap.GetPixel(x, y);
+				var red = c.R > 230 && c.R - Math.Max(c.G, c.B) > 30;
+				var blue = c.B > 230 && c.B - Math.Max(c.R, c.G) > 30;
+				if (c.A > 128 && Math.Min(c.R, Math.Min(c.G, c.B)) < 200 && !red && !blue)
+				{
+					min = Math.Min(min, x);
+					max = Math.Max(max, x);
+				}
+			}
+		}
+		return new InkSpan(min, max);
+	}
+
+	public static InkSpan DrawnLinkX(RawBitmap bitmap, int top = 0, int bottom = int.MaxValue)
+	{
+		var ink = LinkInkX(bitmap, top, bottom);
+		Assert.IsFalse(ink.IsEmpty, $"Ink other than the red and blue runs' should be drawn between rows {top} and {bottom}");
+		return ink;
+	}
+
 	public static (int Top, int Bottom) DrawnY(RawBitmap bitmap, Color color)
 	{
 		var ink = InkY(bitmap, color);
