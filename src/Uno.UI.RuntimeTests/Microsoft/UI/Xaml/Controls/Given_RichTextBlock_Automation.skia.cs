@@ -100,8 +100,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// The link's bounding rectangle and clickable point are where it is drawn, also when the control is mirrored.
 			var SUT = new RichTextBlock { Width = 300, FontSize = 24, TextWrapping = TextWrapping.NoWrap, FlowDirection = flowDirection };
 			var paragraph = new Paragraph();
-			paragraph.Inlines.Add(new Run { Text = "Leading " });
-			var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Colors.Red), UnderlineStyle = UnderlineStyle.None };
+			paragraph.Inlines.Add(new Run { Text = "Leading ", Foreground = new SolidColorBrush(Colors.Blue) });
+			var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Colors.Green), UnderlineStyle = UnderlineStyle.None };
 			hyperlink.Inlines.Add(new Run { Text = "Word" });
 			paragraph.Inlines.Add(hyperlink);
 			SUT.Blocks.Add(paragraph);
@@ -109,7 +109,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			try
 			{
 				var (host, bitmap) = await TextInkHelper.Show(SUT);
-				var ink = TextInkHelper.DrawnX(bitmap, Colors.Red);
+				var ink = TextInkHelper.DrawnLinkX(bitmap);
 				var hostOrigin = host.TransformToVisual(null).TransformPoint(new Point(0, 0));
 
 				var peer = FrameworkElementAutomationPeer.CreatePeerForElement(SUT);

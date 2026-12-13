@@ -381,7 +381,7 @@ public class Given_RichTextBlock_Bidi
 		// A point beside a line maps to the nearest text position, which is how a click there reaches the link on WinUI
 		// (measured: a click beside a line holding only a link raises its Click, on either side).
 		var linkRun = new Run { Text = "Link" };
-		var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Colors.Red) };
+		var hyperlink = new Hyperlink { Foreground = new SolidColorBrush(Colors.Green) };
 		hyperlink.Inlines.Add(linkRun);
 		var sut = Rtb(flowDirection, hyperlink);
 		sut.TextAlignment = alignment;
@@ -389,7 +389,7 @@ public class Given_RichTextBlock_Bidi
 		try
 		{
 			var (host, bitmap) = await Show(sut);
-			var ink = DrawnX(bitmap, Colors.Red);
+			var ink = DrawnLinkX(bitmap);
 			var toRtb = host.TransformToVisual(sut);
 			foreach (var x in new[] { ink.Min / 2.0, (ink.Max + 300) / 2.0 })
 			{
