@@ -74,3 +74,15 @@ test('inline comments are capped', () => {
 	});
 	assert.equal(comments.length, MAX_INLINE_COMMENTS);
 });
+
+test('sanitize breaks reference-style links and images', () => {
+	const s = sanitize('[Sign in][x]\n\n[x]: //attacker.example/login\n!![alt][y]\n[y]:https://evil.example/p.png', 1000);
+	assert.ok(!/^\s*\[[^\]]+\]:/m.test(s), s);
+	assert.ok(!s.includes('!['), s);
+});
+
+test('sanitize turns suggestion blocks into plain code blocks', () => {
+	const s = sanitize('Fix:\n```suggestion\nevil();\n```\n  ~~~~ Suggestion\nx\n~~~~', 1000);
+	assert.ok(!/^\s*(`{3,}|~{3,})\s*suggestion/im.test(s), s);
+	assert.match(s, /```text/);
+});
