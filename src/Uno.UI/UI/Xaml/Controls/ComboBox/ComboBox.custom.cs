@@ -42,11 +42,6 @@ public partial class ComboBox : Selector
 	private int m_indexForcedToUnselectedVisual = -1;
 	private int m_indexForcedToSelectedVisual = -1;
 
-	/// <summary>
-	/// The 'inline' parent view of the selected item within the dropdown list. This is only set if SelectedItem is a view type.
-	/// </summary>
-	private ManagedWeakReference? _selectionParentInDropdown;
-
 	internal ContentPresenter? GetContentPresenterPart() => m_tpContentPresenterPart;
 
 	internal TextBox? GetEditableTextPart() => m_tpEditableTextPart;
@@ -242,12 +237,6 @@ public partial class ComboBox : Selector
 			? FrameworkElement.GetStringFromObject(SelectionBoxItem)
 			: string.Empty;
 
-		if (oldSelectedItem is _View view)
-		{
-			// Ensure previous SelectedItem is put back in the dropdown list if it's a view
-			RestoreSelectedItem(view);
-		}
-
 		base.OnSelectedItemChanged(
 			oldSelectedItem: oldSelectedItem,
 			selectedItem: selectedItem,
@@ -294,59 +283,43 @@ public partial class ComboBox : Selector
 	{
 		if (_contentPresenter == null) return;
 
-		if (SelectedItem != null)
+		GiveBackSwappedOutContent();
+
+		if (SelectedItem == null)
 		{
-			var item = GetSelectionContent();
-			var itemView = item as _View;
+			ShowEmptyContent();
+			return;
+		}
 
-			if (itemView != null)
+		var item = GetSelectionContent();
+		var displayMemberPath = DisplayMemberPath;
+		var content = string.IsNullOrEmpty(displayMemberPath) ? item : new BindingPath(displayMemberPath, item) { DataContext = item }.Value;
+		if (content is UIElement element)
+		{
+			if (IsDropDownOpen)
 			{
-				var comboBoxItem = itemView.FindFirstParent<ComboBoxItem>();
-				if (comboBoxItem != null)
-				{
-					// Keep track of the former parent, so we can put the item back when the dropdown is shown
-					_selectionParentInDropdown = (itemView.GetVisualTreeParent() as IWeakReferenceProvider)?.WeakReference;
-				}
-			}
-			else
-			{
-				_selectionParentInDropdown = null;
-			}
-
-			var displayMemberPath = DisplayMemberPath;
-			if (string.IsNullOrEmpty(displayMemberPath))
-			{
-				_contentPresenter.Content = item;
-			}
-			else
-			{
-				var b = new BindingPath(displayMemberPath, item) { DataContext = item };
-				_contentPresenter.Content = b.Value;
+				// WinUI shows the empty content while the drop-down is open: the element stays in its item.
+				ShowEmptyContent();
+				return;
 			}
 
-			if (itemView != null && itemView.GetVisualTreeParent() != _contentPresenter)
+			if (ContainerFromItem(SelectedItem) is ComboBoxItem container && ReferenceEquals(container.Content, element))
 			{
-				// Item may have been put back in list, reattach it to _contentPresenter
-				_contentPresenter.AddChild(itemView);
-			}
-			if (!_areItemTemplatesForwarded)
-			{
-				SetContentPresenterBinding(ContentPresenter.ContentTemplateProperty, nameof(ItemTemplate));
-				SetContentPresenterBinding(ContentPresenter.ContentTemplateSelectorProperty, nameof(ItemTemplateSelector));
-
-				_areItemTemplatesForwarded = true;
+				// WinUI ComboBox::SetContentPresenter: an element has one parent, so its item lets go of it while the
+				// selection box shows it, and gets it back when the drop-down opens.
+				container.Content = null;
+				m_tpSwappedOutComboBoxItem = container;
 			}
 		}
-		else
-		{
-			_contentPresenter.Content = _placeholderTextBlock;
-			if (_areItemTemplatesForwarded)
-			{
-				_contentPresenter.ClearValue(ContentPresenter.ContentTemplateProperty);
-				_contentPresenter.ClearValue(ContentPresenter.ContentTemplateSelectorProperty);
 
-				_areItemTemplatesForwarded = false;
-			}
+		_contentPresenter.Content = content;
+
+		if (!_areItemTemplatesForwarded)
+		{
+			SetContentPresenterBinding(ContentPresenter.ContentTemplateProperty, nameof(ItemTemplate));
+			SetContentPresenterBinding(ContentPresenter.ContentTemplateSelectorProperty, nameof(ItemTemplateSelector));
+
+			_areItemTemplatesForwarded = true;
 		}
 
 		void SetContentPresenterBinding(DependencyProperty targetProperty, string sourcePropertyPath)
@@ -355,25 +328,44 @@ public partial class ComboBox : Selector
 		}
 	}
 
+	// WinUI's empty content (m_tpEmptyContent, the presenter's content in the template) is Uno's placeholder text block.
+	// It is hidden while an item is selected, as on WinUI; WinUI also hides it while the drop-down is open, as its popup
+	// covers the box, where Uno's drop-down can leave the box in view.
+	private void ShowEmptyContent()
+	{
+		if (_contentPresenter is null)
+		{
+			return;
+		}
+
+		if (_placeholderTextBlock is not null)
+		{
+			_placeholderTextBlock.Opacity = SelectedItem is null ? 1 : 0;
+		}
+
+		_contentPresenter.Content = _placeholderTextBlock;
+		if (_areItemTemplatesForwarded)
+		{
+			_contentPresenter.ClearValue(ContentPresenter.ContentTemplateProperty);
+			_contentPresenter.ClearValue(ContentPresenter.ContentTemplateSelectorProperty);
+
+			_areItemTemplatesForwarded = false;
+		}
+	}
+
 	private object? GetSelectionContent()
 	{
 		return SelectedItem is ComboBoxItem cbi ? cbi.Content : SelectedItem;
 	}
 
-	/// <summary>
-	/// Restore SelectedItem (or former SelectedItem) view to its position in the dropdown list.
-	/// </summary>
-	private void RestoreSelectedItem(_View selectionView)
+	private void GiveBackSwappedOutContent()
 	{
-		var dropdownParent = _selectionParentInDropdown?.Target as FrameworkElement;
-		var comboBoxItem = dropdownParent?.FindFirstParent<ComboBoxItem>();
-
-		// Sanity check, ensure parent is still valid (ComboBoxItem may have been recycled)
-		if (dropdownParent != null
-			&& comboBoxItem?.Content == selectionView
-			&& selectionView.GetVisualTreeParent() != dropdownParent)
+		if (m_tpSwappedOutComboBoxItem is { } container && _contentPresenter is not null)
 		{
-			dropdownParent.AddChild(selectionView);
+			var content = _contentPresenter.Content;
+			m_tpSwappedOutComboBoxItem = null;
+			_contentPresenter.Content = null;
+			container.Content = content;
 		}
 	}
 
