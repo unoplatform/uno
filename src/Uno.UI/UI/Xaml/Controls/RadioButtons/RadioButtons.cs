@@ -202,13 +202,13 @@ namespace Microsoft.UI.Xaml.Controls
 					break;
 
 				case VirtualKey.Left:
-					if (FocusManager.TryMoveFocus(FocusNavigationDirection.Right,
+					if (FocusManager.TryMoveFocus(FocusNavigationDirection.Left,
 						GetFindNextElementOptions(args.OriginalKey != VirtualKey.GamepadDPadLeft)))
 					{
 						args.Handled = true;
 						return;
 					}
-					args.Handled = HandleEdgeCaseFocus(false, args.OriginalSource);
+					args.Handled = HandleEdgeCaseFocus(true, args.OriginalSource);
 					break;
 			}
 		}
