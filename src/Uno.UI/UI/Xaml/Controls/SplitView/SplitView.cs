@@ -411,6 +411,37 @@ public partial class SplitView : Control
 
 			OnPaneOpenedOrClosed(IsPaneOpen);
 		}
+
+		// Starward Linux: the closed states of the template only reassign the pane geometry, so the
+		// light dismiss layer keeps whatever the opening state left behind -- a transparent rectangle
+		// covering the whole content area that swallows every pointer event. Re-derive its visibility
+		// from the SplitView's own state after any state change.
+		UpdateLightDismissLayer();
+	}
+
+	/// <summary>
+	/// Shows the transparent light dismiss rectangle only while an overlaying pane is actually open.
+	/// The template's visual states set it with storyboards that outlive the state, so it cannot be
+	/// trusted on its own.
+	/// </summary>
+	private void UpdateLightDismissLayer()
+	{
+		if (_lightDismissLayer is null)
+		{
+			return;
+		}
+
+		var isOverlayOpen = IsPaneOpen && DisplayMode is SplitViewDisplayMode.Overlay or SplitViewDisplayMode.CompactOverlay;
+
+		_lightDismissLayer.Visibility = isOverlayOpen ? Visibility.Visible : Visibility.Collapsed;
+		_lightDismissLayer.IsHitTestVisible = isOverlayOpen;
+	}
+
+	internal override void UpdateVisualState(bool useTransitions = true)
+	{
+		base.UpdateVisualState(useTransitions);
+
+		UpdateLightDismissLayer();
 	}
 
 	private void OnIsPaneOpenChanged(bool isOpen)
