@@ -90,7 +90,7 @@ public partial class AppBarToggleButton : ICommandBarElement2, ICommandBarElemen
 		AppBarButtonHelpers<AppBarToggleButton>.OnApplyTemplate(this);
 
 #if HAS_UNO // Uno: Until ContentPresenter supports auto-fallback.
-		SetupContentUpdate();
+		SetupContentUpdate(whileTemplateApplied: true);
 #endif
 	}
 

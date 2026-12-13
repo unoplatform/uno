@@ -1324,18 +1324,34 @@ namespace Microsoft.UI.Xaml.Controls
 			void SetContent(UIElement container, DependencyProperty contentProperty)
 			{
 				var displayMemberPath = DisplayMemberPath;
-				if (string.IsNullOrEmpty(displayMemberPath))
+				var hasPath = !string.IsNullOrEmpty(displayMemberPath);
+				try
 				{
-					container.SetValue(contentProperty, item);
-				}
-				else
-				{
-					container.SetBindingInternal(contentProperty, new Binding
+					if (hasPath)
 					{
-						Path = displayMemberPath,
-						Source = item
-					});
+						container.SetBindingInternal(contentProperty, new Binding
+						{
+							Path = displayMemberPath,
+							Source = item
+						});
+					}
+					else
+					{
+						container.SetValue(contentProperty, item);
+					}
+				}
+				catch (ArgumentException error) when (UIElement.IsAlreadyChildError(error))
+				{
+					// Uno specific: the item, or the element its path points at, already has a parent. WinUI's layout fails for
+					// an element item (measured) and shows a path's value through a template. The container stays empty; the others go on.
+					if (this.Log().IsEnabled(LogLevel.Error))
+					{
+						this.Log().LogError($"Failed to show {(hasPath ? $"[{displayMemberPath}] of " : "")}an item ({error.Message})", error);
+					}
+				}
 
+				if (hasPath)
+				{
 					container.SetValue(ItemHasManualBindingExpressionProperty, true);
 				}
 			}

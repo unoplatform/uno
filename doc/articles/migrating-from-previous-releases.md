@@ -21,6 +21,22 @@ newPanel.Children.Add(element);
 
 This change is tracked by [issue #26954](https://github.com/unoplatform/uno/issues/26954).
 
+### Setting content that already has a parent throws
+
+These properties now throw an `ArgumentException` when they are set to an element that still has a parent, as on WinUI. Before, the element was moved silently.
+
+- `Border.Child`, `Viewbox.Child`, `Popup.Child` and `InlineUIContainer.Child`
+- `Content` on `ContentControl` (and the controls that derive from it), `ContentPresenter`, `UserControl` and `Window`
+
+Remove the element from its old parent first, even if that parent is no longer in the visual tree:
+
+```csharp
+oldBorder.Child = null;
+newBorder.Child = element;
+```
+
+This change is tracked by [issue #27578](https://github.com/unoplatform/uno/issues/27578).
+
 ## Uno Platform 7.1
 
 ### Removal of `StackLayout.DisableVirtualization`
