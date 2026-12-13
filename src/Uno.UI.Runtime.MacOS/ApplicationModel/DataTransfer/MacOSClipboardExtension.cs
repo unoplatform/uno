@@ -73,27 +73,22 @@ internal class MacOSClipboardExtension : IClipboardExtension
 			dataPackage.SetUri(new Uri(clipboard.Uri));
 		}
 
-		if (clipboard.BitmapPath is not null)
+		// Each OpenReadAsync gets a stream of its own, at the start: an app may open the reference
+		// more than once, and disposing one stream must not affect the next.
+		var bitmapFormat = clipboard.BitmapFormat ?? RandomAccessStreamWithContentType.DefaultContentType;
+		if (clipboard.BitmapPath is { } bitmapPath)
 		{
 			dataPackage.SetDataProvider(
 				StandardDataFormats.Bitmap,
-				_ =>
-				{
-					var image = File.OpenRead(clipboard.BitmapPath);
-					return Task.FromResult<object>(new RandomAccessStreamReference(_
-						=> Task.FromResult(image.AsRandomAccessStream().TrySetContentType(clipboard.BitmapFormat!))));
-				});
+				_ => Task.FromResult<object>(new RandomAccessStreamReference(_ => Task.FromResult(
+					File.OpenRead(bitmapPath).AsRandomAccessStream().TrySetContentType(bitmapFormat)))));
 		}
-		else if (clipboard.BitmapData?.Length > 0)
+		else if (clipboard.BitmapData is { Length: > 0 } bitmapData)
 		{
 			dataPackage.SetDataProvider(
 				StandardDataFormats.Bitmap,
-				_ =>
-				{
-					var stream = new MemoryStream(clipboard.BitmapData);
-					return Task.FromResult<object>(new RandomAccessStreamReference(_
-						=> Task.FromResult(stream.AsRandomAccessStream().TrySetContentType(clipboard.BitmapFormat!))));
-				});
+				_ => Task.FromResult<object>(new RandomAccessStreamReference(_ => Task.FromResult(
+					new MemoryStream(bitmapData, writable: false).AsRandomAccessStream().TrySetContentType(bitmapFormat)))));
 		}
 
 		if (clipboard.FileUrl is not null)
