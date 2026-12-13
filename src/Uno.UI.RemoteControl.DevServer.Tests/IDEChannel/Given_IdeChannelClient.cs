@@ -56,7 +56,7 @@ public class Given_IdeChannelClient
 		try
 		{
 			var elapsed = Stopwatch.StartNew();
-			client.ConnectToHost();
+			client.ConnectToHost(CancellationToken.None);
 
 			(await CompletesWithin(client.ConnectTask, TimeSpan.FromSeconds(5))).Should().BeTrue();
 
@@ -81,13 +81,42 @@ public class Given_IdeChannelClient
 		var logger = new RecordingLogger();
 		var client = new IdeChannelClient(Guid.NewGuid(), logger);
 
-		client.ConnectToHost();
+		client.ConnectToHost(CancellationToken.None);
 		await Task.Delay(300);
 		client.Dispose();
 
 		(await CompletesWithin(client.ConnectTask, TimeSpan.FromSeconds(2))).Should().BeTrue();
 		logger.Messages("Warn").Should().BeEmpty();
 		logger.Messages("Error").Should().BeEmpty();
+	}
+
+	[TestMethod]
+	[DataRow(false, DisplayName = "cancelled while waiting")]
+	[DataRow(true, DisplayName = "cancelled before connecting")]
+	public async Task WhenHostTokenCancelled_StopsWaiting(bool cancelledBeforeConnecting)
+	{
+		var logger = new RecordingLogger();
+		var client = new IdeChannelClient(Guid.NewGuid(), logger);
+		using var host = new CancellationTokenSource();
+		if (cancelledBeforeConnecting)
+		{
+			host.Cancel();
+		}
+
+		try
+		{
+			client.ConnectToHost(host.Token);
+			await Task.Delay(300);
+			host.Cancel();
+
+			(await CompletesWithin(client.ConnectTask, TimeSpan.FromSeconds(2))).Should().BeTrue();
+			logger.Messages("Warn").Should().BeEmpty();
+			logger.Messages("Error").Should().BeEmpty();
+		}
+		finally
+		{
+			client.Dispose();
+		}
 	}
 
 	[TestMethod]
@@ -129,7 +158,7 @@ public class Given_IdeChannelClient
 		NamedPipeServerStream? server = null;
 		try
 		{
-			client.ConnectToHost();
+			client.ConnectToHost(CancellationToken.None);
 			await Task.Delay(700);
 
 			server = new NamedPipeServerStream(
