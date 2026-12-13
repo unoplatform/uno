@@ -767,6 +767,35 @@ public partial class Given_MediaPlayerElement
 	}
 #endif
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_Full_Window_Is_Toggled_Then_The_Layout_Root_Moves_And_Comes_Back()
+	{
+		CheckMediaPlayerExtensionAvailability();
+		var sut = new MediaPlayerElement { AreTransportControlsEnabled = true };
+		WindowHelper.WindowContent = sut;
+		await WindowHelper.WaitForLoaded(sut);
+		var layoutRoot = (UIElement)Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(sut, 0);
+
+		try
+		{
+			sut.IsFullWindow = true;
+			await WindowHelper.WaitForIdle();
+
+			var fullWindowParent = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(layoutRoot);
+			Assert.IsNotNull(fullWindowParent, "The layout root isn't shown in full-window mode");
+			Assert.AreNotSame(sut, fullWindowParent);
+			Assert.IsTrue(((FrameworkElement)layoutRoot).IsLoaded, "The layout root isn't in the live tree in full-window mode");
+		}
+		finally
+		{
+			sut.IsFullWindow = false;
+			await WindowHelper.WaitForIdle();
+		}
+
+		Assert.AreSame(sut, Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(layoutRoot));
+	}
+
 	private void CheckMediaPlayerExtensionAvailability()
 	{
 #if HAS_UNO

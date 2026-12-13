@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using static Private.Infrastructure.TestServices;
@@ -14,9 +16,9 @@ using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 
-// An element has one parent. Adding it to a second one through a children or items collection throws 0x800F1000
-// before anything changes, as on WinUI (measured natively). Content properties still move the element, as
-// before: WinUI throws ArgumentException there, which is left to a follow-up.
+// An element has one parent. Adding it to a second one throws before anything changes, as on WinUI (measured natively):
+// a children or items collection throws 0x800F1000 (WinUI as a COMException, Uno as an InvalidOperationException),
+// a content property ArgumentException 0x80070057.
 [TestClass]
 [RunsOnUIThread]
 public class Given_ElementAlreadyChild
@@ -71,6 +73,12 @@ public class Given_ElementAlreadyChild
 #endif
 		Assert.AreEqual(expected, error?.GetType(), error?.ToString());
 		Assert.AreEqual(E_ALREADY_CHILD, error!.HResult);
+	}
+
+	private static void AssertPropertyRejects(Action set)
+	{
+		var e = Assert.ThrowsExactly<ArgumentException>(set);
+		Assert.AreEqual(unchecked((int)0x80070057), e.HResult);
 	}
 
 	private static void AssertChildren(Panel panel, params UIElement[] expected)
@@ -368,7 +376,8 @@ public class Given_ElementAlreadyChild
 		var x = B("x");
 		var q = new StackPanel { Name = "q", Children = { x } };
 		var p = new StackPanel { Name = "p" };
-		var root = state == "NeverInTree" ? await Host(p) : await Host(q, p);
+		var border = new Border();
+		var root = state == "NeverInTree" ? await Host(p, border) : await Host(q, p, border);
 		if (state == "Removed")
 		{
 			root.Children.Remove(q);
@@ -390,9 +399,11 @@ public class Given_ElementAlreadyChild
 
 		AssertCollectionRejects(() => p.Children.Add(x));
 		AssertCollectionRejects(() => p.Children.Insert(0, x));
+		AssertPropertyRejects(() => border.Child = x);
 
 		AssertChildren(p);
 		AssertChildren(q, x);
+		Assert.IsNull(border.Child);
 	}
 
 	// An ItemsControl out of the tree still lists the element: WinUI rejects it, and so does Uno, rather than let go of it
@@ -607,10 +618,12 @@ public class Given_ElementAlreadyChild
 		await Host(flip);
 
 		source.Move(0, 1);
-		await WindowHelper.WaitForIdle();
 
-		Assert.AreSame(a, flip.ContainerFromIndex(1) is ContentControl container ? container.Content : null);
-		Assert.IsNotNull(VisualTreeHelper.GetParent(a));
+		// WinUI generates the containers again after the move, a few frames later.
+		await WindowHelper.WaitFor(
+			() => flip.ContainerFromIndex(1) is ContentControl { Content: var content } && ReferenceEquals(content, a) && VisualTreeHelper.GetParent(a) is not null,
+			timeoutMS: 3000,
+			message: "The moved item is not shown by its new container");
 	}
 
 	[TestMethod]
@@ -653,58 +666,123 @@ public class Given_ElementAlreadyChild
 		Assert.IsFalse(IsInside(x, sourceList));
 	}
 
-	// ---- Content properties: unchanged by the collection check ----
+	// ---- Content properties ----
 
-	// Uno moves the element a content property is given from its old parent, as it did before collections rejected it:
-	// the old panel lets go of it and its new parent lists it once. (WinUI throws ArgumentException.)
+	// The flag is set from the owner and the name, so it is pinned here: exactly the element-typed properties WinUI
+	// flags RequiresMultipleAssociationCheck (StaticMetadata.g.cpp), and no other property Uno.UI declares.
 	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public void When_A_Property_Rejects_An_Element_With_A_Parent()
+	{
+#if HAS_UNO
+		var expected = new[]
+		{
+			Border.ChildProperty,
+			ContentControl.ContentProperty,
+			ContentPresenter.ContentProperty,
+			UserControl.ContentProperty,
+			Popup.ChildProperty,
+			InlineUIContainer.ChildProperty,
+		};
+
+		foreach (var property in expected)
+		{
+			Assert.IsTrue(property.RejectsElementWithParent, $"{property.OwnerType.Name}.{property.Name} isn't flagged");
+		}
+
+		const System.Reflection.BindingFlags Statics = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+			| System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.DeclaredOnly;
+		var others = typeof(DependencyProperty).Assembly.GetTypes()
+			.Where(type => !type.ContainsGenericParameters)
+			.SelectMany(type => type.GetProperties(Statics)
+				.Where(member => member.PropertyType == typeof(DependencyProperty) && member.GetIndexParameters().Length == 0)
+				.Select(member => member.GetValue(null))
+				.Concat(type.GetFields(Statics).Where(member => member.FieldType == typeof(DependencyProperty)).Select(member => member.GetValue(null))))
+			.OfType<DependencyProperty>()
+			.Where(property => property.RejectsElementWithParent && !expected.Contains(property))
+			.Select(property => $"{property.OwnerType.FullName}.{property.Name}")
+			.Distinct()
+			.ToArray();
+
+		Assert.AreEqual(0, others.Length, "Only the element-typed properties WinUI flags RequiresMultipleAssociationCheck "
+			+ "(StaticMetadata.g.cpp) reject an element that has a parent; also flagged: " + string.Join(", ", others));
+#endif
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
 	[DataRow("Border")]
 	[DataRow("ContentControl")]
+	[DataRow("Button")]
+	[DataRow("ScrollViewer")]
 	[DataRow("ContentPresenter")]
+	[DataRow("UserControl")]
+	[DataRow("Page")]
+	[DataRow("Viewbox")]
 	[DataRow("Popup")]
-	public async Task When_Content_Property_Gets_A_Child_Of_A_Panel_Then_It_Moves(string kind)
+	[DataRow("ToolTip")]
+	[DataRow("InlineUIContainer")]
+	public async Task When_Content_Property_Gets_A_Child_Of_A_Panel(string kind)
 	{
 		var a = B("a");
 		var x = B("x");
 		var q = new StackPanel { Name = "q", Children = { a, x } };
-		var popup = new Popup();
-		FrameworkElement host = kind switch
-		{
-			"Border" => new Border(),
-			"ContentControl" => new ContentControl(),
-			"ContentPresenter" => new ContentPresenter(),
-			_ => new StackPanel { Children = { popup } },
-		};
-		await Host(q, host);
-
+		FrameworkElement? host = null;
+		Action set;
+		Func<object?> get;
 		switch (kind)
 		{
-			case "Border": ((Border)host).Child = x; break;
-			case "ContentControl": ((ContentControl)host).Content = x; break;
-			case "ContentPresenter": ((ContentPresenter)host).Content = x; break;
-			default: popup.Child = x; popup.IsOpen = true; break;
+			case "Border": { var t = new Border(); host = t; set = () => t.Child = x; get = () => t.Child; break; }
+			case "ContentControl": { var t = new ContentControl(); host = t; set = () => t.Content = x; get = () => t.Content; break; }
+			case "Button": { var t = new Button(); host = t; set = () => t.Content = x; get = () => t.Content; break; }
+			case "ScrollViewer": { var t = new ScrollViewer(); host = t; set = () => t.Content = x; get = () => t.Content; break; }
+			case "ContentPresenter": { var t = new ContentPresenter(); host = t; set = () => t.Content = x; get = () => t.Content; break; }
+			case "UserControl": { var t = new UserControl(); host = t; set = () => t.Content = x; get = () => t.Content; break; }
+			case "Page": { var t = new Page(); host = t; set = () => t.Content = x; get = () => t.Content; break; }
+			case "Viewbox": { var t = new Viewbox(); host = t; set = () => t.Child = x; get = () => t.Child; break; }
+			case "Popup": { var t = new Popup(); set = () => t.Child = x; get = () => t.Child; break; }
+			case "ToolTip": { var t = new ToolTip(); set = () => t.Content = x; get = () => t.Content; break; }
+			default:
+				{
+					var t = new RichTextBlock();
+					host = t;
+					var container = new InlineUIContainer();
+					var paragraph = new Paragraph();
+					paragraph.Inlines.Add(container);
+					t.Blocks.Add(paragraph);
+					set = () => container.Child = x;
+					get = () => container.Child;
+					break;
+				}
 		}
 
+		await (host is null ? Host(q) : Host(q, host));
+
+		AssertPropertyRejects(set);
+
+		Assert.IsNull(get());
+		AssertChildren(q, a, x);
+		AssertParent(q, x);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_Popup_Opens_With_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		await Host(q);
+		var popup = new Popup { XamlRoot = q.XamlRoot };
+
+		AssertPropertyRejects(() => popup.Child = x);
+		popup.IsOpen = true;
 		try
 		{
 			await WindowHelper.WaitForIdle();
-
-			AssertChildren(q, a);
-			if (kind == "Popup")
-			{
-				// A popup's child has no parent for VisualTreeHelper: the popup's panel hosts it.
-				Assert.AreSame(x, popup.Child);
-				await WindowHelper.WaitFor(() => x.IsLoaded, message: "The popup's child is not shown");
-#if HAS_UNO
-				Assert.AreEqual(1, popup.PopupPanel.Children.Count(child => ReferenceEquals(child, x)), "The popup's panel doesn't list the element once");
-#endif
-			}
-			else
-			{
-				AssertListedOnce(x);
-				Assert.IsTrue(IsInside(x, host), "The element is not in its new parent");
-			}
+			Assert.IsNull(popup.Child);
+			AssertChildren(q, x);
+			AssertParent(q, x);
 		}
 		finally
 		{
@@ -712,9 +790,501 @@ public class Given_ElementAlreadyChild
 		}
 	}
 
-	// The selection box shows the selected element while the dropdown is closed, and its item shows it again when it opens.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_Window_Content_Is_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		await Host(q);
+		var window = new Window();
+		try
+		{
+			AssertPropertyRejects(() => window.Content = x);
+
+			Assert.IsNull(window.Content);
+			AssertChildren(q, x);
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[DataRow("Border")]
+	[DataRow("ContentControl")]
+	[DataRow("ContentPresenter")]
+	[DataRow("Viewbox")]
+	[DataRow("Popup")]
+	public async Task When_Content_Moves_To_Another_Element_Of_The_Same_Kind(string kind)
+	{
+		var x = B("x");
+		FrameworkElement h1, h2;
+		Action set;
+		Func<object?> first, second;
+		switch (kind)
+		{
+			case "Border": { var t1 = new Border { Child = x }; var t2 = new Border(); h1 = t1; h2 = t2; set = () => t2.Child = x; first = () => t1.Child; second = () => t2.Child; break; }
+			case "ContentControl": { var t1 = new ContentControl { Content = x }; var t2 = new ContentControl(); h1 = t1; h2 = t2; set = () => t2.Content = x; first = () => t1.Content; second = () => t2.Content; break; }
+			case "ContentPresenter": { var t1 = new ContentPresenter { Content = x }; var t2 = new ContentPresenter(); h1 = t1; h2 = t2; set = () => t2.Content = x; first = () => t1.Content; second = () => t2.Content; break; }
+			case "Viewbox": { var t1 = new Viewbox { Child = x }; var t2 = new Viewbox(); h1 = t1; h2 = t2; set = () => t2.Child = x; first = () => t1.Child; second = () => t2.Child; break; }
+			default: { var t1 = new Popup { Child = x }; var t2 = new Popup(); h1 = new StackPanel { Children = { t1 } }; h2 = new StackPanel { Children = { t2 } }; set = () => t2.Child = x; first = () => t1.Child; second = () => t2.Child; break; }
+		}
+
+		await Host(h1, h2);
+		var parent = VisualTreeHelper.GetParent(x);
+
+		if (kind == "Popup" && _parentOutsideTheTreeLetsGo)
+		{
+			// A closed popup's child is outside the live tree: it lets go, while its property keeps naming the element.
+			set();
+			Assert.AreSame(x, second());
+			Assert.AreSame(x, first());
+			return;
+		}
+
+		AssertPropertyRejects(set);
+
+		Assert.AreSame(x, first());
+		Assert.IsNull(second());
+		Assert.AreSame(parent, VisualTreeHelper.GetParent(x));
+	}
+
+	[TestMethod]
+	[DataRow("Border")]
+	[DataRow("ContentControl")]
+	[DataRow("ContentPresenter")]
+	public async Task When_Content_Is_Set_To_The_Same_Element_Again(string kind)
+	{
+		var x = B("x");
+		FrameworkElement h;
+		Action set;
+		switch (kind)
+		{
+			case "Border": { var t = new Border { Child = x }; h = t; set = () => t.Child = x; break; }
+			case "ContentControl": { var t = new ContentControl { Content = x }; h = t; set = () => t.Content = x; break; }
+			default: { var t = new ContentPresenter { Content = x }; h = t; set = () => t.Content = x; break; }
+		}
+
+		await Host(h);
+		var parent = VisualTreeHelper.GetParent(x);
+
+		set();
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(parent, VisualTreeHelper.GetParent(x));
+	}
+
+	[TestMethod]
+	public async Task When_Moved_After_Leaving_The_Old_Parent()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var p = new StackPanel { Name = "p" };
+		var first = new ContentControl();
+		var second = new ContentControl();
+		await Host(q, p, first, second);
+
+		q.Children.Remove(x);
+		p.Children.Insert(0, x);
+		AssertParent(p, x);
+
+		p.Children.Remove(x);
+		first.Content = x;
+		await WindowHelper.WaitForIdle();
+
+		first.Content = null;
+		second.Content = x;
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(x, second.Content);
+		await WindowHelper.WaitFor(() => x.IsLoaded); // Loaded is raised asynchronously on WinUI.
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static WeakReference PutInThrowawayBorder(UIElement x) => new WeakReference(new Border { Child = x });
+
+	[TestMethod]
+	public async Task When_The_Old_Border_Was_Collected_Then_The_Element_Can_Be_Content()
+	{
+		var x = B("x");
+		var cc = new ContentControl();
+		await Host(cc);
+		var oldParent = PutInThrowawayBorder(x);
+		await CollectOldParent(oldParent);
+
+		cc.Content = x;
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(x, cc.Content);
+		await WindowHelper.WaitFor(() => x.IsLoaded);
+	}
+
+	[TestMethod]
+	public async Task When_Flyout_Content_Is_A_Child_Of_A_Panel_Then_It_Is_Kept()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		await Host(q);
+		var flyout = new Flyout();
+
+		flyout.Content = x;
+
+		Assert.AreSame(x, flyout.Content);
+		AssertChildren(q, x);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_A_Flyout_Opens_With_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var target = new Button { Content = "t" };
+		await Host(q, target);
+		var flyout = new Flyout { Content = x };
+
+		try
+		{
+			AssertPropertyRejects(() => flyout.ShowAt(target));
+		}
+		finally
+		{
+			flyout.Hide();
+			await WindowHelper.WaitForIdle();
+		}
+
+		AssertChildren(q, x);
+		Assert.AreSame(x, flyout.Content);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_A_Flyout_That_Opened_Gets_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var target = new Button { Content = "t" };
+		await Host(q, target);
+		var flyout = new Flyout { Content = B("first") };
+		flyout.ShowAt(target);
+		await WindowHelper.WaitForIdle();
+		flyout.Hide();
+		await WindowHelper.WaitForIdle();
+
+		AssertPropertyRejects(() => flyout.Content = x);
+
+		AssertChildren(q, x);
+	}
+
+	// ---- Bindings ----
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_A_Binding_Source_Is_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var cc = new ContentControl();
+		await Host(q, cc);
+
+		AssertPropertyRejects(() => cc.SetBinding(ContentControl.ContentProperty, new Binding { Source = x }));
+
+		Assert.IsNull(cc.Content);
+		AssertChildren(q, x);
+	}
+
+	// An ElementName source that SetBinding resolves fails SetBinding, as an explicit Source does.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_An_ElementName_Binding_Source_Holds_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var scope = (StackPanel)XamlReader.Load(
+			"""
+			<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<Border x:Name="holder" />
+				<ContentControl x:Name="target" />
+			</StackPanel>
+			""");
+		await Host(q, scope);
+		var holder = (Border)scope.Children[0];
+		var target = (ContentControl)scope.Children[1];
+		holder.Tag = x;
+
+		AssertPropertyRejects(() => target.SetBinding(ContentControl.ContentProperty, new Binding { ElementName = "holder", Path = new PropertyPath("Tag") }));
+		await WindowHelper.WaitForIdle();
+
+		Assert.IsNull(target.Content);
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	// The property takes the element; the template's presenter, which the property is template-bound to, rejects it.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[DataRow("SplitView.Content")]
+	[DataRow("SplitView.Pane")]
+	[DataRow("Expander.Header")]
+	public async Task When_A_Template_Bound_Property_Gets_A_Child_Of_A_Panel(string property)
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var splitView = new SplitView { IsPaneOpen = true };
+		var expander = new Expander();
+		await Host(q, property.StartsWith("SplitView", StringComparison.Ordinal) ? splitView : expander);
+
+		AssertPropertyRejects(() =>
+		{
+			switch (property)
+			{
+				case "SplitView.Content": splitView.Content = x; break;
+				case "SplitView.Pane": splitView.Pane = x; break;
+				default: expander.Header = x; break;
+			}
+		});
+
+		// The property isn't checked itself: it keeps the element, which nothing shows.
+		Assert.AreSame(x, property switch
+		{
+			"SplitView.Content" => splitView.Content,
+			"SplitView.Pane" => splitView.Pane,
+			_ => expander.Header,
+		});
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	// A template binding applied with the template, rather than by the app's setter: nothing throws, the presenter stays
+	// empty and the element stays where it was. WinUI raises the ArgumentException as unhandled there and the app ends
+	// (measured), so Uno logs it as it does other binding errors.
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_A_Template_Applies_With_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		await Host(q);
+		var splitView = new SplitView { IsPaneOpen = true, Content = x };
+
+		((Panel)q.Parent).Children.Add(splitView);
+		await WindowHelper.WaitFor(() => splitView.IsLoaded);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(x, splitView.Content);
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	// A control that hands its content to a part of its template while the template is applied, after the app put that
+	// element in a panel (a control whose template isn't applied yet isn't the element's parent). WinUI's ScrollViewer,
+	// AppBarButton and AppBarToggleButton move the element to the part (measured), and so does Uno.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[DataRow("ScrollViewer")]
+	[DataRow("AppBarButton")]
+	[DataRow("AppBarToggleButton")]
+	public async Task When_A_Template_Part_Takes_Content_That_Is_In_A_Panel(string kind)
+	{
+		var x = B("x");
+		ContentControl control = kind switch
+		{
+			"ScrollViewer" => new ScrollViewer { Content = x },
+			"AppBarButton" => new AppBarButton { Content = x, Label = "L" },
+			_ => new AppBarToggleButton { Content = x, Label = "L" },
+		};
+		var q = new StackPanel { Name = "q" };
+		var root = await Host(q);
+		q.Children.Add(x);
+
+		root.Children.Add(control);
+		await WindowHelper.WaitFor(() => control.IsLoaded && x.IsLoaded, timeoutMS: 3000, message: "The control or its content is not shown");
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(x, control.Content);
+		AssertChildren(q);
+		Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(q), "The panel still shows the element");
+		var presenter = VisualTreeHelper.GetParent(x) as ContentPresenter;
+		Assert.IsNotNull(presenter, "The element is not in a presenter");
+		Assert.AreSame(x, presenter.Content);
+		Assert.AreSame(control, FindAncestor<ContentControl>(presenter));
+	}
+
+	// The same for a part that WinUI fills from the control's code: WinUI raises the ArgumentException as unhandled and the
+	// app ends (measured), so Uno logs it, and the element stays in the panel.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow("TabViewItem")]
+	[DataRow("MediaPlayerElement")]
+	public async Task When_A_Template_Part_Gets_Content_That_Is_In_A_Panel(string kind)
+	{
+		FrameworkElement x;
+		FrameworkElement control;
+		Func<object> held;
+		if (kind == "TabViewItem")
+		{
+			x = B("x");
+			var item = new TabViewItem { Header = x };
+			control = new TabView { TabItems = { item } };
+			held = () => item.Header;
+		}
+		else
+		{
+			x = new MediaTransportControls { Name = "x" };
+			var player = new MediaPlayerElement { Width = 200, Height = 100, AreTransportControlsEnabled = true, TransportControls = (MediaTransportControls)x };
+			control = player;
+			held = () => player.TransportControls;
+		}
+
+		var q = new StackPanel { Name = "q" };
+		var root = await Host(q);
+		q.Children.Add(x);
+
+		root.Children.Add(control);
+		await WindowHelper.WaitFor(() => control.IsLoaded, timeoutMS: 3000, message: "The control is not shown");
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(x, held());
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	// A binding that two targets share: the second one to apply it fails like a direct set, and the binding reports it
+	// rather than throwing.
+	[TestMethod]
+	public async Task When_Two_ContentControls_Bind_To_The_Same_Element()
+	{
+		var x = B("x");
+		var first = new ContentControl();
+		var second = new ContentControl();
+		first.SetBinding(ContentControl.ContentProperty, new Binding());
+		second.SetBinding(ContentControl.ContentProperty, new Binding());
+		var root = new StackPanel { DataContext = x, Children = { first } };
+		WindowHelper.WindowContent = root;
+		await WindowHelper.WaitForLoaded(root, e => e.IsLoaded);
+
+		root.Children.Add(second);
+		await WindowHelper.WaitForIdle();
+
+		Assert.AreSame(x, first.Content);
+		Assert.IsTrue(IsInside(x, first), "The first control doesn't show the element");
+		Assert.IsNull(second.Content);
+	}
+
+	// A binding whose source changes later to an element that already has a parent: the source's change notification
+	// throws, as on WinUI (measured), and the property keeps its old value.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_A_Binding_Updates_To_A_Child_Of_A_Panel()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var cc = new ContentControl();
+		await Host(q, cc);
+		var source = new ValueHolder();
+		cc.SetBinding(ContentControl.ContentProperty, new Binding { Source = source, Path = new PropertyPath(nameof(ValueHolder.Value)) });
+
+		AssertPropertyRejects(() => source.Value = x);
+
+		Assert.IsNull(cc.Content);
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	// The same, after re-applying the binding without a source (as a theme change does for a {ThemeResource}
+	// FallbackValue) made the target throw something else: the source's change notification still throws.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_A_Binding_Updates_To_A_Child_Of_A_Panel_After_Its_Fallback_Threw()
+	{
+		var x = B("x");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var cc = new RejectingContentControl();
+		await Host(q, cc);
+		var binding = new Binding { Path = new PropertyPath(nameof(ValueHolder.Value)), FallbackValue = "fallback" };
+		cc.SetBinding(ContentControl.ContentProperty, binding);
+
+		binding.FallbackValue = RejectingContentControl.Rejected;
+		cc.RejectsFallback = true;
+#if HAS_UNO
+		Assert.ThrowsExactly<InvalidOperationException>(() => cc.GetBindingExpression(ContentControl.ContentProperty).Reapply());
+#endif
+		cc.RejectsFallback = false;
+
+		var source = new ValueHolder();
+		cc.DataContext = source;
+		AssertPropertyRejects(() => source.Value = x);
+
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	private sealed class RejectingContentControl : ContentControl
+	{
+		public const string Rejected = "rejected";
+
+		public bool RejectsFallback { get; set; }
+
+		protected override void OnContentChanged(object oldContent, object newContent)
+		{
+			base.OnContentChanged(oldContent, newContent);
+			if (RejectsFallback && Rejected.Equals(newContent))
+			{
+				throw new InvalidOperationException("The target rejects this value.");
+			}
+		}
+	}
+
+	private sealed class ValueHolder : System.ComponentModel.INotifyPropertyChanged
+	{
+		private object? _value;
+
+		public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+		public object? Value
+		{
+			get => _value;
+			set
+			{
+				_value = value;
+				PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Value)));
+			}
+		}
+	}
+
+	// ---- Uno's own controls that hand an element from one property to another ----
+
+	// A dialog declared in a page is shown again after it was hidden. WinUI shows it in place; Uno shows it in its popup,
+	// so it leaves its host when it is first shown, as before.
+	[TestMethod]
+	public async Task When_A_ContentDialog_In_The_Tree_Is_Shown_Twice()
+	{
+		var dialog = new ContentDialog { Title = "t", Content = "c", CloseButtonText = "x" };
+		var grid = new Grid { Name = "g", Children = { B("a"), dialog } };
+		await Host(grid);
+
+		for (var i = 0; i < 2; i++)
+		{
+			var showing = dialog.ShowAsync();
+			await WindowHelper.WaitFor(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(grid.XamlRoot).Count > 0);
+			dialog.Hide();
+			await showing;
+			await WindowHelper.WaitForIdle();
+		}
+
+		Assert.AreEqual(0, VisualTreeHelper.GetOpenPopupsForXamlRoot(grid.XamlRoot).Count);
+#if WINAPPSDK
+		AssertParent(grid, dialog);
+#endif
+	}
+
+	// The selection box shows the selected element while the dropdown is closed, and its item shows it again when it opens.
+	[TestMethod]
 	public async Task When_A_ComboBox_Shows_A_Selected_Element_Then_It_Is_Listed_Once()
 	{
 		var items = Enumerable.Range(0, 3).Select(i => B("c" + i)).ToArray();
@@ -729,10 +1299,232 @@ public class Given_ElementAlreadyChild
 			AssertListedOnce(items[1]);
 
 			comboBox.IsDropDownOpen = true;
-			await WindowHelper.WaitFor(() => items.All(item => item.IsLoaded), timeoutMS: 3000, message: "An item is not shown in the dropdown");
-			foreach (var item in items)
+			await WaitForEachInItsItem(comboBox, items);
+		}
+		finally
+		{
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// Every item is shown again when the dropdown opens after the selection changed, as on WinUI (measured).
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_A_ComboBox_With_Element_Items_Changes_Its_Selection(bool whileOpen)
+	{
+		var items = Enumerable.Range(0, 4).Select(i => B("c" + i)).ToArray();
+		var comboBox = new ComboBox { ItemsSource = items };
+		await Host(comboBox);
+
+		try
+		{
+			comboBox.SelectedIndex = 1;
+			await WindowHelper.WaitForIdle();
+			comboBox.IsDropDownOpen = true;
+			await WindowHelper.WaitForIdle();
+			if (!whileOpen)
 			{
-				AssertListedOnce(item);
+				comboBox.IsDropDownOpen = false;
+				await WindowHelper.WaitForIdle();
+			}
+
+			comboBox.SelectedIndex = 2;
+			await WindowHelper.WaitForIdle();
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+
+			await WindowHelper.WaitFor(() => items[2].IsLoaded && IsInside(items[2], comboBox), message: "The selected element is not in the selection box");
+			Assert.AreSame(items[2], comboBox.SelectedItem);
+
+			comboBox.IsDropDownOpen = true;
+			await WaitForEachInItsItem(comboBox, items);
+		}
+		finally
+		{
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// The repeater takes the radio buttons that wrapped the old items out of the tree, so they let go of them, and each
+	// item moves to its new radio button. WinUI itself raises 0x800F1000 as unhandled here and the app ends (measured).
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_RadioButtons_Get_Their_Element_Items_Again()
+	{
+		var items = Enumerable.Range(0, 3).Select(i => B("r" + i)).ToArray();
+		var radioButtons = new RadioButtons { ItemsSource = items };
+		await Host(radioButtons);
+		await WindowHelper.WaitFor(() => items.All(item => item.IsLoaded));
+
+		var reversed = items.Reverse().ToArray();
+		radioButtons.ItemsSource = reversed;
+		await WindowHelper.WaitForIdle();
+
+		await WindowHelper.WaitFor(
+			() => Enumerable.Range(0, reversed.Length).All(i => radioButtons.ContainerFromIndex(i) is RadioButton container && FindAncestor<RadioButton>(reversed[i]) == container),
+			message: "An item is not shown by its new RadioButton");
+		foreach (var item in items)
+		{
+			AssertListedOnce(item);
+		}
+	}
+
+	// New containers for the same elements, while the selection box shows one of them.
+	[TestMethod]
+	public Task When_A_ComboBox_Gets_Its_Element_Items_Again() => ComboBoxGetsItsElementsAgain(throughDisplayMemberPath: false);
+
+	// The same with the elements reached through DisplayMemberPath. Uno-only: WinUI shows the path's value through a
+	// template and never places the element (measured).
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public Task When_A_ComboBox_Gets_Its_DisplayMemberPath_Elements_Again() => ComboBoxGetsItsElementsAgain(throughDisplayMemberPath: true);
+
+	private static async Task ComboBoxGetsItsElementsAgain(bool throughDisplayMemberPath)
+	{
+		var elements = Enumerable.Range(0, 3).Select(i => B("c" + i)).ToArray();
+		var items = throughDisplayMemberPath ? elements.Select(e => (object)new ValueHolder { Value = e }).ToArray() : elements;
+		var comboBox = new ComboBox { ItemsSource = items, DisplayMemberPath = throughDisplayMemberPath ? nameof(ValueHolder.Value) : "" };
+		await Host(comboBox);
+
+		try
+		{
+			comboBox.IsDropDownOpen = true;
+			await WindowHelper.WaitForIdle();
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+			comboBox.SelectedIndex = 1;
+			await WindowHelper.WaitForIdle();
+
+			comboBox.ItemsSource = items.ToArray();
+			comboBox.SelectedIndex = 1;
+			await WindowHelper.WaitFor(() => elements[1].IsLoaded && IsInside(elements[1], comboBox), message: "The selected element is not in the selection box");
+
+			comboBox.IsDropDownOpen = true;
+			await WaitForEachInItsItem(comboBox, elements, items);
+		}
+		finally
+		{
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// An item whose DisplayMemberPath points at an element that already has a parent: its container stays empty, the
+	// element stays where it is, and the other containers are prepared. Uno-only: WinUI shows the path's value through a
+	// template and never places the element (measured).
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_A_DisplayMemberPath_Points_At_A_Child_Of_A_Panel(bool afterLoad)
+	{
+		var x = B("x");
+		var z = B("z");
+		var q = new StackPanel { Name = "q", Children = { x } };
+		var items = new ObservableCollection<ValueHolder>();
+		var list = new ListView { Height = 200, DisplayMemberPath = nameof(ValueHolder.Value), ItemsSource = items };
+		if (!afterLoad)
+		{
+			items.Add(new ValueHolder { Value = x });
+			items.Add(new ValueHolder { Value = z });
+		}
+
+		await Host(q, list);
+		if (afterLoad)
+		{
+			items.Add(new ValueHolder { Value = x });
+			items.Add(new ValueHolder { Value = z });
+		}
+
+		await WindowHelper.WaitFor(() => z.IsLoaded, timeoutMS: 3000, message: "The item after the rejected one is not shown");
+
+		Assert.IsTrue(IsInside(z, (UIElement)list.ContainerFromIndex(1)), "The second item's container doesn't show its element");
+		Assert.IsNull(((ContentControl)list.ContainerFromIndex(0)).Content);
+		AssertChildren(q, x);
+		AssertParent(q, x);
+	}
+
+	// With nothing selected, the selection box shows its placeholder, also while the drop-down is open: WinUI's
+	// ComboBox::SetContentPresenter puts the presenter's original content back at index -1. It is visible exactly when
+	// nothing is selected (WinUI also hides it while open).
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_A_ComboBox_Without_A_Selection_Opens_Then_It_Shows_Its_Placeholder()
+	{
+		var comboBox = new ComboBox { ItemsSource = Enumerable.Range(0, 3).Select(i => B("c" + i)).ToArray(), PlaceholderText = "pick" };
+		await Host(comboBox);
+
+		try
+		{
+			comboBox.IsDropDownOpen = true;
+			await WindowHelper.WaitForIdle();
+			AssertShowsPlaceholder(comboBox, UnselectedOpacity(comboBox));
+		}
+		finally
+		{
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+		}
+
+		AssertShowsPlaceholder(comboBox, 1);
+	}
+
+	// A selected element leaves the selection box when the selection is cleared: the box shows its placeholder, and the
+	// element goes back to its drop-down item while it is still an item.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	[DataRow("SelectedIndex", false)]
+	[DataRow("SelectedIndex", true)]
+	[DataRow("SelectedItem", false)]
+	[DataRow("SelectedItem", true)]
+	[DataRow("Remove", false)]
+	[DataRow("Remove", true)]
+	[DataRow("Reset", false)]
+	[DataRow("Reset", true)]
+	public async Task When_A_ComboBox_Selection_Of_An_Element_Is_Cleared(string how, bool whileOpen)
+	{
+		var items = new ObservableCollection<Border>(Enumerable.Range(0, 3).Select(i => B("c" + i)));
+		var comboBox = new ComboBox { ItemsSource = items, PlaceholderText = "pick" };
+		await Host(comboBox);
+		var selected = items[1];
+
+		try
+		{
+			comboBox.IsDropDownOpen = true;
+			await WindowHelper.WaitForIdle();
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+			comboBox.SelectedIndex = 1;
+			await WindowHelper.WaitFor(() => selected.IsLoaded && IsInside(selected, comboBox), message: "The selected element is not in the selection box");
+
+			if (whileOpen)
+			{
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				AssertShowsPlaceholder(comboBox, 0);
+			}
+
+			switch (how)
+			{
+				case "SelectedIndex": comboBox.SelectedIndex = -1; break;
+				case "SelectedItem": comboBox.SelectedItem = null; break;
+				case "Remove": items.Remove(selected); break;
+				// A Reset notification. (A new ItemsSource set while open keeps the index on WinUI, selecting a new item.)
+				default: items.Clear(); break;
+			}
+
+			await WindowHelper.WaitForIdle();
+			AssertShowsPlaceholder(comboBox, UnselectedOpacity(comboBox));
+
+			if (how is "SelectedIndex" or "SelectedItem")
+			{
+				comboBox.IsDropDownOpen = true;
+				await WaitForEachInItsItem(comboBox, items.ToArray());
 			}
 		}
 		finally
@@ -740,6 +1532,95 @@ public class Given_ElementAlreadyChild
 			comboBox.IsDropDownOpen = false;
 			await WindowHelper.WaitForIdle();
 		}
+
+		AssertShowsPlaceholder(comboBox, 1);
+	}
+
+	// The placeholder comes back after a plain item replaced the selected element.
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
+	public async Task When_A_ComboBox_Selection_Goes_From_An_Element_To_A_Plain_Item_Then_Is_Cleared()
+	{
+		var element = B("c0");
+		var comboBox = new ComboBox { ItemsSource = new object[] { element, "plain" }, PlaceholderText = "pick" };
+		await Host(comboBox);
+
+		try
+		{
+			comboBox.SelectedIndex = 0;
+			await WindowHelper.WaitFor(() => element.IsLoaded && IsInside(element, comboBox), message: "The selected element is not in the selection box");
+			comboBox.IsDropDownOpen = true;
+			await WindowHelper.WaitForIdle();
+			AssertShowsPlaceholder(comboBox, 0);
+
+			comboBox.SelectedIndex = 1;
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+			comboBox.SelectedIndex = -1;
+			await WindowHelper.WaitForIdle();
+		}
+		finally
+		{
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+		}
+
+		AssertShowsPlaceholder(comboBox, 1);
+	}
+
+	// Without a selection the placeholder is visible; WinUI also hides it while the drop-down is open, as its popup covers
+	// the box (ComboBox::OnIsDropDownOpenChanged), where Uno's drop-down can leave the box in view.
+	private static double UnselectedOpacity(ComboBox comboBox)
+#if WINAPPSDK
+		=> comboBox.IsDropDownOpen ? 0 : 1;
+#else
+		=> 1;
+#endif
+
+	private static void AssertShowsPlaceholder(ComboBox comboBox, double opacity)
+	{
+		var content = FindDescendant<ContentPresenter>(comboBox, "ContentPresenter") is { } presenter ? presenter.Content : "no presenter";
+		if (content is not TextBlock { Name: "PlaceholderTextBlock" } placeholder)
+		{
+			Assert.Fail($"The selection box shows [{content ?? "null"}], not its placeholder");
+			return;
+		}
+
+		Assert.AreEqual(opacity, placeholder.Opacity, "The placeholder's opacity");
+	}
+
+	// Each element is shown by its own drop-down item, not by the selection box.
+	private static async Task WaitForEachInItsItem(ComboBox comboBox, FrameworkElement[] elements, object[]? items = null)
+	{
+		await WindowHelper.WaitFor(
+			() => elements.Select((element, i) => (element, item: items?[i] ?? element))
+				.All(e => e.element.IsLoaded && comboBox.ContainerFromItem(e.item) is ComboBoxItem container && IsInside(e.element, container)),
+			timeoutMS: 3000,
+			message: "An item is not shown by its drop-down item");
+		foreach (var element in elements)
+		{
+			AssertListedOnce(element);
+		}
+	}
+
+	private static T? FindDescendant<T>(DependencyObject root, string name)
+		where T : FrameworkElement
+	{
+		for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+		{
+			var child = VisualTreeHelper.GetChild(root, i);
+			if (child is T { } match && match.Name == name)
+			{
+				return match;
+			}
+
+			if (FindDescendant<T>(child, name) is { } found)
+			{
+				return found;
+			}
+		}
+
+		return null;
 	}
 
 	private static void AssertListedOnce(UIElement element)
