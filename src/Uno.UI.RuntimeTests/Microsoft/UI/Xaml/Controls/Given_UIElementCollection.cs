@@ -45,6 +45,22 @@ public class Given_UIElementCollection
 
 	[TestMethod]
 	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws: the element is already a child.
+	public async Task When_Set_Same_Element_Then_Stays_Attached()
+	{
+		var panel = await LoadTestPanelAsync();
+		var button = (FrameworkElement)panel.Children[2];
+
+		panel.Children[2] = button;
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreSame(button, panel.Children[2]);
+		Assert.AreSame(panel, VisualTreeHelper.GetParent(button));
+		Assert.IsTrue(button.IsLoaded);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
 	[DataRow(10, 10)]
 	[DataRow(2, 5)]
 	[DataRow(5, 2)]

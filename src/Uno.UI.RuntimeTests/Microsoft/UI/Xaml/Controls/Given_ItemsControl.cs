@@ -817,6 +817,37 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI throws: the element is already a child.
+		public async Task When_Items_Indexer_Set_Same_UIElement_Then_Stays_Attached(bool useListView)
+		{
+			var SUT = useListView ? new ListView() : new ItemsControl();
+			var first = new Button { Content = "first" };
+			SUT.Items.Add(first);
+			SUT.Items.Add(new Button { Content = "second" });
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null, message: "Expected the containers to be realized.");
+
+				SUT.Items[0] = first;
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsNotNull(VisualTreeHelper.GetParent(first), "The element should stay in the visual tree.");
+				Assert.IsTrue(first.IsLoaded);
+				Assert.AreEqual(0, SUT.IndexFromContainer(SUT.ContainerFromItem(first)));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl

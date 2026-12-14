@@ -42,6 +42,12 @@ namespace Microsoft.UI.Xaml.Controls
 			get { return GetAtIndexCore(index); }
 			set
 			{
+				// WinUI throws when the element is already the child at this index; re-parenting it here would detach it.
+				if (ReferenceEquals(GetAtIndexCore(index), value))
+				{
+					return;
+				}
+
 				value.SetParent(_owner);
 
 				var previousItem = SetAtIndexCore(index, value);
