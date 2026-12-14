@@ -33,6 +33,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		/// exists, and an item that starts disabled enters that state before its content is created.
 		/// </summary>
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_Disabled_In_Disabled_ListView_Matches_Standalone()
 		{
@@ -73,6 +74,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		/// enabled item, for the same reason as above.
 		/// </summary>
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_ListViewItem_Locally_Disabled_Matches_Enabled()
 		{
@@ -110,6 +112,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_ListViewItem_Disabled_After_Load_Content_Dimmed()
 		{

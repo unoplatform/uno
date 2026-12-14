@@ -50,8 +50,8 @@ public sealed partial class SvgImageSource_MultiLoad : Page
 		new("Heart (relative)", new Uri("/Assets/Formats/heart.svg", UriKind.Relative)),
 		new("Chef (app-data)", new Uri("ms-appdata:///Local/svg/chef.svg")),
 		new("Bookstack (app-data)", new Uri("ms-appdata:///Local/svg/bookstack.svg")),
-		new("Apple (web)", new Uri("https://raw.githubusercontent.com/unoplatform/uno/56069e83325786e0a652fdedfda7bbd9f0cee224/src/SamplesApp/UITests.Shared/Assets/Formats/apple.svg")),
-		new("Road crossing (web)", new Uri("https://raw.githubusercontent.com/unoplatform/uno/56069e83325786e0a652fdedfda7bbd9f0cee224/src/SamplesApp/UITests.Shared/Assets/Formats/roadcrossing.svg"))
+		new("Apple (web)", new Uri("https://uno-assets.platform.uno/tests/images/apple.svg")),
+		new("Road crossing (web)", new Uri("https://uno-assets.platform.uno/tests/images/road-crossing.svg"))
 	};
 
 	public SampleSvgSource SelectedSource

@@ -22,6 +22,18 @@ dotnet new unoapp -toolkit
 > The Uno Toolkit is demonstrated as a live [Uno Toolkit web app](https://gallery.platform.uno/). It is also available as an [iOS](https://apps.apple.com/us/app/uno-gallery/id1380984680) or [Android](https://play.google.com/store/apps/details?id=com.nventive.uno.ui.demo) app.  
 > The Gallery app is open-source and is [available on GitHub](https://github.com/unoplatform/uno.gallery).  
 
+#### Hot Testing
+
+Turns on the `HotTesting` Uno feature, so tests can be written inside the app with [Uno.HotTesting](https://www.nuget.org/packages/Uno.HotTesting). The tests go in the app project's `Tests` folder and only exist in Debug builds: Release builds leave out both the package and the folder. The Windows (WinAppSDK) target doesn't get it.
+
+This is included by default in the recommended preset, but not in the blank preset.
+
+```dotnetcli
+dotnet new unoapp -hot-testing
+```
+
+You can read more in [Hot Testing in non-optimized builds](xref:Uno.Features.Uno.Sdk#hot-testing-in-non-optimized-builds).
+
 #### .NET MAUI Embedding
 
 Adds support for embedding .NET MAUI controls and third party libraries into an application. This is not included in either the blank or recommended presets.
@@ -43,6 +55,18 @@ dotnet new unoapp -server
 ```
 
 You can read the [server project documentation](xref:Uno.Guides.UsingTheServerProject).
+
+#### Aspire
+
+Adds an [Aspire](https://aspire.dev) AppHost project to the solution. Running it starts the app, and the Server project when there is one, with the Aspire dashboard for their logs, traces and metrics. The app calls the Server by its Aspire name instead of a fixed address.
+
+It needs dependency injection, which `-aspire` turns on, and the desktop or WebAssembly platform, the heads the AppHost starts. Without them, the wizard disables the option and `dotnet new` ignores it. This is not included in either the blank or recommended presets.
+
+```dotnetcli
+dotnet new unoapp -aspire
+```
+
+You can read the [Aspire documentation](xref:Uno.Extensions.Aspire.Overview).
 
 #### PWA Manifest
 

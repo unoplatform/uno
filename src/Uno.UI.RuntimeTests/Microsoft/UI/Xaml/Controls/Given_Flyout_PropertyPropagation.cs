@@ -16,7 +16,7 @@ public class Given_Flyout_PropertyPropagation
 	// WinUI forwards these to the presenter only once during the open sequence (FlyoutBase.PrepareState) and
 	// not on later changes, so this propagation test is Uno-only.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
 	public async Task When_Focus_Properties_Set_On_Flyout_Propagate_To_Content()
 	{
@@ -63,7 +63,7 @@ public class Given_Flyout_PropertyPropagation
 	// is Uno-only. Keep the method visible for test discovery and skip it at runtime on native WinUI
 	// via [PlatformCondition]; only the body is gated with #if so it still compiles on the WinUI build.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
 	public async Task When_Focus_Properties_Set_On_Flyout_Propagate_To_Popup()
 	{

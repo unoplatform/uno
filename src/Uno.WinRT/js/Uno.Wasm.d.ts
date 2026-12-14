@@ -222,7 +222,7 @@ declare namespace Uno.UI.Dispatching {
     class NativeDispatcher {
         static _dispatcherCallback: any;
         static _isReady: boolean;
-        static init(): void;
+        static initialize(): void;
         static WakeUp(force: boolean): void;
     }
 }
