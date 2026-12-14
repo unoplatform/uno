@@ -75,8 +75,9 @@ internal sealed partial class ManagedGeometry
 		var dashes = hasDashes ? NormalizeDashes(style.DashArray!) : null;
 		var dashOffset = style.DashOffset;
 
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;

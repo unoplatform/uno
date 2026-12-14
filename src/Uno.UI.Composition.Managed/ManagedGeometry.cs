@@ -45,8 +45,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			if (_segmentCount < 0)
 			{
 				var n = 0;
-				foreach (var contour in Contours)
+				for (var ci = 0; ci < Contours.Count; ci++)
 				{
+					var contour = Contours[ci];
 					n += contour.Segments.Length;
 				}
 				_segmentCount = n;
@@ -60,8 +61,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 	{
 		get
 		{
-			foreach (var contour in Contours)
+			for (var ci = 0; ci < Contours.Count; ci++)
 			{
+				var contour = Contours[ci];
 				if (contour.Segments.Length > 0)
 				{
 					return false;
@@ -102,8 +104,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 
 		var outlines = new List<Vector2[]>(Contours.Count);
 		var pts = new List<Vector2>();
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -308,8 +311,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 
 	public void StreamSegments(IGeometrySink sink)
 	{
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -341,8 +345,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 	{
 		var polylines = new List<(Vector2[] Points, float StartLength)>();
 		var total = 0f;
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -432,8 +437,10 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			if (p.Y > maxY) { maxY = p.Y; }
 		}
 
-		foreach (var contour in Contours)
+		Span<Vector2> extrema = stackalloc Vector2[4];
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -452,7 +459,11 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 				{
 					// Tight bounds of a cubic: endpoints plus the axis extrema (roots of the derivative).
 					Include(seg.End);
-					IncludeCubicExtrema(current, seg.C1, seg.C2, seg.End, Include);
+					var count = CubicExtrema(current, seg.C1, seg.C2, seg.End, extrema);
+					for (var i = 0; i < count; i++)
+					{
+						Include(extrema[i]);
+					}
 				}
 
 				current = seg.End;
@@ -462,8 +473,11 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 		return hasPoint ? new Rect(minX, minY, maxX - minX, maxY - minY) : default;
 	}
 
-	private static void IncludeCubicExtrema(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, Action<Vector2> include)
+	// The points of the cubic where it turns in x or y, strictly inside it; at most two per axis.
+	private static int CubicExtrema(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, Span<Vector2> extrema)
 	{
+		var count = 0;
+		Span<float> roots = stackalloc float[2];
 		for (var axis = 0; axis < 2; axis++)
 		{
 			float c0 = axis == 0 ? p0.X : p0.Y;
@@ -476,17 +490,20 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			float b = 2 * (c0 - 2 * c1 + c2);
 			float c = c1 - c0;
 
-			foreach (var t in SolveQuadratic(a, b, c))
+			var rootCount = SolveQuadratic(a, b, c, roots);
+			for (var i = 0; i < rootCount; i++)
 			{
-				if (t > 0 && t < 1)
+				if (roots[i] is > 0 and < 1)
 				{
-					include(EvaluateCubic(p0, p1, p2, p3, t));
+					extrema[count++] = EvaluateCubic(p0, p1, p2, p3, roots[i]);
 				}
 			}
 		}
+
+		return count;
 	}
 
-	private static IEnumerable<float> SolveQuadratic(float a, float b, float c)
+	private static int SolveQuadratic(float a, float b, float c, Span<float> roots)
 	{
 		// "Almost linear" has to be measured against b, not an absolute epsilon: these coefficients are in
 		// pixels, so a symmetric curve whose a cancels to a few millionths still clears any fixed threshold
@@ -495,16 +512,17 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 		{
 			if (MathF.Abs(b) > 1e-12f)
 			{
-				yield return -c / b;
+				roots[0] = -c / b;
+				return 1;
 			}
 
-			yield break;
+			return 0;
 		}
 
 		var disc = b * b - 4 * a * c;
 		if (disc < 0)
 		{
-			yield break;
+			return 0;
 		}
 
 		// The stable pair: taking the root whose numerator would cancel as c/q instead of (-b +/- sqrt)/2a.
@@ -512,11 +530,14 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 		// extremum sits at t = 0.5, which is how a symmetric bulge vanished from the bounds.
 		var sqrt = MathF.Sqrt(disc);
 		var q = -0.5f * (b + (b < 0f ? -sqrt : sqrt));
-		yield return q / a;
+		roots[0] = q / a;
 		if (MathF.Abs(q) > 1e-30f)
 		{
-			yield return c / q;
+			roots[1] = c / q;
+			return 2;
 		}
+
+		return 1;
 	}
 
 	internal static Vector2 EvaluateCubic(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)

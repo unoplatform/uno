@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using Windows.Foundation;
 
 namespace Uno.UI.Composition.Drawing;
 
@@ -60,7 +61,15 @@ internal sealed partial class ManagedGeometry
 					// Difference / Xor of rectangles is generally not a rectangle — use the general path.
 			}
 		}
-		else if (mode == GeometryCombineMode.Intersect && (aIsRect || bIsRect))
+
+		// Answers the bounds settle without any edge work: shadow silhouettes clip content that mostly sits wholly
+		// inside its clip or wholly apart from what it is combined with. Sharing an operand is safe, as in Transform.
+		if (TryCombineByBounds(b, mode, aIsRect ? new Rect(al, at, ar - al, ab - at) : default(Rect?), bIsRect ? new Rect(bl, bt, br - bl, bb - bt) : default(Rect?)) is { } settled)
+		{
+			return settled;
+		}
+
+		if (mode == GeometryCombineMode.Intersect && (aIsRect || bIsRect))
 		{
 			// Intersecting an arbitrary geometry with a rectangle (e.g. a rounded-corner border clip, or content,
 			// clipped by a layout rect) is O(n) Sutherland–Hodgman clipping — no all-pairs edge intersection.
@@ -90,12 +99,83 @@ internal sealed partial class ManagedGeometry
 		var scratch = OverlayScratch.Rent();
 		try
 		{
-			return new ManagedGeometry(Reassemble(scratch, Overlay(scratch, polysA, a.FillRule, polysB, b.FillRule, mode)), GeometryFillRule.NonZero);
+			var outlines = new List<Vector2[]>();
+			var result = new ManagedGeometry(Reassemble(scratch, Overlay(scratch, polysA, a.FillRule, polysB, b.FillRule, mode), outlines), GeometryFillRule.NonZero);
+			// The result is already a polygon on the snap grid, so it carries its own flattening: a silhouette
+			// unioned shape by shape is then never flattened again as the next union's operand.
+			result._flattenedOutlines = new FlattenedAt<Vector2[][]>(scale, outlines.ToArray());
+			result._flattenedSnapped = new FlattenedAt<List<Vector2[]>>(scale, outlines);
+			return result;
 		}
 		finally
 		{
 			scratch.Return();
 		}
+	}
+
+	private IGeometry? TryCombineByBounds(ManagedGeometry b, GeometryCombineMode mode, Rect? aRect, Rect? bRect)
+	{
+		if (IsEmpty || b.IsEmpty)
+		{
+			return null;
+		}
+
+		var (aBounds, bBounds) = (Bounds, b.Bounds);
+		if (aBounds.Right <= bBounds.Left || bBounds.Right <= aBounds.Left || aBounds.Bottom <= bBounds.Top || bBounds.Bottom <= aBounds.Top)
+		{
+			switch (mode)
+			{
+				case GeometryCombineMode.Intersect:
+					return new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero);
+				case GeometryCombineMode.Difference:
+					return this;
+				default:
+					// A closed contour adds no winding outside its bounds, so apart they fill exactly what each did alone.
+					// Operands that only touch stay with the general path, which merges the shared edge instead of
+					// leaving two antialiased edges meeting there.
+					var apart = aBounds.Right < bBounds.Left || bBounds.Right < aBounds.Left || aBounds.Bottom < bBounds.Top || bBounds.Bottom < aBounds.Top;
+					if (!apart || FillRule != b.FillRule)
+					{
+						return null;
+					}
+					var contours = new ManagedContour[Contours.Count + b.Contours.Count];
+					for (var i = 0; i < Contours.Count; i++)
+					{
+						contours[i] = Contours[i];
+					}
+					for (var i = 0; i < b.Contours.Count; i++)
+					{
+						contours[Contours.Count + i] = b.Contours[i];
+					}
+					return new ManagedGeometry(contours, FillRule);
+			}
+		}
+
+		if (bRect is { } br && Contains(br, aBounds))
+		{
+			return mode switch
+			{
+				GeometryCombineMode.Intersect => this,
+				GeometryCombineMode.Difference => new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero),
+				GeometryCombineMode.Union => b,
+				_ => null,
+			};
+		}
+
+		if (aRect is { } ar && Contains(ar, bBounds))
+		{
+			return mode switch
+			{
+				GeometryCombineMode.Intersect => b,
+				GeometryCombineMode.Union => this,
+				_ => null,
+			};
+		}
+
+		return null;
+
+		static bool Contains(Rect outer, Rect inner)
+			=> inner.Left >= outer.Left && inner.Top >= outer.Top && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
 	}
 
 	/// <summary>
@@ -333,10 +413,22 @@ internal sealed partial class ManagedGeometry
 
 		var result = new List<Vector2[]>();
 		var pts = t_snapped ??= new List<Vector2>();
-		foreach (var outline in GetFlattenedClosedOutlines(scale))
+		// Flattened straight into the scratch rather than through GetFlattenedClosedOutlines, whose cached arrays an
+		// operand that only lives for one combine would never read again.
+		var flat = t_flat ??= new List<Vector2>();
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
+			if (contour.Segments.Length == 0)
+			{
+				continue;
+			}
+
+			flat.Clear();
+			flat.Add(contour.Start);
+			FlattenInto(contour, includeImplicitClose: true, flat, scale);
 			pts.Clear();
-			foreach (var p in outline)
+			foreach (var p in flat)
 			{
 				var s = Snap(p);
 				if (pts.Count == 0 || pts[^1] != s)
@@ -356,13 +448,13 @@ internal sealed partial class ManagedGeometry
 	}
 
 	[ThreadStatic]
-	private static List<Vector2>? t_snapped;
+	private static List<Vector2>? t_snapped, t_flat;
 
 	private static Vector2 Snap(Vector2 p)
 		=> new(MathF.Round(p.X * SnapScale) / SnapScale, MathF.Round(p.Y * SnapScale) / SnapScale);
 
 	/// <summary>Walks kept directed edges back into closed contours, matching endpoints by snapped key.</summary>
-	private static List<ManagedContour> Reassemble(OverlayScratch s, List<(Vector2 A, Vector2 B)> edges)
+	private static List<ManagedContour> Reassemble(OverlayScratch s, List<(Vector2 A, Vector2 B)> edges, List<Vector2[]> outlines)
 	{
 		var bySource = s.BySource;
 		var used = s.Used(edges.Count);
@@ -413,6 +505,10 @@ internal sealed partial class ManagedGeometry
 				}
 
 				contours.Add(new ManagedContour(loop[0], segments, closed: true));
+				var outline = new Vector2[loop[^1] == loop[0] ? loop.Count : loop.Count + 1];
+				loop.CopyTo(outline);
+				outline[^1] = loop[0];
+				outlines.Add(outline);
 			}
 		}
 

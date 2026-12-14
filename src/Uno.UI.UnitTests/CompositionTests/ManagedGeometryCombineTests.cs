@@ -25,6 +25,46 @@ public class ManagedGeometryCombineTests
 
 	private static IGeometry Empty() => _factory.CreatePathBuilder().Build();
 
+	private static IGeometry Triangle(float x, float y, float size)
+	{
+		var b = _factory.CreatePathBuilder();
+		b.MoveTo(new Vector2(x, y));
+		b.LineTo(new Vector2(x + size, y));
+		b.LineTo(new Vector2(x, y + size));
+		b.Close();
+		return b.Build();
+	}
+
+	[TestMethod]
+	public void When_Shape_Inside_Rect_Then_Intersect_Is_The_Shape_And_Difference_Is_Empty()
+	{
+		var triangle = Triangle(10, 10, 20);
+		var clip = Rect(0, 0, 100, 100);
+
+		var intersect = triangle.Combine(clip, GeometryCombineMode.Intersect);
+		Assert.IsTrue(intersect.FillContains(new Vector2(12, 12)));
+		Assert.IsFalse(intersect.FillContains(new Vector2(28, 28)), "Intersect must keep the shape, not the rect");
+		Assert.AreEqual(triangle.Bounds, intersect.Bounds);
+
+		Assert.IsTrue(triangle.Combine(clip, GeometryCombineMode.Difference).IsEmpty);
+		Assert.IsTrue(clip.Combine(triangle, GeometryCombineMode.Union).FillContains(new Vector2(80, 80)));
+	}
+
+	[TestMethod]
+	public void When_Shapes_Apart_Then_Union_Fills_Both_And_Intersect_Is_Empty()
+	{
+		var a = Triangle(0, 0, 10);
+		var b = Triangle(50, 50, 10);
+
+		var union = a.Combine(b, GeometryCombineMode.Union);
+		Assert.IsTrue(union.FillContains(new Vector2(2, 2)));
+		Assert.IsTrue(union.FillContains(new Vector2(52, 52)));
+		Assert.IsFalse(union.FillContains(new Vector2(30, 30)));
+
+		Assert.IsTrue(a.Combine(b, GeometryCombineMode.Intersect).IsEmpty);
+		Assert.IsTrue(a.Combine(b, GeometryCombineMode.Difference).FillContains(new Vector2(2, 2)));
+	}
+
 	[TestMethod]
 	public void When_Difference_Empty_Minus_B_Is_Empty()
 	{

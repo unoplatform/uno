@@ -94,12 +94,10 @@ internal sealed class ManagedPathBuilder : IPathBuilder, IPrimitiveGeometryBuild
 		var r = (float)rect.Right;
 		var b = (float)rect.Bottom;
 		_start = new Vector2(l, t);
-		_segments = new List<ManagedPathSegment>
-		{
-			ManagedPathSegment.Line(new Vector2(r, t)),
-			ManagedPathSegment.Line(new Vector2(r, b)),
-			ManagedPathSegment.Line(new Vector2(l, b)),
-		};
+		_segments = RentSegments();
+		_segments.Add(ManagedPathSegment.Line(new Vector2(r, t)));
+		_segments.Add(ManagedPathSegment.Line(new Vector2(r, b)));
+		_segments.Add(ManagedPathSegment.Line(new Vector2(l, b)));
 		FlushContour(closed: true);
 		_pureRoundRect = wasEmpty ? new RoundRectangle { Rect = rect } : null;
 	}
