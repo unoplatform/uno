@@ -4,6 +4,8 @@
 
 #nullable enable
 
+using System;
+
 namespace Microsoft.UI.Xaml.Media.Animation;
 
 // TODO Uno specific: CTimelineGroup has no public counterpart; Storyboard is its only Uno subclass. m_pChild is Children.
@@ -102,7 +104,14 @@ partial class Storyboard
 		// Notify children
 		foreach (var pTimeline in Children.Items)
 		{
-			pTimeline.FinalizeIteration();
+			try
+			{
+				pTimeline.FinalizeIteration();
+			}
+			catch (Exception)
+			{
+				// IGNOREHR
+			}
 		}
 
 		// Release the target object.  In the case of an explicitly set target,
@@ -117,9 +126,22 @@ partial class Storyboard
 		base.OnAddToTimeManager();
 
 		// Notify children
+		Exception? childException = null;
 		foreach (var pTimeline in Children.Items)
 		{
-			pTimeline.OnAddToTimeManager();
+			try
+			{
+				pTimeline.OnAddToTimeManager();
+			}
+			catch (Exception e)
+			{
+				childException = e;
+			}
+		}
+
+		if (childException is not null)
+		{
+			global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(childException);
 		}
 	}
 
@@ -128,9 +150,22 @@ partial class Storyboard
 		base.OnRemoveFromTimeManager();
 
 		// Notify children
+		Exception? childException = null;
 		foreach (var pTimeline in Children.Items)
 		{
-			pTimeline.OnRemoveFromTimeManager();
+			try
+			{
+				pTimeline.OnRemoveFromTimeManager();
+			}
+			catch (Exception e)
+			{
+				childException = e;
+			}
+		}
+
+		if (childException is not null)
+		{
+			global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(childException);
 		}
 	}
 

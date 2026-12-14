@@ -21,7 +21,12 @@ partial class Storyboard : IAdditionalChildrenProvider
 	/// <summary>
 	/// Sets the value of the Storyboard.TargetName XAML attached property for a target element.
 	/// </summary>
-	public static void SetTargetName(Timeline element, string name) => element.SetValue(TargetNameProperty, name);
+	public static void SetTargetName(Timeline element, string name)
+	{
+		// CTimeline::SetValue checks before the value is stored.
+		element.CheckCanBeModified();
+		element.SetValue(TargetNameProperty, name);
+	}
 
 	/// <summary>
 	/// Identifies the Storyboard.TargetName XAML attached property.
@@ -45,7 +50,12 @@ partial class Storyboard : IAdditionalChildrenProvider
 	/// <summary>
 	/// Sets the value of the Storyboard.TargetProperty XAML attached property for a target element.
 	/// </summary>
-	public static void SetTargetProperty(Timeline element, string path) => element.SetValue(TargetPropertyProperty, path);
+	public static void SetTargetProperty(Timeline element, string path)
+	{
+		// CTimeline::SetValue checks before the value is stored.
+		element.CheckCanBeModified();
+		element.SetValue(TargetPropertyProperty, path);
+	}
 
 	/// <summary>
 	/// Identifies the Storyboard.TargetProperty XAML attached property.
@@ -62,6 +72,7 @@ partial class Storyboard : IAdditionalChildrenProvider
 			new FrameworkPropertyMetadata(string.Empty, OnTargetingPropertyChanged));
 
 	// CTimeline::SetValue: these properties can't be modified unless the root Storyboard is stopped.
+	// TODO Uno specific: covers the values that don't come through the accessors (bindings, styles); those are stored before the check.
 	private static void OnTargetingPropertyChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
 	{
 		if (sender is Timeline timeline)

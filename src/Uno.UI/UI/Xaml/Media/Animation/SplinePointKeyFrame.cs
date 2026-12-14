@@ -11,8 +11,10 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 /// </summary>
 public partial class SplinePointKeyFrame : PointKeyFrame
 {
+	// CSplinePointKeyFrame::Create
 	public SplinePointKeyFrame()
 	{
+		KeySpline = new KeySpline();
 	}
 
 	/// <summary>

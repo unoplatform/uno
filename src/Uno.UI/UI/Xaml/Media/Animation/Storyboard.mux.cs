@@ -762,27 +762,33 @@ partial class Storyboard
 
 		if (!wasStopped)
 		{
-			storyboard.StopCore();
+			IgnoreFailure(storyboard.StopCore);
 		}
 
 		modifyFunc();
 
 		if (!wasStopped || forceStart)
 		{
-			try
-			{
-				storyboard.BeginCore();
-			}
-			catch (InvalidOperationException)
-			{
-			}
+			IgnoreFailure(storyboard.BeginCore);
 		}
 
-		storyboard.SeekAlignedToLastTick(currentTime);
+		IgnoreFailure(() => storyboard.SeekAlignedToLastTick(currentTime));
 
 		if (wasPaused)
 		{
-			storyboard.PauseCore();
+			IgnoreFailure(storyboard.PauseCore);
+		}
+
+		// MICROSOFT_TELEMETRY_ASSERT_HR: the failure is only reported.
+		static void IgnoreFailure(Action action)
+		{
+			try
+			{
+				action();
+			}
+			catch (Exception)
+			{
+			}
 		}
 	}
 
