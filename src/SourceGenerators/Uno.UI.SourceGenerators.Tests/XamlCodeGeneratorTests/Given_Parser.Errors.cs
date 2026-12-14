@@ -697,7 +697,7 @@ public partial class Given_Parser
 		test.ExpectedDiagnostics.Add(
 			DiagnosticResult.CompilerError("UXAML0001")
 				.WithSpan("//Project/0/MainPage.xaml", 8, 36, 8, 36)
-				.WithArguments("Member 'IsEnabled' is set more than once on this element (by 'not_win:IsEnabled' and 'desktop:IsEnabled'). [Line: 8 Position: 36]"));
+				.WithArguments("The property 'IsEnabled' is set more than once (by 'not_win:IsEnabled' and 'desktop:IsEnabled'). [Line: 8 Position: 36]"));
 
 		await test.RunAsync();
 	}

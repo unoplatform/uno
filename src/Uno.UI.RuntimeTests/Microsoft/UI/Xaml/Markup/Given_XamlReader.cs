@@ -291,6 +291,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
+		public void When_DuplicateProperty_TreeIsNotMaterialized()
+		{
+			Given_XamlReader_ThrowingControl.ConstructedCount = 0;
+
+			var ex = Assert.ThrowsExactly<XamlParseException>(() => XamlHelper.LoadXaml<ContentControl>("""
+				<ContentControl Content="Hello" xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup">
+					<local:Given_XamlReader_ThrowingControl />
+				</ContentControl>
+			"""));
+
+			Assert.AreEqual(0, Given_XamlReader_ThrowingControl.ConstructedCount, "No object of an invalid tree should be created");
+			StringAssert.Contains(ex.Message, "'Content' is set more than once");
+			Assert.IsFalse(ex.Message.Contains("Multiple exceptions"), ex.Message);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
+		public void When_DuplicateProperty_UserTypeNamedLikeTemplate()
+		{
+			var ex = Assert.ThrowsExactly<XamlParseException>(() => XamlHelper.LoadXaml<ContentControl>("""
+				<ContentControl xmlns:local="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup.LookAlikes">
+					<local:DataTemplate Content="Hello">
+						<TextBlock Text="World" />
+					</local:DataTemplate>
+				</ContentControl>
+			"""), "Only real templates are exempt, not types sharing their name");
+
+			StringAssert.Contains(ex.Message, "'Content' is set more than once");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/17563")]
 		public void When_TextBlock_TextAttribute_AndLiteralContent_NoDuplicate()
 		{
 			// WinUI maps the [ContentProperty] of TextBlock to Inlines: the Text="..." attribute and the
@@ -1389,6 +1421,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 
 	}
 
+	public class Given_XamlReader_ThrowingControl : Control
+	{
+		public static int ConstructedCount { get; set; }
+
+		public Given_XamlReader_ThrowingControl()
+		{
+			ConstructedCount++;
+			throw new InvalidOperationException("Should not be constructed");
+		}
+	}
+
 	public class Given_XamlReader_CustomResDict : ResourceDictionary
 	{
 		public ResourceDictionary MemberDict { get; set; } = new();
@@ -1501,6 +1544,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup
 			[UnconditionalSuppressMessage("Trimming", "IL2082", Justification = "TODO;")]
 			static object CreateInstance(Type type) => Activator.CreateInstance(type);
 		}
+	}
+}
+
+namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Markup.LookAlikes
+{
+	public class DataTemplate : Microsoft.UI.Xaml.Controls.ContentControl
+	{
 	}
 }
 #endif
