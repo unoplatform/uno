@@ -1389,12 +1389,6 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 							horizontalOffset = Math.Max(availableWindowRect.X, horizontalOffset);
 						}
 					}
-
-					// Like WinUI's final "nudge the popup into view" step: a presenter centered or right-aligned on a point near the left edge is moved into the available area
-					if (presenterSize.Width <= availableWindowRect.Width && horizontalOffset < availableWindowRect.X)
-					{
-						horizontalOffset = availableWindowRect.X;
-					}
 				}
 				else
 				{
@@ -1457,6 +1451,46 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				// Uno TODO: scrap PlacementPopupPanel and rely on setting Popup.HOffset/VOffset
 				//m_tpPopup.HorizontalOffset = horizontalOffset;
 				//m_tpPopup.VerticalOffset = verticalOffset;
+			}
+
+			// Now we'll nudge the popup into view, as long as it fits in the available area
+			if (presenterSize.Width <= availableWindowRect.Width)
+			{
+				// In RTL, the horizontal offset represents the top-right corner instead of the top-left corner
+				if (flowDirection == FlowDirection.RightToLeft)
+				{
+					if (horizontalOffset - presenterSize.Width < availableWindowRect.X)
+					{
+						horizontalOffset = availableWindowRect.X + presenterSize.Width;
+					}
+					else if (horizontalOffset > availableWindowRect.X + availableWindowRect.Width)
+					{
+						horizontalOffset = availableWindowRect.X + availableWindowRect.Width;
+					}
+				}
+				else
+				{
+					if (horizontalOffset < availableWindowRect.X)
+					{
+						horizontalOffset = availableWindowRect.X;
+					}
+					else if (horizontalOffset + presenterSize.Width > availableWindowRect.X + availableWindowRect.Width)
+					{
+						horizontalOffset = availableWindowRect.X + availableWindowRect.Width - presenterSize.Width;
+					}
+				}
+			}
+
+			if (presenterSize.Height <= availableWindowRect.Height)
+			{
+				if (verticalOffset < availableWindowRect.Y)
+				{
+					verticalOffset = availableWindowRect.Y;
+				}
+				else if (verticalOffset + presenterSize.Height > availableWindowRect.Y + availableWindowRect.Height)
+				{
+					verticalOffset = availableWindowRect.Y + availableWindowRect.Height - presenterSize.Height;
+				}
 			}
 
 			double leftMostEdge = (flowDirection == FlowDirection.LeftToRight) ? horizontalOffset : horizontalOffset - presenterSize.Width;
