@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// adapter, in place of the iOS Xamarin.UITest suite that can no longer drive the Skia app.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 public class Given_MobileAccessibilityTemplatedIds
 {
 	private static readonly string[] Items = { "Item01", "Item02", "Item03" };

@@ -32,7 +32,7 @@
                                         <Border BorderBrush="Red" BorderThickness="2">
                                             <StackPanel>
                                                 <TextBlock Text="Someone must have been telling lies about Josef K., he knew he had done nothing wrong but, one morning, he was arrested." TextWrapping="Wrap" />
-                                                <Image Source="http://i.imgur.com/llYoW9Z.jpg" Stretch="Uniform" />
+                                                <Image Source="https://uno-assets.platform.uno/tests/images/tree-under-clouds.jpg" Stretch="Uniform" />
                                             </StackPanel>
                                         </Border>
                                     </ContentControl.Content>
