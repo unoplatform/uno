@@ -92,6 +92,28 @@ partial class TimeManager
 
 	internal uint FrameTickCount { get; private set; }
 
+	/// <summary>
+	/// Whether something still has to progress while no frame is produced (a hidden or minimized window): a timeline that
+	/// ends, which must complete on time, or a deferred operation. A timeline that never ends waits for the frames instead.
+	/// </summary>
+	internal bool NeedsTickWithoutFrames()
+	{
+		if (Uno.UI.Xaml.Core.CoreServices.Instance.HasDeferredAnimationOperations)
+		{
+			return true;
+		}
+
+		for (var node = m_pTimelineListHead; node is not null; node = node.m_pNextNoRef)
+		{
+			if (node.m_pTimeline is { } timeline && timeline.IsInActiveState() && timeline.IsFinite())
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private sealed class RootTimeline : Timeline
 	{
 	}
@@ -135,6 +157,9 @@ partial class TimeManager
 
 		private void RequestImmediateFrame()
 		{
+			// Also when a frame is already requested: the timer stops while only endless timelines run.
+			EnsureFallbackTimer();
+
 			if (_isFrameRequested)
 			{
 				return;
@@ -147,8 +172,6 @@ partial class TimeManager
 				_isSubscribed = true;
 				Compositor.GetSharedCompositor().FrameTicks.FrameStarting += OnFrameStarting;
 			}
-
-			EnsureFallbackTimer();
 		}
 
 		private void OnFrameStarting(object? sender, long timestamp) => Tick(timestamp / (double)TimeSpan.TicksPerSecond);
@@ -193,6 +216,12 @@ partial class TimeManager
 			var now = GetCurrentClockTimeInSeconds();
 			if (now - _lastTickRealTime >= FallbackTickIntervalInSeconds)
 			{
+				if (!_owner.NeedsTickWithoutFrames())
+				{
+					sender.Stop();
+					return;
+				}
+
 				Tick(now);
 
 				// Not part of a frame: there is no layout pass to follow.
