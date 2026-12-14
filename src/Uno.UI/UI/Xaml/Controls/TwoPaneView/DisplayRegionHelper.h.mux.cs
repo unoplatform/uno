@@ -8,7 +8,7 @@ using Windows.Foundation;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-internal partial class DisplayRegionHelper
+partial class DisplayRegionHelper
 {
 	private bool m_simulateDisplayRegions = false;
 	private TwoPaneViewMode m_simulateMode = TwoPaneViewMode.SinglePane;

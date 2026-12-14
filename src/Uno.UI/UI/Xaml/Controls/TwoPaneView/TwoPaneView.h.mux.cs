@@ -5,12 +5,10 @@
 #nullable enable
 
 using Uno.Disposables;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-public partial class TwoPaneView
+partial class TwoPaneView
 {
 	private const double c_defaultMinWideModeWidth = 641.0;
 	private const double c_defaultMinTallModeHeight = 641.0;

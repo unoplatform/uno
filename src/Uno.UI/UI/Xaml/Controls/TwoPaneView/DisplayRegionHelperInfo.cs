@@ -16,7 +16,7 @@ internal struct DisplayRegionHelperInfo
 	public DisplayRegionHelperInfo()
 	{
 		Mode = TwoPaneViewMode.SinglePane;
-		Regions = new Rect[c_maxRegions]; ;
+		Regions = new Rect[c_maxRegions];
 	}
 
 	public TwoPaneViewMode Mode { get; set; }
