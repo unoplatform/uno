@@ -1510,4 +1510,34 @@ public class Given_ListBox
 		var items = sut.SelectedItems.Select(item => sut.Items.IndexOf(item)).OrderBy(i => i).ToArray();
 		CollectionAssert.AreEqual(expected, items, $"SelectedItems: [{string.Join(",", items)}]");
 	}
+
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	public async Task When_Item_Clicked_Then_SelectionChanged_Can_Read_SelectedItems()
+	{
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = new[] { "a", "b", "c" } };
+		List<string> seen = new();
+		sut.SelectionChanged += (s, e) => seen.Add(string.Join(",", ((ListBox)s).SelectedItems));
+
+		try
+		{
+			await UITestHelper.Load(sut);
+			Assert.IsNotNull(sut.ContainerFromIndex(2), "Default template must realize the items.");
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+			mouse.Press(((ListBoxItem)sut.ContainerFromIndex(1)).GetAbsoluteCenter());
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { "b" }, seen);
+			CollectionAssert.AreEqual(new[] { "b" }, sut.SelectedItems.ToArray());
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
