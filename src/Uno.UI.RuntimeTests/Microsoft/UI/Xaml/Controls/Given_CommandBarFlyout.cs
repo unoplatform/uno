@@ -345,7 +345,7 @@ public class Given_CommandBarFlyout
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27295")]
 	// WinUI's toggle template top-aligns the icon in NoPrimaryLabels (microsoft/microsoft-ui-xaml#10581).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_No_Primary_Labels_Toggle_Icons_Align_With_Button_Icons()
 	{
 		var appBarButton = new AppBarButton { Icon = new SymbolIcon(Symbol.Cut) };
