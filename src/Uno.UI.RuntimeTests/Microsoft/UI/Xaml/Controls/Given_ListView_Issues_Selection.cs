@@ -894,4 +894,54 @@ public class Given_ListView_Issues_Selection
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno.extensions/issues/2785")]
+	[DataRow(ListViewSelectionMode.Multiple)]
+	[DataRow(ListViewSelectionMode.Extended)]
+	public async Task When_Items_Clicked_Bottom_Up_Then_All_Stay_Selected(ListViewSelectionMode mode)
+	{
+		try
+		{
+			var items = MakeItems(3);
+			var lv = await Host(new ListView { Width = 200, Height = 400, SelectionMode = mode, ItemsSource = items });
+			var modifiers = mode == ListViewSelectionMode.Extended ? global::Windows.System.VirtualKeyModifiers.Control : global::Windows.System.VirtualKeyModifiers.None;
+			List<string> log = new();
+			lv.SelectionChanged += (s, e) => log.Add(Format(e));
+
+			var injector = Windows.UI.Input.Preview.Injection.InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			async Task Click(int index)
+			{
+				mouse.Press(((ListViewItem)lv.ContainerFromIndex(index)).GetAbsoluteCenter(), modifiers);
+				mouse.Release(modifiers);
+				await WindowHelper.WaitForIdle();
+			}
+
+			await Click(2);
+			await Click(1);
+			CollectionAssert.AreEquivalent(new[] { "I1", "I2" }, lv.SelectedItems.Cast<string>().ToArray());
+			CollectionAssert.AreEqual(new[] { "+[I2] -[]", "+[I1] -[]" }, log);
+
+			await Click(0);
+			CollectionAssert.AreEquivalent(new[] { "I0", "I1", "I2" }, lv.SelectedItems.Cast<string>().ToArray());
+
+			// Deselecting the middle one must not bring anything back.
+			log.Clear();
+			await Click(1);
+			CollectionAssert.AreEquivalent(new[] { "I0", "I2" }, lv.SelectedItems.Cast<string>().ToArray());
+			CollectionAssert.AreEqual(new[] { "+[] -[I1]" }, log);
+			Assert.IsTrue(((ListViewItem)lv.ContainerFromIndex(0)).IsSelected);
+			Assert.IsFalse(((ListViewItem)lv.ContainerFromIndex(1)).IsSelected);
+			Assert.IsTrue(((ListViewItem)lv.ContainerFromIndex(2)).IsSelected);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+#endif
 }
