@@ -63,7 +63,12 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 			var manifestBytes = await container.TryGetAsync($"{options.ArtifactPath}/{ScreenshotManifest.FileName}", ct);
 			if (manifestBytes is null)
 			{
-				legacy ??= build;
+				// Only worth the full download when this build captured the platform at all.
+				if (legacy is null && await container.TryGetAsync(options.ArtifactPath, ct) is not null)
+				{
+					legacy = build;
+				}
+
 				continue;
 			}
 
@@ -89,7 +94,7 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 	}
 
 	// Builds from before manifests were published: download the whole artifact once and hash it locally.
-	private async Task<Baseline> GetLegacyAsync(BuildDto build, CancellationToken ct)
+	private async Task<Baseline?> GetLegacyAsync(BuildDto build, CancellationToken ct)
 	{
 		Console.WriteLine($"Build {build.BuildNumber} has no screenshot manifest, downloading its full artifact.");
 		// A fresh folder per run: leftovers from another run or platform would leak into the baseline.
@@ -102,18 +107,10 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 		try
 		{
 			await DownloadAsync(url, zipPath, ct);
-
-			using var zip = ZipFile.OpenRead(zipPath);
-			foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) && e.FullName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
+			if (ExtractScreenshots(zipPath, prefix, root) == 0)
 			{
-				if (SafePath.Resolve(root, entry.FullName[prefix.Length..]) is not { } target)
-				{
-					Console.WriteLine($"Skipping '{entry.FullName}': it resolves outside the extraction folder.");
-					continue;
-				}
-
-				Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-				entry.ExtractToFile(target, overwrite: true);
+				Console.WriteLine($"Build {build.BuildNumber} has no screenshots under '{options.ArtifactPath}'.");
+				return null;
 			}
 		}
 		catch
@@ -153,6 +150,27 @@ internal sealed class AzureDevOpsBaselineProvider(HttpClient http, AzureDevOpsOp
 				await Task.Delay(TimeSpan.FromSeconds(attempt * 5), ct);
 			}
 		}
+	}
+
+	/// <returns>The number of screenshots extracted from the entries under <paramref name="prefix"/>.</returns>
+	internal static int ExtractScreenshots(string zipPath, string prefix, string root)
+	{
+		var count = 0;
+		using var zip = ZipFile.OpenRead(zipPath);
+		foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal) && e.FullName.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
+		{
+			if (SafePath.Resolve(root, entry.FullName[prefix.Length..]) is not { } target)
+			{
+				Console.WriteLine($"Skipping '{entry.FullName}': it resolves outside the extraction folder.");
+				continue;
+			}
+
+			Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+			entry.ExtractToFile(target, overwrite: true);
+			count++;
+		}
+
+		return count;
 	}
 
 	private string Describe(BuildDto build)

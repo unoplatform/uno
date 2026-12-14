@@ -130,6 +130,8 @@ jobs:
 
         - task: ms-vsclient.app-store.app-store-release.AppStoreRelease@1
           displayName: 'Publish to the App Store TestFlight track'
+          # altool's upload to Apple's content delivery drops on hosted agents (-1005/-1009/-1001).
+          retryCountOnTaskFailure: 2
           inputs:
             serviceEndpoint: 'Uno Platform Inc. (App Store)'
             appIdentifier: uno.platform.samplesapp.skia

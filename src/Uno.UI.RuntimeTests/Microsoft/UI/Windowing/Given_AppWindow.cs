@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Combinatorial.MSTest;
 using AwesomeAssertions;
@@ -55,6 +56,18 @@ public class Given_AppWindow
 			appWindow.Resize(originalSize);
 			await TestServices.WindowHelper.WaitFor(() => appWindow.Size.Equals(originalSize));
 		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27276")]
+	public void When_Resize_And_Move_In_Browser_Then_No_Exception()
+	{
+		var appWindow = TestServices.WindowHelper.CurrentTestWindow.AppWindow;
+
+		// Browsers ignore resizeTo/moveTo for a window they did not open, so this only checks the interop.
+		appWindow.Resize(appWindow.Size);
+		appWindow.Move(appWindow.Position);
 	}
 
 	[TestMethod]
@@ -184,6 +197,33 @@ public class Given_AppWindow
 		finally
 		{
 			appWindow.Changed -= OnChanged;
+			newWindow.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27130")]
+	public async Task When_Resize_Before_Activate_After_First_Frame()
+	{
+		AssertSizingSupport();
+
+		var newWindow = new Window { Content = new Grid() };
+		var appWindow = newWindow.AppWindow;
+		try
+		{
+			// Keep the UI thread busy so a render thread can draw the hidden window at its initial size before the resize.
+			Thread.Sleep(500);
+
+			var requestedSize = new SizeInt32(600, 400);
+			appWindow.Resize(requestedSize);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} before activation");
+
+			await ActivateAndWaitForBounds(newWindow, () =>
+				Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} after activation"));
+		}
+		finally
+		{
 			newWindow.Close();
 		}
 	}
