@@ -145,7 +145,7 @@ partial class Timeline
 	public double SpeedRatio
 	{
 		get => (double)GetValue(SpeedRatioProperty);
-		set => SetValue(SpeedRatioProperty, value);
+		set => SetValue(SpeedRatioProperty, Boxer.Box(value));
 	}
 
 	/// <summary>
