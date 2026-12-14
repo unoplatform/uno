@@ -627,7 +627,12 @@ namespace MonoTests.Uno.Xaml
 		public void Uri ()
 		{
 			var t = XamlLanguage.Uri;
+#if NETFRAMEWORK
 			TestXamlTypePrimitive (t, "Uri", typeof (Uri), true, true);
+#else
+			// .NET's Uri has a private parameterless constructor
+			TestXamlTypePrimitive (t, "Uri", typeof (Uri), true, false);
+#endif
 
 			/* Those properties are pointless regarding practical use. Those "members" does not participate in serialization.
 			var l = t.GetAllAttachableMembers ().ToArray ();
