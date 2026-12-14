@@ -541,7 +541,7 @@ namespace Uno.UI.Tests.Windows_Globalization
 		}
 
 		[TestMethod]
-		public void When_FormatDoubleOfDoubleMaxValue()
+		public void When_FormatDoubleOfLargeValue()
 		{
 			var sut = MakeFormatter();
 			sut.FractionDigits = 0;

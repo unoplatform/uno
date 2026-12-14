@@ -11,8 +11,9 @@ namespace Windows.Globalization.NumberFormatting
 	{
 		private readonly FormatterHelper _formatterHelper;
 		private readonly NumeralSystemTranslator _translator;
+		private string? _geographicRegion;
 
-		public DecimalFormatter() : this(new NumeralSystemTranslator(), RegionInfo.CurrentRegion.TwoLetterISORegionName)
+		public DecimalFormatter() : this(new NumeralSystemTranslator(), null)
 		{
 		}
 
@@ -21,14 +22,15 @@ namespace Windows.Globalization.NumberFormatting
 		{
 		}
 
-		private DecimalFormatter(NumeralSystemTranslator translator, string geographicRegion)
+		private DecimalFormatter(NumeralSystemTranslator translator, string? geographicRegion)
 		{
 			_formatterHelper = new FormatterHelper();
 			_translator = translator;
-			GeographicRegion = geographicRegion;
+			_geographicRegion = geographicRegion;
 		}
 
-		public string GeographicRegion { get; }
+		// The default region is resolved on first access: RegionInfo.CurrentRegion is not free and is only needed by this getter.
+		public string GeographicRegion => _geographicRegion ??= RegionInfo.CurrentRegion.TwoLetterISORegionName;
 
 		public bool IsDecimalPointAlwaysDisplayed { get => _formatterHelper.IsDecimalPointAlwaysDisplayed; set => _formatterHelper.IsDecimalPointAlwaysDisplayed = value; }
 
