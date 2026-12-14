@@ -3268,7 +3268,8 @@ internal readonly partial struct UnicodeText : IParsedText
 		}
 		else if (lineStackingStrategy is LineStackingStrategy.BlockLineHeight)
 		{
-			return (lineHeight, lineHeight - fontDescent);
+			// MUX Reference: CTextBlock::GetLineHeight (TextBlock.cpp)
+			return (lineHeight, lineHeight * fontBaseline / fontLineSpacing);
 		}
 		else
 		{

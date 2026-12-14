@@ -3173,5 +3173,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24746")]
+		public async Task When_BlockLineHeight_BaselineOffset_Matches_RichTextBlock()
+		{
+			var block = new TextBlock
+			{
+				Text = "H",
+				FontSize = 20,
+				LineHeight = 60,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+			};
+
+			var rich = new RichTextBlock
+			{
+				FontSize = 20,
+				LineHeight = 60,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+			};
+			rich.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "H" } } });
+
+			var panel = new StackPanel();
+			panel.Children.Add(block);
+			panel.Children.Add(rich);
+
+			try
+			{
+				await UITestHelper.Load(panel);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(rich.BaselineOffset, block.BaselineOffset, 1.0);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 }
