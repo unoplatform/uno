@@ -104,7 +104,7 @@
 		<!--
 			Feed mocks for previews and UI testing. Dev/test-only: absent when optimized, and PrivateAssets keeps it
 			out of the consumers and nuspec of a Debug-packed library. Publish="true" still deploys it with the app: see
-			Uno.HotTesting in Uno.Implicit.Packages.ProjectSystem.targets. AvailableSince skips it (UNOB0028) when the
+			Uno.HotTesting in Uno.Implicit.Packages.ProjectSystem.targets. AvailableSince skips it (UNOB0038) when the
 			Extensions version predates the package, can't be compared, or is missing from the manifest.
 		-->
 		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Reactive" ProjectSystem="true" PrivateAssets="all" Publish="true" AvailableSince="7.4"
