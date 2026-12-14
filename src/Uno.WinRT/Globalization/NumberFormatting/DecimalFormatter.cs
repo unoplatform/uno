@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using System.Collections.Generic;
+using System.Globalization;
 using Uno;
 using Uno.Globalization.NumberFormatting;
 
@@ -11,20 +12,23 @@ namespace Windows.Globalization.NumberFormatting
 		private readonly FormatterHelper _formatterHelper;
 		private readonly NumeralSystemTranslator _translator;
 
-		public DecimalFormatter() : this(new NumeralSystemTranslator())
+		public DecimalFormatter() : this(new NumeralSystemTranslator(), RegionInfo.CurrentRegion.TwoLetterISORegionName)
 		{
 		}
 
-		// TODO Uno: geographicRegion is not used yet (GeographicRegion/ResolvedGeographicRegion are not implemented).
-		public DecimalFormatter(IEnumerable<string> languages, string geographicRegion) : this(new NumeralSystemTranslator(languages))
+		// TODO Uno: geographicRegion is only echoed by GeographicRegion; it does not affect the output, and ResolvedGeographicRegion is not implemented.
+		public DecimalFormatter(IEnumerable<string> languages, string geographicRegion) : this(new NumeralSystemTranslator(languages), geographicRegion)
 		{
 		}
 
-		private DecimalFormatter(NumeralSystemTranslator translator)
+		private DecimalFormatter(NumeralSystemTranslator translator, string geographicRegion)
 		{
 			_formatterHelper = new FormatterHelper();
 			_translator = translator;
+			GeographicRegion = geographicRegion;
 		}
+
+		public string GeographicRegion { get; }
 
 		public bool IsDecimalPointAlwaysDisplayed { get => _formatterHelper.IsDecimalPointAlwaysDisplayed; set => _formatterHelper.IsDecimalPointAlwaysDisplayed = value; }
 

@@ -572,8 +572,6 @@ namespace Uno.UI.Tests.Windows_Globalization
 			Assert.AreEqual("3200000000", sut.FormatInt(3_150_000_000));
 		}
 
-#if HAS_UNO || IS_UNIT_TESTS
-		// Uno-only: the native constructor takes a validated language list through the OS, so its exceptions are not pinned here.
 		[TestMethod]
 		public void When_ConstructedWithEmptyLanguages()
 		{
@@ -583,9 +581,16 @@ namespace Uno.UI.Tests.Windows_Globalization
 		[TestMethod]
 		public void When_ConstructedWithNullLanguages()
 		{
+			// Native surfaces E_POINTER as a NullReferenceException too.
 			Assert.ThrowsExactly<NullReferenceException>(() => new DecimalFormatter(null!, "US"));
 		}
-#endif
+
+		[TestMethod]
+		public void When_ConstructedWithGeographicRegion()
+		{
+			Assert.AreEqual("US", new DecimalFormatter(new[] { "en-US" }, "US").GeographicRegion);
+			Assert.AreEqual("FR", new DecimalFormatter(new[] { "de-DE" }, "FR").GeographicRegion);
+		}
 
 		[TestMethod]
 		public void When_NumeralSystemRoundTrip()

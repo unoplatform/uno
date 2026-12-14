@@ -8,16 +8,7 @@ namespace Windows.Globalization.NumberFormatting;
 public partial class DecimalFormatter : global::Windows.Globalization.NumberFormatting.INumberFormatterOptions, global::Windows.Globalization.NumberFormatting.INumberFormatter, global::Windows.Globalization.NumberFormatting.INumberFormatter2, global::Windows.Globalization.NumberFormatting.INumberParser, global::Windows.Globalization.NumberFormatting.ISignificantDigitsOption, global::Windows.Globalization.NumberFormatting.INumberRounderOption, global::Windows.Globalization.NumberFormatting.ISignedZeroOption
 {
 	// Skipping already declared property FractionDigits
-#if __ANDROID__ || __IOS__ || __TVOS__ || __WASM__ || __SKIA__ || __NETSTD_REFERENCE__
-	[global::Uno.NotImplemented("__ANDROID__", "__IOS__", "__TVOS__", "__WASM__", "__SKIA__", "__NETSTD_REFERENCE__")]
-	public string GeographicRegion
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Windows.Globalization.NumberFormatting.DecimalFormatter", "GeographicRegion");
-		}
-	}
-#endif
+	// Skipping already declared property GeographicRegion
 	// Skipping already declared property IntegerDigits
 	// Skipping already declared property IsDecimalPointAlwaysDisplayed
 	// Skipping already declared property IsGrouped
