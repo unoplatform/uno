@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Windows.ApplicationModel.Contacts;
@@ -94,6 +95,33 @@ public partial class Given_PersonPicture
 		personPicture.Contact = contact;
 
 		Assert.AreEqual("JD", personPicture.TemplateSettings.ActualInitials);
-		await UITestHelper.WaitFor(() => personPicture.TemplateSettings.ActualImageBrush?.ImageSource is BitmapImage, message: "Contact thumbnail was not loaded.");
+		await UITestHelper.WaitFor(() => personPicture.TemplateSettings.ActualImageBrush?.ImageSource is BitmapImage { PixelWidth: > 0 }, message: "Contact thumbnail was not loaded.");
+	}
+
+	[TestMethod]
+	public async Task When_Contact_Thumbnail_Is_Invalid()
+	{
+		InMemoryRandomAccessStream stream = new();
+		var writer = stream.AsStreamForWrite();
+		writer.Write(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, 0, 8);
+		writer.Flush();
+		stream.Seek(0);
+
+		var contact = new Contact
+		{
+			FirstName = "Jane",
+			LastName = "Doe",
+			Thumbnail = RandomAccessStreamReference.CreateFromStream(stream),
+		};
+		var personPicture = new PersonPicture { Width = 64, Height = 64 };
+		await UITestHelper.Load(personPicture);
+
+		personPicture.Contact = contact;
+		await TestServices.WindowHelper.WaitForIdle();
+		await Task.Delay(500);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual("JD", personPicture.TemplateSettings.ActualInitials);
+		Assert.IsFalse(personPicture.TemplateSettings.ActualImageBrush?.ImageSource is BitmapImage { PixelWidth: > 0 });
 	}
 }

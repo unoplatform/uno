@@ -170,13 +170,12 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task VerifyVSMStatesForPhotosAndInitials()
 		{
 			PersonPicture personPicture = null;
 			TextBlock initialsTextBlock = null;
 #if WINAPPSDK
-			string symbolsFontName = "Segoe MDL2 Assets";
+			string symbolsFontName = "Segoe Fluent Icons,Segoe MDL2 Assets";
 #else
 			string symbolsFontName = "ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf";
 #endif
@@ -184,6 +183,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 			{
 				personPicture = new PersonPicture();
 				global::Private.Infrastructure.TestServices.WindowHelper.WindowContent = personPicture;
+				personPicture.UpdateLayout();
 			});
 
 			await global::Private.Infrastructure.TestServices.WindowHelper.WaitForIdle();
@@ -192,6 +192,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 			{
 				initialsTextBlock = (TextBlock)VisualTreeUtils.FindVisualChildByName(personPicture, "InitialsTextBlock");
 				personPicture.IsGroup = true;
+				personPicture.UpdateLayout();
 			});
 
 			await global::Private.Infrastructure.TestServices.WindowHelper.WaitForIdle();
@@ -203,6 +204,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 
 				personPicture.IsGroup = false;
 				personPicture.Initials = "JS";
+				personPicture.UpdateLayout();
 			});
 
 			await global::Private.Infrastructure.TestServices.WindowHelper.WaitForIdle();
@@ -215,6 +217,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 				Verify.AreEqual(initialsTextBlock.Text, "JS");
 
 				personPicture.Initials = "";
+				personPicture.UpdateLayout();
 			});
 
 			await global::Private.Infrastructure.TestServices.WindowHelper.WaitForIdle();
@@ -228,6 +231,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 				// and also goes back to the MDL2 font after setting IsGroup = true.
 				personPicture.FontFamily = new FontFamily("Segoe UI Emoji");
 				personPicture.Initials = "👍";
+				personPicture.UpdateLayout();
 			});
 
 			await global::Private.Infrastructure.TestServices.WindowHelper.WaitForIdle();
@@ -238,6 +242,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 				Verify.AreEqual(initialsTextBlock.Text, "👍");
 
 				personPicture.IsGroup = true;
+				personPicture.UpdateLayout();
 			});
 
 			await global::Private.Infrastructure.TestServices.WindowHelper.WaitForIdle();

@@ -17,7 +17,7 @@
       "src/Uno.UI/UI/Xaml/Controls/PersonPicture"
     ],
     "tests": [
-      "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/PersonPictureTests.cs",
+      "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/PersonPicture",
       "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/PersonPictureTests"
     ],
     "strings": "src/Uno.UI/UI/Xaml/Controls/PersonPicture/Strings"
