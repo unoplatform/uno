@@ -41,6 +41,10 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		{
 			PropagateFocusProperties();
 		}
+		else if (args.Property == DesiredPlacementProperty || args.Property == PlacementTargetProperty)
+		{
+			PopupPanel?.ResetCalculatedPlacement();
+		}
 
 		base.OnPropertyChanged2(args);
 	}
@@ -129,6 +133,7 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 		{
 			_openPopupRegistration?.Dispose();
 			LayoutUpdated -= OnLayoutUpdatedWhileOpen;
+			PopupPanel?.ResetCalculatedPlacement();
 
 			BackButtonIntegration.UnregisterListener(this);
 

@@ -518,6 +518,58 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RequiresFullWindow]
+		public async Task When_Open_And_PlacementTarget_Scrolls_To_Window_Edge_Then_Keeps_Side()
+		{
+			var target = new Border { Width = 100, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
+			var spacer = new Border();
+			var sv = new Microsoft.UI.Xaml.Controls.ScrollViewer
+			{
+				Content = new StackPanel { Children = { spacer, target, new Border { Height = 2000 } } },
+			};
+			var child = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var popup = new Popup { Child = child, PlacementTarget = target, DesiredPlacement = PopupPlacementMode.Bottom };
+
+			try
+			{
+				WindowHelper.WindowContent = new Grid { Children = { sv, popup } };
+				await WindowHelper.WaitForLoaded(target);
+
+				// The target starts near the top, so the popup fits below it; scrolling back up then moves it to the bottom edge.
+				var viewportHeight = sv.ActualHeight;
+				spacer.Height = viewportHeight;
+				await ScrollTo(viewportHeight - 50);
+
+				double GetY(UIElement element) => element.TransformToVisual(null).TransformPoint(default).Y;
+
+				popup.IsOpen = true;
+				await WindowHelper.WaitFor(() => child.ActualHeight > 0);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(GetY(child) >= GetY(target) + 30 - 1, "The popup should open below its target.");
+
+				await ScrollTo(60);
+				Assert.IsTrue(GetY(target) + 30 + 100 > viewportHeight, "The popup should no longer fit below its target.");
+
+				await WindowHelper.WaitFor(
+					() => Math.Abs(GetY(child) - (GetY(target) + 30)) < 1,
+					message: "An open popup should keep the side it was placed on and stay below its target.");
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+
+			async Task ScrollTo(double offset)
+			{
+				await WindowHelper.WaitForIdle();
+				sv.ChangeView(null, offset, null, disableAnimation: true);
+				await WindowHelper.WaitFor(() => Math.Abs(sv.VerticalOffset - offset) < 1, message: $"The ScrollViewer should reach VerticalOffset {offset}.");
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
 		public async Task When_Flyout_Open_And_Target_Scrolls()
 		{
 			var target = new Border { Width = 100, Height = 30, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue) };
