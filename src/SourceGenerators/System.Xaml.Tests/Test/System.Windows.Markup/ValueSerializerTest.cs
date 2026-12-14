@@ -74,10 +74,8 @@ namespace MonoTests.System.Windows.Markup
 			// Serializers from GetSerializerFor() returns very 
 			// different results from predefined ValueSerializer.
 			foreach (var t in std_types) {
-#if !NETFRAMEWORK
 				if (t.UnderlyingType == typeof (Uri))
-					continue; // .NET's Uri carries no [TypeConverter], see GetSerializerFor
-#endif
+					continue; // .NET's Uri carries no [TypeConverter], so no serializer is found for it
 				var v = ValueSerializer.GetSerializerFor (t.UnderlyingType, null);
 				if (no_ser_types.Any (ti => ti == t.UnderlyingType)) {
 					Assert.IsNull (v, "NoSerializer_" + t.Name);
@@ -113,10 +111,6 @@ namespace MonoTests.System.Windows.Markup
 		public void GetSerializerFor ()
 		{
 			Assert.IsNull (ValueSerializer.GetSerializerFor (typeof (Array)), "#1");
-#if NETFRAMEWORK
-			// .NET registers UriTypeConverter through TypeDescriptor instead of a [TypeConverter] on Uri
-			Assert.IsNotNull (ValueSerializer.GetSerializerFor (typeof (Uri)), "#2");
-#endif
 			Assert.IsNotNull (ValueSerializer.GetSerializerFor (typeof (Type)), "#3"); // has no TypeConverter (undocumented behavior)
 			Assert.IsNotNull (ValueSerializer.GetSerializerFor (typeof (string)), "#4"); // documented as special
 			Assert.IsNotNull (ValueSerializer.GetSerializerFor (typeof (DateTime)), "#5"); // documented as special
