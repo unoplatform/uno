@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using Combinatorial.MSTest;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -692,4 +693,58 @@ public class Given_CompositionSpriteShape
 		await UITestHelper.WaitForIdle();
 		return await UITestHelper.ScreenShot(host);
 	}
+
+#if __SKIA__
+	[TestMethod]
+	[RunsOnUIThread]
+	[CombinatorialData]
+	public void When_Stroked_Then_Render_Bounds_Contain_The_Stroke(
+		CompositionStrokeLineJoin join,
+		CompositionStrokeCap cap,
+		bool trimmed,
+		bool dashed)
+	{
+		var compositor = Compositor.GetSharedCompositor();
+		using var builder = new CanvasPathBuilder(CanvasDevice.GetSharedDevice());
+		// An open zigzag with sharp turns: miter joins and caps reach well past the path's own bounds.
+		builder.BeginFigure(new Vector2(10, 80));
+		builder.AddLine(new Vector2(40, 10));
+		builder.AddLine(new Vector2(70, 80));
+		builder.AddLine(new Vector2(100, 12));
+		builder.EndFigure(CanvasFigureLoop.Open);
+
+		var geometry = compositor.CreatePathGeometry(new CompositionPath(CanvasGeometry.CreatePath(builder)));
+		if (trimmed)
+		{
+			geometry.TrimStart = 0.2f;
+			geometry.TrimEnd = 0.9f;
+		}
+
+		var shape = compositor.CreateSpriteShape(geometry);
+		shape.StrokeBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.Black);
+		shape.StrokeThickness = 8;
+		shape.StrokeLineJoin = join;
+		shape.StrokeMiterLimit = 4;
+		shape.StrokeStartCap = cap;
+		shape.StrokeEndCap = cap;
+		shape.StrokeDashCap = cap;
+		if (dashed)
+		{
+			shape.StrokeDashArray.Add(3);
+			shape.StrokeDashArray.Add(2);
+		}
+		shape.SetGeometryTransform(Matrix3x2.Identity);
+
+		using var painted = shape.BuildRenderGeometry();
+		var bounds = shape.GetRenderBounds();
+
+		Assert.IsNotNull(painted);
+		Assert.IsNotNull(bounds);
+		var exact = painted.Bounds;
+		var bound = bounds.Value;
+		Assert.IsTrue(
+			bound.Left <= exact.Left + 0.5 && bound.Top <= exact.Top + 0.5 && bound.Right >= exact.Right - 0.5 && bound.Bottom >= exact.Bottom - 0.5,
+			$"The render bounds {bound} must contain the painted stroke {exact}.");
+	}
+#endif
 }
