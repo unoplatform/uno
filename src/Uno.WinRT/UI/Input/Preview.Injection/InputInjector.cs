@@ -169,6 +169,7 @@ public partial class InputInjector
 		var touch = _touch!.Value.state;
 		foreach (var info in input)
 		{
+			touch.StartNewSequence();
 			var args = info.ToEventArgs(touch);
 
 			if (_touch is { isAdded: false })
@@ -200,6 +201,7 @@ public partial class InputInjector
 		var touch = _touch!.Value.state;
 		foreach (var info in input)
 		{
+			touch.StartNewSequence();
 			var args = info.ToEventArgs(touch);
 
 			if (_touch is { isAdded: false })
@@ -265,6 +267,7 @@ public partial class InputInjector
 		}
 
 		var pen = _pen!.Value.state;
+		pen.StartNewSequence();
 		var args = input.ToEventArgs(pen);
 
 		if (_pen is { isAdded: false })
