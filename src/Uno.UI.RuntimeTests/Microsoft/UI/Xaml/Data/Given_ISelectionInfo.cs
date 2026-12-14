@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -9,7 +10,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Windows.Foundation;
+using Windows.Foundation.Collections;
 using Uno.UI.Extensions;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.System;
 using static Private.Infrastructure.TestServices;
 
@@ -145,6 +149,90 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Data
 			Assert.IsFalse(source.IsSelected(3), "source.IsSelected(3) == false");
 			Assert.AreEqual(-1, lv.SelectedIndex, "lv.SelectedIndex == -1");
 			Assert.IsNull(lv.SelectedItem, "lv.SelectedItem == null");
+		}
+
+		// On WinUI only ListViewBase hooks ISelectionInfo (ListViewBase_Partial_Selection.cpp), so a ComboBox over a
+		// source that is also an ICollectionView selects through the view and never touches ISelectionInfo.
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno.extensions/issues/2393")]
+		public async Task When_ComboBox_Source_Is_Both_CollectionView_And_SelectionInfo_Then_SelectionInfo_Ignored()
+		{
+			var source = new DualSource(Enumerable.Range(0, 6).Select(i => (object)$"Item {i}"));
+			var sut = new ComboBox { Width = 200, ItemsSource = source };
+
+			await UITestHelper.Load(sut, x => x.IsLoaded);
+
+			sut.SelectedIndex = 2;
+			sut.SelectedIndex = 4;
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(4, sut.SelectedIndex);
+			Assert.AreEqual("Item 4", sut.SelectedItem);
+			Assert.AreEqual(4, source.CurrentPosition, "selection should flow through the collection view");
+			Assert.AreEqual(0, source.SelectInfoCalls, "ComboBox should not push selection through ISelectionInfo");
+		}
+
+		private class DualSource : ICollectionView, ISelectionInfo
+		{
+			private readonly List<object> _items;
+			private int _position = -1;
+
+			public DualSource(IEnumerable<object> items) => _items = items.ToList();
+
+			public int SelectInfoCalls { get; private set; }
+
+			public void SelectRange(ItemIndexRange itemIndexRange) => SelectInfoCalls++;
+			public void DeselectRange(ItemIndexRange itemIndexRange) => SelectInfoCalls++;
+			public bool IsSelected(int index) => false;
+			public IReadOnlyList<ItemIndexRange> GetSelectedRanges() => Array.Empty<ItemIndexRange>();
+
+			public object CurrentItem => _position >= 0 && _position < _items.Count ? _items[_position] : null;
+			public int CurrentPosition => _position;
+			public bool HasMoreItems => false;
+			public bool IsCurrentAfterLast => _position >= _items.Count;
+			public bool IsCurrentBeforeFirst => _position < 0;
+			public IObservableVector<object> CollectionGroups => null;
+
+			public event EventHandler<object> CurrentChanged;
+			public event CurrentChangingEventHandler CurrentChanging;
+			public event VectorChangedEventHandler<object> VectorChanged { add { } remove { } }
+
+			public bool MoveCurrentTo(object item) => MoveCurrentToPosition(_items.IndexOf(item));
+			public bool MoveCurrentToFirst() => MoveCurrentToPosition(0);
+			public bool MoveCurrentToLast() => MoveCurrentToPosition(_items.Count - 1);
+			public bool MoveCurrentToNext() => MoveCurrentToPosition(_position + 1);
+			public bool MoveCurrentToPrevious() => MoveCurrentToPosition(_position - 1);
+
+			public bool MoveCurrentToPosition(int index)
+			{
+				if (index == _position)
+				{
+					return index >= 0 && index < _items.Count;
+				}
+
+				var args = new CurrentChangingEventArgs();
+				CurrentChanging?.Invoke(this, args);
+				_position = index;
+				CurrentChanged?.Invoke(this, null);
+				return index >= 0 && index < _items.Count;
+			}
+
+			public IAsyncOperation<LoadMoreItemsResult> LoadMoreItemsAsync(uint count) => throw new NotSupportedException();
+
+			public object this[int index] { get => _items[index]; set => throw new NotSupportedException(); }
+			public int Count => _items.Count;
+			public bool IsReadOnly => true;
+			public void Add(object item) => throw new NotSupportedException();
+			public void Clear() => throw new NotSupportedException();
+			public bool Contains(object item) => _items.Contains(item);
+			public void CopyTo(object[] array, int arrayIndex) => _items.CopyTo(array, arrayIndex);
+			public int IndexOf(object item) => _items.IndexOf(item);
+			public void Insert(int index, object item) => throw new NotSupportedException();
+			public bool Remove(object item) => throw new NotSupportedException();
+			public void RemoveAt(int index) => throw new NotSupportedException();
+			public IEnumerator<object> GetEnumerator() => _items.GetEnumerator();
+			IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 		}
 
 		private class SelectionData
