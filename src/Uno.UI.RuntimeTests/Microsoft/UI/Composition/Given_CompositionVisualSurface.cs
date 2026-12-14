@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Private.Infrastructure;
 using Uno.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
+using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -54,6 +55,33 @@ public class Given_CompositionVisualSurface
 
 		var result = await Render(expected, sut, () => opened);
 		await ImageAssert.AreEqualAsync(result.actual, result.expected);
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27337")]
+	public async Task When_Brush_Opacity()
+	{
+		var source = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Black) };
+		var sut = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.White) };
+		await UITestHelper.Load(new StackPanel { Children = { source, sut } });
+
+		var compositor = ElementCompositionPreview.GetElementVisual(sut).Compositor;
+		var visualSurface = compositor.CreateVisualSurface();
+		visualSurface.SourceVisual = ElementCompositionPreview.GetElementVisual(source);
+		visualSurface.SourceSize = new(100, 100);
+
+		var spriteVisual = compositor.CreateSpriteVisual();
+		spriteVisual.Size = new(100, 100);
+		spriteVisual.Opacity = 0.5f;
+		spriteVisual.Brush = compositor.CreateSurfaceBrush(visualSurface);
+		ElementCompositionPreview.SetElementChildVisual(sut, spriteVisual);
+
+		await TestServices.WindowHelper.WaitForIdle();
+		var screenshot = await UITestHelper.ScreenShot(sut);
+		ImageAssert.HasColorAt(screenshot, screenshot.Width / 2, screenshot.Height / 2, Microsoft.UI.Colors.Gray, tolerance: 10);
 	}
 
 	private async Task<(RawBitmap expected, RawBitmap actual)> Render(FrameworkElement expected, FrameworkElement sut, Func<bool> isReady)
