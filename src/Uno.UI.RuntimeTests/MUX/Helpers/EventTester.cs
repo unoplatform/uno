@@ -109,7 +109,7 @@ namespace Microsoft.UI.Xaml.Tests.Common
 				this.AddEvent();
 			});
 
-			// SkiaWasm can't call .Wait() on .NET 11: it throws PlatformNotSupportedException.
+			// Wasm can't call .Wait() on .NET 11: it throws PlatformNotSupportedException.
 			if (!OperatingSystem.IsBrowser())
 			{
 				if (this.options.HasFlag(EventTesterOptions.CaptureWindowBefore))
@@ -474,7 +474,7 @@ namespace Microsoft.UI.Xaml.Tests.Common
 					//	Log.Comment($"Disposing Event '{this.eventName}', executions count: {this.ExecuteCount}");
 					//}
 
-					// SkiaWasm can't call .Wait() on .NET 11: it throws PlatformNotSupportedException.
+					// Wasm can't call .Wait() on .NET 11: it throws PlatformNotSupportedException.
 					if (!OperatingSystem.IsBrowser())
 					{
 						if (this.options.HasFlag(EventTesterOptions.CaptureWindowAfter))

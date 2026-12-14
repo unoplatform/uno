@@ -1,7 +1,8 @@
 param(
   [Parameter(ValueFromPipelineByPropertyName = $true)]
   $branches = $null,
-  [switch]$ListRepos
+  [switch]$ListRepos,
+  [switch]$UseDefaultBranches
 )
 
 Set-PSDebug -Trace 1
@@ -24,6 +25,7 @@ $external_docs = @{
     "uno.chefs"          = @{ ref="d3591606dae2e5f4892ab4872a8dd94c2fc9e211" }  #latest main commit
     "hd-docs"            = @{ ref="811e10bdbeb365ebf1c438306f280c5dae199cce"; dest="studio/Hot Design" } #latest main commit
     "studio-docs"        = @{ ref="154700c3dc4f46ac3f482f87f183f0dde068a68b" }  #latest main commit
+    "studio"             = @{ ref="8f009e357cda7f18eb74ea28724f781bba1d51fb" }  #latest main commit
 }
 
 $uno_git_url = "https://github.com/unoplatform/"
@@ -80,7 +82,8 @@ git config advice.detachedHead false
 foreach ($repoPath in $external_docs.Keys)
 {
     $repoCfg = $external_docs[$repoPath]
-    $repoRef = $repoCfg.ref
+    # Fetching remote HEAD honors the upstream default branch, including renames.
+    $repoRef = if ($UseDefaultBranches) { 'HEAD' } else { $repoCfg.ref }
     $targetRoot = Get-TargetRoot $repoPath
     $fullPath   = $targetRoot
     $repoUrl = "$uno_git_url$repoPath"
@@ -104,6 +107,10 @@ foreach ($repoPath in $external_docs.Keys)
         Assert-ExitCodeIsZero
         git checkout --detach FETCH_HEAD # detach the HEAD to avoid issues with git status
         Assert-ExitCodeIsZero
+
+        $importedCommit = git rev-parse HEAD
+        Assert-ExitCodeIsZero
+        Write-Host "Imported $repoUrl@$importedCommit"
 
         # if not detached
         if ((git symbolic-ref -q HEAD) -ne $null)

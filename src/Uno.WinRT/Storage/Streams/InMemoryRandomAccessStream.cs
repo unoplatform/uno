@@ -8,7 +8,6 @@ namespace Windows.Storage.Streams;
 public partial class InMemoryRandomAccessStream : IStreamWrapper
 {
 	private readonly MemoryStream _stream;
-	private readonly object _cloneGate = new();
 	public InMemoryRandomAccessStream() =>
 		_stream = new();
 
@@ -31,16 +30,13 @@ public partial class InMemoryRandomAccessStream : IStreamWrapper
 
 	public IRandomAccessStream CloneStream()
 	{
-		lock (_cloneGate)
-		{
-			var position = Position;
-			var destination = new MemoryStream();
-			_stream.Position = 0;
-			_stream.CopyTo(destination);
-			destination.Seek((long)position, SeekOrigin.Begin);
-			_stream.Seek((long)position, SeekOrigin.Begin);
-			return new InMemoryRandomAccessStream(destination);
-		}
+		// As on WinUI, a disposed stream can't be cloned, and the clone starts at 0. WriteTo copies the buffer once and
+		// leaves this stream's position alone.
+		ObjectDisposedException.ThrowIf(!_stream.CanRead, this);
+		var destination = new MemoryStream((int)_stream.Length);
+		_stream.WriteTo(destination);
+		destination.Position = 0;
+		return new InMemoryRandomAccessStream(destination);
 	}
 
 	public void Dispose() => _stream.Dispose();

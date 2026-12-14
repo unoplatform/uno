@@ -56,9 +56,6 @@
             Height="500"
             Margin="2"
             AutomationProperties.Name="photos">
-            <ItemsView.ItemTransitionProvider>
-                <LinedFlowLayoutItemCollectionTransitionProvider />
-            </ItemsView.ItemTransitionProvider>
             <ItemsView.Layout>
                 <LinedFlowLayout
                     ItemsStretch="Fill"

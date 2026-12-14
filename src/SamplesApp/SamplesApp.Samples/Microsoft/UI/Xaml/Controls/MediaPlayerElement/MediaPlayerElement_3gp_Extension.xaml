@@ -8,5 +8,5 @@
     <MediaPlayerElement
         AreTransportControlsEnabled="True"
         AutoPlay="True"
-        Source="http://mirrors.standaloneinstaller.com/video-sample/jellyfish-25-mbps-hd-hevc.3gp" />
+        Source="https://uno-assets.platform.uno/tests/videos/big-buck-bunny-clip.3gp" />
 </UserControl>
