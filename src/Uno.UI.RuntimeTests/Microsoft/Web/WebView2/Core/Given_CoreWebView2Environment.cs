@@ -9,7 +9,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_Web_WebView2_Core;
 /// That is exactly what makes them worth testing: they must answer before any WebView2 exists.
 /// </remarks>
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 public class Given_CoreWebView2Environment
 {
 	[TestMethod]

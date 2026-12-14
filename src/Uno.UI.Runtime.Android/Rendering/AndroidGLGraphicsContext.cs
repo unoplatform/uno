@@ -53,7 +53,7 @@ internal sealed class AndroidGLGraphicsContext : ISwapChain, IGLDeviceContext
 
 	// GLSurfaceView swaps the buffers implicitly once OnDrawFrame returns, so the retained frame has to reach the
 	// default framebuffer before this returns.
-	public void Present() => _retained.BlitToDefault();
+	public void Present(Windows.Foundation.Rect[]? damage) => _retained.BlitToDefault();
 
 	public void Dispose() => _retained.Dispose();
 

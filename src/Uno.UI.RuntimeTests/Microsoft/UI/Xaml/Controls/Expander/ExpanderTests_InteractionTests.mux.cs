@@ -20,7 +20,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.InteractionTests
 {
 	// Upstream drives the Expander test page through UI Automation. Here the relevant part of the page
 	// is loaded directly and UIA lookups go through the automation peers. KeyboardHelper is a no-op
-	// on WinAppSDK, so the tests skip NativeWinUI.
+	// on WinAppSDK, so the tests skip WinAppSDK.
 	// VerifyAxeScanPasses is not ported: Uno has no Axe infrastructure.
 	[TestClass]
 	[RunsOnUIThread]
@@ -30,7 +30,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.InteractionTests
 		public void TestCleanup() => WindowHelper.WindowContent = null;
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task ExpandCollapseAutomationTests()
 		{
 			var root = await LoadTestPage();
@@ -71,7 +71,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.InteractionTests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task AutomationPeerTest()
 		{
 			var root = await LoadTestPage();

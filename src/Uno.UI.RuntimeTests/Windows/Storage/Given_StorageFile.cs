@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams;
 using Windows.Storage;
+using Windows.Storage.Streams;
 
 namespace Uno.UI.RuntimeTests.Tests
 {
@@ -60,7 +61,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_OpenRead()
 		{
 			var path = GetRandomFilePath();
@@ -80,7 +81,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_Read()
 		{
 			var path = GetRandomFilePath();
@@ -100,7 +101,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_ReadWrite()
 		{
 			var path = GetRandomFilePath();
@@ -112,7 +113,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_Read_AndGetInputStream()
 		{
 			var path = GetRandomFilePath();
@@ -123,7 +124,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_Read_AndGetOutputStream()
 		{
 			var path = GetRandomFilePath();
@@ -133,7 +134,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_ReadWrite_AndGetInputStream()
 		{
 			var path = GetRandomFilePath();
@@ -144,7 +145,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_ReadWrite_AndGetOutputStream()
 		{
 			var path = GetRandomFilePath();
@@ -155,7 +156,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_CloneStream_Then_PositionAreNotShared()
 		{
 			var path = GetRandomFilePath();
@@ -168,6 +169,19 @@ namespace Uno.UI.RuntimeTests.Tests
 			file1.Seek(5);
 
 			Assert.AreNotEqual(file1.Position, file2.Position);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
+		public async Task When_CloneStream_Then_ContentType_Is_Kept()
+		{
+			var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri("ms-appx:///Assets/ingredient3.png"));
+			using var stream = await file.OpenReadAsync();
+			Assert.AreEqual("image/png", stream.ContentType);
+
+			using var clone = stream.CloneStream();
+
+			Assert.AreEqual("image/png", Assert.IsInstanceOfType<IRandomAccessStreamWithContentType>(clone).ContentType);
 		}
 
 		[TestMethod]
@@ -351,7 +365,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Open_Multiple_Reads_Single_Write()
 		{
 			var uri = new Uri($"ms-appx:///Assets/Asset With Spaces.svg");
@@ -392,7 +406,7 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_GetFileFromPath_With_Spaces_OpenAsync_Returns_Content()
 		{
 			var folder = ApplicationData.Current.LocalFolder;

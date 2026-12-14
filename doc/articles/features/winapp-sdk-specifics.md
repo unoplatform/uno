@@ -40,32 +40,25 @@ To find the appropriate version:
 
 ## Un-packaged application support
 
-By default the **Uno Platform App** Visual Studio template creates a packaged application. If you want to add un-packaged support, you'll need to do the following:
+The **Uno Platform App** template creates a packaged (MSIX) Windows head: the project has a `Package.appxmanifest`, and the **MyApp (WinAppSDK Packaged)** launch profile deploys the app as a package. A packaged head uses the Windows App Runtime installed on the machine, and it only starts with a package identity.
 
-- Add a new entry in the launchSettings.json file:
+To run the app unpackaged instead:
 
-    ```json
-    {
-        "profiles": {
-            "UnoWinUIQuickStart.Windows (Package)": {
-                "commandName": "MsixPackage"
-            },
-            "UnoWinUIQuickStart.Windows (Unpackaged)": {
-                "commandName": "Project"
-            }
-        }
-    }
-    ```
-
-- Add this new set of properties in your `.Windows` csproj:
+- Set `WindowsPackageType` to `None` in the project. The Uno.Sdk then bundles the Windows App SDK runtime with the app (`WindowsAppSDKSelfContained`):
 
     ```xml
-      <PropertyGroup>
-        <!-- Bundles the WinAppSDK binaries (Uncomment for unpackaged builds) -->
-        <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-        <!-- This bundles the .NET Core libraries (Uncomment for packaged builds)  -->
-        <!-- <SelfContained>true</SelfContained> -->
+    <PropertyGroup>
+      <WindowsPackageType>None</WindowsPackageType>
     </PropertyGroup>
     ```
 
-    You will need to adjust which property is enabled based on the deployment target that you are choosing. Both properties are not supported (as of WinAppSDK 1.0.3).
+- Start it with the **MyApp (WinAppSDK Unpackaged)** launch profile. If `Properties/launchSettings.json` doesn't have it, add it:
+
+    ```json
+    "MyApp (WinAppSDK Unpackaged)": {
+      "commandName": "Project",
+      "compatibleTargetFramework": "windows"
+    }
+    ```
+
+Without `WindowsPackageType` set to `None`, the Unpackaged profile starts the packaged head's executable without a package, and the app fails at startup with `REGDB_E_CLASSNOTREG` (`0x80040154`).

@@ -56,7 +56,7 @@ public class Given_WasmWebGlUploads
 		""";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Row_Length_Set_Then_Upload_View_Covers_Strided_Rows()
 	{
 		// Unstrided: untouched. Row length 64: 7 full rows + 8 bytes. Rows past the buffer's end: left for WebGL to reject.
@@ -64,7 +64,7 @@ public class Given_WasmWebGlUploads
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Upload_Uses_Row_Length_Then_Short_View_Is_Accepted()
 	{
 		var result = WasmSemanticDomHelper.InvokeBrowserJs(StridedUploadScript);
@@ -77,7 +77,7 @@ public class Given_WasmWebGlUploads
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public void When_Rendering_With_WebGl_Then_Strided_Uploads_Are_Fixed()
 	{
 		var result = WasmSemanticDomHelper.InvokeBrowserJs("""

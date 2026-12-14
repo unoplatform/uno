@@ -12,7 +12,7 @@ using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDo
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 {
 	[TestClass]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public class Given_WasmSemanticTreeState
 	{
 		[TestInitialize]

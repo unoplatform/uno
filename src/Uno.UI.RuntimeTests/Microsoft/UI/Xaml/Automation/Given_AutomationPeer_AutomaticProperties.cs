@@ -1,12 +1,14 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Private.Infrastructure;
+using Uno.UI.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
@@ -37,6 +39,58 @@ public class Given_AutomationPeer_AutomaticProperties
 		finally
 		{
 			AutomationPeer.TestAutomationPeerListener = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Selected_Item_Container_Recycled_Then_IsSelected_Not_Raised()
+	{
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = Enumerable.Range(0, 1000).Select(i => $"Item {i}").ToArray() };
+		await UITestHelper.Load(sut);
+		sut.SelectedIndex = 0;
+		await UITestHelper.WaitForIdle();
+
+		var scrollViewer = sut.FindFirstDescendant<ScrollViewer>()!;
+		var listener = new CapturingListener();
+		AutomationPeer.TestAutomationPeerListener = listener;
+		try
+		{
+			scrollViewer.ChangeView(null, scrollViewer.ScrollableHeight, null, disableAnimation: true);
+			await UITestHelper.WaitForIdle();
+			scrollViewer.ChangeView(null, 0, null, disableAnimation: true);
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual(0, listener.Changes.Count(change => change.Property == SelectionItemPatternIdentifiers.IsSelectedProperty));
+			Assert.AreEqual(0, sut.SelectedIndex);
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = null;
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Item_Selected_Then_IsSelected_Raised()
+	{
+		var sut = new ListBox { Width = 200, Height = 200, ItemsSource = new[] { "a", "b" } };
+		await UITestHelper.Load(sut);
+
+		var listener = new CapturingListener();
+		AutomationPeer.TestAutomationPeerListener = listener;
+		try
+		{
+			sut.SelectedIndex = 1;
+			await UITestHelper.WaitForIdle();
+
+			Assert.AreEqual(1, listener.Changes.Count(change => change.Property == SelectionItemPatternIdentifiers.IsSelectedProperty && Equals(change.NewValue, true)));
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = null;
+			TestServices.WindowHelper.WindowContent = null;
 		}
 	}
 

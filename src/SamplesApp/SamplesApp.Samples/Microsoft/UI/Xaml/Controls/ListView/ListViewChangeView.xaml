@@ -24,7 +24,7 @@
                     Title="Heroic videos"
                     Width="200"
                     Height="500"
-                    HeaderBackgroundImage="http://www.tallshipsfalmouth.co.uk/wp-content/uploads/2012/11/Mercedes-tall-ship2-e1354287088569.jpg" />
+                    HeaderBackgroundImage="https://uno-assets.platform.uno/tests/images/tall-ship.jpg" />
             </DataTemplate>
         </controls:SampleControl.SampleContent>
     </controls:SampleControl>

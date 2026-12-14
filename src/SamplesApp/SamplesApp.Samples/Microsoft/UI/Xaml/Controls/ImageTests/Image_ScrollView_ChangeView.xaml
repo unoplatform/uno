@@ -9,7 +9,7 @@
 
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
         <ScrollViewer x:Name="scrollViewer" ZoomMode="Enabled">
-            <Image ImageOpened="Image_OnImageOpened" Source="https://images.pexels.com/photos/3651611/pexels-photo-3651611.jpeg" />
+            <Image ImageOpened="Image_OnImageOpened" Source="https://uno-assets.platform.uno/tests/images/salad-bowl.jpg" />
         </ScrollViewer>
     </Grid>
 </Page>

@@ -438,7 +438,8 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Tom_Geometry_Visual_Rect_Tracks_Inline_Object_After_Scroll()
 	{
 		const string pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiZmT6DwAAAP//EKnFGgAAAAZJREFUAwABIQEIIJGZrwAAAABJRU5ErkJggg==";
@@ -479,7 +480,8 @@ public partial class Given_RichEditBox
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Tom_Geometry_Visual_Rect_Tracks_Wrapped_Structured_Math()
 	{
 		var editor = CreateGeometryEditor(width: 260, height: 160);

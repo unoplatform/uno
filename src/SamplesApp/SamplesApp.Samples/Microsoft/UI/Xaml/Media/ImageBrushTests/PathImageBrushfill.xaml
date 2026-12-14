@@ -26,7 +26,7 @@
                                 Data="M 10,100.5 C 10,300 300,-200 300,100 Z"
                                 Stroke="Green">
                                 <Path.Fill>
-                                    <ImageBrush ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" Stretch="Fill" />
+                                    <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" Stretch="Fill" />
                                 </Path.Fill>
                             </Path>
                         </Grid>

@@ -2,10 +2,168 @@
 # The pattern is followed by one or more GitHub usernames or team names using the
 # standard @username or @org/team-name format. You can also refer to a user by an
 # email address that has been added to their GitHub account, for example user@example.com
+#
+# The LAST matching pattern wins. Each area line lists its owners plus the core team,
+# so any core team member can still approve when the area owners are unavailable.
+# Area globs mirror .github/labeler.yml where it has them. Platform file suffixes
+# (*.Android.cs, ...) come after the folder areas so platform owners win for those files.
 
-*                                          @unoplatform/uno-core-team
+*                                                     @unoplatform/uno-core-team
+
+# Build / CI / SDK
+/build/                                               @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.github/                                             @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.vsts-ci*.yml                                        @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.mergify.yml                                         @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/.config/                                             @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/global.json                                          @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/version.json                                         @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/Directory.Build.props                                @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/Directory.*                                      @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/*.props                                          @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/*.targets                                        @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/Uno.Sdk/                                         @agneszitte @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+
+# Docs
+/doc/                                                 @Jen-Uno @agneszitte @ajpinedam @unoplatform/uno-core-team
+
+# Rendering / composition
+/src/Uno.UI.Composition*/                             @ramezgerges @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/Graphics/                                 @ramezgerges @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Media/                            @ramezgerges @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Shapes/                           @ramezgerges @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+
+# Text
+/src/Uno.UI/UI/Text/                                  @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Documents/                        @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Text/                    @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TextBlock/               @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TextBox/                 @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TextBoxCore/             @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/RichTextBlock/           @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/RichEditBox/             @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/PasswordBox/             @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+/src/FontFallbackPreprocessor/                        @ramezgerges @MartinZikmund @ajpinedam @unoplatform/uno-core-team
+
+# Input / focus / drag-drop
+/src/Uno.UI/UI/Input/                                 @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Input/                            @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/DragDrop/                         @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/UIElement.Pointers*.cs            @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/UIElement.Keyboard.cs             @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/UIElement.FocusMixins.cs          @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Internal/InputManager*.cs         @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Internal/PointerCapture*.cs       @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Internal/Focus*.cs                @Xiaoy312 @ajpinedam @MartinZikmund @unoplatform/uno-core-team
+
+# Layout / panels
+/src/Uno.UI/UI/Xaml/*Layout*.cs                       @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Layouter/                @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Panel/                   @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Grid/                    @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/StackPanel/              @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Canvas/                  @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/RelativePanel/           @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/LayoutPanel/             @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/WrapPanel/               @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/VariableSizedWrapGrid/   @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ViewBox/                 @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Border/                  @MartinZikmund @Xiaoy312 @unoplatform/uno-core-team
+
+# Controls: lists / items
+/src/Uno.UI/UI/Xaml/Controls/ListView/                @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ListViewBase/            @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/GridView/                @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ItemsControl/            @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ItemsStackPanel/         @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ItemsView/               @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ItemContainer/           @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Repeater/                @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/FlipView/                @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ListBox/                 @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/VirtualizingStackPanel/  @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/WrapGrid/                @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/VirtualizingPanel.cs     @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+
+# Controls: scrolling
+/src/Uno.UI/UI/Xaml/Controls/ScrollViewer/            @ajpinedam @morning4coffe-dev @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ScrollContentPresenter/  @ajpinedam @morning4coffe-dev @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ScrollPresenter/         @ajpinedam @morning4coffe-dev @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ScrollView/              @ajpinedam @morning4coffe-dev @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ScrollBar/               @ajpinedam @morning4coffe-dev @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/PullToRefresh/           @ajpinedam @morning4coffe-dev @MartinZikmund @unoplatform/uno-core-team
+
+# Controls: popups / flyouts / dialogs
+/src/Uno.UI/UI/Xaml/Controls/Popup/                   @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Flyout/                  @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/MenuFlyout/              @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/CommandBarFlyout/        @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ContentDialog/           @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ToolTip/                 @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TeachingTip/             @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ListPickerFlyout/        @MartinZikmund @Xiaoy312 @morning4coffe-dev @unoplatform/uno-core-team
+
+# Controls: navigation / app chrome
+/src/Uno.UI/UI/Xaml/Navigation/                       @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/NavigationView/          @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Frame/                   @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Page/                    @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TabView/                 @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/BreadcrumbBar/           @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Pivot/                   @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/SelectorBar/             @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/AppBar/                  @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/CommandBar/              @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/MenuBar/                 @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TitleBar/                @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+
+# Controls: date / time / color pickers
+/src/Uno.UI/UI/Xaml/Controls/CalendarView/            @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/CalendarDatePicker/      @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/DatePicker/              @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/TimePicker/              @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/ColorPicker/             @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+/src/Uno.UI/UI/Xaml/Controls/Picker/                  @MartinZikmund @ajpinedam @Xiaoy312 @unoplatform/uno-core-team
+
+# Source generators / analyzers
+/src/SourceGenerators/                                @MartinZikmund @Xiaoy312 @ajpinedam @unoplatform/uno-core-team
+/src/Uno.Analyzers/                                   @MartinZikmund @Xiaoy312 @ajpinedam @unoplatform/uno-core-team
+/src/Uno.Analyzers.Tests/                             @MartinZikmund @Xiaoy312 @ajpinedam @unoplatform/uno-core-team
+
+# DevServer / Hot Reload
+/src/Uno.UI.RemoteControl*/                           @DerekRaven @unoplatform/uno-core-team
+/src/Uno.UI.DevServer.Cli*/                           @DerekRaven @unoplatform/uno-core-team
+/src/Uno.HotReload*/                                  @DerekRaven @unoplatform/uno-core-team
+/src/Uno.DevServer.*                                  @DerekRaven @unoplatform/uno-core-team
+
+# WebAssembly host
+*.wasm.cs                                             @morning4coffe-dev @ramezgerges @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.WebAssembly.Browser/              @morning4coffe-dev @ramezgerges @MartinZikmund @unoplatform/uno-core-team
+/src/Uno.Foundation.Runtime.WebAssembly/              @morning4coffe-dev @ramezgerges @MartinZikmund @unoplatform/uno-core-team
+
+# Android
+*.Android.cs                                          @MartinZikmund @morning4coffe-dev @ramezgerges @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.Android/                          @MartinZikmund @morning4coffe-dev @ramezgerges @unoplatform/uno-core-team
+/src/Uno.UI.BindingHelper.Android/                    @MartinZikmund @morning4coffe-dev @ramezgerges @unoplatform/uno-core-team
+
+# Apple (iOS / tvOS)
+*.iOS.cs                                              @ajpinedam @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+*.UIKit.cs                                            @ajpinedam @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+*.tvOS.cs                                             @ajpinedam @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.AppleUIKit/                       @ajpinedam @MartinZikmund @ramezgerges @unoplatform/uno-core-team
+
+# Desktop hosts (Win32 / X11 / macOS / framebuffer)
+/src/Uno.UI.Runtime.Win32/                            @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.Win32.Support/                    @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.X11/                              @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.MacOS/                            @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
+/src/Uno.UI.Runtime.Linux.FrameBuffer/                @ramezgerges @MartinZikmund @morning4coffe-dev @unoplatform/uno-core-team
 
 # AI agent configuration — explicit ownership for change visibility
-/CLAUDE.md                                 @unoplatform/uno-core-team
-/AGENTS.md                                 @unoplatform/uno-core-team
-/.claude/                                  @unoplatform/uno-core-team
+/CLAUDE.md                                            @unoplatform/uno-core-team
+/AGENTS.md                                            @unoplatform/uno-core-team
+/.claude/                                             @unoplatform/uno-core-team
+/.github/CODEOWNERS                                   @unoplatform/uno-core-team
+
+# WinUI ports (*.mux.cs): MartinZikmund's approval required
+**/*.mux.cs                                           @MartinZikmund

@@ -20,7 +20,7 @@
                 <ImageBrush
                     x:Name="imageBrush1"
                     AlignmentX="Left"
-                    ImageSource="http://i.imgur.com/tpFJ94J.jpg"
+                    ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg"
                     Stretch="Uniform" />
             </Border.Background>
         </Border>
@@ -35,7 +35,7 @@
                 <ImageBrush
                     x:Name="imageBrush2"
                     AlignmentX="Right"
-                    ImageSource="http://i.imgur.com/tpFJ94J.jpg"
+                    ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg"
                     Stretch="Uniform" />
             </Border.Background>
         </Border>
@@ -50,7 +50,7 @@
                 <ImageBrush
                     x:Name="imageBrush3"
                     AlignmentY="Top"
-                    ImageSource="http://i.imgur.com/tpFJ94J.jpg"
+                    ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg"
                     Stretch="UniformToFill" />
             </Border.Background>
         </Border>
@@ -65,7 +65,7 @@
                 <ImageBrush
                     x:Name="imageBrush4"
                     AlignmentY="Bottom"
-                    ImageSource="http://i.imgur.com/tpFJ94J.jpg"
+                    ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg"
                     Stretch="UniformToFill" />
             </Border.Background>
         </Border>

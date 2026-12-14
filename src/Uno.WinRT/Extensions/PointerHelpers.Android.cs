@@ -56,17 +56,23 @@ internal static class PointerHelpers
 
 	private const int _pointerIdsCount = (int)MotionEventActions.PointerIndexMask >> (int)MotionEventActions.PointerIndexShift; // 0xff
 	private const int _pointerIdsShift = 31 - (int)MotionEventActions.PointerIndexShift; // 23
+	private const uint _deviceIdMask = (1u << _pointerIdsShift) - 1; // 0x7fffff
 
 	internal static uint GetPointerId(MotionEvent nativeEvent, int pointerIndex)
+		=> GetPointerId(nativeEvent.GetPointerId(pointerIndex), nativeEvent.DeviceId);
+
+	internal static uint GetPointerId(int nativePointerId, int deviceId)
 	{
-		// Here we assume that usually pointerId is 'PointerIndexShift' bits long (8 bits / 255 ids),
-		// and that usually the deviceId is [0, something_not_too_big_hopefully_less_than_0x00ffffff].
-		// If deviceId is greater than 0x00ffffff, we might have a conflict but only in case of multi touch
+		// The native pointer id is 'PointerIndexShift' bits long (8 bits / 255 ids) and goes in bits 23 to 30,
+		// the deviceId goes in the 23 bits below it.
+		// The deviceId is masked so it can't overwrite the pointer id: events injected through the InputManager
+		// (as UI test tools do) have a deviceId of -1, which would give the same id to every finger.
+		// A deviceId greater than 0x7fffff is truncated, which might conflict but only in case of multi touch
 		// and with a high variation of deviceId. We assume that's safe enough.
 		// Note: Make sure to use the GetPointerId in order to make sure to keep the same id while: down_1 / down_2 / up_1 / up_2
 		//		 otherwise up_2 will be with the id of 1
 
-		return ((uint)nativeEvent.GetPointerId(pointerIndex) & _pointerIdsCount) << _pointerIdsShift | (uint)nativeEvent.DeviceId;
+		return ((uint)nativePointerId & _pointerIdsCount) << _pointerIdsShift | ((uint)deviceId & _deviceIdMask);
 	}
 
 	internal static bool IsInContact(MotionEvent nativeEvent, PointerDeviceType pointerType, MotionEventActions action, MotionEventButtonState buttons)

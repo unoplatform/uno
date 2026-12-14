@@ -27,7 +27,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Graphics;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 public class Given_DisplayInformation_WindowIdMap
 {
 	[TestMethod]

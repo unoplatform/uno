@@ -28,7 +28,7 @@
 
         <Button Click="UpdateSource" Content="ms-appx:///Assets/square100.png" />
 
-        <Button Click="UpdateSource" Content="https://images.google.com/images/branding/googleg/1x/googleg_standard_color_128dp.png" />
+        <Button Click="UpdateSource" Content="https://uno-assets.platform.uno/tests/images/google-g-logo.png" />
 
         <Button Click="UpdateSource" Content="http://www.example.com/imagethatdoesnotexist.png" />
 

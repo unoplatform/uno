@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI;
@@ -7,6 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
 using Microsoft.UI.Text;
 using Windows.UI.Text;
@@ -193,6 +195,45 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.IsTrue(SUT.ActualHeight > singleLine.ActualHeight,
 				"With LineBreak, height should be greater than single line");
+		}
+
+		// Each paragraph is clipped to its own box, and same-colour glyphs are drawn in batches: the second paragraph
+		// must not be clipped or culled by the first one's box, also when the first one is out of view.
+		[TestMethod]
+		[RequiresScaling(1f)]
+		[DataRow(0)]
+		[DataRow(-30)]
+		[PlatformSensitive]
+		public async Task When_Two_Paragraphs_Same_Color(int offset)
+		{
+			var SUT = new RichTextBlock
+			{
+				Width = 300,
+				FontSize = 20,
+				Foreground = new SolidColorBrush(Colors.Red),
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				RenderTransform = new TranslateTransform { Y = offset },
+			};
+			SUT.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Hello world." } } });
+			SUT.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Second one" } } });
+			var host = new Grid { Width = 340, Height = 120, Background = new SolidColorBrush(Colors.White), Children = { SUT } };
+
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+
+			var screenshot = await UITestHelper.ScreenShot(host);
+			var lineHeight = SUT.ActualHeight / 2;
+			if (offset == 0)
+			{
+				ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, 2, 300, (int)lineHeight - 4), Colors.Red, tolerance: 10);
+			}
+
+			// Line heights differ per font, so the second line can start above the host on WinUI.
+			var secondTop = Math.Max(0, (int)(lineHeight + offset) + 2);
+			var secondBottom = (int)(2 * lineHeight + offset) - 2;
+			ImageAssert.HasColorInRectangle(screenshot, new System.Drawing.Rectangle(0, secondTop, 300, secondBottom - secondTop), Colors.Red, tolerance: 10);
 		}
 
 		#endregion
@@ -463,6 +504,50 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.IsTrue(SUT.IsTextTrimmed, "Text should be trimmed");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26187")]
+		public async Task When_IsTextTrimmedChanged_NotRaisedDuringLayout()
+		{
+			var SUT = new RichTextBlock
+			{
+				TextTrimming = TextTrimming.CharacterEllipsis,
+				TextWrapping = TextWrapping.NoWrap,
+				MaxLines = 1
+			};
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "This is a very very long text that definitely needs trimming." });
+			SUT.Blocks.Add(paragraph);
+			var container = new Border { Width = 50, Child = SUT };
+
+			var states = new List<bool>();
+			SUT.IsTextTrimmedChanged += (s, e) => states.Add(SUT.IsTextTrimmed);
+
+			try
+			{
+				WindowHelper.WindowContent = container;
+				await WindowHelper.WaitForLoaded(container);
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsTrue(SUT.IsTextTrimmed, "Setup: IsTextTrimmed should be trimmed at 50px.");
+				Assert.HasCount(1, states, "Setup: event should have been raised once.");
+
+				container.Width = 5000;
+				container.UpdateLayout();
+
+				// WinUI queues IsTextTrimmedChanged and delivers it after the layout pass.
+				Assert.HasCount(1, states, "IsTextTrimmedChanged was raised synchronously during layout.");
+
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(SUT.IsTextTrimmed, "IsTextTrimmed should be false at 5000px.");
+				Assert.HasCount(2, states, "Event should be raised once the layout pass completes.");
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
 		}
 
 		[TestMethod]

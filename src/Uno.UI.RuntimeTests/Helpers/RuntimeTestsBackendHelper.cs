@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Linq;
+using System.Reflection;
 
 namespace Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -7,8 +9,8 @@ internal static class RuntimeTestsBackendHelper
 	private static RuntimeTestBackends? _currentBackend;
 
 	/// <summary>
-	/// Returns the drawing backend the current run negotiated, or <see cref="RuntimeTestBackends.None"/> on a
-	/// target that has no drawing seam.
+	/// Returns the renderer the current run negotiated, or <see cref="RuntimeTestBackends.None"/> before
+	/// negotiation.
 	/// </summary>
 	public static RuntimeTestBackends CurrentBackend
 	{
@@ -27,6 +29,25 @@ internal static class RuntimeTestsBackendHelper
 			}
 
 			return backend;
+		}
+	}
+
+	/// <summary>Whether the WebGPU library in use is Dawn rather than wgpu-native.</summary>
+	public static bool IsWebGpuDawn
+	{
+		get
+		{
+			if (AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Uno.UI.Composition.WebGpu.Init") is not { } init)
+			{
+				return false;
+			}
+
+			// Read by name: a rename must fail the test, not silently report wgpu-native.
+			var isDawn = init.GetType("Uno.UI.Composition.WebGpu.SilkCompat.WebGpuLoader")
+				?.GetProperty("IsDawn", BindingFlags.Static | BindingFlags.NonPublic)
+				?? throw new InvalidOperationException("WebGpuLoader.IsDawn was not found in Uno.UI.Composition.WebGpu.Init; update this lookup.");
+
+			return isDawn.GetValue(null) is true;
 		}
 	}
 
@@ -52,6 +73,8 @@ internal static class RuntimeTestsBackendHelper
 			// Read before negotiation ran; no backend is in effect yet.
 			return RuntimeTestBackends.None;
 		}
+#elif WINAPPSDK
+		return RuntimeTestBackends.WinAppSDK;
 #else
 		return RuntimeTestBackends.None;
 #endif

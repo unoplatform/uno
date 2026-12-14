@@ -954,6 +954,14 @@ function New-SyncIssue {
 	}
 }
 
+# The PR Checklist section of the repository's PR template, so sync PRs never drift from it.
+function Get-TemplateChecklist {
+	$template = Get-Content (Join-Path $PSScriptRoot '../../.github/pull_request_template.md') -Raw -Encoding utf8
+	$section = [regex]::Match($template, '(?ms)^## PR Checklist.*').Value
+	if (-not $section) { throw 'The PR template has no "## PR Checklist" section.' }
+	(($section -replace '(?s)<!--.*?-->', '') -replace '\r', '' -replace '\n{3,}', "`n`n").Trim()
+}
+
 function New-SyncPr {
 	param(
 		[Parameter(Mandatory)]$Area, [Parameter(Mandatory)][string]$TargetTag, [Parameter(Mandatory)]$Report, [Parameter(Mandatory)][int]$IssueNumber,
@@ -975,7 +983,7 @@ function New-SyncPr {
 		''
 		'## PR Type:'
 		''
-		'💬 Other: automated sync of ported WinUI code'
+		'- [x] 🪟 WinUI port or alignment'
 		''
 		'## What changed? 🚀'
 		''
@@ -986,16 +994,7 @@ function New-SyncPr {
 		''
 		''
 	) -join "`n"
-	$tail = @(
-		''
-		'## PR Checklist ✅'
-		''
-		'- [ ] 🧪 Added [Runtime tests, UI tests, or a manual test sample](https://github.com/unoplatform/uno/blob/master/doc/articles/uno-development/working-with-the-samples-apps.md) (for bug fixes / features, if applicable)'
-		'- [ ] 📚 Docs have been added/updated following the [documentation template](https://github.com/unoplatform/uno/blob/master/doc/.feature-template.md) (for bug fixes / features)'
-		'- [ ] 🖼️ Validated PR `Screenshots Compare Test Run` results.'
-		'- [ ] ❗ Contains **NO** breaking changes'
-		'- [ ] 👀 Reviewed 2 other [open pull requests](https://github.com/unoplatform/uno/pulls) (optional but appreciated!)'
-	) -join "`n"
+	$tail = "`n" + (Get-TemplateChecklist)
 	[pscustomobject]@{
 		Title = $title
 		Body  = $head + (Limit-BodyText $Report.Body ($script:BodyLimit - $head.Length - $tail.Length)) + "`n" + $tail

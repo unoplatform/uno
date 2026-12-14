@@ -17,6 +17,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls;
 // Upstream drives the TitleBar test page through UI Automation, where each button calls one API and
 // writes the result to a status TextBlock. Here the page's TitleBar is built in code and the APIs are called directly.
 [TestClass]
+[PlatformSensitive]
 [RunsOnUIThread]
 public class TitleBarInteractionTests
 {

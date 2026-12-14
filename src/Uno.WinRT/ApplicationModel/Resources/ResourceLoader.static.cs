@@ -36,7 +36,9 @@ partial class ResourceLoader
 			_defaultLanguage = value;
 
 #if __WASM__
-			if (CultureInfo.CurrentUICulture.IetfLanguageTag.Length == 0 &&  // is not invariant-culture
+			// In invariant globalization mode the runtime cannot create a named culture.
+			if (!ApplicationLanguages.InvariantCulture &&
+				CultureInfo.CurrentUICulture.IetfLanguageTag.Length == 0 &&  // is not invariant-culture
 				!string.IsNullOrEmpty(value))
 			{
 				CultureInfo.CurrentCulture = new CultureInfo(value);

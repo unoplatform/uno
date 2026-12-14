@@ -91,15 +91,15 @@ To run the ASP.NET Hosted **WebAssembly** (Server) head, if you've selected the 
 
 To run the **Windows** (WinAppSDK) head:
 
-- In the debugger toolbar, click the down arrow to select **MyApp (WinAppSDK Packaged)** or **MyApp (WinAppSDK Unpackaged)**
+- In the debugger toolbar, click the down arrow to select **MyApp (WinAppSDK Packaged)**
 
     ![Visual Studio - Select the WinappSDK profile](getting-started/wizard/assets/winappsdk-debugger-dropdown.png)
 
-- Press the `MyApp (WinAppSDK Packaged)` or `MyApp (WinAppSDK Unpackaged)` button to deploy the app
+- Press the `MyApp (WinAppSDK Packaged)` button to deploy the app
 - If you have not enabled Developer Mode, the Settings app should open to the appropriate page. Turn on Developer Mode and accept the disclaimer.
 
 > [!NOTE]
-> If you're not able or willing to turn on the Windows developer mode, [read about this common issue](xref:Uno.UI.CommonIssues.vs2022#unable-to-select-the-myapp-unpackaged-winappsdk-profile).
+> If you're not able or willing to turn on the Windows developer mode, use the **MyApp (WinAppSDK Unpackaged)** profile instead. It starts the app without a package, which requires `<WindowsPackageType>None</WindowsPackageType>` in the project, as described in [Un-packaged application support](xref:Uno.Features.WinAppSDK#un-packaged-application-support). If you can't select that profile, [read about this common issue](xref:Uno.UI.CommonIssues.vs2022#unable-to-select-the-myapp-unpackaged-winappsdk-profile).
 
 ### [**iOS**](#tab/iOS)
 

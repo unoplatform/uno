@@ -3,7 +3,7 @@
 namespace Microsoft.UI.Xaml.Controls.Primitives;
 
 [global::Uno.NotImplemented]
-public partial class OrientedVirtualizingPanel
+public partial class OrientedVirtualizingPanel : VirtualizingPanel
 {
 	public OrientedVirtualizingPanel()
 	{

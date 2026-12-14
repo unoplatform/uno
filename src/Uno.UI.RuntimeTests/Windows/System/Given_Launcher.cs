@@ -10,7 +10,7 @@ public class Given_Launcher
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_LaunchFileAsync_Null_File()
 	{
 		Assert.ThrowsExactly<ArgumentNullException>(() => Launcher.LaunchFileAsync(null!));
@@ -19,7 +19,7 @@ public class Given_Launcher
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.Wasm)]
 	public async Task When_LaunchFileAsync_Deleted_File()
 	{
 		var file = await ApplicationData.Current.LocalFolder.CreateFileAsync(

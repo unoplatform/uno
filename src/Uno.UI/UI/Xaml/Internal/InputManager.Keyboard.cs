@@ -33,9 +33,15 @@ partial class InputManager
 	/// Keyboard injection targets the active window, mirroring the foreground-window
 	/// behavior of the Windows implementation.
 	/// </summary>
+	/// <remarks>
+	/// A closed window keeps its last activation state, so it also has to be visible
+	/// to qualify, otherwise injected keys could land in a dead window.
+	/// </remarks>
 	bool IInputInjectorTarget.IsActive
-		=> ContentRoot.GetOwnerWindow()?.NativeWrapper?.ActivationState
-			is not (null or CoreWindowActivationState.Deactivated);
+		=> ContentRoot.GetOwnerWindow() is { Visible: true } window
+			&& window.NativeWrapper?.ActivationState is not (null or CoreWindowActivationState.Deactivated);
+
+	bool IInputInjectorTarget.IsVisible => ContentRoot.GetOwnerWindow() is { Visible: true };
 	#endregion
 
 	internal sealed class KeyboardManager

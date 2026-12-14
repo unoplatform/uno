@@ -419,7 +419,7 @@ public class Given_EventTrigger
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI crashes with AccessViolation when setting RoutedEvent to null
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI crashes with AccessViolation when setting RoutedEvent to null
 	public void When_EventTrigger_RoutedEvent_Set_To_Null_Does_Not_Throw()
 	{
 		var eventTrigger = new EventTrigger();

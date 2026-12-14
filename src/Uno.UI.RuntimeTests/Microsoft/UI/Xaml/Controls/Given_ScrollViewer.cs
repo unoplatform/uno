@@ -49,7 +49,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)] // tvOS: https://github.com/unoplatform/uno/issues/25151
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)] // tvOS: https://github.com/unoplatform/uno/issues/25151
 		[RequiresScaling(1f)] // Asserts exact measure/arrange sizes against the requested ones.
 		public async Task When_ScrollViewer_Resized()
 		{
@@ -109,7 +109,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)] // Compares the viewport against an exact pixel width.
 		public async Task When_Presenter_Doesnt_Take_Up_All_Space()
 		{
@@ -151,7 +151,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(96, 97, 14, 15)]
 		[DataRow(393, 277, 59, 42)]
 		// KeyboardHelper is a no-op on WinAppSDK.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ArrowKeys_Pressed(int width, int height, int horizontalDelta, int verticalDelta)
 		{
 			var border = new Border
@@ -391,7 +391,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		[RequiresScaling(1f)] // Page size derives from the viewport, which is not a whole number at other scales.
 		public async Task When_Home_End_PageDown_PageUp()
 		{
@@ -451,7 +451,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Args_Handled_Home_End_PageDown_PageUp()
 		{
 			var SUT = new ScrollViewer
@@ -520,7 +520,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinAppSDK: KeyboardHelper is a no-op there.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Args_Handled_ArrowKeys()
 		{
 			var SUT = new ScrollViewer
@@ -591,6 +591,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Scrolled_ViewportSizeLargerThanContent()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -635,6 +636,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_WheelChanged_OnlyHorizontallyScrollable()
 		{
 			var SUT = new ScrollViewer
@@ -685,11 +687,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIslands | RuntimeTestPlatforms.SkiaWasm)] // Flaky on Skia WPF Islands and Skia WASM #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands | RuntimeTestPlatforms.Wasm)] // Flaky on Skia WPF Islands and Skia WASM #9080
 		[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // Same flakiness on the GPU-less WebGPU CI agents #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Nested_ScrollViewers_WheelChanged()
 		{
 			var inner = new ScrollViewer
@@ -765,6 +768,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[Ignore("This test is flaky on CI")]
+		[PlatformSensitive]
 		public async Task When_Nested_WebView_WheelChanged()
 		{
 			var webview = new WebView2
@@ -829,7 +833,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
 		// Both iOS and macOS animation were disabled and will be fixed under uno-private#1788
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaMacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not using animations
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.MacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not using animations
+		[PlatformSensitive]
 		public async Task When_LotOfWheelEvents_Then_IgnoreIrrelevant()
 		{
 			// A free-spinning wheel or a touchpad emits many events in quick succession. Each one must feed the
@@ -897,7 +902,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Space_Already_Handled()
 		{
 			var lv = new ListView
@@ -1061,6 +1066,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Crashes the WinUI test app: https://github.com/unoplatform/uno/issues/27539
 		public async Task When_Direct_Content_BringIntoView()
 		{
 			var scrollViewer = new ScrollViewer()
@@ -1256,7 +1262,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[RequiresFullWindow]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ChangeView_Offset()
 		{
 			const double offset = 100;
@@ -1407,10 +1413,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11)] // Flaky on Skia X11 #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11)] // Flaky on Skia X11 #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_ReversedMouseWheel_Then_ScrollInReversedDirection()
 		{
 #if WINAPPSDK
@@ -1460,10 +1467,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22007")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11)] // Flaky on Skia X11 #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11)] // Flaky on Skia X11 #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Shift_MouseWheel_Then_ScrollHorizontally()
 		{
 #if WINAPPSDK
@@ -1514,7 +1522,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// WinUI: after ScrollToVerticalOffset(50) and WaitForIdle, the content's TransformToVisual still reports no offset.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SizeChanged_Offsets_Adjusted()
 		{
 			Rectangle rect;
@@ -2071,7 +2079,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
 		// Both iOS and macOS animation were disabled and will be fixed under uno-private#1788
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaMacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not processing them as discrete events
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.MacOS)] // uno-private#1740 changed the way mouse wheel events are processed on iOS and macOS: Not processing them as discrete events
+		[PlatformSensitive]
 		public async Task When_ViewChanged_From_MouseWheel()
 		{
 			// setup is a 100x100 ScrollViewer with a 2000px tall Border
@@ -2194,6 +2203,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Fling_Then_DistanceMatchesTheGesture()
 		{
 			// Inertia distance grows with the square of the launch velocity, so a velocity taken from the
@@ -2236,7 +2246,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformSensitive]
 		public async Task When_SlowTouchDrag_Then_ScrollAdvancesEveryMove()
 		{
 #if HAS_UNO
@@ -2301,7 +2312,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // ScrollViewer.UpdatesMode is Uno-specific
+		[PlatformSensitive]
 		public async Task When_Flick_Released_Past_Last_Move_Then_Release_Delta_Is_Applied()
 		{
 #if HAS_UNO
@@ -2353,6 +2365,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #elif !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Railed_Flick_Drifts_Sideways_Then_Fling_Stays_On_Its_Axis()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2511,6 +2524,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Wheel_During_Fling_Then_Offset_Never_Goes_Backwards()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2650,6 +2664,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
+		[PlatformSensitive]
 		public async Task When_Fling_Is_Interrupted_Then_Final_Offset_Is_Published()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2828,7 +2843,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Wheel_Notches_In_A_Row_Then_One_Final_ViewChanged()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2874,7 +2890,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Wheel_Delta_Too_Fine_To_Scroll_Then_It_Does_Not_Chain()
 		{
 #if HAS_INPUT_INJECTOR
@@ -2921,7 +2938,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.NativeWinUI)] // Apple wheels apply each event immediately; UpdatesMode is Uno-specific
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)] // Apple wheels apply each event immediately; UpdatesMode is Uno-specific
+		[PlatformSensitive]
 		public async Task When_Wheel_During_Animated_ChangeView_Then_It_Continues_From_The_Drawn_Offset()
 		{
 #if HAS_INPUT_INJECTOR && HAS_UNO
@@ -2996,7 +3014,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Unloaded_Mid_Wheel_Decay_Then_Final_Offset_Is_Published()
 		{
 #if HAS_INPUT_INJECTOR
@@ -3203,7 +3222,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ChangeView_Animated_Then_Eases_Like_WinUI()
 		{
 			// Measured on WinUI's ScrollViewer: a quartic ease-out over 475ms for a long scroll. It leaves fast: 89% of
@@ -3255,7 +3274,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ChangeView_Animated_Then_Final_Offset_Is_The_Target()
 		{
 			// The final ViewChanged reports where the animated scroll ended.
@@ -3372,10 +3391,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply small deltas 1:1
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply small deltas 1:1
 		[DataRow(100, 120, 1, 15)]
 		[DataRow(200, 120, 1, 30)]
 		[DataRow(600, 30, 4, 90)]
+		[PlatformSensitive]
 		public async Task When_Wheel_Then_Scrolls_A_Share_Of_The_Viewport(int height, int delta, int events, double expected)
 		{
 #if HAS_INPUT_INJECTOR
@@ -3416,7 +3436,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.SkiaMacOS)] // Apple wheels apply each event immediately
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.MacOS)] // Apple wheels apply each event immediately
+		[PlatformSensitive]
 		public async Task When_Wheel_Notches_Then_Settles_Shortly_After_The_Last()
 		{
 #if HAS_INPUT_INJECTOR

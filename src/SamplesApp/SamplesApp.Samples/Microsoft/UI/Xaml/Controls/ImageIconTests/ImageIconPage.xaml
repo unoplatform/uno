@@ -39,7 +39,7 @@
                     <controls:ImageIcon
                         Width="auto"
                         Height="auto"
-                        Source="https://raw.githubusercontent.com/DiemenDesign/LibreICONS/master/svg-color/libre-camera-panorama.svg" />
+                        Source="https://uno-assets.platform.uno/tests/images/libre-camera-panorama.svg" />
                 </StackPanel>
                 <StackPanel Background="SlateGray">
                     <TextBlock Text="Image Icon with SVG source from app Assets" />
@@ -54,7 +54,7 @@
                         <Image
                             Width="auto"
                             Height="200"
-                            Source="https://raw.githubusercontent.com/DiemenDesign/LibreICONS/master/svg-color/libre-camera-panorama.svg" />
+                            Source="https://uno-assets.platform.uno/tests/images/libre-camera-panorama.svg" />
                         <Image
                             Width="auto"
                             Height="200"

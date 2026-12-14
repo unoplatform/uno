@@ -15,6 +15,8 @@ jobs:
     # Use pre-defined local nuget cache for restore
     NUGET_PACKAGES: 'C:\NugetPackages'
     XAML_FLAVOR_BUILD: WinUI
+    # All master builds that can deploy to dev must use fresh inputs.
+    docsUseDefaultBranches: $[eq(variables['Build.SourceBranch'], 'refs/heads/master')]
 
   steps:
   - template: ../templates/nuget-cache.yml
@@ -37,7 +39,7 @@ jobs:
       msbuildLocationMethod: version
       msbuildVersion: latest
       msbuildArchitecture: x86
-      msbuildArguments: /r /t:GenerateDoc /p:CheckExclusions=True "/p:CombinedConfiguration=$(CombinedConfiguration)" /detailedsummary /bl:$(Agent.TempDirectory)/unobinlog/generate-docs.binlog
+      msbuildArguments: /r /t:GenerateDoc /p:CheckExclusions=True /p:DocsUseDefaultBranches=$(docsUseDefaultBranches) "/p:CombinedConfiguration=$(CombinedConfiguration)" /detailedsummary /bl:$(Agent.TempDirectory)/unobinlog/generate-docs.binlog
       clean: false
       maximumCpuCount: true
       restoreNugetPackages: false

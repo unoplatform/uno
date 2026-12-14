@@ -4,9 +4,11 @@ parameters:
   # Uno.Sdk updater picks up new versions from Uno.Sdk.Private. A push that stops midway
   # then never exposes a version whose other packages are missing.
   # The first batch takes every package not named by a later one. Each later batch is a package ID.
+  # The largest packages get their own batch: their upload can run past the push timeout, and a
+  # single-package batch can be retried (a timed-out push publishes nothing, so the retry won't 409).
   - name: pushBatches
     type: object
-    default: [ 'Packages', 'Uno.WinUI', 'Uno.Sdk.Private' ]
+    default: [ 'Packages', 'Uno.WinUI.Composition.WebGpu', 'Uno.WinUI.DevServer', 'Uno.WinRT', 'Uno.WinUI', 'Uno.Sdk.Private' ]
 
 steps:
   # NuGetCommand@2 refuses to push through an API-key service connection with the
@@ -114,6 +116,8 @@ steps:
     - task: NuGetCommand@2
       condition: and(succeeded(), eq(variables['NuGetOrgPush${{ batch }}'], 'true'))
       displayName: 'Publish to nuget.org (${{ batch }})'
+      ${{ if ne(batch, parameters.pushBatches[0]) }}:
+        retryCountOnTaskFailure: 1
       inputs:
         command: 'push'
         packagesToPush: '$(Pipeline.Workspace)/nuget-org-push/${{ batch }}/*.nupkg'
@@ -121,6 +125,6 @@ steps:
         publishFeedCredentials: 'nuget.org uno packages'
         verbosityPush: 'Normal'
         # nuget.exe cancels a push after 300 seconds by default, and a cancelled push publishes nothing.
-        # The larger packages (Uno.WinUI.Composition.WebGpu, Uno.WinUI.DevServer) can take longer when
+        # Uno.WinUI.Composition.WebGpu and Uno.WinUI.DevServer have taken up to 595 seconds when
         # nuget.org uploads are slow. 600 is the most the task accepts.
         requestTimeout: 600

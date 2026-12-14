@@ -12,6 +12,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_GLCanvasElement
 {
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24497")]
 	public async Task When_Cleared_Then_Shows_Clear_Color()
 	{

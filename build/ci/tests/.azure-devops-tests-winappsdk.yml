@@ -105,7 +105,7 @@ jobs:
 ## in the test code itself. Example:
 ##
 ##   [TestMethod]
-##   [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+##   [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 ##   public void When_Test_That_Fails_On_WinUI() { ... }
 ##
 ## See: doc/articles/uno-development/creating-runtime-tests.md
@@ -210,8 +210,18 @@ jobs:
       testRunTitle: 'WinUI Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/winui-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
+
+  - task: PublishBuildArtifacts@1
+    condition: failed()
+    displayName: Publish crash dumps and app output
+    continueOnError: true
+    inputs:
+      PathtoPublish: $(build.sourcesdirectory)/build/winui-crash-dumps
+      ArtifactName: runtime-tests-winappsdk-crash
+      ArtifactType: Container
 
   - task: PublishBuildArtifacts@1
     condition: always()

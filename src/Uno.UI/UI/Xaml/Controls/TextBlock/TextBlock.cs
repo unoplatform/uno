@@ -838,6 +838,9 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			OnPaddingChangedPartial();
 			InvalidateTextBlock();
+
+			// The text is drawn offset by the padding, which may leave the parsed layout drawing the same.
+			InvalidateInlineAndRequireRepaint();
 		}
 
 		partial void OnPaddingChangedPartial();
@@ -948,7 +951,12 @@ namespace Microsoft.UI.Xaml.Controls
 		private void OnIsTextTrimmedChanged()
 		{
 			OnIsTextTrimmedChangedPartial();
-			_isTextTrimmedChanged?.Invoke(this, new());
+
+			// WinUI queues this event, so handlers run after the layout pass that changed the value (#26187).
+			if (_isTextTrimmedChanged is not null)
+			{
+				NativeDispatcher.Main.Enqueue(() => _isTextTrimmedChanged?.Invoke(this, new()));
+			}
 		}
 
 		partial void OnIsTextTrimmedChangedPartial();
@@ -1511,11 +1519,25 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (!ReferenceEquals(_parsedText, value))
 				{
+					var drawsTheSame = DrawsTheSame(_parsedText, value);
 					_parsedText = value;
-					Visual.Compositor.InvalidateRender(Visual);
+					if (!drawsTheSame)
+					{
+						Visual.Compositor.InvalidateRender(Visual);
+					}
 				}
 			}
 		}
+
+		// A block resized with its container (a card's title) is laid out again at each width, usually into the same lines.
+		// The new layout is always taken; only its recording is kept when it would draw exactly the same. A TextBox reads
+		// the layout's available width for its caret, so its display block always repaints.
+		private bool DrawsTheSame(IParsedText current, IParsedText next)
+			=> OwningTextBox is null
+				&& CustomTextLayout is null
+				&& current is UnicodeText currentText
+				&& next is UnicodeText nextText
+				&& currentText.DrawsLike(nextText);
 
 		private ParagraphLayoutInfo? _endingParagraphLayout;
 		internal ParagraphLayoutInfo? EndingParagraphLayout
@@ -1625,7 +1647,21 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		internal ITextBoxViewHost? OwningTextBox { get; init; }
 
-		internal bool IsSpellCheckEnabled { get; set; }
+		private bool _isSpellCheckEnabled;
+
+		internal bool IsSpellCheckEnabled
+		{
+			get => _isSpellCheckEnabled;
+			set
+			{
+				if (_isSpellCheckEnabled != value)
+				{
+					_isSpellCheckEnabled = value;
+					// The corrections are computed with the layout.
+					InvalidateMeasure();
+				}
+			}
+		}
 
 		private float _defaultTabStop = 48;
 
@@ -1727,7 +1763,9 @@ namespace Microsoft.UI.Xaml.Controls
 					Foreground,
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
-					out size);
+					out size,
+					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
+					previousLayout: isTextBoxOwned ? null : ParsedText);
 
 			if (isTextBoxOwned)
 			{
@@ -1808,9 +1846,25 @@ namespace Microsoft.UI.Xaml.Controls
 			var arrangedSize = _lastParsedTextCreationValues.outSize;
 			var sizeChanged = _lastParsedTextCreationValues.availableSize != availableSizeWithoutPadding
 				&& !(ParsedText is UnicodeText parsed && parsed.IsLayoutValidFor(availableSizeWithoutPadding));
-			if (sizeChanged || _lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
+			if (_lastParsedTextCreationValues.alignment != GetAdjustedTextAlignment())
 			{
 				ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+			}
+			else if (sizeChanged)
+			{
+				if (CustomTextLayout is null
+					&& ParsedText is UnicodeText measured
+					&& measured.TryReuseForSize(availableSizeWithoutPadding, out var reused))
+				{
+					// Typically a block arranged at its desired width, narrower than the width it was measured with: its lines
+					// break as they did in measure, so it keeps that layout and only takes the new size, for alignment.
+					ParsedText = reused;
+					_lastParsedTextCreationValues.availableSize = availableSizeWithoutPadding;
+				}
+				else
+				{
+					ParsedText = ParseText(availableSizeWithoutPadding, out arrangedSize);
+				}
 			}
 
 			_lastInlinesArrangeWithPadding = arrangedSize.Add(padding);

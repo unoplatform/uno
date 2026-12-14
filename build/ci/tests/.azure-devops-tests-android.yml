@@ -1,7 +1,8 @@
 parameters:
   vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
-  jobTimeoutInMinutes: 50
+  # The whole suite runs in one group, so the job gets the time it takes.
+  jobTimeoutInMinutes: 90
   jobName: 'Android_Tests'
   # Names the job and its test run; the job name is concatenated with the matrix group name.
   renderer: 'Skia'
@@ -14,12 +15,10 @@ parameters:
   # on one of them points at the renderer. Revision 7 of the API 36 image fixed its guest Vulkan driver, which
   # faulted once 16 MB was mapped (#25655); android-run-skia-runtime-tests.sh refuses an older one.
   apiLevel: 36
-  # One matrix job per group; the suite is split evenly across them.
-  testGroups: [0, 1, 2]
 
 jobs:
 ##
-## Android Skia
+## Android (JIT)
 ##
 
 - job: ${{ parameters.jobName }}
@@ -39,15 +38,15 @@ jobs:
 
   strategy:
     matrix:
-      ${{ each group in parameters.testGroups }}:
-        'Runtime Tests ${{ group }}':
-          ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
-          UITEST_TEST_MODE_NAME: RuntimeTests
-          UNO_UITEST_BUCKET_ID: RuntimeTests
-          UITEST_RUNTIME_TEST_GROUP: ${{ group }}
-          UITEST_RUNTIME_TEST_GROUP_COUNT: ${{ length(parameters.testGroups) }}
-          TARGETPLATFORM_NAME: net9
-          UITEST_TEST_TIMEOUT: '2600s'
+      # One group: each extra one mostly pays for another emulator boot and app install.
+      'Runtime Tests':
+        ANDROID_SIMULATOR_APILEVEL: ${{ parameters.apiLevel }}
+        UITEST_TEST_MODE_NAME: RuntimeTests
+        UNO_UITEST_BUCKET_ID: RuntimeTests
+        UITEST_RUNTIME_TEST_GROUP: 0
+        UITEST_RUNTIME_TEST_GROUP_COUNT: 1
+        TARGETPLATFORM_NAME: net9
+        UITEST_TEST_TIMEOUT: '4800s'
 
   steps:
   - template: ../templates/job-deadline.yml
@@ -83,7 +82,7 @@ jobs:
       chmod +x $(build.sourcesdirectory)/build/test-scripts/android-run-skia-runtime-tests.sh
       $(build.sourcesdirectory)/build/test-scripts/android-run-skia-runtime-tests.sh
 
-    displayName: Run Android ${{ parameters.renderer }} Runtime Tests
+    displayName: Run Android (JIT) ${{ parameters.renderer }} Runtime Tests
     env:
       UNO_TEST_RESULT_LABEL: ${{ parameters.testResultLabel }}
       UNO_TEST_APP_EXTRAS: ${{ parameters.appExtras }}
@@ -146,10 +145,11 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Android ${{ parameters.renderer }} Runtime Tests $(UITEST_RUNTIME_TEST_GROUP)'
+      testRunTitle: 'Android (JIT) ${{ parameters.renderer }} Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/*TestResult*.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1

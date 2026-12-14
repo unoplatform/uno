@@ -246,9 +246,6 @@ public partial class CompositionTarget
 			if (!_isRenderingActive)
 			{
 				_isRenderingActive = true;
-				// Ask the backend to keep a handable frame object from now on; it costs a wrapper per recording,
-				// so nothing pays for it until something subscribes.
-				global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = true;
 				foreach (var (target, _) in _targets)
 				{
 					((ICompositionTarget)target).RequestNewFrame();
@@ -262,7 +259,6 @@ public partial class CompositionTarget
 			if (_rendering == null)
 			{
 				_isRenderingActive = false;
-				global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = false;
 				foreach (var (target, _) in _targets)
 				{
 					var held = target._renderingFrame;
@@ -340,7 +336,18 @@ public partial class CompositionTarget
 			compositor.FrameTimestampInTicks = null;
 		}
 		var phaseT1 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
-		var frame = recording.Finish();
+		// Only the frame itself is handed to Rendering subscribers: the visuals' own recordings, finished during the
+		// walk above, keep the cheaper native form.
+		global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = _isRenderingActive;
+		IRenderRecord frame;
+		try
+		{
+			frame = recording.Finish();
+		}
+		finally
+		{
+			global::Uno.UI.Composition.Drawing.RenderRecordingOptions.CaptureFrameData = false;
+		}
 		if (_logFramePhases)
 		{
 			var phaseT2 = Stopwatch.GetTimestamp();
@@ -463,8 +470,10 @@ public partial class CompositionTarget
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Render)} ends");
 	}
 
-	private IGeometry Draw(ISwapChain swapChain, Matrix4x4? rootTransform = null, Action<IDrawingSession>? overlay = null)
+	// presentDamage receives what the frame repainted, for ISwapChain.Present: null unless the frame was drawn with damage.
+	private IGeometry Draw(ISwapChain swapChain, out Rect[]? presentDamage, Matrix4x4? rootTransform = null, Action<IDrawingSession>? overlay = null)
 	{
+		presentDamage = null;
 		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)}");
 		var phaseDrawT0 = _logFramePhases ? Stopwatch.GetTimestamp() : 0;
 
@@ -511,6 +520,11 @@ public partial class CompositionTarget
 			var target = swapChain.AcquireRenderTarget(
 				(int)Math.Round(xamlRootBounds.Width * rasterizationScale),
 				(int)Math.Round(xamlRootBounds.Height * rasterizationScale));
+			if (target is null)
+			{
+				ReturnFrame(lastRenderedFrame);
+				return lastRenderedFrame.nativeElementClipPath;
+			}
 			var resized = _lastCanvasSize != xamlRootBounds || _lastRasterizationScale != rasterizationScale;
 			if (resized)
 			{
@@ -537,22 +551,23 @@ public partial class CompositionTarget
 			// and it is applied after the present opens, so damage is skipped while one is set.
 			var useDamage = damageEligible && !overlayEnabled && !_forceFullRepaint && !drawsOutsideDamage && rootTransform is null;
 
-			using var fpsHelperDisposable = _fpsHelper.BeginFrame();
-			var presentedUnchanged = false;
-			using (var present = BeginPresent(renderer, target, useDamage ? ToDevicePixels(lastRenderedFrame.damage!, rasterizationScale) : default))
-			{
-				// Detach returns null both for "nothing was damaged" and for "no damage information", but a frame
-				// is only ever recorded with tracking on, so on an unresized frame null means nothing changed. The
-				// target still holds the previous frame, so the clear+replay is skipped rather than repainted whole.
-				// Not under an overlay: it has to land on a fresh frame, or it blends into its last copy.
-				var nothingChanged = !resized
-					&& lastRenderedFrame.damage is null
-					&& preservesContents
-					&& !overlayEnabled
-					&& !_forceFullRepaint
-					&& !drawsOutsideDamage;
-				presentedUnchanged = nothingChanged;
+			// Detach returns null both for "nothing was damaged" and for "no damage information", but a frame
+			// is only ever recorded with tracking on, so on an unresized frame null means nothing changed. The
+			// target still holds the previous frame, so the clear+replay is skipped rather than repainted whole.
+			// Not under an overlay: it has to land on a fresh frame, or it blends into its last copy.
+			var nothingChanged = !resized
+				&& lastRenderedFrame.damage is null
+				&& preservesContents
+				&& !overlayEnabled
+				&& !_forceFullRepaint
+				&& !drawsOutsideDamage;
+			var deviceDamage = useDamage ? ToDevicePixels(lastRenderedFrame.damage!, rasterizationScale) : null;
+			presentDamage = nothingChanged ? [] : deviceDamage;
 
+			using var fpsHelperDisposable = _fpsHelper.BeginFrame();
+			var presentedUnchanged = nothingChanged;
+			using (var present = BeginPresent(renderer, target, deviceDamage))
+			{
 				// Scaling (DPI) is applied through the neutral session so it works for any backend.
 				present.Save();
 				// A host may impose an outermost transform (e.g. framebuffer display orientation) that must wrap
@@ -635,6 +650,14 @@ public partial class CompositionTarget
 			}
 			else
 			{
+				// A frame returned unpresented (skipped draw) still owes its damage; fold it into the newer frame.
+				if (frame.damage is { Length: > 0 } skippedDamage)
+				{
+					var newer = _lastRenderedFrame.Value;
+					newer.damage = newer.damage is { Length: > 0 } newerDamage ? [.. newerDamage, .. skippedDamage] : skippedDamage;
+					_lastRenderedFrame = newer;
+				}
+
 				// The damage is a plain rect array now; only the frame holds unmanaged state.
 				frameToDelete = frame.frame;
 			}

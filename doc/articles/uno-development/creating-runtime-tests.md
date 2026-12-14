@@ -43,7 +43,7 @@ The `PlatformConditionAttribute` allows you to specify which platforms a test sh
 ```csharp
 // Exclude test from WinUI
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public void When_Test_That_Fails_On_WinUI()
 {
     // Test implementation
@@ -51,15 +51,15 @@ public void When_Test_That_Fails_On_WinUI()
 
 // Run test only on specific platforms
 [TestMethod]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Skia)]
-public void When_Test_Only_For_Wasm_And_Skia()
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Desktop)]
+public void When_Test_Only_For_Wasm_And_Desktop()
 {
     // Test implementation
 }
 
 // Exclude from multiple platforms
 [TestMethod]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeAndroid | RuntimeTestPlatforms.NativeIOS)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 public void When_Test_Not_Supported_On_Mobile()
 {
     // Test implementation
@@ -70,20 +70,54 @@ public void When_Test_Not_Supported_On_Mobile()
 
 The `RuntimeTestPlatforms` enum includes the following platforms:
 
-- **Native platforms**: `NativeWinUI`, `NativeWasm`, `NativeAndroid`, `NativeIOS`, `NativeTvOS`
-- **Skia platforms**: `SkiaWin32`, `SkiaX11`, `SkiaMacOS`, `SkiaIslands`, `SkiaWasm`, `SkiaAndroid`, `SkiaIOS`, `SkiaTvOS`, `SkiaFrameBuffer`
+- **WinAppSDK**: `WinAppSDK`, the WinUI head, where WinUI itself draws the UI. Exclude it for tests of Uno Platform-specific behavior.
+- **Uno Platform targets**: `Win32`, `X11`, `Wayland`, `MacOS`, `Islands`, `FrameBuffer`, `Wasm`, `Android`, `IOS`, `TvOS`
 - **Combined platforms**:
-  - `NativeUIKit` (NativeIOS | NativeTvOS)
-  - `SkiaUIKit` (SkiaIOS | SkiaTvOS)
-  - `SkiaMobile` (SkiaAndroid | SkiaUIKit)
-  - `SkiaDesktop` (SkiaWin32 | SkiaX11 | SkiaMacOS | SkiaIslands | SkiaFrameBuffer)
-  - `Skia` (SkiaDesktop | SkiaWasm | SkiaMobile)
-  - `Native` (NativeWasm | NativeAndroid | NativeIOS | NativeTvOS | NativeWinUI)
-  - `Wasm` (NativeWasm | SkiaWasm)
-  - `Android` (NativeAndroid | SkiaAndroid)
-  - `IOS` (NativeIOS | SkiaIOS)
+  - `UIKit` (IOS | TvOS)
+  - `Mobile` (Android | UIKit)
+  - `Desktop` (Win32 | X11 | Wayland | MacOS | Islands | FrameBuffer)
+  - `UnoPlatform` (Desktop | Wasm | Mobile): every target where Uno Platform draws the UI
+
+#### Drawing backends
+
+A platform says nothing about the renderer: every Uno Platform target draws through Skia or WebGPU, selected at startup. When a test depends on the renderer, condition it on the backend with `[BackendCondition]` and `RuntimeTestBackends`:
+
+- `Skia`, `WebGpu`: the Uno Platform renderers
+- `WinAppSDK`: WinUI's own compositor, on the WinAppSDK head
+- `UnoPlatform` (Skia | WebGpu), `All` (UnoPlatform | WinAppSDK)
+
+For a feature that is broken on one renderer, exclude that renderer, so the test keeps running everywhere else, WinAppSDK included. `[BackendCondition]` combines with `[PlatformCondition]`:
+
+```csharp
+// Run on WebAssembly, but not under the WebGPU backend
+[TestMethod]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+public void When_Test_Needs_Skia_On_Wasm()
+{
+    // Test implementation
+}
+```
 
 When using platform exclusions, always add a comment or issue reference explaining why the test is excluded, to help track and resolve platform-specific issues.
+
+For a test that only runs on some platforms, use `[PlatformCondition]` rather than an `Assert.Inconclusive` behind an `OperatingSystem` check at the start of the test. Pull requests pick their tests from the attributes (see below), so a test that skips itself at run time can end up running on no pull request.
+
+### Platform-sensitive tests on pull requests
+
+To keep pull request builds short, every runtime test runs on Win32, but the other lanes (desktop on macOS and Linux, WebAssembly, Android, iOS) skip the tests that exercise the shared UI layer: the `Windows_UI_Xaml*`, `Microsoft_UI_Xaml*` and MUX test namespaces. The UI layer is the same managed code on every target, so a pass on Win32 covers it. Those lanes still run tests outside these namespaces, and tests that Win32 doesn't run. CI builds of `master`, pull requests into release branches, and pull requests labeled `ci/run-all-tests` run every test everywhere.
+
+Mark a test with `[PlatformSensitive]` (on the method or the class) when it depends on the platform even though it lives in a shared namespace: rendering and pixel checks (every test taking a screenshot), windowing, text input and IME, fonts, accessibility, or native hosting.
+
+```csharp
+[TestMethod]
+[PlatformSensitive]
+public async Task When_Border_Has_Rounded_Corners()
+{
+    var bitmap = await UITestHelper.ScreenShot(border);
+    ImageAssert.HasColorAt(bitmap, 5, 5, Colors.Red);
+}
+```
 
 ### Helpers
 
@@ -98,21 +132,15 @@ The `Private.Infrastructure.TestServices.WindowHelper` class exposes several sta
 - `Task WindowHelper.WaitForIdle()`: returns a task that will complete when the idle dispatcher is raised, roughly indicating that the UI thread 'isn't doing anything'. Await this to wait for the UI thread to 'settle' without a specific condition.
 - `Task WindowHelper.WaitFor(Func<bool> condition)`: returns a task that will complete once `condition` is met, or throw an exception if it times out. Await this to wait for the UI to reach a specific expected state.
 
-#### Useful methods coming from `Uno.UI` itself
+#### Visual tree helpers
 
- The `FindFirstChild<T>` and `FindFirstParent<T>` extension methods are helpful in the common case that you want to retrieve a descendant or ancestor element by traversing the visual tree. They optionally take a condition to be met.
+The `FindFirstDescendant<T>` and `FindFirstAncestor<T>` extension methods are helpful in the common case that you want to retrieve a descendant or ancestor element by traversing the visual tree. They optionally take a condition to be met, and `FindFirstDescendantOrThrow<T>` and `FindFirstAncestorOrThrow<T>` fail the test when nothing matches. They're in the `Uno.UI.Extensions.VisualTreeExtensions` class, which ships in `Uno.UI.Extras` and is available on every target, WinAppSDK included:
 
- Note that for Android/iOS/macOS, the versions of the methods that allow native views to be traversed and retrieved are located in different namespaces. The complete set of usings to conditionally include is:
-
- ```csharp
- #if NETFX_CORE
+```csharp
 using Uno.UI.Extensions;
-#elif __APPLE_UIKIT__
-using UIKit;
-#else
-using Uno.UI;
-#endif
- ```
+```
+
+The same class has `TreeGraph()`, which dumps the visual tree below an element; it helps when a lookup doesn't find what you expect. See [Inspecting the runtime visual tree](xref:Uno.Contributing.InspectVisualTree).
 
 ### Other tips
 
@@ -130,7 +158,7 @@ We create a new items source, then create a `ListView` and assign its `ItemsSour
 
 We call `await WindowHelper.WaitForIdle()` to wait for the newly-added visual trees to be loaded, measured and arranged. (We could also have used the `WindowHelper.WaitForLoaded()` method here.)
 
-In this test we want to check that the item containers inside the list have been properly measured and arranged. We use the `ContainerFromItem()` method to get each container; we wrap it inside a `WaitFor()` check because, on some platforms, it takes a few UI loops for the list to materialize its items. Another way to get the containers would have been to use `FindFirstChild<ListViewItem>()` and an appropriate predicate.
+In this test we want to check that the item containers inside the list have been properly measured and arranged. We use the `ContainerFromItem()` method to get each container; we wrap it inside a `WaitFor()` check because, on some platforms, it takes a few UI loops for the list to materialize its items. Another way to get the containers would have been to use `FindFirstDescendant<ListViewItem>()` and an appropriate predicate.
 
 Finally we assert that the `ActualWidth` of each container is what we expect, and the `ActualWidth` of the list itself for good measure.
 

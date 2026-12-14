@@ -31,7 +31,7 @@ public class Given_AppWindowTitleBar
 	private const int AllShown = CloseShown | MinimizeShown | ZoomShown;
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Extended_On_MacOS_Traffic_Lights_Reserve_LeftInset()
 	{
 		var window = new Window { Content = new Grid() };
@@ -60,7 +60,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Extended_On_MacOS_Collapsed_Height_Hides_Traffic_Lights()
 	{
 		var window = new Window { Content = new Grid() };
@@ -85,7 +85,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Extended_Without_SetTitleBar_On_MacOS_Title_Bar_Strip_Drags()
 	{
 		var window = new Window { Content = new Grid() };
@@ -111,7 +111,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Extended_On_MacOS_No_Xaml_Caption_Buttons()
 	{
 		var window = new Window { Content = new Grid() };
@@ -148,7 +148,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Presenter_Caption_Options_Change_On_MacOS_Native_Buttons_Are_Disabled()
 	{
 		var window = new Window { Content = new Grid() };
@@ -183,7 +183,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_TitleBar_Hidden_On_MacOS_Traffic_Lights_Are_Hidden_And_Custom_Caption_Drags()
 	{
 		var content = new Grid();
@@ -217,7 +217,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_TitleBar_Hidden_On_MacOS_Content_Extends_Under_It()
 	{
 		var content = new Grid();
@@ -243,7 +243,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_TitleBar_Hidden_On_MacOS_Presenter_Commands_Work()
 	{
 		// What custom XAML caption buttons call once the native traffic lights are hidden.
@@ -302,7 +302,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Window_Extends_Caption_Button_Backgrounds_Default_To_Transparent()
 	{
 		var window = new Window { Content = new Grid() };
@@ -332,7 +332,7 @@ public class Given_AppWindowTitleBar
 
 #if HAS_UNO
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Button_Colors_Change_On_Win32_Caption_Buttons_Follow()
 	{
 		var window = new Window { Content = new Grid() };
@@ -365,7 +365,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Caption_Button_Hovered_Or_Pressed_On_Win32_Colors_Follow_Except_Close()
 	{
 		var window = new Window { Content = new Grid() };
@@ -415,7 +415,7 @@ public class Given_AppWindowTitleBar
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Window_Deactivated_On_Win32_Inactive_Button_Colors_Apply()
 	{
 		var window = new Window { Content = new Grid() };

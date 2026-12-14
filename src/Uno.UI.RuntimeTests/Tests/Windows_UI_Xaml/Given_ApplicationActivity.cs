@@ -16,7 +16,7 @@ public class Given_ApplicationActivity
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24598")]
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
@@ -51,7 +51,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24598")]
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("get_Activity", "Uno.UI.Runtime.Android.AndroidSkiaXamlRootHost", "Uno.UI.Runtime.Android")]
@@ -85,7 +85,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Reads internal wrapper state through reflection, which NativeAOT trims away.")]
 #endif
@@ -121,7 +121,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25177")]
 	[DynamicDependency("GetHostForRoot", "Uno.UI.Hosting.XamlRootMap", "Uno.UI")]
 	[DynamicDependency("InvalidateRender", "Uno.UI.Runtime.Android.ApplicationActivity", "Uno.UI.Runtime.Android")]
@@ -167,7 +167,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Reaches the render view's Vulkan context through reflection, which NativeAOT trims away.")]
 #endif
@@ -233,7 +233,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Finishes and reopens the activity through reflection, which NativeAOT trims away.")]
 #endif
@@ -272,7 +272,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Finishes and reopens the activity through reflection, which NativeAOT trims away.")]
 #endif
@@ -302,7 +302,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Finishes and reopens the activity through reflection, which NativeAOT trims away.")]
 #endif
@@ -380,7 +380,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Reads internal activity state through reflection, which NativeAOT trims away.")]
 #endif
@@ -473,7 +473,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Reads internal activity state through reflection, which NativeAOT trims away.")]
 #endif
@@ -546,7 +546,7 @@ public class Given_ApplicationActivity
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
 #if RUNTIME_NATIVE_AOT
 	[Ignore("Reads internal activity state through reflection, which NativeAOT trims away.")]
 #endif

@@ -38,6 +38,6 @@ dotnet run fail-empty $TEST_RESULTS_FILE
 
 Assert-ExitCodeIsZero
 
-dotnet run list-failed $TEST_RESULTS_FILE $UNO_TESTS_FAILED_LIST
+dotnet run list-failed $TEST_RESULTS_FILE $UNO_TESTS_FAILED_LIST --report
 
 popd

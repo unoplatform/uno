@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Diagnostics;
 using Uno.UI.Composition.Drawing;
 
 namespace Uno.UI.Runtime;
@@ -42,7 +43,7 @@ internal sealed class WasmGLGraphicsContext : ISwapChain, IGLDeviceContext
 		return _target;
 	}
 
-	public void Present() => _renderer.Flush();
+	public void Present(Windows.Foundation.Rect[]? damage) => _renderer.Flush();
 
 	public void Dispose() { }
 }
@@ -53,9 +54,12 @@ internal sealed class WasmRenderWorkerGraphicsContext : ISwapChain, IGLDeviceCon
 	private readonly uint _framebufferId;
 	private readonly int _stencilBits;
 	private readonly int _sampleCount;
+
 	private IRenderTarget? _target;
 	private int _width;
 	private int _height;
+
+	private readonly int _renderWorkerThreadId = Environment.CurrentManagedThreadId;
 
 	public WasmRenderWorkerGraphicsContext(int glContextHandle, uint framebufferId, int stencilBits, int sampleCount)
 	{
@@ -73,6 +77,8 @@ internal sealed class WasmRenderWorkerGraphicsContext : ISwapChain, IGLDeviceCon
 
 	public IRenderTarget AcquireRenderTarget(int width, int height)
 	{
+		Debug.Assert(Environment.CurrentManagedThreadId == _renderWorkerThreadId, "AcquireRenderTarget() must run on the render worker.");
+
 		width = Math.Max(1, width);
 		height = Math.Max(1, height);
 
@@ -88,7 +94,7 @@ internal sealed class WasmRenderWorkerGraphicsContext : ISwapChain, IGLDeviceCon
 		return _target;
 	}
 
-	public void Present() { }
+	public void Present(Windows.Foundation.Rect[]? damage) { }
 
 	public void Dispose() { }
 }
@@ -137,7 +143,7 @@ internal sealed class WasmSoftwareGraphicsContext : ISwapChain
 		return _target!;
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (!_frameAcquired)
 		{

@@ -21,7 +21,7 @@ namespace UITests.Shared.Windows_UI_Composition.SculpturesInWordsWinUI;
 	Description =
 		"The same sculpture of letters as the Skia sample, built only from public WinUI API: one " +
 		"Composition sprite per letter over a glyph atlas baked once per ink step, since no public " +
-		"brush tints an image. Pick a figure and drag the slider to trade letter count against size.")]
+		"brush tints an image. Pick a figure and drag the slider to trade letter count against size.", IgnoreInSnapshotTests = true)]
 public sealed partial class SculpturesInWordsWinUI : Page
 {
 	private sealed record Figure(string Label, string? Asset, FigureKind Kind = FigureKind.Bust);

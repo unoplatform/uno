@@ -15,6 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_TextBlock_SharedText
 {
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_SelectionHighlightColor_Null_And_Selection_Rendered()
 	{
 		var textBlock = new TextBlock

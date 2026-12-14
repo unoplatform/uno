@@ -17,7 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_ListViewItemPresenter
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Theme_Changes_Realized_And_Recycled_Presenters_Follow()
 	{
 		var originalHighContrast = Uno.WinRTFeatureConfiguration.Accessibility.HighContrastOverride;

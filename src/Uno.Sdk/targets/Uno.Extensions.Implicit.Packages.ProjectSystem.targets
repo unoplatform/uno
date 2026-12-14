@@ -33,8 +33,8 @@
 
 	<ItemGroup Condition="$(_UseUnoExtensions) OR $(UnoFeatures.Contains(';hosting;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Hosting.WinUI" ProjectSystem="true" />
-		<!-- The host overrides of an app test, in the builds that reference Uno.HotTesting (_UnoHotTestingReferenced, Uno.Common.targets). -->
-		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Extensions" ProjectSystem="true" PrivateAssets="all"
+		<!-- The host overrides of an app test, in the builds that reference Uno.HotTesting (_UnoHotTestingReferenced, Uno.Common.targets). Publish="true": see Uno.HotTesting in Uno.Implicit.Packages.ProjectSystem.targets. -->
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Extensions" ProjectSystem="true" PrivateAssets="all" Publish="true"
 			Condition=" '$(_UnoHotTestingReferenced)' == 'true' " />
 	</ItemGroup>
 
@@ -45,6 +45,11 @@
 	<ItemGroup Condition="$(UnoFeatures.Contains(';httpkiota;'))">
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Http.WinUI" ProjectSystem="true" />
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Http.Kiota" ProjectSystem="true" />
+	</ItemGroup>
+
+	<ItemGroup Condition="$(UnoFeatures.Contains(';aspire;'))">
+		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Http.WinUI" ProjectSystem="true" />
+		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Aspire" ProjectSystem="true" />
 	</ItemGroup>
 
 	<ItemGroup Condition="$(UnoFeatures.Contains(';httprefit;'))">
@@ -98,10 +103,11 @@
 		<_UnoProjectSystemPackageReference Include="Uno.Extensions.Reactive.WinUI.Markup" ProjectSystem="true" Condition="$(UnoFeatures.Contains(';csharpmarkup;'))" />
 		<!--
 			Feed mocks for previews and UI testing. Dev/test-only: absent when optimized, and PrivateAssets keeps it
-			out of the consumers and nuspec of a Debug-packed library. AvailableSince skips it (UNOB0028) when the
+			out of the consumers and nuspec of a Debug-packed library. Publish="true" still deploys it with the app: see
+			Uno.HotTesting in Uno.Implicit.Packages.ProjectSystem.targets. AvailableSince skips it (UNOB0028) when the
 			Extensions version predates the package, can't be compared, or is missing from the manifest.
 		-->
-		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Reactive" ProjectSystem="true" PrivateAssets="all" AvailableSince="7.4"
+		<_UnoProjectSystemPackageReference Include="Uno.HotTesting.Reactive" ProjectSystem="true" PrivateAssets="all" Publish="true" AvailableSince="7.4"
 			Condition=" '$(Optimize)' != 'true' AND '$(UnoDisableHotTesting)' != 'true' " />
 	</ItemGroup>
 

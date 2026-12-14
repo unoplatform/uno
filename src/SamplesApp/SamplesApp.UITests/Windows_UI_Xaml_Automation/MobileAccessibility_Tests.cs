@@ -394,6 +394,16 @@ namespace SamplesApp.UITests.Windows_UI_Xaml_Automation
 
 		internal static string RunAdb(params string[] arguments)
 		{
+			var (exitCode, output, error) = TryRunAdb(arguments);
+			Assert.AreEqual(
+				0,
+				exitCode,
+				$"adb {string.Join(" ", arguments)} failed: {error}");
+			return output;
+		}
+
+		private static (int ExitCode, string Output, string Error) TryRunAdb(params string[] arguments)
+		{
 			var androidHome = Environment.GetEnvironmentVariable("ANDROID_HOME")
 				?? throw new InvalidOperationException("ANDROID_HOME is required for Android UI automation.");
 			var adbPath = Path.Combine(
@@ -426,11 +436,7 @@ namespace SamplesApp.UITests.Windows_UI_Xaml_Automation
 			var error = process.StandardError.ReadToEnd();
 			process.WaitForExit();
 
-			Assert.AreEqual(
-				0,
-				process.ExitCode,
-				$"adb {string.Join(" ", arguments)} failed: {error}");
-			return output;
+			return (process.ExitCode, output, error);
 		}
 
 		private static XElement? FindNode(string automationId)
@@ -467,7 +473,19 @@ namespace SamplesApp.UITests.Windows_UI_Xaml_Automation
 
 		private static XDocument GetHierarchy()
 		{
-			RunAdb("shell", "uiautomator", "dump", "--compressed", DeviceDumpPath);
+			string[] dump = ["shell", "uiautomator", "dump", "--compressed", DeviceDumpPath];
+
+			// The device sometimes kills uiautomator mid-dump (exit 137); a fresh dump succeeds.
+			for (var attempt = 1; TryRunAdb(dump) is { ExitCode: not 0 } failed; attempt++)
+			{
+				if (attempt == 3)
+				{
+					Assert.Fail($"adb {string.Join(" ", dump)} failed with exit code {failed.ExitCode}: {failed.Error}");
+				}
+
+				Thread.Sleep(500);
+			}
+
 			return XDocument.Parse(RunAdb("exec-out", "cat", DeviceDumpPath));
 		}
 	}

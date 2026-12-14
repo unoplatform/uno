@@ -15,7 +15,7 @@ using Windows.Foundation;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaIOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
 public partial class Given_SkiaIOSAccessibilityElement
 {
 	private static AccessibilityNativeNodeSnapshot? GetSnapshot(UIElement element)
@@ -614,7 +614,7 @@ public partial class Given_SkiaIOSAccessibilityElement
 	{
 		// Verify the test helper gracefully returns false when no accessor is registered
 		// (e.g., when running on a non-iOS Skia target via PlatformCondition exclusion).
-		// The class-level [PlatformCondition] already gates this test to SkiaIOS so in
+		// The class-level [PlatformCondition] already gates this test to IOS so in
 		// practice the accessor IS registered; this test simply validates the null-safe
 		// helper doesn't throw.
 		var button = new Button { Content = "Safety" };

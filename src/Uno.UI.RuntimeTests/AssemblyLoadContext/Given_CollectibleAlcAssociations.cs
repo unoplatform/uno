@@ -28,7 +28,7 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 // reclaiming the now-unreferenced collectible element within a bounded GC.Collect() loop. The WASM
 // and UIKit (Mono) runtimes have non-deterministic/conservative GC and don't reliably reclaim it, so
 // the assertion is unreliable there. Coverage stays on CoreCLR-backed Skia (Desktop/Android) + WinAppSDK.
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaUIKit)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.UIKit)]
 public class Given_CollectibleAlcAssociations
 {
 	private const string ProbeBrushKey = "CollectibleAssociationProbeBrush";

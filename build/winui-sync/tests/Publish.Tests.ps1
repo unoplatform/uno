@@ -186,8 +186,23 @@ Describe 'New-SyncPr' {
 		$pr = New-SyncPr -Area $Area -TargetTag 'winui3/release/2.6.5' -Report (New-Report) -IssueNumber 7
 		$pr.Body | Should -Match ([regex]::Escape('<!-- winui-sync:foo -->'))
 		$pr.Body | Should -Match '## PR Type:'
+		$pr.Body | Should -Match ([regex]::Escape('- [x] 🪟 WinUI port or alignment'))
 		$pr.Body | Should -Match '## What changed\?'
 		$pr.Body | Should -Match '## PR Checklist'
+	}
+
+	It 'uses the checklist of the PR template, without its comments' {
+		$template = Get-Content "$PSScriptRoot/../../../.github/pull_request_template.md" -Raw -Encoding utf8
+		$boxes = @([regex]::Matches(($template -split '## PR Checklist')[1], '(?m)^- \[ \] .+$') | ForEach-Object { $_.Value.TrimEnd() })
+		$boxes.Count | Should -BeGreaterThan 0
+
+		$pr = New-SyncPr -Area $Area -TargetTag 'winui3/release/2.6.5' -Report (New-Report) -IssueNumber 7
+		$checklist = ($pr.Body -split '## PR Checklist')[1]
+		foreach ($box in $boxes) {
+			$checklist | Should -Match ([regex]::Escape($box))
+		}
+		$checklist | Should -Not -Match '<!--'
+		$checklist | Should -Not -Match 'Screenshots Compare'
 	}
 }
 

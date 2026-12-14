@@ -26,7 +26,7 @@
             BorderThickness="5" />
         <Image
             AutomationProperties.Name="My Image"
-            Source="https://blog.xenproject.org/wp-content/uploads/2014/10/Testing.jpg"
+            Source="https://uno-assets.platform.uno/tests/images/testing-sign.jpg"
             Stretch="None" />
 
         <!--  Duplicates tests  -->

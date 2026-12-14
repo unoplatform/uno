@@ -105,6 +105,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Child_Is_Rendered()
 		{
 			var child = CreateChild(40, 20);
@@ -120,6 +121,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Sample_Shaped_Content_Is_Rendered()
 		{
 			// Mirrors RichTextBlock_Showcase 3.1: several containers in one wrapping paragraph,
@@ -149,6 +151,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Declared_In_Xaml()
 		{
 			var SUT = (RichTextBlock)XamlReader.Load(

@@ -62,7 +62,42 @@ Make sure that:
 
 - If you're fixing a regression introduced by a PR that has not been released in a stable version yet, use the `reg` category. Example: `fix(reg): Fixing issue of previous PR`.
 
-When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it.
+When opening a PR, you'll see the description is filled by a template. Make sure to read through the template and fill the missing parts in it:
+
+- Describe the change in your own words under **What changed?**, at the top, so reviewers see it first.
+- Tick **every** PR type that applies, for example *Feature*, *Bugfix* and *WinUI port* for a control ported from WinUI, then delete the boxes you didn't tick. The PR is labeled from the types. If you tick *Breaking change*, describe the impact and the migration path (see [breaking changes](breaking-changes.md)).
+- Link the issue the PR fixes on the first line (`closes #123`, or `closes owner/repo#123` for an issue in another repository). Documentation-only PRs don't need one.
+- When you port code from WinUI, or fix a bug in ported code, follow [Porting from WinUI](porting-from-winui.md).
+- For any visual or UX change, add before/after screenshots under **Screenshots or recordings**, or a short recording when motion or interaction is the point. See [Screenshots and recordings](#screenshots-and-recordings).
+- Small, focused PRs with tests get reviewed first. Put independent changes in separate PRs. When changes build on each other, stack the PRs: open each one against the branch of the PR it depends on, so every PR shows only its own changes.
+- Help keep the queue moving: review two [open PRs that are waiting for a review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-author%3A%40me+-draft%3Atrue+review%3Anone+-status%3Afailure+sort%3Acreated-desc).
+
+### Screenshots and recordings
+
+Reviewers can't run every PR, so show them what changed: a before/after pair of screenshots for a visual change, or a short video when the change is about motion or interaction. Say which platform each capture comes from. A table keeps the pair side by side:
+
+```md
+| Before | After |
+| ------ | ----- |
+| ![Before](./before.png) | ![After](./after.png) |
+```
+
+In the browser, drag the files into the description. From the command line, [attach them with the GitHub CLI](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli):
+
+```bash
+gh pr create --body-file pr.md --attach ./before.png --attach ./after.png
+gh pr edit 123 --attach './demo.mp4'
+```
+
+`gh` uploads each file and replaces a local path you referenced in the body, like `![Before](./before.png)`, with the uploaded file. A file the body doesn't reference is appended to the end. For a video to render as a player, put `![](./demo.mp4)` alone in its own paragraph. `--attach` needs a recent GitHub CLI; run `gh pr create --help` to check that yours has it.
+
+Everything you upload is public. Capture only the app: no other windows, notifications, taskbar, browser tabs or personal data in the frame.
+
+A workflow labels the PR `has-screenshots` while its description shows an image or a video.
+
+### Using AI tools
+
+AI tools are welcome, but you must understand and be able to explain every change you submit, and pull requests or issues opened by autonomous agents are closed. See the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) for details.
 
 If you haven't [added tests](creating-tests.md) appropriate to your changes, the reviewers will probably ask you to add some.
 
@@ -70,6 +105,26 @@ If you haven't [added tests](creating-tests.md) appropriate to your changes, the
 
 Maintainers, contributors, and the community can participate in reviewing pull-requests. We require `two approvals` before the pull-request can be merged. Please apply the appropriate labels to the pull-request when reviewing. If the pull-request requires minor touch ups, consider doing them in the GitHub editor rather than asking the initiator of the pull-request to do them for you.
 The history should be squashed to meaningful commits, and the branch should be rebased to a recent commit.
+
+### Finding pull-requests to review
+
+A workflow labels every pull-request by how much it costs to review, and updates the labels on each push:
+
+| Label | Meaning |
+| ----- | ------- |
+| `small-pr` | At most 100 changed lines, not counting tests, samples, generated code (`Generated/` folders, `*.g.cs`) and golden/snapshot files |
+| `has-tests` | Touches a test project (such as `Uno.UI.RuntimeTests` or `Uno.UI.UnitTests`) or the `SamplesApp` |
+| `by-area-owner` | The author is listed by name in `.github/CODEOWNERS` for a touched path (the catch-all `*` rule doesn't count) |
+| `has-screenshots` | The description shows an image or a video, such as before/after screenshots. Updated when the description is edited |
+
+These labels are reviewer hints only. They are computed from paths, which a PR can pad, so no automation (Mergify, auto-approval) may depend on them. The workflow owns them: it re-computes them on every push and removes any that no longer apply, including ones added by hand.
+
+These saved searches are good starting points:
+
+- [Small, with tests, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+label%3Ahas-tests+review%3Anone): `is:open is:pr -draft:true label:small-pr label:has-tests review:none`
+- [Small, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Asmall-pr+review%3Anone): `is:open is:pr -draft:true label:small-pr review:none`
+- [By an area owner, awaiting review](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Aby-area-owner+review%3Anone): `is:open is:pr -draft:true label:by-area-owner review:none`
+- [With tests, still needs approvals](https://github.com/unoplatform/uno/pulls?q=is%3Aopen+is%3Apr+-draft%3Atrue+label%3Ahas-tests+review%3Arequired): `is:open is:pr -draft:true label:has-tests review:required`
 
 ## Merging
 

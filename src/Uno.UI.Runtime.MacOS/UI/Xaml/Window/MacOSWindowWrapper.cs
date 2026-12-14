@@ -202,13 +202,11 @@ internal class MacOSWindowWrapper : NativeWindowWrapperBase, INativeInputNonClie
 	{
 		_hostSize = size;
 		var bounds = new Rect(default, size);
-		// in logical pixels
-		SetBoundsAndVisibleBounds(bounds, bounds);
-		// in physical pixels
+		// bounds in logical pixels, sizes in physical pixels
 		int w = (int)(size.Width * RasterizationScale);
 		int h = (int)(size.Height * RasterizationScale);
 		var fullSize = new SizeInt32(w, h);
-		SetSizes(fullSize, fullSize);
+		SetGeometry(fullSize, fullSize, bounds, bounds);
 	}
 
 	private void OnWindowClosing(object? sender, CancelEventArgs e)

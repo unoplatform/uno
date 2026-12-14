@@ -14,6 +14,7 @@ namespace UITests.Shared.Windows_UI_Xaml_Automation
 		{
 			this.InitializeComponent();
 			Loaded += OnPageLoaded;
+			Unloaded += (_, _) => LayoutUpdated -= OnLayoutUpdated;
 		}
 
 		private void OnPageLoaded(object sender, RoutedEventArgs e)
