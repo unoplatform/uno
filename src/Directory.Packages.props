@@ -47,7 +47,6 @@
 		<PackageVersion Include="JetBrains.Annotations" Version="2024.3.0" />
 		<PackageVersion Include="LibVLCSharp" Version="3.9.7.1" />
 		<PackageVersion Include="MessagePack" Version="3.1.12" />
-		<PackageVersion Include="Microsoft.AppCenter" Version="5.0.3" />
 		<PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="9.0.9" />
 		<PackageVersion Include="Microsoft.Build" Version="18.7.1" />
 		<PackageVersion Include="Microsoft.Build.Framework" Version="18.7.1" />
@@ -77,13 +76,11 @@
 		<!-- Workaround for https://github.com/microsoftgraph/msgraph-sdk-dotnet/issues/2617 -->
 		<PackageVersion Include="Microsoft.Graph" Version="5.56.0" />
 		<PackageVersion Include="Microsoft.Identity.Client" Version="4.72.1" />
-		<PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.0.1" />
 		<PackageVersion Include="Microsoft.IO.RecyclableMemoryStream" Version="3.0.1" />
 		<PackageVersion Include="Microsoft.IO.Redist" Version="6.0.1" />
 		<PackageVersion Include="Microsoft.Kiota.Abstractions" Version="1.22.2" />
 		<!-- Keep aligned with MSBuild extras' default ExtrasUwpMetaPackageVersion -->
 		<PackageVersion Include="Microsoft.NETCore.UniversalWindowsPlatform" Version="6.1.9" />
-		<PackageVersion Include="Microsoft.TeamFoundationServer.Client" Version="16.153.0" />
 		<PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="$(MicrosoftTestingPlatformVersion)" />
 		<PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="$(MicrosoftTestingPlatformVersion)" />
 		<PackageVersion Include="Microsoft.TypeScript.MSBuild" Version="4.3.5" />
@@ -91,7 +88,6 @@
 		<PackageVersion Include="Microsoft.VisualStudio.ProjectSystem" Version="17.0.1313-pre" />
 		<PackageVersion Include="Microsoft.VisualStudio.ProjectSystem.Managed" Version="2.0.6142705" />
 		<PackageVersion Include="Microsoft.VisualStudio.SDK" Version="17.4.33103.184" />
-		<PackageVersion Include="Microsoft.VisualStudio.Services.InteractiveClient" Version="16.153.0" />
 		<PackageVersion Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
 		<PackageVersion Include="Microsoft.VisualStudio.Threading.Analyzers" Version="17.9.28" />
 		<PackageVersion Include="Microsoft.VSSDK.BuildTools" Version="17.7.2196" />
@@ -117,7 +113,6 @@
 		<PackageVersion Include="NUnit3TestAdapter" Version="6.2.0" />
 		<PackageVersion Include="NunitXml.TestLogger" Version="3.1.15" />
 		<PackageVersion Include="PolySharp" Version="1.14.1" />
-		<PackageVersion Include="Refit" Version="8.0.0" />
 		<PackageVersion Include="Serilog.Extensions.Logging.File" Version="3.0.0" />
 		<PackageVersion Include="Silk.NET.OpenGL" Version="2.23.0" />
 		<PackageVersion Include="Silk.NET.WebGPU" Version="2.23.0" />
@@ -142,8 +137,6 @@
 		<PackageVersion Include="Svg.Skia" Version="5.2.3" />
 		<PackageVersion Include="System.Collections.Immutable" Version="8.0.0" />
 		<PackageVersion Include="System.CommandLine" Version="2.0.0-beta4.22272.1" />
-		<PackageVersion Include="System.Data.SqlClient" Version="4.8.6" />
-		<PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.0.1" />
 		<PackageVersion Include="System.Management" Version="8.0.0" />
 		<PackageVersion Include="System.Net.Http.Json" Version="8.0.0" />
 		<PackageVersion Include="System.Private.Uri" Version="4.3.2" />

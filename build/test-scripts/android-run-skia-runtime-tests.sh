@@ -150,6 +150,15 @@ $ANDROID_HOME/platform-tools/adb devices
 
 echo "Emulator started"
 
+# The default ring buffer keeps only the last ~20 minutes of a run's logs, so a crash late in the run lost
+# the tests that led up to it.
+$ANDROID_HOME/platform-tools/adb logcat -b main,system,crash -G 64M || echo "WARNING: could not enlarge the logcat buffers"
+
+# The Play Store updates itself and Google Play services a few minutes into the run. Replacing Play services kills
+# the keyboard process, and after it restarts the app's keyboard hide requests can be rejected for the rest of the
+# run, which leaves the keyboard up and the content scrolled above it for every later test.
+$ANDROID_HOME/platform-tools/adb shell pm disable-user --user 0 com.android.vending || (set +x; echo "##vso[task.logissue type=warning]Could not disable the Play Store; it may update packages during the run.")
+
 # Install the app
 $ANDROID_HOME/platform-tools/adb install $UNO_UITEST_ANDROIDAPK_PATH
 
@@ -218,11 +227,22 @@ echo "Waiting for $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH to be available..
 DEVICE_SCREENSHOT_PATH="/data/local/tmp/screenshot.png"
 LOGS_SCREENSHOT_PATH="$LOGS_PATH/android-device-screenshot-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.interim.png"
 
+# The crash buffer holds the reason the app died (FATAL EXCEPTION, native tombstone), which is otherwise
+# only in the device log artifact.
+report_app_death() {
+	(set +x; echo "##vso[task.logissue type=error]$1 The crash buffer follows; the device log artifact has the context.")
+	$ANDROID_HOME/platform-tools/adb logcat -d -b crash | tail -n 80 || true
+}
+
 while [[ $SECONDS -lt $END_TIME ]]; do
     sleep 15
 
 	## Dump the emulator's system log
-	$ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.interim.txt
+	if ! $ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.interim.txt; then
+		# adb exits 255 once the emulator process is gone. The interim log keeps the last dump that worked.
+		(set +x; echo "##vso[task.logissue type=error]adb lost the emulator (it crashed or stopped responding), see the emulator log artifact.")
+		break
+	fi
 
 	$ANDROID_HOME/platform-tools/adb shell screencap "$DEVICE_SCREENSHOT_PATH" || echo "ERROR: could not adb screencap $DEVICE_SCREENSHOT_PATH"
 	$ANDROID_HOME/platform-tools/adb pull "$DEVICE_SCREENSHOT_PATH" "$LOGS_SCREENSHOT_PATH" || echo "ERROR: could not adb pull $DEVICE_SCREENSHOT_PATH"
@@ -235,13 +255,16 @@ while [[ $SECONDS -lt $END_TIME ]]; do
 
     # exit loop if the APP_PID is not running anymore
     if ! $ANDROID_HOME/platform-tools/adb shell ps | grep "$UNO_UITEST_APP_ID" > /dev/null; then
-        echo "The app is not running anymore"
+        # The process can also exit after writing the results, so look for the file once more.
+        if ! $ANDROID_HOME/platform-tools/adb shell test -e "$UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH"; then
+            report_app_death "The app is not running anymore and wrote no test results."
+        fi
         break
     fi
 
     # A NativeAOT app can outlive its own fatal exception, so the process check above never fires
     if $ANDROID_HOME/platform-tools/adb logcat -d -b crash | grep "Process: $UNO_UITEST_APP_ID," > /dev/null; then
-        (set +x; echo "##vso[task.logissue type=error]The app crashed, see the FATAL EXCEPTION in the device log.")
+        report_app_death "The app crashed."
         break
     fi
 done
@@ -253,7 +276,8 @@ fi
 $ANDROID_HOME/platform-tools/adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH $UITEST_RUNTIME_AUTOSTART_RESULT_FILENAME || echo "ERROR: could not adb pull $UITEST_RUNTIME_AUTOSTART_RESULT_DEVICE_PATH"
 
 ## Dump the emulator's system log
-$ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.txt
+$ANDROID_HOME/platform-tools/adb shell logcat -d > $LOGS_PATH/android-device-log-$UNO_UITEST_BUCKET_ID-$UITEST_RUNTIME_TEST_GROUP-$UITEST_TEST_MODE_NAME.txt \
+	|| echo "ERROR: could not dump the device log, the interim one is the last that was captured"
 
 
 if [ ! -f "$UITEST_RUNTIME_AUTOSTART_RESULT_FILENAME" ]; then

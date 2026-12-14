@@ -23,7 +23,7 @@ public class Given_Control_Visibility
 {
 	[TestMethod]
 	[PlatformSensitive]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit)] // Times out in Skia UIKit CI https://github.com/unoplatform/uno-private/issues/806
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit)] // Times out in Skia UIKit CI https://github.com/unoplatform/uno-private/issues/806
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16369")]
 	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Regarding Assembly.GetTypes(): trimmer may remove types and/or constructors, but `typeof()` expressions should retain types we care about.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2062", Justification = "Regarding Activator.CreateInstance(): trimmer may remove types and/or constructors, but that won't break the test (see `catch(MissingMethodException)`).")]
