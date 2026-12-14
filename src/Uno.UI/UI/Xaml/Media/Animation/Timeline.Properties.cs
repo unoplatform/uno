@@ -10,6 +10,8 @@ partial class Timeline
 {
 	private List<EventHandler<object>>? _completedHandlers;
 
+	internal int CompletedHandlerCount => _completedHandlers?.Count ?? 0;
+
 	/// <summary>
 	/// Occurs when the Storyboard object has completed playing.
 	/// </summary>

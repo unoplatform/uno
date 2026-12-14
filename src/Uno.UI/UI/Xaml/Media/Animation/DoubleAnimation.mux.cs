@@ -138,8 +138,12 @@ partial class DoubleAnimation
 				{
 					isIndependentAnimation = true;
 				}
-
-				// TODO Uno: TransitionTarget is not ported.
+				else if (pSender is TransitionTarget)
+				{
+					// TransitionTarget exposes two transform properties, one that animates a transform
+					// and one that actually maps to a clip animation.
+					isIndependentAnimation = true;
+				}
 			}
 			// PlaneProjection properties
 			else if (property == PlaneProjection.RotationYProperty
@@ -158,12 +162,13 @@ partial class DoubleAnimation
 				global::System.Diagnostics.Debug.Assert(pSender is PlaneProjection);
 				isIndependentAnimation = true;
 			}
-			// TODO Uno: TransitionTarget.Opacity is a property of the element itself (UIElement.TransitionTargetOpacity).
-			else if (property == UIElement.TransitionTargetOpacityProperty)
+			// Transition target properties.
+			else if (property == TransitionTarget.OpacityProperty)
 			{
+				global::System.Diagnostics.Debug.Assert(pSender is TransitionTarget);
 				isIndependentAnimation = true;
 			}
-			// TODO Uno: CompositeTransform3D and TransitionTarget properties: those types are not implemented.
+			// TODO Uno: CompositeTransform3D properties: the type is not implemented.
 			else
 			{
 				// Not independent.
@@ -180,6 +185,7 @@ partial class DoubleAnimation
 		// TODO Uno: TransformCollection is not a DependencyObject in Uno; a transform in a TransformGroup has the group as parent.
 		else if (pTargetObject is Transform
 			|| pTargetObject is Projection
+			|| pTargetObject is TransitionTarget
 			|| pTargetObject is RectangleGeometry)
 		{
 			animation.CheckElementUsingAnimatedTarget(

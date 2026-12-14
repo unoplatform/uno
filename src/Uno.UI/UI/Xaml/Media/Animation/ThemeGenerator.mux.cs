@@ -64,7 +64,6 @@ partial class ThemeGeneratorHelper
 		if (!m_doubleAnimationsMap.TryGetValue(targetPropertyName, out var pKeyframes))
 		{
 			pKeyframes = new DoubleAnimationUsingKeyFrames();
-			pKeyframes.IsThemeGenerated = true;
 			m_doubleAnimationsMap[targetPropertyName] = pKeyframes;
 
 			m_pTimelines.Add(pKeyframes);
@@ -131,7 +130,6 @@ partial class ThemeGeneratorHelper
 
 			// TODO Uno: PointAnimation is not implemented on Skia; a 0-duration object animation holds the origin instead.
 			ObjectAnimationUsingKeyFrames spOriginTimeline = new();
-			spOriginTimeline.IsThemeGenerated = true;
 
 			spOriginTimeline.KeyFrames.Add(new DiscreteObjectKeyFrame
 			{
