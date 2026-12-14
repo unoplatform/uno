@@ -249,7 +249,7 @@ public class Given_BrowserHtmlElement
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24304")]
 	public async Task When_Negotiated_Line_Wheel_Then_Scrolls_By_Lines()
 	{
