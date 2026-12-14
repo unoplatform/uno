@@ -71,7 +71,7 @@ public class Given_ListViewBase_GroupItems
 	{
 		var list = await Load(CreateList(CreateGroups(), grid));
 
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 		Assert.AreEqual(2, list.ItemsPanelRoot.Children.OfType<GroupItem>().Count());
 	}
 
@@ -148,12 +148,15 @@ public class Given_ListViewBase_GroupItems
 		groups[0].ReplaceAll("N3", "N4", "N5");
 		await Idle();
 
-		AssertTexts(list, "North", "N3", "N4", "N5", "East", "E1");
+		await AssertTexts(list, "North", "N3", "N4", "N5", "East", "E1");
+#if HAS_UNO // WinUI gives the other group a new container.
 		Assert.AreSame(east, list.ContainerFromIndex(3));
+#endif
 	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27584")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI: "Element is already the child of another element".
 	public async Task When_Grouping_Is_Toggled_Then_Own_Containers_Keep_Their_Content()
 	{
 		var groups = new ObservableCollection<ElementGroup> { new("North", "N1"), new("East", "E1") };
@@ -161,11 +164,11 @@ public class Given_ListViewBase_GroupItems
 
 		list.GroupStyle.Clear();
 		await Idle();
-		AssertTexts(list, "N1", "E1");
+		await AssertTexts(list, "N1", "E1");
 
 		list.GroupStyle.Add(CreateGroupStyle());
 		await Idle();
-		AssertTexts(list, "North", "N1", "East", "E1");
+		await AssertTexts(list, "North", "N1", "East", "E1");
 	}
 
 	[TestMethod]
@@ -180,7 +183,7 @@ public class Given_ListViewBase_GroupItems
 
 		await Load(list);
 
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 	}
 
 	[TestMethod]
@@ -203,7 +206,7 @@ public class Given_ListViewBase_GroupItems
 		listBox.SelectedIndex = 2;
 		await Idle();
 
-		AssertTexts(listBox, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(listBox, "North", "N1", "N2", "East", "E1");
 		Assert.IsTrue(((ListBoxItem)listBox.ContainerFromIndex(2)).IsSelected);
 	}
 
@@ -218,52 +221,55 @@ public class Given_ListViewBase_GroupItems
 
 		groups[0].Insert(0, "N0");
 		await Idle();
-		AssertTexts(list, "North", "N0", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N0", "N1", "N2", "East", "E1");
 		Assert.AreEqual(3, list.SelectedIndex);
 		Assert.AreSame(selected, list.ContainerFromIndex(3));
 
 		groups[0].Remove("N1");
 		await Idle();
-		AssertTexts(list, "North", "N0", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N0", "N2", "East", "E1");
 
 		groups.Add(new Group("West", "W1"));
 		await Idle();
-		AssertTexts(list, "North", "N0", "N2", "East", "E1", "West", "W1");
+		await AssertTexts(list, "North", "N0", "N2", "East", "E1", "West", "W1");
 
 		groups[2].Add("W2");
 		await Idle();
-		AssertTexts(list, "North", "N0", "N2", "East", "E1", "West", "W1", "W2");
+		await AssertTexts(list, "North", "N0", "N2", "East", "E1", "West", "W1", "W2");
 
 		groups.RemoveAt(0);
 		await Idle();
-		AssertTexts(list, "East", "E1", "West", "W1", "W2");
+		await AssertTexts(list, "East", "E1", "West", "W1", "W2");
 		Assert.AreEqual("E1", list.ItemFromContainer(list.ContainerFromIndex(0)));
 
 		groups[1] = new Group("South", "S1");
 		await Idle();
-		AssertTexts(list, "East", "E1", "South", "S1");
+		await AssertTexts(list, "East", "E1", "South", "S1");
 
 		groups[0].Clear();
 		await Idle();
-		AssertTexts(list, "East", "South", "S1");
+#if HAS_UNO // WinUI shows no group after an emptied one.
+		await AssertTexts(list, "East", "South", "S1");
+#endif
 	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27584")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI shows no group after a hidden one.
 	public async Task When_HidesIfEmpty_Then_Empty_Group_Is_Hidden()
 	{
 		var groups = new ObservableCollection<Group> { new("North", "N1"), new("Empty"), new("East", "E1") };
 		var list = await Load(CreateList(groups, hidesIfEmpty: true));
 
-		AssertTexts(list, "North", "N1", "East", "E1");
+		await AssertTexts(list, "North", "N1", "East", "E1");
 
 		groups[1].Add("X1");
 		await Idle();
-		AssertTexts(list, "North", "N1", "Empty", "X1", "East", "E1");
+		await AssertTexts(list, "North", "N1", "Empty", "X1", "East", "E1");
 
 		groups[1].Clear();
 		await Idle();
-		AssertTexts(list, "North", "N1", "East", "E1");
+		await AssertTexts(list, "North", "N1", "East", "E1");
 	}
 
 	[TestMethod]
@@ -274,13 +280,13 @@ public class Given_ListViewBase_GroupItems
 
 		list.GroupStyle.Clear();
 		await Idle();
-		AssertTexts(list, "N1", "N2", "E1");
+		await AssertTexts(list, "N1", "N2", "E1");
 		Assert.IsFalse(Descendants(list).OfType<GroupItem>().Any());
 		Assert.AreEqual("E1", list.ItemFromContainer(list.ContainerFromIndex(2)));
 
 		list.GroupStyle.Add(CreateGroupStyle());
 		await Idle();
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 		Assert.AreEqual("E1", list.ItemFromContainer(list.ContainerFromIndex(2)));
 	}
 
@@ -292,12 +298,12 @@ public class Given_ListViewBase_GroupItems
 
 		list.ItemsSource = new[] { "A", "B" };
 		await Idle();
-		AssertTexts(list, "A", "B");
+		await AssertTexts(list, "A", "B");
 		Assert.IsFalse(Descendants(list).OfType<GroupItem>().Any());
 
 		list.ItemsSource = _source.View;
 		await Idle();
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 	}
 
 	[TestMethod]
@@ -308,12 +314,12 @@ public class Given_ListViewBase_GroupItems
 
 		list.ItemsPanel = Panel("<ItemsStackPanel />");
 		await Idle();
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 		Assert.IsFalse(Descendants(list).OfType<GroupItem>().Any());
 
 		list.ItemsPanel = Panel("<StackPanel />");
 		await Idle();
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 		Assert.AreEqual(2, list.ItemsPanelRoot.Children.OfType<GroupItem>().Count());
 	}
 
@@ -326,24 +332,25 @@ public class Given_ListViewBase_GroupItems
 		list.ItemTemplate = Template("<TextBlock Text='{Binding}' Tag='new' />");
 		await Idle();
 
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 		Assert.AreEqual(3, Descendants(list).OfType<TextBlock>().Count(t => "new".Equals(t.Tag)));
 	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27584")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI doesn't show the moved element.
 	public async Task When_Items_Are_Their_Own_Containers_Then_They_Move_Between_Groups()
 	{
 		var groups = new ObservableCollection<ElementGroup> { new("North", "N1", "N2"), new("East", "E1") };
 		var list = await Load(CreateList(groups));
-		AssertTexts(list, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(list, "North", "N1", "N2", "East", "E1");
 
 		var item = groups[0][1];
 		groups[0].Remove(item);
 		groups[1].Add(item);
 		await Idle();
 
-		AssertTexts(list, "North", "N1", "East", "E1", "N2");
+		await AssertTexts(list, "North", "N1", "East", "E1", "N2");
 		Assert.AreSame(item, list.ContainerFromIndex(2));
 	}
 
@@ -358,7 +365,7 @@ public class Given_ListViewBase_GroupItems
 
 		await Load(control);
 
-		AssertTexts(control, "North", "N1", "N2", "East", "E1");
+		await AssertTexts(control, "North", "N1", "N2", "East", "E1");
 		Assert.AreEqual("E1", ((ContentPresenter)control.ContainerFromIndex(2)).Content);
 	}
 
@@ -531,18 +538,25 @@ public class Given_ListViewBase_GroupItems
 	private static Point Origin(FrameworkElement root, string text) =>
 		Origin(root, Descendants(root).OfType<TextBlock>().Single(t => t.Text == text));
 
-	// The texts shown by the control, from top to bottom.
-	private static void AssertTexts(FrameworkElement root, params string[] expected)
+	// Waits for them: WinUI shows a group's changes some frames after it is idle.
+	private static async Task AssertTexts(FrameworkElement root, params string[] expected)
 	{
-		var actual = Descendants(root)
-			.OfType<TextBlock>()
-			.Where(t => t.Text.Length > 0 && IsShown(t, root))
-			.OrderBy(t => Origin(root, t).Y)
-			.Select(t => t.Text)
-			.ToArray();
+		for (var attempt = 0; attempt < 40 && !Texts(root).SequenceEqual(expected); attempt++)
+		{
+			await Task.Delay(50);
+		}
 
-		CollectionAssert.AreEqual(expected, actual, $"Shown: {string.Join(", ", actual)}");
+		var actual = Texts(root);
+		CollectionAssert.AreEqual(expected, actual, $"Expected: {string.Join(", ", expected)}. Shown: {string.Join(", ", actual)}");
 	}
+
+	// The texts shown by the control, from top to bottom.
+	private static string[] Texts(FrameworkElement root) => Descendants(root)
+		.OfType<TextBlock>()
+		.Where(t => t.Text.Length > 0 && IsShown(t, root))
+		.OrderBy(t => Origin(root, t).Y)
+		.Select(t => t.Text)
+		.ToArray();
 }
 
 // Stacks its children in two columns, each one below the shorter column, as CommunityToolkit's StaggeredPanel does.
