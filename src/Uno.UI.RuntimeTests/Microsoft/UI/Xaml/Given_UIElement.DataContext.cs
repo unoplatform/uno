@@ -19,7 +19,7 @@ partial class Given_UIElement
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Subtree_SeveredFromDataContextSource()
 	{
 		const int DC = 312;
@@ -44,7 +44,7 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_SeveredSubtree_ContainsDataContextSource()
 	{
 		const int DC = 312;
@@ -78,7 +78,7 @@ partial class Given_UIElement
 	// these tests observe propagation through a {Binding}: a bound property updating == the ambient DataContext reached it.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task SingleParentNonFE_Direct_DataContext_Propagation_Works()
 	{
 		var dc = new { Data = "Context" };
@@ -97,7 +97,7 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task MultiParentNonFE_Direct_DataContext_Propagation_WorksOnlyOnce1()
 	{
 		var brush = new SolidColorBrush(Colors.SkyBlue);
@@ -126,7 +126,7 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task MultiParentNonFE_Direct_DataContext_Propagation_WorksOnlyOnce2()
 	{
 		var brush = new SolidColorBrush(Colors.SkyBlue);
@@ -154,7 +154,7 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task MultiParentNonFE_Inherited_DataContext_Propagation_WorksOnlyOnce()
 	{
 		// all permutations just in case
@@ -225,7 +225,7 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25099")]
 	public async Task SingleParentNonFE_Parent_Collected_Then_Next_Parent_Starts_Clean()
 	{
@@ -269,7 +269,7 @@ partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25099")]
 	public async Task SharedNonFE_ObjectBinding_Subtree_Severed_Then_Bound_Value_Released()
 	{

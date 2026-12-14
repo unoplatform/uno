@@ -63,6 +63,13 @@ public partial class ContainerVisual : Visual
 					}
 				}
 			}
+			else if (e.Action is NotifyCollectionChangedAction.Move
+				&& CompositionTarget is { } moveTarget
+				&& e.NewItems?[0] is Visual movedVisual)
+			{
+				// Same place and content, so nothing else reports where the new stacking order changes the pixels.
+				movedVisual.ContributeRemovalDamage(moveTarget);
+			}
 		};
 
 		_gcHandle = GCHandle.Alloc(this, GCHandleType.Weak);
@@ -102,14 +109,38 @@ public partial class ContainerVisual : Visual
 	{
 		_childrenInRenderOrder?.Clear();
 		_hasCustomRenderOrder = false;
-		if (Children.InnerList.Any(c => c.ZIndex != 0))
+
+		var children = Children.InnerList;
+		bool hasZIndex = false, hasDrawnLast = false;
+		foreach (var child in children)
+		{
+			hasZIndex |= child.ZIndex != 0;
+			hasDrawnLast |= child.IsDrawnLast;
+		}
+
+		if (hasZIndex || hasDrawnLast)
 		{
 			_childrenInRenderOrder ??= new List<Visual>();
-			// We need to sort children in ZIndex order
-			foreach (var child in Children.InnerList.OrderBy(c => c.ZIndex))
+			// We need to sort children in ZIndex order, then draw those marked last after all of them
+			foreach (var child in hasZIndex ? children.OrderBy(c => c.ZIndex) : (IEnumerable<Visual>)children)
 			{
-				_childrenInRenderOrder.Add(child);
+				if (!child.IsDrawnLast)
+				{
+					_childrenInRenderOrder.Add(child);
+				}
 			}
+
+			if (hasDrawnLast)
+			{
+				foreach (var child in children)
+				{
+					if (child.IsDrawnLast)
+					{
+						_childrenInRenderOrder.Add(child);
+					}
+				}
+			}
+
 			_hasCustomRenderOrder = true;
 		}
 		IsChildrenRenderOrderDirty = false;

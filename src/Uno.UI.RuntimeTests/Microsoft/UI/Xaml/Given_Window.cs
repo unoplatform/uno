@@ -295,7 +295,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_Vulkan_Then_Device_Is_DXGIs_First_Hardware_Adapter()
 	{
 		// WinUI renders on DXGI's first hardware adapter: the primary display's, or the app's choice in the Windows graphics settings.
@@ -322,7 +322,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Swapchain_Missing_Then_Next_Frame_Recovers()
 	{
 		const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -363,7 +363,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_Vulkan_Render_Image_Resized_Then_Swapchain_Matches_Window()
 	{
 		var (vulkan, display, hwnd) = GetVulkanDisplay();
@@ -389,7 +389,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Window_Resized_Then_Vulkan_Swapchain_Follows()
 	{
 		var (_, display, hwnd) = GetVulkanDisplay();
@@ -459,7 +459,7 @@ public class Given_Window
 	private static extern bool GetClientRect(nint hWnd, out Win32Rect rect);
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_Probing_Vulkan_Devices_Then_Software_Comes_Last_In_Loader_Order()
 	{
 		var getProbeOrder = Type.GetType("Uno.UI.Runtime.Vulkan.Interop.VulkanDevice, Uno.UI.Runtime", throwOnError: true)!
@@ -523,7 +523,7 @@ public class Given_Window
 	[RunsOnUIThread]
 	[DataRow(ElementTheme.Dark, (byte)0x20)]
 	[DataRow(ElementTheme.Light, (byte)0xF3)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Window_On_Another_Adapters_Display_Then_Backdrop_Falls_Back_Until_It_Returns(ElementTheme theme, byte expected)
 	{
 		var wrapper = TestServices.WindowHelper.CurrentTestWindow.NativeWrapper;
@@ -813,7 +813,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS)] // Flaky on iOS Skia https://github.com/unoplatform/uno/issues/9080
 	public async Task When_Window_Closed_Is_Handled()
 	{
 		AssertSupportsMultipleWindows();
@@ -902,7 +902,7 @@ public class Given_Window
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
 	[RunsOnUIThread]
 	public async Task When_FullScreen_After_Activate()
 	{
@@ -949,7 +949,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UIKit)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25510")]
 	public void When_Scene_Lifecycle_Window_Hosted_In_Application_Scene()
 	{
@@ -984,7 +984,7 @@ public class Given_Window
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaUIKit)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UIKit)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25510")]
 	public async Task When_Url_Opened_Then_Activation_Reported()
 	{
