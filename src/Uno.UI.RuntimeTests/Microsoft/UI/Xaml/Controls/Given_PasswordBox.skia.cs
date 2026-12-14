@@ -43,7 +43,7 @@ public partial class Given_PasswordBox
 	// the release), and the delayed ContextRequested of the same hold (the text viewport is pannable) doesn't open a flyout.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.Android)] // Android convention: run on Desktop (dev) + real Android only
 	public async Task When_Touch_Hold_Focuses_At_Hold_Start_Android()
 	{
 		var other = new Button { Content = "Other" };
@@ -88,7 +88,7 @@ public partial class Given_PasswordBox
 	// the hold takes pointer focus when it starts. No selection flyout: with one open, the release doesn't reach the box.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.Android)] // Android convention: run on Desktop (dev) + real Android only
 	public async Task When_Touch_Hold_Keyboard_Focused_Keeps_Handles_Android()
 	{
 		var SUT = new PasswordBox
