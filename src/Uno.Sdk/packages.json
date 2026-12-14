@@ -390,7 +390,7 @@
 	},
 	{
 		"group": "Extensions",
-		"version": "8.1.0-dev.42",
+		"version": "8.1.0-dev.154",
 		"packages": [
 			"Uno.Extensions.Authentication.WinUI",
 			"Uno.Extensions.Authentication.MSAL.WinUI",
