@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Uno.UI.RemoteControl.Host;
@@ -393,15 +394,14 @@ internal class UnoToolsLocator(
 
 	// Targets the tool's own floor so the lowest supported SDK can still restore it
 	internal static string GetInstallerProjectContents(string packageId, string version)
-		=> $"""
-			<Project Sdk="{packageId}/{version}">
-				<PropertyGroup>
-					<TargetFramework>net10.0</TargetFramework>
-					<UnoSingleProject>true</UnoSingleProject>
-					<OutputType>exe</OutputType>
-				</PropertyGroup>
-			</Project>
-			""";
+		=> new XElement(
+			"Project",
+			new XAttribute("Sdk", $"{packageId}/{version}"),
+			new XElement(
+				"PropertyGroup",
+				new XElement("TargetFramework", "net10.0"),
+				new XElement("UnoSingleProject", "true"),
+				new XElement("OutputType", "exe"))).ToString();
 
 	private async Task InstallUnoSdk(string packageId, string version)
 	{
@@ -481,6 +481,13 @@ internal class UnoToolsLocator(
 
 	private async Task<string?> EnsureNugetPackage(string packageId, string version, bool tryInstall = true)
 	{
+		// The version becomes a folder name under the NuGet cache, and comes from files in the user's workspace.
+		if (!UnoSdkVersionResolver.IsNuGetVersion(version))
+		{
+			_logger.LogError("Ignoring {Package} version '{Version}': it isn't a NuGet version.", packageId, version);
+			return null;
+		}
+
 		// NuGet normalizes 2-part versions to 3-part (e.g. "1.8-dev.19" → "1.8.0-dev.19").
 		// Try both the original version string and the normalized form.
 		var versions = new List<string> { version };

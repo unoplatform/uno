@@ -378,6 +378,15 @@ public class Given_UnoToolsLocator
 	}
 
 	[TestMethod]
+	public void When_Building_Installer_Project_Then_The_Version_Stays_In_The_Sdk_Attribute()
+	{
+		var project = XDocument.Parse(UnoToolsLocator.GetInstallerProjectContents("Uno.Sdk", "1.0.0\"><Import Project=\"x.targets\" /><a b=\""));
+
+		project.Root!.Attribute("Sdk")!.Value.Should().Be("Uno.Sdk/1.0.0\"><Import Project=\"x.targets\" /><a b=\"");
+		project.Descendants("Import").Should().BeEmpty();
+	}
+
+	[TestMethod]
 	[DoNotParallelize]
 	[Description("The host and the settings app come from the version the workspace resolved to, else from the folder's global.json")]
 	public async Task When_Resolving_Executables_Then_The_Workspace_Version_Wins_Over_The_Folder()
