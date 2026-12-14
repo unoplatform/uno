@@ -154,7 +154,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		float IScrollPortGeometry.ZoomFactor => _zoomFactor;
 
-		void IScrollPortGeometry.ScrollToOffsets(double horizontalOffset, double verticalOffset) => Set(horizontalOffset, verticalOffset, disableAnimation: false);
+		void IScrollPortGeometry.ScrollToOffsets(double horizontalOffset, double verticalOffset)
+		{
+			// A native scroll is user input: like the wheel, it must not be pulled back to a stale ChangeView intent.
+			Scroller?.ClearOffsetIntents();
+			Set(horizontalOffset, verticalOffset, disableAnimation: false);
+		}
 
 		internal Size ScrollBarSize => new Size(0, 0);
 

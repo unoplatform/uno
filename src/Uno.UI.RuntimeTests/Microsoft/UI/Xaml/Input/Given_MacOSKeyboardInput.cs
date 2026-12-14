@@ -19,12 +19,76 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 public class Given_MacOSKeyboardInput
 {
+	private const ushort kVK_ANSI_S = 1;
+	private const int kCGKeyboardEventAutorepeat = 8;
 	private const int kCGEventFlagsChanged = 12;
 	private const ulong kCGEventFlagMaskShift = 0x20000;
 	private const ulong NSEventModifierFlagShift = 1 << 17;
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25270")]
+	public async Task When_Key_Auto_Repeats_Then_KeyStatus_Reports_WasKeyDown()
+	{
+		var window = new Window();
+		var cgEvents = new List<nint>();
+		try
+		{
+			var button = new Button { Content = "Target" };
+			window.Content = button;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(button);
+
+			button.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var downs = new List<global::Windows.UI.Core.CorePhysicalKeyStatus>();
+			var ups = new List<global::Windows.UI.Core.CorePhysicalKeyStatus>();
+			button.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => downs.Add(e.KeyStatus)), handledEventsToo: true);
+			button.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => ups.Add(e.KeyStatus)), handledEventsToo: true);
+
+			var windowHandle = GetWindowHandle(button.XamlRoot!);
+			void Send(bool keyDown, bool isRepeat)
+			{
+				var cgEvent = CGEventCreateKeyboardEvent(nint.Zero, kVK_ANSI_S, keyDown);
+				cgEvents.Add(cgEvent);
+				CGEventSetIntegerValueField(cgEvent, kCGKeyboardEventAutorepeat, isRepeat ? 1 : 0);
+				var nsEvent = objc_msgSend(objc_getClass("NSEvent"), sel_registerName("eventWithCGEvent:"), cgEvent);
+				Assert.AreNotEqual(nint.Zero, nsEvent);
+
+				// -[UNOWindow sendEvent:] drops input while the app is inactive, so call its key handler directly.
+				_ = objc_msgSend(windowHandle, sel_registerName("processKey:"), nsEvent);
+			}
+
+			Send(keyDown: true, isRepeat: false);
+			Send(keyDown: true, isRepeat: true);
+			Send(keyDown: true, isRepeat: true);
+			Send(keyDown: false, isRepeat: false);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(3, downs.Count);
+			Assert.IsFalse(downs[0].WasKeyDown, "the first key down is a fresh press");
+			Assert.IsTrue(downs[1].WasKeyDown, "an auto-repeat key down must report WasKeyDown");
+			Assert.IsTrue(downs[2].WasKeyDown, "an auto-repeat key down must report WasKeyDown");
+			CollectionAssert.AreEqual(new uint[] { 1, 1, 1 }, downs.ConvertAll(s => s.RepeatCount));
+			Assert.AreEqual(1, ups.Count);
+			Assert.AreEqual(1u, ups[0].RepeatCount);
+			Assert.IsTrue(ups[0].WasKeyDown, "a key up must report WasKeyDown, like WM_KEYUP");
+		}
+		finally
+		{
+			foreach (var cgEvent in cgEvents)
+			{
+				CFRelease(cgEvent);
+			}
+			window.Close();
+		}
+	}
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25245")]
@@ -74,19 +138,16 @@ public class Given_MacOSKeyboardInput
 
 	private static nint GetWindowHandle(XamlRoot xamlRoot)
 	{
-		var xamlRootMap = typeof(XamlRoot).Assembly.GetType("Uno.UI.Hosting.XamlRootMap");
-		Assert.IsNotNull(xamlRootMap, "Uno.UI.Hosting.XamlRootMap not found");
-		var getHostForRoot = xamlRootMap.GetMethod("GetHostForRoot", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-		Assert.IsNotNull(getHostForRoot, "XamlRootMap.GetHostForRoot not found");
-		var host = getHostForRoot.Invoke(null, new object[] { xamlRoot });
-		Assert.IsNotNull(host, "no host is registered for the XamlRoot");
-		var nativeWindowHandle = host.GetType().GetProperty("NativeWindowHandle", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-		Assert.IsNotNull(nativeWindowHandle, $"{host.GetType().Name}.NativeWindowHandle not found");
-		return (nint)nativeWindowHandle.GetValue(host)!;
+		var xamlRootMap = typeof(XamlRoot).Assembly.GetType("Uno.UI.Hosting.XamlRootMap")!;
+		var host = xamlRootMap.GetMethod("GetHostForRoot", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!.Invoke(null, new object[] { xamlRoot })!;
+		return (nint)host.GetType().GetProperty("NativeWindowHandle", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(host)!;
 	}
 
 	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
 	private static extern nint CGEventCreateKeyboardEvent(nint source, ushort virtualKey, [MarshalAs(UnmanagedType.I1)] bool keyDown);
+
+	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+	private static extern void CGEventSetIntegerValueField(nint cgEvent, int field, long value);
 
 	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
 	private static extern void CGEventSetType(nint cgEvent, int type);

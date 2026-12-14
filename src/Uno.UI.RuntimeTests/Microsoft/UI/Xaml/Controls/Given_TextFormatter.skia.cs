@@ -18,6 +18,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	// Drives the formatter the layout tree uses through the TextFormatter contract only, so the
 	// assertions hold whichever text engine is behind it.
 	[TestClass]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public class Given_TextFormatter
 	{

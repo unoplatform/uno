@@ -579,9 +579,8 @@ namespace Microsoft.UI.Xaml.Controls
 					throw new ArgumentNullException();
 				}
 
-				var actual = (string)this.GetValue(TextProperty);
-				actual = actual.Remove(SelectionStart, SelectionLength);
-				actual = actual.Insert(SelectionStart, value);
+				var text = (string)this.GetValue(TextProperty);
+				var actual = string.Concat(text.AsSpan(0, SelectionStart), value, text.AsSpan(SelectionStart + SelectionLength));
 
 				this.SetValue(TextProperty, actual);
 

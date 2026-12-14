@@ -17,6 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents;
 
 [TestClass]
 [RunsOnUIThread]
+[PlatformSensitive]
 public class Given_GlyphRunRenderer
 {
 #if __SKIA__
@@ -25,7 +26,7 @@ public class Given_GlyphRunRenderer
 	// Text must go through Skia's text pipeline (glyph cache + scaler hinting), not be filled as glyph
 	// outlines (#24652).
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24652")]
 	[DataRow(11f)]
 	[DataRow(14f)]
@@ -68,7 +69,7 @@ public class Given_GlyphRunRenderer
 
 	// Outline text must stay on Skia's text pipeline too, drawn as a stroked text blob.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Skia_Strokes_GlyphRun_Then_Matches_Skia_Stroked_Text()
 	{
 		const float fontSize = 20f;
@@ -105,7 +106,7 @@ public class Given_GlyphRunRenderer
 
 	// A font the Skia backend can't draw natively falls back to the portable outline renderer.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Skia_Draws_GlyphRun_Of_Foreign_Font_Then_Falls_Back_To_Outlines()
 	{
 		const float fontSize = 14f;
@@ -128,7 +129,7 @@ public class Given_GlyphRunRenderer
 
 	// List markers are aligned by their ink, so a marker without ink must not report a size.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Measuring_Marker_Ink_Then_Bounds_Cover_Only_Inked_Glyphs()
 	{
 		var font = CreateSkiaFont(await LoadFontData(), 20f);
@@ -146,7 +147,7 @@ public class Given_GlyphRunRenderer
 	// Every paint draws the images in the same order, so plain LRU eviction would miss on every lookup once a paint
 	// draws more images than the cap.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_A_Paint_Draws_More_Images_Than_The_Cap_Then_A_Repaint_Reuses_Their_Textures()
 	{
 		const int count = GlyphRunRenderer.ImageTextureCache.Cap + 6;
@@ -190,7 +191,7 @@ public class Given_GlyphRunRenderer
 
 	// Format runs, undo snapshots and fragments clone the image state, and each clone decodes its own image.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public void When_Inline_Image_Is_Cloned_Then_Its_Texture_Is_Shared()
 	{
 		var encoded = Uno.UI.RuntimeTests.Helpers.TestPngEncoder.CreateSolidPng(4, 4, Microsoft.UI.Colors.CornflowerBlue);
@@ -208,6 +209,30 @@ public class Given_GlyphRunRenderer
 		Assert.AreSame(
 			GlyphRunRenderer.ImageTextureCache.Get(session, original.TextureKey, originalImage),
 			GlyphRunRenderer.ImageTextureCache.Get(session, clone.TextureKey, cloneImage));
+	}
+
+	// New data disposes the original's decoded image, while the cache still hands its texture to the clone.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25547")]
+	public void When_Inline_Image_Data_Changes_Then_A_Clone_Still_Draws_Its_Texture()
+	{
+		var encoded = Uno.UI.RuntimeTests.Helpers.TestPngEncoder.CreateSolidPng(4, 4, Microsoft.UI.Colors.Red);
+		Assert.IsTrue(Microsoft.UI.Text.InlineImageState.TryCreate(
+			encoded, 4, 4, 4, Microsoft.UI.Text.VerticalCharacterAlignment.Baseline, null, Microsoft.UI.Text.InlineImageEncoding.Unknown, out var original));
+		var clone = original.Clone();
+
+		using var factory = new SkiaDrawingFactory();
+		using var surface = SKSurface.Create(new SKImageInfo(4, 4, SKColorType.Bgra8888, SKAlphaType.Premul));
+		surface.Canvas.Clear(SKColors.Transparent);
+		var session = new SkiaDrawingSession(surface.Canvas, factory);
+		GlyphRunRenderer.ImageTextureCache.Get(session, original.TextureKey, original.GetDecodedImage()!);
+
+		original.Data = Uno.UI.RuntimeTests.Helpers.TestPngEncoder.CreateSolidPng(4, 4, Microsoft.UI.Colors.Blue);
+
+		session.DrawImage(GlyphRunRenderer.ImageTextureCache.Get(session, clone.TextureKey, clone.GetDecodedImage()!), 0, 0, opacity: 1f);
+		using var pixmap = surface.PeekPixels();
+		Assert.AreEqual(SKColors.Red, pixmap.GetPixelColor(2, 2));
 	}
 
 	private static async Task<byte[]> LoadFontData()

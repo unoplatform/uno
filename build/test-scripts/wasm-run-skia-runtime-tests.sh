@@ -61,7 +61,14 @@ if [ -f "$UNO_TESTS_FAILED_LIST" ]; then
 		echo "Tests to run: $UNO_TESTS_FAILED_LIST"
 	fi
 else
-    export UITEST_RUNTIME_TESTS_FILTER=""
+	export UITEST_RUNTIME_TESTS_FILTER=`bash $BUILD_SOURCESDIRECTORY/build/test-scripts/pr-runtime-tests-scope.sh`
+	if [ -n "$UITEST_RUNTIME_TESTS_FILTER" ]; then
+		echo "Pull request: running only the tests that reach platform code"
+		UITEST_RUNTIME_TESTS_FILTER=${UITEST_RUNTIME_TESTS_FILTER//=/!}
+	elif [ "${UITEST_RUNTIME_TEST_GROUP_COUNT:-1}" = "1" ] && [ -n "${UNO_TEST_FULL_SUITE_RESULTS_TIMEOUT_MINUTES:-}" ]; then
+		# The whole suite in one group (e.g. a ci/run-all-tests pull request) outlasts the scoped run's limit.
+		UNO_TEST_RESULTS_TIMEOUT_MINUTES=$UNO_TEST_FULL_SUITE_RESULTS_TIMEOUT_MINUTES
+	fi
 fi
 
 rawurlencode "$RESULTS_FILE"
