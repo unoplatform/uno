@@ -192,17 +192,17 @@ internal class ProfilesObserver : IDisposable
 	{
 		_projectAdded = (s) =>
 		{
-			_debugLog($"_projectAdded: {s.FileName}");
+			_debugLog($"_projectAdded: {s.Describe()}");
 			TryUpdateSolution();
 		};
 		_projectRemoved = (s) =>
 		{
-			_debugLog($"_projectRemoved: {s.FileName}");
+			_debugLog($"_projectRemoved: {s.Describe()}");
 			TryUpdateSolution();
 		};
 		_projectRenamed = (s, v) =>
 		{
-			_debugLog($"_projectRenamed: {s.FileName}");
+			_debugLog($"_projectRenamed: {s.Describe()}");
 			TryUpdateSolution();
 		};
 		_afterExecute = (s, c, o, m) =>
