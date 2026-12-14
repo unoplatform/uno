@@ -109,6 +109,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			async Task WaitAndSnapshotValue(int millisecondsDelay)
 			{
 				await Task.Delay(millisecondsDelay);
+#if __SKIA__
+				// Sampled on a frame: a host that stops presenting for a while (a macOS agent once spent 7.5s on one
+				// present) holds the value still, which is not the freeze this test is after.
+				await UITestHelper.WaitForRender(timeoutMS: 30_000);
+#endif
 				values.Add(transform.X);
 			}
 

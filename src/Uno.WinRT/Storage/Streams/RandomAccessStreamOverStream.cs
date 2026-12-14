@@ -128,10 +128,16 @@ namespace Windows.Storage.Streams
 					}
 				}
 
+				// The copy goes to an array, which can't hold more than 2 GB.
+				if (Size > (ulong)Array.MaxLength)
+				{
+					throw new NotSupportedException($"A stream of {Size} bytes is too large to clone.");
+				}
+
 				var previousPosition = _stream.Position;
 				try
 				{
-					var memoryStream = new MemoryStream();
+					var memoryStream = new MemoryStream((int)Size);
 					_stream.Position = 0;
 					_stream.CopyTo(memoryStream);
 					memoryStream.Position = 0;

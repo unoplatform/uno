@@ -42,10 +42,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(btn);
 			btn.ProgrammaticClick();
-			await UITestHelper.WaitForIdle();
 
-			var presenter = (TimePickerFlyoutPresenter)VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot)[0].Child;
-			Assert.IsTrue(presenter.GetAbsoluteBoundsRect().IntersectWith(TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds).Equals(presenter.GetAbsoluteBoundsRect()));
+			try
+			{
+				TimePickerFlyoutPresenter presenter = null;
+				await TestServices.WindowHelper.WaitFor(
+					() => (presenter = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).FirstOrDefault()?.Child as TimePickerFlyoutPresenter) is not null,
+					message: "The TimePickerFlyout did not open, or was light dismissed right after opening.");
+				await UITestHelper.WaitForIdle();
+
+				Assert.IsTrue(presenter.GetAbsoluteBoundsRect().IntersectWith(TestServices.WindowHelper.XamlRoot.VisualTree.VisibleBounds).Equals(presenter.GetAbsoluteBoundsRect()));
+			}
+			finally
+			{
+				btn.Flyout.Hide();
+			}
 		}
 #endif
 
