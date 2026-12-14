@@ -128,14 +128,9 @@ partial class ThemeGeneratorHelper
 		{
 			valueSet = true;
 
-			// TODO Uno: PointAnimation is not implemented on Skia; a 0-duration object animation holds the origin instead.
-			ObjectAnimationUsingKeyFrames spOriginTimeline = new();
+			PointAnimation spOriginTimeline = new();
 
-			spOriginTimeline.KeyFrames.Add(new DiscreteObjectKeyFrame
-			{
-				KeyTime = KeyTime.FromTimeSpan(TimeSpan.Zero),
-				Value = originPoint,
-			});
+			spOriginTimeline.To = originPoint;
 
 			spOriginTimeline.Duration = new Duration(TimeSpan.Zero);
 

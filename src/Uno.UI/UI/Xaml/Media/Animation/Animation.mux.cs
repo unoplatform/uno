@@ -771,19 +771,34 @@ partial class Timeline
 
 		if (m_hasControlOfTarget && pDO is not null)
 		{
-			// TODO Uno: WinUI queues the operation on custom (app-defined) properties as a deferred animation operation,
-			// so that app code isn't called out into from the tick. Uno sets every property directly.
-
 			if (operation == AnimationValueOperation.AnimationValueSet)
 			{
-				SetAnimatedValue(pDO, m_pTargetDependencyProperty!, value);
+				// If this is a custom DP then we need to set the property asynchronously to avoid reentrancy.
+				if (IsCustomProperty(m_pTargetDependencyProperty!))
+				{
+					Uno.UI.Xaml.Core.CoreServices.Instance.EnqueueDeferredAnimationOperation(
+						new((pDO, m_pTargetDependencyProperty!), value, DeferredAnimationOperation.DeferredOperation.Set, sourceSetter: null));
+				}
+				else
+				{
+					SetAnimatedValue(pDO, m_pTargetDependencyProperty!, value);
+				}
 			}
 			else
 			{
 				global::System.Diagnostics.Debug.Assert(!isValueChangeIndependent);
 				global::System.Diagnostics.Debug.Assert(operation == AnimationValueOperation.AnimationValueClear);
 
-				ClearAnimatedValue(pDO, m_pTargetDependencyProperty!);
+				// If this is a custom DP then we need to clear the property asynchronously to avoid reentrancy.
+				if (IsCustomProperty(m_pTargetDependencyProperty!))
+				{
+					Uno.UI.Xaml.Core.CoreServices.Instance.EnqueueDeferredAnimationOperation(
+						new((pDO, m_pTargetDependencyProperty!), null, DeferredAnimationOperation.DeferredOperation.Clear, sourceSetter: null));
+				}
+				else
+				{
+					ClearAnimatedValue(pDO, m_pTargetDependencyProperty!);
+				}
 			}
 		}
 	}
