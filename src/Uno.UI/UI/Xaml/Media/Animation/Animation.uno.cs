@@ -26,7 +26,8 @@ partial class Timeline
 	private static void ClearAnimatedValue(DependencyObject target, DependencyProperty property)
 		=> target.ClearValue(property, DependencyPropertyValuePrecedences.Animations);
 
-	// CCustomDependencyProperty: a property registered by app code rather than by the framework.
+	// CCustomDependencyProperty: a property registered by app code rather than by the framework (the other Uno Platform
+	// assemblies count as app code here).
 	private static bool IsCustomProperty(DependencyProperty property)
 		=> property.OwnerType.Assembly != typeof(Timeline).Assembly;
 
