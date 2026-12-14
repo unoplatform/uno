@@ -557,6 +557,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 			}
 		}
 
+		[TestMethod]
+		public async Task When_Open_Without_Child_Then_Layout_Settles()
+		{
+			var popup = new Popup();
+			var root = new StackPanel { Children = { new Border { Height = 10 }, popup } };
+
+			try
+			{
+				await UITestHelper.Load(root, x => x.IsLoaded);
+
+				// Throws a LayoutCycleException if the open popup keeps invalidating its own arrange. Laid out right away:
+				// once the dispatcher is stuck in that loop, waiting for idle would never return.
+				popup.IsOpen = true;
+				root.InvalidateMeasure();
+				root.UpdateLayout();
+			}
+			finally
+			{
+				popup.IsOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 #if HAS_UNO // FeatureConfiguration is Uno-only
 		[TestMethod]
 		[CombinatorialData]
