@@ -314,15 +314,12 @@ public class Given_ThemeGeneratorHelper
 
 	private static void AssertOrigin(Timeline timeline, TransitionTarget tt, string property, Point? expected = null)
 	{
-		var origin = (ObjectAnimationUsingKeyFrames)timeline;
+		var origin = (PointAnimation)timeline;
 		Assert.AreSame(tt, origin.Target);
 		Assert.AreEqual(property, Storyboard.GetTargetProperty(origin));
 		Assert.AreEqual(new Duration(TimeSpan.Zero), origin.Duration);
-
-		var keyFrame = origin.KeyFrames.Single();
-		Assert.IsInstanceOfType(keyFrame, typeof(DiscreteObjectKeyFrame));
-		Assert.AreEqual(TimeSpan.Zero, keyFrame.KeyTime.TimeSpan);
-		Assert.AreEqual(expected ?? new Point(0.5, 0.5), keyFrame.Value);
+		Assert.IsNull(origin.From);
+		Assert.AreEqual(expected ?? new Point(0.5, 0.5), origin.To);
 	}
 }
 #endif

@@ -170,6 +170,72 @@ public class Given_Storyboard_WinUIAlignment
 	}
 
 	[TestMethod]
+	public void When_Timeline_Is_Added_Twice_Then_Add_Throws()
+	{
+		DoubleAnimation animation = new();
+		Storyboard storyboard = new() { Children = { animation } };
+
+		AssertThrows(() => storyboard.Children.Add(animation));
+		Assert.AreEqual(1, storyboard.Children.Count);
+	}
+
+	[TestMethod]
+	public void When_Storyboard_Is_Added_To_Its_Own_Descendant_Then_Add_Throws()
+	{
+		Storyboard parent = new();
+		Storyboard child = new();
+		parent.Children.Add(child);
+
+		AssertThrows(() => parent.Children.Add(parent));
+		AssertThrows(() => child.Children.Add(parent));
+		Assert.AreEqual(0, child.Children.Count);
+	}
+
+	[TestMethod]
+	public async Task When_Target_Is_Changed_While_Running_Then_Value_Is_Kept()
+	{
+		var (_, translate) = await LoadTranslatedBorder();
+
+		var animation = CreateDoubleAnimation(translate, nameof(TranslateTransform.X), to: 100, durationMs: 2000);
+		Storyboard storyboard = new() { Children = { animation } };
+		storyboard.Begin();
+
+		AssertThrows(() => Storyboard.SetTargetProperty(animation, nameof(TranslateTransform.Y)));
+		AssertThrows(() => Storyboard.SetTargetName(animation, "other"));
+		Assert.AreEqual(nameof(TranslateTransform.X), Storyboard.GetTargetProperty(animation));
+		Assert.AreEqual(string.Empty, Storyboard.GetTargetName(animation) ?? string.Empty);
+
+		storyboard.Stop();
+
+		Storyboard.SetTargetProperty(animation, nameof(TranslateTransform.Y));
+		Assert.AreEqual(nameof(TranslateTransform.Y), Storyboard.GetTargetProperty(animation));
+	}
+
+	[TestMethod]
+	public void When_SpeedRatio_Is_Invalid_Then_It_Stays_One()
+	{
+		DoubleAnimation animation = new();
+
+		AssertThrows(() => animation.SpeedRatio = 0);
+		Assert.AreEqual(1.0, animation.SpeedRatio);
+	}
+
+	[TestMethod]
+	public void When_Spline_KeyFrame_Is_Created_Then_KeySpline_Is_Linear()
+	{
+		AssertLinear(new SplineDoubleKeyFrame().KeySpline);
+		AssertLinear(new SplineColorKeyFrame().KeySpline);
+		AssertLinear(new SplinePointKeyFrame().KeySpline);
+
+		static void AssertLinear(KeySpline keySpline)
+		{
+			Assert.IsNotNull(keySpline);
+			Assert.AreEqual(new Windows.Foundation.Point(0, 0), keySpline.ControlPoint1);
+			Assert.AreEqual(new Windows.Foundation.Point(1, 1), keySpline.ControlPoint2);
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Child_Is_Removed_While_Running_Then_Removal_Is_Ignored()
 	{
 		var (_, translate) = await LoadTranslatedBorder();
