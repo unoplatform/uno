@@ -6,6 +6,9 @@ uid: Uno.Features.WinUIMarkupExtension
 
 Uno Platform supports the `MarkupExtension` class, which gives the ability to enhance the XAML-first experience.
 
+> [!IMPORTANT]
+> Declare your markup extension classes as `partial`, as in the samples below. On the Windows (WinAppSDK) target, CsWinRT only generates the interop code for a class deriving from a WinRT type, such as `MarkupExtension`, when the class is `partial`. Without it, a trimmed Release build can crash at startup with `XamlParseException: Markup extension could not provide value`, while Debug builds work. The same applies to converters and other classes that XAML instantiates and that derive from a WinRT type. To catch this at build time, set `<CsWinRTAotWarningLevel>1</CsWinRTAotWarningLevel>` in your project, which reports such classes with the `CsWinRT1028` warning.
+
 ## Support for ProvideValue()
 
 Given the following code:
@@ -14,12 +17,12 @@ Given the following code:
 using System;
 using System.Collections.Generic;
 using System.Text;
-using Windows.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Markup;
 
 namespace MyMarkupExtension;
 
 [MarkupExtensionReturnType(ReturnType = typeof(string))]
-public class Simple : Windows.UI.Xaml.Markup.MarkupExtension
+public partial class Simple : MarkupExtension
 {
     public string TextValue { get; set; }
 
@@ -50,15 +53,15 @@ WinUI 3 provides enhanced support for MarkupExtension with the ability to get th
 using System;
 using System.Collections.Generic;
 using System.Text;
-using Windows.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Markup;
 
 namespace MyMarkupExtension;
 
-public class SampleProvideValueTarget : MarkupExtension
+public partial class SampleProvideValueTarget : MarkupExtension
 {
     protected override object ProvideValue(IXamlServiceProvider serviceProvider)
     {
-        var provideValueTarget = (IProvideValueTarget)context.GetService(typeof(IProvideValueTarget));
+        var provideValueTarget = (IProvideValueTarget)serviceProvider.GetService(typeof(IProvideValueTarget));
 
         return $"TargetProperty:{provideValueTarget.TargetProperty}, TargetObject:{provideValueTarget.TargetObject}";
     }
@@ -84,7 +87,7 @@ This following example [from the WinUI specifications](https://github.com/micros
 Using the following XAML:
 
 ```csharp
-public class DynamicBindExtension : MarkupExtension
+public partial class DynamicBindExtension : MarkupExtension
 {
     public DynamicBindExtension() { }
 
