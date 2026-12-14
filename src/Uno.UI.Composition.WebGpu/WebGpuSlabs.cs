@@ -27,7 +27,9 @@ internal sealed unsafe class WebGpuUniformSlab : IDisposable
 	private sealed class Chunk
 	{
 		public Buffer* Buf;
-		public float[] Shadow;
+		// The slots' CPU copy, in native memory: it lives as long as the chunk, and on the managed heap it would sit on the
+		// large-object heap for good.
+		public float* Shadow;
 		public BindGroup*[] Bgs;
 	}
 
@@ -67,11 +69,11 @@ internal sealed unsafe class WebGpuUniformSlab : IDisposable
 		while (_chunks.Count <= ci)
 		{
 			var bd = new BufferDescriptor { Size = (nuint)(ChunkSlots * _slotBytes), Usage = _usage };
-			_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = new float[ChunkSlots * _slotFloats], Bgs = new BindGroup*[ChunkSlots] });
+			_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = (float*)NativeMemory.AllocZeroed((nuint)(ChunkSlots * _slotFloats), sizeof(float)), Bgs = new BindGroup*[ChunkSlots] });
 		}
 		var c = _chunks[ci];
 		var slot = idx % ChunkSlots;
-		Array.Copy(data, 0, c.Shadow, slot * _slotFloats, Math.Min(data.Length, _uniformFloats));
+		data.AsSpan(0, Math.Min(data.Length, _uniformFloats)).CopyTo(new Span<float>(c.Shadow + slot * _slotFloats, _slotFloats));
 		if (c.Bgs[slot] == null)
 		{
 			var e = stackalloc BindGroupEntry[5];
@@ -96,7 +98,7 @@ internal sealed unsafe class WebGpuUniformSlab : IDisposable
 		{
 			var n = Math.Min(used, ChunkSlots);
 			var c = _chunks[ci];
-			fixed (float* p = c.Shadow) { Api.QueueWriteBuffer(_d.Q, c.Buf, 0, p, (nuint)(n * _slotBytes)); }
+			Api.QueueWriteBuffer(_d.Q, c.Buf, 0, c.Shadow, (nuint)(n * _slotBytes));
 			used -= n;
 		}
 	}
@@ -107,6 +109,7 @@ internal sealed unsafe class WebGpuUniformSlab : IDisposable
 		{
 			for (var i = 0; i < c.Bgs.Length; i++) { if (c.Bgs[i] != null) { Api.BindGroupRelease(c.Bgs[i]); } }
 			if (c.Buf != null) { Api.BufferRelease(c.Buf); }
+			NativeMemory.Free(c.Shadow);
 		}
 		_chunks.Clear();
 	}
@@ -121,7 +124,9 @@ internal sealed unsafe class WebGpuSiteSlab : IDisposable
 	private sealed class Chunk
 	{
 		public Buffer* Buf;
-		public float[] Shadow;
+		// The slots' CPU copy, in native memory: it lives as long as the chunk, and on the managed heap it would sit on the
+		// large-object heap for good.
+		public float* Shadow;
 		// Which slots changed, not just the span they fall in: the sites written in a frame are scattered over the
 		// chunk, so the enclosing range covers most of it while a screenful is a few dozen slots.
 		public bool[] Dirty;
@@ -152,7 +157,7 @@ internal sealed unsafe class WebGpuSiteSlab : IDisposable
 			if (slot / ChunkSlots >= _chunks.Count)
 			{
 				var bd = new BufferDescriptor { Size = (nuint)(ChunkSlots * SlotBytes), Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
-				_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = new float[ChunkSlots * SlotFloats], Dirty = new bool[ChunkSlots] });
+				_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = (float*)NativeMemory.AllocZeroed((nuint)(ChunkSlots * SlotFloats), sizeof(float)), Dirty = new bool[ChunkSlots] });
 			}
 		}
 		return slot + 1;
@@ -177,7 +182,7 @@ internal sealed unsafe class WebGpuSiteSlab : IDisposable
 		c.Dirty[idx] = true;
 		if (idx < c.DirtyMin) { c.DirtyMin = idx; }
 		if (idx > c.DirtyMax) { c.DirtyMax = idx; }
-		return c.Shadow.AsSpan(idx * SlotFloats, SlotFloats);
+		return new Span<float>(c.Shadow + idx * SlotFloats, SlotFloats);
 	}
 
 	/// <summary>One queue write per RUN of changed slots, so an untouched slot between two written ones is not
@@ -193,7 +198,7 @@ internal sealed unsafe class WebGpuSiteSlab : IDisposable
 				int end = i;
 				while (end <= c.DirtyMax && c.Dirty[end]) { c.Dirty[end] = false; end++; }
 				int lo = i * SlotFloats, len = (end - i) * SlotFloats;
-				fixed (float* p = &c.Shadow[lo]) { Api.QueueWriteBuffer(_d.Q, c.Buf, (nuint)(lo * sizeof(float)), p, (nuint)(len * sizeof(float))); }
+				Api.QueueWriteBuffer(_d.Q, c.Buf, (nuint)(lo * sizeof(float)), c.Shadow + lo, (nuint)(len * sizeof(float)));
 				i = end;
 			}
 			Array.Clear(c.Dirty, c.DirtyMin, c.DirtyMax + 1 - c.DirtyMin);
@@ -204,7 +209,11 @@ internal sealed unsafe class WebGpuSiteSlab : IDisposable
 
 	public void Dispose()
 	{
-		foreach (var c in _chunks) { if (c.Buf != null) { Api.BufferRelease(c.Buf); } }
+		foreach (var c in _chunks)
+		{
+			if (c.Buf != null) { Api.BufferRelease(c.Buf); }
+			NativeMemory.Free(c.Shadow);
+		}
 		_chunks.Clear();
 	}
 }
@@ -217,7 +226,9 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 	private sealed class Chunk
 	{
 		public Buffer* Buf;
-		public float[] Shadow;
+		// The slots' CPU copy, in native memory: it lives as long as the chunk, and on the managed heap it would sit on the
+		// large-object heap for good.
+		public float* Shadow;
 		public HeapBlock[] More;
 		public bool[] Dirty;
 		public int DirtyMin = int.MaxValue;
@@ -247,7 +258,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 			if (slot / ChunkSlots >= _chunks.Count)
 			{
 				var bd = new BufferDescriptor { Size = (nuint)(ChunkSlots * SlotBytes), Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
-				_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = new float[ChunkSlots * SlotFloats], More = new HeapBlock[ChunkSlots], Dirty = new bool[ChunkSlots] });
+				_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = (float*)NativeMemory.AllocZeroed((nuint)(ChunkSlots * SlotFloats), sizeof(float)), More = new HeapBlock[ChunkSlots], Dirty = new bool[ChunkSlots] });
 			}
 		}
 		return slot + 1;
@@ -284,7 +295,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 	public Span<float> SlotSpan(nint handle)
 	{
 		var c = ChunkOf(handle, out var idx);
-		return c.Shadow.AsSpan(idx * SlotFloats, SlotFloats);
+		return new Span<float>(c.Shadow + idx * SlotFloats, SlotFloats);
 	}
 
 	public void MarkDirty(nint handle)
@@ -298,7 +309,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 	public void Write(nint handle, float[] clipU, int floats)
 	{
 		var c = ChunkOf(handle, out var idx);
-		Array.Copy(clipU, 0, c.Shadow, idx * SlotFloats, Math.Min(floats, SlotFloats));
+		clipU.AsSpan(0, Math.Min(floats, SlotFloats)).CopyTo(new Span<float>(c.Shadow + idx * SlotFloats, SlotFloats));
 		c.Dirty[idx] = true;
 		if (idx < c.DirtyMin) { c.DirtyMin = idx; }
 		if (idx > c.DirtyMax) { c.DirtyMax = idx; }
@@ -321,7 +332,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 				while (end <= c.DirtyMax && c.Dirty[end]) { c.Dirty[end] = false; end++; }
 				int lo = i * SlotFloats, len = (end - i) * SlotFloats;
 				LastFlushBytes += len * sizeof(float);
-				fixed (float* p = &c.Shadow[lo]) { Api.QueueWriteBuffer(_d.Q, c.Buf, (nuint)(lo * sizeof(float)), p, (nuint)(len * sizeof(float))); }
+				Api.QueueWriteBuffer(_d.Q, c.Buf, (nuint)(lo * sizeof(float)), c.Shadow + lo, (nuint)(len * sizeof(float)));
 				i = end;
 			}
 			Array.Clear(c.Dirty, c.DirtyMin, c.DirtyMax + 1 - c.DirtyMin);
@@ -335,6 +346,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 		foreach (var c in _chunks)
 		{
 			if (c.Buf != null) { Api.BufferRelease(c.Buf); }
+			NativeMemory.Free(c.Shadow);
 		}
 		_chunks.Clear();
 	}
