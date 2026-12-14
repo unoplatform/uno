@@ -833,4 +833,46 @@ public class Given_ListView_Issues_Layout
 		Assert.AreEqual(sv.ScrollableHeight, sv.VerticalOffset, Tolerance);
 		Assert.IsNotNull(grid.ContainerFromIndex(59), "The last item is realized after scrolling to the end");
 	}
+
+	private sealed class ParityTemplateSelector : DataTemplateSelector
+	{
+		public DataTemplate? Even { get; set; }
+
+		public DataTemplate? Odd { get; set; }
+
+		protected override DataTemplate? SelectTemplateCore(object item) => SelectTemplateCore(item, null!);
+
+		protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) =>
+			int.Parse(((string)item).Substring(5)) % 2 == 0 ? Even : Odd;
+	}
+
+	[TestMethod]
+	public async Task When_ComboBox_Has_ItemTemplateSelector_Then_Dropdown_Items_And_Selection_Use_It()
+	{
+		ComboBox combo = new()
+		{
+			Width = 200,
+			ItemsSource = Strings(4),
+			ItemTemplateSelector = new ParityTemplateSelector
+			{
+				Even = Template("<TextBlock Text='{Binding}' Tag='even' />"),
+				Odd = Template("<TextBlock Text='{Binding}' Tag='odd' />"),
+			},
+			SelectedIndex = 1,
+		};
+		await Load(combo);
+
+		Assert.AreEqual("odd", Descendants<TextBlock>(combo).First(t => t.Text == "Item 1").Tag, "The selection box uses the selected item's template");
+
+		combo.IsDropDownOpen = true;
+		await WindowHelper.WaitFor(() => Enumerable.Range(0, 4).All(i => combo.ContainerFromIndex(i) is ComboBoxItem { ActualHeight: > 0 }), timeoutMS: 3000, message: "Drop-down items realized");
+
+		for (int i = 0; i < 4; i++)
+		{
+			var text = Descendants<TextBlock>((ComboBoxItem)combo.ContainerFromIndex(i)).Single(t => t.Text == $"Item {i}");
+			Assert.AreEqual(i % 2 == 0 ? "even" : "odd", text.Tag, $"Item {i} template");
+		}
+
+		combo.IsDropDownOpen = false;
+	}
 }
