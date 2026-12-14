@@ -74,6 +74,63 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				=> string.Join(", ", Enumerable.Range(0, comboBox.Items.Count).Select(i => comboBox.ContainerFromIndex(i) is FrameworkElement c ? $"{i}:{c.ActualWidth}x{c.ActualHeight} loaded={c.IsLoaded}" : $"{i}:null"));
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_SelectedIndex_Set_In_Code_After_Previous_Selection_Then_Open_Shows_It()
+		{
+			var items = Enumerable.Range(0, 300).Select(i => $"Item {i}").ToList();
+			var sut = new ComboBox { Width = 220, ItemsSource = items };
+
+			try
+			{
+				await UITestHelper.Load(sut, x => x.IsLoaded);
+
+				sut.SelectedIndex = 5;
+				sut.IsDropDownOpen = true;
+				await WindowHelper.WaitFor(() => sut.ItemsPanelRoot is { IsLoaded: true });
+				await WindowHelper.WaitForIdle();
+				sut.IsDropDownOpen = false;
+				await WindowHelper.WaitForIdle();
+
+				sut.SelectedIndex = 195;
+				await WindowHelper.WaitForIdle();
+				sut.IsDropDownOpen = true;
+				await WindowHelper.WaitFor(() => sut.ItemsPanelRoot is { IsLoaded: true });
+
+				DependencyObject p = sut.ItemsPanelRoot;
+				while (p is not null && p is not ScrollViewer)
+				{
+					p = VisualTreeHelper.GetParent(p);
+				}
+
+				var sv = (ScrollViewer)p;
+
+				bool Inside()
+				{
+					if (sut.ContainerFromIndex(195) is not FrameworkElement c)
+					{
+						return false;
+					}
+
+					var bounds = c.TransformToVisual(sv).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight));
+					return bounds.Top >= -0.5 && bounds.Bottom <= sv.ActualHeight + 0.5;
+				}
+
+				await WindowHelper.WaitFor(Inside, timeoutMS: 3000, message: "selected container inside the dropdown viewport");
+
+				var container = (ComboBoxItem)sut.ContainerFromIndex(195);
+				Assert.IsTrue(container.IsSelected);
+				Assert.IsTrue(
+					VisualStateManager.GetCurrentState(container, "CommonStates").Name.Contains("Selected", StringComparison.Ordinal),
+					"selected item should be highlighted");
+			}
+			finally
+			{
+				sut.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		private ResourceDictionary _testsResources;
 
 		private Style CounterComboBoxContainerStyle => _testsResources["CounterComboBoxContainerStyle"] as Style;
