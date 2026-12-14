@@ -189,7 +189,7 @@ public class Given_TabView
 #endif
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Leading_Item_Removed()
 	{
 		var source = new ObservableCollection<int>(Enumerable.Range(0, 100));
@@ -215,7 +215,7 @@ public class Given_TabView
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Tab_Removed()
 	{
 		var SUT = new TabView
@@ -266,7 +266,7 @@ public class Given_TabView
 
 	[TestMethod]
 	// On WinUI the data item crosses into native XAML, whose reference tracking keeps it past a managed GC.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_TabItemsSource_Item_Removed_Then_Collected()
 	{
 		var source = new ObservableCollection<TabLeakData> { new() { Header = "Tab 2" } };
