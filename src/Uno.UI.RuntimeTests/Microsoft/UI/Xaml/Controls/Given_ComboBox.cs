@@ -131,6 +131,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Item_Tapped_In_Dropdown_Then_Closed_Box_Shows_It_Immediately()
+		{
+			var items = Enumerable.Range(0, 20).Select(i => $"Item {i}").ToList();
+			var sut = new ComboBox { Width = 220, ItemsSource = items };
+
+			try
+			{
+				await UITestHelper.Load(sut, x => x.IsLoaded);
+
+				for (var pick = 3; pick <= 4; pick++)
+				{
+					sut.IsDropDownOpen = true;
+					await WindowHelper.WaitFor(() => sut.ContainerFromIndex(pick) is FrameworkElement { IsLoaded: true, ActualHeight: > 0 });
+					await WindowHelper.WaitForIdle();
+
+					TestServices.InputHelper.Tap((ComboBoxItem)sut.ContainerFromIndex(pick));
+					await WindowHelper.WaitFor(() => !sut.IsDropDownOpen);
+					await WindowHelper.WaitForIdle();
+
+					Assert.AreEqual(pick, sut.SelectedIndex);
+					Assert.IsTrue(
+						sut.FindFirstDescendant<TextBlock>(t => t.Text == $"Item {pick}" && t.ActualWidth > 0) is not null,
+						"closed ComboBox should render the selected value");
+				}
+			}
+			finally
+			{
+				sut.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		private ResourceDictionary _testsResources;
 
 		private Style CounterComboBoxContainerStyle => _testsResources["CounterComboBoxContainerStyle"] as Style;
