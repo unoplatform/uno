@@ -416,19 +416,26 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			// Setters first, as when entering the state: Uno applies them at the animations' precedence, and the
-			// animations must win. Nothing runs after Complete, whose Completed handlers may change the state.
+			// Setters first: Uno applies them at the animations' precedence, and the completed storyboards must win.
 			ApplySetters(element, state.Setters);
 
-			// While a transition runs, the state's storyboard has not started yet: completing the transition
-			// starts it, like on WinUI.
-			if (transition?.Storyboard is { State: Active or Paused } runningTransition)
+			// The state's storyboard starts when its transition completes, so only one of them is active.
+			var transitionCompleted = false;
+			if (transition?.Storyboard is { } transitionStoryboard && !transitionStoryboard.IsInStoppedState())
 			{
-				runningTransition.Complete();
+				transitionStoryboard.Complete();
+				transitionCompleted = true;
 			}
-			else if (state.Storyboard is { State: not Stopped } stateAnimation)
+
+			if (_currentDynamicStoryboard is { } dynamicStoryboard && !dynamicStoryboard.IsInStoppedState())
 			{
-				stateAnimation.Complete();
+				dynamicStoryboard.Complete();
+				transitionCompleted = true;
+			}
+
+			if (!transitionCompleted && state.Storyboard is { } stateStoryboard && !stateStoryboard.IsInStoppedState())
+			{
+				stateStoryboard.Complete();
 			}
 		}
 
