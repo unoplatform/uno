@@ -129,7 +129,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		private TextBox GetEditableText(ComboBox comboBox) => comboBox.FindFirstDescendant<TextBox>(c => c.Name == "EditableText");
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ComboBox_MinWidth()
 		{
 			var source = Enumerable.Range(0, 5).ToArray();
@@ -366,7 +366,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_CB_Fluent_And_Theme_Changed()
 		{
 			var comboBox = new ComboBox
@@ -439,7 +439,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Tabbed()
 		{
 			var SUT = new ComboBox
@@ -475,7 +475,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Popup_Open_Tabbed()
 		{
 			var SUT = new ComboBox
@@ -579,7 +579,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Index_Is_Explicitly_Set_To_Negative_After_Out_Of_Range_Value()
 		{
 			var comboBox = new ComboBox();
@@ -595,7 +595,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Collection_Reset()
 		{
 			var SUT = new ComboBox();
@@ -1031,7 +1031,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectedItem_TwoWay_Binding_Clear()
 		{
 			var root = new Grid();
@@ -1059,7 +1059,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[CombinatorialData]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ComboBox_IsTextSearchEnabled_DropDown_Closed(bool isTextSearchEnabled)
 		{
 			var comboBox = new ComboBox();
@@ -1088,9 +1088,91 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(expectedSelectedItem, comboBox.SelectedItem);
 		}
 
+		private static string GetSelectionState(ComboBox comboBox, int index)
+		{
+			var templateRoot = (FrameworkElement)VisualTreeHelper.GetChild(comboBox.ContainerFromIndex(index), 0);
+			return VisualStateManager.GetVisualStateGroups(templateRoot).FirstOrDefault(g => g.Name == "CommonStates")?.CurrentState?.Name;
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
+		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Highlight_Follows_Focus()
+		{
+			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
+
+			await UITestHelper.Load(comboBox);
+			try
+			{
+				comboBox.Focus(FocusState.Keyboard);
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
+
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Down();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Selected", GetSelectionState(comboBox, 2), "The item with keyboard focus must show the selection highlight.");
+				Assert.AreNotEqual("Selected", GetSelectionState(comboBox, 0), "The previously selected item must lose the highlight.");
+
+				await KeyboardHelper.Up();
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual("Selected", GetSelectionState(comboBox, 1));
+				Assert.AreNotEqual("Selected", GetSelectionState(comboBox, 2));
+				Assert.AreEqual(0, comboBox.SelectedIndex, "The default SelectionChangedTrigger commits on Enter, not while navigating.");
+			}
+			finally
+			{
+				comboBox.IsDropDownOpen = false;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // KeyboardHelper doesn't send keys on WinAppSDK
+		public async Task When_DropDown_Open_And_Arrow_Keys_Then_Enter_Commits_And_Escape_Restores()
+		{
+			var comboBox = new ComboBox { ItemsSource = new[] { "alpha", "bravo", "charlie", "delta" }, SelectedIndex = 0 };
+
+			await UITestHelper.Load(comboBox);
+			try
+			{
+				comboBox.Focus(FocusState.Keyboard);
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
+
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Escape();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(comboBox.IsDropDownOpen);
+				Assert.AreEqual(0, comboBox.SelectedIndex, "Escape keeps the original selection.");
+
+				comboBox.IsDropDownOpen = true;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => comboBox.ContainerFromIndex(3) is not null);
+
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Down();
+				await KeyboardHelper.Enter();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsFalse(comboBox.IsDropDownOpen);
+				Assert.AreEqual(2, comboBox.SelectedIndex, "Enter commits the focused item.");
+			}
+			finally
+			{
+				comboBox.IsDropDownOpen = false;
+			}
+		}
+
 		[TestMethod]
 		[CombinatorialData]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ComboBox_IsTextSearchEnabled_DropDown_Opened(bool isTextSearchEnabled)
 		{
 			var comboBox = new ComboBox();
@@ -1221,7 +1303,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if RUNTIME_NATIVE_AOT
 		[Ignore("DataRowAttribute.GetData() wraps data in an extra array under NativeAOT; not yet understood why.")]
 #endif  // RUNTIME_NATIVE_AOT
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)]
 		public async Task When_Customized_Popup_Placement(PopupPlacementMode mode, double verticalOffset)
 		{
 			var grid = new Grid();
@@ -1295,7 +1377,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)] // Flaky on Skia WASM #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // Flaky on Skia WASM #9080
 		public async Task When_ComboPopup_Rearrange_ScrollShouldNotReset()
 		{
 			var SUT = new ComboBox()
@@ -1316,7 +1398,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			var origin = sv.VerticalOffset;
 			var destination = origin + sv.ViewportHeight * 2;
 			sv.ChangeView(null, verticalOffset: destination, null, disableAnimation: true);
-			// ChangeView is async on SkiaWasm: the VerticalOffset update is applied on the next render pass,
+			// ChangeView is async on Wasm: the VerticalOffset update is applied on the next render pass,
 			// so poll until the offset settles rather than relying on a single WaitForIdle.
 			await UITestHelper.WaitFor(() => Math.Abs(destination - sv.VerticalOffset) < 1.0, timeoutMS: 2000, $"Expect sv.VerticalOffset to be near {destination:0.##}, got: {sv.VerticalOffset:0.##}");
 			await UITestHelper.WaitForIdle();
@@ -1413,11 +1495,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)] // https://github.com/unoplatform/uno-private/issues/1297, flaky on Skia WASM #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)] // https://github.com/unoplatform/uno-private/issues/1297, flaky on Skia WASM #9080
 		public Task When_ComboBox_ScrollIntoView_SelectedItem() => When_ComboBox_ScrollIntoView_Selection(viaIndex: false);
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)] // https://github.com/unoplatform/uno-private/issues/1297, flaky on Skia WASM #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)] // https://github.com/unoplatform/uno-private/issues/1297, flaky on Skia WASM #9080
 		public Task When_ComboBox_ScrollIntoView_SelectedIndex() => When_ComboBox_ScrollIntoView_Selection(viaIndex: true);
 
 		[TestMethod]
@@ -1477,7 +1559,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			var sv = sut.ItemsPanelRoot.FindFirstAncestorOrThrow<ScrollViewer>();
 			// Bringing the selected item into view after the selection change is asynchronous on
-			// SkiaWasm: the virtualizing panel realizes the target container and the ScrollViewer
+			// Wasm: the virtualizing panel realizes the target container and the ScrollViewer
 			// settles its offset on the layout pass(es) following the selection. Rather than relying
 			// on a single WaitForIdle, poll until the selected container is realized AND fully within
 			// the viewport. We compare with a sub-pixel tolerance because Rect stores its fields as
