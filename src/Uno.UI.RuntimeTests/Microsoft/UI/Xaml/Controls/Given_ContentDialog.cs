@@ -207,6 +207,34 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		public async Task When_Shown_Then_Layout_Settles()
+		{
+			var root = new Border { Width = 10, Height = 10 };
+			var SUT = new MyContentDialog
+			{
+				Content = "Hello World",
+				PrimaryButtonText = "OK",
+			};
+
+			try
+			{
+				await UITestHelper.Load(root);
+				SUT.XamlRoot = root.XamlRoot;
+				_ = SUT.ShowAsync();
+
+				// Throws a LayoutCycleException if the open dialog keeps invalidating its own arrange. Laid out right away:
+				// once the dispatcher is stuck in that loop, waiting for idle would never return.
+				root.UpdateLayout();
+			}
+			finally
+			{
+				SUT.Hide();
+				WindowHelper.WindowContent = null;
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26173")]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.TvOS)]
