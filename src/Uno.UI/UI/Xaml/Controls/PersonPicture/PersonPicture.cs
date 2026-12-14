@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 
 namespace Microsoft.UI.Xaml.Controls;
@@ -50,12 +51,10 @@ public partial class PersonPicture : Control
 	/// </summary>
 	Ellipse m_badgingBackgroundEllipse;
 
-#pragma warning disable CS0649 // Field is never assigned to, and will always have its default value null
 	/// <summary>
 	/// The async operation object representing the loading and assignment of the Thumbnail.
 	/// </summary>
 	IAsyncOperation<IRandomAccessStreamWithContentType> m_profilePictureReadAsync;
-#pragma warning restore CS0649 // Field is never assigned to, and will always have its default value null
 
 	/// <summary>
 	/// The initials from the DisplayName property.
@@ -72,6 +71,8 @@ public partial class PersonPicture : Control
 	/// </summary>
 	ImageSource m_contactImageSource;
 
+	private const int E_INVALIDARG = unchecked((int)0x80070057);
+
 	public PersonPicture()
 	{
 		this.SetDefaultStyleKey();
@@ -82,70 +83,60 @@ public partial class PersonPicture : Control
 		SizeChanged += OnSizeChanged;
 	}
 
-#if false
-	Task<BitmapImage> LoadImageAsync(IRandomAccessStreamReference thumbStreamReference)
+	void LoadImageAsync(
+		IRandomAccessStreamReference thumbStreamReference,
+		Action<BitmapImage> completedFunction)
 	{
-		m_profilePictureReadAsync = null;
+		var operation = thumbStreamReference.OpenReadAsync();
 
-		// Contact is not yet supported.
-		throw new NotSupportedException("Contact is not yet supported");
+		operation.Completed =
+			(IAsyncOperation<IRandomAccessStreamWithContentType> asyncOperation, AsyncStatus asyncStatus) =>
+		{
+			DispatcherQueue.TryEnqueue(() =>
+			{
+				BitmapImage bitmap = new();
 
-		//var operation = thumbStreamReference.OpenReadAsync();
+				// Handle the failure case here to ensure we are on the UI thread.
+				if (asyncStatus != AsyncStatus.Completed)
+				{
+					m_profilePictureReadAsync = null;
+					return;
+				}
 
-		//operation.Completed(
-		//	AsyncOperationCompletedHandler<IRandomAccessStreamWithContentType>(
-		//		[strongThis, completedFunction](
-		//			IAsyncOperation<IRandomAccessStreamWithContentType> operation,
-		//			AsyncStatus asyncStatus)
-		//{
-		//	strongThis.DispatcherQueue().TryEnqueue(new DispatcherQueueHandler(
-		//		[strongThis, asyncStatus, completedFunction, operation]()
-		//	{
-		//		BitmapImage bitmap;
+				try
+				{
+					bitmap.SetSourceAsync(asyncOperation.GetResults()).Completed =
+						(IAsyncAction _, AsyncStatus asyncStatus) =>
+					{
+						if (asyncStatus != AsyncStatus.Completed)
+						{
+							m_profilePictureReadAsync = null;
+							return;
+						}
 
-		//		// Handle the failure case here to ensure we are on the UI thread.
-		//		if (asyncStatus != AsyncStatus.Completed)
-		//		{
-		//			strongThis.m_profilePictureReadAsync = null);
-		//			return;
-		//		}
+						completedFunction(bitmap);
+						m_profilePictureReadAsync = null;
+					};
+				}
+				catch (Exception e)
+				{
+					m_profilePictureReadAsync = null;
 
-		//		try
-		//		{
-		//			bitmap.SetSourceAsync(operation.GetResults()).Completed(
-		//				AsyncActionCompletedHandler(
-		//					[strongThis, completedFunction, bitmap](IAsyncAction, AsyncStatus asyncStatus)
-		//			{
-		//				if (asyncStatus != AsyncStatus.Completed)
-		//				{
-		//					strongThis.m_profilePictureReadAsync = null);
-		//					return;
-		//				}
+					// Ignore the exception if the image is invalid
+					if (e.HResult == E_INVALIDARG)
+					{
+						return;
+					}
+					else
+					{
+						throw;
+					}
+				}
+			});
+		};
 
-		//				completedFunction(bitmap);
-		//				strongThis.m_profilePictureReadAsync = null);
-		//			}));
-		//		}
-		//		catch (hresult_error &e)
-		//		{
-		//			strongThis.m_profilePictureReadAsync = null);
-
-		//			// Ignore the exception if the image is invalid
-		//			if (e.to_abi() == E_INVALIDARG)
-		//			{
-		//				return;
-		//			}
-		//			else
-		//			{
-		//				throw;
-		//			}
-		//		}
-		//	}));
-		//}));
-
-		//m_profilePictureReadAsync = operation;
+		m_profilePictureReadAsync = operation;
 	}
-#endif
 
 	protected override AutomationPeer OnCreateAutomationPeer()
 	{
@@ -533,29 +524,26 @@ public partial class PersonPicture : Control
 			// The dispatcher is not available in design mode, so when in design mode bypass the call to LoadImageAsync.
 			if (!SharedHelpers.IsInDesignMode())
 			{
-				// Contact is not yet supported
-				throw new NotSupportedException("Contact is not yet supported");
+				LoadImageAsync(
+					thumbStreamReference,
+					profileBitmap =>
+				{
+					profileBitmap.DecodePixelType = DecodePixelType.Logical;
 
-				//LoadImageAsync(
-				//	thumbStreamReference,
-				//	[strongThis](BitmapImage profileBitmap)
-				//{
-				//	profileBitmap.DecodePixelType(DecodePixelType.Logical);
+					// We want to constrain the shorter side to the same dimension as the control, allowing the decoder to
+					// choose the other dimension without distorting the image.
+					if (profileBitmap.PixelHeight < profileBitmap.PixelWidth)
+					{
+						profileBitmap.DecodePixelHeight = (int)Height;
+					}
+					else
+					{
+						profileBitmap.DecodePixelWidth = (int)Width;
+					}
 
-				//	// We want to constrain the shorter side to the same dimension as the control, allowing the decoder to
-				//	// choose the other dimension without distorting the image.
-				//	if (profileBitmap.PixelHeight() < profileBitmap.PixelWidth())
-				//	{
-				//		profileBitmap.DecodePixelHeight((int)(strongThis.Height()));
-				//	}
-				//	else
-				//	{
-				//		profileBitmap.DecodePixelWidth((int)(strongThis.Width()));
-				//	}
-
-				//	strongThis.m_contactImageSource = ImageSource(profileBitmap));
-				//	strongThis.UpdateIfReady();
-				//});
+					m_contactImageSource = profileBitmap;
+					UpdateIfReady();
+				});
 			}
 		}
 		else
