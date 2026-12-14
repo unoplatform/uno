@@ -1,4 +1,6 @@
-﻿using Microsoft.UI.Xaml.Controls;
+﻿using System;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.UI.Samples.Controls;
 
@@ -14,9 +16,21 @@ public sealed partial class RichTextBlock_OverflowChain : Page
 		Master.OverflowContentTarget = Overflow1;
 		Overflow1.OverflowContentTarget = Overflow2;
 
-		Master.LayoutUpdated += (s, e) => RefreshIndicators();
-		Overflow1.LayoutUpdated += (s, e) => RefreshIndicators();
-		Overflow2.LayoutUpdated += (s, e) => RefreshIndicators();
+		FrameworkElement[] chain = [Master, Overflow1, Overflow2];
+		EventHandler<object> onLayoutUpdated = (s, e) => RefreshIndicators();
+		foreach (var block in chain)
+		{
+			block.LayoutUpdated += onLayoutUpdated;
+		}
+
+		// LayoutUpdated keeps firing after this page leaves the tree, when its named fields are gone.
+		Unloaded += (_, _) =>
+		{
+			foreach (var block in chain)
+			{
+				block.LayoutUpdated -= onLayoutUpdated;
+			}
+		};
 	}
 
 	private void OnWidthChanged(object sender, RangeBaseValueChangedEventArgs e) => Master.Width = e.NewValue;

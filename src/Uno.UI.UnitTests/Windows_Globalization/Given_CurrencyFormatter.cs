@@ -255,7 +255,7 @@ public class Given_CurrencyFormatter
 
 	[TestMethod]
 #if IS_RUNTIME_UI_TESTS
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 #endif
 	[DataRow("HNL", "1.00", "L.")]
 	[DataRow("AED", "1.00", "د.إ.‏")]
@@ -449,7 +449,7 @@ public class Given_CurrencyFormatter
 
 	[TestMethod]
 #if IS_RUNTIME_UI_TESTS
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 #endif
 	[DataRow("HNL", "1.00")]
 	[DataRow("AED", "1.00")]
