@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
-// MUX Reference EasingFunctions.cpp, tag winui3/release/2.5.1, commit ba3a8d59e
+// MUX Reference EasingFunctions.cpp
 
 #nullable enable
 
