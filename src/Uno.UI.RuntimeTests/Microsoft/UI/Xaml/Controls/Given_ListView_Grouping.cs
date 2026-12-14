@@ -640,6 +640,40 @@ public class Given_ListView_Grouping
 		AssertRealizedMatchesGroups(list, groups);
 	}
 
+
+	// A single group whose header is the sticky tab bar; switching tabs refills the group in place.
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Only_Group_Cleared_And_Refilled_While_Scrolled_Then_Sticky_Header_Stays(bool keepScrollOffset)
+	{
+		ObservableCollection<Group> groups = new() { new("G0", 40) };
+		var mode = keepScrollOffset ? "KeepScrollOffset" : "KeepItemsInView";
+		var list = CreateList(groups, panelXaml: $"<ItemsStackPanel AreStickyGroupHeadersEnabled='True' ItemsUpdatingScrollMode='{mode}' />");
+		await Load(list);
+		await WaitForHeaders(list, "G0");
+		var sv = GetScrollViewer(list);
+		await ScrollTo(list, 200);
+
+		for (int tab = 1; tab <= 3; tab++)
+		{
+			groups[0].Clear();
+			for (int i = 0; i < 40; i++)
+			{
+				groups[0].Add($"Tab{tab}.{i}");
+			}
+
+			await WindowHelper.WaitFor(() => Equals((list.ContainerFromIndex(0) as ContentControl)?.Content, $"Tab{tab}.0"), timeoutMS: 3000, message: $"Tab {tab} items realized");
+			await WindowHelper.WaitForIdle();
+
+			await WaitForHeaders(list, "G0");
+			var header = HeaderOf(list, "G0");
+			Assert.AreEqual(Bounds(sv).Top, Bounds(header).Top, Tolerance, $"Header is at the top of the viewport after switching to tab {tab}");
+			Assert.IsGreaterThan(0, header.ActualHeight);
+			AssertRealizedMatchesGroups(list, groups);
+		}
+	}
+
 	#endregion
 
 	#region GridView and header placement
