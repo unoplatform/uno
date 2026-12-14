@@ -457,6 +457,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	private void FinishInit()
 	{
 		CreatePipelines();
+		ReleaseModules();
 		DummyTex = CreateColorTarget(1, 1);
 		var moreDesc = new BufferDescriptor { Size = WebGpuFrame.ClipEntryBytes, Usage = BufferUsage.Storage };
 		DummyClipMore = Api.DeviceCreateBuffer(Dev, &moreDesc);
@@ -554,12 +555,31 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	/// <summary>The store for every coverage mask: glyphs, cached fills, clip masks and shadows (see <see cref="WebGpuMaskAtlas"/>).</summary>
 	public WebGpuMaskAtlas Atlas;
 
+	// The shader modules the pipelines are built from, one per source. A module keeps its parsed program for as long as
+	// it lives, and a pipeline no longer needs it once created, so they are released when the pipelines are built.
+	private readonly System.Collections.Generic.Dictionary<string, nint> _modules = new();
+
 	private ShaderModule* Module(string wgsl)
 	{
+		if (_modules.TryGetValue(wgsl, out var existing))
+		{
+			return (ShaderModule*)existing;
+		}
 		var code = SV(wgsl);
 		var w = new ShaderModuleWGSLDescriptor { Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor }, Code = code };
 		var d = new ShaderModuleDescriptor { NextInChain = (ChainedStruct*)&w };
-		return Api.DeviceCreateShaderModule(Dev, &d);
+		var module = Api.DeviceCreateShaderModule(Dev, &d);
+		_modules[wgsl] = (nint)module;
+		return module;
+	}
+
+	private void ReleaseModules()
+	{
+		foreach (var module in _modules.Values)
+		{
+			Api.ShaderModuleRelease((ShaderModule*)module);
+		}
+		_modules.Clear();
 	}
 
 	// The ClipU group every colour pipeline shares: the uniform at 0, the path-clip mask at 1, the coverage mask at 2,
