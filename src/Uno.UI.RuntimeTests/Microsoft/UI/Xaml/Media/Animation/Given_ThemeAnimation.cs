@@ -44,7 +44,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			// The theme animations animate the transition target of the element, not its Opacity.
 			Assert.AreEqual(1.0, target.Opacity);
 #if HAS_UNO
-			Assert.AreEqual(0.0, (double)target.GetValue(UIElement.TransitionTargetOpacityProperty), 0.05);
+			Assert.AreEqual(0.0, target.TransitionTarget!.Opacity, 0.05);
 #endif
 		}
 

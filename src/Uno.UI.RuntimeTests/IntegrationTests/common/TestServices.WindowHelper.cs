@@ -172,6 +172,14 @@ namespace Private.Infrastructure
 				{
 					await Task.Delay(5);
 				}
+
+				// Storyboard calls take effect on the next tick (Begin, Seek, a visual state snapped to its end).
+				var timeManager = Microsoft.UI.Xaml.Media.Animation.TimeManager.Instance;
+				var frameTickCount = timeManager.FrameTickCount;
+				while (timeManager.IsFrameTickRequested && timeManager.FrameTickCount == frameTickCount && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 2000)
+				{
+					await Task.Delay(5);
+				}
 #endif
 
 				var elapsedMs = (long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;

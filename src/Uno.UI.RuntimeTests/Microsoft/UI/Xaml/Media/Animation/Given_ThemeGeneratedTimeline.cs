@@ -24,8 +24,9 @@ public class Given_ThemeGeneratedTimeline
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var a = CreateStoryboard(target, isThemeGenerated: true, (TimeSpan.FromSeconds(2), 0.2));
+		var a = CreateStoryboard(target, (TimeSpan.FromSeconds(2), 0.2));
 		a.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		await Task.Delay(700);
 		await WindowHelper.WaitForIdle();
 
@@ -33,8 +34,9 @@ public class Given_ThemeGeneratedTimeline
 		Assert.IsTrue(midValue is > 0.25 and < 0.95, $"A should be mid-run, got {midValue}");
 
 		// No explicit From: B starts from the current animated value.
-		var b = CreateStoryboard(target, isThemeGenerated: true, (TimeSpan.FromSeconds(10), 0.2));
+		var b = CreateStoryboard(target, (TimeSpan.FromSeconds(10), 0.2));
 		b.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		a.Stop();
 
 		// Before the next animator tick, the slot still holds the hand-off value.
@@ -59,8 +61,9 @@ public class Given_ThemeGeneratedTimeline
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var sb = CreateStoryboard(target, isThemeGenerated: true, (TimeSpan.Zero, 0.4), (TimeSpan.FromSeconds(10), 0.2));
+		var sb = CreateStoryboard(target, (TimeSpan.Zero, 0.4), (TimeSpan.FromSeconds(10), 0.2));
 		sb.Begin();
+		TimeManager.Instance.TickNewTimelines();
 
 		Assert.AreEqual(0.4, target.Opacity, 0.001);
 
@@ -78,9 +81,11 @@ public class Given_ThemeGeneratedTimeline
 		var b = CreateObjectStoryboard(target, 0.3);
 
 		a.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		Assert.AreEqual(0.5, target.Opacity, "Object keyframe at 0 should apply during Begin");
 
 		b.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		Assert.AreEqual(0.3, target.Opacity);
 
 		a.Stop();
@@ -98,12 +103,13 @@ public class Given_ThemeGeneratedTimeline
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var sb = CreateStoryboard(target, isThemeGenerated: true, (TimeSpan.Zero, 0.4), (TimeSpan.FromSeconds(1), 0.2));
+		var sb = CreateStoryboard(target, (TimeSpan.Zero, 0.4), (TimeSpan.FromSeconds(1), 0.2));
 		var animation = (DoubleAnimationUsingKeyFrames)sb.Children[0];
 		animation.Duration = TimeSpan.Zero;
 		animation.FillBehavior = fillBehavior;
 
 		sb.Begin();
+		TimeManager.Instance.TickNewTimelines();
 
 		Assert.AreEqual(expected, target.Opacity, 0.001);
 
@@ -116,12 +122,14 @@ public class Given_ThemeGeneratedTimeline
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var a = CreateStoryboard(target, isThemeGenerated: true, (TimeSpan.FromSeconds(2), 0.2));
+		var a = CreateStoryboard(target, (TimeSpan.FromSeconds(2), 0.2));
 		a.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		await Task.Delay(200);
 
 		var b = CreateObjectStoryboard(target, 0.5);
 		b.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		Assert.AreEqual(0.5, target.Opacity);
 
 		await Task.Delay(400);
@@ -135,41 +143,12 @@ public class Given_ThemeGeneratedTimeline
 	}
 
 	[TestMethod]
-	public async Task When_Retargeted_Old_Registration_Is_Removed()
-	{
-		var (root, x) = CreateSetup();
-		var y = new Border { Width = 10, Height = 10 };
-		root.Children.Add(y);
-		await UITestHelper.Load(root);
-
-		var t = CreateObjectStoryboard(x, 0.5);
-		var tAnimation = t.Children[0];
-		t.Begin();
-		Assert.AreEqual(0.5, x.Opacity);
-
-		// HoldEnd keeps T registered on X; retargeting must drop that registration.
-		Storyboard.SetTarget(tAnimation, y);
-		t.Begin();
-		Assert.AreEqual(0.5, y.Opacity);
-
-		var u = CreateObjectStoryboard(x, 0.3);
-		u.Begin();
-		Assert.AreEqual(0.3, x.Opacity);
-
-		t.Stop();
-		Assert.AreEqual(1.0, y.Opacity, "T still owns Y and must clear it");
-
-		u.Stop();
-		Assert.AreEqual(1.0, x.Opacity);
-	}
-
-	[TestMethod]
-	public async Task When_Not_Theme_Generated_Begin_Is_Dispatched()
+	public async Task When_KeyFrame_Value_Bound_After_Begin()
 	{
 		var (root, target) = CreateSetup();
 		await UITestHelper.Load(root);
 
-		var sb = CreateStoryboard(target, isThemeGenerated: false, (TimeSpan.Zero, 0.9));
+		var sb = CreateStoryboard(target, (TimeSpan.Zero, 0.9));
 		var keyFrame = ((DoubleAnimationUsingKeyFrames)sb.Children[0]).KeyFrames[0];
 		sb.Begin();
 
@@ -200,9 +179,9 @@ public class Given_ThemeGeneratedTimeline
 		return (root, target);
 	}
 
-	private static Storyboard CreateStoryboard(DependencyObject target, bool isThemeGenerated, params (TimeSpan KeyTime, double Value)[] keyFrames)
+	private static Storyboard CreateStoryboard(DependencyObject target, params (TimeSpan KeyTime, double Value)[] keyFrames)
 	{
-		DoubleAnimationUsingKeyFrames animation = new() { IsThemeGenerated = isThemeGenerated };
+		DoubleAnimationUsingKeyFrames animation = new();
 		foreach (var (keyTime, value) in keyFrames)
 		{
 			animation.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = keyTime, Value = value });
@@ -216,7 +195,7 @@ public class Given_ThemeGeneratedTimeline
 
 	private static Storyboard CreateObjectStoryboard(DependencyObject target, double value)
 	{
-		ObjectAnimationUsingKeyFrames animation = new() { IsThemeGenerated = true };
+		ObjectAnimationUsingKeyFrames animation = new();
 		animation.KeyFrames.Add(new DiscreteObjectKeyFrame { KeyTime = TimeSpan.Zero, Value = value });
 
 		Storyboard.SetTarget(animation, target);
