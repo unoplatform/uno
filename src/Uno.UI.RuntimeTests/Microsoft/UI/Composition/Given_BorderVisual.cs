@@ -71,7 +71,7 @@ public class Given_BorderVisual
 	[RunsOnUIThread]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24915")]
-	public async Task When_Geometry_Rebuilt_Then_Replaced_Clips_Are_Disposed()
+	public async Task When_Geometry_Rebuilt_Then_Corner_Clips_Are_Kept_Or_Disposed()
 	{
 #if __SKIA__
 		var compositor = Compositor.GetSharedCompositor();
@@ -113,12 +113,24 @@ public class Given_BorderVisual
 		border.Size = new Vector2(120, 100);
 		RenderFrame();
 
+		// A rebuild updates the clips in place instead of creating new ones that nothing disposes (#24915).
+		var backgroundClip = WithCachedPath((RectangleClip)backgroundClipField.GetValue(border)!);
+		var childClip = WithCachedPath((RectangleClip)childClipField.GetValue(border)!);
+		Assert.AreSame(oldBackgroundClip, backgroundClip, "The background clip was replaced on resize.");
+		Assert.AreSame(oldChildClip, childClip, "The children clip was replaced on resize.");
+
+		// Without a corner radius, the clips go away and are disposed.
+		border.CornerRadius = default;
+		RenderFrame();
+		Assert.IsNull(backgroundClipField.GetValue(border));
+		Assert.IsNull(childClipField.GetValue(border));
+		Assert.IsNull(clipPathField.GetValue(backgroundClip), "The background clip was not disposed when the corner radius was removed.");
+		Assert.IsNull(clipPathField.GetValue(childClip), "The children clip was not disposed when the corner radius was removed.");
+
+		border.CornerRadius = new CornerRadius(8);
+		RenderFrame();
 		var newBackgroundClip = WithCachedPath((RectangleClip)backgroundClipField.GetValue(border)!);
 		var newChildClip = WithCachedPath((RectangleClip)childClipField.GetValue(border)!);
-		Assert.AreNotSame(oldBackgroundClip, newBackgroundClip);
-		Assert.AreNotSame(oldChildClip, newChildClip);
-		Assert.IsNull(clipPathField.GetValue(oldBackgroundClip), "The replaced background clip was not disposed.");
-		Assert.IsNull(clipPathField.GetValue(oldChildClip), "The replaced children clip was not disposed.");
 
 		border.Dispose();
 		Assert.IsNull(clipPathField.GetValue(newBackgroundClip), "The background clip was not disposed with the visual.");
