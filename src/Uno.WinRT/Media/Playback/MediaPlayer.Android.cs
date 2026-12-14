@@ -389,13 +389,11 @@ namespace Windows.Media.Playback
 		// Referenced by MediaTransportControls, which compiles against the reference API.
 		[NotImplemented]
 		public void PreviousTrack()
-		{
-		}
+			=> global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Windows.Media.Playback.MediaPlayer", "void MediaPlayer.PreviousTrack()");
 
 		[NotImplemented]
 		public void NextTrack()
-		{
-		}
+			=> global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Windows.Media.Playback.MediaPlayer", "void MediaPlayer.NextTrack()");
 
 		internal void UpdateVideoStretch(VideoStretch stretch)
 		{
