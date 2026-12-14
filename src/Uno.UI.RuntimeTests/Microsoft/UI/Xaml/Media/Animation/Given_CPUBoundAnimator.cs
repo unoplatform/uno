@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Windows.UI;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation;
 
@@ -26,6 +27,35 @@ public class Given_CPUBoundAnimator
 		Assert.IsTrue(Timeline.EndsWithoutFrames(new RepeatBehavior(3)), "3x");
 		Assert.IsTrue(Timeline.EndsWithoutFrames(new RepeatBehavior(TimeSpan.FromSeconds(2))), "for 2 s");
 		Assert.IsFalse(Timeline.EndsWithoutFrames(RepeatBehavior.Forever), "Forever");
+	}
+
+	// A DoubleAnimation animates floats with a CPUBoundAnimator<double>, and key-frame animations create one animator per
+	// segment: the opt-out has to reach all of them.
+	[TestMethod]
+	public void When_Animation_Repeats_Forever_Then_Its_Animator_Waits_For_Frames()
+	{
+		static CPUBoundAnimator<double> CreateDouble(RepeatBehavior repeat)
+			=> (CPUBoundAnimator<double>)AnimatorFactory.Create(new DoubleAnimation { Duration = TimeSpan.FromSeconds(1), RepeatBehavior = repeat }, 0f, 1f);
+
+		static CPUBoundAnimator<ColorOffset> CreateColor(RepeatBehavior repeat)
+			=> (CPUBoundAnimator<ColorOffset>)AnimatorFactory.Create(new ColorAnimation { Duration = TimeSpan.FromSeconds(1), RepeatBehavior = repeat }, default(ColorOffset), default(ColorOffset));
+
+		static CPUBoundAnimator<double> CreateKeyFrames(RepeatBehavior repeat)
+			=> (CPUBoundAnimator<double>)AnimatorFactory.Create(new DoubleAnimationUsingKeyFrames { RepeatBehavior = repeat }, 0d, 1d);
+
+		using var doubleForever = CreateDouble(RepeatBehavior.Forever);
+		using var doubleOnce = CreateDouble(new RepeatBehavior(1));
+		using var colorForever = CreateColor(RepeatBehavior.Forever);
+		using var colorOnce = CreateColor(new RepeatBehavior(1));
+		using var keyFramesForever = CreateKeyFrames(RepeatBehavior.Forever);
+		using var keyFramesOnce = CreateKeyFrames(new RepeatBehavior(1));
+
+		Assert.IsFalse(doubleForever.EndsWithoutFrames, "DoubleAnimation, Forever");
+		Assert.IsTrue(doubleOnce.EndsWithoutFrames, "DoubleAnimation, 1x");
+		Assert.IsFalse(colorForever.EndsWithoutFrames, "ColorAnimation, Forever");
+		Assert.IsTrue(colorOnce.EndsWithoutFrames, "ColorAnimation, 1x");
+		Assert.IsFalse(keyFramesForever.EndsWithoutFrames, "DoubleAnimationUsingKeyFrames, Forever");
+		Assert.IsTrue(keyFramesOnce.EndsWithoutFrames, "DoubleAnimationUsingKeyFrames, 1x");
 	}
 
 	[TestMethod]

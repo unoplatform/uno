@@ -28,7 +28,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public void When_Handle_Is_Not_A_View_Then_Throws()
 	{
 		var obj = objc_msgSend(objc_msgSend(objc_getClass("NSObject"), sel_registerName("alloc")), sel_registerName("init"));
@@ -45,7 +45,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Created_Off_The_UI_Thread_Then_Throws()
 	{
 		var view = CreateNSView();
@@ -63,7 +63,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Hosted_Then_Detach_And_Reattach()
 	{
 		var view = CreateNSView();
@@ -101,7 +101,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Unconstrained_Then_Sized_By_The_View()
 	{
 		var view = CreateNSView();
@@ -133,7 +133,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Opacity_And_Visibility_Change_Then_View_Follows()
 	{
 		var view = CreateNSView();
@@ -172,7 +172,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)] // WebGPU on macOS keeps the previous native clip when a popup opens
 	public async Task When_Popup_Over_View_Then_View_Is_Clipped()
 	{
@@ -213,7 +213,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Moved_Between_Windows()
 	{
 		var view = CreateNSView();
@@ -250,7 +250,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Hosted_In_Two_Windows_Then_Both_Stay_Attached()
 	{
 		var firstView = CreateNSView();
@@ -296,7 +296,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Window_Closed_Then_View_Can_Be_Hosted_Elsewhere()
 	{
 		var view = CreateNSView();
@@ -337,7 +337,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Disposed_Then_View_Is_Returned_As_Wrapped()
 	{
 		var view = CreateNSView();
@@ -371,7 +371,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Disposed_While_Hosted_Then_View_Is_Released()
 	{
 		var view = CreateNSView();
@@ -401,7 +401,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Disposed_Then_View_Can_Be_Wrapped_Again()
 	{
 		var view = CreateNSView();
@@ -433,7 +433,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Wrapped_Twice_Then_Disposing_The_First_Leaves_The_View()
 	{
 		var view = CreateNSView();
@@ -461,7 +461,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Wrapped_Twice_Then_Collecting_The_First_Leaves_The_View()
 	{
 		var view = CreateNSView();
@@ -489,7 +489,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Unattached_Wrapper_Is_Collected_Then_View_Is_Released()
 	{
 		var view = CreateNSView();
@@ -507,7 +507,7 @@ public class Given_MacOSNativeView
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25639")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Detached_Wrapper_Is_Collected_Then_View_Is_Released()
 	{
 		var view = CreateNSView();

@@ -39,7 +39,8 @@ unsafe internal partial class FrameBufferPointerInputSource
 		{
 			var properties = new PointerPointProperties();
 			var timestamp = libinput_event_touch_get_time_usec(rawTouchEvent);
-			var pointerId = (uint)libinput_event_touch_get_slot(rawTouchEvent);
+			// Pointer id 0 means "no pointer" (e.g. in Slider); the slot is 0-based, or -1 on devices without slots.
+			var pointerId = (uint)Math.Max(0, libinput_event_touch_get_slot(rawTouchEvent)) + 1;
 			Action<PointerEventArgs>? raisePointerEvent = null;
 			Point currentPosition;
 

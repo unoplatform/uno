@@ -25,6 +25,7 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 	private Rect _bounds;
 	private Rect _visibleBounds;
 	private bool _visible;
+	private bool _isClosed;
 	private PointInt32 _position;
 	private string _title = "";
 	private CoreWindowActivationState _activationState;
@@ -97,6 +98,12 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		get => _activationState;
 		set
 		{
+			// Hosts can deliver queued focus/visibility events after the close (e.g. X11).
+			if (_isClosed)
+			{
+				return;
+			}
+
 			if (_activationState != value)
 			{
 				_activationState = value;
@@ -110,6 +117,11 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		get => _visible;
 		set
 		{
+			if (_isClosed)
+			{
+				return;
+			}
+
 			if (_visible != value)
 			{
 				_visible = value;
@@ -306,6 +318,9 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		CloseCore();
 
 		IsVisible = false;
+		// The freeze below drops a late native deactivation, so raise it here (a no-op if the host already did).
+		ActivationState = CoreWindowActivationState.Deactivated;
+		_isClosed = true;
 	}
 
 	public virtual void ExtendContentIntoTitleBar(bool extend) { }
@@ -320,6 +335,7 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 	{
 		if (!WasShown)
 		{
+			_isClosed = false;
 			WasShown = true;
 			ShowCore();
 

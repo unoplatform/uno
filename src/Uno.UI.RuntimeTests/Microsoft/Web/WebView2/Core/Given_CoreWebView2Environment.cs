@@ -16,7 +16,7 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_Web_WebView2_Core;
 public class Given_CoreWebView2Environment
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_GetAvailableBrowserVersionString_Returns_Parsable_Version()
 	{
 		var version = RequireBrowserVersion();
@@ -31,14 +31,14 @@ public class Given_CoreWebView2Environment
 	[TestMethod]
 	[DataRow(null)]
 	[DataRow("")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_GetAvailableBrowserVersionString_Default_Folder_Matches(string browserExecutableFolder)
 	{
 		Assert.AreEqual(RequireBrowserVersion(), CoreWebView2Environment.GetAvailableBrowserVersionString(browserExecutableFolder));
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public void When_GetAvailableBrowserVersionString_Missing_Folder_Throws()
 	{
 		var missingFolder = Path.Combine(Path.GetTempPath(), "uno-webview2-missing-" + Guid.NewGuid().ToString("N"));
@@ -50,7 +50,7 @@ public class Given_CoreWebView2Environment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	[DataRow("1.0.0.0", "2.0.0.0", -1)]
 	[DataRow("2.0.0.0", "1.0.0.0", 1)]
 	[DataRow("1.0.0.0", "1.0.0.0", 0)]
@@ -62,7 +62,7 @@ public class Given_CoreWebView2Environment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_CreateWithOptionsAsync_Records_User_Data_Folder()
 	{
 		var userDataFolder = Path.Combine(Path.GetTempPath(), "uno-webview2-data-" + Guid.NewGuid().ToString("N"));
@@ -74,7 +74,7 @@ public class Given_CoreWebView2Environment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_CreateAsync_Has_Empty_User_Data_Folder()
 	{
 		var environment = await CreateOrInconclusive(() => CoreWebView2Environment.CreateAsync().AsTask());
@@ -83,7 +83,7 @@ public class Given_CoreWebView2Environment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_CreateWithOptionsAsync_Missing_Browser_Folder_Throws()
 	{
 		var missingFolder = Path.Combine(Path.GetTempPath(), "uno-webview2-missing-" + Guid.NewGuid().ToString("N"));
@@ -92,7 +92,7 @@ public class Given_CoreWebView2Environment
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_CreateWebResourceResponse()
 	{
 		var environment = await CreateOrInconclusive(() => CoreWebView2Environment.CreateAsync().AsTask());
@@ -119,7 +119,7 @@ public class Given_CoreWebView2Environment
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_EnsureCoreWebView2Async_With_Environment()
 	{
 		var environment = await CreateOrInconclusive(() => CoreWebView2Environment.CreateWithOptionsAsync(null, "folder", null).AsTask());
