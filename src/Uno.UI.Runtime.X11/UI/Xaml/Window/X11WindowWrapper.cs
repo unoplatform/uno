@@ -284,7 +284,7 @@ internal class X11WindowWrapper : NativeWindowWrapperBase
 
 		// (0, 0) is inside the window's own X border, while a move places its outer corner. Without a reparenting
 		// frame this reads the client window, whose border is 0.
-		Position = new PointInt32 { X = rootx - windowAttrs.border_width, Y = rooty - windowAttrs.border_width };
+		StagePosition(new PointInt32 { X = rootx - windowAttrs.border_width, Y = rooty - windowAttrs.border_width });
 		var fullSize = new SizeInt32 { Width = windowAttrs.width, Height = windowAttrs.height };
 		StageSizes(fullSize, fullSize);
 

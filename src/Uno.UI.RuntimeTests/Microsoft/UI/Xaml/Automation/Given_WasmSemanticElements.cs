@@ -15,7 +15,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 public class Given_WasmSemanticElements
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Tree_Keyboard_Navigation_Then_Hidden_And_Collapsed_Branches_Are_Skipped()
 	{
 #if HAS_UNO
@@ -25,7 +25,7 @@ public class Given_WasmSemanticElements
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Password_Input_Then_Only_The_Edited_Range_Is_Replaced()
 	{
 #if HAS_UNO
@@ -35,7 +35,7 @@ public class Given_WasmSemanticElements
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	public async Task When_Virtualized_Option_Is_Queued_Or_Reused_Then_Latest_State_And_Id_Are_Applied()
 	{
 #if HAS_UNO

@@ -19,10 +19,9 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 {
 	private readonly IntPtr _containerHandle;
 	private readonly Dictionary<int, IntPtr> _realizedHandles = new();
+	// Reverse ownership keeps membership O(1) and distinguishes a moved container
+	// from a stale clearing notification for its previous index.
 	private readonly Dictionary<IntPtr, int> _realizedIndices = new();
-	// Indices a recycled container was realized at before being re-realized elsewhere, so a late
-	// unrealize for an old index can be told apart from one for the live realization.
-	private readonly Dictionary<IntPtr, HashSet<int>> _supersededIndices = new();
 	private int _totalItemCount;
 	private bool _isFocusPinned;
 	private int? _pinnedIndex;
@@ -95,26 +94,36 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 		{
 			_realizedIndices.Remove(existing);
 		}
-		if (_supersededIndices.TryGetValue(itemHandle, out var superseded))
+		SetRealizedIndex(itemHandle, index);
+		NativeMethods.AddVirtualizedItem(_containerHandle, itemHandle, index, totalCount, x, y, width, height, role, label, ownsSelection, selectable, selected, active, automationId);
+		WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
+	}
+
+	internal void OnItemIndexChanged(IntPtr itemHandle, int index, int totalCount)
+	{
+		// Decorative items receive index notifications too, but have no semantic ownership.
+		if (!_realizedIndices.ContainsKey(itemHandle))
 		{
-			superseded.Remove(index);
+			return;
 		}
-		if (_realizedIndices.TryGetValue(itemHandle, out var previousIndex) && previousIndex != index)
+
+		_totalItemCount = totalCount;
+		// A shifted index can still be occupied until that container's own notification arrives.
+		// Unlike replacement during preparation, shifting must not evict the other live handle.
+		SetRealizedIndex(itemHandle, index);
+		NativeMethods.UpdateVirtualizedItemIndex(itemHandle, index, totalCount);
+	}
+
+	private void SetRealizedIndex(IntPtr itemHandle, int index)
+	{
+		if (_realizedIndices.TryGetValue(itemHandle, out var previousIndex)
+			&& _realizedHandles.TryGetValue(previousIndex, out var previousHandle)
+			&& previousHandle == itemHandle)
 		{
-			if (superseded is null)
-			{
-				_supersededIndices[itemHandle] = superseded = new();
-			}
-			superseded.Add(previousIndex);
-			if (_realizedHandles.TryGetValue(previousIndex, out var previous) && previous == itemHandle)
-			{
-				_realizedHandles.Remove(previousIndex);
-			}
+			_realizedHandles.Remove(previousIndex);
 		}
 		_realizedHandles[index] = itemHandle;
 		_realizedIndices[itemHandle] = index;
-		NativeMethods.AddVirtualizedItem(_containerHandle, itemHandle, index, totalCount, x, y, width, height, role, label, ownsSelection, selectable, selected, active, automationId);
-		WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
 	}
 
 	/// <summary>
@@ -122,6 +131,16 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	/// </summary>
 	internal void OnItemUnrealized(IntPtr itemHandle, int index)
 	{
+		var hasCurrentIndex = _realizedIndices.TryGetValue(itemHandle, out var currentIndex);
+		if (hasCurrentIndex && index >= 0 && currentIndex != index)
+		{
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"ItemUnrealized skipped (stale index) container={_containerHandle} item={itemHandle} index={index} currentIndex={currentIndex}");
+			}
+			return;
+		}
+
 		// Don't remove if focus-pinned
 		if (_isFocusPinned && _pinnedIndex == index)
 		{
@@ -132,18 +151,10 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 			return;
 		}
 
-		// A late callback for an index the container was re-realized away from must not evict the live node.
-		if (_supersededIndices.TryGetValue(itemHandle, out var superseded) && superseded.Remove(index))
+		// A removed explicit container may no longer have an index in its ItemsControl.
+		if (index < 0 && hasCurrentIndex)
 		{
-			if (superseded.Count == 0)
-			{
-				_supersededIndices.Remove(itemHandle);
-			}
-			if (this.Log().IsEnabled(LogLevel.Trace))
-			{
-				this.Log().Trace($"ItemUnrealized skipped (stale, re-realized) container={_containerHandle} item={itemHandle} index={index}");
-			}
-			return;
+			index = currentIndex;
 		}
 
 		if (this.Log().IsEnabled(LogLevel.Trace))
@@ -151,12 +162,16 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 			this.Log().Trace($"ItemUnrealized container={_containerHandle} item={itemHandle} index={index}");
 		}
 
+		// Only clear the index mapping when it still points at the same handle. If a new item was
+		// realized into this index before the unrealize callback arrived (race that OnItemRealized
+		// already partially handles), the index now belongs to a different live handle and must
+		// not be evicted. The handle being unrealized is purged from the reverse mapping
+		// independently so DOM/state stay in sync.
 		if (_realizedHandles.TryGetValue(index, out var current) && current == itemHandle)
 		{
 			_realizedHandles.Remove(index);
 		}
 		_realizedIndices.Remove(itemHandle);
-		_supersededIndices.Remove(itemHandle);
 		NativeMethods.RemoveVirtualizedItem(itemHandle);
 		WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
 	}
@@ -226,7 +241,6 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 			Detach = null;
 			_realizedHandles.Clear();
 			_realizedIndices.Clear();
-			_supersededIndices.Clear();
 			NativeMethods.UnregisterVirtualizedContainer(_containerHandle);
 			WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
 		}
@@ -242,6 +256,9 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.removeVirtualizedItem")]
 		internal static partial void RemoveVirtualizedItem(IntPtr itemHandle);
+
+		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedItemIndex")]
+		internal static partial void UpdateVirtualizedItemIndex(IntPtr itemHandle, int index, int totalCount);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.updateVirtualizedItemCount")]
 		internal static partial void UpdateVirtualizedItemCount(IntPtr containerHandle, int totalCount);

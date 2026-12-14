@@ -34,7 +34,7 @@ public class Given_PasswordBoxAutomationPolicy
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Password_And_Placeholder_Change_Then_No_Fabricated_UIA_Property_Events()
 	{
 #if HAS_UNO

@@ -141,6 +141,10 @@ internal partial class WebAssemblyAccessibility
 		return true;
 	}
 
+	private static bool IsDropDownOption(UIElement element)
+		=> element is ComboBoxItem item &&
+			ItemsControl.ItemsControlFromItemContainer(item) is ComboBox { IsDropDownOpen: true };
+
 	/// <summary>
 	/// True when <paramref name="element"/> is a ComboBox whose open dropdown holds the XAML focus.
 	/// </summary>
@@ -198,8 +202,10 @@ internal partial class WebAssemblyAccessibility
 	{
 		if (_comboBoxListBoxes.TryGetValue(comboBox, out var region))
 		{
-			region.Dispose();
 			_comboBoxListBoxes.Remove(comboBox);
+			_virtualizedRegions.Remove(region);
+			_semanticParentMap.Remove(region.ContainerHandle);
+			region.Dispose();
 
 			// Drop the head's relationships to the now-removed listbox, keeping any authored ControlledPeers.
 			SetImplicitAriaControls(comboBox.Visual.Handle, null);
@@ -243,7 +249,7 @@ internal partial class WebAssemblyAccessibility
 		}
 
 		var totalCount = comboBox.Items.Count;
-		var offset = GetOffsetRelativeToSemanticParent(item, region.ContainerHandle);
+		var bounds = GetSemanticElementBounds(item, region.ContainerHandle);
 		var itemPeer = item.GetOrCreateAutomationPeer();
 		if (itemPeer is not null &&
 			comboBox.GetOrCreateAutomationPeer() is ComboBoxAutomationPeer comboBoxPeer &&
@@ -262,8 +268,8 @@ internal partial class WebAssemblyAccessibility
 			item.Visual.Handle,
 			index,
 			totalCount,
-			offset.X, offset.Y,
-			item.Visual.Size.X, item.Visual.Size.Y,
+			(float)bounds.X, (float)bounds.Y,
+			(float)bounds.Width, (float)bounds.Height,
 			"option",
 			label,
 			ownsSelection: true,
@@ -314,6 +320,12 @@ internal partial class WebAssemblyAccessibility
 			label,
 			multiselectable: false);
 		_comboBoxListBoxes[comboBox] = region;
+		_virtualizedRegions.Add(region);
+
+		// The fallback listbox is attached directly to the DOM semantics root. Preserve an
+		// existing node's registered parent, otherwise position this host in root coordinates.
+		_semanticParentMap.TryAdd(itemsHost.Visual.Handle, IntPtr.Zero);
+		UpdateSemanticElementPositioning(itemsHost, _semanticParentMap[itemsHost.Visual.Handle]);
 
 		// WAI-ARIA combobox pattern: the head owns the popup listbox via aria-controls so
 		// screen readers associate the two separate DOM subtrees and aria-activedescendant

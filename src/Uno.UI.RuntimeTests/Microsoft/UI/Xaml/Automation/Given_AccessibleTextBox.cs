@@ -25,6 +25,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, value pattern, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public partial class Given_AccessibleTextBox
 	{
 		[TestCleanup]
@@ -41,14 +42,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// via the IValueProvider pattern.
 		/// </summary>
 		/// <remarks>
-		/// Excluded on NativeWinUI: WinUI surfaces the TextBox Value/Text patterns at the native
+		/// Excluded on WinAppSDK: WinUI surfaces the TextBox Value/Text patterns at the native
 		/// UIA layer via the windowless RichEdit provider, not through the managed
 		/// AutomationPeer.GetPattern. So peer.GetPattern(PatternInterface.Value) returns null on
 		/// WinUI, whereas Uno's TextBoxAutomationPeer implements IValueProvider directly.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_TextBox_Focused_Then_Value_Exposed()
 		{
 			// Arrange
@@ -75,13 +76,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// is entered in the semantic input element.
 		/// </summary>
 		/// <remarks>
-		/// Excluded on NativeWinUI: the managed AutomationPeer does not expose IValueProvider for
+		/// Excluded on WinAppSDK: the managed AutomationPeer does not expose IValueProvider for
 		/// TextBox on WinUI (the Value pattern comes from the windowless RichEdit UIA provider),
 		/// so this Uno-specific peer-level value sync cannot be asserted there.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Entered_Then_Value_Syncs()
 		{
 			// Arrange
@@ -176,13 +177,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// Verifies that a read-only TextBox reports correct state.
 		/// </summary>
 		/// <remarks>
-		/// Excluded on NativeWinUI: TextBox does not expose IValueProvider via the managed
+		/// Excluded on WinAppSDK: TextBox does not expose IValueProvider via the managed
 		/// AutomationPeer on WinUI (the Value pattern is provided by the windowless RichEdit UIA
 		/// provider), so peer.GetPattern(PatternInterface.Value) is null there.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_TextBox_IsReadOnly_Then_ValueProvider_IsReadOnly()
 		{
 			// Arrange
@@ -274,7 +275,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[DataRow(PasswordRevealMode.Peek)]
 		[DataRow(PasswordRevealMode.Visible)]
 		public async Task When_PasswordBox_Password_Changes_Then_Dom_Value_Live_Syncs(PasswordRevealMode revealMode)
@@ -320,7 +321,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_PasswordBox_Semantic_Input_Then_Unchanged_Characters_Are_Preserved()
 		{
 #if __SKIA__
@@ -354,7 +355,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_RichEditBox_Is_Empty_Then_Name_Is_Not_Exposed_As_Value()
 		{
 			var richEditBox = new RichEditBox
@@ -381,7 +382,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_RichEditBox_TextPattern_Then_Selection_And_Caret_Are_Exposed()
 		{
 			var richEditBox = new RichEditBox();
@@ -428,7 +429,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_TextBox_And_TextBlock_Ranges_Are_Retained_Offsets_Remain_Snapshots()
 		{
 			try
@@ -468,7 +469,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SemanticTextBox_Receives_Input_Then_Text_Order_And_Caret_Are_Preserved()
 		{
 			var textBox = new TextBox();
@@ -494,7 +495,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Accessibility_Is_Enabled_After_Text_Exists_Then_SemanticTyping_Appends_At_Current_Caret()
 		{
 			var textBox = new TextBox
@@ -538,7 +539,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		// applies the deletion, which the TextBox follows, and the TextBox gets a single KeyDown and KeyUp for Enter.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SemanticTextBox_Receives_Soft_Keyboard_Keys()
 		{
 			var textBox = new TextBox { Text = "one two" };
@@ -593,7 +594,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_Then_Dom_Is_Text_Input_With_Value()
 		{
 			var textBox = new TextBox { Text = "Hello world" };
@@ -616,7 +617,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_AcceptsReturn_Then_Dom_Is_Textarea()
 		{
 			var textBox = new TextBox { AcceptsReturn = true, Text = "Line 1" };
@@ -636,7 +637,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_IsReadOnly_Then_Dom_Input_Is_ReadOnly()
 		{
 			var textBox = new TextBox { Text = "Read only text", IsReadOnly = true };
@@ -653,7 +654,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Then_Dom_Is_Textarea_With_Tom_State()
 		{
 			var richEditBox = new RichEditBox
@@ -691,7 +692,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		public async Task When_RichEditBox_Relations_And_Editor_State_Update_Independently()
 		{
@@ -741,7 +742,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Has_Inline_Objects_Then_Textarea_Does_Not_Emit_Invalid_Children()
 		{
 			var richEditBox = new RichEditBox();
@@ -773,7 +774,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Tom_State_Changes_Then_Dom_Updates()
 		{
 			var richEditBox = new RichEditBox();
@@ -813,7 +814,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Semantic_Input_Changes_Then_Formatting_Is_Preserved()
 		{
 			var richEditBox = new RichEditBox();
@@ -848,7 +849,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Semantic_Selection_Changes_Then_Tom_Updates()
 		{
 			var richEditBox = new RichEditBox();
@@ -887,7 +888,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_PasswordBox_Then_Dom_Input_Type_Is_Password()
 		{
 			var passwordBox = new PasswordBox { Password = "secret" };
@@ -1061,7 +1062,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 		public async Task When_TextBox_On_Mobile_Then_Native_TextState_Is_Editable()
 		{
 #if __SKIA__
@@ -1158,7 +1159,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Range_Moves_By_Int32_MinValue_Then_It_Clamps_Without_Overflow()
 		{
 			var textBlock = new TextBlock { Text = "alpha beta gamma" };

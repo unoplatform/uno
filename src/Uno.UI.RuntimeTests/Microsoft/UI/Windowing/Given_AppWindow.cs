@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Combinatorial.MSTest;
 using AwesomeAssertions;
@@ -55,6 +56,18 @@ public class Given_AppWindow
 			appWindow.Resize(originalSize);
 			await TestServices.WindowHelper.WaitFor(() => appWindow.Size.Equals(originalSize));
 		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27276")]
+	public void When_Resize_And_Move_In_Browser_Then_No_Exception()
+	{
+		var appWindow = TestServices.WindowHelper.CurrentTestWindow.AppWindow;
+
+		// Browsers ignore resizeTo/moveTo for a window they did not open, so this only checks the interop.
+		appWindow.Resize(appWindow.Size);
+		appWindow.Move(appWindow.Position);
 	}
 
 	[TestMethod]
@@ -157,22 +170,22 @@ public class Given_AppWindow
 
 		var newWindow = new Window { Content = new Grid() };
 		var appWindow = newWindow.AppWindow;
-		AppWindowChangedEventArgs args = null;
-		void OnChanged(AppWindow s, AppWindowChangedEventArgs e)
+		// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
+		var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
+		var resized = false;
+		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
 		{
-			args = e;
+			resized |= args.DidSizeChange && sender.Size.Equals(adjustedSize);
 		}
 		appWindow.Changed += OnChanged;
-		var originalSize = appWindow.Size;
 		try
 		{
-			// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
-			var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
 			appWindow.Resize(adjustedSize);
-			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => args is not null));
-			Assert.IsTrue(args.DidSizeChange);
-			Assert.AreEqual(appWindow.Size, adjustedSize,
-				$"Expected appWindow.Size {{ Width={appWindow.Size.Width}, Height={appWindow.Size.Height} }} == adjustedSize {{ Width={adjustedSize.Width}, Height={adjustedSize.Height} }}");
+			// macOS reports sizes from asynchronous NSWindow/MTKView callbacks, so an earlier size change of the new
+			// window can be raised before the one for this resize.
+			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(() => resized, timeoutMS: 5000,
+				message: "AppWindow.Changed reporting the requested size"));
+			Assert.AreEqual(adjustedSize, appWindow.Size);
 
 			await ActivateAndWaitForBounds(newWindow, () =>
 			{
@@ -184,6 +197,33 @@ public class Given_AppWindow
 		finally
 		{
 			appWindow.Changed -= OnChanged;
+			newWindow.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27130")]
+	public async Task When_Resize_Before_Activate_After_First_Frame()
+	{
+		AssertSizingSupport();
+
+		var newWindow = new Window { Content = new Grid() };
+		var appWindow = newWindow.AppWindow;
+		try
+		{
+			// Keep the UI thread busy so a render thread can draw the hidden window at its initial size before the resize.
+			Thread.Sleep(500);
+
+			var requestedSize = new SizeInt32(600, 400);
+			appWindow.Resize(requestedSize);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} before activation");
+
+			await ActivateAndWaitForBounds(newWindow, () =>
+				Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} after activation"));
+		}
+		finally
+		{
 			newWindow.Close();
 		}
 	}
@@ -267,7 +307,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Resize_Before_Activate_Then_Maximize()
 	{
 		AssertSizingSupport();
@@ -282,13 +322,13 @@ public class Given_AppWindow
 			var presenter = (OverlappedPresenter)appWindow.Presenter;
 			presenter.Maximize();
 			await ActivateAndWaitForBounds(newWindow, () => { });
-			// CodeActivated can precede the UI application of the compositor's maximize configure.
+			// CodeActivated can precede the UI application of the compositor's maximize configure, and the presenter
+			// state is published ahead of the configure's geometry (or by a 0x0 configure that keeps the floating size).
+			// A nonzero maximized configure then overrides the floating size requested before mapping.
 			await WaitWithTimeout(TestServices.WindowHelper.WaitFor(
-				() => presenter.State == OverlappedPresenterState.Maximized,
-				timeoutMS: 5000, message: "Compositor maximize configure applied to the presenter"));
+				() => presenter.State == OverlappedPresenterState.Maximized && !appWindow.Size.Equals(requestedSize),
+				timeoutMS: 5000, message: "Compositor maximize configure applied to the presenter and size"));
 			Assert.AreEqual(OverlappedPresenterState.Maximized, presenter.State);
-			// A nonzero maximized configure overrides the floating size requested before mapping.
-			Assert.AreNotEqual(requestedSize, appWindow.Size);
 		}
 		finally
 		{
@@ -300,7 +340,7 @@ public class Given_AppWindow
 	// configure arriving meanwhile must not be acknowledged by the commit that flushes that title bar at the old size:
 	// a compositor that enforces the maximized geometry (Weston) disconnects the app.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Title_Changes_Then_Maximize_And_Restore()
 	{
 		AssertSizingSupport();
@@ -339,7 +379,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	// Wayland: the compositor decides the mapped size; When_Resize_Before_Activate_Then_Maximize covers it.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wayland)]
 	public async Task When_First_Activation_Observes_Applied_Bounds()
 	{
 		AssertSizingSupport();
@@ -388,7 +428,7 @@ public class Given_AppWindow
 	[TestMethod]
 	[CombinatorialData]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21435")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.NativeWinUI)] // Skia/X11: Fail in CI (#21194)
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.WinAppSDK)] // Skia/X11: Fail in CI (#21194)
 	public async Task When_Change_Window_State_Before_Activate(OverlappedPresenterState state)
 	{
 		AssertSizingSupport();
@@ -428,7 +468,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25726")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Window_Already_Has_Its_Maximized_Frame_Then_Maximize_Reports_Maximized()
 	{
 		// A window that fills a small screen is already the size maximizing gives it, as on CI's macOS VMs.
@@ -470,7 +510,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21745")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 	public async Task When_Maximized_With_Extended_TitleBar_Client_Is_Inset_From_Window()
 	{
 		AssertSizingSupport();
@@ -514,7 +554,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26672")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Minimized_Then_Window_Keeps_Its_Bounds()
 	{
 		AssertPositioningSupport();
@@ -558,7 +598,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS)]
 	public async Task When_Activated_ClientSize_Is_Physical_Content_Size()
 	{
 		AssertPositioningSupport();
@@ -587,7 +627,7 @@ public class Given_AppWindow
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25326")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 	public async Task When_Closed_Then_Presenter_Calls_Do_Nothing()
 	{
 		var newWindow = new Window();
@@ -620,7 +660,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Closed_During_Initial_Activation_No_Activation_Follows_Closed()
 	{
 		var window = new Window { Content = new Grid() };
@@ -656,7 +696,7 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wayland)]
 	public async Task When_Scale_And_Presenter_Change_Together()
 	{
 #if __UNO__
@@ -689,39 +729,40 @@ public class Given_AppWindow
 				generation, layout, (double)scale, 0u, 1, states, string.Empty, false, null, 0L, true
 			});
 			var presenterChanges = 0;
-			var sizeNotifications = new List<string>();
+			var events = new List<string>();
 			var observedScale = 0.0;
 			var observedBounds = default(Windows.Foundation.Rect);
 			var observedClientSize = default(SizeInt32);
 			window.AppWindow.Changed += (_, args) =>
 			{
+				if (args.DidSizeChange)
+				{
+					// Staged: the presenter state is already the configured one, though its own event comes next.
+					Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
+					events.Add("AppWindowSize");
+				}
 				if (args.DidPresenterChange)
 				{
 					presenterChanges++;
 					observedScale = root.RasterizationScale;
 					observedBounds = window.Bounds;
 					observedClientSize = window.AppWindow.ClientSize;
-				}
-				if (args.DidSizeChange)
-				{
-					Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
-					Assert.AreEqual(1, presenterChanges, "Presenter notification must precede size notifications.");
-					sizeNotifications.Add("AppWindowSize");
+					events.Add("Presenter");
 				}
 			};
 			window.SizeChanged += (_, _) =>
 			{
 				Assert.AreEqual(expectedState, ((OverlappedPresenter)window.AppWindow.Presenter).State);
-				Assert.AreEqual(1, presenterChanges, "Presenter notification must precede size notifications.");
-				sizeNotifications.Add("WindowSize");
+				events.Add("WindowSize");
 			};
+			root.Changed += (_, _) => events.Add("XamlRoot");
 
 			// Inject one combined configure without relying on compositor-specific output scale controls.
 			// No serial means the synthetic snapshot cannot submit a compositor buffer.
 			applyConfigure.Invoke(wrapper, new[] { configuration });
 
 			Assert.AreEqual(1, presenterChanges);
-			CollectionAssert.AreEqual(new[] { "AppWindowSize", "WindowSize" }, sizeNotifications);
+			CollectionAssert.AreEqual(new[] { "AppWindowSize", "Presenter", "WindowSize", "XamlRoot" }, events);
 			Assert.AreEqual((double)scale, observedScale, "Presenter observers must see the configured XamlRoot scale.");
 			Assert.AreEqual(new Windows.Foundation.Rect(0, 0, 400, 300), observedBounds);
 			Assert.IsTrue(Math.Abs(observedBounds.Width * observedScale - observedClientSize.Width) <= 1);
@@ -739,13 +780,157 @@ public class Given_AppWindow
 #endif
 	}
 
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Maximized_Then_Each_Event_Is_Raised_Once_In_Order()
+	{
+		AssertPositioningSupport();
+
+		await RecordStateChange(
+			overlapped => overlapped.Maximize(),
+			OverlappedPresenterState.Maximized,
+			["AppWindow.Size+Position", "AppWindow.Presenter", "Window.SizeChanged", "XamlRoot.Changed"]);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Restored_Then_Each_Event_Is_Raised_Once_In_Order()
+	{
+		AssertPositioningSupport();
+
+#if WINAPPSDK
+		// WinUI raises no presenter change on restore; Uno does, so an app can update its maximize/restore button.
+		string[] expected = ["AppWindow.Size+Position", "Window.SizeChanged", "XamlRoot.Changed"];
+#else
+		string[] expected = ["AppWindow.Size+Position", "AppWindow.Presenter", "Window.SizeChanged", "XamlRoot.Changed"];
+#endif
+		await RecordStateChange(
+			overlapped => overlapped.Restore(),
+			OverlappedPresenterState.Restored,
+			expected,
+			maximizeFirst: true);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Resized_Then_Each_Event_Is_Raised_Once_In_Order()
+	{
+		AssertSizingSupport();
+
+		var content = new Grid();
+		var window = new Window { Content = content };
+		try
+		{
+			await ActivateAndWaitForBounds(window, () => { });
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var events = RecordEvents(window, content.XamlRoot, out var firstObserved);
+			var target = new SizeInt32(window.AppWindow.Size.Width - 40, window.AppWindow.Size.Height - 30);
+			window.AppWindow.Resize(target);
+			await TestServices.WindowHelper.WaitFor(() => events.Contains("XamlRoot.Changed"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(new[] { "AppWindow.Size", "Window.SizeChanged", "XamlRoot.Changed" }, events);
+			Assert.AreEqual(target, firstObserved.Size, "The first handler sees the new AppWindow size.");
+			Assert.AreEqual(window.Bounds, firstObserved.Bounds, "The first handler sees the new window bounds.");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	private async Task RecordStateChange(Action<OverlappedPresenter> change, OverlappedPresenterState state, string[] expected, bool maximizeFirst = false)
+	{
+		var content = new Grid();
+		var window = new Window { Content = content };
+		var overlapped = (OverlappedPresenter)window.AppWindow.Presenter;
+		try
+		{
+			await ActivateAndWaitForBounds(window, () => { });
+			window.AppWindow.Resize(new SizeInt32(640, 480));
+			await TestServices.WindowHelper.WaitFor(() => window.AppWindow.Size.Width == 640);
+			if (maximizeFirst)
+			{
+				overlapped.Maximize();
+				await TestServices.WindowHelper.WaitFor(() => overlapped.State == OverlappedPresenterState.Maximized);
+			}
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var events = RecordEvents(window, content.XamlRoot, out var firstObserved);
+			change(overlapped);
+			await TestServices.WindowHelper.WaitFor(() => overlapped.State == state && events.Contains("XamlRoot.Changed"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			CollectionAssert.AreEqual(expected, events, string.Join(", ", events));
+			Assert.AreEqual(state, firstObserved.State, "The first handler sees the new presenter state.");
+			Assert.AreEqual(window.AppWindow.Size, firstObserved.Size, "The first handler sees the new AppWindow size.");
+			Assert.AreEqual(window.Bounds, firstObserved.Bounds, "The first handler sees the new window bounds.");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	private static List<string> RecordEvents(Window window, XamlRoot xamlRoot, out FirstObserved firstObserved)
+	{
+		var events = new List<string>();
+		var first = new FirstObserved();
+		firstObserved = first;
+		void Observe()
+		{
+			if (!first.Seen)
+			{
+				first.Seen = true;
+				first.State = ((OverlappedPresenter)window.AppWindow.Presenter).State;
+				first.Size = window.AppWindow.Size;
+				first.Bounds = window.Bounds;
+			}
+		}
+
+		window.AppWindow.Changed += (_, args) =>
+		{
+			Observe();
+			if (args.DidSizeChange || args.DidPositionChange)
+			{
+				events.Add(args.DidSizeChange && args.DidPositionChange ? "AppWindow.Size+Position"
+					: args.DidSizeChange ? "AppWindow.Size" : "AppWindow.Position");
+			}
+			if (args.DidPresenterChange)
+			{
+				events.Add("AppWindow.Presenter");
+			}
+		};
+		window.SizeChanged += (_, _) =>
+		{
+			Observe();
+			events.Add("Window.SizeChanged");
+		};
+		xamlRoot.Changed += (_, _) =>
+		{
+			Observe();
+			events.Add("XamlRoot.Changed");
+		};
+		return events;
+	}
+
+	// What the first window event handler saw.
+	private sealed class FirstObserved
+	{
+		public bool Seen;
+		public OverlappedPresenterState State;
+		public SizeInt32 Size;
+		public Windows.Foundation.Rect Bounds;
+	}
+
 	/// <summary>Records the initial activation sequence, including focus callbacks queued while content loads.</summary>
 	private static async Task<List<WindowActivationState>> ActivateAndWaitForBounds(Window window, Action assertBounds)
 	{
 		var appWindow = window.AppWindow;
 		var activation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var states = new List<WindowActivationState>();
-		var isWayland = RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaWayland;
+		var isWayland = RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.Wayland;
 		void OnActivated(object sender, WindowActivatedEventArgs args)
 		{
 			states.Add(args.WindowActivationState);
@@ -800,7 +985,7 @@ public class Given_AppWindow
 	private void AssertPositioningSupport()
 	{
 		AssertSizingSupport();
-		if (RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaWayland)
+		if (RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.Wayland)
 		{
 			Assert.Inconclusive("xdg-shell does not support positioning toplevel windows.");
 		}
@@ -813,7 +998,7 @@ public class Given_AppWindow
 			!OperatingSystem.IsMacOS() ||
 			TestServices.WindowHelper.IsXamlIsland ||
 			IsGtk() ||
-			RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.SkiaFrameBuffer)
+			RuntimeTestsPlatformHelper.CurrentPlatform == RuntimeTestPlatforms.FrameBuffer)
 		{
 			Assert.Inconclusive("This test only supported on Windows, macOS and Linux apps currently.");
 		}

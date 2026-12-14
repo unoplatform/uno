@@ -12,6 +12,21 @@ steps:
       echo '##vso[task.setvariable variable=MD_APPLE_SDK_ROOT;]'${{parameters.xCodeRoot}}
       sudo xcode-select --switch ${{parameters.xCodeRoot}}/Contents/Developer
       sudo xcodebuild -runFirstLaunch
+
+      # A wedged CoreSimulatorService hangs simctl without output until the job times out (88 minutes
+      # once). Bound each listing and restart the service before trying again.
+      list_runtimes() {
+        for attempt in 1 2; do
+          if perl -e 'alarm shift; exec @ARGV' 120 xcrun simctl list runtimes; then
+            return 0
+          fi
+          echo "xcrun simctl list runtimes failed or hung (attempt $attempt), restarting CoreSimulatorService" >&2
+          sudo killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null || true
+        done
+        echo "##vso[task.logissue type=error]xcrun simctl list runtimes did not answer, even after restarting CoreSimulatorService." >&2
+        return 1
+      }
+
       # Verify expected ${{parameters.platform}} simulator runtime; download only if missing.
       SDK_BUILD_VERSION=$(xcrun --sdk ${{parameters.simulatorSdk}} --show-sdk-build-version 2>/dev/null || true)
       SDK_VERSION=$(xcrun --sdk ${{parameters.simulatorSdk}} --show-sdk-version 2>/dev/null || true)
@@ -21,17 +36,18 @@ steps:
       if [ -n "$SDK_VERSION" ]; then
         echo "${{parameters.platform}} simulator SDK version: $SDK_VERSION"
       fi
+      RUNTIMES=$(list_runtimes)
       if [ -n "$SDK_BUILD_VERSION" ]; then
-        if xcrun simctl list runtimes | grep -Fq "${{parameters.platform}} $SDK_BUILD_VERSION"; then
+        if echo "$RUNTIMES" | grep -Fq "${{parameters.platform}} $SDK_BUILD_VERSION"; then
           echo "Required ${{parameters.platform}} simulator runtime already installed."
           exit 0
         fi
       elif [ -n "$SDK_VERSION" ]; then
-        if xcrun simctl list runtimes | grep -Fq "${{parameters.platform}} $SDK_VERSION"; then
+        if echo "$RUNTIMES" | grep -Fq "${{parameters.platform}} $SDK_VERSION"; then
           echo "Required ${{parameters.platform}} simulator runtime already installed."
           exit 0
         fi
-      elif xcrun simctl list runtimes | grep -q "${{parameters.platform}}"; then
+      elif echo "$RUNTIMES" | grep -q "${{parameters.platform}}"; then
         echo "${{parameters.platform}} simulator runtime already installed."
         exit 0
       fi
@@ -54,18 +70,19 @@ steps:
         if [ "$DOWNLOAD_SUCCESS" != "true" ]; then
           echo "Download failed after $attempt attempts."
           echo "${{parameters.platform}} simulator runtime download did not complete successfully."
-          xcrun simctl list runtimes || true
+          echo "$RUNTIMES"
           exit 1
         fi
-        if [ -n "$SDK_BUILD_VERSION" ] && xcrun simctl list runtimes | grep -Fq "${{parameters.platform}} $SDK_BUILD_VERSION"; then
+        RUNTIMES=$(list_runtimes)
+        if [ -n "$SDK_BUILD_VERSION" ] && echo "$RUNTIMES" | grep -Fq "${{parameters.platform}} $SDK_BUILD_VERSION"; then
           echo "Required ${{parameters.platform}} simulator runtime now installed."
-        elif [ -n "$SDK_VERSION" ] && xcrun simctl list runtimes | grep -Fq "${{parameters.platform}} $SDK_VERSION"; then
+        elif [ -n "$SDK_VERSION" ] && echo "$RUNTIMES" | grep -Fq "${{parameters.platform}} $SDK_VERSION"; then
           echo "Required ${{parameters.platform}} simulator runtime now installed."
-        elif [ -z "$SDK_BUILD_VERSION" ] && [ -z "$SDK_VERSION" ] && xcrun simctl list runtimes | grep -q "${{parameters.platform}}"; then
+        elif [ -z "$SDK_BUILD_VERSION" ] && [ -z "$SDK_VERSION" ] && echo "$RUNTIMES" | grep -q "${{parameters.platform}}"; then
           echo "${{parameters.platform}} simulator runtime now installed."
         else
           echo "${{parameters.platform}} simulator runtime still missing after download attempts."
-          xcrun simctl list runtimes
+          echo "$RUNTIMES"
           exit 1
         fi
       }

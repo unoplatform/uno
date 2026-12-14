@@ -8,6 +8,6 @@
     <MediaPlayerElement
         AreTransportControlsEnabled="True"
         AutoPlay="True"
-        Source="https://ia800201.us.archive.org/12/items/BigBuckBunny_328/BigBuckBunny_512kb.mp4"
+        Source="https://uno-assets.platform.uno/tests/videos/big-buck-bunny-512kb.mp4"
         Stretch="Fill" />
 </UserControl>
