@@ -218,7 +218,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 	{
 		public Buffer* Buf;
 		public float[] Shadow;
-		public Buffer*[] More;
+		public HeapBlock[] More;
 		public bool[] Dirty;
 		public int DirtyMin = int.MaxValue;
 		public int DirtyMax = -1;
@@ -247,7 +247,7 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 			if (slot / ChunkSlots >= _chunks.Count)
 			{
 				var bd = new BufferDescriptor { Size = (nuint)(ChunkSlots * SlotBytes), Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
-				_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = new float[ChunkSlots * SlotFloats], More = new Buffer*[ChunkSlots], Dirty = new bool[ChunkSlots] });
+				_chunks.Add(new Chunk { Buf = Api.DeviceCreateBuffer(_d.Dev, &bd), Shadow = new float[ChunkSlots * SlotFloats], More = new HeapBlock[ChunkSlots], Dirty = new bool[ChunkSlots] });
 			}
 		}
 		return slot + 1;
@@ -257,7 +257,10 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 	{
 		if (handle == 0) { return; }
 		var c = ChunkOf(handle, out var idx);
-		if (c.More[idx] != null) { _d.DeferReleaseBuffer(c.More[idx]); c.More[idx] = null; }
+		var more = c.More[idx];
+		if (more.Heap is not null) { _d.DeferRelease(more); }
+		else if (more.Buf != 0) { _d.DeferReleaseBuffer(more.Buffer); }
+		c.More[idx] = default;
 		_free.Push((int)handle - 1);
 	}
 
@@ -268,8 +271,8 @@ internal sealed unsafe class WebGpuClipSlab : IDisposable
 		return _chunks[slot / ChunkSlots];
 	}
 
-	public Buffer* MoreOf(nint handle) => ChunkOf(handle, out var idx).More[idx];
-	public void SetMore(nint handle, Buffer* buf) => ChunkOf(handle, out var idx).More[idx] = buf;
+	public HeapBlock MoreOf(nint handle) => ChunkOf(handle, out var idx).More[idx];
+	public void SetMore(nint handle, HeapBlock block) => ChunkOf(handle, out var idx).More[idx] = block;
 	public Buffer* BufferOf(nint handle) => ChunkOf(handle, out _).Buf;
 	public uint OffsetOf(nint handle) { ChunkOf(handle, out var idx); return (uint)(idx * SlotBytes); }
 

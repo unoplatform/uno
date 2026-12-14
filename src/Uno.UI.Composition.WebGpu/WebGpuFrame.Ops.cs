@@ -304,9 +304,9 @@ internal sealed unsafe partial class WebGpuFrame
 	{
 		var bytes = (nuint)WebGpuDevice.GradientUniformBytes;
 		var ubuf = Ubuf((int)bytes, owned);
-		fixed (float* p = uniform) { Api.QueueWriteBuffer(_d.Q, ubuf, 0, p, bytes); }
+		fixed (float* p = uniform) { Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, p, bytes); }
 		var e = stackalloc BindGroupEntry[3];
-		e[0] = new BindGroupEntry { Binding = 0, Buffer = ubuf, Offset = 0, Size = bytes };
+		e[0] = new BindGroupEntry { Binding = 0, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = bytes };
 		e[1] = new BindGroupEntry { Binding = 1, TextureView = _d.RampView };
 		e[2] = new BindGroupEntry { Binding = 3, Sampler = _d.Smp };
 		var bgd = new BindGroupDescriptor { Layout = _d.GradBgl, EntryCount = 3, Entries = e };
@@ -341,11 +341,11 @@ internal sealed unsafe partial class WebGpuFrame
 			op[20] = mm[15]; op[21] = mm[16]; op[22] = mm[17]; op[23] = mm[18];  // m3
 			op[24] = mm[4]; op[25] = mm[9]; op[26] = mm[14]; op[27] = mm[19];    // off (5th column)
 		}
-		Api.QueueWriteBuffer(_d.Q, ubuf, 0, op, WebGpuDevice.ImageUniformBytes);
+		Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, op, WebGpuDevice.ImageUniformBytes);
 		var entries = stackalloc BindGroupEntry[3];
 		entries[0] = new BindGroupEntry { Binding = 0, TextureView = im.View };
 		entries[1] = new BindGroupEntry { Binding = 1, Sampler = _d.TiledSampler(im.ExtendX, im.ExtendY) };
-		entries[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
+		entries[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = WebGpuDevice.ImageUniformBytes };
 		var bgd = new BindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = entries };
 		return Bg(ref bgd, owned);
 	}

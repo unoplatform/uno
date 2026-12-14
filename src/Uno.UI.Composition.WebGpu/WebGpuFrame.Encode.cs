@@ -83,12 +83,12 @@ internal sealed unsafe partial class WebGpuFrame
 		var tint = backdrop.Effect.Color;
 		fields[8] = tint.R / 255f; fields[9] = tint.G / 255f; fields[10] = tint.B / 255f; fields[11] = tint.A / 255f;
 		fields[24] = backdrop.Effect.Noise;
-		Api.QueueWriteBuffer(_d.Q, uniform, 0, fields, WebGpuDevice.ImageUniformBytes);
+		Api.QueueWriteBuffer(_d.Q, uniform.Buffer, (ulong)uniform.Offset, fields, WebGpuDevice.ImageUniformBytes);
 
 		var entries = stackalloc BindGroupEntry[3];
 		entries[0] = new BindGroupEntry { Binding = 0, TextureView = blurred };
 		entries[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-		entries[2] = new BindGroupEntry { Binding = 2, Buffer = uniform, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
+		entries[2] = new BindGroupEntry { Binding = 2, Buffer = uniform.Buffer, Offset = (ulong)uniform.Offset, Size = WebGpuDevice.ImageUniformBytes };
 		var bgDesc = new BindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = entries };
 		var imageBg = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgDesc));
 
@@ -162,12 +162,7 @@ internal sealed unsafe partial class WebGpuFrame
 				DrawKind.Mask => UseDepth ? _d.ImageDstInPipeD : _d.ImageDstInPipe,
 				_ => UseDepth ? _d.GradientPipeD : _d.GradientPipe,
 			};
-			var stride = op.Kind switch
-			{
-				DrawKind.Solid => VertexStride.Solid,
-				DrawKind.RoundedRect => VertexStride.RoundedRect,
-				_ => VertexStride.Quad,
-			};
+			var stride = VertexStride.Of(op.Kind);
 			Buffer* buf;
 			nuint bytes;
 			if (op.SharesBuffer) { buf = SharedBuffer(op.Kind, ref pst, out bytes); }

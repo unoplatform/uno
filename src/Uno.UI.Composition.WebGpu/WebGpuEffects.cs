@@ -320,11 +320,11 @@ internal sealed unsafe partial class WebGpuEffects
 				BlurPass(blurView, upscaled, default, default, downsample: true, Vector2.Zero, Vector2.One);
 				var idu = _f.MakeUniform(WebGpuDevice.CompositeUniformBytes);
 				var idc = stackalloc float[24]; idc[1] = 1f;   // params.x=0 (no colour matrix), params.y=1 (opacity)
-				Api.QueueWriteBuffer(_d.Q, idu, 0, idc, 96);
+				Api.QueueWriteBuffer(_d.Q, idu.Buffer, (ulong)idu.Offset, idc, 96);
 				// Two entries, not three: the composite shader uses textureLoad, so its layout has no sampler.
 				var e = stackalloc BindGroupEntry[2];
 				e[0] = new BindGroupEntry { Binding = 0, TextureView = upscaled };
-				e[1] = new BindGroupEntry { Binding = 2, Buffer = idu, Offset = 0, Size = WebGpuDevice.CompositeUniformBytes };
+				e[1] = new BindGroupEntry { Binding = 2, Buffer = idu.Buffer, Offset = (ulong)idu.Offset, Size = WebGpuDevice.CompositeUniformBytes };
 				var bgd = new BindGroupDescriptor { Layout = _d.CompositeBgl, EntryCount = 2, Entries = e };
 				var bg = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
 				DrawEffectPass(_d.CompositeSrcOver, bg);
@@ -348,11 +348,11 @@ internal sealed unsafe partial class WebGpuEffects
 			{
 				var ubuf = _f.MakeUniform(WebGpuDevice.CompositeUniformBytes);
 				var uc = stackalloc float[24]; uc[1] = 1f; uc[2] = shaderMode;   // params.x=0 (no matrix), y=1 (opacity), z=mode
-				Api.QueueWriteBuffer(_d.Q, ubuf, 0, uc, 96);
+				Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, uc, 96);
 				var e = stackalloc BindGroupEntry[4];
 				e[0] = new BindGroupEntry { Binding = 0, TextureView = fg.View };   // src = foreground
 				e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-				e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.CompositeUniformBytes };
+				e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = WebGpuDevice.CompositeUniformBytes };
 				e[3] = new BindGroupEntry { Binding = 3, TextureView = bg.View };   // dst = background
 				var bgd = new BindGroupDescriptor { Layout = _d.CompositeBlendBgl, EntryCount = 4, Entries = e };
 				var bgh = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
@@ -376,11 +376,11 @@ internal sealed unsafe partial class WebGpuEffects
 			{
 				var ubuf = _f.MakeUniform(32);
 				var uc = stackalloc float[8]; uc[0] = k0; uc[1] = k1; uc[2] = k2; uc[3] = k3; uc[4] = alphaMask ? 1f : 0f;
-				Api.QueueWriteBuffer(_d.Q, ubuf, 0, uc, 32);
+				Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, uc, 32);
 				var e = stackalloc BindGroupEntry[4];
 				e[0] = new BindGroupEntry { Binding = 0, TextureView = a.View };
 				e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-				e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = 32 };
+				e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = 32 };
 				e[3] = new BindGroupEntry { Binding = 3, TextureView = b.View };
 				var bgd = new BindGroupDescriptor { Layout = _d.EffectCombineBgl, EntryCount = 4, Entries = e };
 				var bgh = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
@@ -403,11 +403,11 @@ internal sealed unsafe partial class WebGpuEffects
 			try
 			{
 				var ubuf = _f.MakeUniform(80);
-				fixed (float* p = u20) { Api.QueueWriteBuffer(_d.Q, ubuf, 0, p, 80); }
+				fixed (float* p = u20) { Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, p, 80); }
 				var e = stackalloc BindGroupEntry[3];
 				e[0] = new BindGroupEntry { Binding = 0, TextureView = src.View };
 				e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-				e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = 80 };
+				e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = 80 };
 				var bgd = new BindGroupDescriptor { Layout = _d.ColorFuncBgl, EntryCount = 3, Entries = e };
 				var bgh = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
 				DrawEffectPass(_d.ColorFunc, bgh);
@@ -430,9 +430,9 @@ internal sealed unsafe partial class WebGpuEffects
 			{
 				var ubuf = _f.MakeUniform(32);
 				var uc = stackalloc float[8]; uc[0] = fx; uc[1] = fy; uc[2] = ox; uc[3] = oy; uc[4] = w; uc[5] = h;
-				Api.QueueWriteBuffer(_d.Q, ubuf, 0, uc, 32);
+				Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, uc, 32);
 				var e = stackalloc BindGroupEntry[1];
-				e[0] = new BindGroupEntry { Binding = 0, Buffer = ubuf, Offset = 0, Size = 32 };
+				e[0] = new BindGroupEntry { Binding = 0, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = 32 };
 				var bgd = new BindGroupDescriptor { Layout = _d.EffectNoiseBgl, EntryCount = 1, Entries = e };
 				var bgh = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
 				DrawEffectPass(_d.EffectNoise, bgh);
@@ -454,11 +454,11 @@ internal sealed unsafe partial class WebGpuEffects
 		bu[4] = mode; bu[5] = taps;
 		bu[6] = srcOrigin.X; bu[7] = srcOrigin.Y; bu[8] = srcScale.X; bu[9] = srcScale.Y;
 		var ubuf = _f.MakeUniform(48);
-		fixed (float* p = bu) { Api.QueueWriteBuffer(_d.Q, ubuf, 0, p, 48); }
+		fixed (float* p = bu) { Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, p, 48); }
 		var entries = stackalloc BindGroupEntry[3];
 		entries[0] = new BindGroupEntry { Binding = 0, TextureView = src };
 		entries[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-		entries[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = 48 };
+		entries[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = 48 };
 		var bgd = new BindGroupDescriptor { Layout = _d.BlurBgl, EntryCount = 3, Entries = entries };
 		var bg = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
 

@@ -1209,11 +1209,11 @@ internal sealed unsafe partial class WebGpuFrame
 			u[20] = mm[15]; u[21] = mm[16]; u[22] = mm[17]; u[23] = mm[18];
 			u[24] = mm[4]; u[25] = mm[9]; u[26] = mm[14]; u[27] = mm[19];
 		}
-		Api.QueueWriteBuffer(_d.Q, ubuf, 0, u, WebGpuDevice.ImageUniformBytes);
+		Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, u, WebGpuDevice.ImageUniformBytes);
 		var e = stackalloc BindGroupEntry[3];
 		e[0] = new BindGroupEntry { Binding = 0, TextureView = view };
 		e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
+		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = WebGpuDevice.ImageUniformBytes };
 		var bgd = new BindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = e };
 		return Bg(ref bgd, null);
 	}

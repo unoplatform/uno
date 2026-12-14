@@ -52,6 +52,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	public WebGpuTexturePool Pool;                // transient offscreen pool (reused across frames)
 	public WebGpuGroupCache Groups;              // every reused bind group, keyed by layout and the handles it names
 	public WebGpuBufferPool BufferPool;           // transient vertex/uniform buffer pool (reused across frames)
+	public WebGpuBufferHeap VertexHeap;           // cached recordings' vertices, in shared pages
+	public WebGpuBufferHeap UniformHeap;          // small uniform and storage blocks, in shared pages
 	public WebGpuClipSlab ClipSlab;               // size-classed storage slab backing every owned/restamped ClipU
 	public WebGpuSiteSlab SiteSlab;
 	// One device scissor box per site slot. A site's ops all share it, so a move writes it once instead of
@@ -114,6 +116,9 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	public readonly object RenderGate = new();
 	private readonly System.Collections.Generic.List<nint> _pendingBindGroups = new();
 	private readonly System.Collections.Generic.List<nint> _pendingBuffers = new();
+	private readonly System.Collections.Generic.List<HeapBlock> _pendingBlocks = new();
+	// Blocks rented for one frame; freed at the next frame start, like the buffer pool's frame rentals.
+	private readonly System.Collections.Generic.List<HeapBlock> _frameBlocks = new();
 	private readonly System.Collections.Generic.List<nint> _pendingClipSlots = new();
 	private readonly System.Collections.Generic.List<WebGpuMaskAtlas.Slot> _pendingAtlasSlots = new();
 	// Transient image textures whose owning IRenderRecord was disposed; drained (GPU-released) at the next frame start.
@@ -301,6 +306,13 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		OffscreenPool.BeginFrame();
 		_pendingBindGroups.Clear();
 		_pendingBuffers.Clear();
+		foreach (var block in _pendingBlocks) { block.Free(); }
+		_pendingBlocks.Clear();
+		lock (_frameBlocks)
+		{
+			foreach (var block in _frameBlocks) { block.Free(); }
+			_frameBlocks.Clear();
+		}
 		// Clip-slab slots ride the same deferred pipeline as the buffers/bind groups that referenced them.
 		foreach (var s in _pendingClipSlots) { ClipSlab.Free(s); }
 		_pendingClipSlots.Clear();
@@ -354,6 +366,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	{
 		if (owned is null || System.Threading.Interlocked.Exchange(ref owned.Released, 1) != 0) { return false; }
 		_pendingBuffers.AddRange(owned.Buffers);
+		if (owned.Blocks is { } blocks) { _pendingBlocks.AddRange(blocks); }
 		_pendingBindGroups.AddRange(owned.BindGroups);
 		if (owned.ClipSlots is { } slots) { _pendingClipSlots.AddRange(slots); }
 		if (owned.ClipGroups is { } groups) { foreach (var g in groups) { Groups.UnpinNextFrame(g); } }
@@ -361,6 +374,19 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		return true;
 	}
 	internal void DeferReleaseBuffer(Buffer* buf) { if (buf != null) { _pendingBuffers.Add((nint)buf); } }
+	internal void DeferRelease(HeapBlock block) { if (block.Heap is not null) { _pendingBlocks.Add(block); } }
+
+	/// <summary>A small uniform or storage block for this frame only: a shared page's slot instead of a buffer each.</summary>
+	internal HeapBlock RentFrameBlock(int bytes)
+	{
+		if (!UniformHeap.TryAlloc(bytes, out var block))
+		{
+			block = new HeapBlock(null, (nint)BufferPool.Rent(bytes, BufferUsage.Uniform | BufferUsage.Storage | BufferUsage.CopyDst), 0, bytes);
+			return block;
+		}
+		lock (_frameBlocks) { _frameBlocks.Add(block); }
+		return block;
+	}
 
 	public BindGroupLayout* ImgBgl;
 	public BindGroupLayout* GradBgl;
@@ -447,6 +473,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		Pool = new WebGpuTexturePool(this);
 		Atlas = new WebGpuMaskAtlas(this);
 		BufferPool = new WebGpuBufferPool(this);
+		VertexHeap = new WebGpuBufferHeap(this, BufferUsage.Vertex, WebGpuBufferHeap.VertexAlign);
+		UniformHeap = new WebGpuBufferHeap(this, BufferUsage.Uniform | BufferUsage.Storage, WebGpuBufferHeap.BindingAlign);
 		ClipSlab = new WebGpuClipSlab(this);
 		SiteSlab = new WebGpuSiteSlab(this);
 		GradSlab = new WebGpuUniformSlab(this, GradientUniformBytes, RampView, BufferUsage.Uniform | BufferUsage.CopyDst, default, Smp);
@@ -829,6 +857,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		Pool?.Dispose();
 		Atlas?.Dispose();
 		BufferPool?.Dispose();
+		VertexHeap?.Dispose();
+		UniformHeap?.Dispose();
 		Groups?.Dispose();
 	}
 }

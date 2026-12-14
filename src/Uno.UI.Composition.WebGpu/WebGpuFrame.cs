@@ -220,9 +220,9 @@ internal sealed unsafe partial class WebGpuFrame
 		// The target holds premultiplied colour (every colour pipeline blends into it that way), so the clear does too.
 		var a = color.A / 255f;
 		var rgba = stackalloc float[4] { color.R / 255f * a, color.G / 255f * a, color.B / 255f * a, a };
-		var buf = _d.BufferPool.Rent(16, BufferUsage.Uniform | BufferUsage.CopyDst);
-		Api.QueueWriteBuffer(_d.Q, buf, 0, rgba, 16);
-		var entry = new BindGroupEntry { Binding = 0, Buffer = buf, Offset = 0, Size = 16 };
+		var block = _d.RentFrameBlock(16);
+		Api.QueueWriteBuffer(_d.Q, block.Buffer, (ulong)block.Offset, rgba, 16);
+		var entry = new BindGroupEntry { Binding = 0, Buffer = block.Buffer, Offset = (ulong)block.Offset, Size = 16 };
 		var bgd = new BindGroupDescriptor { Layout = _d.ClearRectBgl, EntryCount = 1, Entries = &entry };
 		var bg = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
 
@@ -246,10 +246,10 @@ internal sealed unsafe partial class WebGpuFrame
 	// The pass projection bind group (group 0 of every colour draw): the basis the vertex shader projects pixels by.
 	private BindGroup* MakePassBg()
 	{
-		var buf = _d.BufferPool.Rent(16, BufferUsage.Uniform | BufferUsage.CopyDst);
+		var block = _d.RentFrameBlock(16);
 		var basis = stackalloc float[4] { _basisOx, _basisOy, BasisW, BasisH };
-		Api.QueueWriteBuffer(_d.Q, buf, 0, basis, 16);
-		var e = new BindGroupEntry { Binding = 0, Buffer = buf, Offset = 0, Size = 16 };
+		Api.QueueWriteBuffer(_d.Q, block.Buffer, (ulong)block.Offset, basis, 16);
+		var e = new BindGroupEntry { Binding = 0, Buffer = block.Buffer, Offset = (ulong)block.Offset, Size = 16 };
 		var bgd = new BindGroupDescriptor { Layout = _d.PassBgl, EntryCount = 1, Entries = &e };
 		return _d.Groups.Get(&bgd);
 	}
@@ -734,8 +734,7 @@ internal sealed unsafe partial class WebGpuFrame
 	internal nint Vbuf(VertBuf data, int stride, OwnedResources owned)
 		=> owned is null ? (nint)MakeBuffer(data) : PackVerts(owned, data.Span, stride);
 
-	internal Buffer* MakeUniform(int byteSize)
-		=> _d.BufferPool.Rent(byteSize, BufferUsage.Uniform | BufferUsage.CopyDst);
+	internal HeapBlock MakeUniform(int byteSize) => _d.RentFrameBlock(byteSize);
 
 	internal nint Vbuf(float[] data, int stride, OwnedResources owned)
 		=> owned is null ? (nint)MakeBuffer(data) : PackVerts(owned, data, stride);
@@ -778,16 +777,30 @@ internal sealed unsafe partial class WebGpuFrame
 	{
 		if (owned?.VertexArena is not { } arena) { return; }
 		var chunks = owned.VertexChunks;
-		var buffers = new Buffer*[chunks.Count];
+		Span<nint> buffers = chunks.Count <= 8 ? stackalloc nint[8] : new nint[chunks.Count];
+		Span<int> offsets = chunks.Count <= 8 ? stackalloc int[8] : new int[chunks.Count];
 		for (var c = 0; c < chunks.Count; c++)
 		{
 			var from = chunks[c];
 			var to = c + 1 < chunks.Count ? chunks[c + 1] : arena.Count;
 			if (to == from) { continue; }
 			var size = (to - from) * sizeof(float);
-			buffers[c] = _d.BufferPool.RentHeld(size, BufferUsage.Vertex | BufferUsage.CopyDst);
-			fixed (float* p = &arena.A[from]) { Api.QueueWriteBuffer(_d.Q, buffers[c], 0, p, (nuint)size); }
-			owned.Buffers.Add((nint)buffers[c]);
+			Buffer* buf;
+			var offset = 0;
+			if (_d.VertexHeap.TryAlloc(size, out var block))
+			{
+				(owned.Blocks ??= new()).Add(block);
+				buf = block.Buffer;
+				offset = block.Offset;
+			}
+			else
+			{
+				buf = _d.BufferPool.RentHeld(size, BufferUsage.Vertex | BufferUsage.CopyDst);
+				owned.Buffers.Add((nint)buf);
+			}
+			fixed (float* p = &arena.A[from]) { Api.QueueWriteBuffer(_d.Q, buf, (ulong)offset, p, (nuint)size); }
+			buffers[c] = (nint)buf;
+			offsets[c] = offset;
 		}
 
 		var ranges = owned.PackedVertexRanges!;
@@ -803,21 +816,27 @@ internal sealed unsafe partial class WebGpuFrame
 			if (tag >= 0) { continue; }
 			var (chunk, first) = ranges[(int)(-tag - 1)];
 			var op = ops[i];
-			op.Verts = (nint)buffers[chunk];
-			op.FirstVertex = first;
+			op.Verts = buffers[chunk];
+			// A block's offset is a multiple of every stride (WebGpuVertexHeap.BlockAlign), so it is a whole vertex count.
+			op.FirstVertex = first + (uint)(offsets[chunk] / (VertexStride.Of(op.Kind) * sizeof(float)));
 			ops[i] = op;
 		}
 	}
 
 	private const int MaxKeptArenaFloats = 1 << 20;
 
-	internal Buffer* Ubuf(int size, OwnedResources owned)
+	internal HeapBlock Ubuf(int size, OwnedResources owned)
 	{
 		if (owned is null) { return MakeUniform(size); }
+		if (_d.UniformHeap.TryAlloc(size, out var block))
+		{
+			(owned.Blocks ??= new()).Add(block);
+			return block;
+		}
 		var bd = new BufferDescriptor { Size = (nuint)size, Usage = BufferUsage.Uniform | BufferUsage.CopyDst };
 		var buf = Api.DeviceCreateBuffer(_d.Dev, &bd);
 		owned.Buffers.Add((nint)buf);
-		return buf;
+		return new HeapBlock(null, (nint)buf, 0, size);
 	}
 
 	internal void SetSiteScissor(nint slot, Vector4 box) => _d.SetSiteScissor(slot, box);
@@ -950,11 +969,11 @@ internal sealed unsafe partial class WebGpuFrame
 		u[0] = 1f; u[1] = 1f;
 		u[4] = tint.R / 255f; u[5] = tint.G / 255f; u[6] = tint.B / 255f; u[7] = tint.A / 255f;
 		// Whole uniform, so a recycled buffer cannot leave the edge-AA flag set: the mask carries the coverage.
-		Api.QueueWriteBuffer(_d.Q, ubuf, 0, u, WebGpuDevice.ImageUniformBytes);
+		Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, u, WebGpuDevice.ImageUniformBytes);
 		var e = stackalloc BindGroupEntry[3];
 		e[0] = new BindGroupEntry { Binding = 0, TextureView = view };
 		e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
+		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = WebGpuDevice.ImageUniformBytes };
 		var bgd = new BindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = e };
 		return Bg(ref bgd, owned);
 	}
@@ -1062,19 +1081,23 @@ internal sealed unsafe partial class WebGpuFrame
 			MathF.Max(new Vector2(finv.M12, finv.M22).Length(), 1e-6f));
 
 	// Binding 4: the overflow entries, or the placeholder when the draw has none (the shader never reads it then).
-	private BindGroupEntry ClipMoreEntry(Buffer* buf, int more)
-		=> new() { Binding = 4, Buffer = buf != null ? buf : _d.DummyClipMore, Offset = 0, Size = (nuint)(Math.Max(more, 1) * ClipEntryBytes) };
+	private BindGroupEntry ClipMoreEntry(HeapBlock block, int more)
+		=> block.Buf != 0
+			? new() { Binding = 4, Buffer = block.Buffer, Offset = (ulong)block.Offset, Size = (nuint)(more * ClipEntryBytes) }
+			: new() { Binding = 4, Buffer = _d.DummyClipMore, Offset = 0, Size = ClipEntryBytes };
 
-	// The overflow entries as a storage buffer: `buf` when it already exists (a restamp rewrites in place), else a new one.
-	private Buffer* WriteClipMore(int more, Buffer* buf)
+	// The overflow entries as a storage block: `block` when it already exists (a restamp rewrites in place), else a new one,
+	// held until the caller frees it.
+	private HeapBlock WriteClipMore(int more, HeapBlock block)
 	{
-		if (buf == null)
+		var bytes = more * ClipEntryBytes;
+		if (block.Buf == 0 && !_d.UniformHeap.TryAlloc(bytes, out block))
 		{
-			var bd = new BufferDescriptor { Size = (nuint)(more * ClipEntryBytes), Usage = BufferUsage.Storage | BufferUsage.CopyDst };
-			buf = Api.DeviceCreateBuffer(_d.Dev, &bd);
+			var bd = new BufferDescriptor { Size = (nuint)bytes, Usage = BufferUsage.Storage | BufferUsage.CopyDst };
+			block = new HeapBlock(null, (nint)Api.DeviceCreateBuffer(_d.Dev, &bd), 0, bytes);
 		}
-		fixed (float* p = _clipMore) { Api.QueueWriteBuffer(_d.Q, buf, 0, p, (nuint)(more * ClipEntryBytes)); }
-		return buf;
+		fixed (float* p = _clipMore) { Api.QueueWriteBuffer(_d.Q, block.Buffer, (ulong)block.Offset, p, (nuint)bytes); }
+		return block;
 	}
 
 	// In-place restamp of an existing owned ClipU slab slot: the shadow write flushes as part of ONE per-chunk
@@ -1229,11 +1252,11 @@ internal sealed unsafe partial class WebGpuFrame
 		var more = FillClipU(cd, xform, finv, masks.Entries, out aabbInClipU);
 		var slot = _d.ClipSlab.Alloc();
 		_d.ClipSlab.Write(slot, _clipU, LiveClipUFloats(cd, masks.Entries));
-		if (more > 0) { _d.ClipSlab.SetMore(slot, WriteClipMore(more, null)); }   // freed with the slot
+		if (more > 0) { _d.ClipSlab.SetMore(slot, WriteClipMore(more, default)); }   // freed with the slot
 		(owned.ClipSlots ??= new()).Add(slot);
 		// The shared group at this slot's offset: the group is shared by every clip naming the same buffer, masks and
 		// overflow, so a restamped or rebuilt recording reuses it instead of creating one per op.
-		var moreEntry = ClipMoreEntry(more > 0 ? _d.ClipSlab.MoreOf(slot) : null, more);
+		var moreEntry = ClipMoreEntry(more > 0 ? _d.ClipSlab.MoreOf(slot) : default, more);
 		var ub = _d.ClipSlab.BufferOf(slot);
 		var mask = masks.View != null ? masks.View : _d.DummyTex;
 		var cov = cd.Coverage != null ? cd.Coverage : _d.DummyTex;
@@ -1261,11 +1284,11 @@ internal sealed unsafe partial class WebGpuFrame
 			// A per-op group rather than a slab slot: the slab's persistent groups bind the placeholders, and the mask
 			// and coverage textures and the overflow entries are per op. Buffers and group are per-frame; the textures
 			// outlive them.
-			var ub = _d.BufferPool.Rent(ClipUBytes, BufferUsage.Uniform | BufferUsage.CopyDst);
-			fixed (float* pcu = cu) { Api.QueueWriteBuffer(_d.Q, ub, 0, pcu, ClipUBytes); }
-			var mb = more > 0 ? WriteClipMore(more, _d.BufferPool.Rent(more * ClipEntryBytes, BufferUsage.Storage | BufferUsage.CopyDst)) : null;
+			var ub = _d.RentFrameBlock(ClipUBytes);
+			fixed (float* pcu = cu) { Api.QueueWriteBuffer(_d.Q, ub.Buffer, (ulong)ub.Offset, pcu, ClipUBytes); }
+			var mb = more > 0 ? WriteClipMore(more, _d.RentFrameBlock(more * ClipEntryBytes)) : default;
 			var me = stackalloc BindGroupEntry[5];
-			me[0] = new BindGroupEntry { Binding = 0, Buffer = ub, Offset = 0, Size = ClipUBytes };
+			me[0] = new BindGroupEntry { Binding = 0, Buffer = ub.Buffer, Offset = (ulong)ub.Offset, Size = ClipUBytes };
 			me[1] = new BindGroupEntry { Binding = 1, TextureView = masks.View != null ? masks.View : _d.DummyTex };
 			me[2] = new BindGroupEntry { Binding = 2, TextureView = cd.Coverage != null ? cd.Coverage : _d.DummyTex };
 			me[3] = new BindGroupEntry { Binding = 3, Sampler = _d.Smp };
