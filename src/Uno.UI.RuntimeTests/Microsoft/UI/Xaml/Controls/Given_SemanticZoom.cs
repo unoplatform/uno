@@ -653,7 +653,7 @@ public partial class Given_SemanticZoom
 	[TestMethod]
 	[PlatformSensitive]
 	// Uno's ListView does not create group header containers yet: https://github.com/unoplatform/uno/issues/21019
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_GroupHeaderClicked_ZoomsOutToGroup()
 	{
 		var (sut, zoomedInView, _, groups) = CreateGroupedSemanticZoom(groupCount: 4, itemsPerGroup: 2, height: 400);
@@ -850,7 +850,7 @@ public partial class Given_SemanticZoom
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[PlatformSensitive]
 	public async Task When_ToggleActiveView_RaisesToggleStatePropertyChanged()
 	{
