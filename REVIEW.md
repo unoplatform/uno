@@ -102,13 +102,15 @@ Focus on:
   Prefer runtime tests in `Uno.UI.RuntimeTests` for UI changes. Flag any
   deactivated, skipped, `[Ignore]`d tests, or `Assert.Inconclusive`.
 - WinUI parity in tests: where the change can be tested, it should be covered
-  by runtime tests that run on every Uno target *and* on WinUI (the
-  `WinAppSDK` head), so the same test proves Uno behaves like WinUI. Flag
-  behavior changes with no such test, and tests narrowed by
-  `[PlatformCondition]` (excluding `WinAppSDK` or a subset of Uno targets)
-  without a stated reason such as a platform limitation or a known WinUI
-  difference. Expected values must come from WinUI's behavior, not from what
-  Uno currently does.
+  by runtime tests that run on every target the change applies to. For
+  general, cross-platform behavior that means every Uno target *and* WinUI
+  (the `WinAppSDK` head), so the same test proves Uno behaves like WinUI; a
+  platform-specific change (e.g. a mobile-only feature) is tested on the
+  targets it covers. Flag behavior changes with no such test, and tests
+  narrowed by `[PlatformCondition]` beyond the change's own scope (excluding
+  `WinAppSDK` or some Uno targets) without a stated reason such as a platform
+  limitation or a known WinUI difference. Expected values must come from
+  WinUI's behavior, not from what Uno currently does.
 - XAML conventions: SamplesApp XAML must be XamlStyler-formatted; samples
   should prefer `{ThemeResource}` for backgrounds/foregrounds so they work in
   light and dark themes.
