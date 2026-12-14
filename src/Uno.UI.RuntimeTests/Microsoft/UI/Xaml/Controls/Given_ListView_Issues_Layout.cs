@@ -755,4 +755,42 @@ public class Given_ListView_Issues_Layout
 		Assert.IsLessThanOrEqualTo(2, list.MeasureCount - measureBefore, "ListView measure passes for one toggle");
 		Assert.IsLessThanOrEqualTo(2, list.ArrangeCount - arrangeBefore, "ListView arrange passes for one toggle");
 	}
+
+	// Shaped like a chip group: an ItemsControl with its own container type and a horizontal ItemsStackPanel.
+	private sealed class ChipItemsControl : ItemsControl
+	{
+		protected override bool IsItemItsOwnContainerOverride(object item) => item is ToggleButton;
+
+		protected override DependencyObject GetContainerForItemOverride() => new ToggleButton();
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno.toolkit.ui/issues/421")]
+	public async Task When_ItemsStackPanel_Horizontal_In_Plain_ItemsControl_Then_All_Items_Are_Shown_Side_By_Side()
+	{
+		ChipItemsControl chips = new()
+		{
+			ItemsSource = Strings(5),
+			ItemsPanel = PanelTemplate("<ItemsStackPanel Orientation='Horizontal' />"),
+		};
+		await Load(chips);
+
+		var containers = Enumerable.Range(0, 5).Select(i => chips.ContainerFromIndex(i) as ToggleButton).ToList();
+		CollectionAssert.DoesNotContain(containers, null, "Every item has a container");
+
+		var bounds = containers.Select(c => BoundsIn(c!, chips)).ToList();
+		foreach (var b in bounds)
+		{
+			Assert.IsGreaterThan(0, b.Width);
+			Assert.IsGreaterThan(0, b.Height);
+		}
+
+		for (int i = 1; i < bounds.Count; i++)
+		{
+			Assert.IsGreaterThanOrEqualTo(bounds[i - 1].Right - Tolerance, bounds[i].Left, $"Chip {i} sits after chip {i - 1}");
+			Assert.AreEqual(bounds[0].Top, bounds[i].Top, Tolerance, "Chips share one row");
+		}
+
+		Assert.AreEqual("Item 4", containers[4]!.Content);
+	}
 }
