@@ -1,11 +1,13 @@
 ﻿#if HAS_UNO_WINUI || WINDOWS
 using System;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Combinatorial.MSTest;
 using AwesomeAssertions;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Private.Infrastructure;
 using Windows.Graphics;
 
@@ -195,6 +197,37 @@ public class Given_AppWindow
 		{
 			await TestServices.WindowHelper.WaitForIdle();
 			await TestServices.RunOnUIThread(() => newWindow.Close());
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27130")]
+	public async Task When_Resize_Before_Activate_After_First_Frame()
+	{
+		AssertPositioningAndSizingSupport();
+
+		var newWindow = new Window { Content = new Grid() };
+		var appWindow = newWindow.AppWindow;
+		try
+		{
+			// Keep the UI thread busy so a render thread can draw the hidden window at its initial size before the resize.
+			Thread.Sleep(500);
+
+			var requestedSize = new SizeInt32(600, 400);
+			appWindow.Resize(requestedSize);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} before activation");
+
+			var activated = false;
+			newWindow.Activated += (s, e) => activated = true;
+			newWindow.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} after activation");
+		}
+		finally
+		{
+			newWindow.Close();
 		}
 	}
 
