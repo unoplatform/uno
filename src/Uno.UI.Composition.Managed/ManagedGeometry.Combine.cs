@@ -87,7 +87,15 @@ internal sealed partial class ManagedGeometry
 				: a.AsSameRuleCopy(polysA);
 		}
 
-		return new ManagedGeometry(Reassemble(Overlay(polysA, a.FillRule, polysB, b.FillRule, mode)), GeometryFillRule.NonZero);
+		var scratch = OverlayScratch.Rent();
+		try
+		{
+			return new ManagedGeometry(Reassemble(scratch, Overlay(scratch, polysA, a.FillRule, polysB, b.FillRule, mode)), GeometryFillRule.NonZero);
+		}
+		finally
+		{
+			scratch.Return();
+		}
 	}
 
 	/// <summary>
@@ -236,27 +244,33 @@ internal sealed partial class ManagedGeometry
 		return new Vector2(a.X + ty * (b.X - a.X), v);
 	}
 
+	[ThreadStatic]
+	private static List<Vector2>? t_clipA, t_clipB;
+
+	// The clipped ring, in one of the thread's two scratch lists: read it before the next clip on this thread.
 	private static List<Vector2> ClipRingToRect(Vector2[] ring, int length, float left, float top, float right, float bottom)
 	{
-		var input = new List<Vector2>(length);
+		var a = t_clipA ??= new List<Vector2>();
+		var b = t_clipB ??= new List<Vector2>();
+		a.Clear();
 		for (var i = 0; i < length; i++)
 		{
-			input.Add(ring[i]);
+			a.Add(ring[i]);
 		}
 
-		input = ClipHalfPlane(input, RectEdge.Left, left);
-		input = ClipHalfPlane(input, RectEdge.Right, right);
-		input = ClipHalfPlane(input, RectEdge.Top, top);
-		input = ClipHalfPlane(input, RectEdge.Bottom, bottom);
-		return input;
+		ClipHalfPlane(a, b, RectEdge.Left, left);
+		ClipHalfPlane(b, a, RectEdge.Right, right);
+		ClipHalfPlane(a, b, RectEdge.Top, top);
+		ClipHalfPlane(b, a, RectEdge.Bottom, bottom);
+		return a;
 	}
 
-	private static List<Vector2> ClipHalfPlane(List<Vector2> input, RectEdge edge, float v)
+	private static void ClipHalfPlane(List<Vector2> input, List<Vector2> output, RectEdge edge, float v)
 	{
-		var output = new List<Vector2>(input.Count + 4);
+		output.Clear();
 		if (input.Count == 0)
 		{
-			return output;
+			return;
 		}
 
 		var prev = input[input.Count - 1];
@@ -280,8 +294,6 @@ internal sealed partial class ManagedGeometry
 			prev = cur;
 			prevIn = curIn;
 		}
-
-		return output;
 	}
 
 	// Keeps the source's fill rule: this is a copy of one operand, not a boolean result, so re-ruling it as
@@ -320,9 +332,10 @@ internal sealed partial class ManagedGeometry
 		}
 
 		var result = new List<Vector2[]>();
+		var pts = t_snapped ??= new List<Vector2>();
 		foreach (var outline in GetFlattenedClosedOutlines(scale))
 		{
-			var pts = new List<Vector2>(outline.Length);
+			pts.Clear();
 			foreach (var p in outline)
 			{
 				var s = Snap(p);
@@ -342,14 +355,17 @@ internal sealed partial class ManagedGeometry
 		return result;
 	}
 
+	[ThreadStatic]
+	private static List<Vector2>? t_snapped;
+
 	private static Vector2 Snap(Vector2 p)
 		=> new(MathF.Round(p.X * SnapScale) / SnapScale, MathF.Round(p.Y * SnapScale) / SnapScale);
 
 	/// <summary>Walks kept directed edges back into closed contours, matching endpoints by snapped key.</summary>
-	private static List<ManagedContour> Reassemble(List<(Vector2 A, Vector2 B)> edges)
+	private static List<ManagedContour> Reassemble(OverlayScratch s, List<(Vector2 A, Vector2 B)> edges)
 	{
-		var bySource = new Dictionary<(int, int), List<int>>();
-		var used = new bool[edges.Count];
+		var bySource = s.BySource;
+		var used = s.Used(edges.Count);
 		for (var i = 0; i < edges.Count; i++)
 		{
 			if (edges[i].A == edges[i].B)
@@ -361,7 +377,7 @@ internal sealed partial class ManagedGeometry
 			var key = Key(edges[i].A);
 			if (!bySource.TryGetValue(key, out var list))
 			{
-				bySource[key] = list = new List<int>();
+				bySource[key] = list = s.SourceList();
 			}
 
 			list.Add(i);
@@ -375,7 +391,9 @@ internal sealed partial class ManagedGeometry
 				continue;
 			}
 
-			var loop = new List<Vector2> { edges[start].A };
+			var loop = s.Loop;
+			loop.Clear();
+			loop.Add(edges[start].A);
 			var current = start;
 			var guard = 0;
 			while (current >= 0 && !used[current] && guard++ < edges.Count + 2)
