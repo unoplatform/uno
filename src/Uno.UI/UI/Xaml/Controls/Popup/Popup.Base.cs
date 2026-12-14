@@ -101,7 +101,11 @@ public partial class Popup : FrameworkElement, IPopup, IBackButtonListener
 
 			// The child is laid out in the PopupRoot from this popup's (or its placement target's) position, so it must be
 			// re-arranged when an ancestor scrolls or moves them, which doesn't invalidate the PopupPanel.
-			LayoutUpdated += OnLayoutUpdatedWhileOpen;
+			// Flyouts are placed once, when they open: they don't follow their PlacementTarget.
+			if (AssociatedFlyout is null)
+			{
+				LayoutUpdated += OnLayoutUpdatedWhileOpen;
+			}
 
 			if (IsLightDismissEnabled || AssociatedFlyout is { })
 			{

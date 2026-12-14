@@ -39,10 +39,9 @@ internal partial class PopupPanel : Panel
 	private Matrix3x2 _lastAnchorTransform;
 	private Size _lastAnchorSize;
 
-	// Flyouts are placed once, when they open: they don't follow their PlacementTarget.
 	private void GetAnchor(out Matrix3x2 transform, out Size size)
 	{
-		UIElement anchor = Popup.AssociatedFlyout is null && Popup.PlacementTarget is { } target ? target : Popup;
+		UIElement anchor = Popup.PlacementTarget ?? (UIElement)Popup;
 		transform = GetTransform(anchor, null);
 		size = anchor.RenderSize;
 	}
