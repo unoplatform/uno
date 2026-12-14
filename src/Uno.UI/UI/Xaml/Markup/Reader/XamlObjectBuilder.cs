@@ -77,13 +77,12 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			{
 				var topLevelControl = _fileDefinition.Objects.First();
 
-				// Validate the entire XAML tree for duplicate-property assignments before
-				// materialization, so this WinUI-aligned parse-time error is reported even when
-				// the offending object isn't a FrameworkTemplate (the only path that historically
-				// triggered the broader ValidateContent eagerly).
 				ValidateNoDuplicatePropertiesRecursive(topLevelControl);
 
-				var instance = LoadObject(topLevelControl, rootInstance: null, component: component, createInstanceFromXClass: createInstanceFromXClass);
+				// Like WinUI, reject a duplicate member before applying any value: an invalid tree is never materialized.
+				var instance = _parseExceptions is { Count: > 0 }
+					? null
+					: LoadObject(topLevelControl, rootInstance: null, component: component, createInstanceFromXClass: createInstanceFromXClass);
 
 				if (_parseExceptions?.Count > 0)
 				{
@@ -1793,7 +1792,12 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 			if (obj.Type.Name is not "StaticResource" and not "ThemeResource" and not "CustomResource")
 			{
 				var type = TypeResolver.FindType(obj.Type);
-				if (type is not null)
+
+				// Skip types where _UnknownContent is intentionally a list of items / a visual tree
+				// rather than a single property assignment.
+				if (type is not null
+					&& !typeof(ResourceDictionary).IsAssignableFrom(type)
+					&& !typeof(FrameworkTemplate).IsAssignableFrom(type))
 				{
 					ValidateNoDuplicateProperties(obj, TypeResolver.FindContentProperty(type));
 				}
@@ -1824,13 +1828,6 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 		/// </remarks>
 		private void ValidateNoDuplicateProperties(XamlObjectDefinition obj, PropertyInfo? contentProperty)
 		{
-			// Skip types where _UnknownContent is intentionally a list of items / a visual tree
-			// rather than a single property assignment.
-			if (obj.Type.Name is "ResourceDictionary" or "DataTemplate" or "ItemsPanelTemplate" or "ControlTemplate")
-			{
-				return;
-			}
-
 			var seenMembers = new Dictionary<string, XamlMemberDefinition>(StringComparer.Ordinal);
 
 			foreach (var member in obj.Members)

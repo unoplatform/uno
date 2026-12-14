@@ -50,15 +50,15 @@ internal partial class XamlFileGenerator
 			return;
 		}
 
-		// Skip types where _UnknownContent is intentionally a list of items / a visual tree
-		// rather than a single property assignment.
-		if (obj.Type.Name is "ResourceDictionary" or "DataTemplate" or "ItemsPanelTemplate" or "ControlTemplate")
+		var type = FindType(obj.Type);
+		if (type is null)
 		{
 			return;
 		}
 
-		var type = FindType(obj.Type);
-		if (type is null)
+		// Skip types where _UnknownContent is intentionally a list of items / a visual tree
+		// rather than a single property assignment.
+		if (IsType(type, Generation.ResourceDictionarySymbol.Value) || IsType(type, Generation.FrameworkTemplateSymbol.Value))
 		{
 			return;
 		}
