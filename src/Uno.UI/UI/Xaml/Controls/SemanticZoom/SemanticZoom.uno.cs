@@ -46,6 +46,8 @@ partial class SemanticZoom
 	// ManipulatedElementTransform instead, so the active view is displayed unscaled where WinUI displays it.
 	// When the ScrollViewer applies the full view, this leaves the transform as OnApplyTemplate and
 	// ResetViewsAndSnapToActiveView set it (scale 1 / _zoomMin, translation m_manipulatedElementOffset).
+	// ChangeViews reads that translation back on the DirectManipulation (pinch) path, which Uno's ScrollViewer does not
+	// report today (it only reports DMManipulationCompleted), so this correction does not reach it.
 	private void CorrectViewForScrollViewerLimitations()
 	{
 		if (m_tpScrollViewer is null || m_tpManipulatedElementTransform is null)

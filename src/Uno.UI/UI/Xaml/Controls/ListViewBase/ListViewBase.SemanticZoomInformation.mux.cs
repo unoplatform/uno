@@ -402,8 +402,8 @@ partial class ListViewBase
 						spItemsHost = ItemsPanelRoot;
 						if (spItemsHost is null)
 						{
-							// IFCCHECK(spItemsHost)
-							return;
+							// IFCCHECK(spItemsHost): fails the whole view change, as SemanticZoom::ChangeViews calls this through IFC.
+							throw new InvalidOperationException();
 						}
 #if !HAS_UNO
 						spItemsHostAsItemLookupPanel = spItemsHost as IItemLookupPanel;
