@@ -16,14 +16,34 @@ internal static class SkiaImageDecoder
 	/// <summary>Shared durations array for single-frame (non-animated) images.</summary>
 	internal static readonly int[] SingleFrameDurations = new[] { 0 };
 
+	// The rest of the stream, read on the managed side so the codec decodes from native memory instead of calling back
+	// into the stream (SKManagedStream) for every read, seek and length query. A workaround: in an AOT-compiled
+	// WebAssembly app the WebP codec's decode through those callbacks never completed, while GIF through the same path
+	// did, and the cause is not known. The stream is left at its end, as reading it through the callbacks left it.
+	private static ReadOnlySpan<byte> ReadRemaining(Stream stream)
+	{
+		if (stream is MemoryStream memory && memory.TryGetBuffer(out var buffer))
+		{
+			var start = (int)Math.Min(memory.Position, buffer.Count);
+			memory.Position = memory.Length;
+			return buffer.AsSpan(start);
+		}
+
+		if (stream.CanSeek)
+		{
+			var bytes = new byte[Math.Max(0, stream.Length - stream.Position)];
+			stream.ReadExactly(bytes);
+			return bytes;
+		}
+
+		var copy = new MemoryStream();
+		stream.CopyTo(copy);
+		return copy.GetBuffer().AsSpan(0, (int)copy.Length);
+	}
+
 	public static bool TryDecode(Stream stream, int? targetWidth, int? targetHeight, [NotNullWhen(true)] out ImageFrames? frames)
 	{
-		// The codec reads from native memory rather than calling back into the stream for every read, seek and
-		// length query; on an AOT-compiled WebAssembly app the WebP codec's queries through those callbacks never
-		// completed.
-		using var data = stream is MemoryStream memory && memory.TryGetBuffer(out var buffer)
-			? SKData.CreateCopy(buffer.AsSpan((int)Math.Min(memory.Position, buffer.Count)))
-			: SKData.Create(stream);
+		using var data = SKData.CreateCopy(ReadRemaining(stream));
 		using var codec = data is null ? null : SKCodec.Create(data);
 		if (codec is null)
 		{
