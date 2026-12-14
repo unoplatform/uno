@@ -1,8 +1,9 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference InitialsGenerator.cpp, tag winui3/release/1.4.2
+// MUX Reference InitialsGenerator.cpp
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Windows.ApplicationModel.Contacts;
 
@@ -108,9 +109,9 @@ internal partial class InitialsGenerator
 
 			StripTrailingBrackets(ref displayName);
 
-			var words = Split(displayName, ' ', 100);
+			var words = Split(displayName, ' ');
 
-			if (words.Length == 1)
+			if (words.Count == 1)
 			{
 				// If there's only a single long word, we'll show one initial.
 				string firstWord = words.First();
@@ -119,7 +120,7 @@ internal partial class InitialsGenerator
 
 				return result.ToUpperInvariant();
 			}
-			else if (words.Length > 1)
+			else if (words.Count > 1)
 			{
 				// If there's at least two words, we'll show two initials.
 				//
@@ -206,11 +207,28 @@ internal partial class InitialsGenerator
 		// Determine number of diacritics by adjusting for our initial offset.
 		int strLength = index - start;
 
-		return str.Substring(start, Math.Min(strLength, str.Length));
+		return str.Substring(start, strLength);
 	}
 
-	static string[] Split(string source, char delim, int maxIterations)
-		=> source.Split(new[] { delim }, maxIterations);
+	static List<string> Split(string source, char delim, int maxIterations = 25)
+	{
+		List<string> result = new();
+		int i = 0;
+		foreach (var token in source.Split(delim))
+		{
+			if (!string.IsNullOrEmpty(token))
+			{
+				result.Add(token);
+			}
+
+			if (++i >= maxIterations)
+			{
+				break;
+			}
+		}
+
+		return result;
+	}
 
 	static void StripTrailingBrackets(ref string source)
 	{
@@ -236,7 +254,7 @@ internal partial class InitialsGenerator
 				continue;
 			}
 
-			source = source.Substring(start);
+			source = source.Substring(0, start);
 			return;
 		}
 	}

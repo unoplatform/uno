@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference PersonPicture.cpp, tag winui3/release/1.4.2
+// MUX Reference PersonPicture.cpp
 
 using System;
 using System.Globalization;
@@ -60,12 +60,12 @@ public partial class PersonPicture : Control
 	/// <summary>
 	/// The initials from the DisplayName property.
 	/// </summary>
-	string m_displayNameInitials = string.Empty; // Uno docs: hstring in C++ is a struct and can't be null. So we explicitly initialize to string.Empty.
+	string m_displayNameInitials = string.Empty; // Uno specific: hstring can't be null in C++.
 
 	/// <summary>
 	/// The initials from the Contact property.
 	/// </summary>
-	string m_contactDisplayNameInitials = string.Empty; // Uno docs: hstring in C++ is a struct and can't be null. So we explicitly initialize to string.Empty.
+	string m_contactDisplayNameInitials = string.Empty; // Uno specific: hstring can't be null in C++.
 
 	/// <summary>
 	/// The ImageSource from the Contact property.
@@ -206,18 +206,15 @@ public partial class PersonPicture : Control
 
 		if (imageSrc is not null)
 		{
-			if (templateSettings.ActualImageBrush is ImageBrush imageBrush)
+			var imageBrush = templateSettings.ActualImageBrush;
+			if (imageBrush is null)
 			{
-				imageBrush.ImageSource = imageSrc;
+				imageBrush = new ImageBrush();
+				imageBrush.Stretch = Stretch.UniformToFill;
+				templateSettings.ActualImageBrush = imageBrush;
 			}
-			else
-			{
-				templateSettings.ActualImageBrush = new ImageBrush()
-				{
-					ImageSource = imageSrc,
-					Stretch = Stretch.UniformToFill
-				};
-			}
+
+			imageBrush.ImageSource = imageSrc;
 		}
 		else
 		{
@@ -232,8 +229,7 @@ public partial class PersonPicture : Control
 		}
 		else
 		{
-			if (imageSrc is not null
-			)
+			if (imageSrc is not null)
 			{
 				VisualStateManager.GoToState(this, "Photo", false);
 			}
@@ -304,7 +300,7 @@ public partial class PersonPicture : Control
 
 		if (badgeNumber <= 99)
 		{
-			m_badgeNumberTextBlock.Text = badgeNumber.ToString(CultureInfo.CurrentCulture);
+			m_badgeNumberTextBlock.Text = badgeNumber.ToString(CultureInfo.InvariantCulture);
 		}
 		else
 		{
@@ -620,7 +616,7 @@ public partial class PersonPicture : Control
 
 			// Verify that the IDs are not null before comparing the old and new contact object.
 			// If both contact IDs are null, it will be treated as a newcontact.
-			if (!string.IsNullOrWhiteSpace(oldContact.Id) || !string.IsNullOrWhiteSpace(newContact.Id))
+			if (!string.IsNullOrEmpty(oldContact.Id) || !string.IsNullOrEmpty(newContact.Id))
 			{
 				isNewContact = oldContact.Id != newContact.Id;
 			}
