@@ -32,6 +32,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	public RenderPipeline* GradientPipe;
 	public RenderPipeline* RrPipe;                // analytic rounded-rect / border-ring fill (per-vertex SDF quad)
 	public RenderPipeline* BlurPipe;              // separable gaussian (fullscreen), single-sample
+	public RenderPipeline* BlurMaskPipe;          // the same into a one-channel mask (shadow coverage)
+	public BindGroupLayout* BlurMaskBgl;
 	public BindGroupLayout* BlurBgl;
 	public RenderPipeline* CompositeSrcOver;      // fullscreen SrcOver of a texture: the effect evaluator's final draw
 	public BindGroupLayout* CompositeBgl;         // its group(0) layout
@@ -611,11 +613,14 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		CoverageSheetPipe = Pipeline(Module(CoverageSheetWgsl), Layout(CoverageSheetBgl), &add, CoverageFormat);
 		CoverageResolveSheetBgl = Bgl(TextureEntry(0, TextureSampleType.UnfilterableFloat));
 		CoverageResolveSheetPipe = Pipeline(Module(CoverageResolveSheetWgsl), Layout(CoverageResolveSheetBgl), null, ColorFormat, F2, F2, F2);
+		CoverageResolveMaskPipe = Pipeline(Module(CoverageResolveSheetWgsl), Layout(CoverageResolveSheetBgl), null, MaskFormat, F2, F2, F2);
 
 		// Fullscreen effect passes take their bind group layout from the shader. The effect-graph stages emit the
 		// composited pixel, so they replace.
 		BlurPipe = Pipeline(Module(BlurWgsl), null, null, DefaultColorFormat);
 		BlurBgl = Api.RenderPipelineGetBindGroupLayout(BlurPipe, 0);
+		BlurMaskPipe = Pipeline(Module(BlurWgsl), null, null, MaskFormat);
+		BlurMaskBgl = Api.RenderPipelineGetBindGroupLayout(BlurMaskPipe, 0);
 		CompositeSrcOver = Pipeline(Module(CompositeWgsl), null, &over, ColorFormat);
 		CompositeBgl = Api.RenderPipelineGetBindGroupLayout(CompositeSrcOver, 0);
 		CompositeBlend = Pipeline(Module(NonSeparableBlendWgsl + CompositeBlendWgsl), null, &replace, ColorFormat);
@@ -699,7 +704,9 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 
 	/// <summary>Single-channel float so accumulation can exceed 1 and go negative; blendable, unlike r32float.</summary>
 	public const TextureFormat CoverageFormat = TextureFormat.R16float;
-	public RenderPipeline* CoverageSheetPipe, CoverageResolveSheetPipe;
+	// Mask atlas pages: coverage alone, so one channel rather than a colour texel each.
+	public const TextureFormat MaskFormat = TextureFormat.R8Unorm;
+	public RenderPipeline* CoverageSheetPipe, CoverageResolveSheetPipe, CoverageResolveMaskPipe;
 	public BindGroupLayout* CoverageSheetBgl, CoverageResolveSheetBgl;
 	/// <summary>The colour pipelines again, with depth state, for the one pass that carries a depth buffer.</summary>
 	public RenderPipeline* SolidPipeD, RrPipeD, GradientPipeD, ImagePipeD, ImageDstInPipeD;

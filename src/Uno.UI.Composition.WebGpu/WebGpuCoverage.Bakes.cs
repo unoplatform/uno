@@ -18,6 +18,7 @@ internal sealed unsafe partial class WebGpuCoverage
 	internal sealed unsafe class BakeBatch
 	{
 		public TextureView* Target;                     // the texture the resolve writes; consumers bind it right away
+		public TextureFormat Format;
 		public int TargetW, TargetH;
 		public bool Load;                              // a shared page keeps its other entries; a standalone one is cleared
 		public int MinX = int.MaxValue, MinY = int.MaxValue, MaxX, MaxY;   // union of the slots: the accumulator's extent
@@ -37,11 +38,13 @@ internal sealed unsafe partial class WebGpuCoverage
 
 	// The batch writing into a texture this frame, opened on first use. Atlas pages Load: the resolve touches only
 	// the new slots and everything else on the page must survive.
-	internal BakeBatch BatchFor(TextureView* target, int w, int h, bool load)
+	internal BakeBatch BatchFor(TextureView* target, int w, int h, bool load) => BatchFor(target, w, h, load, _d.ColorFormat);
+
+	internal BakeBatch BatchFor(TextureView* target, int w, int h, bool load, TextureFormat format)
 	{
 		if (!_bakeByTarget.TryGetValue((nint)target, out var b))
 		{
-			b = new BakeBatch { Target = target, TargetW = w, TargetH = h, Load = load, Shelf = new Shelf(w, h) };
+			b = new BakeBatch { Target = target, Format = format, TargetW = w, TargetH = h, Load = load, Shelf = new Shelf(w, h) };
 			_bakeByTarget[(nint)target] = b;
 			_pendingBakes.Add(b);
 		}
@@ -49,7 +52,7 @@ internal sealed unsafe partial class WebGpuCoverage
 	}
 
 	// An atlas page's batch. Pages are shared, so the bake loads them: the resolve writes only its own slots.
-	internal BakeBatch BatchFor(WebGpuMaskAtlas.Page page) => BatchFor(page.View, page.W, page.H, load: true);
+	internal BakeBatch BatchFor(WebGpuMaskAtlas.Page page) => BatchFor(page.View, page.W, page.H, load: true, page.Format);
 
 	// Queues one outline into a slot of the batch. Edges are in the shape's space (the fill's, less its offset, which
 	// the caller folds into origin) and map to target pixels by (e - origin) * scale + 1 (the one-pixel skirt) + the
@@ -160,7 +163,7 @@ internal sealed unsafe partial class WebGpuCoverage
 			var rca = new RenderPassColorAttachment { DepthSlice = uint.MaxValue, View = b.Target, LoadOp = b.Load ? LoadOp.Load : LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = default };
 			var rdesc = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &rca };
 			var rpass = Api.CommandEncoderBeginRenderPass(_f.Encoder, &rdesc);
-			Api.RenderPassEncoderSetPipeline(rpass, _d.CoverageResolveSheetPipe);
+			Api.RenderPassEncoderSetPipeline(rpass, b.Format == WebGpuDevice.MaskFormat ? _d.CoverageResolveMaskPipe : _d.CoverageResolveSheetPipe);
 			Api.RenderPassEncoderSetBindGroup(rpass, 0, resolveBg, 0, null);
 			Api.RenderPassEncoderSetVertexBuffer(rpass, 0, quads, 0, (nuint)(scratch.Count * sizeof(float)));
 			Api.RenderPassEncoderDraw(rpass, (uint)(b.Count * 6), 1, 0, 0);

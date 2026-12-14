@@ -1002,7 +1002,7 @@ internal sealed unsafe partial class WebGpuFrame
 			return;
 		}
 		var blurView = Effects.RenderShadow(sh, out var origin, out var size, out var uv);
-		var bg = TintedImageBg(blurView, sh.Color);
+		var bg = TintedImageBg(blurView, sh.Color, mask: true);
 		ops.Add(DrawOp.Own(DrawKind.Image, (nint)MakeBuffer(TexturedQuad(origin, size, uv)), 6, bg, sh.Clip, MakeClipBg(sh.Clip)));
 	}
 

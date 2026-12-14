@@ -961,12 +961,13 @@ internal sealed unsafe partial class WebGpuFrame
 	/// from <paramref name="tint"/> (see ImageWgsl op.y). Pass <paramref name="owned"/> for a cached recording so
 	/// the uniform is persistent - a per-frame one would be recycled and replay in another element's colour.
 	/// </summary>
-	internal BindGroup* TintedImageBg(TextureView* view, WColor tint, OwnedResources owned = null)
+	internal BindGroup* TintedImageBg(TextureView* view, WColor tint, OwnedResources owned = null, bool mask = false)
 	{
 		var ubuf = Ubuf(WebGpuDevice.ImageUniformBytes, owned);
 		var u = stackalloc float[36];
 		for (var zi = 0; zi < 36; zi++) { u[zi] = 0f; }
 		u[0] = 1f; u[1] = 1f;
+		u[33] = mask ? 1f : 0f;
 		u[4] = tint.R / 255f; u[5] = tint.G / 255f; u[6] = tint.B / 255f; u[7] = tint.A / 255f;
 		// Whole uniform, so a recycled buffer cannot leave the edge-AA flag set: the mask carries the coverage.
 		Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, u, WebGpuDevice.ImageUniformBytes);

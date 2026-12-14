@@ -85,8 +85,8 @@ internal sealed unsafe partial class WebGpuEffects
 			return slot.Owner.View;
 		}
 		// Too big for the sheet: its own bake and pyramid, on a render target for the frame.
-		var view = _d.Pool.Rent(w, h, 1, WebGpuCoverage.MaskUsage, _d.ColorFormat);
-		_cov.AddBake(_cov.BatchFor(view, w, h, load: false), 0, 0, w, h, shape.Edges, new Vector2(ox + 1, oy + 1) - sh.Offset, Vector2.One, sh.EvenOdd);
+		var view = _d.Pool.Rent(w, h, 1, WebGpuCoverage.MaskUsage, WebGpuDevice.MaskFormat);
+		_cov.AddBake(_cov.BatchFor(view, w, h, load: false, WebGpuDevice.MaskFormat), 0, 0, w, h, shape.Edges, new Vector2(ox + 1, oy + 1) - sh.Offset, Vector2.One, sh.EvenOdd);
 		return DeferBlur(view, w, h, sh.SigmaX, sh.SigmaY);
 	}
 
@@ -100,7 +100,7 @@ internal sealed unsafe partial class WebGpuEffects
 	}
 
 	private readonly Dictionary<int, ShadowSheet> _shadowSheetByDepth = new();
-	private readonly List<(nint Src, int W, int H, float SigmaX, float SigmaY, nint Dst)> _pendingBlurs = new();
+	private readonly List<(nint Src, int W, int H, float SigmaX, float SigmaY, nint Dst, TextureFormat Format)> _pendingBlurs = new();
 	private readonly List<(nint SrcView, int X, int Y, nint Dst, int DstX, int DstY, int W, int H)> _pendingCopies = new();   // after the blurs
 	internal static int ShadowSlotsBaked;
 
@@ -118,14 +118,14 @@ internal sealed unsafe partial class WebGpuEffects
 		if (cur is not null && !cur.Bake.Shelf.TryReserve(gw, gh, step, out x, out y)) { cur = null; }
 		if (cur is null)
 		{
-			var view = _d.Pool.Rent(WebGpuCoverage.SheetSize, WebGpuCoverage.SheetSize, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, _d.ColorFormat);
+			var view = _d.Pool.Rent(WebGpuCoverage.SheetSize, WebGpuCoverage.SheetSize, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, WebGpuDevice.MaskFormat);
 			int top = WebGpuCoverage.SheetSize >> levels;
-			var blurred = _d.Pool.Rent(top, top, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding | TextureUsage.CopySrc, WebGpuDevice.DefaultColorFormat);
-			cur = new ShadowSheet { Bake = _cov.BatchFor(view, WebGpuCoverage.SheetSize, WebGpuCoverage.SheetSize, load: false), Blurred = blurred };
+			var blurred = _d.Pool.Rent(top, top, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding | TextureUsage.CopySrc, WebGpuDevice.MaskFormat);
+			cur = new ShadowSheet { Bake = _cov.BatchFor(view, WebGpuCoverage.SheetSize, WebGpuCoverage.SheetSize, load: false, WebGpuDevice.MaskFormat), Blurred = blurred };
 			_shadowSheetByDepth[levels] = cur;
 			// The sigma that maps back to exactly this depth (see BlurLevels), so the pyramid builds the same levels.
 			float depthSigma = 2f * step;
-			_pendingBlurs.Add(((nint)view, WebGpuCoverage.SheetSize, WebGpuCoverage.SheetSize, depthSigma, depthSigma, (nint)blurred));
+			_pendingBlurs.Add(((nint)view, WebGpuCoverage.SheetSize, WebGpuCoverage.SheetSize, depthSigma, depthSigma, (nint)blurred, WebGpuDevice.MaskFormat));
 			cur.Bake.Shelf.TryReserve(gw, gh, step, out x, out y);
 		}
 		sheet = cur;
@@ -137,15 +137,15 @@ internal sealed unsafe partial class WebGpuEffects
 	{
 		var levels = BlurLevels(MathF.Max(sigmaX, sigmaY));
 		while (levels > 1 && ((w >> levels) < 4 || (h >> levels) < 4)) { levels--; }
-		var dst = _d.Pool.Rent(Math.Max(1, w >> levels), Math.Max(1, h >> levels), 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, WebGpuDevice.DefaultColorFormat);
-		_pendingBlurs.Add(((nint)src, w, h, sigmaX, sigmaY, (nint)dst));
+		var dst = _d.Pool.Rent(Math.Max(1, w >> levels), Math.Max(1, h >> levels), 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, WebGpuDevice.MaskFormat);
+		_pendingBlurs.Add(((nint)src, w, h, sigmaX, sigmaY, (nint)dst, WebGpuDevice.MaskFormat));
 		return dst;
 	}
 
 	// Runs the blurs queued behind the frame's bakes, once those are encoded.
 	internal void FlushPendingBlurs()
 	{
-		foreach (var b in _pendingBlurs) { BlurPyramidRegion((TextureView*)b.Src, b.W, b.H, 0f, 0f, b.W, b.H, b.SigmaX, b.SigmaY, (TextureView*)b.Dst); }
+		foreach (var b in _pendingBlurs) { BlurPyramidRegion((TextureView*)b.Src, b.W, b.H, 0f, 0f, b.W, b.H, b.SigmaX, b.SigmaY, (TextureView*)b.Dst, b.Format); }
 		_pendingBlurs.Clear();
 		_shadowSheetByDepth.Clear();
 		foreach (var c in _pendingCopies)
@@ -248,7 +248,7 @@ internal sealed unsafe partial class WebGpuEffects
 	// level. Returns the region-sized blurred view; the caller maps screen px -> region uv in the composite (bilinear
 	// upscales it). Only the region behind the acrylic element is ever processed, and the kernel is constant, so a
 	// large blur is a couple of tiny passes instead of a full-frame O(sigma) kernel.
-	internal TextureView* BlurPyramidRegion(TextureView* src, int fullW, int fullH, float rx, float ry, float rw, float rh, float sigmaX, float sigmaY, TextureView* dst = null)
+	internal TextureView* BlurPyramidRegion(TextureView* src, int fullW, int fullH, float rx, float ry, float rw, float rh, float sigmaX, float sigmaY, TextureView* dst = null, TextureFormat format = WebGpuDevice.DefaultColorFormat)
 	{
 		int iw = Math.Max(1, (int)MathF.Round(rw)), ih = Math.Max(1, (int)MathF.Round(rh));
 		int levels = BlurLevels(MathF.Max(sigmaX, sigmaY));
@@ -259,21 +259,21 @@ internal sealed unsafe partial class WebGpuEffects
 		// The whole downsample in one pass: 2^(levels-1) linear taps per axis, spread over each output pixel's actual
 		// footprint so sizes that don't divide evenly are still covered.
 		int cw = Math.Max(1, iw >> levels), ch = Math.Max(1, ih >> levels);
-		var cur = _d.Pool.Rent(cw, ch, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, WebGpuDevice.DefaultColorFormat);
+		var cur = _d.Pool.Rent(cw, ch, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, format);
 		var taps = 1 << (levels - 1);
-		BlurPass(src, cur, default, new Vector2(scale.X / cw / taps, scale.Y / ch / taps), 3f, origin, scale, taps);
+		BlurPass(src, cur, default, new Vector2(scale.X / cw / taps, scale.Y / ch / taps), 3f, origin, scale, format, taps);
 		// The final pass lands in the caller's texture when it brought one (a blur deferred behind the frame's bakes).
-		var vv = dst != null ? dst : _d.Pool.Rent(cw, ch, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, WebGpuDevice.DefaultColorFormat);
+		var vv = dst != null ? dst : _d.Pool.Rent(cw, ch, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, format);
 		if (cw * ch <= 128 * 128)
 		{
 			// A small top level: the gaussian in both axes at once (its 81-tap product kernel) costs less than a pass.
-			BlurPass(cur, vv, default, new Vector2(1f / cw, 1f / ch), 2f, Vector2.Zero, Vector2.One);
+			BlurPass(cur, vv, default, new Vector2(1f / cw, 1f / ch), 2f, Vector2.Zero, Vector2.One, format);
 		}
 		else
 		{
-			var hh = _d.Pool.Rent(cw, ch, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, WebGpuDevice.DefaultColorFormat);
-			BlurPass(cur, hh, new Vector2(1f, 0f), new Vector2(1f / cw, 0f), downsample: false, Vector2.Zero, Vector2.One);
-			BlurPass(hh, vv, new Vector2(0f, 1f), new Vector2(0f, 1f / ch), downsample: false, Vector2.Zero, Vector2.One);
+			var hh = _d.Pool.Rent(cw, ch, 1, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, format);
+			BlurPass(cur, hh, new Vector2(1f, 0f), new Vector2(1f / cw, 0f), 0f, Vector2.Zero, Vector2.One, format);
+			BlurPass(hh, vv, new Vector2(0f, 1f), new Vector2(0f, 1f / ch), 0f, Vector2.Zero, Vector2.One, format);
 			_d.Pool.Return(hh);
 		}
 		_d.Pool.Return(cur);
@@ -447,8 +447,9 @@ internal sealed unsafe partial class WebGpuEffects
 	private void BlurPass(TextureView* src, TextureView* dst, Vector2 dir, Vector2 texel, bool downsample, Vector2 srcOrigin, Vector2 srcScale)
 		=> BlurPass(src, dst, dir, texel, downsample ? 1f : 0f, srcOrigin, srcScale);
 
-	private void BlurPass(TextureView* src, TextureView* dst, Vector2 dir, Vector2 texel, float mode, Vector2 srcOrigin, Vector2 srcScale, float taps = 0f)
+	private void BlurPass(TextureView* src, TextureView* dst, Vector2 dir, Vector2 texel, float mode, Vector2 srcOrigin, Vector2 srcScale, TextureFormat format = WebGpuDevice.DefaultColorFormat, float taps = 0f)
 	{
+		var mask = format == WebGpuDevice.MaskFormat;
 		var bu = new float[12];
 		bu[0] = dir.X; bu[1] = dir.Y; bu[2] = texel.X; bu[3] = texel.Y;
 		bu[4] = mode; bu[5] = taps;
@@ -459,13 +460,13 @@ internal sealed unsafe partial class WebGpuEffects
 		entries[0] = new BindGroupEntry { Binding = 0, TextureView = src };
 		entries[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
 		entries[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = 48 };
-		var bgd = new BindGroupDescriptor { Layout = _d.BlurBgl, EntryCount = 3, Entries = entries };
+		var bgd = new BindGroupDescriptor { Layout = mask ? _d.BlurMaskBgl : _d.BlurBgl, EntryCount = 3, Entries = entries };
 		var bg = _d.TrackBg(Api.DeviceCreateBindGroup(_d.Dev, &bgd));
 
 		var color = new RenderPassColorAttachment { DepthSlice = uint.MaxValue, View = dst, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = default };
 		var desc = new RenderPassDescriptor { ColorAttachmentCount = 1, ColorAttachments = &color };
 		var pass = Api.CommandEncoderBeginRenderPass(_f.Encoder, &desc);
-		Api.RenderPassEncoderSetPipeline(pass, _d.BlurPipe);
+		Api.RenderPassEncoderSetPipeline(pass, mask ? _d.BlurMaskPipe : _d.BlurPipe);
 		Api.RenderPassEncoderSetBindGroup(pass, 0, bg, 0, null);
 		Api.RenderPassEncoderDraw(pass, 3, 1, 0, 0);
 		Api.RenderPassEncoderEnd(pass);
