@@ -42,6 +42,12 @@ internal sealed class ShadowPathAccumulator
 	/// Used by the walker to skip visuals whose maximum drawing extent is already absorbed by an opaque
 	/// region.
 	/// </summary>
+	/// <summary>
+	/// Whether a candidate with these bounds can be covered at all: false settles it without building geometry, true
+	/// leaves it to <see cref="IsFullyCovered"/>.
+	/// </summary>
+	internal bool MayCover(Rect candidateBounds) => _opaqueSilhouette is not null && ContainsRect(_opaqueBounds, candidateBounds);
+
 	internal bool IsFullyCovered(IGeometry candidate)
 	{
 		if (_opaqueSilhouette is null)
