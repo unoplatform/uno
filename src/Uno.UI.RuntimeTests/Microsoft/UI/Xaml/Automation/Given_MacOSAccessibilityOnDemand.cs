@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 public class Given_MacOSAccessibilityOnDemand
 {
 	[TestMethod]

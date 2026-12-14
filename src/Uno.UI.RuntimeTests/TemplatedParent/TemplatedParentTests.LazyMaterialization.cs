@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.TemplatedParent;
 public partial class TemplatedParentTests // lazy materialization
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task LazyElement_In_DataTemplate_Test()
 	{
 		var setup = new LazyElement_DataTemplate();
@@ -37,7 +37,7 @@ public partial class TemplatedParentTests // lazy materialization
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task LazyVisualState_TemplatedParentBinding_Test()
 	{
 		var setup = new LazyVisualState();
@@ -58,7 +58,7 @@ public partial class TemplatedParentTests // lazy materialization
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task LazyVisualState_With_DeferredTarget_Test()
 	{
 		var setup = new LazyVisualState();

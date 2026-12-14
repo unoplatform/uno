@@ -132,7 +132,7 @@ public class Given_AnimatedVisualPlayer
 	[TestMethod]
 #if RUNTIME_NATIVE_AOT
 	// Android+NativeAOT + Floating Point differences? Skip for now. https://github.com/unoplatform/uno/issues/24270
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 #endif // RUNTIME_NATIVE_AOT
 	public async Task When_Reverse_Negative_PlaybackRate_Animation_Completes_At_One()
 	{
@@ -185,7 +185,7 @@ public class Given_AnimatedVisualPlayer
 
 	[TestMethod]
 	// iOS: times out intermittently, https://github.com/unoplatform/uno/issues/25105
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.IOS)]
 	public async Task When_PlaybackRate_Zero_Keeps_Progress_Stable()
 	{
 		var player = CreatePlayer(duration: TimeSpan.FromMilliseconds(800));
