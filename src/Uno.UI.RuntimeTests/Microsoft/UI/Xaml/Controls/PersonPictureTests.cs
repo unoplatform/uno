@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference PersonPictureTests.cs
 
 using System;
 using System.Reflection;
@@ -12,7 +13,6 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using MUXControlsTestApp.Utilities;
 using Common;
 using System.Threading.Tasks;
-using Windows.Foundation.Metadata;
 
 #if USING_TAEF
 using WEX.TestExecution;
@@ -62,13 +62,10 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 				personPicture.Initials = "MS";
 				Verify.AreEqual(personPicture.Initials, "MS");
 
-				if (ApiInformation.IsTypePresent("Windows.ApplicationModel.Contacts.Contact, Uno.WinRT"))
-				{
-					Contact contact = new Contact();
-					contact.FirstName = "FirstName";
-					personPicture.Contact = contact;
-					Verify.AreEqual(personPicture.Contact.FirstName, "FirstName");
-				}
+				Contact contact = new Contact();
+				contact.FirstName = "FirstName";
+				personPicture.Contact = contact;
+				Verify.AreEqual(personPicture.Contact.FirstName, "FirstName");
 
 				ImageSource imageSrc = new BitmapImage(new Uri("ms-appx:/Assets/StoreLogo.png"));
 				personPicture.ProfilePicture = imageSrc;
@@ -79,55 +76,49 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 		[TestMethod]
 		public async Task VerifyAutomationName()
 		{
-			if (ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Automation.Peers.PersonPictureAutomationPeer, Uno.UI"))
+			await RunOnUIThread.ExecuteAsync(() =>
 			{
-				await RunOnUIThread.ExecuteAsync(() =>
-				{
-					PersonPicture personPicture = new PersonPicture();
-					Verify.IsNotNull(personPicture);
+				PersonPicture personPicture = new PersonPicture();
+				Verify.IsNotNull(personPicture);
 
-					// Set properties and ensure that the AutomationName updates accordingly
-					personPicture.Initials = "AB";
-					String automationName = AutomationProperties.GetName(personPicture);
-					Verify.AreEqual(automationName, "AB");
+				// Set properties and ensure that the AutomationName updates accordingly
+				personPicture.Initials = "AB";
+				String automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "AB");
 
-					personPicture.DisplayName = "Jane Smith";
-					automationName = AutomationProperties.GetName(personPicture);
-					Verify.AreEqual(automationName, "Jane Smith");
+				personPicture.DisplayName = "Jane Smith";
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "Jane Smith");
 
-					if (ApiInformation.IsTypePresent("Windows.ApplicationModel.Contacts.Contact, Uno.WinRT"))
-					{
-						Contact contact = new Contact();
-						contact.FirstName = "John";
-						contact.LastName = "Doe";
-						personPicture.Contact = contact;
-						automationName = AutomationProperties.GetName(personPicture);
-						Verify.AreEqual(automationName, "John Doe");
+				Contact contact = new Contact();
+				contact.FirstName = "John";
+				contact.LastName = "Doe";
+				personPicture.Contact = contact;
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "John Doe");
 
-						personPicture.IsGroup = true;
-						automationName = AutomationProperties.GetName(personPicture);
-						Verify.AreEqual(automationName, "Group");
-						personPicture.IsGroup = false;
+				personPicture.IsGroup = true;
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "Group");
+				personPicture.IsGroup = false;
 
-						personPicture.BadgeGlyph = "\uE765";
-						automationName = AutomationProperties.GetName(personPicture);
-						Verify.AreEqual(automationName, "John Doe, icon");
+				personPicture.BadgeGlyph = "\uE765";
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "John Doe, icon");
 
-						personPicture.BadgeText = "Skype";
-						automationName = AutomationProperties.GetName(personPicture);
-						Verify.AreEqual(automationName, "John Doe, Skype");
-						personPicture.BadgeText = "";
+				personPicture.BadgeText = "Skype";
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "John Doe, Skype");
+				personPicture.BadgeText = "";
 
-						personPicture.BadgeNumber = 5;
-						automationName = AutomationProperties.GetName(personPicture);
-						Verify.AreEqual(automationName, "John Doe, 5 items");
+				personPicture.BadgeNumber = 5;
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "John Doe, 5 items");
 
-						personPicture.BadgeText = "direct reports";
-						automationName = AutomationProperties.GetName(personPicture);
-						Verify.AreEqual(automationName, "John Doe, 5 direct reports");
-					}
-				});
-			}
+				personPicture.BadgeText = "direct reports";
+				automationName = AutomationProperties.GetName(personPicture);
+				Verify.AreEqual(automationName, "John Doe, 5 direct reports");
+			});
 		}
 
 #if false // XamlControlsXamlMetaDataProvider is not supported
@@ -218,8 +209,8 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests
 
 			await RunOnUIThread.ExecuteAsync(() =>
 			{
-#if false
-				Verify.AreEqual(initialsTextBlock.FontFamily.Source, "Segoe UI");
+#if !HAS_UNO // TODO Uno: ContentControlThemeFontFamily is XamlAutoFontFamily, not Segoe UI Variable
+				Verify.AreEqual(initialsTextBlock.FontFamily.Source, "Segoe UI Variable");
 #endif
 				Verify.AreEqual(initialsTextBlock.Text, "JS");
 
