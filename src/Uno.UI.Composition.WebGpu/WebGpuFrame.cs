@@ -492,12 +492,14 @@ internal sealed unsafe partial class WebGpuFrame
 	// One quad per op that paints something opaque, at its site's depth. The prepass draws these into the depth
 	// buffer so the colour pass can reject whatever an opaque site later covered -- per fragment, and by the
 	// fixed-function hardware, rather than per rect pair on the CPU.
-	private static void BuildPrepass(PassBuild b)
+	private void BuildPrepass(PassBuild b)
 	{
 		int n = 0;
 		foreach (var op in b.Ops) { if (PrepassCover(op, b) != default) { n++; } }
 		if (n == 0) { return; }
-		var v = new float[n * 6 * 3];
+		// Pooled with the build's other vertex buffers: a fresh array per pass and frame was large-object garbage.
+		var verts = RentVerts();
+		var v = verts.Grow(n * 6 * 3);
 		int o = 0;
 		foreach (var op in b.Ops)
 		{
@@ -512,7 +514,7 @@ internal sealed unsafe partial class WebGpuFrame
 			v[o++] = c.Z; v[o++] = c.W; v[o++] = z;
 			v[o++] = c.X; v[o++] = c.W; v[o++] = z;
 		}
-		b.Prepass = v;
+		b.Prepass = verts;
 		b.PrepassVerts = n * 6;
 		StatPrepass += n;
 	}
@@ -1288,7 +1290,7 @@ internal sealed unsafe partial class WebGpuFrame
 		public VertBuf Solid, Rrect, Grad, Quad;
 		public float BasisOx, BasisOy, BasisW, BasisH, BasisScale;
 		/// <summary>The occlusion prepass' quads: 6 verts of (x, y, depth) per opaque cover.</summary>
-		public float[] Prepass;
+		public VertBuf Prepass;
 		public int PrepassVerts;
 		public Vector4 Bound;   // device rect every scissor stays within: a sheet slot, a damage region, else all of it
 		public Buffer* SolidBuf, RrectBuf, GradBuf, QuadBuf;
@@ -1476,7 +1478,7 @@ internal sealed unsafe partial class WebGpuFrame
 					pst.Enc.Pipe(_d.DepthPrepassPipe);
 					pst.Enc.Bg(0, b.PassBg);
 					pst.Enc.Scissor(px, py, pw, ph);
-					pst.Enc.Vb(pv, 0, (nuint)(b.Prepass.Length * sizeof(float)));
+					pst.Enc.Vb(pv, 0, (nuint)(b.Prepass.Count * sizeof(float)));
 					pst.Enc.Draw((uint)b.PrepassVerts, 0);
 				}
 			}
@@ -1507,6 +1509,12 @@ internal sealed unsafe partial class WebGpuFrame
 		ReturnVerts(b.Rrect);
 		ReturnVerts(b.Grad);
 		ReturnVerts(b.Quad);
+		if (b.Prepass is { } prepass)
+		{
+			ReturnVerts(prepass);
+			b.Prepass = null;
+			b.PrepassVerts = 0;
+		}
 	}
 
 	// The device rect the current build's scissors stay within (see PassBuild.Bound).

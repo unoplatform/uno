@@ -253,12 +253,19 @@ internal sealed unsafe partial class WebGpuFrame
 		return new PathCmd { Geometry = pc.Geometry, M = pm, Stroke = pc.Stroke, Join = pc.Join, Color = pc.Color, EvenOdd = pc.EvenOdd, BbMin = min, BbMax = max, Clip = cd };
 	}
 
-	private static ShadowCmd Under(ShadowCmd sh, in Matrix3x2 m, bool identity, in ClipData cd)
+	// EmitShadow only reads the command it is given, so a replayed shadow is placed in one reused instance rather than a
+	// new one per site and frame.
+	private ShadowCmd _underShadow;
+
+	private ShadowCmd Under(ShadowCmd sh, in Matrix3x2 m, bool identity, in ClipData cd)
 	{
 		var sm = identity ? sh.M : sh.M * m;
 		Geo.Bounds(sh.Geometry, sm, out var min, out var max);
 		var ss = identity ? 1f : new Vector2(m.M11, m.M12).Length();
-		return new ShadowCmd { Geometry = sh.Geometry, M = sm, BbMin = min, BbMax = max, EvenOdd = sh.EvenOdd, Color = sh.Color, SigmaX = sh.SigmaX * ss, SigmaY = sh.SigmaY * ss, Additive = sh.Additive, Clip = cd };
+		var u = _underShadow ??= new ShadowCmd();
+		u.Geometry = sh.Geometry; u.M = sm; u.BbMin = min; u.BbMax = max; u.EvenOdd = sh.EvenOdd; u.Color = sh.Color;
+		u.SigmaX = sh.SigmaX * ss; u.SigmaY = sh.SigmaY * ss; u.Additive = sh.Additive; u.Clip = cd;
+		return u;
 	}
 
 	// One textured quad: into the pass's shared quad buffer per frame, else into a buffer the recording owns.
@@ -297,7 +304,9 @@ internal sealed unsafe partial class WebGpuFrame
 	// the radial's unit-ellipse map absorbs the inverse, so the gradient stays aligned with its quad.
 	private void EmitGradient(GradientCmd gc, in Matrix3x2 m, bool identity, in ClipData cd, List<DrawOp> ops, OwnedResources owned = null)
 	{
-		var u = identity ? gc.Uniform : TransformedGradient(gc.Uniform, m);
+		var u = _gradientScratch;
+		GradientUniform.Unpack(gc.Uniform, u);
+		if (!identity) { TransformGradient(u, m); }
 		u[3] = _d.RampRow(u, (int)u[1]);
 		var gbg = owned is null ? _d.GradSlab.Rent(_d.GradBgl, u) : GradientBg(u, owned);
 		var (p0, p1, p2, p3) = identity ? (gc.P0, gc.P1, gc.P2, gc.P3) : (Map(gc.P0, m), Map(gc.P1, m), Map(gc.P2, m), Map(gc.P3, m));
@@ -312,13 +321,11 @@ internal sealed unsafe partial class WebGpuFrame
 			: DrawOp.Own(DrawKind.Gradient, Vbuf(dst, VertexStride.Quad, owned), count, gbg, cd, MakeClipBg(cd, owned)));
 	}
 
-	// Rent and GradientBg copy the uniform out at once, so one scratch serves every transformed gradient.
-	private float[] _gradientScratch = [];
+	// Rent and GradientBg copy the uniform out at once, so one scratch serves every gradient.
+	private readonly float[] _gradientScratch = new float[WebGpuDevice.GradientUniformBytes / 4];
 
-	private float[] TransformedGradient(float[] src, in Matrix3x2 m)
+	private void TransformGradient(float[] u, in Matrix3x2 m)
 	{
-		var u = _gradientScratch.Length == src.Length ? _gradientScratch : _gradientScratch = new float[src.Length];
-		src.CopyTo(u, 0);
 		var a = Map(new Vector2(u[4], u[5]), m); u[4] = a.X; u[5] = a.Y;
 		float dt = m.M11 * m.M22 - m.M21 * m.M12;
 		if (MathF.Abs(dt) < 1e-12f) { dt = dt < 0 ? -1e-12f : 1e-12f; }
@@ -328,7 +335,7 @@ internal sealed unsafe partial class WebGpuFrame
 			// Linear: the direction is a covector, so it moves by the inverse transpose.
 			float dx = u[6], dy = u[7];
 			u[6] = i00 * dx + i10 * dy; u[7] = i01 * dx + i11 * dy;
-			return u;
+			return;
 		}
 		// Radial: centre and focal are points; the unit-ellipse map M acts on device deltas, so it becomes M * m^-1.
 		int ob = WebGpuDevice.GradOriginBase;
@@ -336,7 +343,6 @@ internal sealed unsafe partial class WebGpuFrame
 		float m00 = u[6], m10 = u[7], m01 = u[ob + 2], m11 = u[ob + 3];
 		u[6] = m00 * i00 + m01 * i10; u[ob + 2] = m00 * i01 + m01 * i11;
 		u[7] = m10 * i00 + m11 * i10; u[ob + 3] = m10 * i01 + m11 * i11;
-		return u;
 	}
 
 	// ------------------------------------------------------------------------------------------- replayed recordings
