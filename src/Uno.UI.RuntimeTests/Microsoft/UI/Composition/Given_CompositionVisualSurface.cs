@@ -60,7 +60,7 @@ public class Given_CompositionVisualSurface
 	[TestMethod]
 	[RunsOnUIThread]
 	// WinUI's RenderTargetBitmap doesn't capture the SetElementChildVisual content.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27337")]
 	public async Task When_Brush_Opacity()
 	{
