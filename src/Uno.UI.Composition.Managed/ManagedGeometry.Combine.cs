@@ -43,7 +43,7 @@ internal sealed partial class ManagedGeometry
 						var r = MathF.Min(ar, br);
 						var bo = MathF.Min(ab, bb);
 						return r <= l || bo <= t
-							? new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero)
+							? Empty()
 							: RectGeometry(l, t, r, bo);
 					}
 				case GeometryCombineMode.Union:
@@ -84,7 +84,7 @@ internal sealed partial class ManagedGeometry
 		{
 			// A is empty: Union/Xor with B is B; Intersect and Difference (A minus B, A empty) are both empty.
 			return mode is GeometryCombineMode.Intersect or GeometryCombineMode.Difference
-				? new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero)
+				? Empty()
 				: b.AsSameRuleCopy(polysB);
 		}
 
@@ -92,7 +92,7 @@ internal sealed partial class ManagedGeometry
 		{
 			// B is empty: Intersect is empty; Union/Xor/Difference (A minus nothing) are all A.
 			return mode is GeometryCombineMode.Intersect
-				? new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero)
+				? Empty()
 				: a.AsSameRuleCopy(polysA);
 		}
 
@@ -101,7 +101,7 @@ internal sealed partial class ManagedGeometry
 		{
 			var outlines = t_outlines ??= new List<Vector2[]>();
 			outlines.Clear();
-			var result = new ManagedGeometry(Reassemble(scratch, Overlay(scratch, polysA, a.FillRule, polysB, b.FillRule, mode), outlines), GeometryFillRule.NonZero);
+			var result = Reassemble(scratch, Overlay(scratch, polysA, a.FillRule, polysB, b.FillRule, mode), outlines);
 			// The result is already a polygon on the snap grid, so it carries its own flattening: a silhouette
 			// unioned shape by shape is then never flattened again as the next union's operand. Both caches are
 			// read-only once set, so they share one array.
@@ -130,7 +130,7 @@ internal sealed partial class ManagedGeometry
 			switch (mode)
 			{
 				case GeometryCombineMode.Intersect:
-					return new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero);
+					return Empty();
 				case GeometryCombineMode.Difference:
 					return this;
 				default:
@@ -142,16 +142,17 @@ internal sealed partial class ManagedGeometry
 					{
 						return null;
 					}
-					var contours = new ManagedContour[Contours.Count + b.Contours.Count];
-					for (var i = 0; i < Contours.Count; i++)
+					var both = PathWriter.Rent();
+					foreach (var contour in Contours)
 					{
-						contours[i] = Contours[i];
+						both.AddContour(contour.Start, contour.Segments, contour.Closed);
 					}
-					for (var i = 0; i < b.Contours.Count; i++)
+					foreach (var contour in b.Contours)
 					{
-						contours[Contours.Count + i] = b.Contours[i];
+						both.AddContour(contour.Start, contour.Segments, contour.Closed);
 					}
-					return new ManagedGeometry(contours, FillRule);
+					GC.KeepAlive(b);
+					return both.ToGeometry(FillRule);
 			}
 		}
 
@@ -160,7 +161,7 @@ internal sealed partial class ManagedGeometry
 			return mode switch
 			{
 				GeometryCombineMode.Intersect => this,
-				GeometryCombineMode.Difference => new ManagedGeometry(Array.Empty<ManagedContour>(), GeometryFillRule.NonZero),
+				GeometryCombineMode.Difference => Empty(),
 				GeometryCombineMode.Union => b,
 				_ => null,
 			};
@@ -256,14 +257,14 @@ internal sealed partial class ManagedGeometry
 	private static ManagedGeometry RectGeometry(float left, float top, float right, float bottom)
 	{
 		var topLeft = new Vector2(left, top);
-		var segments = new[]
-		{
-			ManagedPathSegment.Line(new Vector2(right, top)),
-			ManagedPathSegment.Line(new Vector2(right, bottom)),
-			ManagedPathSegment.Line(new Vector2(left, bottom)),
-			ManagedPathSegment.Line(topLeft),
-		};
-		return new ManagedGeometry(new[] { new ManagedContour(topLeft, segments, closed: true) }, GeometryFillRule.NonZero);
+		var writer = PathWriter.Rent();
+		writer.BeginContour(topLeft);
+		writer.LineTo(new Vector2(right, top));
+		writer.LineTo(new Vector2(right, bottom));
+		writer.LineTo(new Vector2(left, bottom));
+		writer.LineTo(topLeft);
+		writer.EndContour(closed: true);
+		return writer.ToGeometry(GeometryFillRule.NonZero);
 	}
 
 	/// <summary>
@@ -273,7 +274,7 @@ internal sealed partial class ManagedGeometry
 	private static ManagedGeometry ClipToRect(ManagedGeometry g, float left, float top, float right, float bottom, float scale)
 	{
 		var polys = g.FlattenClosedPolygons(scale);
-		var contours = new List<ManagedContour>(polys.Length);
+		var contours = PathWriter.Rent();
 		foreach (var poly in polys)
 		{
 			// FlattenClosedPolygons may repeat the start as the last point; clip on the distinct ring.
@@ -286,17 +287,17 @@ internal sealed partial class ManagedGeometry
 			var clipped = ClipRingToRect(poly, length, left, top, right, bottom);
 			if (clipped.Count >= 3)
 			{
-				var segments = new ManagedPathSegment[clipped.Count];
+				contours.BeginContour(clipped[0]);
 				for (var i = 1; i < clipped.Count; i++)
 				{
-					segments[i - 1] = ManagedPathSegment.Line(clipped[i]);
+					contours.LineTo(clipped[i]);
 				}
-				segments[clipped.Count - 1] = ManagedPathSegment.Line(clipped[0]);
-				contours.Add(new ManagedContour(clipped[0], segments, closed: true));
+				contours.LineTo(clipped[0]);
+				contours.EndContour(closed: true);
 			}
 		}
 
-		return new ManagedGeometry(contours, g.FillRule);
+		return contours.ToGeometry(g.FillRule);
 	}
 
 	private enum RectEdge
@@ -384,7 +385,7 @@ internal sealed partial class ManagedGeometry
 	// NonZero would fill the holes of an EvenOdd shape (every rounded border ring is one).
 	private ManagedGeometry AsSameRuleCopy(Vector2[][] polygons)
 	{
-		var contours = new List<ManagedContour>(polygons.Length);
+		var contours = PathWriter.Rent();
 		foreach (var poly in polygons)
 		{
 			if (poly.Length < 2)
@@ -392,16 +393,15 @@ internal sealed partial class ManagedGeometry
 				continue;
 			}
 
-			var segments = new ManagedPathSegment[poly.Length - 1];
+			contours.BeginContour(poly[0]);
 			for (var i = 1; i < poly.Length; i++)
 			{
-				segments[i - 1] = ManagedPathSegment.Line(poly[i]);
+				contours.LineTo(poly[i]);
 			}
-
-			contours.Add(new ManagedContour(poly[0], segments, closed: true));
+			contours.EndContour(closed: true);
 		}
 
-		return new ManagedGeometry(contours, FillRule);
+		return contours.ToGeometry(FillRule);
 	}
 
 	// Snapped-polygon flattening, cached: the geometry is immutable and Combine flattens both operands on
@@ -448,6 +448,7 @@ internal sealed partial class ManagedGeometry
 			}
 		}
 
+		GC.KeepAlive(_block);
 		var polygons = result.ToArray();
 		result.Clear();
 		_flattenedSnapped = new FlattenedAt<Vector2[][]>(scale, polygons);
@@ -464,7 +465,7 @@ internal sealed partial class ManagedGeometry
 		=> new(MathF.Round(p.X * SnapScale) / SnapScale, MathF.Round(p.Y * SnapScale) / SnapScale);
 
 	/// <summary>Walks kept directed edges back into closed contours, matching endpoints by snapped key.</summary>
-	private static List<ManagedContour> Reassemble(OverlayScratch s, List<(Vector2 A, Vector2 B)> edges, List<Vector2[]> outlines)
+	private static ManagedGeometry Reassemble(OverlayScratch s, List<(Vector2 A, Vector2 B)> edges, List<Vector2[]> outlines)
 	{
 		var bySource = s.BySource;
 		var used = s.Used(edges.Count);
@@ -485,7 +486,7 @@ internal sealed partial class ManagedGeometry
 			list.Add(i);
 		}
 
-		var contours = new List<ManagedContour>();
+		var contours = PathWriter.Rent();
 		for (var start = 0; start < edges.Count; start++)
 		{
 			if (used[start])
@@ -508,13 +509,12 @@ internal sealed partial class ManagedGeometry
 
 			if (loop.Count >= 3)
 			{
-				var segments = new ManagedPathSegment[loop.Count - 1];
+				contours.BeginContour(loop[0]);
 				for (var i = 1; i < loop.Count; i++)
 				{
-					segments[i - 1] = ManagedPathSegment.Line(loop[i]);
+					contours.LineTo(loop[i]);
 				}
-
-				contours.Add(new ManagedContour(loop[0], segments, closed: true));
+				contours.EndContour(closed: true);
 				var outline = new Vector2[loop[^1] == loop[0] ? loop.Count : loop.Count + 1];
 				loop.CopyTo(outline);
 				outline[^1] = loop[0];
@@ -522,7 +522,7 @@ internal sealed partial class ManagedGeometry
 			}
 		}
 
-		return contours;
+		return contours.ToGeometry(GeometryFillRule.NonZero);
 	}
 
 	private static int TakeNext(Dictionary<(int, int), List<int>> bySource, bool[] used, (int, int) key)
