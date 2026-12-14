@@ -11,8 +11,8 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 /// </summary>
 /// <remarks>
 /// TODO Uno: WinUI implements the theme animations as dynamic timelines (CDynamicTimeline) that generate their child
-/// animations from the theme, animating (UIElement.TransitionTarget).Opacity. Here it animates the stand-in
-/// UIElement.TransitionTargetOpacity to 0 with the default animation duration, leaving Opacity to the storyboard.
+/// animations from the theme. Here it animates the Opacity of the element's TransitionTarget to 0 with the default
+/// animation duration, leaving UIElement.Opacity to the storyboard.
 /// </remarks>
 public partial class FadeOutThemeAnimation : Timeline
 {
@@ -47,13 +47,20 @@ public partial class FadeOutThemeAnimation : Timeline
 
 	internal override void OnBegin()
 	{
-		if (!string.IsNullOrEmpty(TargetName)
-			&& (NameScope.GetNameScope(this)?.FindName(TargetName) ?? ResolveName(TargetName, GetTimingParent())) is DependencyObject target)
+		// If ThemeAnimation's TargetName is not set, get its Storyboard.TargetName core attached property.
+		var targetName = string.IsNullOrEmpty(TargetName) ? Storyboard.GetTargetName(this) : TargetName;
+
+		var target = string.IsNullOrEmpty(targetName)
+			? null
+			: (NameScope.GetNameScope(this)?.FindName(targetName) ?? ResolveName(targetName, GetTimingParent())) as DependencyObject;
+
+		// UIElement.TransitionTarget is not a DP, so the animation targets the TransitionTarget itself.
+		if ((target ?? Target) is UIElement element)
 		{
-			Target = target;
+			Target = element.TransitionTarget ??= new TransitionTarget();
 		}
 
-		SetTargetProperty(UIElement.TransitionTargetOpacityProperty);
+		SetTargetProperty(TransitionTarget.OpacityProperty);
 
 		base.OnBegin();
 	}
@@ -63,14 +70,14 @@ public partial class FadeOutThemeAnimation : Timeline
 
 	private protected override void GetAnimationBaseValue()
 	{
-		if (GetResolvedTargetObject()?.GetValue(UIElement.TransitionTargetOpacityProperty) is double value)
+		if (GetResolvedTargetObject()?.GetValue(TransitionTarget.OpacityProperty) is double value)
 		{
 			m_vBaseValue = (float)value;
 		}
 	}
 
 	private protected override bool FindIndependentAnimationTargetsRecursive(DependencyObject pTargetObject, DependencyObject? pSender, List<DependencyObject>? pIATargets)
-		=> DoubleAnimation.FindIndependentAnimationTargetsRecursive(this, UIElement.TransitionTargetOpacityProperty, pTargetObject, pSender, pIATargets);
+		=> DoubleAnimation.FindIndependentAnimationTargetsRecursive(this, TransitionTarget.OpacityProperty, pTargetObject, pSender, pIATargets);
 
 	private protected override void ValueAssign(AssignmentOperand destOperand, AssignmentOperand sourceOperand)
 		=> GetInternalOperand(destOperand) = GetInternalOperand(sourceOperand);

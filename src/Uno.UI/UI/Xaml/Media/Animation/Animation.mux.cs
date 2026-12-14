@@ -840,7 +840,25 @@ partial class Timeline
 			ReturnParentItems(parentItems);
 		}
 
-		// TODO Uno: TransitionTarget is not ported, so the TransitionTarget exception does not apply.
+		//
+		// If the animation target is rooted in a TransitionTarget, consider it independent. The case we want to allow is a
+		// standalone TransitionTarget that isn't publicly associated with a UIElement, which is used by windowed popups.
+		// Note that we make this check on the way back down the chain of recursive calls. We don't want to short circuit on
+		// the way up the tree because we still want to find and notify the animating UIElement if one exists.
+		//
+		// Note that we can also put this logic in the loop above, effectively allowing TransitionTargets to be considered
+		// independent and continuing on to check the rest of the parents. In practice since TransitionTargets are internal
+		// objects, the only animations that target things inside them are internally generated animations, which we assume
+		// to be independent without making further checks.
+		//
+		if (!isIndependentAnimation && pTargetObject is TransitionTarget)
+		{
+			isIndependentAnimation = true;
+
+			// The animation types are handled at the UIElement level, not the DO level.
+			// Target DOs of other types just get a generic notification that it is being independently animated.
+			pIATargets?.Add(pTargetObject);
+		}
 
 		pIsIndependentAnimation = isIndependentAnimation;
 	}
