@@ -71,7 +71,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23884")]
 		public void VerifySelectionFlyoutPropagates()
 		{
@@ -102,7 +102,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/6908")]
 		// On Windows the regional format comes from GetUserDefaultLocaleName, which CurrentCulture does not override.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaIslands)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.Islands)]
 		public void VerifyDefaultNumberFormatterUsesRegionalSettings()
 		{
 			RunOnUIThread.Execute(() =>
