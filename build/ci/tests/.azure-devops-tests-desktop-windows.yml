@@ -12,46 +12,24 @@ jobs:
 ## Windows
 ##
 
-- job: Skia_Windows_Screenshot_Tests
-  displayName: 'Snapshot Tests'
-  timeoutInMinutes: 60
-  cancelTimeoutInMinutes: 0
-
-  pool:
+- template: .azure-devops-tests-desktop-windows-snapshots.yml
+  parameters:
+    jobName: Skia_Windows_Screenshot_Tests
+    displayName: 'Snapshot Tests'
+    renderer: Skia
+    platform: skia-windows
     vmImage: ${{ parameters.vmImage }}
-
-  variables:
-    SamplesAppArtifactName: samplesapp-desktop-skia
-    SamplesAppArtifactPath: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
 
-  steps:
-  - checkout: none
-
-  - task: DownloadPipelineArtifact@2
-    displayName: Downloading $(SamplesAppArtifactName)
-    inputs:
-      artifact: $(SamplesAppArtifactName)
-      path: $(build.sourcesdirectory)/build/$(SamplesAppArtifactName)
-
-  - template: ../templates/dotnet-install.yml
-    parameters:
-      haveCheckout: false
-
-  - script: |
-        cd $(SamplesAppArtifactPath)
-        dotnet SamplesApp.dll --auto-screenshots=$(build.artifactstagingdirectory)/screenshots/skia-windows-screenshots
-
-    displayName: Run Snapshot Tests
-
-  - task: PublishBuildArtifacts@1
-    condition: always()
-    retryCountOnTaskFailure: 3
-    inputs:
-      PathtoPublish: $(build.artifactstagingdirectory)
-      ArtifactName: screenshot-tests-results
-      ArtifactType: Container
+- template: .azure-devops-tests-desktop-windows-snapshots.yml
+  parameters:
+    jobName: Skia_Windows_WebGpu_Screenshot_Tests
+    displayName: 'WebGPU Snapshot Tests'
+    renderer: WebGPU
+    platform: webgpu-windows
+    # Matches the WebGPU runtime tests' image, where lavapipe is validated.
+    vmImage: 'windows-2025'
+    XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
 
 - job: Skia_Windows_Runtime_Tests_Build
   displayName: 'Skia Runtime Tests'
@@ -103,10 +81,11 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Windows Skia Runtime Tests'
+      testRunTitle: 'Windows (JIT) Skia Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1
@@ -145,8 +124,8 @@ jobs:
   displayName: 'WebGPU Runtime Tests'
   timeoutInMinutes: 60
   cancelTimeoutInMinutes: 0
-  # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1); master runs it always.
-  condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))
+  # Every pull request runs the whole suite here: the other targets' WebGPU lanes run only when it touches WebGPU, and
+  # then only the tests that reach platform code (PlatformTestScope).
 
   pool:
     vmImage: 'windows-2025'
@@ -161,8 +140,6 @@ jobs:
     UNO_TEST_RESULT_LABEL: -webgpu
     # Vulkan only, so a missing lavapipe fails the run instead of quietly falling back to WARP.
     UNO_WEBGPU_BACKENDS: vulkan
-    LavapipeMesaVersion: '26.2.4'
-    VulkanRuntimeVersion: '1.4.363.0'
 
     XAML_FLAVOR_BUILD: ${{ parameters.XAML_FLAVOR_BUILD }}
 
@@ -195,30 +172,7 @@ jobs:
       dotnet build -c Debug
     displayName: Build HR dependencies
 
-  - pwsh: |
-      $ErrorActionPreference = 'Stop'
-      $dir = "$(Agent.TempDirectory)\lavapipe"
-      New-Item -ItemType Directory -Force $dir | Out-Null
-      Invoke-WebRequest -Uri "https://github.com/pal1000/mesa-dist-win/releases/download/$(LavapipeMesaVersion)/mesa3d-$(LavapipeMesaVersion)-release-msvc.7z" -OutFile "$dir\mesa.7z"
-      & "$env:ProgramFiles\7-Zip\7z.exe" x -y "-o$dir" "$dir\mesa.7z" "x64\vulkan_lvp.dll" "x64\lvp_icd.x86_64.json" | Out-Null
-      Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/$(VulkanRuntimeVersion)/windows/vulkan-runtime-components.zip?u=" -OutFile "$dir\vkrt.zip"
-      Expand-Archive "$dir\vkrt.zip" -DestinationPath "$dir\vkrt" -Force
-      $rt = (Get-ChildItem "$dir\vkrt" -Directory | Select-Object -First 1).FullName
-
-      # A GPU-less image need not have a Vulkan loader: put this one on the PATH, where wgpu's load of vulkan-1.dll finds it.
-      Write-Host "##vso[task.prependpath]$rt\x64"
-
-      # Registered, not pointed at through VK_DRIVER_FILES: the agent runs elevated, and the loader ignores its
-      # environment overrides in an elevated process.
-      $icd = "$dir\x64\lvp_icd.x86_64.json"
-      $drivers = "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers"
-      New-Item -Path $drivers -Force | Out-Null
-      New-ItemProperty -Path $drivers -Name $icd -PropertyType DWord -Value 0 -Force | Out-Null
-
-      $summary = & "$rt\x64\vulkaninfo.exe" --summary 2>&1 | Out-String
-      Write-Host $summary
-      if ($summary -notmatch 'llvmpipe') { throw "lavapipe did not register as a Vulkan device." }
-    displayName: Install Mesa lavapipe
+  - template: ../templates/windows-install-lavapipe.yml
 
   - pwsh: build/test-scripts/run-windows-skia-runtime-tests.ps1
     displayName: Run WebGPU Runtime Tests
@@ -226,10 +180,11 @@ jobs:
   - task: PublishTestResults@2
     condition: always()
     inputs:
-      testRunTitle: 'Windows WebGPU Runtime Tests'
+      testRunTitle: 'Windows (JIT) WebGPU Runtime Tests'
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/skia-windows-webgpu-runtime-tests-results.xml'
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1

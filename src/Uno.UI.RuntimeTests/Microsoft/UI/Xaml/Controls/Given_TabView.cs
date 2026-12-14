@@ -15,11 +15,12 @@ using Private.Infrastructure;
 using Uno.Extensions;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.UI.DevTools.Input;
+using Uno.UI.Extensions;
 
 using TabView = Microsoft.UI.Xaml.Controls.TabView;
 using TabViewItem = Microsoft.UI.Xaml.Controls.TabViewItem;
 
-using static Uno.UI.Extensions.ViewExtensions;
+using static Uno.UI.Extensions.VisualTreeExtensions;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls;
@@ -188,7 +189,7 @@ public class Given_TabView
 #endif
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Leading_Item_Removed()
 	{
 		var source = new ObservableCollection<int>(Enumerable.Range(0, 100));
@@ -214,7 +215,7 @@ public class Given_TabView
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Tab_Removed()
 	{
 		var SUT = new TabView
@@ -265,7 +266,7 @@ public class Given_TabView
 
 	[TestMethod]
 	// On WinUI the data item crosses into native XAML, whose reference tracking keeps it past a managed GC.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_TabItemsSource_Item_Removed_Then_Collected()
 	{
 		var source = new ObservableCollection<TabLeakData> { new() { Header = "Tab 2" } };
@@ -480,7 +481,7 @@ public class Given_TabView
 		var closeButton1 = (Button)tabviewItem1.GetTemplateChild("CloseButton");
 
 		var buttonLabel1 =
-		((ContentPresenter)closeButton1.GetTemplateChild("ContentPresenter")).FindFirstChild<ImplicitTextBlock>();
+		((ContentPresenter)closeButton1.GetTemplateChild("ContentPresenter")).FindFirstDescendant<ImplicitTextBlock>();
 
 		Assert.IsGreaterThan(0, buttonLabel1.ActualWidth, "TabViewItem Button for index 0 should have a non-zero width.");
 		Assert.IsGreaterThan(0, buttonLabel1.ActualHeight, "TabViewItem Button  for index 0 should have a non-zero height.");

@@ -123,7 +123,7 @@ namespace UITests.Microsoft_UI_Xaml_Controls.InfoBadgeTests
 		private ImageIconSource MakeImageIcon()
 		{
 			ImageIconSource iconSource = new ImageIconSource();
-			var uri = new Uri("https://raw.githubusercontent.com/DiemenDesign/LibreICONS/master/svg-color/libre-camera-panorama.svg");
+			var uri = new Uri("https://uno-assets.platform.uno/tests/images/libre-camera-panorama.svg");
 			iconSource.ImageSource = new SvgImageSource(uri);
 			iconSource.Foreground = iconForegroundBrush;
 			return iconSource;

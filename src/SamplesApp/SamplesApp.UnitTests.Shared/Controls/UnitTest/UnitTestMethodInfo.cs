@@ -24,6 +24,7 @@ internal record UnitTestMethodInfo
 
 	public UnitTestMethodInfo(Type testClassType, MethodInfo method)
 	{
+		TestClassType = testClassType;
 		Method = method;
 		RunsOnUIThread = typeof(SamplesApp.UITests.SampleControlUITestBase).IsAssignableFrom(testClassType) ||
 			HasCustomAttribute<RunsOnUIThreadAttribute>(method) ||
@@ -63,6 +64,11 @@ internal record UnitTestMethodInfo
 	public string Name => Method.Name;
 
 	public MethodInfo Method { get; }
+
+	public Type TestClassType { get; }
+
+	public bool IsInScope(UnitTestEngineConfig config)
+		=> !config.IsPlatformScope || PlatformTestScope.RunsOnPlatformTargets(TestClassType, Method);
 
 	public bool RequiresFullWindow { get; }
 
