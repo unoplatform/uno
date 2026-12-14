@@ -55,6 +55,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private CompositionClip? _transitionClip;
 	private Vector2 _anchorPoint = Vector2.Zero; // Backing for scroll offsets
 	private int _zIndex;
+	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
@@ -445,6 +446,26 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			if (_zIndex != value)
 			{
 				SetProperty(ref _zIndex, value);
+				if (Parent is ContainerVisual containerVisual)
+				{
+					containerVisual.IsChildrenRenderOrderDirty = true;
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Drawn after its siblings, whatever their <see cref="ZIndex"/>, as WinUI draws an element's child visual over its
+	/// child elements.
+	/// </summary>
+	internal bool IsDrawnLast
+	{
+		get => _isDrawnLast;
+		set
+		{
+			if (_isDrawnLast != value)
+			{
+				_isDrawnLast = value;
 				if (Parent is ContainerVisual containerVisual)
 				{
 					containerVisual.IsChildrenRenderOrderDirty = true;
