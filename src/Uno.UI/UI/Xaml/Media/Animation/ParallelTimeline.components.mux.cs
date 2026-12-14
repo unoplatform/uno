@@ -9,8 +9,8 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 partial class Storyboard
 {
 #if !HAS_UNO
-	// TODO Uno: NOT PORTED - the destructor, AttachDCompAnimations, AttachDCompAnimationInstancesToTarget,
-	// DetachDCompAnimationInstancesFromTarget, ResolvePendingDCompAnimationOperationsRecursive,
+	// TODO Uno: NOT PORTED - the destructor, AttachDCompAnimations, AddPendingDCompPause, AddPendingDCompResume,
+	// AddPendingDCompSeek, ResolvePendingDCompAnimationOperationsRecursive,
 	// ClearPendingDCompAnimationOperationsRecursive, SeekDCompAnimationInstances, PauseDCompAnimationsOnSuspend,
 	// ResumeDCompAnimationsOnResume, ReleaseDCompResources, MakeCompositionAnimationVirtual,
 	// DetachDCompCompletedHandlerOnStop and UpdateIsWaitingForDCompAnimationCompleted: composition animations.

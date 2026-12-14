@@ -179,6 +179,8 @@ internal static class DynamicTransitionStoryboardGenerator
 
 		switch (setter.Value)
 		{
+			// TODO Uno specific: the base value has to be of the type of the setter's value; WinUI hands it to the property
+			// system as it is.
 			case float or double when value is double baseValue:
 				newTimeline = new DoubleAnimation { To = baseValue };
 				break;
@@ -204,7 +206,7 @@ internal static class DynamicTransitionStoryboardGenerator
 
 #if !HAS_UNO
 	// TODO Uno: NOT PORTED - ApplyTransformOrginWorkaround (lines 434-501 of DynamicTransitionStoryboardGenerator.cpp):
-	// it only applies to TransitionTarget.TransformOrigin, and TransitionTarget is not ported.
+	// it only applies to a dependent TransitionTarget.TransformOrigin animation, which only a CDynamicTimeline produces.
 #endif
 
 	private static void SetEasingFunction(Timeline timeline, EasingFunctionBase easingFunction)

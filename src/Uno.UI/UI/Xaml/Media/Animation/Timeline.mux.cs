@@ -65,6 +65,10 @@ partial class Timeline
 		if (m_rSpeedRatio <= 0.0f)
 		{
 			m_rSpeedRatio = 1.0f;
+#if HAS_UNO
+			// TODO Uno specific: m_rSpeedRatio is the storage of the property in WinUI, so the property reads 1 as well.
+			SpeedRatio = 1.0;
+#endif
 			throw new ArgumentException("SpeedRatio must be greater than zero.");
 		}
 	}

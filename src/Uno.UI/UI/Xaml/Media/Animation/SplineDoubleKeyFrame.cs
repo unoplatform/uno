@@ -12,6 +12,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public SplineDoubleKeyFrame()
 			: base()
 		{
+			// CSplineDoubleKeyFrame::Create
+			KeySpline = new KeySpline();
 		}
 
 		/// <summary>
@@ -21,6 +23,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public SplineDoubleKeyFrame(double value)
 			: base(value)
 		{
+			KeySpline = new KeySpline();
 		}
 
 		/// <summary>
@@ -31,6 +34,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		public SplineDoubleKeyFrame(double value, KeyTime keyTime)
 			: base(value, keyTime)
 		{
+			KeySpline = new KeySpline();
 		}
 
 		/// <summary>

@@ -43,6 +43,8 @@ public partial class FadeInThemeAnimation : Timeline
 
 	internal override bool IsAnimation() => true;
 
+	private protected override Type? AnimatedPropertyType => typeof(double);
+
 	private protected override bool IsToDefault => false;
 
 	internal override void OnBegin()

@@ -67,7 +67,8 @@ partial class DeferredAnimationOperation
 				}
 			default:
 				{
-					throw new InvalidOperationException();
+					global::System.Diagnostics.Debug.Fail("Unknown deferred operation");
+					break;
 				}
 		}
 	}

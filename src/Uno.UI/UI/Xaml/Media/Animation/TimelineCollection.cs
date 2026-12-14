@@ -32,12 +32,32 @@ public sealed partial class TimelineCollection : DependencyObjectCollection<Time
 	// CTimingCollection::RemoveAt ignores the removal while the storyboard runs.
 	private protected override bool CanRemoveItems() => _timingOwner?.CanBeModified() ?? true;
 
-	// A timeline belongs to a single timing parent, like any element associated with a collection (CDOCollection).
+	// CTimelineCollection::Append
 	private protected override void ValidateItem(Timeline item)
 	{
-		if (_timingOwner is not null && item.GetTimingParent() is { } timingParent && timingParent != _timingOwner)
+		if (_timingOwner is null)
 		{
-			throw new InvalidOperationException("Element is already the child of another element.");
+			return;
+		}
+
+		// A timeline belongs to a single timing parent, like any element associated with a collection (CDOCollection).
+		if (item.GetTimingParent() is not null)
+		{
+			throw new ArgumentException("Element is already the child of another element.");
+		}
+
+		CycleCheck(item);
+	}
+
+	// Checks if adding the timeline would form a cycle in the timing tree.
+	private void CycleCheck(Timeline pObject)
+	{
+		for (var pParent = _timingOwner; pParent is not null; pParent = pParent.GetTimingParent())
+		{
+			if (pParent == pObject)
+			{
+				throw new ArgumentException("A timeline cannot be its own timing ancestor.");
+			}
 		}
 	}
 
@@ -47,6 +67,7 @@ public sealed partial class TimelineCollection : DependencyObjectCollection<Time
 		d.SetTimingParent(_timingOwner);
 	}
 
+	// TODO Uno specific: the timing parent stands for the association WinUI clears when an object leaves a collection.
 	private protected override void OnRemoved(Timeline d)
 	{
 		base.OnRemoved(d);

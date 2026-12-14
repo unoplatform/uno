@@ -9,7 +9,7 @@ namespace Microsoft.UI.Xaml.Media.Animation;
 partial class Storyboard
 {
 #if !HAS_UNO
-	// TODO Uno: NOT PORTED - PauseDCompAnimationsOnSuspend, ResumeDCompAnimationsOnResume and MakeCompositionAnimationVirtual:
+	// TODO Uno: NOT PORTED - SynchronizeDCompAnimationAfterResume, FireDCompAnimationCompleted and MakeCompositionAnimationVirtual:
 	// composition animations.
 #endif
 

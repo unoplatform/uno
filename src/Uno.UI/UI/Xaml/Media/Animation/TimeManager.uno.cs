@@ -43,7 +43,8 @@ partial class TimeManager
 	/// </summary>
 	private void TickFrame(double frameTimeInSeconds)
 	{
-		_lastFrameTimeInSeconds = frameTimeInSeconds;
+		// A tick outside of a frame may have moved the clock past the time of this frame.
+		_lastFrameTimeInSeconds = Math.Max(frameTimeInSeconds, _lastFrameTimeInSeconds);
 		_hasTickedThisFrame = true;
 		FrameTickCount++;
 
@@ -72,6 +73,11 @@ partial class TimeManager
 			_hasTickedThisFrame = false;
 			Tick(newTimelinesOnly: true, GetFrameScheduler());
 		}
+		else if (m_pTimelineListHead != m_pTimelinePreviousHead)
+		{
+			// A layout pass without a frame tick before it: the clock is the one of an earlier frame.
+			TickNewTimelines();
+		}
 	}
 
 	/// <summary>
@@ -79,8 +85,14 @@ partial class TimeManager
 	/// </summary>
 	internal void TickNewTimelines()
 	{
-		// Outside of a frame the last frame time is stale: the timelines would begin in the past.
-		_lastFrameTimeInSeconds = GetCurrentClockTimeInSeconds();
+		// Outside of a frame the last tick time is stale: the timelines would begin in the past.
+		EnsureTimeStarted();
+		_lastFrameTimeInSeconds = Math.Max(GetCurrentClockTimeInSeconds(), _lastFrameTimeInSeconds);
+		if (!m_lockTimeToZero)
+		{
+			m_rLastTickTime = _lastFrameTimeInSeconds - m_rTimeStarted;
+		}
+
 		Tick(newTimelinesOnly: true, GetFrameScheduler());
 	}
 
