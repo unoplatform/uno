@@ -1453,6 +1453,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				//m_tpPopup.VerticalOffset = verticalOffset;
 			}
 
+			// Uno TODO: WinUI first restores the original placement when the presenter is still off-screen after accounting for the exclusion rect.
+			// That step is only meaningful with ExclusionRect, which isn't supported yet.
 			// Now we'll nudge the popup into view, as long as it fits in the available area
 			if (presenterSize.Width <= availableWindowRect.Width)
 			{
