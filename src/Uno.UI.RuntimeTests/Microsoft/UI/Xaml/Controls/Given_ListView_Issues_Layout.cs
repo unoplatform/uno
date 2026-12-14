@@ -793,4 +793,44 @@ public class Given_ListView_Issues_Layout
 
 		Assert.AreEqual("Item 4", containers[4]!.Content);
 	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno.toolkit.ui/issues/1065")]
+	public async Task When_GridView_Measured_With_Unbounded_Height_Then_It_Grows_To_Its_Content_And_Does_Not_Scroll()
+	{
+		// What an auto-sized stacking parent (StackPanel, AutoLayout Hug) does: it offers the child infinite height.
+		GridView grid = new()
+		{
+			ItemsSource = Strings(60),
+			ItemTemplate = Template("<Border Width='100' Height='100'><TextBlock Text='{Binding}' /></Border>"),
+		};
+		StackPanel parent = new() { Width = 400, Height = 300, Children = { grid } };
+		await Load(parent);
+
+		var sv = GetScrollViewer(grid);
+		Assert.IsGreaterThan(parent.Height, grid.ActualHeight, "The GridView grows past the constrained parent");
+		Assert.AreEqual(0, sv.ScrollableHeight, Tolerance, "A GridView offered unbounded height has nothing to scroll");
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno.toolkit.ui/issues/1065")]
+	public async Task When_GridView_Given_Finite_Height_Inside_Auto_Sized_Parent_Then_It_Scrolls()
+	{
+		// A fixed height (AutoLayout "Fixed", or a stretched child with a bounded slot) restores scrolling.
+		GridView grid = new()
+		{
+			Height = 300,
+			ItemsSource = Strings(60),
+			ItemTemplate = Template("<Border Width='100' Height='100'><TextBlock Text='{Binding}' /></Border>"),
+		};
+		StackPanel parent = new() { Width = 400, Children = { grid } };
+		await Load(parent);
+
+		var sv = GetScrollViewer(grid);
+		Assert.AreEqual(300, grid.ActualHeight, Tolerance);
+		Assert.IsGreaterThan(0, sv.ScrollableHeight, "Content is larger than the viewport");
+		await ChangeViewAndWait(sv, sv.ScrollableHeight);
+		Assert.AreEqual(sv.ScrollableHeight, sv.VerticalOffset, Tolerance);
+		Assert.IsNotNull(grid.ContainerFromIndex(59), "The last item is realized after scrolling to the end");
+	}
 }
