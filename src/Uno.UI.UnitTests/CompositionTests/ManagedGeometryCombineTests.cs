@@ -169,6 +169,77 @@ public class ManagedGeometryCombineTests
 		Assert.IsTrue(result.FillContains(new Vector2(230, 100)));
 	}
 
+	[TestMethod]
+	public void When_Combine_Result_Is_An_Operand_Twice_Then_Both_Results_Hold()
+	{
+		var union = Rect(0, 0, 100, 100).Combine(Triangle(50, 50, 100), GeometryCombineMode.Union);
+		var cut = Rect(40, 40, 40, 40);
+
+		var inside = union.Combine(cut, GeometryCombineMode.Intersect);
+		var outside = union.Combine(cut, GeometryCombineMode.Difference);
+		var again = union.Combine(cut, GeometryCombineMode.Intersect);
+
+		Assert.IsTrue(inside.FillContains(new Vector2(60, 60)));
+		Assert.IsFalse(inside.FillContains(new Vector2(10, 10)));
+		Assert.IsTrue(outside.FillContains(new Vector2(10, 10)));
+		Assert.IsFalse(outside.FillContains(new Vector2(60, 60)));
+		Assert.AreEqual(inside.Bounds, again.Bounds, "Reusing an operand must not change what it combines to.");
+		Assert.IsTrue(union.FillContains(new Vector2(120, 60)), "The operand keeps its own fill after being combined.");
+		Assert.IsTrue(union.FillContains(new Vector2(10, 10)));
+	}
+
+	[TestMethod]
+	public void When_Shapes_Only_Touch_Then_Union_Fills_Both()
+	{
+		var union = Rect(0, 0, 50, 50).Combine(Rect(50, 0, 50, 50), GeometryCombineMode.Union);
+
+		Assert.IsTrue(union.FillContains(new Vector2(25, 25)));
+		Assert.IsTrue(union.FillContains(new Vector2(75, 25)));
+		Assert.IsTrue(union.FillContains(new Vector2(50, 25)), "The shared edge is inside the union.");
+	}
+
+	[TestMethod]
+	public void When_Apart_Shapes_Have_Different_Fill_Rules_Then_Union_Keeps_Each_Fill()
+	{
+		var ring = Primitive(b =>
+		{
+			b.FillRule = GeometryFillRule.EvenOdd;
+			b.AddRectangle(new Windows.Foundation.Rect(0, 0, 100, 100));
+			b.AddRectangle(new Windows.Foundation.Rect(20, 20, 60, 60));
+		});
+
+		var union = ring.Combine(Rect(200, 0, 50, 50), GeometryCombineMode.Union);
+
+		Assert.IsTrue(union.FillContains(new Vector2(10, 10)));
+		Assert.IsFalse(union.FillContains(new Vector2(50, 50)), "The ring's hole stays empty.");
+		Assert.IsTrue(union.FillContains(new Vector2(225, 25)));
+	}
+
+	[TestMethod]
+	public void When_Xor_Of_Shapes_Apart_Then_Both_Are_Filled()
+	{
+		var xor = Triangle(0, 0, 10).Combine(Triangle(50, 50, 10), GeometryCombineMode.Xor);
+
+		Assert.IsTrue(xor.FillContains(new Vector2(2, 2)));
+		Assert.IsTrue(xor.FillContains(new Vector2(52, 52)));
+		Assert.IsFalse(xor.FillContains(new Vector2(30, 30)));
+	}
+
+	[TestMethod]
+	public void When_Rect_Contains_The_Other_Then_Rect_As_Receiver_Intersects_To_It_And_Subtracts_It()
+	{
+		var clip = Rect(0, 0, 100, 100);
+		var triangle = Triangle(10, 10, 20);
+
+		var intersect = clip.Combine(triangle, GeometryCombineMode.Intersect);
+		Assert.IsTrue(intersect.FillContains(new Vector2(12, 12)));
+		Assert.IsFalse(intersect.FillContains(new Vector2(80, 80)), "Intersect is the shape, not the rect.");
+
+		var difference = clip.Combine(triangle, GeometryCombineMode.Difference);
+		Assert.IsFalse(difference.FillContains(new Vector2(12, 12)), "The shape is cut out of the rect.");
+		Assert.IsTrue(difference.FillContains(new Vector2(80, 80)));
+	}
+
 	private static IGeometry Primitive(System.Action<IPrimitiveGeometryBuilder> build)
 	{
 		var builder = _factory.CreatePrimitiveGeometryBuilder();

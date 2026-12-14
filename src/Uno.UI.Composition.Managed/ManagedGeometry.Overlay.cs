@@ -27,7 +27,7 @@ internal sealed partial class ManagedGeometry
 	/// The boundary of `polysA` combined with `polysB`, as directed edges with the fill on their left. The list is the
 	/// thread's scratch: read it before the next combine on this thread.
 	/// </summary>
-	private static List<(Vector2 A, Vector2 B)> Overlay(OverlayScratch s, List<Vector2[]> polysA, GeometryFillRule ruleA, List<Vector2[]> polysB, GeometryFillRule ruleB, GeometryCombineMode mode)
+	private static List<(Vector2 A, Vector2 B)> Overlay(OverlayScratch s, Vector2[][] polysA, GeometryFillRule ruleA, Vector2[][] polysB, GeometryFillRule ruleB, GeometryCombineMode mode)
 	{
 		var edges = s.Edges;
 		AddEdges(edges, polysA, inB: false);
@@ -73,7 +73,7 @@ internal sealed partial class ManagedGeometry
 		return boundary;
 	}
 
-	private static void AddEdges(List<GridEdge> edges, List<Vector2[]> polys, bool inB)
+	private static void AddEdges(List<GridEdge> edges, Vector2[][] polys, bool inB)
 	{
 		foreach (var poly in polys)
 		{
@@ -400,6 +400,9 @@ internal sealed partial class ManagedGeometry
 		private long _min;
 		private double _scale;
 
+		/// <summary>How many edge entries the last <see cref="Reset"/> filed, across all bands.</summary>
+		public int Entries { get; private set; }
+
 		public EdgeBands Reset(List<GridEdge> edges, bool byY, long pad)
 		{
 			for (var i = 0; i < _bandCount; i++)
@@ -418,6 +421,7 @@ internal sealed partial class ManagedGeometry
 			_bandCount = Math.Clamp((int)Math.Sqrt(edges.Count) * 2, 1, _bands.Length);
 			_min = min;
 			_scale = max > min ? _bandCount / (double)(max - min) : 0d;
+			Entries = 0;
 			for (var i = 0; i < edges.Count; i++)
 			{
 				var (a, b, _) = edges[i];
@@ -425,6 +429,7 @@ internal sealed partial class ManagedGeometry
 				for (var band = Band(Math.Min(Across(a, byY), Across(b, byY)) - pad); band <= last; band++)
 				{
 					(_bands[band] ??= new List<int>()).Add(i);
+					Entries++;
 				}
 			}
 
@@ -454,7 +459,8 @@ internal sealed partial class ManagedGeometry
 	/// </summary>
 	private sealed class OverlayScratch
 	{
-		// Storage grown past this many edges is dropped after the combine rather than kept for the thread's lifetime.
+		// Storage grown past this many edges (or entries per store) is dropped after the combine rather than kept for
+		// the thread's lifetime.
 		private const int MaxKeptEdges = 1 << 15;
 
 		[ThreadStatic]
@@ -497,7 +503,10 @@ internal sealed partial class ManagedGeometry
 
 		public void Return()
 		{
-			var oversized = Edges.Capacity > MaxKeptEdges || _edges2.Capacity > MaxKeptEdges;
+			var oversized = Math.Max(Math.Max(Edges.Capacity, _edges2.Capacity), Math.Max(_points.Length, _order.Length)) > MaxKeptEdges
+				|| Math.Max(Math.Max(_groupOf.Length, _used.Length), Math.Max(_groups.Count, _sourceLists.Count)) > MaxKeptEdges
+				|| Math.Max(Math.Max(Boundary.Capacity, Loop.Capacity), Hot.Count) > MaxKeptEdges
+				|| Math.Max(Columns.Entries, Math.Max(RowsByY.Entries, RowsByX.Entries)) > MaxKeptEdges * 4;
 			Edges.Clear();
 			_edges2.Clear();
 			Hot.Clear();

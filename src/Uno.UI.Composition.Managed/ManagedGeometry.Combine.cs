@@ -80,7 +80,7 @@ internal sealed partial class ManagedGeometry
 		var polysA = a.FlattenClosedPolygons(scale);
 		var polysB = b.FlattenClosedPolygons(scale);
 
-		if (polysA.Count == 0)
+		if (polysA.Length == 0)
 		{
 			// A is empty: Union/Xor with B is B; Intersect and Difference (A minus B, A empty) are both empty.
 			return mode is GeometryCombineMode.Intersect or GeometryCombineMode.Difference
@@ -88,7 +88,7 @@ internal sealed partial class ManagedGeometry
 				: b.AsSameRuleCopy(polysB);
 		}
 
-		if (polysB.Count == 0)
+		if (polysB.Length == 0)
 		{
 			// B is empty: Intersect is empty; Union/Xor/Difference (A minus nothing) are all A.
 			return mode is GeometryCombineMode.Intersect
@@ -99,12 +99,16 @@ internal sealed partial class ManagedGeometry
 		var scratch = OverlayScratch.Rent();
 		try
 		{
-			var outlines = new List<Vector2[]>();
+			var outlines = t_outlines ??= new List<Vector2[]>();
+			outlines.Clear();
 			var result = new ManagedGeometry(Reassemble(scratch, Overlay(scratch, polysA, a.FillRule, polysB, b.FillRule, mode), outlines), GeometryFillRule.NonZero);
 			// The result is already a polygon on the snap grid, so it carries its own flattening: a silhouette
-			// unioned shape by shape is then never flattened again as the next union's operand.
-			result._flattenedOutlines = new FlattenedAt<Vector2[][]>(scale, outlines.ToArray());
-			result._flattenedSnapped = new FlattenedAt<List<Vector2[]>>(scale, outlines);
+			// unioned shape by shape is then never flattened again as the next union's operand. Both caches are
+			// read-only once set, so they share one array.
+			var flattened = new FlattenedAt<Vector2[][]>(scale, outlines.ToArray());
+			outlines.Clear();
+			result._flattenedOutlines = flattened;
+			result._flattenedSnapped = flattened;
 			return result;
 		}
 		finally
@@ -269,7 +273,7 @@ internal sealed partial class ManagedGeometry
 	private static ManagedGeometry ClipToRect(ManagedGeometry g, float left, float top, float right, float bottom, float scale)
 	{
 		var polys = g.FlattenClosedPolygons(scale);
-		var contours = new List<ManagedContour>(polys.Count);
+		var contours = new List<ManagedContour>(polys.Length);
 		foreach (var poly in polys)
 		{
 			// FlattenClosedPolygons may repeat the start as the last point; clip on the distinct ring.
@@ -378,9 +382,9 @@ internal sealed partial class ManagedGeometry
 
 	// Keeps the source's fill rule: this is a copy of one operand, not a boolean result, so re-ruling it as
 	// NonZero would fill the holes of an EvenOdd shape (every rounded border ring is one).
-	private ManagedGeometry AsSameRuleCopy(List<Vector2[]> polygons)
+	private ManagedGeometry AsSameRuleCopy(Vector2[][] polygons)
 	{
-		var contours = new List<ManagedContour>(polygons.Count);
+		var contours = new List<ManagedContour>(polygons.Length);
 		foreach (var poly in polygons)
 		{
 			if (poly.Length < 2)
@@ -401,17 +405,18 @@ internal sealed partial class ManagedGeometry
 	}
 
 	// Snapped-polygon flattening, cached: the geometry is immutable and Combine flattens both operands on
-	// every call (borders/clips combine repeatedly per render pass).
-	private FlattenedAt<List<Vector2[]>>? _flattenedSnapped;
+	// every call (borders/clips combine repeatedly per render pass). Never written once cached.
+	private FlattenedAt<Vector2[][]>? _flattenedSnapped;
 
-	private List<Vector2[]> FlattenClosedPolygons(float scale)
+	private Vector2[][] FlattenClosedPolygons(float scale)
 	{
 		if (_flattenedSnapped is { } cached && cached.Scale == scale)
 		{
 			return cached.Value;
 		}
 
-		var result = new List<Vector2[]>();
+		var result = t_polygons ??= new List<Vector2[]>();
+		result.Clear();
 		var pts = t_snapped ??= new List<Vector2>();
 		// Flattened straight into the scratch rather than through GetFlattenedClosedOutlines, whose cached arrays an
 		// operand that only lives for one combine would never read again.
@@ -443,12 +448,17 @@ internal sealed partial class ManagedGeometry
 			}
 		}
 
-		_flattenedSnapped = new FlattenedAt<List<Vector2[]>>(scale, result);
-		return result;
+		var polygons = result.ToArray();
+		result.Clear();
+		_flattenedSnapped = new FlattenedAt<Vector2[][]>(scale, polygons);
+		return polygons;
 	}
 
 	[ThreadStatic]
 	private static List<Vector2>? t_snapped, t_flat;
+
+	[ThreadStatic]
+	private static List<Vector2[]>? t_polygons, t_outlines;
 
 	private static Vector2 Snap(Vector2 p)
 		=> new(MathF.Round(p.X * SnapScale) / SnapScale, MathF.Round(p.Y * SnapScale) / SnapScale);
