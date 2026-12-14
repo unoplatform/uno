@@ -701,6 +701,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreSame(presenter, VisualTreeHelper.GetParent(content));
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_Default_Template_And_UIElement_Content_Then_Content_At_Desired_Size_TopLeft(bool useSubclass)
+		{
+			var content = new Border { Width = 50, Height = 50 };
+			var sut = useSubclass ? new DerivedContentControl() : new ContentControl();
+			sut.Content = content;
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.IsNotNull(sut.Template);
+			var presenter = VisualTreeHelper.GetChild(sut, 0) as ContentPresenter;
+			Assert.IsNotNull(presenter);
+			Assert.AreSame(presenter, VisualTreeHelper.GetParent(content));
+			Assert.AreEqual(50, content.ActualWidth);
+			Assert.AreEqual(50, content.ActualHeight);
+
+			var position = content.TransformToVisual(sut).TransformPoint(new Windows.Foundation.Point(0, 0));
+			Assert.AreEqual(0, position.X);
+			Assert.AreEqual(0, position.Y);
+		}
+
+		public partial class DerivedContentControl : ContentControl
+		{
+		}
+
 		public partial class BareContentControl : ContentControl
 		{
 			// No style exists for this type, so the control gets no template.
