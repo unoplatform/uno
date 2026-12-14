@@ -11,16 +11,16 @@ Set-PSDebug -Trace 1
 $external_docs = @{
     # use either commit, or branch name to use its latest commit
     "uno.wasm.bootstrap" = @{ ref="dce9bf4aab0d3c1ab3857cec3bb520f9167d3060" }  #latest main commit
-    "uno.themes"         = @{ ref="69e2d261ede0e9608f4e8133a771ee915ea91824" }  #latest master commit
-    "uno.toolkit.ui"     = @{ ref="cb5f0ff0e28609781d0e23b40c8877b7651423cc" }  #latest main commit
+    "uno.themes"         = @{ ref="c9b7b9dfe37aec24023869b7b4a502540f9ce23b" }  #latest master commit
+    "uno.toolkit.ui"     = @{ ref="8b12f997817c4c74c9f66a8e3fa10c26b2ad80f4" }  #latest main commit
     "uno.check"          = @{ ref="cf44d4608f7f522b1a76a23f3f12d33f03e81248" }  #latest main commit
     "uno.xamlmerge.task" = @{ ref="081dcfa44b5ce24ac0948675e5ee6b781e2107bc" }  #latest main commit
     "figma-docs"         = @{ ref="842a2792282b88586a337381b2b3786e779973b4" }  #latest main commit
     "uno.resizetizer"    = @{ ref="3ed33f839c58ee6e9a6e4baeba88b94b6a2e2ab7" }  #latest main commit
     "uno.uitest"         = @{ ref="4bcad47dd5b979fdfd4f659b410fac475a256c8a" }  #latest master commit
-    "uno.extensions"     = @{ ref="013e9c13d5900955d6dce2d1ec948dc5d6691616" }  #latest main commit
+    "uno.extensions"     = @{ ref="96e258814a63d2cd7800626cf98d074222fd1d97" }  #latest main commit
     "workshops"          = @{ ref="3515c29e03dea36cf2206d797d1bf9f8620370e3" }  #latest master commit
-    "uno.samples"        = @{ ref="52361eae35f715da7377700fdbfb204e53252735" }  #latest master commit
+    "uno.samples"        = @{ ref="ece199576b2af09ed0101087338a277760a9c7ae" }  #latest master commit
     "uno.chefs"          = @{ ref="d3591606dae2e5f4892ab4872a8dd94c2fc9e211" }  #latest main commit
     "hd-docs"            = @{ ref="811e10bdbeb365ebf1c438306f280c5dae199cce"; dest="studio/Hot Design" } #latest main commit
     "studio-docs"        = @{ ref="154700c3dc4f46ac3f482f87f183f0dde068a68b" }  #latest main commit
