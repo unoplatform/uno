@@ -396,7 +396,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls_Primitives
 
 		[TestMethod]
 		[RequiresFullWindow]
-		[Ignore("Effective viewport changes stop propagating through a scroll port scrolled out of view (no BringIntoViewDistance support).")]
 		public async Task When_Open_And_Nested_ScrollViewer_Scrolled_Out_Of_View()
 		{
 			var child = new Border { Width = 100, Height = 50, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
