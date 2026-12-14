@@ -431,6 +431,15 @@ To fix this, target `net10.0-browserwasm`. An app that also builds for `net11.0-
 </PropertyGroup>
 ```
 
+### UNOB0039: The Skia Uno Feature is ignored on the WinAppSDK target
+
+The WinAppSDK (Windows) target of an app renders with WinUI, so the `Skia` feature is removed from `UnoFeatures` there and `SkiaSharp.Views.WinUI` is not referenced, even when `Skia` is listed. The build reports this warning on the Windows target when the feature is listed but removed. Without it, code using SkiaSharp-based types only fails with compiler errors like `CS0234` or `CS0246` for `SKXamlCanvas`, which don't mention Uno.
+
+To fix this:
+
+- If the project draws with SkiaSharp on Windows, set `UnoEnableSkiaOnWinAppSdk` to `true`.
+- If `Skia` is only listed for the Uno Platform targets, remove it from `UnoFeatures` and reference the Skia packages for those targets themselves, or add `UNOB0039` to `NoWarn` to keep listing it.
+
 ## Compiler Errors
 
 ### UNO0001
