@@ -62,7 +62,7 @@ internal partial class PopupPanel : Panel
 		}
 
 		GetAnchor(out var transform, out var size);
-		if (!AreClose(transform, _lastAnchorTransform) || size != _lastAnchorSize)
+		if (!AreClose(transform, _lastAnchorTransform) || !AreSizesClose(size, _lastAnchorSize))
 		{
 			_lastAnchorTransform = transform;
 			_lastAnchorSize = size;
@@ -73,6 +73,9 @@ internal partial class PopupPanel : Panel
 			=> DoubleUtil.AreClose(a.M11, b.M11) && DoubleUtil.AreClose(a.M12, b.M12)
 			&& DoubleUtil.AreClose(a.M21, b.M21) && DoubleUtil.AreClose(a.M22, b.M22)
 			&& DoubleUtil.AreClose(a.M31, b.M31) && DoubleUtil.AreClose(a.M32, b.M32);
+
+		static bool AreSizesClose(Size a, Size b)
+			=> DoubleUtil.AreClose(a.Width, b.Width) && DoubleUtil.AreClose(a.Height, b.Height);
 	}
 
 	protected override Size MeasureOverride(Size availableSize)
