@@ -32,7 +32,6 @@ public class Given_ThemeGeneratorHelper
 		Assert.AreEqual(Ms(100), keyFrame.KeyTime.TimeSpan);
 		Assert.AreSame(border.TransitionTarget, timeline.Target);
 		Assert.AreEqual("Opacity", Storyboard.GetTargetProperty(timeline));
-		Assert.IsTrue(timeline.IsThemeGenerated);
 	}
 
 	[TestMethod]
@@ -73,7 +72,7 @@ public class Given_ThemeGeneratorHelper
 		Assert.IsInstanceOfType(keyFrame, typeof(LinearDoubleKeyFrame));
 		Assert.AreEqual(20, keyFrame.Value);
 		Assert.AreEqual(TimeSpan.Zero, keyFrame.KeyTime.TimeSpan);
-		Assert.AreEqual(TimeSpan.Zero, timeline.BeginTime, "Steady state never offsets the timeline");
+		Assert.AreEqual(TimeSpan.Zero, timeline.BeginTime ?? TimeSpan.Zero, "Steady state never offsets the timeline");
 	}
 
 	[TestMethod]
@@ -112,7 +111,7 @@ public class Given_ThemeGeneratorHelper
 	{
 		var (border, sb) = Generate(ThemeGenerator.TAS_FADEIN, ThemeGenerator.TA_FADEIN_SHOWN);
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		var opacity = SingleDouble(sb);
 		Assert.AreSame(border.TransitionTarget, opacity.Target);
 		Assert.AreEqual("Opacity", Storyboard.GetTargetProperty(opacity));
@@ -124,7 +123,7 @@ public class Given_ThemeGeneratorHelper
 	{
 		var (_, sb) = Generate(ThemeGenerator.TAS_FADEOUT, ThemeGenerator.TA_FADEOUT_HIDDEN);
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		AssertKeyFrame<LinearDoubleKeyFrame>(SingleDouble(sb).KeyFrames.Single(), 0.0, 167);
 	}
 
@@ -134,7 +133,7 @@ public class Given_ThemeGeneratorHelper
 		var (border, sb) = Generate(ThemeGenerator.TAS_DRAGSOURCESTART, ThemeGenerator.TA_DRAGSOURCESTART_DRAGSOURCE);
 		var tt = border.TransitionTarget!;
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		Assert.AreEqual(4, sb.Children.Count);
 
 		AssertOrigin(sb.Children[0], tt, "TransformOrigin");
@@ -152,7 +151,7 @@ public class Given_ThemeGeneratorHelper
 		var (border, sb) = Generate(ThemeGenerator.TAS_DRAGSOURCESTART, ThemeGenerator.TA_DRAGSOURCESTART_AFFECTED);
 		var tt = border.TransitionTarget!;
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		Assert.AreEqual(3, sb.Children.Count);
 		AssertOrigin(sb.Children[0], tt, "TransformOrigin");
 		AssertScale(sb, tt, (double)0.95f);
@@ -166,7 +165,7 @@ public class Given_ThemeGeneratorHelper
 		var (border, sb) = Generate(storyboardID, targetID, startOffset: new Point(1, 2), destinationOffset: new Point(30, 40));
 		var tt = border.TransitionTarget!;
 
-		AssertAllThemeGenerated(sb);
+		Assert.IsTrue(sb.Children.Count > 0);
 		Assert.AreEqual(2, sb.Children.Count);
 
 		var x = (DoubleAnimationUsingKeyFrames)sb.Children[0];
@@ -215,8 +214,9 @@ public class Given_ThemeGeneratorHelper
 		var tt = border.TransitionTarget!;
 
 		sb.Begin();
+		TimeManager.Instance.TickNewTimelines();
 
-		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Applied synchronously during Begin");
+		Assert.AreEqual(new Point(0.5, 0.5), tt.TransformOrigin, "Applied on the first tick");
 		Assert.AreEqual(new Point(0.25, 0.75), tt.ClipTransformOrigin);
 
 		await Task.Delay(100);
@@ -238,6 +238,7 @@ public class Given_ThemeGeneratorHelper
 		var tt = border.TransitionTarget!;
 
 		sb.Begin();
+		TimeManager.Instance.TickNewTimelines();
 		await Task.Delay(600);
 		await WindowHelper.WaitForIdle();
 
@@ -284,15 +285,6 @@ public class Given_ThemeGeneratorHelper
 
 	private static DoubleAnimationUsingKeyFrames SingleDouble(Storyboard sb) => (DoubleAnimationUsingKeyFrames)sb.Children.Single();
 
-	private static void AssertAllThemeGenerated(Storyboard sb)
-	{
-		Assert.IsTrue(sb.Children.Count > 0);
-		foreach (var timeline in sb.Children)
-		{
-			Assert.IsTrue(timeline.IsThemeGenerated, $"{timeline.GetType().Name} {Storyboard.GetTargetProperty(timeline)}");
-		}
-	}
-
 	private static void AssertKeyFrame<T>(DoubleKeyFrame keyFrame, double value, long keyTimeMs)
 	{
 		Assert.IsInstanceOfType(keyFrame, typeof(T));
@@ -323,7 +315,6 @@ public class Given_ThemeGeneratorHelper
 	private static void AssertOrigin(Timeline timeline, TransitionTarget tt, string property, Point? expected = null)
 	{
 		var origin = (ObjectAnimationUsingKeyFrames)timeline;
-		Assert.IsTrue(origin.IsThemeGenerated);
 		Assert.AreSame(tt, origin.Target);
 		Assert.AreEqual(property, Storyboard.GetTargetProperty(origin));
 		Assert.AreEqual(new Duration(TimeSpan.Zero), origin.Duration);

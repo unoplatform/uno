@@ -45,6 +45,7 @@ partial class TimeManager
 	{
 		_lastFrameTimeInSeconds = frameTimeInSeconds;
 		_hasTickedThisFrame = true;
+		FrameTickCount++;
 
 		try
 		{
@@ -73,6 +74,24 @@ partial class TimeManager
 		}
 	}
 
+	/// <summary>
+	/// Ticks the timelines begun since the last tick, so that tests can observe their first values without waiting for a frame.
+	/// </summary>
+	internal void TickNewTimelines()
+	{
+		// Outside of a frame the last frame time is stale: the timelines would begin in the past.
+		_lastFrameTimeInSeconds = GetCurrentClockTimeInSeconds();
+		Tick(newTimelinesOnly: true, GetFrameScheduler());
+	}
+
+	/// <summary>
+	/// Whether a tick was requested for the next frame, and the number of frames ticked so far: lets the tests wait for the
+	/// values a storyboard call applies on the next tick.
+	/// </summary>
+	internal bool IsFrameTickRequested => _frameScheduler?.IsFrameRequested ?? false;
+
+	internal uint FrameTickCount { get; private set; }
+
 	private sealed class RootTimeline : Timeline
 	{
 	}
@@ -99,6 +118,8 @@ partial class TimeManager
 		private DispatcherQueueTimer? _fallbackTimer;
 
 		public FrameScheduler(TimeManager owner) => _owner = owner;
+
+		internal bool IsFrameRequested => _isFrameRequested;
 
 		public void RequestAdditionalFrame(uint delayInMilliseconds)
 		{
