@@ -873,6 +873,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27337")]
 		public async Task When_SVGImageSource_Opacity()
 		{
 			var svgImageSource = new SvgImageSource();
@@ -890,7 +891,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		public async Task When_BitmapImage_Opacity()
 		{
-			// Same scene as the SVG test, with a 1x1 opaque black PNG.
+			// Raster baseline for When_SVGImageSource_Opacity: same scene with a 1x1 opaque black PNG, passes without the fix.
 			var bytes = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==");
 			var bitmap = new BitmapImage();
 			await bitmap.SetSourceAsync(System.IO.WindowsRuntimeStreamExtensions.AsRandomAccessStream(new System.IO.MemoryStream(bytes)));

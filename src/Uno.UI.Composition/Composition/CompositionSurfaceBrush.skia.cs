@@ -78,6 +78,15 @@ namespace Microsoft.UI.Composition
 			return false;
 		}
 
+		// Rows R, G, B, A of a 4x5 color matrix (last column the bias) scaling alpha alone.
+		private static float[] OpacityMatrix(float opacity) =>
+		[
+			1, 0, 0, 0, 0,
+			0, 1, 0, 0, 0,
+			0, 0, 1, 0, 0,
+			0, 0, 0, opacity, 0,
+		];
+
 		internal override bool CanPaint() => TryGetCompositionImageSurface(Surface, out _) || Surface is IPaintableSurface;
 
 		internal override bool TryPaint(IDrawingSession session, float opacity, Rect bounds)
@@ -89,26 +98,21 @@ namespace Microsoft.UI.Composition
 
 			if (Surface is IPaintableSurface paintableSurface)
 			{
-				session.Save();
+				if (opacity <= 0)
+				{
+					return true;
+				}
+
+				var count = session.Save();
 				session.ClipRect(bounds);
 				// Paintable surfaces (e.g. SVG) draw straight into the session: apply the opacity through a layer
-				var opacityFilter = opacity < 1 ? session.Factory.CreateColorMatrixColorFilter(
-				[
-					1, 0, 0, 0, 0,
-					0, 1, 0, 0, 0,
-					0, 0, 1, 0, 0,
-					0, 0, 0, opacity, 0,
-				]) : null;
-				if (opacityFilter is not null)
+				using var fade = opacity < 1 ? session.Factory.CreateColorMatrixColorFilter(OpacityMatrix(opacity)) : null;
+				if (fade is not null)
 				{
-					session.SaveLayer(opacityFilter);
+					session.SaveLayer(fade);
 				}
-				paintableSurface.Paint(session, opacity, bounds);
-				if (opacityFilter is not null)
-				{
-					session.Restore();
-				}
-				session.Restore();
+				paintableSurface.Paint(session, bounds);
+				session.RestoreToCount(count);
 				return true;
 			}
 
