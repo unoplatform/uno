@@ -817,7 +817,7 @@ internal sealed unsafe partial class WebGpuFrame
 			var (chunk, first) = ranges[(int)(-tag - 1)];
 			var op = ops[i];
 			op.Verts = buffers[chunk];
-			// A block's offset is a multiple of every stride (WebGpuVertexHeap.BlockAlign), so it is a whole vertex count.
+			// A block's offset is a multiple of every stride (WebGpuBufferHeap.VertexAlign), so it is a whole vertex count.
 			op.FirstVertex = first + (uint)(offsets[chunk] / (VertexStride.Of(op.Kind) * sizeof(float)));
 			ops[i] = op;
 		}

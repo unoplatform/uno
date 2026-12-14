@@ -116,8 +116,8 @@ internal sealed unsafe partial class WebGpuCoverage
 			fixed (float* p = ext) { Api.QueueWriteBuffer(_d.Q, extBuf, 0, p, (nuint)extBytes); }
 			// The texture is coarser still, as bounds that animate would otherwise keep one pooled texture alive per
 			// size; the shader maps pixels by this size, so the content fills the top-left of a larger one.
-			int tw = Math.Min((aw + 255) & ~255, Math.Max(aw, WebGpuMaskAtlas.MaxPageSize));
-			int th = Math.Min((ah + 255) & ~255, Math.Max(ah, WebGpuMaskAtlas.MaxPageSize));
+			int tw = Math.Min(AccumulatorSize(aw), Math.Max(aw, WebGpuMaskAtlas.MaxPageSize));
+			int th = Math.Min(AccumulatorSize(ah), Math.Max(ah, WebGpuMaskAtlas.MaxPageSize));
 			size[0] = tw; size[1] = th; size[2] = 0f; size[3] = 0f;
 			Api.QueueWriteBuffer(_d.Q, sizeBuf, 0, size, 16);
 
@@ -180,6 +180,10 @@ internal sealed unsafe partial class WebGpuCoverage
 	}
 
 	internal static int BakeBatches;
+
+	// Powers of two up to 256 px, then multiples of 256: a small bake keeps a small texture, and few sizes recur.
+	internal static int AccumulatorSize(int pixels)
+		=> pixels <= 256 ? (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(pixels, 64)) : (pixels + 255) & ~255;
 }
 
 /// <summary>

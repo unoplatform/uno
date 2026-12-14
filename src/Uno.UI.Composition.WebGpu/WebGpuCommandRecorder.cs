@@ -579,6 +579,7 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 			P3 = gp3,
 		});
 	}
+
 	[ThreadStatic]
 	private static float[] t_gradient;
 

@@ -991,7 +991,8 @@ internal sealed unsafe partial class WebGpuFrame
 
 	/// <summary>
 	/// Renders a drop shadow: blurred coverage of the silhouette offscreen, composited as a SrcIn-tinted quad at its
-	/// device placement. Culled first when the blurred extent is entirely clipped or offscreen.
+	/// device placement. Culled first when the blurred extent is entirely clipped or offscreen. Reads
+	/// <paramref name="sh"/> only during the call and keeps no reference: <see cref="Under"/> hands in one reused instance.
 	/// </summary>
 	private void EmitShadow(ShadowCmd sh, List<DrawOp> ops)
 	{
