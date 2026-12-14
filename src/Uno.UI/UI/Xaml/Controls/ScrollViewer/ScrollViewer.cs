@@ -311,7 +311,14 @@ namespace Microsoft.UI.Xaml.Controls
 				typeof(ScrollViewer),
 				new FrameworkPropertyMetadata(
 					ZoomMode.Disabled,
-					propertyChangedCallback: (o, e) => ((ScrollViewer)o).OnZoomModeChanged((ZoomMode)e.NewValue)
+					propertyChangedCallback: (o, e) =>
+					{
+						// Attached property: it can also be set on other elements, e.g. SemanticZoom's template.
+						if (o is ScrollViewer scrollViewer)
+						{
+							scrollViewer.OnZoomModeChanged((ZoomMode)e.NewValue);
+						}
+					}
 				)
 			);
 
