@@ -848,6 +848,44 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Items_Indexer_Set_On_Selected_Item_Then_Selection_Cleared()
+		{
+			var SUT = new ListView();
+			SUT.Items.Add("a");
+			SUT.Items.Add("b");
+			SUT.Items.Add("c");
+			SUT.SelectedIndex = 1;
+
+			var removed = new List<object>();
+			var added = new List<object>();
+			SUT.SelectionChanged += (_, e) =>
+			{
+				removed.AddRange(e.RemovedItems);
+				added.AddRange(e.AddedItems);
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(2) is not null, message: "Expected the containers to be realized.");
+
+				SUT.Items[1] = "x";
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(-1, SUT.SelectedIndex);
+				Assert.IsNull(SUT.SelectedItem);
+				CollectionAssert.AreEqual(new object[] { "b" }, removed);
+				Assert.IsEmpty(added);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl
