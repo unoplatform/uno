@@ -36,7 +36,7 @@ public class Given_ListViewBaseItem
 	private static async Task<(ListView List, ListViewItem Item, ListViewBaseItem_StateRecorder Recorder)> Setup(
 		ListViewSelectionMode selectionMode = ListViewSelectionMode.Single,
 		bool isItemClickEnabled = false,
-		object[] itemsSource = null)
+		object itemsSource = null)
 	{
 		var list = new ListView
 		{
@@ -402,7 +402,8 @@ public class Given_ListViewBaseItem
 #endif
 	public async Task When_Reorder_Multiple_Items_DragItemsCount()
 	{
-		var (list, item, recorder) = await Setup(ListViewSelectionMode.Multiple);
+		// A reorder writes to the source, so it can't be an array.
+		var (list, item, recorder) = await Setup(ListViewSelectionMode.Multiple, itemsSource: new System.Collections.ObjectModel.ObservableCollection<string> { "A", "B", "C" });
 		list.AllowDrop = true;
 		list.CanDragItems = true;
 		list.CanReorderItems = true;
@@ -428,7 +429,10 @@ public class Given_ListViewBaseItem
 			await WindowHelper.WaitForIdle();
 
 			Assert.AreEqual(2, item.TemplateSettings.DragItemsCount);
-			Assert.AreEqual("MultipleReorderingPrimary", LastState(recorder, DragStates), string.Join(", ", recorder.States));
+			// The primary item shows MultipleReorderingPrimary until the drag visual is captured, then becomes a placeholder
+			// (StartDragAsyncOperation::OnRenderCompleted -> DragDrop::HidePrimaryDraggedItem).
+			Assert.IsTrue(recorder.States.Contains("MultipleReorderingPrimary"), string.Join(", ", recorder.States));
+			Assert.AreEqual("ReorderedPlaceholder", LastState(recorder, DragStates), string.Join(", ", recorder.States));
 			Assert.AreEqual("ReorderingTarget", LastState(secondRecorder, DragStates), string.Join(", ", secondRecorder.States));
 		}
 		finally
@@ -437,8 +441,48 @@ public class Given_ListViewBaseItem
 			await WindowHelper.WaitForIdle();
 		}
 
-		await UITestHelper.WaitFor(() => LastState(recorder, DragStates) == "NotDragging", timeoutMS: 2000);
+		await UITestHelper.WaitFor(() => LastState(recorder, DragStates) == "NotDragging", timeoutMS: 2000, message: string.Join(", ", recorder.States));
 		Assert.AreEqual(0, item.TemplateSettings.DragItemsCount);
+	}
+
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	[DataRow(7, false)]
+	[DataRow(9, true)]
+	public async Task When_Mouse_Moves_Then_Drag_Starts_Past_Twice_SM_CXDRAG(int distanceAt100, bool expectDrag)
+	{
+		var (list, item, _) = await Setup();
+		list.CanDragItems = true;
+		var starts = 0;
+		list.DragItemsStarting += (s, e) => starts++;
+		await WindowHelper.WaitForIdle();
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available");
+		using var mouse = injector.GetMouse();
+
+		// ListViewBaseItem::IsOutsideDragRectangle: more than SM_CXDRAG (4 px at 100%) x 2. Only Windows scales it with the DPI.
+		var scale = OperatingSystem.IsWindows() ? list.XamlRoot!.RasterizationScale : 1.0;
+		var from = Center(item);
+		mouse.Press(from);
+		await WindowHelper.WaitForIdle();
+		try
+		{
+			mouse.MoveTo(new Point(from.X + Math.Round(distanceAt100 * scale), from.Y), 1);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(expectDrag ? 1 : 0, starts);
+
+			// The item and the drag gesture must not both start a drag.
+			mouse.MoveTo(new Point(from.X + 60, from.Y), 6);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, starts);
+		}
+		finally
+		{
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+		}
 	}
 
 	[TestMethod]
@@ -536,10 +580,14 @@ public class Given_ListViewBaseItem
 	public async Task When_Reordering_Over_Dragged_Item_Center_AutoPans()
 	{
 #if HAS_UNO
-		var (list, item, _) = await Setup(itemsSource: Enumerable.Range(0, 20).Select(i => (object)$"Item {i}").ToArray());
+		var (list, _, _) = await Setup(itemsSource: Enumerable.Range(0, 20).Select(i => (object)$"Item {i}").ToArray());
 		list.AllowDrop = true;
 		list.CanDragItems = true;
 		list.CanReorderItems = true;
+
+		// The dragged container stays in its slot during a reorder, so it's only under the pointer in the
+		// edge-scroll band when it starts there: this one is the last line of the viewport.
+		var item = (ListViewItem)list.ContainerFromIndex(4);
 		// Uno raises drag events only on elements that set AllowDrop themselves.
 		item.AllowDrop = true;
 		await WindowHelper.WaitForIdle();
@@ -547,7 +595,12 @@ public class Given_ListViewBaseItem
 		var swallowedByItem = 0;
 		item.AddHandler(UIElement.DragOverEvent, new DragEventHandler((_, e) =>
 		{
-			itemDragOvers++;
+			var position = e.GetPosition(item);
+			if (position.Y > 0 && position.Y < item.ActualHeight)
+			{
+				itemDragOvers++;
+			}
+
 			if (e.Handled || list.IsDragOverItem(item))
 			{
 				swallowedByItem++;
@@ -558,29 +611,25 @@ public class Given_ListViewBaseItem
 		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available");
 		using var mouse = injector.GetMouse();
 
-		// 30 px above the bottom edge: inside the edge-scroll band, and the middle of the line the dragged item is laid out on.
+		// 30 px above the bottom edge: inside the edge-scroll band, and the center of the dragged item.
 		var listTop = list.TransformToVisual(null).TransformPoint(default);
-		var target = new Point(Center(item).X, listTop.Y + list.ActualHeight - 30);
+		var center = Center(item);
+		Assert.AreEqual(listTop.Y + list.ActualHeight - 30, center.Y, 1, "The dragged item must be in the edge-scroll band.");
 
-		mouse.Press(Center(item));
+		mouse.Press(center);
 		await WindowHelper.WaitForIdle();
 		try
 		{
-			mouse.MoveTo(target, 16);
+			// Only sideways: enough to start the drag while staying over the center of the dragged item.
+			mouse.MoveTo(new Point(center.X + 20, center.Y), 4);
 			await WindowHelper.WaitForIdle();
-			await Task.Delay(100);
-			for (var i = 1; i <= 3; i++)
-			{
-				mouse.MoveTo(new Point(target.X, target.Y + i), 1);
-				await WindowHelper.WaitForIdle();
-			}
+			mouse.MoveTo(new Point(center.X + 24, center.Y), 2);
+			await WindowHelper.WaitForIdle();
 
-			var itemBounds = item.TransformToVisual(null).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
-			Assert.IsTrue(itemBounds.Contains(new Point(target.X, target.Y + 3)), $"The dragged container is laid out under the pointer ({itemBounds}).");
-			Assert.IsTrue(itemDragOvers > 0, "The dragged container must receive DragOver for the test to be meaningful.");
+			Assert.IsTrue(itemDragOvers > 0, "The dragged container must receive DragOver under the pointer for the test to be meaningful.");
 			Assert.AreEqual(0, swallowedByItem, "The dragged container must not handle the reorder DragOver.");
 
-			await UITestHelper.WaitFor(() => scroller.VerticalOffset > 0, timeoutMS: 3000, message: "Edge auto-pan must start while the pointer is over the dragged item.");
+			await UITestHelper.WaitFor(() => scroller.VerticalOffset > 0, timeoutMS: 3000, message: "Edge auto-pan must start while the pointer is over the dragged container.");
 		}
 		finally
 		{
@@ -628,6 +677,48 @@ public class Given_ListViewBaseItem
 			Assert.IsTrue(dragItemsStarting);
 			Assert.AreEqual(0, item.TemplateSettings.DragItemsCount, "A canceled drag start resets the dragged items count.");
 			Assert.AreEqual("NotDragging", LastState(recorder, DragStates), string.Join(", ", recorder.States));
+		}
+		finally
+		{
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	public async Task When_Container_DragStarting_Then_Raised_After_DragItemsStarting()
+	{
+		var (list, item, _) = await Setup();
+		list.CanDragItems = true;
+		List<string> events = new();
+		list.DragItemsStarting += (_, e) =>
+		{
+			events.Add("DragItemsStarting");
+			e.Cancel = true;
+		};
+		item.DragStarting += (_, _) => events.Add("DragStarting");
+		await WindowHelper.WaitForIdle();
+
+		// Re-enabling the drag prepares the containers again, after the app handler.
+		list.CanDragItems = false;
+		list.CanDragItems = true;
+		await WindowHelper.WaitForIdle();
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Pointer injection not available");
+		using var mouse = injector.GetMouse();
+
+		var from = Center(item);
+		mouse.Press(from);
+		await WindowHelper.WaitForIdle();
+		try
+		{
+			mouse.MoveTo(new Point(from.X, from.Y + 150), 5);
+			await UITestHelper.WaitFor(() => events.Count >= 2, timeoutMS: 3000, message: "The container drag must start.");
+
+			Assert.AreEqual("DragItemsStarting", events[0], string.Join(", ", events));
 		}
 		finally
 		{

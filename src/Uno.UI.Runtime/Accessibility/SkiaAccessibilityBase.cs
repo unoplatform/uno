@@ -253,6 +253,20 @@ internal abstract class SkiaAccessibilityBase : IUnoAccessibility, IAutomationPe
 	{
 	}
 
+	internal void RouteItemContainerPrepared(UIElement container)
+	{
+		if (_isDisposed || !IsAccessibilityEnabled)
+		{
+			return;
+		}
+
+		OnItemContainerPrepared(container);
+	}
+
+	// The container now stands for another item, so a platform caching the tree has to rebuild it.
+	protected virtual void OnItemContainerPrepared(UIElement container)
+		=> OnNativeStructureChanged();
+
 	// Hooks ScrollViewer / ScrollPresenter scroll events. Without this, scrolling a
 	// container does not invalidate the cached bounding rectangles of its descendants
 	// in the native accessibility tree, leaving screen-reader highlight rectangles at

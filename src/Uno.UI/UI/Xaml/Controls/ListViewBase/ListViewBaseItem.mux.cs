@@ -1,11 +1,13 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference ListViewBaseItem_Partial.cpp, tag winui3/release/2.5.1
+// MUX Reference ListViewBaseItem_Partial.cpp
 
 #nullable enable
 
 using System;
 using Microsoft.UI.Input;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Uno.UI;
@@ -60,11 +62,11 @@ partial class ListViewBaseItem
 	// Apply a template to the ListViewBaseItem.
 	protected override void OnApplyTemplate()
 	{
-		// TODO Uno: UnregisterNoHintVisualStateHandlers - hint storyboards not ported.
+		UnregisterNoHintVisualStateHandlers();
 
 		base.OnApplyTemplate();
 
-		// TODO Uno: RegisterNoHintVisualStateHandlers - live for Grid-rooted templates (e.g. ListViewItemExpanded).
+		RegisterNoHintVisualStateHandlers();
 
 		// Grab the ContentContainer template part.
 		m_tpContentContainer = GetTemplateChild(LISTVIEWBASEITEM_CONTENT_CONTAINER_PART_NAME) as UIElement;
@@ -86,18 +88,80 @@ partial class ListViewBaseItem
 		ChangeVisualState(false);
 	}
 
-	// TODO Uno: AttachTransitionCompleted / RegisterNoHintVisualStateHandlers / UnregisterNoHintVisualStateHandlers (LBI:313-405)
-	// are live for Grid-rooted templates (e.g. ListViewItemExpanded) but not ported.
+	// Registers a handler to be called when the ListViewBaseItem completes a transition to the named VisualState.
+	private Media.Animation.Timeline? AttachTransitionCompleted(
+		string pszStateName,
+		EventHandler<object> callableHandler)
+	{
+		// TODO: We shouldn't be registering on a VisualState's Storyboard.Completed
+		// here. Instead, we should listen to VSG.CurrentStateChanged. There's a bug preventing us from
+		// doing so: 101520 - CurrentStateChanged event fires immediately, before animation completes.
+		// Current workaround will fail if there are VisualTransitions in the VSG.
+
+		// Try to find the VisualState.
+		// TODO Uno: VisualStateManager::TryGetState is not ported, so the groups are searched here.
+		if (this.GetTemplateRoot() is FrameworkElement templateRoot &&
+			VisualStateManager.GetVisualStateGroups(templateRoot) is { } groups)
+		{
+			foreach (var group in groups)
+			{
+				foreach (var state in group.States)
+				{
+					if (state.Name == pszStateName && state.Storyboard is { } spStoryboard)
+					{
+						// Register for Completed on the Storyboard.
+						spStoryboard.Completed += callableHandler;
+						return spStoryboard;
+					}
+				}
+			}
+		}
+
+		return null;
+	}
+
+	// Registers event handlers on the Storyboard within the NoSelectionHint
+	// VisualState.
+	private void RegisterNoHintVisualStateHandlers()
+	{
+		m_epNoSelectionHintTimelineCompletedHandler ??= (s, e) => OnNoSelectionHintStoryboardCompleted();
+		m_tpNoSelectionHintTimeline = AttachTransitionCompleted(
+			LISTVIEWBASEITEM_NO_SELECTION_HINT_STATE_NAME,
+			m_epNoSelectionHintTimelineCompletedHandler);
+
+		m_epNoReorderHintTimelineCompletedHandler ??= (s, e) => OnNoReorderHintStoryboardCompleted();
+		m_tpNoReorderHintTimeline = AttachTransitionCompleted(
+			LISTVIEWBASEITEM_NO_REORDER_HINT_STATE_NAME,
+			m_epNoReorderHintTimelineCompletedHandler);
+	}
+
+	// Unregisters all event handlers on the Storyboard within the NoSelectionHint
+	// VisualState.
+	private void UnregisterNoHintVisualStateHandlers()
+	{
+		if (m_tpNoSelectionHintTimeline is not null)
+		{
+			m_tpNoSelectionHintTimeline.Completed -= m_epNoSelectionHintTimelineCompletedHandler;
+		}
+
+		if (m_tpNoReorderHintTimeline is not null)
+		{
+			m_tpNoReorderHintTimeline.Completed -= m_epNoReorderHintTimelineCompletedHandler;
+		}
+
+		m_tpNoSelectionHintTimeline = null;
+		m_tpNoReorderHintTimeline = null;
+	}
 
 	// Called when the user presses a pointer down over the ListViewBaseItem.
-	protected override void OnPointerPressed(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerPressed(PointerRoutedEventArgs e)
 	{
 		bool isVisualStateChangePending = false;
 
 		// Uno-specific: read Handled before the base call; WinUI reads it after (SelectorItem sets it unconditionally).
-		bool isHandled = pArgs.Handled;
+		bool isHandled = e.Handled;
 
-		base.OnPointerPressed(pArgs);
+		base.OnPointerPressed(e);
 
 		// TODO: We may want to move this functionality into an OnPointerPressed/Released
 		// handler.  It would be weird if mouse raised ItemClick for
@@ -108,10 +172,10 @@ partial class ListViewBaseItem
 
 		if (!isHandled)
 		{
-			var spPointer = pArgs.Pointer;
+			var spPointer = e.Pointer;
 			var pointerDeviceType = spPointer.PointerDeviceType;
 			var spListView = GetParentListView();
-			var spPointerPoint = pArgs.GetCurrentPoint(this);
+			var spPointerPoint = e.GetCurrentPoint(this);
 
 			// TODO: Ignore the PointerPressed if we've already "captured" input
 			// from another device (via InteractionManager)
@@ -135,7 +199,21 @@ partial class ListViewBaseItem
 
 					// TODO Uno: EnqueuePendingTapInteractionForPointerId - click stays on SelectorItem.
 
-					// TODO Uno: BeginCheckingForMouseDrag (LBI:469-484) - mouse drag threshold not ported.
+					if (spListView is not null && !spListView.IsInExclusiveInteraction())
+					{
+						bool dragActive = spListView.GetIsDragEnabled();
+
+						// ListView does not support D&D but maybe the ListViewItem has CanDrag==True
+						if (!dragActive)
+						{
+							dragActive = CanDrag;
+						}
+						if (dragActive)
+						{
+							m_lastMouseLeftButtonDownPosition = spPointerPoint.Position;
+							BeginCheckingForMouseDrag(spPointer);
+						}
+					}
 				}
 
 				// If the right mouse button was the one pressed...
@@ -153,7 +231,23 @@ partial class ListViewBaseItem
 						m_isRightButtonPressed = true;
 						isVisualStateChangePending = true;
 
-						// TODO Uno: EnqueuePendingTapInteractionForPointerId + BeginCheckingForMouseDrag (LBI:502-519).
+						// TODO Uno: EnqueuePendingTapInteractionForPointerId - click stays on SelectorItem.
+
+						if (spListView is not null && !spListView.IsInExclusiveInteraction())
+						{
+							bool dragActive = spListView.GetIsDragEnabled();
+
+							// ListView does not support D&D but maybe the ListViewItem has CanDrag==True
+							if (!dragActive)
+							{
+								dragActive = CanDrag;
+							}
+							if (dragActive)
+							{
+								m_lastMouseLeftButtonDownPosition = spPointerPoint.Position;
+								BeginCheckingForMouseDrag(spPointer);
+							}
+						}
 					}
 				}
 			}
@@ -178,7 +272,7 @@ partial class ListViewBaseItem
 				}
 
 				// Touch down.
-				m_tpLastTouchPressedArgs = pArgs;
+				m_tpLastTouchPressedArgs = e;
 
 				if (shouldSwipeContinue)
 				{
@@ -186,8 +280,7 @@ partial class ListViewBaseItem
 					// When that checkbox is pressed the phone PointerDown Tilt animation
 					// must only apply to it. We determine using the RoutedEvent's OriginalSource
 					// if the PointerPressed event occurred from within the Checkbox templatepart here.
-					// TODO Uno: IsOverCheckbox (phone-only template part) not ported.
-					bool isOverCheckbox = false;
+					bool isOverCheckbox = IsOverCheckbox(e);
 
 					if (isOverCheckbox)
 					{
@@ -221,7 +314,7 @@ partial class ListViewBaseItem
 			// Uno-specific: never clear the Handled flag SelectorItem set.
 			if (isHandled)
 			{
-				pArgs.Handled = true;
+				e.Handled = true;
 			}
 		}
 
@@ -233,7 +326,7 @@ partial class ListViewBaseItem
 
 	// Called when the user holds a pointer down over the
 	// ListViewBaseItem (Holding gesture).
-	protected override void OnHolding(HoldingRoutedEventArgs pArgs)
+	protected override void OnHolding(HoldingRoutedEventArgs e)
 	{
 		bool wasHolding = m_isHolding;
 
@@ -241,13 +334,13 @@ partial class ListViewBaseItem
 		{
 			m_isHolding = false;
 
-			base.OnHolding(pArgs);
+			base.OnHolding(e);
 
-			var pointerDeviceType = pArgs.PointerDeviceType;
+			var pointerDeviceType = e.PointerDeviceType;
 
 			if (pointerDeviceType == PointerDeviceType.Touch)
 			{
-				var holdingState = pArgs.HoldingState;
+				var holdingState = e.HoldingState;
 				m_isHolding = (holdingState == HoldingState.Started);
 
 				// TODO Uno: AutomaticDragHelper.HandleHoldingEventArgs - no AutomaticDragHelper.
@@ -273,7 +366,7 @@ partial class ListViewBaseItem
 								if (!canReorderItems)
 								{
 									CreateHoldingVisual();
-									TransformHoldingVisual(pArgs);
+									TransformHoldingVisual(e);
 								}
 							}
 							else
@@ -299,7 +392,7 @@ partial class ListViewBaseItem
 	}
 
 	// Called when the user releases a pointer over the ListViewBaseItem.
-	protected override void OnPointerReleased(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerReleased(PointerRoutedEventArgs e)
 	{
 		bool isVisualStateChangePending = false;
 
@@ -307,17 +400,17 @@ partial class ListViewBaseItem
 		m_isHolding = false;
 		DestroyHoldingVisual();
 
-		base.OnPointerReleased(pArgs);
+		base.OnPointerReleased(e);
 
 		// TODO: Ignore the PointerReleased if we've already "captured" input
 		// from another device (via InteractionManager)
 
-		bool isHandled = pArgs.Handled;
+		bool isHandled = e.Handled;
 
-		var spPointer = pArgs.Pointer;
+		var spPointer = e.Pointer;
 		var pointerDeviceType = spPointer.PointerDeviceType;
 
-		var gestureFollowing = pArgs.GestureFollowing;
+		var gestureFollowing = e.GestureFollowing;
 		bool rightTappedPending = gestureFollowing == GestureModes.RightTapped;
 
 		// TODO Uno: selection gesture trace id (m_itemSelectionGestureId) not ported.
@@ -325,7 +418,7 @@ partial class ListViewBaseItem
 		// Check if this is a mouse button up
 		if (pointerDeviceType == PointerDeviceType.Mouse || pointerDeviceType == PointerDeviceType.Pen)
 		{
-			var spPointerPoint = pArgs.GetCurrentPoint(this);
+			var spPointerPoint = e.GetCurrentPoint(this);
 			var spPointerProperties = spPointerPoint.Properties;
 			bool isLeftButtonPressed = spPointerProperties.IsLeftButtonPressed;
 			bool isRightButtonPressed = spPointerProperties.IsRightButtonPressed;
@@ -350,7 +443,9 @@ partial class ListViewBaseItem
 			}
 
 			// Terminate any mouse drag gesture tracking.
-			// TODO Uno: StopCheckingForMouseDrag - mouse drag threshold not ported.
+			// TODO Uno: the capture is left to the InputManager, which releases it after this event: releasing it here
+			// raises a CaptureLost that cancels SelectorItem's click, which is raised after this handler.
+			m_isCheckingForMouseDrag = false;
 		}
 		else if (pointerDeviceType == PointerDeviceType.Touch)
 		{
@@ -386,7 +481,7 @@ partial class ListViewBaseItem
 			isVisualStateChangePending = true;
 		}
 
-		pArgs.Handled = isHandled;
+		e.Handled = isHandled;
 
 		// TODO Uno: CancelPendingTapInteractionForPointerId - no pending tap list.
 
@@ -400,12 +495,12 @@ partial class ListViewBaseItem
 	// CancelPendingTapInteractionForPointerId (LBI:858-903) - click/selection stay on SelectorItem.
 
 	// Called when a pointer enters a ListViewBaseItem.
-	protected override void OnPointerEntered(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerEntered(PointerRoutedEventArgs e)
 	{
-		base.OnPointerEntered(pArgs);
+		base.OnPointerEntered(e);
 
 		// Only update m_shouldEnterPointerOver if the pointer type isn't touch
-		var pointerDeviceType = pArgs.Pointer.PointerDeviceType;
+		var pointerDeviceType = e.Pointer.PointerDeviceType;
 		if (pointerDeviceType != PointerDeviceType.Touch)
 		{
 			m_shouldEnterPointerOver = true;
@@ -413,19 +508,19 @@ partial class ListViewBaseItem
 		}
 	}
 
-	protected override void OnPointerCanceled(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerCanceled(PointerRoutedEventArgs e)
 	{
-		base.OnPointerCanceled(pArgs);
+		base.OnPointerCanceled(e);
 
 		// TODO Uno: CancelPendingTapInteractionForPointerId - no pending tap list.
 	}
 
 	// Called when a pointer leaves a ListViewBaseItem.
-	protected override void OnPointerExited(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerExited(PointerRoutedEventArgs e)
 	{
-		base.OnPointerExited(pArgs);
+		base.OnPointerExited(e);
 
-		var pointerDeviceType = pArgs.Pointer.PointerDeviceType;
+		var pointerDeviceType = e.Pointer.PointerDeviceType;
 
 		// TODO Uno: CancelPendingTapInteractionForPointerId - no pending tap list.
 
@@ -467,18 +562,21 @@ partial class ListViewBaseItem
 	}
 
 	// Called when a pointer moves within a ListViewBaseItem.
-	protected override void OnPointerMoved(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerMoved(PointerRoutedEventArgs e)
 	{
-		base.OnPointerMoved(pArgs);
+		base.OnPointerMoved(e);
 
-		bool isHandled = pArgs.Handled;
-		var pointerDeviceType = pArgs.Pointer.PointerDeviceType;
+		bool isHandled = e.Handled;
+		var pointerDeviceType = e.Pointer.PointerDeviceType;
 		if (!isHandled)
 		{
 			// Our behavior is different between mouse and touch.
 			// It's up to us to detect mouse drag gestures - if we
 			// detect one here, tell our parent to start a drag drop.
-			if (pointerDeviceType == PointerDeviceType.Mouse || pointerDeviceType == PointerDeviceType.Pen)
+			// TODO Uno: the gesture recognizer keeps the dragging pointer captured on the item, so it still gets the
+			// moves of its own drag, which WinUI's drag/drop service takes away.
+			if ((pointerDeviceType == PointerDeviceType.Mouse || pointerDeviceType == PointerDeviceType.Pen)
+				&& GetParentListView()?.IsContainerDragDropOwner(this) != true)
 			{
 				// Desired behavior when a user touches a container that currently
 				// has a mouse hover visual is to clear the hover visual, then re-instate
@@ -491,34 +589,69 @@ partial class ListViewBaseItem
 					ChangeVisualState(true);
 				}
 
-				// TODO Uno: mouse drag detection (LBI:1041-1092: IsInExclusiveInteraction, ShouldStartMouseDrag, TryStartDrag) not ported.
+				// If another item is dragging, prevent a drag from happening.
+				if (GetParentListView() is { } spListView && spListView.IsInExclusiveInteraction())
+				{
+					StopCheckingForMouseDrag(e.Pointer);
+				}
+				else
+				{
+					var spPointer = e.Pointer;
+					var spPointerPoint = e.GetCurrentPoint(this);
+					var newMousePosition = spPointerPoint.Position;
+					var isInContact = spPointerPoint.IsInContact;
+
+					if (ShouldStartMouseDrag(newMousePosition) && (pointerDeviceType != PointerDeviceType.Pen || isInContact))
+					{
+						StopCheckingForMouseDrag(spPointer);
+
+						// TODO: We don't get a MouseLeave on this
+						// element after a drag and drop.  Manually reset the mouse over
+						// state as a workaround. Note that this isn't quite right yet (user
+						// might drop really close to the drag start point). Should be fixed
+						// during stabilization.
+						m_shouldEnterPointerOver = false;
+						ChangeVisualState(true);
+
+						// TODO Uno: EnsureDragDropVisual - no DragDropVisual, Uno draws the drag visual with DragUI.
+
+						// Try the drag. Continuing our previous gesture is not applicable here.
+						var didStartDrag = TryStartDrag(spPointerPoint);
+
+						if (!didStartDrag)
+						{
+							// ListView did not start Drag, maybe the LVI will
+							StartDragIfEnabled(spPointerPoint);
+						}
+					}
+				}
 			}
 		}
 	}
 
-	// MUX Reference ListViewBaseItem_Partial.cpp, lines 1064-1070
-	// Uno-specific: runs when Uno's own drag gesture starts the item drag (ListViewBase.OnItemContainerDragStarting).
-	internal void OnDragGestureStarting()
+	// MUX Reference ListViewBaseItem_Partial.cpp, lines 1784-1789 (TryStartDrag's callback)
+	// Called when we're about to start the drag. NOTE! Can still fail after this.
+	internal void OnDragGestureStarting(Pointer pointer)
 	{
-		// TODO: We don't get a MouseLeave on this
-		// element after a drag and drop.  Manually reset the mouse over
-		// state as a workaround. Note that this isn't quite right yet (user
-		// might drop really close to the drag start point). Should be fixed
-		// during stabilization.
-		m_shouldEnterPointerOver = false;
-		ChangeVisualState(true);
+		StopCheckingForMouseDrag(pointer);
+		ReleasePointerCapture(pointer);
 	}
 
+	// Mouse and pen drags are detected by the item (OnPointerMoved), as in WinUI.
+	// TODO Uno: touch keeps UIElement's hold-and-pan drag gesture, standing in for AutomaticDragHelper's DManip path.
+	private protected override bool IsDragGestureEnabled(global::Windows.Devices.Input.PointerDeviceType type)
+		=> type == global::Windows.Devices.Input.PointerDeviceType.Touch;
+
 	// Called when the ListViewBaseItem or its children lose pointer capture.
-	protected override void OnPointerCaptureLost(PointerRoutedEventArgs pArgs)
+	protected override void OnPointerCaptureLost(PointerRoutedEventArgs e)
 	{
 		bool isVisualStateChangePending = false;
 
-		base.OnPointerCaptureLost(pArgs);
+		base.OnPointerCaptureLost(e);
 
 		// TODO Uno: CancelPendingTapInteractionForPointerId - no pending tap list.
 
-		var pointerDeviceType = pArgs.Pointer.PointerDeviceType;
+		var pointerDeviceType = e.Pointer.PointerDeviceType;
 		if (pointerDeviceType == PointerDeviceType.Mouse || pointerDeviceType == PointerDeviceType.Pen)
 		{
 			// We're not necessarily going to get a PointerReleased on capture lost, so reset this flag here.
@@ -555,16 +688,43 @@ partial class ListViewBaseItem
 		}
 	}
 
-	// TODO Uno: DoTapInteraction (LBI:1163-1196) - OnItemPrimary/SecondaryInteractionGesture not ported;
-	// click/selection stay on SelectorItem (_canRaiseClickOnPointerRelease, Selector.OnItemClicked).
+	// Call our ListViewBase's Primary or Secondary interaction gesture, depending on whether or not the
+	// control key is pressed.
+	// TODO Uno: Called by SelectorItem when it raises the click instead of the pending tap list (LBI:858-903).
+	private protected override void DoTapInteraction(VirtualKeyModifiers eventModifiers)
+	{
+		var spListView = GetParentListView();
+
+		if (spListView is not null)
+		{
+			using (spListView.SetCurrentInputModifiers(eventModifiers))
+			{
+				// A regular click is considered a primary input gesture
+				// (equivalent to a tap) but Ctrl+Click is a secondary input
+				// gesture so we check modifiers to
+				// determine how to route the interaction notification
+
+				if ((eventModifiers & VirtualKeyModifiers.Control) == 0)
+				{
+					spListView.OnItemPrimaryInteractionGesture(this, false);
+				}
+				else
+				{
+					spListView.OnItemSecondaryInteractionGesture(this, false);
+				}
+			}
+		}
+
+		ChangeVisualState(true);
+	}
 
 	// Called when a pointer makes a right-tap gesture on a ListViewBaseItem.
-	protected override void OnRightTapped(RightTappedRoutedEventArgs pArgs)
+	protected override void OnRightTapped(RightTappedRoutedEventArgs e)
 	{
-		base.OnRightTapped(pArgs);
+		base.OnRightTapped(e);
 
-		bool isHandled = pArgs.Handled;
-		var pointerDeviceType = pArgs.PointerDeviceType;
+		bool isHandled = e.Handled;
+		var pointerDeviceType = e.PointerDeviceType;
 
 		// Only do interaction for right click, not press-and-hold (the latter will be done in PointerReleased).
 		if (!isHandled && pointerDeviceType != PointerDeviceType.Touch)
@@ -573,8 +733,8 @@ partial class ListViewBaseItem
 
 			if (spListView is not null)
 			{
-				// TODO Uno: ListViewBase.FocusItem(FocusState.Programmatic, this) not ported.
-				pArgs.Handled = isHandled;
+				spListView.FocusItem(FocusState.Programmatic, this);
+				e.Handled = isHandled;
 			}
 		}
 
@@ -600,15 +760,15 @@ partial class ListViewBaseItem
 	// MUX Reference ListViewBaseItem_Partial.cpp, lines 1252-1271 (OnContextRequestedImpl): ported in SelectorItem.
 
 	// Called when the ListViewBaseItem receives focus.
-	protected override void OnGotFocus(RoutedEventArgs pArgs)
+	protected override void OnGotFocus(RoutedEventArgs e)
 	{
 		bool notifyParent = false;
 		var focusState = FocusState.Unfocused;
 
-		base.OnGotFocus(pArgs);
+		base.OnGotFocus(e);
 
 		var hasFocus = HasFocus();
-		var spOriginalSource = pArgs.OriginalSource;
+		var spOriginalSource = e.OriginalSource;
 		if (spOriginalSource is not null)
 		{
 			if (spOriginalSource is UIElement spFocusedElement)
@@ -623,9 +783,9 @@ partial class ListViewBaseItem
 	}
 
 	// Called when the ListViewBaseItem loses focus.
-	protected override void OnLostFocus(RoutedEventArgs pArgs)
+	protected override void OnLostFocus(RoutedEventArgs e)
 	{
-		base.OnLostFocus(pArgs);
+		base.OnLostFocus(e);
 
 		// clear the KeyboardPressed boolean
 		m_isKeyboardPressed = false;
@@ -647,7 +807,14 @@ partial class ListViewBaseItem
 		// Just inform the parent selector that we got focus.
 		if (spListView is not null)
 		{
-			// TODO Uno: ListViewBase.ItemFocused/ItemUnfocused not ported; SelectorItem.OnGotFocus sets FocusedIndexContainerItem.
+			if (hasFocus)
+			{
+				spListView.ItemFocused(this);
+			}
+			else
+			{
+				spListView.ItemUnfocused(this);
+			}
 		}
 
 		ChangeVisualState(true);
@@ -711,10 +878,191 @@ partial class ListViewBaseItem
 		ChangeVisualStateWithContextNewStyle(bUseTransitions);
 	}
 
-	// TODO Uno: OnNoSelectionHintStoryboardCompleted / OnNoReorderHintStoryboardCompleted / UpdateTopmost /
-	// MakeTopmost / ClearTopmost (LBI:1516-1595) are live for Grid-rooted templates (e.g. ListViewItemExpanded) but not ported.
+	// Called when the NoSelectionHint VisualState's Storyboard completes.
+	private void OnNoSelectionHintStoryboardCompleted()
+	{
+		m_inSelectionHintState = false;
+		UpdateTopmost();
+	}
 
-	// TODO Uno: GetCurrentTransitionContext / IsCollectionMutatingFast / GetDropOffsetToRoot (LBI:1597-1931) not ported.
+	// Called when the NoReorderingHint VisualState's Storyboard completes.
+	private void OnNoReorderHintStoryboardCompleted()
+	{
+		m_inReorderHintState = false;
+		UpdateTopmost();
+	}
+
+	// Sets this ListViewBaseItem to the appropriate Z-Order,
+	// based on whether it is in a Hint state.
+	private void UpdateTopmost()
+	{
+		if (m_inSelectionHintState || m_inReorderHintState)
+		{
+			MakeTopmost();
+		}
+		else
+		{
+			ClearTopmost();
+		}
+	}
+
+	// Raises this ListViewBaseItem above its siblings.
+	private void MakeTopmost()
+	{
+		if (!m_isTopmost)
+		{
+			// TODO: Use a Storyboard to avoid overwriting a user-set value. Work item: 102347.
+			Canvas.SetZIndex(this, LISTVIEWBASEITEM_INTERACTION_ZINDEX);
+
+			m_isTopmost = true;
+		}
+	}
+
+	// Restores this ListViewBaseItem to its default Z-Order.
+	private void ClearTopmost()
+	{
+		if (m_isTopmost)
+		{
+			// TODO: Use a Storyboard to avoid overwriting a user-set value. Work item: 102347.
+			Canvas.SetZIndex(this, LISTVIEWBASEITEM_REST_ZINDEX);
+
+			m_isTopmost = false;
+		}
+	}
+
+	// determines if this element should be transitioned using the passed in transition
+	DirectUI.ThemeTransitionContext DirectUI.ITransitionContextProvider.GetCurrentTransitionContext(int layoutTickId)
+	{
+		var pReturnValue = DirectUI.ThemeTransitionContext.None;
+		var handled = false;
+
+		if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(this) is DirectUI.IChildTransitionContextProvider spContextProviderPanel)
+		{
+			pReturnValue = spContextProviderPanel.GetChildTransitionContext(this, layoutTickId);
+			handled = true;
+		}
+
+		if (!handled)
+		{
+			if (ItemsControl.ItemsControlFromItemContainer(this) is { } spIItemsControl)
+			{
+				pReturnValue = spIItemsControl.GetCurrentTransitionContext(layoutTickId);
+			}
+			else
+			{
+				// In case of Reset, by default we will return ContentTransition
+				// There is bug that in case of reset, the parent ListView is null, and we can get correct transition from
+				// the Parent
+				// bug: 103077
+				pReturnValue = DirectUI.ThemeTransitionContext.ContentTransition;
+			}
+		}
+
+		// in the case where the list view is in live reorder mode
+		// we want to simulate the add theme transition
+		// this will include portalling
+		if (pReturnValue == DirectUI.ThemeTransitionContext.None)
+		{
+			var spListView = GetParentListView();
+
+			if (spListView is not null && spListView.IsInLiveReorder())
+			{
+				pReturnValue = DirectUI.ThemeTransitionContext.SingleAddGrid;
+			}
+		}
+
+		return pReturnValue;
+	}
+
+	// determines if mutations are going fast
+	bool DirectUI.ITransitionContextProvider.IsCollectionMutatingFast()
+		=> Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(this) is DirectUI.IChildTransitionContextProvider spContextProviderPanel && spContextProviderPanel.IsCollectionMutatingFast();
+
+	// TODO Uno: GetDropOffsetToRoot (LBI:1678-1696) not ported, its only caller is the core DragDrop drop animation.
+
+	// Begin tracking the mouse cursor in order to fire a drag start if the pointer
+	// moves a certain distance away from m_lastMouseLeftButtonDownPosition.
+	private void BeginCheckingForMouseDrag(Pointer pPointer)
+	{
+		ArgumentNullException.ThrowIfNull(pPointer);
+		m_isCheckingForMouseDrag = CapturePointer(pPointer);
+	}
+
+	// Stop tracking the mouse cursor.
+	private void StopCheckingForMouseDrag(Pointer pPointer)
+	{
+		ArgumentNullException.ThrowIfNull(pPointer);
+
+		// Do not call ReleasePointerCapture() more times than we called CapturePointer()
+		if (m_isCheckingForMouseDrag)
+		{
+			m_isCheckingForMouseDrag = false;
+			ReleasePointerCapture(pPointer);
+		}
+	}
+
+	// Return TRUE if we're tracking the mouse and newMousePosition is outside the drag
+	// rectangle centered at m_lastMouseLeftButtonDownPosition (see IsOutsideDragRectangle).
+	private bool ShouldStartMouseDrag(Point newMousePosition)
+		=> m_isCheckingForMouseDrag && IsOutsideDragRectangle(newMousePosition, m_lastMouseLeftButtonDownPosition);
+
+	// Notify our parent ListViewBase (if any) that the user has requested
+	// a drag operation with the specified input pointer.
+	// TODO Uno: the operation is started with StartDragAsync, whose DragStarting ListViewBase.OnItemContainerDragStarting
+	// hands to OnDragGesture; the WinUI pointer/visual/callback arguments flow through there.
+	private bool TryStartDrag(Microsoft.UI.Input.PointerPoint pointerPoint)
+	{
+		var pDidStartDrag = false;
+
+		var spListView = GetParentListView();
+		if (spListView is not null)
+		{
+			// Check that the ListView accepts reorder or drag
+			bool canListViewDragOrReorderItems = spListView.GetIsDragEnabled();
+
+			if (canListViewDragOrReorderItems)
+			{
+				// DragStarting is raised synchronously, so OnDragGesture has run when this returns.
+				_ = StartDragAsync(pointerPoint);
+
+				pDidStartDrag = spListView.IsContainerDragDropOwner(this);
+			}
+		}
+
+		return pDidStartDrag;
+	}
+
+	// Starts a UIElement's Drag and Drop if CanDrag==True
+	private void StartDragIfEnabled(Microsoft.UI.Input.PointerPoint pointerPoint)
+	{
+		if (CanDrag)
+		{
+			_ = StartDragAsync(pointerPoint);
+		}
+	}
+
+	// Returns TRUE if testPoint is outside of the rectangle
+	// defined by the SM_CXDRAG and SM_CYDRAG system metrics and
+	// dragRectangleCenter.
+	private bool IsOutsideDragRectangle(Point testPoint, Point dragRectangleCenter)
+	{
+		double dx = Math.Abs(testPoint.X - dragRectangleCenter.X);
+		double dy = Math.Abs(testPoint.Y - dragRectangleCenter.Y);
+
+		// TODO Uno: GetSystemMetrics is Win32-only. It returns the 4 px default in physical pixels of the system DPI,
+		// which WinUI compares with DIPs: scale it the same way on Windows. Elsewhere there is no such metric, and a
+		// phone's scale of 3 would turn the box into 24 DIPs.
+		var scale = OperatingSystem.IsWindows() ? XamlRoot?.RasterizationScale ?? 1.0 : 1.0;
+		double maxDx = SM_CXDRAG * scale;
+		double maxDy = SM_CYDRAG * scale;
+
+		maxDx *= LISTVIEWBASEITEM_MOUSE_DRAG_THRESHOLD_MULTIPLIER;
+		maxDy *= LISTVIEWBASEITEM_MOUSE_DRAG_THRESHOLD_MULTIPLIER;
+
+		return (dx > maxDx || dy > maxDy);
+	}
+
+	// TODO Uno: GetDragVisual (LBI:1822-1858) is not ported: Uno draws the drag visual with DragUI.
 
 	// Clears flags related to ongoing pointer input in response to a manipulation starting
 	// or container recycle.
@@ -740,12 +1088,10 @@ partial class ListViewBaseItem
 	internal void ClearInteractionState()
 	{
 		ClearPointerState();
-#if false
 		m_isCheckingForMouseDrag = false;
 		m_inReorderHintState = false;
 		m_inSelectionHintState = false;
 		m_isTopmost = false;
-#endif
 	}
 
 	internal override void OnPropertyChanged2(DependencyPropertyChangedEventArgs args)
@@ -804,20 +1150,18 @@ partial class ListViewBaseItem
 		m_inCheckboxPressedForTouch = false;
 		m_isLeftButtonPressed = false;
 		m_isRightButtonPressed = false;
-#if false
 		m_isCheckingForMouseDrag = false;
-#endif
 		m_isKeyboardPressed = false;
 	}
 
 	// Handles when a key is pressed down on the ListViewBaseItem.
-	protected override void OnKeyDown(KeyRoutedEventArgs pArgs)
+	protected override void OnKeyDown(KeyRoutedEventArgs e)
 	{
 		var spListView = GetParentListView();
 
 		// Ignore already handled events
-		base.OnKeyDown(pArgs);
-		bool isHandled = pArgs.Handled;
+		base.OnKeyDown(e);
+		bool isHandled = e.Handled;
 
 		if (!isHandled && spListView is not null && spListView.IsInExclusiveInteraction())
 		{
@@ -829,7 +1173,9 @@ partial class ListViewBaseItem
 		if (!isHandled)
 		{
 			// get the released key
-			var originalKey = pArgs.OriginalKey;
+			var originalKey = e.OriginalKey;
+			// Uno: the event's modifiers, which ListViewBase.GetKeyboardModifiers also returns while handling a key.
+			var modifiers = e.KeyboardModifiers;
 
 			switch (originalKey)
 			{
@@ -846,7 +1192,34 @@ partial class ListViewBaseItem
 				case VirtualKey.Up:
 				case VirtualKey.Down:
 					{
-						// TODO Uno: Alt+Shift+Arrow keyboard reorder (LBI:2100-2130, OnKeyboardReorder) not ported.
+						if (spListView is not null &&
+							(modifiers & VirtualKeyModifiers.Menu) != 0 &&
+							(modifiers & VirtualKeyModifiers.Control) == 0 &&
+							(modifiers & VirtualKeyModifiers.Shift) != 0
+							)
+						{
+							var flowDirection = FlowDirection;
+							var panelOrientation = spListView.GetPanelOrientation();
+							ListViewBase.KeyboardReorderDirection keyboardReorderDirection;
+
+							if (flowDirection == FlowDirection.RightToLeft &&
+								panelOrientation == Orientation.Horizontal)
+							{
+								// When the ListView is using a horizontal panel in RTL mode, the Left/Up keys are treated like Right/Down and vice-versa.
+								keyboardReorderDirection = (originalKey == VirtualKey.Left || originalKey == VirtualKey.Up) ?
+									ListViewBase.KeyboardReorderDirection.KeyboardReorderDirection_ToHigherIndex :
+									ListViewBase.KeyboardReorderDirection.KeyboardReorderDirection_ToLowerIndex;
+							}
+							else
+							{
+								keyboardReorderDirection = (originalKey == VirtualKey.Left || originalKey == VirtualKey.Up) ?
+									ListViewBase.KeyboardReorderDirection.KeyboardReorderDirection_ToLowerIndex :
+									ListViewBase.KeyboardReorderDirection.KeyboardReorderDirection_ToHigherIndex;
+							}
+
+							OnKeyboardReorder(keyboardReorderDirection);
+							isHandled = true;
+						}
 						break;
 					}
 			}
@@ -856,23 +1229,23 @@ partial class ListViewBaseItem
 		// instead of an item ListView will just forward the event back to the ScrollView.
 		if (!isHandled && spListView is not null)
 		{
-			// TODO Uno: ListViewBase.SetHandleKeyDownArgsFromItem not ported.
+			spListView.SetHandleKeyDownArgsFromItem(true);
 		}
 
 		if (isHandled)
 		{
-			pArgs.Handled = true;
+			e.Handled = true;
 		}
 	}
 
 	// Handles when a key is released on the ListViewBaseItem.
-	protected override void OnKeyUp(KeyRoutedEventArgs pArgs)
+	protected override void OnKeyUp(KeyRoutedEventArgs e)
 	{
 		var spListView = GetParentListView();
 
 		// Ignore already handled events
-		base.OnKeyUp(pArgs);
-		bool isHandled = pArgs.Handled;
+		base.OnKeyUp(e);
+		bool isHandled = e.Handled;
 
 		if (!isHandled && spListView is not null && spListView.IsInExclusiveInteraction())
 		{
@@ -882,7 +1255,7 @@ partial class ListViewBaseItem
 		}
 
 		// get the released key
-		var originalKey = pArgs.OriginalKey;
+		var originalKey = e.OriginalKey;
 
 		// This code needs to always execute to prevent getting stuck in Pressed state.
 		try
@@ -898,7 +1271,7 @@ partial class ListViewBaseItem
 						{
 							if (spListView is not null)
 							{
-								// TODO Uno: ListViewBase.OnItemPrimaryInteractionGesture(this, isKeyboardInput: true) not ported.
+								isHandled = spListView.OnItemPrimaryInteractionGesture(this, true /* isKeyboardInput */);
 							}
 
 							break;
@@ -908,7 +1281,7 @@ partial class ListViewBaseItem
 
 			if (isHandled)
 			{
-				pArgs.Handled = true;
+				e.Handled = true;
 			}
 		}
 		finally
@@ -926,7 +1299,63 @@ partial class ListViewBaseItem
 		}
 	}
 
-	// TODO Uno: OnKeyboardReorder / QueryFor / Get+SetDragIsGrabbed / GoToStateWithFallback / GetLogicalParentForAPProtected (LBI:2217-2352) not ported here.
+	// Helper method to call the parent ListViewBase's OnKeyboardReorder.
+	private void OnKeyboardReorder(ListViewBase.KeyboardReorderDirection direction) => GetParentListView()?.OnKeyboardReorder(direction, this);
+
+	// TODO Uno: QueryFor / GoToStateWithFallback / GetLogicalParentForAPProtected (LBI:2235-2352) not ported here.
+
+	// MUX Reference ListViewBaseItem_Partial.cpp, GetDragIsGrabbed/SetDragIsGrabbed
+	// UIAutomation Property: Return whether or not the current item is the primary drag item.
+	internal bool GetDragIsGrabbed() => m_fDragIsGrabbed;
+
+	// UIAutomation Property: Set whether or not the current item is the primary drag item.
+	internal void SetDragIsGrabbed(bool newValue)
+	{
+		bool oldValue = m_fDragIsGrabbed;
+
+		m_fDragIsGrabbed = newValue;
+
+		var spAP = GetOrCreateAutomationPeer();
+		if (spAP is not null && AutomationPeer.ListenerExistsHelper(AutomationEvents.PropertyChanged) && oldValue != newValue)
+		{
+			spAP.RaisePropertyChangedEvent(DragPatternIdentifiers.IsGrabbedProperty, oldValue, newValue);
+		}
+	}
+
+	// MUX Reference ListViewBaseItem_Partial.cpp, IsInBottomHalfForExternalReorder
+	// Returns TRUE if the dragPoint is in the topHalf of the item
+	internal bool IsInBottomHalfForExternalReorder(Point dragPoint, Orientation panelOrientation)
+	{
+		double size;
+		double location;
+		bool result = false;
+
+		// depending on the orientation of the panel, we look at either the height or width
+		if (panelOrientation == Orientation.Vertical)
+		{
+			location = dragPoint.Y;
+			size = ActualHeight;
+		}
+		else
+		{
+			location = dragPoint.X;
+			size = ActualWidth;
+		}
+
+		// we only care about the case when the item has moved out of view
+		// that means the pointer location should be before the item
+		if (location < 0)
+		{
+			location += size;
+
+			if (location > size / 4)
+			{
+				result = true;
+			}
+		}
+
+		return result;
+	}
 
 	// MUX Reference ListViewBaseItem_Partial.cpp, lines 2354-2381
 	// Uno-specific: a type test instead of WinUI's exact chrome type index, so presenter subclasses (e.g. RevealListViewItemPresenter) get the chrome as in WinUI.
@@ -1162,18 +1591,18 @@ partial class ListViewBaseItem
 	}
 
 	// Called when the user drags over this ListViewBaseItem
-	protected override void OnDragOver(DragEventArgs args)
+	protected override void OnDragOver(DragEventArgs e)
 	{
 		var spListView = GetParentListView();
 
 		// TODO Uno: Uno's live reorder lays the dragged container out under the pointer, where WinUI has an empty gap; don't swallow the reorder DragOver.
-		if (spListView is not null && !spListView.IsLiveReorderPrimaryContainer(this, args))
+		if (spListView is not null && !spListView.IsLiveReorderPrimaryContainer(this, e))
 		{
 			bool isDragOver = false;
 			Point dragPointRelativeToLVBI = default;
 			Orientation panelOrientation = Orientation.Vertical;
 
-			dragPointRelativeToLVBI = args.GetPosition(this);
+			dragPointRelativeToLVBI = e.GetPosition(this);
 			panelOrientation = spListView.GetPanelOrientation();
 
 			isDragOver = IsDragOver(dragPointRelativeToLVBI, panelOrientation);
@@ -1181,7 +1610,7 @@ partial class ListViewBaseItem
 			if (isDragOver)
 			{
 				spListView.SetDragOverItem(this);
-				args.Handled = true;
+				e.Handled = true;
 			}
 			else
 			{
@@ -1237,5 +1666,28 @@ partial class ListViewBaseItem
 		}
 	}
 
-	// TODO Uno: IsInBottomHalfForExternalReorder (LBI:2746-2783) - external reorder not ported.
+	// Determines whether the pointer event came from within the checkbox template part.
+	private bool IsOverCheckbox(PointerRoutedEventArgs pArgs)
+	{
+		if (m_tpCheckboxContainer is not null)
+		{
+			var spCurrentItem = pArgs.OriginalSource as UIElement;
+			while (spCurrentItem is not null)
+			{
+				if (spCurrentItem == m_tpCheckboxContainer)
+				{
+					return true;
+				}
+
+				if (spCurrentItem == m_tpContentContainer)
+				{
+					break;
+				}
+
+				spCurrentItem = Media.VisualTreeHelper.GetParent(spCurrentItem) as UIElement;
+			}
+		}
+
+		return false;
+	}
 }

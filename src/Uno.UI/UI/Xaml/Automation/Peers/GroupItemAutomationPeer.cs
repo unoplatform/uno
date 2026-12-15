@@ -1,6 +1,6 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference GroupItemAutomationPeer_Partial.cpp, tag winui3/release/1.8.4
+// MUX Reference GroupItemAutomationPeer_Partial.cpp
 
 using Microsoft.UI.Xaml.Controls;
 
@@ -21,6 +21,8 @@ public partial class GroupItemAutomationPeer : FrameworkElementAutomationPeer
 	protected override AutomationControlType GetAutomationControlTypeCore()
 		=> AutomationControlType.Group;
 
+	// TODO Uno: NOT PORTED - GetChildrenCore and get_ParentItemsControlAutomationPeer. Item peers must come from
+	// ItemsControlAutomationPeer's realized-peer cache (GetOrCreateRealizedItemPeer), which this loop would bypass.
 	//protected override IList<AutomationPeer> GetChildrenCore()
 	//{
 	//	HRESULT hr = S_OK;

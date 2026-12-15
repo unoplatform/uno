@@ -5,7 +5,7 @@ namespace Microsoft.UI.Xaml.Automation.Peers;
 #if false
 [global::Uno.NotImplemented]
 #endif
-public partial class ListViewItemAutomationPeer : global::Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+public partial class ListViewItemAutomationPeer
 {
 	// Skipping already declared method Microsoft.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer.ListViewItemAutomationPeer(Microsoft.UI.Xaml.Controls.ListViewItem)
 	// Forced skipping of method Microsoft.UI.Xaml.Automation.Peers.ListViewItemAutomationPeer.ListViewItemAutomationPeer(Microsoft.UI.Xaml.Controls.ListViewItem)
