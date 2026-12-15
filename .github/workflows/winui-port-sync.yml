@@ -188,13 +188,13 @@ jobs:
         id: agent
         if: steps.prompt.outcome == 'success'
         continue-on-error: true
-        uses: anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc # v1.0.276
+        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         env:
           # Builds outlast the default 2-minute tool timeout.
           BASH_DEFAULT_TIMEOUT_MS: '2400000'
           BASH_MAX_TIMEOUT_MS: '3600000'
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_CODEREVIEW_KEY }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY_WINUI_SYNC || secrets.ANTHROPIC_CODEREVIEW_KEY }}
           # The job's read-only token; without it the action would mint an app token via OIDC.
           github_token: ${{ github.token }}
           prompt: ${{ steps.prompt.outputs.prompt }}

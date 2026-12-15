@@ -473,7 +473,7 @@ public sealed partial class UnitTestsControl
 				continue;
 			}
 
-			var tests = FilterTests((testClass.Tests ?? Array.Empty<MethodInfo>()).Select(method => new UnitTestMethodInfo(type, method)), config.Filters).ToArray();
+			var tests = FilterTests((testClass.Tests ?? Array.Empty<MethodInfo>()).Select(method => new UnitTestMethodInfo(type, method)), config).ToArray();
 			if (plannedTests is not null)
 			{
 				plannedTests[testClass] = tests;

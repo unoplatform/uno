@@ -194,6 +194,9 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		_lastSize = size;
 
 		OnSizeChanged(size);
+		// The wrapper stages the visible bounds with the size: apply them before any event, so that
+		// ApplicationView.VisibleBoundsChanged, Window.SizeChanged and XamlRoot.Changed all see both.
+		SetVisibleBoundsFromNative();
 #if __SKIA__
 		XamlRoot?.InvalidateMeasure(); //TODO:MZ: Should notify before or after?
 #endif
@@ -204,8 +207,6 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 		var coreWindowSizeChangedEventArgs = new Windows.UI.Core.WindowSizeChangedEventArgs(size);
 
 		RaiseSizeChanged(windowSizeChanged);
-
-		XamlRoot?.RaiseChangedEvent();
 	}
 
 	private void OnNativeVisibleBoundsChanged(object? sender, Rect args) => SetVisibleBoundsFromNative();

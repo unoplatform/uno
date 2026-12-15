@@ -5,7 +5,7 @@
 	export class CoreApplication {
 
 		public static initialize() {
-			Uno.UI.Dispatching.NativeDispatcher.init();
+			Uno.UI.Dispatching.NativeDispatcher.initialize();
 		}
 
 		public static async initializeExports() {

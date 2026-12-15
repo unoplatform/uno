@@ -37,6 +37,7 @@ public partial class ComboBox : Selector
 	private TextBlock? _placeholderTextBlock;
 	private ContentPresenter? m_tpHeaderContentPresenterPart;
 	private Border? m_tpDropDownOverlayPart;
+	private FrameworkElement? m_tpBackgroundPart;
 
 	private int m_indexForcedToUnselectedVisual = -1;
 	private int m_indexForcedToSelectedVisual = -1;
@@ -90,6 +91,7 @@ public partial class ComboBox : Selector
 		m_tpContentPresenterPart = _contentPresenter;
 		_placeholderTextBlock = this.GetTemplateChild("PlaceholderTextBlock") as TextBlock;
 		m_tpDropDownOverlayPart = this.GetTemplateChild("DropDownOverlay") as Border;
+		m_tpBackgroundPart = this.GetTemplateChild("Background") as FrameworkElement;
 		m_tpEditableTextPart = this.GetTemplateChild("EditableText") as TextBox;
 
 		if (_popup is Popup popup)
@@ -375,7 +377,7 @@ public partial class ComboBox : Selector
 		}
 	}
 
-	internal bool TryHandleKeyDown(KeyRoutedEventArgs args, ComboBoxItem? focusedContainer)
+	internal bool TryHandleKeyDown(KeyRoutedEventArgs args)
 	{
 		if (!IsEnabled)
 		{
@@ -390,71 +392,29 @@ public partial class ComboBox : Selector
 			return false;
 		}
 
+		// While the drop-down is open, Up/Down are handled by the ported PopupKeyDown.
+		if (IsDropDownOpen)
+		{
+			return false;
+		}
+
 		if (args.Key == VirtualKey.Down)
 		{
-			if (IsDropDownOpen)
+			if (IsIndexValid(SelectedIndex + 1))
 			{
-				return TryMoveKeyboardFocus(+1, focusedContainer);
-			}
-			else
-			{
-				if (IsIndexValid(SelectedIndex + 1))
-				{
-					SelectedIndex = SelectedIndex + 1;
-					return true;
-				}
+				SelectedIndex = SelectedIndex + 1;
+				return true;
 			}
 		}
 		else if (args.Key == VirtualKey.Up)
 		{
-			if (IsDropDownOpen)
+			if (IsIndexValid(SelectedIndex - 1))
 			{
-				return TryMoveKeyboardFocus(-1, focusedContainer);
-			}
-			else
-			{
-				if (IsIndexValid(SelectedIndex - 1))
-				{
-					SelectedIndex = SelectedIndex - 1;
-					return true;
-				}
+				SelectedIndex = SelectedIndex - 1;
+				return true;
 			}
 		}
 		return false;
-	}
-
-	private bool TryMoveKeyboardFocus(int offset, ComboBoxItem? focusedContainer)
-	{
-		var focusedIndex = SelectedIndex;
-		if (focusedContainer != null)
-		{
-			focusedIndex = IndexFromContainer(focusedContainer);
-		}
-		else if (XamlRoot is not null && FocusManager.GetFocusedElement(XamlRoot) is ComboBoxItem currentlyFocusedItem)
-		{
-			focusedIndex = IndexFromContainer(currentlyFocusedItem);
-		}
-
-		var index = focusedIndex + offset;
-		if (!IsIndexValid(index))
-		{
-			return false;
-		}
-
-		var container = ContainerFromIndex(index);
-		if (container is not ComboBoxItem item)
-		{
-			return false;
-		}
-
-		item.StartBringIntoView(new BringIntoViewOptions()
-		{
-			AnimationDesired = false
-		});
-		item.Focus(FocusState.Keyboard);
-
-		SetFocusedIndex(index);
-		return true;
 	}
 
 	private bool IsIndexValid(int index) => index >= 0 && index < NumberOfItems;
@@ -467,14 +427,8 @@ public partial class ComboBox : Selector
 	/// This is required by some apps trying to emulate the native iPhone look for ComboBox.
 	/// The standard popup layouter works like on Windows, and doesn't stretch to take the full size of the screen.
 	/// </remarks>
-	public bool IsPopupFullscreen
-	{
-		get => GetIsPopupFullscreenValue();
-		set => SetIsPopupFullscreenValue(value);
-	}
-
 	[GeneratedDependencyProperty(DefaultValue = false)]
-	public static DependencyProperty IsPopupFullscreenProperty { get; } = CreateIsPopupFullscreenProperty();
+	public partial bool IsPopupFullscreen { get; set; }
 
 	/// <summary>
 	/// Sets the light-dismiss colour, if the overlay is enabled. The external API for modifying this is to override the PopupLightDismissOverlayBackground, etc, static resource values.
@@ -485,69 +439,13 @@ public partial class ComboBox : Selector
 		set { SetValue(LightDismissOverlayBackgroundProperty, value); }
 	}
 
+	private protected override bool ScrollsSelectionIntoView => true;
+
+	private protected override void ScrollItemIntoView(object item, ScrollIntoViewAlignment alignment, bool animateIfBringIntoView)
+		=> ScrollIntoView(item, alignment);
+
 	internal void ScrollIntoView(object item, ScrollIntoViewAlignment alignment = ScrollIntoViewAlignment.Default)
-	{
-		if (ItemsPanelRoot is null)
-		{
-			// Not ready.
-			return;
-		}
-
-		if (ContainerFromItem(item) is UIElement element)
-		{
-			// The container we want to jump to is already materialized, so just jump to it.
-			// This means we're in a non-virtualizing panel or in a virtualizing panel where the container we want is materialized for some reason (e.g. partially in view)
-			ScrollIntoViewFastPath(element, alignment);
-		}
-		else if (VirtualizingPanel?.GetLayouter() is { } layouter)
-		{
-			layouter.ScrollIntoView(item, alignment);
-		}
-	}
-
-	private void ScrollIntoViewFastPath(UIElement element, ScrollIntoViewAlignment alignment)
-	{
-		if (ScrollViewer is { } sv && sv.Presenter is { } presenter)
-		{
-			var offsetXY = element.TransformToVisual(presenter).TransformPoint(
-#if __SKIA__ // Skia correctly doesn't include the offsets in TransformToVisual
-				new Point(presenter.HorizontalOffset, presenter.VerticalOffset)
-#else
-				Point.Zero
-#endif
-				);
-
-			var orientation = ItemsPanelRoot?.PhysicalOrientation ?? Orientation.Vertical;
-
-			var (elementOffset, elementLength, presenterOffset, presenterViewportLength) =
-				orientation is Orientation.Vertical
-					? (offsetXY.Y, element.ActualSize.Y, presenter.VerticalOffset, presenter.ViewportHeight)
-					: (offsetXY.X, element.ActualSize.X, presenter.HorizontalOffset, presenter.ViewportWidth);
-
-			if (presenterOffset <= elementOffset && elementOffset + elementLength <= presenterOffset + presenterViewportLength)
-			{
-				// if the element is within the visible viewport, do nothing.
-				return;
-			}
-
-			// If we use the above offset directly, the item we want to jump to will be the start of the viewport, i.e. leading.
-			// For the default alignment, we move the element to either of the viewport ends (i.e. to the top or the bottom of the
-			// viewport. To move to the bottom, we scroll one "viewport page" less. This brings the element's start right after the
-			// viewport's length ends we then scroll again by elementLength so that the end of the element is the end of the viewport.
-			var newOffset = alignment is ScrollIntoViewAlignment.Default && presenterOffset < elementOffset
-				? elementOffset - presenterViewportLength + elementLength
-				: elementOffset;
-
-			if (orientation is Orientation.Vertical)
-			{
-				sv.ScrollToVerticalOffset(newOffset);
-			}
-			else
-			{
-				sv.ScrollToHorizontalOffset(newOffset);
-			}
-		}
-	}
+		=> ScrollIntoViewManaged(item, alignment);
 
 	internal static DependencyProperty LightDismissOverlayBackgroundProperty { get; } =
 		DependencyProperty.Register("LightDismissOverlayBackground", typeof(Brush), typeof(ComboBox), new FrameworkPropertyMetadata(null, (s, e) => ((ComboBox)s).OnLightDismissOverlayBackgroundChanged(e)));
@@ -559,6 +457,12 @@ public partial class ComboBox : Selector
 			winUIPopup.LightDismissOverlayBackground = (Brush)e.NewValue;
 		}
 	}
+
+	/// <summary>
+	/// The element the drop-down is placed and sized against: the template's Background part when present, so a Header
+	/// or Description doesn't shift it, else the ComboBox itself (WinUI's TransformComboBoxToVisual and ArrangePopup).
+	/// </summary>
+	private FrameworkElement GetDropDownReference() => m_tpBackgroundPart ?? this;
 
 	private class DropDownLayouter : Popup.IDynamicPopupLayouter
 	{
@@ -585,6 +489,8 @@ public partial class ComboBox : Selector
 				return new Size();
 			}
 
+			var reference = combo.GetDropDownReference();
+
 			// Inject layouting constraints
 			// Note: Even if this is ugly (as we should never alter properties of a random child like this),
 			//		 it's how UWP behaves (but it does that only if the child is a Border, otherwise everything is messed up).
@@ -598,24 +504,24 @@ public partial class ComboBox : Selector
 			{
 				// In full screen mode, we want the popup to stretch horizontally, so we set MinWidth and MaxWidth to the available width.
 				// However, we don't want it to stretch vertically.
-				// We want the height to exactly show all the items, i.e, combo.ActualHeight * combo.Items.Count. However, we want to limit that by
+				// We want the height to exactly show all the items, i.e, reference.ActualHeight * combo.Items.Count. However, we want to limit that by
 				// both MaxDropDownHeight and visible height (quite similar to non-fullscreen mode).
 				// This also allows the child to set MinHeight and provide a VerticalAlignment
-				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, combo.ActualHeight * combo.Items.Count));
+				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, reference.ActualHeight * combo.Items.Count));
 
 				child.MinWidth = available.Width;
 				child.MaxWidth = available.Width;
-				child.MinHeight = combo.ActualHeight;
+				child.MinHeight = reference.ActualHeight;
 				child.MaxHeight = maxHeight;
 			}
 			else
 			{
 				// Set the popup child as max 9 x the height of the combo
 				// (UWP seams to actually limiting to 9 visible items ... which is not necessarily the 9 x the combo height)
-				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, combo.ActualHeight * _itemsToShow));
+				var maxHeight = Math.Min(visibleSize.Height, Math.Min(combo.MaxDropDownHeight, reference.ActualHeight * _itemsToShow));
 
-				child.MinHeight = combo.ActualHeight;
-				child.MinWidth = combo.ActualWidth;
+				child.MinHeight = reference.ActualHeight;
+				child.MinWidth = reference.ActualWidth;
 				child.MaxHeight = maxHeight;
 				child.MaxWidth = visibleSize.Width;
 
@@ -676,7 +582,8 @@ public partial class ComboBox : Selector
 				return;
 			}
 
-			var comboRect = combo.GetAbsoluteBoundsRect();
+			var reference = combo.GetDropDownReference();
+			var comboRect = reference.GetAbsoluteBoundsRect();
 			var frame = new Rect(comboRect.Location, desiredSize.AtMost(visibleBounds.Size));
 
 			// On windows, the popup is Y-aligned accordingly to the selected item in order to keep
@@ -737,7 +644,7 @@ public partial class ComboBox : Selector
 						// As we don't scroll into view to the selected item, this case seems awkward if the selected item
 						// is not directly visible (i.e. without scrolling) when the drop-down appears.
 						// So if we detect that we should had to scroll to make it visible, we don't try to appear above!
-						&& (itemsCount <= _itemsToShow && frame.Height < (combo.ActualHeight * _itemsToShow) - 3):
+						&& (itemsCount <= _itemsToShow && frame.Height < (reference.ActualHeight * _itemsToShow) - 3):
 					frame.Y = comboRect.Bottom - frame.Height;
 					break;
 				case DropDownPlacement.Centered:

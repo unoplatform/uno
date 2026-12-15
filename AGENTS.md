@@ -33,7 +33,7 @@ These load **automatically** when you touch matching files — you don't invoke 
 | `code-style.md` | `src/**/*.cs` | nullable, file headers (MUX/MIT), logging, `[Uno.NotImplemented]`, events, public API changes |
 | `platform-targeting.md` | `src/**/*.cs` | file-suffix vs `#if` vs `OperatingSystem.IsX()` vs `ApiExtensibility` |
 | `debugging-discipline.md` | `src/**/*.cs` | full root-cause/validation/diagnosis-bias protocols |
-| `dependency-properties.md` | `src/Uno.UI/**` | `[GeneratedDependencyProperty]`, metadata, callbacks |
+| `dependency-properties.md` | `src/Uno.UI/**` | `[GeneratedDependencyProperty]` partial properties, metadata, callbacks |
 | `runtime-tests.md` | `src/Uno.UI.RuntimeTests/**` | `[RunsOnUIThread]`, `[PlatformCondition]`, `UITestHelper` |
 | `unit-tests.md` | `src/Uno.UI.UnitTests/**` | MSTest, no-visual-tree logic tests |
 | `source-generators.md` | `src/SourceGenerators/**` | incremental gens, LOH/perf, cancellation |
@@ -156,7 +156,7 @@ Single C#/XAML codebase → WinUI 3 API → one shared managed UI layer (`Uno.UI
 - The renderer sits behind the neutral `Uno.UI.Composition.Drawing` abstractions (`IDrawingFactory`, `IRenderer`, `IGraphicsProvider`). `GraphicsRegistry` negotiates the renderer with the host's graphics context (Vulkan, OpenGL/ES, Software, WebGPU, …). Design: `doc/uno-drawing-backend-design.md`.
 - **Keep the managed layer renderer-neutral**: `Uno.UI` and `Uno.UI.Composition` don't reference SkiaSharp. Drawing goes through the `Drawing` abstractions; Skia- or WebGPU-specific code belongs in its renderer project.
 - The native renderers (Android Views, UIKit, WASM DOM) were removed in 7.0. A native view can still be embedded alongside the Uno-drawn tree through the host embedding APIs (`doc/articles/native-views.md`).
-- **"Skia" in names usually means "Uno-drawn", not the Skia renderer**: `__SKIA__`, `*.skia.cs`, `NetSkia*` properties, `RuntimeTestPlatforms.Skia*` and "Skia Desktop" predate WebGPU and mean "not WinAppSDK" (see `specs/056-platform-targeting-vocabulary/spec.md`). The meaningful platform split is **Uno targets vs. the WinAppSDK target**.
+- **"Skia" in names usually means "Uno-drawn", not the Skia renderer**: `__SKIA__`, `*.skia.cs`, `NetSkia*` properties and "Skia Desktop" predate WebGPU and mean "not WinAppSDK" (see `specs/056-platform-targeting-vocabulary/spec.md`). The meaningful platform split is **Uno targets vs. the WinAppSDK target**.
 
 ### Development scope: one managed UI layer (IMPORTANT)
 
@@ -268,7 +268,7 @@ Extensive use for:
 
 ### DependencyProperty Pattern
 
-Prefer `[GeneratedDependencyProperty]` for new properties. Conventions auto-load from `.claude/rules/dependency-properties.md`; for full templates copy from existing controls (`Canvas`, `RangeBase`, `Button`).
+Prefer `[GeneratedDependencyProperty]` for new Uno-authored properties, on a partial property (`public partial double Spacing { get; set; }`) or, for an attached property, on a static partial `GetX` method. The generator declares and registers `XProperty` — don't hand-write it. Properties ported from WinUI keep the 1:1 manual `DependencyProperty.Register` form (`/winui-port`). Conventions auto-load from `.claude/rules/dependency-properties.md` (full reference: `doc/articles/uno-development/Internal-DependencyProperty-Generator.md`); for full templates copy from existing controls (`StackPanel`, `Canvas`, `RangeBase`, `Button`).
 
 ### Code Style
 
@@ -334,6 +334,7 @@ Guidelines:
 
 When asked to open a PR or file an issue, **base it on the repo's existing templates** (filled out accordingly) — don't free-form:
 - **PRs** → fill out every section of `.github/pull_request_template.md` and submit it as the body (e.g. `gh pr create --body-file <filled>.md`).
+- **Visual or UX changes** → put before/after screenshots (or a short video for motion/interaction) under the template's *Screenshots or recordings* section, attached with `gh pr create|edit --attach <file>`: a local path referenced in the body is rewritten to the uploaded URL. Uploads are public; capture only the app.
 - **Issues** → pick the matching GitHub issue **form** under `.github/ISSUE_TEMPLATE/` (`bug-report`, `enhancement`, `documentation-issue`/`-request`, `samples-issue`/`-request`, `feedback`, `support-request`, `success-story`) and fill its required fields (`gh issue create --template <name>.yml`).
 - **Every PR must reference an associated issue** (unless it's a pure-documentation change). Before opening the PR, settle the issue: use the one identified in the conversation; else search for an existing match (`gh issue list --search "<keywords>"`); else create one from the forms above. Put its number on the template's first line — `**GitHub Issue:** closes #XYZ` — so merging the PR auto-closes the issue.
 - **Don't comment `/azp run`** — the "Uno.UI - CI" Azure Pipelines build starts on every push. Each platform stage publishes a `samplesapp-*-logs` artifact with the `.binlog`.

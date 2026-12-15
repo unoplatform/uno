@@ -36,9 +36,6 @@ jobs:
     value: $(Pipeline.Workspace)/.nuget/packages
   - name: UITEST_ALLOW_RERUN
     value: ${{ parameters.UITEST_ALLOW_RERUN }}
-  # The first run only fails on failed tests when there is no second run to do it.
-  - name: FAIL_TESTS_ON_NO_RERUN
-    value: ${{ eq(parameters.UITEST_ALLOW_RERUN, 'false') }}
   # Cleared by the run script when it deliberately writes no results: nothing to re-run, or a
   # harness failure the re-run step retries.
   - name: UNO_TEST_RESULTS_EXPECTED
@@ -110,10 +107,8 @@ jobs:
       testRunTitle: ${{ parameters.TestRunName }}
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/TestResult-original.xml'
-
-      # don't fail on failed tests when a second run is allowed, it will do it
-      # see https://github.com/unoplatform/uno/issues/6714
-      failTaskOnFailedTests: $(FAIL_TESTS_ON_NO_RERUN)
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: $(UNO_TEST_RESULTS_EXPECTED)
 
   ## Second run: only reachable when the harness died before any test started -- a boot or
@@ -141,9 +136,8 @@ jobs:
       testRunTitle: ${{ parameters.TestRunName }}
       testResultsFormat: 'NUnit'
       testResultsFiles: '$(build.sourcesdirectory)/build/TestResult-original.xml'
-      # Second run needs to fail tests
-      # see https://github.com/unoplatform/uno/issues/6714
-      failTaskOnFailedTests: true
+      # The run step's list-failed --report fails the job and annotates each failed test.
+      failTaskOnFailedTests: false
       failTaskOnMissingResultsFile: true
 
   - task: PublishBuildArtifacts@1

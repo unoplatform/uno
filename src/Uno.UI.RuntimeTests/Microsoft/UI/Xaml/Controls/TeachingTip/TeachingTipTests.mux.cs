@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference controls\dev\TeachingTip\APITests\TeachingTipTests.cs
 
 using System;
 using System.Collections.Generic;
@@ -41,7 +42,7 @@ namespace Microsoft.UI.Xaml.Tests.MUXControls.ApiTests;
 public class TeachingTipTests
 {
 	[TestMethod]
-	[Ignore("Fails on Uno targets due to #15755")]
+	[Ignore("A TeachingTip hosted in Resources never creates its popup, so GetPopup returns null: #15755")]
 	[TestProperty("TestPass:IncludeOnlyOn", "Desktop")] // TeachingTip doesn't appear to show up correctly in OneCore.
 	public async Task TeachingTipBackgroundTest()
 	{
@@ -90,9 +91,10 @@ public class TeachingTipTests
 
 			{
 				var popup = TeachingTipTestHooks.GetPopup(teachingTip);
-				var child = popup.Child;
-				var grandChild = VisualTreeHelper.GetChild(child, 0);
-				Verify.AreSame(blueBrush, ((Grid)grandChild).Background, "Checking TeachingTip.Background TemplateBinding works");
+				var rootGrid = popup.Child;
+				var tailOcclusionGrid = VisualTreeHelper.GetChild(rootGrid, 0);
+				var contentRootGrid = VisualTreeHelper.GetChild(tailOcclusionGrid, 0);
+				Verify.AreSame(blueBrush, ((Grid)contentRootGrid).Background, "Checking TeachingTip.Background TemplateBinding works");
 			}
 
 			{
@@ -101,16 +103,12 @@ public class TeachingTipTests
 
 				Log.Comment("Checking LightDismiss TeachingTip Background is using resource for first invocation");
 
-				Grid tailEdgeBorder = VisualTreeUtils.FindVisualChildByName(child, "TailEdgeBorder") as Grid;
 				Polygon tailPolygon = VisualTreeUtils.FindVisualChildByName(child, "TailPolygon") as Polygon;
-				Polygon topTailPolygonHighlight = VisualTreeUtils.FindVisualChildByName(child, "TopTailPolygonHighlight") as Polygon;
 				Grid contentRootGrid = VisualTreeUtils.FindVisualChildByName(child, "ContentRootGrid") as Grid;
 				ContentPresenter mainContentPresenter = VisualTreeUtils.FindVisualChildByName(child, "MainContentPresenter") as ContentPresenter;
 				Border heroContentBorder = VisualTreeUtils.FindVisualChildByName(child, "HeroContentBorder") as Border;
 
-				VerifyLightDismissTipBackground(tailEdgeBorder.Background, "TailEdgeBorder");
 				VerifyLightDismissTipBackground(tailPolygon.Fill, "TailPolygon");
-				VerifyLightDismissTipBackground(topTailPolygonHighlight.Fill, "TopTailPolygonHighlight");
 				VerifyLightDismissTipBackground(contentRootGrid.Background, "ContentRootGrid");
 				VerifyLightDismissTipBackground(mainContentPresenter.Background, "MainContentPresenter");
 				VerifyLightDismissTipBackground(heroContentBorder.Background, "HeroContentBorder");
@@ -145,16 +143,12 @@ public class TeachingTipTests
 			var popup = TeachingTipTestHooks.GetPopup(teachingTip);
 			var child = popup.Child as Grid;
 
-			Grid tailEdgeBorder = VisualTreeUtils.FindVisualChildByName(child, "TailEdgeBorder") as Grid;
 			Polygon tailPolygon = VisualTreeUtils.FindVisualChildByName(child, "TailPolygon") as Polygon;
-			Polygon topTailPolygonHighlight = VisualTreeUtils.FindVisualChildByName(child, "TopTailPolygonHighlight") as Polygon;
 			Grid contentRootGrid = VisualTreeUtils.FindVisualChildByName(child, "ContentRootGrid") as Grid;
 			ContentPresenter mainContentPresenter = VisualTreeUtils.FindVisualChildByName(child, "MainContentPresenter") as ContentPresenter;
 			Border heroContentBorder = VisualTreeUtils.FindVisualChildByName(child, "HeroContentBorder") as Border;
 
-			VerifyBackgroundChanged(tailEdgeBorder.Background, "TailEdgeBorder");
 			VerifyBackgroundChanged(tailPolygon.Fill, "TailPolygon");
-			VerifyBackgroundChanged(topTailPolygonHighlight.Fill, "TopTailPolygonHighlight");
 			VerifyBackgroundChanged(contentRootGrid.Background, "ContentRootGrid");
 			VerifyBackgroundChanged(mainContentPresenter.Background, "MainContentPresenter");
 			VerifyBackgroundChanged(heroContentBorder.Background, "HeroContentBorder");
@@ -248,6 +242,41 @@ public class TeachingTipTests
 		});
 	}
 
+	[TestMethod]
+	public async Task VerifySubTitleBlockVisibilityOnInitialUnset()
+	{
+		TeachingTip teachingTip = null;
+		RunOnUIThread.Execute(() =>
+		{
+			teachingTip = new TeachingTip();
+			teachingTip.IsOpen = true;
+			TestServices.WindowHelper.WindowContent = teachingTip;
+		});
+
+		// Uno specific: the runner does not reset the window content between tests, so clean up here.
+		try
+		{
+			await TestServices.WindowHelper.WaitForIdle();
+
+			RunOnUIThread.Execute(() =>
+			{
+				Verify.AreEqual("", teachingTip.Title);
+				Verify.AreEqual(Visibility.Collapsed,
+					TeachingTipTestHooks.GetTitleVisibility(teachingTip));
+				Verify.AreEqual("", teachingTip.Subtitle);
+				Verify.AreEqual(Visibility.Collapsed,
+					TeachingTipTestHooks.GetSubtitleVisibility(teachingTip));
+			});
+		}
+		finally
+		{
+			RunOnUIThread.Execute(() =>
+			{
+				teachingTip.IsOpen = false;
+				TestServices.WindowHelper.WindowContent = null;
+			});
+		}
+	}
 
 	[TestMethod]
 	public void TeachingTipHeroContentPlacementTest()

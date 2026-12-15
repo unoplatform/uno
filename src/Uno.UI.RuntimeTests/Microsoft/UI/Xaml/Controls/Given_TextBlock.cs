@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Uno.Helpers;
@@ -47,6 +48,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	public class Given_TextBlock
 	{
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow((ushort)400, FontStyle.Italic, FontStretch.Condensed, "ms-appx:///Assets/Fonts/OpenSans/OpenSans_Condensed-MediumItalic.ttf")]
 		[DataRow((ushort)400, FontStyle.Normal, FontStretch.SemiCondensed, "ms-appx:///Assets/Fonts/OpenSans/OpenSans_SemiCondensed-Regular.ttf")]
 		[DataRow((ushort)600, FontStyle.Normal, FontStretch.SemiCondensed, "ms-appx:///Assets/Fonts/OpenSans/OpenSans_SemiCondensed-SemiBold.ttf")]
@@ -167,6 +169,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		// It looks like CI might not have any installed fonts with Chinese characters which could cause the test to fail
 		[Ignore("Fails on CI")]
 		public async Task Check_FontFallback()
@@ -195,8 +198,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		// Different platforms will resolve SKFontManager.Default.MatchCharacter to different fonts
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public async Task Check_FontFallback_Shaping()
 		{
 			var SUT = new TextBlock
@@ -234,8 +238,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #pragma warning disable MSTEST0045 // Cooperating cancellation
 		[TestMethod]
+		[PlatformSensitive]
 		[Timeout(60000, CooperativeCancellation = false)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task Check_FontFallback_Shaping2()
 		{
 			var SUT = new TextBlock
@@ -287,7 +292,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #pragma warning restore MSTEST0045
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Other_Fallback_Fonts_Loaded_Then_Arabic_Stays_Joined()
 		{
 			// Noto Sans Math covers the Arabic letters (without joining forms) and Noto Sans Adlam covers the tatweel;
@@ -329,6 +334,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_NewLine_After_Tab()
 		{
 			var SUT = new TextBlock
@@ -399,7 +405,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Null_FontFamily()
 		{
 			var SUT = new TextBlock { Text = "Some text", FontFamily = null };
@@ -408,7 +414,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task Check_Single_Character_Run_With_Wrapping_Constrained()
 		{
 			var SUT = new TextBlock
@@ -528,7 +534,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task When_Multiline_Wrapping_Text_Ends_In_Too_Many_Spaces()
 		{
 			var SUT = new TextBlock
@@ -557,7 +563,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_CarriageReturn()
 		{
 			var SUT0 = new TextBlock();
@@ -592,7 +598,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_CarriageReturn2()
 		{
 			var SUT0 = new TextBlock();
@@ -642,7 +648,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: ActualHeight is unchanged after appending "\r" at runtime and WaitForIdle (a trailing "\r" set up front does add a line).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_Return()
 		{
 			var SUT = new TextBlock { Text = "hello world" };
@@ -663,7 +669,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_LineBreak()
 		{
 			var SUT0 = new TextBlock();
@@ -699,7 +705,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_LineBreak2()
 		{
 			var SUT0 = new TextBlock();
@@ -767,7 +773,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		public async Task When_Inlines_Transitively_Change()
 		{
@@ -794,6 +801,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Moved_Then_Recording_Is_Kept_And_Text_Change_Re_Records()
 		{
 			var SUT = new TextBlock { Text = "ABC", FontSize = 30, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) };
@@ -851,6 +859,71 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		public async Task When_Wrapping_Block_Resized_With_Same_Lines_Then_Recording_Kept()
+		{
+			// Wrapping and trimming, like a card's title: such a block is arranged at its container's width.
+			var SUT = new TextBlock { Text = "ABC", TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+			var host = new Grid { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { SUT } };
+			await UITestHelper.Load(host);
+			await UITestHelper.WaitForRender();
+
+			var visual = SUT.Visual;
+			var recorded = visual.RecordedContentForTesting;
+			var parsed = SUT.ParsedText;
+			var width = visual.Size.X;
+
+			host.Width = 250;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreNotEqual(width, visual.Size.X, "The wrapping text block is arranged at its container's width.");
+			Assert.AreNotSame(parsed, SUT.ParsedText, "The block is laid out again at the new width.");
+			Assert.AreSame(recorded, visual.RecordedContentForTesting, "Its single left-aligned line draws the same way at either width.");
+
+			SUT.Padding = new Thickness(10, 0, 0, 0);
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreNotSame(recorded, visual.RecordedContentForTesting, "Padding moves the text, so it is drawn again.");
+
+			recorded = visual.RecordedContentForTesting;
+			var lines = SUT.ActualHeight;
+			host.Width = 25;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.IsTrue(SUT.ActualHeight > lines, $"The narrowed block wraps: height {lines} -> {SUT.ActualHeight}.");
+			Assert.AreNotSame(recorded, visual.RecordedContentForTesting, "Its lines changed, so it is drawn again.");
+		}
+
+		[TestMethod]
+		[DataRow(TextAlignment.Left, DisplayName = "Left-aligned (its recording is kept)")]
+		[DataRow(TextAlignment.Center, DisplayName = "Centred (drawn again)")]
+		public async Task When_Block_Resized_With_Same_Lines_Then_It_Draws_Like_A_New_Block(TextAlignment alignment)
+		{
+			TextBlock Create() => new TextBlock { Text = "Card title", TextWrapping = TextWrapping.Wrap, TextAlignment = alignment, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) };
+
+			var SUT = Create();
+			var host = new Grid { Width = 200, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { SUT } };
+			var expected = Create();
+			var expectedHost = new Grid { Width = 260, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { expected } };
+			var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { host, expectedHost } };
+
+#if HAS_UNO
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(SUT.FontFamily, SUT.FontWeight, SUT.FontStretch, SUT.FontStyle), "The font failed to load.");
+#endif
+			await UITestHelper.Load(panel);
+			await UITestHelper.WaitForRender();
+
+			host.Width = 260;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual(expected.ActualWidth, SUT.ActualWidth, "Both blocks are arranged at the same width.");
+			await ImageAssert.AreEqualAsync(await UITestHelper.ScreenShot(host), await UITestHelper.ScreenShot(expectedHost));
+		}
+
+		[TestMethod]
 		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 300, 50, false, DisplayName = "Single line, height differs")]
 		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 200, 300, false, DisplayName = "Single left-aligned line, width differs")]
 		[DataRow("ABC", TextAlignment.Center, TextWrapping.NoWrap, 200, 300, true, DisplayName = "Centred, width differs")]
@@ -876,7 +949,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[DataRow("ms-appx:///Assets/Fonts/CascadiaCode-Regular.ttf")]
 		[DataRow("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf")]
 		public async Task When_FontFamily_Changed(string font)
@@ -910,7 +983,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19731")]
 		[DataRow("ms-appdata:///local/MsAppDataFontTest/Roboto-Regular.ttf")]
 		[DataRow("ms-appdata:///local/MsAppDataFontTest/Roboto-Regular.ttf#Roboto")]
@@ -1008,7 +1081,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SolidColorBrush_With_Opacity()
 		{
 			var SUT = new TextBlock
@@ -1180,6 +1254,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno.hotdesign/issues/4327")]
 		public async Task When_Bound_To_TextBox_Text()
 		{
@@ -1202,7 +1277,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				textbox.Text = (int.TryParse(textbox.Text, out var v) ? v + 2 : 0).ToString();
 				await UITestHelper.WaitForIdle();
-				var tb1 = await UITestHelper.ScreenShot(textbox.FindFirstChild<TextBlock>());
+				var tb1 = await UITestHelper.ScreenShot(textbox.FindFirstDescendant<TextBlock>());
 				var tb2 = await UITestHelper.ScreenShot(textblock);
 				for (int y = 0; y < 20; y++)
 				{
@@ -1245,6 +1320,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26187")]
+		public async Task When_IsTextTrimmedChanged_NotRaisedDuringLayout()
+		{
+			// Clip is used because IsTextTrimmed stays false for ellipsis modes (#26137).
+			var sut = new TextBlock
+			{
+				Text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+				TextTrimming = TextTrimming.Clip,
+			};
+			var container = new Border
+			{
+				Width = 100,
+				Child = sut,
+			};
+
+			var states = new List<bool>();
+			sut.IsTextTrimmedChanged += (s, e) => states.Add(sut.IsTextTrimmed);
+
+			WindowHelper.WindowContent = container;
+			await WindowHelper.WaitForLoaded(container);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(sut.IsTextTrimmed, "Setup: IsTextTrimmed should be trimmed at 100px.");
+			Assert.HasCount(1, states, "Setup: event should have been raised once.");
+
+			container.Width = 1000;
+			container.UpdateLayout();
+
+			// WinUI queues IsTextTrimmedChanged and delivers it after the layout pass,
+			// so the handler must not have run yet when UpdateLayout() returns.
+			Assert.HasCount(1, states, "IsTextTrimmedChanged was raised synchronously during layout.");
+
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(sut.IsTextTrimmed, "IsTextTrimmed should be false at 1000px.");
+			Assert.HasCount(2, states, "Event should be raised once the layout pass completes.");
+			Assert.IsFalse(states[1]);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_TextTrimmingNone()
 		{
 			var sut = new TextBlock
@@ -1272,6 +1388,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Padding()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -1322,8 +1439,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21322")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Set_By_Style_Setter()
 		{
 			var style = new Style(typeof(TextBlock));
@@ -1451,6 +1569,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1733,6 +1852,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1781,6 +1901,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1822,6 +1943,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1877,7 +1999,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_SurrogatePair_Copy()
 		{
 #if __SKIA__
@@ -1919,7 +2042,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		// Flaky on Skia.iOS uno-private#795
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.IOS)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_CRLF()
 		{
 #if __SKIA__
@@ -2034,7 +2158,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy()
 		{
 #if __SKIA__
@@ -2085,8 +2210,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Command-bar overflow timing is only validated on Skia #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Command-bar overflow timing is only validated on Skia #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -2148,7 +2274,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_ContextMenu_Copy()
 		{
 #if __SKIA__
@@ -2272,6 +2399,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Focus_Changes_Selection_Is_Not_Shown()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -2566,6 +2694,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[CombinatorialData]
 		public async Task When_Individual_Run_Has_FlowDirection_Set(FlowDirection flowDirection)
 		{
@@ -2600,7 +2729,385 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				ImageAssert.DoesNotHaveColorInRectangle(screenshot, rightHalf, Colors.Red);
 			}
 		}
+
+		[TestMethod]
+		[DataRow("ja-JP")]
+		[DataRow("ko-KR")]
+		[DataRow("en-US")]
+		public async Task When_UI_Culture_Changes_Then_Lines_Do_Not_Break_Before_Small_Kana(string culture)
+		{
+			// WinUI applies the same line-break rules in every language and never breaks before a small kana such as
+			// "ャ", which ICU's Japanese and Korean rules allow.
+			var SUT = new TextBlock { Text = "日本のキャッシュ" };
+			var smallKanaIndex = SUT.Text.IndexOf('ャ');
+
+			await UITestHelper.Load(SUT);
+
+			// Room for "日本のキ" but not for the "ャ" after it, so the line has to break before the "キ".
+			var smallKana = SUT.ParsedText.GetRectForIndex(smallKanaIndex);
+			SUT.Width = smallKana.X + smallKana.Width / 2;
+			SUT.TextWrapping = TextWrapping.Wrap;
+
+			var uiCulture = CultureInfo.CurrentUICulture;
+			try
+			{
+				CultureInfo.CurrentUICulture = new CultureInfo(culture);
+
+				// CurrentUICulture follows the async flow, so the culture set here doesn't reach the layout passes the
+				// dispatcher runs later. Lay out right here instead.
+				SUT.UpdateLayout();
+			}
+			finally
+			{
+				CultureInfo.CurrentUICulture = uiCulture;
+			}
+
+			var line = SUT.ParsedText.GetLineAt(smallKanaIndex);
+			Assert.AreEqual(1, line.lineIndex);
+			Assert.AreEqual(smallKanaIndex - 1, line.start);
+		}
 #endif
+
+		// WinUI draws an unset highlighter brush with the theme's TextControlHighlighterBackground and
+		// TextControlHighlighterForeground: yellow and black in both the light and the dark theme.
+		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_TextHighlighter_Has_No_Brushes()
+		{
+			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter());
+
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Yellow, tolerance: 5);
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Black, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, unhighlighted, Colors.Yellow, tolerance: 5);
+			ImageAssert.HasColorInRectangle(screenshot, unhighlighted, Colors.Red, tolerance: 5);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[RequiresFullWindow]
+		public async Task When_TextHighlighter_Has_No_Brushes_Dark_Theme()
+		{
+			using var _ = ThemeHelper.UseApplicationDarkTheme();
+
+			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter());
+
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Yellow, tolerance: 5);
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Black, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, unhighlighted, Colors.Yellow, tolerance: 5);
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_TextHighlighter_Has_Only_Foreground()
+		{
+			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter { Foreground = new SolidColorBrush(Colors.Blue) });
+
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Yellow, tolerance: 5);
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Blue, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, unhighlighted, Colors.Yellow, tolerance: 5);
+		}
+
+		// The default foreground comes from the theme resource, not a fixed black: override it to see which is used.
+		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_TextHighlighter_Has_Only_Background()
+		{
+			var resources = Application.Current.Resources;
+			resources["TextControlHighlighterForeground"] = new SolidColorBrush(Colors.Blue);
+			try
+			{
+				var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter { Background = new SolidColorBrush(Colors.Lime) });
+
+				ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Lime, tolerance: 5);
+				ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Blue, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, unhighlighted, Colors.Lime, tolerance: 5);
+			}
+			finally
+			{
+				resources.Remove("TextControlHighlighterForeground");
+			}
+		}
+
+		// A highlighter that only recolors text gets the default background; a transparent one opts out of it.
+		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_TextHighlighter_Has_Transparent_Background()
+		{
+			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter
+			{
+				Background = new SolidColorBrush(Colors.Transparent),
+				Foreground = new SolidColorBrush(Colors.Blue),
+			});
+
+			ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Blue, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Yellow, tolerance: 5);
+			ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+			Assert.AreEqual(screenshot.GetPixel(unhighlighted.Right - 1, unhighlighted.Bottom - 1), screenshot.GetPixel(highlighted.Left, highlighted.Bottom - 1), "The highlighted range keeps the plain background.");
+		}
+
+		// WinUI looks the defaults up through the application's resources, so an app can restyle them.
+		[TestMethod]
+		[PlatformSensitive]
+		public async Task When_TextHighlighter_Default_Brushes_Are_Overridden()
+		{
+			var resources = Application.Current.Resources;
+			resources["TextControlHighlighterBackground"] = new SolidColorBrush(Colors.Lime);
+			resources["TextControlHighlighterForeground"] = new SolidColorBrush(Colors.Blue);
+			try
+			{
+				var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter());
+
+				ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Lime, tolerance: 5);
+				ImageAssert.HasColorInRectangle(screenshot, highlighted, Colors.Blue, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Yellow, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, highlighted, Colors.Red, tolerance: 5);
+				ImageAssert.DoesNotHaveColorInRectangle(screenshot, unhighlighted, Colors.Lime, tolerance: 5);
+			}
+			finally
+			{
+				resources.Remove("TextControlHighlighterBackground");
+				resources.Remove("TextControlHighlighterForeground");
+			}
+		}
+
+		// "MMMMMMMMMM MMMMMMMMMM" in red with the first word highlighted. Returns the screenshot, a rectangle
+		// inside the highlighted word and one inside the other word.
+		private static async Task<(RawBitmap screenshot, Rectangle highlighted, Rectangle unhighlighted)> RenderHighlighter(TextHighlighter highlighter)
+		{
+			var SUT = new TextBlock
+			{
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				FontSize = 24,
+				Text = "MMMMMMMMMM MMMMMMMMMM",
+				Foreground = new SolidColorBrush(Colors.Red),
+			};
+			highlighter.Ranges.Add(new TextRange { StartIndex = 0, Length = 10 });
+			SUT.TextHighlighters.Add(highlighter);
+
+			await UITestHelper.Load(SUT);
+			var screenshot = await UITestHelper.ScreenShot(SUT);
+
+			return (
+				screenshot,
+				new Rectangle(0, 0, screenshot.Width / 4, screenshot.Height),
+				new Rectangle(screenshot.Width * 3 / 4, 0, screenshot.Width / 4, screenshot.Height));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[DataRow(FlowDirection.LeftToRight, null, "abc", "L")]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.Right, "abc", "R")]
+		[DataRow(FlowDirection.LeftToRight, null, "مرحبا", "L")]
+		[DataRow(FlowDirection.RightToLeft, null, "abc", "R")]
+		[DataRow(FlowDirection.RightToLeft, null, "مرحبا", "R")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Left, "abc", "R")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Right, "abc", "L")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Right, "مرحبا", "L")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Center, "abc", "C")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Justify, "abc", "L")]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.Justify, "abc", "L")]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.DetectFromContent, "abc", "L")]
+		[DataRow(FlowDirection.LeftToRight, TextAlignment.DetectFromContent, "مرحبا", "R")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "abc", "L")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "مرحبا", "R")]
+		[PlatformSensitive]
+		public async Task When_FlowDirection_Then_TextAlignment_Is_Relative_To_It(FlowDirection flowDirection, TextAlignment? alignment, string text, string expectedSide)
+		{
+			var SUT = CreateRedTextBlock(flowDirection, alignment);
+			SUT.Text = text;
+
+			await LoadOnWhite(SUT);
+			await AssertInkSide(SUT, expectedSide, $"{flowDirection} {alignment?.ToString() ?? "default"} '{text}'");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[DataRow("Link")]
+		[DataRow("رابط")]
+		[PlatformSensitive]
+		public async Task When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start(string text)
+		{
+			var SUT = CreateRedTextBlock(FlowDirection.RightToLeft, alignment: null);
+			SUT.Inlines.Add(new Hyperlink
+			{
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+				Inlines = { new Run { Text = text } },
+			});
+
+			await LoadOnWhite(SUT);
+			await AssertInkSide(SUT, "R", $"Hyperlink '{text}'");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[PlatformSensitive]
+		public async Task When_FlowDirection_Changes_Then_Text_Moves_To_Start()
+		{
+			var SUT = CreateRedTextBlock(FlowDirection.LeftToRight, alignment: null);
+			SUT.Text = "abc";
+			await LoadOnWhite(SUT);
+			await AssertInkSide(SUT, "L", "LeftToRight");
+
+			SUT.FlowDirection = FlowDirection.RightToLeft;
+			await AssertInkSide(SUT, "R", "after switching to RightToLeft");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[DataRow(FlowDirection.RightToLeft, "aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz", "L")]
+		[DataRow(FlowDirection.RightToLeft, "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم", "R")]
+		[DataRow(FlowDirection.LeftToRight, "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم", "R")]
+		[PlatformSensitive]
+		public async Task When_Justify_Then_Last_Line_Follows_Text_Direction(FlowDirection flowDirection, string text, string expectedLastLineSide)
+		{
+			const int lineHeight = 40;
+			var SUT = CreateRedTextBlock(flowDirection, TextAlignment.Justify);
+			SUT.Text = text;
+			SUT.TextWrapping = TextWrapping.Wrap;
+			SUT.LineHeight = lineHeight;
+			SUT.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+
+			await LoadOnWhite(SUT);
+			var screenshot = await ScreenShotWithRedInk(SUT);
+			Assert.IsTrue(screenshot.Height >= 2 * lineHeight, $"Expected the text to wrap, height {screenshot.Height}");
+
+			var first = GetRedInk(screenshot, 0, lineHeight);
+			var last = GetRedInk(screenshot, screenshot.Height - lineHeight, screenshot.Height);
+			var edge = screenshot.Width * 0.1;
+			Assert.IsTrue(first.left < edge && first.right > screenshot.Width - edge, $"Expected the first line justified: ink [{first.left}, {first.right}] of width {screenshot.Width}");
+			var lastLineAtExpectedEdge = expectedLastLineSide == "R" ? last.right > screenshot.Width - edge : last.left < edge;
+			Assert.IsTrue(lastLineAtExpectedEdge, $"Expected the last line at the {expectedLastLineSide} edge: ink [{last.left}, {last.right}] of width {screenshot.Width}");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[DataRow(FlowDirection.RightToLeft, null, "مرحبا", "R")]
+		[DataRow(FlowDirection.RightToLeft, null, "abc", "L")]
+		[DataRow(FlowDirection.LeftToRight, null, "abc", "L")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Left, "abc", "R")]
+		[DataRow(FlowDirection.RightToLeft, TextAlignment.Right, "abc", "L")]
+		[PlatformSensitive]
+		public async Task When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It(FlowDirection flowDirection, TextAlignment? alignment, string text, string expectedSide)
+		{
+			var SUT = new TextBox
+			{
+				Text = text,
+				Width = 300,
+				FlowDirection = flowDirection,
+				IsTabStop = false,
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			if (alignment is { } a)
+			{
+				SUT.TextAlignment = a;
+			}
+
+			await LoadOnWhite(SUT);
+			// The whole TextBox: its inner TextBlock alone would be captured without the TextBox's mirror.
+			await AssertInkSide(SUT, expectedSide, $"TextBox {flowDirection} {alignment?.ToString() ?? "default"} '{text}'");
+		}
+
+		[TestMethod]
+		[PlatformSensitive]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_RichEditBox_Paragraph_Alignments_Become_Mixed_Then_Side_Is_Unchanged(FlowDirection flowDirection)
+		{
+			var SUT = new RichEditBox { Width = 300, FlowDirection = flowDirection, IsTabStop = false };
+			await LoadOnWhite(SUT);
+			SUT.Document.SetText(Microsoft.UI.Text.TextSetOptions.None, "abc\rdef");
+			SUT.Document.GetRange(0, 3).CharacterFormat.ForegroundColor = Microsoft.UI.Colors.Red;
+			// The whole document, including its final paragraph mark, so every paragraph shares the alignment.
+			SUT.Document.GetRange(0, int.MaxValue).ParagraphFormat.Alignment = Microsoft.UI.Text.ParagraphAlignment.Right;
+			var second = SUT.Document.GetRange(4, 7);
+
+			await UITestHelper.WaitForIdle();
+			var uniform = GetRedInk(await UITestHelper.ScreenShot(SUT));
+
+			second.ParagraphFormat.Alignment = Microsoft.UI.Text.ParagraphAlignment.Center;
+			await UITestHelper.WaitForIdle();
+			var screenshot = await UITestHelper.ScreenShot(SUT);
+			var mixed = GetRedInk(screenshot);
+
+			Assert.IsTrue(uniform.right >= 0 && mixed.right >= 0, "No ink found");
+			Assert.IsTrue(Math.Abs(uniform.left - mixed.left) < screenshot.Width / 10,
+				$"The first paragraph moved when the second one's alignment changed: [{uniform.left}, {uniform.right}] → [{mixed.left}, {mixed.right}] of width {screenshot.Width}");
+		}
+
+		private static TextBlock CreateRedTextBlock(FlowDirection flowDirection, TextAlignment? alignment)
+		{
+			var textBlock = new TextBlock
+			{
+				Width = 300,
+				FontSize = 24,
+				FlowDirection = flowDirection,
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			if (alignment is { } a)
+			{
+				textBlock.TextAlignment = a;
+			}
+			return textBlock;
+		}
+
+		private static async Task LoadOnWhite(FrameworkElement element)
+			=> await UITestHelper.Load(new Border
+			{
+				Background = new SolidColorBrush(Microsoft.UI.Colors.White),
+				Child = element,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			});
+
+		// expectedSide: "L" or "R" for the half the ink sits in, "C" for ink straddling the middle.
+		private static async Task AssertInkSide(FrameworkElement element, string expectedSide, string context)
+		{
+			var screenshot = await ScreenShotWithRedInk(element);
+			var (left, right) = GetRedInk(screenshot);
+			var middle = screenshot.Width / 2.0;
+			var message = $"{context}: ink [{left}, {right}] in {screenshot.Width}x{screenshot.Height} ({element.ActualWidth}x{element.ActualHeight})";
+			Assert.IsTrue(right >= 0, "No red ink: missing font or blank render. " + message);
+			var actualSide = right < middle ? "L" : left > middle ? "R" : "C";
+			Assert.AreEqual(expectedSide, actualSide, message);
+		}
+
+		// On WebAssembly a fallback font (e.g. Arabic) is downloaded on first use, and the text draws nothing until it arrives.
+		private static async Task<RawBitmap> ScreenShotWithRedInk(FrameworkElement element)
+		{
+			await UITestHelper.WaitForIdle();
+			var screenshot = await UITestHelper.ScreenShot(element);
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (GetRedInk(screenshot).right < 0 && stopwatch.ElapsedMilliseconds < 5000)
+			{
+				await UITestHelper.WaitForRender();
+				screenshot = await UITestHelper.ScreenShot(element);
+			}
+			return screenshot;
+		}
+
+		private static (int left, int right) GetRedInk(RawBitmap bitmap, int top = 0, int bottom = int.MaxValue)
+		{
+			int left = int.MaxValue, right = -1;
+			for (var y = Math.Max(0, top); y < Math.Min(bitmap.Height, bottom); y++)
+			{
+				for (var x = 0; x < bitmap.Width; x++)
+				{
+					var c = bitmap.GetPixel(x, y);
+					if (c.R > 180 && c.G < 120 && c.B < 120)
+					{
+						left = Math.Min(left, x);
+						right = Math.Max(right, x);
+					}
+				}
+			}
+			return (left, right);
+		}
 
 		[TestMethod]
 		public async Task When_BaselineOffset_Reflects_First_Line()
@@ -2625,7 +3132,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				// WinUI measures the baseline from the content box, so Padding must not change it
 				// (CTextBlock::GetBaselineOffset DWrite branch adds no padding). This also runs on
-				// NativeWinUI, so it doubles as a parity check.
+				// WinAppSDK, so it doubles as a parity check.
 				Assert.AreEqual(baseline, padded.BaselineOffset, 0.5, "BaselineOffset must be independent of Padding");
 			}
 			finally

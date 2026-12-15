@@ -15,7 +15,7 @@ public class Given_Language
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25451")]
 	public void When_CurrentInputMethodLanguageTag_On_Desktop()
 	{
