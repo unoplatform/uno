@@ -120,9 +120,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				var container = (ComboBoxItem)sut.ContainerFromIndex(195);
 				Assert.IsTrue(container.IsSelected);
-				Assert.IsTrue(
-					VisualStateManager.GetCurrentState(container, "CommonStates").Name.Contains("Selected", StringComparison.Ordinal),
-					"selected item should be highlighted");
+				StringAssert.Contains(GetSelectionState(sut, 195), "Selected", "selected item should be highlighted");
 			}
 			finally
 			{
