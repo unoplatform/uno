@@ -617,7 +617,7 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 			var isHttps = false;
 			if (OperatingSystem.IsBrowser())
 			{
-				isHttps = string.Equals(WebAssemblyImports.EvalString("window.location.protocol"), "https:", StringComparison.OrdinalIgnoreCase);
+				isHttps = string.Equals(WebAssemblyImports.GetLocationProtocol(), "https:", StringComparison.OrdinalIgnoreCase);
 			}
 
 			_status.Report(ConnectionState.Connecting);
@@ -784,7 +784,7 @@ public partial class RemoteControlClient : IRemoteControlClient, IAsyncDisposabl
 					{
 						var originParts = endpoint.Split('-');
 
-						var currentHost = WebAssemblyImports.EvalString("window.location.hostname");
+						var currentHost = WebAssemblyImports.GetLocationHostname();
 						var targetParts = currentHost.Split('-');
 
 						endpoint = string.Concat(originParts[0].AsSpan(), "-", currentHost.AsSpan().Slice(targetParts[0].Length + 1));

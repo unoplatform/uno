@@ -289,14 +289,16 @@ internal abstract class NativeWindowWrapperBase : INativeWindowWrapper
 		{
 			_window?.AppWindow.OnAppWindowChanged(AppWindowChangedEventArgs.PresenterChangedEventArgs);
 		}
-		if ((staged & ~_superseded & StagedChanges.VisibleBounds) != 0)
-		{
-			VisibleBoundsChanged?.Invoke(this, _visibleBounds);
-		}
+		// The size goes first: the window applies it to the XamlRoot, then applies the visible bounds, before raising
+		// ApplicationView.VisibleBoundsChanged and Window.SizeChanged.
 		if ((staged & ~_superseded & StagedChanges.Bounds) != 0)
 		{
 			SizeChanged?.Invoke(this, _bounds.Size);
 			RaiseContentIslandStateChanged(ContentIslandStateChangedEventArgs.ActualSizeChange);
+		}
+		if ((staged & ~_superseded & StagedChanges.VisibleBounds) != 0)
+		{
+			VisibleBoundsChanged?.Invoke(this, _visibleBounds);
 		}
 	}
 

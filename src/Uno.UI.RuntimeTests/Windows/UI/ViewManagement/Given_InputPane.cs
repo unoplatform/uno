@@ -1,12 +1,14 @@
 // These tests drive the InputPane.OccludedRect setter, which is Uno-internal:
 // on native WinUI the property is read-only (the OS owns the input pane).
 #if HAS_UNO
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Uno.Disposables;
 using Uno.UI.DevTools.Input;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
@@ -275,6 +277,52 @@ public class Given_InputPane
 		}
 	}
 
+	// A test that left the keyboard up hands the next one moved content: the test input helpers must still hit their target.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+	public async Task When_Content_Moved_Above_Occlusion_Then_InputHelper_Tap_Hits_Element()
+	{
+		var textBox = new TextBox { Height = 40, PreventKeyboardDisplayOnProgrammaticFocus = true, PlaceholderText = "field" };
+		var button = new Button { Content = "Tap me", Height = 40 };
+		var clicks = 0;
+		button.Click += (_, _) => clicks++;
+		var root = new Grid
+		{
+			Children =
+			{
+				new StackPanel
+				{
+					VerticalAlignment = VerticalAlignment.Bottom,
+					Children = { button, textBox },
+				},
+			},
+		};
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(root);
+			var buttonTopBefore = GetTop(button);
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "TextBox failed to take focus.");
+			await WindowHelper.WaitForIdle();
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			await WaitForAboveOcclusion(textBox, occludedTop);
+			Assert.IsTrue(GetTop(button) < buttonTopBefore - button.ActualHeight, "Test setup: the content must have moved up by more than the button's height.");
+
+			InputHelper.Tap(button);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, clicks, "InputHelper.Tap must hit the button where it is rendered.");
+		}
+		finally
+		{
+			await ClearOcclusion(inputPane);
+		}
+	}
+
 	// The content stays moved while a field higher up takes focus, so the suggestion list has to be placed in window
 	// coordinates: in content coordinates it sees room above that is actually off screen, and opens over the field.
 	[TestMethod]
@@ -305,6 +353,7 @@ public class Given_InputPane
 			await WindowHelper.WaitForIdle();
 
 			var occludedTop = OccludeBelow(inputPane, WindowHeight * 0.6);
+			using var keepOcclusion = KeepOcclusion(inputPane, occludedTop);
 			await WaitForAboveOcclusion(bottomField, occludedTop);
 
 			var textBox = (TextBox)autoSuggestBox.GetTemplateChild("TextBox");
@@ -841,6 +890,57 @@ public class Given_InputPane
 		}
 	}
 
+	// Unlike the tests above, this one raises the real soft keyboard. The occluded area runs to the window's bottom:
+	// edge-to-edge puts the navigation bar, under the keyboard, inside the window on every API level.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android)]
+	public async Task When_Soft_Keyboard_Shown_Then_OccludedRect_Ends_At_Window_Bottom()
+	{
+		var textBox = new TextBox { PlaceholderText = "soft keyboard" };
+
+		// Taken from Showing: the keyboard of an emulator can hide again on its own right after it showed.
+		Rect? shownRect = null;
+		void OnShowing(InputPane sender, InputPaneVisibilityEventArgs args) => shownRect ??= args.OccludedRect;
+
+		var inputPane = InputPane.GetForCurrentView();
+		inputPane.Showing += OnShowing;
+		try
+		{
+			await UITestHelper.Load(textBox);
+			Assert.IsTrue(textBox.Focus(FocusState.Programmatic), "TextBox failed to take focus.");
+
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (shownRect is null && stopwatch.ElapsedMilliseconds < 5000)
+			{
+				await Task.Delay(100);
+			}
+
+			if (shownRect is not { } rect)
+			{
+				Assert.Inconclusive("No soft keyboard showed, as with a hardware keyboard attached.");
+				return;
+			}
+
+			Assert.AreEqual(WindowHeight, rect.Bottom, 1, $"The keyboard rect ({rect}) does not end at the window's bottom.");
+		}
+		finally
+		{
+			inputPane.Showing -= OnShowing;
+			inputPane.TryHide();
+
+			// Doesn't throw, so a keyboard slow to hide can't replace the test's own outcome.
+			var hideStopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (inputPane.Visible && hideStopwatch.ElapsedMilliseconds < 5000)
+			{
+				await Task.Delay(100);
+			}
+
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	private static (Grid Root, TextBox TopField, Button Button, Flyout Flyout, TextBox FlyoutField) BuildBottomFlyoutPage(
 		double listMaxHeight,
 		double? contentWidth = 320,
@@ -1005,6 +1105,31 @@ public class Given_InputPane
 		{
 			WindowHelper.WindowContent = null;
 		}
+	}
+
+	// On a device, the keyboard reports its own occlusion whenever a field takes focus (on iOS the input assistant bar
+	// alone is enough), and that report can land after the simulated one was set. Put the simulated rect back each time.
+	private static IDisposable KeepOcclusion(InputPane inputPane, double occludedTop)
+	{
+		var size = WindowHelper.XamlRoot.Size;
+		var simulated = new Rect(0, occludedTop, size.Width, size.Height - occludedTop);
+
+		void Restore(InputPane sender, InputPaneVisibilityEventArgs args)
+		{
+			if (sender.OccludedRect != simulated)
+			{
+				sender.OccludedRect = simulated;
+			}
+		}
+
+		inputPane.Showing += Restore;
+		inputPane.Hiding += Restore;
+
+		return Disposable.Create(() =>
+		{
+			inputPane.Showing -= Restore;
+			inputPane.Hiding -= Restore;
+		});
 	}
 
 	// On iOS, moving the first responder swaps the suppressed field's empty input view, and UIKit reports that

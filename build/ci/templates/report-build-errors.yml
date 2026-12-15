@@ -1,0 +1,10 @@
+# After a failed script build step, annotates the job with the MSBuild errors from its binlogs,
+# so the GitHub check shows them instead of only "PowerShell exited with code '1'".
+parameters:
+  binlogPath: '$(Build.ArtifactStagingDirectory)'
+
+steps:
+- pwsh: ./build/ci/scripts/report-build-errors.ps1 -Path "${{ parameters.binlogPath }}"
+  displayName: Report build errors
+  condition: failed()
+  workingDirectory: $(Build.SourcesDirectory)
