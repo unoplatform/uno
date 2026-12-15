@@ -16,8 +16,8 @@ internal interface ISkiaParagraphSource
 	// The pre-order leaf inlines of the paragraph, as consumed by ParsedText.
 	Inline[] GetLeafInlines();
 
-	// The default line height (the default font's size), used when the paragraph
-	// is empty.
+	// The default line height (the line height of the paragraph's default font), used
+	// when the paragraph is empty.
 	float DefaultLineHeight { get; }
 
 	// Creates and formats the ObjectRun of an InlineUIContainer, measuring its child against the embedded element host.
