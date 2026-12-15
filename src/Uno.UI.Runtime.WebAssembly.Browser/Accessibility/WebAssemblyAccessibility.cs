@@ -98,6 +98,14 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			}
 		}
 
+		foreach (var region in _comboBoxListBoxes.Values)
+		{
+			if (region.ContainsRealizedHandle(handle))
+			{
+				return true;
+			}
+		}
+
 		return false;
 	}
 
@@ -767,7 +775,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			(float)bounds.Width, (float)bounds.Height,
 			role, label,
 			ownsSelection: listView is not null,
-			state.Selectable, state.Selected, state.Active);
+			state.Selectable, state.Selected, state.Active,
+			automationId: AutomationProperties.GetAutomationId(itemElement));
 		// Preparation transfers the node from the generic add path to the region, whose clearing
 		// event must release ownership even when the element stays in the repeater's recycle pool.
 		_semanticParentMap.Remove(itemElement.Visual.Handle);
@@ -1710,7 +1719,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		string value,
 		int selectionStart,
 		int selectionEnd,
-		bool selectionIsBackward)
+		bool selectionIsBackward,
+		int replacementStart,
+		int replacementLength)
 	{
 		var @this = Instance;
 		if (@this.Log().IsEnabled(LogLevel.Trace))
@@ -1731,11 +1742,22 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				return;
 			}
 
-			if (owner is ITextBoxHost { Core: { } core })
+			// The text box core tracks a directed selection (anchor, caret); the browser reports an
+			// ordered range plus its direction.
+			if (selectionIsBackward)
 			{
-				var maxLength = value?.Length ?? 0;
-				selectionStart = Math.Max(0, Math.Min(selectionStart, maxLength));
-				selectionEnd = Math.Max(selectionStart, Math.Min(selectionEnd, maxLength));
+				(selectionStart, selectionEnd) = (selectionEnd, selectionStart);
+			}
+
+			var core = (owner as ITextBoxHost)?.Core;
+			if (core is not null)
+			{
+				if (core.IsPassword && replacementStart >= 0)
+				{
+					value = ApplyPasswordTextEdit(core.Text, value, replacementStart, replacementLength, ref selectionStart, ref selectionEnd);
+				}
+
+				NormalizeTextSelection(value ?? string.Empty, core.IsPassword, ref selectionStart, ref selectionEnd);
 				core.SetPendingSelection(selectionStart, selectionEnd - selectionStart);
 			}
 
@@ -1743,6 +1765,13 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			if (peer?.GetPattern(PatternInterface.Value) is IValueProvider valueProvider)
 			{
 				valueProvider.SetValue(value);
+				if (core is not null)
+				{
+					// Match the native-input path even when SetValue did not change the text.
+					NormalizeTextSelection(core.Text, core.IsPassword, ref selectionStart, ref selectionEnd);
+					core.SelectInternal(selectionStart, selectionEnd - selectionStart);
+					@this.SyncTextBoxValueAndSelection(core);
+				}
 			}
 		}
 
@@ -1751,11 +1780,66 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	}
 
 	[JSExport]
-	public static Task OnTextInputAsync(IntPtr handle, string value, int selectionStart, int selectionEnd, bool selectionIsBackward)
+	public static Task OnTextInputAsync(IntPtr handle, string value, int selectionStart, int selectionEnd, bool selectionIsBackward, int replacementStart, int replacementLength)
 	{
-		OnTextInput(handle, value, selectionStart, selectionEnd, selectionIsBackward);
+		OnTextInput(handle, value, selectionStart, selectionEnd, selectionIsBackward, replacementStart, replacementLength);
 
 		return Task.CompletedTask;
+	}
+
+	private static string ApplyPasswordTextEdit(string previous, string? inserted, int replacementStart, int replacementLength, ref int selectionAnchor, ref int selectionCaret)
+	{
+		var originalStart = Math.Clamp(replacementStart, 0, previous.Length);
+		var originalEnd = originalStart + Math.Clamp(replacementLength, 0, previous.Length - originalStart);
+		var start = AlignPasswordBoundary(previous, originalStart, forward: originalStart == originalEnd);
+		var end = AlignPasswordBoundary(previous, originalEnd, forward: true);
+		var insertedLength = inserted?.Length ?? 0;
+
+		selectionAnchor = MapPosition(selectionAnchor);
+		selectionCaret = MapPosition(selectionCaret);
+		return string.Concat(previous.AsSpan(0, start), inserted.AsSpan(), previous.AsSpan(end));
+
+		int MapPosition(int position)
+		{
+			if (position < originalStart)
+			{
+				return Math.Min(position, start);
+			}
+			if (position <= originalStart + insertedLength)
+			{
+				return start + position - originalStart;
+			}
+
+			var previousPosition = originalEnd + position - originalStart - insertedLength;
+			return start + insertedLength + Math.Max(0, previousPosition - end);
+		}
+	}
+
+	private static void NormalizeTextSelection(string text, bool password, ref int anchor, ref int caret)
+	{
+		anchor = Math.Clamp(anchor, 0, text.Length);
+		caret = Math.Clamp(caret, 0, text.Length);
+		if (!password)
+		{
+			return;
+		}
+		var backward = anchor > caret;
+		var start = Math.Min(anchor, caret);
+		var end = Math.Max(anchor, caret);
+		start = AlignPasswordBoundary(text, start, forward: start == end);
+		end = AlignPasswordBoundary(text, end, forward: true);
+		(anchor, caret) = backward ? (end, start) : (start, end);
+	}
+
+	private static int AlignPasswordBoundary(string text, int index, bool forward)
+	{
+		// Mask bullets are UTF-16 units, not valid text insertion boundaries.
+		// MUX TextBoxHelpers::IsNotInSurrogateCRLF (dc46907e) excludes positions inside a pair.
+		if (index > 0 && index < text.Length && char.IsSurrogatePair(text[index - 1], text[index]))
+		{
+			return forward ? index + 1 : index - 1;
+		}
+		return index;
 	}
 
 	[JSExport]
@@ -1836,7 +1920,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		if (GCHandle.FromIntPtr(handle).Target is ContainerVisual { Owner.Target: UIElement owner })
 		{
-			var peer = GetDropDownItemPeer(owner) ?? owner.GetOrCreateAutomationPeer();
+			// A list container peer forwards its selection pattern to the item peer it routes events to.
+			var peer = GetDropDownItemPeer(owner) ?? owner.GetOrCreateAutomationPeer()?.ResolveProviderPeer(resolveEventsSource: true);
 			if (peer?.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider selectionItemProvider)
 			{
 				selectionItemProvider.Select();
@@ -3332,6 +3417,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		else if (automationProperty == SelectionItemPatternIdentifiers.IsSelectedProperty &&
 			TryGetPeerOwner(peer, out element))
 		{
+			// An unrealized data item has no option node; the owner's node is not its substitute.
+			if (peer is ItemAutomationPeer itemPeer && itemPeer.GetContainer() is null)
+			{
+				return;
+			}
+
 			var selected = (bool)newValue;
 			if (this.Log().IsEnabled(LogLevel.Trace))
 			{
@@ -4002,7 +4093,9 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	private static void UpdateTextBoxValueKeepingSelection(IntPtr handle, string? value, TextBoxCore? core = null)
 	{
 		core ??= TryGetTextBoxForHandle(handle, out var resolvedCore) ? resolvedCore : null;
-		var normalizedValue = value ?? core?.Text ?? string.Empty;
+		var normalizedValue = core?.IsPassword == true
+			? PasswordBoxAutomationPeer.MaskPasswordValue(core.Text)
+			: value ?? core?.Text ?? string.Empty;
 
 		if (TryGetTextSelection(core, normalizedValue.Length, out var selectionStart, out var selectionEnd))
 		{
@@ -4051,6 +4144,10 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 		selectionStart = Math.Max(0, Math.Min(core.SelectionStart, maxLength));
 		selectionEnd = Math.Max(selectionStart, Math.Min(core.SelectionStart + core.SelectionLength, maxLength));
+		if (core.IsBackwardSelection)
+		{
+			(selectionStart, selectionEnd) = (selectionEnd, selectionStart);
+		}
 		return true;
 	}
 

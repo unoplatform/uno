@@ -81,19 +81,21 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 	/// <param name="selectable">Whether the item can be selected (emits aria-selected).</param>
 	/// <param name="selected">Whether the item is selected.</param>
 	/// <param name="active">Whether the item is the container's aria-activedescendant.</param>
-	internal void OnItemRealized(IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool ownsSelection, bool selectable, bool selected, bool active)
+	/// <param name="automationId">The item's AutomationProperties.AutomationId.</param>
+	internal void OnItemRealized(IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool ownsSelection, bool selectable, bool selected, bool active, string automationId)
 	{
 		if (this.Log().IsEnabled(LogLevel.Trace))
 		{
 			this.Log().Trace($"ItemRealized container={_containerHandle} item={itemHandle} index={index} total={totalCount} role='{role}' label='{label}' pos=({x},{y}) size={width}x{height}");
 		}
 		_totalItemCount = totalCount;
-		if (_realizedHandles.TryGetValue(index, out var existing) && existing != itemHandle)
+		if (_realizedHandles.TryGetValue(index, out var existing) && existing != itemHandle
+			&& _realizedIndices.TryGetValue(existing, out var existingIndex) && existingIndex == index)
 		{
 			_realizedIndices.Remove(existing);
 		}
 		SetRealizedIndex(itemHandle, index);
-		NativeMethods.AddVirtualizedItem(_containerHandle, itemHandle, index, totalCount, x, y, width, height, role, label, ownsSelection, selectable, selected, active);
+		NativeMethods.AddVirtualizedItem(_containerHandle, itemHandle, index, totalCount, x, y, width, height, role, label, ownsSelection, selectable, selected, active, automationId);
 		WebAssemblyAccessibility.Instance.QueueRelationshipRefresh();
 	}
 
@@ -250,7 +252,7 @@ internal sealed partial class VirtualizedSemanticRegion : IDisposable
 		internal static partial void RegisterVirtualizedContainer(IntPtr containerHandle, string role, string label, bool multiselectable);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.addVirtualizedItem")]
-		internal static partial void AddVirtualizedItem(IntPtr containerHandle, IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool ownsSelection, bool selectable, bool selected, bool active);
+		internal static partial void AddVirtualizedItem(IntPtr containerHandle, IntPtr itemHandle, int index, int totalCount, float x, float y, float width, float height, string role, string label, bool ownsSelection, bool selectable, bool selected, bool active, string automationId);
 
 		[JSImport("globalThis.Uno.UI.Runtime.SemanticElements.removeVirtualizedItem")]
 		internal static partial void RemoveVirtualizedItem(IntPtr itemHandle);

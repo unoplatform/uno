@@ -406,6 +406,7 @@ internal static partial class SemanticElementFactory
 				placeholder = textBox.PlaceholderText;
 				selectionStart = Math.Max(0, Math.Min(textBox.SelectionStart, value.Length));
 				selectionEnd = Math.Max(selectionStart, Math.Min(textBox.SelectionStart + textBox.SelectionLength, value.Length));
+				selectionIsBackward = textBox.IsBackwardSelection;
 				isSpellCheckEnabled = textBox.IsSpellCheckEnabled;
 			}
 			else if (feap.Owner is RichEditBox richEditBox)
