@@ -1038,11 +1038,25 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
-		 * Updates the value of a slider element and its ARIA attributes.
+		 * Updates the value of a range element (a slider's range input or a progress bar) and its ARIA attributes.
 		 */
-		public static updateSliderValue(handle: number, value: number, min: number, max: number, valueText: string | null): void {
+		public static updateRangeValue(handle: number, value: number, min: number, max: number, valueText: string | null): void {
 			const element = document.getElementById(`uno-semantics-${handle}`) as HTMLInputElement;
-			if (element && element.type === 'range') {
+			if (element && element.getAttribute('role') === 'progressbar') {
+				// A progress bar is a plain node with a role, not a range input: it carries only the aria value attributes.
+				element.setAttribute('aria-valuemin', String(min));
+				element.setAttribute('aria-valuemax', String(max));
+				if (Number.isNaN(value)) {
+					element.removeAttribute('aria-valuenow');
+				} else {
+					element.setAttribute('aria-valuenow', String(value));
+				}
+				if (valueText) {
+					element.setAttribute('aria-valuetext', valueText);
+				} else {
+					element.removeAttribute('aria-valuetext');
+				}
+			} else if (element && element.type === 'range') {
 				element.min = String(min);
 				element.max = String(max);
 				element.value = String(value);
@@ -1253,6 +1267,12 @@ namespace Uno.UI.Runtime {
 		public static updateSelectionState(handle: number, selected: boolean): void {
 			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'selected', element => {
 				element.setAttribute('aria-selected', String(selected));
+			});
+		}
+
+		public static updateVirtualizedAriaLevel(handle: number, level: number): void {
+			SemanticElements.applyItemStateWhenCreated(`uno-semantics-${handle}`, 'level', () => {
+				Accessibility.updateAriaLevel(handle, level);
 			});
 		}
 
