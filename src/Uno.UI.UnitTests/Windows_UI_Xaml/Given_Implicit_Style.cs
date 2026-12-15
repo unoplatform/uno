@@ -394,6 +394,72 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			Assert.AreEqual("NotApplied", control.TestTag);
 		}
 
+		[TestMethod]
+		public void When_DefaultStyleResourceUri_Set_After_Generic_Xaml_Hit()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var genericXamlControl = new GenericXamlTestControl();
+			app.HostView.Children.Add(genericXamlControl);
+			Assert.AreEqual("FromGenericXaml", genericXamlControl.TestTag);
+
+			var uriControl = new GenericXamlTestControl
+			{
+				DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Controls/GenericXamlUriStyles.xaml")
+			};
+			app.HostView.Children.Add(uriControl);
+
+			Assert.AreEqual("FromResourceUri", uriControl.TestTag);
+			Assert.AreEqual("NotApplied", uriControl.TestTag2);
+		}
+
+		[TestMethod]
+		public void When_DefaultStyleResourceUri_Lacks_Style_Generic_Xaml_Not_Used()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlTestControl
+			{
+				DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Controls/GenericXamlMergedControl.xaml")
+			};
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("NotApplied", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_DefaultStyleResourceUri_Not_Registered_Falls_Back_To_Generic_Xaml()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+
+			var control = new GenericXamlTestControl
+			{
+				DefaultStyleResourceUri = new Uri("ms-appx:///Themes/Controls/DoesNotExist.xaml")
+			};
+			app.HostView.Children.Add(control);
+
+			Assert.AreEqual("FromGenericXaml", control.TestTag);
+		}
+
+		[TestMethod]
+		public void When_Generic_Xaml_Registered_After_Missed_Lookup()
+		{
+			UnitTestsApp.App.EnsureApplication();
+
+			// Any type from an assembly no other test resolves default styles for.
+			var type = typeof(System.Xml.XmlDocument);
+			Assert.IsNull(Style.GetDefaultStyleForType(type));
+
+			var style = new Style();
+			ResourceDictionary styles = new() { [type] = style };
+			ResourceResolver.RegisterResourceDictionaryBySource(
+				$"ms-appx:///{type.Assembly.GetName().Name}/Themes/Generic.xaml",
+				context: null,
+				dictionary: () => styles);
+
+			Assert.AreSame(style, Style.GetDefaultStyleForType(type));
+		}
+
 		#endregion
 
 	}
