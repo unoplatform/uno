@@ -33,18 +33,13 @@ internal static partial class PlatformImageHelpers
 	/// </summary>
 	/// <param name="relativePath">The image's path relative to a content root.</param>
 	/// <param name="resolutionScale">The resolution scale, as a percentage.</param>
-	/// <returns>The path of the file, or the image's path in the install folder when no root has it.</returns>
-	internal static string ResolveScaledPath(string relativePath, int resolutionScale)
-		=> Package.ResolveContentPath(Package.Current.InstalledPath, relativePath, resolutionScale);
-
-	/// <summary>
-	/// Whether a resolved image path can be kept for the life of the process. A host that declared additional
-	/// content roots adds files while it runs, so a path whose file is not there yet is resolved again.
-	/// </summary>
-	/// <param name="resolvedPath">The path <c>ResolveScaledPath</c> returned.</param>
-	/// <returns><see langword="true"/> when the path can be cached.</returns>
-	internal static bool IsCacheable(string resolvedPath)
-		=> WinRTFeatureConfiguration.Package.AdditionalContentRoots.Count == 0 || File.Exists(resolvedPath);
+	/// <returns>
+	/// The path of the file, or the image's path in the install folder when no root has it; and whether the path can
+	/// be kept for the life of the process: not when a host declared additional content roots and no root has the
+	/// file yet, as the host adds files while it runs.
+	/// </returns>
+	internal static (string Path, bool IsCacheable) ResolveScaledPath(string relativePath, int resolutionScale)
+		=> Package.ResolveContentPathAndCacheability(Package.Current.InstalledPath, relativePath, resolutionScale);
 
 	/// <summary>
 	/// The scaled file of an image that best matches a resolution scale, when there is one.
