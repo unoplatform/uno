@@ -78,6 +78,11 @@ internal class DataTypeSerializer
 			var composite = (ApplicationDataCompositeValue)value;
 			serializedValue = SerializeCompositeValue(composite);
 		}
+		else if (value is DateTimeOffset dateTimeOffset)
+		{
+			// The default format stops at the second.
+			serializedValue = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture);
+		}
 		else
 		{
 			serializedValue = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
@@ -134,6 +139,30 @@ internal class DataTypeSerializer
 			{
 				return DeserializeCompositeValue(valueField);
 			}
+			else if (dataType == typeof(Foundation.Point))
+			{
+				var parts = ParseNumbers(valueField, 2);
+				return new Foundation.Point(parts[0], parts[1]);
+			}
+			else if (dataType == typeof(Foundation.Size))
+			{
+				var parts = ParseNumbers(valueField, 2);
+				return new Foundation.Size(parts[0], parts[1]);
+			}
+			else if (dataType == typeof(Foundation.Rect))
+			{
+				if (valueField == "Empty.")
+				{
+					return Foundation.Rect.Empty;
+				}
+
+				var parts = ParseNumbers(valueField, 4);
+				return new Foundation.Rect(parts[0], parts[1], parts[2], parts[3]);
+			}
+			else if (dataType == typeof(Uri))
+			{
+				return new Uri(valueField, UriKind.RelativeOrAbsolute);
+			}
 			else
 			{
 				return Convert.ChangeType(valueField, dataType, CultureInfo.InvariantCulture);
@@ -148,6 +177,25 @@ internal class DataTypeSerializer
 
 			return null;
 		}
+	}
+
+	private static double[] ParseNumbers(string value, int count)
+	{
+		var parts = value.Split(',');
+
+		if (parts.Length != count)
+		{
+			throw new FormatException($"Expected {count} numbers.");
+		}
+
+		var numbers = new double[count];
+
+		for (var i = 0; i < count; i++)
+		{
+			numbers[i] = double.Parse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture);
+		}
+
+		return numbers;
 	}
 
 	private static string SerializeCompositeValue(ApplicationDataCompositeValue composite)
