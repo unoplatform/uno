@@ -54,7 +54,9 @@ namespace Windows.UI.StartScreen
 				// the first items (non-Uno shortcuts come first, then the JumpList items in display
 				// order) and drop the rest instead of faulting SaveAsync.
 				var shortcuts = nonUnoShortcuts.Union(convertedItems).ToArray();
-				var maxShortcuts = ShortcutManagerCompat.GetMaxShortcutCountPerActivity(ContextHelper.ApplicationContext);
+				// A launcher can report 0 before it is ready to load shortcuts; capping to that
+				// would drop every shortcut, so treat a non-positive limit as "at least one".
+				var maxShortcuts = Math.Max(1, ShortcutManagerCompat.GetMaxShortcutCountPerActivity(ContextHelper.ApplicationContext));
 				if (shortcuts.Length > maxShortcuts)
 				{
 					if (typeof(JumpList).Log().IsEnabled(LogLevel.Warning))
