@@ -17,6 +17,7 @@ public partial class Given_ProgressRing_Visuals
 	// if TransformMatrix is applied after the rotation. When the order is reversed the arcs orbit the
 	// canvas origin and leave the visual entirely — measured as 0 drawn pixels at progress 0.25 and 0.5.
 	[TestMethod]
+	[PlatformSensitive]
 	[DataRow(0.0)]
 	[DataRow(0.25)]
 	[DataRow(0.5)]

@@ -13,7 +13,7 @@
             Height="100"
             BorderThickness="30">
             <Border.Background>
-                <ImageBrush x:Name="imageBrush1" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg">
+                <ImageBrush x:Name="imageBrush1" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg">
                     <ImageBrush.RelativeTransform>
                         <ScaleTransform CenterX=".5" CenterY=".5" ScaleX="2" ScaleY="3" />
                     </ImageBrush.RelativeTransform>
@@ -26,7 +26,7 @@
             Height="300"
             BorderThickness="30">
             <Border.Background>
-                <ImageBrush x:Name="imageBrush2" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg">
+                <ImageBrush x:Name="imageBrush2" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg">
                     <ImageBrush.RelativeTransform>
                         <ScaleTransform CenterX=".5" CenterY=".5" ScaleX="2" ScaleY="3" />
                     </ImageBrush.RelativeTransform>

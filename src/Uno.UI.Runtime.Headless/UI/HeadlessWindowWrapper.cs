@@ -71,11 +71,10 @@ internal sealed class HeadlessWindowWrapper : NativeWindowWrapperBase, IXamlRoot
 
 	private void ApplySize()
 	{
-		RasterizationScale = _scale;
+		StageRasterizationScale(_scale);
 		var bounds = new Rect(0, 0, _rawWidth / _scale, _rawHeight / _scale);
-		SetBoundsAndVisibleBounds(bounds, bounds);
 		var rawSize = new SizeInt32(_rawWidth, _rawHeight);
-		SetSizes(rawSize, rawSize);
+		SetGeometry(rawSize, rawSize, bounds, bounds);
 	}
 
 	public override void Resize(SizeInt32 size)

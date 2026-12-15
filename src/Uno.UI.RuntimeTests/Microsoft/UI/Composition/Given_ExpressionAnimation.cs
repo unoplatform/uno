@@ -19,7 +19,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 public partial class Given_ExpressionAnimation
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Expression_Restarted_On_Same_Property_Then_Tracks_Source()
+	{
+		var border = new Border() { Width = 10, Height = 10 };
+		await UITestHelper.Load(border);
+
+		var compositor = ElementCompositionPreview.GetElementVisual(border).Compositor;
+		var source = compositor.CreatePropertySet();
+		source.InsertScalar("Progress", 0);
+		var target = compositor.CreatePropertySet();
+		target.InsertScalar("Progress", 0);
+
+		var expression = compositor.CreateExpressionAnimation("_.Progress");
+		expression.SetReferenceParameter("_", source);
+
+		target.StartAnimation("Progress", expression);
+		target.StartAnimation("Progress", expression);
+		try
+		{
+			source.InsertScalar("Progress", 0.5f);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(CompositionGetValueStatus.Succeeded, target.TryGetScalar("Progress", out var value));
+			Assert.AreEqual(0.5f, value);
+		}
+		finally
+		{
+			target.StopAnimation("Progress");
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Offset()
 	{
 		var border = new Border()
@@ -54,7 +87,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Translation()
 	{
 		var border = new Border()
@@ -92,7 +125,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Offset_Using_Vector3_Call()
 	{
 		var border = new Border()
@@ -127,7 +160,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Offset_X()
 	{
 		var border = new Border()
@@ -162,7 +195,7 @@ public partial class Given_ExpressionAnimation
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_Visual_Translation_X()
 	{
 		var border = new Border()
@@ -201,8 +234,8 @@ public partial class Given_ExpressionAnimation
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16570")]
-	// WinUI already reports "Translation" in visual.Properties once SetIsTranslationEnabled is set, before any animation starts.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// WinUI's CompositionPropertySet.TryGetVector3 returns the stored value, not the animated one.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Animating_CompositionPropertySet()
 	{
 		var border = new Border()
@@ -224,7 +257,7 @@ public partial class Given_ExpressionAnimation
 
 		cps.InsertScalar("X", 75);
 
-		Assert.AreEqual(CompositionGetValueStatus.NotFound, visual.Properties.TryGetVector3("Translation", out _));
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out _));
 		Assert.AreEqual(CompositionGetValueStatus.NotFound, cps.TryGetVector3("Translation", out _));
 
 		visual.StartAnimation("Translation.X", expressionAnimation);
@@ -241,12 +274,49 @@ public partial class Given_ExpressionAnimation
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24989")]
+	public async Task When_SetIsTranslationEnabled_Then_Translation_Property_Exists()
+	{
+		var border = new Border() { Width = 100, Height = 100 };
+		var visual = ElementCompositionPreview.GetElementVisual(border);
+
+		ElementCompositionPreview.SetIsTranslationEnabled(border, true);
+
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out var translation));
+		Assert.AreEqual(Vector3.Zero, translation);
+
+		await UITestHelper.Load(border);
+
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out translation));
+		Assert.AreEqual(Vector3.Zero, translation);
+
+		// Disabling translation leaves the entry in place, as on WinUI.
+		ElementCompositionPreview.SetIsTranslationEnabled(border, false);
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out _));
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24989")]
+	public async Task When_SetIsTranslationEnabled_Then_Existing_Translation_Is_Kept()
+	{
+		var border = new Border() { Width = 100, Height = 100 };
+		await UITestHelper.Load(border);
+		var visual = ElementCompositionPreview.GetElementVisual(border);
+
+		visual.Properties.InsertVector3("Translation", new Vector3(1, 2, 3));
+		ElementCompositionPreview.SetIsTranslationEnabled(border, true);
+
+		Assert.AreEqual(CompositionGetValueStatus.Succeeded, visual.Properties.TryGetVector3("Translation", out var translation));
+		Assert.AreEqual(new Vector3(1, 2, 3), translation);
+	}
+
 	// LottieGen reconfigures a single ExpressionAnimation (different Expression + reference parameters)
 	// and starts it on many targets. Each target must keep the parameters it was started with, not the
 	// last-configured ones. (This is why the "L" in the LottieFiles logo used to disappear.)
 	[TestMethod]
 	// WinUI's CompositionPropertySet.TryGetScalar returns the stored value, not the animated one (reads 0).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Reusable_Expression_Started_On_Multiple_Targets()
 	{
 		var border = new Border() { Width = 100, Height = 100 };

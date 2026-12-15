@@ -68,7 +68,7 @@ internal sealed class AppleMetalGraphicsContext : ISwapChain, IMetalDeviceContex
 		return _target ?? throw new InvalidOperationException("Failed to allocate the Metal render texture.");
 	}
 
-	public void Present()
+	public void Present(Windows.Foundation.Rect[]? damage)
 	{
 		if (_offscreen is null)
 		{

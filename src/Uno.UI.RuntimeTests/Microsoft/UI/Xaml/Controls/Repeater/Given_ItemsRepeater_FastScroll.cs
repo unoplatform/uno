@@ -69,7 +69,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrollIncrementallyToBottomAndBack_Then_FirstItemFlushAtZero()
 	{
 		// Regression for a chat-style scenario: after navigating up/down through a list of items
@@ -145,7 +145,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_RealizedItemGrows_Then_LayoutRemainsConsistent()
 	{
 		const double OriginalHeight = 60;
@@ -211,7 +211,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	// Intermittently kills the WinAppSDK app with an unhandled LayoutCycleException or COMException (Element not found).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrolledThroughList_Then_ExtentAccommodatesRealContent()
 	{
 		// The pre-fix symptom: the clamp caused StackLayout to report an ExtentHeight smaller than
@@ -239,7 +239,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_BottomClickedFromInitialState_Then_LastItemFlushAtViewportBottom()
 	{
 		// Reproduces issue #23041 / studio.live#1333: clicking "Bottom" once on a freshly-loaded
@@ -486,7 +486,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrollingForward_Then_ExtentOriginRemainsStable()
 	{
 #if HAS_UNO
@@ -522,7 +522,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemsSourceReplaced_Then_ExtentOriginIsReset()
 	{
 #if HAS_UNO
@@ -559,7 +559,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26406")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemsAboveViewportAreRemoved_Then_ExtentShrinksAndScrollOffsetReanchors()
 	{
 		var source = new ObservableCollection<string>(Enumerable.Range(0, 100).Select(i => $"I{i}"));
@@ -616,7 +616,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemsAppendedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
 	{
 		var sut = CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
@@ -646,7 +646,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemAboveViewportIsReplacedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
 	{
 		var sut = CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
@@ -671,7 +671,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_OrientationChanges_Then_ExtentOriginUsesNewConfiguration()
 	{
 #if HAS_UNO
@@ -707,7 +707,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_LayoutStateReusedForNewContext_Then_ExtentOriginIsReset()
 	{
 #if HAS_UNO
@@ -760,7 +760,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrollBarThumbDragged_Then_OffsetTracksRequestMonotonically()
 	{
 		// Reproduces the "scrollbar drag becomes unresponsive" symptom reported on the studio.live
@@ -794,7 +794,7 @@ public class Given_ItemsRepeater_FastScroll
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ProgrammaticScrollArmsIntent_Then_ThumbDragHolds()
 	{
 #if HAS_UNO

@@ -42,12 +42,12 @@ using TabView = Microsoft.UI.Xaml.Controls.TabView;
 using TabViewItem = Microsoft.UI.Xaml.Controls.TabViewItem;
 
 using static Private.Infrastructure.TestServices;
-using static Uno.UI.Extensions.ViewExtensions;
+using static Uno.UI.Extensions.VisualTreeExtensions;
 using MUXControlsTestApp.Utilities;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 {
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public partial class Given_ListViewBase // resources
 	{
 		private ResourceDictionary _testsResources;
@@ -642,7 +642,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_IsItsOwnItemContainer_FromSource_With_DataTemplate()
 		{
 			var SUT = new ListView()
@@ -878,7 +878,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Different_Selections_IsMultiSelectCheckBoxEnabled()
 		{
 			var singleList = new ListView
@@ -1174,7 +1174,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Relies on Uno's injected timestamps to hold
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Relies on Uno's injected timestamps to hold
 		public async Task When_Second_Finger_Holds_Item_Then_No_ItemClick_Nor_Selection()
 		{
 			var list = new ListView
@@ -1634,7 +1634,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Space_Or_Enter()
 		{
 			var SUT = new ListView
@@ -1677,7 +1677,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_IsItsOwnItemContainer_Recycling()
 		{
 			var SUT = new ListView()
@@ -1923,7 +1923,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// Flaky on Skia Android - https://github.com/unoplatform/uno/issues/9080
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 		public async Task When_SmallExtent_And_Large_List_Scroll_To_End_Half_Size()
 		{
 			var materialized = 0;
@@ -1978,7 +1978,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// animation frames than Win32, so those delays can elapse while the viewport is still moving and the
 		// layout-slot assertions observe an intermediate offset.
 		// See https://github.com/unoplatform/uno/issues/9080.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaMacOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.MacOS)]
 		public async Task When_Large_List_Scroll_To_End_Then_Back_Up_And_First_Item()
 		{
 			var materialized = 0;
@@ -2091,6 +2091,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
@@ -2428,7 +2429,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Skia)] // Especially flaky on all Skia targets #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UnoPlatform)] // Especially flaky on all Skia targets #9080
 		public async Task When_SmallExtent_And_Large_List_Scroll_To_End_And_Back_Half_Size()
 		{
 			var materialized = 0;
@@ -2551,7 +2552,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// Flaky on Skia Android - https://github.com/unoplatform/uno/issues/9080
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)]
 		public async Task When_LargeExtent_And_Very_Large_List_Scroll_To_End_And_Back_Half_Size()
 		{
 			const int ElementHeight = 50;
@@ -3621,7 +3622,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ItemTemplate_Selector_And_Clear_Then_Released()
 		{
 			var selector = new KeyedTemplateSelector<ItemColor>(o => (o as ItemColorViewModel)?.ItemType ?? ItemColor.None)
@@ -3691,7 +3692,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Unequal_Size_Item_Removed()
 		{
 			var source = new ObservableCollection<ItemHeightViewModel>(
@@ -3752,7 +3753,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Unmaterialized_Item_Size_Changed()
 		{
 			var source = new ObservableCollection<ItemHeightViewModel>(
@@ -3880,6 +3881,107 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[DataRow(false, DisplayName = "Stock ListViewItem template")]
+		[DataRow(true, DisplayName = "Container template binding only Content and ContentTemplate")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25919")]
+		public async Task When_ItemTemplateSelector_Then_Container_Never_Presents_Placeholder(bool useBasicContainerStyle)
+		{
+			// The implicit ListViewItem style is based on it, but doesn't apply to the ListViewItem subclass used here.
+			var stockContainerStyle = Application.Current.Resources["ListViewItemExpanded"] as Style;
+			Assert.IsNotNull(stockContainerStyle);
+
+			var SUT = new ContentProbeListView
+			{
+				ItemContainerStyle = useBasicContainerStyle ? BasicContainerStyle : stockContainerStyle,
+				ItemTemplateSelector = new LambdaDataTemplateSelector(_ => SelectableItemTemplateA),
+				ItemsSource = Enumerable.Range(0, 3).Select(i => new DefaultItem { Name = $"Item {i}", Value = i }).ToArray(),
+			};
+
+			var contentChangingRoots = new List<string>();
+			SUT.ContainerContentChanging += (s, e) =>
+			{
+				if (!e.InRecycleQueue)
+				{
+					contentChangingRoots.Add((e.ItemContainer.ContentTemplateRoot as TextBlock)?.Text);
+				}
+			};
+
+			await UITestHelper.Load(SUT);
+
+			var container = await WindowHelper.WaitForNonNull(() => SUT.ContainerFromIndex(0) as ListViewItem);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Selectable A", (container.ContentTemplateRoot as TextBlock)?.Text);
+			Assert.IsNotEmpty(SUT.Probes.Where(p => p.Stage == ContentProbeListViewItem.MeasureStage).ToArray(), "The item containers were never measured.");
+
+			// Each layout pass can be followed by a rendered frame, so the placeholder must never be there.
+			var placeholders = SUT.Probes.Where(p => p.IsPlaceholder).Select(p => $"{p.Stage}: '{p.RootText}'").ToArray();
+			Assert.IsEmpty(placeholders, "An item container presented the placeholder before the selected template: " + string.Join("; ", placeholders));
+
+			var unexpectedRoots = contentChangingRoots.Where(text => text != "Selectable A").ToArray();
+			Assert.IsEmpty(unexpectedRoots, "ContainerContentChanging was raised with another root than the selected template's: " + string.Join("; ", unexpectedRoots));
+		}
+
+		[TestMethod]
+		[DataRow(nameof(ContentPresenter.ContentTemplate))]
+		[DataRow(nameof(ContentPresenter.ContentTemplateSelector))]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25919")]
+		public async Task When_ItemTemplateSelector_And_Presenter_Sets_Its_Own_Then_Presenter_Wins(string presenterProperty)
+		{
+			// Set after Content, so the presenter gets its Content before its own template is known.
+			// cp:ItemTemplateSelector picks its RedTemplate for items that aren't an ItemViewModel.
+			var presenterTemplate = presenterProperty == nameof(ContentPresenter.ContentTemplate)
+				? """
+					<ContentPresenter.ContentTemplate>
+						<DataTemplate>
+							<TextBlock Text="From presenter" />
+						</DataTemplate>
+					</ContentPresenter.ContentTemplate>
+					"""
+				: """
+					<ContentPresenter.ContentTemplateSelector>
+						<cp:ItemTemplateSelector>
+							<cp:ItemTemplateSelector.RedTemplate>
+								<DataTemplate>
+									<TextBlock Text="From presenter" />
+								</DataTemplate>
+							</cp:ItemTemplateSelector.RedTemplate>
+						</cp:ItemTemplateSelector>
+					</ContentPresenter.ContentTemplateSelector>
+					""";
+
+			var SUT = new ContentProbeListView
+			{
+				ItemTemplateSelector = new LambdaDataTemplateSelector(_ => SelectableItemTemplateA),
+				ItemContainerStyle = XamlHelper.LoadXaml<Style>($$"""
+					<Style TargetType="ListViewItem" xmlns:cp="using:Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls.ContentPresenterPages">
+						<Setter Property="Template">
+							<Setter.Value>
+								<ControlTemplate TargetType="ListViewItem">
+									<ContentPresenter Content="{TemplateBinding Content}">
+										{{presenterTemplate}}
+									</ContentPresenter>
+								</ControlTemplate>
+							</Setter.Value>
+						</Setter>
+					</Style>
+					"""),
+				ItemsSource = Enumerable.Range(0, 3).Select(i => new DefaultItem { Name = $"Item {i}", Value = i }).ToArray(),
+			};
+
+			await UITestHelper.Load(SUT);
+
+			var container = await WindowHelper.WaitForNonNull(() => SUT.ContainerFromIndex(0) as ListViewItem);
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("From presenter", (container.ContentTemplateRoot as TextBlock)?.Text);
+			Assert.IsNotEmpty(SUT.Probes.Where(p => p.Stage == ContentProbeListViewItem.MeasureStage).ToArray(), "The item containers were never measured.");
+
+			var otherRoots = SUT.Probes.Where(p => p.RootText is not null && p.RootText != "From presenter").Select(p => $"{p.Stage}: '{p.RootText}'").ToArray();
+			Assert.IsEmpty(otherRoots, "An item container presented another root than the presenter's own template: " + string.Join("; ", otherRoots));
+		}
+
+		[TestMethod]
 		public async Task When_List_Given_More_Space()
 		{
 
@@ -3981,7 +4083,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Binding_and_Item_Removed()
 		{
 			const int ITEMS_TO_ADD = 6;
@@ -4125,7 +4227,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// Skia-WASM: the second scroll samples mid-recycle, so the materialized index moves backwards, see https://github.com/unoplatform/uno/issues/24156
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Incremental_Load_Default()
 		{
 			const int BatchSize = 25;
@@ -4180,7 +4282,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// Skia-WASM: the materialized index regresses during the settle that follows a successful poll, see https://github.com/unoplatform/uno/issues/24147
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaWasm)] // Destabilized by changes in https://github.com/unoplatform/uno/pull/23269
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm)] // Destabilized by changes in https://github.com/unoplatform/uno/pull/23269
 		public async Task When_Incremental_Load_ShouldStop()
 		{
 			const int BatchSize = 25;
@@ -4251,7 +4353,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectionMode_Is_Multiple()
 		{
 			// #11971: It was too early to apply MultiSelectStates in PrepareContainerForItemOverride,
@@ -4545,7 +4647,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Header_DataContext()
 		{
 			TextBlock header = new TextBlock { Text = "empty" };
@@ -4590,7 +4692,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[RunsOnUIThread]
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Footer_DataContext()
 		{
 			TextBlock header = new TextBlock { Text = "empty" };
@@ -4665,7 +4767,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// For this test to work, make sure you are running the SampleApp with LightTheme enabled.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		[Ignore("A theme change does not reach the ListViewItem content foreground yet, see https://github.com/unoplatform/uno/pull/23491")]
 		public async Task When_ThemeChange()
 		{
@@ -4990,9 +5092,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		// SkiaWasm excluded: ScrollIntoView scroll/realization stalls under the headless xvfb browser (flaky). #23524
+		// Wasm excluded: ScrollIntoView scroll/realization stalls under the headless xvfb browser (flaky). #23524
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23524")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_ScrollIntoView_No_Virtualization()
 		{
 			var source = Enumerable.Range(0, 100).ToArray();
@@ -5126,6 +5228,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RunsOnUIThread]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
@@ -5354,7 +5457,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/257")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ListView_Unloaded_Loaded_Scroll_Position()
 		{
 			var SUT = new ListView
@@ -5379,7 +5482,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Skia | RuntimeTestPlatforms.NativeWinUI)] // Very flaky on all targets #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UnoPlatform | RuntimeTestPlatforms.WinAppSDK)] // Very flaky on all targets #9080
 		public async Task When_ScrollIntoView_FreshlyAddedOffscreenItem()
 		{
 			const int FixedItemHeight = 29;
@@ -5431,7 +5534,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SelectionChanged_DuringRefresh()
 		{
 			var source = new ObservableCollection<string>(Enumerable.Range(0, 4).Select(x => $"Item {x}"));
@@ -5540,7 +5643,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RequiresFullWindow]
 		[GitHubWorkItem("https://github.com/unoplatform/kahua-private/issues/482")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Owner-subtree theme override is Skia-only; WinUI honors OS/app theme only
 		public async Task When_Grid_Row_Presented_After_Tab_Navigation_Light_Under_Dark_App()
 		{
 #if HAS_UNO
@@ -5610,7 +5713,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_INCC_Move_MinimalUpdate()
 		{
 			var source = new ObservableCollection<string>(Enumerable.Range(0, 30).Select(x => $"Item {x}"));
@@ -5673,7 +5776,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_Reorder_Move_ReusesContainers()
 		{
 			var source = new ObservableCollection<string>(Enumerable.Range(0, 8).Select(x => $"Item {x}"));
@@ -5698,7 +5801,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_Reorder_RemoveInsert_ReusesContainers()
 		{
 			var source = new ObservableCollection<string>(Enumerable.Range(0, 8).Select(x => $"Item {x}"));
@@ -5727,7 +5830,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -5782,7 +5885,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_Layouter_Refresh_RecreatesContainers()
 		{
 			var source = new ObservableCollection<string>(Enumerable.Range(0, 8).Select(x => $"Item {x}"));
@@ -5836,7 +5939,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[RunsOnUIThread]
 		// Skia-iOS is excluded: the mid-drag extent intermittently measures 3 rows too large there (1560 vs 1440),
 		// same values every failure — tracked in the linked issue; Desktop/Android Skia keep covering the regression.
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia & ~RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform & ~RuntimeTestPlatforms.IOS)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24013")]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
@@ -6432,6 +6535,54 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		/// <summary>
+		/// Records the content root of its item containers whenever they are templated, measured or arranged.
+		/// </summary>
+		public partial class ContentProbeListView : ListView
+		{
+			public List<ContentProbe> Probes { get; } = new();
+
+			protected override DependencyObject GetContainerForItemOverride() => new ContentProbeListViewItem(Probes);
+		}
+
+		public partial class ContentProbeListViewItem : ListViewItem
+		{
+			public const string MeasureStage = "Measure";
+
+			private readonly List<ContentProbe> _probes;
+
+			public ContentProbeListViewItem(List<ContentProbe> probes) => _probes = probes;
+
+			protected override void OnApplyTemplate()
+			{
+				base.OnApplyTemplate();
+				Probe("ApplyTemplate");
+			}
+
+			protected override global::Windows.Foundation.Size MeasureOverride(global::Windows.Foundation.Size availableSize)
+			{
+				Probe(MeasureStage);
+				return base.MeasureOverride(availableSize);
+			}
+
+			protected override global::Windows.Foundation.Size ArrangeOverride(global::Windows.Foundation.Size finalSize)
+			{
+				var size = base.ArrangeOverride(finalSize);
+				Probe("Arrange");
+				return size;
+			}
+
+			private void Probe(string stage)
+			{
+				var rootText = (ContentTemplateRoot as TextBlock)?.Text;
+
+				// Without a template, the presenter shows Content.ToString() in a TextBlock.
+				_probes.Add(new(stage, rootText, rootText is not null && rootText == Content?.ToString()));
+			}
+		}
+
+		public record ContentProbe(string Stage, string RootText, bool IsPlaceholder);
+
 		public class ViewItem : List<string>
 		{
 			public string Name { get; set; }
@@ -6454,7 +6605,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	{
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/2136")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_ListView_ItemsStackPanel_Children_Are_Stretched_To_Full_Width()
 		{
 			const double ContainerWidth = 300;
