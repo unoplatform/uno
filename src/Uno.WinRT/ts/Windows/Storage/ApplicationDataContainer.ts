@@ -11,16 +11,10 @@ namespace Windows.Storage {
 		}
 
 		/**
-		 * Try to get a value from localStorage
+		 * Gets a value from localStorage, or null when the key is not there
 		 * */
-		private static getValue(locality: string, key: string): string {
-			const storageKey = ApplicationDataContainer.buildStorageKey(locality, key);
-
-			if (localStorage.hasOwnProperty(storageKey)) {
-				return localStorage.getItem(storageKey);
-			} else {
-				throw `ApplicationDataContainer.getValue failed for ${storageKey}`;
-			}
+		private static tryGetValue(locality: string, key: string): string | null {
+			return localStorage.getItem(ApplicationDataContainer.buildStorageKey(locality, key));
 		}
 
 		/**
@@ -32,10 +26,56 @@ namespace Windows.Storage {
 
 				localStorage.setItem(storageKey, value);
 			} catch (e) {
-				console.debug(`ApplicationDataContainer.setValue failed: ${e}`);
+				// Usually the storage quota of the origin: the value was not stored.
+				console.error(`ApplicationDataContainer.setValue failed: ${e}`);
+				return false;
 			}
 
 			return true;
+		}
+
+		/**
+		 * Gets every key of a locality in a single call
+		 * */
+		private static getKeys(locality: string): string[] {
+			const prefix = ApplicationDataContainer.buildStoragePrefix(locality);
+			const keys: string[] = [];
+
+			try {
+				for (let i = 0; i < localStorage.length; i++) {
+					const storageKey = localStorage.key(i);
+
+					if (storageKey.startsWith(prefix)) {
+						keys.push(storageKey.substr(prefix.length));
+					}
+				}
+			} catch (e) {
+				throw `ApplicationDataContainer.getKeys failed: ${e}`;
+			}
+
+			return keys;
+		}
+
+		/**
+		 * Gets every key and value of a locality in a single call, as [key, value, key, value, ...]
+		 * */
+		private static getEntries(locality: string): string[] {
+			const prefix = ApplicationDataContainer.buildStoragePrefix(locality);
+			const entries: string[] = [];
+
+			try {
+				for (let i = 0; i < localStorage.length; i++) {
+					const storageKey = localStorage.key(i);
+
+					if (storageKey.startsWith(prefix)) {
+						entries.push(storageKey.substr(prefix.length), localStorage.getItem(storageKey));
+					}
+				}
+			} catch (e) {
+				throw `ApplicationDataContainer.getEntries failed: ${e}`;
+			}
+
+			return entries;
 		}
 
 		/**
@@ -48,32 +88,6 @@ namespace Windows.Storage {
 				return localStorage.hasOwnProperty(storageKey);
 			} catch (e) {
 				throw `ApplicationDataContainer.containsKey failed: ${e}`;
-			}
-		}
-
-		/**
-		 * Gets a key by index in localStorage
-		 * */
-		private static getKeyByIndex(locality: string, index: number): string {
-			let localityIndex = 0;
-			let returnKey = "";
-			const prefix = ApplicationDataContainer.buildStoragePrefix(locality);
-
-			try {
-				for (let i = 0; i < localStorage.length; i++) {
-					const storageKey = localStorage.key(i);
-
-					if (storageKey.startsWith(prefix)) {
-
-						if (localityIndex === index) {
-							return storageKey.substr(prefix.length);
-						}
-
-						localityIndex++;
-					}
-				}
-			} catch (e) {
-				throw `ApplicationDataContainer.getKeyByIndex failed: ${e}`;
 			}
 		}
 
@@ -144,32 +158,6 @@ namespace Windows.Storage {
 			}
 
 			return remove;
-		}
-
-		/**
-		 * Gets a key by index in localStorage
-		 * */
-		private static getValueByIndex(locality: string, index: number): string {
-			let localityIndex = 0;
-			let returnKey = "";
-			const prefix = ApplicationDataContainer.buildStoragePrefix(locality);
-
-			try {
-				for (let i = 0; i < localStorage.length; i++) {
-					const storageKey = localStorage.key(i);
-
-					if (storageKey.startsWith(prefix)) {
-
-						if (localityIndex === index) {
-							return localStorage.getItem(storageKey);
-						}
-
-						localityIndex++;
-					}
-				}
-			} catch (e) {
-				throw `ApplicationDataContainer.getValueByIndex failed: ${e}`;
-			}
 		}
 
 	}

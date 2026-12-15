@@ -52,8 +52,11 @@ internal sealed class SettingsFile
 
 	private readonly record struct Stamp(DateTime LastWrite, long Length);
 
-	/// <summary>A key set (Value not null), a key removed (Value null), or every key removed (Key null).</summary>
-	private readonly record struct Change(string? Key, string? Value);
+	/// <summary>
+	/// A key set (Value not null), a key removed (Value null), several keys removed (Keys not null), or every key
+	/// removed (Key and Keys null). With OnlyIfAbsent, a key that has a value keeps it.
+	/// </summary>
+	private readonly record struct Change(string? Key, string? Value, IReadOnlyCollection<string>? Keys = null, bool OnlyIfAbsent = false);
 
 	internal SettingsFile(string path, TimeSpan? writeLockTimeout = null, Action<string, string>? moveFile = null)
 	{
@@ -88,6 +91,21 @@ internal sealed class SettingsFile
 
 	internal bool Remove(string key)
 		=> Update(new Change(key, null));
+
+	/// <summary>
+	/// Sets a key that has no value yet, and returns the value the key has afterwards. Instances that do this
+	/// at the same time for the same key all get the value of the one that came first.
+	/// </summary>
+	internal string GetOrAdd(string key, string value)
+	{
+		Update(new Change(key, value, OnlyIfAbsent: true));
+
+		return Values.TryGetValue(key, out var current) ? current : value;
+	}
+
+	/// <summary>Removes several keys in a single write.</summary>
+	internal bool Remove(IReadOnlyCollection<string> keys)
+		=> keys.Count > 0 && Update(new Change(null, null, keys));
 
 	internal void Clear()
 		=> Update(new Change(null, null));
@@ -574,6 +592,18 @@ internal sealed class SettingsFile
 
 	private static bool Apply(Change change, Dictionary<string, string> values)
 	{
+		if (change.Keys is not null)
+		{
+			var removed = false;
+
+			foreach (var key in change.Keys)
+			{
+				removed |= values.Remove(key);
+			}
+
+			return removed;
+		}
+
 		if (change.Key is null)
 		{
 			var hadValues = values.Count > 0;
@@ -586,9 +616,15 @@ internal sealed class SettingsFile
 			return values.Remove(change.Key);
 		}
 
-		var changed = !values.TryGetValue(change.Key, out var previous) || previous != change.Value;
+		var exists = values.TryGetValue(change.Key, out var previous);
+
+		if (exists && (change.OnlyIfAbsent || previous == change.Value))
+		{
+			return false;
+		}
+
 		values[change.Key] = change.Value;
-		return changed;
+		return true;
 	}
 
 	private Stamp? GetStamp()

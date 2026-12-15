@@ -352,21 +352,25 @@ declare namespace Windows.Storage {
         private static buildStorageKey;
         private static buildStoragePrefix;
         /**
-         * Try to get a value from localStorage
+         * Gets a value from localStorage, or null when the key is not there
          * */
-        private static getValue;
+        private static tryGetValue;
         /**
          * Set a value to localStorage
          * */
         private static setValue;
         /**
+         * Gets every key of a locality in a single call
+         * */
+        private static getKeys;
+        /**
+         * Gets every key and value of a locality in a single call, as [key, value, key, value, ...]
+         * */
+        private static getEntries;
+        /**
          * Determines if a key is contained in localStorage
          * */
         private static containsKey;
-        /**
-         * Gets a key by index in localStorage
-         * */
-        private static getKeyByIndex;
         /**
          * Determines the number of items contained in localStorage
          * */
@@ -379,10 +383,6 @@ declare namespace Windows.Storage {
          * Removes an item contained in localStorage
          * */
         private static remove;
-        /**
-         * Gets a key by index in localStorage
-         * */
-        private static getValueByIndex;
     }
 }
 declare namespace Windows.Storage {
