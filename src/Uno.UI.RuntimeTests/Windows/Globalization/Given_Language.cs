@@ -20,7 +20,25 @@ public class Given_Language
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25451")]
 	public void When_CurrentInputMethodLanguageTag_On_Desktop()
 	{
-		Language.CurrentInputMethodLanguageTag.Should().Be(CultureInfo.CurrentCulture.Name);
+		var expected = string.IsNullOrEmpty(CultureInfo.CurrentCulture.Name) ? "en-US" : CultureInfo.CurrentCulture.Name;
+		Language.CurrentInputMethodLanguageTag.Should().Be(expected);
 		Language.TrySetInputMethodLanguageTag("en-US").Should().BeFalse();
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25451")]
+	public void When_CurrentInputMethodLanguageTag_Invariant_Culture()
+	{
+		var previous = CultureInfo.CurrentCulture;
+		try
+		{
+			CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+			Language.CurrentInputMethodLanguageTag.Should().Be("en-US");
+		}
+		finally
+		{
+			CultureInfo.CurrentCulture = previous;
+		}
 	}
 }
