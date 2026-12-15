@@ -224,14 +224,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents
 				FontDetailsCache.GetFont(null, 5001f + i / 7f, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal);
 			}
 
-			for (var i = 0; i < 5 && oldest.IsAlive; i++)
-			{
-				GC.Collect();
-				GC.WaitForPendingFinalizers();
-				await Task.Yield();
-			}
-
-			Assert.IsFalse(oldest.IsAlive, "A font nobody asks for anymore should leave the cache.");
+			Assert.IsTrue(await TestHelper.TryWaitUntilCollected(oldest), "A font nobody asks for anymore should leave the cache.");
 		}
 
 		[MethodImpl(MethodImplOptions.NoInlining)]

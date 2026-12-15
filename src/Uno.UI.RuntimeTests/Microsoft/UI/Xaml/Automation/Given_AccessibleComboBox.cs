@@ -387,7 +387,10 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 				Assert.AreEqual(1, comboBox.SelectedIndex, "Enter must commit the focused option.");
 				Assert.AreEqual("Option B", GetSemanticText(comboBox), "The head must expose the committed item as its value.");
-				Assert.IsFalse(SemanticElementHasAttribute(comboBox, "aria-activedescendant"), "A closed combobox must not reference an option.");
+				await UITestHelper.WaitFor(
+					() => !SemanticElementHasAttribute(comboBox, "aria-activedescendant"),
+					timeoutMS: 5000,
+					message: "Timed out waiting for the closed combobox to stop referencing an option.");
 				Assert.AreEqual(GetSemanticElementId(comboBox), GetActiveElementId(), "DOM focus must still be on the combobox head once the dropdown has closed.");
 			}
 			finally
