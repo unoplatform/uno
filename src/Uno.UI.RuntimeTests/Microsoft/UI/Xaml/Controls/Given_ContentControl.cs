@@ -679,6 +679,168 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Content_Then_Default_Visuals_Properties()
+		{
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+			var textBlock = grid.Children.Single() as TextBlock;
+			Assert.IsNotNull(textBlock);
+			Assert.AreEqual(HorizontalAlignment.Left, textBlock.HorizontalAlignment);
+			Assert.AreEqual(VerticalAlignment.Top, textBlock.VerticalAlignment);
+			Assert.AreEqual(TextAlignment.Left, textBlock.TextAlignment);
+			Assert.AreEqual(TextWrapping.NoWrap, textBlock.TextWrapping);
+
+			var background = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			sut.Background = background;
+			sut.UpdateLayout();
+
+			Assert.AreSame(background, grid.Background);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow("Other")]
+		[DataRow(null)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Content_Changes_Then_Default_Visuals_Kept(string newContent)
+		{
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+
+			sut.Content = newContent;
+			sut.UpdateLayout();
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(grid, VisualTreeHelper.GetChild(sut, 0));
+			Assert.IsInstanceOfType(grid.Children.Single(), typeof(TextBlock));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(true)]
+		[DataRow(false)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_Then_ContentTemplate_Is_Ignored(bool useUIElement)
+		{
+			object content = useUIElement ? new Border() : "Asd";
+			var sut = new BareContentControl
+			{
+				Content = content,
+				ContentTemplate = XamlHelper.LoadXaml<DataTemplate>("""
+					<DataTemplate>
+						<StackPanel />
+					</DataTemplate>
+				"""),
+			};
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			var child = VisualTreeHelper.GetChild(sut, 0);
+			if (useUIElement)
+			{
+				Assert.AreSame(content, child);
+			}
+			else
+			{
+				Assert.IsInstanceOfType(child, typeof(Grid));
+				Assert.IsInstanceOfType(((Grid)child).Children.Single(), typeof(TextBlock));
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(true)]
+		[DataRow(false)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_Then_OnApplyTemplate_Called_Once(bool useUIElement)
+		{
+			var sut = new ApplyTemplateContentControl { Content = useUIElement ? new Border() : "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(1, sut.ApplyTemplateCount);
+			Assert.IsFalse(sut.ApplyTemplate());
+			Assert.AreEqual(1, sut.ApplyTemplateCount);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_UIElement_Content_Then_Layout_Properties_Are_Ignored()
+		{
+			var content = new Border();
+			var sut = new BareContentControl
+			{
+				Content = content,
+				Padding = new Thickness(10),
+				BorderThickness = new Thickness(5),
+				BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Green),
+				HorizontalContentAlignment = HorizontalAlignment.Left,
+				VerticalContentAlignment = VerticalAlignment.Top,
+			};
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(400, content.ActualWidth);
+			Assert.AreEqual(80, content.ActualHeight);
+			var position = content.TransformToVisual(sut).TransformPoint(new Windows.Foundation.Point(0, 0));
+			Assert.AreEqual(0, position.X);
+			Assert.AreEqual(0, position.Y);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_UIElement_Content_Then_DataContext_And_FindName()
+		{
+			var content = new Border { Name = "Inner" };
+			var sut = new BareContentControl { Content = content, DataContext = "Context" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual("Context", content.DataContext);
+			Assert.AreSame(content, sut.FindName("Inner"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_Null_Then_UIElement_Content_Then_Content_Is_Child()
+		{
+			var sut = new BareContentControl();
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(sut));
+
+			var content = new Border();
+			sut.Content = content;
+			sut.UpdateLayout();
+
+			Assert.IsNull(sut.Template);
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+			Assert.AreEqual(400, content.ActualWidth);
+			Assert.AreEqual(80, content.ActualHeight);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
 		public async Task When_No_Template_Then_Template_Set_Then_Content_Is_Presented()
 		{
 			var content = new Border();
@@ -735,6 +897,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		{
 			// No style exists for this type, so the control gets no template.
 			public BareContentControl() => DefaultStyleKey = typeof(BareContentControl);
+		}
+
+		public partial class ApplyTemplateContentControl : BareContentControl
+		{
+			public int ApplyTemplateCount { get; private set; }
+
+			protected override void OnApplyTemplate()
+			{
+				base.OnApplyTemplate();
+				ApplyTemplateCount++;
+			}
 		}
 
 		public partial class ContentChangedContentControl : BareContentControl
