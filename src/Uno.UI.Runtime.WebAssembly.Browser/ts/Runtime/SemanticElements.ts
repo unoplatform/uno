@@ -1301,13 +1301,15 @@ namespace Uno.UI.Runtime {
 			}
 
 			// Nothing was queued after the pending request: replaced in place, it still runs in the same order.
+			// A flush swaps the queue before it runs, so a request made during it must not match an old position.
+			const queue = SemanticElements.virtualizedMutationQueue;
 			const queued = pending.get(key);
-			if (queued && queued.queuePosition === SemanticElements.virtualizedMutationQueue.length - 1) {
+			if (queued && queued.queue === queue && queued.queuePosition === queue.length - 1) {
 				queued.apply = apply;
 				return;
 			}
 
-			const entry = { apply, queuePosition: SemanticElements.virtualizedMutationQueue.length };
+			const entry = { apply, queue, queuePosition: queue.length };
 			pending.set(key, entry);
 			SemanticElements.scheduleVirtualizedMutation(() => {
 				if (pending.get(key) !== entry) {
@@ -1894,7 +1896,7 @@ namespace Uno.UI.Runtime {
 		/**
 		 * Latest item state still waiting for its element, keyed by state and element id.
 		 */
-		private static pendingItemStates = new Map<string, { apply: (element: HTMLElement) => void; queuePosition: number }>();
+		private static pendingItemStates = new Map<string, { apply: (element: HTMLElement) => void; queue: (() => void)[]; queuePosition: number }>();
 
 		/**
 		 * Schedules a virtualized mutation to be flushed in the next animation frame.
