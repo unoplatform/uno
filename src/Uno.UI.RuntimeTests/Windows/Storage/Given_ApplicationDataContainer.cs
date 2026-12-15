@@ -102,18 +102,18 @@ public class Given_ApplicationDataContainer
 			(ulong)ulong.MaxValue,
 			(ulong)ulong.MinValue,
 
-			// new Windows.Foundation.Size(0, 0), // Not supported yet
+			new Windows.Foundation.Size(0, 0),
 			// Windows.Foundation.Size.Empty, // Not supported yet
-			// new Windows.Foundation.Size(42, 43), // Not supported yet
+			new Windows.Foundation.Size(42, 43),
 
 			TimeSpan.FromSeconds(42),
 			TimeSpan.Zero,
 
-			// new Windows.Foundation.Point(0, 0), // Not supported yet
-			// new Windows.Foundation.Point(43, 42), // Not supported yet
+			new Windows.Foundation.Point(0, 0),
+			new Windows.Foundation.Point(43, 42),
 
-			// new Windows.Foundation.Rect(0, 0, 0, 0), // Not supported yet
-			// new Windows.Foundation.Rect(1, 2, 3, 4), // Not supported yet
+			new Windows.Foundation.Rect(0, 0, 0, 0),
+			new Windows.Foundation.Rect(1, 2, 3, 4),
 
 			// new Uri("http://www.microsoft.com"), // Not supported yet
 		};
