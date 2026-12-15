@@ -40,8 +40,8 @@ public class Given_AdditionalContentRoots
 	public void Cleanup()
 	{
 		WinRTFeatureConfiguration.Package.AdditionalContentRoots = [];
-		Directory.Delete(_root, recursive: true);
-		Directory.Delete(_installed, recursive: true);
+		DeleteIfCreated(_root);
+		DeleteIfCreated(_installed);
 	}
 
 	[TestMethod]
@@ -205,6 +205,15 @@ public class Given_AdditionalContentRoots
 	}
 
 	private Uri Uri(string fileName) => new($"ms-appx:///{_folder}/{fileName}");
+
+	// A failed Initialize leaves the folders unset; throwing here would hide its failure.
+	private static void DeleteIfCreated(string? folder)
+	{
+		if (folder is not null && Directory.Exists(folder))
+		{
+			Directory.Delete(folder, recursive: true);
+		}
+	}
 
 	private string WriteAdditional(string fileName, string content) => Write(Path.Combine(_root, _folder, fileName), content);
 
