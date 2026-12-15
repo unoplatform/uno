@@ -149,8 +149,21 @@ internal static class SkiaImageDecoder
 	/// <summary>Reads the size <see cref="TryDecode"/> produces with no target size, from the image's header only.</summary>
 	public static bool TryGetSize(Stream stream, out int pixelWidth, out int pixelHeight)
 	{
+		// WebP goes through native memory for the same reason as TryDecode; its codec copies the whole stream anyway.
+		if (IsWebp(stream))
+		{
+			using var data = SKData.CreateCopy(ReadRemaining(stream));
+			using var webpCodec = data is null ? null : SKCodec.Create(data);
+			return TryGetSize(webpCodec, out pixelWidth, out pixelHeight);
+		}
+
 		using var managedStream = new SKManagedStream(stream);
 		using var codec = SKCodec.Create(managedStream);
+		return TryGetSize(codec, out pixelWidth, out pixelHeight);
+	}
+
+	private static bool TryGetSize(SKCodec? codec, out int pixelWidth, out int pixelHeight)
+	{
 		if (codec is null)
 		{
 			pixelWidth = 0;
@@ -162,6 +175,20 @@ internal static class SkiaImageDecoder
 		pixelWidth = swaps ? codec.Info.Height : codec.Info.Width;
 		pixelHeight = swaps ? codec.Info.Width : codec.Info.Height;
 		return true;
+	}
+
+	private static bool IsWebp(Stream stream)
+	{
+		if (!stream.CanSeek)
+		{
+			return false;
+		}
+
+		Span<byte> header = stackalloc byte[12];
+		var start = stream.Position;
+		var read = stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
+		stream.Position = start;
+		return read == header.Length && header[..4].SequenceEqual("RIFF"u8) && header[8..].SequenceEqual("WEBP"u8);
 	}
 
 	private static SKSizeI GetSupportedDecodeDimensions(SKCodec codec, SKEncodedOrigin origin, int? targetWidth, int? targetHeight)
