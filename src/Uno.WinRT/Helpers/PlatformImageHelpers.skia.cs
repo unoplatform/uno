@@ -31,8 +31,8 @@ internal static partial class PlatformImageHelpers
 		var resolutionScale = (int)(scaleOverride ?? DisplayInformation.GetForCurrentView().ResolutionScale);
 #pragma warning restore RS0030 // Do not use banned APIs
 
-		result = ResolveScaledPath(path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar), resolutionScale);
-		if (IsCacheable(result))
+		(result, var isCacheable) = ResolveScaledPath(path.TrimStart('/').Replace('/', Path.DirectorySeparatorChar), resolutionScale);
+		if (isCacheable)
 		{
 			_scaledBitmapCache[path] = result;
 		}
