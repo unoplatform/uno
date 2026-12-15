@@ -67,6 +67,15 @@ public class Given_AdditionalContentRoots
 	}
 
 	[TestMethod]
+	public void When_TheRootsAreRead_Then_TheyCannotBeChangedThroughTheList()
+	{
+		var roots = WinRTFeatureConfiguration.Package.AdditionalContentRoots;
+
+		Assert.IsNotInstanceOfType<string[]>(roots);
+		Assert.IsTrue(((System.Collections.Generic.ICollection<string>)roots).IsReadOnly);
+	}
+
+	[TestMethod]
 	public async Task When_FileIsOnlyInAnAdditionalRoot_Then_ApplicationUriFindsIt()
 	{
 		var path = WriteAdditional("only-there.txt", "additional");
