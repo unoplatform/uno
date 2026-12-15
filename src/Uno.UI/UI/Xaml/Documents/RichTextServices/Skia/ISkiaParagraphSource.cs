@@ -20,12 +20,6 @@ internal interface ISkiaParagraphSource
 	// is empty.
 	float DefaultLineHeight { get; }
 
-	// The resolved line height for the paragraph (0 = automatic).
-	float LineHeight { get; }
-
-	// The resolved line stacking strategy for the paragraph.
-	LineStackingStrategy LineStackingStrategy { get; }
-
 	// Creates and formats the ObjectRun of an InlineUIContainer, measuring its child against the embedded element host.
 	// Like WinUI's GetTextRun it is only called for objects the layout reaches, so a continuation never formats (and
 	// re-hosts) the objects of a previous link.
