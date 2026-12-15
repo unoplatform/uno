@@ -423,7 +423,8 @@ internal sealed class WaylandWindowWrapper : NativeWindowWrapperBase, IWaylandDe
 		{
 			_toplevel.UnsetMaximized();
 		});
-		// A minimized window can only come back through activation.
+		// A minimized window can only come back through activation. IsMinimized also covers a window the compositor
+		// suspended, e.g. one on another workspace, so restoring it may switch workspace or raise an attention hint.
 		if (activateWindow || IsMinimized)
 		{
 			Activate();
