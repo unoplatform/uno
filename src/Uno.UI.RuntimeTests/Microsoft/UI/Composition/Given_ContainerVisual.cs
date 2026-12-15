@@ -1,5 +1,6 @@
 #if __SKIA__
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -103,6 +104,42 @@ public class Given_ContainerVisual
 		top.Offset = new Vector3(Depth, 0, 0);
 
 		Assert.AreEqual(2 * Depth - 1, leaf.TotalMatrix.Translation.X);
+	}
+
+	[TestMethod]
+	public void When_Branching_Tree_Moves_Then_Every_Descendant_TotalMatrix_Updates()
+	{
+		var compositor = TestServices.WindowHelper.XamlRoot.Compositor;
+		var visuals = new List<(ContainerVisual visual, int depth)>();
+
+		// A leaf sits between two subtrees at every level, so the walk meets leaves and several branches at once.
+		ContainerVisual Build(int depth, int levelsBelow)
+		{
+			var visual = compositor.CreateContainerVisual();
+			visual.Offset = new Vector3(1, 0, 0);
+			visuals.Add((visual, depth));
+			if (levelsBelow > 0)
+			{
+				visual.Children.InsertAtTop(Build(depth + 1, levelsBelow - 1));
+				visual.Children.InsertAtTop(Build(depth + 1, 0));
+				visual.Children.InsertAtTop(Build(depth + 1, levelsBelow - 1));
+			}
+
+			return visual;
+		}
+
+		var root = Build(depth: 0, levelsBelow: 4);
+		foreach (var (visual, depth) in visuals)
+		{
+			Assert.AreEqual(depth + 1, visual.TotalMatrix.Translation.X);
+		}
+
+		root.Offset = new Vector3(100, 0, 0);
+
+		foreach (var (visual, depth) in visuals)
+		{
+			Assert.AreEqual(depth + 100, visual.TotalMatrix.Translation.X);
+		}
 	}
 
 	[TestMethod]
