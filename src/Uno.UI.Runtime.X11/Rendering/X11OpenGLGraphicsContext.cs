@@ -1,6 +1,7 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
+using System.Threading;
 using Uno.Disposables;
 using Uno.Foundation.Logging;
 using Uno.UI.Composition.Drawing;
@@ -20,6 +21,12 @@ internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, I
 	private X11GLRenderTarget? _target;
 	private IntPtr _externalPbuffer;
 	private bool _externalPbufferFailed;
+	// The GLX context can be current on one thread at a time. The compositor uses it on X11RenderThread from
+	// AcquireRenderTarget through Present; an external renderer (SKCanvasElement's paint hook) uses it on the UI
+	// thread inside MakeCurrent(). Both sides hold this lock for the whole bind..release span, so a paint-time
+	// bind waits for a present in flight instead of racing it (glXMakeCurrent silently fails while the context
+	// is current elsewhere, which made the external renderer run its GL calls against no context at all).
+	private readonly object _glOwnerLock = new();
 	// Whether the compositor acquired a target this tick; it skips drawing entirely when there is no recorded
 	// frame yet or the bounds are empty, and swapping then shows an uninitialised back buffer.
 	private bool _frameAcquired;
@@ -50,18 +57,27 @@ internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, I
 		width = Math.Max(1, width);
 		height = Math.Max(1, height);
 		var glXInfo = _x11Window.glXInfo!.Value;
-		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
-		MakeCurrentRaw();
-		var retained = _retained.TryResize(width, height, out _contentsPreserved);
-		var id = retained ? _retained.FramebufferId : DefaultFramebuffer;
-		if (_target is null || _target.Width != width || _target.Height != height || _target.FramebufferId != id)
+		Monitor.Enter(_glOwnerLock);
+		try
 		{
-			// Single-sampled: Skia's coverage AA does not need the window's multisampling, and a multisampled
-			// attachment would need resolving before the blit.
-			_target = new X11GLRenderTarget(width, height, retained ? 0 : glXInfo.sampleCount, retained ? _retained.StencilBits : glXInfo.stencilBits, id);
+			using var lockDisposable = X11Helper.XLock(_x11Window.Display);
+			MakeCurrentRaw();
+			var retained = _retained.TryResize(width, height, out _contentsPreserved);
+			var id = retained ? _retained.FramebufferId : DefaultFramebuffer;
+			if (_target is null || _target.Width != width || _target.Height != height || _target.FramebufferId != id)
+			{
+				// Single-sampled: Skia's coverage AA does not need the window's multisampling, and a multisampled
+				// attachment would need resolving before the blit.
+				_target = new X11GLRenderTarget(width, height, retained ? 0 : glXInfo.sampleCount, retained ? _retained.StencilBits : glXInfo.stencilBits, id);
+			}
+			_frameAcquired = true;
+			return _target;
 		}
-		_frameAcquired = true;
-		return _target;
+		catch
+		{
+			Monitor.Exit(_glOwnerLock);
+			throw;
+		}
 	}
 
 	public void Present()
@@ -72,27 +88,52 @@ internal sealed class X11OpenGLGraphicsContext : ISwapChain, IGLDeviceContext, I
 		}
 		_frameAcquired = false;
 
-		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
-		_retained.BlitToDefault();
-		GlxInterface.glXSwapBuffers(_x11Window.Display, _x11Window.Window);
-		GlxInterface.glXMakeCurrent(_x11Window.Display, X11Helper.None, IntPtr.Zero);
+		try
+		{
+			using var lockDisposable = X11Helper.XLock(_x11Window.Display);
+			_retained.BlitToDefault();
+			GlxInterface.glXSwapBuffers(_x11Window.Display, _x11Window.Window);
+			GlxInterface.glXMakeCurrent(_x11Window.Display, X11Helper.None, IntPtr.Zero);
+		}
+		finally
+		{
+			Monitor.Exit(_glOwnerLock);
+		}
 	}
 
 	/// <inheritdoc />
 	public IDisposable MakeCurrent()
 	{
-		// Same X lock the rest of this class takes: present() releases the context from another turn of the UI loop,
-		// and an unsynchronized bind here races with it (it shows up as "sometimes there is a context").
-		using var lockDisposable = X11Helper.XLock(_x11Window.Display);
-		IntPtr previousContext = GlxInterface.glXGetCurrentContext();
-		IntPtr previousDrawable = GlxInterface.glXGetCurrentDrawable();
-		MakeCurrentExternal();
-
-		return Disposable.Create(() =>
+		// Wait until the compositor's frame (which owns the context from AcquireRenderTarget to Present) is done:
+		// a GLX context cannot be current on two threads, and glXMakeCurrent just fails while it is in use elsewhere.
+		Monitor.Enter(_glOwnerLock);
+		try
 		{
-			using var unlockDisposable = X11Helper.XLock(_x11Window.Display);
-			GlxInterface.glXMakeCurrent(_x11Window.Display, previousDrawable, previousContext);
-		});
+			IntPtr previousContext = GlxInterface.glXGetCurrentContext();
+			IntPtr previousDrawable = GlxInterface.glXGetCurrentDrawable();
+			using (X11Helper.XLock(_x11Window.Display))
+			{
+				MakeCurrentExternal();
+			}
+
+			return Disposable.Create(() =>
+			{
+				try
+				{
+					using var unlockDisposable = X11Helper.XLock(_x11Window.Display);
+					GlxInterface.glXMakeCurrent(_x11Window.Display, previousDrawable, previousContext);
+				}
+				finally
+				{
+					Monitor.Exit(_glOwnerLock);
+				}
+			});
+		}
+		catch
+		{
+			Monitor.Exit(_glOwnerLock);
+			throw;
+		}
 	}
 
 	/// <summary>
