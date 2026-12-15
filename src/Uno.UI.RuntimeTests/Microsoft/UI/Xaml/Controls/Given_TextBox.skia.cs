@@ -37,6 +37,8 @@ using Uno.UI.Extensions;
 using static Private.Infrastructure.TestServices;
 using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper;
 using Color = Windows.UI.Color;
+using InputSystemCursor = Microsoft.UI.Input.InputSystemCursor;
+using InputSystemCursorShape = Microsoft.UI.Input.InputSystemCursorShape;
 using Point = Windows.Foundation.Point;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
@@ -2431,6 +2433,157 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(4, SUT.SelectionStart, "the caret should be on the empty last line");
 			Assert.AreEqual(0, SUT.SelectionLength);
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Mobile)] // The mobile pointer sources don't keep the cursor.
+		public async Task When_Mouse_Drag_Selection_Then_Cursor_Stays_IBeam()
+		{
+			var SUT = new TextBox
+			{
+				Width = 300,
+				Text = "The quick brown fox jumps over the lazy dog",
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+
+			await UITestHelper.Load(new Grid { Width = 500, Height = 200, Children = { SUT } });
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			var bounds = SUT.GetAbsoluteBounds();
+			var start = GetCaretPoint(SUT, 20);
+
+			mouse.MoveTo(start);
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.IBeam, UITestHelper.GetPointerCursorType(), "hovering the text");
+
+			mouse.Press();
+			mouse.MoveTo(GetCaretPoint(SUT, 10));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(10, SUT.SelectionLength);
+			Assert.AreEqual(CoreCursorType.IBeam, UITestHelper.GetPointerCursorType(), "dragging over the text");
+
+			// The TextBox holds the pointer capture, so the cursor stays its own wherever the pointer goes.
+			mouse.MoveTo(new Point(bounds.Left - 30, start.Y));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(20, SUT.SelectionLength);
+			Assert.AreEqual(CoreCursorType.IBeam, UITestHelper.GetPointerCursorType(), "dragging out of the TextBox");
+
+			mouse.Release();
+			mouse.MoveTo(new Point(bounds.Left - 31, start.Y));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.Arrow, UITestHelper.GetPointerCursorType(), "released out of the TextBox");
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Mobile)] // The mobile pointer sources don't keep the cursor.
+		public async Task When_Pointer_Over_Parts_Then_Only_DeleteButton_Has_Arrow_Cursor()
+		{
+			var SUT = new TextBox
+			{
+				Width = 300,
+				Header = "Header",
+				Text = "Some text",
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+
+			await UITestHelper.Load(new Grid { Width = 500, Height = 200, Children = { SUT } });
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			var header = (FrameworkElement)SUT.FindVisualChildByName("HeaderContentPresenter");
+			var deleteButton = (FrameworkElement)SUT.FindVisualChildByName("DeleteButton");
+			Assert.AreEqual(Visibility.Visible, deleteButton.Visibility);
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			mouse.MoveTo(header.GetAbsoluteBounds().GetCenter());
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.IBeam, UITestHelper.GetPointerCursorType(), "over the header");
+
+			mouse.MoveTo(deleteButton.GetAbsoluteBounds().GetCenter());
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.Arrow, UITestHelper.GetPointerCursorType(), "over the delete button");
+
+			mouse.MoveTo(GetCaretPoint(SUT, 4));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.IBeam, UITestHelper.GetPointerCursorType(), "over the text");
+		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Mobile)] // The mobile pointer sources don't keep the cursor.
+		public async Task When_Pointer_Over_Context_Menu_Then_Cursor_Is_Arrow()
+		{
+			using var _ = Disposable.Create(() => VisualTreeHelper.CloseAllPopups(WindowHelper.XamlRoot));
+
+			var SUT = new TextBox { Width = 300, Text = "Some text" };
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			mouse.MoveTo(GetCaretPoint(SUT, 4));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.IBeam, UITestHelper.GetPointerCursorType(), "over the text");
+
+			mouse.PressRight();
+			mouse.ReleaseRight();
+
+			mouse.MoveTo(await TextContextMenuHelper.WaitForCommandPoint(WindowHelper.XamlRoot, VirtualKey.A));
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(CoreCursorType.Arrow, UITestHelper.GetPointerCursorType(), "over the context menu");
+		}
+
+		[TestMethod]
+		[DataRow(false, DisplayName = "set once loaded")]
+		[DataRow(true, DisplayName = "set before the template is applied")]
+		public async Task When_ProtectedCursor_Cleared_Then_Cursor_Is_IBeam_Again(bool beforeLoad)
+		{
+			var SUT = new TextBox { Width = 300, Text = "Some text" };
+			var hand = InputSystemCursor.Create(InputSystemCursorShape.Hand);
+
+			if (beforeLoad)
+			{
+				SUT.SetProtectedCursor(hand);
+			}
+
+			await UITestHelper.Load(SUT);
+
+			if (!beforeLoad)
+			{
+				Assert.AreEqual(InputSystemCursorShape.IBeam, SUT.CalculatedFinalCursor);
+				SUT.SetProtectedCursor(hand);
+			}
+
+			Assert.AreEqual(InputSystemCursorShape.Hand, SUT.CalculatedFinalCursor, "the ProtectedCursor takes over");
+
+			SUT.SetProtectedCursor(null);
+			Assert.AreEqual(InputSystemCursorShape.IBeam, SUT.CalculatedFinalCursor, "back to the cursor of the control");
+		}
+
+		[TestMethod]
+		public async Task When_Ancestor_Has_ProtectedCursor_Then_TextBox_Keeps_Its_Cursors()
+		{
+			var SUT = new TextBox { Width = 300, Text = "Some text" };
+			var sibling = new Border { Width = 20, Height = 20 };
+			var root = new StackPanel { Children = { SUT, sibling } };
+			root.SetProtectedCursor(InputSystemCursor.Create(InputSystemCursorShape.Hand));
+
+			await UITestHelper.Load(root);
+
+			var deleteButton = (FrameworkElement)SUT.FindVisualChildByName("DeleteButton");
+
+			Assert.AreEqual(InputSystemCursorShape.Hand, sibling.CalculatedFinalCursor);
+			Assert.AreEqual(InputSystemCursorShape.IBeam, SUT.CalculatedFinalCursor);
+			Assert.AreEqual(InputSystemCursorShape.Arrow, deleteButton.CalculatedFinalCursor);
 		}
 
 		[TestMethod]

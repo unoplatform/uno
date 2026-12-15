@@ -35,6 +35,22 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	[RunsOnUIThread]
 	public class Given_AutoSuggestBox
 	{
+#if HAS_UNO
+		[TestMethod]
+		public async Task When_QueryIcon_Then_QueryButton_Has_Arrow_Cursor()
+		{
+			var SUT = new AutoSuggestBox { QueryIcon = new SymbolIcon(Symbol.Find), Width = 200 };
+			await UITestHelper.Load(SUT);
+
+			var textBox = SUT.FindFirstDescendant<TextBox>();
+			var queryButton = textBox.FindFirstDescendant<FrameworkElement>("QueryButton");
+			Assert.IsNotNull(queryButton);
+
+			Assert.AreEqual(Microsoft.UI.Input.InputSystemCursorShape.IBeam, textBox.CalculatedFinalCursor);
+			Assert.AreEqual(Microsoft.UI.Input.InputSystemCursorShape.Arrow, queryButton.CalculatedFinalCursor);
+		}
+#endif
+
 #if !WINAPPSDK
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/15662")]
