@@ -489,6 +489,124 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			return (moved, range.GetText(-1));
 		}
 
+		public enum WordContent
+		{
+			Text,
+			Runs,
+			LineBreak,
+		}
+
+		// A word move counts one unit per word whichever runs hold the words, and one for a LineBreak, which is a unit of
+		// its own as in WinUI. WinUI's main branch counts a step that passes only element tags too: microsoft/microsoft-ui-xaml#13076.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[DataRow(WordContent.Text, "(2, gamma) (-3, alpha )")]
+		[DataRow(WordContent.Runs, "(2, gamma) (-3, alpha )")]
+		[DataRow(WordContent.LineBreak, "(3, gamma) (-4, alpha )")]
+		public async Task When_TextBlock_TextPattern_Moves_By_Word_Counts_Words(WordContent content, string expected)
+		{
+			var sut = CreateBlock(content == WordContent.Text ? "alpha beta gamma" : "");
+			if (content != WordContent.Text)
+			{
+				sut.Inlines.Clear();
+				if (content == WordContent.Runs)
+				{
+					sut.Inlines.Add(new Run { Text = "alpha " });
+					sut.Inlines.Add(new Run { Text = "beta " });
+				}
+				else
+				{
+					sut.Inlines.Add(new Run { Text = "alpha beta" });
+					sut.Inlines.Add(new LineBreak());
+				}
+				sut.Inlines.Add(new Run { Text = "gamma" });
+			}
+			await LoadAsync(sut);
+			var provider = GetTextProvider(sut);
+
+			Assert.AreEqual(expected, $"{MoveByWord(provider, fromEnd: false, int.MaxValue)} {MoveByWord(provider, fromEnd: true, int.MinValue)}");
+		}
+
+		public enum WordStart
+		{
+			AfterLastCharacter,
+			DocumentEnd,
+			EndBackOneWord,
+			EndBackOneCharacter,
+			LastWordStart,
+		}
+
+		// The word enclosing a degenerate range near the end of the text.
+		[TestMethod]
+		[DataRow(false, WordStart.AfterLastCharacter, "gamma")]
+		[DataRow(false, WordStart.DocumentEnd, "")]
+		[DataRow(false, WordStart.EndBackOneWord, "gamma")]
+		[DataRow(false, WordStart.EndBackOneCharacter, "gamma")]
+		[DataRow(false, WordStart.LastWordStart, "gamma")]
+		[DataRow(true, WordStart.AfterLastCharacter, "gamma")]
+		[DataRow(true, WordStart.DocumentEnd, "")]
+		[DataRow(true, WordStart.EndBackOneWord, "gamma")]
+		[DataRow(true, WordStart.EndBackOneCharacter, "gamma")]
+		[DataRow(true, WordStart.LastWordStart, "gamma")]
+		public async Task When_TextBlock_TextPattern_Word_Expanded_Near_Text_End(bool fromRun, WordStart start, string expected)
+		{
+			var provider = await LoadWordTextAsync(fromRun);
+			var range = provider.DocumentRange.Clone();
+			switch (start)
+			{
+				case WordStart.AfterLastCharacter:
+					range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, 16);
+					break;
+				case WordStart.LastWordStart:
+					range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+					range.Move(TextUnit.Character, 11);
+					break;
+				default:
+					range.MoveEndpointByRange(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End);
+					if (start != WordStart.DocumentEnd)
+					{
+						range.Move(start == WordStart.EndBackOneWord ? TextUnit.Word : TextUnit.Character, -1);
+					}
+					break;
+			}
+
+			range.ExpandToEnclosingUnit(TextUnit.Word);
+			Assert.AreEqual(expected, range.GetText(-1));
+		}
+
+		// No word follows the last character: a word move from there moves nothing and leaves the start, and the
+		// enclosing word is still the last one. WinUI's main branch counts a step over the run's end there and encloses
+		// nothing: microsoft/microsoft-ui-xaml#13076.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_TextBlock_TextPattern_Word_Forward_After_Last_Character(bool fromRun)
+		{
+			var provider = await LoadWordTextAsync(fromRun);
+			var range = provider.DocumentRange.Clone();
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, 16);
+			var before = range.Clone();
+
+			var moved = range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Word, 1);
+			var stayed = range.CompareEndpoints(TextPatternRangeEndpoint.Start, before, TextPatternRangeEndpoint.Start) == 0;
+			range.ExpandToEnclosingUnit(TextUnit.Word);
+
+			Assert.AreEqual("0, same start, gamma", $"{moved}, {(stayed ? "same start" : "start moved")}, {range.GetText(-1)}");
+		}
+
+		private static async Task<ITextProvider> LoadWordTextAsync(bool fromRun)
+		{
+			var sut = CreateBlock(fromRun ? "" : "alpha beta gamma");
+			if (fromRun)
+			{
+				sut.Inlines.Clear();
+				sut.Inlines.Add(new Run { Text = "alpha beta gamma" });
+			}
+			await LoadAsync(sut);
+			return GetTextProvider(sut);
+		}
+
 		// The text pattern reads a LineBreak as "\r\n" (CInlineCollection::GetText with insertNewlines), and line ends
 		// in the text as they are.
 		[TestMethod]
