@@ -1278,6 +1278,29 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			Assert.AreEqual(0, created);
 		}
 
+		[TestMethod]
+		public void When_GetLazyInitializerMethods_And_Theme_And_Nested_Dictionaries_Are_Lazy_Then_Only_Their_Own_Initializers_Are_Listed()
+		{
+			var app = UnitTestsApp.App.EnsureApplication();
+			var dictionary = new ResourceDictionary
+			{
+				["NestedKey"] = new WeakResourceInitializer(app, CreateLazyNestedDictionary),
+			};
+			dictionary.ThemeDictionaries["Dark"] = new WeakResourceInitializer(app, CreateLazyThemeDictionary);
+
+			var methods = dictionary.GetLazyInitializerMethods();
+
+			CollectionAssert.AreEquivalent(
+				new[] { nameof(CreateLazyNestedDictionary), nameof(CreateLazyThemeDictionary) },
+				methods.Select(m => m.Name).ToArray());
+		}
+
+		private static object CreateLazyNestedDictionary(object owner)
+			=> new ResourceDictionary { ["InNestedKey"] = new WeakResourceInitializer(owner, CreateOwnResource) };
+
+		private static object CreateLazyThemeDictionary(object owner)
+			=> new ResourceDictionary { ["InThemeKey"] = new WeakResourceInitializer(owner, CreateThemeResource) };
+
 		private static object CreateOwnResource(object owner) => new SolidColorBrush(Colors.Red);
 
 		private static object CreateMergedResource(object owner) => new SolidColorBrush(Colors.Green);

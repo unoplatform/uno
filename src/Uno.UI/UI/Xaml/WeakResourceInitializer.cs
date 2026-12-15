@@ -33,9 +33,10 @@ namespace Uno.UI.Xaml
 		public ResourceDictionary.ResourceInitializer Initializer { get; }
 
 		/// <summary>
-		/// Gets the generated method that creates the resource.
+		/// Gets the method that creates the resource: a named generated method, or more often a compiler-generated
+		/// lambda, possibly on a closure class.
 		/// </summary>
-		internal global::System.Reflection.MethodInfo GeneratedMethod => _initializer.Method;
+		internal global::System.Reflection.MethodInfo InitializerMethod => _initializer.Method;
 
 		private object CreateResource() => _initializer(_owner?.Target);
 	}
