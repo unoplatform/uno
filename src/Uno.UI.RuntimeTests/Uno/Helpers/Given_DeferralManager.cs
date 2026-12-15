@@ -161,5 +161,32 @@ public class Given_DeferralManager
 
 		Assert.IsTrue(isCompleted);
 	}
+
+	[TestMethod]
+	public async Task When_Completed_Off_The_UI_Thread_Without_Thread_Affinity()
+	{
+		var deferralManager = new DeferralManager<Deferral>(h => new Deferral(h), requiresUIThread: false);
+		var deferral = deferralManager.GetDeferral();
+		deferralManager.EventRaiseCompleted();
+
+		await Task.Run(deferral.Complete);
+		await deferralManager.WhenAllCompletedAsync();
+	}
+
+	[TestMethod]
+	public async Task When_Wait_Is_Canceled_With_Deferral_Outstanding()
+	{
+		var deferralManager = new DeferralManager<Deferral>(h => new Deferral(h));
+		_ = deferralManager.GetDeferral();
+		deferralManager.EventRaiseCompleted();
+		using var cancellation = new System.Threading.CancellationTokenSource();
+
+		var wait = deferralManager.WhenAllCompletedAsync(cancellation.Token);
+		Assert.IsFalse(wait.IsCompleted);
+
+		cancellation.Cancel();
+
+		await Assert.ThrowsExactlyAsync<TaskCanceledException>(async () => await wait);
+	}
 }
 #endif
