@@ -205,11 +205,8 @@ internal class ProfilesObserver : IDisposable
 			_debugLog($"_projectRenamed: {s.Describe()}");
 			TryUpdateSolution();
 		};
-		_afterExecute = (s, c, o, m) =>
-		{
-			_debugLog($"_afterExecute: {s} {c} {o} {m}");
-			TryUpdateSolution();
-		};
+		// Don't log here: writing to the output pane can make VS refresh its toolbar combos, which raises this again.
+		_afterExecute = (s, c, o, m) => TryUpdateSolution();
 
 		_debugLog("Observing solution");
 		_dte.Events.SolutionEvents.ProjectAdded += _projectAdded;
