@@ -1,5 +1,7 @@
 ﻿#nullable enable
 using System;
+using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Uno.Diagnostics.Eventing;
@@ -7,8 +9,6 @@ using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Markup;
 
 using Uno.UI;
 using Uno.UI.Xaml;
@@ -134,19 +134,41 @@ namespace Microsoft.UI.Xaml
 
 		partial void OnLoadedPartial();
 
+		// Only filled while ThrowOnUnresolvedResource is set, so it doesn't cost a field on every element.
+		private static readonly ConditionalWeakTable<FrameworkElement, List<(DependencyObject Owner, ResourceBindingCollection.BindingEntry Binding)>> _unresolvedResources = new();
+
 		/// <summary>
-		/// Repeats the load-time resource lookup, which runs before <see cref="IsLoaded"/> is set and so can't
-		/// tell a missing key from one that is looked up too early.
+		/// Remembers a resource that was missing before this element was loaded, when a miss can still be a lookup that is too early.
+		/// </summary>
+		internal void AddUnresolvedResource(DependencyObject owner, ResourceBindingCollection.BindingEntry binding)
+		{
+			var unresolved = _unresolvedResources.GetOrCreateValue(this);
+			if (!unresolved.Contains((owner, binding)))
+			{
+				unresolved.Add((owner, binding));
+			}
+		}
+
+		/// <summary>
+		/// Reports the resources that were missing before this element was loaded and still are.
 		/// </summary>
 		private void ReportUnresolvedResources()
 		{
-			try
+			if (!_unresolvedResources.TryGetValue(this, out var unresolved))
 			{
-				UpdateThemeBindings(ResourceUpdateReason.ResolvedOnLoading);
+				return;
 			}
-			catch (XamlParseException error)
+
+			_unresolvedResources.Remove(this);
+
+			foreach (var (owner, binding) in unresolved)
 			{
-				Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
+				if (owner.IsResourceStillMissing(binding, this))
+				{
+					var error = ResourceResolver.CreateUnresolvedResourceException(
+						$"Could not resolve resource bindings on '{owner.GetType().Name}': '{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}').");
+					Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
+				}
 			}
 		}
 

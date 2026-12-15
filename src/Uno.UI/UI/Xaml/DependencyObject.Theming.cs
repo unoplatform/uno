@@ -945,12 +945,17 @@ public partial class DependencyObject
 			foreach (var binding in bindings)
 			{
 				var resolved = InnerUpdateResourceBindings(updateReason, dictionariesInScope, binding.Property, binding.Binding);
-				if (resolved == false
-					&& Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource
-					&& IsUnresolvedResourceFatal(binding.Property, binding.Binding, resourceContextProvider))
+				if (resolved == false && Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
 				{
-					unresolvedKeys ??= new List<string>();
-					unresolvedKeys.Add($"'{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}')");
+					if (IsUnresolvedResourceFatal(binding.Property, binding.Binding, resourceContextProvider))
+					{
+						unresolvedKeys ??= new List<string>();
+						unresolvedKeys.Add($"'{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}')");
+					}
+					else if ((ActualInstance as FrameworkElement ?? resourceContextProvider) is { IsLoaded: false } loadingElement)
+					{
+						loadingElement.AddUnresolvedResource(this, binding);
+					}
 				}
 			}
 		}
@@ -987,6 +992,53 @@ public partial class DependencyObject
 		=> (ActualInstance as FrameworkElement ?? resourceContextProvider)?.IsLoaded == true
 			&& ((binding.UpdateReason & ResourceUpdateReason.ThemeResource) == 0
 				|| _themeResources?.Get(property, binding.Precedence) is not { IsResolved: true });
+
+	/// <summary>
+	/// Looks up a resource that was missing while <paramref name="resourceContextProvider"/> was loading once more,
+	/// without applying it: applying a value again would invalidate layout.
+	/// </summary>
+	internal bool IsResourceStillMissing(ResourceBindingCollection.BindingEntry entry, FrameworkElement resourceContextProvider)
+	{
+		var (property, binding) = entry;
+
+		if (_resourceBindings is null
+			|| Array.IndexOf(_resourceBindings.GetAllBindings(), entry) < 0
+			|| !IsUnresolvedResourceFatal(property, binding, resourceContextProvider))
+		{
+			// Resolved, or replaced by another value, in the meantime.
+			return false;
+		}
+
+		var dictionariesInScope = GetResourceDictionaries(includeAppResources: false, resourceContextProvider).ToArray();
+		using var themeScope = Uno.UI.Xaml.Core.CoreServices.Instance.ScopeRequestedThemeForSubTree(
+			ThemeResolution.ResolveOwnerTheme(ActualInstance as FrameworkElement ?? resourceContextProvider));
+
+		for (var i = dictionariesInScope.Length - 1; i >= 0; i--)
+		{
+			ResourceResolver.PushSourceToScope(dictionariesInScope[i]);
+		}
+
+		try
+		{
+			foreach (var dictionary in dictionariesInScope)
+			{
+				if (dictionary.TryGetValue(binding.ResourceKey, out _, out _, shouldCheckSystem: false))
+				{
+					return false;
+				}
+			}
+
+			return !ResourceResolver.TryOwningApplicationRetrieval(binding.ResourceKey, binding.ParseContext, ActualInstance, out _, out _)
+				&& !ResourceResolver.TryTopLevelRetrieval(binding.ResourceKey, binding.ParseContext, out _, out _);
+		}
+		finally
+		{
+			for (var i = 0; i < dictionariesInScope.Length; i++)
+			{
+				ResourceResolver.PopSourceFromScope();
+			}
+		}
+	}
 
 	/// <summary>
 	/// Returns <c>true</c> if the resource was resolved, <c>false</c> if the binding update
