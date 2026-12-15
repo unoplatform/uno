@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -240,8 +241,64 @@ public class Given_SettingsHierarchy
 		Assert.AreEqual("written by something else", new SettingsFile(Path.Combine(_folder, "Local.dat")).Values["Foreign"]);
 	}
 
+	[TestMethod]
+	public void When_Container_Can_Not_Be_Saved_Then_Create_Fails()
+	{
+		ApplicationDataContainer settings = new(new SettingsHierarchy(new FullIndexProvider()), "", SettingsHierarchy.RootId, "Local", ApplicationDataLocality.Local);
+
+		Assert.ThrowsExactly<IOException>(() => settings.CreateContainer("child", ApplicationDataCreateDisposition.Always));
+		Assert.HasCount(0, settings.Containers);
+	}
+
 	private ApplicationDataContainer Launch()
 		=> new(new SettingsHierarchy(new SettingsFileStoreProvider(_folder, "Local")), "", SettingsHierarchy.RootId, "Local", ApplicationDataLocality.Local);
+
+	// An index that is full: what it is asked to store is dropped, as local storage does over its quota.
+	private sealed class FullIndexProvider : SettingsStoreProvider
+	{
+		internal override ISettingsStore OpenRoot() => new InMemorySettingsStore();
+
+		internal override ISettingsStore OpenIndex() => new FullStore();
+
+		internal override ISettingsStore OpenContainer(string id) => new InMemorySettingsStore();
+
+		internal override void DeleteContainer(string id)
+		{
+		}
+
+		private sealed class FullStore : ISettingsStore
+		{
+			public int Count => 0;
+
+			public bool ContainsKey(string key) => false;
+
+			public bool TryGetValue(string key, [NotNullWhen(true)] out string? value)
+			{
+				value = null;
+				return false;
+			}
+
+			public IReadOnlyCollection<string> GetKeys() => [];
+
+			public IReadOnlyCollection<KeyValuePair<string, string>> GetEntries() => [];
+
+			public void Set(string key, string value)
+			{
+			}
+
+			public string GetOrAdd(string key, string value) => value;
+
+			public bool Remove(string key) => false;
+
+			public void Remove(IReadOnlyCollection<string> keys)
+			{
+			}
+
+			public void Clear()
+			{
+			}
+		}
+	}
 
 	private sealed class FailingProvider(SettingsStoreProvider inner) : SettingsStoreProvider
 	{
