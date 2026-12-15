@@ -39,7 +39,7 @@ partial class WinRTFeatureConfiguration
 			set => _additionalContentRoots = CopyOfValidRoots(value);
 		}
 
-		private static string[] CopyOfValidRoots(IReadOnlyList<string> roots)
+		private static IReadOnlyList<string> CopyOfValidRoots(IReadOnlyList<string> roots)
 		{
 			ArgumentNullException.ThrowIfNull(roots);
 
@@ -55,7 +55,7 @@ partial class WinRTFeatureConfiguration
 				copy[i] = root;
 			}
 
-			return copy;
+			return Array.AsReadOnly(copy);
 		}
 	}
 }
