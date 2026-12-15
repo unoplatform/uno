@@ -405,26 +405,6 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 			}
 		}
 
-		private static readonly int[] KnownScales =
-		{
-			(int)ResolutionScale.Scale100Percent,
-			(int)ResolutionScale.Scale120Percent,
-			(int)ResolutionScale.Scale125Percent,
-			(int)ResolutionScale.Scale140Percent,
-			(int)ResolutionScale.Scale150Percent,
-			(int)ResolutionScale.Scale160Percent,
-			(int)ResolutionScale.Scale175Percent,
-			(int)ResolutionScale.Scale180Percent,
-			(int)ResolutionScale.Scale200Percent,
-			(int)ResolutionScale.Scale225Percent,
-			(int)ResolutionScale.Scale250Percent,
-			(int)ResolutionScale.Scale300Percent,
-			(int)ResolutionScale.Scale350Percent,
-			(int)ResolutionScale.Scale400Percent,
-			(int)ResolutionScale.Scale450Percent,
-			(int)ResolutionScale.Scale500Percent
-		};
-
 		internal static async Task<Uri> TryResolveLocalResource(Uri uri, ResolutionScale? scaleOverride = null)
 		{
 			if (!uri.IsMsAppx())
@@ -464,7 +444,6 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 			var resolutionScale = (int)(scaleOverride ?? DisplayInformation.GetForCurrentView().ResolutionScale);
 
-#if __SKIA__
 			(result, var isCacheable) = PlatformImageHelpers.ResolveScaledPath(
 				rawPath.TrimStart('/').Replace('/', global::System.IO.Path.DirectorySeparatorChar),
 				resolutionScale);
@@ -474,47 +453,6 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 			}
 
 			return result;
-#else
-			var originalLocalPath =
-				Path.Combine(Package.Current.InstalledPath,
-					 rawPath.TrimStart('/').Replace('/', global::System.IO.Path.DirectorySeparatorChar)
-				);
-
-			var baseDirectory = Path.GetDirectoryName(originalLocalPath);
-			var baseFileName = Path.GetFileNameWithoutExtension(originalLocalPath);
-			var baseExtension = Path.GetExtension(originalLocalPath);
-
-			var applicableScale = FindApplicableScale(true);
-			if (applicableScale is null)
-			{
-				applicableScale = FindApplicableScale(false);
-			}
-
-			result = applicableScale ?? originalLocalPath;
-			_scaledBitmapPathCache[rawPath] = result;
-			return result;
-
-			string FindApplicableScale(bool onlyMatching)
-			{
-				for (var i = KnownScales.Length - 1; i >= 0; i--)
-				{
-					var probeScale = KnownScales[i];
-
-					if ((onlyMatching && resolutionScale >= probeScale) ||
-						(!onlyMatching && resolutionScale < probeScale))
-					{
-						var filePath = Path.Combine(baseDirectory, $"{baseFileName}.scale-{probeScale}{baseExtension}");
-
-						if (File.Exists(filePath))
-						{
-							return filePath;
-						}
-					}
-				}
-
-				return null;
-			}
-#endif
 		}
 	}
 }
