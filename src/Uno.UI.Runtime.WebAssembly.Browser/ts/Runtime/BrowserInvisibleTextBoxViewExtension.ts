@@ -307,8 +307,9 @@
 					BrowserInvisibleTextBoxViewExtension.onNativePasteAsync(ev.clipboardData.getData("text"));
 				};
 
-				input.addEventListener("blur", () => {
-					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification) {
+				input.addEventListener("blur", (ev: FocusEvent) => {
+					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification
+						|| BrowserInvisibleTextBoxViewExtension.isMovingToOwnSemanticInput(ev)) {
 						return;
 					}
 
@@ -338,8 +339,9 @@
 				// browser initiates on its own — e.g. tapping outside, or the touch-synthesized
 				// mousedown in issue 1 — is otherwise invisible to the FocusManager and LostFocus
 				// never fires. Report only those; managed-initiated blurs set suppressBlurNotification.
-				input.addEventListener("blur", () => {
-					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification) {
+				input.addEventListener("blur", (ev: FocusEvent) => {
+					if (BrowserInvisibleTextBoxViewExtension.suppressBlurNotification
+						|| BrowserInvisibleTextBoxViewExtension.isMovingToOwnSemanticInput(ev)) {
 						return;
 					}
 					BrowserInvisibleTextBoxViewExtension._exports.OnNativeBlur();
@@ -704,13 +706,19 @@
 		// blur dispatch synchronously inside the window: detachCore blurs explicitly before
 		// removing, and the swap path in focus() focuses the successor (implicitly blurring the
 		// old input) before removing it.
-		private static runSuppressingBlur(action: () => void) {
+		public static runSuppressingBlur(action: () => void) {
 			BrowserInvisibleTextBoxViewExtension.suppressBlurNotification = true;
 			try {
 				action();
 			} finally {
 				BrowserInvisibleTextBoxViewExtension.suppressBlurNotification = false;
 			}
+		}
+
+		// The accessibility layer moving focus to the owner's semantic input hands it the entry: the TextBox keeps focus.
+		private static isMovingToOwnSemanticInput(ev: FocusEvent): boolean {
+			const handle = BrowserInvisibleTextBoxViewExtension.currentHandle;
+			return handle !== 0 && (ev.relatedTarget as HTMLElement | null)?.id === `uno-semantics-${handle}`;
 		}
 
 		private static detachCore() {

@@ -84,7 +84,7 @@ internal static partial class SemanticElementFactory
 			SemanticElementType.Tree => CreateTreeElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.TreeItem => CreateTreeItemElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.Grid => CreateGridElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
-			SemanticElementType.GridRow => CreateGridRowElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
+			SemanticElementType.GridRow => CreateGridRowElement(peer, handle, parentHandle, index, x, y, width, height, attributes, owner, isFocusable),
 			SemanticElementType.GridCell => CreateGridCellElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.ColumnHeader => CreateColumnHeaderElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
 			SemanticElementType.Menu => CreateMenuElement(peer, handle, parentHandle, index, x, y, width, height, attributes, isFocusable),
@@ -119,8 +119,10 @@ internal static partial class SemanticElementFactory
 			}
 		}
 
-		// Apply aria-description from HelpText for VoiceOver secondary context
-		if (created && !string.IsNullOrEmpty(attributes.Description))
+		// Apply aria-description (FullDescription, else HelpText) for VoiceOver secondary context. A column header
+		// whose help text is its sort direction already reports it as aria-sort, so it is not announced twice.
+		if (created && !string.IsNullOrEmpty(attributes.Description)
+			&& !(elementType == SemanticElementType.ColumnHeader && IsSortOnlyDescription(peer)))
 		{
 			NativeMethods.UpdateAriaDescription(handle, attributes.Description);
 		}
@@ -218,7 +220,7 @@ internal static partial class SemanticElementFactory
 		// (aria-level, aria-busy, lang). These are independent of the resolved element type.
 		if (created && owner is not null)
 		{
-			ApplyOwnerScopedAriaAttributes(owner, handle);
+			ApplyOwnerScopedAriaAttributes(owner, peer, handle);
 		}
 
 		return created;
@@ -988,6 +990,7 @@ internal static partial class SemanticElementFactory
 			colCount,
 			multiSelectable,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackGrid(peer, handle, rowCount, colCount);
 		return true;
 	}
 
@@ -1004,14 +1007,13 @@ internal static partial class SemanticElementFactory
 		float width,
 		float height,
 		AriaAttributes attributes,
+		UIElement? owner,
 		bool isFocusable)
 	{
-		// aria-rowindex is 1-based. The row peer (DataGridRowAutomationPeer) does not report a
-		// position, so emit it only when one is actually known — otherwise 0, which the JS omits.
-		// (Previously this defaulted to 1, making every row announce "row 1".) The per-row index is
-		// still conveyed by each cell's aria-rowindex, sourced from IGridItemProvider.Row.
-		var rowIndex = attributes.PositionInSet is > 0 ? attributes.PositionInSet.Value : 0;
-		var (selectable, selected) = GetSelectionState(peer);
+		// A header row (a Header peer) has no cells to take a position or selection from, and nothing to refresh.
+		var isHeaderRow = peer.GetAutomationControlType() is AutomationControlType.Header;
+		AutomationPeer? firstCell = null;
+		var (rowIndex, selectable, selected) = GetGridRowState(peer, isHeaderRow ? null : owner, ref firstCell);
 
 		NativeMethods.CreateGridRowElement(
 			parentHandle,
@@ -1025,7 +1027,105 @@ internal static partial class SemanticElementFactory
 			selectable,
 			selected,
 			isFocusable);
+		if (!isHeaderRow)
+		{
+			WebAssemblyAccessibility.Instance.TrackGridItem(handle, peer, owner, isRow: true, rowIndex, 0, null, selectable, selected, firstCell);
+		}
+
 		return true;
+	}
+
+	/// <summary>
+	/// Reads a grid row's 1-based aria-rowindex and selection. The row peer (DataGridRowAutomationPeer)
+	/// reports neither a position nor the SelectionItem pattern, so both come from the row's first cell
+	/// (IGridItemProvider.Row, and a row is selected when its cells are). 0 omits the index.
+	/// </summary>
+	/// <param name="firstCell">The cell found by a previous call, reused while it is still in the row; updated when it is searched again.</param>
+	internal static (int RowIndex, bool Selectable, bool Selected) GetGridRowState(AutomationPeer peer, UIElement? owner, ref AutomationPeer? firstCell)
+	{
+		var positionInSet = AriaMapper.GetAriaAttributes(peer).PositionInSet;
+		var rowIndex = positionInSet is > 0 ? positionInSet.Value : 0;
+
+		var (selectable, selected) = GetSelectionState(peer);
+		if ((rowIndex == 0 || !selectable) && owner is not null)
+		{
+			// A recycled row keeps its cell containers, so the search only runs again once the cell left the row.
+			if (firstCell is null || !IsCellOfRow(firstCell, owner))
+			{
+				firstCell = FindFirstCellPeer(owner, 0);
+			}
+
+			if (firstCell is not null)
+			{
+				if (rowIndex == 0 && firstCell.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItem)
+				{
+					rowIndex = gridItem.Row + 1;
+				}
+
+				if (!selectable)
+				{
+					(selectable, selected) = GetSelectionState(firstCell);
+				}
+			}
+		}
+
+		return (rowIndex, selectable, selected);
+	}
+
+	private const int MaxCellDepth = 3;
+
+	private static AutomationPeer? FindFirstCellPeer(UIElement element, int depth)
+	{
+		foreach (var child in element.GetChildren())
+		{
+			var childPeer = child.GetOrCreateAutomationPeer();
+			if (childPeer?.GetPattern(PatternInterface.GridItem) is IGridItemProvider)
+			{
+				return childPeer;
+			}
+
+			if (depth < MaxCellDepth && FindFirstCellPeer(child, depth + 1) is { } nested)
+			{
+				return nested;
+			}
+		}
+
+		return null;
+	}
+
+	private static bool IsCellOfRow(AutomationPeer cell, UIElement row)
+	{
+		var current = (cell as FrameworkElementAutomationPeer)?.Owner?.GetParent() as UIElement;
+		for (var depth = 0; current is not null && depth <= MaxCellDepth; depth++)
+		{
+			if (current == row)
+			{
+				return true;
+			}
+
+			current = current.GetParent() as UIElement;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Reads a grid cell's aria-label, 1-based aria-rowindex/aria-colindex and selection.
+	/// </summary>
+	internal static (string? Label, int RowIndex, int ColIndex, bool Selectable, bool Selected) GetGridCellState(AutomationPeer peer)
+	{
+		var rowIndex = 0;
+		var colIndex = 0;
+		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItemProvider)
+		{
+			// ARIA aria-rowindex/aria-colindex are 1-based; GridItemProvider is 0-based
+			rowIndex = gridItemProvider.Row + 1;
+			colIndex = gridItemProvider.Column + 1;
+		}
+
+		var label = ResolveLabelledByIdRef(peer) is null ? AriaMapper.GetAriaAttributes(peer).Label : null;
+		var (selectable, selected) = GetSelectionState(peer);
+		return (label, rowIndex, colIndex, selectable, selected);
 	}
 
 	/// <summary>
@@ -1043,17 +1143,7 @@ internal static partial class SemanticElementFactory
 		AriaAttributes attributes,
 		bool isFocusable)
 	{
-		var rowIndex = 0;
-		var colIndex = 0;
-
-		if (peer.GetPattern(PatternInterface.GridItem) is IGridItemProvider gridItemProvider)
-		{
-			// ARIA aria-rowindex/aria-colindex are 1-based; GridItemProvider is 0-based
-			rowIndex = gridItemProvider.Row + 1;
-			colIndex = gridItemProvider.Column + 1;
-		}
-
-		var (selectable, selected) = GetSelectionState(peer);
+		var (label, rowIndex, colIndex, selectable, selected) = GetGridCellState(peer);
 
 		NativeMethods.CreateGridCellElement(
 			parentHandle,
@@ -1063,12 +1153,13 @@ internal static partial class SemanticElementFactory
 			y,
 			width,
 			height,
-			attributes.Label,
+			label,
 			rowIndex,
 			colIndex,
 			selectable,
 			selected,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackGridItem(handle, peer, null, isRow: false, rowIndex, colIndex, label, selectable, selected);
 		return true;
 	}
 
@@ -1110,6 +1201,7 @@ internal static partial class SemanticElementFactory
 			colIndex,
 			sort,
 			isFocusable);
+		WebAssemblyAccessibility.Instance.TrackColumnHeader(peer, handle, sort);
 		return true;
 	}
 
@@ -1128,26 +1220,47 @@ internal static partial class SemanticElementFactory
 	}
 
 	/// <summary>
-	/// Resolves a column header's sort direction for aria-sort. UIA has no sort pattern and the
-	/// Community Toolkit DataGrid column-header peer does not expose sort state, so this reads the
-	/// generic ItemStatus channel ("ascending"/"descending") which an app — or an enhanced peer —
-	/// can populate. Returns null when no sort is advertised, so the JS omits aria-sort entirely.
+	/// Resolves a column header's sort direction for aria-sort. UIA has no sort pattern: an app (or an
+	/// enhanced peer) can report it through ItemStatus ("ascending"/"descending"), and the Community
+	/// Toolkit DataGrid column-header peer reports its column's SortDirection as the help text
+	/// "Ascending"/"Descending". Returns null when no sort is advertised, so the JS omits aria-sort.
 	/// </summary>
-	private static string? GetSortDirection(AutomationPeer peer)
+	/// <remarks>
+	/// The help text match relies on the Toolkit peer's literal, non-localized strings, and is only applied to
+	/// column-header nodes.
+	/// </remarks>
+	internal static string? GetSortDirection(AutomationPeer peer)
 	{
 		var status = peer.GetItemStatus();
-		if (string.IsNullOrEmpty(status))
+		if (!string.IsNullOrEmpty(status))
 		{
-			return null;
+			var normalized = status.ToLowerInvariant();
+			if (normalized.Contains("ascend"))
+			{
+				return "ascending";
+			}
+
+			if (normalized.Contains("descend"))
+			{
+				return "descending";
+			}
 		}
 
-		var normalized = status.ToLowerInvariant();
-		if (normalized.Contains("ascend"))
+		return GetSortFromHelpText(peer.GetHelpText());
+	}
+
+	// The description falls back to HelpText only without a FullDescription; an explicit one is always kept.
+	internal static bool IsSortOnlyDescription(AutomationPeer peer)
+		=> string.IsNullOrEmpty(peer.GetFullDescription()) && GetSortFromHelpText(peer.GetHelpText()) is not null;
+
+	internal static string? GetSortFromHelpText(string? helpText)
+	{
+		if (string.Equals(helpText, "Ascending", StringComparison.OrdinalIgnoreCase))
 		{
 			return "ascending";
 		}
 
-		if (normalized.Contains("descend"))
+		if (string.Equals(helpText, "Descending", StringComparison.OrdinalIgnoreCase))
 		{
 			return "descending";
 		}
@@ -1331,7 +1444,7 @@ internal static partial class SemanticElementFactory
 	/// Shared between the factory path and the generic <c>AddSemanticElement</c> path so both
 	/// emit the same attributes regardless of the resolved element type.
 	/// </remarks>
-	internal static void ApplyOwnerScopedAriaAttributes(UIElement owner, IntPtr handle)
+	internal static void ApplyOwnerScopedAriaAttributes(UIElement owner, AutomationPeer? peer, IntPtr handle)
 	{
 		// aria-level from AutomationProperties.Level (distinct from heading level, which is
 		// emitted by the heading factory). Level is a 1-based hierarchical position; negative means unset.
@@ -1341,11 +1454,9 @@ internal static partial class SemanticElementFactory
 			NativeMethods.UpdateAriaLevel(handle, level);
 		}
 
-		// aria-busy from AutomationProperties.ItemStatus. ItemStatus is a free-form status
-		// string ("New", "Busy", "Loading", ...); we map it conservatively to aria-busy only
-		// when it clearly conveys a busy/in-progress state.
-		var itemStatus = AutomationProperties.GetItemStatus(owner);
-		if (IsBusyStatus(itemStatus))
+		// aria-busy from ItemStatus. ItemStatus is a free-form status string ("New", "Busy", "Loading", ...);
+		// we map it conservatively to aria-busy only when it clearly conveys a busy/in-progress state.
+		if (IsBusyStatus(GetItemStatus(owner, peer)))
 		{
 			NativeMethods.UpdateAriaBusy(handle, true);
 		}
@@ -1360,10 +1471,17 @@ internal static partial class SemanticElementFactory
 	}
 
 	/// <summary>
+	/// Reads ItemStatus from the peer when there is one, so a peer overriding <c>GetItemStatusCore</c> is
+	/// honored, and from the attached property otherwise. Used both at creation and on runtime changes.
+	/// </summary>
+	internal static string? GetItemStatus(UIElement owner, AutomationPeer? peer)
+		=> peer is not null ? peer.GetItemStatus() : AutomationProperties.GetItemStatus(owner);
+
+	/// <summary>
 	/// Determines whether an <see cref="AutomationProperties.ItemStatusProperty"/> value
 	/// represents a busy / in-progress state that should surface as <c>aria-busy="true"</c>.
 	/// </summary>
-	private static bool IsBusyStatus(string? itemStatus)
+	internal static bool IsBusyStatus(string? itemStatus)
 	{
 		if (string.IsNullOrWhiteSpace(itemStatus))
 		{

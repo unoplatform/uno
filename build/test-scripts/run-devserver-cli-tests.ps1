@@ -668,7 +668,9 @@ Begin.
         '--output-last-message', $ToolsFile,
         '--sandbox','danger-full-access',
         '-c','model_reasoning_effort="low"',
-        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds)
+        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds),
+        # Since Codex 0.174, exec cancels MCP calls that need approval, and the unoapp tools that change state do.
+        '-c','mcp_servers.unoapp.default_tools_approval_mode="approve"'
     )
 
     $codexInvocation = Get-CodexProcessInvocation
@@ -1525,7 +1527,9 @@ Begin now.
         '--output-last-message', $resultFile,
         '--sandbox','danger-full-access',
         '-c','model_reasoning_effort="medium"',
-        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds)
+        '-c',("mcp_servers.unoapp.startup_timeout_sec={0}" -f $startupTimeoutSeconds),
+        # Since Codex 0.174, exec cancels MCP calls that need approval, and the unoapp tools that change state do.
+        '-c','mcp_servers.unoapp.default_tools_approval_mode="approve"'
     )
 
     $codexInvocation = Get-CodexProcessInvocation

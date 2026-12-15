@@ -22,6 +22,15 @@ trigger:
     - 'build/.markdownlint.json'
     # WinUI port sync tooling, baselines and reports; nothing in this pipeline uses them
     - build/winui-sync/
+
+# Runs the lanes gated on NightlyLanesEnabled, which master's push builds skip.
+schedules:
+- cron: '0 2 * * *'
+  displayName: Nightly
+  branches:
+    include:
+    - master
+  always: false
     
 pr: 
   branches:
@@ -55,6 +64,13 @@ resources:
     # Ensures that Chromium has enough room to avoid net::ERR_INSUFFICIENT_RESOURCES errors
     options: "--shm-size=2gb"
 
+parameters:
+# Manual master builds run the nightly lanes and skip the dev NuGet publish; tick this to publish anyway.
+- name: forcePublishDev
+  displayName: Publish dev NuGet packages from a manual master build
+  type: boolean
+  default: false
+
 variables:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   windows2019HostedVMImage: 'windows-2019'
@@ -79,6 +95,14 @@ variables:
 
   netCurrentTargetFramework: 'net11.0'
   netPreviousTargetFramework: 'net10.0'
+
+  # Lets a manual master build publish the dev NuGet packages (Publish_Dev)
+  ForcePublishDev: ${{ parameters.forcePublishDev }}
+
+  # Costly lanes that don't gate merges (NativeAOT, WebGPU except on Windows, WASM Threads, iOS TestFlight) run on master in
+  # the nightly and manual builds only. Other branches run them on every push, except TestFlight, which is master-only. Pull
+  # requests run WebGPU and WASM Threads when their test scope asks for them, and never NativeAOT or TestFlight.
+  NightlyLanesEnabled: $[and(ne(variables['Build.Reason'], 'PullRequest'), or(ne(variables['Build.SourceBranch'], 'refs/heads/master'), in(variables['Build.Reason'], 'Schedule', 'Manual')))]
 
 stages:
 - template: build/ci/.azure-devops-stages.yml

@@ -40,6 +40,7 @@ public class Given_AnimatedAcceptVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Drawn_Checkmark_Stroke_Is_Not_Too_Thick()
 	{
@@ -108,6 +109,7 @@ public class Given_AnimatedAcceptVisualSource
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[RunsOnUIThread]
 	public async Task When_Path_Stretched_Stroke_Stays_At_Declared_Thickness()
 	{

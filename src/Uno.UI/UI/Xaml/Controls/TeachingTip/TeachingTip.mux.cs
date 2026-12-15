@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX Reference controls\dev\TeachingTip\TeachingTip.cpp, tag winui3/release/1.5.0, commit c8bd154c0
+// MUX Reference controls\dev\TeachingTip\TeachingTip.cpp
 
 using System;
 using System.Collections.Generic;
@@ -13,7 +13,6 @@ using Uno.UI.DataBinding;
 using Uno.UI.Helpers.WinUI;
 using Windows.ApplicationModel;
 using Windows.Foundation;
-using Windows.Foundation.Metadata;
 using Windows.Graphics.Display;
 using Windows.System;
 using Windows.UI.Core;
@@ -26,6 +25,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using static Uno.UI.Helpers.WinUI.CppWinRTHelpers;
+using static Microsoft.UI.Xaml.Controls._Tracing;
 using CompositionTarget = Microsoft.UI.Xaml.Media.CompositionTarget;
 using Microsoft.UI.Composition;
 
@@ -269,8 +269,7 @@ public partial class TeachingTip : ContentControl
 		}
 	}
 
-#if false // Not used in WinUI
-	private void OnOcclusionContentChanged(object oldContent, object newContent)
+	protected override void OnContentChanged(object oldContent, object newContent)
 	{
 		if (newContent != null)
 		{
@@ -281,7 +280,6 @@ public partial class TeachingTip : ContentControl
 			VisualStateManager.GoToState(this, "NoContent", false);
 		}
 	}
-#endif
 
 	private void SetPopupAutomationProperties()
 	{
@@ -318,7 +316,7 @@ public partial class TeachingTip : ContentControl
 
 	private bool UpdateTail()
 	{
-		// An effective placement of var indicates that no tail should be shown.
+		// An effective placement of auto indicates that no tail should be shown.
 		var (placement, tipDoesNotFit) = DetermineEffectivePlacement();
 		m_currentEffectiveTailPlacementMode = placement;
 		var tailVisibility = TailVisibility;
@@ -375,7 +373,7 @@ public partial class TeachingTip : ContentControl
 
 		switch (m_currentEffectiveTailPlacementMode)
 		{
-			// An effective placement of var means the tip should not display a tail.
+			// An effective placement of auto means the tip should not display a tail.
 			case TeachingTipPlacementMode.Auto:
 				TrySetCenterPoint(nullableTailOcclusionGrid, new Vector3((float)width / 2, (float)height / 2, 0.0f));
 				UpdateDynamicHeroContentPlacementToTop();
@@ -528,67 +526,67 @@ public partial class TeachingTip : ContentControl
 			{
 				case TeachingTipPlacementMode.Top:
 					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y - tipHeight - offset.Top;
-					popup.HorizontalOffset = ((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width - tipWidth) / 2.0f;
+					popup.HorizontalOffset = ((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width - tipWidth) / 2.0;
 					break;
 
 				case TeachingTipPlacementMode.Bottom:
-					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + m_currentTargetBoundsInCoreWindowSpace.Height + (float)(offset.Bottom);
-					popup.HorizontalOffset = ((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width - tipWidth) / 2.0f;
+					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + m_currentTargetBoundsInCoreWindowSpace.Height + offset.Bottom;
+					popup.HorizontalOffset = ((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width - tipWidth) / 2.0;
 					break;
 
 				case TeachingTipPlacementMode.Left:
-					popup.VerticalOffset = ((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Height - tipHeight) / 2.0f;
+					popup.VerticalOffset = ((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Height - tipHeight) / 2.0;
 					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X - tipWidth - offset.Left;
 					break;
 
 				case TeachingTipPlacementMode.Right:
-					popup.VerticalOffset = ((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Height - tipHeight) / 2.0f;
-					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X + m_currentTargetBoundsInCoreWindowSpace.Width + (float)(offset.Right);
+					popup.VerticalOffset = ((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Height - tipHeight) / 2.0;
+					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X + m_currentTargetBoundsInCoreWindowSpace.Width + offset.Right;
 					break;
 
 				case TeachingTipPlacementMode.TopRight:
 					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y - tipHeight - offset.Top;
-					popup.HorizontalOffset = (((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0f) - MinimumTipEdgeToTailCenter();
+					popup.HorizontalOffset = (((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0) - MinimumTipEdgeToTailCenter();
 					break;
 
 				case TeachingTipPlacementMode.TopLeft:
 					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y - tipHeight - offset.Top;
-					popup.HorizontalOffset = (((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0f) - tipWidth + MinimumTipEdgeToTailCenter();
+					popup.HorizontalOffset = (((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0) - tipWidth + MinimumTipEdgeToTailCenter();
 					break;
 
 				case TeachingTipPlacementMode.BottomRight:
-					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + m_currentTargetBoundsInCoreWindowSpace.Height + (float)(offset.Bottom);
-					popup.HorizontalOffset = ((((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0f) - MinimumTipEdgeToTailCenter());
+					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + m_currentTargetBoundsInCoreWindowSpace.Height + offset.Bottom;
+					popup.HorizontalOffset = ((((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0) - MinimumTipEdgeToTailCenter());
 					break;
 
 				case TeachingTipPlacementMode.BottomLeft:
-					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + m_currentTargetBoundsInCoreWindowSpace.Height + (float)(offset.Bottom);
-					popup.HorizontalOffset = ((((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0f) - tipWidth + MinimumTipEdgeToTailCenter());
+					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + m_currentTargetBoundsInCoreWindowSpace.Height + offset.Bottom;
+					popup.HorizontalOffset = ((((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width) / 2.0) - tipWidth + MinimumTipEdgeToTailCenter());
 					break;
 
 				case TeachingTipPlacementMode.LeftTop:
-					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0f) - tipHeight + MinimumTipEdgeToTailCenter();
+					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0) - tipHeight + MinimumTipEdgeToTailCenter();
 					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X - tipWidth - offset.Left;
 					break;
 
 				case TeachingTipPlacementMode.LeftBottom:
-					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0f) - MinimumTipEdgeToTailCenter();
+					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0) - MinimumTipEdgeToTailCenter();
 					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X - tipWidth - offset.Left;
 					break;
 
 				case TeachingTipPlacementMode.RightTop:
-					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0f) - tipHeight + MinimumTipEdgeToTailCenter();
-					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X + m_currentTargetBoundsInCoreWindowSpace.Width + (float)(offset.Right);
+					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0) - tipHeight + MinimumTipEdgeToTailCenter();
+					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X + m_currentTargetBoundsInCoreWindowSpace.Width + offset.Right;
 					break;
 
 				case TeachingTipPlacementMode.RightBottom:
-					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0f) - MinimumTipEdgeToTailCenter();
-					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X + m_currentTargetBoundsInCoreWindowSpace.Width + (float)(offset.Right);
+					popup.VerticalOffset = (((m_currentTargetBoundsInCoreWindowSpace.Y * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Height) / 2.0) - MinimumTipEdgeToTailCenter();
+					popup.HorizontalOffset = m_currentTargetBoundsInCoreWindowSpace.X + m_currentTargetBoundsInCoreWindowSpace.Width + offset.Right;
 					break;
 
 				case TeachingTipPlacementMode.Center:
-					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + (m_currentTargetBoundsInCoreWindowSpace.Height / 2.0f) - tipHeight - offset.Top;
-					popup.HorizontalOffset = (((m_currentTargetBoundsInCoreWindowSpace.X * 2.0f) + m_currentTargetBoundsInCoreWindowSpace.Width - tipWidth) / 2.0f);
+					popup.VerticalOffset = m_currentTargetBoundsInCoreWindowSpace.Y + (m_currentTargetBoundsInCoreWindowSpace.Height / 2.0) - tipHeight - offset.Top;
+					popup.HorizontalOffset = (((m_currentTargetBoundsInCoreWindowSpace.X * 2.0) + m_currentTargetBoundsInCoreWindowSpace.Width - tipWidth) / 2.0);
 					break;
 
 				default:
@@ -905,7 +903,7 @@ public partial class TeachingTip : ContentControl
 					(float)(target.ActualWidth),
 					(float)(target.ActualHeight)));
 			}
-			return Rect.Empty;
+			return new Rect(0, 0, 0, 0);
 		}
 
 		m_currentTargetBoundsInCoreWindowSpace = GetCurrentTargetBoundsInCoreWindowSpace();
@@ -924,9 +922,6 @@ public partial class TeachingTip : ContentControl
 		{
 			CreateExpandAnimation();
 		}
-
-		// We are about to begin the process of trying to open the teaching tip, so notify that we are no longer idle.
-		SetIsIdle(false);
 
 		//If the developer defines their TeachingTip in a resource dictionary it is possible that it's template will have never been applied
 		if (!m_isTemplateApplied)
@@ -968,11 +963,7 @@ public partial class TeachingTip : ContentControl
 						lightDismissIndicatorPopup.IsOpen = true;
 					}
 					popup.IsOpen = true;
-					if (SharedHelpers.IsAnimationsEnabled()
-#if HAS_UNO // Uno specific: Make sure we skip animation when the required API is not supported
-						&& ApiInformation.IsTypePresent("Microsoft.UI.Composition.CompositionScopedBatch, Uno.UI.Composition")
-#endif
-						)
+					if (SharedHelpers.IsAnimationsEnabled())
 					{
 						StartExpandToOpen();
 					}
@@ -980,6 +971,11 @@ public partial class TeachingTip : ContentControl
 					{
 						// We won't be playing an animation so we're immediately idle.
 						SetIsIdle(true);
+#if MUX_PRERELEASE // TODO Uno: Opened is a preview-only API, not part of Uno's API surface
+						// Since we immediately opened, just immediately fire off the Opened event.
+						var myArgs = new TeachingTipOpenedEventArgs();
+						Opened?.Invoke(this, myArgs);
+#endif
 					}
 				}
 				else
@@ -1039,6 +1035,7 @@ public partial class TeachingTip : ContentControl
 
 		m_acceleratorKeyActivatedRevoker.Disposable = null;
 		m_previewKeyDownForF6Revoker.Disposable = null;
+		m_popupPreviewKeyDownForF6Revoker.Disposable = null;
 		m_currentEffectiveTipPlacementMode = TeachingTipPlacementMode.Auto;
 		TeachingTipTestHooks.NotifyEffectivePlacementChanged(this);
 	}
@@ -1104,8 +1101,8 @@ public partial class TeachingTip : ContentControl
 				lightDismissIndicatorPopup.IsLightDismissEnabled = true;
 				lightDismissIndicatorPopup.Closed += OnLightDismissIndicatorPopupClosed;
 				m_lightDismissIndicatorPopupClosedRevoker.Disposable = Disposable.Create(() => lightDismissIndicatorPopup.Closed -= OnLightDismissIndicatorPopupClosed);
-				lightDismissIndicatorPopup.PreviewKeyDown += OnF6PopupPreviewKeyDownClicked;
-				m_lightDismissIndicatorPopupPreviewKeyDownForF6Revoker.Disposable = Disposable.Create(() => lightDismissIndicatorPopup.PreviewKeyDown -= OnF6PopupPreviewKeyDownClicked);
+				lightDismissIndicatorPopup.PreviewKeyDown += OnF6PreviewKeyDownClicked;
+				m_lightDismissIndicatorPopupPreviewKeyDownForF6Revoker.Disposable = Disposable.Create(() => lightDismissIndicatorPopup.PreviewKeyDown -= OnF6PreviewKeyDownClicked);
 			}
 		}
 		else
@@ -1147,7 +1144,7 @@ public partial class TeachingTip : ContentControl
 				break;
 		}
 
-		// Setting m_currentEffectiveTipPlacementMode to var ensures that the next time position popup is called we'll rerun the DetermineEffectivePlacement
+		// Setting m_currentEffectiveTipPlacementMode to auto ensures that the next time position popup is called we'll rerun the DetermineEffectivePlacement
 		// algorithm. If we did not do this and the popup was opened the algorithm would maintain the current effective placement mode, which we don't want
 		// since the hero content placement contributes to the choice of tip placement mode.
 		m_currentEffectiveTipPlacementMode = TeachingTipPlacementMode.Auto;
@@ -1470,7 +1467,7 @@ public partial class TeachingTip : ContentControl
 				}
 			});
 
-			args.Deferral = instance;
+			args.SetDeferral(instance);
 
 			args.IncrementDeferralCount();
 			Closing?.Invoke(this, args);
@@ -1487,11 +1484,7 @@ public partial class TeachingTip : ContentControl
 		if (m_popup != null && m_popup.IsOpen)
 		{
 			// Contract animation
-			if (SharedHelpers.IsAnimationsEnabled()
-#if HAS_UNO // Uno specific: Make sure we skip animation when the required API is not supported
-				&& ApiInformation.IsTypePresent("Microsoft.UI.Composition.CompositionScopedBatch, Uno.UI.Composition")
-#endif
-				)
+			if (SharedHelpers.IsAnimationsEnabled())
 			{
 				StartContractToClose();
 			}
@@ -1584,14 +1577,21 @@ public partial class TeachingTip : ContentControl
 		var target = Target;
 		m_target = target;
 
+		bool isTargetLoaded = false;
+
 		if (target != null)
 		{
+			// We need to check if the target is loaded before registering for its
+			// loaded event. This is because the act of registering for the loaded event
+			// will cause the target to report that it is not loaded.
+			isTargetLoaded = target.IsLoaded;
 			target.Loaded += OnTargetLoaded;
+			m_targetLoadedRevoker.Disposable = Disposable.Create(() => target.Loaded -= OnTargetLoaded);
 		}
 
 		if (IsOpen)
 		{
-			if (target is not null && target.IsLoaded)
+			if (target is not null && isTargetLoaded)
 			{
 				m_currentTargetBoundsInCoreWindowSpace = target.TransformToVisual(null).TransformBounds(new Rect(
 					0.0,
@@ -1602,7 +1602,7 @@ public partial class TeachingTip : ContentControl
 			}
 
 			// if we have a target that is not yet loaded, skip positioning the flayout for now, that will happen once the target loads.
-			if (target is null || (target is not null && target.IsLoaded))
+			if (target is null || (target is not null && isTargetLoaded))
 			{
 				PositionPopup();
 			}
@@ -1655,7 +1655,7 @@ public partial class TeachingTip : ContentControl
 							(float)(target.ActualWidth),
 							(float)(target.ActualHeight)));
 				}
-				return Rect.Empty;
+				return default;
 			}
 
 			var newTargetBounds = GetNewTargetBounds();
@@ -1688,12 +1688,6 @@ public partial class TeachingTip : ContentControl
 
 	private void CreateExpandAnimation()
 	{
-		// TODO: Uno specific - CompositionEasingFunction and related types not supported yet.
-		if (!ApiInformation.IsMethodPresent("Microsoft.UI.Composition.Compositor, Uno.UI.Composition", "CreateCubicBezierEasingFunction"))
-		{
-			return;
-		}
-
 		var compositor = CompositionTarget.GetCompositorForCurrentThread();
 
 		CompositionEasingFunction GetExpandEasingFunction(Microsoft.UI.Composition.Compositor compositor)
@@ -1751,12 +1745,6 @@ public partial class TeachingTip : ContentControl
 
 	private void CreateContractAnimation()
 	{
-		// TODO: Uno specific - CompositionEasingFunction and related types not supported yet.
-		if (!ApiInformation.IsMethodPresent("Microsoft.UI.Composition.Compositor, Uno.UI.Composition", "CreateCubicBezierEasingFunction"))
-		{
-			return;
-		}
-
 		var compositor = CompositionTarget.GetCompositorForCurrentThread();
 
 		CompositionEasingFunction GetContractEasingFunction(Compositor compositor)
@@ -1859,6 +1847,10 @@ public partial class TeachingTip : ContentControl
 			if (!m_isContractAnimationPlaying)
 			{
 				SetIsIdle(true);
+#if MUX_PRERELEASE // TODO Uno: Opened is a preview-only API, not part of Uno's API surface
+				var myArgs = new TeachingTipOpenedEventArgs();
+				Opened?.Invoke(this, myArgs);
+#endif
 			}
 		};
 
@@ -1927,7 +1919,7 @@ public partial class TeachingTip : ContentControl
 	{
 		// Because we do not have access to APIs to give us details about multi monitor scenarios we do not have the ability to correctly
 		// Place the tip in scenarios where we have an out of root bounds tip. Since this is the case we have decided to do no special
-		// calculations and return the provided value or top if var was set. This behavior can be removed via the
+		// calculations and return the provided value or top if auto was set. This behavior can be removed via the
 		// SetReturnTopForOutOfWindowBounds test hook.
 		if (!ShouldConstrainToRootBounds && m_returnTopForOutOfWindowPlacement)
 		{
@@ -2263,10 +2255,7 @@ public partial class TeachingTip : ContentControl
 	{
 		if (!m_useTestScreenBounds && !ShouldConstrainToRootBounds)
 		{
-			if (m_returnTopForOutOfWindowPlacement)
-			{
-				throw new InvalidOperationException("When returnTopForOutOfWindowPlacement is true we will never need to get the screen bounds");
-			}
+			MUX_ASSERT(!m_returnTopForOutOfWindowPlacement, "When returnTopForOutOfWindowPlacement is true we will never need to get the screen bounds");
 
 			var displayInfo = DisplayInformation.GetForCurrentView();
 			var scaleFactor = displayInfo.RawPixelsPerViewPixel;
@@ -2404,44 +2393,44 @@ public partial class TeachingTip : ContentControl
 		}
 	}
 
-	private float TailLongSideActualLength()
+	private double TailLongSideActualLength()
 	{
 		var tailPolygon = m_tailPolygon;
 		if (tailPolygon != null)
 		{
-			return (float)(Math.Max(tailPolygon.ActualHeight, tailPolygon.ActualWidth));
+			return Math.Max(tailPolygon.ActualHeight, tailPolygon.ActualWidth);
 		}
 		return 0;
 	}
 
-	private float TailLongSideLength()
+	private double TailLongSideLength()
 	{
-		return (float)(TailLongSideActualLength() - (2 * s_tailOcclusionAmount));
+		return TailLongSideActualLength() - (2 * (double)s_tailOcclusionAmount);
 	}
 
-	private float TailShortSideLength()
+	private double TailShortSideLength()
 	{
 		var tailPolygon = m_tailPolygon;
 		if (tailPolygon != null)
 		{
-			return (float)(Math.Min(tailPolygon.ActualHeight, tailPolygon.ActualWidth) - s_tailOcclusionAmount);
+			return Math.Min(tailPolygon.ActualHeight, tailPolygon.ActualWidth) - s_tailOcclusionAmount;
 		}
 		return 0;
 	}
 
-	private float MinimumTipEdgeToTailEdgeMargin()
+	private double MinimumTipEdgeToTailEdgeMargin()
 	{
 		var tailOcclusionGrid = m_tailOcclusionGrid;
 		if (tailOcclusionGrid != null)
 		{
 			return tailOcclusionGrid.ColumnDefinitions.Count > 1 ?
-				(float)(tailOcclusionGrid.ColumnDefinitions[1].ActualWidth + s_tailOcclusionAmount)
-				: 0.0f;
+				tailOcclusionGrid.ColumnDefinitions[1].ActualWidth + s_tailOcclusionAmount
+				: 0.0;
 		}
 		return 0;
 	}
 
-	private float MinimumTipEdgeToTailCenter()
+	private double MinimumTipEdgeToTailCenter()
 	{
 		var tailOcclusionGrid = m_tailOcclusionGrid;
 		if (tailOcclusionGrid != null)
@@ -2450,10 +2439,10 @@ public partial class TeachingTip : ContentControl
 			if (tailPolygon != null)
 			{
 				return tailOcclusionGrid.ColumnDefinitions.Count > 1 ?
-					(float)(tailOcclusionGrid.ColumnDefinitions[0].ActualWidth +
+					tailOcclusionGrid.ColumnDefinitions[0].ActualWidth +
 						tailOcclusionGrid.ColumnDefinitions[1].ActualWidth +
-						(Math.Max(tailPolygon.ActualHeight, tailPolygon.ActualWidth) / 2))
-					: 0.0f;
+						(Math.Max(tailPolygon.ActualHeight, tailPolygon.ActualWidth) / 2)
+					: 0.0;
 			}
 		}
 		return 0;
