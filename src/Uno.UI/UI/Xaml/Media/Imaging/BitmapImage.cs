@@ -465,10 +465,10 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 			var resolutionScale = (int)(scaleOverride ?? DisplayInformation.GetForCurrentView().ResolutionScale);
 
 #if __SKIA__
-			result = PlatformImageHelpers.ResolveScaledPath(
+			(result, var isCacheable) = PlatformImageHelpers.ResolveScaledPath(
 				rawPath.TrimStart('/').Replace('/', global::System.IO.Path.DirectorySeparatorChar),
 				resolutionScale);
-			if (PlatformImageHelpers.IsCacheable(result))
+			if (isCacheable)
 			{
 				_scaledBitmapPathCache[rawPath] = result;
 			}
