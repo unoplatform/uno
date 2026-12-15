@@ -7,6 +7,8 @@ using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
+using Microsoft.UI.Xaml.Markup;
 
 using Uno.UI;
 using Uno.UI.Xaml;
@@ -88,6 +90,11 @@ namespace Microsoft.UI.Xaml
 
 		private protected sealed override void OnFwEltLoaded()
 		{
+			if (FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
+			{
+				ReportUnresolvedResources();
+			}
+
 			OnLoadedPartial();
 
 			void InvokeLoaded()
@@ -126,6 +133,22 @@ namespace Microsoft.UI.Xaml
 		}
 
 		partial void OnLoadedPartial();
+
+		/// <summary>
+		/// Repeats the load-time resource lookup, which runs before <see cref="IsLoaded"/> is set and so can't
+		/// tell a missing key from one that is looked up too early.
+		/// </summary>
+		private void ReportUnresolvedResources()
+		{
+			try
+			{
+				UpdateThemeBindings(ResourceUpdateReason.ResolvedOnLoading);
+			}
+			catch (XamlParseException error)
+			{
+				Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
+			}
+		}
 
 		internal sealed override void MeasureCore(Size availableSize)
 		{

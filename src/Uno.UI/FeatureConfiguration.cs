@@ -730,6 +730,10 @@ namespace Uno.UI
 			/// A <c>{StaticResource}</c> or <c>{ThemeResource}</c> still unresolved once its owner is loaded throws
 			/// <see cref="global::Microsoft.UI.Xaml.Markup.XamlParseException"/>. WinUI throws while parsing; Uno
 			/// resolves these keys later, once the tree scope is available, so an earlier miss proves nothing.
+			/// On load, the exception is first reported through <see cref="Application.UnhandledException"/>.
+			/// </para>
+			/// <para>
+			/// A missing binding <c>Converter</c> throws right away, as its lookup isn't repeated.
 			/// </para>
 			/// <para>
 			/// A <c>{ThemeResource}</c> whose dictionary lacks the key for a newly applied theme throws
