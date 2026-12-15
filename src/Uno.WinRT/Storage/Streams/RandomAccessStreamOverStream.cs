@@ -80,7 +80,8 @@ namespace Windows.Storage.Streams
 				}
 
 				// Derived streams can override I/O, and write-only streams can be append-only.
-				if (_stream is FileStream { CanRead: true } fileStream
+				// Pipes can't seek, and opening one again can block.
+				if (_stream is FileStream { CanRead: true, CanSeek: true } fileStream
 					&& fileStream.GetType() == typeof(FileStream)
 					&& Path.IsPathFullyQualified(fileStream.Name))
 				{
@@ -94,6 +95,8 @@ namespace Windows.Storage.Streams
 					var handleReferenced = false;
 					try
 					{
+						// Only Linux can reopen a file through its handle. Elsewhere the path is used, so a file that was
+						// replaced after it was opened is deliberately accepted: the clone then reads the new file.
 						var path = fileStream.Name;
 						if (OperatingSystem.IsLinux() && Directory.Exists("/proc/self/fd"))
 						{
