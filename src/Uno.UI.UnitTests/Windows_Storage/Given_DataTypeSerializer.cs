@@ -53,8 +53,41 @@ public class Given_DataTypeSerializer
 		// Arrange
 		string value = "System.Int32:invalid";
 
-		// Act & Assert
-		Assert.ThrowsExactly<FormatException>(() => DataTypeSerializer.Deserialize(value));
+		// Act
+		var result = DataTypeSerializer.Deserialize(value);
+
+		// Assert
+		Assert.IsNull(result);
+	}
+
+	[TestMethod]
+	public void When_Type_Is_Not_One_Serialize_Writes()
+	{
+		// Arrange
+		string value = "System.Diagnostics.Process, System.Diagnostics.Process:1";
+
+		// Act
+		var result = DataTypeSerializer.Deserialize(value);
+
+		// Assert
+		Assert.IsNull(result);
+	}
+
+	[TestMethod]
+	public void When_Every_Supported_Value_Round_Trips()
+	{
+		object[] values =
+		[
+			true, (byte)1, 'c', 1.5d, (short)-2, -3, -4L, 1.5f, "text", "with:colon", "", (ushort)5, 6u, 7ul,
+			Guid.Parse("123e4567-e89b-12d3-a456-426655440000"),
+			TimeSpan.FromMinutes(1),
+			new DateTimeOffset(2022, 1, 1, 0, 0, 0, TimeSpan.FromHours(2)),
+		];
+
+		foreach (var value in values)
+		{
+			Assert.AreEqual(value, DataTypeSerializer.Deserialize(DataTypeSerializer.Serialize(value)));
+		}
 	}
 
 	[TestMethod]
