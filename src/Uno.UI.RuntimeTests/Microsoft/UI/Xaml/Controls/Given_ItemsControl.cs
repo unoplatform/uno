@@ -930,6 +930,32 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		public async Task When_ItemsSource_Has_Selected_ListViewItem_Then_IsSelected_Is_Reset()
+		{
+			var a = new ListViewItem { Content = "a" };
+			var b = new ListViewItem { Content = "b", IsSelected = true };
+			var SUT = new ListView { ItemsSource = new[] { a, b } };
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => b.IsLoaded, message: "Expected the containers to be loaded.");
+				await WindowHelper.WaitForIdle();
+
+				// Only an item added to Items is selected by its own IsSelected.
+				Assert.AreEqual(-1, SUT.SelectedIndex);
+				Assert.IsFalse(b.IsSelected);
+				Assert.IsFalse(a.IsSelected);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		[DataRow(false)]
 		[DataRow(true)]
 		public async Task When_Items_Indexer_Set_Other_UIElement_Then_Old_Detached(bool useListView)

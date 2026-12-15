@@ -49,6 +49,9 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool m_inCollectionChange;
 		private bool _isPreparingContainer;
 
+		// The item being inserted or replaced in Items, while that change is handled.
+		private object _itemBeingSet;
+
 		// While a container is prepared, its IsSelected only mirrors the item it now shows.
 		internal bool IsPreparingContainer => _isPreparingContainer;
 
@@ -522,8 +525,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				{
 					_isPreparingContainer = true;
 
-					// An item that is its own container keeps the IsSelected it was added with: the collection-change handling selects it.
-					if (!(ReferenceEquals(element, item) && selectorItem.IsSelected))
+					// An item that is its own container keeps the IsSelected it's being added with: OnItemsChanged reads it to select the item.
+					if (!(ReferenceEquals(element, _itemBeingSet) && selectorItem.IsSelected))
 					{
 						selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
 					}
@@ -545,6 +548,25 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		internal virtual bool IsSelected(int index)
 		{
 			return SelectedIndex == index;
+		}
+
+		private protected override void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		{
+			var previousItemBeingSet = _itemBeingSet;
+			try
+			{
+				_itemBeingSet = ItemsSource is null
+					&& e.CollectionChange is CollectionChange.ItemInserted or CollectionChange.ItemChanged
+					&& e.Index < Items.Count
+						? Items[(int)e.Index]
+						: null;
+
+				base.HandleItemsVectorChanged(sender, e);
+			}
+			finally
+			{
+				_itemBeingSet = previousItemBeingSet;
+			}
 		}
 
 		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs c, int section)

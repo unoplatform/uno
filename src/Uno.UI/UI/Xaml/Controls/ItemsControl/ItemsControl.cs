@@ -79,10 +79,10 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			InitializePartial();
 
-			_items.VectorChanged += OnItemsVectorChanged;
+			_items.VectorChanged += HandleItemsVectorChanged;
 		}
 
-		private void OnItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
+		private protected virtual void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
 		{
 			OnItemsSourceSingleCollectionChanged(this, e.ToNotifyCollectionChangedEventArgs(), 0);
 			OnItemsChanged(e);
