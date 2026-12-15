@@ -4,6 +4,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Threading;
 using Windows.Storage;
 
@@ -100,7 +101,22 @@ internal sealed class SettingsHierarchy
 	/// Gets the id of a container, adding the container to the tree when it is not part of it.
 	/// </summary>
 	internal string GetOrCreate(string key)
-		=> Find(key) ?? Index.GetOrAdd(key, Guid.NewGuid().ToString("N"));
+	{
+		if (Find(key) is { } existingId)
+		{
+			return existingId;
+		}
+
+		var id = Index.GetOrAdd(key, Guid.NewGuid().ToString("N"));
+
+		// A store that is full, as local storage can be, drops the entry: the container would then look deleted.
+		if (Find(key) != id)
+		{
+			throw new IOException("The settings container could not be saved.");
+		}
+
+		return id;
+	}
 
 	/// <summary>
 	/// Whether the container <paramref name="id"/> is still the one <paramref name="key"/> names.

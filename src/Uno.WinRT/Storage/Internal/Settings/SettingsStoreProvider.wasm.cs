@@ -90,8 +90,9 @@ internal sealed partial class LocalStorageStoreProvider : SettingsStoreProvider
 					var key = reader.ReadString();
 					var value = reader.ReadString();
 
-					// The file holds serialized values, stored as they are. A value written since then wins.
-					if (!root.ContainsKey(key))
+					// The file holds serialized values, stored as they are. A value written since then wins,
+					// unless it is what earlier versions made of this one by serializing it a second time.
+					if (!root.TryGetValue(key, out var current) || current == "System.String:" + value)
 					{
 						root.Set(key, value);
 					}
