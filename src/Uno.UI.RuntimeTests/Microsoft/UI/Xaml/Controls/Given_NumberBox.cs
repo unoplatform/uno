@@ -116,7 +116,8 @@ public class Given_NumberBox
 internal class CustomNumberFormatter : INumberFormatter2, INumberParser
 {
 	public string FormatDouble(double value) => value.ToString("0.00") + " units";
-	public double? ParseDouble(string text) => throw new NotImplementedException();
+	// NumberBox parses its text back when it loses focus, which a later test moving the focus triggers.
+	public double? ParseDouble(string text) => double.TryParse(text.Replace(" units", "", StringComparison.Ordinal), out var value) ? value : null;
 
 	public string FormatInt(long value) => throw new NotImplementedException();
 	public string FormatUInt(ulong value) => throw new NotImplementedException();
