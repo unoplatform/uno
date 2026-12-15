@@ -31,6 +31,9 @@ public class Given_ItemsRepeater_FastScroll
 	private const double OffsetTolerance = 0.5;
 	private const double OverlapTolerance = 0.5;
 
+	// Recycled elements can retain large negative offsets while virtualized; they are not part of the realized viewport snapshot.
+	private const double RecycledElementOffsetYThreshold = -1000;
+
 	private const string ItemTemplateXaml = """
 		<DataTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
 			<Border Height="{Binding Height}" Background="{Binding Background}" />
@@ -559,6 +562,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26406")]
+	// The held extent origin and exact extent/offset values such as 3516/1120 are Uno-specific.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemsAboveViewportAreRemoved_Then_ExtentShrinksAndScrollOffsetReanchors()
 	{
@@ -616,6 +620,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
+	// The held extent origin is Uno-specific.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemsAppendedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
 	{
@@ -646,6 +651,7 @@ public class Given_ItemsRepeater_FastScroll
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23041")]
+	// The held extent origin is Uno-specific.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ItemAboveViewportIsReplacedMidScroll_Then_RealizedItemsKeepRepeaterLocalY()
 	{
@@ -1039,7 +1045,7 @@ public class Given_ItemsRepeater_FastScroll
 	private static (int Id, double Y)[] CaptureRealizedRepeaterLocalY(SutHandle sut)
 	{
 		var realized = EnumerateRepeaterChildren(sut.Repeater)
-			.Where(child => child.DataContext is ItemModel && child.ActualHeight > 0 && child.ActualOffset.Y > -1000)
+			.Where(child => child.DataContext is ItemModel && child.ActualHeight > 0 && child.ActualOffset.Y > RecycledElementOffsetYThreshold)
 			.Select(child =>
 			{
 				var item = (ItemModel)child.DataContext;
