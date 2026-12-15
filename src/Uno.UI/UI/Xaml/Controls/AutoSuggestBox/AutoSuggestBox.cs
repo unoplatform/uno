@@ -433,6 +433,8 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
+			_queryButton.SetCursor(Microsoft.UI.Input.InputSystemCursorShape.Arrow);
+
 			var queryIcon = QueryIcon;
 			if (queryIcon is SymbolIcon symbolIcon)
 			{

@@ -603,6 +603,7 @@ internal sealed partial class TextBoxCore
 		if (owner.GetTemplateChild(TextBoxConstants.DeleteButtonPartName) is Button button)
 		{
 			_deleteButton = new WeakReference<Button>(button);
+			button.SetCursor(InputSystemCursorShape.Arrow);
 		}
 
 		if (_contentElement is { })
