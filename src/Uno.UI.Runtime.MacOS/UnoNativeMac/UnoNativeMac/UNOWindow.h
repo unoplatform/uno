@@ -102,7 +102,8 @@ void uno_window_maximize(NSWindow *window);
 void uno_window_minimize(NSWindow *window, bool activateWindow);
 void uno_window_restore(UNOWindow *window, bool activateWindow);
 
-bool uno_window_clip_svg(UNOWindow* window, const char* svg);
+/// Masks one native element to its own visible area (null: hidden), for a host that masks each element on its own.
+bool uno_window_clip_view_svg(UNOWindow* window, NSView* view, const char* _Nullable svg);
 
 void uno_window_resign_native_first_responder(UNOWindow* window);
 
