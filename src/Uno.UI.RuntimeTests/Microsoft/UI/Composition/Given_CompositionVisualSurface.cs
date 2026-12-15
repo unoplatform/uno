@@ -81,7 +81,7 @@ public class Given_CompositionVisualSurface
 
 		await TestServices.WindowHelper.WaitForIdle();
 		var screenshot = await UITestHelper.ScreenShot(sut);
-		ImageAssert.HasColorAt(screenshot, screenshot.Width / 2, screenshot.Height / 2, Microsoft.UI.Colors.Gray, tolerance: 10);
+		ImageAssert.HasColorAt(screenshot, screenshot.Width / 2, screenshot.Height / 2, Colors.Gray, tolerance: 10);
 	}
 
 	private async Task<(RawBitmap expected, RawBitmap actual)> Render(FrameworkElement expected, FrameworkElement sut, Func<bool> isReady)
