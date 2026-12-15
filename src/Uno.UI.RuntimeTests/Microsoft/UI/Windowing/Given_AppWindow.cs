@@ -55,6 +55,18 @@ public class Given_AppWindow
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27276")]
+	public void When_Resize_And_Move_In_Browser_Then_No_Exception()
+	{
+		var appWindow = TestServices.WindowHelper.CurrentTestWindow.AppWindow;
+
+		// Browsers ignore resizeTo/moveTo for a window they did not open, so this only checks the interop.
+		appWindow.Resize(appWindow.Size);
+		appWindow.Move(appWindow.Position);
+	}
+
+	[TestMethod]
 	public async Task When_Move()
 	{
 		AssertPositioningAndSizingSupport();
