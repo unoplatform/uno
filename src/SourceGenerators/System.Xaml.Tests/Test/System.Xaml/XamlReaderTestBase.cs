@@ -500,7 +500,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsTrue (r.Read (), "ns#1-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#1-2");
 
-			var defns = "clr-namespace:System.Collections.Generic;assembly=mscorlib";
+			var defns = "clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r);
 
 			Assert.AreEqual (String.Empty, r.Namespace.Prefix, "ns#1-3");
 			Assert.AreEqual (defns, r.Namespace.Namespace, "ns#1-4");
@@ -574,8 +574,8 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsTrue (r.Read (), "ns#1-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#1-2");
 
-			var defns = "clr-namespace:System.Collections.Generic;assembly=mscorlib";
-			var defns2 = "clr-namespace:System;assembly=mscorlib";
+			var defns = "clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r);
+			var defns2 = "clr-namespace:System;assembly=" + CoreLibrary.NameFor (r);
 			var defns3 = "clr-namespace:Uno.Xaml;assembly=Uno.Xaml";
 
 			Assert.AreEqual (String.Empty, r.Namespace.Prefix, "ns#1-3");
@@ -657,8 +657,8 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsTrue (r.Read (), "ns#1-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#1-2");
 
-			var defns = "clr-namespace:System.Collections.Generic;assembly=mscorlib";
-			var defns2 = "clr-namespace:System;assembly=mscorlib";
+			var defns = "clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r);
+			var defns2 = "clr-namespace:System;assembly=" + CoreLibrary.NameFor (r);
 			var defns3 = "clr-namespace:Uno.Xaml;assembly=Uno.Xaml";
 
 			Assert.AreEqual (String.Empty, r.Namespace.Prefix, "ns#1-3");
@@ -763,7 +763,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsTrue (r.Read (), "ns#1-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#1-2");
 
-			var defns = "clr-namespace:System.Collections;assembly=mscorlib";
+			var defns = "clr-namespace:System.Collections;assembly=" + CoreLibrary.NameFor (r);
 
 			Assert.AreEqual (String.Empty, r.Namespace.Prefix, "ns#1-3");
 			Assert.AreEqual (defns, r.Namespace.Namespace, "ns#1-4");
@@ -1133,7 +1133,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#1-2");
 			Assert.IsNotNull (r.Namespace, "ns#1-3");
 			Assert.AreEqual (String.Empty, r.Namespace.Prefix, "ns#1-4");
-			Assert.AreEqual ("clr-namespace:System.Collections.Generic;assembly=mscorlib", r.Namespace.Namespace, "ns#1-5");
+			Assert.AreEqual ("clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r), r.Namespace.Namespace, "ns#1-5");
 
 			Assert.IsTrue (r.Read (), "ns#2-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#2-2");
@@ -1204,13 +1204,13 @@ namespace MonoTests.Uno.Xaml
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#1-2");
 			Assert.IsNotNull (r.Namespace, "ns#1-3");
 			Assert.AreEqual (String.Empty, r.Namespace.Prefix, "ns#1-4");
-			Assert.AreEqual ("clr-namespace:System.Collections.Generic;assembly=mscorlib", r.Namespace.Namespace, "ns#1-5");
+			Assert.AreEqual ("clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r), r.Namespace.Namespace, "ns#1-5");
 
 			Assert.IsTrue (r.Read (), "ns#2-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#2-2");
 			Assert.IsNotNull (r.Namespace, "ns#2-3");
 			Assert.AreEqual ("s", r.Namespace.Prefix, "ns#2-4");
-			Assert.AreEqual ("clr-namespace:System;assembly=mscorlib", r.Namespace.Namespace, "ns#2-5");
+			Assert.AreEqual ("clr-namespace:System;assembly=" + CoreLibrary.NameFor (r), r.Namespace.Namespace, "ns#2-5");
 
 			Assert.IsTrue (r.Read (), "ns#3-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#3-2");
@@ -1538,7 +1538,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "#7");
 			Assert.IsNotNull (r.Namespace, "#8");
 			Assert.AreEqual ("scg", r.Namespace.Prefix, "#8-2");
-			Assert.AreEqual ("clr-namespace:System.Collections.Generic;assembly=mscorlib", r.Namespace.Namespace, "#8-3");
+			Assert.AreEqual ("clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r), r.Namespace.Namespace, "#8-3");
 
 			Assert.IsTrue (r.Read (), "#11");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "#12");
@@ -2358,7 +2358,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#2-2");
 			Assert.IsNotNull (r.Namespace, "ns#2-3");
 			Assert.AreEqual ("scg", r.Namespace.Prefix, "ns#2-4");
-			assns = "clr-namespace:System.Collections.Generic;assembly=" + typeof (IList<>).Assembly.GetName ().Name;
+			assns = "clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r);
 			Assert.AreEqual (assns, r.Namespace.Namespace, "ns#2-5");
 
 			Assert.IsTrue (r.Read (), "ns#3-1");
@@ -2451,14 +2451,14 @@ namespace MonoTests.Uno.Xaml
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#2-2");
 			Assert.IsNotNull (r.Namespace, "ns#2-3");
 			Assert.AreEqual ("sc", r.Namespace.Prefix, "ns#2-4");
-			assns = "clr-namespace:System.Collections;assembly=" + typeof (IList<>).Assembly.GetName ().Name;
+			assns = "clr-namespace:System.Collections;assembly=" + CoreLibrary.NameFor (r);
 			Assert.AreEqual (assns, r.Namespace.Namespace, "ns#2-5");
 
 			Assert.IsTrue (r.Read (), "ns#x-1");
 			Assert.AreEqual (XamlNodeType.NamespaceDeclaration, r.NodeType, "ns#x-2");
 			Assert.IsNotNull (r.Namespace, "ns#x-3");
 			Assert.AreEqual ("scg", r.Namespace.Prefix, "ns#x-4");
-			assns = "clr-namespace:System.Collections.Generic;assembly=" + typeof (IList<>).Assembly.GetName ().Name;
+			assns = "clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r);
 			Assert.AreEqual (assns, r.Namespace.Namespace, "ns#x-5");
 
 			Assert.IsTrue (r.Read (), "ns#3-1");
@@ -2838,7 +2838,7 @@ namespace MonoTests.Uno.Xaml
 		protected void Read_DirectListContainer (XamlReader r)
 		{
 			var assns1 = "clr-namespace:MonoTests.Uno.Xaml;assembly=" + GetType ().Assembly.GetName ().Name;
-			var assns2 = "clr-namespace:System.Collections.Generic;assembly=" + typeof (IList<>).Assembly.GetName ().Name;
+			var assns2 = "clr-namespace:System.Collections.Generic;assembly=" + CoreLibrary.NameFor (r);
 			ReadNamespace (r, String.Empty, assns1, "ns#1");
 			ReadNamespace (r, "scg", assns2, "ns#2");
 			ReadNamespace (r, "x", XamlLanguage.Xaml2006Namespace, "ns#3");
