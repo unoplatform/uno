@@ -7,28 +7,8 @@ namespace Microsoft.UI.Xaml.Media;
 #endif
 public partial class MicaBackdrop : global::Microsoft.UI.Xaml.Media.SystemBackdrop
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty KindProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(Kind), typeof(global::Microsoft.UI.Composition.SystemBackdrops.MicaKind),
-		typeof(global::Microsoft.UI.Xaml.Media.MicaBackdrop),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Composition.SystemBackdrops.MicaKind)));
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Composition.SystemBackdrops.MicaKind Kind
-	{
-		get
-		{
-			return (global::Microsoft.UI.Composition.SystemBackdrops.MicaKind)this.GetValue(KindProperty);
-		}
-		set
-		{
-			this.SetValue(KindProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property KindProperty
+	// Skipping already declared property Kind
 	// Skipping already declared method Microsoft.UI.Xaml.Media.MicaBackdrop.MicaBackdrop()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.MicaBackdrop.MicaBackdrop()
 	// Forced skipping of method Microsoft.UI.Xaml.Media.MicaBackdrop.KindProperty.get
