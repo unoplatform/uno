@@ -5,7 +5,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Globalization;
 
 [TestClass]
 [RunsOnUIThread]
-[RunsOnUIThread]
 public class Given_Language
 {
 	[TestMethod]
