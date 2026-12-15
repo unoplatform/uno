@@ -57,9 +57,11 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private int _zIndex;
 	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
-	// Scratch stack for the iterative matrix walks. Rented and returned so a reentrant walk gets its own.
-	[ThreadStatic]
+	// Scratch stack for the iterative matrix walks, which only run on the UI thread. Rented and returned so a
+	// reentrant walk gets its own.
 	private static Stack<Visual>? _visualStackCache;
+	// One unusually deep walk must not pin its large array for the life of the app.
+	private const int MaxCachedVisualStackCapacity = 1024;
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
 	private IRenderRecord? _content;
@@ -282,31 +284,42 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		return true;
 	}
 
-	// A loop rather than recursion, for the same stack budget as UpdateDirtyAncestorChain.
+	// A loop rather than recursion, for the same stack budget as UpdateDirtyAncestorChain. Only a visual with
+	// several non-leaf children needs the stack: leaves are done once marked, and a single branch is followed directly.
 	private static void MarkDescendantMatricesDirty(ContainerVisual root)
 	{
-		var pending = RentVisualStack();
-		try
+		Stack<Visual>? pending = null;
+		var current = root;
+		while (current is not null)
 		{
-			pending.Push(root);
-			while (pending.TryPop(out var visual))
-			{
-				if (visual is not ContainerVisual container)
-				{
-					continue;
-				}
+			ContainerVisual? next = null;
 
-				// InnerList avoids boxing the enumerator: VisualCollection.GetEnumerator returns IEnumerator<Visual> to match WinUI.
-				foreach (var child in container.Children.InnerList)
+			// InnerList avoids boxing the enumerator: VisualCollection.GetEnumerator returns IEnumerator<Visual> to match WinUI.
+			foreach (var child in current.Children.InnerList)
+			{
+				if (child.TryMarkMatrixDirty() && child is ContainerVisual { Children.InnerList.Count: > 0 } container)
 				{
-					if (child.TryMarkMatrixDirty())
+					if (next is null)
 					{
-						pending.Push(child);
+						next = container;
+					}
+					else
+					{
+						pending ??= RentVisualStack();
+						pending.Push(container);
 					}
 				}
 			}
+
+			if (next is null && pending is not null && pending.TryPop(out var visual))
+			{
+				next = (ContainerVisual)visual;
+			}
+
+			current = next;
 		}
-		finally
+
+		if (pending is not null)
 		{
 			ReturnVisualStack(pending);
 		}
@@ -321,8 +334,11 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 	private static void ReturnVisualStack(Stack<Visual> stack)
 	{
-		stack.Clear();
-		_visualStackCache = stack;
+		if (stack.Capacity <= MaxCachedVisualStackCapacity)
+		{
+			stack.Clear();
+			_visualStackCache = stack;
+		}
 	}
 
 	/// <summary>
