@@ -7,26 +7,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives;
 #endif
 public partial class OrientedVirtualizingPanel : global::Microsoft.UI.Xaml.Controls.VirtualizingPanel, global::Microsoft.UI.Xaml.Controls.Primitives.IScrollSnapPointsInfo, global::Microsoft.UI.Xaml.Controls.IInsertionPanel
 {
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool AreHorizontalSnapPointsRegular
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "AreHorizontalSnapPointsRegular");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public bool AreVerticalSnapPointsRegular
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "AreVerticalSnapPointsRegular");
-		}
-	}
-#endif
+	// Skipping already declared property AreHorizontalSnapPointsRegular
+	// Skipping already declared property AreVerticalSnapPointsRegular
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
 	public bool CanHorizontallyScroll
@@ -234,20 +216,8 @@ public partial class OrientedVirtualizingPanel : global::Microsoft.UI.Xaml.Contr
 		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "MakeVisible(UIElement visual, Rect rectangle)");
 	}
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::System.Collections.Generic.IReadOnlyList<float> GetIrregularSnapPoints(global::Microsoft.UI.Xaml.Controls.Orientation orientation, global::Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment alignment)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "GetIrregularSnapPoints(Orientation orientation, SnapPointsAlignment alignment)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public float GetRegularSnapPoints(global::Microsoft.UI.Xaml.Controls.Orientation orientation, global::Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment alignment, out float offset)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "GetRegularSnapPoints(Orientation orientation, SnapPointsAlignment alignment, out float offset)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.GetIrregularSnapPoints(Microsoft.UI.Xaml.Controls.Orientation, Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.GetRegularSnapPoints(Microsoft.UI.Xaml.Controls.Orientation, Microsoft.UI.Xaml.Controls.Primitives.SnapPointsAlignment, out float)
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.HorizontalSnapPointsChanged.add
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.HorizontalSnapPointsChanged.remove
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.VerticalSnapPointsChanged.add
@@ -273,38 +243,8 @@ public partial class OrientedVirtualizingPanel : global::Microsoft.UI.Xaml.Contr
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.VerticalOffset.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ViewportHeight.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.ViewportWidth.get
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::System.EventHandler<object> HorizontalSnapPointsChanged
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "event HorizontalSnapPointsChanged");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "event HorizontalSnapPointsChanged");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public event global::System.EventHandler<object> VerticalSnapPointsChanged
-	{
-		[global::Uno.NotImplemented("__SKIA__")]
-		add
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "event VerticalSnapPointsChanged");
-		}
-		[global::Uno.NotImplemented("__SKIA__")]
-		remove
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel", "event VerticalSnapPointsChanged");
-		}
-	}
-#endif
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.HorizontalSnapPointsChanged
+	// Skipping already declared event Microsoft.UI.Xaml.Controls.Primitives.OrientedVirtualizingPanel.VerticalSnapPointsChanged
 	// Processing: Microsoft.UI.Xaml.Controls.Primitives.IScrollSnapPointsInfo
 	// Processing: Microsoft.UI.Xaml.Controls.IInsertionPanel
 }
