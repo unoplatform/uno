@@ -266,7 +266,8 @@ namespace Uno.UI.Xaml.Input
 
 		internal static bool HasFocusedElement(DependencyObject element)
 		{
-			if (element is UIElement { IsInLiveTree: true })
+			if (element is UIElement { IsInLiveTree: true } ||
+				(element is TextElement textElement && textElement.GetContainingFrameworkElement() is { IsInLiveTree: true }))
 			{
 				var focusManager = VisualTree.GetFocusManagerForElement(element);
 
