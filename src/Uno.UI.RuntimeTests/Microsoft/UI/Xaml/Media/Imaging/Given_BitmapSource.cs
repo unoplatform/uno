@@ -123,6 +123,42 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Imaging
 			// hangs until the 60-minute job cap, which loses the results file for the whole suite.
 			await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30));
 		}
+
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
+		[Timeout(60000)]
+		public async Task When_MsAppx_Image_Is_Only_In_An_Additional_Content_Root()
+		{
+			var folder = "additional-root-" + Guid.NewGuid().ToString("N", System.Globalization.CultureInfo.InvariantCulture);
+			var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "uno-runtime-content-root-" + Guid.NewGuid().ToString("N", System.Globalization.CultureInfo.InvariantCulture));
+			Directory.CreateDirectory(System.IO.Path.Combine(root, folder));
+			File.Copy(
+				System.IO.Path.Combine(Windows.ApplicationModel.Package.Current.InstalledPath, "Assets", "BlueSquare.png"),
+				System.IO.Path.Combine(root, folder, "BlueSquare.png"));
+			Uno.WinRTFeatureConfiguration.Package.AdditionalContentRoots = [root];
+
+			try
+			{
+				var image = new Image { Width = 50, Height = 50 };
+				WindowHelper.WindowContent = image;
+
+				var sut = new BitmapImage();
+				TaskCompletionSource<bool> tcs = new();
+				sut.ImageOpened += (s, e) => tcs.TrySetResult(true);
+				sut.ImageFailed += (s, e) => tcs.TrySetException(new Exception($"Image failed to load: {e.ErrorMessage}"));
+				sut.UriSource = new Uri($"ms-appx:///{folder}/BlueSquare.png");
+				image.Source = sut;
+
+				await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+				Assert.IsGreaterThan(0, sut.PixelWidth);
+			}
+			finally
+			{
+				Uno.WinRTFeatureConfiguration.Package.AdditionalContentRoots = [];
+				Directory.Delete(root, recursive: true);
+			}
+		}
 #endif
 
 		[TestMethod]
