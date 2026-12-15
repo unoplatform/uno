@@ -886,6 +886,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Items_Indexer_Set_With_Selected_ListViewItem_Then_It_Is_Selected()
+		{
+			var SUT = new ListView();
+			var a = new ListViewItem { Content = "a" };
+			SUT.Items.Add(a);
+			SUT.Items.Add(new ListViewItem { Content = "b" });
+			SUT.SelectedIndex = 0;
+
+			var removed = new List<object>();
+			var added = new List<object>();
+			SUT.SelectionChanged += (_, e) =>
+			{
+				removed.AddRange(e.RemovedItems);
+				added.AddRange(e.AddedItems);
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null, message: "Expected the containers to be realized.");
+
+				var x = new ListViewItem { Content = "x", IsSelected = true };
+				SUT.Items[1] = x;
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(1, SUT.SelectedIndex);
+				Assert.AreSame(x, SUT.SelectedItem);
+				Assert.IsTrue(x.IsSelected);
+				Assert.IsFalse(a.IsSelected);
+				CollectionAssert.AreEqual(new object[] { a }, removed);
+				CollectionAssert.AreEqual(new object[] { x }, added);
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl

@@ -521,7 +521,12 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				try
 				{
 					_isPreparingContainer = true;
-					selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+
+					// An item that is its own container keeps the IsSelected it was added with: the collection-change handling selects it.
+					if (!(ReferenceEquals(element, item) && selectorItem.IsSelected))
+					{
+						selectorItem.IsSelected = IsSelected(IndexFromContainer(element));
+					}
 				}
 				finally
 				{
