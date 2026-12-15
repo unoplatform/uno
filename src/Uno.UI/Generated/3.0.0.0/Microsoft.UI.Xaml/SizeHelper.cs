@@ -2,39 +2,13 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Xaml;
 
-#if __SKIA__
+#if false
 [global::Uno.NotImplemented]
 #endif
 public partial class SizeHelper
 {
-#if __SKIA__
-	internal SizeHelper()
-	{
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Windows.Foundation.Size Empty
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.SizeHelper", "Empty");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Windows.Foundation.Size FromDimensions(float width, float height)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.SizeHelper", "FromDimensions(float width, float height)");
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static bool GetIsEmpty(global::Windows.Foundation.Size target)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.SizeHelper", "GetIsEmpty(Size target)");
-	}
-#endif
+	// Skipping already declared property Empty
+	// Skipping already declared method Microsoft.UI.Xaml.SizeHelper.FromDimensions(float, float)
+	// Skipping already declared method Microsoft.UI.Xaml.SizeHelper.GetIsEmpty(Windows.Foundation.Size)
 	// Forced skipping of method Microsoft.UI.Xaml.SizeHelper.Empty.get
 }
