@@ -59,12 +59,8 @@ internal sealed class SettingsFileStoreProvider : SettingsStoreProvider
 		try
 		{
 			File.Delete(path);
-
-			// The lock, and what an interrupted write or a damaged file left next to it.
-			foreach (var file in Directory.EnumerateFiles(_containersFolder, id + ".dat.*"))
-			{
-				File.Delete(file);
-			}
+			File.Delete(path + ".lock");
+			File.Delete(path + ".corrupt");
 		}
 		catch (Exception e) when (e is IOException or UnauthorizedAccessException)
 		{
