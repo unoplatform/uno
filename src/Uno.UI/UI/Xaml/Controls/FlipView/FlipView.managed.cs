@@ -857,7 +857,8 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		// Uno specific: stands in for WinUI's NotifyOfSourceChanged override, limited to replaced items.
+		// Uno specific: stands in for WinUI's NotifyOfSourceChanged override. WinUI also skips the animation for the other
+		// changes; here those keep going through OnItemsChanged only, so that inserts and removes animate as before.
 		internal override void OnItemsSourceSingleCollectionChanged(object sender, NotifyCollectionChangedEventArgs args, int section)
 		{
 			if (args.Action != NotifyCollectionChangedAction.Replace)
@@ -865,8 +866,6 @@ namespace Microsoft.UI.Xaml.Controls
 				base.OnItemsSourceSingleCollectionChanged(sender, args, section);
 				return;
 			}
-
-			var savedSkipAnimationOnce = m_skipAnimationOnce;
 
 			// If we animate due to change in items, we may end up showing a wrong index due to entering and leaving items.
 			// So we skip animations for index changes resulting from source changes.
@@ -888,7 +887,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 			finally
 			{
-				m_skipAnimationOnce = savedSkipAnimationOnce;
+				m_skipAnimationOnce = false;
 			}
 		}
 
