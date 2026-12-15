@@ -927,6 +927,39 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Items_Indexer_Set_Other_UIElement_Then_Old_Detached(bool useListView)
+		{
+			var SUT = useListView ? new ListView() : new ItemsControl();
+			var oldButton = new Button { Content = "old" };
+			SUT.Items.Add(oldButton);
+			SUT.Items.Add(new Button { Content = "second" });
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				await WindowHelper.WaitFor(() => SUT.ContainerFromIndex(1) is not null, message: "Expected the containers to be realized.");
+
+				var newButton = new Button { Content = "new" };
+				SUT.Items[0] = newButton;
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => newButton.IsLoaded, message: "Expected the new element to be loaded.");
+
+				Assert.IsNull(VisualTreeHelper.GetParent(oldButton), "The replaced element should leave the visual tree.");
+				Assert.IsFalse(oldButton.IsLoaded);
+				Assert.IsNull(SUT.ContainerFromItem(oldButton));
+				Assert.AreEqual(0, SUT.IndexFromContainer(SUT.ContainerFromItem(newButton)));
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl
