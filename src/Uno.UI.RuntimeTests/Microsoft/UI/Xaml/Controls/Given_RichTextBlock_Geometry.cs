@@ -260,6 +260,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[PlatformSensitive]
+		[RequiresScaling(1f)]
+		public async Task When_Width_Changes_Without_Rewrap_Centered_Text_Stays_Centered()
+		{
+			var rtb = new RichTextBlock
+			{
+				TextAlignment = TextAlignment.Center,
+				FontSize = 20,
+				TextWrapping = TextWrapping.Wrap,
+				Foreground = new SolidColorBrush(Colors.Red),
+			};
+			rtb.Blocks.Add(CreateParagraph(new Run { Text = "Hello world." }));
+
+			var host = new Grid
+			{
+				Width = 300,
+				Height = 200,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+				Background = new SolidColorBrush(Colors.White),
+				Children = { rtb },
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = host;
+				await WindowHelper.WaitForLoaded(host);
+				await WindowHelper.WaitForIdle();
+
+				var before = GetInkBounds(await UITestHelper.ScreenShot(host), Colors.Red);
+				Assert.IsTrue(before.Right >= 0, "No ink before the width change");
+				Assert.AreEqual(150, (before.Left + before.Right + 1) / 2.0, 4, "Ink should be centered at the initial width");
+
+				// Still wide enough for the single line (the text is about 105 px at 20 px), so the line
+				// breaks do not change - only the width available for alignment does.
+				host.Width = 220;
+				await WindowHelper.WaitFor(() => Math.Abs(host.ActualWidth - 220) < 0.5);
+				await WindowHelper.WaitForIdle();
+
+				var after = GetInkBounds(await UITestHelper.ScreenShot(host), Colors.Red);
+				Assert.IsTrue(after.Right >= 0, "No ink after the width change");
+				Assert.AreEqual(110, (after.Left + after.Right + 1) / 2.0, 4, "Ink should be centered at the narrowed width");
+			}
+			finally
+			{
+				await Clear();
+			}
+		}
+
 		private static async Task AssertLineHeights(RichTextBlock rtb, double height, double baseline)
 		{
 			try
