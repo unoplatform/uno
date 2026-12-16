@@ -85,6 +85,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26853")]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
+	[PlatformSensitive]
 	public async Task When_Copied_Then_Plain_Text_Uses_Crlf()
 	{
 		var SUT = new RichEditBox();
