@@ -130,6 +130,15 @@ public class Given_DataTypeSerializer
 	}
 
 	[TestMethod]
+	public void When_Int_RoundTrip_Then_TypeIsPreserved()
+	{
+		var result = DataTypeSerializer.Deserialize(DataTypeSerializer.Serialize(3));
+
+		Assert.IsInstanceOfType<int>(result);
+		Assert.AreEqual(3, result);
+	}
+
+	[TestMethod]
 	public void When_Supported_Type_Serialize()
 	{
 		// Arrange

@@ -43,6 +43,8 @@ internal class MacOSMediaPlayerPresenterExtension : IMediaPlayerPresenterExtensi
 		var cp = new ContentPresenter() { Content = native };
 		_presenter.Child = cp;
 		cp.SizeChanged += (_, _) => StretchChanged();
+		// A player set before the element is in a window (a video in a dialog built before it is shown) gets its view here.
+		cp.Loaded += (_, _) => AttachVideoToView();
 	}
 
 	public static void Register() => ApiExtensibility.Register(typeof(IMediaPlayerPresenterExtension), o => new MacOSMediaPlayerPresenterExtension(o));
@@ -57,13 +59,25 @@ internal class MacOSMediaPlayerPresenterExtension : IMediaPlayerPresenterExtensi
 				// TODO unhook
 			}
 			_playerExtension = extension;
-			// set native drawing destination
-			// FIXME: on a fullscreen view `SetOwner` is called later ?!? which means we can't get the `nativeWindow` and move the view :(
-			var nativeWindow = (_presenter.XamlRoot?.HostWindow?.NativeWindow as MacOSWindowNative);
-			if (nativeWindow is not null)
-			{
-				NativeUno.uno_mediaplayer_set_view(_playerExtension._nativePlayer, _nativeView, nativeWindow.Handle);
-			}
+			_isVideoAttached = false;
+			AttachVideoToView();
+		}
+	}
+
+	private bool _isVideoAttached;
+
+	// Puts the player's video layer in the native view, once the element is in a window.
+	private void AttachVideoToView()
+	{
+		if (_isVideoAttached || _playerExtension is null)
+		{
+			return;
+		}
+
+		if (_presenter.XamlRoot?.HostWindow?.NativeWindow is MacOSWindowNative { Handle: not 0 } nativeWindow)
+		{
+			NativeUno.uno_mediaplayer_set_view(_playerExtension._nativePlayer, _nativeView, nativeWindow.Handle);
+			_isVideoAttached = true;
 		}
 	}
 

@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.ApplicationModel.DataTransfer.DragDrop.Core;
 using Windows.Foundation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.Extensions;
 
@@ -14,19 +16,36 @@ namespace Microsoft.UI.Xaml
 {
 	internal class DropUITarget(XamlRoot xamlRoot) : ICoreDropOperationTarget
 	{
+		// As in WinUI, the drag goes to the element the ordinary hit test finds, AllowDrop or not, then bubbles to its AllowDrop
+		// ancestors (DragDropProcessor::ProcessWinRtDragDrop): an element in front of a drop target hides it.
 		private static GetHitTestability? _getDropHitTestability;
 		private static GetHitTestability GetDropHitTestability => _getDropHitTestability ??= (elt =>
 		{
-			var visiblity = elt.GetHitTestVisibility();
-			return visiblity switch
+			var testability = elt.GetHitTestVisibility();
+			if (testability is not HitTestability.Collapsed)
 			{
-				HitTestability.Collapsed => (HitTestability.Collapsed, _getDropHitTestability!),
-				// Once we reached an element that AllowDrop, we only validate the hit testability for its children
-				_ when elt.AllowDrop => (visiblity, VisualTreeHelper.DefaultGetTestability),
-				_ => (HitTestability.Invisible, _getDropHitTestability!)
-			};
+				testability = GetDragHitTestability(elt, testability);
+			}
+
+			return (testability, _getDropHitTestability!);
 		});
 
+		// The input layers a drag passes, by WinUI's source:
+		// - a popup's light-dismiss layer and overlay (CPopupRoot::BoundsTestChildrenImpl, PointerInputProcessor::HitTestWithLightDismissAwareness;
+		//   WinUI lets a drag from another app through only a flyout's layer, Uno lets every drag through every one);
+		// - a non-sticky AppBar's overlay, which sits inside the bar (AppBar::SetupOverlayState): Uno's stand-in is the bar's PopupPanel;
+		// - a SplitView's light-dismiss layer (SplitView::OnApplyTemplate sets AllowsDragAndDropPassThrough);
+		// - a ToolTip, which can't be hit at all (ToolTip::HookupParentPopup).
+		// A ContentDialog's smoke, the filled child of its own popup (ContentDialog::PrepareSmokeLayer), blocks it.
+		private static HitTestability GetDragHitTestability(UIElement element, HitTestability testability)
+			=> element switch
+			{
+				ToolTip => HitTestability.Collapsed,
+				ContentDialogPopupPanel => testability,
+				PopupPanel => HitTestability.Invisible,
+				_ when SplitView.IsLightDismissLayer(element) => HitTestability.Invisible,
+				_ => testability,
+			};
 
 		// Note: As drag events are routed (so they may be received by multiple elements), we might not have an entry for each drop targets.
 		//		 We will instead have entry only for leaf (a.k.a. OriginalSource).
@@ -141,6 +160,13 @@ namespace Microsoft.UI.Xaml
 					await deferral.Completed(ct);
 				}
 
+				// As in WinUI (DropOperationTarget::CheckIfAcceptedOperationShouldBeReset), a target the drag left forgets its accepted
+				// operation: coming back to it starts afresh.
+				foreach (var leftTarget in _pendingDropTargets.Keys.Where(elt => !elt.IsDragOver(dragInfo.SourceId)).ToArray())
+				{
+					_pendingDropTargets.Remove(leftTarget);
+				}
+
 				// Note: We don't clear the 'dragUIOverride' here as even if we are leaving some UI elements,
 				//		 the 'dropTarget' (computed below) might still be the same.
 			}
@@ -158,8 +184,13 @@ namespace Microsoft.UI.Xaml
 			// so we won't reset 'state' and clear 'dragUiOverride' when we are only moving from a nested element to another of the same 'dropTarget'.
 			// (like from a LVItem to another one from the same LV).
 			var dropTarget = target.element.FindFirstParent<UIElement>(elt => elt.AllowDrop, includeCurrent: true);
-			global::System.Diagnostics.Debug.Assert(dropTarget is not null);
-			dropTarget ??= target.element; // Safety only!
+			if (dropTarget is null)
+			{
+				// Neither the element under the pointer nor its ancestors accept drops: nobody gets the drag.
+				dragUIOverride?.Clear();
+
+				return null;
+			}
 
 			DragEventArgs args;
 			if (_pendingDropTargets.TryGetValue(dropTarget, out var state))

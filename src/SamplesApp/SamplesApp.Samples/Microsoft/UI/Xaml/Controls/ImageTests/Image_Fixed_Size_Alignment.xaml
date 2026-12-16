@@ -63,7 +63,7 @@
                 Height="250"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
-                Source="https://blog.xenproject.org/wp-content/uploads/2014/10/Testing.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/testing-sign.jpg"
                 Stretch="None" />
 
             <TextBlock Text="Uniform" />
@@ -72,7 +72,7 @@
                 Height="250"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
-                Source="https://blog.xenproject.org/wp-content/uploads/2014/10/Testing.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/testing-sign.jpg"
                 Stretch="Uniform" />
 
             <TextBlock Text="UniformToFill" />
@@ -81,7 +81,7 @@
                 Height="250"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
-                Source="https://blog.xenproject.org/wp-content/uploads/2014/10/Testing.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/testing-sign.jpg"
                 Stretch="UniformToFill" />
 
             <TextBlock Text="Fill" />
@@ -90,7 +90,7 @@
                 Height="250"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
-                Source="https://blog.xenproject.org/wp-content/uploads/2014/10/Testing.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/testing-sign.jpg"
                 Stretch="Fill" />
 
         </StackPanel>

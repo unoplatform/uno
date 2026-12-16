@@ -34,4 +34,6 @@ Alternatively, to include no tests, use the `none` parameter:
 dotnet new unoapp -tests none
 ```
 
+To write tests inside the app itself and run them while it's running, see the [Hot Testing](#hot-testing) option under Features.
+
 ![Testing tab in the wizard](../assets/testing.png)

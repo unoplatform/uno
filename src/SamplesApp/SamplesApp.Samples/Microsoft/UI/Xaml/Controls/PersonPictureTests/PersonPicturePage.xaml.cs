@@ -1,5 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference PersonPicturePage.xaml.cs
 
 using System;
 using System.Collections.ObjectModel;
@@ -30,7 +31,10 @@ namespace MUXControlsTestApp
 		{
 			this.InitializeComponent();
 			this.TestPersonPicture.Loaded += PersonPicture_Loaded;
-			this.TestPersonPicture.LayoutUpdated += PersonPicture_LayoutUpdated;
+			var personPicture = this.TestPersonPicture;
+			personPicture.LayoutUpdated += PersonPicture_LayoutUpdated;
+			// LayoutUpdated keeps firing after this page leaves the tree, when its named fields are gone.
+			Unloaded += (_, _) => personPicture.LayoutUpdated -= PersonPicture_LayoutUpdated;
 		}
 
 		private void PersonPicture_LayoutUpdated(object sender, object e)

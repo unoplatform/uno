@@ -1,0 +1,30 @@
+# Installs Mesa's lavapipe (software Vulkan) on a GPU-less Windows agent, for the WebGPU renderer.
+parameters:
+  mesaVersion: '26.2.4'
+  vulkanRuntimeVersion: '1.4.363.0'
+
+steps:
+- pwsh: |
+    $ErrorActionPreference = 'Stop'
+    $dir = "$(Agent.TempDirectory)\lavapipe"
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    Invoke-WebRequest -Uri "https://github.com/pal1000/mesa-dist-win/releases/download/${{ parameters.mesaVersion }}/mesa3d-${{ parameters.mesaVersion }}-release-msvc.7z" -OutFile "$dir\mesa.7z"
+    & "$env:ProgramFiles\7-Zip\7z.exe" x -y "-o$dir" "$dir\mesa.7z" "x64\vulkan_lvp.dll" "x64\lvp_icd.x86_64.json" | Out-Null
+    Invoke-WebRequest -Uri "https://sdk.lunarg.com/sdk/download/${{ parameters.vulkanRuntimeVersion }}/windows/vulkan-runtime-components.zip?u=" -OutFile "$dir\vkrt.zip"
+    Expand-Archive "$dir\vkrt.zip" -DestinationPath "$dir\vkrt" -Force
+    $rt = (Get-ChildItem "$dir\vkrt" -Directory | Select-Object -First 1).FullName
+
+    # A GPU-less image need not have a Vulkan loader: put this one on the PATH, where wgpu's load of vulkan-1.dll finds it.
+    Write-Host "##vso[task.prependpath]$rt\x64"
+
+    # Registered, not pointed at through VK_DRIVER_FILES: the agent runs elevated, and the loader ignores its
+    # environment overrides in an elevated process.
+    $icd = "$dir\x64\lvp_icd.x86_64.json"
+    $drivers = "HKLM:\SOFTWARE\Khronos\Vulkan\Drivers"
+    New-Item -Path $drivers -Force | Out-Null
+    New-ItemProperty -Path $drivers -Name $icd -PropertyType DWord -Value 0 -Force | Out-Null
+
+    $summary = & "$rt\x64\vulkaninfo.exe" --summary 2>&1 | Out-String
+    Write-Host $summary
+    if ($summary -notmatch 'llvmpipe') { throw "lavapipe did not register as a Vulkan device." }
+  displayName: Install Mesa lavapipe
