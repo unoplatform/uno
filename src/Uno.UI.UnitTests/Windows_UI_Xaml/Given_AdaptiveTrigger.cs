@@ -527,6 +527,23 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
+		public void When_GuestWithUnclearedScopedOverride_Unloaded_Then_AlcCollected()
+		{
+			var weakAlc = StageLoadedGuestWithScopedOverride();
+
+			for (var i = 0; i < 10 && weakAlc.IsAlive; i++)
+			{
+				GC.Collect();
+				GC.WaitForPendingFinalizers();
+			}
+
+			Assert.IsFalse(
+				weakAlc.IsAlive,
+				"A guest whose triggers used a scoped override (never cleared by the host) must still be collectible once removed and unloaded.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 		public void When_ScopedOverride_AlcUnloaded_Then_ScopeSelfClears()
 		{
 			Window.Current.SetWindowSize(new Size(1000, 1000));
@@ -718,6 +735,34 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			// override storage itself does not root the context.
 			var alc = new AssemblyLoadContext(nameof(StageScopedOverrideOnCollectibleAlc), isCollectible: true);
 			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), alc);
+			return new WeakReference(alc);
+		}
+
+		// Exercises every reference the scoped path takes (override table, shared WeakReference, trigger
+		// owner cache, Unloading subscription, override-changed subscription), then tears the guest down
+		// the way a host does: remove its content, run the app's ALC cache sweep, unload the context.
+		// The override is never cleared.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		private static WeakReference StageLoadedGuestWithScopedOverride()
+		{
+			Window.Current.SetWindowSize(new Size(1000, 1000));
+
+			var alc = new AssemblyLoadContext(nameof(StageLoadedGuestWithScopedOverride), isCollectible: true);
+			var guestType = alc
+				.LoadFromAssemblyPath(typeof(ViewLibrary.MyExtControl).Assembly.Location)
+				.GetType(typeof(ViewLibrary.MyExtControl).FullName, throwOnError: true);
+			var guest = (FrameworkElement)Activator.CreateInstance(guestType);
+
+			guest.ForceLoaded();
+			var (group, _) = BuildTriggeredGroup(guest);
+
+			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), alc);
+			group.CurrentState.Should().Be(null, "the scoped override must have been applied to the guest trigger");
+
+			((Panel)guest.Parent).Children.Remove(guest);
+			Application.CleanupNonDefaultAlcCaches(alc);
+			alc.Unload();
+
 			return new WeakReference(alc);
 		}
 
