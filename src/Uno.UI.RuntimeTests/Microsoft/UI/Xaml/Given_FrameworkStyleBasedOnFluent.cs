@@ -61,6 +61,30 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			Assert.AreEqual(new CornerRadius(4), expand.CornerRadius);
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26831")]
+		public async Task When_Template_Resources_Read_Key_App_Defines()
+		{
+			// The MediaTransportControls template has its own AppBarButtonStyle, BasedOn {StaticResource AppBarButtonRevealStyle}.
+			const string Key = "AppBarButtonRevealStyle";
+			var app = Application.Current.Resources;
+			var style = new Style(typeof(AppBarButton));
+			style.Setters.Add(new Setter(FrameworkElement.TagProperty, "app"));
+			app[Key] = style;
+			try
+			{
+				// An empty style, so that the built-in template is used instead of Fluent's.
+				var SUT = new MediaTransportControls { Style = new Style(typeof(MediaTransportControls)) };
+				await UITestHelper.Load(SUT);
+
+				Assert.AreEqual("app", Find<AppBarButton>(SUT).Tag);
+			}
+			finally
+			{
+				app.Remove(Key);
+			}
+		}
+
 		private static T Find<T>(DependencyObject root, string name = null) where T : FrameworkElement
 		{
 			if (root is T t && (name is null || t.Name == name))
