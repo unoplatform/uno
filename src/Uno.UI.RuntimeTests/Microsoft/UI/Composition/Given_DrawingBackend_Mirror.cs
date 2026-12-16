@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -448,6 +449,10 @@ public class Given_DrawingBackend_Mirror
 	// Reads the geometry cache entries the visual's recordings compiled to, whoever built them and whenever: none may
 	// have been refused the atlas, and the content must have been served by it (glyphs and small fills as atlas
 	// quads, a big fill as a mask of its own).
+	//
+	// NativeAOT drops the metadata of fields that are only reflected on.
+	[DynamicDependency("Compiled", "Uno.UI.Composition.WebGpu.WebGpuRenderRecord", "Uno.UI.Composition.WebGpu")]
+	[DynamicDependency(DynamicallyAccessedMemberTypes.PublicFields, "Uno.UI.Composition.WebGpu.WebGpuGeometryCache", "Uno.UI.Composition.WebGpu")]
 	private static void AssertServedByAtlas(object target, bool glyphs, bool bigFill = false)
 	{
 #if HAS_UNO && __SKIA__
