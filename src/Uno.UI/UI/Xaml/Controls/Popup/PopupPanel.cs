@@ -29,6 +29,12 @@ internal partial class PopupPanel : Panel
 		PointerPressed += OnPointerPressed;
 	}
 
+	// WinUI parents Popup.Child directly to the PopupRoot. Here this panel is the PopupRoot's child, so it takes the
+	// child's place in the inheritance chain: while the popup is open, values come from the Popup and go on to the child.
+	internal override DependencyObject GetLogicalParentNoRef() => Popup;
+
+	private protected override bool OnlyForwardsInheritedValues => true;
+
 	protected override AutomationPeer OnCreateAutomationPeer()
 		=> Popup?.GetAutomationPeer() ?? base.OnCreateAutomationPeer();
 
