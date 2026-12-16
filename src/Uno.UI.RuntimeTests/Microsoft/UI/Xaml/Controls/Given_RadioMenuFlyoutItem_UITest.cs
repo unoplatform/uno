@@ -1,4 +1,7 @@
-#if HAS_UNO
+﻿#if HAS_UNO
+using System.Collections.Generic;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -73,6 +76,54 @@ public class Given_RadioMenuFlyoutItem_UITest
 		date.Invoke();
 		Assert.IsTrue(date.IsChecked);
 		Assert.IsFalse(artistName.IsChecked);
+	}
+
+	[TestMethod]
+	public void When_Checked_Raises_ToggleState_Before_Unchecking_Previous()
+	{
+		var first = new RadioMenuFlyoutItem { Text = "First", GroupName = "AutomationOrder", IsChecked = true };
+		var second = new RadioMenuFlyoutItem { Text = "Second", GroupName = "AutomationOrder" };
+
+		ToggleStateListener listener = new();
+		AutomationPeer.TestAutomationPeerListener = listener;
+		try
+		{
+			second.IsChecked = true;
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = null;
+		}
+
+		// WinUI notifies from the hidden ToggleMenuFlyoutItem.IsChecked, which is set before the group is updated.
+		CollectionAssert.AreEqual(new[] { "Second:On", "First:Off" }, listener.Changes);
+	}
+
+	private sealed class ToggleStateListener : IAutomationPeerListener
+	{
+		public List<string> Changes { get; } = new();
+
+		public bool ListenerExistsHelper(AutomationEvents eventId) => true;
+
+		public void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
+		{
+			if (automationProperty == TogglePatternIdentifiers.ToggleStateProperty)
+			{
+				Changes.Add($"{((RadioMenuFlyoutItem)((FrameworkElementAutomationPeer)peer).Owner).Text}:{newValue}");
+			}
+		}
+
+		public void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId) { }
+
+		public void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId) { }
+
+		public void NotifyStructureChangedEvent(AutomationPeer peer, AutomationStructureChangeType structureChangeType, AutomationPeer child) { }
+
+		public void NotifyInvalidatePeer(AutomationPeer peer) { }
+
+		public void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId) { }
+
+		public void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
 	}
 }
 #endif
