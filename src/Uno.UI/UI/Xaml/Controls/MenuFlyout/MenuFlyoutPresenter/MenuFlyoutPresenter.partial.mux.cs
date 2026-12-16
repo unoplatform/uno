@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using DirectUI;
 using Uno.UI;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
@@ -695,12 +696,19 @@ partial class MenuFlyoutPresenter : IMenuPresenter
 		if (ownerFlyout != null && templateSettingsConcrete != null)
 		{
 			// Query MenuFlyout Content MinWidth, given the input mode, from resource dictionary.
-			var flyoutContentMinWidth = ResourceResolver.ResolveTopLevelResourceDouble(
+			var flyoutContentMinWidthKey =
 				(ownerFlyout.InputDeviceTypeUsedToOpen == Uno.UI.Xaml.Input.InputDeviceType.Touch || ownerFlyout.InputDeviceTypeUsedToOpen == Uno.UI.Xaml.Input.InputDeviceType.GamepadOrRemote)
-					? "FlyoutThemeTouchMinWidth" : "FlyoutThemeMinWidth"
-			);
-			var visibleBounds = this.LayoutSlotWithMarginsAndAlignments;
-			// DXamlCore.GetCurrent().GetVisibleContentBoundsForElement(GetHandle(), &visibleBounds);
+					? "FlyoutThemeTouchMinWidth" : "FlyoutThemeMinWidth";
+
+			// The presenter's own resources come first, then the application's and the framework's.
+			var flyoutContentMinWidth =
+				TryGetResources() is { } resources
+				&& resources.TryGetValue(flyoutContentMinWidthKey, out var localMinWidth, shouldCheckSystem: false)
+				&& localMinWidth is double localMinWidthValue
+					? localMinWidthValue
+					: ResourceResolver.ResolveTopLevelResourceDouble(flyoutContentMinWidthKey);
+
+			var visibleBounds = DXamlCore.Current.GetVisibleContentBoundsForElement(this);
 
 			templateSettingsConcrete.FlyoutContentMinWidth = Math.Min(visibleBounds.Width, flyoutContentMinWidth);
 		}

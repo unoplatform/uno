@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Uno.UI.Helpers.WinUI;
 using Uno.UI.Xaml.Controls;
@@ -105,6 +106,39 @@ namespace DirectUI
 
 			// TODO Uno: Not needed now.
 			// OnUWPWindowSizeChanged();
+		}
+
+		// MUX Reference DXamlCore.cpp, tag winui3/release/2.7.2, lines 4641-4689
+		// ContentBounds are visible bounds or XamlIslandRoot bounds if Xaml is hosted in island mode
+		internal Rect GetVisibleContentBoundsForElement(DependencyObject? dependencyObject)
+			=> GetVisibleContentBoundsForElement(ignoreIHM: false, inDesktopCoordinates: false, dependencyObject);
+
+		internal Rect GetVisibleContentBoundsForElement(bool ignoreIHM, bool inDesktopCoordinates, DependencyObject? dependencyObject)
+		{
+			if (TryGetXamlIslandBoundsForElement(dependencyObject, out var bounds))
+			{
+				return bounds;
+			}
+
+			// TODO Uno: ignoreIHM and inDesktopCoordinates (UWPWindowImpl::GetVisibleBounds) are not supported for the CoreWindow root.
+			return VisualTree.GetForElement(dependencyObject)?.VisibleBounds ?? default;
+		}
+
+		// Returns the XamlIslandRoot bounds if Xaml is in XamlIslandRoot host mode. Some elements such as connected animations
+		// will always have a non-XamlIslandRoot root and will never have XamlIslandRoot bounds.
+		private static bool TryGetXamlIslandBoundsForElement(DependencyObject? dependencyObject, out Rect value)
+		{
+			var xamlIslandRoot = VisualTree.GetXamlIslandRootForElement(dependencyObject);
+			if (xamlIslandRoot is not null)
+			{
+				var size = xamlIslandRoot.GetSize();
+				value = new Rect(0, 0, size.Width, size.Height);
+
+				return true;
+			}
+
+			value = default;
+			return false;
 		}
 
 		internal static bool IsWinRTDndOperationInProgress() => false; // TODO Uno: Not implemented for now
