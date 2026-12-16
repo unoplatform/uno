@@ -65,7 +65,7 @@ public class Given_BrowserPointerInputSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
 	public async Task When_Wheel_Not_Handled_Then_Default_Not_Prevented()
 	{
@@ -78,7 +78,7 @@ public class Given_BrowserPointerInputSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
 	public async Task When_Wheel_Handled_Then_Default_Prevented()
 	{
@@ -96,7 +96,7 @@ public class Given_BrowserPointerInputSource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
 	[DataRow(true, false, DisplayName = "Browser zoom enabled => ctrl+wheel zooms the page")]
 	[DataRow(false, true, DisplayName = "Browser zoom disabled => ctrl+wheel is blocked")]
