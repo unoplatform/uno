@@ -95,8 +95,7 @@ partial class AdaptiveTrigger
 					}
 
 					// Replace rather than mutate: GetEffectiveWindowSizeOverride reads lock-free.
-					_scopedWindowSizeOverrides.Remove(assemblyLoadContext);
-					_scopedWindowSizeOverrides.Add(assemblyLoadContext, new ScopedSizeOverride(newSize));
+					_scopedWindowSizeOverrides.AddOrUpdate(assemblyLoadContext, new ScopedSizeOverride(newSize));
 				}
 				else
 				{
@@ -148,23 +147,37 @@ partial class AdaptiveTrigger
 				$"Window-size override {(size is { } s ? $"set to {s}" : "cleared")} for ALC '{assemblyLoadContext.Name}'");
 		}
 
-		WindowSizeOverrideChanged?.Invoke(null, EventArgs.Empty);
+		if (global::Uno.UI.Dispatching.NativeDispatcher.Main.HasThreadAccess)
+		{
+			WindowSizeOverrideChanged?.Invoke(null, EventArgs.Empty);
+		}
+		else
+		{
+			if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Warning))
+			{
+				typeof(AdaptiveTrigger).Log().Warn("SetWindowSizeOverride was called off the UI thread; triggers are re-evaluated on the UI thread instead.");
+			}
+
+			RaiseWindowSizeOverrideChangedOnUIThread();
+		}
 	}
 
 	/// <summary>
-	/// Removes scoped overrides whose ALC is unloading. Called from <c>Application.CleanupNonDefaultAlcCaches</c>
-	/// during ALC teardown, as a backstop to the per-ALC <c>Unloading</c> subscription.
+	/// Removes the scoped override of <paramref name="dyingAlc"/> or, when it is unknown, those of every
+	/// unloading ALC. Called from <c>Application.CleanupNonDefaultAlcCaches</c> during guest teardown, as a
+	/// backstop to the per-ALC <c>Unloading</c> subscription.
 	/// </summary>
-	internal static void ClearScopedWindowSizeOverridesForNonDefaultAlc()
+	internal static void ClearScopedWindowSizeOverridesForNonDefaultAlc(AssemblyLoadContext? dyingAlc)
 	{
 		List<AssemblyLoadContext>? toRemove = null;
 		lock (_scopedOverridesGate)
 		{
 			foreach (var (alc, _) in _scopedWindowSizeOverrides)
 			{
-				// Only strip dying contexts: another guest app may still be live with its own override.
-				// Leak-safe either way — the table is weakly keyed, so a missed entry cannot pin the ALC.
-				if (AlcStateHelper.IsUnloadInitiated(alc, valueIfUnknown: false))
+				// Never strip a live sibling guest's override.
+				if (dyingAlc is not null
+					? ReferenceEquals(alc, dyingAlc)
+					: AlcStateHelper.IsUnloadInitiated(alc, valueIfUnknown: false))
 				{
 					(toRemove ??= new()).Add(alc);
 				}
@@ -232,7 +245,7 @@ partial class AdaptiveTrigger
 			// can run on an arbitrary or finalizer thread.
 			RaiseWindowSizeOverrideChangedOnUIThread();
 		}
-		catch (Exception ex) when (!IsFatalException(ex))
+		catch (Exception ex) when (ex is not OutOfMemoryException)
 		{
 			if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Warning))
 			{
@@ -251,7 +264,7 @@ partial class AdaptiveTrigger
 			{
 				WindowSizeOverrideChanged?.Invoke(null, EventArgs.Empty);
 			}
-			catch (Exception ex) when (!IsFatalException(ex))
+			catch (Exception ex) when (ex is not OutOfMemoryException)
 			{
 				if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Warning))
 				{
@@ -269,11 +282,6 @@ partial class AdaptiveTrigger
 			global::Uno.UI.Dispatching.NativeDispatcher.Main.Enqueue(static () => RaiseChanged());
 		}
 	}
-
-	// Runtime-fatal exceptions must not be swallowed by the containment above: the process is not
-	// in a state where continuing is meaningful.
-	private static bool IsFatalException(Exception exception)
-		=> exception is OutOfMemoryException or StackOverflowException or AccessViolationException;
 
 	// Invoked under _scopedOverridesGate.
 	private static void RecomputeHasScopedOverrides()
@@ -328,7 +336,15 @@ partial class AdaptiveTrigger
 			{
 				_ownerAlcCache = _sharedAlcWeakReferences.GetValue(alc, static a => new WeakReference<AssemblyLoadContext>(a));
 
-				if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Trace))
+				if (!_scopedWindowSizeOverrides.TryGetValue(alc, out _))
+				{
+					if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Debug))
+					{
+						typeof(AdaptiveTrigger).Log().Debug(
+							$"AdaptiveTrigger attributed to ALC '{alc.Name}' via ancestor '{node.GetType().Name}', which has no scoped window-size override; the global override applies");
+					}
+				}
+				else if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Trace))
 				{
 					typeof(AdaptiveTrigger).Log().Trace($"AdaptiveTrigger attributed to ALC '{alc.Name}' via ancestor '{node.GetType().Name}'");
 				}
@@ -339,9 +355,9 @@ partial class AdaptiveTrigger
 
 		_ownerAlcCache = _noSecondaryAlc;
 
-		if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Debug))
+		if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Trace))
 		{
-			typeof(AdaptiveTrigger).Log().Debug(
+			typeof(AdaptiveTrigger).Log().Trace(
 				"AdaptiveTrigger has no ancestor typed in a non-default AssemblyLoadContext; scoped window-size overrides will not apply to it");
 		}
 
