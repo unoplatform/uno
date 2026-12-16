@@ -1159,6 +1159,12 @@ internal sealed partial class TextBoxCore
 		{
 			var clipboardRangeToBePasted = Math.Max(0, Math.Min(clipboardText.Length, MaxLength - (text.Length - selectionLength)));
 			adjustedClipboardText = clipboardText[..clipboardRangeToBePasted];
+
+			if (clipboardRangeToBePasted < clipboardText.Length)
+			{
+				// The rich edit also sends EN_MAXTEXT when it truncates an insertion.
+				RaiseMaxCharacterCountReached();
+			}
 		}
 
 		var currentText = string.Concat(text.AsSpan(0, selectionStart), adjustedClipboardText, text.AsSpan(selectionStart + selectionLength));
