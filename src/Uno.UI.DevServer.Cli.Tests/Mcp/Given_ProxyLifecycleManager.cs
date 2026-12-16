@@ -56,7 +56,7 @@ public class Given_ProxyLifecycleManager
 				CandidateSolutions = [],
 			});
 
-			await InvokeSetRootsAsync(subject, [$"file:///{root.Replace('\\', '/')}"]);
+			await InvokeSetRootsAsync(subject, [new Uri(root).AbsoluteUri]);
 			finder.CallCount.Should().Be(1);
 
 			await subject.SelectSolutionAsync(solutionB);
@@ -101,7 +101,7 @@ public class Given_ProxyLifecycleManager
 				CandidateSolutions = [],
 			});
 
-			await InvokeSetRootsAsync(subject, [$"file:///{root.Replace('\\', '/')}"]);
+			await InvokeSetRootsAsync(subject, [new Uri(root).AbsoluteUri]);
 			finder.CallCount.Should().Be(1);
 
 			SetPrivateField(subject, "_workspaceMutationGeneration", 1);

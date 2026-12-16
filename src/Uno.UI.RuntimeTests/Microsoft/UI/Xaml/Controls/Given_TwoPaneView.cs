@@ -47,4 +47,38 @@ public partial class Given_TwoPaneView
 		Assert.IsNotNull(SUT.Pane1ScrollViewer);
 		Assert.IsNotNull(SUT.Pane2ScrollViewer);
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	public async Task When_Reloaded_Still_Handles_XamlRoot_Changed()
+	{
+		var SUT = new TwoPaneView { Width = 400, Height = 400, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+		var simulatedWindow = new Grid { Name = "SimulatedWindow", Width = 700, Height = 400, Children = { SUT } };
+
+		TestServices.WindowHelper.WindowContent = simulatedWindow;
+		await TestServices.WindowHelper.WaitForLoaded(SUT);
+		Assert.AreEqual(TwoPaneViewMode.SinglePane, SUT.Mode);
+
+		TestServices.WindowHelper.WindowContent = null;
+		await TestServices.WindowHelper.WaitForIdle();
+		TestServices.WindowHelper.WindowContent = simulatedWindow;
+		await TestServices.WindowHelper.WaitForLoaded(SUT);
+
+		DisplayRegionHelperTestApi.SimulateDisplayRegions = true;
+		DisplayRegionHelperTestApi.SimulateMode = TwoPaneViewMode.Wide;
+		try
+		{
+			// The control spans the simulated split, so a XamlRoot change must switch it to wide mode.
+			SUT.XamlRoot.RaiseChangedEvent();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(TwoPaneViewMode.Wide, SUT.Mode);
+		}
+		finally
+		{
+			DisplayRegionHelperTestApi.SimulateDisplayRegions = false;
+			DisplayRegionHelperTestApi.SimulateMode = TwoPaneViewMode.SinglePane;
+		}
+	}
+#endif
 }

@@ -9,6 +9,7 @@ uid: Uno.Development.HostWebAssemblyApp
   - [Nginx](#nginx)
   - [Apache](#apache)
   - [Subdirectory hosting](#subdirectory-hosting)
+  - [Content Security Policy](#content-security-policy)
 
 Regardless of the web server (or reverse proxy) software used, the support the following Content (MIME) types are always needed:
 
@@ -254,3 +255,15 @@ Here are some steps:
 - Add MIME type `application/pdb .pdb` to IIS
 
 Run `http:localhost/Myapp` for testing
+
+## Content Security Policy
+
+An Uno Platform WebAssembly app runs under a Content Security Policy without `'unsafe-eval'`:
+
+```http
+Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:
+```
+
+- `worker-src blob:` is optional. It lets images decode in Web Workers instead of on the app's main thread.
+- A `default-src 'self'` policy also needs the app's other origins in `connect-src` (images from a URL are downloaded with `fetch`, and fallback fonts come from `https://raw.githubusercontent.com`), `frame-src` (`WebView2`) and `media-src` (`MediaPlayerElement`).
+- APIs that run JavaScript passed as a string need `'unsafe-eval'`: `WebAssemblyRuntime.InvokeJS`, `BrowserHtmlElement.ExecuteJavascript` and `ExecuteJavascriptAsync`, and `WebView2.ExecuteScriptAsync`. An app's own JavaScript can go through [JSImport/JSExport](xref:Uno.Wasm.Bootstrap.JSInterop) instead.

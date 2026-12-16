@@ -57,6 +57,8 @@
 			<_Sha1Replace Include="..\build\nuget\uno.winui.runtime-replace.targets" />
 			<_Sha1Replace Include="..\src\SourceGenerators\Uno.UI.Tasks\AssemblyName.props" />
 			<_Sha1Replace Include="..\src\SourceGenerators\Uno.UI.Tasks\Content\Uno.UI.Tasks*.*" />
+			<!-- The glob above misses it on case-sensitive file systems -->
+			<_Sha1Replace Include="..\src\SourceGenerators\Uno.UI.Tasks\Content\uno.ui.tasks.assets.targets" Exclude="@(_Sha1Replace)" />
 			<_Sha1Replace Include="..\src\Uno.Sdk\**\*" />
 		</ItemGroup>
 

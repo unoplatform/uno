@@ -27,6 +27,9 @@ public partial class Given_NuGetOverrideTasks
 
 	private const string UnrelatedFile = "uno.winui.unrelated.targets";
 
+	// MSBuild turns the backslashes of the lines it writes into slashes on Unix, where both separate paths the same way.
+	private static string Rewritten(string contents) => OperatingSystem.IsWindows() ? contents : contents.Replace('\\', '/');
+
 	[TestMethod]
 	public void When_Package_Targets_Load_Sha_Tasks_Then_They_Are_Switched_To_V0()
 	{
@@ -37,7 +40,7 @@ public partial class Given_NuGetOverrideTasks
 		exitCode.Should().Be(0, output);
 		foreach (var file in BoundFiles)
 		{
-			package.Read(file).TrimEnd().Should().Be(package.Original(file).Replace(Sha, LocalSuffix).TrimEnd(), file);
+			package.Read(file).TrimEnd().Should().Be(Rewritten(package.Original(file).Replace(Sha, LocalSuffix)).TrimEnd(), file);
 		}
 
 		package.Read(UnrelatedFile).Should().Be(package.Original(UnrelatedFile), "files without the SHA are not rewritten");
@@ -54,7 +57,7 @@ public partial class Given_NuGetOverrideTasks
 		exitCode.Should().Be(0, output);
 		foreach (var file in package.Files)
 		{
-			package.Read(file).TrimEnd().Should().Be(package.Original(file).Replace(packageSha, LocalSuffix).TrimEnd(), file);
+			package.Read(file).TrimEnd().Should().Be(Rewritten(package.Original(file).Replace(packageSha, LocalSuffix)).TrimEnd(), file);
 		}
 	}
 
@@ -112,7 +115,7 @@ public partial class Given_NuGetOverrideTasks
 		exitCode.Should().Be(0, output);
 		foreach (var file in BoundFiles)
 		{
-			package.Read(file).TrimEnd().Should().Be(package.Original(file).Replace(Sha, LocalSuffix).TrimEnd(), file);
+			package.Read(file).TrimEnd().Should().Be(Rewritten(package.Original(file).Replace(Sha, LocalSuffix)).TrimEnd(), file);
 		}
 	}
 
@@ -160,7 +163,7 @@ public partial class Given_NuGetOverrideTasks
 		package.TasksFiles().Should().BeEquivalentTo(ScratchPackage.TasksFilesFor(LocalSuffix));
 		foreach (var file in BoundFiles)
 		{
-			package.Read(file).TrimEnd().Should().Be(package.Original(file).Replace(Sha, LocalSuffix).TrimEnd(), file);
+			package.Read(file).TrimEnd().Should().Be(Rewritten(package.Original(file).Replace(Sha, LocalSuffix)).TrimEnd(), file);
 		}
 
 		var copied = output.IndexOf($"Uno.UI.Tasks.{LocalSuffix}.dll\"", StringComparison.Ordinal);
@@ -216,7 +219,7 @@ public partial class Given_NuGetOverrideTasks
 		package.TasksFiles().Should().BeEquivalentTo(ScratchPackage.TasksFilesFor(OtherSha));
 		foreach (var file in BoundFiles)
 		{
-			package.Read(file).TrimEnd().Should().Be(package.Original(file).Replace(Sha, OtherSha).TrimEnd(), file);
+			package.Read(file).TrimEnd().Should().Be(Rewritten(package.Original(file).Replace(Sha, OtherSha)).TrimEnd(), file);
 		}
 	}
 

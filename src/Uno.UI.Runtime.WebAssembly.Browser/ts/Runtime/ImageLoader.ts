@@ -53,39 +53,100 @@ onmessage = async (e) => {
 		// and canvas, so creating them all up front costs every app memory whether or not it decodes an image.
 		static maxWorkers = Math.max(1, navigator.hardwareConcurrency || 1);
 		static workerCount = 0;
+		// Set once a worker fails to start (e.g. a Content-Security-Policy that blocks blob: workers): from then on
+		// every load reports it at once, and the caller decodes on the .NET side instead.
+		static workersUnavailable = false;
+		static readonly workersUnavailableResponse = { error: "The image decoding worker could not start.", workersUnavailable: true };
 		static availableWorkers: Worker[] = [];
 		static pendingJobs = new Array<(worker: Worker) => void>();
 		static sequenceNumber = 0;
 		static pendingPromiseResolvers = new Map<Number, (value: (PromiseLike<object> | object)) => void>();
 
-		private static createWorker(): Worker {
-			ImageLoader.workerCount++;
-			const worker = new Worker(ImageLoader.workerScriptUrl);
-			const listener = (ev: MessageEvent) => {
-				const promiseResolver = ImageLoader.pendingPromiseResolvers.get(ev.data.seqNo);
-				ImageLoader.pendingPromiseResolvers.delete(ev.data.seqNo);
-				promiseResolver(ev.data.response);
-				if (ImageLoader.pendingJobs.length == 0) {
-					ImageLoader.availableWorkers.push(worker);
-				} else {
-					const job = ImageLoader.pendingJobs.pop();
-					(<any>window).setImmediate(() => job(worker));
-				}
+		private static createWorker(): Worker | null {
+			let worker: Worker;
+			try {
+				worker = new Worker(ImageLoader.workerScriptUrl);
+			} catch {
+				// Thrown at once where the page may not create workers at all (e.g. a sandboxed frame).
+				ImageLoader.onWorkersUnavailable();
+				return null;
 			}
-			worker.addEventListener("message", listener);
+
+			ImageLoader.workerCount++;
+			let answered = false;
+			// Decode errors are posted back as messages, so an error event before the first answer means the worker
+			// never started; the page won't start any other one either.
+			worker.addEventListener("error", () => {
+				if (!answered) {
+					ImageLoader.onWorkersUnavailable();
+				}
+			});
+			worker.addEventListener("message", (ev: MessageEvent) => {
+				answered = true;
+				ImageLoader.settle(ev.data.seqNo, ev.data.response);
+				ImageLoader.release(worker);
+			});
 			return worker;
 		}
 
+		private static settle(seqNo: number, response: object) {
+			const resolve = ImageLoader.pendingPromiseResolvers.get(seqNo);
+			ImageLoader.pendingPromiseResolvers.delete(seqNo);
+			// Absent when the workers failed meanwhile: that load was already answered.
+			resolve?.(response);
+		}
+
+		private static release(worker: Worker) {
+			if (ImageLoader.workersUnavailable) {
+				return;
+			}
+
+			if (ImageLoader.pendingJobs.length == 0) {
+				ImageLoader.availableWorkers.push(worker);
+			} else {
+				const job = ImageLoader.pendingJobs.pop();
+				(<any>window).setImmediate(() => job(worker));
+			}
+		}
+
+		private static post(worker: Worker, array: Uint8Array, seqNo: number) {
+			try {
+				worker.postMessage([array, seqNo], [array.buffer]);
+			} catch (e) {
+				// Fails this image only: the caller decodes it on the .NET side, and the worker stays in use.
+				ImageLoader.settle(seqNo, { error: String(e) });
+				ImageLoader.release(worker);
+			}
+		}
+
+		private static onWorkersUnavailable() {
+			ImageLoader.workersUnavailable = true;
+			const resolvers = Array.from(ImageLoader.pendingPromiseResolvers.values());
+			ImageLoader.pendingPromiseResolvers.clear();
+			ImageLoader.pendingJobs.length = 0;
+			ImageLoader.availableWorkers.length = 0;
+			for (const resolve of resolvers) {
+				resolve(ImageLoader.workersUnavailableResponse);
+			}
+		}
+
 		public static loadFromArray(array: Uint8Array): Promise<object> {
+			if (ImageLoader.workersUnavailable) {
+				return Promise.resolve(ImageLoader.workersUnavailableResponse);
+			}
+
 			const seqNo = ++ImageLoader.sequenceNumber;
 			return new Promise<object>((resolve) => {
 				ImageLoader.pendingPromiseResolvers.set(seqNo, resolve);
 				if (ImageLoader.availableWorkers.length != 0) {
-					ImageLoader.availableWorkers.pop().postMessage([array, seqNo], [array.buffer]);
+					ImageLoader.post(ImageLoader.availableWorkers.pop(), array, seqNo);
 				} else if (ImageLoader.workerCount < ImageLoader.maxWorkers) {
-					ImageLoader.createWorker().postMessage([array, seqNo], [array.buffer]);
+					const worker = ImageLoader.createWorker();
+					if (worker) {
+						ImageLoader.post(worker, array, seqNo);
+					}
 				} else {
-					ImageLoader.pendingJobs.push(worker => worker.postMessage([array, seqNo], [array.buffer]));
+					ImageLoader.pendingJobs.push(worker => ImageLoader.post(worker, array, seqNo));
 				}
 			});
 		}

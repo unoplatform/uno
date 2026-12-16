@@ -1023,4 +1023,61 @@ public class Given_Window
 		}
 #endif
 	}
+
+#if HAS_UNO
+	[TestMethod]
+	[RunsOnUIThread]
+	[DataRow(0d)]
+	[DataRow(20d)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Islands)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26666")]
+	public async Task When_Native_Bounds_Change_Then_Events_See_New_Bounds_And_VisibleBounds(double inset)
+	{
+		var window = TestServices.WindowHelper.CurrentTestWindow;
+		var wrapper = (NativeWindowWrapperBase)window.NativeWrapper;
+		var xamlRoot = TestServices.WindowHelper.XamlRoot;
+		var applicationView = global::Windows.UI.ViewManagement.ApplicationView.GetForWindowId(window.AppWindow.Id);
+
+		var previousBounds = wrapper.Bounds;
+		var previousVisibleBounds = wrapper.VisibleBounds;
+
+		// A rotation on a phone: the size changes, and the visible bounds exclude the new safe area.
+		var bounds = new global::Windows.Foundation.Rect(0, 0, previousBounds.Width - 40, previousBounds.Height - 30);
+		var visibleBounds = new global::Windows.Foundation.Rect(inset, inset, bounds.Width - 2 * inset, bounds.Height - 2 * inset);
+		var expected = $"Window.Bounds={bounds} XamlRoot.Size={bounds.Size} VisibleBounds={visibleBounds}";
+
+		var observed = new System.Collections.Generic.List<(string Event, string State)>();
+		void Observe(string eventName)
+			=> observed.Add((eventName, $"Window.Bounds={window.Bounds} XamlRoot.Size={xamlRoot.Size} VisibleBounds={applicationView.VisibleBounds}"));
+		void OnVisibleBoundsChanged(global::Windows.UI.ViewManagement.ApplicationView sender, object args) => Observe("ApplicationView.VisibleBoundsChanged");
+		void OnSizeChanged(object sender, WindowSizeChangedEventArgs args) => Observe("Window.SizeChanged");
+		void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Observe("XamlRoot.Changed");
+
+		applicationView.VisibleBoundsChanged += OnVisibleBoundsChanged;
+		window.SizeChanged += OnSizeChanged;
+		xamlRoot.Changed += OnXamlRootChanged;
+		try
+		{
+			wrapper.SetBoundsAndVisibleBounds(bounds, visibleBounds);
+		}
+		finally
+		{
+			applicationView.VisibleBoundsChanged -= OnVisibleBoundsChanged;
+			window.SizeChanged -= OnSizeChanged;
+			xamlRoot.Changed -= OnXamlRootChanged;
+
+			wrapper.SetBoundsAndVisibleBounds(previousBounds, previousVisibleBounds);
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+
+		CollectionAssert.IsSubsetOf(
+			new[] { "ApplicationView.VisibleBoundsChanged", "Window.SizeChanged", "XamlRoot.Changed" },
+			observed.ConvertAll(o => o.Event));
+
+		foreach (var (eventName, state) in observed)
+		{
+			Assert.AreEqual(expected, state, $"In {eventName}");
+		}
+	}
+#endif
 }
