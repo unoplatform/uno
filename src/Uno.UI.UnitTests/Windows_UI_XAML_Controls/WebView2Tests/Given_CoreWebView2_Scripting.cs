@@ -159,6 +159,31 @@ public class Given_CoreWebView2_Scripting
 	}
 
 	[TestMethod]
+	public void When_Closed_DOMContentLoaded_Is_Not_Raised()
+	{
+		var core = new CoreWebView2(new FakeOwner());
+		var count = 0;
+		core.DOMContentLoaded += (s, e) => count++;
+
+		core.Close();
+		core.RaiseDOMContentLoaded();
+
+		Assert.AreEqual(0, count);
+	}
+
+	[TestMethod]
+	public async Task When_Closed_Scripts_Fail()
+	{
+		var core = new CoreWebView2(new FakeOwner());
+		var pending = core.AddScriptToExecuteOnDocumentCreatedAsync("1").AsTask();
+
+		core.Close();
+
+		await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => pending);
+		Assert.ThrowsExactly<ObjectDisposedException>(() => core.AddScriptToExecuteOnDocumentCreatedAsync("2"));
+	}
+
+	[TestMethod]
 	public void When_WebMessage_Has_Source()
 	{
 		var core = new CoreWebView2(new FakeOwner());
