@@ -1,0 +1,35 @@
+{
+  "id": "personpicture",
+  "title": "PersonPicture",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "controls/dev/PersonPicture"
+    ],
+    "tests": [
+      "controls/dev/PersonPicture/APITests",
+      "controls/dev/PersonPicture/TestUI"
+    ],
+    "strings": "controls/dev/PersonPicture/Strings"
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/PersonPicture"
+    ],
+    "tests": [
+      "src/Uno.UI.RuntimeTests/Microsoft/UI/Xaml/Controls/PersonPicture",
+      "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/PersonPictureTests"
+    ],
+    "strings": "src/Uno.UI/UI/Xaml/Controls/PersonPicture/Strings"
+  },
+  "mirror": [
+    {
+      "upstream": "controls/dev/PersonPicture/PersonPicture.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/PersonPicture.xaml"
+    },
+    {
+      "upstream": "controls/dev/PersonPicture/PersonPicture_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/PersonPicture_themeresources.xaml"
+    }
+  ]
+}

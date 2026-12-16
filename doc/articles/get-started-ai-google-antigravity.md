@@ -85,7 +85,7 @@ cp -r studio/skills/uno-* ~/.gemini/config/skills/
 
 To make the skills available in a single project only, copy them to `.agents/skills/` at the workspace root instead.
 
-Once installed, Antigravity automatically selects the relevant skills as it works on your prompts. For the full skill catalog and other installation options, see [Skills & Plugins](xref:Uno.PlatformStudio.Skills).
+Once installed, Antigravity automatically selects the relevant skills as it works on your prompts. For the full skill catalog and other installation options, see [Use the skills in Cursor and other agents](xref:Uno.PlatformStudio.Plugin.OtherAgents).
 
 ## Next Steps
 

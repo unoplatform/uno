@@ -5,7 +5,7 @@ uid: Uno.Features.WasmMultithreading
 # WebAssembly Multithreading
 
 > [!WARNING]
-> Uno Platform supports WebAssembly multithreading, but the underlying .NET feature is still considered [experimental by Microsoft](https://github.com/dotnet/runtime/blob/main/src/mono/wasm/features.md#multi-threading). Its behavior and its APIs may change between .NET releases, and it is not recommended for production apps yet.
+> Uno Platform supports WebAssembly multithreading, but the underlying .NET feature is still in [preview](https://github.com/dotnet/runtime/blob/main/src/mono/wasm/features.md#multi-threading). Its behavior and its APIs may change between .NET releases, and it is not recommended for production apps yet.
 
 By default, a WebAssembly app runs all of its managed code on the browser's main thread. With multithreading enabled, the .NET runtime uses [web workers](https://developer.mozilla.org/docs/Web/API/Web_Workers_API) and shared memory to run managed threads: `Task.Run`, `Thread`, the thread pool, and blocking synchronization primitives behave as they do on the other targets, and the UI is rendered away from the thread that runs the app's code.
 
@@ -14,23 +14,25 @@ By default, a WebAssembly app runs all of its managed code on the browser's main
 > [!IMPORTANT]
 > Multithreading is supported on `net10.0-browserwasm` only for now. It does not work on `net11.0-browserwasm` at this time.
 
-Set `WasmEnableThreads` in the project of the WebAssembly head:
+Add the `WasmMultithreading` [Uno Feature](xref:Uno.Features.Uno.Sdk#uno-platform-features) to the app's project:
 
 ```xml
-<PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-browserwasm'">
-  <WasmEnableThreads>true</WasmEnableThreads>
-</PropertyGroup>
+<UnoFeatures>
+  WasmMultithreading;
+</UnoFeatures>
 ```
 
-It can also be set for a single build:
+The feature only applies to the WebAssembly target, so it can be listed in a project that also builds for other platforms. The `Uno.Sdk` then sets the `WasmEnableThreads` property for that target. On `net11.0-browserwasm`, the app still builds with multithreading enabled, but does not work at this time, and the build reports the [UNOB0038](xref:Build.Solution.error-codes#unob0038-webassembly-multithreading-does-not-work-on-this-target-framework-yet) warning.
+
+To turn multithreading off without removing the feature, for a target framework or for a single build, set `WasmEnableThreads` to `false`:
 
 ```bash
-dotnet publish -c Release -f net10.0-browserwasm -p:WasmEnableThreads=true
+dotnet publish -c Release -f net10.0-browserwasm -p:WasmEnableThreads=false
 ```
 
 The `wasm-tools` workload of the targeted .NET version must be installed, as the runtime is relinked for threading.
 
-When the property is set, the Uno Platform build also:
+When multithreading is enabled, the Uno Platform build also:
 
 - deploys the script of the render worker (`render-worker.js`) next to the app;
 - sets `MONO_INTERPRETER_OPTIONS=-ssa`, which turns off SSA optimizations of the .NET interpreter that hang multithreaded apps on .NET 10 (see [dotnet/runtime#122529](https://github.com/dotnet/runtime/issues/122529)).

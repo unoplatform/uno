@@ -18,7 +18,7 @@ Write-Summary ''
 $number = $plan.Number
 if ($plan.Action -in 'create', 'update') {
 	$title = Format-StatusTitle @($plan.Breaks + $plan.Lingering)
-	$body = Format-StatusBody -Breaks $plan.Breaks -Intermittent $plan.Intermittent -Lingering $plan.Lingering -Attempted $plan.Attempted -Builds @($state.builds) -RunUrl $runUrl
+	$body = Format-StatusBody -Breaks $plan.Breaks -Intermittent $plan.Intermittent -Lingering $plan.Lingering -Folded $plan.Folded -Attempted $plan.Attempted -Builds @($state.builds) -RunUrl $runUrl
 }
 
 if ($DryRun) {

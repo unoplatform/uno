@@ -29,7 +29,7 @@ public class Given_CompositionGeometry
 	// the expression threw "Unable to get property 'Size'".
 	[TestMethod]
 	// WinUI evaluates expressions in the compositor process, so the animated Offset isn't readable back.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Rectangle_Size_Referenced_By_Expression()
 	{
 		var compositor = await GetCompositorAsync();
