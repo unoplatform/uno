@@ -114,6 +114,7 @@ The new version is stored only after the handler completes. If the app stops whi
 
 - Keys and container names are case-sensitive. Windows ignores their case.
 - A container name cannot contain a backslash. Windows reads it as a separator and creates a container for each part.
+- A backslash in a setting key is part of the key. Windows reads it as a container path, so `Values["a\b"]` stores the setting `b` in the container `a`.
 - `MapChanged` is raised with the change and the key when a setting is added, changed or removed. Windows raises it without arguments.
 - A setting whose stored value cannot be read back keeps its key and reads as `null`.
 - Windows rejects a setting name of 255 characters or more, and limits a setting to 8 KB, a composite value to 64 KB, and containers to 32 levels. Uno Platform does not apply these limits, but the stores of some platforms have limits of their own, described below. Stay within the Windows limits if your app also runs on Windows.
