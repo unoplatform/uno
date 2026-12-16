@@ -20,6 +20,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private WeakReference<DependencyObject> _targetElement;
 		private BindingPath _propertyInfo;
 		private List<ITimelineListener> _timelineListeners = new();
+		private int _listenerRegistrationCount;
 		private List<EventHandler<object>> _completedHandlers;
 
 		// MUX Reference: CTimeManager::Get/SetAnimationOnProperty, keyed by the leaf object + property name.
@@ -116,19 +117,30 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 
 		void ITimeline.RegisterListener(ITimelineListener listener)
-			=> _timelineListeners.Add(listener);
+		{
+			_listenerRegistrationCount++;
+			_timelineListeners.Add(listener);
+		}
 
 		void ITimeline.UnregisterListener(ITimelineListener listener)
 			=> _timelineListeners.Remove(listener);
 
 		protected void OnCompleted()
 		{
+			var registrationCount = _listenerRegistrationCount;
+
 			if (_completedHandlers != null)
 			{
 				for (int i = 0; i < _completedHandlers.Count; i++)
 				{
 					_completedHandlers[i].Invoke(this, null);
 				}
+			}
+
+			if (registrationCount != _listenerRegistrationCount)
+			{
+				// A handler restarted the parent storyboard, which now waits for the end of the new run.
+				return;
 			}
 
 			for (var i = 0; i < _timelineListeners.Count; i++)
