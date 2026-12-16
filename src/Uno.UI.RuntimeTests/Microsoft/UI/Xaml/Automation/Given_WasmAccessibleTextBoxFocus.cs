@@ -85,6 +85,39 @@ public class Given_WasmAccessibleTextBoxFocus
 	}
 
 	[TestMethod]
+	public async Task When_Options_Change_Before_Entry_Starts_Then_Previous_TextBox_Keeps_Its_Own()
+	{
+		var first = new TextBox { InputScope = CreateInputScope(InputScopeNameValue.Number) };
+		var second = new TextBox();
+		await LoadAsync(second, new StackPanel { Children = { first, second } });
+
+		first.Focus(FocusState.Keyboard);
+		await SettleAsync();
+		Assert.AreEqual("numeric", GetSemanticAttribute(first, "inputmode"));
+
+		// FocusState changes before the text entry moves to the second TextBox.
+		second.RegisterPropertyChangedCallback(UIElement.FocusStateProperty, (_, _) => second.InputScope = CreateInputScope(InputScopeNameValue.EmailSmtpAddress));
+		second.Focus(FocusState.Keyboard);
+		await SettleAsync();
+
+		Assert.AreEqual("email", GetSemanticAttribute(second, "inputmode"));
+		Assert.AreEqual("numeric", GetSemanticAttribute(first, "inputmode"), "The TextBox that lost focus should keep its own keyboard layout.");
+	}
+
+	[TestMethod]
+	public async Task When_Semantic_Node_Is_Not_A_Text_Input_Then_TextBox_Edits_Through_Shared_Input()
+	{
+		var (textBox, log) = await LoadAsync<TextBox>(new CustomPeerTextBox { Text = "hello" });
+		Assert.AreEqual("div", GetSemanticElementTagName(textBox), "The custom peer should give the TextBox a generic semantic node.");
+
+		textBox.Focus(FocusState.Keyboard);
+		await SettleAsync();
+
+		Assert.AreEqual("uno-input", GetActiveElementId(), "Typing needs an editable element to go to.");
+		CollectionAssert.AreEqual(new[] { "GotFocus" }, log, string.Join(", ", log));
+	}
+
+	[TestMethod]
 	public async Task When_Semantic_Input_Focused_By_Browser_Then_TextBox_Gets_Focus_Once()
 	{
 		var (textBox, log) = await LoadAsync(new TextBox { Text = "hello" });
@@ -142,6 +175,16 @@ public class Given_WasmAccessibleTextBoxFocus
 
 		CollectionAssert.AreEqual(new[] { "GotFocus" }, log, $"{string.Join(", ", log)} (browser raised focus: {raised})");
 		Assert.AreSame(inner, FocusManager.GetFocusedElement(inner.XamlRoot), "The echo should not move focus onto the outer button.");
+	}
+
+	private partial class CustomPeerTextBox : TextBox
+	{
+		protected override AutomationPeer OnCreateAutomationPeer() => new CustomPeer(this);
+
+		private partial class CustomPeer(TextBox owner) : TextBoxAutomationPeer(owner)
+		{
+			protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+		}
 	}
 
 	private static InputScope CreateInputScope(InputScopeNameValue nameValue)
