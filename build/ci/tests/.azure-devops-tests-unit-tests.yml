@@ -56,8 +56,25 @@ jobs:
       dotnet build src/Uno.UI-UnitTests-only.slnf -c Release -p:GeneratePackageOnBuild=false -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)/unit-tests-build-$(XAML_FLAVOR_BUILD).binlog
     displayName: Build unit tests solution filter
 
-  - script: |
-      dotnet test --solution src/Uno.UI-UnitTests-only.slnf -c Release -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)/unit-tests-run-$(XAML_FLAVOR_BUILD).binlog --no-build --no-progress --report-trx --results-directory $(Build.SourcesDirectory)/artifacts/TestResults
+  # Exit code 2 means that tests failed. Once each one is annotated, the step fails through task.complete:
+  # a non-zero exit would add a "Bash exited with code '2'" error to the GitHub check. Any other code, such
+  # as a crashed test host, is kept.
+  - bash: |
+      resultsDirectory="$(Build.SourcesDirectory)/artifacts/TestResults"
+      dotnet test --solution src/Uno.UI-UnitTests-only.slnf -c Release -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true -bl:$(build.artifactstagingdirectory)/unit-tests-run-$(XAML_FLAVOR_BUILD).binlog --no-build --no-progress --report-trx --results-directory "$resultsDirectory"
+      exitCode=$?
+      if [ $exitCode -eq 0 ]; then
+        exit 0
+      fi
+
+      dotnet run --project src/Uno.NUnitTransformTool -- report-trx "$resultsDirectory"
+      reported=$?
+      if [ $exitCode -eq 2 ] && [ $reported -eq 0 ]; then
+        echo "##vso[task.complete result=Failed;]Failed tests"
+        exit 0
+      fi
+
+      exit $exitCode
     displayName: Run unit tests
 
   - task: PublishTestResults@2
