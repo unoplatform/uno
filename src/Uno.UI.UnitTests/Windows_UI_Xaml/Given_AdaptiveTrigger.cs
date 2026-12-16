@@ -676,6 +676,41 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 			group.CurrentState.Should().Be(state);
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
+		public void When_ScopedOverride_StateHandlerThrows_OtherTriggersStillUpdate()
+		{
+			Window.Current.SetWindowSize(new Size(1000, 1000));
+
+			var (alc, guestElement) = CreateCollectibleGuestElement(typeof(ViewLibrary.MyExtBorder));
+
+			var first = new Grid();
+			var second = new Grid();
+			var panel = new StackPanel();
+			panel.Children.Add(first);
+			panel.Children.Add(second);
+			((Border)guestElement).Child = panel;
+			guestElement.ForceLoaded();
+			first.ForceLoaded();
+			second.ForceLoaded();
+
+			var (firstGroup, _) = BuildTriggeredGroup(first);
+			var (secondGroup, secondState) = BuildTriggeredGroup(second);
+			secondGroup.CurrentState.Should().Be(secondState);
+
+			var thrown = 0;
+			firstGroup.CurrentStateChanged += (_, _) =>
+			{
+				thrown++;
+				throw new InvalidOperationException("Guest handler failure");
+			};
+
+			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), alc);
+
+			thrown.Should().Be(1);
+			secondGroup.CurrentState.Should().Be(null);
+		}
+
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
 		private static WeakReference StageScopedOverrideOnCollectibleAlc()
 		{

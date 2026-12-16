@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Uno.Foundation.Logging;
 using Uno.UI.Xaml.Core;
 using Windows.Foundation;
@@ -55,21 +56,25 @@ partial class AdaptiveTrigger
 	/// <summary>
 	/// Overrides the size used by <see cref="AdaptiveTrigger"/>s owned by elements originating from
 	/// <paramref name="assemblyLoadContext"/> — those whose nearest ancestor typed in a non-default
-	/// load context belongs to it. Passing a <c>null</c> size clears that scoped override.
+	/// load context, or set as the content of a window created from one, belongs to it. Passing a
+	/// <c>null</c> size clears that scoped override.
 	/// </summary>
 	/// <remarks>
 	/// Uno-specific host-extensibility hook complementing the global <c>SetWindowSizeOverride(Size?)</c>
 	/// overload: a host that loads a guest app into its own <c>AssemblyLoadContext</c> can simulate a
 	/// form factor for the guest's triggers without affecting its own UI. A scoped override takes
 	/// precedence over the global override for the triggers it applies to; nested contexts resolve
-	/// to the innermost one. Triggers whose ancestry contains no guest-typed element — content built
-	/// solely from shared framework types, including popup and flyout subtrees re-parented under the
-	/// host's popup root — cannot be attributed and fall back to the global override. The association
-	/// is weak: it never keeps a collectible context alive, and is dropped automatically when the
-	/// context unloads. Call it on the UI thread: it synchronously re-evaluates every live trigger.
+	/// to the innermost one. Popup and flyout content belongs to the context of the element that opened
+	/// it. Framework-typed content with no such link to the guest, such as a popup opened with only a
+	/// <c>XamlRoot</c>, falls back to the global override. The association is weak: it never keeps a
+	/// collectible context alive, and is dropped when the guest window closes or the context unloads.
+	/// Setting an override for a context that is already unloading is ignored. Call it on the UI thread:
+	/// it synchronously re-evaluates the context's live triggers, logging any exception they throw.
 	/// </remarks>
 	/// <param name="size">The simulated window size, or <c>null</c> to clear the scoped override.</param>
 	/// <param name="assemblyLoadContext">The load context whose triggers the override applies to.</param>
+	/// <exception cref="ArgumentNullException"><paramref name="assemblyLoadContext"/> is <c>null</c>.</exception>
+	/// <exception cref="ArgumentException"><paramref name="assemblyLoadContext"/> is the default context.</exception>
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	public static void SetWindowSizeOverride(Size? size, AssemblyLoadContext assemblyLoadContext)
 	{
@@ -149,7 +154,7 @@ partial class AdaptiveTrigger
 
 		if (global::Uno.UI.Dispatching.NativeDispatcher.Main.HasThreadAccess)
 		{
-			WindowSizeOverrideChanged?.Invoke(null, EventArgs.Empty);
+			ReevaluateTriggers(assemblyLoadContext);
 		}
 		else
 		{
@@ -256,30 +261,49 @@ partial class AdaptiveTrigger
 
 	private static void RaiseWindowSizeOverrideChangedOnUIThread()
 	{
-		// Contained: when this runs enqueued (or on the finalizer thread), an escaping subscriber
-		// exception would surface as an unhandled dispatcher exception with no ALC-unload context.
-		static void RaiseChanged()
+		if (global::Uno.UI.Dispatching.NativeDispatcher.Main.HasThreadAccess)
 		{
+			ReevaluateTriggers(scope: null);
+		}
+		else
+		{
+			global::Uno.UI.Dispatching.NativeDispatcher.Main.Enqueue(static () => ReevaluateTriggers(scope: null));
+		}
+	}
+
+	/// <summary>
+	/// Re-evaluates the live triggers owned by <paramref name="scope"/>, or all of them when it is null.
+	/// </summary>
+	private static void ReevaluateTriggers(AssemblyLoadContext? scope)
+	{
+		var count = 0;
+		foreach (var handler in Delegate.EnumerateInvocationList(WindowSizeOverrideChanged))
+		{
+			var trigger = (AdaptiveTrigger)handler.Target!;
+
+			// Isolated per trigger: a state change runs guest code, and one failing guest handler must
+			// neither reach the host nor leave the remaining triggers at a stale size.
 			try
 			{
-				WindowSizeOverrideChanged?.Invoke(null, EventArgs.Empty);
+				if (scope is null || ReferenceEquals(trigger.ResolveOwnerAssemblyLoadContext(), scope))
+				{
+					count++;
+					trigger.UpdateState();
+				}
 			}
 			catch (Exception ex) when (ex is not OutOfMemoryException)
 			{
 				if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Warning))
 				{
-					typeof(AdaptiveTrigger).Log().Warn("Failed to re-evaluate adaptive triggers after a scoped window-size override was dropped", ex);
+					typeof(AdaptiveTrigger).Log().Warn(
+						$"Failed to re-evaluate the AdaptiveTrigger of state '{trigger.Owner?.Name}' after a scoped window-size override changed", ex);
 				}
 			}
 		}
 
-		if (global::Uno.UI.Dispatching.NativeDispatcher.Main.HasThreadAccess)
+		if (scope is not null && typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Debug))
 		{
-			RaiseChanged();
-		}
-		else
-		{
-			global::Uno.UI.Dispatching.NativeDispatcher.Main.Enqueue(static () => RaiseChanged());
+			typeof(AdaptiveTrigger).Log().Debug($"{count} live AdaptiveTrigger(s) belong to ALC '{scope.Name}'");
 		}
 	}
 
@@ -325,14 +349,21 @@ partial class AdaptiveTrigger
 		}
 
 		// Walk up from the trigger (VisualState → VisualStateGroup → owner element → ancestors) to the
-		// nearest node whose type comes from a non-default ALC. The owner element itself is typically a
-		// shared framework type (Grid, Border) from the default ALC, while a hosted guest app's pages
-		// are types loaded in the guest ALC — nearest hit wins so nested hosts resolve to the innermost
-		// guest. Runs once per attach (cached) and only while a scoped override exists.
-		for (var node = (object)this; node is DependencyObject current; node = current.GetParent())
+		// nearest node whose type comes from a non-default ALC, or that is the content of a guest window
+		// (which may be a shared framework type). The owner element itself is typically a shared type
+		// (Grid, Border) from the default ALC, while a hosted guest app's pages are types loaded in the
+		// guest ALC — nearest hit wins so nested hosts resolve to the innermost guest. Runs once per
+		// attach (cached) and only while a scoped override exists.
+		var placementHops = 0;
+		for (DependencyObject? node = this; node is not null; node = GetOwnershipParent(node, ref placementHops))
 		{
-			if (AssemblyLoadContext.GetLoadContext(node.GetType().Assembly) is { } alc
-				&& !ReferenceEquals(alc, AssemblyLoadContext.Default))
+			var alc = AssemblyLoadContext.GetLoadContext(node.GetType().Assembly);
+			if (alc is null || ReferenceEquals(alc, AssemblyLoadContext.Default))
+			{
+				alc = Window.GetSecondaryAlcContentOwner(node);
+			}
+
+			if (alc is not null)
 			{
 				_ownerAlcCache = _sharedAlcWeakReferences.GetValue(alc, static a => new WeakReference<AssemblyLoadContext>(a));
 
@@ -362,5 +393,21 @@ partial class AdaptiveTrigger
 		}
 
 		return null;
+	}
+
+	// Follows logical parents, like theme inheritance does, so popup content leads to the popup rather
+	// than to the host's popup root. A flyout's popup has no parent: continue from its placement target.
+	private static DependencyObject? GetOwnershipParent(DependencyObject node, ref int placementHops)
+	{
+		// Bounds the walk if a popup is placed relative to its own content.
+		const int MaxPlacementHops = 32;
+
+		var parent = node is FrameworkElement element ? element.Parent : node.GetParent() as DependencyObject;
+		if (parent is null && node is Popup popup && placementHops++ < MaxPlacementHops)
+		{
+			parent = popup.PlacementTarget;
+		}
+
+		return parent;
 	}
 }

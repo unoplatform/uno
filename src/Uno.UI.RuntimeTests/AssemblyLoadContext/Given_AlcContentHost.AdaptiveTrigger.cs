@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Private.Infrastructure;
 using Windows.Foundation;
 
@@ -101,6 +102,105 @@ public partial class Given_AlcContentHost
 			AdaptiveTrigger.SetWindowSizeOverride(null);
 		}
 	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
+	public async Task When_ScopedWindowSizeOverride_Then_AppliesToGuestPopup()
+	{
+		var contentHost = await StartSecondaryAlcAppAsync();
+		var (popupContent, group, state) = CreateSimulatedWideContent();
+		var popup = new Popup { Child = popupContent };
+		GetAdaptiveStatePanel(contentHost).Children.Add(popup);
+
+		try
+		{
+			popup.IsOpen = true;
+			await TestServices.WindowHelper.WaitForLoaded(popupContent);
+
+			await AssertFollowsScopedOverride(group, state);
+		}
+		finally
+		{
+			popup.IsOpen = false;
+			AdaptiveTrigger.SetWindowSizeOverride(null, _testAlc!);
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
+	public async Task When_ScopedWindowSizeOverride_Then_AppliesToGuestFlyout()
+	{
+		var contentHost = await StartSecondaryAlcAppAsync();
+		var (flyoutContent, group, state) = CreateSimulatedWideContent();
+		var flyout = new Flyout { Content = flyoutContent };
+
+		try
+		{
+			flyout.ShowAt(GetAdaptiveStatePanel(contentHost));
+			await TestServices.WindowHelper.WaitForLoaded(flyoutContent);
+
+			await AssertFollowsScopedOverride(group, state);
+		}
+		finally
+		{
+			flyout.Hide();
+			AdaptiveTrigger.SetWindowSizeOverride(null, _testAlc!);
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
+	public async Task When_ScopedWindowSizeOverride_Then_AppliesToFrameworkOnlyGuestContent()
+	{
+		var (contentHost, alcWindow) = await StartSecondaryAlcAppWithWindowAsync();
+		var (content, group, state) = CreateSimulatedWideContent();
+
+		try
+		{
+			// No guest-typed element at all: only the guest window identifies the owner.
+			alcWindow.Content = content;
+			await TestServices.WindowHelper.WaitForLoaded(content);
+			Assert.AreSame(content, contentHost.Content, "Pre-condition: the content must be redirected to the host");
+
+			await AssertFollowsScopedOverride(group, state);
+		}
+		finally
+		{
+			AdaptiveTrigger.SetWindowSizeOverride(null, _testAlc!);
+		}
+	}
+
+	private async Task AssertFollowsScopedOverride(VisualStateGroup group, VisualState state)
+	{
+		Assert.IsNull(group.CurrentState, "Pre-condition: the trigger must be inactive under the real window size");
+
+		AdaptiveTrigger.SetWindowSizeOverride(new Size(5000, 5000), _testAlc!);
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual(state, group.CurrentState, "The scoped override must apply to the guest's content");
+
+		AdaptiveTrigger.SetWindowSizeOverride(null, _testAlc!);
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.IsNull(group.CurrentState, "Clearing the scoped override must revert to the real window size");
+	}
+
+	private static (Grid Content, VisualStateGroup Group, VisualState State) CreateSimulatedWideContent()
+	{
+		var state = new VisualState { Name = "simulatedWide" };
+		state.StateTriggers.Add(new AdaptiveTrigger { MinWindowWidth = 4000 });
+		var group = new VisualStateGroup();
+		group.States.Add(state);
+
+		var content = new Grid { Width = 50, Height = 50 };
+		VisualStateManager.SetVisualStateGroups(content, new List<VisualStateGroup> { group });
+
+		return (content, group, state);
+	}
+
+	private static Panel GetAdaptiveStatePanel(Uno.UI.Xaml.Controls.AlcContentHost contentHost)
+		=> (Panel)GetAdaptiveStateProbe(contentHost).Parent;
 
 	private static TextBlock GetAdaptiveStateProbe(Uno.UI.Xaml.Controls.AlcContentHost contentHost)
 	{
