@@ -46,7 +46,7 @@ namespace Uno.UI.Runtime {
 
 		public static exitPictureInPicture(elementId: string) {
 			const videoElement = document.getElementById(elementId) as HTMLVideoElement;
-			if (videoElement && document.fullscreenElement === videoElement) {
+			if (videoElement && (document as any).pictureInPictureElement === videoElement) {
 				// The cast is here because tsc complains about exitPictureInPicture not being present in Document
 				(document as any).exitPictureInPicture();
 			}
