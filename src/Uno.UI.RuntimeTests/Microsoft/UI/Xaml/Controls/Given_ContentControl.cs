@@ -511,6 +511,25 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_Template_Changes_And_UIElement_DataContext_Then_DataContext_Stays_In_Tree()
+		{
+			// An unset Content reads as the DataContext when there's a ContentTemplate.
+			var sut = new ContentControl { ContentTemplate = XamlHelper.LoadXaml<DataTemplate>("<DataTemplate><Border /></DataTemplate>") };
+			var view = new Grid { Width = 50, Height = 50, Children = { sut } };
+			view.DataContext = view;
+			var host = new Border { Child = view };
+
+			await UITestHelper.Load(host);
+
+			sut.Template = CreateContentPresenterTemplate();
+			sut.UpdateLayout();
+
+			Assert.AreSame(host, VisualTreeHelper.GetParent(view));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
 		public async Task When_Template_Changes_And_UIElement_Content_Then_Content_Is_Detached()
 		{
 			var content = new Border();

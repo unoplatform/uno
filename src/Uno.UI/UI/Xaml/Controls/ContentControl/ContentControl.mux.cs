@@ -138,8 +138,9 @@ public partial class ContentControl
 	{
 		// If we're changing the template and the content is a UI element
 		// then we need to ensure that the UI element is not associated with anything
+		// Uno: not the Content getter, which returns the DataContext when Content isn't set.
 		if (e.OldValue != e.NewValue &&
-			Content is UIElement ui &&
+			GetValue(ContentProperty) is UIElement ui &&
 			ui.GetParent() is UIElement parent)
 		{
 			parent.RemoveChild(ui);
