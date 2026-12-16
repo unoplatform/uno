@@ -38,7 +38,8 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 		_input = input;
 #if !HAS_UNO
 		GetCursorPos(out var pt);
-		_currentPosition = new Point(pt.X, pt.Y);
+		var (origin, scale) = GetContentOriginAndScale();
+		_currentPosition = new Point((pt.X - origin.X) / scale, (pt.Y - origin.Y) / scale);
 #endif
 	}
 
@@ -232,7 +233,8 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 			? normalizedTarget
 			: ToNormalizedScreenCoordinates(_currentPosition.X, _currentPosition.Y);
 
-		steps ??= (uint)Math.Min(Math.Max(Math.Abs(normalizedTarget.X - normalizedFrom.X), Math.Abs(normalizedTarget.Y - normalizedFrom.Y)) / 100, 512);
+		// Windows rejects more than 16 items per InjectMouseInput call (E_INVALIDARG).
+		steps ??= (uint)Math.Min(Math.Max(Math.Abs(normalizedTarget.X - normalizedFrom.X), Math.Abs(normalizedTarget.Y - normalizedFrom.Y)) / 100, 16);
 		stepOffsetInMilliseconds ??= 1;
 
 		if (steps is 0)
@@ -376,9 +378,19 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 		{
 			var current = (int)Math.Round(i * stepSize);
 
+#if HAS_UNO
 			yield return isHorizontal
 				? new() { TimeOffsetInMilliseconds = 1, DeltaX = current - prev, MouseOptions = InjectedInputMouseOptions.HWheel }
 				: new() { TimeOffsetInMilliseconds = 1, DeltaY = current - prev, MouseOptions = InjectedInputMouseOptions.Wheel };
+#else
+			// Windows reads the wheel amount from MouseData; DeltaX and DeltaY would move the pointer.
+			yield return new()
+			{
+				TimeOffsetInMilliseconds = 1,
+				MouseData = unchecked((uint)(current - prev)),
+				MouseOptions = isHorizontal ? InjectedInputMouseOptions.HWheel : InjectedInputMouseOptions.Wheel,
+			};
+#endif
 
 			prev = current;
 		}
@@ -389,12 +401,10 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 
 	private static Point ToNormalizedScreenCoordinates(double x, double y)
 	{
-		RECT rect = new();
-		GetWindowRect(WinRT.Interop.WindowNative.GetWindowHandle(TestServices_WindowHelper_CurrentTestWindow), ref rect);
-		var scale = TestServices_WindowHelper_CurrentTestWindow?.Content.XamlRoot.RasterizationScale ?? 1;
+		var (origin, scale) = GetContentOriginAndScale();
 
-		var screenX = rect.Left + x * scale;
-		var screenY = rect.Top + y * scale;
+		var screenX = origin.X + x * scale;
+		var screenY = origin.Y + y * scale;
 
 		var screenWidth = GetSystemMetrics(SM_CXSCREEN);
 		var screenHeight = GetSystemMetrics(SM_CYSCREEN);
@@ -402,6 +412,15 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 		return new Point(
 			screenX / screenWidth * 65535.0,
 			screenY / screenHeight * 65535.0);
+	}
+
+	private static (POINT Origin, double Scale) GetContentOriginAndScale()
+	{
+		// The content starts at the client area, below the title bar.
+		POINT origin = default;
+		ClientToScreen(WinRT.Interop.WindowNative.GetWindowHandle(TestServices_WindowHelper_CurrentTestWindow), ref origin);
+
+		return (origin, TestServices_WindowHelper_CurrentTestWindow?.Content?.XamlRoot?.RasterizationScale ?? 1);
 	}
 
 	private const int SM_CXSCREEN = 0;
@@ -416,22 +435,13 @@ internal partial class Mouse : IInjectedPointer, IDisposable
 
 	[LibraryImport("user32.dll", SetLastError = true)]
 	[return: MarshalAs(UnmanagedType.Bool)]
-	private static partial bool GetWindowRect(IntPtr hWnd, ref RECT lpRect);
+	private static partial bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
 
 	[StructLayout(LayoutKind.Sequential)]
 	private struct POINT
 	{
 		public int X;
 		public int Y;
-	}
-
-	[StructLayout(LayoutKind.Sequential)]
-	private struct RECT
-	{
-		public int Left;
-		public int Top;
-		public int Right;
-		public int Bottom;
 	}
 #endif
 }
