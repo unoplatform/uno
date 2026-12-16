@@ -55,7 +55,7 @@ namespace SamplesApp.Wasm.Windows_UI_Core
 				return;
 			}
 
-			Txt.Text = "Current selection : " + shape.ToString();
+			Txt.Text = "Current selection : " + shape;
 
 			// Window.Current and Window.CoreWindow are null in a WinUI 3 desktop app, the cursor is set per element instead.
 			ProtectedCursor = InputSystemCursor.Create(shape);
