@@ -19,6 +19,13 @@ public class Given_Storyboard
 	// For the waits that span a whole animation, which takes longer than its duration on a busy machine.
 	private const int AnimationTimeoutMS = 5000;
 
+	// TODO Uno: paths set from code need the namespaces that the XAML compiler adds, or the cloned brush is not animated (#23002).
+#if HAS_UNO
+	private const string BackgroundColorPath = "(Microsoft.UI.Xaml.Controls:Border.Background).(Microsoft.UI.Xaml.Media:SolidColorBrush.Color)";
+#else
+	private const string BackgroundColorPath = "(Border.Background).(SolidColorBrush.Color)";
+#endif
+
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24600")]
 	public async Task When_Begin_Again_After_Local_Value_Animated_Value_Wins()
@@ -299,6 +306,291 @@ public class Given_Storyboard
 		{
 			storyboard.Stop();
 		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Property_Taken_Over_Ended_Storyboard_Keeps_New_Value(bool stopExplicitly)
+	{
+		var (target, first) = await CreateFillingChildrenStoryboard(FillBehavior.Stop, TimeSpan.FromSeconds(1));
+		var second = CreateAnimationStoryboard(target, "Width", CreateObjectAnimation(77d));
+		var completed = false;
+		first.Completed += (s, e) => completed = true;
+
+		try
+		{
+			first.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 154) < 0.001);
+
+			second.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 77) < 0.001);
+
+			if (stopExplicitly)
+			{
+				first.Stop();
+			}
+			else
+			{
+				await TestServices.WindowHelper.WaitFor(() => completed, AnimationTimeoutMS);
+			}
+
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(77, target.Width, "Only the storyboard that controls the property may clear it.");
+			Assert.AreEqual(1, target.Opacity, "The property that was not taken over should be released.");
+
+			second.Stop();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(double.NaN, target.Width);
+		}
+		finally
+		{
+			first.Stop();
+			second.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(false, "Opacity")]
+	[DataRow(true, "Opacity")]
+	[DataRow(false, "(UIElement.Opacity)")]
+	public async Task When_Property_Taken_Over_Running_Double_Animation_Stops_Writing(bool useKeyFrames, string secondPath)
+	{
+		var target = new Border { Width = 20, Height = 20 };
+		await UITestHelper.Load(target);
+
+		Timeline running = useKeyFrames
+			? new DoubleAnimationUsingKeyFrames
+			{
+				KeyFrames =
+				{
+					new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = 0.4 },
+					new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromSeconds(30), Value = 0.1 },
+				},
+			}
+			: new DoubleAnimation { From = 0.4, To = 0.1, Duration = TimeSpan.FromSeconds(30) };
+		var first = CreateAnimationStoryboard(target, "Opacity", running);
+		var second = CreateAnimationStoryboard(target, secondPath, CreateObjectAnimation(0.75));
+
+		try
+		{
+			first.Begin();
+			await TestServices.WindowHelper.WaitFor(() => target.Opacity < 0.41);
+
+			second.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Opacity - 0.75) < 0.001);
+			// Let the first animation tick, which it would write on if it still controlled the property.
+			await UITestHelper.WaitForRender(frameCount: 10);
+			Assert.AreEqual(0.75, target.Opacity, "The first animation no longer controls the property.");
+
+			first.Stop();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(0.75, target.Opacity);
+
+			second.Stop();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, target.Opacity);
+		}
+		finally
+		{
+			first.Stop();
+			second.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Property_Taken_Over_Running_Color_Animation_Stops_Writing(bool useKeyFrames)
+	{
+		var target = new Border { Width = 20, Height = 20, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+		await UITestHelper.Load(target);
+
+		Timeline CreateColorAnimation(Windows.UI.Color color, TimeSpan duration) => useKeyFrames
+			? new ColorAnimationUsingKeyFrames
+			{
+				KeyFrames =
+				{
+					new LinearColorKeyFrame { KeyTime = TimeSpan.Zero, Value = color },
+					new LinearColorKeyFrame { KeyTime = duration, Value = color },
+				},
+			}
+			: new ColorAnimation { From = color, To = color, Duration = duration };
+
+		var first = CreateAnimationStoryboard(target, BackgroundColorPath, CreateColorAnimation(Microsoft.UI.Colors.Green, TimeSpan.FromSeconds(30)));
+		var second = CreateAnimationStoryboard(target, BackgroundColorPath, CreateColorAnimation(Microsoft.UI.Colors.Blue, TimeSpan.FromMilliseconds(50)));
+		Windows.UI.Color GetColor() => ((SolidColorBrush)target.Background).Color;
+
+		try
+		{
+			first.Begin();
+			await TestServices.WindowHelper.WaitFor(() => GetColor() == Microsoft.UI.Colors.Green);
+
+			second.Begin();
+			await TestServices.WindowHelper.WaitFor(() => second.GetCurrentState() == ClockState.Filling);
+			// Let the first animation tick, which it would write on if it still controlled the property.
+			await UITestHelper.WaitForRender(frameCount: 10);
+			Assert.AreEqual(Microsoft.UI.Colors.Blue, GetColor(), "The first animation no longer controls the color.");
+
+			first.Stop();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(Microsoft.UI.Colors.Blue, GetColor());
+
+			second.Stop();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(Microsoft.UI.Colors.Red, GetColor());
+		}
+		finally
+		{
+			first.Stop();
+			second.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	public async Task When_Color_KeyFrames_Share_Brush_Both_Animate()
+	{
+		var brush = new SolidColorBrush(Microsoft.UI.Colors.Red);
+		var first = new Border { Width = 20, Height = 20, Background = brush };
+		var second = new Border { Width = 20, Height = 20, Background = brush };
+		await UITestHelper.Load(new StackPanel { Children = { first, second } });
+
+		Storyboard CreateColorStoryboard(Border target, Windows.UI.Color color) => CreateAnimationStoryboard(
+			target,
+			BackgroundColorPath,
+			new ColorAnimationUsingKeyFrames { KeyFrames = { new DiscreteColorKeyFrame { KeyTime = TimeSpan.Zero, Value = color } } });
+		var firstStoryboard = CreateColorStoryboard(first, Microsoft.UI.Colors.Green);
+		var secondStoryboard = CreateColorStoryboard(second, Microsoft.UI.Colors.Blue);
+
+		try
+		{
+			firstStoryboard.Begin();
+			secondStoryboard.Begin();
+			await TestServices.WindowHelper.WaitFor(() => ((SolidColorBrush)second.Background).Color == Microsoft.UI.Colors.Blue);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(Microsoft.UI.Colors.Green, ((SolidColorBrush)first.Background).Color);
+		}
+		finally
+		{
+			firstStoryboard.Stop();
+			secondStoryboard.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Stopped_Right_After_Taking_Over_Value_Is_Released(bool isColor)
+	{
+		var target = new Border { Width = 20, Height = 20, Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+		await UITestHelper.Load(target);
+
+		Storyboard Create(double opacity, Windows.UI.Color color) => isColor
+			? CreateAnimationStoryboard(target, BackgroundColorPath, new ColorAnimationUsingKeyFrames { KeyFrames = { new DiscreteColorKeyFrame { KeyTime = TimeSpan.Zero, Value = color } } })
+			: CreateAnimationStoryboard(target, "Opacity", new DoubleAnimationUsingKeyFrames { KeyFrames = { new DiscreteDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = opacity } } });
+		(double, Windows.UI.Color) GetValues() => (target.Opacity, ((SolidColorBrush)target.Background).Color);
+		var initial = GetValues();
+		var first = Create(0.5, Microsoft.UI.Colors.Green);
+		var second = Create(0.25, Microsoft.UI.Colors.Blue);
+
+		try
+		{
+			first.Begin();
+			await TestServices.WindowHelper.WaitFor(() => GetValues() != initial);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			second.Begin();
+			second.Stop();
+			first.Stop();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(initial, GetValues());
+		}
+		finally
+		{
+			first.Stop();
+			second.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	public async Task When_State_Setter_Applied_During_Storyboard_Setter_Value_Is_Kept()
+	{
+		var control = (ContentControl)XamlReader.Load(
+			"""
+			<ContentControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+				<ContentControl.Template>
+					<ControlTemplate TargetType="ContentControl">
+						<Grid>
+							<VisualStateManager.VisualStateGroups>
+								<VisualStateGroup x:Name="TestStates">
+									<VisualState x:Name="First" />
+									<VisualState x:Name="Second">
+										<VisualState.Setters>
+											<Setter Target="Target.Width" Value="77" />
+										</VisualState.Setters>
+									</VisualState>
+								</VisualStateGroup>
+							</VisualStateManager.VisualStateGroups>
+							<Border x:Name="Target" Height="20" />
+						</Grid>
+					</ControlTemplate>
+				</ContentControl.Template>
+			</ContentControl>
+			""");
+		await UITestHelper.Load(control, x => x.IsLoaded);
+		var target = (Border)control.FindVisualChildByName("Target");
+		VisualStateManager.GoToState(control, "First", useTransitions: false);
+
+		var width = CreateObjectAnimation(154d);
+		var opacity = new DoubleAnimation { From = 1, To = 0.5, Duration = TimeSpan.FromSeconds(1) };
+		var storyboard = CreateAnimationStoryboard(target, "Width", width);
+		Storyboard.SetTarget(opacity, target);
+		Storyboard.SetTargetProperty(opacity, "Opacity");
+		storyboard.Children.Add(opacity);
+		storyboard.FillBehavior = FillBehavior.Stop;
+		var completed = false;
+		storyboard.Completed += (s, e) => completed = true;
+
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 154) < 0.001);
+
+			VisualStateManager.GoToState(control, "Second", useTransitions: false);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 77) < 0.001);
+
+			await TestServices.WindowHelper.WaitFor(() => completed, AnimationTimeoutMS);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(77, target.Width, "The ended storyboard no longer controls the property.");
+
+			VisualStateManager.GoToState(control, "First", useTransitions: false);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(double.NaN, target.Width);
+		}
+		finally
+		{
+			storyboard.Stop();
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	private static ObjectAnimationUsingKeyFrames CreateObjectAnimation(object value)
+		=> new() { KeyFrames = { new DiscreteObjectKeyFrame { KeyTime = TimeSpan.Zero, Value = value } } };
+
+	private static Storyboard CreateAnimationStoryboard(DependencyObject target, string path, Timeline animation)
+	{
+		Storyboard.SetTarget(animation, target);
+		Storyboard.SetTargetProperty(animation, path);
+		return new Storyboard { Children = { animation } };
 	}
 
 	[TestMethod]
