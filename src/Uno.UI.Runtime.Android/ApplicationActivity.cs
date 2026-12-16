@@ -327,6 +327,10 @@ namespace Uno.UI.Runtime.Android
 			LayoutProvider layoutProvider = new(this);
 			layoutProvider.KeyboardChanged += OnKeyboardChanged;
 			layoutProvider.InsetsChanged += OnInsetsChanged;
+			foreach (var view in layoutProvider.WindowContentViews)
+			{
+				Wrapper.HoldDrawsUntilMainWindowDrawn(view);
+			}
 			return layoutProvider;
 		}
 

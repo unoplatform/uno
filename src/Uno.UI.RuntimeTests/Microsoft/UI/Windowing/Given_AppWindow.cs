@@ -1,11 +1,13 @@
 ﻿#if HAS_UNO_WINUI || WINDOWS
 using System;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Combinatorial.MSTest;
 using AwesomeAssertions;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Private.Infrastructure;
 using Windows.Graphics;
 
@@ -52,6 +54,18 @@ public class Given_AppWindow
 			appWindow.Resize(originalSize);
 			await TestServices.WindowHelper.WaitFor(() => appWindow.Size.Equals(originalSize));
 		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27276")]
+	public void When_Resize_And_Move_In_Browser_Then_No_Exception()
+	{
+		var appWindow = TestServices.WindowHelper.CurrentTestWindow.AppWindow;
+
+		// Browsers ignore resizeTo/moveTo for a window they did not open, so this only checks the interop.
+		appWindow.Resize(appWindow.Size);
+		appWindow.Move(appWindow.Position);
 	}
 
 	[TestMethod]
@@ -154,23 +168,22 @@ public class Given_AppWindow
 
 		var newWindow = new Window();
 		var appWindow = newWindow.AppWindow;
-		AppWindowChangedEventArgs args = null;
-		void OnChanged(AppWindow s, AppWindowChangedEventArgs e)
+		// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
+		var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
+		var resized = false;
+		void OnChanged(AppWindow sender, AppWindowChangedEventArgs args)
 		{
-			args = e;
+			resized |= args.DidSizeChange && sender.Size.Equals(adjustedSize);
 		}
 		appWindow.Changed += OnChanged;
-		var originalSize = appWindow.Size;
 		var activated = false;
 		try
 		{
-			// Small enough for any screen: macOS fits a window to the screen's usable area when it is first shown.
-			var adjustedSize = new SizeInt32() { Width = 600, Height = 400 };
 			appWindow.Resize(adjustedSize);
-			await TestServices.WindowHelper.WaitFor(() => args is not null);
-			Assert.IsTrue(args.DidSizeChange);
-			Assert.AreEqual(appWindow.Size, adjustedSize,
-				$"Expected appWindow.Size {{ Width={appWindow.Size.Width}, Height={appWindow.Size.Height} }} == adjustedSize {{ Width={adjustedSize.Width}, Height={adjustedSize.Height} }}");
+			// macOS reports sizes from asynchronous NSWindow/MTKView callbacks, so an earlier size change of the new
+			// window can be raised before the one for this resize.
+			await TestServices.WindowHelper.WaitFor(() => resized, timeoutMS: 5000, message: "AppWindow.Changed reporting the requested size");
+			Assert.AreEqual(adjustedSize, appWindow.Size);
 
 			newWindow.Activated += (s, e) => activated = true;
 			newWindow.Activate();
@@ -183,6 +196,37 @@ public class Given_AppWindow
 		{
 			await TestServices.WindowHelper.WaitForIdle();
 			await TestServices.RunOnUIThread(() => newWindow.Close());
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27130")]
+	public async Task When_Resize_Before_Activate_After_First_Frame()
+	{
+		AssertPositioningAndSizingSupport();
+
+		var newWindow = new Window { Content = new Grid() };
+		var appWindow = newWindow.AppWindow;
+		try
+		{
+			// Keep the UI thread busy so a render thread can draw the hidden window at its initial size before the resize.
+			Thread.Sleep(500);
+
+			var requestedSize = new SizeInt32(600, 400);
+			appWindow.Resize(requestedSize);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} before activation");
+
+			var activated = false;
+			newWindow.Activated += (s, e) => activated = true;
+			newWindow.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(requestedSize, appWindow.Size, $"Size reverted to {appWindow.Size.Width}x{appWindow.Size.Height} after activation");
+		}
+		finally
+		{
+			newWindow.Close();
 		}
 	}
 

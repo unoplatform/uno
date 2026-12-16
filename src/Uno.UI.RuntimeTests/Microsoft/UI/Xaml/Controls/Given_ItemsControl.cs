@@ -599,6 +599,82 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(0, item.ActualHeight, "reset state: expecting the item's height to be remeasured to 0");
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25444")]
+		public async Task When_ItemTemplateSelector_Only_Then_Selector_Sees_Items()
+		{
+			var selector = new RecordingItemTemplateSelector
+			{
+				Template = (DataTemplate)XamlReader.Load(
+					"""
+					<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>
+						<Border Height="20" Width="100" />
+					</DataTemplate>
+					"""),
+			};
+
+			var source = new[] { "a", "b", "c" };
+			var SUT = new ItemsControl
+			{
+				ItemTemplateSelector = selector,
+				ItemsSource = source,
+			};
+
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+
+				foreach (var item in source)
+				{
+					ContentPresenter container = null;
+					await WindowHelper.WaitFor(() => (container = SUT.ContainerFromItem(item) as ContentPresenter) != null);
+					await WindowHelper.WaitFor(() => VisualTreeHelper.GetChildrenCount(container) > 0);
+					Assert.IsInstanceOfType(VisualTreeHelper.GetChild(container, 0), typeof(Border), $"Item '{item}' should use the selected template.");
+				}
+
+				Assert.AreEqual(0, selector.NullItemCalls, "The selector should never receive a null item.");
+				CollectionAssert.AreEquivalent(source, selector.Items.Distinct().ToArray());
+#if HAS_UNO
+				Assert.AreEqual(0, selector.DefaultTemplateCalls, "The selector should not run while the container shows an ImplicitTextBlock placeholder.");
+#endif
+			}
+			finally
+			{
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		private class RecordingItemTemplateSelector : DataTemplateSelector
+		{
+			public DataTemplate Template { get; set; }
+
+			public int NullItemCalls { get; private set; }
+
+			public int DefaultTemplateCalls { get; private set; }
+
+			public List<object> Items { get; } = new();
+
+			protected override DataTemplate SelectTemplateCore(object item, DependencyObject container)
+			{
+				if (item is null)
+				{
+					NullItemCalls++;
+					return null;
+				}
+
+#if HAS_UNO
+				if (container is ContentPresenter { IsUsingDefaultTemplate: true })
+				{
+					DefaultTemplateCalls++;
+				}
+#endif
+
+				Items.Add(item);
+				return Template;
+			}
+		}
 	}
 
 	internal partial class ContentControlItemsControl : ItemsControl

@@ -1186,6 +1186,54 @@ namespace Uno.UI.Runtime {
 		}
 
 		/**
+		 * Re-applies a grid row's index and selection after it was recycled or its selection changed.
+		 */
+		public static updateGridRowState(handle: number, rowIndex: number, selectable: boolean, selected: boolean): void {
+			const element = document.getElementById(`uno-semantics-${handle}`);
+			if (element) {
+				if (rowIndex > 0) {
+					element.setAttribute('aria-rowindex', String(rowIndex));
+				} else {
+					element.removeAttribute('aria-rowindex');
+				}
+				if (selectable) {
+					element.setAttribute('aria-selected', String(selected));
+				} else {
+					element.removeAttribute('aria-selected');
+				}
+			}
+		}
+
+		/**
+		 * Re-applies a grid cell's name, indices and selection after its row was recycled or its selection changed.
+		 */
+		public static updateGridCellState(handle: number, label: string | null, rowIndex: number, colIndex: number, selectable: boolean, selected: boolean): void {
+			const element = document.getElementById(`uno-semantics-${handle}`);
+			if (element) {
+				if (label) {
+					element.setAttribute('aria-label', label);
+				} else {
+					element.removeAttribute('aria-label');
+				}
+				if (rowIndex > 0) {
+					element.setAttribute('aria-rowindex', String(rowIndex));
+				} else {
+					element.removeAttribute('aria-rowindex');
+				}
+				if (colIndex > 0) {
+					element.setAttribute('aria-colindex', String(colIndex));
+				} else {
+					element.removeAttribute('aria-colindex');
+				}
+				if (selectable) {
+					element.setAttribute('aria-selected', String(selected));
+				} else {
+					element.removeAttribute('aria-selected');
+				}
+			}
+		}
+
+		/**
 		 * Updates aria-sort on a column header; an empty value removes it.
 		 */
 		public static updateAriaSort(handle: number, sort: string): void {
