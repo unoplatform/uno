@@ -37,7 +37,8 @@ public partial class Compass
 	{
 		var data = new CompassReading(
 			e.NewHeading.MagneticHeading,
-			e.NewHeading.TrueHeading,
+			// CoreLocation reports a negative true heading when it is unavailable.
+			e.NewHeading.TrueHeading >= 0 ? e.NewHeading.TrueHeading : null,
 			SensorHelpers.TimestampToDateTimeOffset(e.NewHeading.Timestamp.SecondsSince1970));
 
 		OnReadingChanged(data);

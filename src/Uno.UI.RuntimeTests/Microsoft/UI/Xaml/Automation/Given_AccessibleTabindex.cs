@@ -19,7 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Runtime tests for the tabindex contract on the WASM accessibility object model (AOM).
 	///
 	/// tabindex is a DOM/AOM behavior, so the assertions here are gated to Skia WASM
-	/// (<see cref="RuntimeTestPlatforms.SkiaWasm"/>) where a semantic DOM is built. They enable
+	/// (<see cref="RuntimeTestPlatforms.Wasm"/>) where a semantic DOM is built. They enable
 	/// the AOM in-test (the "Enable Accessibility" affordance) and read <c>tabIndex</c> off the
 	/// per-element semantic node (<c>document.getElementById("uno-semantics-{handle}")</c>), the
 	/// same pattern the active tests in <c>Given_AccessibleTextBox.cs</c> use.
@@ -52,7 +52,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Heading_Then_Has_No_Tabindex()
 		{
 			var heading = new TextBlock { Text = "Section title" };
@@ -75,7 +75,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Control_IsTabStop_False_Then_Not_A_Tab_Stop()
 		{
 			var button = new Button
@@ -99,7 +99,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Control_IsDisabled_Then_Not_A_Tab_Stop()
 		{
 			var button = new Button
@@ -125,7 +125,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Composite_Container_Then_Not_A_Tab_Stop()
 		{
 			var listView = new ListView

@@ -23,7 +23,7 @@ public class Given_MenuBar
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Right_Arrow_On_Item_Then_Focus_Moves_To_Next_Item()
 	{
 		var (_, items) = await Load(("File", true, 1), ("Edit", true, 1));
@@ -39,7 +39,7 @@ public class Given_MenuBar
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Flyout_Open_And_Right_Arrow_Then_Focus_Skips_Disabled_Item()
 	{
 		var (_, items) = await Load(("File", true, 1), ("Edit", false, 1), ("Help", true, 1));
@@ -58,7 +58,7 @@ public class Given_MenuBar
 
 	[TestMethod]
 	// KeyboardHelper is a no-op on WinAppSDK
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[Ignore("https://github.com/unoplatform/uno/issues/26654: the deferred Closed callback in FlyoutBase.RemoveFromOpenFlyouts hides the newly opened flyout.")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26654")]
 	public async Task When_Flyout_Open_And_Right_Arrow_Then_Next_Flyout_Opens()
@@ -110,6 +110,34 @@ public class Given_MenuBar
 		var flyout = FindChild<Button>(items[0], "ContentButton").ContextFlyout;
 
 		Assert.AreEqual(FindChild<Grid>(menuBar, "LayoutRoot"), flyout.OverlayInputPassThroughElement);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+	// Injects the mouse, which would take over the real pointer on WinUI.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_Flyout_Open_And_Press_On_Other_Item_Then_Press_Reaches_It()
+	{
+		var (_, items) = await Load(("File", true, 1), ("Edit", true, 1));
+		var editButton = FindChild<Button>(items[1], "ContentButton");
+		var editPresses = 0;
+		editButton.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => editPresses++), handledEventsToo: true);
+
+		var injector = Windows.UI.Input.Preview.Injection.InputInjector.TryCreate() ?? throw new System.InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = Uno.UI.DevTools.Input.InputInjectorExtensions.GetMouse(injector);
+
+		Invoke(items[0]);
+		await WindowHelper.WaitFor(() => IsFlyoutOpen(items[0]));
+		await WindowHelper.WaitForIdle();
+
+		// The flyout lets presses through to the menu bar (its OverlayInputPassThroughElement), as on WinUI.
+		var editBounds = editButton.GetAbsoluteBounds();
+		mouse.Press(new Windows.Foundation.Point(editBounds.X + editBounds.Width / 2, editBounds.Y + editBounds.Height / 2));
+		mouse.Release();
+		await WindowHelper.WaitForIdle();
+
+		Assert.IsFalse(IsFlyoutOpen(items[0]), "The press outside the flyout should close it.");
+		Assert.AreEqual(1, editPresses, "The press on the other menu bar item should reach it.");
 	}
 
 	private static async Task<(MenuBar, MenuBarItem[])> Load(params (string title, bool isEnabled, int childCount)[] definitions)

@@ -772,6 +772,56 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		public async Task When_Mouse_Drags_In_A_Row_Each_Selects()
+		{
+			// A mouse selection opens the SelectionFlyout in a transient show mode. The next press, next to the flyout,
+			// closes it and must still reach the RichEditBox to start a new selection, as on WinUI.
+			var SUT = new RichEditBox { Width = 480, Height = 320, TextWrapping = TextWrapping.Wrap };
+			try
+			{
+				WindowHelper.WindowContent = SUT;
+				await WindowHelper.WaitForLoaded(SUT);
+				SUT.Document.SetText(TextSetOptions.None, string.Join(" ", Enumerable.Repeat("lorem ipsum dolor sit amet", 40)));
+				await WindowHelper.WaitForIdle();
+				Assert.IsNotNull(SUT.SelectionFlyout);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using var mouse = injector.GetMouse();
+
+				// Each drag starts where the previous one ended, under the flyout that drag opened.
+				var drags = new[] { (from: 2, to: 30), (from: 30, to: 8), (from: 8, to: 40), (from: 40, to: 4) };
+				for (var i = 0; i < drags.Length; i++)
+				{
+					var (from, to) = drags[i];
+					if (i > 0)
+					{
+						Assert.IsTrue(SUT.SelectionFlyout.IsOpen, $"Drag {i}: the previous mouse selection should have opened the SelectionFlyout.");
+					}
+
+					mouse.MoveTo(GetTextPoint(SUT, from), steps: 1);
+					mouse.Press();
+					await WindowHelper.WaitForIdle();
+					mouse.MoveTo(GetTextPoint(SUT, to), steps: 10);
+					mouse.Release();
+					await WindowHelper.WaitForIdle();
+
+					var selection = SUT.Document.Selection;
+					var message = $"Drag {i} from {from} to {to} selected {selection.StartPosition}..{selection.EndPosition}.";
+					Assert.IsLessThanOrEqualTo(1, Math.Abs(selection.StartPosition - Math.Min(from, to)), message);
+					Assert.IsLessThanOrEqualTo(1, Math.Abs(selection.EndPosition - Math.Max(from, to)), message);
+
+					await WindowHelper.WaitFor(() => SUT.SelectionFlyout.IsOpen, message: $"Drag {i}: the SelectionFlyout should open.");
+				}
+			}
+			finally
+			{
+				SUT.SelectionFlyout?.Hide();
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
 		public async Task When_Mouse_Triple_Click_Selects_Logical_Line()
 		{
 			var SUT = new RichEditBox { Width = 400 };
@@ -852,7 +902,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Pointer_Click_Places_Caret()
 		{
 			var SUT = new RichEditBox { Width = 220 };
@@ -877,7 +927,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Pointer_Drag_Selects_Text()
 		{
 			var SUT = new RichEditBox { Width = 220 };
@@ -904,7 +954,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Shift_Click_Extends_Selection()
 		{
 			var SUT = new RichEditBox { Width = 220 };
@@ -938,7 +988,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		[PlatformSensitive]
 		public async Task When_Copy_Puts_Selection_On_Clipboard()
 		{
@@ -960,7 +1010,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		[PlatformSensitive]
 		public async Task When_Cut_Removes_Selection_And_Copies()
 		{
@@ -986,7 +1036,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		[PlatformSensitive]
 		public async Task When_Paste_Inserts_At_Caret()
 		{
@@ -1126,7 +1176,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		[PlatformSensitive]
 		public async Task When_MaxLength_Clamps_Paste()
 		{
@@ -1218,7 +1268,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		[PlatformSensitive]
 		public async Task When_CharacterCasing_Upper_Uppercases_Paste()
 		{
@@ -1350,7 +1400,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		public async Task When_Ctrl_C_Ctrl_V_RoundTrips()
 		{
 			var SUT = new RichEditBox();
@@ -2306,7 +2356,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		[PlatformSensitive]
 		public async Task When_Malformed_Rtf_Clipboard_Falls_Back_To_Plain_Text()
 		{
@@ -2680,7 +2730,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_CharacterFormat_Spacing_Affects_Layout_And_HitTesting()
 		{
 			var SUT = new RichEditBox { Width = 400, TextWrapping = TextWrapping.NoWrap };
@@ -2961,7 +3011,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// Android and UIKit clipboard backends do not expose custom RTF formats.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android | RuntimeTestPlatforms.UIKit)]
 		public async Task When_Control_Rich_Paste_TextChanging_Sees_Final_Formatting()
 		{
 			var SUT = new RichEditBox();
@@ -3518,7 +3568,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// Android and UIKit clipboard backends do not expose custom RTF formats.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android | RuntimeTestPlatforms.UIKit)]
 		[PlatformSensitive]
 		public async Task When_RtfOnly_Clipboard_Paste_Preserves_Formatting_Cross_Process()
 		{
@@ -3725,7 +3775,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		[PlatformSensitive]
 		public async Task When_CopyingToClipboard_Handled_Suppresses_Copy()
 		{
@@ -3737,7 +3787,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// Seed the clipboard with a sentinel; a suppressed copy must leave it untouched.
 			var seed = new DataPackage();
 			seed.SetText("SENTINEL");
-			var hasSystemClipboard = RuntimeTestsPlatformHelper.CurrentPlatform != RuntimeTestPlatforms.SkiaTvOS;
+			var hasSystemClipboard = RuntimeTestsPlatformHelper.CurrentPlatform != RuntimeTestPlatforms.TvOS;
 			if (hasSystemClipboard)
 			{
 				Clipboard.SetContent(seed);
@@ -4857,7 +4907,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		// Android and UIKit clipboard backends do not expose custom RTF formats.
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaUIKit)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Android | RuntimeTestPlatforms.UIKit)]
 		public async Task When_Copy_Default_Preserves_Character_Formatting_On_Paste()
 		{
 			// Mirrors RichEditBoxTOMTests.cpp TestClipboardCopyFormats (~380-420): a default copy
@@ -4894,7 +4944,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 		public async Task When_Copy_PlainText_Drops_Character_Formatting_On_Paste()
 		{
 			// Mirrors RichEditBoxTOMTests.cpp TestClipboardCopyFormats (~437-447): ClipboardCopyFormat
