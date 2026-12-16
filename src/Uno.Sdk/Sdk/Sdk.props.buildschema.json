@@ -647,6 +647,9 @@
 					"description": "Adds the WebGPU rendering backend and the WebGpuCanvasElement control. Listed without Skia, it replaces the default Skia backend.",
 					"helpUrl": "https://aka.platform.uno/feature-webgpu"
 				},
+				"WasmMultithreading": {
+					"description": "Enables WebAssembly multithreading (Preview) on the browserwasm target. Supported on net10.0-browserwasm only for now."
+				},
 				"Svg": {
 					"description": "Adds support for SVG images.",
 					"helpUrl": "https://aka.platform.uno/feature-svg"

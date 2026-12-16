@@ -19,7 +19,8 @@ namespace Microsoft.UI.Xaml
 				{
 					var newView = (FrameworkElement)newViewProvider();
 
-					parentElement.RemoveChild(oldView);
+					// The builder runs user code, which may have changed the children since the index was taken.
+					parentElement.RemoveChildAt(currentPosition, oldView);
 
 					RaiseMaterializing();
 

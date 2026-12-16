@@ -68,6 +68,8 @@ jobs:
       targetPath: $(Build.SourcesDirectory)/src/SamplesApp/SamplesApp/bin/Release/${{ parameters.targetFramework }}-browserwasm/publish/wwwroot
       artifactName: $(SamplesAppArtifactName)
 
+  - template: ../templates/report-build-errors.yml
+
   - task: PublishBuildArtifacts@1
     retryCountOnTaskFailure: 3
     condition: always()

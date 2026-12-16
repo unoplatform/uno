@@ -121,12 +121,15 @@ See also: [`ListViewBase.ItemClickCommand`](xref:Uno.Development.MigratingToUno7
 
 ### `ContentControl` subclasses without a `ControlTemplate`
 
-Uno used to bypass the
-`ContentPresenter` and parent `Content` directly when a control had no template at all,
-so a custom `ContentControl` that set its own `DefaultStyleKey` but shipped no
-`Template` setter still rendered its content. That leniency is gone; as on WinUI, such a
-control now renders nothing. Give it a default style with a `Template`, or leave
-`DefaultStyleKey` alone so it inherits the `ContentControl` default template.
+Uno used to bypass the `ContentPresenter` and parent `Content` directly when a control had
+no template at all, so a custom `ContentControl` that set its own `DefaultStyleKey` but
+shipped no `Template` setter showed any content, wrapping text in an implicit `TextBlock`.
+Now, as on WinUI, such a control shows `UIElement` content as its only child, filling the
+control, but other content such as a string no longer appears: the default visuals bind
+their `TextBlock` to the `DataContext`, not to `Content`. Those default visuals come from a
+template stored in `Template`, so `UIElement` content set afterwards isn't shown either.
+Give the control a default style with a `Template`, or leave `DefaultStyleKey` alone so it
+inherits the `ContentControl` default template.
 
 List selection scrolling was also realigned with WinUI.
 

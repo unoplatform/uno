@@ -89,17 +89,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// _semanticParentMap path), so focus/membership resolution must recognize it.
 	/// </summary>
 	private bool IsRealizedVirtualizedItem(IntPtr handle)
-	{
-		foreach (var region in _virtualizedRegions)
-		{
-			if (region.ContainsRealizedHandle(handle))
-			{
-				return true;
-			}
-		}
-
-		return false;
-	}
+		=> FindRegionOfRealizedItem(handle) is not null;
 
 	/// <summary>
 	/// Resolves a UIElement to the nearest handle that exists in the semantic DOM tree.
@@ -426,6 +416,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 			return;
 		}
 
+		if (_onChildAddedDepth == 0 && TryHandShownListItemToRegion(parent, child))
+		{
+			return;
+		}
+
 		// AddChild also fires while a subtree is still detached (XAML builds bottom-up) and for live parents under
 		// a Collapsed ancestor. A node emitted then hangs off the semantic root with zero geometry; attaching the
 		// subtree root, or showing the ancestor, replays every descendant through the recursion below instead.
@@ -737,6 +732,87 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	/// </summary>
 	private static string GetVirtualizedItemRole(UIElement container) => container is GridView ? "row" : "option";
 
+	private VirtualizedSemanticRegion? FindRegionOfRealizedItem(IntPtr handle)
+	{
+		foreach (var region in _virtualizedRegions)
+		{
+			if (region.ContainsRealizedHandle(handle))
+			{
+				return region;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Showing a Collapsed container of a virtualized list is reported as an add, with no ElementPrepared or
+	/// ContainerContentChanging to follow: its region takes the item, and it is positioned and shown.
+	/// </summary>
+	/// <param name="parent">The panel the child was reported added to.</param>
+	/// <param name="child">The element that was shown or added.</param>
+	/// <returns>Whether <paramref name="child"/> is a container of a registered virtualized list.</returns>
+	private bool TryHandShownListItemToRegion(UIElement parent, UIElement child)
+	{
+		// On Skia a container added to its panel is loaded on the next tick, so a loaded add is a Visibility change.
+		if (!child.IsLoaded
+			|| !(parent is ItemsRepeater || child is SelectorItem)
+			|| !parent.IsActiveInVisualTree
+			|| IsUnderCollapsedElement(parent))
+		{
+			return false;
+		}
+
+		try
+		{
+			if (!TryUpdateVirtualizedItemMembership(child))
+			{
+				return false;
+			}
+
+			var positioned = TryPositionVirtualizedItem(child);
+			if (this.Log().IsEnabled(LogLevel.Trace))
+			{
+				this.Log().Trace($"[A11y] OnChildAdded: shown {child.GetType().Name} handle={child.Visual.Handle} updated in its region, {(positioned ? "realized" : "not realized")}");
+			}
+		}
+		catch (Exception ex)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error($"[A11y] OnChildAdded failed for shown {child.GetType().Name}: {ex.Message}", ex);
+			}
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Positions the node of an item owned by a virtualized region relative to the container node it is nested in,
+	/// never with its transform to the root.
+	/// </summary>
+	/// <param name="item">The element whose offset, size or visibility changed.</param>
+	/// <returns>Whether <paramref name="item"/> is owned by a region.</returns>
+	private bool TryPositionVirtualizedItem(UIElement item)
+	{
+		var handle = item.Visual.Handle;
+		if (FindRegionOfRealizedItem(handle) is not { } region)
+		{
+			return false;
+		}
+
+		if (FindUIElementByHandle(item, region.ContainerHandle) is { } container)
+		{
+			region.UpdateItemPositioning(handle, GetRectInSemanticParent(item, container));
+		}
+		else if (this.Log().IsEnabled(LogLevel.Trace))
+		{
+			this.Log().Trace($"[A11y] Realized item {item.GetType().Name} handle={handle} is not under its container {region.ContainerHandle}; not positioned");
+		}
+
+		return true;
+	}
+
 	/// <summary>
 	/// Emits a single realized virtualized item into its region — shared by the live
 	/// ElementPrepared/ContainerContentChanging handlers and the build-time backfill.
@@ -975,7 +1051,14 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			if (isHidden)
 			{
-				NativeMethods.HideSemanticElement(containerVisual.Handle);
+				if (FindRegionOfRealizedItem(containerVisual.Handle) is { } itemRegion)
+				{
+					itemRegion.HideItem(containerVisual.Handle);
+				}
+				else
+				{
+					NativeMethods.HideSemanticElement(containerVisual.Handle);
+				}
 			}
 			else if (containerVisual.Owner?.Target is UIElement changedElement)
 			{
@@ -1000,6 +1083,11 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				if (changedElement is IScrollPortGeometry)
 				{
 					UpdateNativeScrollOffsets(changedElement);
+				}
+
+				if (containerVisual.Owner?.Target is UIElement item && TryPositionVirtualizedItem(item))
+				{
+					return;
 				}
 
 				// T058: a previously-Collapsed element pruned at build/add time has no semantic node; now
@@ -1702,7 +1790,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	/// <summary>
 	/// Called when text is input in a text box.
-	/// Routes to the IValueProvider.SetValue() method on the automation peer.
+	/// Routes RichEditBox, TextBox and PasswordBox input to their own accessibility input, and other controls to the
+	/// IValueProvider.SetValue() method on the automation peer.
 	/// </summary>
 	[JSExport]
 	public static void OnTextInput(
@@ -1733,10 +1822,15 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 			if (owner is ITextBoxHost { Core: { } core })
 			{
-				var maxLength = value?.Length ?? 0;
-				selectionStart = Math.Max(0, Math.Min(selectionStart, maxLength));
-				selectionEnd = Math.Max(selectionStart, Math.Min(selectionEnd, maxLength));
-				core.SetPendingSelection(selectionStart, selectionEnd - selectionStart);
+				// The browser's input events are typing, IME, dictation or autocorrect: user input, not a value set from code.
+				if (!core.ApplyAccessibilityTextInput(value, selectionStart, selectionEnd))
+				{
+					// Nothing changed in the TextBox, so nothing else shows the semantic element its text again.
+					@this.SyncTextBoxValueAndSelection(core);
+				}
+
+				@this.FlushReAddsAfterComposition();
+				return;
 			}
 
 			var peer = owner.GetOrCreateAutomationPeer();

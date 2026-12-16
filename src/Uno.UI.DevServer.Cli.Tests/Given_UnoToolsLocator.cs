@@ -182,12 +182,12 @@ public class Given_UnoToolsLocator
 		{
 			var hostDir = Path.Combine(pkg, "tools", "rc", "host", "net10.0");
 			Directory.CreateDirectory(hostDir);
-			File.WriteAllText(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"), "stub");
+			File.WriteAllText(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.dll"), "stub");
 
 			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0");
 
 			plan.Should().NotBeNull();
-			plan!.HostPath.Should().Be(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.exe"));
+			plan!.HostPath.Should().Be(Path.Combine(hostDir, "Uno.UI.RemoteControl.Host.dll"));
 			plan.RequiresMajorRollForward.Should().BeFalse();
 		}
 		finally
@@ -217,7 +217,8 @@ public class Given_UnoToolsLocator
 			var plan = UnoToolsLocator.TryResolveHostLaunchPlan(pkg, "net10.0");
 
 			plan.Should().NotBeNull();
-			plan!.HostPath.Should().EndWith(".exe");
+			// The .exe is a Windows PE, so other platforms launch the managed .dll
+			plan!.HostPath.Should().EndWith(OperatingSystem.IsWindows() ? ".exe" : ".dll");
 			plan.RequiresMajorRollForward.Should().BeTrue();
 		}
 		finally

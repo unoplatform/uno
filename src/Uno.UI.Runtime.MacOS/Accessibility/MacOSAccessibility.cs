@@ -42,6 +42,10 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 	private nint _modalTriggerHandle;
 	private WeakReference<UIElement>? _rootElement;
 
+	// Detach actions for the ContentDialogs whose Opened/Closed events drive the modal state. A dialog re-enters the
+	// tree on every show, so it must be subscribed only once; weak so a closed dialog is not kept alive.
+	private readonly ConditionalWeakTable<ContentDialog, Action> _trackedDialogs = new();
+
 	/// <summary>
 	/// Registers the process-wide native callbacks. Must be called once from
 	/// <c>MacOSHost</c> static construction before any window is created.
@@ -272,13 +276,17 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		}
 	}
 
+	// The bits of the native set-text callback's flags (UNOAccessibility.h).
+	private const int NativeSetTextSelectionIsBackward = 1;
+	private const int NativeSetTextIsValueSet = 2;
+
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static void OnNativeSetText(
 		nint handle,
 		nint valuePtr,
 		int selectionStart,
 		int selectionEnd,
-		int selectionIsBackward)
+		int flags)
 	{
 		if (handle == nint.Zero || valuePtr == nint.Zero)
 		{
@@ -297,15 +305,33 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 						value,
 						selectionStart,
 						selectionEnd,
-						selectionIsBackward != 0);
+						(flags & NativeSetTextSelectionIsBackward) != 0);
+				}
+				else if ((flags & NativeSetTextIsValueSet) == 0 && owner is ITextBoxHost { Core: { } core })
+				{
+					// A selected-text replacement, such as dictation, is user input, so MaxLength applies.
+					if (!core.ApplyAccessibilityTextInput(value, selectionStart, selectionEnd))
+					{
+						ResyncNativeText(owner);
+					}
 				}
 				else
 				{
+					// Setting the whole value is like UI Automation's SetValue: the peer refuses a value longer than MaxLength.
 					var peer = owner.GetOrCreateAutomationPeer();
 					if (peer?.GetPattern(PatternInterface.Value) is IValueProvider valueProvider &&
 						!valueProvider.IsReadOnly)
 					{
-						valueProvider.SetValue(value);
+						try
+						{
+							valueProvider.SetValue(value);
+						}
+						catch (InvalidOperationException) when (owner is ITextBoxHost)
+						{
+							ResyncNativeText(owner);
+							return;
+						}
+
 						if (owner is TextBox textBox)
 						{
 							var start = Math.Clamp(selectionStart, 0, textBox.Text.Length);
@@ -321,6 +347,10 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			ApplicationExtensions.RaiseRecoverableUnhandledExceptionOrLog(Application.Current, e, typeof(MacOSAccessibility));
 		}
 	}
+
+	// After a refused edit, shows the native element the text again through the shared text sync, which hides a password.
+	private static void ResyncNativeText(UIElement owner)
+		=> (AccessibilityRouter.Resolve(owner) as MacOSAccessibility)?.ResyncTextValue(owner);
 
 	[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
 	private static void OnNativeSetSelection(
@@ -582,6 +612,7 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 
 		var handle = child.Visual.Handle;
 		AddAccessibilityElement(parentHandle, child, null);
+		TryRegisterModalDialog(child);
 		foreach (var childChild in child.GetChildren())
 		{
 			BuildAccessibilityTreeRecursive(handle, childChild);
@@ -1069,6 +1100,12 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		_activeModalHandle = nint.Zero;
 		_modalTriggerHandle = nint.Zero;
 
+		foreach (var (_, detach) in _trackedDialogs)
+		{
+			detach();
+		}
+		_trackedDialogs.Clear();
+
 		if (windowHandle != nint.Zero)
 		{
 			try
@@ -1089,9 +1126,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 
 	private void TryRegisterModalDialog(UIElement element)
 	{
-		if (element is ContentDialog dialog)
+		if (element is ContentDialog dialog && !_trackedDialogs.TryGetValue(dialog, out _))
 		{
-			dialog.Opened += (s, e) =>
+			void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
 			{
 				if (!IsAccessibilityEnabled)
 				{
@@ -1110,9 +1147,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				{
 					AnnounceAssertive(dialogTitle);
 				}
-			};
+			}
 
-			dialog.Closed += (s, e) =>
+			void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
 			{
 				if (!IsAccessibilityEnabled)
 				{
@@ -1125,16 +1162,12 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				{
 					NativeUno.uno_accessibility_set_focused(_modalTriggerHandle);
 				}
-				else
+				else if (_rootElement is not null && _rootElement.TryGetTarget(out var rootElement))
 				{
-					var rootElement = Microsoft.UI.Xaml.Window.CurrentSafe?.RootElement;
-					if (rootElement is not null)
+					var firstFocusable = FindFirstFocusableChild(rootElement);
+					if (firstFocusable is not null)
 					{
-						var firstFocusable = FindFirstFocusableChild(rootElement);
-						if (firstFocusable is not null)
-						{
-							NativeUno.uno_accessibility_set_focused(firstFocusable.Visual.Handle);
-						}
+						NativeUno.uno_accessibility_set_focused(firstFocusable.Visual.Handle);
 					}
 				}
 
@@ -1142,7 +1175,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 				_modalTriggerHandle = nint.Zero;
 
 				ResetAnnouncementTracking();
-			};
+			}
+
+			dialog.Opened += OnOpened;
+			dialog.Closed += OnClosed;
+			_trackedDialogs.AddOrUpdate(dialog, () =>
+			{
+				dialog.Opened -= OnOpened;
+				dialog.Closed -= OnClosed;
+			});
 		}
 	}
 }

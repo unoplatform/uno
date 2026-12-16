@@ -329,11 +329,11 @@ internal sealed class TextInputPlugin
 				{
 					try
 					{
-						textBox.Text = value.TextValue ?? string.Empty;
+						textBox.ApplyAutofill(value.TextValue ?? string.Empty);
 					}
 					catch (Exception e)
 					{
-						// Setting Text runs app code (TextChanging, bindings): don't skip the remaining fields (e.g. the password).
+						// Applying the value runs app code (TextChanging, bindings): don't skip the remaining fields (e.g. the password).
 						if (this.Log().IsEnabled(LogLevel.Error))
 						{
 							this.Log().Error($"{nameof(Autofill)} failed for a field", e);
