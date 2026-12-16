@@ -30,6 +30,11 @@ namespace Microsoft.UI.Xaml.Data
 		XamlParser = 8,
 
 		/// <summary>
+		/// The update made once by each element while it loads. Its ancestors are known by then, so a missing resource is final.
+		/// </summary>
+		ElementLoading = 16,
+
+		/// <summary>
 		/// Updates that should be propagated recursively through the visual tree
 		/// </summary>
 		PropagatesThroughTree = ThemeResource | HotReload,
