@@ -581,6 +581,49 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 		}
 	}
 
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Resources_Missing_FlagOn_Load_Reports_All_Once()
+	{
+		var reported = await LoadAndCollectUnhandledAsync("<Border Background=\"{StaticResource MissingKey1}\" BorderBrush=\"{StaticResource MissingKey2}\" />");
+
+		Assert.AreEqual(1, reported.Count, $"Reported: {string.Join(" | ", reported)}");
+		StringAssert.Contains(reported[0].Message, "MissingKey1");
+		StringAssert.Contains(reported[0].Message, "MissingKey2");
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Resource_Missing_FlagOn_Unhandled_Still_Raises_Loaded()
+	{
+		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		try
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
+
+			var sut = (Border)XamlReader.Load("""
+				<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+						Width="50" Height="50" Background="{StaticResource MissingKey}" />
+				""");
+			var loadedCount = 0;
+			sut.Loaded += (_, _) => loadedCount++;
+
+			WindowHelper.WindowContent = sut;
+
+			sut.UpdateLayout();
+			var exception = Assert.ThrowsExactly<XamlParseException>(() => global::Uno.UI.Xaml.Core.CoreServices.Instance.EventManager.RaiseLoadedEvent());
+			StringAssert.Contains(exception.Message, "MissingKey");
+
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, loadedCount);
+		}
+		finally
+		{
+			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
+			WindowHelper.WindowContent = null;
+		}
+	}
+
 	/// <summary>
 	/// Loads the content with the flag on and returns what reached <see cref="Application.UnhandledException"/>.
 	/// </summary>
