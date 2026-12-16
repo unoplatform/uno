@@ -15,7 +15,7 @@
    or decision label (`blocked/*`, `priority/*`, `triage/*`, `kind/security`, `backport*`, `good first issue`, ...),
    and fills a category (kind, platform, area, difficulty) the issue doesn't have yet. It never removes a label and
    never contradicts one a person set.
-4. It adds `triage/auto-labeled` and writes a table to the run summary, including what a bug report is missing
+4. When it adds labels it also adds `triage/auto-labeled`, and it always writes a table to the run summary, including what a bug report is missing
    (reproduction, Uno.Sdk version). It does not comment, close, or ask for information.
 
 `triage/untriaged` is kept on purpose. A maintainer removes it after checking the labels, which is what makes
@@ -25,11 +25,13 @@
 
 The model has no tools and no token. Prompt injection in an issue can at worst pick a wrong label from the
 allowed list. Nothing from the issue is placed in a shell command or the workflow file. Skipped: closed issues,
-bot authors, `epic`, `kind/security`, tooling issues (`flaky-tests-report`, `master-health`, sync issues).
+bot authors, `epic`, `kind/security`, tooling issues (`flaky-tests-report`, `master-health`, sync issues), and
+in a backlog run issues that already have `triage/auto-labeled`. Naming one issue runs it again.
 
 ## Secret
 
-Set `ANTHROPIC_TRIAGE_KEY`, a key used only by this workflow. Without it only step 1 runs, and if the model
+Set `ANTHROPIC_API_KEY_ISSUE_TRIAGE`, a key used only by this workflow. `ANTHROPIC_TRIAGE_KEY` is the fallback until it
+exists. Without either only step 1 runs, and if the model
 call fails the rule labels are still added.
 
 ## Try it

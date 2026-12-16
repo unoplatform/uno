@@ -12,6 +12,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 
 REPO = os.environ.get("GH_REPO") or os.environ.get("GITHUB_REPOSITORY") or "unoplatform/uno"
@@ -21,7 +23,7 @@ UNTRIAGED = "triage/untriaged"
 BODY_LIMIT = 6000
 
 # Issues of these kinds are filed by tooling or maintainers for tracking, not for triage.
-SKIP_LABELS = {"flaky-tests-report", "master-health", "epic", "kind/security", "master-sync", "sync-failed", MARKER}
+SKIP_LABELS = {"flaky-tests-report", "master-health", "epic", "kind/security", "master-sync", "sync-failed"}
 
 KINDS = {"kind/bug", "kind/enhancement", "kind/documentation", "kind/regression", "kind/papercut",
          "kind/consumer-experience", "question"}
@@ -196,6 +198,18 @@ def tool_schema(catalog):
     }
 
 
+def send(req, attempts=3):
+    """POST with a short retry when the API is rate limited or overloaded."""
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as ex:
+            if attempt == attempts or (ex.code != 429 and ex.code < 500):
+                raise
+            time.sleep(5 * attempt)
+
+
 def classify(issue, existing, catalog, examples):
     descriptions = "\n".join(f"- {n}: {d}" if d else f"- {n}" for n, d in sorted(catalog.items())
                              if not n.startswith(NEVER))
@@ -219,8 +233,7 @@ def classify(issue, existing, catalog, examples):
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", json.dumps(payload).encode(),
                                  {"x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01",
                                   "content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        data = json.load(resp)
+    data = send(req)
     return next(b["input"] for b in data["content"] if b["type"] == "tool_use")
 
 
@@ -233,10 +246,12 @@ def proposal(result):
     return [l for l in labels if l]
 
 
-def triage_issue(number, catalog, examples, apply):
+def triage_issue(number, catalog, examples, apply, rerun=False):
+    """`rerun` also takes an issue the bot already labelled, to fill what an earlier run left out."""
     issue = gh_json("issue", "view", str(number), "-R", REPO, "--json", "number,title,body,labels,author,state")
     existing = [l["name"] for l in issue["labels"]]
-    if issue["state"] != "OPEN" or SKIP_LABELS & set(existing) or issue["author"].get("is_bot"):
+    skip = SKIP_LABELS if rerun else SKIP_LABELS | {MARKER}
+    if issue["state"] != "OPEN" or skip & set(existing) or issue["author"].get("is_bot"):
         return {"number": number, "skipped": True}
     sections = parse_form(issue.get("body"))
     proposed = rule_labels(sections)
@@ -291,7 +306,7 @@ def main():
     rows = []
     for n in numbers:
         try:
-            rows.append(triage_issue(n, catalog, examples, args.apply))
+            rows.append(triage_issue(n, catalog, examples, args.apply, rerun=n in args.issue))
         except Exception as ex:  # one bad issue must not stop the batch
             print(f"::warning::#{n}: {one_line(ex)}")
     text = summarise(rows, args.apply)
