@@ -123,7 +123,7 @@ namespace Windows.Devices.Sensors
 
 			public void OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Values is not { } values)
+				if (e is null || SensorHelpers.CopyValues(e) is not { } values)
 				{
 					return;
 				}
@@ -153,7 +153,7 @@ namespace Windows.Devices.Sensors
 
 			public void OnSensorChanged(SensorEvent? e)
 			{
-				if (e?.Values is not { } values)
+				if (e is null || SensorHelpers.CopyValues(e) is not { } values)
 				{
 					return;
 				}

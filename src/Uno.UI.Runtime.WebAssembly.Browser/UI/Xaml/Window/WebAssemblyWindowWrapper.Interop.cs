@@ -32,5 +32,8 @@ internal partial class WebAssemblyWindowWrapper
 
 		[JSImport("globalThis.Uno.UI.Runtime.WebAssemblyWindowWrapper.moveWindow")]
 		internal static partial void MoveWindow(int x, int y);
+
+		[JSImport("globalThis.Uno.UI.Runtime.WebAssemblyWindowWrapper.onDevicePixelRatioChanged")]
+		internal static partial void OnDevicePixelRatioChanged();
 	}
 }
