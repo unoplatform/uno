@@ -131,7 +131,7 @@ namespace Uno.UI.SourceGenerators.BindableTypeProviders
 						where
 							!type.IsGenericType
 							&& !type.IsAbstract
-							&& type.GetAllAttributes().Any(a => a.AttributeClass?.Name == "BindableAttribute")
+							&& type.GetAllAttributes().Any(IsBindableAttribute)
 							&& IsValidProvider(type)
 						select type;
 
@@ -160,6 +160,12 @@ namespace Uno.UI.SourceGenerators.BindableTypeProviders
 
 				return writer.ToString();
 			}
+
+			// CsWinRT's [GeneratedBindableCustomProperty] marks the same types on WinUI, so shared code only needs one attribute.
+			private static bool IsBindableAttribute(AttributeData attribute)
+				=> attribute.AttributeClass is { } attributeClass
+					&& (attributeClass.Name == "BindableAttribute"
+						|| attributeClass is { Name: "GeneratedBindableCustomPropertyAttribute", ContainingNamespace: { Name: "WinRT", ContainingNamespace.IsGlobalNamespace: true } });
 
 			private bool IsValidProvider(INamedTypeSymbol type)
 				=> type.IsLocallyPublic(_currentModule!)
