@@ -565,7 +565,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
 		public async Task When_No_Template_And_UIElement_Content_Has_Parent_Then_Content_Is_Moved()
 		{
 			// WinUI's Content setter throws for an element that already has a parent; Uno moves it.
