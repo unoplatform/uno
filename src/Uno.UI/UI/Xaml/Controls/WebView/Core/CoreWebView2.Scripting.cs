@@ -57,6 +57,11 @@ public partial class CoreWebView2
 			throw new ArgumentNullException(nameof(javaScript));
 		}
 
+		if (_isClosed)
+		{
+			throw CreateClosedException();
+		}
+
 		if (_nativeWebView is null)
 		{
 			var pending = new PendingDocumentCreatedScript(javaScript);
@@ -115,6 +120,11 @@ public partial class CoreWebView2
 
 	internal void RaiseDOMContentLoaded()
 	{
+		if (_isClosed)
+		{
+			return;
+		}
+
 		var args = new CoreWebView2DOMContentLoadedEventArgs((ulong)Interlocked.Read(ref _navigationId));
 
 		if (_owner.Dispatcher.HasThreadAccess)
@@ -125,7 +135,13 @@ public partial class CoreWebView2
 		{
 			_ = _owner.Dispatcher.RunAsync(
 				CoreDispatcherPriority.Normal,
-				() => _domContentLoaded?.Invoke(this, args));
+				() =>
+				{
+					if (!_isClosed)
+					{
+						_domContentLoaded?.Invoke(this, args);
+					}
+				});
 		}
 	}
 
@@ -195,6 +211,17 @@ public partial class CoreWebView2
 				pending.Completion.TrySetException(CapabilityUnavailable(CoreWebView2TypeName, AddScriptToExecuteOnDocumentCreatedMemberName));
 			}
 		}
+	}
+
+	// A closed CoreWebView2 never gets a native WebView, so the queued operations would stay pending forever.
+	private void FailPendingDocumentCreatedScripts()
+	{
+		foreach (var pending in _pendingDocumentCreatedScripts)
+		{
+			pending.Completion.TrySetException(CreateClosedException());
+		}
+
+		_pendingDocumentCreatedScripts.Clear();
 	}
 
 	private static async Task ForwardPendingScriptAsync(ISupportsDocumentCreatedScripts native, PendingDocumentCreatedScript pending)

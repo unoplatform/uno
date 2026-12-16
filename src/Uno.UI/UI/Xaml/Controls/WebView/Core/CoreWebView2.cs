@@ -209,6 +209,8 @@ public partial class CoreWebView2
 		DetachWebResourceRequestedSupport();
 		DetachDOMContentLoadedSupport();
 
+		FailPendingDocumentCreatedScripts();
+
 		// Unlike WinUI, which completes a creation already in flight, Uno waits for the template to create the native WebView,
 		// which a closed WebView2 never does. So a pending EnsureCoreWebView2Async fails, as a call made after Close does.
 		if (_nativeWebViewInitializedTcs.TrySetException(CreateClosedException()))
