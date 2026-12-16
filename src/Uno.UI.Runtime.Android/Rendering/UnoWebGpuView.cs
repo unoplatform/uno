@@ -202,6 +202,7 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 		// This SurfaceView owns the ANativeWindow, so it serves the WebGpu kind by creating the swapchain context.
 		// The wgpu P/Invoke resolves at runtime, so a Skia-only app that never negotiates WebGpu never loads it.
 		var nativeWindow = session.NativeWindow;
+		global::Uno.UI.Composition.WebGpu.WebGpuShaderCache.OpenAppFile = OpenAsset;
 		global::Uno.UI.Composition.Drawing.GraphicsRegistry.ContextFactory =
 			kind => System.Threading.Tasks.Task.FromResult<global::Uno.UI.Composition.Drawing.ISwapChain?>(
 				kind == global::Uno.UI.Composition.Drawing.GraphicsContextKind.WebGpu
@@ -431,5 +432,17 @@ internal sealed partial class UnoWebGpuView : SurfaceView, ISurfaceHolderCallbac
 			TeardownRenderer();
 		}
 		base.Dispose(disposing);
+	}
+
+	private static System.IO.Stream? OpenAsset(string name)
+	{
+		try
+		{
+			return global::Android.App.Application.Context.Assets?.Open(name);
+		}
+		catch (Java.IO.FileNotFoundException)
+		{
+			return null;
+		}
 	}
 }

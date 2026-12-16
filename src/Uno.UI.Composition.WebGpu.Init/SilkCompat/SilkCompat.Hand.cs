@@ -251,6 +251,17 @@ internal static unsafe partial class Xlate
 			features[count] = (WGPUFeatureName)DawnLibrary.ImplicitDeviceSynchronizationFeature;
 			d->RequiredFeatures = features;
 			d->RequiredFeatureCount = (nuint)(count + 1);
+
+			if (DeviceToggles.Count > 0)
+			{
+				var toggles = (nint)a.Alloc(DawnLibrary.DeviceTogglesSize);
+				DawnLibrary.WriteDeviceToggles(toggles, (nint)d->NextInChain, DeviceToggles);
+				d->NextInChain = (WGPUChainedStruct*)toggles;
+			}
+
+			var shaders = (nint)a.Alloc(WebGpuShaderCache.DescriptorSize);
+			WebGpuShaderCache.WriteDescriptor(shaders, (nint)d->NextInChain);
+			d->NextInChain = (WGPUChainedStruct*)shaders;
 		}
 		d->DeviceLostCallbackInfo = lost;
 		d->UncapturedErrorCallbackInfo = new WGPUUncapturedErrorCallbackInfo
@@ -727,7 +738,7 @@ internal static unsafe partial class Xlate
 			d = (WGPUComputePipelineDescriptor*)a.Alloc(sizeof(WGPUComputePipelineDescriptor));
 			Fill((SW.ComputePipelineDescriptor*)descriptor, d, ref a);
 		}
-		if (!OperatingSystem.IsBrowser())
+		if (!OperatingSystem.IsBrowser() && !WebGpuLoader.IsDawn)
 		{
 			// wgpu-native doesn't implement the async creation (it aborts): create now and report through the callback.
 			CreatePipelineNow(device, () => WGPU.wgpuDeviceCreateComputePipeline(device, d), WGPU.wgpuComputePipelineRelease, callback, userdata);
@@ -757,7 +768,7 @@ internal static unsafe partial class Xlate
 			d = (WGPURenderPipelineDescriptor*)a.Alloc(sizeof(WGPURenderPipelineDescriptor));
 			Fill((SW.RenderPipelineDescriptor*)descriptor, d, ref a);
 		}
-		if (!OperatingSystem.IsBrowser())
+		if (!OperatingSystem.IsBrowser() && !WebGpuLoader.IsDawn)
 		{
 			CreatePipelineNow(device, () => WGPU.wgpuDeviceCreateRenderPipeline(device, d), WGPU.wgpuRenderPipelineRelease, callback, userdata);
 			a.Dispose();

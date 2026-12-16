@@ -204,7 +204,13 @@ internal sealed unsafe class WebGpuGraphicsProvider : IGraphicsProvider<IWebGpuD
 		}
 
 		_sharedDevice = (nint)context.Device;
-		return _shared = new WebGpuDrawingFactory(new WebGpuDevice(context));
+		var device = new WebGpuDevice(context);
+		if (context is WebGpuBrowserGraphicsContext browser)
+		{
+			browser.IsRendererReady = () => device.ArePipelinesReady;
+		}
+
+		return _shared = new WebGpuDrawingFactory(device);
 	}
 }
 

@@ -44,7 +44,8 @@ internal interface ISwapChain : IGraphicsContext
 	bool PreservesContents => false;
 
 	/// <summary>
-	/// False while the GPU is too far behind the frames already presented to take another, so the host skips this
+	/// False while the renderer isn't ready to draw its first frame, or the GPU is too far behind the frames already
+	/// presented to take another, so the host skips this
 	/// frame opportunity and asks for the next one. Lets a swapchain whose platform does not pace submissions (the
 	/// browser's) keep a slow GPU from queueing frames without bound.
 	/// </summary>

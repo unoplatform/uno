@@ -222,27 +222,32 @@ fn s2l(c: f32) -> f32 { if (c <= 0.04045) { return c / 12.92; } return pow((c + 
 		if (_blitPipe != null) { Api.RenderPipelineRelease(_blitPipe); _blitPipe = null; }
 		if (_blitModule != null) { Api.ShaderModuleRelease(_blitModule); _blitModule = null; }
 		_blitFormat = _surfaceFormat;
-		var code = Utf8(IsSrgb(_surfaceFormat) ? BlitWgslSrgb : BlitWgsl);
+		_blitPipe = CreateBlitPipeline(_device.Dev, _surfaceFormat, out _blitModule);
+		_blitBgl = Api.RenderPipelineGetBindGroupLayout(_blitPipe, 0);
+	}
+
+	internal static RenderPipeline* CreateBlitPipeline(Device* device, TextureFormat surfaceFormat, out ShaderModule* module)
+	{
+		var code = Utf8(IsSrgb(surfaceFormat) ? BlitWgslSrgb : BlitWgsl);
 		var wgsl = new ShaderModuleWGSLDescriptor { Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor }, Code = code };
 		var smd = new ShaderModuleDescriptor { NextInChain = (ChainedStruct*)&wgsl };
-		_blitModule = Api.DeviceCreateShaderModule(_device.Dev, &smd);
+		module = Api.DeviceCreateShaderModule(device, &smd);
 
 		var vs = Utf8("vs");
 		var fs = Utf8("fs");
 		// Target must match the configured swapchain format (not necessarily the device's offscreen format).
-		var target = new ColorTargetState { Format = _surfaceFormat, Blend = null, WriteMask = ColorWriteMask.All };
-		var fsState = new FragmentState { Module = _blitModule, EntryPoint = fs, TargetCount = 1, Targets = &target };
+		var target = new ColorTargetState { Format = surfaceFormat, Blend = null, WriteMask = ColorWriteMask.All };
+		var fsState = new FragmentState { Module = module, EntryPoint = fs, TargetCount = 1, Targets = &target };
 		var pd = new RenderPipelineDescriptor
 		{
-			Vertex = new VertexState { Module = _blitModule, EntryPoint = vs, BufferCount = 0 },
+			Vertex = new VertexState { Module = module, EntryPoint = vs, BufferCount = 0 },
 			Fragment = &fsState,
 			Primitive = new PrimitiveState { Topology = PrimitiveTopology.TriangleList, FrontFace = FrontFace.Ccw, CullMode = CullMode.None },
 			Multisample = new MultisampleState { Count = 1, Mask = uint.MaxValue, AlphaToCoverageEnabled = 0 },
 			DepthStencil = null,
 			Layout = null,
 		};
-		_blitPipe = Api.DeviceCreateRenderPipeline(_device.Dev, &pd);
-		_blitBgl = Api.RenderPipelineGetBindGroupLayout(_blitPipe, 0);
+		return Api.DeviceCreateRenderPipeline(device, &pd);
 	}
 
 	private void Configure(int width, int height)

@@ -31,6 +31,9 @@ internal static unsafe partial class Xlate
 	private static WGPUBackendType DawnPreferredBackend
 		=> DawnBackend == WGPUBackendType.Undefined && OperatingSystem.IsWindows() ? WGPUBackendType.D3D12 : WGPUBackendType.Undefined;
 
+	/// <summary>Dawn toggles to turn on for the devices created from now on, for the shader generator.</summary>
+	internal static IReadOnlyList<string> DeviceToggles { get; set; } = [];
+
 	private static void AddDawn(Dictionary<string, nint> t)
 	{
 		foreach (var (name, function) in DawnLibrary.GetWgpuNativeFunctions(WebGpuLoader.Library))
