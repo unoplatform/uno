@@ -715,12 +715,12 @@ partial class ViewManager
 				{
 					// If no ItemTemplate was provided, use a default
 					//var factory  = XamlReader.Load("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='{Binding}'/></DataTemplate>") as DataTemplate;
-					var factory = new DataTemplate(null, (_, _) =>
+					var factory = new DataTemplate(null, (global::Uno.UI.FrameworkTemplateBuilder)((_, _) =>
 					{
 						var tb = new TextBlock();
 						tb.SetBinding(TextBlock.TextProperty, new Binding());
 						return tb;
-					});
+					}));
 					m_owner.ItemTemplate = factory;
 
 					elementFactory = m_owner.ItemTemplateShim;

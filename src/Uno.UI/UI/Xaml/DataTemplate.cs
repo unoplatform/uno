@@ -4,21 +4,25 @@ using System;
 using System.ComponentModel;
 
 using View = Microsoft.UI.Xaml.UIElement;
-using FrameworkTemplateBuilder = Uno.UI.FrameworkTemplateBuilder;
 
 namespace Microsoft.UI.Xaml
 {
 	public partial class DataTemplate : FrameworkTemplate
 	{
-		public DataTemplate() : base(null, (FrameworkTemplateBuilder?)null) { }
+		public DataTemplate() : base(null, (global::Uno.UI.FrameworkTemplateBuilder?)null) { }
 
 		/// <summary>
 		/// Build a DataTemplate with an optional <paramref name="owner"/> to be provided during the call of <paramref name="factory"/>
 		/// </summary>
 		/// <param name="owner">The owner of the DataTemplate</param>
 		/// <param name="factory">The factory to be called to build the template content</param>
-		public DataTemplate(object? owner, FrameworkTemplateBuilder? factory)
+		public DataTemplate(object? owner, global::Uno.UI.FrameworkTemplateBuilder? factory)
 			: base(owner, factory)
+		{
+		}
+
+		public DataTemplate(object? owner, global::Microsoft.UI.Xaml.FrameworkTemplateBuilder? factory)
+			: this(owner, FrameworkTemplateBuilderCompat.Wrap(factory))
 		{
 		}
 

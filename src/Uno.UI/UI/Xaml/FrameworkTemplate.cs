@@ -31,12 +31,12 @@ namespace Microsoft.UI.Xaml
 		/// scenarios (e.g., hot reload, design-time updates). Outside of this mode, the field
 		/// should remain unchanged. See Uno.UI.TemplateManager for details.
 		/// </summary>
-		internal IDelegate<FrameworkTemplateBuilder>? ViewFactory { get; private set; }
+		internal IDelegate<global::Uno.UI.FrameworkTemplateBuilder>? ViewFactory { get; private set; }
 
 		protected FrameworkTemplate()
 			=> throw new NotSupportedException("Use the factory constructors");
 
-		public FrameworkTemplate(object? owner, FrameworkTemplateBuilder? factory)
+		public FrameworkTemplate(object? owner, global::Uno.UI.FrameworkTemplateBuilder? factory)
 		{
 			InitializeBinder();
 
@@ -58,11 +58,16 @@ namespace Microsoft.UI.Xaml
 			SetViewFactory(factory);
 		}
 
+		public FrameworkTemplate(object? owner, global::Microsoft.UI.Xaml.FrameworkTemplateBuilder? factory)
+			: this(owner, FrameworkTemplateBuilderCompat.Wrap(factory))
+		{
+		}
+
 		/// <summary>
 		/// Sets the view factory. Internal method to avoid unwanted changes from outside the framework.
 		/// </summary>
 		/// <param name="factory">The new factory to set</param>
-		internal void SetViewFactory(FrameworkTemplateBuilder? factory)
+		internal void SetViewFactory(global::Uno.UI.FrameworkTemplateBuilder? factory)
 		{
 			// When the factory target is a top-level XAML class (e.g. Page, ResourceDictionary, ...) which commonly implements IWeakReferenceProvider,
 			// we wrap the delegate in a weak reference so that the template does not keep that object alive and cause memory leaks.
@@ -188,7 +193,7 @@ namespace Microsoft.UI.Xaml
 			);
 		}
 
-		internal bool UpdateFactory(Func<FrameworkTemplateBuilder?, FrameworkTemplateBuilder?> update)
+		internal bool UpdateFactory(Func<global::Uno.UI.FrameworkTemplateBuilder?, global::Uno.UI.FrameworkTemplateBuilder?> update)
 		{
 			// Special case to update the factory without creating a new instance.
 			// A special mode is required for it to work and is activated directly in the Uno.UI.TemplateManager.

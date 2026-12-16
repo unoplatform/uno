@@ -63,7 +63,7 @@ namespace Microsoft.UI.Xaml.Controls
 			_header = this.GetTemplateChild("Header") as PivotHeaderPanel;
 			_headerClipperGeometry = this.GetTemplateChild("HeaderClipperGeometry") as RectangleGeometry;
 			_headerClipper = this.GetTemplateChild("HeaderClipper") as ContentControl;
-			_pivotItemTemplate = new DataTemplate(null, (_, _) => new PivotItem());
+			_pivotItemTemplate = new DataTemplate(null, (global::Uno.UI.FrameworkTemplateBuilder)((_, _) => new PivotItem()));
 
 			_panel?.SetParentPivot(null);
 			_panel = this.GetTemplateChild("Panel") as PivotPanel;

@@ -213,7 +213,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 
 			if (type.Is<FrameworkTemplate>())
 			{
-				FrameworkTemplateBuilder builder = (o, s) =>
+				global::Uno.UI.FrameworkTemplateBuilder builder = (o, s) =>
 				{
 					var contentOwner = unknownContent;
 
