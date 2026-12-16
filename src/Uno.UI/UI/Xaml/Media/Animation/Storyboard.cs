@@ -38,6 +38,9 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private bool _hasFillingChildren;
 		private bool _hasScheduledCompletion;
 
+		// Changes whenever a run begins or ends, so a loop over the children can tell that its run is over.
+		private int _runVersion;
+
 		public Storyboard()
 		{
 			Children = new TimelineCollection(owner: this, isAutoPropertyInheritanceEnabled: false);
@@ -122,6 +125,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
+			_runVersion++;
 			State = TimelineState.Active;
 			_hasFillingChildren = false;
 			_replayCount = 1;
@@ -178,6 +182,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
+			StopCore();
+		}
+
+		private void StopCore()
+		{
+			_runVersion++;
 			State = TimelineState.Stopped;
 			_hasFillingChildren = false;
 
@@ -281,9 +291,19 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		}
 		public void SkipToFill()
 		{
+			if (State == TimelineState.Stopped && FillBehavior == FillBehavior.Stop)
+			{
+				// There is no fill to skip to, whether the storyboard ended, was stopped or never began.
+				// TODO Uno: WinUI ignores this on any stopped storyboard (CStoryboard::SkipToFill, storyboard.cpp), see Timeline.SetValue.
+				return;
+			}
+
 			if (Children != null)
 			{
-				for (int i = 0; i < Children.Count; i++)
+				// Skipping the last running child ends the storyboard, and Completed may begin it again.
+				// The children after it have already ended, and must not write their values anymore.
+				var runVersion = _runVersion;
+				for (int i = 0; i < Children.Count && runVersion == _runVersion; i++)
 				{
 					ITimeline child = Children[i];
 
@@ -447,9 +467,21 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					Replay(); // replay the animation
 					return;
 				}
+
+				_runVersion++;
 				if (State == TimelineState.Active)
 				{
-					State = _hasFillingChildren ? TimelineState.Filling : TimelineState.Stopped;
+					if (FillBehavior == FillBehavior.Stop)
+					{
+						// MUX Reference Timeline.cpp (CTimeline::ComputeCurrentClockState) and TimelineGroup.cpp (CTimelineGroup::FinalizeIteration),
+						// tag winui3/release/2.5.4-experimental, commit 7b1270934
+						// The children release their values whatever their own FillBehavior, before Completed is raised.
+						StopCore();
+					}
+					else
+					{
+						State = _hasFillingChildren ? TimelineState.Filling : TimelineState.Stopped;
+					}
 				}
 
 				OnCompleted();
