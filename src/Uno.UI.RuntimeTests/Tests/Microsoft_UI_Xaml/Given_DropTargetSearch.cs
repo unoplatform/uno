@@ -511,6 +511,12 @@ public class Given_DropTargetSearch
 				case Front.DialogBox:
 					{
 						var (content, source, pad) = CreateFrontContent();
+						if (front is Front.DialogBox)
+						{
+							// Tall windows center the dialog below the target: make the box tall enough to reach it.
+							content.MinHeight = 600;
+						}
+
 						var dialog = new ContentDialog { XamlRoot = target.XamlRoot, Content = content };
 						scene._cleanup.Add(dialog.Hide);
 						var opened = false;
