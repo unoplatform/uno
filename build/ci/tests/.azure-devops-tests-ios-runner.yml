@@ -168,6 +168,12 @@ jobs:
       # The run step's list-failed --report fails the job and annotates each failed test.
       failTaskOnFailedTests: false
 
+  # A job that fails before the run step (checkout, Xcode selection) never creates these folders,
+  # and publishing a missing folder adds a failed step on top of the real one.
+  - bash: mkdir -p "$(build.sourcesdirectory)/ios-ui-tests-logs" "$(build.sourcesdirectory)/build/uitests-failure-results"
+    displayName: Ensure the published folders exist
+    condition: always()
+
   - task: PublishBuildArtifacts@1
     condition: always()
     retryCountOnTaskFailure: 10

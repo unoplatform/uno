@@ -16,6 +16,29 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public partial class Given_PasswordBox
 {
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25073")]
+	public async Task When_Focused_In_Browser_Then_Input_Has_Valid_Autocomplete()
+	{
+		var SUT = new PasswordBox { Width = 200 };
+		await UITestHelper.Load(SUT);
+
+		SUT.Focus(FocusState.Programmatic);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// The autocomplete IDL attribute only exposes valid autofill tokens and is empty for anything else.
+		string autocomplete = null;
+		await TestServices.WindowHelper.WaitFor(() =>
+		{
+			autocomplete = global::Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper.InvokeBrowserJs(
+				"(function(){const input = document.getElementById('uno-input'); return input && input.type === 'password' ? input.autocomplete : 'missing';})()");
+			return autocomplete != "missing";
+		});
+
+		Assert.AreEqual("current-password", autocomplete);
+	}
+
+	[TestMethod]
 	public async Task When_Display_Text_Changes_Selection_Survives()
 	{
 		var SUT = new PasswordBox { Password = "0123456789", Width = 200 };
@@ -43,7 +66,7 @@ public partial class Given_PasswordBox
 	// the release), and the delayed ContextRequested of the same hold (the text viewport is pannable) doesn't open a flyout.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.Android)] // Android convention: run on Desktop (dev) + real Android only
 	public async Task When_Touch_Hold_Focuses_At_Hold_Start_Android()
 	{
 		var other = new Button { Content = "Other" };
@@ -88,7 +111,7 @@ public partial class Given_PasswordBox
 	// the hold takes pointer focus when it starts. No selection flyout: with one open, the release doesn't reach the box.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22229")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop | RuntimeTestPlatforms.SkiaAndroid)] // Android convention: run on Desktop (dev) + real Android only
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop | RuntimeTestPlatforms.Android)] // Android convention: run on Desktop (dev) + real Android only
 	public async Task When_Touch_Hold_Keyboard_Focused_Keeps_Handles_Android()
 	{
 		var SUT = new PasswordBox
