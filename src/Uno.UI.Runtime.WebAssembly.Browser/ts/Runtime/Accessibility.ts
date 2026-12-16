@@ -382,14 +382,18 @@ namespace Uno.UI.Runtime {
 			// into the ScrollViewer through the scroll listener.
 			const element = Accessibility.getSemanticElementByHandle(handle);
 			if (element) {
-				Accessibility.focusNodeFromManaged(element);
+				if (!BrowserInvisibleTextBoxViewExtension.keepsFocusInSharedInput(handle, element)) {
+					Accessibility.focusNodeFromManaged(element);
+				}
 			} else {
 				// Element might not be in DOM yet due to batched/deferred mutations.
 				// Retry once after the next animation frame.
 				requestAnimationFrame(() => {
 					const retryElement = Accessibility.getSemanticElementByHandle(handle);
 					if (retryElement) {
-						Accessibility.focusNodeFromManaged(retryElement);
+						if (!BrowserInvisibleTextBoxViewExtension.keepsFocusInSharedInput(handle, retryElement)) {
+							Accessibility.focusNodeFromManaged(retryElement);
+						}
 					} else {
 						Accessibility.debugWarn(`[A11y] TS focusSemanticElement: element NOT FOUND handle=${handle} (after retry)`);
 					}
