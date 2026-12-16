@@ -4296,6 +4296,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(3, 0, "d", "abc", 1, DisplayName = "Paste refused")]
+		[DataRow(0, 1, "xyz", "xbc", 1, DisplayName = "Paste over a selection truncated")]
+		[DataRow(0, 2, "xy", "xyc", 0, DisplayName = "Paste over a selection fits")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27155")]
+		public async Task When_Paste_Exceeds_MaxLength_Then_Notification_Is_Raised(int selectionStart, int selectionLength, string pasted, string expectedText, int expectedNotifications)
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+
+			var SUT = new TextBox { MaxLength = 3, Text = "abc" };
+			await UITestHelper.Load(SUT);
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+			Assert.IsNotNull(SUT.GetOrCreateAutomationPeer());
+
+			var listener = new NotificationListener();
+			var previous = AutomationPeer.TestAutomationPeerListener;
+			try
+			{
+				AutomationPeer.TestAutomationPeerListener = listener;
+
+				SUT.Select(selectionStart, selectionLength);
+				SUT.Core.PasteFromClipboard(pasted);
+
+				Assert.AreEqual(expectedText, SUT.Text);
+				Assert.AreEqual(expectedNotifications, listener.Notifications.Count);
+			}
+			finally
+			{
+				AutomationPeer.TestAutomationPeerListener = previous;
+			}
+		}
+
 		private sealed class NotificationListener : IAutomationPeerListener
 		{
 			public List<(AutomationPeer Peer, AutomationNotificationKind Kind, AutomationNotificationProcessing Processing, string DisplayString, string ActivityId)> Notifications { get; } = new();
