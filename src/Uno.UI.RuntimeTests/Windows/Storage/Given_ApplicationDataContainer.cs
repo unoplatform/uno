@@ -1042,7 +1042,7 @@ public class Given_ApplicationDataContainer
 	public void When_Setting_Key_Has_Unusual_Characters()
 	{
 		var SUT = ApplicationData.Current.LocalSettings;
-		string[] keys = [" ", "with space", "with:colon", "with/slash", "with\\backslash", "\uE000private-use", "ünïcödé 😀", "line\nbreak", new string('k', 200)];
+		string[] keys = [" ", "with space", "with:colon", "with/slash", "\uE000private-use", "ünïcödé 😀", "line\nbreak", new string('k', 200)];
 
 		foreach (var key in keys)
 		{
@@ -1056,6 +1056,20 @@ public class Given_ApplicationDataContainer
 		{
 			Assert.AreEqual(key, SUT.Values[key]);
 		}
+	}
+
+	// Windows reads the backslash as a container path and stores the value in a container named "with".
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public void When_Setting_Key_Has_Backslash()
+	{
+		var SUT = ApplicationData.Current.LocalSettings;
+
+		SUT.Values["with\\backslash"] = "value";
+
+		Assert.AreEqual("value", SUT.Values["with\\backslash"]);
+		CollectionAssert.AreEqual(new[] { "with\\backslash" }, SUT.Values.Keys.ToArray());
+		Assert.HasCount(0, SUT.Containers);
 	}
 
 	[TestMethod]
