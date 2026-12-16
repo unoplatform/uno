@@ -117,7 +117,7 @@ namespace Uno.ReferenceImplComparer
 
 		// For `dotnet test --report-trx`, which writes one file per test assembly.
 		// Returns 1 when there is no failed test to report, so that the caller keeps the exit code of the test run.
-		private static int ReportFailedTrxTests(string resultsDirectory)
+		internal static int ReportFailedTrxTests(string resultsDirectory)
 		{
 			var files = Directory.Exists(resultsDirectory)
 				? Directory.GetFiles(resultsDirectory, "*.trx", SearchOption.AllDirectories)
@@ -182,7 +182,7 @@ namespace Uno.ReferenceImplComparer
 		// With --report, Azure Pipelines turns these into GitHub check annotations, so the failed tests are the only
 		// errors on the PR's check: the step fails through task.complete rather than an exit code, and the
 		// PublishTestResults steps no longer fail on failed tests.
-		private const int MaxAnnotations = 20;
+		internal const int MaxAnnotations = 20;
 
 		private static void AnnotateFailedTest(string name, string? message)
 		{
