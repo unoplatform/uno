@@ -2,7 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
-using Uno.UI.RemoteControl.VS.Helpers;
+using ILogger = Uno.UI.RemoteControl.VS.Helpers.ILogger;
 using IVsAsyncDisposable = Microsoft.VisualStudio.Threading.IAsyncDisposable;
 
 namespace Uno.UI.RemoteControl.VS;

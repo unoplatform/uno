@@ -3,7 +3,7 @@ using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
 using StreamJsonRpc;
-using Uno.UI.RemoteControl.VS.Helpers;
+using ILogger = Uno.UI.RemoteControl.VS.Helpers.ILogger;
 
 namespace Uno.UI.RemoteControl.VS;
 
@@ -65,7 +65,9 @@ internal sealed class VsixChannel : IAsyncDisposable
 		catch
 		{
 			rpc?.Dispose();
+#pragma warning disable VSTHRD103 // Stream.DisposeAsync does not exist on net48
 			stream.Dispose();
+#pragma warning restore VSTHRD103
 			throw;
 		}
 	}
