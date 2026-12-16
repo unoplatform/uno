@@ -99,7 +99,7 @@ partial class Window
 
 		UnmarkSecondaryAlcContent(_secondaryAlcContent);
 		// Marked before entering the host's tree, so elements can resolve their owner while loading.
-		MarkContentAsSecondaryAlc(value, OwnerAssemblyLoadContext ?? AssemblyLoadContext.GetLoadContext(callingAssembly));
+		MarkContentAsSecondaryAlc(value, OwnerAssemblyLoadContext);
 		host.Content = value;
 		_secondaryAlcContent = value;
 
