@@ -60,13 +60,12 @@ namespace Microsoft.UI.Text
 				return null;
 			}
 
-			var text = GetTextInRange(start, end);
 			var dataPackage = new DataPackage();
 			dataPackage.SetText(plainText);
 			if (_owner.ClipboardCopyFormat != global::Microsoft.UI.Xaml.Controls.RichEditClipboardFormat.PlainText
 				&& CanPossiblyEncodeRtf(start, end))
 			{
-				var fragment = CaptureFragment(start, end, text);
+				var fragment = CaptureFragment(start, end, GetTextInRange(start, end));
 				dataPackage.SetDataProvider(StandardDataFormats.Rtf, request =>
 				{
 					try
