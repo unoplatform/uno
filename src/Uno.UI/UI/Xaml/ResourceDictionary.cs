@@ -541,7 +541,10 @@ namespace Microsoft.UI.Xaml
 		/// </remarks>
 		private bool TryPushMaterializationScope(in ResourceKey key, LazyInitializer lazyInitializer)
 		{
-			var isFrameworkImplicitStyle = IsSystemDictionary && key.TypeKey is not null;
+			// A dictionary inside a framework style's template isn't a system one: its resources keep the style's mark.
+			var isFrameworkImplicitStyle = IsSystemDictionary
+				? key.TypeKey is not null
+				: lazyInitializer.CurrentScope.IsFrameworkImplicitStyle;
 			var hasEmptyCurrentScope = lazyInitializer.CurrentScope.Sources.IsEmpty;
 			var scope = hasEmptyCurrentScope ? ResourceResolver.CurrentScope : lazyInitializer.CurrentScope;
 
