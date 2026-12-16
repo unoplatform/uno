@@ -17,7 +17,7 @@ public class Given_FocusManager_Leak
 	[RunsOnUIThread]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27065")]
 	// A secondary window is needed so that nothing focusable is left after the content swap.
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11 | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWayland)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wayland)]
 	public async Task When_Focus_Is_Cleared_Then_Focused_Element_Is_Collectable()
 	{
 		var window = new Window();
