@@ -529,15 +529,19 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 		public void When_ScopedOverride_AlcUnloaded_Then_ScopeSelfClears()
 		{
-			var alc = new AssemblyLoadContext(nameof(When_ScopedOverride_AlcUnloaded_Then_ScopeSelfClears), isCollectible: true);
-			_scopedAlcs.Add(alc);
+			Window.Current.SetWindowSize(new Size(1000, 1000));
+
+			var (alc, guestElement) = CreateCollectibleGuestElement();
+			guestElement.ForceLoaded();
+			var (guestGroup, guestState) = BuildTriggeredGroup(guestElement);
 
 			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), alc);
-			Assert.IsTrue(AdaptiveTrigger.HasScopedWindowSizeOverrides, "Setting a scoped override must engage the scoped-resolution path");
+			guestGroup.CurrentState.Should().Be(null);
 
 			// Unloading fires synchronously on the calling thread and must drop the scope even when the
-			// host never cleared it, restoring the no-scoped-overrides fast path.
+			// host never cleared it, so a still-live guest trigger is not left at the simulated size.
 			alc.Unload();
+			guestGroup.CurrentState.Should().Be(guestState);
 			Assert.IsFalse(AdaptiveTrigger.HasScopedWindowSizeOverrides, "Unloading the scoped ALC must restore the fast path");
 		}
 
@@ -545,12 +549,16 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 		public void When_ScopedOverride_ForUnloadingAlc_IsIgnored()
 		{
-			var alc = new AssemblyLoadContext(nameof(When_ScopedOverride_ForUnloadingAlc_IsIgnored), isCollectible: true);
-			_scopedAlcs.Add(alc);
+			Window.Current.SetWindowSize(new Size(1000, 1000));
+
+			var (alc, guestElement) = CreateCollectibleGuestElement();
+			guestElement.ForceLoaded();
+			var (guestGroup, guestState) = BuildTriggeredGroup(guestElement);
 			alc.Unload();
 
 			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), alc);
 
+			guestGroup.CurrentState.Should().Be(guestState);
 			Assert.IsFalse(
 				AdaptiveTrigger.HasScopedWindowSizeOverrides,
 				"An override for an already-unloading ALC must be ignored: its Unloading event can never fire again to clean it up");
@@ -583,6 +591,30 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 
 			group1.CurrentState.Should().Be(state1);
 			group2.CurrentState.Should().Be(state2);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
+		public void When_AppCleanupForDyingAlc_Then_OnlyItsOverrideIsDropped()
+		{
+			Window.Current.SetWindowSize(new Size(1000, 1000));
+
+			var (dyingAlc, dyingGuest) = CreateCollectibleGuestElement();
+			var (liveAlc, liveGuest) = CreateCollectibleGuestElement();
+
+			dyingGuest.ForceLoaded();
+			var (dyingGroup, dyingState) = BuildTriggeredGroup(dyingGuest);
+
+			liveGuest.ForceLoaded();
+			var (liveGroup, _) = BuildTriggeredGroup(liveGuest);
+
+			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), dyingAlc);
+			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), liveAlc);
+
+			AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc(dyingAlc);
+
+			dyingGroup.CurrentState.Should().Be(dyingState);
+			liveGroup.CurrentState.Should().Be(null);
 		}
 
 		[TestMethod]
@@ -647,9 +679,10 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
 		private static WeakReference StageScopedOverrideOnCollectibleAlc()
 		{
+			// No Unload(): the Unloading handler would drop the entry, and the test must prove that the
+			// override storage itself does not root the context.
 			var alc = new AssemblyLoadContext(nameof(StageScopedOverrideOnCollectibleAlc), isCollectible: true);
 			AdaptiveTrigger.SetWindowSizeOverride(new Size(50, 50), alc);
-			alc.Unload();
 			return new WeakReference(alc);
 		}
 

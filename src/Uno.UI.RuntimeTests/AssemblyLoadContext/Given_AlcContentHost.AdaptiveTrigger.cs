@@ -47,6 +47,13 @@ public partial class Given_AlcContentHost
 			Assert.IsNull(hostGroup.CurrentState,
 				"The scoped override must not affect triggers owned by host-typed elements");
 
+			// Positive control: the host trigger is live and does follow the global override.
+			AdaptiveTrigger.SetWindowSizeOverride(new Size(5000, 5000));
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(hostState, hostGroup.CurrentState,
+				"The host trigger must follow the global override");
+
+			AdaptiveTrigger.SetWindowSizeOverride(null);
 			AdaptiveTrigger.SetWindowSizeOverride(null, _testAlc!);
 			await TestServices.WindowHelper.WaitForIdle();
 
@@ -56,6 +63,7 @@ public partial class Given_AlcContentHost
 		finally
 		{
 			AdaptiveTrigger.SetWindowSizeOverride(null, _testAlc!);
+			AdaptiveTrigger.SetWindowSizeOverride(null);
 		}
 	}
 
