@@ -84,7 +84,7 @@ public partial class Given_RichEditBox
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26853")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaTvOS)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.TvOS)]
 	public async Task When_Copied_Then_Plain_Text_Uses_Crlf()
 	{
 		var SUT = new RichEditBox();
@@ -109,7 +109,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26853")]
 	// CreateClipboardDataPackage is Uno-internal, and WinUI's copy of a final-EOP-only range is unmeasured.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public void When_Only_Final_Paragraph_Mark_Is_Copied_Then_Nothing_Is_Copied()
 	{
 #if HAS_UNO
