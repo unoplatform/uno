@@ -23,6 +23,9 @@
 		<PackageReference Include="ModelContextProtocol.AspNetCore" Version="1.1.0" />
 		<PackageReference Include="Mono.Options" Version="6.6.0.161" />
 		<PackageReference Include="System.Reactive" Version="6.0.0" />
+		<!-- Override the vulnerable version that ModelContextProtocol pulls in transitively
+		     (GHSA-jhxf-6qff-p2jg, GHSA-mr7c-36pq-2g89; both affect <= 10.0.15). .NET 10 uses the in-box one. -->
+		<PackageReference Include="System.Text.Json" Version="10.0.16" Condition="'$(TargetFramework)' == '$(NetPrevious)'" />
 		<PackageReference Include="Unity" Version="5.11.10" />
 		<PackageReference Include="Uno.Core.Extensions.Logging.Singleton" />
 		<PackageReference Include="Microsoft.IO.RecyclableMemoryStream" Version="3.0.1" />
