@@ -195,7 +195,9 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 		{
 			_infoBarFactory = new InfoBarFactory(asyncPackage, infoBarFactory, shell);
 
-			_globalJsonObserver = new GlobalJsonObserver(asyncPackage, _dte, _infoBarFactory, _debugAction, _infoAction, _warningAction, _errorAction);
+			// Its own factory, never disposed: the "restart Visual Studio" InfoBar stays relevant after the solution closes.
+			var restartInfoBarFactory = new InfoBarFactory(asyncPackage, infoBarFactory, shell);
+			_globalJsonObserver = new GlobalJsonObserver(asyncPackage, _dte, restartInfoBarFactory, _debugAction, _infoAction, _warningAction, _errorAction);
 		}
 
 		_ = _debuggerObserver.ObserveProfilesAsync();
@@ -259,39 +261,51 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 		{
 			if (!_closing && _msBuildLogLevel >= 3 /* MSBuild Log Detailed */)
 			{
-				owPane.OutputString($"[DEBUG][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
+				WriteToPane($"[DEBUG][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
 			}
 		};
 		_infoAction = s =>
 		{
 			if (!_closing && _msBuildLogLevel >= 2 /* MSBuild Log Normal */)
 			{
-				owPane.OutputString($"[INFO][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
+				WriteToPane($"[INFO][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
 			}
 		};
 		_verboseAction = s =>
 		{
 			if (!_closing && _msBuildLogLevel >= 4 /* MSBuild Log Diagnostic */)
 			{
-				owPane.OutputString($"[VERBOSE][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
+				WriteToPane($"[VERBOSE][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
 			}
 		};
 		_warningAction = s =>
 		{
 			if (!_closing && _msBuildLogLevel >= 1 /* MSBuild Log Minimal */)
 			{
-				owPane.OutputString($"[WARNING][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
+				WriteToPane($"[WARNING][{DateTime.Now:HH:mm:ss.ff}] " + s + "\r\n");
 			}
 		};
 		_errorAction = e =>
 		{
 			if (!_closing && _msBuildLogLevel >= 0 /* MSBuild Log Quiet */)
 			{
-				owPane.OutputString($"[ERROR][{DateTime.Now:HH:mm:ss.ff}] " + e + "\r\n");
+				WriteToPane($"[ERROR][{DateTime.Now:HH:mm:ss.ff}] " + e + "\r\n");
 			}
 		};
 
 		_infoAction($"Uno Remote Control initialized ({GetAssemblyVersion()})");
+
+		void WriteToPane(string line)
+		{
+			try
+			{
+				owPane.OutputString(line);
+			}
+			catch
+			{
+				// The pane is UI-thread-affine COM but callers log from any thread: a lost line must not abort their work.
+			}
+		}
 	}
 
 	private string GetAssemblyVersion()
@@ -642,14 +656,24 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 		{
 			try
 			{
-				_debugAction?.Invoke($"Terminating Remote Control server (pid: {devServer.Id})");
-				ct.Cancel();
-				devServer.Kill();
+				try
+				{
+					// First, so that no other failure can leave the host process running.
+					if (!devServer.HasExited)
+					{
+						devServer.Kill();
+					}
+				}
+				finally
+				{
+					ct.Cancel();
+				}
+
 				_debugAction?.Invoke($"Terminated Remote Control server (pid: {devServer.Id})");
 			}
 			catch (Exception e)
 			{
-				_debugAction?.Invoke($"Failed to terminate Remote Control server (pid: {devServer.Id}): {e}");
+				LogLifecycle($"Failed to terminate Remote Control server: {e}");
 			}
 			finally
 			{
@@ -989,23 +1013,11 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 		return default;
 	}
 
-	// Lifecycle failures must never throw out of a catch, and must stay visible when the Output pane is absent or muted.
+	// Always in the free-threaded activity log: the Output pane can be absent, closing or muted by the build verbosity.
 	private void LogLifecycle(string message)
 	{
-		if (_warningAction is { } log && !_closing)
-		{
-			try
-			{
-				log(message);
-				return;
-			}
-			catch
-			{
-				// The pane is UI-thread-affine COM; fall back to the free-threaded activity log.
-			}
-		}
-
 		ActivityLog.TryLogWarning(nameof(EntryPoint), message);
+		_warningAction?.Invoke(message);
 	}
 
 	protected IServiceProvider VisualStudioServiceProvider
