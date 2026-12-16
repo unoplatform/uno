@@ -300,12 +300,22 @@ public partial class Given_SemanticZoom
 
 		// The destination picked by the source view can be replaced by a ViewChangeStarted handler.
 		sut.ViewChangeStarted += (_, args) => args.DestinationItem!.Item = args.IsSourceZoomedInView ? "out mapped" : "in mapped";
-		var recorder = new ViewChangeRecorder(sut, calls);
 
 		try
 		{
 			await UITestHelper.Load(sut, x => x.IsLoaded);
 			await WindowHelper.WaitForIdle();
+
+			// WinUI doesn't call CompleteViewChange for the first view change, so start with a round trip.
+			sut.ToggleActiveView();
+			await WindowHelper.WaitFor(() => calls.Contains("in.CompleteViewChangeFrom(in source)"), ViewChangeTimeout);
+			await Task.Delay(1000); // Nothing signals the end of that animation.
+			calls.Clear();
+			sut.ToggleActiveView();
+			await WindowHelper.WaitFor(() => calls.Contains("in.CompleteViewChange"), ViewChangeTimeout);
+			await WindowHelper.WaitForIdle();
+
+			var recorder = new ViewChangeRecorder(sut, calls);
 			calls.Clear();
 
 			sut.ToggleActiveView();
@@ -714,7 +724,7 @@ public partial class Given_SemanticZoom
 			Assert.IsFalse(sut.IsZoomedInViewActive);
 			Assert.IsTrue(recorder.Started[0].IsSourceZoomedInView);
 
-			Assert.IsTrue(zoomedOutView.Focus(FocusState.Keyboard));
+			await WindowHelper.WaitFor(() => zoomedOutView.Focus(FocusState.Keyboard), ViewChangeTimeout);
 			await SendKeysAsync(zoomedOutView, ("ctrl", VirtualKey.Control, true), ("+", VirtualKey.Add, true), ("+", VirtualKey.Add, false), ("ctrl", VirtualKey.Control, false));
 			await WindowHelper.WaitFor(() => recorder.Completed.Count == 2, ViewChangeTimeout);
 			Assert.IsTrue(sut.IsZoomedInViewActive);
@@ -727,6 +737,7 @@ public partial class Given_SemanticZoom
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Injected Ctrl+wheel is not delivered reliably on WinAppSDK
 	[PlatformSensitive]
 	[DataRow(true)]
 	[DataRow(false)]
