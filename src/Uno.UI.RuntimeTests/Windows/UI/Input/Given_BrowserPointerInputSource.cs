@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
 using Windows.Foundation;
+using Windows.System;
 using Windows.UI.Core;
 using PointerEventArgs = global::Windows.UI.Core.PointerEventArgs;
 
@@ -62,6 +63,37 @@ public class Given_BrowserPointerInputSource
 
 		Assert.AreNotEqual(firstDown.CurrentPoint.PointerId, secondDown.CurrentPoint.PointerId, "Both touches were reported as the same pointer.");
 		Assert.AreEqual(firstDown.CurrentPoint.PointerId, firstUp.CurrentPoint.PointerId, "The touch changed pointer between down and up.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27277")]
+	[DataRow("altKey", VirtualKeyModifiers.Menu)]
+	[DataRow("metaKey", VirtualKeyModifiers.Windows)]
+	[DataRow("ctrlKey", VirtualKeyModifiers.Control)]
+	[DataRow("shiftKey", VirtualKeyModifiers.Shift)]
+	public async Task When_Modifier_Held_Then_PointerPressed_Reports_It(string domModifier, VirtualKeyModifiers expected)
+	{
+		var target = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) };
+		VirtualKeyModifiers? reported = null;
+		target.PointerPressed += (_, e) => reported = e.KeyModifiers;
+
+		await UITestHelper.Load(target);
+		var (x, y) = GetCenter(target);
+
+		// The release carries no modifier, so the modifier state synced from the press does not leak to other tests.
+		InvokeJs(
+			"(function(){" +
+			"const canvas = document.getElementById('uno-canvas');" +
+			$"const init = {{ bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: {x}, clientY: {y}, button: 0 }};" +
+			$"canvas.dispatchEvent(new PointerEvent('pointerdown', {{ ...init, buttons: 1, {domModifier}: true }}));" +
+			"canvas.dispatchEvent(new PointerEvent('pointerup', { ...init, buttons: 0 }));" +
+			"return 'ok';" +
+			"})()");
+
+		// With WASM threads, the DOM event reaches the UI thread asynchronously.
+		await TestServices.WindowHelper.WaitFor(() => reported is not null, message: "PointerPressed was not raised.");
+		Assert.AreEqual(expected, reported);
 	}
 
 	[TestMethod]
@@ -190,6 +222,8 @@ public class Given_BrowserPointerInputSource
 				/* y */ 0d,
 				/* ctrl */ false,
 				/* shift */ false,
+				/* alt */ false,
+				/* meta */ false,
 				buttons,
 				buttonUpdate,
 				/* pressure */ 0.5d,

@@ -118,9 +118,12 @@ public App()
 
 `Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource` turns resource lookup failures into exceptions, which catches typos in resource keys and keys missing from a theme dictionary:
 
-- A `{StaticResource}` that is still unresolved once its owner is loaded throws a `XamlParseException`. WinUI throws while parsing the XAML (`0x802B000A`); Uno Platform resolves some keys later, once the tree scope is known, so an earlier miss is not reported.
+- A `{StaticResource}` that is still unresolved when its owner loads throws a `XamlParseException`. WinUI throws while parsing the XAML (`0x802B000A`); Uno Platform resolves some keys later, once the tree scope is known, so an earlier miss is not reported.
 - A `{ThemeResource}` throws a `XamlParseException` only if its reference never resolved.
+- A missing `Converter` of a `{Binding}` or `{x:Bind}` throws a `XamlParseException` right away, usually from `InitializeComponent()`.
 - When a theme switch (for example setting `RequestedTheme`) lands on a dictionary that lacks the key a `{ThemeResource}` is pinned to, the setter throws a `COMException` (`0x800F1000`), as WinUI does. Like WinUI, the lookup first falls back to the global and system theme resources.
+
+Exceptions found while an element loads are reported through `Application.UnhandledException` first. If no handler sets `e.Handled = true`, they are thrown from the layout pass, where only `PropagateDispatcherExceptions` lets them fail the app, so turn on both flags to make a missing key impossible to overlook.
 
 Without the flag, these failures are only logged and the property keeps its previous value.
 

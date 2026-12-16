@@ -14,6 +14,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.Helpers;
@@ -427,6 +428,15 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		{
 			_isCreatingAOM = false;
 		}
+
+		// Focus changes are only pushed while the tree exists. Like WinUI's CUIAWindow::GetFocus, take the
+		// current focus from the FocusManager so an element focused before the first query is reported.
+		if (rootElement.XamlRoot is { } xamlRoot && FocusManager.GetFocusedElement(xamlRoot) is UIElement focusedElement)
+		{
+			SetNativeFocus(focusedElement.Visual.Handle);
+			TrackFocusedElement(focusedElement);
+		}
+
 		Control.OnIsFocusableChangedCallback = UpdateIsFocusable;
 	}
 
@@ -445,6 +455,24 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 		return new Vector3(x, y, 0);
 	}
 
+	/// <summary>
+	/// The element a new accessibility element belongs under: elements hidden from accessibility (<see cref="AccessibilityView.Raw"/>) are never part of the
+	/// native tree (the tree is built through them), so the nearest ancestor that is not hidden is the parent.
+	/// </summary>
+	private static UIElement ResolveAccessibilityParent(UIElement parent, ref int? index)
+	{
+		var resolved = parent;
+		while (AutomationProperties.GetAccessibilityView(resolved) == AccessibilityView.Raw
+			&& Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(resolved) is UIElement grandParent)
+		{
+			resolved = grandParent;
+			// The position among the children of a hidden container means nothing among those of the ancestor.
+			index = null;
+		}
+
+		return resolved;
+	}
+
 	protected override void OnChildAdded(UIElement parent, UIElement child, int? index)
 	{
 		if (_accessibilityTreeInitialized && !_isCreatingAOM)
@@ -453,6 +481,8 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 			{
 				return;
 			}
+
+			parent = ResolveAccessibilityParent(parent, ref index);
 
 			try
 			{
@@ -488,6 +518,9 @@ internal sealed class MacOSAccessibility : SkiaAccessibilityBase
 	{
 		if (_accessibilityTreeInitialized && !_isCreatingAOM)
 		{
+			int? index = null;
+			parent = ResolveAccessibilityParent(parent, ref index);
+
 			var accessibilityView = AutomationProperties.GetAccessibilityView(child);
 			if (accessibilityView == AccessibilityView.Raw)
 			{

@@ -14,6 +14,8 @@ using Microsoft.UI.Xaml.Automation.Text;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
 using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
@@ -405,6 +407,54 @@ public partial class Given_RichEditBox
 			var moved = CaretAt(10);
 			Assert.AreEqual(0, moved.Move(TextUnit.Character, 1));
 			Assert.AreEqual(string.Empty, moved.GetText(-1));
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+	public async Task When_Automation_Range_Moves_It_Spans_The_Next_Unit()
+	{
+		// Port of WinUI's RichEditBoxAutomationIntegrationTests::TextRangeMove.
+		var sut = new RichEditBox { Width = 400, Height = 200, FontSize = 30 };
+		try
+		{
+			sut.Document.SetText(TextSetOptions.None, "01 23\r 456 7 \r8 9");
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await WindowHelper.WaitForIdle();
+
+			var textProvider = FrameworkElementAutomationPeer.CreatePeerForElement(sut).GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider);
+			var range = textProvider.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			Assert.AreEqual(1, range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 1));
+			Assert.AreEqual("0", range.GetText(-1));
+
+			void Move(TextUnit unit, int count, int expectedMoved, string expectedText)
+			{
+				Assert.AreEqual(expectedMoved, range.Move(unit, count), $"Move({unit}, {count})");
+				Assert.AreEqual(expectedText, range.GetText(-1), $"Move({unit}, {count})");
+			}
+
+			Move(TextUnit.Character, 1, 1, "1");
+			Move(TextUnit.Word, 1, 1, "23");
+			Move(TextUnit.Word, 1, 1, "\r");
+			Move(TextUnit.Line, 1, 1, " 456 7 \r");
+			Move(TextUnit.Line, 1, 1, "8 9");
+			Move(TextUnit.Word, 1, 1, "9");
+			// No unit follows, so the range stays where it is.
+			Move(TextUnit.Word, 1, 0, "9");
+			Move(TextUnit.Character, 1, 0, "9");
+			Move(TextUnit.Character, -2, -2, "8");
+			Move(TextUnit.Word, -3, -3, "456 ");
+			Move(TextUnit.Line, -1, -1, "01 23\r");
+			Move(TextUnit.Word, -1, 0, "01 23\r");
+			Move(TextUnit.Character, -1, 0, "01 23\r");
 		}
 		finally
 		{
@@ -881,6 +931,104 @@ public partial class Given_RichEditBox
 		{
 			WindowHelper.WindowContent = null;
 		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24753")]
+	public async Task When_Automation_Bounding_Rectangles_Follow_Internal_Scroll()
+	{
+		var (sut, scrollViewer, displayBlock, text) = await LoadScrolledAutomationEditor();
+		try
+		{
+			var lineStart = text.IndexOf("Row10", StringComparison.Ordinal);
+			var expected = GetRenderedRootRect(displayBlock, lineStart, lineStart + "Row10".Length);
+			var viewport = scrollViewer.TransformToVisual(null).TransformBounds(
+				new Rect(0, 0, scrollViewer.ViewportWidth, scrollViewer.ViewportHeight));
+			Assert.IsTrue(
+				expected.Top >= viewport.Top - 1 && expected.Bottom <= viewport.Bottom + 1,
+				$"The rendered word {expected} must be inside the scrolled viewport {viewport}.");
+
+			var range = GetAutomationTextProvider(sut).DocumentRange.FindText("Row10", backward: false, ignoreCase: false);
+			Assert.IsNotNull(range);
+			range.GetBoundingRectangles(out var rectangles);
+
+			Assert.HasCount(4, rectangles);
+			Assert.AreEqual(expected.X, rectangles[0], 1, "X must match the rendered text.");
+			Assert.AreEqual(expected.Y, rectangles[1], 1, $"Y must match the rendered text (VerticalOffset {scrollViewer.VerticalOffset}).");
+			Assert.AreEqual(expected.Width, rectangles[2], 1);
+			Assert.AreEqual(expected.Height, rectangles[3], 1);
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24753")]
+	public async Task When_Automation_RangeFromPoint_Follows_Internal_Scroll()
+	{
+		var (sut, scrollViewer, displayBlock, text) = await LoadScrolledAutomationEditor();
+		try
+		{
+			var lineStart = text.IndexOf("Row11", StringComparison.Ordinal);
+			var rendered = GetRenderedRootRect(displayBlock, lineStart, lineStart + "Row11".Length);
+			var point = new Point(rendered.X + rendered.Width / 2, rendered.Y + rendered.Height / 2);
+
+			var range = GetAutomationTextProvider(sut).RangeFromPoint(point);
+			range.ExpandToEnclosingUnit(TextUnit.Word);
+
+			Assert.AreEqual(
+				"Row11",
+				range.GetText(-1).Trim(),
+				$"The point {point} over the rendered word must hit it (VerticalOffset {scrollViewer.VerticalOffset}).");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	private static async Task<(RichEditBox Editor, ScrollViewer ScrollViewer, TextBlock DisplayBlock, string Text)> LoadScrolledAutomationEditor()
+	{
+		var text = string.Join('\r', Enumerable.Range(0, 30).Select(value => $"Row{value:D2} words"));
+		var sut = new RichEditBox
+		{
+			Width = 200,
+			Height = 100,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Top,
+		};
+		await UITestHelper.Load(new Grid
+		{
+			Padding = new Thickness(60, 40, 0, 0),
+			Children = { sut },
+		});
+		sut.Document.SetText(TextSetOptions.None, text);
+		await WindowHelper.WaitForIdle();
+
+		var scrollViewer = GetGeometryScrollViewer(sut);
+		var displayBlock = scrollViewer.Content as TextBlock
+			?? throw new AssertFailedException("The RichEditBox display block was not found.");
+		var lineTop = displayBlock.ParsedText.GetRectForIndex(text.IndexOf("Row10", StringComparison.Ordinal)).Top;
+		scrollViewer.ChangeView(null, lineTop, null, disableAnimation: true);
+		await WindowHelper.WaitForIdle();
+		Assert.IsGreaterThan(20, scrollViewer.VerticalOffset, "The content must be scrolled for this scenario.");
+
+		return (sut, scrollViewer, displayBlock, text);
+	}
+
+	private static ITextProvider GetAutomationTextProvider(RichEditBox editor)
+		=> FrameworkElementAutomationPeer.CreatePeerForElement(editor)?.GetPattern(PatternInterface.Text) as ITextProvider
+			?? throw new AssertFailedException("The RichEditBox text provider was not found.");
+
+	// Where the text is drawn, in root coordinates: independent of the TOM and UIA coordinate mapping.
+	private static Rect GetRenderedRootRect(TextBlock displayBlock, int start, int end)
+	{
+		var startRect = displayBlock.ParsedText.GetRectForIndex(start);
+		var endRect = displayBlock.ParsedText.GetRectForIndex(end);
+		return displayBlock.TransformToVisual(null).TransformBounds(
+			new Rect(startRect.X, startRect.Y, endRect.X - startRect.X, startRect.Height));
 	}
 
 	private sealed class TextEditAutomationListener : IAutomationPeerListener
