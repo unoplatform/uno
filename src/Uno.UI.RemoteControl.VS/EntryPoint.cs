@@ -922,7 +922,7 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 			LogLifecycle($"Failed to cancel pending work: {e}");
 		}
 
-		await JoinInitializationAsync();
+		var isInitializationCompleted = await JoinInitializationAsync();
 
 		try
 		{
@@ -933,6 +933,25 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 			LogLifecycle($"Failed to stop the dev server: {e}");
 		}
 
+		if (isInitializationCompleted)
+		{
+			await DisposeComponentsAsync();
+		}
+		else
+		{
+			// Initialization can still create components; they can only be released once it is done.
+			_ = _asyncPackage.JoinableTaskFactory.RunAsync(async () =>
+			{
+				await _initialization.JoinAsync();
+				await DisposeComponentsAsync();
+			});
+		}
+
+		return true;
+	}
+
+	private async Task DisposeComponentsAsync()
+	{
 		// UI-thread-affine components hop on their own; the VSIX channel goes last so the UDEI stays reachable until the end.
 		await DisposeServiceAsync(_appLaunchStateConsumer);
 		await DisposeServiceAsync(_globalJsonObserver);
@@ -942,12 +961,16 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 		await DisposeServiceAsync(_appLaunchIdeBridge);
 		await UnhookDteEventsAsync();
 		await DisposeServiceAsync(_vsixChannel);
-
-		return true;
 	}
 
-	private async Task JoinInitializationAsync()
+	private async Task<bool> JoinInitializationAsync()
 	{
+		// Joining with an already canceled token (VS shutdown) throws even when there is nothing left to wait for.
+		if (_initialization.IsCompleted)
+		{
+			return true;
+		}
+
 		try
 		{
 			// Bounded: a VSIX hand-off that never completes must not stall solution close.
@@ -958,12 +981,15 @@ public partial class EntryPoint : IDisposable, IAsyncDisposable, VsThreading.IAs
 		}
 		catch (OperationCanceledException)
 		{
-			LogLifecycle("Initialization is still running; continuing teardown without it.");
+			LogLifecycle("Initialization is still running; its components will be released once it completes.");
+			return false;
 		}
 		catch (Exception e)
 		{
 			LogLifecycle($"Initialization did not complete cleanly: {e}");
 		}
+
+		return true;
 	}
 
 	private async Task UnhookDteEventsAsync()
