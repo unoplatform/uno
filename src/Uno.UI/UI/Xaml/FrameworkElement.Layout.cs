@@ -1,9 +1,9 @@
 ﻿#nullable enable
 using System;
-using System.Runtime.CompilerServices;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Uno.Diagnostics.Eventing;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
@@ -92,9 +92,30 @@ namespace Microsoft.UI.Xaml
 		{
 			if (FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
 			{
+				// Split out so that the default path doesn't pay for the try/finally on WebAssembly.
+				ReportUnresolvedResourcesAndRaiseLoaded();
+			}
+			else
+			{
+				RaiseFwEltLoaded();
+			}
+		}
+
+		private void ReportUnresolvedResourcesAndRaiseLoaded()
+		{
+			try
+			{
 				ReportUnresolvedResources();
 			}
+			finally
+			{
+				// Loaded is raised only once, so an unhandled report must not skip it.
+				RaiseFwEltLoaded();
+			}
+		}
 
+		private void RaiseFwEltLoaded()
+		{
 			OnLoadedPartial();
 
 			void InvokeLoaded()
@@ -135,19 +156,13 @@ namespace Microsoft.UI.Xaml
 		partial void OnLoadedPartial();
 
 		// Only filled while ThrowOnUnresolvedResource is set, so it doesn't cost a field on every element.
-		private static readonly ConditionalWeakTable<FrameworkElement, List<(DependencyObject Owner, ResourceBindingCollection.BindingEntry Binding)>> _unresolvedResources = new();
+		private static readonly ConditionalWeakTable<FrameworkElement, HashSet<(DependencyObject Owner, ResourceBindingCollection.BindingEntry Binding)>> _unresolvedResources = new();
 
 		/// <summary>
 		/// Remembers a resource that was missing before this element was loaded, when a miss can still be a lookup that is too early.
 		/// </summary>
 		internal void AddUnresolvedResource(DependencyObject owner, ResourceBindingCollection.BindingEntry binding)
-		{
-			var unresolved = _unresolvedResources.GetOrCreateValue(this);
-			if (!unresolved.Contains((owner, binding)))
-			{
-				unresolved.Add((owner, binding));
-			}
-		}
+			=> _unresolvedResources.GetOrCreateValue(this).Add((owner, binding));
 
 		/// <summary>
 		/// Reports the resources that were missing before this element was loaded and still are.
@@ -161,14 +176,21 @@ namespace Microsoft.UI.Xaml
 
 			_unresolvedResources.Remove(this);
 
+			List<string>? missingKeys = null;
 			foreach (var (owner, binding) in unresolved)
 			{
 				if (owner.IsResourceStillMissing(binding, this))
 				{
-					var error = ResourceResolver.CreateUnresolvedResourceException(
-						$"Could not resolve resource bindings on '{owner.GetType().Name}': '{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}').");
-					Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
+					missingKeys ??= new();
+					missingKeys.Add($"'{binding.Binding.ResourceKey.Key}' (property '{owner.GetType().Name}.{binding.Property.Name}')");
 				}
+			}
+
+			if (missingKeys is not null)
+			{
+				var error = ResourceResolver.CreateUnresolvedResourceException(
+					$"Could not resolve resource bindings on '{GetType().Name}': {string.Join(", ", missingKeys)}.");
+				Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
 			}
 		}
 
