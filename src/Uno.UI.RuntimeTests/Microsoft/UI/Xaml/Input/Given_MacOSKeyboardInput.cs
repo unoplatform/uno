@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
+using Windows.System;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
 
@@ -23,6 +24,9 @@ public class Given_MacOSKeyboardInput
 {
 	private const ushort kVK_ANSI_S = 1;
 	private const int kCGKeyboardEventAutorepeat = 8;
+	private const int kCGEventFlagsChanged = 12;
+	private const ulong kCGEventFlagMaskShift = 0x20000;
+	private const ulong NSEventModifierFlagShift = 1 << 17;
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25270")]
@@ -86,6 +90,52 @@ public class Given_MacOSKeyboardInput
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25245")]
+	public async Task When_FlagsChanged_Without_KeyCode_Then_No_Character_Is_Typed()
+	{
+		var window = new Window();
+		var cgEvent = nint.Zero;
+		try
+		{
+			var textBox = new TextBox();
+			window.Content = textBox;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var keys = new List<VirtualKey>();
+			textBox.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => keys.Add(e.Key)), handledEventsToo: true);
+
+			// A synthesized Shift flag change that leaves the key code at 0, which is also kVK_ANSI_A.
+			cgEvent = CGEventCreateKeyboardEvent(nint.Zero, 0, true);
+			CGEventSetType(cgEvent, kCGEventFlagsChanged);
+			CGEventSetFlags(cgEvent, kCGEventFlagMaskShift);
+			var nsEvent = objc_msgSend(objc_getClass("NSEvent"), sel_registerName("eventWithCGEvent:"), cgEvent);
+			Assert.AreNotEqual(nint.Zero, nsEvent);
+
+			// -[UNOWindow sendEvent:] drops input while the app is inactive, so call its flags-changed handler directly.
+			_ = objc_msgSend_flags(GetWindowHandle(textBox.XamlRoot!), sel_registerName("processModifiers:event:"), NSEventModifierFlagShift, nsEvent);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(string.Empty, textBox.Text, "a modifier change must not type a character");
+			CollectionAssert.AreEqual(new[] { VirtualKey.Shift }, keys, "the key down must report the modifier that changed");
+		}
+		finally
+		{
+			if (cgEvent != nint.Zero)
+			{
+				CFRelease(cgEvent);
+			}
+			window.Close();
+		}
+	}
+
 	private static nint GetWindowHandle(XamlRoot xamlRoot)
 	{
 		var xamlRootMap = typeof(XamlRoot).Assembly.GetType("Uno.UI.Hosting.XamlRootMap")!;
@@ -99,6 +149,12 @@ public class Given_MacOSKeyboardInput
 	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
 	private static extern void CGEventSetIntegerValueField(nint cgEvent, int field, long value);
 
+	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+	private static extern void CGEventSetType(nint cgEvent, int type);
+
+	[DllImport("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")]
+	private static extern void CGEventSetFlags(nint cgEvent, ulong flags);
+
 	[DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
 	private static extern void CFRelease(nint obj);
 
@@ -110,5 +166,8 @@ public class Given_MacOSKeyboardInput
 
 	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
 	private static extern nint objc_msgSend(nint receiver, nint selector, nint arg);
+
+	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+	private static extern byte objc_msgSend_flags(nint receiver, nint selector, ulong flags, nint arg);
 }
 #endif
