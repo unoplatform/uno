@@ -173,7 +173,7 @@ public class Given_MacOSAccessibilityOnDemand
 		var window = new Window();
 		try
 		{
-			var other = new Button { Content = "Other" };
+			var other = new CheckBox { Content = "Other" };
 			var textBox = new TextBox { Text = "Focused" };
 			window.Content = new StackPanel { Children = { other, textBox } };
 			var activated = false;
@@ -190,10 +190,13 @@ public class Given_MacOSAccessibilityOnDemand
 			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
 			await TestServices.WindowHelper.WaitForIdle();
 
+			Assert.AreNotEqual(nint.Zero, FindByRole(windowHandle, "AXCheckBox"), "the CheckBox must be in the initial native tree");
+
 			// Changing the AccessibilityView of an unfocused element rebuilds the native tree, which resets its focus.
 			AutomationProperties.SetAccessibilityView(other, AccessibilityView.Raw);
 			await TestServices.WindowHelper.WaitForIdle();
 
+			Assert.AreEqual(nint.Zero, FindByRole(windowHandle, "AXCheckBox"), "the native tree must have been rebuilt without the Raw CheckBox");
 			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
 			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the rebuilt native tree");
 
