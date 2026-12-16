@@ -55,6 +55,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private CompositionClip? _transitionClip;
 	private Vector2 _anchorPoint = Vector2.Zero; // Backing for scroll offsets
 	private int _zIndex;
+	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
@@ -453,6 +454,26 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
+	/// <summary>
+	/// Drawn after its siblings, whatever their <see cref="ZIndex"/>, as WinUI draws an element's child visual over its
+	/// child elements.
+	/// </summary>
+	internal bool IsDrawnLast
+	{
+		get => _isDrawnLast;
+		set
+		{
+			if (_isDrawnLast != value)
+			{
+				_isDrawnLast = value;
+				if (Parent is ContainerVisual containerVisual)
+				{
+					containerVisual.IsChildrenRenderOrderDirty = true;
+				}
+			}
+		}
+	}
+
 	internal ShadowState? ShadowState { get; set; }
 
 
@@ -463,6 +484,36 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
 	partial void OnSizeChanged(Vector2 value)
+		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+
+	// A RenderTransform on any element, including one pruned from the accessibility tree, moves its descendants on
+	// screen. A new translation alone moves them all by the same amount, like an offset does.
+	partial void OnTransformMatrixChanged(Matrix4x4 oldValue, Matrix4x4 newValue)
+	{
+		if (oldValue with { M41 = 0, M42 = 0, M43 = 0 } == newValue with { M41 = 0, M42 = 0, M43 = 0 })
+		{
+			VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
+		}
+		else
+		{
+			VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+		}
+	}
+
+	partial void OnScaleChanged(Vector3 value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	partial void OnOrientationChanged(Quaternion value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	partial void OnRotationAngleChanged(float value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	partial void OnRotationAxisChanged(Vector3 value)
+		=> VisualAccessibilityHelper.ExternalOnVisualTransformChanged?.Invoke(this);
+
+	// The center of a scale or rotation only moves the subtree.
+	partial void OnCenterPointChanged(Vector3 value)
 		=> VisualAccessibilityHelper.ExternalOnVisualOffsetOrSizeChanged?.Invoke(this);
 
 	partial void OnIsVisibleChanged(bool value)
@@ -819,7 +870,12 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
-	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder)
+	/// <param name="nativeElementRegions">
+	/// When not null, receives each native host's own visible area, in the order of <paramref name="nativeVisualsInZOrder"/>:
+	/// its clip minus what is painted after it. Unlike the returned union, an element's area doesn't include the area of
+	/// another element drawn over it, so a host can mask each element on its own.
+	/// </param>
+	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder, List<(Visual Visual, IGeometry Region)>? nativeElementRegions = null)
 	{
 		if (this is { Opacity: 0 } or { IsVisible: false } || clipFromParent.IsEmpty)
 		{
@@ -854,12 +910,25 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 		else if (CanPaint())
 		{
-			clipPath = SubtractPaintedArea(clipPath, localClip, planar ? localMatrix : null);
+			if (nativeElementRegions is null)
+			{
+				clipPath = SubtractPaintedArea(clipPath, localClip, planar ? localMatrix : null);
+			}
+			else
+			{
+				clipPath = SubtractPaintedAreaFromEach(clipPath, nativeElementRegions, localClip, planar ? localMatrix : null);
+			}
 		}
 
 		if (IsNativeHostVisual && !localClip.IsEmpty)
 		{
 			nativeVisualsInZOrder.Add(this);
+
+			if (nativeElementRegions is not null)
+			{
+				localClip.AddRef();
+				nativeElementRegions.Add((this, localClip));
+			}
 		}
 
 		var childClip = localClip;
@@ -873,7 +942,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		foreach (var child in GetChildrenInRenderOrder())
 		{
-			clipPath = child.GetNativeViewPathAndZOrder(childClip, clipPath, nativeVisualsInZOrder);
+			clipPath = child.GetNativeViewPathAndZOrder(childClip, clipPath, nativeVisualsInZOrder, nativeElementRegions);
 		}
 
 		if (!ReferenceEquals(childClip, localClip))
@@ -922,6 +991,75 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		var result = clipPath.Combine(covered, GeometryCombineMode.Difference);
 		covered.Release();
+		return result;
+	}
+
+	/// <summary>
+	/// As <see cref="SubtractPaintedArea"/>, for the union and each native element's own area at once: the painted area
+	/// is built once, and only the difference is taken per area.
+	/// </summary>
+	private IGeometry SubtractPaintedAreaFromEach(IGeometry clipPath, List<(Visual Visual, IGeometry Region)> regions, IGeometry localClip, Matrix3x2? localMatrix)
+	{
+		// No native area under this visual, in the union or in any element's own area: nothing to cut.
+		var localBounds = localClip.Bounds;
+		var anyUnder = !IsRectEmpty(Intersect(clipPath.Bounds, localBounds));
+		for (var i = 0; !anyUnder && i < regions.Count; i++)
+		{
+			anyUnder = !IsRectEmpty(Intersect(regions[i].Region.Bounds, localBounds));
+		}
+
+		if (!anyUnder)
+		{
+			return clipPath;
+		}
+
+		IGeometry cover;
+		var ownsCover = false;
+		if (ShadowState is not null
+			|| localMatrix is not { } matrix
+			|| !TryGetNativeClipCut(GeometryFlatteningScale.From(matrix), out var cut))
+		{
+			cover = localClip;
+		}
+		else if (cut is null)
+		{
+			return clipPath;
+		}
+		else
+		{
+			var cutInParent = cut.Transform(matrix);
+			var covered = cutInParent.Combine(localClip, GeometryCombineMode.Intersect);
+			cutInParent.Release();
+
+			// A failed boolean also comes back empty, and cutting nothing would let the native element cover this visual.
+			if (covered.IsEmpty && IsRectEmpty(Intersect(cut.Bounds.Transform(matrix), localClip.Bounds)) is false)
+			{
+				covered.Release();
+				cover = localClip;
+			}
+			else
+			{
+				cover = covered;
+				ownsCover = true;
+			}
+		}
+
+		var result = clipPath.Combine(cover, GeometryCombineMode.Difference);
+		for (var i = 0; i < regions.Count; i++)
+		{
+			var (visual, region) = regions[i];
+			if (!region.IsEmpty && !IsRectEmpty(Intersect(region.Bounds, cover.Bounds)))
+			{
+				regions[i] = (visual, region.Combine(cover, GeometryCombineMode.Difference));
+				region.Release();
+			}
+		}
+
+		if (ownsCover)
+		{
+			cover.Release();
+		}
+
 		return result;
 	}
 

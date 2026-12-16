@@ -248,7 +248,7 @@
 			(input as any).__unoAcceptsReturn = acceptsReturn;
 			if (isPasswordBox) {
 				(input as HTMLInputElement).type = "password";
-				input.autocomplete = "password";
+				input.autocomplete = "current-password";
 			}
 
 			input.id = UnoDomIds.input;

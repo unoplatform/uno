@@ -21,7 +21,7 @@ internal static class MacOSDispatcher
 				action();
 			}
 		}
-		catch (Exception e)
+		catch (Exception e) when (!NativeDispatcher.PropagateUnhandledExceptions)
 		{
 			Console.WriteLine(e);
 		}

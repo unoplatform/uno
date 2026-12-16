@@ -32,8 +32,8 @@ $scopeVariables = [ordered]@{
 # Heuristics:
 #   TemplateTestsRequired - build infrastructure / project-shape changes that can affect the
 #                           generated app templates.
-#   ScreenshotsRequired   - any .cs change in Uno.UI and above (the UI layer: src/Uno.UI* + src/AddIns)
-#                           that could affect rendered output.
+#   ScreenshotsRequired   - code or XAML (styles, templates) in Uno.UI and above (the UI layer: src/Uno.UI*
+#                           + src/AddIns), the samples being captured, or the snapshot pipeline itself.
 #   WebGpuTestsRequired   - the WebGPU backend, its native packaging and loaders, or the runtime-test
 #                           infrastructure. Gates every WebGPU lane but Windows's, which always runs.
 #   WasmMTTestsRequired   - WebAssembly-specific code (wasm/WebAssembly paths, TypeScript and
@@ -48,7 +48,7 @@ $scopeVariables = [ordered]@{
 #                           the tvOS stage, so a change to the gate runs the lane it gates.
 $patterns = @{
     TemplateTestsRequired = [regex]'(?i)(?:^build/(?!winui-sync/)|\.csproj$|\.props$|\.targets$|^src/uno\.sdk/|^src/sourcegenerators/uno\.ui\.tasks/|^src/.*devserver.*|^src/.*remotecontrol.*)'
-    ScreenshotsRequired   = [regex]'(?i)^src/(uno\.ui|addins).*\.cs$'
+    ScreenshotsRequired   = [regex]'(?i)(?:^src/(?:uno\.ui|addins|samplesapp/).*\.(?:cs|xaml)$|^build/ci/tests/\.azure-devops-tests-desktop-windows(?:-snapshots)?\.yml$|^build/ci/templates/screenshot-compare\.yml$|^build/ci/scripts/determine-test-scope\.ps1$)'
     WebGpuTestsRequired   = [regex]'(?i)(?:webgpu|wgpu|^build/ci/tests/|^build/test-scripts/)'
     WasmMTTestsRequired   = [regex]'(?i)(?:wasm|webassembly|^src/uno\.ui\.dispatching/|^src/.*\.(?:ts|js)$|^build/ci/tests/|^build/test-scripts/|^build/ci/\.azure-devops-stages\.yml$|^build/ci/scripts/determine-test-scope\.ps1$|^(?:src/(?:(?!solutiontemplate/)[^/]+/)?)?directory\.(?:build|packages)\.(?:props|targets)$|^build/ci/net11/_global\.json$|^\.vsts-ci\.yml$|^build/ci/templates/dotnet-mobile-install-windows\.yml$)'
     TvOSTestsRequired     = [regex]'(?i)(?:^|[/._-])(?:tvos|ios|uikit|appleuikit|apple)(?:[/._-]|$)|(?:^|[/._-])(?-i:iOS|tvOS|UIKit|Apple)(?-i:[A-Z])|^build/ci/\.azure-devops-stages\.yml$|^build/ci/tests/\.azure-devops-tests-runtime-stages\.yml$|^build/ci/scripts/determine-test-scope\.ps1$'

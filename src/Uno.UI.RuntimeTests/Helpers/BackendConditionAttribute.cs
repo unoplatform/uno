@@ -20,7 +20,7 @@ public sealed class BackendConditionAttribute : ConditionBaseAttribute
 
 	public RuntimeTestBackends Backends { get; set; }
 
-	// Intersection rather than HasFlag: the current backend is None on the native targets, and HasFlag(None) is
+	// Intersection rather than HasFlag: the current backend is None before negotiation, and HasFlag(None) is
 	// true for every value, which would skip an excluded test everywhere.
 	public override bool IsConditionMet
 		=> (Backends & RuntimeTestsBackendHelper.CurrentBackend) != RuntimeTestBackends.None;

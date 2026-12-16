@@ -123,6 +123,7 @@ Here are the supported features:
 | `Svg`                | Renders [SVG](xref:Uno.Features.SVG) with Svg.Skia, through [Uno.WinUI.Svg](https://www.nuget.org/packages/Uno.WinUI.Svg), instead of the managed SVG engine built into Uno Platform. Applies to apps using the Skia renderer, and has no effect on Windows (WinAppSDK), where the OS renders SVG. |
 | `ThemeService`       | Adds the [Uno.Extensions.Core.WinUI package](https://www.nuget.org/packages/Uno.Extensions.Core.WinUI).                                                                                                                                    |
 | `Toolkit`            | Adds support for the [Uno.Toolkit](xref:Toolkit.GettingStarted).                                                                                                                                                                           |
+| `WasmMultithreading` | Enables [WebAssembly multithreading](xref:Uno.Features.WasmMultithreading) (Preview) on the WebAssembly target of an app. Supported on `net10.0-browserwasm` only for now. |
 | `WebGpu`             | Adds the WebGPU rendering backend (`Uno.WinUI.Composition.WebGpu`) and the [WebGPU Canvas](xref:Uno.Controls.WebGpuCanvasElement) on Uno Platform targets. When both `Skia` and `WebGpu` are listed, both backends are referenced, Skia still renders by default, and the app opts into WebGPU on its host builder. Listing `WebGpu` without `Skia` makes the app SkiaSharp-free (see `Skia` above). |
 | `WebView`            | Adds support for the [WebView2 control](xref:Uno.Controls.WebView2). |
 
@@ -242,7 +243,7 @@ CPM and the Uno.Sdk implicit packages coexist automatically:
 
 - The SDK keeps managing the versions of its implicit packages (based on the Uno Platform version from `global.json` and the `*Version` properties above).
 - If your `Directory.Packages.props` contains a `<PackageVersion>` entry for a package the SDK already references implicitly, the SDK removes that central entry during restore, so it cannot conflict with the SDK-managed version. To change the version of an implicit package, use the matching `*Version` property or take over the package with an explicit reference (see below) — a lone `<PackageVersion>` entry has no effect.
-- If your project declares its own `<PackageReference>` for a package the SDK would otherwise add implicitly — versioned centrally, via `Version`, or via `VersionOverride` — the SDK backs off and your reference wins.
+- If your project declares its own `<PackageReference>` for a package the SDK would otherwise add implicitly — versioned centrally or via `VersionOverride` (or via `Version` in a project that doesn't use CPM, since CPM rejects it with [NU1008](https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1008)) — the SDK backs off and your reference wins.
 
 A typical `Directory.Packages.props` only needs entries for the packages *you* add — implicit packages need none:
 

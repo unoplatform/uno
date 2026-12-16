@@ -6,6 +6,7 @@
 
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents.RichTextServices;
 using Microsoft.UI.Xaml.Documents.TextFormatting;
@@ -979,6 +980,31 @@ internal static class BlockLayoutHelpers
 	// RichTextBlock / TextBlock / Block / TextElement cases that can act as the effective paragraph. Replace with a
 	// single resolved TextFormatting read once that is brought over.
 
+	/// <summary>
+	/// Resolves the default font of a paragraph, or of the layout owner when there is no paragraph,
+	/// the same way <see cref="GetParagraphProperties"/> does.
+	/// </summary>
+	/// <remarks>
+	/// The details are the fallback font while the font is still loading; the loaded font is the task's result.
+	/// </remarks>
+	internal static (FontDetails details, Task<FontDetails> loadedTask) GetDefaultFont(DependencyObject? pParagraph, DependencyObject pLayoutOwner)
+	{
+		var pEffectiveParagraph = pParagraph ?? pLayoutOwner;
+
+		// WinUI builds the default run properties with the scaled font size, as the text runs (Inline.FontInfo) are.
+		var fontSize = Uno.UI.Xaml.Core.TextScaleHelper.GetScaledFontSize(
+			GetFontSize(pEffectiveParagraph),
+			Uno.UI.Xaml.Core.CoreServices.Instance.FontScale,
+			GetIsTextScaleFactorEnabled(pEffectiveParagraph) && !Uno.UI.FeatureConfiguration.Font.IgnoreTextScaleFactor);
+
+		return FontDetailsCache.GetFont(
+			GetFontFamilySource(pEffectiveParagraph),
+			(float)fontSize,
+			GetFontWeight(pEffectiveParagraph),
+			GetFontStretch(pEffectiveParagraph),
+			GetFontStyle(pEffectiveParagraph));
+	}
+
 	private static string? GetFontFamilySource(DependencyObject element) => element switch
 	{
 		RichTextBlock rtb => rtb.FontFamily?.Source,
@@ -993,6 +1019,14 @@ internal static class BlockLayoutHelpers
 		TextBlock tb => tb.FontSize,
 		TextElement te => te.FontSize,
 		_ => 14.0,
+	};
+
+	private static bool GetIsTextScaleFactorEnabled(DependencyObject element) => element switch
+	{
+		RichTextBlock rtb => rtb.IsTextScaleFactorEnabled,
+		TextBlock tb => tb.IsTextScaleFactorEnabled,
+		TextElement te => te.IsTextScaleFactorEnabled,
+		_ => true,
 	};
 
 	private static FontWeight GetFontWeight(DependencyObject element) => element switch

@@ -25,7 +25,7 @@ public class Given_UnoPlatformHostBuilder_DrawingSeams
 	private const string Svg = "Uno.UI.Composition.Skia.SkiaBackendSvgExtensions, Uno.UI.Svg";
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public void When_Skia_Present_Then_Skia_Renderers_Are_The_Defaults()
 	{
 		// The SamplesApp desktop head references the SVG add-in and registers neither renderer, so the host builder resolved them.
@@ -40,7 +40,7 @@ public class Given_UnoPlatformHostBuilder_DrawingSeams
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[DataRow(Skia, "CreateGraphicsProvider", typeof(IGraphicsProvider))]
 	[DataRow(Skia, "CreateFontProvider", typeof(IFontProvider))]
 	[DataRow(Skia, "CreateImageDecoder", typeof(IImageEncoderDecoder))]
@@ -64,7 +64,7 @@ public class Given_UnoPlatformHostBuilder_DrawingSeams
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	[DataRow(Skia)]
 	[DataRow(WebGpu)]
 	[DataRow(Managed)]

@@ -46,5 +46,5 @@ public static partial class PlatformTestScope
 
 	private static bool RunsOnWin32(MemberInfo member)
 		=> member.GetCustomAttribute<PlatformConditionAttribute>(inherit: true) is not { } condition
-			|| (condition.Mode == ConditionMode.Include) == condition.Platforms.HasFlag(RuntimeTestPlatforms.SkiaWin32);
+			|| (condition.Mode == ConditionMode.Include) == condition.Platforms.HasFlag(RuntimeTestPlatforms.Win32);
 }
