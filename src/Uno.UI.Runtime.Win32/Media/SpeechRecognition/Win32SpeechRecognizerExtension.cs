@@ -78,6 +78,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 	private Task _utterance = Task.CompletedTask;
 	private int _utteranceId;
 	private int _canceledUtteranceId;
+	private int _runningUtteranceId; // The utterance the engine is recognizing, or 0
 	private nint _operation; // IAsyncOperation<SpeechRecognitionResult> of the current utterance
 	private bool _disposed;
 
@@ -336,6 +337,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 					return CreateOutcome(SpeechUtteranceOutcomeKind.Canceled);
 				}
 
+				_runningUtteranceId = utteranceId;
 				operation = GetPointer(recognizer, Slot_ISpeechRecognizer_RecognizeAsync);
 				_operation = operation;
 			}
@@ -350,6 +352,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 				lock (_gate)
 				{
 					_operation = 0;
+					_runningUtteranceId = 0;
 				}
 
 				Release(operation);
@@ -449,7 +452,18 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 		{
 			if (value > TimeSpan.Zero)
 			{
-				SetInt64(nativeTimeouts, slot, value.Ticks);
+				try
+				{
+					SetInt64(nativeTimeouts, slot, value.Ticks);
+				}
+				catch (Exception e) when (!IsFatal(e))
+				{
+					// SpeechRecognizer still enforces it, so a value the engine rejects doesn't have to fail the recognition.
+					if (this.Log().IsEnabled(LogLevel.Warning))
+					{
+						this.Log().Warn($"The speech engine rejected a timeout of {value} (0x{e.HResult:X8}): {e.Message}");
+					}
+				}
 			}
 		}
 	}
@@ -597,17 +611,49 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 		}
 	}
 
+	// Drops what the engine still reports for a canceled utterance: SpeechRecognizer would take it for the next one.
+	private void RaiseForRunningUtterance(Action raise)
+	{
+		int utteranceId;
+		SynchronizationContext? context;
+		lock (_gate)
+		{
+			utteranceId = _runningUtteranceId;
+			context = _eventContext;
+			if (!IsCurrentUtterance(utteranceId))
+			{
+				return;
+			}
+		}
+
+		Raise(context, () =>
+		{
+			lock (_gate)
+			{
+				if (!IsCurrentUtterance(utteranceId))
+				{
+					return;
+				}
+			}
+
+			raise();
+		});
+	}
+
+	private bool IsCurrentUtterance(int utteranceId)
+		=> !_disposed && utteranceId != 0 && utteranceId == _utteranceId && utteranceId != _canceledUtteranceId;
+
 	private void OnNativeStateChanged(nint sender, nint args)
 	{
 		switch ((SpeechRecognizerState)GetInt32(args, Slot_ISpeechRecognizerStateChangedEventArgs_get_State))
 		{
 			case SpeechRecognizerState.SpeechDetected:
-				Raise(_eventContext, () => SpeechDetected?.Invoke(this, EventArgs.Empty));
+				RaiseForRunningUtterance(() => SpeechDetected?.Invoke(this, EventArgs.Empty));
 				break;
 
 			// The engine stopped listening and computes the final result.
 			case SpeechRecognizerState.Processing:
-				Raise(_eventContext, () => AudioCaptureEnded?.Invoke(this, EventArgs.Empty));
+				RaiseForRunningUtterance(() => AudioCaptureEnded?.Invoke(this, EventArgs.Empty));
 				break;
 		}
 	}
@@ -625,7 +671,7 @@ internal sealed class Win32SpeechRecognizerExtension : ISpeechRecognizerExtensio
 			Release(hypothesis);
 		}
 
-		Raise(_eventContext, () => HypothesisGenerated?.Invoke(this, text));
+		RaiseForRunningUtterance(() => HypothesisGenerated?.Invoke(this, text));
 	}
 
 	private nint AcquireReference(ref nint field)
