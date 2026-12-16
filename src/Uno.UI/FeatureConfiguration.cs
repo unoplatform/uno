@@ -727,7 +727,7 @@ namespace Uno.UI
 			/// <remarks>
 			/// Useful during development to catch typos in resource keys and keys missing from a theme dictionary.
 			/// <para>
-			/// A <c>{StaticResource}</c> or <c>{ThemeResource}</c> still unresolved once its owner is loaded throws
+			/// A <c>{StaticResource}</c> or <c>{ThemeResource}</c> still unresolved when its owner loads throws
 			/// <see cref="global::Microsoft.UI.Xaml.Markup.XamlParseException"/>. WinUI throws while parsing; Uno
 			/// resolves these keys later, once the tree scope is available, so an earlier miss proves nothing.
 			/// On load, the exception is first reported through <see cref="Application.UnhandledException"/>.

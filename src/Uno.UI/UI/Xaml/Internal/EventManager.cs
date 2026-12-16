@@ -79,12 +79,7 @@ internal sealed partial class EventManager
 
 		for (int i = 0; i < _loadedEventList.Count; i++)
 		{
-			if (_loadedEventList[i] is not { } loadedEventObject)
-			{
-				// Already raised by a previous pass that a throwing handler interrupted.
-				continue;
-			}
-
+			var loadedEventObject = _loadedEventList[i]!;
 			_loadedEventList[i] = null;
 
 			// Uno docs: Even though Loaded is a FrameworkElement event, it's necessary to raise it from UIElement to call UpdateHitTest.
