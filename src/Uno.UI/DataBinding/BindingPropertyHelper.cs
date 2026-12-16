@@ -55,6 +55,7 @@ namespace Uno.UI.DataBinding
 		private static Dictionary<GetValueSetterCacheKey, ValueSetterHandler> _getValueSetter = new(GetValueSetterCacheKey.Comparer);
 		private static Dictionary<GenericPropertyCacheKey, ValueGetterHandler> _getSubstituteValueGetter = new(GenericPropertyCacheKey.Comparer);
 		private static Dictionary<GenericPropertyCacheKey, ValueUnsetterHandler> _getValueUnsetter = new(GenericPropertyCacheKey.Comparer);
+		private static readonly Dictionary<(Type Type, string Name), object> _propertyKeys = new();
 
 		private static HashtableEx _getPropertyType = new HashtableEx(GetPropertyTypeKey.Comparer, usePooling: false);
 		private static GetPropertyTypeKey _getPropertyTypeKey = new();
@@ -73,6 +74,7 @@ namespace Uno.UI.DataBinding
 			_getValueSetter.Clear();
 			_getSubstituteValueGetter.Clear();
 			_getValueUnsetter.Clear();
+			_propertyKeys.Clear();
 			_getPropertyType.Clear();
 
 			// The pooled lookup key retains the last-queried Type past the dictionary clears.
@@ -1306,6 +1308,20 @@ namespace Uno.UI.DataBinding
 
 		private static DependencyProperty FindDependencyProperty([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type ownerType, string property)
 			=> DependencyProperty.GetProperty(ownerType, property);
+
+		/// <summary>
+		/// Identifies a property of <paramref name="type"/>: its <see cref="DependencyProperty"/>, or its name when it is not one.
+		/// </summary>
+		internal static object GetPropertyKey(Type type, string property)
+		{
+			if (!_propertyKeys.TryGetValue((type, property), out var key))
+			{
+				key = DependencyProperty.GetProperty(type, SanitizePropertyName(type, property)) ?? (object)property;
+				_propertyKeys[(type, property)] = key;
+			}
+
+			return key;
+		}
 
 		private static DependencyProperty? FindAttachedProperty([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields)] Type type, string property)
 		{
