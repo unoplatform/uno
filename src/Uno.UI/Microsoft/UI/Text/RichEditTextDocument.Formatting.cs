@@ -389,6 +389,17 @@ namespace Microsoft.UI.Text
 			return null;
 		}
 
+		private bool IsInsideLink(int position, int length, CharacterFormatState link)
+			=> position > 0
+				&& position < length
+				&& IsSameLink(GetFormatAt(position - 1), link)
+				&& IsSameLink(GetFormatAt(position), link);
+
+		private static bool IsSameLink(CharacterFormatState format, CharacterFormatState link)
+			=> string.Equals(format.Link, link.Link, StringComparison.Ordinal)
+				&& string.Equals(format.LinkAnchor, link.LinkAnchor, StringComparison.Ordinal)
+				&& ReferenceEquals(format.TextObjectIdentity, link.TextObjectIdentity);
+
 		/// <summary>
 		/// Splices the run model to match a text edit that removed <paramref name="removeLength"/>
 		/// characters at <paramref name="start"/> and inserted <paramref name="insertLength"/> new ones.
@@ -401,6 +412,7 @@ namespace Microsoft.UI.Text
 			var removeEnd = Math.Clamp(start + removeLength, start, oldLength);
 
 			CharacterFormatState insertFormat;
+			var inheritsNeighborFormat = false;
 			if (insertLength > 0)
 			{
 				if (_pendingCaretFormat is { } pending && _pendingCaretPosition == start)
@@ -410,6 +422,7 @@ namespace Microsoft.UI.Text
 				}
 				else
 				{
+					inheritsNeighborFormat = true;
 					// Inserted text inherits the formatting of the character to its left, or (at the very
 					// start) the character to its right, falling back to the default when the doc is empty.
 					insertFormat = preferForwardFormat && removeEnd < oldLength
@@ -425,6 +438,16 @@ namespace Microsoft.UI.Text
 			}
 
 			insertFormat.InlineImage = null;
+			// Like RichEdit, text inserted at the start or the end of a link stays outside of it: only text
+			// inserted inside the link joins it.
+			if (inheritsNeighborFormat
+				&& removeLength == 0
+				&& insertFormat.Link is not null
+				&& !IsInsideLink(start, oldLength, insertFormat))
+			{
+				insertFormat.Link = null;
+				insertFormat.LinkAnchor = null;
+			}
 			if (insertFormat.Link is null)
 			{
 				insertFormat.TextObjectIdentity = null;
