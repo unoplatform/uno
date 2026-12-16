@@ -695,7 +695,7 @@ namespace MonoTests.Uno.Xaml
 
 		string ReadXml (string name)
 		{
-			var directory = Path.GetDirectoryName(new Uri(GetType().Assembly.CodeBase).LocalPath);
+			var directory = Path.GetDirectoryName(GetType().Assembly.Location);
 
 			return File.ReadAllText (Path.Combine(directory, "Test\\XmlFiles", name)).Trim ().Replace (">\n", ">\r\n").Replace ("System.Xaml_test_net_4_0", "Uno.Xaml.Tests").Replace ("\r\n", Environment.NewLine);
 		}

@@ -19,7 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Data.Pdf;
 #if HAS_UNO
 [Ignore("Not implemented yet.")]
 #endif
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class Given_PdfDocument
 {
 	private const string PdfDocument_Password_Valid = "uno";

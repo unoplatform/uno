@@ -17,7 +17,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaMacOS)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.MacOS)]
 public class Given_MacOSAccessibilityOnDemand
 {
 	[TestMethod]
@@ -84,6 +84,89 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25246")]
+	public async Task When_TextBox_Selection_Changes_Then_Native_AXSelectedTextRange_Updates()
+	{
+		var window = new Window();
+		try
+		{
+			var textBox = new TextBox { Text = "Hello World" };
+			window.Content = textBox;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
+			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the native tree");
+
+			textBox.Select(6, 5);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var range = objc_msgSend_range(nativeTextBox, sel_registerName("accessibilitySelectedTextRange"));
+			Assert.AreEqual(6, (int)range.Location, "AXSelectedTextRange.location");
+			Assert.AreEqual(5, (int)range.Length, "AXSelectedTextRange.length");
+			Assert.AreEqual("World", GetString(objc_msgSend(nativeTextBox, sel_registerName("accessibilitySelectedText"))));
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27154")]
+	public async Task When_ContentDialog_Shown_Repeatedly_Then_Modal_Handlers_Subscribed_Once()
+	{
+		var window = new Window();
+		try
+		{
+			var root = new Grid();
+			window.Content = root;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(root);
+
+			var accessibility = GetAccessibility(root.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			Assert.IsTrue(IsTreeInitialized(accessibility));
+
+			var dialog = new ContentDialog { Title = "Dialog", Content = "Content", CloseButtonText = "Close", XamlRoot = root.XamlRoot };
+			var opened = false;
+			var closed = false;
+			dialog.Opened += (_, _) => opened = true;
+			dialog.Closed += (_, _) => closed = true;
+
+			for (var i = 0; i < 3; i++)
+			{
+				opened = closed = false;
+				_ = dialog.ShowAsync();
+				await TestServices.WindowHelper.WaitFor(() => opened);
+				dialog.Hide();
+				await TestServices.WindowHelper.WaitFor(() => closed);
+			}
+
+			// The test's own handler plus the accessibility bridge's.
+			Assert.AreEqual(2, GetInvocationCount(dialog, nameof(ContentDialog.Opened)), "Opened handlers after 3 shows");
+			Assert.AreEqual(2, GetInvocationCount(dialog, nameof(ContentDialog.Closed)), "Closed handlers after 3 shows");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
 	private static nint FindByRole(nint element, string role)
 	{
 		// Only walk Uno's own nodes; touching AppKit's title bar proxies destabilizes later window teardown.
@@ -109,6 +192,13 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 
 		return nint.Zero;
+	}
+
+	private static int GetInvocationCount(object target, string eventName)
+	{
+		var field = target.GetType().GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic);
+		Assert.IsNotNull(field, $"{target.GetType().Name}.{eventName} has no backing field to count its handlers");
+		return (field.GetValue(target) as Delegate)?.GetInvocationList().Length ?? 0;
 	}
 
 	private static string? GetString(nint nsString)
@@ -140,7 +230,17 @@ public class Given_MacOSAccessibilityOnDemand
 	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
 	private static extern nint objc_msgSend_index(nint receiver, nint selector, nuint index);
 
+	[DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+	private static extern NSRange objc_msgSend_range(nint receiver, nint selector);
+
 	[DllImport("/usr/lib/libobjc.A.dylib")]
 	private static extern nint object_getClassName(nint obj);
+
+	[StructLayout(LayoutKind.Sequential)]
+	private struct NSRange
+	{
+		public nuint Location;
+		public nuint Length;
+	}
 }
 #endif
