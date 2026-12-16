@@ -854,6 +854,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Mobile)] // The mobile pointer sources don't keep the cursor.
+		[PlatformSensitive]
 		public async Task When_Mouse_Drag_Selection_Then_Cursor_Stays_IBeam()
 		{
 			var SUT = new RichEditBox
