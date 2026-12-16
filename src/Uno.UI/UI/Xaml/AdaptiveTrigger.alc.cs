@@ -232,7 +232,7 @@ partial class AdaptiveTrigger
 			// can run on an arbitrary or finalizer thread.
 			RaiseWindowSizeOverrideChangedOnUIThread();
 		}
-		catch (Exception ex)
+		catch (Exception ex) when (!IsFatalException(ex))
 		{
 			if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Warning))
 			{
@@ -251,7 +251,7 @@ partial class AdaptiveTrigger
 			{
 				WindowSizeOverrideChanged?.Invoke(null, EventArgs.Empty);
 			}
-			catch (Exception ex)
+			catch (Exception ex) when (!IsFatalException(ex))
 			{
 				if (typeof(AdaptiveTrigger).Log().IsEnabled(LogLevel.Warning))
 				{
@@ -269,6 +269,11 @@ partial class AdaptiveTrigger
 			global::Uno.UI.Dispatching.NativeDispatcher.Main.Enqueue(static () => RaiseChanged());
 		}
 	}
+
+	// Runtime-fatal exceptions must not be swallowed by the containment above: the process is not
+	// in a state where continuing is meaningful.
+	private static bool IsFatalException(Exception exception)
+		=> exception is OutOfMemoryException or StackOverflowException or AccessViolationException;
 
 	// Invoked under _scopedOverridesGate.
 	private static void RecomputeHasScopedOverrides()
