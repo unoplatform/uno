@@ -594,9 +594,14 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 
 	[TestMethod]
 	[RunsOnUIThread]
-	public async Task When_Resource_Missing_FlagOn_Unhandled_Still_Raises_Loaded()
+	public async Task When_Resource_Missing_FlagOn_Unhandled_Throws_Once()
 	{
 		var originalFlag = FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource;
+		var reportedCount = 0;
+
+		void Handler(object sender, MuxUnhandledExceptionEventArgs e) => reportedCount++;
+
+		Application.Current.UnhandledException += Handler;
 		try
 		{
 			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = true;
@@ -610,15 +615,16 @@ public class Given_FeatureConfiguration_UnhandledExceptions
 
 			WindowHelper.WindowContent = sut;
 
-			sut.UpdateLayout();
-			var exception = Assert.ThrowsExactly<XamlParseException>(() => global::Uno.UI.Xaml.Core.CoreServices.Instance.EventManager.RaiseLoadedEvent());
+			var exception = Assert.ThrowsExactly<XamlParseException>(() => sut.UpdateLayout());
 			StringAssert.Contains(exception.Message, "MissingKey");
 
 			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, reportedCount);
 			Assert.AreEqual(1, loadedCount);
 		}
 		finally
 		{
+			Application.Current.UnhandledException -= Handler;
 			FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource = originalFlag;
 			WindowHelper.WindowContent = null;
 		}
