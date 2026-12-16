@@ -79,6 +79,40 @@ public partial class TreeView : Control
 	public DependencyObject ContainerFromNode(TreeViewNode node) =>
 		ListControl?.ContainerFromNode(node);
 
+	internal TreeViewNode GetAssociatedNode(object item)
+	{
+		// Uno-specific: fall back to Equals, since separately boxed value types never match by reference.
+		return GetAssociatedNode(item, matchByReference: true)
+			?? GetAssociatedNode(item, matchByReference: false);
+	}
+
+	internal TreeViewNode GetAssociatedNode(object item, bool matchByReference) =>
+		GetAssociatedNodeImpl(item, m_rootNode, matchByReference);
+
+	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node, bool matchByReference)
+	{
+		if (node.Content is { } content)
+		{
+			var matches = matchByReference
+				? ReferenceEquals(content, item)
+				: object.Equals(content, item);
+			if (matches)
+			{
+				return node;
+			}
+		}
+
+		foreach (var childNode in node.Children)
+		{
+			if (GetAssociatedNodeImpl(item, childNode, matchByReference) is { } result)
+			{
+				return result;
+			}
+		}
+
+		return null;
+	}
+
 	/// <summary>
 	/// Gets or sets the node that is selected in the tree.
 	/// </summary>
@@ -308,7 +342,9 @@ public partial class TreeView : Control
 		{
 			if (listControl != null && items != null && items.Count > 0)
 			{
-				var draggedNode = listControl.NodeFromItem(items[0]);
+				var item = items[0];
+				// WinUI uses the whole-tree search here, not the visible-rows-first lookup.
+				var draggedNode = listControl.IsContentMode ? GetAssociatedNode(item) : item as TreeViewNode;
 				if (draggedNode != null)
 				{
 					var parentNode = draggedNode.Parent;
