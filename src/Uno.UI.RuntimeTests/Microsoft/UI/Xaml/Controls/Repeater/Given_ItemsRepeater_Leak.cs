@@ -59,7 +59,7 @@ public class Given_ItemsRepeater_Leak
 	[RunsOnUIThread]
 	[DataRow(false)]
 	[DataRow(true)]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // The screen is built with DataTemplate(owner, factory), which is Uno-only
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // The screen is built with DataTemplate(owner, factory), which is Uno-only
 #if RUNTIME_NATIVE_AOT
 	[Ignore("NativeAOT GC behavior may differ for leak detection tests")]
 #endif
@@ -132,7 +132,7 @@ public class Given_ItemsRepeater_Leak
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // On WinUI, the added item isn't realized yet when the test checks it
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // On WinUI, the added item isn't realized yet when the test checks it
 	public async Task When_Loaded_Then_Source_Changes_Are_Applied()
 	{
 		var source = new ObservableCollection<string> { "a", "b" };
@@ -286,7 +286,7 @@ public class Given_ItemsRepeater_Leak
 	// leave a handler on it.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Counts the handlers of Uno's ItemsSourceView
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Counts the handlers of Uno's ItemsSourceView
 #if RUNTIME_NATIVE_AOT
 	[Ignore("NativeAOT GC behavior may differ for leak detection tests")]
 #endif

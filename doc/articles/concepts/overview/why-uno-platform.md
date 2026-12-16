@@ -33,7 +33,7 @@ The **[Uno Platform Studio companion app](https://platform.uno/blog/uno-platform
 
 ### Uno Platform Studio Agent - AI Orchestration for Cross-Platform .NET
 
-The **[Uno Platform Studio Agent](xref:Uno.PlatformStudio.Agent)** is the orchestration layer that connects AI models to the Uno Platform development workflow. It contributes deep, cross-platform .NET domain knowledge, manages context, scaffolds apps from best practices, grounds responses in the latest Uno Platform documentation, and invokes MCP tools to verify its own work. It ships with 70+ Uno Platform-specific skills, delivered through the single `uno-platform-studio` plugin for Claude Code, GitHub Copilot, and OpenAI Codex, all inside a human-in-the-loop workflow.
+The **[Uno Platform Studio Agent](xref:Uno.PlatformStudio.Agent)** is the orchestration layer that connects AI models to the Uno Platform development workflow. It contributes deep, cross-platform .NET domain knowledge, manages context, scaffolds apps from best practices, grounds responses in the latest Uno Platform documentation, and invokes MCP tools to verify its own work. It ships with Uno Platform-specific skills, delivered through the single `uno-platform-studio` plugin for Claude Code, GitHub Copilot, and OpenAI Codex, all inside a human-in-the-loop workflow.
 
 ### Hot Design® - The Industry's First Visual Designer for Cross-Platform .NET
 
