@@ -24,6 +24,8 @@ namespace Uno.ReferenceImplComparer
 					return ListFailedTests(args[1], args[2], report: args.Skip(3).Contains("--report"));
 				case "fail-empty":
 					return FailOnEmptyResults(args[1]);
+				case "report-trx":
+					return ReportFailedTrxTests(args[1]);
 			}
 
 			return 0;
@@ -113,14 +115,85 @@ namespace Uno.ReferenceImplComparer
 			return 0;
 		}
 
+		// For `dotnet test --report-trx`, which writes one file per test assembly.
+		// Returns 1 when there is no failed test to report, so that the caller keeps the exit code of the test run.
+		internal static int ReportFailedTrxTests(string resultsDirectory)
+		{
+			var files = Directory.Exists(resultsDirectory)
+				? Directory.GetFiles(resultsDirectory, "*.trx", SearchOption.AllDirectories)
+				: [];
+			Array.Sort(files, StringComparer.Ordinal);
+
+			var failedTests = new HashSet<string>();
+			foreach (var file in files)
+			{
+				var doc = new XmlDocument();
+				try
+				{
+					doc.LoadXml(File.ReadAllText(file));
+				}
+				catch (XmlException e)
+				{
+					// A test host that crashed can leave a truncated file.
+					Console.WriteLine($"Could not read {file}: {e.Message}");
+					continue;
+				}
+
+				var ns = new XmlNamespaceManager(doc.NameTable);
+				ns.AddNamespace("t", "http://microsoft.com/schemas/VisualStudio/TeamTest/2010");
+
+				// A result only has the method name; its class is in the test definition.
+				var classNames = new Dictionary<string, string>();
+				foreach (var test in doc.SelectNodes("//t:UnitTest", ns)!.OfType<XmlElement>())
+				{
+					classNames[test.GetAttribute("id")] = (test.SelectSingleNode("t:TestMethod", ns) as XmlElement)?.GetAttribute("className") ?? "";
+				}
+
+				foreach (var result in doc.SelectNodes("//t:UnitTestResult[@outcome='Failed']", ns)!.OfType<XmlElement>())
+				{
+					var name = result.GetAttribute("testName");
+					if (classNames.GetValueOrDefault(result.GetAttribute("testId")) is { Length: > 0 } className
+						&& !name.StartsWith(className + ".", StringComparison.Ordinal))
+					{
+						name = $"{className}.{name}";
+					}
+
+					if (failedTests.Add(name))
+					{
+						Console.WriteLine($"  {name}");
+						if (failedTests.Count <= MaxAnnotations)
+						{
+							AnnotateFailedTest(name, result.SelectSingleNode("t:Output/t:ErrorInfo/t:Message", ns)?.InnerText);
+						}
+					}
+				}
+			}
+
+			Console.WriteLine($"Found {failedTests.Count} failed tests in {files.Length} results file(s) under {resultsDirectory}.");
+
+			if (failedTests.Count > MaxAnnotations)
+			{
+				Annotate($"{failedTests.Count - MaxAnnotations} more failed test case(s); see the Tests tab.");
+			}
+
+			return failedTests.Count > 0 ? 0 : 1;
+		}
+
 		// With --report, Azure Pipelines turns these into GitHub check annotations, so the failed tests are the only
 		// errors on the PR's check: the step fails through task.complete rather than an exit code, and the
 		// PublishTestResults steps no longer fail on failed tests.
-		private const int MaxAnnotations = 20;
+		internal const int MaxAnnotations = 20;
 
 		private static void AnnotateFailedTest(string name, string? message)
 		{
-			var firstLine = message?.Trim().Split('\n', 2)[0].Trim() ?? "";
+			var lines = message?.Trim().Split('\n') ?? [""];
+			var firstLine = lines[0].Trim();
+			if (lines.Length > 1 && firstLine.StartsWith("Test method ", StringComparison.Ordinal) && firstLine.EndsWith("threw exception:", StringComparison.Ordinal))
+			{
+				// MSTest puts the exception itself on the next line.
+				firstLine = lines[1].Trim();
+			}
+
 			if (firstLine.Length > 300)
 			{
 				var cut = char.IsHighSurrogate(firstLine[299]) ? 299 : 300;
