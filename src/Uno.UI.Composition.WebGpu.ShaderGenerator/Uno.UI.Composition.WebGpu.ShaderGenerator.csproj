@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+	Compiles the WebGPU renderer's shaders ahead of time, into the file it answers Dawn from at startup
+	(WebGpuShaderCache). wgpu-shaders.targets runs it.
+	-->
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<TargetFramework>$(NetCurrent)</TargetFramework>
+		<Nullable>enable</Nullable>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<IsPackable>false</IsPackable>
+		<UnoRuntimeVariant>Generic</UnoRuntimeVariant>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Uno.UI.Composition.WebGpu\Uno.UI.Composition.WebGpu.csproj" />
+		<PackageReference Include="Uno.Dawn" />
+	</ItemGroup>
+</Project>

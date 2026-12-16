@@ -58,6 +58,10 @@
 		<file src="..\..\src\Uno.UI.Composition.WebGpu\package\Uno.WinUI.Composition.WebGpu.NativeTrim.targets" target="buildTransitive\Uno.WinUI.Composition.WebGpu.NativeTrim.targets" />
 		<!-- Imported unconditionally by the targets above: without it UnoWebGpuNative has no default. -->
 		<file src="..\..\src\Uno.UI.Composition.WebGpu\package\Uno.WinUI.Composition.WebGpu.Engine.targets" target="buildTransitive\Uno.WinUI.Composition.WebGpu.Engine.targets" />
+		<!-- The renderer's shaders compiled ahead of time (GenerateWebGpuShadersForPack), and what adds them to an app. -->
+		<file src="..\..\src\Uno.UI.Composition.WebGpu\package\Uno.WinUI.Composition.WebGpu.Shaders.targets" target="buildTransitive\Uno.WinUI.Composition.WebGpu.Shaders.targets" />
+		<file src="..\..\src\Uno.UI.Composition.WebGpu\obj\shaders\uno-webgpu-shaders.d3d12.bin" target="buildTransitive\shaders\uno-webgpu-shaders.d3d12.bin" />
+		<file src="..\..\src\Uno.UI.Composition.WebGpu\obj\shaders\uno-webgpu-shaders.vulkan.bin" target="buildTransitive\shaders\uno-webgpu-shaders.vulkan.bin" />
 		<file src="..\..\src\Uno.UI.Composition.WebGpu\package\wgpu-native-ios.symbols" target="buildTransitive\wgpu-native-ios.symbols" />
 
 		<!-- iOS links the static archive into the app image, so it cannot come from runtimes/; the targets above

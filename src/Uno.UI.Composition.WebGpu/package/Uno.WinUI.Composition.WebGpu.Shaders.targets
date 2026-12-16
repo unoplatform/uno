@@ -1,0 +1,39 @@
+<Project>
+
+	<!--
+	The renderer's shaders, compiled ahead of time: it answers Dawn from them at startup (WebGpuShaderCache) instead of
+	compiling them, which takes seconds with D3D12. One file per backend, which serves every GPU and architecture.
+
+	An app works the same without its file, only slower to start, so a missing one is not an error. Metal has none, as
+	Apple's own compiler does most of the work there, and the browser takes nothing but shader source.
+	-->
+
+	<!-- Where the files are. The repository points it at what it generates (wgpu-shaders.targets). -->
+	<PropertyGroup>
+		<UnoWebGpuShadersDir Condition="'$(UnoWebGpuShadersDir)' == ''">$(MSBuildThisFileDirectory)shaders\</UnoWebGpuShadersDir>
+	</PropertyGroup>
+
+	<Target Name="_UnoWebGpuIncludeShaders"
+			BeforeTargets="AssignTargetPaths;UpdateAndroidAssets;_ComputeAndroidAssets"
+			DependsOnTargets="$(UnoWebGpuIncludeShadersDependsOn)"
+			Condition="'$(UnoWebGpuNative)' == 'Dawn' And ('$(OutputType)' != 'Library' Or '$(AndroidApplication)' == 'true')">
+		<PropertyGroup>
+			<_UnoWebGpuShadersPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_UnoWebGpuShadersPlatform>
+			<_UnoWebGpuShadersDesktop Condition="'$(_UnoWebGpuShadersPlatform)' == '' Or '$(_UnoWebGpuShadersPlatform)' == 'desktop'">true</_UnoWebGpuShadersDesktop>
+		</PropertyGroup>
+		<ItemGroup>
+			<!-- A desktop app without a runtime identifier runs on every desktop system. -->
+			<_UnoWebGpuShaders Include="$(UnoWebGpuShadersDir)uno-webgpu-shaders.d3d12.bin"
+				Condition="'$(_UnoWebGpuShadersDesktop)' == 'true' And ('$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('win')))" />
+			<_UnoWebGpuShaders Include="$(UnoWebGpuShadersDir)uno-webgpu-shaders.vulkan.bin"
+				Condition="('$(_UnoWebGpuShadersDesktop)' == 'true' And ('$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('linux')))) Or '$(_UnoWebGpuShadersPlatform)' == 'android'" />
+			<_UnoWebGpuShaders Remove="@(_UnoWebGpuShaders)" Condition="!Exists('%(FullPath)')" />
+
+			<None Include="@(_UnoWebGpuShaders)" Condition="'$(_UnoWebGpuShadersDesktop)' == 'true'"
+				Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+			<AndroidAsset Include="@(_UnoWebGpuShaders)" Condition="'$(_UnoWebGpuShadersPlatform)' == 'android'"
+				LogicalName="%(Filename)%(Extension)" Visible="false" />
+		</ItemGroup>
+	</Target>
+
+</Project>

@@ -73,6 +73,9 @@ jobs:
       logProjectEvents: false
       createLogFile: false
 
+  # The WebGPU package ships the renderer's shaders compiled for Vulkan, which takes a Vulkan driver.
+  - template: ../templates/windows-install-lavapipe.yml
+
   - task: MSBuild@1
     displayName: Generate NuGet Packages
     inputs:
