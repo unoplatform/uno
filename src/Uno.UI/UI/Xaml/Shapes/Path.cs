@@ -85,6 +85,7 @@ namespace Microsoft.UI.Xaml.Shapes
 			// Only a PathGeometry has a separate fill geometry, built for this render alone.
 			var previousFill = _ownedFillPath;
 			_ownedFillPath = Data?.GetTransformedFilledGeometry();
+			SpriteShape.HasNoFilledFigure = _ownedFillPath is null && Data is PathGeometry;
 			if (_ownedFillPath is IGeometrySource2D filledSource)
 			{
 				_fillGeometry.Path = new CompositionPath(filledSource);
