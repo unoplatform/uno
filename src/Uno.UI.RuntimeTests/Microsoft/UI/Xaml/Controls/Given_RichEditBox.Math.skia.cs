@@ -157,7 +157,7 @@ public partial class Given_RichEditBox
 			richEditBox.Document.SetMathML(
 				"<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mfrac><mi>a</mi><mi>b</mi></mfrac></math>");
 			await WindowHelper.WaitForIdle();
-			var parsed = GetMathLayout(richEditBox, out var block);
+			var parsed = GetMathLayout(richEditBox, out _);
 			var story = richEditBox.Document.GetRange(0, int.MaxValue).Text;
 			var numeratorIndex = story.IndexOf("\U0001D44E", StringComparison.Ordinal);
 			var separatorIndex = story.IndexOf('\uFDEE');
@@ -169,10 +169,9 @@ public partial class Given_RichEditBox
 			Assert.IsGreaterThan(10, fractionBar.Width);
 			Assert.IsGreaterThan(0, fractionBar.Height);
 
-			var numeratorPoint = block.TransformToVisual(richEditBox).TransformPoint(
-				new Point(numerator.X + numerator.Width / 4, numerator.Y + numerator.Height / 2));
-			var denominatorPoint = block.TransformToVisual(richEditBox).TransformPoint(
-				new Point(denominator.X + denominator.Width / 4, denominator.Y + denominator.Height / 2));
+			// Unscrolled, TOM client coordinates are the text layout's own coordinates.
+			var numeratorPoint = new Point(numerator.X + numerator.Width / 4, numerator.Y + numerator.Height / 2);
+			var denominatorPoint = new Point(denominator.X + denominator.Width / 4, denominator.Y + denominator.Height / 2);
 			Assert.AreEqual(
 				numeratorIndex,
 				richEditBox.Document.GetRangeFromPoint(numeratorPoint, PointOptions.ClientCoordinates).StartPosition);
