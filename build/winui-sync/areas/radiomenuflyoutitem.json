@@ -1,0 +1,27 @@
+{
+  "id": "radiomenuflyoutitem",
+  "title": "RadioMenuFlyoutItem",
+  "baseline": "1b5b1a0ccc05ce5c8b5931dc303666975b57f498",
+  "upstream": {
+    "sources": [
+      "controls/dev/RadioMenuFlyoutItem"
+    ],
+    "tests": [
+      "controls/dev/RadioMenuFlyoutItem/TestUI"
+    ]
+  },
+  "uno": {
+    "sources": [
+      "src/Uno.UI/UI/Xaml/Controls/RadioMenuFlyoutItem"
+    ],
+    "tests": [
+      "src/SamplesApp/SamplesApp.Samples/Microsoft/UI/Xaml/Controls/RadioMenuFlyoutItemTests"
+    ]
+  },
+  "mirror": [
+    {
+      "upstream": "controls/dev/RadioMenuFlyoutItem/RadioMenuFlyoutItem_themeresources.xaml",
+      "uno": "src/Uno.UI.FluentTheme/Resources/PriorityDefault/RadioMenuFlyoutItem_themeresources.xaml"
+    }
+  ]
+}
