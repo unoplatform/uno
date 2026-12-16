@@ -80,13 +80,13 @@ public class Given_ReportTrx
 	public void When_No_Results_Then_Returns_1()
 	{
 		Run().ExitCode.Should().Be(1);
-		Run(Path.Combine(_directory, "missing")).ExitCode.Should().Be(1);
+		Run(Path.Join(_directory, "missing")).ExitCode.Should().Be(1);
 	}
 
 	[TestMethod]
 	public void When_File_Is_Truncated_Then_Others_Are_Still_Reported()
 	{
-		File.WriteAllText(Path.Combine(_directory, "a.trx"), "<TestRun><Results>");
+		File.WriteAllText(Path.Join(_directory, "a.trx"), "<TestRun><Results>");
 		WriteTrx("b.trx", new Test("Sample.Given_A", "When_Fails"));
 
 		var (exitCode, annotations) = Run();
@@ -139,7 +139,7 @@ public class Given_ReportTrx
 		var definitions = tests.Select((test, i) =>
 			$"""<UnitTest id="{i}"><TestMethod className="{test.ClassName}" /></UnitTest>""");
 
-		var path = Path.Combine(_directory, fileName);
+		var path = Path.Join(_directory, fileName);
 		Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 		File.WriteAllText(path, $"""
 			<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
