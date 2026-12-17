@@ -90,6 +90,7 @@ public class Given_MacOSAccessibilityOnDemand
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25246")]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the TextBox and CheckBox are missing from a new window's native tree, like the RichEditBox in https://github.com/unoplatform/uno/issues/27239")]
 	public async Task When_TextBox_Selection_Changes_Then_Native_AXSelectedTextRange_Updates()
 	{
 		var window = new Window();
@@ -128,6 +129,7 @@ public class Given_MacOSAccessibilityOnDemand
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25244")]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the TextBox and CheckBox are missing from a new window's native tree, like the RichEditBox in https://github.com/unoplatform/uno/issues/27239")]
 	public async Task When_Focused_Before_First_Query_Then_Window_Reports_It_As_Focused()
 	{
 		var window = new Window();
@@ -169,6 +171,7 @@ public class Given_MacOSAccessibilityOnDemand
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25244")]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the TextBox and CheckBox are missing from a new window's native tree, like the RichEditBox in https://github.com/unoplatform/uno/issues/27239")]
 	public async Task When_Tree_Rebuilt_Then_Window_Still_Reports_Focused_Element()
 	{
 		var window = new Window();
