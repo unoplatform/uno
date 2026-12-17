@@ -19,6 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 [PlatformSensitive]
 [RunsOnUIThread]
 [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland)]
+[NativeAotCondition(RuntimeTestPlatforms.X11, "WebKitGtkSharp creates GLib wrappers such as WebKit.Settings through constructors NativeAOT trims, a follow-up to https://github.com/unoplatform/uno/issues/27230")]
 public class Given_WebView2
 {
 	[TestMethod]
