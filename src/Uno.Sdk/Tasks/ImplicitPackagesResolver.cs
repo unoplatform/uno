@@ -140,7 +140,7 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 	[Output]
 	public ITaskItem[] RemovePackageVersions =>
 		PackageVersions.Where(x =>
-			_implicitPackages.Any(ip => ip.PackageId == x.ItemSpec)).ToArray();
+			_implicitPackages.Any(ip => IsSamePackage(ip.PackageId, x.ItemSpec))).ToArray();
 
 	private UnoFeature[] _unoFeatures = [];
 	public sealed override bool Execute()
@@ -210,7 +210,7 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 
 #if DEBUG
 		var missingImplicitPackages = PackageReferences.Where(x => !string.IsNullOrEmpty(x.GetMetadata("ProjectSystem"))
-			&& !_implicitPackages.Any(p => p.PackageId == x.ItemSpec))
+			&& !_implicitPackages.Any(p => IsSamePackage(p.PackageId, x.ItemSpec)))
 			.ToArray();
 
 		if (missingImplicitPackages.Length > 0)
@@ -367,19 +367,19 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 	private void AddPackage(string packageId, IDictionary<string, string> metadata)
 	{
 		// 1) Check for Existing References
-		var existingReference = PackageReferences.SingleOrDefault(x => x.ItemSpec == packageId);
+		var existingReference = PackageReferences.FirstOrDefault(x => IsSamePackage(x.ItemSpec, packageId));
 		if (existingReference is not null)
 		{
 			// 1.1) Validate it has a version available
-			if (PackageVersions.Any(x => x.ItemSpec == existingReference.ItemSpec) || !string.IsNullOrEmpty(existingReference.GetMetadata("Version"))
+			if (PackageVersions.Any(x => IsSamePackage(x.ItemSpec, packageId)) || !string.IsNullOrEmpty(existingReference.GetMetadata("Version"))
 				|| !string.IsNullOrEmpty(existingReference.GetMetadata("VersionOverride")))
 			{
 				// 1.2) Add the PackageId to the ExistingReferences so that we can log a warning at the end.
-				_existingReferences.Add(packageId);
+				_existingReferences.Add(existingReference.ItemSpec);
 				return;
 			}
 
-			Log.LogWarning("The Package '{0}' has an existing PackageReference with no Version attribute or associated PackageVersion. The Uno.Sdk is removing this and adding an implicit reference.", packageId);
+			Log.LogWarning("The Package '{0}' has an existing PackageReference with no Version attribute or associated PackageVersion. The Uno.Sdk is removing this and adding an implicit reference.", existingReference.ItemSpec);
 			return;
 		}
 
@@ -438,7 +438,7 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 		}
 
 		// 4) Ensure there is not already an existing Implicit Reference that was added (this shouldn't happen)
-		var existing = _implicitPackages.SingleOrDefault(x => x.PackageId == packageId);
+		var existing = _implicitPackages.FirstOrDefault(x => IsSamePackage(x.PackageId, packageId));
 		if (existing is not null)
 		{
 			Debug("An existing Implicit Package reference has already been added for '{0}'.", packageId);
@@ -464,6 +464,10 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 			&& NuGetVersion.TryParse(availableSince, out var since)
 			&& Normalize(resolved.Version) >= Normalize(since.Version);
 	}
+
+	/// <remarks>NuGet package ids are case-insensitive.</remarks>
+	private static bool IsSamePackage(string packageId, string otherPackageId)
+		=> string.Equals(packageId, otherPackageId, StringComparison.OrdinalIgnoreCase);
 
 	private void Debug(string message, params object[] args)
 	{
