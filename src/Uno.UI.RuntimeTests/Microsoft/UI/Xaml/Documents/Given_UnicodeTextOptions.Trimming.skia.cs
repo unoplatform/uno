@@ -1,11 +1,16 @@
 #if __SKIA__
 #nullable enable
 
+using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Uno.UI.RuntimeTests.Helpers;
+using static Private.Infrastructure.TestServices;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Documents;
 
@@ -67,6 +72,59 @@ public partial class Given_UnicodeTextOptions
 		Assert.IsTrue(line.HasEllipsis, $"The line should be trimmed ({clusters})");
 		Assert.IsFalse(kept, $"The object is cut ({clusters})");
 		Assert.AreEqual(2, line.Clusters[^1].Start, $"The ellipsis follows \"ab\" ({clusters})");
+	}
+
+	[TestMethod]
+	[DataRow("word", TextTrimming.WordEllipsis)]
+	[DataRow("letter", TextTrimming.WordEllipsis)]
+	[DataRow("object", TextTrimming.WordEllipsis)]
+	[DataRow("object", TextTrimming.CharacterEllipsis)]
+	[DataRow("objects", TextTrimming.CharacterEllipsis)]
+	[DataRow("spaces-object", TextTrimming.WordEllipsis)]
+	public async Task When_Trimmed_Line_Ends_The_Text(string content, TextTrimming trimming)
+	{
+		// An ellipsis stands for the text it hides. When nothing would be cut (a word kept whole, one letter), the line keeps
+		// its text and gets none: an ellipsis at the end of the text would throw while drawn. The object rows check that a
+		// line cut before an object at the end has none there either.
+		Inline[] inlines = content switch
+		{
+			"word" => [R("Supercalifragilistic.pdf")],
+			"letter" => [R("W")],
+			"object" => [R("ab "), new InlineUIContainer()],
+			"objects" => [new InlineUIContainer(), new InlineUIContainer()],
+			_ => [R("  "), new InlineUIContainer()],
+		};
+		var width = content switch { "word" => 100, "letter" => 5, _ => 50 };
+		await WaitForFonts(new Inline[] { R("Supercalifragilistic.pdf W") }, 1000);
+		var options = new UnicodeTextOptions { InlineContainers = _ => Object(90, 14, 12) };
+		var layout = Layout(inlines, width, trimming: trimming, options: options, wrapping: TextWrapping.NoWrap);
+		var length = inlines.Sum(i => i is Run run ? run.Text.Length : 1);
+		var line = layout.GetLineForTests(0);
+		Assert.IsFalse(line.Clusters.Any(c => c.Start >= length), $"No cluster should start at the end of the text ({string.Join(" ", line.Clusters.Select(Describe))})");
+
+		var host = new Border { Width = 300, Height = 60 };
+		Exception? error = null;
+		try
+		{
+			await UITestHelper.Load(host);
+			await Render(host, (in Visual.PaintingSession session) =>
+			{
+				try
+				{
+					layout.DrawLines(host, session, null, null, [], null, false, null);
+					layout.DrawLines(host, session, [layout.GetLineDraw(0)], null, [], null, false, null);
+				}
+				catch (Exception e)
+				{
+					error = e;
+				}
+			});
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+		Assert.IsNull(error, $"Drawing the line threw: {error}");
 	}
 
 	[TestMethod]

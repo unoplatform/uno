@@ -193,6 +193,29 @@ public class Given_RichTextBlock_Layout
 	}
 
 	[TestMethod]
+	[DataRow(TextTrimming.WordEllipsis, false)]
+	[DataRow(TextTrimming.CharacterEllipsis, true)]
+	public async Task When_Trimmed_Line_Ends_The_Text(TextTrimming trimming, bool withObject)
+	{
+		// A word kept whole has nothing to cut and gets no ellipsis: one at the end of the text would throw while the page
+		// is drawn, ending the app. The object row draws the other line that reaches there, cut before its last object.
+		var sut = new RichTextBlock { Width = 50, FontSize = 20, TextWrapping = TextWrapping.NoWrap, TextTrimming = trimming, Foreground = new SolidColorBrush(Colors.Black) };
+		sut.Blocks.Add(withObject
+			? P(R("ab "), new InlineUIContainer { Child = new Border { Width = 90, Height = 14, Background = new SolidColorBrush(Colors.Red) } })
+			: P(R("Supercalifragilistic.pdf")));
+
+		try
+		{
+			var (_, bitmap) = await Show(sut);
+			Assert.IsFalse(DrawnX(bitmap, Colors.Black).IsEmpty, "The text should be drawn");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Resized_Keeps_Only_Current_Widths()
 	{
 		// The cache keeps the layout of the width the page lays out at now, not one per width it was ever given.
