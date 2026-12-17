@@ -814,6 +814,13 @@ internal readonly partial struct UnicodeText : IParsedText
 					}
 					if (!hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
+						// An ellipsis stands for the text it hides: with nothing cut, the line keeps its text and overflows.
+						var ellipsisEnd = isEarlyLastLine ? _text.Length : line.end;
+						if (trimPoint.Value.end >= ellipsisEnd)
+						{
+							break;
+						}
+
 						var clusterEnd = line.clusterLast.Next;
 						for (var clusterNode = trimPoint.Next; clusterNode is not null && clusterNode != clusterEnd;)
 						{
@@ -830,7 +837,7 @@ internal readonly partial struct UnicodeText : IParsedText
 
 						var ellipsisCluster = new Cluster(
 							trimPoint.Value.end,
-							isEarlyLastLine ? _text.Length : line.end,
+							ellipsisEnd,
 							ellipsisGlyphList.First!,
 							ellipsisGlyphList.Last!,
 							trimFontDetails,
