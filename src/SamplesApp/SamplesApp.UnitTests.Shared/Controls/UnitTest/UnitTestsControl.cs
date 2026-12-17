@@ -713,6 +713,10 @@ namespace Uno.UI.Samples.Tests
 			}
 			finally
 			{
+#if __ANDROID__
+				await SetFullScreenModeAsync(false);
+#endif
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					testFilter.IsEnabled = runButton.IsEnabled = true; // Disable the testFilter to avoid SIP to re-open
@@ -767,6 +771,10 @@ namespace Uno.UI.Samples.Tests
 			}
 			finally
 			{
+#if __ANDROID__
+				await SetFullScreenModeAsync(false);
+#endif
+
 				await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 				{
 					testFilter.IsEnabled = runButton.IsEnabled = true; // Disable the testFilter to avoid SIP to re-open
@@ -813,6 +821,61 @@ namespace Uno.UI.Samples.Tests
 				&& (!(config.Filters?.Any() ?? false)
 					|| test.MatchesFilter(config.Filters)
 					|| test.GetMatchingCases(config.Filters).Any()));
+
+#if __ANDROID__
+		/// <summary>
+		/// Android resizes the window some time after the mode changes, and the resulting XamlRoot.Changed closes any
+		/// open CommandBar. The mode is kept between consecutive tests, and a change is awaited before the test starts.
+		/// </summary>
+		private static async Task SetFullScreenModeAsync(bool isFullScreen)
+		{
+			var firstChangeTimeout = TimeSpan.FromSeconds(1);
+			var quietPeriod = TimeSpan.FromMilliseconds(500);
+
+			XamlRoot xamlRoot = null;
+			var sinceLastChange = Stopwatch.StartNew();
+			var hasChanged = false;
+
+			void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
+			{
+				hasChanged = true;
+				sinceLastChange.Restart();
+			}
+
+			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
+			{
+				var view = ApplicationView.GetForCurrentView();
+				if (view.IsFullScreenMode == isFullScreen)
+				{
+					return;
+				}
+
+				xamlRoot = TestServices.WindowHelper.XamlRoot;
+				xamlRoot.Changed += OnXamlRootChanged;
+
+				if (isFullScreen)
+				{
+					view.TryEnterFullScreenMode();
+				}
+				else
+				{
+					view.ExitFullScreenMode();
+				}
+			});
+
+			if (xamlRoot is null)
+			{
+				return;
+			}
+
+			while (sinceLastChange.Elapsed < (hasChanged ? quietPeriod : firstChangeTimeout))
+			{
+				await Task.Delay(50);
+			}
+
+			await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() => xamlRoot.Changed -= OnXamlRootChanged);
+		}
+#endif
 
 		private async Task ExecuteTestsForInstance(
 			CancellationToken ct,
@@ -906,15 +969,15 @@ namespace Uno.UI.Samples.Tests
 
 							try
 							{
+#if __ANDROID__
+								// Hide the systray!
+								await SetFullScreenModeAsync(test.RequiresFullWindow);
+#endif
+
 								if (test.RequiresFullWindow)
 								{
 									await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 									{
-#if __ANDROID__
-										// Hide the systray!
-										ApplicationView.GetForCurrentView().TryEnterFullScreenMode();
-#endif
-
 										Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = true;
 										Private.Infrastructure.TestServices.WindowHelper.SaveOriginalWindowContent();
 									});
@@ -922,10 +985,6 @@ namespace Uno.UI.Samples.Tests
 									{
 										await TestServices.WindowHelper.RootElementDispatcher.RunAsync(() =>
 										{
-#if __ANDROID__
-											// Restore the systray!
-											ApplicationView.GetForCurrentView().ExitFullScreenMode();
-#endif
 											Private.Infrastructure.TestServices.WindowHelper.RestoreOriginalWindowContent();
 											Private.Infrastructure.TestServices.WindowHelper.UseActualWindowRoot = false;
 										});
