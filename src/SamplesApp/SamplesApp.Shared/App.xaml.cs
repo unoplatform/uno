@@ -213,10 +213,40 @@ namespace SamplesApp
 
 #if !WINAPPSDK
 			ApplicationView.GetForCurrentView().Title = appTitle;
+			if (RenderingInfo.Current is null)
+			{
+				UpdateWindowTitleOnceRendererIsKnown(appTitle);
+			}
 #else
 			MainWindow!.Title = appTitle;
 #endif
 		}
+
+#if HAS_UNO
+		// The browser negotiates its renderer asynchronously, after the window is activated.
+		private static void UpdateWindowTitleOnceRendererIsKnown(string initialTitle)
+		{
+			DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+			timer.Tick += (_, _) =>
+			{
+				if (RenderingInfo.Current is null)
+				{
+					return;
+				}
+
+				timer.Stop();
+				SampleChooserViewModel.Instance?.OnRendererKnown();
+
+				// The test runner writes its progress to the title; leave that alone.
+				var view = ApplicationView.GetForCurrentView();
+				if (view.Title == initialTitle)
+				{
+					view.Title = SampleChooserViewModel.DefaultAppTitle;
+				}
+			};
+			timer.Start();
+		}
+#endif
 
 		[MemberNotNull(nameof(_mainWindow))]
 		private void EnsureMainWindow()
