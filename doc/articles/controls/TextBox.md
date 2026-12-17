@@ -133,8 +133,8 @@ The value is inherited, so it can be set once on a page or a container to opt in
 
 This is an iOS-only feature. Other targets ignore the property, as their soft keyboards already provide a way out (the Android back button) or are backed by a hardware keyboard.
 
-## Password AutoFill on iOS
+## Password AutoFill
 
-iOS fills a saved login into a username field and a `PasswordBox`. Uno Platform treats a `PasswordBox` and the single-line `TextBox` right before it in the tab order as such a pair, so picking a saved login fills both. Keep the two inputs next to each other in the tab order: another focusable element between them, or a `TabIndex` that reorders them, breaks the pair. A `PasswordBox` with the `NumericPin` input scope is not paired.
+The password managers of iOS and Android fill a saved login into a username field and a `PasswordBox`. Uno Platform treats a `PasswordBox` and the single-line `TextBox` right above it as such a pair, so picking a saved login fills both. The `TextBox` must overlap the `PasswordBox` horizontally and be alone in its row: two inputs side by side above the `PasswordBox`, such as a first and a last name, aren't paired, while an input beside the form (in another pane) doesn't matter. Other elements between the two, such as a "Remember me" `CheckBox` or a link, don't break the pair.
 
-The `TextBox` of a pair is marked as a username when its input scope is `Default`, `EmailSmtpAddress` or `EmailNameOrAddress`, while the keyboard still follows the input scope. Other input scopes keep their own content type.
+On iOS, the `TextBox` of a pair is marked as a username when its input scope is `Default`, `EmailSmtpAddress` or `EmailNameOrAddress`, while the keyboard still follows the input scope. A field that only sits above a password, such as the name of a sign-up form, opts out with an explicit input scope like `PersonalFullName`.
