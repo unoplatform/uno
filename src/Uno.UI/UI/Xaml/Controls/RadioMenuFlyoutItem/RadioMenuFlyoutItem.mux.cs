@@ -59,7 +59,7 @@ partial class RadioMenuFlyoutItem
 		{
 #if HAS_UNO
 			// Uno specific: Stands in for the hidden ToggleMenuFlyoutItem.IsChecked.
-			OnInternalIsCheckedChanged(args);
+			OnInternalIsCheckedChanged((bool)args.OldValue, (bool)args.NewValue);
 			UpdateCheckedItemInGroup();
 #else
 			if (InternalIsChecked() != IsChecked)

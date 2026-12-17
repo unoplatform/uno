@@ -126,24 +126,30 @@ partial class RadioMenuFlyoutItem
 	// Performs appropriate actions upon a mouse/keyboard invocation of a MenuFlyoutItem.
 	internal override void Invoke()
 	{
-		// WinUI toggles the hidden IsChecked and reverts an uncheck, so the public IsChecked is only ever written when it becomes true.
 		if (!IsChecked)
 		{
 			IsChecked = true;
+		}
+		else
+		{
+			// WinUI unchecks the hidden IsChecked and OnInternalIsCheckedChanged reverts it. The public IsChecked is
+			// not written, but both changes are notified.
+			OnInternalIsCheckedChanged(oldValue: true, newValue: false);
+			OnInternalIsCheckedChanged(oldValue: false, newValue: true);
 		}
 
 		base.Invoke();
 	}
 
 	// The IsChecked part of ToggleMenuFlyoutItem::OnPropertyChanged2.
-	private void OnInternalIsCheckedChanged(DependencyPropertyChangedEventArgs args)
+	private void OnInternalIsCheckedChanged(bool oldValue, bool newValue)
 	{
 		UpdateVisualState();
 
 		if (AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)
 			&& GetOrCreateAutomationPeer() is ToggleMenuFlyoutItemAutomationPeer toggleAutomationPeer)
 		{
-			toggleAutomationPeer.RaiseToggleStatePropertyChangedEvent(args.OldValue, args.NewValue);
+			toggleAutomationPeer.RaiseToggleStatePropertyChangedEvent(oldValue, newValue);
 		}
 	}
 
