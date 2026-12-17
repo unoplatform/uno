@@ -69,6 +69,43 @@ public class Given_WebView2
 	}
 
 	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27665")]
+	public async Task When_Template_Applied_Then_Layout_Does_Not_Wait_For_The_Browser()
+	{
+		// A cold browser start on CI has taken 20-55s.
+		var browserStartTimeout = TimeSpan.FromSeconds(50);
+
+		var webView = new WebView2 { Width = 200, Height = 200 };
+		var sibling = new Border { Width = 50, Height = 50 };
+		var panel = new StackPanel { Children = { webView, sibling } };
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = panel;
+
+			// Applies the WebView2 template, which creates the native WebView.
+			panel.UpdateLayout();
+
+			var ensureTask = webView.EnsureCoreWebView2Async().AsTask();
+			Assert.IsFalse(ensureTask.IsCompleted, "Layout should not have waited for the browser to start.");
+			Assert.AreEqual(50, sibling.ActualWidth, "The sibling should be measured while the browser starts.");
+
+			// A navigation requested before the browser is ready runs once it is.
+			var navigationTask = new TaskCompletionSource<bool>();
+			webView.NavigationCompleted += (_, args) => navigationTask.TrySetResult(args.IsSuccess);
+			webView.NavigateToString("<p>ready</p>");
+
+			await ensureTask.WaitAsync(browserStartTimeout);
+			Assert.IsTrue(await navigationTask.Task.WaitAsync(browserStartTimeout), "The navigation should succeed.");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26299")]
 	[DataRow(@"'hello ""world""'", @"""hello \""world\""""")]
