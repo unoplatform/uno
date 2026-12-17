@@ -223,28 +223,33 @@ namespace SamplesApp
 		}
 
 #if HAS_UNO
-		// The browser negotiates its renderer asynchronously, after the window is activated.
+		// Android negotiates its renderer once its surface exists, however long that takes. Nothing renders before then,
+		// so the first frame means the renderer is known.
 		private static void UpdateWindowTitleOnceRendererIsKnown(string initialTitle)
 		{
-			DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
-			timer.Tick += (_, _) =>
+			if (MainWindow?.RootElement?.XamlRoot?.VisualTree.ContentRoot.CompositionTarget is not { } compositionTarget)
 			{
-				if (RenderingInfo.Current is null)
-				{
-					return;
-				}
+				return;
+			}
 
-				timer.Stop();
-				SampleChooserViewModel.Instance?.OnRendererKnown();
+			var dispatcherQueue = MainWindow.DispatcherQueue;
+			compositionTarget.FrameRendered += OnFrameRendered;
 
-				// The test runner writes its progress to the title; leave that alone.
-				var view = ApplicationView.GetForCurrentView();
-				if (view.Title == initialTitle)
+			void OnFrameRendered()
+			{
+				compositionTarget.FrameRendered -= OnFrameRendered;
+				dispatcherQueue.TryEnqueue(() =>
 				{
-					view.Title = SampleChooserViewModel.DefaultAppTitle;
-				}
-			};
-			timer.Start();
+					SampleChooserViewModel.Instance?.OnRendererKnown();
+
+					// The test runner writes its progress to the title; leave that alone.
+					var view = ApplicationView.GetForCurrentView();
+					if (view.Title == initialTitle)
+					{
+						view.Title = SampleChooserViewModel.DefaultAppTitle;
+					}
+				});
+			}
 		}
 #endif
 
