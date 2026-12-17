@@ -446,8 +446,10 @@ namespace Uno.UI.Tests.Windows_UI_Xaml
 		{
 			UnitTestsApp.App.EnsureApplication();
 
-			// Any type from an assembly no other test resolves default styles for.
-			var type = typeof(System.Xml.XmlDocument);
+			// The registration below can't be undone, so it targets an assembly unique to this run.
+			var assemblyName = $"GenericXamlLateRegistration_{Guid.NewGuid():N}";
+			var assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(assemblyName), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+			var type = assembly.DefineDynamicModule(assemblyName).DefineType("LateStyledType", TypeAttributes.Public).CreateType();
 			Assert.IsNull(Style.GetDefaultStyleForType(type));
 
 			var style = new Style();
