@@ -454,6 +454,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 			base.OnItemsSourceChanged(e);
 			TrySubscribeToCurrentChanged();
 			Refresh();
+			OnItemsSourceReplacedPartial();
 
 			if (e.NewValue is { } && m_itemPendingSelection is { })
 			{
@@ -1026,6 +1027,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		}
 
 		partial void RefreshPartial();
+
+		partial void OnItemsSourceReplacedPartial();
 
 
 		/// <summary>
