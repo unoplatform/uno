@@ -18,7 +18,7 @@ namespace Microsoft.UI.Composition
 				var size = (this as IPaintableSurface).Size;
 				session.ClipRect(new global::Windows.Foundation.Rect(0, 0, size.X, size.Y));
 
-				SourceVisual.RenderRootVisual(session, SourceOffset);
+				SourceVisual.RenderAsSurfaceSource(session, SourceOffset);
 				session.RestoreToCount(save);
 			}
 		}
