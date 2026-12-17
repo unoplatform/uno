@@ -74,6 +74,8 @@ jobs:
       targetPath: $(build.sourcesdirectory)/src/SamplesApp/SamplesApp/bin/Release/$(netCurrentTargetFramework)-desktop/${{ parameters.runtimeIdentifier }}/publish
       artifactName: $(SamplesAppArtifactName)
 
+  - template: ../templates/report-build-errors.yml
+
   - task: PublishBuildArtifacts@1
     displayName: 'Publish build logs'
     retryCountOnTaskFailure: 3
