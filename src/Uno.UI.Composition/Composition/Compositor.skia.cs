@@ -18,6 +18,9 @@ namespace Microsoft.UI.Composition;
 public partial class Compositor
 {
 	private Dictionary<CompositionAnimation, ICompositionTarget> _runningAnimations = new();
+	// Animations whose object isn't displayed yet: tracked once it is, as WinUI runs them from the start. Both weak, so
+	// that an object dropped before being displayed is collected, with its animations.
+	private List<(WeakReference<CompositionAnimation> Animation, WeakReference<CompositionObject> Host)> _pendingAnimations = new();
 	private Dictionary<ICompositionTarget, int> _runningTargets = new();
 	private LinkedList<ColorBrushTransitionState> _backgroundTransitions = new();
 #if PRINT_FRAME_TIMES
@@ -74,24 +77,19 @@ public partial class Compositor
 			return;
 		}
 
-		// Resolve the CompositionTarget that needs invalidation. For Visuals it's the visual's
-		// own target; for a CompositionPropertySet it's the owning Visual's target so animations
-		// on `someVisual.Properties.Foo` still get ticked. A property set created standalone via
-		// Compositor.CreatePropertySet (e.g. AnimatedIcon's progress property set) must therefore
-		// have its Owner set to a Visual — AnimatedIcon does this before starting its animations.
-		// Without an owning Visual there is no target and the animation never ticks.
-		ICompositionTarget? target = host switch
-		{
-			Visual visual => visual.CompositionTarget,
-			CompositionPropertySet { Owner: Visual ownerVisual } => ownerVisual.CompositionTarget,
-			_ => null,
-		};
+		TrackAnimation(animation, host);
+	}
 
-		if (target is null)
+	private void TrackAnimation(CompositionAnimation animation, CompositionObject host)
+	{
+		if (FindCompositionTarget(host) is not { } target)
 		{
+			RemovePendingAnimation(animation);
+			_pendingAnimations.Add((new(animation), new(host)));
 			return;
 		}
 
+		RemovePendingAnimation(animation);
 		_runningAnimations.Add(animation, target);
 
 		if (_runningTargets.TryGetValue(target, out int count))
@@ -110,8 +108,76 @@ public partial class Compositor
 		}
 	}
 
+	/// <summary>
+	/// The target that displays <paramref name="host"/>: a visual's own, a property set's owner's, and for anything
+	/// else (a brush, a geometry, a gradient stop...) the target of a visual using it.
+	/// </summary>
+	private static ICompositionTarget? FindCompositionTarget(CompositionObject host)
+	{
+		var toVisit = new Stack<CompositionObject>();
+		var visited = new HashSet<CompositionObject>();
+		toVisit.Push(host);
+		while (toVisit.TryPop(out var current))
+		{
+			if (!visited.Add(current))
+			{
+				continue;
+			}
+
+			var target = current switch
+			{
+				Visual visual => visual.CompositionTarget,
+				CompositionPropertySet { Owner: Visual ownerVisual } => ownerVisual.CompositionTarget,
+				_ => null,
+			};
+
+			if (target is not null)
+			{
+				return target;
+			}
+
+			current.AddContextsTo(toVisit);
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Tracks the pending animations whose object is now displayed. Called when an object starts being used, or a
+	/// visual is attached.
+	/// </summary>
+	internal void TrackPendingAnimations()
+	{
+		if (_pendingAnimations.Count == 0)
+		{
+			return;
+		}
+
+		foreach (var (animationRef, hostRef) in _pendingAnimations.ToArray())
+		{
+			if (animationRef.TryGetTarget(out var animation) && hostRef.TryGetTarget(out var host))
+			{
+				TrackAnimation(animation, host);
+			}
+			else
+			{
+				_pendingAnimations.RemoveAll(entry => entry.Animation == animationRef);
+			}
+		}
+	}
+
+	private void RemovePendingAnimation(CompositionAnimation animation)
+	{
+		if (_pendingAnimations.Count > 0)
+		{
+			_pendingAnimations.RemoveAll(entry => !entry.Animation.TryGetTarget(out var pending) || pending == animation);
+		}
+	}
+
 	internal void UnregisterAnimation(CompositionAnimation animation, CompositionObject visual)
 	{
+		RemovePendingAnimation(animation);
+
 		if (animation.IsTrackedByCompositor)
 		{
 			if (_runningAnimations.TryGetValue(animation, out var target))
