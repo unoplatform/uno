@@ -256,9 +256,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_No_Template_Then_Content_Is_Hosted_By_ContentPresenter()
+		public async Task When_Default_Template_Then_Content_Is_Hosted_By_ContentPresenter()
 		{
-			// A template-less ContentControl gets its default ControlTemplate, so Content is hosted by a
+			// A ContentControl without an explicit Template gets the one from its default style, so Content is hosted by a
 			// ContentPresenter rather than parented directly (#2163, removal of the ContentPresenter bypass).
 			var content = new Border { Width = 50, Height = 50 };
 			var sut = new ContentControl { Content = content };
@@ -316,6 +316,628 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			await WindowHelper.WaitForIdle();
 
 			Assert.IsNotInstanceOfType(sut.ContentTemplateRoot, typeof(Border));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_UIElement_Content_Then_Content_Is_Child()
+		{
+			var content = new Grid { Background = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var sut = new BareContentControl { Content = content };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.IsNull(sut.Template);
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+			Assert.AreEqual(400, content.ActualWidth);
+			Assert.AreEqual(80, content.ActualHeight);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_CheckBox_And_UIElement_Content_Then_Content_Is_Child()
+		{
+			var page = new ContentControl_NoTemplate_CheckBox();
+
+			await UITestHelper.Load(page);
+
+			var sut = page.SUT;
+			var content = page.SUTContent;
+			Assert.IsNull(sut.Template);
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+			Assert.AreEqual(400, content.ActualWidth);
+			Assert.AreEqual(80, content.ActualHeight);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Content_Then_Default_Visuals()
+		{
+			// As on WinUI, the default visuals are a Grid with a TextBlock bound to the DataContext, not to the Content.
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+			var textBlock = grid.Children.Single() as TextBlock;
+			Assert.IsNotNull(textBlock);
+			Assert.AreEqual("", textBlock.Text);
+
+			sut.DataContext = "Context";
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("Context", textBlock.Text);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Then_UIElement_Content_Then_Default_Template_Kept()
+		{
+			// As on WinUI, the default visuals of non-UI content come from a template stored in Template,
+			// so later UIElement content is not shown.
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.IsNotNull(sut.Template);
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+
+			var content = new Border();
+			sut.Content = content;
+			await WindowHelper.WaitForIdle();
+			sut.UpdateLayout();
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(grid, VisualTreeHelper.GetChild(sut, 0));
+			Assert.IsNull(VisualTreeHelper.GetParent(content));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Content_Then_Style_Template_Applies()
+		{
+			// The default template must not block a Template that comes from a style set later.
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.IsInstanceOfType(VisualTreeHelper.GetChild(sut, 0), typeof(Grid));
+
+			var style = new Style(typeof(ContentControl));
+			style.Setters.Add(new Setter(Control.TemplateProperty, XamlHelper.LoadXaml<ControlTemplate>("""
+				<ControlTemplate TargetType="ContentControl">
+					<ContentPresenter />
+				</ControlTemplate>
+			""")));
+			sut.Style = style;
+			await WindowHelper.WaitForIdle();
+			sut.UpdateLayout();
+
+			var presenter = VisualTreeHelper.GetChild(sut, 0) as ContentPresenter;
+			Assert.IsNotNull(presenter);
+			Assert.AreEqual("Asd", presenter.Content);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_String_Content_And_ApplyTemplate_Before_Load_Then_Default_Style_Template_Applies()
+		{
+			// ApplyTemplate before the control is in the tree must not keep it from getting its default style's template.
+			var sut = new Button { Content = "OK" };
+			sut.ApplyTemplate();
+
+			await UITestHelper.Load(sut);
+
+			var presenter = FindContentPresenter(sut);
+			Assert.IsNotNull(presenter, "The Button template should host the content in a ContentPresenter.");
+			Assert.AreEqual("OK", presenter.Content);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_String_Content_And_ContentTemplate_Before_Load_Then_ListViewItem_Template_Applies()
+		{
+			var sut = new ListViewItem { Content = "Item" };
+			sut.ContentTemplate = XamlHelper.LoadXaml<DataTemplate>("""
+				<DataTemplate>
+					<TextBlock Text="{Binding}" />
+				</DataTemplate>
+			""");
+
+			await UITestHelper.Load(sut);
+
+			var presenter = FindContentPresenter(sut);
+			Assert.IsNotNull(presenter, "The ListViewItem template should host the content in a ContentPresenter.");
+			Assert.AreEqual("Item", presenter.Content);
+		}
+
+		private static ContentPresenter FindContentPresenter(DependencyObject root)
+		{
+			for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+			{
+				var child = VisualTreeHelper.GetChild(root, i);
+				if (child is ContentPresenter presenter)
+				{
+					return presenter;
+				}
+
+				if (FindContentPresenter(child) is { } found)
+				{
+					return found;
+				}
+			}
+
+			return null;
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_UIElement_Then_String_Content_Then_Default_Visuals()
+		{
+			var content = new Border();
+			var sut = new BareContentControl { Content = content };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+
+			sut.Content = "Asd";
+			sut.UpdateLayout();
+
+			Assert.IsNull(VisualTreeHelper.GetParent(content));
+			Assert.IsNotNull(sut.Template);
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+			Assert.IsInstanceOfType(grid.Children.Single(), typeof(TextBlock));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_Template_Changes_And_UIElement_DataContext_Then_DataContext_Stays_In_Tree()
+		{
+			// An unset Content reads as the DataContext when there's a ContentTemplate.
+			var sut = new ContentControl { ContentTemplate = XamlHelper.LoadXaml<DataTemplate>("<DataTemplate><Border /></DataTemplate>") };
+			var view = new Grid { Width = 50, Height = 50, Children = { sut } };
+			view.DataContext = view;
+			var host = new Border { Child = view };
+
+			await UITestHelper.Load(host);
+
+			sut.Template = CreateContentPresenterTemplate();
+			sut.UpdateLayout();
+
+			Assert.AreSame(host, VisualTreeHelper.GetParent(view));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_Template_Changes_And_UIElement_Content_Then_Content_Is_Detached()
+		{
+			var content = new Border();
+			var sut = new BareContentControl { Content = content };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreSame(sut, VisualTreeHelper.GetParent(content));
+
+			ContentPresenter previous = null;
+			for (var i = 0; i < 2; i++)
+			{
+				sut.Template = CreateContentPresenterTemplate();
+				Assert.IsNull(VisualTreeHelper.GetParent(content), "Detached when a template is set.");
+
+				sut.UpdateLayout();
+				var presenter = VisualTreeHelper.GetChild(sut, 0) as ContentPresenter;
+				Assert.IsNotNull(presenter);
+				Assert.AreNotSame(previous, presenter);
+				Assert.AreSame(presenter, VisualTreeHelper.GetParent(content));
+				previous = presenter;
+			}
+
+			sut.Template = null;
+			Assert.IsNull(VisualTreeHelper.GetParent(content), "Detached when the template is cleared.");
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(previous));
+
+			sut.UpdateLayout();
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(sut, VisualTreeHelper.GetParent(content));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_No_Template_And_UIElement_Content_Has_Parent_Then_Content_Is_Moved()
+		{
+			// WinUI's Content setter throws for an element that already has a parent; Uno moves it.
+			var content = new Border();
+			var panel = new StackPanel { Children = { content } };
+			var sut = new BareContentControl { Content = content };
+			var host = new Grid { Width = 400, Height = 80, Children = { panel, sut } };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreSame(sut, VisualTreeHelper.GetParent(content));
+			Assert.AreEqual(0, panel.Children.Count);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_Content_Changes_Then_OnContentChanged_Sees_Old_Child_Removed()
+		{
+			var first = new Border();
+			var second = new Border();
+			var sut = new ContentChangedContentControl { Content = first };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreSame(first, VisualTreeHelper.GetChild(sut, 0));
+
+			var calls = 0;
+			sut.ContentChangedCallback = (oldContent, newContent) =>
+			{
+				calls++;
+				Assert.AreSame(first, oldContent);
+				Assert.AreSame(second, newContent);
+				Assert.AreSame(second, sut.Content);
+				Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(sut));
+				Assert.IsNull(VisualTreeHelper.GetParent(first));
+			};
+			sut.Content = second;
+
+			Assert.AreEqual(1, calls);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_Content_Changes_While_Unloaded_Then_Child_Follows()
+		{
+			var first = new Border();
+			var second = new Border();
+			var sut = new BareContentControl { Content = first };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreSame(first, VisualTreeHelper.GetChild(sut, 0));
+
+			host.Child = null;
+			await WindowHelper.WaitForIdle();
+
+			sut.Content = second;
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.IsNull(VisualTreeHelper.GetParent(first));
+
+			host.Child = sut;
+			sut.UpdateLayout();
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(second, VisualTreeHelper.GetChild(sut, 0));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_Template_Cleared_While_Unloaded_Then_Content_Is_Child()
+		{
+			var content = new Border();
+			var sut = new BareContentControl { Content = content, Template = CreateContentPresenterTemplate() };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.IsInstanceOfType(VisualTreeHelper.GetChild(sut, 0), typeof(ContentPresenter));
+
+			host.Child = null;
+			await WindowHelper.WaitForIdle();
+
+			sut.Template = null;
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.IsNull(VisualTreeHelper.GetParent(content));
+
+			host.Child = sut;
+			sut.UpdateLayout();
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+		}
+
+		private static ControlTemplate CreateContentPresenterTemplate() => XamlHelper.LoadXaml<ControlTemplate>("""
+			<ControlTemplate TargetType="ContentControl">
+				<ContentPresenter />
+			</ControlTemplate>
+		""");
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_Content_Changes_Then_Child_Follows()
+		{
+			var first = new Border();
+			var second = new Border();
+			var sut = new BareContentControl { Content = first };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreSame(first, VisualTreeHelper.GetChild(sut, 0));
+
+			sut.Content = second;
+			await WindowHelper.WaitForIdle();
+			sut.UpdateLayout();
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(second, VisualTreeHelper.GetChild(sut, 0));
+			Assert.IsNull(VisualTreeHelper.GetParent(first));
+			Assert.AreEqual(400, second.ActualWidth);
+
+			sut.Content = null;
+			await WindowHelper.WaitForIdle();
+			sut.UpdateLayout();
+
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.IsNull(VisualTreeHelper.GetParent(second));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Content_Then_Default_Visuals_Properties()
+		{
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+			var textBlock = grid.Children.Single() as TextBlock;
+			Assert.IsNotNull(textBlock);
+			Assert.AreEqual(HorizontalAlignment.Left, textBlock.HorizontalAlignment);
+			Assert.AreEqual(VerticalAlignment.Top, textBlock.VerticalAlignment);
+			Assert.AreEqual(TextAlignment.Left, textBlock.TextAlignment);
+			Assert.AreEqual(TextWrapping.NoWrap, textBlock.TextWrapping);
+
+			var background = new SolidColorBrush(Microsoft.UI.Colors.Red);
+			sut.Background = background;
+			sut.UpdateLayout();
+
+			Assert.AreSame(background, grid.Background);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow("Other")]
+		[DataRow(null)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_String_Content_Changes_Then_Default_Visuals_Kept(string newContent)
+		{
+			var sut = new BareContentControl { Content = "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			var grid = VisualTreeHelper.GetChild(sut, 0) as Grid;
+			Assert.IsNotNull(grid);
+
+			sut.Content = newContent;
+			sut.UpdateLayout();
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(grid, VisualTreeHelper.GetChild(sut, 0));
+			Assert.IsInstanceOfType(grid.Children.Single(), typeof(TextBlock));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(true)]
+		[DataRow(false)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_Then_ContentTemplate_Is_Ignored(bool useUIElement)
+		{
+			object content = useUIElement ? new Border() : "Asd";
+			var sut = new BareContentControl
+			{
+				Content = content,
+				ContentTemplate = XamlHelper.LoadXaml<DataTemplate>("""
+					<DataTemplate>
+						<StackPanel />
+					</DataTemplate>
+				"""),
+			};
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			var child = VisualTreeHelper.GetChild(sut, 0);
+			if (useUIElement)
+			{
+				Assert.AreSame(content, child);
+			}
+			else
+			{
+				Assert.IsInstanceOfType(child, typeof(Grid));
+				Assert.IsInstanceOfType(((Grid)child).Children.Single(), typeof(TextBlock));
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(true)]
+		[DataRow(false)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_Then_OnApplyTemplate_Called_Once(bool useUIElement)
+		{
+			var sut = new ApplyTemplateContentControl { Content = useUIElement ? new Border() : "Asd" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(1, sut.ApplyTemplateCount);
+			Assert.IsFalse(sut.ApplyTemplate());
+			Assert.AreEqual(1, sut.ApplyTemplateCount);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_UIElement_Content_Then_Layout_Properties_Are_Ignored()
+		{
+			var content = new Border();
+			var sut = new BareContentControl
+			{
+				Content = content,
+				Padding = new Thickness(10),
+				BorderThickness = new Thickness(5),
+				BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Green),
+				HorizontalContentAlignment = HorizontalAlignment.Left,
+				VerticalContentAlignment = VerticalAlignment.Top,
+			};
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual(400, content.ActualWidth);
+			Assert.AreEqual(80, content.ActualHeight);
+			var position = content.TransformToVisual(sut).TransformPoint(new Windows.Foundation.Point(0, 0));
+			Assert.AreEqual(0, position.X);
+			Assert.AreEqual(0, position.Y);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_UIElement_Content_Then_DataContext_And_FindName()
+		{
+			var content = new Border { Name = "Inner" };
+			var sut = new BareContentControl { Content = content, DataContext = "Context" };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.AreEqual("Context", content.DataContext);
+			Assert.AreSame(content, sut.FindName("Inner"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_And_Null_Then_UIElement_Content_Then_Content_Is_Child()
+		{
+			var sut = new BareContentControl();
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(sut));
+
+			var content = new Border();
+			sut.Content = content;
+			sut.UpdateLayout();
+
+			Assert.IsNull(sut.Template);
+			Assert.AreEqual(1, VisualTreeHelper.GetChildrenCount(sut));
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+			Assert.AreEqual(400, content.ActualWidth);
+			Assert.AreEqual(80, content.ActualHeight);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_No_Template_Then_Template_Set_Then_Content_Is_Presented()
+		{
+			var content = new Border();
+			var sut = new BareContentControl { Content = content };
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+			Assert.AreSame(content, VisualTreeHelper.GetChild(sut, 0));
+
+			sut.Template = XamlHelper.LoadXaml<ControlTemplate>("""
+				<ControlTemplate TargetType="ContentControl">
+					<ContentPresenter />
+				</ControlTemplate>
+			""");
+			await WindowHelper.WaitForIdle();
+			sut.UpdateLayout();
+
+			var presenter = VisualTreeHelper.GetChild(sut, 0) as ContentPresenter;
+			Assert.IsNotNull(presenter);
+			Assert.AreSame(presenter, VisualTreeHelper.GetParent(content));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(false)]
+		[DataRow(true)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27613")]
+		public async Task When_Default_Template_And_UIElement_Content_Then_Content_At_Desired_Size_TopLeft(bool useSubclass)
+		{
+			var content = new Border { Width = 50, Height = 50 };
+			var sut = useSubclass ? new DerivedContentControl() : new ContentControl();
+			sut.Content = content;
+			var host = new Border { Width = 400, Height = 80, Child = sut };
+
+			await UITestHelper.Load(host);
+
+			Assert.IsNotNull(sut.Template);
+			var presenter = VisualTreeHelper.GetChild(sut, 0) as ContentPresenter;
+			Assert.IsNotNull(presenter);
+			Assert.AreSame(presenter, VisualTreeHelper.GetParent(content));
+			Assert.AreEqual(50, content.ActualWidth);
+			Assert.AreEqual(50, content.ActualHeight);
+
+			var position = content.TransformToVisual(sut).TransformPoint(new Windows.Foundation.Point(0, 0));
+			Assert.AreEqual(0, position.X);
+			Assert.AreEqual(0, position.Y);
+		}
+
+		public partial class DerivedContentControl : ContentControl
+		{
+		}
+
+		public partial class BareContentControl : ContentControl
+		{
+			// No style exists for this type, so the control gets no template.
+			public BareContentControl() => DefaultStyleKey = typeof(BareContentControl);
+		}
+
+		public partial class ApplyTemplateContentControl : BareContentControl
+		{
+			public int ApplyTemplateCount { get; private set; }
+
+			protected override void OnApplyTemplate()
+			{
+				base.OnApplyTemplate();
+				ApplyTemplateCount++;
+			}
+		}
+
+		public partial class ContentChangedContentControl : BareContentControl
+		{
+			public Action<object, object> ContentChangedCallback { get; set; }
+
+			protected override void OnContentChanged(object oldContent, object newContent)
+			{
+				base.OnContentChanged(oldContent, newContent);
+				ContentChangedCallback?.Invoke(oldContent, newContent);
+			}
 		}
 
 		private class SignInViewModel

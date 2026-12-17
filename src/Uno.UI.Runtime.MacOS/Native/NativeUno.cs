@@ -223,8 +223,8 @@ internal static partial class NativeUno
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static unsafe partial void uno_set_window_events_callbacks(
-		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, int> keyDownCallback,
-		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, int> keyUpCallback,
+		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, byte, int> keyDownCallback,
+		delegate* unmanaged[Cdecl]<nint, VirtualKey, VirtualKeyModifiers, uint, ushort, byte, int> keyUpCallback,
 		delegate* unmanaged[Cdecl]<nint, NativeMouseEventData*, int> pointerCallback,
 		delegate* unmanaged[Cdecl]<nint, double, double, void> moveCallback,
 		delegate* unmanaged[Cdecl]<nint, double, double, void> resizeCallback);
@@ -436,7 +436,7 @@ internal static partial class NativeUno
 
 	[LibraryImport("libUnoNativeMac.dylib", StringMarshalling = StringMarshalling.Utf8)]
 	[return: MarshalAs(UnmanagedType.I1)]
-	internal static partial bool uno_window_clip_svg(nint window, string? svg);
+	internal static partial bool uno_window_clip_view_svg(nint window, nint view, string? svg);
 
 	[LibraryImport("libUnoNativeMac.dylib")]
 	internal static partial void uno_window_resign_native_first_responder(nint window);

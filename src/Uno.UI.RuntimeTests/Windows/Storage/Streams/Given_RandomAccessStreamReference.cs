@@ -118,6 +118,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_Storage.Streams
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27620")]
+		public async Task When_From_MsAppx_Then_Opens_Package_Asset()
+		{
+			Uri uri = new("ms-appx:///Assets/ingredient3.png");
+			var file = await StorageFile.GetFileFromApplicationUriAsync(uri);
+			using var expected = await file.OpenReadAsync();
+
+			using var actual = await RandomAccessStreamReference.CreateFromUri(uri).OpenReadAsync();
+
+			Assert.AreEqual("image/png", actual.ContentType);
+			Assert.IsTrue(actual.Size > 0);
+			CollectionAssert.AreEqual(await ReadAll(expected), await ReadAll(actual));
+		}
+
+		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25866")]
 		public async Task When_FromStream_Opened_Twice_Then_Opens_Are_Independent()
 		{

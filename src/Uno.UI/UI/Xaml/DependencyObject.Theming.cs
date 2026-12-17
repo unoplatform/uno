@@ -17,6 +17,7 @@ using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
+using Uno.Extensions;
 using Uno.Foundation.Logging;
 using Uno.UI;
 using Uno.UI.DataBinding;
@@ -805,12 +806,16 @@ public partial class DependencyObject
 	}
 
 	/// <summary>
-	/// Propagates a resource update to a child that is not stored as a property value (e.g. TextBlock inlines).
+	/// Propagates a resource update to a child that is not stored as a property value
+	/// (e.g. TextBlock inlines or RichTextBlock blocks), and to the inlines nested in it
+	/// when it is a <see cref="Documents.Span"/> or a <see cref="Documents.Paragraph"/>.
 	/// </summary>
 	/// <remarks>
 	/// During a theme walk the child joins the walk, as WinUI's property walk notifies it (Theming.cpp:218-221).
 	/// Resolving it against <paramref name="resourceContextProvider"/> instead would use that element's
 	/// per-object theme, which is only persisted once its walk completes.
+	/// The inlines of a Span or Paragraph aren't a property value either (WinUI reaches them through Span_Inlines
+	/// and Paragraph_Inlines), so they get the same update.
 	/// </remarks>
 	internal void UpdateChildThemeBindings(DependencyObject child, ResourceUpdateReason updateReason, FrameworkElement resourceContextProvider)
 	{
@@ -821,6 +826,22 @@ public partial class DependencyObject
 		else
 		{
 			child.UpdateResourceBindings(updateReason, resourceContextProvider);
+		}
+
+		var inlines = child switch
+		{
+			Documents.Span span => span.Inlines,
+			Documents.Paragraph paragraph => paragraph.Inlines,
+			_ => null,
+		};
+
+		if (inlines is not null)
+		{
+			var enumerator = inlines.GetEnumeratorFast();
+			while (enumerator.MoveNext())
+			{
+				UpdateChildThemeBindings(enumerator.Current, updateReason, resourceContextProvider);
+			}
 		}
 	}
 
@@ -925,25 +946,29 @@ public partial class DependencyObject
 			foreach (var binding in bindings)
 			{
 				var resolved = InnerUpdateResourceBindings(updateReason, dictionariesInScope, binding.Property, binding.Binding);
-				if (resolved == false
-					&& Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource
-					&& IsUnresolvedResourceFatal(binding.Property, binding.Binding, resourceContextProvider))
+				if (resolved == false && Uno.UI.FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
 				{
-					unresolvedKeys ??= new List<string>();
-					unresolvedKeys.Add($"'{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}')");
+					if (IsUnresolvedResourceFatal(updateReason, binding.Property, binding.Binding, resourceContextProvider))
+					{
+						unresolvedKeys ??= new List<string>();
+						unresolvedKeys.Add($"'{binding.Binding.ResourceKey.Key}' (property '{binding.Property.Name}')");
+					}
 				}
 			}
 		}
 
 		if (unresolvedKeys is not null)
 		{
-			// WinUI surfaces AG_E_PARSER_FAILED_RESOURCE_FIND as a XamlParseException with E_XAMLPARSEFAILED.
-			const int E_XAMLPARSEFAILED = unchecked((int)0x802B000A);
-			throw new global::Microsoft.UI.Xaml.Markup.XamlParseException(
-				$"Could not resolve resource bindings on '{_originalObjectType.Name}': {string.Join(", ", unresolvedKeys)}.")
+			var error = ResourceResolver.CreateUnresolvedResourceException(
+				$"Could not resolve resource bindings on '{_originalObjectType.Name}': {string.Join(", ", unresolvedKeys)}.");
+
+			if ((updateReason & ResourceUpdateReason.ElementLoading) == 0)
 			{
-				HResult = E_XAMLPARSEFAILED
-			};
+				throw error;
+			}
+
+			// Raised from the layout pass, so give the app a chance to handle it.
+			Application.Current.RaiseUnhandledExceptionOrThrow(error, this);
 		}
 
 		// Phase 3: Propagate to non-FE DOs (brushes, animations, etc.)
@@ -968,8 +993,9 @@ public partial class DependencyObject
 	/// a new theme is reported there, as in WinUI.</item>
 	/// </list>
 	/// </remarks>
-	private bool IsUnresolvedResourceFatal(DependencyProperty property, ResourceBinding binding, FrameworkElement? resourceContextProvider)
-		=> (ActualInstance as FrameworkElement ?? resourceContextProvider)?.IsLoaded == true
+	private bool IsUnresolvedResourceFatal(ResourceUpdateReason updateReason, DependencyProperty property, ResourceBinding binding, FrameworkElement? resourceContextProvider)
+		=> (ActualInstance as FrameworkElement ?? resourceContextProvider) is { } element
+			&& (element.IsLoaded || (element.IsLoading && (updateReason & ResourceUpdateReason.ElementLoading) != 0))
 			&& ((binding.UpdateReason & ResourceUpdateReason.ThemeResource) == 0
 				|| _themeResources?.Get(property, binding.Precedence) is not { IsResolved: true });
 

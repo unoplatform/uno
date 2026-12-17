@@ -566,6 +566,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				typeof(RadioButton),
 				typeof(RichEditBox),
 				typeof(ScrollViewer),
+				typeof(SemanticZoom),
 				typeof(Slider),
 				typeof(SplitView),
 				typeof(TextBox),

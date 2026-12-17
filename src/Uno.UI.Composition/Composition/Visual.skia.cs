@@ -55,7 +55,13 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	private CompositionClip? _transitionClip;
 	private Vector2 _anchorPoint = Vector2.Zero; // Backing for scroll offsets
 	private int _zIndex;
+	private bool _isDrawnLast;
 	private (Matrix4x4 matrix, Matrix4x4 localMatrix) _totalMatrix = (Matrix4x4.Identity, Matrix4x4.Identity);
+	// Scratch stack for the iterative matrix walks, which only run on the UI thread. Rented and returned so a
+	// reentrant walk gets its own.
+	private static Stack<Visual>? _visualStackCache;
+	// One unusually deep walk must not pin its large array for the life of the app.
+	private const int MaxCachedVisualStackCapacity = 1024;
 	// Opaque per-visual retained state owned by the rendering backend (Skia: an SKPicture). _content is
 	// this visual's own painted content; _childrenContent is a collapsed subtree cache.
 	private IRenderRecord? _content;
@@ -249,11 +255,90 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	/// <summary>Marks the matrix dirty without invalidating shadow or children-picture caches — the variant
 	/// the ancestor-move cascade uses, since a pure ancestor move keeps every descendant's local-space cache
 	/// valid (see <see cref="SetMatrixDirty"/>).</summary>
-	internal virtual bool SetMatrixDirtyFromAncestor()
+	internal bool SetMatrixDirtyFromAncestor()
 	{
-		var matrixDirty = (_flags & VisualFlags.MatrixDirty) != 0;
+		// A dirty visual's descendants are already dirty, so the cascade can stop here.
+		if (!TryMarkMatrixDirty())
+		{
+			return false;
+		}
+
+		if (this is ContainerVisual { Children.InnerList.Count: > 0 } container)
+		{
+			MarkDescendantMatricesDirty(container);
+		}
+
+		return true;
+	}
+
+	private bool IsMatrixDirty => (_flags & VisualFlags.MatrixDirty) != 0;
+
+	private bool TryMarkMatrixDirty()
+	{
+		if (IsMatrixDirty)
+		{
+			return false;
+		}
+
 		_flags |= VisualFlags.MatrixDirty;
-		return !matrixDirty;
+		return true;
+	}
+
+	// A loop rather than recursion, for the same stack budget as UpdateDirtyAncestorChain. Only a visual with
+	// several non-leaf children needs the stack: leaves are done once marked, and a single branch is followed directly.
+	private static void MarkDescendantMatricesDirty(ContainerVisual root)
+	{
+		Stack<Visual>? pending = null;
+		var current = root;
+		while (current is not null)
+		{
+			ContainerVisual? next = null;
+
+			// InnerList avoids boxing the enumerator: VisualCollection.GetEnumerator returns IEnumerator<Visual> to match WinUI.
+			foreach (var child in current.Children.InnerList)
+			{
+				if (child.TryMarkMatrixDirty() && child is ContainerVisual { Children.InnerList.Count: > 0 } container)
+				{
+					if (next is null)
+					{
+						next = container;
+					}
+					else
+					{
+						pending ??= RentVisualStack();
+						pending.Push(container);
+					}
+				}
+			}
+
+			if (next is null && pending is not null && pending.TryPop(out var visual))
+			{
+				next = (ContainerVisual)visual;
+			}
+
+			current = next;
+		}
+
+		if (pending is not null)
+		{
+			ReturnVisualStack(pending);
+		}
+	}
+
+	private static Stack<Visual> RentVisualStack()
+	{
+		var stack = _visualStackCache ?? new Stack<Visual>();
+		_visualStackCache = null;
+		return stack;
+	}
+
+	private static void ReturnVisualStack(Stack<Visual> stack)
+	{
+		if (stack.Capacity <= MaxCachedVisualStackCapacity)
+		{
+			stack.Clear();
+			_visualStackCache = stack;
+		}
 	}
 
 	/// <summary>
@@ -266,41 +351,83 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 	{
 		get
 		{
-			// Due to the layout of the matrices and how they're multiplied, a scaling transform followed by a
-			// translating transform will actually scale the translation. i.e.
-			// MatrixThatTranslatesBy50 * MatrixThatScalesBy2 = MatrixThatScalesBy2ThenTranslatesBy100
-			// This contradicts the traditional linear algebraic definitions, but works out in practice (e.g.
-			// if the canvas is scaled very early, you want all the offsets to scale with it)
-			// https://learn.microsoft.com/en-us/xamarin/xamarin-forms/user-interface/graphics/skiasharp/transforms/matrix
-			if ((_flags & VisualFlags.MatrixDirty) != 0)
+			if (IsMatrixDirty)
 			{
-				_flags &= ~VisualFlags.MatrixDirty;
-
-				var localMatrix = Matrix4x4.Identity;
-
-				// Start out with the final matrix of the parent
-				var matrix = Parent?.TotalMatrix ?? Matrix4x4.Identity;
-
-				// Set the position of the visual on the canvas (i.e. change coordinates system to the "XAML element" one)
-				var offsetMatrix = GetOffsetMatrix();
-				if (!offsetMatrix.IsIdentity)
+				if (Parent is { IsMatrixDirty: true })
 				{
-					localMatrix = offsetMatrix;
-					matrix = offsetMatrix * matrix;
+					UpdateDirtyAncestorChain();
 				}
-
-				// Apply the rending transformation matrix (i.e. change coordinates system to the "rendering" one)
-				if (GetTransform() is { IsIdentity: false } transform)
+				else
 				{
-					localMatrix = transform * localMatrix;
-					matrix = transform * matrix;
+					UpdateTotalMatrix();
 				}
-
-				_totalMatrix = (matrix, localMatrix);
 			}
 
 			return _totalMatrix.matrix;
 		}
+	}
+
+	// Each visual needs its parent's up-to-date matrix. Recursing through Parent.TotalMatrix puts one large
+	// frame (several Matrix4x4 locals) per dirty ancestor on the WebAssembly interpreter's fixed 1 MB stack,
+	// on top of the recursive layout and render walks. So the chain is collected first and updated top-down.
+	private void UpdateDirtyAncestorChain()
+	{
+		var chain = RentVisualStack();
+		try
+		{
+			CollectDirtyAncestors(chain);
+			while (chain.TryPop(out var visual))
+			{
+				visual.UpdateTotalMatrix();
+			}
+		}
+		finally
+		{
+			ReturnVisualStack(chain);
+		}
+	}
+
+	// Pushes this visual and its dirty ancestors, nearest first. Dirtiness cascades down the tree, so the
+	// dirty ancestors form one unbroken run ending at the first clean one.
+	private void CollectDirtyAncestors(Stack<Visual> chain)
+	{
+		for (Visual? visual = this; visual is { IsMatrixDirty: true }; visual = visual.Parent)
+		{
+			chain.Push(visual);
+		}
+	}
+
+	private void UpdateTotalMatrix()
+	{
+		// Due to the layout of the matrices and how they're multiplied, a scaling transform followed by a
+		// translating transform will actually scale the translation. i.e.
+		// MatrixThatTranslatesBy50 * MatrixThatScalesBy2 = MatrixThatScalesBy2ThenTranslatesBy100
+		// This contradicts the traditional linear algebraic definitions, but works out in practice (e.g.
+		// if the canvas is scaled very early, you want all the offsets to scale with it)
+		// https://learn.microsoft.com/en-us/xamarin/xamarin-forms/user-interface/graphics/skiasharp/transforms/matrix
+		_flags &= ~VisualFlags.MatrixDirty;
+
+		var localMatrix = Matrix4x4.Identity;
+
+		// Start out with the final matrix of the parent, which callers have already brought up to date.
+		var matrix = Parent?.TotalMatrix ?? Matrix4x4.Identity;
+
+		// Set the position of the visual on the canvas (i.e. change coordinates system to the "XAML element" one)
+		var offsetMatrix = GetOffsetMatrix();
+		if (!offsetMatrix.IsIdentity)
+		{
+			localMatrix = offsetMatrix;
+			matrix = offsetMatrix * matrix;
+		}
+
+		// Apply the rending transformation matrix (i.e. change coordinates system to the "rendering" one)
+		if (GetTransform() is { IsIdentity: false } transform)
+		{
+			localMatrix = transform * localMatrix;
+			matrix = transform * matrix;
+		}
+
+		_totalMatrix = (matrix, localMatrix);
 	}
 
 	// TotalMatrix without the parent's: this visual's own transform and position within its parent.
@@ -445,6 +572,26 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 			if (_zIndex != value)
 			{
 				SetProperty(ref _zIndex, value);
+				if (Parent is ContainerVisual containerVisual)
+				{
+					containerVisual.IsChildrenRenderOrderDirty = true;
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Drawn after its siblings, whatever their <see cref="ZIndex"/>, as WinUI draws an element's child visual over its
+	/// child elements.
+	/// </summary>
+	internal bool IsDrawnLast
+	{
+		get => _isDrawnLast;
+		set
+		{
+			if (_isDrawnLast != value)
+			{
+				_isDrawnLast = value;
 				if (Parent is ContainerVisual containerVisual)
 				{
 					containerVisual.IsChildrenRenderOrderDirty = true;
@@ -849,7 +996,12 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
-	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder)
+	/// <param name="nativeElementRegions">
+	/// When not null, receives each native host's own visible area, in the order of <paramref name="nativeVisualsInZOrder"/>:
+	/// its clip minus what is painted after it. Unlike the returned union, an element's area doesn't include the area of
+	/// another element drawn over it, so a host can mask each element on its own.
+	/// </param>
+	internal IGeometry GetNativeViewPathAndZOrder(IGeometry clipFromParent, IGeometry clipPath, List<Visual> nativeVisualsInZOrder, List<(Visual Visual, IGeometry Region)>? nativeElementRegions = null)
 	{
 		if (this is { Opacity: 0 } or { IsVisible: false } || clipFromParent.IsEmpty)
 		{
@@ -884,12 +1036,25 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 		else if (CanPaint())
 		{
-			clipPath = SubtractPaintedArea(clipPath, localClip, planar ? localMatrix : null);
+			if (nativeElementRegions is null)
+			{
+				clipPath = SubtractPaintedArea(clipPath, localClip, planar ? localMatrix : null);
+			}
+			else
+			{
+				clipPath = SubtractPaintedAreaFromEach(clipPath, nativeElementRegions, localClip, planar ? localMatrix : null);
+			}
 		}
 
 		if (IsNativeHostVisual && !localClip.IsEmpty)
 		{
 			nativeVisualsInZOrder.Add(this);
+
+			if (nativeElementRegions is not null)
+			{
+				localClip.AddRef();
+				nativeElementRegions.Add((this, localClip));
+			}
 		}
 
 		var childClip = localClip;
@@ -903,7 +1068,7 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		foreach (var child in GetChildrenInRenderOrder())
 		{
-			clipPath = child.GetNativeViewPathAndZOrder(childClip, clipPath, nativeVisualsInZOrder);
+			clipPath = child.GetNativeViewPathAndZOrder(childClip, clipPath, nativeVisualsInZOrder, nativeElementRegions);
 		}
 
 		if (!ReferenceEquals(childClip, localClip))
@@ -952,6 +1117,75 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 
 		var result = clipPath.Combine(covered, GeometryCombineMode.Difference);
 		covered.Release();
+		return result;
+	}
+
+	/// <summary>
+	/// As <see cref="SubtractPaintedArea"/>, for the union and each native element's own area at once: the painted area
+	/// is built once, and only the difference is taken per area.
+	/// </summary>
+	private IGeometry SubtractPaintedAreaFromEach(IGeometry clipPath, List<(Visual Visual, IGeometry Region)> regions, IGeometry localClip, Matrix3x2? localMatrix)
+	{
+		// No native area under this visual, in the union or in any element's own area: nothing to cut.
+		var localBounds = localClip.Bounds;
+		var anyUnder = !IsRectEmpty(Intersect(clipPath.Bounds, localBounds));
+		for (var i = 0; !anyUnder && i < regions.Count; i++)
+		{
+			anyUnder = !IsRectEmpty(Intersect(regions[i].Region.Bounds, localBounds));
+		}
+
+		if (!anyUnder)
+		{
+			return clipPath;
+		}
+
+		IGeometry cover;
+		var ownsCover = false;
+		if (ShadowState is not null
+			|| localMatrix is not { } matrix
+			|| !TryGetNativeClipCut(GeometryFlatteningScale.From(matrix), out var cut))
+		{
+			cover = localClip;
+		}
+		else if (cut is null)
+		{
+			return clipPath;
+		}
+		else
+		{
+			var cutInParent = cut.Transform(matrix);
+			var covered = cutInParent.Combine(localClip, GeometryCombineMode.Intersect);
+			cutInParent.Release();
+
+			// A failed boolean also comes back empty, and cutting nothing would let the native element cover this visual.
+			if (covered.IsEmpty && IsRectEmpty(Intersect(cut.Bounds.Transform(matrix), localClip.Bounds)) is false)
+			{
+				covered.Release();
+				cover = localClip;
+			}
+			else
+			{
+				cover = covered;
+				ownsCover = true;
+			}
+		}
+
+		var result = clipPath.Combine(cover, GeometryCombineMode.Difference);
+		for (var i = 0; i < regions.Count; i++)
+		{
+			var (visual, region) = regions[i];
+			if (!region.IsEmpty && !IsRectEmpty(Intersect(region.Bounds, cover.Bounds)))
+			{
+				regions[i] = (visual, region.Combine(cover, GeometryCombineMode.Difference));
+				region.Release();
+			}
+		}
+
+		if (ownsCover)
+		{
+			cover.Release();
+		}
+
 		return result;
 	}
 

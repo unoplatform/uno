@@ -5,7 +5,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
 
@@ -55,6 +58,7 @@ public class Given_MacOSAccessibilityOnDemand
 	}
 
 	[TestMethod]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the RichEditBox is often missing from the native tree, https://github.com/unoplatform/uno/issues/27239")]
 	public async Task When_RichEditBox_Has_Header_Then_Placeholder_Is_Native_Placeholder()
 	{
 		var window = new Window();
@@ -86,6 +90,7 @@ public class Given_MacOSAccessibilityOnDemand
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25246")]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the TextBox and CheckBox are missing from a new window's native tree, like the RichEditBox in https://github.com/unoplatform/uno/issues/27239")]
 	public async Task When_TextBox_Selection_Changes_Then_Native_AXSelectedTextRange_Updates()
 	{
 		var window = new Window();
@@ -122,6 +127,140 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 	}
 
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25244")]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the TextBox and CheckBox are missing from a new window's native tree, like the RichEditBox in https://github.com/unoplatform/uno/issues/27239")]
+	public async Task When_Focused_Before_First_Query_Then_Window_Reports_It_As_Focused()
+	{
+		var window = new Window();
+		try
+		{
+			var textBox = new TextBox { Text = "Focused early" };
+			window.Content = new StackPanel { Children = { new Button { Content = "Other" }, textBox } };
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual(textBox, FocusManager.GetFocusedElement(textBox.XamlRoot!));
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			Assert.IsFalse(IsTreeInitialized(accessibility), "no client has queried the window yet");
+
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
+			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the native tree");
+
+			var focused = objc_msgSend(windowHandle, sel_registerName("accessibilityFocusedUIElement"));
+			Assert.AreEqual(
+				nativeTextBox,
+				focused,
+				$"AXFocusedUIElement must be the focused TextBox (got {Marshal.PtrToStringUTF8(object_getClassName(focused))} / {GetString(objc_msgSend(focused, sel_registerName("accessibilityRole")))})");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25244")]
+	[NativeAotCondition(RuntimeTestPlatforms.MacOS, "the TextBox and CheckBox are missing from a new window's native tree, like the RichEditBox in https://github.com/unoplatform/uno/issues/27239")]
+	public async Task When_Tree_Rebuilt_Then_Window_Still_Reports_Focused_Element()
+	{
+		var window = new Window();
+		try
+		{
+			var other = new CheckBox { Content = "Other" };
+			var textBox = new TextBox { Text = "Focused" };
+			window.Content = new StackPanel { Children = { other, textBox } };
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(textBox);
+
+			textBox.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var accessibility = GetAccessibility(textBox.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreNotEqual(nint.Zero, FindByRole(windowHandle, "AXCheckBox"), "the CheckBox must be in the initial native tree");
+
+			// Changing the AccessibilityView of an unfocused element rebuilds the native tree, which resets its focus.
+			AutomationProperties.SetAccessibilityView(other, AccessibilityView.Raw);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(nint.Zero, FindByRole(windowHandle, "AXCheckBox"), "the native tree must have been rebuilt without the Raw CheckBox");
+			var nativeTextBox = FindByRole(windowHandle, "AXTextField");
+			Assert.AreNotEqual(nint.Zero, nativeTextBox, "the TextBox must be in the rebuilt native tree");
+
+			var focused = objc_msgSend(windowHandle, sel_registerName("accessibilityFocusedUIElement"));
+			Assert.AreEqual(
+				nativeTextBox,
+				focused,
+				$"AXFocusedUIElement must still be the focused TextBox (got {Marshal.PtrToStringUTF8(object_getClassName(focused))} / {GetString(objc_msgSend(focused, sel_registerName("accessibilityRole")))})");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27154")]
+	public async Task When_ContentDialog_Shown_Repeatedly_Then_Modal_Handlers_Subscribed_Once()
+	{
+		var window = new Window();
+		try
+		{
+			var root = new Grid();
+			window.Content = root;
+			var activated = false;
+			window.Activated += (_, _) => activated = true;
+			window.Activate();
+			await TestServices.WindowHelper.WaitFor(() => activated);
+			await TestServices.WindowHelper.WaitForLoaded(root);
+
+			var accessibility = GetAccessibility(root.XamlRoot!);
+			var windowHandle = (nint)accessibility.GetType().GetProperty("WindowHandle", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(accessibility)!;
+			_ = objc_msgSend(windowHandle, sel_registerName("accessibilityChildren"));
+			Assert.IsTrue(IsTreeInitialized(accessibility));
+
+			var dialog = new ContentDialog { Title = "Dialog", Content = "Content", CloseButtonText = "Close", XamlRoot = root.XamlRoot };
+			var opened = false;
+			var closed = false;
+			dialog.Opened += (_, _) => opened = true;
+			dialog.Closed += (_, _) => closed = true;
+
+			for (var i = 0; i < 3; i++)
+			{
+				opened = closed = false;
+				_ = dialog.ShowAsync();
+				await TestServices.WindowHelper.WaitFor(() => opened);
+				dialog.Hide();
+				await TestServices.WindowHelper.WaitFor(() => closed);
+			}
+
+			// The test's own handler plus the accessibility bridge's.
+			Assert.AreEqual(2, GetInvocationCount(dialog, nameof(ContentDialog.Opened)), "Opened handlers after 3 shows");
+			Assert.AreEqual(2, GetInvocationCount(dialog, nameof(ContentDialog.Closed)), "Closed handlers after 3 shows");
+		}
+		finally
+		{
+			window.Close();
+		}
+	}
+
 	private static nint FindByRole(nint element, string role)
 	{
 		// Only walk Uno's own nodes; touching AppKit's title bar proxies destabilizes later window teardown.
@@ -147,6 +286,13 @@ public class Given_MacOSAccessibilityOnDemand
 		}
 
 		return nint.Zero;
+	}
+
+	private static int GetInvocationCount(object target, string eventName)
+	{
+		var field = target.GetType().GetField(eventName, BindingFlags.Instance | BindingFlags.NonPublic);
+		Assert.IsNotNull(field, $"{target.GetType().Name}.{eventName} has no backing field to count its handlers");
+		return (field.GetValue(target) as Delegate)?.GetInvocationList().Length ?? 0;
 	}
 
 	private static string? GetString(nint nsString)

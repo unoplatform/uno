@@ -43,9 +43,9 @@ namespace Uno.UI.Tests.Resources
 			}
 			.AsReadOnly();
 
-			var resourceCandidate = new ResourceCandidate(qualifiers, null, logicalPath);
+			var resourceCandidate = new ResourceCandidate(qualifiers, null, NativePath.From(logicalPath));
 			var actualPath = AndroidResourceConverter.Convert(resourceCandidate, DefaultLanguage);
-			Assert.AreEqual(expectedPath, actualPath);
+			Assert.AreEqual(NativePath.From(expectedPath), actualPath);
 		}
 	}
 
@@ -92,7 +92,7 @@ namespace Uno.UI.Tests.Resources
 		[DataRow(@"test with spaces\.png", @"Assets\test_with_spaces\.png")]
 		public void When_EncodeFileSystemPath(string input, string expected)
 		{
-			Assert.AreEqual(expected, AndroidResourceNameEncoder.EncodeFileSystemPath(input));
+			Assert.AreEqual(NativePath.From(expected), AndroidResourceNameEncoder.EncodeFileSystemPath(NativePath.From(input)));
 		}
 
 		[TestMethod]

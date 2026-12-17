@@ -99,7 +99,7 @@ stages:
 
   - template: tests/.azure-devops-tests-unit-tests.yml
     parameters:
-      poolName: '$(windowsScaledPool)'
+      poolName: '$(linuxScaledPool)'
 
 - stage: addin_version_alignment
   displayName: Tests - Add-in Version Alignment

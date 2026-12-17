@@ -101,9 +101,29 @@ Focus on:
 - Test coverage for new public behavior, and red/fix/green for bug fixes.
   Prefer runtime tests in `Uno.UI.RuntimeTests` for UI changes. Flag any
   deactivated, skipped, `[Ignore]`d tests, or `Assert.Inconclusive`.
+- WinUI parity in tests: where the change can be tested, its runtime tests
+  should cover all applicable targets. For general, cross-platform behavior
+  that is every Uno target *and* WinUI (the `WinAppSDK` head), so the same
+  test proves Uno behaves like WinUI. Flag behavior changes with no such
+  test, and tests narrowed by `[PlatformCondition]` to fewer targets than the
+  change applies to without a stated reason, such as a platform limitation or
+  a known WinUI difference. Expected values must come from WinUI's behavior,
+  not from what Uno currently does.
 - XAML conventions: SamplesApp XAML must be XamlStyler-formatted; samples
   should prefer `{ThemeResource}` for backgrounds/foregrounds so they work in
   light and dark themes.
+- `[PlatformSensitive]` on new runtime tests: pull requests run tests in the
+  shared UI namespaces (`Windows_UI_Xaml*`, `Microsoft_UI_Xaml*`, MUX ports)
+  only on Win32, unless the test or its class is marked `[PlatformSensitive]`.
+  For each runtime test the PR adds, check whether it reaches platform
+  behavior: what ends up on screen (pixel or color checks, so every test that
+  takes a screenshot), windowing, text input and IME, fonts, accessibility,
+  or native hosting. Adding controls to the visual tree, measuring,
+  arranging and checking layout sizes or positions is shared logic, not
+  platform behavior, even though the test renders. Flag a platform-dependent
+  test without the attribute, since its other platforms would otherwise go
+  untested on PRs, and flag the attribute on a test that only exercises
+  shared logic.
 - Release-build cleanliness: no new warnings, no unjustified `<NoWarn>` growth,
   no broad `#pragma warning disable`.
 - Code style: always use braces (even single-line conditionals), tabs for

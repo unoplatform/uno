@@ -374,7 +374,7 @@ namespace Microsoft.UI.Xaml
 			// Use UpdateThemeBindings (virtual) instead of the BindingHelper extension so that
 			// subclasses like TextBlock can also propagate to non-DP children (e.g., Inlines).
 			((DependencyObject)this).ApplyElementNameBindings();
-			UpdateThemeBindings(ResourceUpdateReason.ResolvedOnLoading);
+			UpdateThemeBindings(ResourceUpdateReason.ResolvedOnLoading | ResourceUpdateReason.ElementLoading);
 
 			// MUX Reference: CUIElement::Enter / EnsureTextFormatting
 			// Pull inherited theme foreground from parent when entering the visual tree.

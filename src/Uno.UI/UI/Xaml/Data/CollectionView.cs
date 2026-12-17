@@ -278,7 +278,27 @@ namespace Microsoft.UI.Xaml.Data
 			return (_collection as IEnumerable<object>)?.GetEnumerator();
 		}
 
-		public int IndexOf(object item) => _collection.IndexOf(item);
+		public int IndexOf(object item)
+		{
+			if (!_isGrouped)
+			{
+				return _collection.IndexOf(item);
+			}
+
+			// When grouped, the view is the flattened list of the group items (see GetEnumerator and the indexer), as in WinUI.
+			var index = 0;
+			foreach (var groupItem in AsEnumerable)
+			{
+				if (Equals(groupItem, item))
+				{
+					return index;
+				}
+
+				index++;
+			}
+
+			return -1;
+		}
 
 		void IList<object>.Insert(int index, object item) => (_collection as IList ?? throw new NotSupportedException()).Insert(index, item);
 

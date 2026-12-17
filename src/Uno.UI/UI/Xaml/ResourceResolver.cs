@@ -138,7 +138,33 @@ namespace Uno.UI
 				}
 			}
 
+			// Binding converters are only looked up here. Other callers may retry later, e.g. when a Setter is applied.
+			if (type == typeof(IValueConverter))
+			{
+				ThrowIfUnresolvedResourceIsFatal(key);
+			}
+
 			return null;
+		}
+
+		/// <summary>
+		/// Throws for a missing resource that nothing retries later, when <see cref="FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource"/> is set.
+		/// </summary>
+		internal static void ThrowIfUnresolvedResourceIsFatal(object key)
+		{
+			if (FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
+			{
+				throw CreateUnresolvedResourceException($"Cannot find a Resource with the Name/Key {key}");
+			}
+		}
+
+		/// <summary>
+		/// WinUI surfaces AG_E_PARSER_FAILED_RESOURCE_FIND as a XamlParseException with E_XAMLPARSEFAILED.
+		/// </summary>
+		internal static Microsoft.UI.Xaml.Markup.XamlParseException CreateUnresolvedResourceException(string message)
+		{
+			const int E_XAMLPARSEFAILED = unchecked((int)0x802B000A);
+			return new(message) { HResult = E_XAMLPARSEFAILED };
 		}
 
 		/// <summary>

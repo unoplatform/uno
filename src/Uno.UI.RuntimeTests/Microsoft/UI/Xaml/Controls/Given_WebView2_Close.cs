@@ -51,6 +51,7 @@ public class Given_WebView2_Close
 
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.Desktop)]
+	[NativeAotCondition(RuntimeTestPlatforms.X11, "WebKitGtkSharp creates GLib wrappers such as WebKit.Settings through constructors NativeAOT trims, a follow-up to https://github.com/unoplatform/uno/issues/27230")]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25736")]
 	public async Task When_Closed_From_CoreWebView2Initialized_Before_Template_Then_EnsureCoreWebView2Async_Completes()
 	{

@@ -19,6 +19,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 [PlatformSensitive]
 [RunsOnUIThread]
 [PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.FrameBuffer | RuntimeTestPlatforms.Wayland)]
+[NativeAotCondition(RuntimeTestPlatforms.X11, "WebKitGtkSharp creates GLib wrappers such as WebKit.Settings through constructors NativeAOT trims, a follow-up to https://github.com/unoplatform/uno/issues/27230")]
 public class Given_WebView2
 {
 	[TestMethod]
@@ -66,6 +67,34 @@ public class Given_WebView2
 		color = await webView.ExecuteScriptAsync("document.getElementById('test').style.backgroundColor.toString()");
 
 		Assert.AreEqual("\"red\"", color);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26299")]
+	[DataRow(@"'hello ""world""'", @"""hello \""world\""""")]
+	[DataRow(@"'line 1\nline 2'", @"""line 1\nline 2""")]
+	[DataRow(@"'C:\\temp'", @"""C:\\temp""")]
+	[DataRow("1 + 1", "2")]
+	[DataRow("true", "true")]
+	[DataRow("({ color: 'blue' })", @"{""color"":""blue""}")]
+	[DataRow("null", "null")]
+	[DataRow("undefined", "null")]
+	public async Task When_ExecuteScriptAsync_Then_Result_Is_Json(string script, string expectedJson)
+	{
+		var webView = new WebView2 { Width = 200, Height = 200 };
+
+		try
+		{
+			await UITestHelper.Load(webView);
+			await NavigateToMarker(webView, "script");
+
+			Assert.AreEqual(expectedJson, await webView.ExecuteScriptAsync(script));
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
 	}
 
 	[TestMethod]

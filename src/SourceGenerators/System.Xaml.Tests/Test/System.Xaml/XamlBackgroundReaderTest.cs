@@ -42,7 +42,7 @@ namespace MonoTests.Uno.Xaml
 	{
 		XamlReader GetReader (string filename)
 		{
-			var directory = Path.GetDirectoryName(new Uri(GetType().Assembly.CodeBase).LocalPath);
+			var directory = Path.GetDirectoryName(GetType().Assembly.Location);
 
 			return new XamlXmlReader (XmlReader.Create (Path.Combine (directory, "Test/XmlFiles", filename), new XmlReaderSettings () { CloseInput =true }));
 		}

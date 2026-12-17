@@ -1102,6 +1102,9 @@ namespace Microsoft.UI.Xaml.Controls
 				// capture here, and we don't set Handled, so the Holding (long-press -> context menu)
 				// and Tapped/Released gestures still fire. Selection happens in OnPointerReleasedForSelectionFlyout.
 				that._lastPointerDownPoint = e.GetCurrentPoint(null);
+				that._selectionAtFlyoutClosingPress = that.SelectionFlyout is { } selectionFlyout && (selectionFlyout.IsOpen || selectionFlyout.WasDismissedBy(e))
+					? that.Selection
+					: null;
 				// Dismiss the selection flyout on press; the gesture re-shows it (tap) or yields to the context menu (hold).
 				that.DismissSelectionFlyoutForPointerPress();
 				if (!Internal.TextControlFlyoutHelper.IsOpen(that.ContextFlyout))
@@ -1166,7 +1169,22 @@ namespace Microsoft.UI.Xaml.Controls
 					that.Selection = that._selectionOnPointerPressed;
 				}
 
+				// A pan that starts with the finger on the text ends the press here, with no release to consume the record.
+				if (e.CanceledByDirectManipulation)
+				{
+					that._selectionAtFlyoutClosingPress = null;
+				}
+
 				e.Handled = that.AbortHyperlinkCaptures(e.Pointer);
+			}
+		};
+
+		// A press the system cancels gets no release either.
+		private static readonly PointerEventHandler OnPointerCanceled = (sender, e) =>
+		{
+			if (sender is TextBlock that)
+			{
+				that._selectionAtFlyoutClosingPress = null;
 			}
 		};
 
@@ -1392,6 +1410,7 @@ namespace Microsoft.UI.Xaml.Controls
 					InsertHandler(PointerEnteredEvent, OnPointerEntered);
 					InsertHandler(PointerExitedEvent, OnPointerExit);
 					InsertHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					InsertHandler(PointerCanceledEvent, OnPointerCanceled);
 					InsertHandler(RightTappedEvent, OnRightTapped);
 				}
 				else
@@ -1402,6 +1421,7 @@ namespace Microsoft.UI.Xaml.Controls
 					RemoveHandler(PointerEnteredEvent, OnPointerEntered);
 					RemoveHandler(PointerExitedEvent, OnPointerExit);
 					RemoveHandler(PointerCaptureLostEvent, OnPointerCaptureLost);
+					RemoveHandler(PointerCanceledEvent, OnPointerCanceled);
 					RemoveHandler(RightTappedEvent, OnRightTapped);
 				}
 			}
@@ -1506,6 +1526,11 @@ namespace Microsoft.UI.Xaml.Controls
 		private TextSelectionGripperPresenter? _gripperPresenter;
 		private bool _grippersShown;
 		private Microsoft.UI.Input.PointerPoint? _lastPointerDownPoint;
+
+		// The selection when a touch press found the selection flyout open, or closed it on its way in (a transient flyout
+		// passes that press on once closed, see FlyoutBase.WasDismissedBy). A tap that leaves the selection as it was
+		// just closes the flyout, rather than showing it again.
+		private Range? _selectionAtFlyoutClosingPress;
 
 		private (Size availableSize, Size outSize, TextAlignment? alignment) _lastParsedTextCreationValues = (Size.Empty, Size.Empty, TextAlignment.Left);
 		private IParsedText _parsedText = Microsoft.UI.Xaml.Documents.ParsedText.Empty;
@@ -1640,6 +1665,9 @@ namespace Microsoft.UI.Xaml.Controls
 			set => SetValue(SelectionFlyoutProperty, value);
 		}
 
+		// Lays text out as a TextBox does (without the font's line gap), for a copy of a TextBox's text.
+		internal bool ExcludeLineGap { get; init; }
+
 		/// <summary>
 		/// The text-input engine this block renders for, when it is a control's display block rather than a
 		/// standalone <see cref="TextBlock"/>. Typed as the engine, not the control, so it is set for a
@@ -1764,6 +1792,7 @@ namespace Microsoft.UI.Xaml.Controls
 					AlignmentIncludesTrailingWhitespace,
 					IgnoreTrailingCharacterSpacing,
 					out size,
+					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
 
@@ -2070,7 +2099,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (IsTextSelectionEnabled)
 			{
-				if (GetCharacterIndexAtPoint(e.GetPosition(this), true) is var index and > 1)
+				if (GetCharacterIndexAtPoint(e.GetPosition(this), true) is var index and >= 0)
 				{
 					var chunk = ParsedText.GetWordAt(index, true);
 
@@ -2228,6 +2257,9 @@ namespace Microsoft.UI.Xaml.Controls
 			// Reset the queued flag
 			_isSelectionFlyoutUpdateQueued = false;
 
+			var selectionAtFlyoutClosingPress = _selectionAtFlyoutClosingPress;
+			_selectionAtFlyoutClosingPress = null;
+
 			if (!HasSelectionFlyout() || TextControlFlyoutHelper.IsOpen(ContextFlyout))
 			{
 				return;
@@ -2245,7 +2277,7 @@ namespace Microsoft.UI.Xaml.Controls
 					break;
 				case PointerDeviceType.Pen:
 				case PointerDeviceType.Touch:
-					if (selectionLength > 0)
+					if (selectionLength > 0 && selectionAtFlyoutClosingPress != Selection)
 					{
 						shouldShow = true;
 						showMode = FlyoutShowMode.Transient;
@@ -2367,7 +2399,7 @@ namespace Microsoft.UI.Xaml.Controls
 		// A TextBlock doesn't scroll its own content, so there's nothing to bring into view.
 		void ITextSelectionGripperHost.ScrollForGripper(bool isEndGripper) { }
 
-		void ITextSelectionGripperHost.OnGripperPressed() => DismissSelectionFlyoutForPointerPress();
+		void ITextSelectionGripperHost.OnGripperPressed(PointerRoutedEventArgs args) => DismissSelectionFlyoutForPointerPress();
 
 		void ITextSelectionGripperHost.OnGripperPointerLost() { }
 
@@ -2385,7 +2417,11 @@ namespace Microsoft.UI.Xaml.Controls
 		// A TextBlock only ever shows Both-mode grippers over a real selection, so there's never a collapsed
 		// caret to re-open the flyout over; allowEmptySelection is irrelevant here.
 		void ITextSelectionGripperHost.QueueGripperSelectionFlyout(PointerRoutedEventArgs args, bool allowEmptySelection)
-			=> QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(this).Position);
+		{
+			// The only flyout update that no press on the text precedes: a record left by an earlier press isn't this tap's.
+			_selectionAtFlyoutClosingPress = null;
+			QueueUpdateSelectionFlyoutVisibility(args.Pointer.PointerDeviceType, args.GetCurrentPoint(this).Position);
+		}
 
 		// Both grippers sit on the current selection's edges, so tapping either one keeps the selection and
 		// re-shows the grippers/flyout — there's no insertion handle (or editable caret) to re-place, so press
