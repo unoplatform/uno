@@ -11,5 +11,7 @@
 		<IsPackable>false</IsPackable>
 		<!-- Runs during runtime builds, which may use a newer SDK than this project targets. -->
 		<RollForward>Major</RollForward>
+		<!-- Runs as "dotnet <dll>". An apphost targets the build machine's RID, whose pack a cross-RID restore (-r osx-x64 on Apple silicon) never downloads. -->
+		<UseAppHost>false</UseAppHost>
 	</PropertyGroup>
 </Project>

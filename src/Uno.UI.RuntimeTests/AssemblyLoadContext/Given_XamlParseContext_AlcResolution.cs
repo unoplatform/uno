@@ -64,6 +64,7 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Types manipulated here have been marked earlier")]
 [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Types manipulated here have been marked earlier")]
 [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Types manipulated here have been marked earlier")]
+[NeedsDynamicCode]
 public class Given_XamlParseContext_AlcResolution
 {
 	/// <summary>Owned by this test class alone, so no other suite's seeded value can answer the lookup.</summary>
