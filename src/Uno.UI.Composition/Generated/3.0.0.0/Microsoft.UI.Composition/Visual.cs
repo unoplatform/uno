@@ -86,34 +86,8 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 #endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::System.Numerics.Vector3 RelativeOffsetAdjustment
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.Visual", "RelativeOffsetAdjustment");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.Visual", "RelativeOffsetAdjustment");
-		}
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::System.Numerics.Vector2 RelativeSizeAdjustment
-	{
-		get
-		{
-			throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Composition.Visual", "RelativeSizeAdjustment");
-		}
-		set
-		{
-			global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Microsoft.UI.Composition.Visual", "RelativeSizeAdjustment");
-		}
-	}
-#endif
+	// Skipping already declared property RelativeOffsetAdjustment
+	// Skipping already declared property RelativeSizeAdjustment
 	// Skipping already declared property RotationAngle
 	// Skipping already declared property RotationAngleInDegrees
 	// Skipping already declared property RotationAxis

@@ -15,7 +15,7 @@ public partial class ShapeVisual
 	/// <inheritdoc />
 	internal override void Paint(in PaintingSession session)
 	{
-		if (Size.X == 0 || Size.Y == 0)
+		if (EffectiveSize.X == 0 || EffectiveSize.Y == 0)
 		{
 			return;
 		}
@@ -34,8 +34,8 @@ public partial class ShapeVisual
 		{
 			session.Session.Save();
 			session.Session.Scale(
-				viewBox.Size.X > 0 ? Size.X / viewBox.Size.X : 1,
-				viewBox.Size.Y > 0 ? Size.Y / viewBox.Size.Y : 1);
+				viewBox.Size.X > 0 ? EffectiveSize.X / viewBox.Size.X : 1,
+				viewBox.Size.Y > 0 ? EffectiveSize.Y / viewBox.Size.Y : 1);
 			session.Session.Translate(-viewBox.Offset.X, -viewBox.Offset.Y); // translate before scaling
 		}
 
@@ -196,7 +196,7 @@ public partial class ShapeVisual
 		if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
 		{
 			var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
-				* Matrix3x2.CreateScale(Size.X / viewBox.Size.X, Size.Y / viewBox.Size.Y);
+				* Matrix3x2.CreateScale(EffectiveSize.X / viewBox.Size.X, EffectiveSize.Y / viewBox.Size.Y);
 			if (!painted.TryTransformBounds(new Matrix4x4(m), out painted))
 			{
 				return false;
@@ -260,7 +260,7 @@ public partial class ShapeVisual
 		if (painted is not null && ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
 		{
 			var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
-				* Matrix3x2.CreateScale(Size.X / viewBox.Size.X, Size.Y / viewBox.Size.Y);
+				* Matrix3x2.CreateScale(EffectiveSize.X / viewBox.Size.X, EffectiveSize.Y / viewBox.Size.Y);
 			var untransformed = painted;
 			painted = painted.Transform(m);
 			untransformed.Dispose();
@@ -272,7 +272,7 @@ public partial class ShapeVisual
 
 	private protected override bool TryAddShadowPaths(global::System.Collections.Generic.List<(IGeometry path, float alpha)> output)
 	{
-		if (_shapes is not { Count: > 0 } shapes || Size.X == 0 || Size.Y == 0)
+		if (_shapes is not { Count: > 0 } shapes || EffectiveSize.X == 0 || EffectiveSize.Y == 0)
 		{
 			return true;
 		}
@@ -321,7 +321,7 @@ public partial class ShapeVisual
 			if (ViewBox is { } viewBox && viewBox.Size.X > 0 && viewBox.Size.Y > 0)
 			{
 				var m = Matrix3x2.CreateTranslation(-viewBox.Offset.X, -viewBox.Offset.Y)
-					* Matrix3x2.CreateScale(Size.X / viewBox.Size.X, Size.Y / viewBox.Size.Y);
+					* Matrix3x2.CreateScale(EffectiveSize.X / viewBox.Size.X, EffectiveSize.Y / viewBox.Size.Y);
 				var previous = geometry;
 				geometry = geometry.Transform(m);
 				previous.Dispose();

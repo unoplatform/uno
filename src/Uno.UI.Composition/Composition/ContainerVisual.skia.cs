@@ -147,7 +147,7 @@ public partial class ContainerVisual : Visual
 	}
 
 	/// <remarks>This does NOT take the clipping into account.</remarks>
-	internal virtual bool HitTest(Point relativeLocation) => new Rect(0, 0, Size.X, Size.Y).Contains(relativeLocation);
+	internal virtual bool HitTest(Point relativeLocation) => new Rect(0, 0, EffectiveSize.X, EffectiveSize.Y).Contains(relativeLocation);
 
 	internal Rect? GetArrangeClipPathInElementCoordinateSpace() => GetArrangeClip(out _, out _);
 
