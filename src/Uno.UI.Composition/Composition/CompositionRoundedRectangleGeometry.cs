@@ -1,6 +1,9 @@
 ﻿#nullable enable
 
+using System;
 using System.Numerics;
+
+using static Microsoft.UI.Composition.SubPropertyHelpers;
 
 namespace Microsoft.UI.Composition
 {
@@ -31,6 +34,46 @@ namespace Microsoft.UI.Composition
 		{
 			get => _cornerRadius;
 			set => SetProperty(ref _cornerRadius, value);
+		}
+
+		internal override object GetAnimatableProperty(string propertyName, string subPropertyName)
+		{
+			if (propertyName.Equals(nameof(Size), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, Size);
+			}
+			else if (propertyName.Equals(nameof(Offset), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, Offset);
+			}
+			else if (propertyName.Equals(nameof(CornerRadius), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, CornerRadius);
+			}
+			else
+			{
+				return base.GetAnimatableProperty(propertyName, subPropertyName);
+			}
+		}
+
+		private protected override void SetAnimatableProperty(ReadOnlySpan<char> propertyName, ReadOnlySpan<char> subPropertyName, object? propertyValue)
+		{
+			if (propertyName.Equals(nameof(Size), StringComparison.OrdinalIgnoreCase))
+			{
+				Size = UpdateVector2(subPropertyName, Size, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(Offset), StringComparison.OrdinalIgnoreCase))
+			{
+				Offset = UpdateVector2(subPropertyName, Offset, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(CornerRadius), StringComparison.OrdinalIgnoreCase))
+			{
+				CornerRadius = UpdateVector2(subPropertyName, CornerRadius, propertyValue);
+			}
+			else
+			{
+				base.SetAnimatableProperty(propertyName, subPropertyName, propertyValue);
+			}
 		}
 	}
 }
