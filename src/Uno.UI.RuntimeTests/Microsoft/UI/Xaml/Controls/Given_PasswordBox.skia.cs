@@ -172,9 +172,13 @@ public partial class Given_PasswordBox
 			Assert.AreEqual("username", NativeTextInputHelper.GetMember(usernameView!, "TextContentType")?.ToString());
 
 			// iOS only finds a field that was never the first responder when it is on screen.
+			var parked = passwordFirst ? (Control)password : username;
+			var bounds = parked.TransformToVisual(null).TransformBounds(new(0, 0, parked.ActualWidth, parked.ActualHeight));
 			var (x, y) = NativeTextInputHelper.GetFrameOrigin(passwordFirst ? passwordView! : usernameView!);
-			Assert.IsTrue(x >= 0 && y >= 0, $"the input that isn't focused must be on screen, not at ({x}, {y})");
+			Assert.AreEqual(bounds.X, x, 1, "the native input that isn't focused must sit at its input");
+			Assert.AreEqual(bounds.Y, y, 1, "the native input that isn't focused must sit at its input");
 
+			// Only simulates the hops of AutoFill from one field to the other: the real fill needs a saved login (manual sample).
 			NativeTextInputHelper.Invoke(usernameView!, "BecomeFirstResponder");
 			NativeTextInputHelper.SetMember(usernameView!, "Text", "test@example.com");
 			NativeTextInputHelper.Invoke(passwordView!, "BecomeFirstResponder");
@@ -184,6 +188,74 @@ public partial class Given_PasswordBox
 			Assert.AreEqual("test@example.com", username.Text);
 			Assert.AreEqual("Test1234!", password.Password);
 			Assert.AreNotEqual(FocusState.Unfocused, password.FocusState, "the focus must follow the native first responder");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26610")]
+	public async Task When_Login_Form_Has_Other_Controls_Between_Then_Inputs_Pair()
+	{
+		var username = new TextBox();
+		var password = new PasswordBox();
+		var form = new StackPanel
+		{
+			Children =
+			{
+				username,
+				new HyperlinkButton { Content = "Forgot your e-mail?" },
+				new CheckBox { Content = "Remember me" },
+				password,
+			},
+		};
+		await UITestHelper.Load(form);
+
+		try
+		{
+			password.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var usernameView = NativeTextInputHelper.GetNativeView(username);
+			Assert.IsTrue(NativeTextInputHelper.IsInHierarchy(usernameView), "the username must be paired with the password below it");
+			Assert.AreEqual("username", NativeTextInputHelper.GetMember(usernameView!, "TextContentType")?.ToString());
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.IOS)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26610")]
+	public async Task When_Login_Form_Collapsed_Then_Native_Inputs_Go_Away()
+	{
+		var username = new TextBox();
+		var password = new PasswordBox();
+		var other = new TextBox();
+		var form = new StackPanel { Children = { username, password } };
+		await UITestHelper.Load(new StackPanel { Children = { form, other } });
+
+		try
+		{
+			password.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+			var usernameView = NativeTextInputHelper.GetNativeView(username);
+			var passwordView = NativeTextInputHelper.GetNativeView(password);
+			other.Focus(FocusState.Programmatic);
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.IsTrue(NativeTextInputHelper.IsInHierarchy(usernameView), "pre-condition: the login form keeps its native inputs");
+			Assert.IsTrue(NativeTextInputHelper.IsInHierarchy(passwordView), "pre-condition: the login form keeps its native inputs");
+
+			form.Visibility = Visibility.Collapsed;
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(NativeTextInputHelper.IsInHierarchy(usernameView), "the native inputs must go away with the collapsed login form");
+			Assert.IsFalse(NativeTextInputHelper.IsInHierarchy(passwordView));
 		}
 		finally
 		{

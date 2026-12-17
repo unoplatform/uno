@@ -9,7 +9,7 @@ namespace Uno.UI.RuntimeTests.Helpers;
 
 /// <summary>
 /// Reads the native view behind a text input's entry (the iOS UITextField proxy), which lives in a platform runtime the
-/// tests can't reference. Only reads members the runtime itself uses, so that they survive trimming.
+/// tests can't reference. The UIKit members used here are preserved in the LinkerConfig.xml of the iOS SamplesApp.
 /// </summary>
 internal static class NativeTextInputHelper
 {
