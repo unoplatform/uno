@@ -240,6 +240,106 @@ public class Given_Storyboard
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(FillBehavior.HoldEnd)]
+	[DataRow(FillBehavior.Stop)]
+	public async Task When_Paused_Storyboard_SkipToFill(FillBehavior fillBehavior)
+	{
+		var (target, storyboard) = await CreateFillingChildrenStoryboard(fillBehavior, TimeSpan.FromSeconds(3));
+		var completedCount = 0;
+		storyboard.Completed += (s, e) => completedCount++;
+
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 154) < 0.001 && target.Opacity < 0.99, AnimationTimeoutMS);
+			storyboard.Pause();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			// The values move to the end, but the storyboard stays paused and doesn't end yet.
+			storyboard.SkipToFill();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual((154d, 0.5d, ClockState.Active, 0), (target.Width, target.Opacity, storyboard.GetCurrentState(), completedCount));
+
+			storyboard.Resume();
+			await TestServices.WindowHelper.WaitFor(() => completedCount > 0, 10000);
+			await TestServices.WindowHelper.WaitForIdle();
+			AssertEndState((target.Width, target.Opacity, storyboard.GetCurrentState()), fillBehavior);
+			Assert.AreEqual(1, completedCount);
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(FillBehavior.HoldEnd)]
+	[DataRow(FillBehavior.Stop)]
+	public async Task When_Paused_Storyboard_SkipToFill_Paused_Again_After_Resume(FillBehavior fillBehavior)
+	{
+		var (target, storyboard) = await CreateFillingChildrenStoryboard(fillBehavior, TimeSpan.FromSeconds(3));
+		var completedCount = 0;
+		storyboard.Completed += (s, e) => completedCount++;
+
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 154) < 0.001 && target.Opacity < 0.99, AnimationTimeoutMS);
+			storyboard.Pause();
+			await TestServices.WindowHelper.WaitForIdle();
+			storyboard.SkipToFill();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			// Paused again before it ends: it stays paused until the next Resume.
+			storyboard.Resume();
+			storyboard.Pause();
+			await TestServices.WindowHelper.WaitForIdle();
+			Assert.AreEqual((154d, 0.5d, ClockState.Active, 0), (target.Width, target.Opacity, storyboard.GetCurrentState(), completedCount));
+
+			storyboard.Resume();
+			await TestServices.WindowHelper.WaitFor(() => completedCount > 0, 10000);
+			await TestServices.WindowHelper.WaitForIdle();
+			AssertEndState((target.Width, target.Opacity, storyboard.GetCurrentState()), fillBehavior);
+			Assert.AreEqual(1, completedCount);
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(FillBehavior.HoldEnd)]
+	[DataRow(FillBehavior.Stop)]
+	public async Task When_Ended_Storyboard_Paused_And_Resumed(FillBehavior fillBehavior)
+	{
+		var (target, storyboard) = await CreateFillingChildrenStoryboard(fillBehavior);
+		var completedCount = 0;
+		storyboard.Completed += (s, e) => completedCount++;
+
+		try
+		{
+			storyboard.Begin();
+			await TestServices.WindowHelper.WaitFor(() => completedCount > 0, AnimationTimeoutMS);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			storyboard.Pause();
+			await TestServices.WindowHelper.WaitForIdle();
+			storyboard.Resume();
+			await TestServices.WindowHelper.WaitForIdle();
+			AssertEndState((target.Width, target.Opacity, storyboard.GetCurrentState()), fillBehavior);
+			Assert.AreEqual(1, completedCount);
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
 	public async Task When_Storyboard_FillBehavior_Stop_Restarted_From_Completed()
 	{
 		var (target, storyboard) = await CreateFillingChildrenStoryboard(FillBehavior.Stop);

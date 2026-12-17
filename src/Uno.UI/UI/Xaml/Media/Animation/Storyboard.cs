@@ -36,6 +36,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private int _replayCount = 1;
 		private int _runningChildren;
 		private bool _hasScheduledCompletion;
+		private bool _hasEndedWhilePaused;
 
 		// Changes whenever a run begins or ends, so a loop over the children can tell that its run is over.
 		private int _runVersion;
@@ -134,6 +135,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private void Play()
 		{
+			_hasEndedWhilePaused = false;
 			_runningChildren = Children?.Count ?? 0;
 			if (_runningChildren > 0)
 			{
@@ -186,6 +188,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private void StopCore()
 		{
 			_runVersion++;
+			_hasEndedWhilePaused = false;
 			State = TimelineState.Stopped;
 
 			if (Children != null)
@@ -213,8 +216,25 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
-			if (_hasScheduledCompletion)
+			if (_hasScheduledCompletion || State != TimelineState.Paused)
 			{
+				return;
+			}
+
+			if (_hasEndedWhilePaused)
+			{
+				// TODO Uno: WinUI only ends it once its original duration has elapsed.
+				// The flag stays set until it ends, so pausing it again in between keeps it pending.
+				State = TimelineState.Active;
+				var runVersion = _runVersion;
+				_ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+				{
+					if (runVersion == _runVersion && State == TimelineState.Active && _hasEndedWhilePaused)
+					{
+						_hasEndedWhilePaused = false;
+						End();
+					}
+				});
 				return;
 			}
 
@@ -243,12 +263,20 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
-			if (_hasScheduledCompletion)
+			// MUX Reference storyboard.cpp (CStoryboard::PausePrivate), tag winui3/release/2.5.4-experimental, commit 7b1270934:
+			// a stopped storyboard is ignored. Pausing an ended (filling) one has no visible effect on WinUI (Given_Storyboard runtime tests).
+			if (_hasScheduledCompletion || State != TimelineState.Active)
 			{
 				return;
 			}
 
 			State = TimelineState.Paused;
+
+			if (_hasEndedWhilePaused)
+			{
+				// Resumed but not ended yet: its children are done, so only the next Resume ends it.
+				return;
+			}
 
 			if (Children != null)
 			{
@@ -463,24 +491,36 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					return;
 				}
 
-				_runVersion++;
-				if (State == TimelineState.Active)
+				if (State == TimelineState.Paused)
 				{
-					if (FillBehavior == FillBehavior.Stop)
-					{
-						// MUX Reference Timeline.cpp (CTimeline::ComputeCurrentClockState) and TimelineGroup.cpp (CTimelineGroup::FinalizeIteration),
-						// tag winui3/release/2.5.4-experimental, commit 7b1270934
-						// The children release their values whatever their own FillBehavior, before Completed is raised.
-						StopCore();
-					}
-					else
-					{
-						State = TimelineState.Filling;
-					}
+					// SkipToFill on a paused storyboard: it keeps its end values and ends once resumed.
+					_hasEndedWhilePaused = true;
+					return;
 				}
 
-				OnCompleted();
+				End();
 			}
+		}
+
+		private void End()
+		{
+			_runVersion++;
+			if (State == TimelineState.Active)
+			{
+				if (FillBehavior == FillBehavior.Stop)
+				{
+					// MUX Reference Timeline.cpp (CTimeline::ComputeCurrentClockState) and TimelineGroup.cpp (CTimelineGroup::FinalizeIteration),
+					// tag winui3/release/2.5.4-experimental, commit 7b1270934
+					// The children release their values whatever their own FillBehavior, before Completed is raised.
+					StopCore();
+				}
+				else
+				{
+					State = TimelineState.Filling;
+				}
+			}
+
+			OnCompleted();
 		}
 
 		private protected override void Dispose(bool disposing)
