@@ -470,6 +470,16 @@ partial class Application
 		// FrameworkElementHelper — remove CWT entries for ALC DependencyObjects
 		RunCleanupStep(nameof(FrameworkElementHelper.ClearNonDefaultAlcEntries), FrameworkElementHelper.ClearNonDefaultAlcEntries);
 
+		// AdaptiveTrigger — drop the dying app's scoped window-size override (backstop to the ALC's
+		// own Unloading subscription). DESTRUCTIVE: scoped to the dying ALC when known.
+		RunCleanupStep(nameof(AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc), () =>
+		{
+			if (dyingAlc is not null || allowUnscopedDestructive)
+			{
+				AdaptiveTrigger.ClearScopedWindowSizeOverridesForNonDefaultAlc(dyingAlc);
+			}
+		});
+
 		// ResourceResolver — remove Func delegates whose Target is from a non-default ALC
 		RunCleanupStep(nameof(ResourceResolver.ClearNonDefaultAlcRegistrations), ResourceResolver.ClearNonDefaultAlcRegistrations);
 
