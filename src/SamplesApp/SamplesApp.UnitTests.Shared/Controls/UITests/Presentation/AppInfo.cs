@@ -14,6 +14,8 @@ public sealed class AppInfo
 {
 	public string Platform => SampleChooserViewModel.TargetPlatform;
 
+	public string Graphics => SampleChooserViewModel.RenderingDetails is { Length: > 0 } details ? details : "not reported";
+
 	public string TargetFramework { get; } = GetTargetFramework();
 
 	public string Configuration => SampleChooserViewModel.IsDebug ? "Debug" : "Release";
@@ -45,6 +47,7 @@ public sealed class AppInfo
 	{
 		StringBuilder builder = new();
 		builder.AppendLine($"Platform: {Platform}");
+		builder.AppendLine($"Graphics: {Graphics}");
 		builder.AppendLine($"Target framework: {TargetFramework}");
 		builder.AppendLine($"Configuration: {Configuration}");
 		builder.AppendLine($"Runtime: {Runtime}");

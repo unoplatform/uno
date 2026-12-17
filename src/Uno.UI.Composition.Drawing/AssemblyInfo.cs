@@ -25,5 +25,9 @@ using System.Runtime.CompilerServices;
 // Runtime tests drive the registration seam directly to record frames outside a host.
 [assembly: InternalsVisibleTo("Uno.UI.RuntimeTests")]
 
+// The SamplesApp shows what each window renders with.
+[assembly: InternalsVisibleTo("SamplesApp")]
+[assembly: InternalsVisibleTo("UnoIslandsSamplesApp")]
+
 // Unit tests run without a host builder, so their assembly initializer registers the seams itself.
 [assembly: InternalsVisibleTo("Uno.UI.UnitTests")]

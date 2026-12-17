@@ -265,13 +265,6 @@ namespace SampleControl.Presentation
 #if !HAS_UNO
 				return "WinUI";
 #else
-				var renderingType =
-#if __SKIA__
-					"Skia";
-#else
-					"Native";
-#endif
-
 				string targetPlatform;
 				if (OperatingSystem.IsAndroid())
 				{
@@ -306,16 +299,27 @@ namespace SampleControl.Presentation
 					targetPlatform = "Unknown";
 				}
 
-				return $"{renderingType} {targetPlatform}";
+				return RenderingInfo.Current is { } rendering
+					? $"{RenderingInfo.GetRendererName(rendering)} {targetPlatform}"
+					: targetPlatform;
 #endif
 			}
 		}
+
+		/// <summary>The graphics API, library and GPU in use; empty until the renderer is known, and on WinUI.</summary>
+		public static string RenderingDetails
+#if HAS_UNO
+			=> RenderingInfo.Current is { } rendering ? RenderingInfo.GetDetails(rendering) : "";
+#else
+			=> "";
+#endif
 
 		public static string DefaultAppTitle
 		{
 			get
 			{
-				var appTitle = $"Uno Samples ({TargetPlatform})";
+				var details = RenderingDetails;
+				var appTitle = $"Uno Samples ({TargetPlatform}{(details.Length > 0 ? ": " : "")}{details})";
 
 				var repositoryPath = RepositoryPath;
 				appTitle += $" [{repositoryPath}]";

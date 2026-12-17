@@ -74,6 +74,10 @@ public sealed partial class HomeView : UserControl
 	{
 		switch (e.PropertyName)
 		{
+			case nameof(SampleChooserViewModel.AppInfo):
+				UpdateSummary();
+				break;
+
 			case nameof(SampleChooserViewModel.RecentSamples):
 				UpdateRecents();
 				break;
