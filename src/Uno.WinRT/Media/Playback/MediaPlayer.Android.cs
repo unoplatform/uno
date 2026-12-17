@@ -386,7 +386,8 @@ namespace Windows.Media.Playback
 
 		public bool IsVideo { get; set; }
 
-		// Referenced by MediaTransportControls, which compiles against the reference API.
+		// Keeps the MediaPlayer API surface identical to the other Uno.WinRT variants, as the shared
+		// Uno.UI build (MediaTransportControls) references these members on every platform.
 		[NotImplemented]
 		public void PreviousTrack()
 			=> global::Windows.Foundation.Metadata.ApiInformation.TryRaiseNotImplemented("Windows.Media.Playback.MediaPlayer", "void MediaPlayer.PreviousTrack()");
