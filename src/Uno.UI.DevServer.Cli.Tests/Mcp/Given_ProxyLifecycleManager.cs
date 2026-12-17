@@ -1979,6 +1979,84 @@ public class Given_ProxyLifecycleManager
 	}
 
 	[TestMethod]
+	[Description("The files of a new folder may come without events (Linux loses those written before it watches the folder), so the folder itself triggers the scan")]
+	public async Task WhenOnlyTheNewFolderIsReported_DevServerStarts()
+	{
+		var root = CreateTempDirectory();
+		ProxyLifecycleManager? subject = null;
+
+		try
+		{
+			var created = CreateSubject();
+			subject = created.Subject;
+			var healthService = created.HealthService;
+			SetPrivateField(subject, "_currentDirectory", root);
+			SetPrivateField(subject, "_workspaceResolution", new WorkspaceResolution
+			{
+				RequestedWorkingDirectory = root,
+				ResolutionKind = WorkspaceResolutionKind.NoCandidates,
+				CandidateSolutions = [],
+			});
+			SetPrivateField(subject, "_devServerPort", 0);
+			SetPrivateField(subject, "_forwardedArgs", new List<string>());
+
+			await CreateUnoWorkspaceAsync(root, "src", "App.slnx", "6.6.0-dev.1");
+			RaiseWorkspaceMutation(subject, new FileSystemEventArgs(WatcherChangeTypes.Created, root, "src"));
+
+			await WaitUntilAsync(() => healthService.DevServerStarted && subject.ConnectionState == ConnectionState.Discovering);
+		}
+		finally
+		{
+			if (subject is not null)
+			{
+				await StopWatcherAndMonitorAsync(subject);
+			}
+
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	[TestMethod]
+	[Description("Builds create many folders: once the workspace is resolved, a new folder must not trigger a scan")]
+	public async Task WhenWorkspaceIsResolved_NewFolderDoesNotTriggerAScan()
+	{
+		var root = CreateTempDirectory();
+		ProxyLifecycleManager? subject = null;
+
+		try
+		{
+			var workspace = await CreateUnoWorkspaceAsync(root, "src", "App.slnx", "6.6.0-dev.1");
+			var resolved = await new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance).ResolveAsync(workspace);
+			resolved.IsResolved.Should().BeTrue();
+
+			subject = CreateSubject().Subject;
+			SetPrivateField(subject, "_currentDirectory", root);
+			SetPrivateField(subject, "_workspaceResolution", resolved);
+
+			Directory.CreateDirectory(Path.Combine(workspace, "obj"));
+			RaiseWorkspaceMutation(subject, new FileSystemEventArgs(WatcherChangeTypes.Created, workspace, "obj"));
+
+			GetPrivateField<int>(subject, "_workspaceMutationGeneration").Should().Be(0);
+		}
+		finally
+		{
+			if (subject is not null)
+			{
+				await StopWatcherAndMonitorAsync(subject);
+			}
+
+			await DeleteDirectoryWithRetriesAsync(root);
+		}
+	}
+
+	private static void RaiseWorkspaceMutation(ProxyLifecycleManager subject, FileSystemEventArgs args)
+	{
+		var method = typeof(ProxyLifecycleManager).GetMethod("OnWorkspaceMutation", BindingFlags.Instance | BindingFlags.NonPublic);
+		method.Should().NotBeNull();
+		method!.Invoke(subject, [subject, args]);
+	}
+
+	[TestMethod]
 	[Description("When MCP roots select a workspace outside the launch directory, the workspace watcher is realigned to the active root")]
 	public async Task WhenMcpRootsSelectExternalWorkspace_WatcherTracksSelectedRoot()
 	{
