@@ -11,7 +11,6 @@ using Uno.UI.Hosting;
 using Uno.UI.Runtime.AppleUIKit.Hosting;
 using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Controls.Extensions;
-using Uno.UI.Xaml.Core;
 using Uno.UI.Runtime.AppleUIKit.Controls;
 
 namespace Uno.UI.Runtime.AppleUIKit;
@@ -93,15 +92,22 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		if (_textBoxView is not null)
 		{
 			_textBoxView.SetSoftwareKeyboardSuppressed(suppressSoftwareKeyboard);
-			if (!_textBoxView.IsFirstResponder && ImeHost is { } focusedHost)
+			if (!_textBoxView.IsFirstResponder)
 			{
-				if (focusedHost.XamlRoot is { } xamlRoot)
+				if (ImeHost is { } focusedHost)
 				{
-					// A kept proxy can have lost its layer in the meantime.
-					AddViewToTextInputLayer(xamlRoot);
-				}
+					if (focusedHost.XamlRoot is { } xamlRoot)
+					{
+						// A kept proxy can have lost its layer in the meantime.
+						AddViewToTextInputLayer(xamlRoot);
+					}
 
-				MakeFirstResponder(focusedHost);
+					MakeFirstResponder(focusedHost);
+				}
+				else
+				{
+					_textBoxView.BecomeFirstResponder();
+				}
 			}
 
 			CompleteTextInputLayerHandoff();
@@ -447,6 +453,11 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		// as for the proxies that go away, so the input keeps what was typed. AutoFill types into a first responder.
 		if (IsKeptForAutofill && !source.IsFirstResponder)
 		{
+			if (this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug($"Ignored the text of the AutoFill proxy of {Describe(_owner.Core?.Owner)}: it isn't the first responder.");
+			}
+
 			if (ImeHost is { } keptHost)
 			{
 				SetText(keptHost.Text);
@@ -558,8 +569,8 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 
 		_autofillCompanion = companion;
 		companion._autofillCompanion = this;
-		SubscribeToUnloaded();
-		companion.SubscribeToUnloaded();
+		SubscribeToAutofillInput();
+		companion.SubscribeToAutofillInput();
 
 		companion.EnsureTextBoxView(companionHost);
 		companion.AddViewToTextInputLayer(xamlRoot);
@@ -570,28 +581,36 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		}
 	}
 
-	// The username is the single-line text input right before the password one in the tab order.
+	// The other input of this one's login form, by the rule every platform uses to find the username of a password.
 	private InvisibleTextBoxViewExtension? FindAutofillCompanion()
 	{
-		if (ImeHost is not TextBoxCore { AcceptsReturn: false } core
-			|| IsPin(core)
-			|| VisualTree.GetFocusManagerForElement(core.Owner) is not { } focusManager)
+		if (ImeHost is not TextBoxCore { AcceptsReturn: false, Owner.XamlRoot: { } xamlRoot } core)
 		{
 			return null;
 		}
 
-		var candidate = core.IsPassword
-			? focusManager.GetPreviousTabStop(core.Owner)
-			: focusManager.GetNextTabStop(core.Owner);
+		// Most windows have no password input: their inputs aren't measured.
+		var inputs = AppleUIKitTextBoxNotificationsProviderSingleton.Instance.GetLoadedInputs(xamlRoot);
+		if (!core.IsPassword && !inputs.Exists(static input => input.IsPassword))
+		{
+			return null;
+		}
 
-		if (candidate is not ITextBoxHost { Core: { AcceptsReturn: false } candidateCore }
-			|| candidateCore.IsPassword == core.IsPassword
-			|| IsPin(candidateCore)
-			|| candidateCore.TextBoxView.Extension is not InvisibleTextBoxViewExtension extension)
+		TextBoxCore? companionCore = null;
+		foreach (var (username, password) in AutofillLoginForm.GetLoginPairs(inputs))
+		{
+			if (ReferenceEquals(username, core) || ReferenceEquals(password, core))
+			{
+				companionCore = ReferenceEquals(username, core) ? password : username;
+				break;
+			}
+		}
+
+		if (companionCore?.TextBoxView?.Extension is not InvisibleTextBoxViewExtension extension)
 		{
 			if (core.IsPassword && this.Log().IsEnabled(LogLevel.Debug))
 			{
-				this.Log().Debug($"No AutoFill username for {Describe(core.Owner)}: its previous tab stop is {Describe(candidate)}.");
+				this.Log().Debug($"No AutoFill username for {Describe(core.Owner)}: no single-line text input stands alone right above it.");
 			}
 
 			return null;
@@ -605,10 +624,6 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		return extension._autofillCompanion is null ? extension : null;
 	}
 
-	// A PIN isn't the password of a login.
-	private static bool IsPin(TextBoxCore core)
-		=> core.IsPassword && core.InputScope.GetFirstInputScopeNameValue() == InputScopeNameValue.NumericPin;
-
 	private static string Describe(DependencyObject? element)
 		=> element switch
 		{
@@ -617,16 +632,31 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 			_ => element.GetType().Name,
 		};
 
-	private void SubscribeToUnloaded()
+	private void SubscribeToAutofillInput()
 	{
 		if (_owner.Core?.Owner is { } control)
 		{
 			control.Unloaded += OnAutofillInputUnloaded;
+			control.LayoutUpdated += OnAutofillInputLayoutUpdated;
 		}
 	}
 
 	// Removing the proxies with their text, once the login form goes away, is also when iOS can offer to save the password.
 	private void OnAutofillInputUnloaded(object sender, RoutedEventArgs e) => ReleaseAutofillPair();
+
+	// A login form can also go away by being collapsed. Otherwise the parked proxy follows its input (a rotation, a window
+	// resize, a layout change). Scrolling moves the visuals without a layout pass, and leaves it within the window.
+	private void OnAutofillInputLayoutUpdated(object? sender, object e)
+	{
+		if (_owner.Core is { } core && !AutofillLoginForm.IsEffectivelyVisible(core))
+		{
+			ReleaseAutofillPair();
+		}
+		else if (_textBoxView is { IsFirstResponder: false } and UIView parkedView)
+		{
+			UpdateNativeViewFrame(parkedView);
+		}
+	}
 
 	private void ReleaseAutofillPair()
 	{
@@ -645,6 +675,7 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		if (_owner.Core?.Owner is { } control)
 		{
 			control.Unloaded -= OnAutofillInputUnloaded;
+			control.LayoutUpdated -= OnAutofillInputLayoutUpdated;
 		}
 
 		_autofillCompanion = null;
