@@ -40,6 +40,7 @@ internal sealed class X11VulkanGraphicsContext : ISwapChain, IVulkanDeviceContex
 	}
 
 	public GraphicsContextKind Kind => GraphicsContextKind.Vulkan;
+	public GraphicsDescription Description => new(Kind, Adapter: _vk.GetDeviceInfo().DeviceName);
 
 	// The Vulkan render image is stable across frames (resized only on change), so it keeps the previous frame's
 	// pixels — the compositor can repaint only the damaged region.
