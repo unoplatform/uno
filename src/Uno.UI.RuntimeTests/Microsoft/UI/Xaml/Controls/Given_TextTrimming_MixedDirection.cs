@@ -570,4 +570,200 @@ public partial class Given_TextTrimming_MixedDirection
 			WindowHelper.WindowContent = null;
 		}
 	}
+
+	// WordEllipsis when not even the first word fits with the ellipsis: the line is cut inside that word as
+	// CharacterEllipsis cuts it, as many clusters as fit and at least one. So it draws exactly what CharacterEllipsis draws.
+	private static FrameworkElement FirstWordElementOf(string host, string text, FlowDirection flowDirection, TextTrimming trimming, int width, int maxLines, TextWrapping? textWrapping = null)
+	{
+		var wrapping = textWrapping ?? (maxLines > 0 ? TextWrapping.Wrap : TextWrapping.NoWrap);
+		if (host == "rich")
+		{
+			var richTextBlock = new RichTextBlock
+			{
+				Width = width,
+				FontSize = 20,
+				FlowDirection = flowDirection,
+				TextTrimming = trimming,
+				TextWrapping = wrapping,
+				MaxLines = maxLines,
+				Foreground = new SolidColorBrush(Text),
+			};
+			richTextBlock.Blocks.Add(new Paragraph { Inlines = { new Run { Text = text } } });
+			return richTextBlock;
+		}
+
+		var textBlock = new TextBlock
+		{
+			Width = width,
+			FontSize = 20,
+			FlowDirection = flowDirection,
+			TextTrimming = trimming,
+			TextWrapping = wrapping,
+			MaxLines = maxLines,
+			Foreground = new SolidColorBrush(Text),
+		};
+		if (host == "run")
+		{
+			textBlock.Inlines.Add(new Run { Text = text });
+		}
+		else
+		{
+			textBlock.Text = text;
+		}
+		return textBlock;
+	}
+
+	// The columns holding any ink.
+	private static InkSpan AnyInkX(RawBitmap bitmap)
+	{
+		int min = int.MaxValue, max = -1;
+		for (var x = 0; x < bitmap.Width; x++)
+		{
+			for (var y = 0; y < bitmap.Height; y++)
+			{
+				if (IsAnyInk(bitmap.GetPixel(x, y)))
+				{
+					min = Math.Min(min, x);
+					max = x;
+					break;
+				}
+			}
+		}
+		return new InkSpan(max < 0 ? 0 : min, max);
+	}
+
+	private static int CountDifferentPixels(RawBitmap a, RawBitmap b)
+	{
+		var count = 0;
+		for (var y = 0; y < Math.Min(a.Height, b.Height); y++)
+		{
+			for (var x = 0; x < Math.Min(a.Width, b.Width); x++)
+			{
+				if (a.GetPixel(x, y) != b.GetPixel(x, y))
+				{
+					count++;
+				}
+			}
+		}
+		return count;
+	}
+
+	private static async Task AssertDrawsAsCharacterEllipsis(Func<TextTrimming, FrameworkElement> create)
+	{
+		try
+		{
+			var (_, word) = await ShowRendered(create(TextTrimming.WordEllipsis));
+			var (_, character) = await ShowRendered(create(TextTrimming.CharacterEllipsis));
+			var wordInk = AnyInkX(word);
+			var characterInk = AnyInkX(character);
+			Assert.IsFalse(characterInk.IsEmpty, "The text should be drawn");
+			Assert.AreEqual(0, CountDifferentPixels(word, character), $"WordEllipsis (ink {wordInk}) should draw what CharacterEllipsis draws (ink {characterInk})");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	// WinUI keeps only the first cluster for TextBlock.Text ("a…", even in a wide slot); Uno keeps what fits, as WinUI does for inlines.
+	// After leading spaces, WinUI shows only the ellipsis for any host; Uno cuts the word, as after leading tabs.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow("Supercalifragilistic.pdf", 150, 0)]
+	[DataRow("alpha beta gamma", 40, 0)]
+	[DataRow("   Supercalifragilistic.pdf", 150, 0)]
+	[DataRow("Supercalifragilisticexpialidocious.pdf", 120, 2)]
+	[DataRow("alpha beta", 75, 1)]
+	public async Task When_First_Word_Does_Not_Fit(string text, int width, int maxLines)
+		=> await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf("text", text, FlowDirection.LeftToRight, trimming, width, maxLines));
+
+	[TestMethod]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // See When_First_Word_Does_Not_Fit.
+	public async Task When_MaxLines_Word_Fits_Only_Without_Ellipsis()
+		=> await AssertMaxLinesWordFitsOnlyWithoutEllipsis("text");
+
+	[TestMethod]
+	[PlatformSensitive]
+	[DataRow("run", "Supercalifragilistic.pdf", 150, 0)]
+	[DataRow("run", "alpha beta gamma", 40, 0)]
+	[DataRow("run", "Supercalifragilisticexpialidocious.pdf", 120, 2)]
+	[DataRow("run", "\tSupercalifragilistic.pdf", 150, 0)]
+	[DataRow("run", "\t\tSupercalifragilistic.pdf", 150, 0)]
+	[DataRow("run", "  \tSupercalifragilistic.pdf", 150, 0)]
+	[DataRow("rich", "Supercalifragilistic.pdf", 150, 0)]
+	[DataRow("rich", "alpha beta gamma", 40, 0)]
+	[DataRow("rich", "Supercalifragilisticexpialidocious.pdf", 120, 2)]
+	[DataRow("rich", "alpha beta", 75, 1)]
+	public async Task When_First_Word_Of_Inlines_Does_Not_Fit(string host, string text, int width, int maxLines)
+		=> await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf(host, text, FlowDirection.LeftToRight, trimming, width, maxLines));
+
+	[TestMethod]
+	[PlatformSensitive]
+	// WrapWholeWords gives a word wider than the slot a line of its own, in the middle of the paragraph: that line is cut
+	// inside the word too, as on WinUI.
+	public async Task When_Middle_Line_Word_Does_Not_Fit_With_WrapWholeWords()
+		=> await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf("run", "short Supercalifragilistic more", FlowDirection.LeftToRight, trimming, 60, 0, TextWrapping.WrapWholeWords));
+
+	[TestMethod]
+	[PlatformSensitive]
+	[DataRow("run")]
+	[DataRow("rich")]
+	public async Task When_MaxLines_Inline_Word_Fits_Only_Without_Ellipsis(string host)
+		=> await AssertMaxLinesWordFitsOnlyWithoutEllipsis(host);
+
+	// The last line MaxLines shows holds one word that fits alone, but not with the ellipsis.
+	private static async Task AssertMaxLinesWordFitsOnlyWithoutEllipsis(string host)
+	{
+		var word = new TextBlock { Text = "alpha", FontSize = 20 };
+		word.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+		var width = (int)Math.Ceiling(word.DesiredSize.Width) + 1;
+		await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf(host, "alpha beta", FlowDirection.LeftToRight, trimming, width, 1));
+	}
+
+	[TestMethod]
+	[PlatformSensitive]
+	// Narrower than one cluster and the ellipsis: both keep the first cluster whole, as WinUI does. A line of one cluster
+	// isn't trimmed.
+	[DataRow("text", "e\u0301bcdefghijklmnop")]
+	[DataRow("rich", "alpha beta gamma")]
+	[DataRow("rich", "W")]
+	public async Task When_First_Cluster_Does_Not_Fit(string host, string text)
+		=> await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf(host, text, FlowDirection.LeftToRight, trimming, 10, 0));
+
+	// The same with a first cluster of two UTF-16 units.
+	[TestMethod]
+	[PlatformSensitive]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)] // The browser has no fallback font with emoji.
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23826")]
+	public async Task When_First_Emoji_Does_Not_Fit()
+		=> await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf("text", "\U0001F600bcdefghijklmnop", FlowDirection.LeftToRight, trimming, 10, 0));
+
+	[TestMethod]
+	// TextBlock.Text differs on WinUI (see When_First_Word_Does_Not_Fit); needs a Hebrew fallback font.
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
+	// One Hebrew word, in its own direction and in a left-to-right paragraph: cut inside it, the ellipsis follows the cut text.
+	[DataRow("text", FlowDirection.RightToLeft)]
+	[DataRow("text", FlowDirection.LeftToRight)]
+	[DataRow("rich", FlowDirection.RightToLeft)]
+	public async Task When_First_Hebrew_Word_Does_Not_Fit(string host, FlowDirection flowDirection)
+		=> await AssertDrawsAsCharacterEllipsis(trimming => FirstWordElementOf(host, "שלוםעולםומלואו", flowDirection, trimming, 100, 0));
+
+	[TestMethod]
+	[PlatformSensitive]
+	public async Task When_RichTextBlockOverflow_First_Word_Does_Not_Fit()
+	{
+		// The overflow's last line, one long word, is cut inside it with the master's TextTrimming.
+		await AssertDrawsAsCharacterEllipsis(trimming =>
+		{
+			var overflow = new RichTextBlockOverflow { Width = 160, MaxLines = 1 };
+			var master = (RichTextBlock)FirstWordElementOf("rich", "Hello", FlowDirection.LeftToRight, trimming, 160, 0);
+			master.Blocks.Add(new Paragraph { Inlines = { new Run { Text = "Supercalifragilisticexpialidocious.pdf" } } });
+			master.TextWrapping = TextWrapping.Wrap;
+			master.MaxHeight = 30;
+			master.OverflowContentTarget = overflow;
+			return new StackPanel { Children = { master, overflow } };
+		});
+	}
 }

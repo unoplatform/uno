@@ -980,6 +980,17 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 
 				using var enumerator = possibleTrimPoints.GetEnumerator();
 				var hasMore = enumerator.MoveNext();
+				LinkedListNode<Cluster>? rejectedTrimPoint = null;
+				var rejectedLineWidth = 0f;
+				// The line's leading whitespace (spaces, tabs) is no word for WordEllipsis: where it ends.
+				var leadingWhitespaceEnd = line.start;
+				if (textTrimming is TextTrimming.WordEllipsis)
+				{
+					for (var node = line.clusterStart; node.Value.containsOnlyWhitespace && node != line.clusterLast; node = node.Next!)
+					{
+						leadingWhitespaceEnd = node.Value.end;
+					}
+				}
 				while (hasMore)
 				{
 					var trimPoint = enumerator.Current;
@@ -1001,19 +1012,50 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						lastClusterIncludedInLine = lastClusterIncludedInLine.Previous!;
 					}
 
-					var trimFontDetails = trimPoint.Value.fontDetails;
-					if (!trimFontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
-					{
-						trimFontDetails = GetFallbackFont(HorizontalEllipsis[0], trimFontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? trimFontDetails;
-					}
 					// This can be cached and reused across trim points, but it's not expected to be a hotspot.
-					var trimGlyphRun = trimFontDetails.FontHandle.Shape(HorizontalEllipsis, TextDirection.LeftToRight);
-					float ellipsisWidth = 0;
-					for (var i = 0; i < trimGlyphRun.Count; i++)
+					var (trimFontDetails, trimGlyphRun, ellipsisWidth) = ShapeEllipsis(trimPoint.Value.fontDetails, fontListener);
+					var isLeadingWhitespace = trimPoint.Value.end <= leadingWhitespaceEnd;
+					var cutInsideWord = textTrimming is TextTrimming.WordEllipsis
+						&& (isLeadingWhitespace
+							|| (!hasMore && IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive)));
+					if (cutInsideWord)
 					{
-						ellipsisWidth += trimGlyphRun.Advances[i];
+						// Not even the first word fits with the ellipsis, or only leading whitespace would be kept: cut inside the word
+						// as CharacterEllipsis does, keeping at least one cluster. A line of one cluster isn't trimmed.
+						if (line.clusterStart == line.clusterLast)
+						{
+							break;
+						}
+
+						var ellipsisFontSource = trimPoint.Value.fontDetails;
+						if (isLeadingWhitespace && rejectedTrimPoint is not null)
+						{
+							// The point is in the leading whitespace: walk from the end of the first word.
+							(trimPoint, lineWidth) = (rejectedTrimPoint, rejectedLineWidth);
+						}
+						while (trimPoint != line.clusterStart)
+						{
+							do
+							{
+								lineWidth -= trimPoint.Value.width;
+								trimPoint = trimPoint.Previous!;
+							}
+							while (trimPoint.Value is { containsOnlyWhitespace: true, containsTab: false } && trimPoint.Value.start > line.start);
+
+							if (!ReferenceEquals(trimPoint.Value.fontDetails, ellipsisFontSource))
+							{
+								ellipsisFontSource = trimPoint.Value.fontDetails;
+								(trimFontDetails, trimGlyphRun, ellipsisWidth) = ShapeEllipsis(ellipsisFontSource, fontListener);
+							}
+
+							if (!IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
+							{
+								break;
+							}
+						}
 					}
-					if (!hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
+
+					if (cutInsideWord || !hasMore || !IsGreater(lineWidth + ellipsisWidth, trimAvailableWidth, ref minWidth, ref maxWidthExclusive))
 					{
 						// An ellipsis stands for the text it hides: with nothing cut, the line keeps its text and overflows.
 						var ellipsisEnd = isEarlyLastLine ? _text.Length : line.end;
@@ -1056,6 +1098,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end };
 						break;
 					}
+
+					(rejectedTrimPoint, rejectedLineWidth) = (trimPoint, lineWidth);
 				}
 			}
 
@@ -1787,6 +1831,24 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		return true;
 	}
 
+	// The ellipsis after a cluster of this font: in that font, or in a fallback font when it has no ellipsis glyph.
+	private static (FontDetails fontDetails, GlyphRun glyphRun, float width) ShapeEllipsis(FontDetails fontDetails, IFontCacheUpdateListener fontListener)
+	{
+		if (!fontDetails.FontHandle.ContainsGlyph(HorizontalEllipsis[0]))
+		{
+			fontDetails = GetFallbackFont(HorizontalEllipsis[0], fontDetails.FontSize, FontWeights.Normal, FontStretch.Normal, FontStyle.Normal, fontListener, out _) ?? fontDetails;
+		}
+
+		var glyphRun = fontDetails.FontHandle.Shape(HorizontalEllipsis, TextDirection.LeftToRight);
+		float width = 0;
+		for (var i = 0; i < glyphRun.Count; i++)
+		{
+			width += glyphRun.Advances[i];
+		}
+
+		return (fontDetails, glyphRun, width);
+	}
+
 	private static IEnumerable<LinkedListNode<Cluster>> EnumeratePossibleCharacterTrimmingBreaks(Line line)
 	{
 		for (var i = line.clusterLast; ; i = i.Previous!)
@@ -1824,6 +1886,12 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			{
 				possibleTrimPoints.Push(currentCluster);
 			}
+		}
+
+		// A line with no word boundary, such as part of a long word wrapped over lines, is cut inside it.
+		if (possibleTrimPoints.Count == 0)
+		{
+			possibleTrimPoints.Push(line.clusterLast);
 		}
 
 		return (possibleTrimPoints, lineBreakOpportunitiesLookupStart);
