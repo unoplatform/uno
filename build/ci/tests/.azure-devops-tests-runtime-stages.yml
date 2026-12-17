@@ -412,7 +412,6 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_NativeAOT'
       testRunTitle: 'Linux (NativeAOT) Skia Runtime Tests'
       testResultLabel: '-nativeaot'
@@ -428,7 +427,6 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_NativeAOT_WebGpu'
       renderer: 'WebGPU'
       testRunTitle: 'Linux (NativeAOT) WebGPU Runtime Tests'
@@ -446,7 +444,6 @@ stages:
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_NativeAOT_Framebuffer'
       hostLabel: 'Framebuffer '
       testRunTitle: 'Linux Framebuffer (NativeAOT) Skia Runtime Tests'
@@ -465,7 +462,6 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
       useWeston: 'true'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_NativeAOT_Wayland'
       hostLabel: 'Wayland '
       testRunTitle: 'Linux Wayland (NativeAOT) Skia Runtime Tests'
