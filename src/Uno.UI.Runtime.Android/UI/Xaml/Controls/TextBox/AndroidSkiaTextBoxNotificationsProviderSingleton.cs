@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Uno.Foundation.Logging;
+using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Controls.Extensions;
 
 namespace Uno.UI.Runtime.Android;
@@ -104,7 +105,7 @@ internal sealed class AndroidSkiaTextBoxNotificationsProviderSingleton : ITextBo
 			UpdateLayoutUpdatedSubscription();
 		}
 
-		ReportVisibility(textBox, IsEffectivelyVisible(textBox));
+		ReportVisibility(textBox, AutofillLoginForm.IsEffectivelyVisible(textBox));
 	}
 
 	public void OnLeaveVisualTree(TextBoxCore textBox)
@@ -160,10 +161,6 @@ internal sealed class AndroidSkiaTextBoxNotificationsProviderSingleton : ITextBo
 		return textBoxes;
 	}
 
-	// Collapsed itself or through an ancestor. The fields of a page navigated away from become Gone by unloading, not through this.
-	internal static bool IsEffectivelyVisible(TextBoxCore textBox)
-		=> textBox.Owner.Visibility == Visibility.Visible && textBox.Owner.AreAllAncestorsVisible();
-
 	private void ReportVisibility(TextBoxCore textBox, bool isVisible)
 	{
 		var id = GetVirtualId(textBox);
@@ -188,7 +185,7 @@ internal sealed class AndroidSkiaTextBoxNotificationsProviderSingleton : ITextBo
 	{
 		foreach (var textBox in GetLiveTextBoxes())
 		{
-			ReportVisibility(textBox, IsEffectivelyVisible(textBox));
+			ReportVisibility(textBox, AutofillLoginForm.IsEffectivelyVisible(textBox));
 		}
 	}
 
