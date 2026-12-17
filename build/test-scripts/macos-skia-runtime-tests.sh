@@ -55,10 +55,27 @@ export NSZombieEnabled=YES
 ## symbolized AppKit/Foundation frames and the faulting address, so collect it when the app dies.
 CRASH_REPORTS_MARKER=$(mktemp)
 
+## A hung app otherwise sits silent until the job timeout cancels it, with no stacks and no results.
+## The watchdog captures stacks once no test has started for a while, then terminates the app.
+FAILURE_RESULTS_DIR=$BUILD_SOURCESDIRECTORY/build/uitests-failure-results
+APP_LOG=$FAILURE_RESULTS_DIR/runtime-tests-console${UNO_TEST_RESULT_LABEL}.log
+## A job retry downloads the previous attempt's failure artifact into the same folder.
+rm -f "$FAILURE_RESULTS_DIR/stalled-test.txt"
+
 set +e
-dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE
+dotnet SamplesApp.dll --runtime-tests=$TEST_RESULTS_FILE > >(tee "$APP_LOG") 2>&1 &
+APP_PID=$!
+bash $BUILD_SOURCESDIRECTORY/build/test-scripts/stall-watchdog.sh "$APP_LOG" "$FAILURE_RESULTS_DIR" "$APP_PID" &
+WATCHDOG_PID=$!
+wait $APP_PID
 APP_EXIT_CODE=$?
+kill $WATCHDOG_PID 2>/dev/null
+wait $WATCHDOG_PID 2>/dev/null
 set -e
+
+if [ -f "$FAILURE_RESULTS_DIR/stalled-test.txt" ]; then
+	(set +x; echo "##vso[task.logissue type=error]UNOBLD015: The runtime tests hung in $(cat "$FAILURE_RESULTS_DIR/stalled-test.txt") and were terminated. Stacks are in the runtime-tests-desktop-skia-macos${UNO_TEST_RESULT_LABEL}-failures artifact (stall-*/).")
+fi
 
 if [ $APP_EXIT_CODE -ne 0 ]; then
 	echo "SamplesApp exited with code $APP_EXIT_CODE, collecting macOS crash reports"
