@@ -1754,6 +1754,7 @@ namespace Windows.UI.Tests.Enterprise
 			UIElement overflowContentRoot = null;
 
 			await RunOnUIThread(() => overflowContentRoot = TreeHelper.GetVisualChildByNameFromOpenPopups("OverflowContentRoot", commandBar));
+			VERIFY_IS_NOT_NULL(overflowContentRoot);
 			await WindowHelper.WaitForIdle();
 
 			Rect commandBarBounds = await ControlHelper.GetBounds(commandBar);
