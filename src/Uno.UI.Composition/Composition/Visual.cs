@@ -14,6 +14,8 @@ namespace Microsoft.UI.Composition
 	{
 		private Vector2 _size;
 		private Vector3 _offset;
+		private Vector2 _relativeSizeAdjustment;
+		private Vector3 _relativeOffsetAdjustment;
 		private Vector3 _arrangeOffset;
 		private Vector3 _scale = new Vector3(1, 1, 1);
 		private Vector3 _centerPoint;
@@ -179,6 +181,26 @@ namespace Microsoft.UI.Composition
 
 		partial void OnSizeChanged(Vector2 value);
 
+		public Vector2 RelativeSizeAdjustment
+		{
+			get => _relativeSizeAdjustment;
+			set
+			{
+				if (SetProperty(ref _relativeSizeAdjustment, value))
+				{
+					OnRelativeSizeAdjustmentChanged();
+				}
+			}
+		}
+
+		partial void OnRelativeSizeAdjustmentChanged();
+
+		public Vector3 RelativeOffsetAdjustment
+		{
+			get => _relativeOffsetAdjustment;
+			set => SetProperty(ref _relativeOffsetAdjustment, value);
+		}
+
 		public float Opacity
 		{
 			get => _opacity;
@@ -221,6 +243,10 @@ namespace Microsoft.UI.Composition
 				_parent = value;
 #if __SKIA__
 				SetMatrixDirty();
+				if (_relativeSizeAdjustment != Vector2.Zero)
+				{
+					OnRelativeSizeAdjustmentChanged();
+				}
 				SetAsNativeHostVisual(value?.IsNativeHostVisual ?? false, inherited: true);
 #endif
 			}
@@ -234,7 +260,7 @@ namespace Microsoft.UI.Composition
 
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 		{
-			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint));
+			Compositor.InvalidateRender(this, translationOnly: propertyName is nameof(Offset) or nameof(ArrangeOffset) or nameof(AnchorPoint) or nameof(RelativeOffsetAdjustment));
 #if __SKIA__
 			if (propertyName == nameof(Opacity))
 			{
@@ -297,6 +323,14 @@ namespace Microsoft.UI.Composition
 			{
 				return GetVector2(subPropertyName, Size);
 			}
+			else if (propertyName.Equals(nameof(RelativeSizeAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector2(subPropertyName, RelativeSizeAdjustment);
+			}
+			else if (propertyName.Equals(nameof(RelativeOffsetAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				return GetVector3(subPropertyName, RelativeOffsetAdjustment);
+			}
 			else if (propertyName.Equals(nameof(TransformMatrix), StringComparison.OrdinalIgnoreCase))
 			{
 				return GetMatrix4x4(subPropertyName, TransformMatrix);
@@ -357,6 +391,14 @@ namespace Microsoft.UI.Composition
 			else if (propertyName.Equals(nameof(Size), StringComparison.OrdinalIgnoreCase))
 			{
 				Size = UpdateVector2(subPropertyName, Size, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(RelativeSizeAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				RelativeSizeAdjustment = UpdateVector2(subPropertyName, RelativeSizeAdjustment, propertyValue);
+			}
+			else if (propertyName.Equals(nameof(RelativeOffsetAdjustment), StringComparison.OrdinalIgnoreCase))
+			{
+				RelativeOffsetAdjustment = UpdateVector3(subPropertyName, RelativeOffsetAdjustment, propertyValue);
 			}
 			else if (propertyName.Equals(nameof(TransformMatrix), StringComparison.OrdinalIgnoreCase))
 			{
