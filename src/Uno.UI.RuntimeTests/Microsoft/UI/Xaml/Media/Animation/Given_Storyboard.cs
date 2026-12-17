@@ -240,6 +240,41 @@ public class Given_Storyboard
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
+	[DataRow(FillBehavior.HoldEnd)]
+	[DataRow(FillBehavior.Stop)]
+	public async Task When_Paused_Storyboard_SkipToFill(FillBehavior fillBehavior)
+	{
+		var (target, storyboard) = await CreateFillingChildrenStoryboard(fillBehavior, TimeSpan.FromSeconds(30));
+		var completedCount = 0;
+		storyboard.Completed += (s, e) => completedCount++;
+
+		try
+		{
+			storyboard.Begin();
+			// WinUI sometimes ignores SkipToFill on a storyboard paused on its first frames.
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(target.Width - 154) < 0.001 && target.Opacity < 0.99, AnimationTimeoutMS);
+			storyboard.Pause();
+			await TestServices.WindowHelper.WaitForIdle();
+
+			storyboard.SkipToFill();
+			await TestServices.WindowHelper.WaitFor(() => completedCount > 0);
+			await TestServices.WindowHelper.WaitForIdle();
+			AssertEndState((target.Width, target.Opacity, storyboard.GetCurrentState()), fillBehavior);
+
+			// There is nothing left to resume.
+			storyboard.Resume();
+			await TestServices.WindowHelper.WaitForIdle();
+			AssertEndState((target.Width, target.Opacity, storyboard.GetCurrentState()), fillBehavior);
+			Assert.AreEqual(1, completedCount);
+		}
+		finally
+		{
+			storyboard.Stop();
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/22633")]
 	public async Task When_Storyboard_FillBehavior_Stop_Restarted_From_Completed()
 	{
 		var (target, storyboard) = await CreateFillingChildrenStoryboard(FillBehavior.Stop);

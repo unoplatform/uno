@@ -213,7 +213,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
-			if (_hasScheduledCompletion)
+			if (_hasScheduledCompletion || State != TimelineState.Paused)
 			{
 				return;
 			}
@@ -464,7 +464,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				}
 
 				_runVersion++;
-				if (State == TimelineState.Active)
+				// SkipToFill also ends a paused storyboard.
+				if (State is TimelineState.Active or TimelineState.Paused)
 				{
 					if (FillBehavior == FillBehavior.Stop)
 					{
