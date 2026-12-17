@@ -35,7 +35,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private readonly Stopwatch _activeDuration = new Stopwatch();
 		private int _replayCount = 1;
 		private int _runningChildren;
-		private bool _hasFillingChildren;
 		private bool _hasScheduledCompletion;
 
 		// Changes whenever a run begins or ends, so a loop over the children can tell that its run is over.
@@ -127,7 +126,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 			_runVersion++;
 			State = TimelineState.Active;
-			_hasFillingChildren = false;
 			_replayCount = 1;
 			_activeDuration.Restart();
 
@@ -156,15 +154,15 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
 				{
 					_hasScheduledCompletion = false;
-					if (State == TimelineState.Stopped)
+					if (State != TimelineState.Active)
 					{
-						// If the storyboard was force-stopped,
-						// we don't stop again and don't trigger Completed.
+						// If the storyboard was force-stopped, or already completed by an earlier Begin,
+						// we don't end it again and don't trigger Completed.
 						return;
 					}
 
 					// No children, so we complete immediately
-					State = TimelineState.Stopped;
+					State = FillBehavior == FillBehavior.Stop ? TimelineState.Stopped : TimelineState.Filling;
 					OnCompleted();
 				});
 			}
@@ -189,7 +187,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 			_runVersion++;
 			State = TimelineState.Stopped;
-			_hasFillingChildren = false;
 
 			if (Children != null)
 			{
@@ -384,7 +381,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		internal void Deactivate()
 		{
 			State = TimelineState.Stopped;
-			_hasFillingChildren = false;
 
 			if (Children != null)
 			{
@@ -458,7 +454,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			DisposeChildRegistrations(child);
 
 			Interlocked.Decrement(ref _runningChildren);
-			_hasFillingChildren |= (child.FillBehavior != FillBehavior.Stop);
 
 			if (_runningChildren == 0)
 			{
@@ -479,7 +474,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					}
 					else
 					{
-						State = _hasFillingChildren ? TimelineState.Filling : TimelineState.Stopped;
+						State = TimelineState.Filling;
 					}
 				}
 

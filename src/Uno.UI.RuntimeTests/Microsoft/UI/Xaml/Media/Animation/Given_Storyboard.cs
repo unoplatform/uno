@@ -189,11 +189,9 @@ public class Given_Storyboard
 
 			Assert.AreEqual(double.NaN, target.Width);
 			Assert.AreEqual(1, target.Opacity);
-			if (outerFillBehavior == FillBehavior.Stop)
-			{
-				// TODO Uno: a HoldEnd storyboard whose children all stopped ends as Stopped, and as Filling on WinUI.
-				Assert.AreEqual(ClockState.Stopped, outer.GetCurrentState());
-			}
+
+			// The state only depends on the storyboard's own FillBehavior, even when no child holds a value.
+			Assert.AreEqual(outerFillBehavior == FillBehavior.Stop ? ClockState.Stopped : ClockState.Filling, outer.GetCurrentState());
 		}
 		finally
 		{
@@ -721,24 +719,40 @@ public class Given_Storyboard
 		await TestServices.WindowHelper.WaitFor(() => completed);
 	}
 
-	// An empty Storyboard completes to ClockState.Stopped in Uno, whereas native WinUI's default
-	// FillBehavior.HoldEnd leaves the clock in ClockState.Filling, so the final-state assertion is Uno-only.
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
-	public async Task When_UsingCompletedCallback()
+	[DataRow(FillBehavior.HoldEnd, ClockState.Filling)]
+	[DataRow(FillBehavior.Stop, ClockState.Stopped)]
+	public async Task When_UsingCompletedCallback(FillBehavior fillBehavior, ClockState expectedState)
 	{
 		var completedCount = 0;
 		void OnCompleted(object sender, object e) => completedCount++;
 
-		var sut = new Storyboard();
+		var sut = new Storyboard { FillBehavior = fillBehavior };
 		sut.Completed += OnCompleted;
 
 		Assert.AreEqual(0, completedCount);
 		sut.Begin();
 
 		await TestServices.WindowHelper.WaitFor(() => completedCount == 1);
-		Assert.AreEqual(ClockState.Stopped, sut.GetCurrentState());
+		Assert.AreEqual(expectedState, sut.GetCurrentState());
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23409")]
+	public async Task When_Empty_Storyboard_Begun_Twice_Completes_Once()
+	{
+		var completedCount = 0;
+		var storyboard = new Storyboard();
+		storyboard.Completed += (s, e) => completedCount++;
+
+		storyboard.Begin();
+		storyboard.Begin();
+
+		await TestServices.WindowHelper.WaitFor(() => completedCount > 0);
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual(1, completedCount);
+		Assert.AreEqual(ClockState.Filling, storyboard.GetCurrentState());
 	}
 
 	[TestMethod]
