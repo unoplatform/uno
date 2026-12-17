@@ -10,9 +10,10 @@ namespace SampleControl.Presentation;
 /// <summary>What the main window really renders with, which can differ from what was requested when a backend falls back.</summary>
 internal static class RenderingInfo
 {
-	/// <summary>Null until the window has negotiated its renderer, which the browser does asynchronously.</summary>
+	// Through the window's root: at launch, its content is not always in the tree yet.
+	/// <summary>Null until the window has negotiated its renderer, which Android does after launch.</summary>
 	public static GraphicsDescription? Current
-		=> TestServices.WindowHelper.CurrentTestWindow?.Content?.XamlRoot?.VisualTree.RootElement?.Visual.CompositionTarget?.Renderer is { } renderer
+		=> TestServices.WindowHelper.CurrentTestWindow?.RootElement?.Visual.CompositionTarget?.Renderer is { } renderer
 			? GraphicsRegistry.GetDescription(renderer)
 			: null;
 
