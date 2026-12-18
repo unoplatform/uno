@@ -958,6 +958,50 @@ namespace Microsoft.UI.Xaml
 			=> _values.Keys.Select(k => ConvertKey(k)).ToList();
 
 		/// <summary>
+		/// Lists the methods that create the lazy entries of this dictionary, its merged dictionaries and its theme
+		/// dictionaries, without running them. Lets a design-time tool compile them before they are first needed.
+		/// A theme dictionary or an <c>x:Key</c>'d nested dictionary that is still lazy, as the XAML generator emits them,
+		/// contributes only the initializer that creates it: its contents are not listed until it is created, so the
+		/// inactive theme's resources are usually missing.
+		/// Call it on the UI thread: the dictionaries are not safe to enumerate while another thread creates an entry.
+		/// Only the returned methods may be used from other threads.
+		/// </summary>
+		/// <returns>Each initializer method once.</returns>
+		internal IReadOnlyCollection<global::System.Reflection.MethodInfo> GetLazyInitializerMethods()
+		{
+			var methods = new HashSet<global::System.Reflection.MethodInfo>();
+			CollectLazyInitializerMethods(methods, new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance));
+			return methods;
+		}
+
+		private void CollectLazyInitializerMethods(HashSet<global::System.Reflection.MethodInfo> methods, HashSet<ResourceDictionary> visited)
+		{
+			if (!visited.Add(this))
+			{
+				return;
+			}
+
+			foreach (var pair in _values)
+			{
+				if (pair.Value is LazyInitializer lazy)
+				{
+					methods.Add(lazy.Initializer.Target is WeakResourceInitializer weak ? weak.InitializerMethod : lazy.Initializer.Method);
+				}
+				else if (pair.Value is ResourceDictionary nested)
+				{
+					nested.CollectLazyInitializerMethods(methods, visited);
+				}
+			}
+
+			foreach (var merged in _mergedDictionaries)
+			{
+				merged?.CollectLazyInitializerMethods(methods, visited);
+			}
+
+			_themeDictionaries?.CollectLazyInitializerMethods(methods, visited);
+		}
+
+		/// <summary>
 		/// Enumerates key-value pairs without materializing lazy entries.
 		/// Lazy or alias entries are resolved transiently (the resolved value is returned
 		/// but NOT stored back to the dictionary, preserving theme-aware re-resolution).
