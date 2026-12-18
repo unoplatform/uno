@@ -1446,6 +1446,9 @@ public class Given_ElementAlreadyChild
 		protected override bool IsItemItsOwnContainerOverride(object item) => false;
 	}
 
+	private static DataTemplate TextTemplate()
+		=> (DataTemplate)XamlReader.Load("<DataTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><TextBlock Text='{Binding}' /></DataTemplate>");
+
 	private sealed class ValueHolder : System.ComponentModel.INotifyPropertyChanged
 	{
 		private object? _value;
@@ -1582,19 +1585,45 @@ public class Given_ElementAlreadyChild
 
 	// New containers for the same elements, while the selection box shows one of them.
 	[TestMethod]
-	public Task When_A_ComboBox_Gets_Its_Element_Items_Again() => ComboBoxGetsItsElementsAgain(throughDisplayMemberPath: false);
-
-	// The same with the elements reached through DisplayMemberPath. Uno-only: WinUI shows the path's value through a
-	// template and never places the element (measured).
-	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
-	public Task When_A_ComboBox_Gets_Its_DisplayMemberPath_Elements_Again() => ComboBoxGetsItsElementsAgain(throughDisplayMemberPath: true);
-
-	private static async Task ComboBoxGetsItsElementsAgain(bool throughDisplayMemberPath)
+	public async Task When_A_ComboBox_Gets_Its_Element_Items_Again()
 	{
 		var elements = Enumerable.Range(0, 3).Select(i => B("c" + i)).ToArray();
-		var items = throughDisplayMemberPath ? elements.Select(e => (object)new ValueHolder { Value = e }).ToArray() : elements;
-		var comboBox = new ComboBox { ItemsSource = items, DisplayMemberPath = throughDisplayMemberPath ? nameof(ValueHolder.Value) : "" };
+		var comboBox = new ComboBox { ItemsSource = elements };
+		await Host(comboBox);
+
+		try
+		{
+			comboBox.IsDropDownOpen = true;
+			await WindowHelper.WaitForIdle();
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+			comboBox.SelectedIndex = 1;
+			await WindowHelper.WaitForIdle();
+
+			comboBox.ItemsSource = elements.ToArray();
+			comboBox.SelectedIndex = 1;
+			await WindowHelper.WaitFor(() => elements[1].IsLoaded && IsInside(elements[1], comboBox), message: "The selected element is not in the selection box");
+
+			comboBox.IsDropDownOpen = true;
+			await WaitForEachInItsItem(comboBox, elements);
+		}
+		finally
+		{
+			comboBox.IsDropDownOpen = false;
+			await WindowHelper.WaitForIdle();
+		}
+	}
+
+	// The same with the elements reached through DisplayMemberPath beside an item template, the one case where the box
+	// still gets the element as its content: the item lets go of it while the box holds it and gets it back on opening.
+	// Uno-only: WinUI rejects an item template beside the path (ItemsControl::PrepareContainerForItemOverrideImpl).
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_A_ComboBox_Gets_Its_DisplayMemberPath_Elements_Again()
+	{
+		var elements = Enumerable.Range(0, 3).Select(i => B("c" + i)).ToArray();
+		var items = elements.Select(e => new ValueHolder { Value = e }).ToArray();
+		var comboBox = new ComboBox { ItemsSource = items, DisplayMemberPath = nameof(ValueHolder.Value), ItemTemplate = TextTemplate() };
 		await Host(comboBox);
 
 		try
@@ -1608,10 +1637,23 @@ public class Given_ElementAlreadyChild
 
 			comboBox.ItemsSource = items.ToArray();
 			comboBox.SelectedIndex = 1;
-			await WindowHelper.WaitFor(() => elements[1].IsLoaded && IsInside(elements[1], comboBox), message: "The selected element is not in the selection box");
+			var box = FindDescendant<ContentPresenter>(comboBox, "ContentPresenter")!;
+			await WindowHelper.WaitFor(() => ReferenceEquals(box.Content, elements[1]), message: "The selection box doesn't hold the selected element");
+			if (comboBox.ContainerFromItem(items[1]) is ComboBoxItem selected)
+			{
+				Assert.IsNull(selected.Content, "The selected item still holds the element the box holds");
+			}
 
 			comboBox.IsDropDownOpen = true;
-			await WaitForEachInItsItem(comboBox, elements, items);
+			await WindowHelper.WaitFor(
+				() => items.Select((item, i) => comboBox.ContainerFromItem(item) is ComboBoxItem container && ReferenceEquals(container.Content, elements[i])).All(b => b),
+				timeoutMS: 3000,
+				message: "An item doesn't hold its element");
+			Assert.IsFalse(ReferenceEquals(box.Content, elements[1]), "The selection box still holds the element while the drop-down is open");
+			foreach (var element in elements)
+			{
+				Assert.IsNull(VisualTreeHelper.GetParent(element), $"{element.Name} was placed although the item template shows it");
+			}
 		}
 		finally
 		{
@@ -1620,9 +1662,10 @@ public class Given_ElementAlreadyChild
 		}
 	}
 
-	// An item whose DisplayMemberPath points at an element that already has a parent: its container stays empty, the
-	// element stays where it is, and the other containers are prepared. Uno-only: WinUI shows the path's value through a
-	// template and never places the element (measured).
+	// An item whose DisplayMemberPath points at an element that already has a parent, beside an item template (the case
+	// where the container still gets the path's value): its container stays empty, the element stays where it is, and the
+	// other containers are prepared. Uno-only: WinUI rejects an item template beside the path
+	// (ItemsControl::PrepareContainerForItemOverrideImpl); without one, the value is shown as text (Given_DisplayMemberPath).
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
@@ -1634,7 +1677,7 @@ public class Given_ElementAlreadyChild
 		var z = B("z");
 		var q = new StackPanel { Name = "q", Children = { x } };
 		var items = new ObservableCollection<ValueHolder>();
-		var list = new ListView { Height = 200, DisplayMemberPath = nameof(ValueHolder.Value), ItemsSource = items };
+		var list = new ListView { Height = 200, DisplayMemberPath = nameof(ValueHolder.Value), ItemTemplate = TextTemplate(), ItemsSource = items };
 		if (!afterLoad)
 		{
 			items.Add(new ValueHolder { Value = x });
@@ -1648,9 +1691,8 @@ public class Given_ElementAlreadyChild
 			items.Add(new ValueHolder { Value = z });
 		}
 
-		await WindowHelper.WaitFor(() => z.IsLoaded, timeoutMS: 3000, message: "The item after the rejected one is not shown");
+		await WindowHelper.WaitFor(() => ReferenceEquals((list.ContainerFromIndex(1) as ContentControl)?.Content, z), timeoutMS: 3000, message: "The item after the rejected one is not prepared");
 
-		Assert.IsTrue(IsInside(z, (UIElement)list.ContainerFromIndex(1)), "The second item's container doesn't show its element");
 		Assert.IsNull(((ContentControl)list.ContainerFromIndex(0)).Content);
 		AssertChildren(q, x);
 		AssertParent(q, x);
@@ -1837,11 +1879,10 @@ public class Given_ElementAlreadyChild
 	}
 
 	// Each element is shown by its own drop-down item, not by the selection box.
-	private static async Task WaitForEachInItsItem(ComboBox comboBox, FrameworkElement[] elements, object[]? items = null)
+	private static async Task WaitForEachInItsItem(ComboBox comboBox, FrameworkElement[] elements)
 	{
 		await WindowHelper.WaitFor(
-			() => elements.Select((element, i) => (element, item: items?[i] ?? element))
-				.All(e => e.element.IsLoaded && comboBox.ContainerFromItem(e.item) is ComboBoxItem container && IsInside(e.element, container)),
+			() => elements.All(element => element.IsLoaded && comboBox.ContainerFromItem(element) is ComboBoxItem container && IsInside(element, container)),
 			timeoutMS: 3000,
 			message: "An item is not shown by its drop-down item");
 		foreach (var element in elements)
