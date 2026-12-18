@@ -276,7 +276,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		float BaselineOffset,
 		bool Outline);
 
-	private record struct Line(int start, int end, LinkedListNode<Cluster> clusterStart, LinkedListNode<Cluster> clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false);
+	private record struct Line(int start, int end, LinkedListNode<Cluster> clusterStart, LinkedListNode<Cluster> clusterLast, float width, float widthWithoutTrailingSpaces, float lineHeight, float baselineOffset, TextAlignment? textAlignment = null, bool hasEllipsis = false, ParagraphLayoutInfo? paragraphLayout = null, bool isFirstLineOfParagraph = false, bool isLastLineOfParagraph = false, int ellipsisHit = -1);
 	internal readonly record struct TextDecorationDrawInfo(float X1, float X2, float Y, float Thickness, float FontSize, Color Color, global::Microsoft.UI.Text.UnderlineType Style);
 
 	// Positioned glyph in pixel space (offsets/advance already scaled by IFont.Shape).
@@ -995,6 +995,9 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 				{
 					var trimPoint = enumerator.Current;
 					hasMore = enumerator.MoveNext();
+					// Where the words are cut, after any whitespace moved behind the ellipsis below: a hit on the ellipsis lands
+					// on the first word it hides, or with character trimming on the first character, as in a WinUI Run.
+					var wordCut = trimPoint.Value.end;
 
 					// don't add ellipsis after white space, include the whitespace in the trimmed-out portion instead
 					while (trimPoint.Value is { containsOnlyWhitespace: true, containsTab: false } && trimPoint.Value.start > line.start)
@@ -1095,7 +1098,7 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 							-1,
 							-1);
 						var ellipsisNode = trimPoint.List!.AddAfter(trimPoint, ellipsisCluster);
-						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end };
+						lines[lineIndex] = line = line with { clusterLast = ellipsisNode, widthWithoutTrailingSpaces = lineWidth + ellipsisWidth, width = lineWidth + ellipsisWidth, hasEllipsis = true, end = ellipsisCluster.end, ellipsisHit = textTrimming is TextTrimming.WordEllipsis ? Math.Clamp(wordCut, ellipsisCluster.start, ellipsisCluster.end) : ellipsisCluster.start };
 						break;
 					}
 
@@ -3927,7 +3930,8 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		{
 			kind |= TextGeometryPositionKind.RightToLeft;
 		}
-		if (logicalOffset == 0)
+		// Only the ellipsis is built without a run.
+		if (logicalOffset == 0 || (cluster.runIndex < 0 && logicalOffset < clusterLength && GetHiddenCaretStop(index, cluster).start == index))
 		{
 			kind |= TextGeometryPositionKind.LeadingEdge;
 		}
@@ -3940,6 +3944,21 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 			characterRect,
 			new Rect(caretX, characterRect.Y, 0, characterRect.Height),
 			kind);
+	}
+
+	// The ellipsis replaces the clusters of the characters it hides.
+	private static bool IsEllipsis(Line line, Cluster cluster) => line.hasEllipsis && cluster.runIndex < 0;
+
+	// A character hidden by the ellipsis has no cluster left, so each one is a caret stop of its own, a surrogate pair or a
+	// CRLF one stop, as WinUI's DWrite clusters stay under its trimming sign.
+	private (int start, int end) GetHiddenCaretStop(int index, Cluster ellipsis)
+	{
+		var start = index > ellipsis.start && IsInsidePair(_text, index) ? index - 1 : index;
+		return (start, Math.Min(ellipsis.end, start + (IsInsidePair(_text, start + 1) ? 2 : 1)));
+
+		static bool IsInsidePair(string text, int i)
+			=> i > 0 && i < text.Length
+				&& ((char.IsHighSurrogate(text[i - 1]) && char.IsLowSurrogate(text[i])) || (text[i - 1] == '\r' && text[i] == '\n'));
 	}
 
 	private LinkedListNode<Cluster> GetClusterAt(int index)
@@ -4129,6 +4148,11 @@ internal readonly partial struct UnicodeText : IParsedText, ITextLayoutReader
 		}
 
 		var cluster = prefixSummedWidths[clusterIndex].cluster.Value;
+		if (IsEllipsis(line, cluster))
+		{
+			return line.ellipsisHit;
+		}
+
 		var right = prefixSummedWidths[clusterIndex].sumUntilAfterCluster;
 		var left = right - cluster.width;
 		var closerToLeftEdge = p.X - GetAlignmentOffsetForLine(line) - left < right - (p.X - GetAlignmentOffsetForLine(line));
