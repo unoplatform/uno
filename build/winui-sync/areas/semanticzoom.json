@@ -26,7 +26,7 @@
   "uno": {
     "sources": [
       "src/Uno.UI/UI/Xaml/Controls/SemanticZoom",
-      "src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewBase.SemanticZoomInformation.mux.cs",
+      "src/Uno.UI/UI/Xaml/Controls/ListViewBase/ListViewBase_SemanticZoomInformation.partial.mux.cs",
       "src/Uno.UI/UI/Xaml/Automation/Peers/SemanticZoomAutomationPeer.cs",
       "src/Uno.UI/UI/Xaml/Automation/Peers/SemanticZoomAutomationPeer.partial.mux.cs",
       "src/Uno.UI/UI/Xaml/Automation/Peers/SemanticZoomAutomationPeer.Properties.cs"

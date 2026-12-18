@@ -5,7 +5,6 @@
 
 
 #nullable enable
-#pragma warning disable IDE0051 // Ported 1:1; some callers are not ported yet.
 
 using System;
 using System.Collections.Generic;
@@ -18,19 +17,25 @@ using Windows.Foundation.Collections;
 
 namespace Microsoft.UI.Xaml.Controls;
 
-// TODO Uno: SemanticZoom is not implemented, so the bodies below stay in place but do not compile.
 public partial class ListViewBase
 {
 	// Prepare the view for a zoom transition.
 	public void InitializeViewChange()
 	{
-#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 		SemanticZoom? spSemanticZoomOwner;
 
 		// block scrollbars from showing during sezo operation
 		if (m_tpScrollViewer is not null)
 		{
+#if !HAS_UNO
+			// TODO Uno: ScrollViewer has no BlockIndicatorsFromShowing.
 			m_tpScrollViewer.BlockIndicatorsFromShowing();
+#else
+			// TODO Uno specific: Block the indicators of the ScrollViewer's scroll bars directly, which is what
+			// BlockIndicatorsFromShowing does besides going to the NoIndicator state.
+			m_tpScrollViewer.ElementHorizontalScrollBar?.BlockIndicatorFromShowing();
+			m_tpScrollViewer.ElementVerticalScrollBar?.BlockIndicatorFromShowing();
+#endif
 		}
 
 		// need to precalculate the focusstate our item is going to be in
@@ -53,19 +58,23 @@ public partial class ListViewBase
 					FocusState.Pointer;
 			}
 		}
-#endif
 	}
 
 	// Cleanup the view after a zoom transition.
 	public void CompleteViewChange()
 	{
-#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 		// unblock scrollbars from showing during sezo operation
 		if (m_tpScrollViewer is not null)
 		{
+#if !HAS_UNO
+			// TODO Uno: ScrollViewer has no ResetBlockIndicatorsFromShowing.
 			m_tpScrollViewer.ResetBlockIndicatorsFromShowing();
-		}
+#else
+			// TODO Uno specific: Unblock the indicators of the ScrollViewer's scroll bars directly (see InitializeViewChange).
+			m_tpScrollViewer.ElementHorizontalScrollBar?.ResetBlockIndicatorFromShowing();
+			m_tpScrollViewer.ElementVerticalScrollBar?.ResetBlockIndicatorFromShowing();
 #endif
+		}
 	}
 
 	// Forces content to scroll until the coordinate space of the SemanticZoomLocation is
@@ -73,7 +82,7 @@ public partial class ListViewBase
 	public void MakeVisible(
 		SemanticZoomLocation item)
 	{
-#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
+		ArgumentNullException.ThrowIfNull(item);
 		object? spItem;
 		SemanticZoomLocation spSemanticLocation = item;
 		bool isJumpListEnabled = false;
@@ -119,7 +128,7 @@ public partial class ListViewBase
 					}
 
 					// whether spItem is a group or an actual item, this should work
-					ScrollIntoViewWithAlignment(spItem, alignment);
+					ScrollIntoView(spItem, alignment);
 					UpdateLayout(); // need to flush layout to get the container into view
 
 					// let's get the position relative to the root
@@ -136,7 +145,8 @@ public partial class ListViewBase
 						uint index = 0;
 
 						// Get the index of the corresponding item
-						found = spItems.IndexOf(spItem, out index);
+						index = (uint)spItems.IndexOf(spItem);
+						found = (int)index >= 0;
 
 						if (found)
 						{
@@ -229,21 +239,44 @@ public partial class ListViewBase
 																			viewportHeight - destinationContainerLocation.Y - height));
 								if (shouldScrollHorizontally)
 								{
+#if !HAS_UNO
+									// TODO Uno: ScrollViewer has no GetPixelHorizontalOffset; its offsets are already in pixels.
 									originalOffset = m_tpScrollViewer.GetPixelHorizontalOffset();
+#else
+									originalOffset = m_tpScrollViewer.HorizontalOffset;
+#endif
 								}
 								else
 								{
+#if !HAS_UNO
+									// TODO Uno: ScrollViewer has no GetPixelVerticalOffset; its offsets are already in pixels.
 									originalOffset = m_tpScrollViewer.GetPixelVerticalOffset();
+#else
+									originalOffset = m_tpScrollViewer.VerticalOffset;
+#endif
 								}
 
 								// Note that ScrollByPixelDelta uses the 2nd argument for non-logical scrolling scenarios (say, with StackPanels), while
 								// it uses the 3d argument for logical scrolling scenarios.
 								// Both the 2nd and 3rd arguments need to be expressed in pixels.
+#if !HAS_UNO
+								// TODO Uno: ScrollViewer has no ScrollByPixelDelta.
 								m_tpScrollViewer.ScrollByPixelDelta(
 									shouldScrollHorizontally,
 									originalOffset - amountToScroll,
 									-1 * amountToScroll,
 									false /*isDManipInput*/);
+#else
+								// TODO Uno specific: Uno's ScrollViewer never scrolls logically, so the 2nd argument (the new pixel offset) applies.
+								if (shouldScrollHorizontally)
+								{
+									m_tpScrollViewer.ScrollToHorizontalOffset(originalOffset - amountToScroll);
+								}
+								else
+								{
+									m_tpScrollViewer.ScrollToVerticalOffset(originalOffset - amountToScroll);
+								}
+#endif
 
 								// setup for next iteration
 								if (shouldScrollHorizontally)
@@ -293,7 +326,7 @@ public partial class ListViewBase
 						spPanel = ItemsPanelRoot;
 						if (spPanel is not null)
 						{
-							ScrollIntoViewWithAlignment(scrollToItem, m_deferredAlignment);
+							ScrollIntoView(scrollToItem, m_deferredAlignment);
 						}
 					}
 				},
@@ -301,7 +334,6 @@ public partial class ListViewBase
 				DeferPoint.ItemsHostAvailable);
 			}
 		}
-#endif
 	}
 
 	// When this ListViewBase is the active view and we're changing to the other
@@ -317,7 +349,8 @@ public partial class ListViewBase
 		SemanticZoomLocation source,
 		SemanticZoomLocation destination)
 	{
-#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(destination);
 		try
 		{
 			object? spItem = null;
@@ -348,6 +381,7 @@ public partial class ListViewBase
 						spItemsHost = ItemsPanelRoot;
 						if (spItemsHost is null)
 						{
+							// IFCCHECK(spItemsHost): fails the whole view change, as SemanticZoom::ChangeViews calls this through IFC.
 							throw new InvalidOperationException();
 						}
 						spItemsHostAsItemLookupPanel = spItemsHost as IItemLookupPanel;
@@ -361,7 +395,7 @@ public partial class ListViewBase
 						if (spItemsHostAsItemLookupPanel is not null)
 						{
 							bool isViewGrouping = false;
-							ElementInfo elementInfo = new(-1, false);
+							Primitives.ElementInfo elementInfo = new() { m_childIndex = -1, m_childIsHeader = false };
 
 							elementInfo = spItemsHostAsItemLookupPanel.GetClosestElementInfo(zoomPointToFirstPanel);
 							sourceIndex = elementInfo.m_childIndex;
@@ -375,7 +409,7 @@ public partial class ListViewBase
 								// instead of an actual item.
 
 								ICollectionView? spCollectionView;
-								spCollectionView = CollectionView;
+								spCollectionView = ((IGeneratorHost)this).CollectionView;
 								if (spCollectionView is not null)
 								{
 									IObservableVector<object>? spGroups;
@@ -413,7 +447,7 @@ public partial class ListViewBase
 									if (spGroupItem is not null)
 									{
 										ItemsControl? spItemsControl;
-										ElementInfo innerElementInfo = new(-1, false);
+										Primitives.ElementInfo innerElementInfo = new() { m_childIndex = -1, m_childIsHeader = false };
 										spItemsControl = spGroupItem.GetTemplatedItemsControl();
 										if (spItemsControl is not null)
 										{
@@ -469,7 +503,8 @@ public partial class ListViewBase
 
 														// use inner information
 														spItem = spInnerItems[innerElementInfo.m_childIndex];
-														found = spItems.IndexOf(spItem, out i);
+														i = (uint)spItems.IndexOf(spItem);
+														found = (int)i >= 0;
 														// assign the actual sourceIndex as it is within the outer collection
 														sourceIndex = (int)(uint)i;
 														// clear out the container since we should try and find a new container
@@ -479,11 +514,16 @@ public partial class ListViewBase
 													{
 														// fallback to the group. The sourceindex still points to the view property
 														// instead of an actual item.
-														ItemContainerGenerator spGenerator;
 														IList<object>? spView;
 
+#if !HAS_UNO
+														// TODO Uno: ItemContainerGenerator has no View; when grouping, that view is the collection groups.
+														ItemContainerGenerator spGenerator;
 														spGenerator = ItemContainerGenerator;
 														spView = spGenerator.View;
+#else
+														spView = ((IGeneratorHost)this).CollectionView?.CollectionGroups;
+#endif
 
 														if (spView is not null)
 														{
@@ -725,7 +765,6 @@ public partial class ListViewBase
 		{
 			m_tpSZRequestingItem = null;
 		}
-#endif
 	}
 
 	// Determines whether or not a SemanticZoom associated with this ListViewBase has
@@ -746,7 +785,6 @@ public partial class ListViewBase
 			}
 			else
 			{
-#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 				// Otherwise, get the ZoomedInView and see if it supports grouping
 				SemanticZoom spSemanticZoomOwner;
 				ISemanticZoomInformation? spJumpContent;
@@ -762,7 +800,6 @@ public partial class ListViewBase
 						pCanGroup = spItems.IsGrouping;
 					}
 				}
-#endif
 			}
 
 			return pCanGroup;
@@ -775,6 +812,8 @@ public partial class ListViewBase
 		SemanticZoomLocation source,
 		SemanticZoomLocation destination)
 	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(destination);
 		m_disableScrollingPlaceholders = true;
 	}
 
@@ -784,6 +823,8 @@ public partial class ListViewBase
 		SemanticZoomLocation source,
 		SemanticZoomLocation destination)
 	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(destination);
 	}
 
 	// Complete the change to make this ListViewBase the active view.
@@ -791,9 +832,10 @@ public partial class ListViewBase
 		SemanticZoomLocation source,
 		SemanticZoomLocation destination)
 	{
+		ArgumentNullException.ThrowIfNull(source);
+		ArgumentNullException.ThrowIfNull(destination);
 		try
 		{
-#if !HAS_UNO // TODO Uno: SemanticZoom is not implemented.
 			object? spItem;
 			bool hasFocus = false;
 			SemanticZoom? spSemanticZoomOwner;
@@ -819,7 +861,8 @@ public partial class ListViewBase
 
 					// Get the index of the corresponding item
 					spItems = Items;
-					found = spItems.IndexOf(spItem, out index);
+					index = (uint)spItems.IndexOf(spItem);
+					found = (int)index >= 0;
 
 					if (found)
 					{
@@ -895,7 +938,6 @@ public partial class ListViewBase
 					}
 				}
 			}
-#endif
 		}
 		finally
 		{
