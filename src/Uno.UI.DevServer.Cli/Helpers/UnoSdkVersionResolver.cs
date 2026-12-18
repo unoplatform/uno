@@ -397,6 +397,10 @@ internal static class UnoSdkVersionResolver
 		return null;
 	}
 
+	/// <summary>The Uno.Sdk <paramref name="projectPath"/> uses, if it can be read and uses one.</summary>
+	/// <param name="readError">Why the file can't be read, if it can't.</param>
+	public static UnoSdkProject? ReadUnoSdkProject(string projectPath, out string? readError) => ReadProject(projectPath, out _, out readError);
+
 	/// <summary>
 	/// The Uno.Sdk a project uses, in its <c>Sdk</c> attribute (<c>Uno.Sdk</c> or <c>Uno.Sdk/x.y.z</c>, one of a
 	/// semicolon-separated list) or in an <c>&lt;Sdk Name="Uno.Sdk" /&gt;</c> element, with the version it pins, if any.

@@ -2442,5 +2442,8 @@ public class Given_ProxyLifecycleManager
 			Interlocked.Increment(ref _callCount);
 			return [.. _solutions];
 		}
+
+		// Solutions are what these tests count: no project fallback.
+		public string[] FindProjectFiles(string directory, int maxDepth = 3) => [];
 	}
 }
