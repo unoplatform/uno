@@ -212,4 +212,257 @@ public class Given_CompositionAnimatableProperties
 		Assert.AreEqual(7f, brush.RightInsetScale);
 		Assert.AreEqual(8f, brush.BottomInsetScale);
 	}
+
+	// The tests below cover the read side (GetAnimatableProperty): an expression reading the property
+	// from a reference parameter, and a keyframe animation without a 0% keyframe, which starts from
+	// the property's current value.
+	private static float ReadScalar(Compositor compositor, CompositionObject source, string expression)
+	{
+		var result = compositor.CreatePropertySet();
+		result.InsertScalar("Result", 0);
+		var animation = compositor.CreateExpressionAnimation(expression);
+		animation.SetReferenceParameter("src", source);
+		result.StartAnimation("Result", animation);
+
+		try
+		{
+			result.TryGetScalar("Result", out var value);
+			return value;
+		}
+		finally
+		{
+			result.StopAnimation("Result");
+		}
+	}
+
+	private static Vector2 ReadVector2(Compositor compositor, CompositionObject source, string expression)
+	{
+		var result = compositor.CreatePropertySet();
+		result.InsertVector2("Result", Vector2.Zero);
+		var animation = compositor.CreateExpressionAnimation(expression);
+		animation.SetReferenceParameter("src", source);
+		result.StartAnimation("Result", animation);
+
+		try
+		{
+			result.TryGetVector2("Result", out var value);
+			return value;
+		}
+		finally
+		{
+			result.StopAnimation("Result");
+		}
+	}
+
+	private static Matrix3x2 ReadMatrix3x2(Compositor compositor, CompositionObject source, string expression)
+	{
+		var result = compositor.CreatePropertySet();
+		result.InsertMatrix3x2("Result", Matrix3x2.Identity);
+		var animation = compositor.CreateExpressionAnimation(expression);
+		animation.SetReferenceParameter("src", source);
+		result.StartAnimation("Result", animation);
+
+		try
+		{
+			result.TryGetMatrix3x2("Result", out var value);
+			return value;
+		}
+		finally
+		{
+			result.StopAnimation("Result");
+		}
+	}
+
+	// The animation target is a sub-property when "property" contains a dot (e.g. "Size.X").
+	private static void AssertStartsFromCurrentScalar(Compositor compositor, CompositionObject target, string property, Func<float> read)
+	{
+		var expected = read();
+		var animation = compositor.CreateScalarKeyFrameAnimation();
+		animation.InsertKeyFrame(1f, expected + 100);
+		animation.Duration = TimeSpan.FromMinutes(1);
+		target.StartAnimation(property, animation);
+
+		try
+		{
+			Assert.AreEqual(expected, read());
+		}
+		finally
+		{
+			target.StopAnimation(property);
+		}
+	}
+
+	private static void AssertStartsFromCurrentVector2(Compositor compositor, CompositionObject target, string property, Func<Vector2> read)
+	{
+		var expected = read();
+		var animation = compositor.CreateVector2KeyFrameAnimation();
+		animation.InsertKeyFrame(1f, expected + new Vector2(100, 100));
+		animation.Duration = TimeSpan.FromMinutes(1);
+		target.StartAnimation(property, animation);
+
+		try
+		{
+			Assert.AreEqual(expected, read());
+		}
+		finally
+		{
+			target.StopAnimation(property);
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27042")]
+	public async Task When_ViewBox_Read_By_Expression_And_KeyFrame()
+	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		var compositor = await GetCompositorAsync();
+
+		var viewBox = compositor.CreateViewBox();
+		viewBox.Size = new Vector2(30, 40);
+		viewBox.Offset = new Vector2(5, 6);
+		viewBox.HorizontalAlignmentRatio = 0.25f;
+		viewBox.VerticalAlignmentRatio = 0.75f;
+
+		Assert.AreEqual(new Vector2(30, 40), ReadVector2(compositor, viewBox, "src.Size"));
+		Assert.AreEqual(new Vector2(5, 6), ReadVector2(compositor, viewBox, "src.Offset"));
+		Assert.AreEqual(0.25f, ReadScalar(compositor, viewBox, "src.HorizontalAlignmentRatio"));
+		Assert.AreEqual(0.75f, ReadScalar(compositor, viewBox, "src.VerticalAlignmentRatio"));
+		Assert.AreEqual(40f, ReadScalar(compositor, viewBox, "src.Size.Y"));
+
+		AssertStartsFromCurrentVector2(compositor, viewBox, "Offset", () => viewBox.Offset);
+		AssertStartsFromCurrentScalar(compositor, viewBox, "Size.Y", () => viewBox.Size.Y);
+		AssertStartsFromCurrentScalar(compositor, viewBox, "VerticalAlignmentRatio", () => viewBox.VerticalAlignmentRatio);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27042")]
+	public async Task When_InsetClip_Transform_Read_By_Expression_And_KeyFrame()
+	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		var compositor = await GetCompositorAsync();
+
+		var clip = compositor.CreateInsetClip();
+		clip.AnchorPoint = new Vector2(1, 2);
+		clip.CenterPoint = new Vector2(3, 4);
+		clip.Offset = new Vector2(5, 6);
+		clip.Scale = new Vector2(2, 3);
+		clip.RotationAngle = 1.5f;
+		clip.TransformMatrix = new Matrix3x2(1, 2, 3, 4, 7, 8);
+
+		Assert.AreEqual(new Vector2(1, 2), ReadVector2(compositor, clip, "src.AnchorPoint"));
+		Assert.AreEqual(new Vector2(3, 4), ReadVector2(compositor, clip, "src.CenterPoint"));
+		Assert.AreEqual(new Vector2(5, 6), ReadVector2(compositor, clip, "src.Offset"));
+		Assert.AreEqual(new Vector2(2, 3), ReadVector2(compositor, clip, "src.Scale"));
+		Assert.AreEqual(1.5f, ReadScalar(compositor, clip, "src.RotationAngle"));
+		Assert.AreEqual(clip.RotationAngleInDegrees, ReadScalar(compositor, clip, "src.RotationAngleInDegrees"), 0.001f);
+		Assert.AreEqual(new Matrix3x2(1, 2, 3, 4, 7, 8), ReadMatrix3x2(compositor, clip, "src.TransformMatrix"));
+		Assert.AreEqual(8f, ReadScalar(compositor, clip, "src.TransformMatrix.M32"));
+		Assert.AreEqual(3f, ReadScalar(compositor, clip, "src.Scale.Y"));
+
+		AssertStartsFromCurrentVector2(compositor, clip, "Offset", () => clip.Offset);
+		AssertStartsFromCurrentScalar(compositor, clip, "Scale.Y", () => clip.Scale.Y);
+		AssertStartsFromCurrentScalar(compositor, clip, "RotationAngle", () => clip.RotationAngle);
+		AssertStartsFromCurrentScalar(compositor, clip, "TransformMatrix.M32", () => clip.TransformMatrix.M32);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27042")]
+	public async Task When_RectangleClip_Read_By_Expression_And_KeyFrame()
+	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		var compositor = await GetCompositorAsync();
+
+		var clip = compositor.CreateRectangleClip();
+		clip.Left = 1;
+		clip.Top = 2;
+		clip.Right = 30;
+		clip.Bottom = 40;
+		clip.TopLeftRadius = new Vector2(1, 2);
+		clip.TopRightRadius = new Vector2(3, 4);
+		clip.BottomRightRadius = new Vector2(5, 6);
+		clip.BottomLeftRadius = new Vector2(7, 8);
+		clip.Offset = new Vector2(9, 10);
+
+		Assert.AreEqual(1f, ReadScalar(compositor, clip, "src.Left"));
+		Assert.AreEqual(2f, ReadScalar(compositor, clip, "src.Top"));
+		Assert.AreEqual(30f, ReadScalar(compositor, clip, "src.Right"));
+		Assert.AreEqual(40f, ReadScalar(compositor, clip, "src.Bottom"));
+		Assert.AreEqual(new Vector2(1, 2), ReadVector2(compositor, clip, "src.TopLeftRadius"));
+		Assert.AreEqual(new Vector2(3, 4), ReadVector2(compositor, clip, "src.TopRightRadius"));
+		Assert.AreEqual(new Vector2(5, 6), ReadVector2(compositor, clip, "src.BottomRightRadius"));
+		Assert.AreEqual(new Vector2(7, 8), ReadVector2(compositor, clip, "src.BottomLeftRadius"));
+		Assert.AreEqual(8f, ReadScalar(compositor, clip, "src.BottomLeftRadius.Y"));
+		// Inherited from CompositionClip.
+		Assert.AreEqual(new Vector2(9, 10), ReadVector2(compositor, clip, "src.Offset"));
+
+		AssertStartsFromCurrentScalar(compositor, clip, "Right", () => clip.Right);
+		AssertStartsFromCurrentVector2(compositor, clip, "TopRightRadius", () => clip.TopRightRadius);
+		AssertStartsFromCurrentScalar(compositor, clip, "BottomLeftRadius.Y", () => clip.BottomLeftRadius.Y);
+		AssertStartsFromCurrentVector2(compositor, clip, "Offset", () => clip.Offset);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27042")]
+	public async Task When_SurfaceBrush_Read_By_Expression_And_KeyFrame()
+	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		var compositor = await GetCompositorAsync();
+
+		var brush = compositor.CreateSurfaceBrush();
+		brush.AnchorPoint = new Vector2(1, 2);
+		brush.CenterPoint = new Vector2(3, 4);
+		brush.Offset = new Vector2(5, 6);
+		brush.Scale = new Vector2(2, 3);
+		brush.RotationAngle = 1.5f;
+		brush.TransformMatrix = new Matrix3x2(1, 2, 3, 4, 7, 8);
+		brush.HorizontalAlignmentRatio = 0.25f;
+		brush.VerticalAlignmentRatio = 0.75f;
+
+		Assert.AreEqual(new Vector2(1, 2), ReadVector2(compositor, brush, "src.AnchorPoint"));
+		Assert.AreEqual(new Vector2(3, 4), ReadVector2(compositor, brush, "src.CenterPoint"));
+		Assert.AreEqual(new Vector2(5, 6), ReadVector2(compositor, brush, "src.Offset"));
+		Assert.AreEqual(new Vector2(2, 3), ReadVector2(compositor, brush, "src.Scale"));
+		Assert.AreEqual(1.5f, ReadScalar(compositor, brush, "src.RotationAngle"));
+		Assert.AreEqual(brush.RotationAngleInDegrees, ReadScalar(compositor, brush, "src.RotationAngleInDegrees"), 0.001f);
+		Assert.AreEqual(new Matrix3x2(1, 2, 3, 4, 7, 8), ReadMatrix3x2(compositor, brush, "src.TransformMatrix"));
+		Assert.AreEqual(8f, ReadScalar(compositor, brush, "src.TransformMatrix.M32"));
+		Assert.AreEqual(0.25f, ReadScalar(compositor, brush, "src.HorizontalAlignmentRatio"));
+		Assert.AreEqual(0.75f, ReadScalar(compositor, brush, "src.VerticalAlignmentRatio"));
+		Assert.AreEqual(6f, ReadScalar(compositor, brush, "src.Offset.Y"));
+
+		AssertStartsFromCurrentVector2(compositor, brush, "Scale", () => brush.Scale);
+		AssertStartsFromCurrentScalar(compositor, brush, "Offset.Y", () => brush.Offset.Y);
+		AssertStartsFromCurrentScalar(compositor, brush, "HorizontalAlignmentRatio", () => brush.HorizontalAlignmentRatio);
+		AssertStartsFromCurrentScalar(compositor, brush, "TransformMatrix.M32", () => brush.TransformMatrix.M32);
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27042")]
+	public async Task When_NineGridBrush_Read_By_Expression_And_KeyFrame()
+	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
+		var compositor = await GetCompositorAsync();
+
+		var brush = compositor.CreateNineGridBrush();
+		brush.LeftInset = 1;
+		brush.TopInset = 2;
+		brush.RightInset = 3;
+		brush.BottomInset = 4;
+		brush.LeftInsetScale = 5;
+		brush.TopInsetScale = 6;
+		brush.RightInsetScale = 7;
+		brush.BottomInsetScale = 8;
+
+		Assert.AreEqual(1f, ReadScalar(compositor, brush, "src.LeftInset"));
+		Assert.AreEqual(2f, ReadScalar(compositor, brush, "src.TopInset"));
+		Assert.AreEqual(3f, ReadScalar(compositor, brush, "src.RightInset"));
+		Assert.AreEqual(4f, ReadScalar(compositor, brush, "src.BottomInset"));
+		Assert.AreEqual(5f, ReadScalar(compositor, brush, "src.LeftInsetScale"));
+		Assert.AreEqual(6f, ReadScalar(compositor, brush, "src.TopInsetScale"));
+		Assert.AreEqual(7f, ReadScalar(compositor, brush, "src.RightInsetScale"));
+		Assert.AreEqual(8f, ReadScalar(compositor, brush, "src.BottomInsetScale"));
+
+		AssertStartsFromCurrentScalar(compositor, brush, "LeftInset", () => brush.LeftInset);
+		AssertStartsFromCurrentScalar(compositor, brush, "BottomInsetScale", () => brush.BottomInsetScale);
+	}
 }
