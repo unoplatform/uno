@@ -307,7 +307,10 @@ namespace Uno.UI.Runtime {
 			// Also add a keydown listener so keyboard users can activate it via Enter/Space
 			this.enableAccessibilityButton.addEventListener("keydown", (e) => {
 				if (e.key === "Enter" || e.key === " ") {
+					// The key is spent here: it must not also reach the app (BrowserKeyboardInputSource listens on document).
 					e.preventDefault();
+					e.stopPropagation();
+					Accessibility.swallowKeyUntilReleased(e.key);
 					this.onEnableAccessibilityButtonClicked(e as any);
 				}
 			});
@@ -316,6 +319,34 @@ namespace Uno.UI.Runtime {
 			// reachable by the very first Tab press (inspired by Flutter's
 			// DesktopSemanticsEnabler which prepends its placeholder to <body>).
 			this.containerElement.prepend(this.enableAccessibilityButton);
+		}
+
+		/**
+		 * Keeps the rest of a key press handled by the enable button (its auto-repeats and its keyup) from the app.
+		 * The button is gone by then and focus is elsewhere, e.g. on a semantic button that would click on a Space keyup.
+		 */
+		private static swallowKeyUntilReleased(key: string) {
+			const swallow = (e: KeyboardEvent) => {
+				if (e.key !== key) {
+					if (e.type === "keydown") {
+						window.removeEventListener("keydown", swallow, true);
+						window.removeEventListener("keyup", swallow, true);
+					}
+					return;
+				}
+
+				if (e.type === "keyup" || e.repeat) {
+					e.preventDefault();
+					e.stopImmediatePropagation();
+				}
+
+				if (e.type === "keyup" || !e.repeat) {
+					window.removeEventListener("keydown", swallow, true);
+					window.removeEventListener("keyup", swallow, true);
+				}
+			};
+			window.addEventListener("keydown", swallow, true);
+			window.addEventListener("keyup", swallow, true);
 		}
 
 		/**
