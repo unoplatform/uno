@@ -173,4 +173,72 @@ public class Given_RadioMenuFlyoutItem
 			"ItemA must remain checked because it is in GroupA, not the default '' group.");
 		Assert.IsTrue(itemC.IsChecked);
 	}
+
+	[TestMethod]
+	public void When_GroupName_Is_Null_Uses_Default_Group()
+	{
+		// In WinUI a null string becomes an empty hstring, so null and "" are the same group.
+		var item1 = new Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem { IsChecked = true };
+		var item2 = new Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem { GroupName = null };
+
+		item2.IsChecked = true;
+
+		Assert.IsTrue(item2.IsChecked);
+		Assert.IsFalse(item1.IsChecked);
+	}
+
+	[TestMethod]
+	public void When_Checked_Item_Invoked_Keeps_OneWay_Binding()
+	{
+		var source = new Microsoft.UI.Xaml.Controls.ContentControl { IsEnabled = true };
+		var item = new Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem { GroupName = nameof(When_Checked_Item_Invoked_Keeps_OneWay_Binding) };
+		item.SetBinding(
+			Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.IsCheckedProperty,
+			new Microsoft.UI.Xaml.Data.Binding { Source = source, Path = new PropertyPath("IsEnabled"), Mode = Microsoft.UI.Xaml.Data.BindingMode.OneWay });
+		Assert.IsTrue(item.IsChecked);
+
+		var peer = FrameworkElementAutomationPeer.CreatePeerForElement(item);
+		((Microsoft.UI.Xaml.Automation.Provider.IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
+		Assert.IsTrue(item.IsChecked);
+
+		// Invoking an already checked item doesn't write IsChecked, so the binding is still live.
+		source.IsEnabled = false;
+		Assert.IsFalse(item.IsChecked);
+	}
+
+	[TestMethod]
+	[DataRow(true, "Checked")]
+	[DataRow(false, "Unchecked")]
+	public async Task When_SubItem_AreCheckStatesEnabled(bool isChecked, string expectedState)
+	{
+		var item = new Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem { Text = "Item", GroupName = nameof(When_SubItem_AreCheckStatesEnabled), IsChecked = isChecked };
+		var subItem = new Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem
+		{
+			Text = "Sub menu",
+			Style = (Style)Application.Current.Resources["RadioMenuFlyoutSubItemStyle"],
+		};
+		subItem.Items.Add(item);
+		Assert.IsTrue(Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.GetAreCheckStatesEnabled(subItem));
+
+		var menu = new Microsoft.UI.Xaml.Controls.MenuFlyout();
+		menu.Items.Add(subItem);
+		var button = new Microsoft.UI.Xaml.Controls.Button { Content = "Open Menu", Flyout = menu };
+		try
+		{
+			TestServices.WindowHelper.WindowContent = button;
+			await TestServices.WindowHelper.WaitForLoaded(button);
+			menu.ShowAt(button);
+			await TestServices.WindowHelper.WaitForLoaded(subItem);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var root = (FrameworkElement)Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(subItem, 0);
+			var checkedStates = VisualStateManager.GetVisualStateGroups(root).Single(g => g.Name == "CheckedStates");
+			Assert.AreEqual(expectedState, checkedStates.CurrentState?.Name);
+		}
+		finally
+		{
+			menu.Hide();
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
 }

@@ -1,4 +1,8 @@
-﻿#pragma warning disable 105 // Disabled until the tree is migrate to WinUI
+﻿// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+// MUX Reference RadioMenuFlyoutItemPage.xaml.cs
+
+#pragma warning disable 105 // Disabled until the tree is migrate to WinUI
 
 using System;
 using Microsoft.UI.Xaml;
@@ -27,18 +31,12 @@ namespace UITests.Shared.Microsoft_UI_Xaml_Controls.RadioMenuFlyoutItemTests
 
 			itemStates = new Dictionary<string, TextBlock>();
 
-			if (ApiInformation.IsPropertyPresent("Microsoft.UI.Xaml.Controls.MenuFlyoutItem, Uno.UI", "Icon"))
-			{
-				IconMenuFlyoutItem.Icon = new SymbolIcon(Symbol.Calendar);
-				IconRadioMenuFlyoutItem.Icon = new SymbolIcon(Symbol.Calculator);
-				IconRadioMenuFlyoutItem2.Icon = new SymbolIcon(Symbol.Calculator);
-			}
+			IconMenuFlyoutItem.Icon = new SymbolIcon(Symbol.Calendar);
+			IconRadioMenuFlyoutItem.Icon = new SymbolIcon(Symbol.Calculator);
+			IconRadioMenuFlyoutItem2.Icon = new SymbolIcon(Symbol.Calculator);
 
-			if (ApiInformation.IsPropertyPresent("Microsoft.UI.Xaml.Controls.Grid, Uno.UI", "ColumnSpacing"))
-			{
-				ItemNames.Spacing = 4;
-				ItemStates.Spacing = 4;
-			}
+			ItemNames.Spacing = 4;
+			ItemStates.Spacing = 4;
 
 			// register all RadioMenuFlyoutItems
 			foreach (MenuFlyoutItemBase item in ButtonMenuFlyout.Items)
@@ -69,7 +67,6 @@ namespace UITests.Shared.Microsoft_UI_Xaml_Controls.RadioMenuFlyoutItemTests
 
 				TextBlock stateText = new TextBlock();
 				AutomationProperties.SetName(stateText, radioItem.Text + "State");
-				stateText.Name = radioItem.Text + "State"; // Uno specific to allow _app.Query() in UI Tests.
 				UpdateTextState(radioItem, stateText);
 				ItemStates.Children.Add(stateText);
 
@@ -91,6 +88,5 @@ namespace UITests.Shared.Microsoft_UI_Xaml_Controls.RadioMenuFlyoutItemTests
 		{
 			textBlock.Text = item.IsChecked ? "Checked" : "Unchecked";
 		}
-
 	}
 }
