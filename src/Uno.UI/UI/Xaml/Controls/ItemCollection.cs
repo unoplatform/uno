@@ -153,7 +153,16 @@ namespace Microsoft.UI.Xaml.Controls
 				ThrowIfItemsSourceSet();
 				var oldItem = _inner[index];
 				_inner[index] = value;
-				(VectorChanged, _untypedVectorChanged).TryRaiseChanged(this, index, oldItem, value);
+				try
+				{
+					(VectorChanged, _untypedVectorChanged).TryRaiseChanged(this, index, oldItem, value);
+				}
+				catch
+				{
+					// The owner refused the item (e.g. an element already shown at another index): like WinUI, nothing changes.
+					_inner[index] = oldItem;
+					throw;
+				}
 			}
 		}
 

@@ -1113,6 +1113,17 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 					var index = args.NewStartingIndex;
 					var container = ItemsPanelRoot.Children[index];
+
+					// Like WinUI, an item that's its own container and already shown at another index throws, before anything is
+					// cleaned up or prepared for its new index.
+					if (args.NewItems[0] is UIElement newElement
+						&& !ReferenceEquals(newElement, container)
+						&& IsItemItsOwnContainer(newElement)
+						&& ItemsPanelRoot.Children.IndexOf(newElement) >= 0)
+					{
+						throw new InvalidOperationException("Element is already the child of another element.");
+					}
+
 					LocalCleanupContainer(container);
 
 					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);

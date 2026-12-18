@@ -61,6 +61,29 @@ public class Given_UIElementCollection
 
 	[TestMethod]
 	[RunsOnUIThread]
+	public async Task When_Set_Element_From_Other_Index_Then_Throws()
+	{
+		var panel = await LoadTestPanelAsync();
+		var children = panel.Children.ToArray();
+
+		var threw = false;
+		try
+		{
+			panel.Children[0] = panel.Children[2];
+		}
+		catch (Exception)
+		{
+			threw = true;
+		}
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.IsTrue(threw, "WinUI throws: the element is already a child.");
+		CollectionAssert.AreEqual(children, panel.Children.ToArray());
+		Assert.IsTrue(children.All(c => VisualTreeHelper.GetParent(c) == panel));
+	}
+
+	[TestMethod]
+	[RunsOnUIThread]
 	[DataRow(10, 10)]
 	[DataRow(2, 5)]
 	[DataRow(5, 2)]
