@@ -930,7 +930,8 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		{
 			void OnOpened(ContentDialog s, ContentDialogOpenedEventArgs e)
 			{
-				if (!IsAccessibilityEnabled)
+				// Opened is queued, so it can arrive after Closed (hidden in the same tick as ShowAsync): no scope then.
+				if (!IsAccessibilityEnabled || !dialog._popup.IsOpen)
 				{
 					return;
 				}
@@ -979,6 +980,19 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 					if (_liveRegionManager is { } lrm)
 					{
 						lrm.ActiveModalHandle = parentScope?.ModalHandle ?? IntPtr.Zero;
+					}
+				}
+				else
+				{
+					// A dialog below the topmost one closed first: take its scope out of the chain, or its trap outlives it.
+					for (var scope = ActiveModalScope; scope.ParentScope is { } parent; scope = parent)
+					{
+						if (parent.ModalHandle == dialog.Visual.Handle)
+						{
+							scope.ReplaceParentScope(parent.ParentScope);
+							parent.Deactivate();
+							break;
+						}
 					}
 				}
 			}
