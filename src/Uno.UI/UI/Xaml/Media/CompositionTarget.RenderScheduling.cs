@@ -9,6 +9,7 @@ using Uno.UI.Composition.Drawing;
 using Uno.UI.Dispatching;
 using Uno.UI.Helpers;
 using Uno.UI.Hosting;
+using Uno.UI.Xaml.Core;
 
 namespace Microsoft.UI.Xaml.Media;
 
@@ -72,6 +73,14 @@ public partial class CompositionTarget
 	private bool _renderedAheadOfTime; // only set or read under _renderingStateGate
 	private bool _renderRequestedAfterAheadOfTimePaint; // only set or read under _renderingStateGate
 	private bool _shouldEnqueueRenderOnNextNativePlatformFrameRequested = true; // only set from the UI thread, only reset from the rendering/gpu thread
+
+	// A frame's render can run before the layout tick that a change in the same step queued. Its record then waits for
+	// that tick, which records the frame itself once layout is clean. UI thread only.
+	private Action? _recordAfterLayoutTick;
+	private bool _isRecordAfterLayoutTickQueued;
+	private bool _hasLayoutSettledSinceDeferral;
+	// Set when no tick could bring layout clean (a layout cycle): records stop waiting for it until it settles.
+	private bool _isLayoutUnsettled;
 
 	// Every host answers a request with a frame, so a request left unanswered is a host bug that would otherwise
 	// leave the app silently frozen. Written from the rendering thread, read from the UI thread.
@@ -197,15 +206,21 @@ public partial class CompositionTarget
 	/// </summary>
 	internal void OnHostAttached()
 	{
-		bool isWaitingForFrame;
-		lock (_renderingStateGate)
-		{
-			isWaitingForFrame = RenderRequested || _renderedAheadOfTime;
-		}
-
-		if (isWaitingForFrame)
+		if (IsWaitingForFrame)
 		{
 			AskHostForFrame();
+		}
+	}
+
+	/// <summary>Whether a frame was requested, or an ahead-of-time record still waits for the frame that presents it.</summary>
+	internal bool IsWaitingForFrame
+	{
+		get
+		{
+			lock (_renderingStateGate)
+			{
+				return RenderRequested || _renderedAheadOfTime;
+			}
 		}
 	}
 
@@ -247,7 +262,7 @@ public partial class CompositionTarget
 						this.LogTrace()?.Trace($"{nameof(EnqueueRenderCallback)}: rendered ahead of time and no new frame was requested since.");
 					}
 				}
-				else if (RenderRequested)
+				else if (RenderRequested && !TryDeferRecordToLayoutTick())
 				{
 					RenderRequested = false;
 					this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(Draw)} fired from {nameof(EnqueueRenderCallback)}");
@@ -263,6 +278,71 @@ public partial class CompositionTarget
 			// vsyncs, sampling clock jitter into the motion and running a layout pass each time.
 			// Armed even when the render throws, so a reported exception does not stop the frame loop.
 			ArmFrameTick();
+		}
+	}
+
+	/// <summary>
+	/// Leaves the record to the pending layout tick when the tree still has layout to do, as WinUI lays out before
+	/// every render walk: recording now would show what the step changed without the layout it needs.
+	/// </summary>
+	/// <remarks>
+	/// The tick records ahead of time once layout is clean. If it could not, a record queued behind it does, so a tree
+	/// whose layout never settles is still recorded every frame.
+	/// </remarks>
+	private bool TryDeferRecordToLayoutTick()
+	{
+		if (FrameRenderHelper.CanRecordFrame(ContentRoot.VisualTree.RootElement))
+		{
+			_isLayoutUnsettled = false;
+			return false;
+		}
+
+		if (_isLayoutUnsettled || !CoreServices.IsLayoutTickPending)
+		{
+			return false;
+		}
+
+		_hasLayoutSettledSinceDeferral = false;
+		if (!_isRecordAfterLayoutTickQueued)
+		{
+			_isRecordAfterLayoutTickQueued = true;
+			NativeDispatcher.Main.Enqueue(_recordAfterLayoutTick ??= RecordAfterLayoutTick, NativeDispatcherPriority.Normal);
+		}
+
+		this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(TryDeferRecordToLayoutTick)}: layout is pending, recording after the layout tick");
+		return true;
+	}
+
+	private void RecordAfterLayoutTick()
+	{
+		_isRecordAfterLayoutTickQueued = false;
+		if (_isHostGone)
+		{
+			return;
+		}
+
+		// Work queued after the tick can dirty layout again; that waits for the next tick. If no tick
+		// has settled layout since the deferral, it won't settle (a layout cycle): record it as it is.
+		var hasSettled = _hasLayoutSettledSinceDeferral;
+		var shouldRender = false;
+		lock (_renderingStateGate)
+		{
+			LogRenderState();
+			AssertRenderStateMachine();
+			if (RenderRequested && !_renderedAheadOfTime && !(hasSettled && TryDeferRecordToLayoutTick()))
+			{
+				RenderRequested = false;
+				shouldRender = true;
+			}
+			AssertRenderStateMachine();
+			LogRenderState();
+		}
+
+		if (shouldRender)
+		{
+			_isLayoutUnsettled = !hasSettled && !FrameRenderHelper.CanRecordFrame(ContentRoot.VisualTree.RootElement);
+			this.LogTrace()?.Trace($"CompositionTarget#{GetHashCode()}: {nameof(RecordAfterLayoutTick)}: Calling {nameof(Draw)} (layout unsettled: {_isLayoutUnsettled})");
+			Render();
 		}
 	}
 
@@ -319,6 +399,8 @@ public partial class CompositionTarget
 					_renderedAheadOfTime = true;
 					shouldRender = true;
 				}
+				_isLayoutUnsettled = false;
+				_hasLayoutSettledSinceDeferral = true;
 				AssertRenderStateMachine();
 				LogRenderState();
 			}
