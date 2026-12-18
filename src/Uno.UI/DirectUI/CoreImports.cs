@@ -53,4 +53,7 @@ internal static class CoreImports
 	}
 
 	internal static void UIElement_CancelTransition(Microsoft.UI.Xaml.UIElement pTarget) => Transition.CancelTransitions(pTarget);
+
+	// MUX Reference CoreImports.cpp, tag winui3/release/2.7.2, commit 1b5b1a0cc
+	internal static int CPanel_PanelGetClosestIndexSlow(Panel pNativeInstance, Point location) => pNativeInstance.PanelGetClosestIndexSlow(location);
 }
