@@ -119,6 +119,11 @@ internal readonly partial struct UnicodeText
 		clusterIndex = clusterIndex < 0 ? Math.Min(~clusterIndex, prefixSummedWidths.Count - 1) : Math.Min(clusterIndex + 1, prefixSummedWidths.Count - 1);
 
 		var cluster = prefixSummedWidths[clusterIndex].cluster.Value;
+		if (IsEllipsis(line, cluster))
+		{
+			return (line.ellipsisHit, 0);
+		}
+
 		if (cluster.start >= contentEnd)
 		{
 			// The line break, which has no caret stop of its own.
@@ -179,7 +184,8 @@ internal readonly partial struct UnicodeText
 		}
 
 		var cluster = GetClusterAt(Math.Max(0, index)).Value;
-		return (cluster.start, cluster.end);
+		// Only the ellipsis is built without a run (every shaped cluster has one), so no hasEllipsis check is needed.
+		return cluster.runIndex < 0 && cluster.end - cluster.start > 1 ? GetHiddenCaretStop(Math.Max(cluster.start, index), cluster) : (cluster.start, cluster.end);
 	}
 
 	/// <summary>
