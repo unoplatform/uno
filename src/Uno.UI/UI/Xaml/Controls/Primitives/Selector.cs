@@ -49,8 +49,10 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private bool m_inCollectionChange;
 		private bool _isPreparingContainer;
 
-		// The item being inserted or replaced in Items, while that change is handled.
+		// The item being inserted or replaced in Items, while that change is handled, and whether it arrived selected
+		// (read up front: resetting the replaced item's selection can reach it when it's its own container).
 		private object _itemBeingSet;
+		private bool _itemBeingSetIsSelected;
 
 		// While a container is prepared, its IsSelected only mirrors the item it now shows.
 		internal bool IsPreparingContainer => _isPreparingContainer;
@@ -553,6 +555,7 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 		private protected override void HandleItemsVectorChanged(IObservableVector<object> sender, IVectorChangedEventArgs e)
 		{
 			var previousItemBeingSet = _itemBeingSet;
+			var previousItemBeingSetIsSelected = _itemBeingSetIsSelected;
 			try
 			{
 				_itemBeingSet = ItemsSource is null
@@ -560,12 +563,14 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 					&& e.Index < Items.Count
 						? Items[(int)e.Index]
 						: null;
+				_itemBeingSetIsSelected = _itemBeingSet is SelectorItem { IsSelected: true };
 
 				base.HandleItemsVectorChanged(sender, e);
 			}
 			finally
 			{
 				_itemBeingSet = previousItemBeingSet;
+				_itemBeingSetIsSelected = previousItemBeingSetIsSelected;
 			}
 		}
 
@@ -619,7 +624,11 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				case NotifyCollectionChangedAction.Replace:
 					{
 						var oldIndex = GetIndexFromIndexPath(Uno.UI.IndexPath.FromRowSection(c.OldStartingIndex, section));
-						if (selectedIndexToSet >= oldIndex && selectedIndexToSet < oldIndex + c.OldItems.Count)
+						if (selectedIndexToSet >= oldIndex && selectedIndexToSet < oldIndex + c.OldItems.Count
+							// A multi-selection only loses the replaced items, which the selector unselects itself.
+							&& MultiSelectionItems is null
+							// A replacement that arrives selected takes over the selection in OnItemsChanged.
+							&& !_itemBeingSetIsSelected)
 						{
 							//Deset if selected item is being replaced
 							ResetIndexIfNeeded();
@@ -750,7 +759,8 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 				{
 					var item = Items[(int)iVCE.Index];
 
-					if (item is SelectorItem selectorItem && selectorItem.IsSelected)
+					if (item is SelectorItem selectorItem
+						&& (selectorItem.IsSelected || (ReferenceEquals(item, _itemBeingSet) && _itemBeingSetIsSelected)))
 					{
 						ChangeSelectedItem(selectorItem, false, true);
 					}
