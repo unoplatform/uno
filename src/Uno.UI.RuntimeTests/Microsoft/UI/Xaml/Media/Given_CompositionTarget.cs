@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -9,6 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
 
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media;
 
@@ -790,6 +792,237 @@ public class Given_CompositionTarget
 		{
 			target.FramePresented -= onPresented;
 			window.Close();
+		}
+	}
+
+	/// <summary>
+	/// A step that makes a change needing no layout and a change needing layout reaches the screen as one. A native
+	/// frame that starts while the step runs queues its render ahead of the step's layout tick, and that render must
+	/// not record the tree with the layout still pending.
+	/// </summary>
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.X11)]
+	public async Task When_Frame_Starts_During_Step_Then_Not_Recorded_Before_Layout()
+	{
+		var indicator = new Border { Width = 50, Height = 20, Background = new SolidColorBrush(Colors.Gray) };
+		var added = new Border { Width = 50, Height = 40, Background = new SolidColorBrush(Colors.Blue) };
+		var panel = new StackPanel { Visibility = Visibility.Collapsed, Children = { added } };
+		var host = new StackPanel { Children = { indicator, panel } };
+		await UITestHelper.Load(host);
+
+		var target = (CompositionTarget)host.Visual.CompositionTarget!;
+		var root = host.XamlRoot!.VisualTree.RootElement;
+
+		var stepDone = false;
+		var records = 0;
+		var recordsWithLayoutPending = 0;
+		var recordsWithoutAddedContent = 0;
+		Action onFrameRendered = () =>
+		{
+			if (stepDone)
+			{
+				records++;
+				if (!global::Uno.UI.Helpers.FrameRenderHelper.CanRecordFrame(root))
+				{
+					recordsWithLayoutPending++;
+				}
+
+				if (added.ActualHeight != 40)
+				{
+					recordsWithoutAddedContent++;
+				}
+			}
+		};
+		using var presented = new ManualResetEventSlim();
+		EventHandler<FramePresentedInfo> onPresented = (_, _) => presented.Set();
+
+		target.FrameRendered += onFrameRendered;
+		target.FramePresented += onPresented;
+		try
+		{
+			// Start with no frame in flight. A step made while an ahead-of-time record still waits for the frame that
+			// presents it is taken by that frame's render job without a record, and would not exercise anything.
+			await TestServices.WindowHelper.WaitFor(() => !target.IsWaitingForFrame, timeoutMS: 5000, message: "the window should settle");
+
+			// A change that only repaints asks the host for a frame, which its render thread starts (queuing that
+			// frame's render) while this step still runs.
+			presented.Reset();
+			indicator.Background = new SolidColorBrush(Colors.Green);
+			if (!presented.Wait(TimeSpan.FromSeconds(5)))
+			{
+				Assert.Inconclusive("The host presented no frame while the UI thread was busy.");
+			}
+
+			panel.Visibility = Visibility.Visible;
+			stepDone = true;
+
+			await TestServices.WindowHelper.WaitFor(() => added.ActualHeight == 40 && records > 0, timeoutMS: 5000, message: "the step's layout should be recorded");
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+		finally
+		{
+			target.FramePresented -= onPresented;
+			target.FrameRendered -= onFrameRendered;
+		}
+
+		Assert.AreEqual(0, recordsWithLayoutPending, $"{recordsWithLayoutPending} of {records} frames were recorded with the step's layout pending");
+		Assert.AreEqual(0, recordsWithoutAddedContent, $"{recordsWithoutAddedContent} of {records} frames had the repaint without the new content");
+	}
+
+	/// <summary>
+	/// After a record waits for the layout tick, the laid-out frame still reaches the screen, and it is the first frame
+	/// presented with the step's changes. The new content is slow to measure, so a frame recorded before layout would
+	/// be presented while that layout runs.
+	/// </summary>
+	[TestMethod]
+	[RunsOnUIThread]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.X11)]
+	public async Task When_Record_Waits_For_Layout_Then_Laid_Out_Frame_Is_Presented()
+	{
+		var indicator = new Border { Width = 50, Height = 20, Background = new SolidColorBrush(Colors.Gray) };
+		var added = new SlowMeasureElement { Width = 50, Height = 40 };
+		var panel = new StackPanel { Visibility = Visibility.Collapsed, Children = { added } };
+		var host = new StackPanel { Children = { indicator, panel } };
+		await UITestHelper.Load(host);
+		var target = (CompositionTarget)host.Visual.CompositionTarget!;
+
+		var stepDone = false;
+		var lastRecord = NoStepRecord;
+		var firstPresented = NoStepRecord;
+		Action onFrameRendered = () =>
+		{
+			if (stepDone)
+			{
+				Volatile.Write(ref lastRecord, added.ActualHeight == 40 ? CompleteStepRecord : IncompleteStepRecord);
+			}
+		};
+		using var presented = new ManualResetEventSlim();
+		EventHandler<FramePresentedInfo> onPresented = (_, _) =>
+		{
+			presented.Set();
+			if (Volatile.Read(ref lastRecord) is var record and not NoStepRecord)
+			{
+				Interlocked.CompareExchange(ref firstPresented, record, NoStepRecord);
+			}
+		};
+
+		target.FrameRendered += onFrameRendered;
+		target.FramePresented += onPresented;
+		try
+		{
+			await TestServices.WindowHelper.WaitFor(() => !target.IsWaitingForFrame, timeoutMS: 5000, message: "the window should settle");
+
+			presented.Reset();
+			indicator.Background = new SolidColorBrush(Colors.Green);
+			if (!presented.Wait(TimeSpan.FromSeconds(5)))
+			{
+				Assert.Inconclusive("The host presented no frame while the UI thread was busy.");
+			}
+
+			added.MeasureDelay = TimeSpan.FromMilliseconds(150);
+			panel.Visibility = Visibility.Visible;
+			stepDone = true;
+
+			await TestServices.WindowHelper.WaitFor(() => Volatile.Read(ref firstPresented) != NoStepRecord, timeoutMS: 5000, message: "a frame with the step's changes should be presented");
+		}
+		finally
+		{
+			target.FramePresented -= onPresented;
+			target.FrameRendered -= onFrameRendered;
+		}
+
+		Assert.AreEqual(CompleteStepRecord, Volatile.Read(ref firstPresented), "the first frame presented with the step's changes should show the new content laid out");
+	}
+
+	/// <summary>
+	/// A tree whose layout never settles (here a layout cycle, which the tick reports and retries) is still recorded
+	/// on every frame: the record waits for the layout tick once, then takes the tree as it is.
+	/// </summary>
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_Layout_Never_Settles_Then_Recorded_Every_Frame()
+	{
+		var indicator = new Border { Width = 50, Height = 20, Background = new SolidColorBrush(Colors.Gray) };
+		var cycling = new LayoutCyclingElement { Width = 20, Height = 20 };
+		var host = new StackPanel { Children = { indicator, cycling } };
+		await UITestHelper.Load(host);
+		var target = (CompositionTarget)host.Visual.CompositionTarget!;
+
+		var frames = 0;
+		var records = 0;
+		EventHandler<long> driver = (_, _) =>
+		{
+			frames++;
+			indicator.Opacity = indicator.Opacity > 0.5 ? 0.4 : 0.6;
+		};
+		Action onFrameRendered = () => records++;
+
+		var propagated = FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions;
+		try
+		{
+			// Every layout tick now throws a LayoutCycleException, which the dispatcher logs.
+			FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions = false;
+			cycling.IsCycling = true;
+			cycling.InvalidateArrange();
+
+			target.FrameStarting += driver;
+			target.FrameRendered += onFrameRendered;
+			try
+			{
+				await WaitForFrames(() => frames, minimum: 10);
+			}
+			finally
+			{
+				target.FrameRendered -= onFrameRendered;
+				target.FrameStarting -= driver;
+				cycling.IsCycling = false;
+				cycling.InvalidateArrange();
+			}
+
+			await TestServices.WindowHelper.WaitForIdle();
+		}
+		finally
+		{
+			FeatureConfiguration.UnhandledExceptionHandling.PropagateDispatcherExceptions = propagated;
+		}
+
+		Assert.IsTrue(frames >= 10, $"frames kept coming while the layout cycled: {frames} frames, {records} records");
+		Assert.IsTrue(records >= frames * 0.8, $"every frame should be recorded while the layout cycles: {frames} frames, {records} records");
+	}
+
+	private const int NoStepRecord = 0;
+	private const int IncompleteStepRecord = 1;
+	private const int CompleteStepRecord = 2;
+
+	private sealed partial class SlowMeasureElement : FrameworkElement
+	{
+		public TimeSpan MeasureDelay { get; set; }
+
+		protected override Size MeasureOverride(Size availableSize)
+		{
+			if (MeasureDelay > TimeSpan.Zero)
+			{
+				Thread.Sleep(MeasureDelay);
+				MeasureDelay = TimeSpan.Zero;
+			}
+
+			return default;
+		}
+	}
+
+	private sealed partial class LayoutCyclingElement : FrameworkElement
+	{
+		public bool IsCycling { get; set; }
+
+		protected override Size ArrangeOverride(Size finalSize)
+		{
+			if (IsCycling)
+			{
+				InvalidateMeasure();
+			}
+
+			return finalSize;
 		}
 	}
 }
