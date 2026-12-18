@@ -224,11 +224,8 @@ partial class ListViewBase
 					SetFocusedIndex(focusedIndex);
 
 					// Jump to this item
-#if !HAS_UNO
-					// TODO Uno: SemanticZoom.ToggleActiveViewWithFocusState does not exist.
 					spSemanticZoom.ToggleActiveViewWithFocusState(
 						isKeyboardInput ? FocusState.Keyboard : FocusState.Pointer);
-#endif
 					pIsHandled = true;
 				}
 			}
@@ -1264,8 +1261,6 @@ partial class ListViewBase
 
 		if (spSemanticZoom is not null)
 		{
-#if !HAS_UNO
-			// TODO Uno: SemanticZoom.CanChangeViews and ToggleActiveViewFromHeaderItem are not ported.
 			// If we cannot change views, doing a view change will
 			// result in an IFCEXPECT - When doing keydown or Tap we
 			// do not want to crash the app, so we just don't change views
@@ -1282,7 +1277,6 @@ partial class ListViewBase
 					pHandled = spSemanticZoom.ToggleActiveViewFromHeaderItem();
 				}
 			}
-#endif
 		}
 
 		return pHandled;

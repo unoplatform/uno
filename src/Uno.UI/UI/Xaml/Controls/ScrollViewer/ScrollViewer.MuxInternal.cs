@@ -395,8 +395,7 @@ namespace Microsoft.UI.Xaml.Controls
 				{
 #if HAS_UNO
 					// TODO Uno: ZoomFactor has no setter and there is no DirectManipulation in Uno; ChangeView applies the zoom
-					// factor through the ScrollContentPresenter, which keeps it at 1 while ZoomMode is Disabled (unlike WinUI,
-					// where a programmatic zoom factor change is applied whatever the ZoomMode).
+					// factor through the ScrollContentPresenter.
 					zoomChanged = ChangeView(null, null, value, disableAnimation: true);
 #else
 					if (m_isDirectManipulationZoomFactorChange || !IsInDirectManipulation() || m_currentZoomMode != ZoomMode.Disabled)
