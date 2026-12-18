@@ -171,6 +171,12 @@ namespace Windows.Media.Capture
 						return await _resultCompletionSource.Task;
 					}
 				}
+				catch (global::System.OperationCanceledException) when (ct.IsCancellationRequested)
+				{
+					// Dismiss the camera app as well, like iOS dismisses its picker, so it can't write a capture nobody waits for.
+					FinishActivity(requestCode);
+					throw;
+				}
 				finally
 				{
 					// Close the activity
