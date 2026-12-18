@@ -73,15 +73,18 @@ internal static class ProjectAssetsParser
 	}
 
 	/// <summary>
-	/// The restored assets of the projects <paramref name="solutionPath"/> lists; falls back to scanning
-	/// <paramref name="workspaceDirectory"/> when the solution is missing, unreadable or not restored yet.
+	/// The restored assets of the projects <paramref name="solutionPath"/> lists, or of that project when the workspace
+	/// has no solution; falls back to scanning <paramref name="workspaceDirectory"/> when the file is missing,
+	/// unreadable or not restored yet.
 	/// </summary>
 	public static async Task<List<string>> FindProjectAssetsFilesAsync(
 		string? solutionPath, string workspaceDirectory, ILogger logger, CancellationToken ct = default)
 	{
 		if (!string.IsNullOrWhiteSpace(solutionPath))
 		{
-			var fromSolution = await FindProjectAssetsFilesFromSolutionAsync(solutionPath, logger, ct);
+			var fromSolution = SolutionFileFinder.IsSolutionFile(solutionPath)
+				? await FindProjectAssetsFilesFromSolutionAsync(solutionPath, logger, ct)
+				: FindProjectAssetsFile(solutionPath);
 			if (fromSolution.Count > 0)
 			{
 				return fromSolution;
@@ -95,6 +98,11 @@ internal static class ProjectAssetsParser
 
 		return FindProjectAssetsFiles(workspaceDirectory, logger);
 	}
+
+	private static List<string> FindProjectAssetsFile(string projectPath)
+		=> Path.Join(Path.GetDirectoryName(Path.GetFullPath(projectPath)), "obj", "project.assets.json") is var assets && File.Exists(assets)
+			? [assets]
+			: [];
 
 	/// <summary>
 	/// The <c>obj/project.assets.json</c> of each restored project <paramref name="solutionPath"/> lists, in solution

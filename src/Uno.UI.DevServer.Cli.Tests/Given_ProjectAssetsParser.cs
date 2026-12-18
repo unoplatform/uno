@@ -67,6 +67,18 @@ public class Given_ProjectAssetsParser
 	}
 
 	[TestMethod]
+	[Description("A workspace without a solution reads its app project's assets, wherever it is, and no other project's (unoplatform/uno-private#2170)")]
+	public async Task When_TheWorkspaceIsAProject_Then_OnlyItsAssetsAreRead()
+	{
+		Restore("Lib/Lib.csproj");
+		var app = Restore("src/App/App.csproj");
+
+		var found = await ProjectAssetsParser.FindProjectAssetsFilesAsync(FullPath("src/App/App.csproj"), _root, NullLogger.Instance);
+
+		found.Should().Equal(app);
+	}
+
+	[TestMethod]
 	[Description("Issue #25524 layout: a library sits within the folder scan, the selected app solution four levels " +
 		"down. Only the selected solution's assets are read, so the library's versions do not leak in.")]
 	public async Task When_ASolutionIsSelected_Then_AssetsOutsideItAreNotRead()

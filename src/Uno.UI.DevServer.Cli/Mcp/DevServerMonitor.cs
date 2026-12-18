@@ -181,7 +181,7 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 				SolutionNotFound = solution is null;
 				IEnumerable<string> discoveredSolutions = solutionFiles;
 				// The result is either a scanned instance or the selection the scan missed: ordinal is enough.
-				if (solution is not null && !solutionFiles.Contains(solution, StringComparer.Ordinal))
+				if (solution is not null && SolutionFileFinder.IsSolutionFile(solution) && !solutionFiles.Contains(solution, StringComparer.Ordinal))
 				{
 					discoveredSolutions = discoveredSolutions.Append(solution);
 				}
@@ -443,7 +443,9 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 	/// wins whenever the file exists: the scanned path when the rescan lists it (it keeps the on-disk casing), the
 	/// selected path itself otherwise, since the rescan is depth-limited. The first scanned solution in sorted order
 	/// is used only when no existing solution is resolved, and never in place of an explicit selection
-	/// (<see cref="WorkspaceResolution.IsExplicitSolutionSelection"/>): a missing one launches nothing.
+	/// (<see cref="WorkspaceResolution.IsExplicitSolutionSelection"/>): a missing one launches nothing. When no
+	/// solution resolved, the host gets the workspace's <see cref="WorkspaceResolution.SelectedProjectPath"/>, whatever the
+	/// rescan finds: it scans the workspace folder, which may hold solutions the resolution set aside.
 	/// </summary>
 	internal static string? DetermineSolutionToLaunch(IReadOnlyList<string> solutionFiles,
 		WorkspaceResolution? workspaceResolution)
@@ -468,6 +470,12 @@ internal class DevServerMonitor(IServiceProvider services, ILogger<DevServerMoni
 			{
 				return null;
 			}
+		}
+
+		if (workspaceResolution?.SelectedProjectPath is { Length: > 0 } selectedProjectPath
+			&& File.Exists(selectedProjectPath))
+		{
+			return Path.GetFullPath(selectedProjectPath);
 		}
 
 		return solutionFiles

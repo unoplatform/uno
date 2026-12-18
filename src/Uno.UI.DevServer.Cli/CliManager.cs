@@ -174,7 +174,7 @@ internal class CliManager
 				var startHandler = CreateStartCommandHandler();
 				return await startHandler.RunAsync(
 					hostPath, commandWorkspace?.ArgsWithoutSolution ?? originalArgs, workingDirectory, resolvedAddIns,
-					commandWorkspace?.SolutionPath ?? workspaceResolution?.SelectedSolutionPath,
+					commandWorkspace?.SolutionPath ?? workspaceResolution?.SelectedWorkspaceFile,
 					enableMajorRollForward: hostLaunchPlan.RequiresMajorRollForward);
 			}
 
@@ -1199,11 +1199,11 @@ internal class CliManager
 	private async Task<int?> EnsureHostAsync(string requestedWorkingDirectory, WorkspaceResolution workspaceResolution, bool noStart)
 	{
 		var workingDirectory = workspaceResolution.EffectiveWorkspaceDirectory ?? requestedWorkingDirectory;
-		if (workspaceResolution.SelectedSolutionPath is not { Length: > 0 } solutionPath)
+		if (workspaceResolution.SelectedWorkspaceFile is not { Length: > 0 } solutionPath)
 		{
 			if (workspaceResolution.UnoSdkError is { } unoSdkError)
 			{
-				_logger.LogError("No solution under {Directory} can be used: {Reason}", workingDirectory, unoSdkError);
+				_logger.LogError("No solution or app project under {Directory} can be used: {Reason}", workingDirectory, unoSdkError);
 			}
 			else
 			{

@@ -85,7 +85,7 @@ internal class UnoToolsLocator(
 
 		// The workspace resolver already found the version; a bare directory still needs it.
 		var unoSdk = workspaceResolution.UnoSdkVersion is null
-			? await _unoSdkResolver.ResolveAsync(workDirectory, workspaceResolution.SelectedSolutionPath)
+			? await _unoSdkResolver.ResolveAsync(workDirectory, workspaceResolution.SelectedWorkspaceFile)
 			: null;
 		globalJsonPath = unoSdk is null ? UnoSdkVersionResolver.FindGlobalJson(workDirectory) : unoSdk.GlobalJsonPath;
 		unoSdkPackage = unoSdk is null ? workspaceResolution.UnoSdkPackage : unoSdk.Package;
@@ -210,7 +210,7 @@ internal class UnoToolsLocator(
 			try
 			{
 				var projectAssetsFiles = await ProjectAssetsParser.FindProjectAssetsFilesAsync(
-					workspaceResolution.SelectedSolutionPath, workDirectory, _logger);
+					workspaceResolution.SelectedWorkspaceFile, workDirectory, _logger);
 				resolvedAddIns = _addInResolver.ResolveAddIns(packagesJsonPath, projectAssetsFiles, NuGetCacheHelper.GetNuGetCachePaths(workDirectory));
 				addInsDiscoveryMethod = resolvedAddIns.Count > 0
 					? string.Join("+", resolvedAddIns.Select(a => a.DiscoverySource).Distinct())
@@ -374,7 +374,7 @@ internal class UnoToolsLocator(
 			return (package, version);
 		}
 
-		var unoSdk = await _unoSdkResolver.ResolveAsync(workDirectory, workspace?.SelectedSolutionPath);
+		var unoSdk = await _unoSdkResolver.ResolveAsync(workDirectory, workspace?.SelectedWorkspaceFile);
 		foreach (var warning in unoSdk.Warnings)
 		{
 			// The commands that get here without a workspace (list, cleanup) only need a host, whichever version it has.

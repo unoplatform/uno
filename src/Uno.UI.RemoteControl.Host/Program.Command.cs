@@ -132,7 +132,7 @@ partial class Program
 
 			if (string.IsNullOrWhiteSpace(solution))
 			{
-				await Console.Error.WriteLineAsync("A solution file is required");
+				await Console.Error.WriteLineAsync("A solution or project file is required");
 				Environment.ExitCode = 1;
 				return;
 			}

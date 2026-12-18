@@ -450,7 +450,7 @@ internal class ProxyLifecycleManager
 
 		// A file being written, or broken by an edit, doesn't mean the Uno.Sdk is gone: its next change reevaluates again.
 		// A file that couldn't be read when the workspace was resolved either must not freeze it.
-		if (_workspaceResolution is { IsResolved: true, SelectedSolutionPath: { } currentSolution }
+		if (_workspaceResolution is { IsResolved: true, SelectedWorkspaceFile: { } currentSolution }
 			&& nextResolution.UnreadableSolutions.FirstOrDefault(solution => PathComparison.PathsEqual(solution.SolutionPath, currentSolution)) is { } unreadable
 			&& !_workspaceResolution.UnreadableSolutions.Contains(unreadable))
 		{
