@@ -379,7 +379,7 @@ public sealed class ImplicitPackagesResolver_v0 : Task
 				return;
 			}
 
-			Log.LogWarning("The Package '{0}' has an existing PackageReference with no Version attribute or associated PackageVersion. The Uno.Sdk is removing this and adding an implicit reference.", existingReference.ItemSpec);
+			Log.LogWarning("The package '{0}' has a PackageReference with no Version, VersionOverride or PackageVersion. Add a version, or remove the PackageReference to use the Uno.Sdk's implicit reference.", existingReference.ItemSpec);
 			return;
 		}
 

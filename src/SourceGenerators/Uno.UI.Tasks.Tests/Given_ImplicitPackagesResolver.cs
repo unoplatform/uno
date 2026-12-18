@@ -91,7 +91,8 @@ public class Given_ImplicitPackagesResolver
 			engine);
 
 		task.ImplicitPackages.Select(x => x.ItemSpec).Should().Equal("Uno.Resizetizer");
-		engine.Warnings.Select(w => w.Message).Should().ContainSingle().Which.Should().Contain($"'{referenceId}'");
+		engine.Warnings.Select(w => w.Message).Should().ContainSingle()
+			.Which.Should().Contain($"'{referenceId}'").And.Contain("Add a version").And.NotContain("removing");
 	}
 
 	[TestMethod]
