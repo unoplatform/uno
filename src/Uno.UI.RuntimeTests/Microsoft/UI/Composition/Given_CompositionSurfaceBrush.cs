@@ -23,6 +23,7 @@ public class Given_CompositionSurfaceBrush
 	[TestMethod]
 	public async Task When_Default_Scale_Is_One()
 	{
+		using var cleanup = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 		var brush = compositor.CreateSurfaceBrush();
 
