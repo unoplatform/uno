@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -8,6 +8,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.System;
+using Windows.ApplicationModel.DataTransfer;
 using Microsoft.UI;
 using Windows.UI;
 using Windows.UI.Input.Preview.Injection;
@@ -5881,6 +5882,71 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			// The drop must keep every container's identity — the managed layout used to call the heavy
 			// Refresh() here, recycling and re-dealing every container (the whole-list flicker).
 			AssertAllContainersReused(before, after, "drag-drop reorder");
+		}
+
+		// MUX Reference: ListViewBase::OnDrop sets AcceptedOperation to Move when the drop causes a reorder. Without
+		// that, the result comes from the drop target the pointer was over, and with AllowDrop on the item content
+		// each item content is a drop target of its own that never saw a DragOver reporting Move.
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25282")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Reorder_DragDrop_WithAllowDropItemContent_ReportsMove()
+		{
+			var source = new ObservableCollection<string>(Enumerable.Range(0, 4).Select(x => $"Item {x}"));
+			var SUT = new ListView
+			{
+				Height = 400,
+				AllowDrop = true,
+				CanDragItems = true,
+				CanReorderItems = true,
+				ItemsSource = source,
+				ItemTemplate = new DataTemplate(null, (_, _) =>
+				{
+					var textBlock = new TextBlock { AllowDrop = true, Height = 100 };
+					textBlock.SetBinding(TextBlock.TextProperty, new Binding());
+
+					return textBlock;
+				}),
+			};
+
+			DataPackageOperation? dropResult = null;
+			SUT.DragItemsCompleted += (_, e) => dropResult = e.DropResult;
+
+			await UITestHelper.Load(SUT, x => x.IsLoaded && SUT.ContainerFromIndex(3) is { });
+			await UITestHelper.WaitForIdle();
+
+			var dragged = source[0];
+			var fromRect = (SUT.ContainerFromIndex(0) as ListViewItem ?? throw new InvalidOperationException("no container at index 0")).GetAbsoluteBoundsRect();
+			var toRect = (SUT.ContainerFromIndex(2) as ListViewItem ?? throw new InvalidOperationException("no container at index 2")).GetAbsoluteBoundsRect();
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			// pick up item#0, drag down over item#2's row, then drop
+			mouse.MoveTo(fromRect.GetCenter());
+			await WindowHelper.WaitForIdle();
+			mouse.Press();
+			await WindowHelper.WaitForIdle();
+			mouse.MoveTo(toRect.GetCenter(), 16);
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+			mouse.MoveTo(toRect.GetCenter(), 2);
+			await WindowHelper.WaitForIdle();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+			await UITestHelper.WaitForIdle();
+
+			// Guard: the drop must actually have reordered, otherwise the assertion below would be vacuous.
+			Assert.AreNotEqual(0, source.IndexOf(dragged), "drag-drop did not reorder the dragged item");
+
+			Assert.AreEqual(
+				DataPackageOperation.Move,
+				dropResult,
+				"a completed reorder must report DragItemsCompleted.DropResult = Move, whatever the item content looks like");
 		}
 
 		[TestMethod]
