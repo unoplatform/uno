@@ -89,8 +89,7 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		return automationId;
 	}
 
-	//UNO TODO: GetAutomationControlType should be protected override
-	internal new AutomationControlType GetAutomationControlType()
+	public override AutomationControlType GetAutomationControlType()
 	{
 		// If AutomationProperties.AutomationControlType is set, we'll return that value.
 		// Otherwise, we'll fall back to the GetAutomationControlTypeCore override.
@@ -208,8 +207,7 @@ public partial class FrameworkElementAutomationPeer : AutomationPeer
 		return base.GetLabeledByCore();
 	}
 
-	//UNO TODO: GetLocalizedControlType should be protected override
-	internal new string GetLocalizedControlType()
+	public override string GetLocalizedControlType()
 	{
 		//If AutomationProperties.LocalizedControlType is set, we'll return that value.
 		//Otherwise, we'll fall back to the GetLocalizedControlTypeCore override.
