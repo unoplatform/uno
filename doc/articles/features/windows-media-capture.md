@@ -27,6 +27,8 @@ If you are planning to use the `CameraCaptureUI`, your app must declare `android
 [assembly: UsesPermission("android.permission.WRITE_EXTERNAL_STORAGE")]
 ```
 
+The camera app writes the capture straight into the app's temporary folder, and `CaptureFileAsync` returns it from there. Uno doesn't add it to the gallery or other shared media; to keep it there, save it yourself. Some camera apps also save a copy of their own, which is outside Uno's control.
+
 #### iOS
 
 On iOS, CameraCaptureUI uses the native `UIImagePickerController` to capture media. To request the necessary permissions, ensure that the `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` keys are added to the `Info.plist` file.

@@ -13,6 +13,7 @@ using AndroidX.Fragment.App;
 
 using Uno.Extensions;
 using Uno.Foundation.Logging;
+using Uno.Storage.Internal;
 using Uno.UI;
 using Windows.Extensions;
 using Windows.Foundation;
@@ -31,38 +32,61 @@ namespace Windows.Media.Capture
 
 			var mediaPickerActivity = await StartMediaPickerActivity(ct);
 
-			// An intent to take a picture/video
-			var action = mode switch
+			var (action, extension) = mode == CameraCaptureUIMode.Video
+				? (MediaStore.ActionVideoCapture, ".mp4")
+				: (MediaStore.ActionImageCapture, ".jpg");
+
+			// The camera app writes straight into the app's own storage, through the app's provider,
+			// so nothing is added to the shared media.
+			Directory.CreateDirectory(LauncherFileProvider.CaptureFolder);
+			var path = Path.Combine(LauncherFileProvider.CaptureFolder, Guid.NewGuid() + extension);
+			var uri = LauncherFileProvider.GetUri(mediaPickerActivity, path);
+
+			var intent = new Intent(action);
+			intent.PutExtra(MediaStore.ExtraOutput, uri);
+			intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
+
+			var captured = false;
+
+			try
 			{
-				CameraCaptureUIMode.Photo => MediaStore.ActionImageCapture,
-				CameraCaptureUIMode.Video => MediaStore.ActionVideoCapture,
-				_ => MediaStore.ActionImageCapture,
-			};
+				var result = await mediaPickerActivity.GetActivityResult(ct, intent, CameraRequestCode);
 
-			var takePictureIntent = new Intent(action);
-
-			// On some device (like nexus phone), we need to add extra to the intent to be able to get the Uri of the image
-			// http://stackoverflow.com/questions/9890757/android-camera-data-intent-returns-null
-			var photoUri = mediaPickerActivity.ContentResolver.Insert(MediaStore.Images.Media.ExternalContentUri, new ContentValues());
-			takePictureIntent.PutExtra(MediaStore.ExtraOutput, photoUri);
-
-			var result = await mediaPickerActivity.GetActivityResult(ct, takePictureIntent, CameraRequestCode);
-
-			if (result.ResultCode != Result.Ok)
-			{
-				if (this.Log().IsEnabled(LogLevel.Information))
+				if (result.ResultCode != Result.Ok || new FileInfo(path) is not { Exists: true, Length: > 0 })
 				{
-					this.Log().Info($"Picture not taken. Result: {result.ResultCode}");
+					if (this.Log().IsEnabled(LogLevel.Information))
+					{
+						this.Log().Info($"Nothing captured. Result: {result.ResultCode}");
+					}
+
+					return null;
 				}
 
-				// No picture return null
-				return null;
+				var file = await StorageFile.GetFileFromPathAsync(path);
+				captured = true;
+				return file;
 			}
+			finally
+			{
+				try
+				{
+					// So a camera app can't keep, or re-grant itself, write access to the file once the capture is over.
+					Application.Context.RevokeUriPermission(uri, ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
 
-			return await CreateTempImage(
-				ContextHelper.Current.ContentResolver.OpenInputStream(photoUri),
-				Path.GetExtension(photoUri.Path)
-			);
+					if (!captured)
+					{
+						File.Delete(path);
+					}
+				}
+				catch (Exception e)
+				{
+					// A failed cleanup must not replace the outcome of the capture.
+					if (this.Log().IsEnabled(LogLevel.Warning))
+					{
+						this.Log().Warn($"Failed to clean up after the capture: {e}");
+					}
+				}
+			}
 		}
 
 		private async Task<MediaPickerActivity> StartMediaPickerActivity(CancellationToken ct)

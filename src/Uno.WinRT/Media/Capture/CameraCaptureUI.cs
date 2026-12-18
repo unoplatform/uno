@@ -29,7 +29,7 @@ namespace Windows.Media.Capture
 			return AsyncOperation.FromTask(ct => CaptureFile(ct, mode));
 		}
 
-#if __ANDROID__ || __IOS__
+#if __IOS__
 		private static async Task<StorageFile> CreateTempImage(Stream source, string extension)
 		{
 			var filePath = Path.Combine(ApplicationData.Current.TemporaryFolder.Path, Guid.NewGuid() + extension);
