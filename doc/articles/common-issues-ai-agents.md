@@ -40,11 +40,11 @@ In Visual Studio, the App MCP might turn red on some occasions. To fix this issu
 
 The Uno Platform App MCP may fail to start in Claude/Codex/Copilot CLI when it is started in a folder that does not contain an Uno Platform project.
 
-To fix this issue, change directories to a folder that contains the `.sln` or `.slnx` file of your project — or, for solution-less projects, the folder containing the `global.json` file that declares your `Uno.Sdk` version. The solution's app project or a `global.json` must set the `Uno.Sdk` version, see [Managing the Uno.Sdk version](xref:Uno.Features.Uno.Sdk#managing-the-unosdk-version).
+To fix this issue, change directories to a folder that contains the `.sln` or `.slnx` file of your project — or, for solution-less projects, the folder of your app project (see [Solution-less workspaces](xref:Uno.DevServer#solution-less-workspaces)). The app project's `Sdk` attribute or a `global.json` must set the `Uno.Sdk` version, see [Managing the Uno.Sdk version](xref:Uno.Features.Uno.Sdk#managing-the-unosdk-version).
 
 ## Diagnosing Dev Server issues
 
 > [!TIP]
-> When the App MCP fails to start, run `uno-devserver disco` from your workspace directory (the folder containing your solution file or, for solution-less projects, your `global.json`).
+> When the App MCP fails to start, run `uno-devserver disco` from your workspace directory (the folder containing your solution file or, for solution-less projects, your app project).
 > Check that **hostPath** is resolved and that there are no **errors**. Pass `--json` for machine-readable output.
 > See [Diagnostics (disco)](xref:Uno.Features.DevServerDisco) for a full guide.

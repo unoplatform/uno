@@ -107,6 +107,8 @@ The workspace is the folder of the `global.json` declaring the Uno.Sdk, else the
 | `ConnectionState` | `ConnectionState?` | Lifecycle state of the MCP bridge (see `Mcp/ConnectionState.cs` for state diagram) |
 | `EffectiveWorkspaceDirectory` | `string?` | Resolved workspace directory used for discovery and cache identity |
 | `SelectedSolutionPath` | `string?` | Solution selected for the current workspace |
+| `SelectedProjectPath` | `string?` | Uno app project of a workspace without a solution, which the host is started with (`--solution`) |
+| `CandidateProjects` | `string[]?` | Uno app projects found when the folder has no solution; several equally close ones make the workspace `Ambiguous` |
 | `SelectionSource` | `WorkspaceSelectionSource?` | Whether the current selection was automatic, roots-confirmed, or explicitly user-selected |
 | `ResolutionKind` | `WorkspaceResolutionKind?` | How the workspace was selected (`CurrentDirectory`, `AutoDiscovered`, `Ambiguous`, `NoValidWorkspace`, `NoCandidates`) |
 | `Discovery` | `DiscoverySummary?` | Full discovery info including `ActiveServers[]` with `IsInWorkspace`, `IdeChannelId`, and process ancestry |
