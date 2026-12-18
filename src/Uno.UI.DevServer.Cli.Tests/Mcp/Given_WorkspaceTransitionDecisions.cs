@@ -254,6 +254,25 @@ public class Given_WorkspaceTransitionDecisions
 		WorkspaceTransitionDecisions.IsSameWorkspace(left, right).Should().BeTrue();
 	}
 
+	[TestMethod]
+	[Description("Without a solution, the workspace is its app project: another one is another workspace, so the host restarts")]
+	public void WhenTheSelectedProjectChanges_WorkspaceIsNotTheSame()
+	{
+		var workspace = CreatePath("repo");
+		WorkspaceResolution WithProject(string project) => new()
+		{
+			RequestedWorkingDirectory = workspace,
+			EffectiveWorkspaceDirectory = workspace,
+			SelectedProjectPath = project,
+			ResolutionKind = WorkspaceResolutionKind.CurrentDirectory,
+		};
+
+		WorkspaceTransitionDecisions.IsSameWorkspace(WithProject(CreatePath("repo", "A.csproj")), WithProject(CreatePath("repo", "B.csproj")))
+			.Should().BeFalse();
+		WorkspaceTransitionDecisions.IsSameWorkspace(WithProject(CreatePath("repo", "A.csproj")), WithProject(CreatePath("repo", "A.csproj")))
+			.Should().BeTrue();
+	}
+
 	private static WorkspaceResolution CreateResolved(string workspaceDirectory, string solutionPath)
 		=> new()
 		{

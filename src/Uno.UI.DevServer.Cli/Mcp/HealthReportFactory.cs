@@ -114,7 +114,7 @@ internal static class HealthReportFactory
 			issues.AddRange(workspaceWarnings);
 		}
 
-		issues.AddRange(DiscoveryIssueMapper.MapDiscoveryIssues(discovery));
+		issues.AddRange(DiscoveryIssueMapper.MapDiscoveryIssues(discovery).Where(issue => issue.Code != selectionIssue?.Code));
 
 		var status = issues.Any(i => i.Severity == ValidationSeverity.Fatal)
 			? HealthStatus.Unhealthy
@@ -144,9 +144,11 @@ internal static class HealthReportFactory
 			DiscoveredSolutions = discoveredSolutions,
 			EffectiveWorkspaceDirectory = effectiveWorkspaceDirectory,
 			SelectedSolutionPath = selectedSolutionPath,
+			SelectedProjectPath = discovery?.SelectedProjectPath ?? currentSelection?.SelectedProjectPath,
 			ResolutionKind = resolutionKind,
 			SelectionSource = selectionSource,
 			CandidateSolutions = candidateSolutions,
+			CandidateProjects = discovery?.CandidateProjects is { Count: > 0 } candidateProjects ? candidateProjects : currentSelection?.CandidateProjects,
 			Issues = issues,
 			Discovery = MapDiscovery(discovery, currentSelection),
 		};
@@ -165,9 +167,11 @@ internal static class HealthReportFactory
 			{
 				EffectiveWorkspaceDirectory = currentSelection.EffectiveWorkspaceDirectory,
 				SelectedSolutionPath = currentSelection.SelectedSolutionPath,
+				SelectedProjectPath = currentSelection.SelectedProjectPath,
 				ResolutionKind = currentSelection.ResolutionKind,
 				SelectionSource = currentSelection.SelectionSource,
 				CandidateSolutions = currentSelection.CandidateSolutions,
+				CandidateProjects = currentSelection.CandidateProjects,
 			};
 		}
 
@@ -177,12 +181,14 @@ internal static class HealthReportFactory
 			WorkingDirectory = info.WorkingDirectory,
 			EffectiveWorkspaceDirectory = info.EffectiveWorkspaceDirectory ?? currentSelection?.EffectiveWorkspaceDirectory,
 			SelectedSolutionPath = info.SelectedSolutionPath ?? currentSelection?.SelectedSolutionPath,
+			SelectedProjectPath = info.SelectedProjectPath ?? currentSelection?.SelectedProjectPath,
 			SelectedGlobalJsonPath = info.SelectedGlobalJsonPath,
 			ResolutionKind = info.ResolutionKind ?? currentSelection?.ResolutionKind,
 			SelectionSource = info.SelectionSource ?? currentSelection?.SelectionSource,
 			CandidateSolutions = info.CandidateSolutions.Count > 0
 				? info.CandidateSolutions
 				: currentSelection?.CandidateSolutions,
+			CandidateProjects = info.CandidateProjects.Count > 0 ? info.CandidateProjects : currentSelection?.CandidateProjects,
 			DotNetVersion = info.DotNetVersion,
 			UnoSdkVersion = info.UnoSdkVersion,
 			UnoSdkPath = info.UnoSdkPath,

@@ -256,6 +256,57 @@ public class Given_HealthService
 	}
 
 	[TestMethod]
+	[Description("Ambiguous app projects start no host, so no discovery: the selection alone reports them (unoplatform/uno-private#2170)")]
+	public void HealthReport_WhenAppProjectsAreAmbiguousBeforeDiscovery_ReportsThemFromTheSelection()
+	{
+		var selection = new WorkspaceSelectionSnapshot
+		{
+			ResolutionKind = WorkspaceResolutionKind.Ambiguous,
+			CandidateProjects = [@"D:\src
+epo\A\A.csproj", @"D:\src
+epo\B\B.csproj"],
+		};
+
+		var report = HealthReportFactory.Create(
+			discovery: null,
+			devServerStarted: false,
+			upstreamConnected: false,
+			toolCount: 0,
+			connectionState: null,
+			discoveredSolutions: null,
+			currentSelection: selection,
+			selectionIssue: DiscoveryIssueMapper.MapSelectionIssue(selection, monitorFoundNoSolution: false));
+
+		report.CandidateProjects.Should().Equal(selection.CandidateProjects);
+		report.Discovery!.CandidateProjects.Should().Equal(selection.CandidateProjects);
+		report.Issues.Should().ContainSingle(issue => issue.Code == IssueCode.WorkspaceAmbiguous)
+			.Which.Message.Should().Contain("app projects");
+	}
+
+	[TestMethod]
+	public void HealthReport_WhenTheSelectionIsAProject_ReportsItBeforeDiscovery()
+	{
+		var selection = new WorkspaceSelectionSnapshot
+		{
+			EffectiveWorkspaceDirectory = @"D:\src\App",
+			SelectedProjectPath = @"D:\src\App\App.csproj",
+			ResolutionKind = WorkspaceResolutionKind.CurrentDirectory,
+		};
+
+		var report = HealthReportFactory.Create(
+			discovery: null,
+			devServerStarted: false,
+			upstreamConnected: false,
+			toolCount: 0,
+			connectionState: null,
+			discoveredSolutions: null,
+			currentSelection: selection);
+
+		report.SelectedProjectPath.Should().Be(selection.SelectedProjectPath);
+		report.Discovery!.SelectedProjectPath.Should().Be(selection.SelectedProjectPath);
+	}
+
+	[TestMethod]
 	public void HealthReport_WhenWorkspaceWasExplicitlySelected_ExposesSelectionSource()
 	{
 		var discovery = new DiscoveryInfo

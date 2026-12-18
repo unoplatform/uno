@@ -436,6 +436,23 @@ public class Given_McpStdioServer
 	}
 
 	[TestMethod]
+	[Description("A workspace without a solution reports its app project (unoplatform/uno-private#2170)")]
+	public void BuildInitializeResponseText_ForAProjectWorkspace_ReportsTheProject()
+	{
+		var selection = new WorkspaceSelectionSnapshot
+		{
+			EffectiveWorkspaceDirectory = "/repo/App",
+			SelectedProjectPath = "/repo/App/App.csproj",
+		};
+
+		var text = McpStdioServer.BuildInitializeResponseText("/repo", selection, connected: true, degraded: false, toolCount: 3);
+
+		using var json = JsonDocument.Parse(text);
+		json.RootElement.GetProperty("solutionPath").ValueKind.Should().Be(JsonValueKind.Null);
+		json.RootElement.GetProperty("projectPath").GetString().Should().Be("/repo/App/App.csproj");
+	}
+
+	[TestMethod]
 	[Description("Before any workspace is resolved, uno_app_initialize reports the requested workspaceDirectory")]
 	public void BuildInitializeResponseText_WithoutSelection_ReportsTheRequestedWorkspace()
 	{

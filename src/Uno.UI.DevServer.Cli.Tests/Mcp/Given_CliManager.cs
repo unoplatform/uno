@@ -440,6 +440,33 @@ public class Given_CliManager
 	}
 
 	[TestMethod]
+	[Description("disco on a folder with only an app project reports that project as the workspace, with its Sdk attribute's version (unoplatform/uno-private#2170)")]
+	public async Task DiscoJson_WithWorkspaceOnAFolderWithOnlyAnAppProject_SelectsTheProject()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			var project = Path.Join(directory, "App.csproj");
+			File.WriteAllText(project, """<Project Sdk="Uno.Sdk/6.6.0-dev.1"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""");
+
+			// The exit code depends on this machine's NuGet cache, which has no package of the test's Uno SDK.
+			var (_, root) = await RunJsonAsync(["--workspace", directory, "disco", "--json"]);
+
+			root.GetProperty("resolutionKind").GetString().Should().Be("CurrentDirectory");
+			root.GetProperty("effectiveWorkspaceDirectory").GetString().Should().Be(directory);
+			root.GetProperty("selectedProjectPath").GetString().Should().Be(project);
+			root.GetProperty("candidateProjects").EnumerateArray().Select(candidate => candidate.GetString()).Should().Equal(project);
+			root.GetProperty("unoSdkVersion").GetString().Should().Be("6.6.0-dev.1");
+			root.GetProperty("unoSdkSourcePath").GetString().Should().Be(project);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[DataRow("--workspace", "--solution-dir")]
 	[DataRow("--solution-dir", "--workspace")]
 	public async Task WhenWorkspaceAndSolutionDirAreBothGiven_ItIsAUsageError(string first, string second)

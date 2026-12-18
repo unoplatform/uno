@@ -64,13 +64,36 @@ internal static class DiscoveryIssueMapper
 	/// <summary>
 	/// The uno_health issue for an explicit selection the DevServer does not serve: it does not resolve, or the monitor
 	/// found no solution to launch because its file went away before the workspace watcher noticed. The monitor's flag
-	/// counts only while the file is really missing, since it can lag behind a restored file.
+	/// counts only while the file is really missing, since it can lag behind a restored file. An ambiguous workspace,
+	/// which starts no host and so has no discovery to report it, gets its issue here too.
 	/// </summary>
 	public static ValidationIssue? MapSelectionIssue(WorkspaceSelectionSnapshot? selection, bool monitorFoundNoSolution)
-		=> selection is { IsExplicitSolutionSelection: true, SelectedSolutionPath: { Length: > 0 } selectedSolution }
-			&& (selection.EffectiveWorkspaceDirectory is null || (monitorFoundNoSolution && !File.Exists(selectedSolution)))
-			? MapUnresolvedSelection(selectedSolution, selectionIsKept: true, selection.UnoSdkProblem, selection.UnoSdkError)
-			: null;
+		=> selection switch
+		{
+			{ IsExplicitSolutionSelection: true, SelectedSolutionPath: { Length: > 0 } selectedSolution }
+				when selection.EffectiveWorkspaceDirectory is null || (monitorFoundNoSolution && !File.Exists(selectedSolution))
+				=> MapUnresolvedSelection(selectedSolution, selectionIsKept: true, selection.UnoSdkProblem, selection.UnoSdkError),
+			{ ResolutionKind: WorkspaceResolutionKind.Ambiguous } => AmbiguousWorkspace(betweenProjects: selection.CandidateProjects is { Count: > 0 }),
+			_ => null,
+		};
+
+	private static ValidationIssue AmbiguousWorkspace(bool betweenProjects)
+		=> new()
+		{
+			Code = IssueCode.WorkspaceAmbiguous,
+			Severity = ValidationSeverity.Warning,
+			Message = betweenProjects
+				? "Multiple Uno app projects, and no solution, matched the current directory. The DevServer host was not started automatically."
+				: "Multiple Uno solutions matched the current directory. The DevServer host was not started automatically.",
+			Remediation = betweenProjects
+				? "Start the MCP bridge from the intended project's folder or with --workspace <its folder> (candidateProjects lists the ones found), or add a solution listing it and call uno_app_select_solution."
+				: "Call uno_app_select_solution with the absolute path of the intended .sln or .slnx (candidateSolutions lists the ones found), or start the MCP bridge from a more specific directory or with --workspace.",
+		};
+
+	private static string RetryStartup(DiscoveryInfo discovery)
+		=> discovery.SelectedProjectPath is null
+			? "call 'uno_app_select_solution' again with the intended solution path to retry startup"
+			: "restart the MCP bridge to retry startup (uno_app_select_solution takes only a solution)";
 
 	public static List<ValidationIssue> MapDiscoveryIssues(DiscoveryInfo? discovery)
 	{
@@ -83,13 +106,7 @@ internal static class DiscoveryIssueMapper
 
 		if (discovery.ResolutionKind == WorkspaceResolutionKind.Ambiguous)
 		{
-			issues.Add(new ValidationIssue
-			{
-				Code = IssueCode.WorkspaceAmbiguous,
-				Severity = ValidationSeverity.Warning,
-				Message = "Multiple Uno solutions matched the current directory. The DevServer host was not started automatically.",
-				Remediation = "Call uno_app_select_solution with the absolute path of the intended .sln or .slnx (candidateSolutions lists the ones found), or start the MCP bridge from a more specific directory or with --solution-dir.",
-			});
+			issues.Add(AmbiguousWorkspace(betweenProjects: discovery.CandidateProjects.Count > 0));
 			return issues;
 		}
 
@@ -99,9 +116,11 @@ internal static class DiscoveryIssueMapper
 			{
 				Code = GetUnresolvedWorkspaceCode(discovery.UnoSdkProblem),
 				Severity = ValidationSeverity.Fatal,
-				Message = discovery.UnoSdkError is { } unoSdkError
-					? $"Solution files were found, but none resolved to a valid Uno workspace: {unoSdkError}"
-					: "Solution files were found, but no Uno.Sdk version applies to any of them.",
+				Message = (discovery.CandidateProjects.Count > 0 ? "Uno app projects" : "Solution files", discovery.UnoSdkError) switch
+				{
+					(var found, { } unoSdkError) => $"{found} were found, but none resolved to a valid Uno workspace: {unoSdkError}",
+					(var found, null) => $"{found} were found, but no Uno.Sdk version applies to any of them.",
+				},
 				Remediation = $"{GetUnoSdkRemediation(discovery.UnoSdkProblem)}. If the repo changed after startup, restart the MCP bridge after fixing the workspace.",
 			});
 			return issues;
@@ -113,7 +132,7 @@ internal static class DiscoveryIssueMapper
 			{
 				Code = IssueCode.NoSolutionFound,
 				Severity = ValidationSeverity.Warning,
-				Message = "No .sln or .slnx file found in the working directory or its subdirectories.",
+				Message = "No .sln or .slnx file, nor Uno app project, found in the working directory or its subdirectories.",
 				Remediation = "Create an Uno Platform project first (e.g. 'dotnet new unoapp'), then tools will become available automatically.",
 			});
 			return issues;
@@ -140,7 +159,7 @@ internal static class DiscoveryIssueMapper
 				Code = IssueCode.SdkNotInCache,
 				Severity = ValidationSeverity.Fatal,
 				Message = $"Uno SDK package {discovery.UnoSdkPackage} {discovery.UnoSdkVersion} not found in NuGet cache.",
-				Remediation = "Run 'dotnet restore' to download the Uno SDK package, then call 'uno_app_select_solution' again with the intended solution path to retry startup.",
+				Remediation = $"Run 'dotnet restore' to download the Uno SDK package, then {RetryStartup(discovery)}.",
 			});
 			return issues;
 		}
@@ -174,7 +193,7 @@ internal static class DiscoveryIssueMapper
 				Code = IssueCode.DevServerPackageNotCached,
 				Severity = ValidationSeverity.Fatal,
 				Message = $"Uno.WinUI.DevServer {discovery.DevServerPackageVersion} not found in NuGet cache.",
-				Remediation = "Run 'dotnet restore' to download the DevServer package, then call 'uno_app_select_solution' again with the intended solution path to retry startup.",
+				Remediation = $"Run 'dotnet restore' to download the DevServer package, then {RetryStartup(discovery)}.",
 			});
 		}
 
@@ -197,7 +216,7 @@ internal static class DiscoveryIssueMapper
 				Code = IssueCode.AddInPackageNotCached,
 				Severity = ValidationSeverity.Warning,
 				Message = $"Add-in package uno.settings.devserver {discovery.SettingsPackageVersion} not found in NuGet cache.",
-				Remediation = "Run 'dotnet restore' to download the package, then call 'uno_app_select_solution' again with the intended solution path to retry startup.",
+				Remediation = $"Run 'dotnet restore' to download the package, then {RetryStartup(discovery)}.",
 			});
 		}
 

@@ -32,7 +32,8 @@ internal class ProxyLifecycleManager
 			"Selects the Uno solution the DevServer serves for this session and (re)starts the DevServer for it. "
 			+ "Accepts the absolute local path of any existing .sln or .slnx with an Uno.Sdk version, pinned in its projects' Sdk attribute or in the nearest global.json, "
 			+ "inside or outside the current workspace; uno_health lists the discovered candidateSolutions as suggestions. "
-			+ "The selection stays in place until another one is made. Use it when uno_health reports WorkspaceAmbiguous or to change solutions. "
+			+ "The selection stays in place until another one is made. Use it when uno_health reports WorkspaceAmbiguous between solutions or to change solutions; "
+			+ "it can't choose between app projects of a folder without a solution, which uno_health's remediation covers. "
 			+ "Pass forceRestart=true to force a restart even when the same solution is already selected.",
 		InputSchema = JsonSerializer.Deserialize<JsonElement>(
 			"""{"type":"object","required":["solutionPath"],"properties":{"solutionPath":{"type":"string","description":"Absolute path to the .sln or .slnx file to use for this session."},"forceRestart":{"type":"boolean","description":"When true, forces a full DevServer restart even if the solution is already selected. Useful after external changes such as changing the Uno.Sdk version or running dotnet restore."}}}"""),
@@ -119,6 +120,7 @@ internal class ProxyLifecycleManager
 		{
 			EffectiveWorkspaceDirectory = workspaceResolution.EffectiveWorkspaceDirectory,
 			SelectedSolutionPath = workspaceResolution.SelectedSolutionPath,
+			SelectedProjectPath = workspaceResolution.SelectedProjectPath,
 			ResolutionKind = workspaceResolution.ResolutionKind,
 			SelectionSource = workspaceResolution.SelectionSource,
 			IsExplicitSolutionSelection = workspaceResolution.IsExplicitSolutionSelection,
@@ -126,6 +128,9 @@ internal class ProxyLifecycleManager
 			UnoSdkProblem = workspaceResolution.UnoSdkProblem,
 			CandidateSolutions = workspaceResolution.CandidateSolutions.Count > 0
 				? workspaceResolution.CandidateSolutions
+				: null,
+			CandidateProjects = workspaceResolution.CandidateProjects.Count > 0
+				? workspaceResolution.CandidateProjects
 				: null,
 		};
 	}

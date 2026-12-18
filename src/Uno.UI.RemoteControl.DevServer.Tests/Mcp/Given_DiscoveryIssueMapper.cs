@@ -49,6 +49,39 @@ public class Given_DiscoveryIssueMapper
 	}
 
 	[TestMethod]
+	[Description("Several app projects without a solution are not something uno_app_select_solution can pick: point to --workspace (unoplatform/uno-private#2170)")]
+	public void WhenAmbiguousBetweenProjects_PointsToWorkspace()
+	{
+		var discovery = new DiscoveryInfo
+		{
+			ResolutionKind = WorkspaceResolutionKind.Ambiguous,
+			CandidateProjects = ["/tmp/A/A.csproj", "/tmp/B/B.csproj"],
+		};
+
+		var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
+
+		issues.Should().ContainSingle().Which.Code.Should().Be(IssueCode.WorkspaceAmbiguous);
+		issues[0].Message.Should().Contain("Multiple Uno app projects");
+		issues[0].Remediation.Should().Contain("--workspace").And.Contain("candidateProjects");
+	}
+
+	[TestMethod]
+	public void WhenNoAppProjectResolves_TheMessageNamesProjects()
+	{
+		var discovery = new DiscoveryInfo
+		{
+			ResolutionKind = WorkspaceResolutionKind.NoValidWorkspace,
+			CandidateProjects = ["/tmp/App/App.csproj"],
+			UnoSdkProblem = UnoSdkProblem.NotFound,
+			UnoSdkError = "No Uno.Sdk version found.",
+		};
+
+		var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
+
+		issues.Should().ContainSingle().Which.Message.Should().StartWith("Uno app projects were found, but none resolved");
+	}
+
+	[TestMethod]
 	public void WhenNoValidWorkspace_ReportsRestartGuidanceForPostStartupChanges()
 	{
 		var discovery = new DiscoveryInfo
@@ -137,6 +170,23 @@ public class Given_DiscoveryIssueMapper
 		issues[0].Severity.Should().Be(ValidationSeverity.Fatal);
 		issues[0].Remediation.Should().Contain("dotnet restore");
 		issues[0].Remediation.Should().Contain("uno_app_select_solution");
+	}
+
+	[TestMethod]
+	[Description("A workspace without a solution has none to select again: the retry is a bridge restart")]
+	public void WhenSdkNotInCacheForAProjectWorkspace_TheRemediationDoesNotSelectASolution()
+	{
+		var discovery = new DiscoveryInfo
+		{
+			SelectedProjectPath = "/tmp/App/App.csproj",
+			UnoSdkPackage = "Uno.Sdk",
+			UnoSdkVersion = "5.5.100",
+			UnoSdkPath = null,
+		};
+
+		var issues = DiscoveryIssueMapper.MapDiscoveryIssues(discovery);
+
+		issues.Should().ContainSingle().Which.Remediation.Should().Contain("restart the MCP bridge");
 	}
 
 	[TestMethod]
