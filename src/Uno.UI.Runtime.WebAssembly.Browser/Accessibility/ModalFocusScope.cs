@@ -10,7 +10,7 @@ namespace Uno.UI.Runtime;
 
 /// <summary>
 /// Represents a focus trap boundary for a modal dialog (ContentDialog).
-/// Manages aria-hidden on background elements, Tab/Shift+Tab wrapping,
+/// Manages aria-hidden on background elements, keeps Tab inside the modal,
 /// nested modal support via ParentScope linked list, and focus restoration on close.
 /// </summary>
 internal sealed partial class ModalFocusScope
@@ -44,7 +44,7 @@ internal sealed partial class ModalFocusScope
 	internal bool IsActive => _isActive;
 
 	/// <summary>
-	/// Activates this focus trap. Sets aria-hidden on background and starts Tab wrapping.
+	/// Activates this focus trap. Sets aria-hidden on background and keeps Tab inside the modal.
 	/// </summary>
 	internal void Activate(ModalFocusScope? parentScope)
 	{

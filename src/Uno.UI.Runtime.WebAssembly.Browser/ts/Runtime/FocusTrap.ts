@@ -11,7 +11,7 @@ namespace Uno.UI.Runtime {
 
 	/**
 	 * Modal focus trap for ContentDialog and modal overlays.
-	 * Manages aria-hidden on background, Tab/Shift+Tab wrapping,
+	 * Manages aria-hidden on background, keeps Tab inside the modal,
 	 * nested modal support, and focus restoration on close.
 	 */
 	export class FocusTrap {
@@ -19,7 +19,7 @@ namespace Uno.UI.Runtime {
 
 		/**
 		 * Activates a focus trap for a modal dialog.
-		 * Hides background elements and starts Tab wrapping.
+		 * Hides background elements and keeps Tab inside the modal.
 		 */
 		public static activateFocusTrap(modalHandle: number, triggerHandle: number, focusableHandles: number[]): void {
 			const parentState = FocusTrap.activeTrap;
@@ -50,14 +50,11 @@ namespace Uno.UI.Runtime {
 				modalElement.setAttribute("aria-modal", "true");
 			}
 
-			// Create keydown handler for Tab wrapping.
-			// Use capture phase so user code cannot stopPropagation() to escape the trap.
+			// Managed focus navigation owns Tab (it cycles inside the dialog's popup); this only cancels the browser's own
+			// Tab navigation, which would leave the modal. Capture phase, so app handlers can't stop it first.
 			const keydownHandler = (e: KeyboardEvent) => {
 				if (e.key === "Tab") {
-					const wrapped = FocusTrap.handleTrapTab(modalHandle, e.shiftKey);
-					if (wrapped) {
-						e.preventDefault();
-					}
+					e.preventDefault();
 				}
 			};
 
@@ -144,55 +141,6 @@ namespace Uno.UI.Runtime {
 			if (FocusTrap.activeTrap && FocusTrap.activeTrap.modalHandle === modalHandle) {
 				FocusTrap.activeTrap.focusableHandles = focusableHandles;
 			}
-		}
-
-		/**
-		 * Handles Tab/Shift+Tab within a focus trap.
-		 * Returns true if focus was wrapped.
-		 */
-		public static handleTrapTab(modalHandle: number, shiftKey: boolean): boolean {
-			const trap = FocusTrap.activeTrap;
-			if (!trap || trap.modalHandle !== modalHandle || trap.focusableHandles.length === 0) {
-				return false;
-			}
-
-			// Focus on a part of a split button is focus on its node.
-			const focused = document.activeElement;
-			const activeElement = focused instanceof HTMLElement && focused.dataset.unoSplitPart
-				? focused.parentElement
-				: focused;
-			const handles = trap.focusableHandles;
-
-			// Find current position in focusable list
-			let currentIndex = -1;
-			for (let i = 0; i < handles.length; i++) {
-				if (activeElement?.id === `uno-semantics-${handles[i]}`) {
-					currentIndex = i;
-					break;
-				}
-			}
-
-			if (shiftKey) {
-				// Shift+Tab: wrap from first to last
-				if (currentIndex <= 0) {
-					const lastElement = document.getElementById(`uno-semantics-${handles[handles.length - 1]}`);
-					if (lastElement) {
-						Accessibility.focusNode(lastElement, false);
-						return true;
-					}
-				}
-			} else {
-				// Tab: wrap from last to first
-				if (currentIndex >= handles.length - 1) {
-					const firstElement = document.getElementById(`uno-semantics-${handles[0]}`);
-					if (firstElement) {
-						Accessibility.focusNode(firstElement, false);
-						return true;
-					}
-				}
-			}
-
-			return false;
 		}
 
 		/**
