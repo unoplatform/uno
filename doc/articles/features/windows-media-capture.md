@@ -20,11 +20,10 @@ The `Windows.Media.Capture` namespace provides classes for capturing photos, aud
 
 #### Android
 
-If you are planning to use the `CameraCaptureUI`, your app must declare `android.permission.CAMERA` and `android.permission.WRITE_EXTERNAL_STORAGE` permissions, otherwise the functionality will not work as expected:
+If you are planning to use the `CameraCaptureUI`, your app must declare the `android.permission.CAMERA` permission, otherwise the functionality will not work as expected:
 
 ```csharp
 [assembly: UsesPermission("android.permission.CAMERA")]
-[assembly: UsesPermission("android.permission.WRITE_EXTERNAL_STORAGE")]
 ```
 
 The camera app writes the capture straight into the app's temporary folder, and `CaptureFileAsync` returns it from there. Uno doesn't add it to the gallery or other shared media; to keep it there, save it yourself. Some camera apps also save a copy of their own, which is outside Uno's control.
