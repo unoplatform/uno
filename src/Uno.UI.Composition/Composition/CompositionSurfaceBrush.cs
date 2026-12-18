@@ -10,7 +10,7 @@ namespace Microsoft.UI.Composition
 	{
 		private Matrix3x2 _transformMatrix = Matrix3x2.Identity;
 		private Matrix3x2 _relativeTransform = Matrix3x2.Identity;
-		private Vector2 _scale;
+		private Vector2 _scale = new Vector2(1, 1);
 		private float _rotationAngle;
 		private Vector2 _offset;
 		private Vector2 _centerPoint;
