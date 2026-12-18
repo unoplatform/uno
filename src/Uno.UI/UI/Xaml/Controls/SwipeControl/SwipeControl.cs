@@ -56,7 +56,11 @@ namespace Microsoft.UI.Xaml.Controls
 			=> ((SwipeControl)sender).SwipeControl_Unfinalizer();
 
 		private static void FinalizeOnUnload(object sender, RoutedEventArgs routedEventArgs)
-			=> ((SwipeControl)sender).SwipeControl_Finalizer();
+		{
+			var that = (SwipeControl)sender;
+			that.EndSwipeOnUnload();
+			that.SwipeControl_Finalizer();
+		}
 
 		private void SwipeControl_Unfinalizer()
 		{
