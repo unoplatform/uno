@@ -314,6 +314,11 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
+			// MUX Reference: ListViewBase_Partial_Reorder.cpp, ListViewBase::OnDrop sets AcceptedOperation to Move when
+			// the drop causes a reorder, so the reported result does not depend on the last DragOver of whichever drop
+			// target happened to be under the pointer (an item content with AllowDrop is a drop target of its own).
+			dragEventArgs.AcceptedOperation = DataPackageOperation.Move;
+
 			var updatedIndex = that.CompleteReordering(container, item);
 
 			that.ClearPrimaryDragContainer();
