@@ -65,6 +65,11 @@ internal sealed partial class ModalFocusScope
 	}
 
 	/// <summary>
+	/// Links this scope to a new parent when its parent closes before it.
+	/// </summary>
+	internal void ReplaceParentScope(ModalFocusScope? parentScope) => _parentScope = parentScope;
+
+	/// <summary>
 	/// Deactivates this focus trap. Restores aria-hidden and focus to trigger element.
 	/// </summary>
 	internal void Deactivate()
