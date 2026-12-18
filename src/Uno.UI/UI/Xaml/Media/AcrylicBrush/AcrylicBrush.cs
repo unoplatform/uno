@@ -359,6 +359,8 @@ namespace Microsoft.UI.Xaml.Media
 				{
 					surfaceBrush.Surface = surface;
 					surfaceBrush.Stretch = CompositionStretch.None;
+					surfaceBrush.HorizontalAlignmentRatio = 0;
+					surfaceBrush.VerticalAlignmentRatio = 0;
 
 					var borderEffect = new BorderEffect() { Source = new CompositionEffectSourceParameter(EffectNames.NoiseSource), ExtendX = CanvasEdgeBehavior.Wrap, ExtendY = CanvasEdgeBehavior.Wrap };
 					var effectFactory = compositor.CreateEffectFactory(borderEffect);
