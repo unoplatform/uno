@@ -99,7 +99,8 @@ namespace Uno.UI.Runtime {
 					if (current.parentState?.modalHandle === modalHandle) {
 						const target = current.parentState;
 						document.removeEventListener("keydown", target.keydownHandler, true);
-						FocusTrap.restoreHiddenElements(target);
+						FocusTrap.handOverHiddenElements(target, current);
+						FocusTrap.handOverTrigger(target, current);
 						FocusTrap.removeDialogRole(target.modalHandle);
 						// Splice out of linked list
 						current.parentState = target.parentState;
@@ -210,16 +211,46 @@ namespace Uno.UI.Runtime {
 
 		private static restoreHiddenElements(trap: FocusTrapState): void {
 			for (const item of trap.hiddenElements) {
-				if (item.originalAriaHidden !== null) {
-					item.element.setAttribute("aria-hidden", item.originalAriaHidden);
+				FocusTrap.restoreHiddenElement(item);
+			}
+		}
+
+		private static restoreHiddenElement(item: FocusTrapState["hiddenElements"][number]): void {
+			if (item.originalAriaHidden !== null) {
+				item.element.setAttribute("aria-hidden", item.originalAriaHidden);
+			} else {
+				item.element.removeAttribute("aria-hidden");
+			}
+			if (item.originalTabIndex !== null) {
+				item.element.setAttribute("tabindex", item.originalTabIndex);
+			} else {
+				item.element.removeAttribute("tabindex");
+			}
+		}
+
+		/**
+		 * The trap above a closing one recorded, as the elements' original state, the state the closing trap gave them.
+		 * It gets the closing trap's originals instead, and keeps the elements hidden while it is open.
+		 */
+		private static handOverHiddenElements(closing: FocusTrapState, above: FocusTrapState): void {
+			for (const item of closing.hiddenElements) {
+				const record = above.hiddenElements.find(r => r.element === item.element);
+				if (record) {
+					record.originalAriaHidden = item.originalAriaHidden;
+					record.originalTabIndex = item.originalTabIndex;
 				} else {
-					item.element.removeAttribute("aria-hidden");
+					FocusTrap.restoreHiddenElement(item);
 				}
-				if (item.originalTabIndex !== null) {
-					item.element.setAttribute("tabindex", item.originalTabIndex);
-				} else {
-					item.element.removeAttribute("tabindex");
-				}
+			}
+		}
+
+		/**
+		 * A trap opened from inside a closing one would give focus back to an element that is gone:
+		 * it gives it back where the closing one would have instead.
+		 */
+		private static handOverTrigger(closing: FocusTrapState, above: FocusTrapState): void {
+			if (!document.getElementById(`uno-semantics-${above.triggerHandle}`)) {
+				above.triggerHandle = closing.triggerHandle;
 			}
 		}
 
