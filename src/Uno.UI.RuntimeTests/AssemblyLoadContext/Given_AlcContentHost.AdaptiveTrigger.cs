@@ -20,7 +20,7 @@ namespace Uno.UI.RuntimeTests.Tests.AssemblyLoadContext;
 public partial class Given_AlcContentHost
 {
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 	public async Task When_ScopedWindowSizeOverride_Then_AppliesToGuestTriggersOnly()
 	{
@@ -69,7 +69,7 @@ public partial class Given_AlcContentHost
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 	public async Task When_ScopedAndGlobalWindowSizeOverride_Then_ScopedWinsForGuest()
 	{
@@ -104,7 +104,7 @@ public partial class Given_AlcContentHost
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 	public async Task When_ScopedWindowSizeOverride_Then_AppliesToGuestPopup()
 	{
@@ -128,7 +128,7 @@ public partial class Given_AlcContentHost
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 	public async Task When_ScopedWindowSizeOverride_Then_AppliesToGuestFlyout()
 	{
@@ -151,7 +151,7 @@ public partial class Given_AlcContentHost
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32 | RuntimeTestPlatforms.X11)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32 | RuntimeTestPlatforms.SkiaX11)]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/23721")]
 	public async Task When_ScopedWindowSizeOverride_Then_AppliesToFrameworkOnlyGuestContent()
 	{
