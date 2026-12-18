@@ -71,7 +71,8 @@ public class Given_UIElementCollection
 		{
 			panel.Children[0] = panel.Children[2];
 		}
-		catch (Exception)
+		// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+		catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
 		{
 			threw = true;
 		}

@@ -1070,7 +1070,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				{
 					SUT.Items[0] = SUT.Items[1];
 				}
-				catch (Exception)
+				// Uno throws InvalidOperationException, WinUI a COMException (E_NER_INVALID_OPERATION).
+				catch (Exception e) when (e is InvalidOperationException or System.Runtime.InteropServices.COMException)
 				{
 					threw = true;
 				}
