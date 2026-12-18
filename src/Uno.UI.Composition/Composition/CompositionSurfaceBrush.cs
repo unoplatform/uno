@@ -15,12 +15,12 @@ namespace Microsoft.UI.Composition
 		private Vector2 _offset;
 		private Vector2 _centerPoint;
 		private Vector2 _anchorPoint;
-		private CompositionStretch _stretch;
+		private CompositionStretch _stretch = CompositionStretch.Uniform;
 		private ICompositionSurface? _surface;
-		private float _horizontalAlignmentRatio;
+		private float _horizontalAlignmentRatio = 0.5f;
 		private bool _snapToPixels;
-		private float _verticalAlignmentRatio;
-		private CompositionBitmapInterpolationMode _bitmapInterpolationMode;
+		private float _verticalAlignmentRatio = 0.5f;
+		private CompositionBitmapInterpolationMode _bitmapInterpolationMode = CompositionBitmapInterpolationMode.Linear;
 
 		internal CompositionSurfaceBrush(Compositor compositor) : base(compositor)
 		{
