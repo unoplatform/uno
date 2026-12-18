@@ -293,7 +293,13 @@ public partial class ComboBox : Selector
 
 		var item = GetSelectionContent();
 		var displayMemberPath = DisplayMemberPath;
-		var content = string.IsNullOrEmpty(displayMemberPath) ? item : new BindingPath(displayMemberPath, item) { DataContext = item }.Value;
+
+		// As WinUI ComboBox::SetContentPresenter: the box shows what the container shows. Only an item template beside the
+		// path (WinUI rejects it) gets the path's value.
+		var displayMemberTemplate = GetDisplayMemberTemplate(SelectedItem);
+		var content = string.IsNullOrEmpty(displayMemberPath) || displayMemberTemplate is not null || SelectedItem is UIElement
+			? item
+			: new BindingPath(displayMemberPath, item) { DataContext = item }.Value;
 		if (content is UIElement element)
 		{
 			if (IsDropDownOpen)
@@ -312,9 +318,16 @@ public partial class ComboBox : Selector
 			}
 		}
 
+		if (displayMemberTemplate is not null)
+		{
+			_contentPresenter.ContentTemplate = displayMemberTemplate;
+			_contentPresenter.ClearValue(ContentPresenter.ContentTemplateSelectorProperty);
+			_areItemTemplatesForwarded = false;
+		}
+
 		_contentPresenter.Content = content;
 
-		if (!_areItemTemplatesForwarded)
+		if (displayMemberTemplate is null && !_areItemTemplatesForwarded)
 		{
 			SetContentPresenterBinding(ContentPresenter.ContentTemplateProperty, nameof(ItemTemplate));
 			SetContentPresenterBinding(ContentPresenter.ContentTemplateSelectorProperty, nameof(ItemTemplateSelector));
@@ -344,7 +357,7 @@ public partial class ComboBox : Selector
 		}
 
 		_contentPresenter.Content = _placeholderTextBlock;
-		if (_areItemTemplatesForwarded)
+		if (_areItemTemplatesForwarded || _contentPresenter.ContentTemplate is DisplayMemberTemplate)
 		{
 			_contentPresenter.ClearValue(ContentPresenter.ContentTemplateProperty);
 			_contentPresenter.ClearValue(ContentPresenter.ContentTemplateSelectorProperty);

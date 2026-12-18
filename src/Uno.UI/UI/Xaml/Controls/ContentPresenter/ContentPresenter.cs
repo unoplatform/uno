@@ -1129,25 +1129,45 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		if (!IsNativeHost)
 		{
-			var textBlock = new ImplicitTextBlock(this);
-			textBlock.SetTemplatedParent(this);
-
-			TemplateBind(TextBlock.TextProperty, nameof(Content));
-			TemplateBind(TextBlock.HorizontalAlignmentProperty, nameof(HorizontalContentAlignment));
-			TemplateBind(TextBlock.VerticalAlignmentProperty, nameof(VerticalContentAlignment));
-			TemplateBind(TextBlock.TextWrappingProperty, nameof(TextWrapping));
-			TemplateBind(TextBlock.MaxLinesProperty, nameof(MaxLines));
-			TemplateBind(TextBlock.TextAlignmentProperty, nameof(TextAlignment));
-
-			void TemplateBind(DependencyProperty property, string path) =>
-				textBlock.SetBinding(property, new Binding(path)
-				{
-					RelativeSource = RelativeSource.TemplatedParent
-				});
-
-			ContentTemplateRoot = textBlock;
+			ContentTemplateRoot = CreateDefaultContent(this);
 			IsUsingDefaultTemplate = true;
 		}
+	}
+
+	/// <summary>
+	/// The text that shows a content that isn't an element: the content itself, or its <paramref name="displayMemberPath"/>.
+	/// </summary>
+	/// <remarks>
+	/// WinUI CContentPresenter::CreateDefaultContent makes both kinds, so that they look the same. Its text is a template part, which
+	/// the app's implicit TextBlock style doesn't reach (ResourceResolver::ResolveImplicitStyleKeyImpl): <see cref="ImplicitTextBlock"/>.
+	/// </remarks>
+	internal static ImplicitTextBlock CreateDefaultContent(DependencyObject templatedParent, string displayMemberPath = null)
+	{
+		var textBlock = new ImplicitTextBlock(templatedParent);
+		textBlock.SetTemplatedParent(templatedParent);
+
+		if (displayMemberPath is null)
+		{
+			TemplateBind(TextBlock.TextProperty, nameof(Content));
+		}
+		else
+		{
+			textBlock.SetBinding(TextBlock.TextProperty, new Binding { Path = new PropertyPath(displayMemberPath), Mode = BindingMode.OneWay });
+		}
+
+		TemplateBind(TextBlock.HorizontalAlignmentProperty, nameof(HorizontalContentAlignment));
+		TemplateBind(TextBlock.VerticalAlignmentProperty, nameof(VerticalContentAlignment));
+		TemplateBind(TextBlock.TextWrappingProperty, nameof(TextWrapping));
+		TemplateBind(TextBlock.MaxLinesProperty, nameof(MaxLines));
+		TemplateBind(TextBlock.TextAlignmentProperty, nameof(TextAlignment));
+
+		return textBlock;
+
+		void TemplateBind(DependencyProperty property, string path) =>
+			textBlock.SetBinding(property, new Binding(path)
+			{
+				RelativeSource = RelativeSource.TemplatedParent
+			});
 	}
 
 	partial void RegisterContentTemplateRoot();
