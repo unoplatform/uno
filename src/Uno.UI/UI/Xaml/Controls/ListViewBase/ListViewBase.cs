@@ -1250,12 +1250,19 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				var unoIndexPath = Uno.UI.IndexPath.FromRowSection(firstItem + i, section);
 				var flatIndex = GetIndexFromIndexPath(unoIndexPath);
-				var container = ContainerFromIndex(flatIndex);
-				if (container != null)
+				var container = MaterializedContainers.FirstOrDefault(c => (int)c.GetValue(IndexForItemContainerProperty) == flatIndex);
+				if (container is UIElement { IsGeneratedContainer: false } || (container != null && IsItemItsOwnContainer(ItemFromIndex(flatIndex))))
 				{
-					{
-						PrepareContainerForIndex(container, flatIndex);
-					}
+					// The old or the new item is its own container, so the element in the panel changes: swap it like a
+					// remove and an insert, rather than re-preparing the old element for the new item.
+					container.SetValue(IndexForItemContainerProperty, IntBoxes.NegativeOne);
+					RemoveItems(unoIndexPath.Row, 1, section);
+					AddItems(unoIndexPath.Row, 1, section);
+					CleanUpContainer(container);
+				}
+				else if (container != null)
+				{
+					PrepareContainerForIndex(container, flatIndex);
 				}
 				else
 				{
