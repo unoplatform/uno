@@ -258,6 +258,7 @@ public class Given_Hyperlink
 		host.Visibility = Visibility.Collapsed;
 		await WindowHelper.WaitForIdle();
 
+		Assert.IsNotNull(FocusManager.GetFocusedElement(WindowHelper.XamlRoot!), "Focus should move to another element when the host is collapsed");
 		Assert.AreNotSame(link, FocusManager.GetFocusedElement(WindowHelper.XamlRoot!));
 	}
 
