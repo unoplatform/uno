@@ -37,7 +37,7 @@ internal class CliManager
 		try
 		{
 			var solutionDirParseResult = ExtractSolutionDirectory(originalArgs);
-			// --solution-dir is applied uniformly so automation and CI environments can run any
+			// --workspace (--solution-dir) is applied uniformly so automation and CI environments can run any
 			// command (start, stop, list, login, MCP) against a target solution even when the
 			// current working directory differs from the solution root.
 			if (!solutionDirParseResult.Success)
@@ -699,26 +699,58 @@ internal class CliManager
 		}
 	}
 
-	private (bool Success, string[] FilteredArgs, string? SolutionDirectory) ExtractSolutionDirectory(string[] args)
+	/// <summary>
+	/// Takes out <c>--workspace</c> (or its older name <c>--solution-dir</c>): the folder whose workspace every command uses,
+	/// with or without a solution. <c>mcp install/status/uninstall</c> parse their own <c>--workspace</c>, which defaults to it.
+	/// </summary>
+	internal (bool Success, string[] FilteredArgs, string? SolutionDirectory) ExtractSolutionDirectory(string[] args)
 	{
 		string? rawSolutionDirectory = null;
+		string? optionUsed = null;
 		var filteredArgs = new List<string>(args.Length);
+		var commandIndex = -1;
+		for (var i = 0; i < args.Length && commandIndex < 0; i++)
+		{
+			if (AppCommandHandler.IsGlobalOptionWithValue(args[i]))
+			{
+				i++;
+			}
+			else if (!args[i].StartsWith('-'))
+			{
+				commandIndex = i;
+			}
+		}
+
+		var isMcpSetup = commandIndex >= 0
+			&& commandIndex + 1 < args.Length
+			&& string.Equals(args[commandIndex], "mcp", StringComparison.OrdinalIgnoreCase)
+			&& !string.Equals(args[commandIndex + 1], "serve", StringComparison.OrdinalIgnoreCase);
 
 		for (var i = 0; i < args.Length; i++)
 		{
-			var arg = args[i];
-			if (arg == "--solution-dir")
+			var (option, inlineValue) = args[i].Split('=', 2) is [var name, var value] && name.StartsWith("--", StringComparison.Ordinal)
+				? (name, value)
+				: (args[i], null);
+			if (option == "--solution-dir" || (option == "--workspace" && !isMcpSetup))
 			{
-				if (i + 1 >= args.Length)
+				if (inlineValue is null && i + 1 >= args.Length)
 				{
-					_logger.LogError("Missing value for --solution-dir");
+					_logger.LogError("Missing value for {Option}", option);
 					return (false, [], null);
 				}
 
-				rawSolutionDirectory = args[i + 1];
-				i++; // skip value
+				if (optionUsed is not null && optionUsed != option)
+				{
+					_logger.LogError("--workspace and --solution-dir are the same option: pass only one of them");
+					return (false, [], null);
+				}
+
+				optionUsed = option;
+				rawSolutionDirectory = inlineValue ?? args[++i];
 				continue;
 			}
+
+			var arg = args[i];
 
 			filteredArgs.Add(arg);
 		}
@@ -1175,7 +1207,7 @@ internal class CliManager
 			}
 			else
 			{
-				_logger.LogError("No solution resolved under {Directory}; pass --solution-dir <path>.", workingDirectory);
+				_logger.LogError("No workspace resolved under {Directory}; pass --workspace <path>.", workingDirectory);
 			}
 
 			return null;

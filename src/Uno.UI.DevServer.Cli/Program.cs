@@ -35,8 +35,8 @@ internal class Program
 			WriteOption("--help, -h", "Show this help message and exit");
 			WriteOption("--log-level, -l <level>", "Set the log level (Trace, Debug, Information, Warning, Error, Critical, None). Default is Information.");
 			WriteOption("--file-log, -fl <path>", "Enable file logging to the provided file path (supports {Date} token). Required path argument.");
-			WriteOption("--solution-dir <path>", "Explicit solution root when priming tools without client-provided roots");
-			WriteOption("--solution <path>", "The .sln/.slnx to work with, wherever it is; takes precedence over --solution-dir. start, stop, disco and health use its workspace; MCP mode serves it (uno_app_select_solution can change it)");
+			WriteOption("--workspace <path>", "The folder to work in instead of the current one: its solution, else its Uno app project (no solution needed). Alias: --solution-dir");
+			WriteOption("--solution <path>", "The .sln/.slnx to work with, wherever it is; takes precedence over --workspace. start, stop, disco and health use its workspace; MCP mode serves it (uno_app_select_solution can change it)");
 			WriteOption("--sdk-version <version>", "Uno.Sdk version to use when no project (Sdk=\"Uno.Sdk/x.y.z\") or global.json pins one; overrides UNO_SDK_VERSION");
 			WriteOption("--sdk-package <id>", "Uno.Sdk or Uno.Sdk.Private, for --sdk-version (default: Uno.Sdk); overrides UNO_SDK_PACKAGE");
 			Console.WriteLine();

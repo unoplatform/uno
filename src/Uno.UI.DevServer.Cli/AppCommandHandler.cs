@@ -55,9 +55,9 @@ internal sealed class AppCommandHandler
 
 	/// <summary>The reference printed by <c>app --help</c>, <c>app help</c> and a bare <c>app</c>.</summary>
 	internal static string HelpText => $$"""
-		Usage: uno-devserver [--solution-dir <path>] app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]
+		Usage: uno-devserver [--workspace <path>] app <verb|tool> [--param value]... [--json] [--out <file>] [--no-start]
 
-		Calls one App MCP tool on the DevServer of the solution in the current folder (or --solution-dir) and exits
+		Calls one App MCP tool on the DevServer of the workspace in the current folder (or --workspace) and exits
 		with a code a script can test. Starts the DevServer when none runs, unless --no-start.
 		The tool result goes to stdout, logs go to stderr.
 
@@ -192,7 +192,7 @@ internal sealed class AppCommandHandler
 
 	/// <summary>The global options that take a value, accepted before or after the <c>app</c> verb.</summary>
 	internal static bool IsGlobalOptionWithValue(string arg)
-		=> arg is "--log-level" or "-l" or "--file-log" or "-fl" or "--solution-dir";
+		=> arg is "--log-level" or "-l" or "--file-log" or "-fl" or "--workspace" or "--solution-dir";
 
 	/// <summary>
 	/// The index of the <c>app</c> verb when it is the command, after any global options; -1 otherwise.

@@ -74,6 +74,8 @@ public class Given_AppCommandHandler
 		AppCommandHandler.AppVerbIndex(["app", "tools"]).Should().Be(0);
 		AppCommandHandler.AppVerbIndex(["--log-level", "trace", "-fl", "out.log", "app", "tools"]).Should().Be(4);
 		AppCommandHandler.AppVerbIndex(["--solution-dir", "app", "list"]).Should().Be(-1);
+		AppCommandHandler.AppVerbIndex(["--workspace", "app", "list"]).Should().Be(-1);
+		AppCommandHandler.AppVerbIndex(["--workspace", "dir", "app", "info"]).Should().Be(2);
 		AppCommandHandler.AppVerbIndex(["list", "app"]).Should().Be(-1);
 	}
 

@@ -418,6 +418,68 @@ public class Given_CliManager
 	}
 
 	[TestMethod]
+	[Description("--workspace is --solution-dir under its documented name: disco resolves that folder (unoplatform/uno-private#2170)")]
+	public async Task DiscoJson_WithWorkspace_ResolvesThatFolder()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			CreateUnoWorkspace(directory, "App.sln", "App-Copy.sln");
+
+			var (exitCode, root) = await RunJsonAsync(["--workspace", directory, "disco", "--json"]);
+
+			exitCode.Should().Be(1);
+			root.GetProperty("requestedWorkingDirectory").GetString().Should().Be(directory);
+			root.GetProperty("resolutionKind").GetString().Should().Be("Ambiguous");
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("--workspace", "--solution-dir")]
+	[DataRow("--solution-dir", "--workspace")]
+	public async Task WhenWorkspaceAndSolutionDirAreBothGiven_ItIsAUsageError(string first, string second)
+	{
+		var cliManager = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance));
+
+		var exitCode = await cliManager.RunAsync([first, Path.GetTempPath(), second, Path.GetTempPath(), "disco"]);
+
+		exitCode.Should().Be(2);
+	}
+
+	[TestMethod]
+	[DataRow(new[] { "mcp", "status", "--workspace", "ws" })]
+	[DataRow(new[] { "MCP", "install", "claude", "--workspace", "ws" })]
+	[DataRow(new[] { "-l", "trace", "mcp", "uninstall", "claude", "--workspace", "ws" })]
+	[Description("mcp install/status/uninstall keep their own --workspace, whatever the casing and global options before them")]
+	public void ExtractSolutionDirectory_ForMcpSetup_LeavesItsWorkspaceOption(string[] args)
+	{
+		var (success, filteredArgs, solutionDirectory) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).ExtractSolutionDirectory(args);
+
+		success.Should().BeTrue();
+		filteredArgs.Should().Equal(args);
+		solutionDirectory.Should().BeNull();
+	}
+
+	[TestMethod]
+	[DataRow(new[] { "--workspace", "ws", "disco" })]
+	[DataRow(new[] { "--workspace=ws", "disco" })]
+	[DataRow(new[] { "--solution-dir=ws", "disco" })]
+	[DataRow(new[] { "mcp", "serve", "--workspace", "ws" })]
+	public void ExtractSolutionDirectory_TakesTheWorkspaceOption(string[] args)
+	{
+		var (success, filteredArgs, solutionDirectory) = CreateCliManager(new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance)).ExtractSolutionDirectory(args);
+
+		success.Should().BeTrue();
+		filteredArgs.Should().NotContain(arg => arg.Contains("ws"));
+		solutionDirectory.Should().Be(Path.GetFullPath("ws"));
+	}
+
+	[TestMethod]
 	[Description("With the arguments Visual Studio passes, disco and health select the --solution even when another solution shares its folder (#26122)")]
 	[DataRow("disco", ".sln")]
 	[DataRow("disco", ".slnx")]
