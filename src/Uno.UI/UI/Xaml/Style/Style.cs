@@ -6,6 +6,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.Loader;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Uno.Foundation.Logging;
@@ -23,6 +25,11 @@ namespace Microsoft.UI.Xaml
 		private readonly static Dictionary<Type, StyleProviderHandler> _lookup = new(Uno.Core.Comparison.FastTypeComparer.Default);
 		private readonly static Dictionary<Type, Style> _defaultStyleCache = new(Uno.Core.Comparison.FastTypeComparer.Default);
 
+		// Both Generic.xaml caches also hold misses, and are dropped when a dictionary gets registered.
+		private readonly static Dictionary<Assembly, ResourceDictionary?> _genericXamlStylesCache = new();
+		private readonly static Dictionary<Type, Style?> _genericXamlStyleCache = new(Uno.Core.Comparison.FastTypeComparer.Default);
+		private static int _genericXamlCachesVersion;
+
 		/// <summary>
 		/// Removes entries from the style caches whose Type key belongs to a non-default ALC.
 		/// These caches rebuild on demand, so the sweep may safely cover ALL non-default contexts.
@@ -30,7 +37,18 @@ namespace Microsoft.UI.Xaml
 		internal static void ClearCachesForNonDefaultAlc()
 		{
 			var removed = Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_lookup)
-				+ Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_defaultStyleCache);
+				+ Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_defaultStyleCache)
+				+ Uno.UI.Helpers.AlcCacheSweep.RemoveNonDefaultAlcEntries(_genericXamlStyleCache);
+
+			var nonDefaultAlcAssemblies = _genericXamlStylesCache.Keys
+				.Where(assembly => AssemblyLoadContext.GetLoadContext(assembly) is { } alc && alc != AssemblyLoadContext.Default)
+				.ToArray();
+
+			foreach (var assembly in nonDefaultAlcAssemblies)
+			{
+				_genericXamlStylesCache.Remove(assembly);
+				removed++;
+			}
 
 			if (removed > 0 && _logger.IsEnabled(LogLevel.Debug))
 			{
@@ -341,15 +359,13 @@ namespace Microsoft.UI.Xaml
 				}
 			}
 
-			if (style is null && instance is Control { DefaultStyleResourceUri: { } defaultStyleResourceUri })
+			if (style is null)
 			{
-				if (ResourceResolver.TryRetrieveDictionaryForSource(defaultStyleResourceUri, out var dictionary))
-				{
-					if (dictionary.TryGetValue(type, out var resolvedItem, shouldCheckSystem: false) && resolvedItem is Style defaultStyle)
-					{
-						style = defaultStyle;
-					}
-				}
+				// As in StyleCache::GetStyles (DefaultStyles.cpp), a resolved DefaultStyleResourceUri ends the search,
+				// so it is checked ahead of the per-type Generic.xaml cache.
+				style = TryGetStylesFromResourceUri(instance, out var uriStyles)
+					? ResolveStyle(type, uriStyles)
+					: GetGenericXamlStyle(type);
 			}
 
 			if (_logger.IsEnabled(LogLevel.Debug))
@@ -365,6 +381,83 @@ namespace Microsoft.UI.Xaml
 			}
 
 			return style;
+		}
+
+		private static Style? ResolveStyle(Type type, ResourceDictionary? styles)
+			=> styles is not null && styles.TryGetValue(type, out var value, shouldCheckSystem: false) ? value as Style : null;
+
+		private static bool TryGetStylesFromResourceUri(FrameworkElement? instance, [NotNullWhen(true)] out ResourceDictionary? styles)
+		{
+			styles = null;
+
+			if (instance is not Control { DefaultStyleResourceUri: { } defaultStyleResourceUri })
+			{
+				return false;
+			}
+
+			if (ResourceResolver.TryRetrieveDictionaryForSource(defaultStyleResourceUri, out styles))
+			{
+				return true;
+			}
+
+			// WinUI fails with AG_E_RUNTIME_STYLE_DEFAULTSTYLERESOURCEURI_NOT_FOUND here, Uno keeps looking in Generic.xaml.
+			if (_logger.IsEnabled(LogLevel.Debug))
+			{
+				_logger.LogDebug($"DefaultStyleResourceUri '{defaultStyleResourceUri}' of {instance.GetType()} doesn't match any registered ResourceDictionary");
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Gets the default style from the Themes/Generic.xaml of the type's library, falling back to the app's own Themes/Generic.xaml.
+		/// </summary>
+		/// <remarks>Port of the library and app-styles steps of StyleCache::GetStyles (DefaultStyles.cpp).</remarks>
+		private static Style? GetGenericXamlStyle(Type type)
+		{
+			var assembly = type.Assembly;
+
+			// Framework types only get styles from the framework styles.
+			if (assembly == typeof(Style).Assembly)
+			{
+				return null;
+			}
+
+			// Unlike WinUI, dictionaries can be registered after the first lookup, which can turn a cached miss into a hit.
+			var version = ResourceResolver.RegisteredDictionariesVersion;
+			if (_genericXamlCachesVersion != version)
+			{
+				_genericXamlStylesCache.Clear();
+				_genericXamlStyleCache.Clear();
+				_genericXamlCachesVersion = version;
+			}
+
+			if (!_genericXamlStyleCache.TryGetValue(type, out var style))
+			{
+				if (!_genericXamlStylesCache.TryGetValue(assembly, out var styles))
+				{
+					_genericXamlStylesCache[assembly] = styles = FindGenericXamlStyles(assembly);
+				}
+
+				_genericXamlStyleCache[type] = style = ResolveStyle(type, styles);
+			}
+
+			return style;
+		}
+
+		private static ResourceDictionary? FindGenericXamlStyles(Assembly assembly)
+		{
+			// A type from a secondary ALC only gets the dictionaries registered from that ALC, never the host app's.
+			var alc = AssemblyLoadContext.GetLoadContext(assembly);
+
+			// look for generic.xaml in the resource map associated with the assembly name
+			if (!ResourceResolver.TryRetrieveDictionaryForSource($"ms-appx:///{assembly.GetName().Name}/Themes/Generic.xaml", alc, out var styles))
+			{
+				// last resort: fall back to app styles
+				ResourceResolver.TryRetrieveDictionaryForSource("ms-appx:///Themes/Generic.xaml", alc, out styles);
+			}
+
+			return styles;
 		}
 	}
 }
