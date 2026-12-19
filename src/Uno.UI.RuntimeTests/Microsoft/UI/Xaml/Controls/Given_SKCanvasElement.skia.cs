@@ -7,10 +7,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Private.Infrastructure;
 using SkiaSharp;
+using Uno.Extensions;
 using Uno.Foundation.Extensibility;
+using Uno.UI.DevTools.Input;
+using Windows.UI.Input.Preview.Injection;
 using Uno.Graphics;
 using Uno.UI.RuntimeTests.Helpers;
 using Uno.WinUI.Graphics2DSK;
@@ -21,6 +25,30 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 [RunsOnUIThread]
 public class Given_SKCanvasElement
 {
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public async Task When_Canvas_Overlaps_Transparent_Border(bool isHitTestVisible)
+	{
+		var underlay = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+		var canvas = new BlueFillSKCanvasElement { IsHitTestVisible = isHitTestVisible };
+		var host = new Grid { Width = 100, Height = 100, Children = { underlay, canvas } };
+		object originalSource = null;
+		host.PointerPressed += (_, args) => originalSource = args.OriginalSource;
+
+		await UITestHelper.Load(host);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+		mouse.Press(canvas.GetAbsoluteBounds().GetCenter());
+		mouse.Release();
+
+		Assert.AreSame(isHitTestVisible ? (UIElement)canvas : underlay, originalSource);
+	}
+
 	[TestMethod]
 	[PlatformSensitive]
 	public async Task When_Clipped_Inside_ScrollViewer()
