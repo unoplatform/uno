@@ -1,7 +1,8 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-// MUX Reference RichTextBlockOverflow.cpp (OnPointerEntered/Moved/Exited/Pressed/Released, HitTestLink),
+// MUX Reference RichTextBlockOverflow.cpp (OnPointerEntered/Moved/Exited/Pressed/Released, OnTapped, OnDoubleTapped,
+// HitTestLink),
 // tag winui3/release/2.4.0, commit e8442d07a
 
 #nullable enable
@@ -33,9 +34,8 @@ partial class RichTextBlockOverflow
 		}
 	}
 
-	// A column with no Background is not hit-testable by default, so pointer events never reach it.
-	// It is hit-testable exactly when it is hosting a slice of the master's content.
-	internal override bool IsViewHit() => _pPageNode is not null || base.IsViewHit();
+	// CRichTextBlockOverflow::HitTestLocalInternal hits the whole inner bounds, whatever the content.
+	internal override bool IsViewHit() => true;
 
 	private void SubscribeToInput()
 	{
@@ -45,6 +45,8 @@ partial class RichTextBlockOverflow
 		PointerExited += OnPointerExitedForLinks;
 		PointerCanceled += OnPointerCanceledForLinks;
 		PointerCaptureLost += OnPointerCanceledForLinks;
+		Tapped += OnOverflowTapped;
+		DoubleTapped += OnOverflowDoubleTapped;
 	}
 
 	// CRichTextBlockOverflow::OnPointerPressed/Moved/Released feed the master's TextSelectionManager. Like the
@@ -106,6 +108,14 @@ partial class RichTextBlockOverflow
 		SelectionManagerForInput?.OnPointerMoved(this, e, _pTextView!);
 	}
 
+	// CRichTextBlockOverflow::OnTapped/OnDoubleTapped: a tap selects a word or places the caret, as on the master.
+	// A link press completes the gesture, so a link click raises no Tapped here.
+	private void OnOverflowTapped(object sender, TappedRoutedEventArgs e)
+		=> SelectionManagerForInput?.OnTapped(this, e, _pTextView!);
+
+	private void OnOverflowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		=> SelectionManagerForInput?.OnDoubleTapped(this, e, _pTextView!);
+
 	private void OnPointerExitedForLinks(object sender, PointerRoutedEventArgs e)
 		=> HyperlinkOver = null;
 
@@ -132,29 +142,9 @@ partial class RichTextBlockOverflow
 			? InputSystemCursor.Create(InputSystemCursorShape.Hand)
 			: null;
 
-	// CRichTextBlockOverflow::HitTestLink — the slice this column arranged, in its own coordinates.
+	// CRichTextBlockOverflow::HitTestLink, through this column's own view.
 	private Hyperlink? FindHyperlinkAt(PointerRoutedEventArgs e)
-	{
-		var point = e.GetCurrentPoint(this).Position;
-		var adjustedPoint = new Point(point.X - Padding.Left, point.Y - Padding.Top);
-
-		foreach (var layout in _paragraphLayouts)
-		{
-			var paraTop = layout.YOffset;
-			var paraBottom = paraTop + layout.Size.Height;
-
-			if (adjustedPoint.Y >= paraTop && adjustedPoint.Y < paraBottom)
-			{
-				// The column draws its first line at the top, so add back the lines it skipped to
-				// reach the paragraph's own coordinate space.
-				var localPoint = new Point(
-					adjustedPoint.X - layout.Margin.Left,
-					adjustedPoint.Y - layout.YOffset + layout.ParsedText.GetLineTop(layout.FirstLine));
-
-				return layout.ParsedText.GetHyperlinkAt(localPoint);
-			}
-		}
-
-		return null;
-	}
+		=> _pTextView is { } view && _pPageNode is { } page && _pMaster is { } master
+			? RichTextBlock.HitTestLink(view, page, master.Blocks.GetTextContainer(), e.GetCurrentPoint(this).Position)
+			: null;
 }

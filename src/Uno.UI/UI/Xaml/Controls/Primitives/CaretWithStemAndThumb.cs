@@ -8,7 +8,7 @@ using Uno.UI.Xaml.Core;
 namespace Microsoft.UI.Xaml.Controls.Primitives;
 
 /// <summary>
-/// The draggable touch-selection gripper used by text controls (TextBox and selectable TextBlock).
+/// The draggable touch-selection gripper used by text controls (TextBox, selectable TextBlock and RichTextBlock).
 /// It renders a thumb (the draggable knob), a ring around it and an optional stem that connects
 /// the thumb to the text while dragging. It hosts itself in a <see cref="Popup"/> so it can be
 /// rendered above the rest of the visual tree.
@@ -33,11 +33,11 @@ internal sealed class CaretWithStemAndThumb : Grid
 	public PointerPoint LastPointerDown { get; set; }
 
 	/// <summary>
-	/// Vertical distance (in the text surface's coordinates) from the finger to the caret line it points at,
-	/// captured when the gripper is pressed. The thumb hangs below the line, so the drag must subtract this to
-	/// sample the text on the caret's own line instead of the one below it. See TextSelectionGripperPresenter.
+	/// Offset (in root coordinates) from the caret line's center to the finger, captured when the gripper is pressed. The
+	/// thumb hangs below the line, so the drag must subtract this to sample the text on the caret's own line instead of
+	/// the one below it. See TextSelectionGripperPresenter.
 	/// </summary>
-	public double GrabOffsetY { get; set; }
+	public global::Windows.Foundation.Point GrabOffset { get; set; }
 
 	public CaretWithStemAndThumb()
 	{
