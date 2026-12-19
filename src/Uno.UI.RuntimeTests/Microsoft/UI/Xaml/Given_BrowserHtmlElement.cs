@@ -247,6 +247,41 @@ public class Given_BrowserHtmlElement
 
 		Assert.IsNull(result);
 	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24304")]
+	[DataRow("WheelEvent.DOM_DELTA_LINE", "globalThis.Uno.UI.Runtime.BrowserPointerInputSource.wheelLineSize", DisplayName = "Line")]
+	[DataRow("WheelEvent.DOM_DELTA_PAGE", "document.documentElement.clientHeight", DisplayName = "Page")]
+	public async Task When_Negotiated_Wheel_Is_Not_In_Pixels_Then_Delta_Is_Converted(string deltaMode, string expectedPixels)
+	{
+		var owner = new ContentControl() { Width = 200, Height = 200 };
+		var SUT = BrowserHtmlElement.CreateHtmlElement("div");
+		SUT.InputPolicy = BrowserHtmlElementInputPolicy.Negotiated;
+		SUT.SetHtmlContent("<div id='scroller' style='height: 150px; overflow-y: auto;'><div style='height: 20000px;'></div></div>");
+		owner.Content = SUT;
+
+		try
+		{
+			WindowHelper.WindowContent = owner;
+			await WindowHelper.WaitForLoaded(owner);
+
+			// Firefox reports wheel notches in lines.
+			var result = SUT.ExecuteJavascript(
+				"const scroller = element.querySelector('#scroller');" +
+				"const rect = scroller.getBoundingClientRect();" +
+				"scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: rect.left + 10, clientY: rect.top + 10, deltaY: 1, deltaMode: " + deltaMode + " }));" +
+				"return scroller.scrollTop + ';' + " + expectedPixels + ";");
+
+			var values = Array.ConvertAll(result.Split(';'), value => double.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+			Assert.IsTrue(values[1] > 1, $"Unexpected conversion factor {values[1]}.");
+			Assert.AreEqual(values[1], values[0], 1, "The native element must scroll by the converted delta.");
+		}
+		finally
+		{
+			WindowHelper.WindowContent = null;
+		}
+	}
 }
 
 #endif
