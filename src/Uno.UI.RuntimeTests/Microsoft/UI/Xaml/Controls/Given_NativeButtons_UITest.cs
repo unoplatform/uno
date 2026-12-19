@@ -120,18 +120,23 @@ public class Given_NativeButtons_UITest
 		Assert.IsNotNull(injector);
 		using var mouse = injector.GetMouse();
 
-		async Task Tap(FrameworkElement target)
+		async Task Tap(FrameworkElement target, double offsetX = 0)
 		{
 			var center = target.GetAbsoluteCenter();
-			mouse.Press(center);
+			mouse.Press(new Point(center.X + offsetX, center.Y));
 			mouse.Release();
 			await WaitForIdle();
 		}
 
+		// Two quick taps on one spot are a double-tap, which toggles a ToggleSwitch once (it toggles from its thumb's Tapped only),
+		// so a second tap on the same switch goes 20px to the left, still on its thumb but twice the recognizer's tap range away
+		// (GestureRecognizer.TapMaxXDelta), to stay a separate tap.
+		Task TapElsewhere(FrameworkElement target) => Tap(target, -20);
+
 		await Tap(toggleSwitch01);
 		Assert.AreEqual("ToggleSwitch toggleSwitch01 Toggled True (1)", result);
 
-		await Tap(toggleSwitch01);
+		await TapElsewhere(toggleSwitch01);
 		Assert.AreEqual("ToggleSwitch toggleSwitch01 Toggled False (2)", result);
 
 		// toggleSwitch02 is disabled: tapping it must not raise Toggled.
@@ -142,7 +147,7 @@ public class Given_NativeButtons_UITest
 		await Tap(toggleSwitch02);
 		Assert.AreEqual("ToggleSwitch toggleSwitch02 Toggled True (3)", result);
 
-		await Tap(toggleSwitch02);
+		await TapElsewhere(toggleSwitch02);
 		Assert.AreEqual("ToggleSwitch toggleSwitch02 Toggled False (4)", result);
 	}
 

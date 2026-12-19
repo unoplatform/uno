@@ -345,6 +345,21 @@ namespace Windows.UI.Input
 				}
 			}
 
+			/// <summary>
+			/// Ends the manipulation without raising anything, and stops its inertia.
+			/// </summary>
+			public void Drop()
+			{
+				StopDragTimer();
+				_inertia?.Dispose();
+				_status = ManipulationStatus.Completed;
+
+				if (_recognizer._manipulation == this)
+				{
+					_recognizer._manipulation = null;
+				}
+			}
+
 			public void RunInertiaSync()
 				=> _inertia?.RunSync();
 

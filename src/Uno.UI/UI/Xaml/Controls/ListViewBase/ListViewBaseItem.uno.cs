@@ -9,6 +9,7 @@ partial class ListViewBaseItem
 	internal override void PrepareForRecycle()
 	{
 		ClearInteractionState();
+		GetParentListView()?.ClearHoldingStateOf(this);
 		FlushChromeAnimations();
 
 		base.PrepareForRecycle();
