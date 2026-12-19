@@ -179,7 +179,7 @@ public partial class Given_RichEditBox
 	[TestMethod]
 	[DataRow(false)]
 	[DataRow(true)]
-	public async Task When_ExplicitFontResets_RenderInBothEditorPaths(bool bounded)
+	public async Task When_ExplicitFontResets_Render(bool large)
 	{
 		var editor = new RichEditBox
 		{
@@ -190,12 +190,13 @@ public partial class Given_RichEditBox
 		};
 		try
 		{
-			editor.Document.SetText(TextSetOptions.FormatRtf, BuildAlternatingRunRtf(bounded ? 8200 : 2, 1));
+			editor.Document.SetText(TextSetOptions.FormatRtf, BuildAlternatingRunRtf(large ? 8200 : 2, 1));
 			WindowHelper.WindowContent = editor;
 			await WindowHelper.WaitForLoaded(editor);
 			await WindowHelper.WaitForIdle();
-			Assert.AreEqual(bounded, editor.UsesBoundedRichLayout);
-			var before = GetProjectedFormattingRun(editor, bounded);
+			// Both layout paths: a short document whole, a long one in blocks.
+			Assert.AreEqual(editor.Document.TextLength > Microsoft.UI.Xaml.Documents.BlockStack.MinBlockLength, editor.BlockStackForTesting is not null, "laid out in blocks once longer than a block");
+			var before = editor.GetRenderedRunsForTesting().First();
 			Assert.AreEqual(FontStyle.Italic, before.FontStyle);
 			Assert.AreEqual(FontStretch.Expanded, before.FontStretch);
 
@@ -203,29 +204,15 @@ public partial class Given_RichEditBox
 			range.CharacterFormat.Italic = FormatEffect.Off;
 			range.CharacterFormat.FontStretch = FontStretch.Normal;
 			await WindowHelper.WaitForIdle();
-			var after = GetProjectedFormattingRun(editor, bounded);
+			Assert.AreEqual(editor.Document.TextLength > Microsoft.UI.Xaml.Documents.BlockStack.MinBlockLength, editor.BlockStackForTesting is not null, "laid out in blocks once longer than a block");
+			var after = editor.GetRenderedRunsForTesting().First();
 			Assert.AreEqual(FontStyle.Normal, after.FontStyle);
 			Assert.AreEqual(FontStretch.Normal, after.FontStretch);
-			Assert.AreEqual(bounded, editor.UsesBoundedRichLayout);
 		}
 		finally
 		{
 			WindowHelper.WindowContent = null;
 		}
-	}
-
-	private static Run GetProjectedFormattingRun(RichEditBox editor, bool bounded)
-	{
-		if (!bounded)
-		{
-			return GetDisplayBlock(editor).Inlines.OfType<Run>().First();
-		}
-
-		var source = GetDisplayBlock(editor).CustomTextLayout;
-		Assert.IsNotNull(source);
-		var run = source.GetType().GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(source) as Run;
-		Assert.IsNotNull(run);
-		return run;
 	}
 
 	[TestMethod]
@@ -276,7 +263,7 @@ public partial class Given_RichEditBox
 			Assert.AreSame(failure, Assert.ThrowsExactly<InvalidOperationException>(() => host.OnImeCompositionCompleted("final", false)));
 			editor.TextChanging -= handler;
 			Assert.IsFalse(editor.IsComposing);
-			Assert.AreEqual("final", GetDisplayBlock(editor).Text);
+			Assert.AreEqual("final", editor.GetRenderedTextForTesting());
 			Assert.AreEqual(5, editor.SelectionStartForTesting);
 
 			editor.Document.Undo();
@@ -344,7 +331,7 @@ public partial class Given_RichEditBox
 				host.OnImeCompositionCompleted("x", false);
 			}
 			Assert.IsFalse(editor.IsComposing);
-			Assert.AreEqual("x", GetDisplayBlock(editor).Text);
+			Assert.AreEqual("x", editor.GetRenderedTextForTesting());
 			editor.Document.Undo();
 			GetTextWithoutFinalEop(editor.Document, out var undone);
 			Assert.AreEqual(string.Empty, undone);
