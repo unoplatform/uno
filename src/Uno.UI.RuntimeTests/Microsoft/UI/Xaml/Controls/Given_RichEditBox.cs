@@ -1710,9 +1710,12 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		// Uno-only: drives the routed events directly via SafeRaiseEvent
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_PreviewKeyDown_Handled_Then_Text_Not_Edited()
 		{
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
+
 			var SUT = new RichEditBox();
 			var root = new Grid { Children = { SUT } };
 			var handlePreview = true;
