@@ -10,6 +10,7 @@ using Windows.Foundation;
 using Windows.Storage;
 using Windows.UI.Text;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Uno.UI.Composition;
 using Uno.UI.Composition.Drawing;
@@ -37,8 +38,6 @@ namespace Microsoft.UI.Composition
 
 		internal override bool CanPaint() => true;
 
-		internal override bool PaintsWithinOwnSize => true;
-
 		// Text is drawn from the parsed layout, which repaints when it changes (TextBlock.ParsedText), not from the
 		// arranged size: a block resized while its lines stay the same keeps its recording, as a move does.
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
@@ -51,5 +50,23 @@ namespace Microsoft.UI.Composition
 
 			base.OnPropertyChangedCore(propertyName, isSubPropertyChange);
 		}
+
+		// As on WinUI, a wrapped line's trailing whitespace is highlighted past the block's width, and a line shorter than
+		// its glyphs highlights past its height: so it doesn't paint within its size. Damage and culling use these bounds,
+		// or such a highlight is never repainted away, or not painted at all when the block itself is outside a clip.
+		private protected override bool TryBuildPaintedBounds(out Rect bounds)
+		{
+			bounds = new Rect(0, 0, Math.Max(0f, Size.X), Math.Max(0f, Size.Y));
+			if (_owner.TryGetTarget(out var owner) && owner.ParsedText is UnicodeText text)
+			{
+				var lines = text.GetLinesExtent();
+				lines.X += owner.Padding.Left;
+				lines.Y += owner.Padding.Top;
+				bounds.Union(lines);
+			}
+			return true;
+		}
+
+		private protected override bool TryGetLocalPaintBounds(out Rect bounds) => TryGetPaintedBounds(out bounds);
 	}
 }
