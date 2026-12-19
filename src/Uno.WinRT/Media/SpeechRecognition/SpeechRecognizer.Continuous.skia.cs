@@ -47,7 +47,7 @@ public partial class SpeechRecognizer
 
 	internal async Task StartContinuousRecognitionAsync(SpeechContinuousRecognitionMode mode)
 	{
-		var extension = _extension ?? throw new NotSupportedException("SpeechRecognizer is not available on this platform.");
+		var extension = GetExtension();
 
 		int startId;
 		lock (_gate)
