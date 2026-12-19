@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Windows.UI.Text;
+using Uno.Foundation.Logging;
 
 namespace Uno.UI.Composition.Drawing;
 
@@ -23,10 +24,26 @@ namespace Uno.UI.Composition.Drawing;
 public static class FontFallback
 {
 	private static IFontFallbackService? _noto;
+
+	/// <summary>Replaces the browser's fallback (null restores it), forgetting the fonts loaded so far. For tests.</summary>
+	internal static void SetFallbackServiceForTests(IFontFallbackService? service)
+	{
+		lock (_fetchedGate)
+		{
+			_noto = service;
+			_fetched.Clear();
+			_files.Clear();
+			_pendingStreams.Clear();
+		}
+	}
 	// One IFont per resolved family+style: text segmentation breaks wherever the font instance changes, so
 	// minting a new one per codepoint would split a fallback run into single-character segments and lose the
 	// shaping across them (joining scripts render disconnected).
 	private static readonly Dictionary<(IFontProvider, string, FontWeight, FontStretch, FontStyle, float), IFont?> _fetched = new();
+	// One loaded file per family: each size and style is built from it, rather than loading the family's bytes again.
+	private static readonly Dictionary<(IFontProvider, string), IFontFile?> _files = new();
+	// The request for a family's bytes while it runs, so callers for other sizes wait for it rather than ask again.
+	private static readonly Dictionary<(IFontProvider, string), Task<Stream?>> _pendingStreams = new();
 	private static readonly object _fetchedGate = new();
 	private static (string path, IFont probe)[]? _androidSystemFonts;
 	private static readonly object _androidGate = new();
@@ -38,45 +55,18 @@ public static class FontFallback
 	/// </summary>
 	public static async ValueTask<IFont?> MatchFamilyAsync(IFontProvider provider, string family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
 	{
-		if (!OperatingSystem.IsBrowser())
-		{
-			return null;
-		}
-
-		var key = (provider, family, weight, stretch, style, fontSize);
-		lock (_fetchedGate)
-		{
-			if (_fetched.TryGetValue(key, out var cached))
-			{
-				return cached;
-			}
-		}
-
-		var noto = _noto ??= NotoFontFallbackService.Instance;
-		using var stream = await noto.GetFontStreamForFontFamily(family, weight, stretch, style);
-		if (stream is null)
-		{
-			return null;
-		}
-
-		IFont? font;
-		using (var file = provider.LoadFontFile(stream))
-		{
-			font = file.CreateFont(family, weight, stretch, style, fontSize);
-		}
-
-		lock (_fetchedGate)
-		{
-			if (_fetched.TryGetValue(key, out var raced))
-			{
-				return raced;
-			}
-
-			_fetched[key] = font;
-		}
-
-		return font;
+		return OperatingSystem.IsBrowser()
+			? await MatchFamily(provider, _noto ??= NotoFontFallbackService.Instance, family, weight, stretch, style, fontSize)
+			: null;
 	}
+
+	/// <summary>
+	/// In the browser, downloads a fallback family by name ahead of the text that needs it (a preload): <c>true</c> once it is
+	/// loaded, <c>false</c> if it couldn't be. <c>null</c> where the family isn't one the fallback downloads: another platform,
+	/// or a name the fallback doesn't know (it is matched exactly). Naming a family in a FontFamily doesn't download it.
+	/// </summary>
+	internal static async Task<bool?> PreloadFamilyAsync(string family)
+		=> OperatingSystem.IsBrowser() ? await (_noto ??= NotoFontFallbackService.Instance).FetchFontFamily(family) : null;
 
 	/// <summary>
 	/// Resolves a font that can render <paramref name="codepoint"/> via the platform fallback, or <c>null</c>. Callers
@@ -88,42 +78,7 @@ public static class FontFallback
 		if (OperatingSystem.IsBrowser())
 		{
 			var noto = _noto ??= NotoFontFallbackService.Instance;
-			var family = await noto.GetFontFamilyForCodepoint(codepoint);
-			if (family is null)
-			{
-				return null;
-			}
-
-			var key = (provider, family, weight, stretch, style, fontSize);
-			lock (_fetchedGate)
-			{
-				if (_fetched.TryGetValue(key, out var cached))
-				{
-					return cached;
-				}
-			}
-
-			using var stream = await noto.GetFontStreamForFontFamily(family, weight, stretch, style);
-			IFont? font = null;
-			if (stream is not null)
-			{
-				using var file = provider.LoadFontFile(stream);
-				font = file.CreateFont(family, weight, stretch, style, fontSize);
-			}
-
-			lock (_fetchedGate)
-			{
-				// A concurrent miss may have raced us here; keep whichever instance got stored first so every
-				// caller segments against the same one.
-				if (_fetched.TryGetValue(key, out var raced))
-				{
-					return raced;
-				}
-
-				_fetched[key] = font;
-			}
-
-			return font;
+			return await MatchResolvedFamily(provider, noto, () => noto.GetFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
 		}
 
 		if (OperatingSystem.IsAndroid())
@@ -181,6 +136,157 @@ public static class FontFallback
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// Like <see cref="MatchCharacterAsync"/>, for a codepoint that U+FE0E asks to draw as text: a text font that covers it,
+	/// or <c>null</c> when none does (the caller then takes the emoji font). Only the browser's fallback tells them apart.
+	/// </summary>
+	internal static async ValueTask<IFont?> MatchTextPresentationAsync(IFontProvider provider, int codepoint, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		if (!OperatingSystem.IsBrowser() || (_noto ??= NotoFontFallbackService.Instance) is not NotoFontFallbackService.EmojiAwareFallbackService noto)
+		{
+			return null;
+		}
+
+		return await MatchResolvedFamily(provider, noto, () => noto.GetTextFontFamilyForCodepoint(codepoint), weight, stretch, style, fontSize);
+	}
+
+	// A family whose bytes didn't load as a font counts as one that failed to download: the next family that covers the
+	// codepoint is used, as after an error status, rather than drawing nothing.
+	private static async ValueTask<IFont?> MatchResolvedFamily(IFontProvider provider, IFontFallbackService noto, Func<Task<string?>> resolve, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		var family = await resolve();
+		var font = await MatchFamily(provider, noto, family, weight, stretch, style, fontSize);
+		if (font is null && family is not null && FailedToLoad(provider, family, weight, stretch, style, fontSize))
+		{
+			noto.MarkFailedToLoad(family);
+			if (await resolve() is { } next && next != family)
+			{
+				font = await MatchFamily(provider, noto, next, weight, stretch, style, fontSize);
+			}
+		}
+
+		return font;
+	}
+
+	// The family's bytes were there but gave no font (the file didn't load, or has no face): MatchFamily keeps null for it.
+	private static bool FailedToLoad(IFontProvider provider, string family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		lock (_fetchedGate)
+		{
+			return _fetched.TryGetValue((provider, family, weight, stretch, style, fontSize), out var font) && font is null;
+		}
+	}
+
+	private static async ValueTask<IFont?> MatchFamily(IFontProvider provider, IFontFallbackService noto, string? family, FontWeight weight, FontStretch stretch, FontStyle style, float fontSize)
+	{
+		if (family is null)
+		{
+			return null;
+		}
+
+		var key = (provider, family, weight, stretch, style, fontSize);
+		lock (_fetchedGate)
+		{
+			if (_fetched.TryGetValue(key, out var cached))
+			{
+				return cached;
+			}
+		}
+
+		var (loaded, file) = await GetFontFile(provider, noto, family, weight, stretch, style);
+		if (!loaded)
+		{
+			// Not fetched yet (a FontFamily can name a fallback family before any text needed it): ask again next time.
+			return null;
+		}
+
+		var font = file?.CreateFont(family, weight, stretch, style, fontSize);
+		lock (_fetchedGate)
+		{
+			// A concurrent miss may have raced us here; keep whichever instance got stored first so every
+			// caller segments against the same one.
+			if (_fetched.TryGetValue(key, out var raced))
+			{
+				return raced;
+			}
+
+			_fetched[key] = font;
+		}
+
+		return font;
+	}
+
+	// The family's file, loaded once for every size and style. Loaded is false when the family's bytes aren't there (not
+	// fetched yet, or asking for them failed): nothing is kept then, so a later call tries again. A file that fails to load
+	// is kept as null, so that failure is logged once rather than on every layout pass.
+	private static async ValueTask<(bool Loaded, IFontFile? File)> GetFontFile(IFontProvider provider, IFontFallbackService fallback, string family, FontWeight weight, FontStretch stretch, FontStyle style)
+	{
+		lock (_fetchedGate)
+		{
+			if (_files.TryGetValue((provider, family), out var loaded))
+			{
+				return (true, loaded);
+			}
+		}
+
+		Task<Stream?> pending;
+		lock (_fetchedGate)
+		{
+			if (!_pendingStreams.TryGetValue((provider, family), out pending!))
+			{
+				_pendingStreams[(provider, family)] = pending = fallback.GetFontStreamForFontFamily(family, weight, stretch, style);
+			}
+		}
+
+		Stream? stream;
+		try
+		{
+			stream = await pending;
+		}
+		catch (Exception e)
+		{
+			typeof(FontFallback).LogError()?.Error($"Failed to get the fallback font {family}", e);
+			return (false, null);
+		}
+		finally
+		{
+			lock (_fetchedGate)
+			{
+				if (_pendingStreams.TryGetValue((provider, family), out var current) && current == pending)
+				{
+					_pendingStreams.Remove((provider, family));
+				}
+			}
+		}
+
+		if (stream is null)
+		{
+			return (false, null);
+		}
+
+		using (stream)
+		{
+			lock (_fetchedGate)
+			{
+				if (!_files.TryGetValue((provider, family), out var file))
+				{
+					try
+					{
+						file = provider.LoadFontFile(stream);
+					}
+					catch (Exception e)
+					{
+						typeof(FontFallback).LogError()?.Error($"Failed to load the fallback font {family}", e);
+					}
+
+					_files[(provider, family)] = file;
+				}
+
+				return (true, file);
+			}
+		}
 	}
 
 	// Builds a coverage probe per bundled system font once, so subsequent codepoint misses resolve synchronously.
