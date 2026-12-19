@@ -212,6 +212,40 @@ namespace Microsoft.UI.Text
 					? 1
 					: 0;
 
+		// RichEdit's index for the link unit, matched against WinUI: 1 at the start of the story, then 0 (1 when the first
+		// link starts the story) until the first group of adjacent links is passed, then one more for each group passed.
+		// A lone link is passed one character after its end, a group of adjacent links at the end of its first link.
+		internal int GetLinkIndex(int position)
+		{
+			if (position == 0)
+			{
+				return 1;
+			}
+
+			var passed = 0;
+			for (var i = 0; i < Count;)
+			{
+				var groupEnd = i + 1;
+				while (groupEnd < Count && this[groupEnd].Start == this[groupEnd - 1].End)
+				{
+					groupEnd++;
+				}
+
+				var passedAt = groupEnd - i > 1 ? this[i].End : this[i].End + 1;
+				if (position < passedAt)
+				{
+					break;
+				}
+
+				passed++;
+				i = groupEnd;
+			}
+
+			return passed > 0
+				? passed + 1
+				: Count > 0 && this[0].Start == 0 ? 1 : 0;
+		}
+
 		internal int Move(int position, int count, out int unitsMoved)
 		{
 			unitsMoved = 0;
