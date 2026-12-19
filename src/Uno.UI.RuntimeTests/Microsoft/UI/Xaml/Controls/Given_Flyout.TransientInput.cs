@@ -289,6 +289,68 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
 		[RunsOnUIThread]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_Pointer_Moves_Inside_Full_Flyout_While_It_Opens()
+		{
+			var scene = await TransientInputScene.Create();
+			try
+			{
+				// A Full presenter is measured at 1x1, then sized to its area: a pointer inside that area, far from where the
+				// 1x1 presenter sits, must not count as moved away at any layout pass of the opening.
+				scene.Flyout.Placement = FlyoutPlacementMode.Full;
+				await scene.Show(FlyoutShowMode.TransientWithDismissOnPointerMoveAway);
+				var area = GetPresenter(scene).GetAbsoluteBounds();
+				var inside = new Point(area.Left + 5, area.Top + 5);
+				scene.Flyout.Hide();
+				await TestServices.WindowHelper.WaitForIdle();
+
+				var moves = 0;
+				void MoveOnLayout(object sender, object args)
+				{
+					if (moves++ < 20)
+					{
+						scene.Mouse.MoveTo(new Point(inside.X + moves % 2, inside.Y), steps: 1);
+					}
+				}
+
+				scene.Mouse.MoveTo(inside, steps: 1);
+				scene.FlyoutContent.LayoutUpdated += MoveOnLayout;
+				try
+				{
+					scene.Flyout.ShowAt(scene.Target, new FlyoutShowOptions { ShowMode = FlyoutShowMode.TransientWithDismissOnPointerMoveAway });
+					await TestServices.WindowHelper.WaitForLoaded(scene.FlyoutContent);
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+				finally
+				{
+					scene.FlyoutContent.LayoutUpdated -= MoveOnLayout;
+				}
+
+				scene.Mouse.MoveBy(1, 1);
+				await TestServices.WindowHelper.WaitForIdle();
+				Assert.IsTrue(moves > 0, "The opening should lay the flyout out.");
+				Assert.IsTrue(scene.Flyout.IsOpen, $"A move inside the Full flyout's area ({area}) must not hide it.");
+			}
+			finally
+			{
+				await scene.DisposeAsync();
+			}
+		}
+
+		private static FlyoutPresenter GetPresenter(TransientInputScene scene)
+		{
+			DependencyObject presenter = scene.FlyoutContent;
+			while (presenter is not FlyoutPresenter)
+			{
+				presenter = VisualTreeHelper.GetParent(presenter);
+			}
+
+			return (FlyoutPresenter)presenter;
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Pointer_Captured_In_Flyout_Moves_Away()
 		{
 			var scene = await TransientInputScene.Create();
