@@ -58,7 +58,7 @@ namespace Microsoft.UI.Xaml.Controls
 			var currentPoint = e.GetCurrentPoint(null);
 			if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
 			{
-				_pressedLinkIndex = Math.Max(0, displayBlock.ParsedText.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
+				_pressedLinkIndex = Math.Max(0, displayBlock.LayoutView.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
 				_lastPointerDown = (currentPoint, 0);
 				DismissSelectionFlyoutForPointerPress();
 				e.Handled = true;
@@ -76,7 +76,7 @@ namespace Microsoft.UI.Xaml.Controls
 			DismissSelectionFlyoutForPointerPress();
 			e.Handled = true;
 
-			var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
+			var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
 			_pressedLinkIndex = index;
 			if (currentPoint.Properties.IsLeftButtonPressed
 				&& _lastPointerDown.point is { } previous
@@ -128,7 +128,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (_textBoxView?.DisplayBlock is { } linkView && e.Pointer.PointerDeviceType == PointerDeviceType.Mouse)
 			{
-				var linkIndex = linkView.ParsedText.GetIndexAt(e.GetCurrentPoint(linkView).Position, true, false);
+				var linkIndex = linkView.LayoutView.GetIndexAt(e.GetCurrentPoint(linkView).Position, true, false);
 				var link = linkIndex < 0 ? string.Empty : Document.GetRange(linkIndex, linkIndex).Link;
 				HandleLinkNavigation(GetInputScope() != InputScopeNameValue.Url && TryGetLinkUri(link, out _), e.KeyModifiers);
 			}
@@ -144,7 +144,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, false, true));
+			var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, false, true));
 			if (_mouseMultiTapChunk is { } multiTap)
 			{
 				var chunk = multiTap.tripleTap
@@ -194,7 +194,7 @@ namespace Microsoft.UI.Xaml.Controls
 				if (touchHoldTime < GestureRecognizer.HoldMinDelayMicroseconds && GetPlainTextLength() != 0)
 				{
 					var displayBlock = _textBoxView!.DisplayBlock;
-					var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
+					var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
 					if (!(IsReadOnly && index == _pressedLinkIndex && TryNavigateLinkAt(index)))
 					{
 						TouchTap(e.GetCurrentPoint(displayBlock).Position, _wasFocusedOnPointerPressed);
@@ -216,7 +216,7 @@ namespace Microsoft.UI.Xaml.Controls
 				e.Handled = true;
 				if (_textBoxView?.DisplayBlock is { } displayBlock)
 				{
-					var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
+					var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(e.GetCurrentPoint(displayBlock).Position, true, true));
 					if (index == _pressedLinkIndex && ShouldNavigateLinkOnMouseClick(e.KeyModifiers))
 					{
 						TryNavigateLinkAt(index);
@@ -251,7 +251,7 @@ namespace Microsoft.UI.Xaml.Controls
 				return;
 			}
 
-			var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(e.GetPosition(displayBlock), true, true));
+			var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(e.GetPosition(displayBlock), true, true));
 			if (index < _selection.start || index >= _selection.start + _selection.length)
 			{
 				SetInteractiveSelection(index, 0);
@@ -261,7 +261,7 @@ namespace Microsoft.UI.Xaml.Controls
 		private void TouchTap(Point point, bool wasFocused)
 		{
 			var displayBlock = _textBoxView!.DisplayBlock;
-			var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(point, true, true));
+			var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(point, true, true));
 			TouchTapAtIndex(index);
 		}
 

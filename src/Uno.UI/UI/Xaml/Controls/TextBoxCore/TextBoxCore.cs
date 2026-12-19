@@ -79,8 +79,6 @@ internal sealed partial class TextBoxCore
 
 	internal TextAlignment TextAlignment => _host.TextAlignment;
 
-	internal bool IsTextAlignmentExplicitlySet => _host.IsTextAlignmentExplicitlySet;
-
 	// The native overlay raises this on the control's behalf, so it needs a way through the engine.
 	internal void RaisePaste(TextControlPasteEventArgs args) => _host.RaisePaste(args);
 
@@ -166,6 +164,7 @@ internal sealed partial class TextBoxCore
 	partial void OnIsSpellCheckEnabledChangedPartial(bool newValue);
 	partial void OnIsTextPredictionEnabledChangedPartial(bool newValue);
 	partial void OnTextAlignmentChangedPartial(TextAlignment newValue);
+	partial void OnTextReadingOrderChangedPartial();
 	partial void OnFocusStateChangedPartial(FocusState focusState, bool initial);
 	partial void OnPointerPressedPartial(PointerRoutedEventArgs args);
 	partial void OnPointerReleasedPartial(PointerRoutedEventArgs args, bool wasFocused);
@@ -182,6 +181,14 @@ internal sealed partial class TextBoxCore
 
 #if __SKIA__
 	private bool _pendingUpdateScrolling;
+
+	// A scroll to the caret caused by a load or a text set from code lands at once, as WinUI's view does; every other one
+	// animates. The flag is set by those two and cleared by user input, and the first scroll evaluated with a viewport
+	// laid out with the text consumes it, whether it moves the view or not.
+	private bool _scrollLandsAtOnce;
+
+	// A scroll to the caret waits for the layout that gives the box a viewport with its current text and direction.
+	private bool _scrollWaitsForLayout;
 #endif
 	/// <summary>
 	/// This is a workaround for the template pooling issue where we change IsChecked when the template is recycled.
@@ -307,6 +314,9 @@ internal sealed partial class TextBoxCore
 
 	internal void OnPointerPressed(PointerRoutedEventArgs args)
 	{
+#if __SKIA__
+		_scrollLandsAtOnce = false;
+#endif
 		bool isPointerCaptureRequired =
 			true;
 
@@ -372,7 +382,13 @@ internal sealed partial class TextBoxCore
 
 	internal void OnFlowDirectionChanged() => OnFlowDirectionChangedPartial();
 
-	internal void OnKeyDown(KeyRoutedEventArgs args) => OnKeyDownPartial(args);
+	internal void OnKeyDown(KeyRoutedEventArgs args)
+	{
+#if __SKIA__
+		_scrollLandsAtOnce = false;
+#endif
+		OnKeyDownPartial(args);
+	}
 
 	internal void OnCharacterReceived(CharacterReceivedRoutedEventArgs e) => OnCharacterReceivedPartial(e);
 
@@ -519,6 +535,14 @@ internal sealed partial class TextBoxCore
 		}
 
 		UpdatePlaceholderVisibility();
+
+#if __SKIA__
+		// Before OnTextChangedPartial, whose caret move scrolls at once when it can.
+		if (!(_isInputModifyingText || _isInputClearingText || _suppressCurrentlyTyping))
+		{
+			_scrollLandsAtOnce = true;
+		}
+#endif
 
 		OnTextChangedPartial();
 
@@ -901,6 +925,8 @@ internal sealed partial class TextBoxCore
 
 	internal void OnTextAlignmentChanged(TextAlignment newValue) => OnTextAlignmentChangedPartial(newValue);
 
+	internal void OnTextReadingOrderChanged() => OnTextReadingOrderChangedPartial();
+
 	internal void OnFocusStateChanged(FocusState oldValue, FocusState newValue, bool initial)
 	{
 		OnFocusStateChangedPartial(newValue, initial);
@@ -990,6 +1016,9 @@ internal sealed partial class TextBoxCore
 			_isInputModifyingText = true;
 			_wasInputCancelled = false;
 			_isCoercingInput = true;
+#if __SKIA__
+			_scrollLandsAtOnce = false;
+#endif
 			var oldText = Text;
 			Text = newText;
 			_isCoercingInput = false;
@@ -1115,6 +1144,9 @@ internal sealed partial class TextBoxCore
 		try
 		{
 			_isInputClearingText = true;
+#if __SKIA__
+			_scrollLandsAtOnce = false;
+#endif
 
 			Text = string.Empty;
 			OnDeleteButtonClickPartial();

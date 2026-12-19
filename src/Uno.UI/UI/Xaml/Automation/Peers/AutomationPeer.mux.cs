@@ -310,13 +310,10 @@ partial class AutomationPeer
 				return true;
 			}
 
-			// Check if element has zero size
-			if (owner is FrameworkElement fe)
+			// Check if element has zero size: its layout box (a TextBlock's ActualWidth is only its text's)
+			if (owner is FrameworkElement { ActualSize: { X: 0 } or { Y: 0 } })
 			{
-				if (fe.ActualWidth == 0 || fe.ActualHeight == 0)
-				{
-					return true;
-				}
+				return true;
 			}
 
 			// Check if element is in the live visual tree (WinUI: IsActive on each ancestor)

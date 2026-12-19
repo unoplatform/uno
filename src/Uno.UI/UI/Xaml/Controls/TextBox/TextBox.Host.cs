@@ -50,9 +50,8 @@ partial class TextBox : ITextBoxHost
 
 	TextAlignment ITextBoxHost.TextAlignment => TextAlignment;
 
-	bool ITextBoxHost.IsTextAlignmentExplicitlySet
-		=> ((DependencyObject)this)
-			.GetCurrentHighestValuePrecedence(TextAlignmentProperty) != DependencyPropertyValuePrecedences.DefaultValue;
+	// Explicit: an implicit implementation would make the public getter virtual, a binary break the package diff reports.
+	TextReadingOrder ITextBoxHost.TextReadingOrder => TextReadingOrder;
 
 	CharacterCasing ITextBoxHost.CharacterCasing => CharacterCasing;
 

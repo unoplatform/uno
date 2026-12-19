@@ -21,14 +21,7 @@ public partial class PasswordBox : global::Microsoft.UI.Xaml.Controls.Control
 	// Skipping already declared property PreventKeyboardDisplayOnProgrammaticFocusProperty
 	// Skipping already declared property SelectionFlyoutProperty
 	// Skipping already declared property SelectionHighlightColorProperty
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Xaml.DependencyProperty TextReadingOrderProperty { get; } =
-	Microsoft.UI.Xaml.DependencyProperty.Register(
-		nameof(TextReadingOrder), typeof(global::Microsoft.UI.Xaml.TextReadingOrder),
-		typeof(global::Microsoft.UI.Xaml.Controls.PasswordBox),
-		new Microsoft.UI.Xaml.FrameworkPropertyMetadata(default(global::Microsoft.UI.Xaml.TextReadingOrder)));
-#endif
+	// Skipping already declared property TextReadingOrderProperty
 	// Skipping already declared property CanPasteClipboardContent
 	// Skipping already declared property Description
 	// Skipping already declared property Header
@@ -43,20 +36,7 @@ public partial class PasswordBox : global::Microsoft.UI.Xaml.Controls.Control
 	// Skipping already declared property PreventKeyboardDisplayOnProgrammaticFocus
 	// Skipping already declared property SelectionFlyout
 	// Skipping already declared property SelectionHighlightColor
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public global::Microsoft.UI.Xaml.TextReadingOrder TextReadingOrder
-	{
-		get
-		{
-			return (global::Microsoft.UI.Xaml.TextReadingOrder)this.GetValue(TextReadingOrderProperty);
-		}
-		set
-		{
-			this.SetValue(TextReadingOrderProperty, value);
-		}
-	}
-#endif
+	// Skipping already declared property TextReadingOrder
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.PasswordBox.PasswordBox()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.PasswordBox.PasswordBox()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.PasswordBox.CanPasteClipboardContentProperty.get

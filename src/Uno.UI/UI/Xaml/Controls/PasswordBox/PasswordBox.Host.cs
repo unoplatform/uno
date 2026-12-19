@@ -48,9 +48,12 @@ partial class PasswordBox : ITextBoxHost
 
 	CharacterCasing ITextBoxHost.CharacterCasing => CharacterCasing.Normal;
 
+	// PasswordBox has no TextAlignment property: WinUI aligns its text, masked or revealed, to its start (Left is the
+	// start in right-to-left).
 	TextAlignment ITextBoxHost.TextAlignment => TextAlignment.Left;
 
-	bool ITextBoxHost.IsTextAlignmentExplicitlySet => false;
+	// Explicit, like TextBox's: an implicit one would make the public getter virtual (a binary break).
+	TextReadingOrder ITextBoxHost.TextReadingOrder => TextReadingOrder;
 
 	bool ITextBoxHost.IsPointerOver => _isPointerOver;
 
