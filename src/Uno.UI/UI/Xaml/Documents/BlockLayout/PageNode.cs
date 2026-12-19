@@ -342,13 +342,11 @@ internal sealed class PageNode : ContainerNode
 		Point offset = new(0.0f, 0.0f);
 		Thickness padding;
 
-		// TODO Uno (integrate): BlockLayoutHelpers::GetPagePadding
 		BlockLayoutHelpers.GetPagePadding(m_pPageOwner, out padding);
 		offset.X = (float)padding.Left;
 		offset.Y = (float)padding.Top;
 
 		float layoutRoundingHeightAdjustment = 0.0f;
-		// TODO Uno (integrate): BlockLayoutHelpers::GetLayoutRoundingHeightAdjustment
 		BlockLayoutHelpers.GetLayoutRoundingHeightAdjustment(m_pPageOwner, out layoutRoundingHeightAdjustment);
 		offset.Y += layoutRoundingHeightAdjustment;
 
