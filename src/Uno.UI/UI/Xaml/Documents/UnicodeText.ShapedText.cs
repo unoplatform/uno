@@ -401,9 +401,20 @@ internal readonly partial struct UnicodeText
 
 					if (count == 0)
 					{
-						// Even though textRun is nonempty and fontDetails contains a font that can shape all the characters in it,
-						// shaping may still decide to yield 0 glyphs.
-						glyphs.AddLast(new Glyph(0, 0, 0, 0));
+						// Shaping can yield no glyph for a nonempty run, such as a lone joiner or variation selector that the font
+						// deletes. The run still gets a zero-width cluster, holding a placeholder that isn't drawn: every character
+						// must belong to a cluster for the line breaking to reach the end of the text.
+						glyphs.AddLast(new Glyph(NoGlyph, 0, 0, 0));
+						clusterBreaks.AddLast(Cluster.Create(
+							text,
+							clusterBreaks.Last?.Value.end ?? 0,
+							shapingRun.end,
+							glyphs.Last!,
+							glyphs.Last!,
+							shapingRun.fontDetails,
+							shapingRun.runIndex,
+							run.characterSpacing,
+							run.hidden));
 					}
 					else
 					{
