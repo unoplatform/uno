@@ -65,6 +65,8 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 
 	public bool Visible => NativeWindowWrapper?.IsVisible ?? false;
 
+	public bool IsClosing => _isClosing;
+
 	private bool IsClosingCancellable =>
 		NativeWindowWrapper?.IsClosingCancellable ?? NativeWindowFactory.SupportsClosingCancellation;
 
@@ -162,6 +164,13 @@ internal abstract partial class BaseWindowImplementation : IWindowImplementation
 			_appWindowClosingEventArgs = e;
 
 			Window.AppWindow.RaiseClosing(e);
+
+			if (_isClosed)
+			{
+				// A handler closed the window (Window.Close(), Application.Exit()), leaving its native close to this request.
+				e.Cancel = false;
+				return;
+			}
 
 			if (e.Cancel && IsClosingCancellable)
 			{
