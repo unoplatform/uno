@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.IO;
 using System.Threading.Tasks;
 using Windows.UI.Text;
@@ -17,4 +18,28 @@ internal interface IFontFallbackService
 
 	/// <summary>A fresh stream of font bytes for the family, or <c>null</c> if unknown. Caller disposes it.</summary>
 	Task<Stream?> GetFontStreamForFontFamily(string fontFamily, FontWeight weight, FontStretch stretch, FontStyle style);
+
+	/// <summary>
+	/// Fetches a family by name, for a preload: <c>true</c> once it is loaded, <c>false</c> if it failed to load, <c>null</c> for a
+	/// family this fallback doesn't know.
+	/// </summary>
+	Task<bool?> FetchFontFamily(string fontFamily);
+
+	/// <summary>
+	/// Records that a family's bytes didn't load as a font: it is treated as a family that failed to download, and the
+	/// codepoints that resolved to it look for another family.
+	/// </summary>
+	void MarkFailedToLoad(string fontFamily);
+
+	/// <summary>Whether the family's loaded bytes are the app's packaged copy.</summary>
+	bool IsPackagedCopy(string fontFamily);
+
+	/// <summary>
+	/// Downloads a family whose packaged copy lacks a character the family covers (a subset), to use in its place: <c>true</c>
+	/// once the download is the family's bytes. Until then the copy stays, for the characters it has. While downloads are paused
+	/// nothing is requested and the character isn't available now; after an error status, or bytes that
+	/// <paramref name="isUsable"/> refuses, the copy is kept for the session. <paramref name="replaced"/> is called in the
+	/// same dispatcher turn as the swap.
+	/// </summary>
+	Task<bool> ReplacePackagedCopy(string fontFamily, Func<byte[], bool> isUsable, Action<string> replaced);
 }
