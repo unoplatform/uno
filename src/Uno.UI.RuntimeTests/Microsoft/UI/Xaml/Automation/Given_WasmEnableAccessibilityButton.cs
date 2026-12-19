@@ -7,10 +7,13 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MUXControlsTestApp.Utilities;
 using Private.Infrastructure;
+using Uno.UI.NativeElementHosting;
 using Uno.UI.RuntimeTests.Helpers;
+using Uno.UI.Xaml.Core;
 using Windows.Foundation;
 using Windows.System;
 using static Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation.WasmSemanticDomHelper;
@@ -28,6 +31,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	public class Given_WasmEnableAccessibilityButton
 	{
 		private const string ButtonId = "uno-enable-accessibility";
+		private const string EndStopId = "uno-enable-accessibility-end";
+		private const string BeforeAppId = "uno-test-before-app";
+		private const string AfterAppId = "uno-test-after-app";
 
 		[TestInitialize]
 		public void RaiseFocusEvents() => RaiseFocusEventsInUnfocusedPage();
@@ -241,6 +247,527 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.AreSame(first, FocusedElement(), "The browser's Tab must not move XAML focus.");
 		}
 
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Comes_Back_Into_Page_Then_App_Gets_Focus(bool shift)
+		{
+			DisableAccessibility();
+			var first = new Button { Content = "First" };
+			var middle = new Button { Content = "Middle" };
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { first, middle, last } });
+			await FocusWithDomOnBodyAsync(shift ? first : last);
+
+			await LeaveAppAsync(shift);
+			await ComeBackIntoPageAsync(shift);
+
+			Control expected = shift ? last : first;
+			Assert.AreSame(expected, FocusedElement(), $"{(shift ? "Shift+Tab" : "Tab")} coming back into the page must reach the app's {(shift ? "last" : "first")} control.");
+			Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must not stay on a hidden tab stop once XAML focus is in the app.");
+
+			var cancelled = await PressTabAsync(shift);
+			Assert.IsTrue(cancelled, "The next Tab goes to the app.");
+			Assert.AreSame(middle, FocusedElement(), "The next Tab must move on inside the app, not leave it again.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Tab_Leaves_And_Comes_Back_Twice_Then_App_Gets_Focus_Each_Time()
+		{
+			DisableAccessibility();
+			var first = new Button { Content = "First" };
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { first, last } });
+			await FocusWithDomOnBodyAsync(last);
+
+			// Out past the end and back in with Tab.
+			await LeaveAppAsync(shift: false);
+			await ComeBackIntoPageAsync(shift: false);
+			Assert.AreSame(first, FocusedElement(), "The first time back, Tab must reach the app's first control.");
+
+			// Out past the start and back in with Shift+Tab.
+			await LeaveAppAsync(shift: true);
+			await ComeBackIntoPageAsync(shift: true);
+			Assert.AreSame(last, FocusedElement(), "The second time back, Shift+Tab must reach the app's last control.");
+
+			await LeaveAppAsync(shift: false);
+			await ComeBackIntoPageAsync(shift: false);
+			Assert.AreSame(first, FocusedElement(), "The third time back, Tab must reach the app's first control.");
+			Assert.IsTrue(await PressTabAsync(shift: false), "The next Tab goes to the app.");
+			Assert.AreSame(last, FocusedElement(), "The next Tab must move on inside the app.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_App_Is_Between_Page_Content_Then_Tab_Passes_Through_Both_Ways()
+		{
+			DisableAccessibility();
+			var first = new Button { Content = "First" };
+			var middle = new Button { Content = "Middle" };
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { first, middle, last } });
+			AddPageContentAroundApp();
+			try
+			{
+				await FocusWithDomOnBodyAsync(last);
+
+				// Forward out: past the app's last control to the button, then to the page content after the app.
+				await PressTabPastAppEdgeAsync(shift: false);
+				Assert.IsFalse(await PressTabAsync(shift: false), "From the hidden button, Tab must leave the app.");
+				AssertTabLeavesFromEndStop();
+				await FocusPageContentAsync(beforeApp: false);
+
+				// Shift+Tab on the page content after the app is the browser's, which brings focus back to the app's last control.
+				Assert.IsFalse(await PressTabAsync(shift: true), "Shift+Tab on page content outside the app is the browser's.");
+				Assert.AreSame(last, FocusedElement(), "Shift+Tab outside the app must not move XAML focus.");
+				await FocusHiddenTabStopAsync(EndStopId);
+				Assert.AreSame(last, FocusedElement(), "Shift+Tab into the app from the content after it must reach its last control.");
+				Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must not stay on a hidden tab stop once XAML focus is in the app.");
+				Assert.IsTrue(await PressTabAsync(shift: true), "The next Shift+Tab goes to the app.");
+				Assert.AreSame(middle, FocusedElement(), "The next Shift+Tab must move on inside the app.");
+				await PressTabAsync(shift: true);
+				Assert.AreSame(first, FocusedElement(), "Shift+Tab must reach the app's first control.");
+
+				// Backward out: past the app's first control to the button, then to the page content before the app.
+				await PressTabPastAppEdgeAsync(shift: true);
+				Assert.IsFalse(await PressTabAsync(shift: true), "From the hidden button, Shift+Tab must leave the app.");
+				await FocusPageContentAsync(beforeApp: true);
+
+				// Tab on the page content before the app is the browser's, which brings focus to the app's first control.
+				Assert.IsFalse(await PressTabAsync(shift: false), "Tab on page content outside the app is the browser's.");
+				await FocusHiddenTabStopAsync(ButtonId);
+				Assert.AreSame(first, FocusedElement(), "Tab into the app from the content before it must reach its first control.");
+				Assert.AreEqual("BODY", GetActiveElementTagName(), "DOM focus must not stay on the hidden button once XAML focus is in the app.");
+				Assert.IsTrue(await PressTabAsync(shift: false), "The next Tab goes to the app.");
+				Assert.AreSame(middle, FocusedElement(), "The next Tab must move on inside the app.");
+			}
+			finally
+			{
+				InvokeBrowserJs($"(function(){{document.getElementById('{BeforeAppId}')?.remove(); document.getElementById('{AfterAppId}')?.remove(); return 'ok';}})()");
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow("CheckBox", false)]
+		[DataRow("TextBox", false)]
+		[DataRow("TextBox", true)]
+		public async Task When_Tab_Comes_Back_With_Dialog_Open_Then_Focus_Stays_In_Dialog(string focusedControl, bool shift)
+		{
+			DisableAccessibility();
+			var textBox = new TextBox();
+			var dialog = new TestDialog(textBox);
+			await dialog.ShowAsync(async () =>
+			{
+				await MeetEnableButtonAsync();
+				Control control = focusedControl == "TextBox" ? textBox : dialog.CheckBox1;
+				Assert.IsTrue(control.Focus(FocusState.Keyboard), "The control in the dialog must accept the focus.");
+				await UITestHelper.WaitForIdle();
+
+				// A click on the browser's address bar. A TextBox loses XAML focus with its hidden input.
+				await ClickBrowserUiAsync();
+				await ComeBackIntoPageAsync(shift);
+
+				Control expected = focusedControl == "CheckBox" ? dialog.CheckBox1 : shift ? dialog.Cancel : textBox;
+				Assert.AreSame(expected, FocusedElement(), $"{(shift ? "Shift+Tab" : "Tab")} coming back into the page must keep focus in the dialog, not reach the page behind it.");
+			});
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Comes_Back_With_Two_Dialogs_Open_Then_Focus_Goes_Into_The_Top_One(bool shift)
+		{
+			DisableAccessibility();
+			var lower = new TestDialog();
+			var textBox = new TextBox();
+			var upper = new TestDialog(textBox);
+			await lower.ShowAsync(async () => await upper.ShowAsync(async () =>
+			{
+				await MeetEnableButtonAsync();
+				Assert.IsTrue(textBox.Focus(FocusState.Keyboard), "The TextBox in the top dialog must accept the focus.");
+				await UITestHelper.WaitForIdle();
+
+				await ClickBrowserUiAsync();
+				await ComeBackIntoPageAsync(shift);
+
+				Control expected = shift ? upper.Cancel : textBox;
+				Assert.AreSame(expected, FocusedElement(), $"{(shift ? "Shift+Tab" : "Tab")} coming back into the page must reach the top dialog, not the one below it or the page.");
+			}, loadPage: false));
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Comes_Back_With_Dialog_That_Is_Its_Only_Tab_Stop_Then_Dialog_Gets_Focus(bool shift)
+		{
+			DisableAccessibility();
+			await UITestHelper.Load(new Button { Content = "Behind" });
+			var dialog = new ContentDialog { Title = "Dialog", Content = new TextBlock { Text = "Message" }, IsTabStop = true, XamlRoot = TestServices.WindowHelper.XamlRoot };
+			var showOperation = dialog.ShowAsync();
+			try
+			{
+				await UITestHelper.WaitFor(() => dialog.IsLoaded, timeoutMS: 5000, message: "Timed out waiting for the dialog.");
+				await UITestHelper.WaitForIdle();
+				await MeetEnableButtonAsync();
+
+				// Nothing focused, as after a TextBox lost focus to the browser.
+				VisualTree.GetFocusManagerForElement(dialog)!.ClearFocus();
+				await ClickBrowserUiAsync();
+				await ComeBackIntoPageAsync(shift);
+
+				Assert.AreSame(dialog, FocusedElement(), $"{(shift ? "Shift+Tab" : "Tab")} coming back into the page must reach the dialog, its only tab stop.");
+			}
+			finally
+			{
+				dialog.Hide();
+				await showOperation;
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Tab_Comes_Back_With_Flyout_Open_Then_Focus_Goes_Into_It()
+		{
+			DisableAccessibility();
+			var opener = new Button { Content = "Opener" };
+			var textBox = new TextBox();
+			var flyout = new Flyout { Content = new StackPanel { Children = { textBox, new Button { Content = "In flyout" } } } };
+			await UITestHelper.Load(new StackPanel { Children = { opener, new Button { Content = "Behind" } } });
+			AddPageContentAroundApp();
+			try
+			{
+				await MeetEnableButtonAsync();
+				flyout.ShowAt(opener);
+				await UITestHelper.WaitFor(() => textBox.IsLoaded, timeoutMS: 5000, message: "Timed out waiting for the flyout.");
+				Assert.IsTrue(textBox.Focus(FocusState.Keyboard), "The TextBox in the flyout must accept the focus.");
+				await UITestHelper.WaitForIdle();
+
+				// A click on page content outside the app: the window keeps focus, so the flyout stays open.
+				await FocusPageContentAsync(beforeApp: true);
+				Assert.IsTrue(flyout.IsOpen, "A click outside the app's canvas doesn't reach the app, so the flyout must stay open.");
+
+				Assert.IsFalse(await PressTabAsync(shift: false), "Tab on page content outside the app is the browser's.");
+				await FocusHiddenTabStopAsync(ButtonId);
+
+				Assert.AreSame(textBox, FocusedElement(), "Tab into the app with a flyout open must reach the flyout, not the page behind it.");
+			}
+			finally
+			{
+				flyout.Hide();
+				RemovePageContentAroundApp();
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Comes_Back_With_Empty_Flyout_Over_Dialog_Then_Focus_Goes_Into_Dialog(bool shift)
+		{
+			DisableAccessibility();
+			var dialog = new TestDialog();
+			var flyout = new Flyout { Content = new TextBlock { Text = "Only text" } };
+			await dialog.ShowAsync(async () =>
+			{
+				AddPageContentAroundApp();
+				try
+				{
+					await MeetEnableButtonAsync();
+					flyout.ShowAt(dialog.CheckBox1);
+					await UITestHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 5000, message: "Timed out waiting for the flyout.");
+					await UITestHelper.WaitForIdle();
+
+					// Nothing focused, as after a TextBox lost focus to the browser.
+					VisualTree.GetFocusManagerForElement(dialog.CheckBox1)!.ClearFocus();
+					await FocusPageContentAsync(beforeApp: !shift);
+					await FocusHiddenTabStopAsync(shift ? EndStopId : ButtonId);
+
+					Control expected = shift ? dialog.Cancel : dialog.CheckBox1;
+					Assert.AreSame(expected, FocusedElement(), "The flyout has nothing to focus: Tab into the app must go on to the dialog under it, not to the page behind both.");
+
+					await PressTabAsync(shift);
+					Assert.IsTrue(IsInside(FocusedElement(), dialog.Dialog), "The next Tab must stay in the dialog.");
+				}
+				finally
+				{
+					flyout.Hide();
+					RemovePageContentAroundApp();
+					await UITestHelper.WaitForIdle();
+				}
+			});
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Tab_Comes_Back_With_Light_Dismiss_TeachingTip_Open_Then_App_Gets_Focus()
+		{
+			DisableAccessibility();
+			var first = new Button { Content = "First" };
+			var target = new Button { Content = "Target" };
+			var tip = new TeachingTip { Title = "Tip", Subtitle = "Only text", IsLightDismissEnabled = true, Target = target };
+			await UITestHelper.Load(new StackPanel { Children = { first, target, tip } });
+			AddPageContentAroundApp();
+			try
+			{
+				await MeetEnableButtonAsync();
+				tip.IsOpen = true;
+				await UITestHelper.WaitFor(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot).Count >= 2, timeoutMS: 5000,
+					message: "Timed out waiting for the TeachingTip and its light-dismiss layer.");
+				await UITestHelper.WaitForIdle();
+
+				// Nothing focused, as after a TextBox lost focus to the browser.
+				VisualTree.GetFocusManagerForElement(first)!.ClearFocus();
+				await FocusPageContentAsync(beforeApp: true);
+				await FocusHiddenTabStopAsync(ButtonId);
+
+				Assert.IsTrue(tip.IsOpen, "The TeachingTip must stay open.");
+				Assert.AreSame(first, FocusedElement(), "The TeachingTip's light-dismiss layer has nothing to focus: Tab into the app must go on, here to its first control.");
+			}
+			finally
+			{
+				tip.IsOpen = false;
+				RemovePageContentAroundApp();
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Comes_Back_With_Dialog_Without_Tab_Stops_Then_Page_Behind_Stays_Unfocused(bool shift)
+		{
+			DisableAccessibility();
+			var behind = new Button { Content = "Behind" };
+			await UITestHelper.Load(behind);
+			var dialog = new ContentDialog { Title = "Dialog", Content = new TextBlock { Text = "Message" }, XamlRoot = TestServices.WindowHelper.XamlRoot };
+			var showOperation = dialog.ShowAsync();
+			try
+			{
+				await UITestHelper.WaitFor(() => dialog.IsLoaded, timeoutMS: 5000, message: "Timed out waiting for the dialog.");
+				await UITestHelper.WaitForIdle();
+				await MeetEnableButtonAsync();
+
+				VisualTree.GetFocusManagerForElement(dialog)!.ClearFocus();
+				await ClickBrowserUiAsync();
+				await ComeBackIntoPageAsync(shift);
+
+				var focused = FocusedElement();
+				Assert.IsTrue(focused is null || IsInside(focused, dialog),
+					$"The dialog has nothing to focus, so nothing gets focus, as when it opened; never the page behind it. Focused: {focused}.");
+			}
+			finally
+			{
+				dialog.Hide();
+				await showOperation;
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Comes_Back_With_MenuFlyout_Open_Then_Focus_Goes_To_An_Item(bool shift)
+		{
+			DisableAccessibility();
+			var opener = new Button { Content = "Opener" };
+			var firstItem = new MenuFlyoutItem { Text = "First item" };
+			var lastItem = new MenuFlyoutItem { Text = "Last item" };
+			var menu = new MenuFlyout { Items = { firstItem, lastItem } };
+			await UITestHelper.Load(new StackPanel { Children = { opener, new Button { Content = "Behind" } } });
+			AddPageContentAroundApp();
+			try
+			{
+				await MeetEnableButtonAsync();
+				menu.ShowAt(opener);
+				await UITestHelper.WaitFor(() => lastItem.IsLoaded, timeoutMS: 5000, message: "Timed out waiting for the menu.");
+				await UITestHelper.WaitForIdle();
+
+				// Nothing focused, as after a TextBox lost focus to the browser.
+				VisualTree.GetFocusManagerForElement(opener)!.ClearFocus();
+				await FocusPageContentAsync(beforeApp: !shift);
+				await FocusHiddenTabStopAsync(shift ? EndStopId : ButtonId);
+
+				Assert.AreSame(shift ? lastItem : firstItem, FocusedElement(), $"{(shift ? "Shift+Tab" : "Tab")} into the app with a menu open must reach its {(shift ? "last" : "first")} item.");
+			}
+			finally
+			{
+				menu.Hide();
+				RemovePageContentAroundApp();
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(ButtonId, "outside")]
+		[DataRow(ButtonId, "script")]
+		[DataRow(ButtonId, "inside")]
+		[DataRow(EndStopId, "outside")]
+		[DataRow(EndStopId, "script")]
+		[DataRow(EndStopId, "inside")]
+		public async Task When_Enable_Button_Gets_Focus_Then_Only_Focus_From_Outside_Goes_Into_App(string id, string from)
+		{
+			DisableAccessibility();
+			var first = new Button { Content = "First" };
+			var textBox = new TextBox();
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { first, textBox, last } });
+			AddPageContentAroundApp();
+			try
+			{
+				await MeetEnableButtonAsync();
+				var isEnd = id == EndStopId;
+				switch (from)
+				{
+					case "outside":
+						// Tab from page content outside the app: before it to the first button, after it to the second.
+						await FocusPageContentAsync(beforeApp: !isEnd);
+						break;
+					case "inside":
+						Assert.IsTrue(textBox.Focus(FocusState.Keyboard), "The TextBox must accept the focus.");
+						await UITestHelper.WaitFor(() => GetActiveElementId() == "uno-input", timeoutMS: 5000, message: "DOM focus must be on the TextBox's input.");
+						break;
+					default:
+						Assert.AreEqual("BODY", GetActiveElementTagName(), "Nothing must be focused in the DOM.");
+						break;
+				}
+
+				// Tab, or a script or a screen reader that moves focus with its cursor.
+				await FocusHiddenTabStopAsync(id);
+
+				if (from == "outside")
+				{
+					Assert.AreSame(isEnd ? last : first, FocusedElement(), "Focus coming from outside the app must go on into it.");
+					Assert.AreNotEqual(id, GetActiveElementId(), "DOM focus must leave the button.");
+				}
+				else
+				{
+					Assert.AreEqual(id, GetActiveElementId(), "Focus that doesn't come from outside the app must stay on the button, so it can be read and activated.");
+				}
+			}
+			finally
+			{
+				RemovePageContentAroundApp();
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Tab_Pressed_With_End_Button_Focused_Then_Shift_Tab_Enters_App(bool shift)
+		{
+			DisableAccessibility();
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { new Button { Content = "First" }, last } });
+			await MeetEnableButtonAsync();
+
+			// Put there by a screen reader's cursor: focus stays on the button.
+			await FocusHiddenTabStopAsync(EndStopId);
+			Assert.AreEqual(EndStopId, GetActiveElementId(), "DOM focus must stay on the end button.");
+
+			var cancelled = await PressTabAsync(shift);
+			if (shift)
+			{
+				Assert.IsTrue(cancelled, "Shift+Tab on the end button is the app's.");
+				Assert.AreSame(last, FocusedElement(), "Shift+Tab on the end button must go to the app's last control.");
+				Assert.AreNotEqual(EndStopId, GetActiveElementId(), "DOM focus must leave the end button.");
+			}
+			else
+			{
+				Assert.IsFalse(cancelled, "Tab on the end button is the browser's: it leaves the page.");
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_App_Hosts_Native_Element_Then_Tab_Leaves_Past_It()
+		{
+			DisableAccessibility();
+			using var native = BrowserHtmlElement.CreateHtmlElement("input");
+			var last = new Button { Content = "Last" };
+			await UITestHelper.Load(new StackPanel { Children = { new Button { Content = "First" }, new ContentControl { Width = 200, Height = 30, Content = native }, last } });
+
+			// An app that hosts its first native element after it started: the element's host comes after the end stop.
+			Assert.AreEqual("ok", InvokeBrowserJs("(function(){const host = document.getElementById('uno-native-element-host'); if (!host) { return 'no host'; } host.parentElement.appendChild(host); return 'ok';})()"));
+			await FocusWithDomOnBodyAsync(last);
+
+			await LeaveAppAsync(shift: false);
+
+			Assert.AreEqual(EndStopId, InvokeBrowserJs("(function(){const app = document.getElementById('uno-body'); return app.lastElementChild ? app.lastElementChild.id : '';})()"),
+				"Tab leaving forward must run from the app's very last element, or the browser's Tab reaches the native element and comes back into the app.");
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27728")]
+		[RunsOnUIThread]
+		[DataRow(ButtonId, "Enter")]
+		[DataRow(ButtonId, " ")]
+		[DataRow(ButtonId, "click")]
+		[DataRow(EndStopId, "Enter")]
+		[DataRow(EndStopId, " ")]
+		[DataRow(EndStopId, "click")]
+		public async Task When_Enable_Button_Activated_Then_Accessibility_Turns_On(string id, string how)
+		{
+			DisableAccessibility();
+			await UITestHelper.Load(new Button { Content = "Action" });
+			var attributes = InvokeBrowserJs($"(function(){{const b = document.getElementById('{id}'); if (!b) {{ return 'missing'; }} return [b.getAttribute('role'), b.getAttribute('aria-label'), b.getAttribute('aria-hidden'), b.tabIndex].join('|');}})()");
+			Assert.AreEqual("button|Enable accessibility||0", attributes, "Both enable buttons must be buttons that screen readers can find: role, label, no aria-hidden, a tab stop.");
+
+			if (how == "click")
+			{
+				InvokeBrowserJs($"(function(){{document.getElementById('{id}').click(); return 'ok';}})()");
+			}
+			else
+			{
+				// Focused by a screen reader's cursor, then the key in a later task.
+				await FocusHiddenTabStopAsync(id);
+				Assert.AreEqual(id, GetActiveElementId(), "The button must keep the focus.");
+				await PressAsync(("keydown", how, false), ("keyup", how, false));
+			}
+
+			await UITestHelper.WaitFor(() => !IsEnableButtonPresent(), timeoutMS: 5000, message: "Activating an enable button must turn accessibility on.");
+			Assert.AreEqual("0", InvokeBrowserJs($"(function(){{return document.getElementById('{EndStopId}') ? '1' : '0';}})()"), "Turning accessibility on must remove both enable buttons.");
+		}
+
 		private static async Task<(Button Action, KeyLog Keys)> SetUpAsync()
 		{
 			DisableAccessibility();
@@ -323,6 +850,119 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.AreSame(control, FocusedElement(), "XAML focus must be on the control.");
 		}
 
+		/// <summary>From the app's first or last control, Tab goes to the hidden button: the way out of the app.</summary>
+		private static async Task PressTabPastAppEdgeAsync(bool shift)
+		{
+			var edge = FocusedElement();
+			await PressTabAsync(shift);
+			Assert.AreSame(edge, FocusedElement(), "The app's tab order ends here: XAML focus must not move.");
+			if (GetActiveElementId() != ButtonId)
+			{
+				// Where the browser's own Tab from <body> took DOM focus, when the runtime leaves that move to it.
+				await FocusEnableButtonInDomAsync();
+			}
+
+			Assert.AreEqual(ButtonId, GetActiveElementId(), "DOM focus must be on the hidden button.");
+		}
+
+		/// <summary>Tab goes past the app's edge, then on out of the page to the browser's own UI.</summary>
+		private static async Task LeaveAppAsync(bool shift)
+		{
+			await PressTabPastAppEdgeAsync(shift);
+			var cancelled = await PressTabAsync(shift);
+			Assert.IsFalse(cancelled, $"From the hidden button, the next {(shift ? "Shift+Tab" : "Tab")} must leave the page.");
+			if (!shift)
+			{
+				AssertTabLeavesFromEndStop();
+			}
+
+			await MoveFocusToBrowserUiAsync();
+		}
+
+		/// <summary>The browser's own Tab out runs from where DOM focus is: it must be past everything of the app.</summary>
+		private static void AssertTabLeavesFromEndStop()
+			=> Assert.AreEqual(EndStopId, GetActiveElementId(), "Tab leaving forward must start from the end stop, past the app, or the browser's Tab comes back into it.");
+
+		/// <summary>Tab moves focus on to the browser's own UI: the focused element is blurred, then the window.</summary>
+		private static async Task MoveFocusToBrowserUiAsync()
+			=> await RunBrowserFocusChangeAsync("if (document.activeElement && document.activeElement !== document.body) { document.activeElement.blur(); } window.dispatchEvent(new FocusEvent('blur'));");
+
+		/// <summary>
+		/// A click on the browser's own UI, such as its address bar: the focused element gets a blur event, then the window,
+		/// and it stays the document's active element. The app lets go of a TextBox's hidden input then (with threads, later).
+		/// </summary>
+		private static async Task ClickBrowserUiAsync()
+			=> await RunBrowserFocusChangeAsync("const active = document.activeElement; if (active && active !== document.body) { active.dispatchEvent(new FocusEvent('blur')); } window.dispatchEvent(new FocusEvent('blur'));");
+
+		private static async Task RunBrowserFocusChangeAsync(string script)
+		{
+			InvokeBrowserJs("(function(){" + script + " return 'ok';})()");
+			for (var i = 0; i < 3; i++)
+			{
+				await Task.Delay(100);
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		/// <summary>A keyboard user has met the hidden button once, so focus arriving on it from outside goes on into the app.</summary>
+		private static async Task MeetEnableButtonAsync()
+		{
+			await FocusEnableButtonInDomAsync();
+			InvokeBrowserJs("(function(){document.activeElement.blur(); return 'ok';})()");
+			await UITestHelper.WaitForIdle();
+		}
+
+		/// <summary>
+		/// Tab from the browser's own UI brings focus back to the page's first tab stop, Shift+Tab to its last one. The window
+		/// is focused first, then the element, in the same task.
+		/// </summary>
+		private static async Task ComeBackIntoPageAsync(bool shift)
+		{
+			var cancelled = await PressTabAsync(shift);
+			Assert.IsFalse(cancelled, "The Tab that comes back into the page from the browser's own UI is the browser's.");
+			await FocusHiddenTabStopAsync(shift ? EndStopId : ButtonId, focusWindow: true);
+		}
+
+		/// <summary>The browser's Tab move to a hidden tab stop of the app, which a synthetic key press doesn't make.</summary>
+		private static async Task FocusHiddenTabStopAsync(string id, bool focusWindow = false)
+		{
+			var result = InvokeBrowserJs(
+				"(function(){" +
+				$"const stop = document.getElementById('{id}'); if (!stop) {{ return 'missing'; }}" +
+				(focusWindow ? "window.dispatchEvent(new FocusEvent('focus'));" : "") +
+				"stop.focus(); return 'ok';" +
+				"})()");
+			Assert.AreEqual("ok", result, $"The app must have a tab stop '{id}' for Tab to come back into it.");
+			for (var i = 0; i < 3; i++)
+			{
+				await Task.Delay(100);
+				await UITestHelper.WaitForIdle();
+			}
+		}
+
+		/// <summary>A page that hosts the app between other focusable content.</summary>
+		private static void AddPageContentAroundApp()
+			=> InvokeBrowserJs(
+				"(function(){" +
+				"const app = document.getElementById('uno-body');" +
+				$"const before = document.createElement('button'); before.id = '{BeforeAppId}'; before.textContent = 'Before';" +
+				$"const after = document.createElement('button'); after.id = '{AfterAppId}'; after.textContent = 'After';" +
+				"app.parentElement.insertBefore(before, app);" +
+				"app.parentElement.insertBefore(after, app.nextSibling);" +
+				"return 'ok';" +
+				"})()");
+
+		private static void RemovePageContentAroundApp()
+			=> InvokeBrowserJs($"(function(){{document.getElementById('{BeforeAppId}')?.remove(); document.getElementById('{AfterAppId}')?.remove(); return 'ok';}})()");
+
+		private static async Task FocusPageContentAsync(bool beforeApp)
+		{
+			var id = beforeApp ? BeforeAppId : AfterAppId;
+			InvokeBrowserJs($"(function(){{document.getElementById('{id}').focus(); return 'ok';}})()");
+			await UITestHelper.WaitForIdle();
+			Assert.AreEqual(id, GetActiveElementId(), "DOM focus must be on the page content outside the app.");
+		}
+
 		private static async Task FocusEnableButtonInDomAsync()
 		{
 			InvokeBrowserJs($"(function(){{document.getElementById('{ButtonId}').focus(); return 'ok';}})()");
@@ -345,6 +985,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		private static object? FocusedElement() => FocusManager.GetFocusedElement(TestServices.WindowHelper.XamlRoot);
 
+		private static bool IsInside(object? element, DependencyObject ancestor)
+		{
+			for (var current = element as DependencyObject; current is not null; current = VisualTreeHelper.GetParent(current) ?? (current as FrameworkElement)?.Parent)
+			{
+				if (ReferenceEquals(current, ancestor))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		private sealed class TestDialog
 		{
 			private readonly ContentDialog _dialog = new()
@@ -356,10 +1009,20 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 			private IAsyncOperation<ContentDialogResult>? _showOperation;
 
-			public TestDialog()
+			public TestDialog(params UIElement[] content)
 			{
-				_dialog.Content = new StackPanel { Children = { CheckBox1, new CheckBox { Content = "Second option" } } };
+				var panel = new StackPanel();
+				foreach (var element in content)
+				{
+					panel.Children.Add(element);
+				}
+
+				panel.Children.Add(CheckBox1);
+				panel.Children.Add(new CheckBox { Content = "Second option" });
+				_dialog.Content = panel;
 			}
+
+			public ContentDialog Dialog => _dialog;
 
 			public CheckBox CheckBox1 { get; } = new() { Content = "First option" };
 
@@ -369,9 +1032,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 			public bool IsClosed => _showOperation?.Status == AsyncStatus.Completed;
 
-			public async Task ShowAsync(Func<Task> test)
+			public async Task ShowAsync(Func<Task> test, bool loadPage = true)
 			{
-				await UITestHelper.Load(new Button { Content = "Opener" });
+				if (loadPage)
+				{
+					await UITestHelper.Load(new Button { Content = "Opener" });
+				}
+
 				_dialog.XamlRoot = TestServices.WindowHelper.XamlRoot;
 				_showOperation = _dialog.ShowAsync();
 				try
