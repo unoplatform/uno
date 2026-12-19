@@ -27,6 +27,8 @@ namespace Microsoft.UI.Composition
 			_owner = new WeakReference<TextBlock>(owner);
 		}
 
+		internal TextBlock? TextOwner => _owner.TryGetTarget(out var owner) ? owner : null;
+
 		internal override void Paint(in PaintingSession session)
 		{
 			if (_owner.TryGetTarget(out var owner))
