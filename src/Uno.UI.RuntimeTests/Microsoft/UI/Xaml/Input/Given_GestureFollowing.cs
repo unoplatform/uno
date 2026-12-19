@@ -38,6 +38,7 @@ public class Given_GestureFollowing
 		button.PointerReleased += (_, _) => events.Add("PointerReleased");
 		button.RightTapped += (_, _) => events.Add("RightTapped");
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(button);
 
 		var pointer = Injector.GetPointer(device);
@@ -56,6 +57,7 @@ public class Given_GestureFollowing
 		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
 		button.Click += (_, _) => clicks++;
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(button);
 
 		using var finger = Injector.GetFinger();
@@ -76,6 +78,7 @@ public class Given_GestureFollowing
 		button.Click += (_, _) => clicks++;
 		host.RightTapped += (_, _) => rightTapped++;
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 
 		using var finger = Injector.GetFinger();
@@ -95,6 +98,7 @@ public class Given_GestureFollowing
 		button.Click += (_, _) => clicks++;
 		host.RightTapped += (_, e) => e.Handled = true;
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 
 		using var finger = Injector.GetFinger();
@@ -120,6 +124,7 @@ public class Given_GestureFollowing
 		button.Click += (_, _) => events.Add("Click");
 		button.RightTapped += (_, _) => events.Add("RightTapped");
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(button);
 
 		using var finger = Injector.GetFinger();
@@ -138,6 +143,7 @@ public class Given_GestureFollowing
 		button.Click += (_, _) => events.Add("Click");
 		button.PointerReleased += (_, _) => events.Add("PointerReleased");
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(button);
 
 		var center = button.GetAbsoluteCenter();
@@ -157,6 +163,7 @@ public class Given_GestureFollowing
 	{
 		var combo = new ComboBox { Width = 200, ItemsSource = new[] { "a", "b", "c" } };
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(combo);
 
 		try
@@ -182,6 +189,7 @@ public class Given_GestureFollowing
 		var flyout = new MenuFlyout { Items = { item } };
 		var button = new Button { Content = "Open", Flyout = flyout };
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(button);
 
 		try
@@ -206,6 +214,7 @@ public class Given_GestureFollowing
 	{
 		var picker = new CalendarDatePicker { Width = 200 };
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(picker);
 
 		try
@@ -237,6 +246,7 @@ public class Given_GestureFollowing
 			e.Handled = isRightTappedHandled;
 		};
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 
 		var bounds = slider.GetAbsoluteBounds();
@@ -267,14 +277,18 @@ public class Given_GestureFollowing
 	public async Task When_Two_Fingers_Hold_With_Holding_Timers_Then_Both_Releases_Report_RightTapped()
 	{
 		var holding = 0;
+		var tapped = 0;
 		var following = new Dictionary<string, GestureModes>();
 		var first = new Button { Content = "First", Width = 150, Height = 60 };
 		var second = new Button { Content = "Second", Width = 150, Height = 60 };
 		first.PointerReleased += (_, e) => following["first"] = e.GestureFollowing;
 		second.PointerReleased += (_, e) => following["second"] = e.GestureFollowing;
+		first.Tapped += (_, _) => tapped++;
+		second.Tapped += (_, _) => tapped++;
 		var host = new StackPanel { Children = { first, second } };
 		host.Holding += (_, e) => holding += e.HoldingState is Microsoft.UI.Input.HoldingState.Started ? 1 : 0;
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 
 		var injector = Injector;
@@ -292,6 +306,34 @@ public class Given_GestureFollowing
 
 		Assert.AreEqual(GestureModes.RightTapped, following["first"]);
 		Assert.AreEqual(GestureModes.RightTapped, following["second"]);
+		Assert.AreEqual(0, tapped, "A hold is not a tap.");
+	}
+
+	[TestMethod]
+	public async Task When_Tap_Then_Hold_And_DoubleTapped_Listened_Then_Release_Does_Not_Report_RightTapped()
+	{
+		var following = new List<GestureModes>();
+		var rightTapped = 0;
+		var button = new Button { Content = "Tap then hold", Width = 150, Height = 60 };
+		button.DoubleTapped += (_, _) => { };
+		button.PointerReleased += (_, e) => following.Add(e.GestureFollowing);
+		button.RightTapped += (_, _) => rightTapped++;
+
+		using var cleanup = UITestHelper.ResetWindowContent();
+		await UITestHelper.Load(button);
+
+		using var finger = Injector.GetFinger();
+		var center = button.GetAbsoluteCenter();
+		finger.Press(center);
+		finger.Release();
+		finger.Press(center);
+		finger.MoveTo(center, steps: 0, stepOffsetInMilliseconds: 1000);
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// The second press is recognized as a double tap on down: nothing is left to raise for it, so no RightTapped is predicted nor raised.
+		Assert.IsFalse(following.Contains(GestureModes.RightTapped), string.Join(", ", following));
+		Assert.AreEqual(0, rightTapped);
 	}
 
 	[TestMethod]
@@ -305,6 +347,7 @@ public class Given_GestureFollowing
 		var host = new Border { Child = text };
 		text.RightTapped += (_, e) => events.Add($"RightTapped from {e.OriginalSource}");
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(host);
 
 		using var finger = Injector.GetFinger();
@@ -327,6 +370,7 @@ public class Given_GestureFollowing
 		};
 		list.ItemClick += (_, _) => itemClicks++;
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(list);
 
 		var center = ((FrameworkElement)list.ContainerFromIndex(1)).GetAbsoluteCenter();
@@ -351,6 +395,7 @@ public class Given_GestureFollowing
 		list.Items.Add(button);
 		list.ItemClick += (_, _) => itemClicks++;
 
+		using var cleanup = UITestHelper.ResetWindowContent();
 		await UITestHelper.Load(list);
 
 		using var finger = Injector.GetFinger();
