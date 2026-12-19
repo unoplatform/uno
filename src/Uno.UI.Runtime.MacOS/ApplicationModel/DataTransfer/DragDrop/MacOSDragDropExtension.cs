@@ -476,7 +476,7 @@ internal partial class MacOSDragDropExtension : IDragDropExtension
 
 	private static unsafe string? ReadUtf8(byte* ptr) => Marshal.PtrToStringUTF8((nint)ptr);
 
-	private static async Task<object> ResolveStorageItems(string[] paths)
+	internal static async Task<object> ResolveStorageItems(string[] paths)
 	{
 		var items = new List<IStorageItem>(paths.Length);
 		foreach (var path in paths)

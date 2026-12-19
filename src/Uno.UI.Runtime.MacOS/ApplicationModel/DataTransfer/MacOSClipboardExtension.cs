@@ -73,45 +73,23 @@ internal class MacOSClipboardExtension : IClipboardExtension
 			dataPackage.SetUri(new Uri(clipboard.Uri));
 		}
 
-		if (clipboard.BitmapPath is not null)
+		// Each OpenReadAsync gets a stream of its own, at the start: an app may open the reference
+		// more than once, and disposing one stream must not affect the next.
+		var bitmapFormat = clipboard.BitmapFormat ?? RandomAccessStreamWithContentType.DefaultContentType;
+		if (clipboard.BitmapData is { Length: > 0 } bitmapData)
 		{
 			dataPackage.SetDataProvider(
 				StandardDataFormats.Bitmap,
-				_ =>
-				{
-					var image = File.OpenRead(clipboard.BitmapPath);
-					return Task.FromResult<object>(new RandomAccessStreamReference(_
-						=> Task.FromResult(image.AsRandomAccessStream().TrySetContentType(clipboard.BitmapFormat!))));
-				});
-		}
-		else if (clipboard.BitmapData?.Length > 0)
-		{
-			dataPackage.SetDataProvider(
-				StandardDataFormats.Bitmap,
-				_ =>
-				{
-					var stream = new MemoryStream(clipboard.BitmapData);
-					return Task.FromResult<object>(new RandomAccessStreamReference(_
-						=> Task.FromResult(stream.AsRandomAccessStream().TrySetContentType(clipboard.BitmapFormat!))));
-				});
+				_ => Task.FromResult<object>(new RandomAccessStreamReference(_ => Task.FromResult(
+					new MemoryStream(bitmapData, writable: false).AsRandomAccessStream().TrySetContentType(bitmapFormat)))));
 		}
 
-		if (clipboard.FileUrl is not null)
+		if (clipboard.FilePaths is { Length: > 0 } filePaths)
 		{
-			// Drag and drop will use temporary URLs similar to: file:///.file/id=1234567.1234567
 			// Files may be very large, we never want to load them until they are needed.
-			// Therefore, create a data provider used to asynchronously fetch the file.
 			dataPackage.SetDataProvider(
 				StandardDataFormats.StorageItems,
-				async _ =>
-				{
-					var storageItems = new List<IStorageItem>
-					{
-						await StorageFile.GetFileFromPathAsync(clipboard.FileUrl)
-					};
-
-					return storageItems.AsReadOnly();
-				});
+				_ => MacOSDragDropExtension.ResolveStorageItems(filePaths));
 		}
 
 		return dataPackage.GetView();

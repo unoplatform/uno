@@ -13,10 +13,10 @@ struct ClipboardData {
     char* rtfContent;
     char* textContent;
     char* uri;
-    char* fileUrl;
+    char* _Nullable * _Nullable filePaths;
+    uint64 fileCount;
 
     char* bitmapFormat;
-    char* bitmapPath;
     void* bitmapData;
     uint64 bitmapSize;
 };
