@@ -348,12 +348,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.AreEqual(ButtonId, GetActiveElementId(), "DOM focus must be on the hidden button.");
 		}
 
-		/// <summary>Brings the enable button back, as on a page that has had no input yet.</summary>
+		/// <summary>Brings the enable button back, on a page that counts as having had no input yet.</summary>
 		private static async Task ResetToUnusedPageAsync()
 		{
 			await EnsureAccessibilityEnabledAsync();
 			DisableAccessibility();
 			await UITestHelper.WaitFor(IsEnableButtonPresent, timeoutMS: 5000, message: "The enable button must come back once accessibility is off.");
+			InvokeBrowserJs("(function(){globalThis.Uno.UI.Runtime.Accessibility.watchForFirstInput(); return 'ok';})()");
 		}
 
 		private static string GetActiveElementTagName()
