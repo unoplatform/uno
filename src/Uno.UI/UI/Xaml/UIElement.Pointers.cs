@@ -396,6 +396,10 @@ namespace Microsoft.UI.Xaml
 			}
 			else // i.e. args.TapCount == 2
 			{
+#if UNO_HAS_MANAGED_POINTERS
+				// Raised on down: the recognizer completed the press, which no RightTapped follows.
+				that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyGestureCompleted(new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId));
+#endif
 				that.SafeRaiseEvent(DoubleTappedEvent, new DoubleTappedRoutedEventArgs(src, args));
 			}
 		};
@@ -490,13 +494,6 @@ namespace Microsoft.UI.Xaml
 		{
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
-
-#if UNO_HAS_MANAGED_POINTERS
-			if (args.HoldingState == HoldingState.Started)
-			{
-				that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyHoldingStarted(new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId));
-			}
-#endif
 
 			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args));
 

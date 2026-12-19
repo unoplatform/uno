@@ -29,10 +29,7 @@ internal partial class InputManager
 
 			public bool HasMovedOutOfTapRange { get; set; }
 
-			// A recognizer raised Holding for the press: the holding timer can elapse before the pointer timestamps do.
-			public bool IsHoldingStarted { get; set; }
-
-			// A gesture of the press was completed (e.g. by a hyperlink) before the release: it is not predicted to be a hold.
+			// A gesture of the press was completed (e.g. by a hyperlink, or a double tap raised on down) before the release: it is not predicted to be a hold.
 			public bool IsGestureCompleted { get; set; }
 
 			public bool IsRightTapRaised { get; set; }
@@ -78,7 +75,7 @@ internal partial class InputManager
 			var up = routedArgs.GetCurrentPoint(null);
 
 			return !GestureRecognizer.IsOutOfTapRange(press.Position, up.RawPosition)
-				&& (press.IsHoldingStarted || GestureRecognizer.IsLongPress(press.Timestamp, up.Timestamp))
+				&& GestureRecognizer.IsHold(up.Pointer, press.Timestamp, up.Timestamp)
 					? GestureModes.RightTapped
 					: GestureModes.None;
 		}
@@ -96,24 +93,22 @@ internal partial class InputManager
 				: null;
 
 		/// <summary>
-		/// Tells that a recognizer raised Holding for a pointer: the press is a hold even if the pointer timestamps did not advance yet.
-		/// </summary>
-		internal void NotifyHoldingStarted(PointerIdentifier pointer)
-		{
-			if (_pressedGestures.TryGetValue(pointer, out var press))
-			{
-				press.IsHoldingStarted = true;
-			}
-		}
-
-		/// <summary>
 		/// Tells that the gesture of the pointer being dispatched was completed, so no RightTapped follows its release.
 		/// </summary>
 		internal void NotifyGestureCompleted()
 		{
-			if (_pressedGestures.Count != 0
-				&& Current is { } current
-				&& _pressedGestures.TryGetValue(current.Pointer.UniqueId, out var press))
+			if (Current is { } current)
+			{
+				NotifyGestureCompleted(current.Pointer.UniqueId);
+			}
+		}
+
+		/// <summary>
+		/// Tells that the gesture of a pointer was completed (e.g. a double tap raised on down), so no RightTapped follows its release.
+		/// </summary>
+		internal void NotifyGestureCompleted(PointerIdentifier pointer)
+		{
+			if (_pressedGestures.Count != 0 && _pressedGestures.TryGetValue(pointer, out var press))
 			{
 				press.IsGestureCompleted = true;
 			}
