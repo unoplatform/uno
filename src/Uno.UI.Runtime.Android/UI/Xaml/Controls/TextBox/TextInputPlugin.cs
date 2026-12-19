@@ -363,7 +363,7 @@ internal sealed class TextInputPlugin
 	private bool TryGetOwnedVisibleTextBox(int virtualId, [NotNullWhen(true)] out TextBoxCore? textBox)
 		=> AndroidSkiaTextBoxNotificationsProviderSingleton.Instance.TryGetLiveTextBox(virtualId, out textBox)
 			&& ReferenceEquals(AndroidSkiaTextBoxNotificationsProviderSingleton.GetOwningTextInputPlugin(textBox.Owner.XamlRoot), this)
-			&& AndroidSkiaTextBoxNotificationsProviderSingleton.IsEffectivelyVisible(textBox);
+			&& AutofillLoginForm.IsEffectivelyVisible(textBox);
 
 	// Android re-reads the visibility of its tracked virtual fields on resume, and the default says "visible".
 	internal bool IsVisibleToUserForAutofill(int virtualId)
@@ -454,7 +454,7 @@ internal sealed class TextInputPlugin
 				continue;
 			}
 
-			var isVisible = AndroidSkiaTextBoxNotificationsProviderSingleton.IsEffectivelyVisible(textBox);
+			var isVisible = AutofillLoginForm.IsEffectivelyVisible(textBox);
 			fields.Add(new(textBox, isVisible ? GetPhysicalRect(textBox.Owner) : default, isVisible));
 		}
 
@@ -465,53 +465,19 @@ internal sealed class TextInputPlugin
 			.ToList();
 	}
 
-	// The username of a login form: the single visible field right above a password field and overlapping it horizontally.
-	// Nothing is guessed when several fields share that row (e.g. first name | last name) or when the field above is a password.
 	private static HashSet<int> GetUsernameFieldIndexes(List<AutofillField> fields)
 	{
-		var usernames = new HashSet<int>();
-		for (var p = 0; p < fields.Count; p++)
+		var loginFields = new AutofillLoginForm.Field[fields.Count];
+		for (var i = 0; i < fields.Count; i++)
 		{
-			if (fields[p] is not { IsVisible: true, TextBox.IsPassword: true, PhysicalRect: var password })
-			{
-				continue;
-			}
+			var (textBox, physicalRect, isVisible) = fields[i];
+			loginFields[i] = new(textBox.IsPassword, textBox.AcceptsReturn, physicalRect, isVisible);
+		}
 
-			var above = -1;
-			for (var i = 0; i < fields.Count; i++)
-			{
-				if (i == p || !fields[i].IsVisible)
-				{
-					continue;
-				}
-
-				var rect = fields[i].PhysicalRect;
-				if (rect.Bottom <= password.Top + 1
-					&& rect.Left < password.Right
-					&& rect.Right > password.Left
-					&& (above < 0 || rect.Bottom > fields[above].PhysicalRect.Bottom))
-				{
-					above = i;
-				}
-			}
-
-			if (above < 0 || fields[above].TextBox.IsPassword)
-			{
-				continue;
-			}
-
-			var candidate = fields[above].PhysicalRect;
-			var isAloneInItsRow = true;
-			for (var i = 0; i < fields.Count && isAloneInItsRow; i++)
-			{
-				var rect = fields[i].PhysicalRect;
-				isAloneInItsRow = i == above || !fields[i].IsVisible || rect.Top >= candidate.Bottom || rect.Bottom <= candidate.Top;
-			}
-
-			if (isAloneInItsRow)
-			{
-				usernames.Add(above);
-			}
+		var usernames = new HashSet<int>();
+		foreach (var (username, _) in AutofillLoginForm.GetLoginPairs(loginFields))
+		{
+			usernames.Add(username);
 		}
 
 		return usernames;

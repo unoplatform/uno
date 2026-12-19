@@ -22,9 +22,21 @@
     </type>
     <type fullname="UIKit.UITextField">
       <property name="InputView" />
+      <!-- Given_PasswordBox (NativeTextInputHelper) -->
+      <property name="Text" />
+      <property name="TextContentType" />
     </type>
     <type fullname="UIKit.UITextView">
       <property name="InputView" />
+    </type>
+    <!-- Given_PasswordBox (NativeTextInputHelper) -->
+    <type fullname="UIKit.UIView">
+      <property name="Superview" />
+      <property name="Frame" />
+    </type>
+    <type fullname="CoreGraphics.CGRect">
+      <property name="X" />
+      <property name="Y" />
     </type>
     <type fullname="UIKit.UIWindow">
       <property name="WindowScene" />
