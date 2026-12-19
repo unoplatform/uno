@@ -118,10 +118,10 @@ internal static class FocusHelper
 		var parent = dobj;
 		while (uielement == null && parent != null)
 		{
-			parent = VisualTreeHelper.GetParent(dobj);
+			parent = VisualTreeHelper.GetParent(parent);
 			if (parent is not null)
 			{
-				uielement = dobj as UIElement;
+				uielement = parent as UIElement;
 			}
 		}
 
