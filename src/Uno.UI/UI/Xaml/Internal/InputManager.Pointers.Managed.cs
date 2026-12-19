@@ -1206,6 +1206,11 @@ internal partial class InputManager
 				{
 					if (_source.PointerCursor is not { } c || c.Type != shape.ToCoreCursorType())
 					{
+						if (_trace)
+						{
+							Trace($"Setting cursor {shape} from element [{element.GetDebugName()}] ({element.GetCurrentHighestValuePrecedence(UIElement.CalculatedFinalCursorProperty)})");
+						}
+
 						_source.PointerCursor = InputCursor.CreateCoreCursorFromInputSystemCursorShape(shape);
 					}
 				}

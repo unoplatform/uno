@@ -64,6 +64,8 @@ namespace Microsoft.UI.Xaml
 		internal bool HasCompositionChildVisual { get; set; }
 
 		private InputCursor _protectedCursor;
+		// The cursor of the element itself (m_eMouseCursor in WinUI), used while no ProtectedCursor is set.
+		private InputSystemCursorShape? _cursor;
 		// Only ever used by the ProtectedCursor setter below, which almost no element touches.
 		private SerialDisposable _disposedEventDisposable;
 
@@ -1463,7 +1465,14 @@ namespace Microsoft.UI.Xaml
 				}
 				else if (value is null)
 				{
-					this.ClearValue(CalculatedFinalCursorProperty, DependencyPropertyValuePrecedences.Local);
+					if (_cursor is { } elementCursor)
+					{
+						CalculatedFinalCursor = elementCursor;
+					}
+					else
+					{
+						this.ClearValue(CalculatedFinalCursorProperty, DependencyPropertyValuePrecedences.Local);
+					}
 				}
 				else
 				{
@@ -1487,6 +1496,20 @@ namespace Microsoft.UI.Xaml
 		internal void SetProtectedCursor(Microsoft.UI.Input.InputCursor cursor)
 		{
 			ProtectedCursor = cursor;
+		}
+
+		/// <summary>
+		/// Sets the cursor of the element itself, as CFrameworkElement::SetCursor does in WinUI.
+		/// It applies to the element and its descendants while no ProtectedCursor is set on the element.
+		/// </summary>
+		internal void SetCursor(InputSystemCursorShape cursor)
+		{
+			_cursor = cursor;
+
+			if (_protectedCursor is null)
+			{
+				CalculatedFinalCursor = cursor;
+			}
 		}
 
 		/// <summary>

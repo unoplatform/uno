@@ -1443,18 +1443,7 @@ public class Given_InputManager
 	}
 
 	private CoreCursorType? GetCursorShape()
-	{
-		var cursor = TestServices.WindowHelper
-			.XamlRoot
-			.VisualTree
-			.ContentRoot
-			.InputManager
-			.Pointers
-			.PointerInputSourceForTestingOnly
-			?.PointerCursor;
-
-		return cursor?.Type;
-	}
+		=> UITestHelper.GetPointerCursorType();
 
 	[TestMethod]
 #if !HAS_INPUT_INJECTOR
