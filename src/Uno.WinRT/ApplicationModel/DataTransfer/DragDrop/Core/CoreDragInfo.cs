@@ -27,7 +27,7 @@ namespace Windows.ApplicationModel.DataTransfer.DragDrop.Core
 			DragUI = dragUI;
 		}
 
-		public DataPackageView Data { get; }
+		public DataPackageView Data { get; private set; }
 
 		public DataPackageOperation AllowedOperations { get; }
 
@@ -58,6 +58,11 @@ namespace Windows.ApplicationModel.DataTransfer.DragDrop.Core
 			_source = src;
 			(Position, Modifiers) = src.GetState();
 		}
+
+		/// <summary>
+		/// Replaces the data of a pending drag, for a source that knows its full content only at the drop (a browser).
+		/// </summary>
+		internal void UpdateData(DataPackageView data) => Data = data;
 
 		internal void RegisterCompletedCallback(Completed onCompleted) => _completions.Add(onCompleted);
 

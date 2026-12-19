@@ -28,6 +28,7 @@ namespace Windows.Storage
 			private Guid _id;
 			private string _name;
 			private StorageFolder? _parent;
+			private bool _isReadOnly;
 
 			public NativeStorageFolder(NativeStorageItemInfo info, StorageFolder? parent)
 				: base(SystemPath.Combine(parent?.Path ?? string.Empty, info.Name ?? string.Empty))
@@ -40,6 +41,7 @@ namespace Windows.Storage
 				_id = info.Id;
 				_name = info.Name ?? string.Empty;
 				_parent = parent;
+				_isReadOnly = info.IsReadOnly;
 			}
 
 			public override StorageProvider Provider => StorageProviders.WasmNative;
@@ -104,6 +106,7 @@ namespace Windows.Storage
 						throw new ArgumentOutOfRangeException(nameof(option));
 				}
 
+				ThrowIfReadOnly();
 				var newFolderNativeInfo = await NativeMethods.CreateFolderAsync(_id.ToString(), folderName);
 
 				if (newFolderNativeInfo == null)
@@ -233,6 +236,7 @@ namespace Windows.Storage
 						throw new ArgumentOutOfRangeException(nameof(option));
 				}
 
+				ThrowIfReadOnly();
 				var newFolderNativeInfo = await NativeMethods.CreateFileAsync(_id.ToString(), actualName);
 
 				if (newFolderNativeInfo == null)
@@ -318,11 +322,21 @@ namespace Windows.Storage
 
 			internal async Task DeleteItemAsync(string itemName)
 			{
+				ThrowIfReadOnly();
 				var result = await NativeMethods.DeleteItemAsync(_id.ToString(), itemName);
 
 				if (result == null)
 				{
 					throw new UnauthorizedAccessException($"Could not delete item {itemName}");
+				}
+			}
+
+			private void ThrowIfReadOnly()
+			{
+				if (_isReadOnly)
+				{
+					throw new UnauthorizedAccessException(
+						$"The folder '{Name}' is read-only: this browser gives a dropped folder's contents through file entries, which can be read but not changed.");
 				}
 			}
 

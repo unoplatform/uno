@@ -53,7 +53,15 @@
 		 * @returns A GUID of the folder if found, otherwise null.
 		 */
 		public static async tryGetFolderAsync(parentGuid: string, folderName: string): Promise<string> {
-			const parentHandle = <FileSystemDirectoryHandle>NativeStorageItem.getItem(parentGuid);
+			const parent = NativeStorageItem.getItem(parentGuid);
+			if (NativeStorageFolder.isDirectoryEntry(parent)) {
+				const entry = NativeStorageFolder.isPlainName(folderName)
+					? await new Promise<WebkitFileSystemEntry>(resolve => parent.getDirectory(folderName, {}, resolve, () => resolve(null)))
+					: null;
+				return entry ? JSON.stringify(NativeStorageItem.getInfos(entry)[0]) : null;
+			}
+
+			const parentHandle = <FileSystemDirectoryHandle>parent;
 
 			let nestedDirectoryHandle: FileSystemDirectoryHandle = undefined;
 
@@ -77,7 +85,15 @@
 		* @returns A GUID of the folder if found, otherwise null.
 		*/
 		public static async tryGetFileAsync(parentGuid: string, fileName: string): Promise<string> {
-			const parentHandle = <FileSystemDirectoryHandle>NativeStorageItem.getItem(parentGuid);
+			const parent = NativeStorageItem.getItem(parentGuid);
+			if (NativeStorageFolder.isDirectoryEntry(parent)) {
+				const entry = NativeStorageFolder.isPlainName(fileName)
+					? await new Promise<WebkitFileSystemEntry>(resolve => parent.getFile(fileName, {}, resolve, () => resolve(null)))
+					: null;
+				return entry ? JSON.stringify(NativeStorageItem.getInfos(entry)[0]) : null;
+			}
+
+			const parentHandle = <FileSystemDirectoryHandle>parent;
 
 			let fileHandle: FileSystemFileHandle = undefined;
 
@@ -134,7 +150,12 @@
 		}
 
 		private static async getEntriesAsync(guid: string, includeFiles: boolean, includeDirectories: boolean): Promise<string> {
-			const folderHandle = <FileSystemDirectoryHandle>NativeStorageItem.getItem(guid);
+			const folder = NativeStorageItem.getItem(guid);
+			if (NativeStorageFolder.isDirectoryEntry(folder)) {
+				return JSON.stringify(NativeStorageItem.getInfos(...await NativeStorageFolder.readEntriesAsync(folder, includeFiles, includeDirectories)));
+			}
+
+			const folderHandle = <FileSystemDirectoryHandle>folder;
 
 			var entries: FileSystemHandle[] = [];
 
@@ -166,6 +187,37 @@
 			var infos = NativeStorageItem.getInfos(...filteredHandles);
 			var json = JSON.stringify(infos);
 			return json;
+		}
+
+		// A folder dropped in a browser without getAsFileSystemHandle (Safari, Firefox) is a WebkitFileSystemDirectoryEntry: it can be read, not changed.
+		private static isDirectoryEntry(item: FileSystemHandle | WebkitFileSystemEntry | File): item is WebkitFileSystemDirectoryEntry {
+			return item && typeof (item as WebkitFileSystemDirectoryEntry).createReader === "function";
+		}
+
+		// The entries API resolves paths ("..", "a/b", "/"), which a folder handle doesn't: take names only.
+		private static isPlainName(name: string): boolean {
+			return name.length > 0 && name !== "." && name !== ".." && name.indexOf("/") < 0;
+		}
+
+		// The file entries are kept as they are and opened only when read (NativeStorageItem.getFile), so one file that can't be opened
+		// doesn't fail the listing.
+		private static async readEntriesAsync(folder: WebkitFileSystemDirectoryEntry, includeFiles: boolean, includeDirectories: boolean): Promise<WebkitFileSystemEntry[]> {
+			const reader = folder.createReader();
+			const results: WebkitFileSystemEntry[] = [];
+
+			// readEntries returns the entries in batches, and an empty batch at the end.
+			while (true) {
+				const batch = await new Promise<WebkitFileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject));
+				if (batch.length === 0) {
+					return results;
+				}
+
+				for (const entry of batch) {
+					if ((entry.isFile && includeFiles) || (entry.isDirectory && includeDirectories)) {
+						results.push(entry);
+					}
+				}
+			}
 		}
 	}
 }
