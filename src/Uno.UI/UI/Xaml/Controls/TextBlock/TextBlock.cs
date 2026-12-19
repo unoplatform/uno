@@ -973,6 +973,19 @@ namespace Microsoft.UI.Xaml.Controls
 		/// </summary>
 		private bool UseInlinesFastPath => _inlines == null;
 
+		// The direction a TextBox's text last aligned to, which it keeps while it has no strong character.
+		private bool _textBoxContentRightToLeft;
+
+		// A TextBox sets the direction its empty text takes (TextBoxCore.UpdateCaretParagraphDirection).
+		internal void SetTextBoxContentRightToLeft(bool rightToLeft)
+		{
+			if (_textBoxContentRightToLeft != rightToLeft)
+			{
+				_textBoxContentRightToLeft = rightToLeft;
+				InvalidateTextBlock();
+			}
+		}
+
 		private void UpdateInlines(string text)
 		{
 			if (UseInlinesFastPath)
@@ -1780,6 +1793,15 @@ namespace Microsoft.UI.Xaml.Controls
 					TextLineBounds,
 					FlowDirection,
 					adjustedTextAlignment,
+					OwningTextBox switch
+					{
+						// Text is read whole, unlike WinUI's first paragraph, on purpose (microsoft/microsoft-ui-xaml#13074).
+						null => ContentAlignmentRule.WholeText,
+						// A PasswordBox has no TextAlignment on WinUI; its masked text keeps its place.
+						TextBoxCore { Owner: PasswordBox } => ContentAlignmentRule.FirstRun,
+						TextBoxCore => _textBoxContentRightToLeft ? ContentAlignmentRule.TextBoxRightToLeft : ContentAlignmentRule.TextBox,
+						_ => ContentAlignmentRule.FirstRun,
+					},
 					TextWrapping,
 					TextTrimming,
 					IsSpellCheckEnabled,
@@ -1795,6 +1817,11 @@ namespace Microsoft.UI.Xaml.Controls
 					includeLineGap: !isTextBoxOwned && !ExcludeLineGap,
 					// The text of a TextBox or RichEditBox changes with each edit, so its display block shapes it for each layout.
 					previousLayout: isTextBoxOwned ? null : ParsedText);
+
+			if (ret is UnicodeText { ContentRightToLeft: { } contentRightToLeft } && OwningTextBox is TextBoxCore)
+			{
+				_textBoxContentRightToLeft = contentRightToLeft;
+			}
 
 			if (isTextBoxOwned)
 			{
