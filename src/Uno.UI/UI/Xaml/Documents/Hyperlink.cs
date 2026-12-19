@@ -139,55 +139,49 @@ namespace Microsoft.UI.Xaml.Documents
 			TextDecorations = UnderlineStyle == UnderlineStyle.Single
 				? TextDecorations.Underline
 				: TextDecorations.None;
+			UpdateUnderline();
 		}
 
 		#endregion
 
-		#region Hover
-		private Pointer _hoveredPointer;
-		internal void SetPointerOver(Pointer pointer)
-		{
-			_hoveredPointer = pointer;
-			SetCurrentForeground();
-		}
-
-		internal bool ReleasePointerOver(Pointer pointer)
-		{
-			if (_hoveredPointer?.Equals(pointer) ?? false)
-			{
-				_hoveredPointer = null;
-				SetCurrentForeground();
-				return true;
-			}
-			else
-			{
-				return false;
-			}
-		}
-		#endregion
-
-		#region Click
-		private Pointer _pressedPointer;
+		#region Visual state
+		// CHyperlink::m_state: the visual state the containing element's pointer input and the navigation keys set.
+		private HyperlinkVisualState _state;
 		private bool _isLinkNavigationKeyDown;
-		internal void SetPointerPressed(Pointer pointer)
+		// Whether the underline is hidden in this state (CHyperlink::UpdateUnderline); the containing element's draw reads it.
+		private bool _underlineHidden;
+
+		internal HyperlinkVisualState VisualState => _state;
+
+		// Whether the link shows a pointer-over or pressed state.
+		internal bool HasPointerState => _state != HyperlinkVisualState.Normal;
+
+		internal bool IsUnderlineHidden => _underlineHidden;
+
+		// CHyperlink::UpdateForegroundColor
+		internal void SetVisualState(HyperlinkVisualState state)
 		{
-			_pressedPointer = pointer;
-			SetCurrentForeground();
+			if (_state != state)
+			{
+				_state = state;
+				SetCurrentForeground();
+				UpdateUnderline();
+			}
 		}
 
-		internal bool ReleasePointerPressed(Pointer pointer)
+		// CHyperlink::UpdateUnderline: with HyperlinkUnderlineVisible false (the Fluent theme's value), a link shows no underline
+		// while pointed at or pressed, unless a high contrast theme is on. WinUI sets TextDecorations and lays the text out
+		// again; the underline here is only drawn, so the element draws it again and nothing is laid out.
+		private void UpdateUnderline()
 		{
-			if (_pressedPointer?.Equals(pointer) ?? false)
+			var hidden = _state != HyperlinkVisualState.Normal
+				&& UnderlineStyle != UnderlineStyle.None
+				&& !ThemingHelper.IsHighContrastActive
+				&& !UnderlineVisibleResourceDirective();
+			if (_underlineHidden != hidden)
 			{
-				Navigate();
-
-				_pressedPointer = null;
-				SetCurrentForeground();
-				return true;
-			}
-			else
-			{
-				return false;
+				_underlineHidden = hidden;
+				(GetContainingFrameworkElement() as ILinkDecorationsHost)?.InvalidateLinkDecorations(this);
 			}
 		}
 
@@ -200,7 +194,7 @@ namespace Microsoft.UI.Xaml.Documents
 			if (IsLinkNavigationKey(key))
 			{
 				_isLinkNavigationKeyDown = true;
-				SetCurrentForeground();
+				SetVisualState(HyperlinkVisualState.Pressed);
 			}
 		}
 
@@ -209,35 +203,12 @@ namespace Microsoft.UI.Xaml.Documents
 		{
 			if (_isLinkNavigationKeyDown && IsLinkNavigationKey(key))
 			{
-				_isLinkNavigationKeyDown = false;
-				SetCurrentForeground();
+				SetVisualState(HyperlinkVisualState.Normal);
 				Navigate();
+				_isLinkNavigationKeyDown = false;
 			}
 		}
-
-		internal bool AbortPointerPressed(Pointer pointer)
-		{
-			if (_pressedPointer?.Equals(pointer) ?? false)
-			{
-				_pressedPointer = null;
-				SetCurrentForeground();
-				return true;
-			}
-			else
-			{
-				return false;
-			}
-		}
-
-		// Whether a pointer is pressed on or hovering this link.
-		internal bool HasPointerState => _pressedPointer is not null || _hoveredPointer is not null;
-
-		internal void AbortAllPointerState()
-		{
-			_pressedPointer = null;
-			_hoveredPointer = null;
-			SetCurrentForeground();
-		}
+		#endregion
 
 		// CHyperlink::Navigate
 		internal void Navigate()
@@ -247,7 +218,6 @@ namespace Microsoft.UI.Xaml.Documents
 
 			OnClick();
 		}
-		#endregion
 
 		internal void SetCurrentForeground()
 		{
@@ -263,8 +233,7 @@ namespace Microsoft.UI.Xaml.Documents
 				? WalkTheme
 				: ThemeResolution.ResolveOwnerTheme(GetContainingFrameworkElement());
 
-			// HYPERLINK_PRESSED covers both a held pointer and a held navigation key.
-			if (_pressedPointer is { } || _isLinkNavigationKeyDown)
+			if (_state == HyperlinkVisualState.Pressed)
 			{
 				var pressedBrush = core.LookupThemeResource(ownerTheme, HyperlinkForegroundPressedKey)
 					?? core.LookupThemeResource(ownerTheme, "SystemControlHighlightBaseMediumLowBrush");
@@ -273,7 +242,7 @@ namespace Microsoft.UI.Xaml.Documents
 					this.SetValue(ForegroundProperty, pressedBrush, DependencyPropertyValuePrecedences.Animations);
 				}
 			}
-			else if (_hoveredPointer is { })
+			else if (_state == HyperlinkVisualState.PointerOver)
 			{
 				var hoveredBrush = core.LookupThemeResource(ownerTheme, HyperlinkForegroundPointerOverKey)
 					?? core.LookupThemeResource(ownerTheme, "SystemControlHyperlinkBaseMediumBrush");
@@ -345,5 +314,19 @@ namespace Microsoft.UI.Xaml.Documents
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusNavigationStrategy))]
 		public partial XYFocusNavigationStrategy XYFocusUpNavigationStrategy { get; set; }
+	}
+
+	// CHyperlink's HyperlinkStates.
+	internal enum HyperlinkVisualState : byte
+	{
+		Normal,
+		PointerOver,
+		Pressed,
+	}
+
+	// The element that draws a link's text: it draws the link again when the link's underline shows or hides.
+	internal interface ILinkDecorationsHost
+	{
+		void InvalidateLinkDecorations(Hyperlink link);
 	}
 }

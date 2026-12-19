@@ -151,8 +151,10 @@ public class Given_Hyperlink
 				mouse.Press();
 				Assert.AreEqual(expectedPressedColor, ((SolidColorBrush)run.Foreground).Color);
 
+				// No capture without selection (CTextBlock::OnPointerPressed takes none), so leaving the block raises
+				// PointerExited and the link goes back to normal (CTextBlock::OnPointerExited).
 				mouse.MoveTo(tb2.GetAbsoluteBounds().GetCenter());
-				Assert.AreEqual(expectedPressedColor, ((SolidColorBrush)run.Foreground).Color);
+				Assert.AreEqual(expectedUnhoveredColor, ((SolidColorBrush)run.Foreground).Color);
 
 				mouse.Release();
 				Assert.AreEqual(expectedUnhoveredColor, ((SolidColorBrush)run.Foreground).Color);

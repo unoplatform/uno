@@ -90,7 +90,7 @@ internal sealed partial class TextBoxCore
 			{
 				// iOS caret dragging (started by a long-press): the caret follows the finger.
 				var point = ToTouchTextPoint(e.GetCurrentPoint(TextBoxView.DisplayBlock).Position);
-				var index = Math.Max(0, TextBoxView.DisplayBlock.ParsedText.GetIndexAt(point, true, true));
+				var index = Math.Max(0, TextBoxView.DisplayBlock.LayoutView.GetIndexAt(point, true, true));
 				Select(index, 0);
 				CaretMode = CaretDisplayMode.ThumblessCaretShowing;
 				UpdateCaretLoupe(index);
@@ -102,7 +102,7 @@ internal sealed partial class TextBoxCore
 		{
 			var displayBlock = TextBoxView.DisplayBlock;
 			var point = e.GetCurrentPoint(displayBlock);
-			var index = Math.Max(0, TextBoxView.DisplayBlock.ParsedText.GetIndexAt(point.Position, false, true));
+			var index = Math.Max(0, TextBoxView.DisplayBlock.LayoutView.GetIndexAt(point.Position, false, true));
 			if (_mouseMultiTapChunk is { } mtc)
 			{
 				(int start, int length) chunk;
@@ -149,7 +149,7 @@ internal sealed partial class TextBoxCore
 		var displayBlock = TextBoxView.DisplayBlock;
 		var position = e.GetPosition(displayBlock);
 
-		var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(position, true, true));
+		var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(position, true, true));
 		if (index < SelectionStart || index >= SelectionStart + SelectionLength)
 		{
 			// Right tapping should move the caret to the current pointer location if outside the selection
@@ -220,28 +220,28 @@ internal sealed partial class TextBoxCore
 	}
 
 	private double GetTextLineTop(Point textPoint)
-		=> TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(GetCharacterIndexAt(textPoint)).Y;
+		=> TextBoxView.DisplayBlock.LayoutView.GetRectForIndex(GetCharacterIndexAt(textPoint)).Y;
 
 	// A finger often lands a little below or above the text it targets, on the box's padding. Native iOS/Android
 	// hit-test it on the nearest line, by X.
 	private Point ToTouchTextPoint(Point displayBlockPoint)
 		=> TouchSelectionConvention == TouchTextSelectionConvention.Desktop
 			? displayBlockPoint
-			: new Point(displayBlockPoint.X, TextBoxView.DisplayBlock.ParsedText.ClampYToLines(displayBlockPoint.Y));
+			: new Point(displayBlockPoint.X, TextBoxView.DisplayBlock.LayoutView.ClampYToLines(displayBlockPoint.Y));
 
 	// GetIndexAt returns the caret position nearest to the point, which is after the character under the finger
 	// when the finger is on that character's trailing half. At a soft wrap, that position starts the next line.
 	private int GetCharacterIndexAt(Point textPoint)
 	{
-		var parsedText = TextBoxView.DisplayBlock.ParsedText;
-		var index = Math.Max(0, parsedText.GetIndexAt(textPoint, true, true));
+		var view = TextBoxView.DisplayBlock.LayoutView;
+		var index = Math.Max(0, view.GetIndexAt(textPoint, true, true));
 		if (index == 0)
 		{
 			return 0;
 		}
 
-		var before = parsedText.GetRectForIndex(index - 1);
-		var at = parsedText.GetRectForIndex(index);
+		var before = view.GetRectForIndex(index - 1);
+		var at = view.GetRectForIndex(index);
 		if (before.Y != at.Y)
 		{
 			return textPoint.Y < at.Y ? index - 1 : index;
@@ -289,7 +289,7 @@ internal sealed partial class TextBoxCore
 		else if (!currentPoint.Properties.IsRightButtonPressed) // Mouse (a pen is considered a mouse for now)
 		{
 			var displayBlock = TextBoxView.DisplayBlock;
-			var index = Math.Max(0, displayBlock.ParsedText.GetIndexAt(args.GetCurrentPoint(displayBlock).Position, true, true));
+			var index = Math.Max(0, displayBlock.LayoutView.GetIndexAt(args.GetCurrentPoint(displayBlock).Position, true, true));
 
 			if (currentPoint.Properties.IsLeftButtonPressed
 				&& _lastPointerDown.point is { } p
@@ -478,7 +478,7 @@ internal sealed partial class TextBoxCore
 	}
 
 	private void TouchTap(Point point, bool wasFocused)
-		=> TouchTapAt(Math.Max(0, TextBoxView.DisplayBlock.ParsedText.GetIndexAt(point, true, true)));
+		=> TouchTapAt(Math.Max(0, TextBoxView.DisplayBlock.LayoutView.GetIndexAt(point, true, true)));
 
 	private void TouchTapAt(int index)
 	{
@@ -578,8 +578,9 @@ internal sealed partial class TextBoxCore
 			return false;
 		}
 
-		var caretRect = TextBoxView.DisplayBlock.ParsedText.GetRectForIndex(SelectionStart);
-		return Math.Abs(displayBlockPoint.X - caretRect.Left) <= CaretTapTolerance
+		var view = TextBoxView.DisplayBlock.LayoutView;
+		var caretRect = view.GetRectForIndex(SelectionStart);
+		return Math.Abs(displayBlockPoint.X - view.GetIndexX(SelectionStart)) <= CaretTapTolerance
 			&& displayBlockPoint.Y >= caretRect.Top - CaretTapTolerance
 			&& displayBlockPoint.Y <= caretRect.Bottom + CaretTapTolerance;
 	}
@@ -591,14 +592,14 @@ internal sealed partial class TextBoxCore
 			return false;
 		}
 
-		var index = TextBoxView.DisplayBlock.ParsedText.GetIndexAt(displayBlockPoint, false, true);
+		var index = TextBoxView.DisplayBlock.LayoutView.GetIndexAt(displayBlockPoint, false, true);
 		return index >= SelectionStart && index < SelectionStart + SelectionLength;
 	}
 
 	// Native iOS triple-tap: select the paragraph (the text between line breaks) under the tap, without its
 	// trailing line break.
 	private void TouchSelectParagraph(Point point)
-		=> TouchSelectParagraphAt(TextBoxView.DisplayBlock.ParsedText.GetIndexAt(point, true, true));
+		=> TouchSelectParagraphAt(TextBoxView.DisplayBlock.LayoutView.GetIndexAt(point, true, true));
 
 	private void TouchSelectParagraphAt(int index)
 	{
@@ -823,7 +824,7 @@ internal sealed partial class TextBoxCore
 	// the finger (see OnPointerMoved), with the platform magnifier where there is one (TextBoxCore.Loupe.cs).
 	private void BeginTouchCaretDrag(Point displayBlockPoint)
 	{
-		var index = Math.Max(0, TextBoxView.DisplayBlock.ParsedText.GetIndexAt(displayBlockPoint, true, true));
+		var index = Math.Max(0, TextBoxView.DisplayBlock.LayoutView.GetIndexAt(displayBlockPoint, true, true));
 		Select(index, 0);
 		_touchCaretDragStartIndex = index;
 		CaretMode = CaretDisplayMode.ThumblessCaretShowing;
