@@ -109,6 +109,7 @@ fn s2l(c: f32) -> f32 { if (c <= 0.04045) { return c / 12.92; } return pow((c + 
 	Queue* IWebGpuDeviceContext.Queue => _device.Q;
 	TextureFormat IWebGpuDeviceContext.ColorFormat => _device.ColorFormat;
 	public GraphicsContextKind Kind => GraphicsContextKind.WebGpu;
+	public GraphicsDescription Description => _device.Description;
 
 	// The scene renders into _presentTex, one offscreen recreated only on resize, and Present() blits all of it into
 	// the acquired swapchain image. Last frame's pixels are therefore still in the target when the next frame starts,
