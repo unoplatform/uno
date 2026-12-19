@@ -1185,6 +1185,46 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		public async Task When_PreviewKeyDown_Handled_Then_Text_Not_Edited()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+
+			var SUT = new TextBox { Text = "abc" };
+			var root = new Grid { Children = { SUT } };
+			root.PreviewKeyDown += (_, e) =>
+			{
+				if (e.Key is VirtualKey.Delete or VirtualKey.Back or VirtualKey.B)
+				{
+					e.Handled = true;
+				}
+			};
+
+			await UITestHelper.Load(root);
+			SUT.Focus(FocusState.Programmatic);
+			SUT.Select(1, 0);
+
+			// Like InputManager, raise KeyDown with the same args even if PreviewKeyDown handled them.
+			void Press(VirtualKey key, char? unicodeKey = null)
+			{
+				var args = new KeyRoutedEventArgs(SUT, key, VirtualKeyModifiers.None, unicodeKey: unicodeKey);
+				SUT.SafeRaiseTunnelingEvent(UIElement.PreviewKeyDownEvent, args);
+				SUT.SafeRaiseEvent(UIElement.KeyDownEvent, args);
+			}
+
+			Press(VirtualKey.Delete);
+			Press(VirtualKey.Back);
+			Press(VirtualKey.B, 'b');
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("abc", SUT.Text);
+			Assert.AreEqual(1, SUT.SelectionStart);
+
+			Press(VirtualKey.X, 'x');
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual("axbc", SUT.Text);
+		}
+
+		[TestMethod]
 		public async Task When_Basic_Input_With_ArrowKeys()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();

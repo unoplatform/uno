@@ -1709,6 +1709,40 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_PreviewKeyDown_Handled_Then_Text_Not_Edited()
+		{
+			var SUT = new RichEditBox();
+			var root = new Grid { Children = { SUT } };
+			var handlePreview = true;
+			root.PreviewKeyDown += (_, e) => e.Handled = handlePreview;
+			WindowHelper.WindowContent = root;
+			await WindowHelper.WaitForLoaded(SUT);
+			await WindowHelper.WaitForIdle();
+
+			SUT.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitForIdle();
+
+			var args = new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a');
+			SUT.SafeRaiseTunnelingEvent(UIElement.PreviewKeyDownEvent, args);
+			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, args);
+			await WindowHelper.WaitForIdle();
+
+			GetTextWithoutFinalEop(SUT.Document, out var text);
+			Assert.AreEqual(string.Empty, text);
+
+			handlePreview = false;
+			args = new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a');
+			SUT.SafeRaiseTunnelingEvent(UIElement.PreviewKeyDownEvent, args);
+			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, args);
+			await WindowHelper.WaitForIdle();
+
+			GetTextWithoutFinalEop(SUT.Document, out text);
+			Assert.AreEqual("a", text);
+		}
+
+		[TestMethod]
 		// Crashes WinAppSDK on RichEditBox focus: https://github.com/unoplatform/uno/issues/27020
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Typing_Inserts_At_Caret()

@@ -27,6 +27,11 @@ namespace Microsoft.UI.Xaml.Controls
 		private View _templatedRoot;
 		private bool _suppressIsEnabled;
 
+		// PostKeyDown runs after the KeyDown handlers, whether or not the class handler ran. It must only
+		// do its work for the KeyDown args that reached OnKeyDown unhandled (e.g. not handled in PreviewKeyDown).
+		private bool _hasPostKeyDownHandler;
+		private KeyRoutedEventArgs _keyDownArgsReachedClassHandler;
+
 		private void InitializeControl()
 		{
 			SubscribeToOverridenRoutedEvents();
@@ -263,6 +268,7 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (GetIsEventOverrideImplemented(OnPostKeyDown))
 			{
+				_hasPostKeyDownHandler = true;
 				PostKeyDown += OnPostKeyDownHandler;
 			}
 		}
@@ -1060,12 +1066,25 @@ namespace Microsoft.UI.Xaml.Controls
 				ProcessAcceleratorsIfApplicable(args, senderAsControl);
 				if (!args.Handled)
 				{
+					if (senderAsControl._hasPostKeyDownHandler)
+					{
+						senderAsControl._keyDownArgsReachedClassHandler = args;
+					}
+
 					senderAsControl.OnKeyDown(args);
 				}
 			};
 
 		private static readonly KeyEventHandler OnPostKeyDownHandler =
-			(object sender, KeyRoutedEventArgs args) => ((Control)sender).OnPostKeyDown(args);
+			(object sender, KeyRoutedEventArgs args) =>
+			{
+				var senderAsControl = (Control)sender;
+				if (ReferenceEquals(senderAsControl._keyDownArgsReachedClassHandler, args))
+				{
+					senderAsControl._keyDownArgsReachedClassHandler = null;
+					senderAsControl.OnPostKeyDown(args);
+				}
+			};
 
 		private static readonly KeyEventHandler OnKeyUpHandler =
 			(object sender, KeyRoutedEventArgs args) => ((Control)sender).OnKeyUp(args);
