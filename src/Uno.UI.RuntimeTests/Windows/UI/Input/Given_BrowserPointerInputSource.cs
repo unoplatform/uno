@@ -6,9 +6,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Microsoft.UI;
+using Microsoft.UI.Composition.Interactions;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Private.Infrastructure;
 using Uno.UI.RuntimeTests.Helpers;
@@ -94,6 +96,91 @@ public class Given_BrowserPointerInputSource
 		// With WASM threads, the DOM event reaches the UI thread asynchronously.
 		await TestServices.WindowHelper.WaitFor(() => reported is not null, message: "PointerPressed was not raised.");
 		Assert.AreEqual(expected, reported);
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	public async Task When_Wheel_Not_Handled_Then_Default_Not_Prevented()
+	{
+		var target = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) };
+		await UITestHelper.Load(target);
+
+		// With WASM threading the managed result arrives after the event is dispatched, so the default is always prevented.
+		var isThreaded = InvokeJs("globalThis.Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled().toString()") == "true";
+		Assert.AreEqual(isThreaded, DispatchWheel(target), "An unhandled wheel must keep its default so the host page can scroll.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	[DataRow(0, DisplayName = "Vertical wheel")]
+	[DataRow(100, DisplayName = "Diagonal wheel => the unhandled horizontal part doesn't hide the handled vertical one")]
+	public async Task When_Wheel_Handled_Then_Default_Prevented(int deltaX)
+	{
+		var target = new ScrollViewer
+		{
+			Width = 100,
+			Height = 100,
+			Content = new Border { Height = 1000, Background = new SolidColorBrush(Colors.Red) },
+		};
+		await UITestHelper.Load(target);
+
+		Assert.IsTrue(DispatchWheel(target, deltaX: deltaX), "A wheel that scrolled the ScrollViewer must not also scroll the page.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	public async Task When_Wheel_Redirected_To_InteractionTracker_Then_Default_Prevented()
+	{
+		var target = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) };
+		await UITestHelper.Load(target);
+
+		var visual = ElementCompositionPreview.GetElementVisual(target);
+		using var tracker = InteractionTracker.Create(visual.Compositor);
+		using var source = VisualInteractionSource.Create(visual);
+		source.ManipulationRedirectionMode = VisualInteractionSourceRedirectionMode.PointerWheelOnly;
+		source.PositionYSourceMode = InteractionSourceMode.EnabledWithInertia;
+		tracker.InteractionSources.Add(source);
+
+		Assert.IsTrue(DispatchWheel(target), "A wheel sent to an InteractionTracker must not also scroll the page, even at the tracker's extent.");
+	}
+
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25007")]
+	[DataRow(true, false, DisplayName = "Browser zoom enabled => ctrl+wheel zooms the page")]
+	[DataRow(false, true, DisplayName = "Browser zoom disabled => ctrl+wheel is blocked")]
+	public async Task When_Ctrl_Wheel_Not_Handled_Then_Default_Follows_Browser_Zoom(bool isBrowserZoomEnabled, bool expectedPrevented)
+	{
+		var target = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Colors.Red) };
+		await UITestHelper.Load(target);
+
+		var wasEnabled = InvokeJs("globalThis.Uno.UI.Runtime.BrowserInputHelper.isBrowserZoomEnabled.toString()");
+		try
+		{
+			InvokeJs($"(function(){{globalThis.Uno.UI.Runtime.BrowserInputHelper.setBrowserZoomEnabled({(isBrowserZoomEnabled ? "true" : "false")}); return 'ok';}})()");
+
+			Assert.AreEqual(expectedPrevented, DispatchWheel(target, ctrlKey: true));
+		}
+		finally
+		{
+			InvokeJs($"(function(){{globalThis.Uno.UI.Runtime.BrowserInputHelper.setBrowserZoomEnabled({wasEnabled}); return 'ok';}})()");
+		}
+	}
+
+	// Returns whether the runtime called preventDefault() on the wheel event.
+	private static bool DispatchWheel(FrameworkElement target, bool ctrlKey = false, int deltaX = 0)
+	{
+		var (x, y) = GetCenter(target);
+
+		return InvokeJs(
+			"(function(){" +
+			$"const evt = new WheelEvent('wheel', {{ bubbles: true, cancelable: true, clientX: {x}, clientY: {y}, deltaX: {deltaX}, deltaY: 100, deltaMode: 0, ctrlKey: {(ctrlKey ? "true" : "false")} }});" +
+			"document.getElementById('uno-canvas').dispatchEvent(evt);" +
+			"return evt.defaultPrevented.toString();" +
+			"})()") == "true";
 	}
 
 	private static (string X, string Y) GetCenter(FrameworkElement element)
