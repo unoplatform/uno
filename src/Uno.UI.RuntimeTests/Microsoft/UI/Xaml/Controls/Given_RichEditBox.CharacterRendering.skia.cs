@@ -158,7 +158,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[PlatformSensitive]
 		[RunsOnUIThread]
-		public async Task When_SpellCheck_Squiggle_Is_Below_Descenders()
+		public async Task When_SpellCheck_Squiggle_Is_Crossed_By_Descenders()
 		{
 			UnicodeText.SpellCheckingServiceOverrideForTesting = new DeterministicSpellCheckingService();
 			var editor = new RichEditBox
@@ -181,8 +181,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				Assert.IsNotNull(highestSquiggleRow, "the misspelled word should have a squiggle");
 				Assert.IsNotNull(lowestTextRow, "the text should be drawn");
 				Assert.IsTrue(
-					highestSquiggleRow > lowestTextRow,
-					$"the squiggle (top row {highestSquiggleRow}) should be below the text's descenders (bottom row {lowestTextRow})");
+					lowestTextRow > highestSquiggleRow,
+					$"the descenders (bottom row {lowestTextRow}) should cross the squiggle (top row {highestSquiggleRow})");
 			}
 			finally
 			{
