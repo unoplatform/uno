@@ -53,8 +53,41 @@ public class Given_DataTypeSerializer
 		// Arrange
 		string value = "System.Int32:invalid";
 
-		// Act & Assert
-		Assert.ThrowsExactly<FormatException>(() => DataTypeSerializer.Deserialize(value));
+		// Act
+		var result = DataTypeSerializer.Deserialize(value);
+
+		// Assert
+		Assert.IsNull(result);
+	}
+
+	[TestMethod]
+	public void When_Type_Is_Not_One_Serialize_Writes()
+	{
+		// Arrange
+		string value = "System.Diagnostics.Process, System.Diagnostics.Process:1";
+
+		// Act
+		var result = DataTypeSerializer.Deserialize(value);
+
+		// Assert
+		Assert.IsNull(result);
+	}
+
+	[TestMethod]
+	public void When_Every_Supported_Value_Round_Trips()
+	{
+		object[] values =
+		[
+			true, (byte)1, 'c', 1.5d, (short)-2, -3, -4L, 1.5f, "text", "with:colon", "", (ushort)5, 6u, 7ul,
+			Guid.Parse("123e4567-e89b-12d3-a456-426655440000"),
+			TimeSpan.FromMinutes(1),
+			new DateTimeOffset(2022, 1, 1, 0, 0, 0, TimeSpan.FromHours(2)),
+		];
+
+		foreach (var value in values)
+		{
+			Assert.AreEqual(value, DataTypeSerializer.Deserialize(DataTypeSerializer.Serialize(value)));
+		}
 	}
 
 	[TestMethod]
@@ -107,6 +140,64 @@ public class Given_DataTypeSerializer
 
 		// Assert
 		Assert.AreEqual(TimeSpan.FromMinutes(1), result);
+	}
+
+	[TestMethod]
+	public void When_DateTimeOffset_Has_Fraction_Of_A_Second()
+	{
+		var value = new DateTimeOffset(2024, 2, 29, 12, 30, 45, TimeSpan.FromHours(1)).AddTicks(1234567);
+
+		Assert.AreEqual(value, DataTypeSerializer.Deserialize(DataTypeSerializer.Serialize(value)));
+	}
+
+	[TestMethod]
+	public void When_DateTimeOffset_Was_Written_By_A_Previous_Version()
+	{
+		var result = DataTypeSerializer.Deserialize("System.DateTimeOffset:02/29/2024 12:30:45 +01:00");
+
+		Assert.AreEqual(new DateTimeOffset(2024, 2, 29, 12, 30, 45, TimeSpan.FromHours(1)), result);
+	}
+
+	[TestMethod]
+	public void When_Foundation_Value_Round_Trips()
+	{
+		object[] values =
+		[
+			new Windows.Foundation.Point(0, 0),
+			new Windows.Foundation.Point(43.5, -42.25),
+			new Windows.Foundation.Size(0, 0),
+			new Windows.Foundation.Size(42.5, 43),
+			Windows.Foundation.Size.Empty,
+			new Windows.Foundation.Rect(0, 0, 0, 0),
+			new Windows.Foundation.Rect(1.5, -2, 3, 4.25),
+			Windows.Foundation.Rect.Empty,
+			new Uri("https://platform.uno/docs?a=b:c"),
+			new Uri("relative/path", UriKind.Relative),
+		];
+
+		foreach (var value in values)
+		{
+			Assert.AreEqual(value, DataTypeSerializer.Deserialize(DataTypeSerializer.Serialize(value)), value.ToString());
+		}
+	}
+
+	[TestMethod]
+	public void When_Foundation_Value_Was_Written_By_A_Previous_Version()
+	{
+		// What Serialize has always written for these types, which could not be read back.
+		Assert.AreEqual(new Windows.Foundation.Point(1.5, 2), DataTypeSerializer.Deserialize("Windows.Foundation.Point:1.5,2"));
+		Assert.AreEqual(new Windows.Foundation.Size(3, 4.5), DataTypeSerializer.Deserialize("Windows.Foundation.Size:3,4.5"));
+		Assert.AreEqual(new Windows.Foundation.Rect(1, 2, 3, 4), DataTypeSerializer.Deserialize("Windows.Foundation.Rect:1,2,3,4"));
+		Assert.AreEqual(Windows.Foundation.Rect.Empty, DataTypeSerializer.Deserialize("Windows.Foundation.Rect:Empty."));
+		Assert.AreEqual(new Uri("http://www.microsoft.com"), DataTypeSerializer.Deserialize("System.Uri:http://www.microsoft.com/"));
+	}
+
+	[TestMethod]
+	public void When_Foundation_Value_Is_Malformed()
+	{
+		Assert.IsNull(DataTypeSerializer.Deserialize("Windows.Foundation.Point:1"));
+		Assert.IsNull(DataTypeSerializer.Deserialize("Windows.Foundation.Rect:1,2,three,4"));
+		Assert.IsNull(DataTypeSerializer.Deserialize("Windows.Foundation.Size:"));
 	}
 
 	[TestMethod]

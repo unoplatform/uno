@@ -4,9 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json;
 using Uno.Extensions.Specialized;
+using Uno.Foundation.Logging;
 using Uno.Helpers.Serialization;
 using Uno.Storage.Internal;
 
@@ -43,6 +43,21 @@ internal class DataTypeSerializer
 		typeof(ApplicationDataCompositeValue)
 	};
 
+	// Type.GetType costs a reflection lookup, and two of them for the Windows.Foundation types.
+	private static readonly Dictionary<string, Type> _supportedTypesByName = CreateSupportedTypesByName();
+
+	private static Dictionary<string, Type> CreateSupportedTypesByName()
+	{
+		Dictionary<string, Type> types = new(StringComparer.Ordinal);
+
+		foreach (var type in SupportedTypes)
+		{
+			types[type.FullName!] = type;
+		}
+
+		return types;
+	}
+
 	public static string Serialize(object value)
 	{
 		if (value is null)
@@ -63,6 +78,11 @@ internal class DataTypeSerializer
 			var composite = (ApplicationDataCompositeValue)value;
 			serializedValue = SerializeCompositeValue(composite);
 		}
+		else if (value is DateTimeOffset dateTimeOffset)
+		{
+			// The default format stops at the second.
+			serializedValue = dateTimeOffset.ToString("o", CultureInfo.InvariantCulture);
+		}
 		else
 		{
 			serializedValue = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
@@ -71,7 +91,14 @@ internal class DataTypeSerializer
 		return value.GetType().FullName + ":" + serializedValue;
 	}
 
-	[UnconditionalSuppressMessage("Trimming", "IL2057", Justification = "GetType may return null, normal flow of operation")]
+	/// <summary>
+	/// Reads back a value written by <see cref="Serialize"/>.
+	/// </summary>
+	/// <returns>
+	/// The value, or <see langword="null"/> when <paramref name="value"/> is not one <see cref="Serialize"/> could
+	/// have written: the stores are plain text that the app, other libraries, or in a browser any script of the
+	/// same origin can write to.
+	/// </returns>
 	public static object? Deserialize(string? value)
 	{
 		if (value is null)
@@ -81,13 +108,22 @@ internal class DataTypeSerializer
 
 		var index = value.IndexOf(Separator);
 
-		if (index != -1)
+		if (index <= 0
+			|| !_supportedTypesByName.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(value.AsSpan(0, index), out var dataType))
 		{
-			string typeName = value.Substring(0, index);
-			var dataType = Type.GetType(typeName) ?? Type.GetType(typeName + ", " + typeof(Foundation.Point).GetTypeInfo().Assembly.FullName);
-			var valueField = value.Substring(index + 1);
+			return null;
+		}
 
-			if (dataType == typeof(DateTimeOffset))
+		var valueField = value.Substring(index + 1);
+
+		// One entry that no longer parses must not fail the read, nor the enumeration it is part of.
+		try
+		{
+			if (dataType == typeof(string) || dataType == typeof(object))
+			{
+				return valueField;
+			}
+			else if (dataType == typeof(DateTimeOffset))
 			{
 				return DateTimeOffset.Parse(valueField, CultureInfo.InvariantCulture);
 			}
@@ -103,13 +139,63 @@ internal class DataTypeSerializer
 			{
 				return DeserializeCompositeValue(valueField);
 			}
-			else if (dataType is not null)
+			else if (dataType == typeof(Foundation.Point))
 			{
-				return Convert.ChangeType(valueField, dataType!, CultureInfo.InvariantCulture);
+				var parts = ParseNumbers(valueField, 2);
+				return new Foundation.Point(parts[0], parts[1]);
+			}
+			else if (dataType == typeof(Foundation.Size))
+			{
+				var parts = ParseNumbers(valueField, 2);
+				return new Foundation.Size(parts[0], parts[1]);
+			}
+			else if (dataType == typeof(Foundation.Rect))
+			{
+				if (valueField == "Empty.")
+				{
+					return Foundation.Rect.Empty;
+				}
+
+				var parts = ParseNumbers(valueField, 4);
+				return new Foundation.Rect(parts[0], parts[1], parts[2], parts[3]);
+			}
+			else if (dataType == typeof(Uri))
+			{
+				return new Uri(valueField, UriKind.RelativeOrAbsolute);
+			}
+			else
+			{
+				return Convert.ChangeType(valueField, dataType, CultureInfo.InvariantCulture);
 			}
 		}
+		catch (Exception e) when (e is FormatException or OverflowException or InvalidCastException or ArgumentException or JsonException or InvalidOperationException)
+		{
+			if (typeof(DataTypeSerializer).Log().IsEnabled(LogLevel.Warning))
+			{
+				typeof(DataTypeSerializer).Log().Warn($"A stored setting of type {dataType.FullName} could not be read: {e.Message}");
+			}
 
-		return null;
+			return null;
+		}
+	}
+
+	private static double[] ParseNumbers(string value, int count)
+	{
+		var parts = value.Split(',');
+
+		if (parts.Length != count)
+		{
+			throw new FormatException($"Expected {count} numbers.");
+		}
+
+		var numbers = new double[count];
+
+		for (var i = 0; i < count; i++)
+		{
+			numbers[i] = double.Parse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture);
+		}
+
+		return numbers;
 	}
 
 	private static string SerializeCompositeValue(ApplicationDataCompositeValue composite)

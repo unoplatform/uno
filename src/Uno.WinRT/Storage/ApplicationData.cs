@@ -5,7 +5,11 @@
 #pragma warning disable 114 // new keyword hiding
 #pragma warning disable 67 // new keyword hiding
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Uno;
+using Uno.Storage.Internal;
+using Windows.Foundation;
 
 namespace Windows.Storage;
 
@@ -35,8 +39,8 @@ public sealed partial class ApplicationData
 		_localCacheFolderLazy = new(() => CreateStorageFolder(GetLocalCacheFolder()));
 		_temporaryFolderLazy = new(() => CreateStorageFolder(GetTemporaryFolder()));
 
-		_localSettingsLazy = new(() => new ApplicationDataContainer(this, "Local", ApplicationDataLocality.Local));
-		_roamingSettingsLazy = new(() => new ApplicationDataContainer(this, "Roaming", ApplicationDataLocality.Roaming));
+		_localSettingsLazy = new(() => new ApplicationDataContainer("Local", ApplicationDataLocality.Local));
+		_roamingSettingsLazy = new(() => new ApplicationDataContainer("Roaming", ApplicationDataLocality.Roaming));
 
 		InitializePartial();
 	}
@@ -86,8 +90,36 @@ public sealed partial class ApplicationData
 	[Uno.NotImplemented]
 	public ulong RoamingStorageQuota => 0;
 
-	[Uno.NotImplemented]
-	public uint Version => 0;
+	/// <summary>
+	/// Gets the version number of the application data in the app data store.
+	/// </summary>
+	public uint Version => SettingsHierarchy.GetForLocality(ApplicationDataLocality.Local).Version;
+
+	/// <summary>
+	/// Sets the version number of the application data in the app data store.
+	/// </summary>
+	/// <param name="desiredVersion">The new version number.</param>
+	/// <param name="handler">The set version event handler.</param>
+	/// <returns>An object that is used to manage the asynchronous set version operation.</returns>
+	public IAsyncAction SetVersionAsync(uint desiredVersion, ApplicationDataSetVersionHandler handler)
+	{
+		ArgumentNullException.ThrowIfNull(handler);
+
+		return AsyncAction.FromTask(ct => SetVersionTaskAsync(desiredVersion, handler, ct));
+	}
+
+	private async Task SetVersionTaskAsync(uint desiredVersion, ApplicationDataSetVersionHandler handler, CancellationToken ct)
+	{
+		var hierarchy = SettingsHierarchy.GetForLocality(ApplicationDataLocality.Local);
+		SetVersionRequest request = new(hierarchy.Version, desiredVersion);
+
+		handler.Invoke(request);
+		request.DeferralManager.EventRaiseCompleted();
+		await request.DeferralManager.WhenAllCompletedAsync(ct);
+
+		// Stored only once the handler is done, so an upgrade that was interrupted runs again on the next launch.
+		hierarchy.Version = desiredVersion;
+	}
 
 	[Uno.NotImplemented]
 	public void SignalDataChanged()
