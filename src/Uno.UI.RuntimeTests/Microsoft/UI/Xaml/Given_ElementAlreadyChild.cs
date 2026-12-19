@@ -1717,8 +1717,9 @@ public class Given_ElementAlreadyChild
 	}
 
 	// The Content of a ContentControl, handed to a ContentControl, Popup or Viewbox: WinUI's AddLogicalChild throws 0x800F1000
-	// while the first ContentControl still holds it, live tree or not, and its Popup and Viewbox take the element before they
-	// throw (measured). Uno keeps no logical parent and accepts; out of the tree, the old presenter lets go first.
+	// while the first ContentControl still holds it, live tree or not. Out of the tree, its presenter lets go first. Uno knows
+	// that holder only through the presenter, so it accepts content from a ContentControl that was never templated; and its
+	// Popup and Viewbox keep their old child when they throw (WinUI's take the element and throw after). All measured.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27578")]
 	[DataRow("Removed", "ContentControl")]
@@ -1777,8 +1778,8 @@ public class Given_ElementAlreadyChild
 		}
 
 #if HAS_UNO
-		var throws = false;
-		var keepsNew = true;
+		var throws = kind != "InlineUIContainer" && removed;
+		var keepsNew = !throws;
 #else
 		var throws = kind != "InlineUIContainer";
 		var keepsNew = kind != "ContentControl";
