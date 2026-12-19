@@ -14,6 +14,11 @@
         HorizontalContentAlignment="Left">
         <StackPanel Spacing="8">
             <ComboBox
+                Header="iOS save mode (when no extension is registered)"
+                ItemsSource="{x:Bind ViewModel.IosSaveModes}"
+                SelectedItem="{x:Bind ViewModel.IosSaveMode, Mode=TwoWay}" />
+
+            <ComboBox
                 Header="Suggested start location"
                 ItemsSource="{x:Bind ViewModel.SuggestedStartLocations, Mode=OneWay}"
                 SelectedItem="{x:Bind ViewModel.SuggestedStartLocation, Mode=TwoWay}" />
@@ -25,7 +30,7 @@
 
             <StackPanel Orientation="Horizontal" Spacing="4">
                 <Button Click="{x:Bind ViewModel.PickSuggestedSaveFile}" Content="Pick suggested save file" />
-                <Button Click="{x:Bind ViewModel.PickSuggestedSaveFile}" Content="Clear" />
+                <Button Click="{x:Bind ViewModel.ClearSuggestedSaveFile}" Content="Clear" />
                 <TextBlock Text="{x:Bind ViewModel.SuggestedSaveFile.Path, Mode=OneWay}" />
             </StackPanel>
 
@@ -80,6 +85,12 @@
                 HorizontalAlignment="Stretch"
                 Click="{x:Bind ViewModel.PickSaveFile}"
                 Content="Pick save file" />
+
+            <Button
+                Padding="12"
+                HorizontalAlignment="Stretch"
+                Click="{x:Bind ViewModel.WriteAndComplete}"
+                Content="Write and complete" />
 
             <TextBlock>
                 <Run Text="File name: " />
