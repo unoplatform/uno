@@ -1,11 +1,18 @@
 ﻿using System;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
 using Uno.Foundation.Logging;
 using Uno.UI.Xaml;
+using Uno.UI.Xaml.Core;
+using Uno.UI.Xaml.Input;
 using Uno.UI.Dispatching;
 
 namespace Uno.UI.Runtime;
@@ -23,8 +30,8 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 	[JSImport("globalThis.Uno.UI.Runtime.BrowserKeyboardInputSource.initialize")]
 	private static partial void Initialize([JSMarshalAs<JSType.Any>] object inputSource);
 
-	[JSImport("globalThis.Uno.UI.Runtime.BrowserKeyboardInputSource.onTabProcessed")]
-	private static partial void OnTabProcessed(bool handled, bool shift);
+	[JSImport("globalThis.Uno.UI.Runtime.BrowserKeyboardInputSource.leaveApp")]
+	private static partial void LeaveApp(bool forward);
 
 	public BrowserKeyboardInputSource()
 	{
@@ -68,12 +75,17 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 
 			unicodeKey: GetUnicodeKey(key));
 
-		if (down && string.Equals(key, "Tab", StringComparison.Ordinal))
+		var isTabDown = down && string.Equals(key, "Tab", StringComparison.Ordinal);
+		if (isTabDown)
 		{
 			LastTabWasForward = !shift;
 		}
 
-		if (down)
+		if (isTabDown && !WebAssemblyAccessibility.Instance.IsAccessibilityEnabled && GetFocusManager() is { } focusManager)
+		{
+			MoveFocusOrLeaveApp(focusManager, forward: !shift, () => ((BrowserKeyboardInputSource)inputSource).KeyDown?.Invoke(inputSource, args), args);
+		}
+		else if (down)
 		{
 			((BrowserKeyboardInputSource)inputSource).KeyDown?.Invoke(inputSource, args);
 		}
@@ -97,13 +109,133 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		string key,
 		bool repeat)
 	{
-		var result = OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat);
+		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat);
 
-		// The script cancelled the browser's own Tab without waiting for this answer: it needs to know whether focus moved.
-		if (down && string.Equals(key, "Tab", StringComparison.Ordinal))
+		return Task.CompletedTask;
+	}
+
+	private static FocusManager? GetFocusManager()
+		=> WebAssemblyWindowWrapper.Instance.Window?.RootElement is { } root ? VisualTree.GetFocusManagerForElement(root) : null;
+
+	/// <summary>
+	/// Runs a Tab, and moves browser focus out of the app if its tab order ended. A Tab that moves nothing for another
+	/// reason, such as a cancelled focus change, stays in the app.
+	/// </summary>
+	private static void MoveFocusOrLeaveApp(FocusManager focusManager, bool forward, Action tab, KeyEventArgs? args = null)
+	{
+		var departed = false;
+		void OnFocusDeparting(object sender, object e) => departed = true;
+
+		var focusController = focusManager.FocusObserver.FocusController;
+		focusController.FocusDeparting += OnFocusDeparting;
+		try
 		{
-			OnTabProcessed(result == (byte)HtmlEventDispatchResult.PreventDefault, shift);
+			tab();
 		}
+		finally
+		{
+			focusController.FocusDeparting -= OnFocusDeparting;
+		}
+
+		// A shortcut on Tab runs after the focus move found nothing: that Tab was the app's.
+		if (departed && args?.Handled != true)
+		{
+			LeaveApp(forward);
+		}
+	}
+
+	/// <summary>
+	/// Moves focus into the app as when Tab enters a XAML island from its host: to the first control, or the last one for
+	/// Shift+Tab. Used while accessibility is off, for Tab on one of the enable buttons at the app's edges; the
+	/// accessibility layer's focus sentinels do the same when it is on.
+	/// </summary>
+	[JSExport]
+	private static void EnterApp(bool first)
+	{
+		using var syncContextScope = NativeDispatcher.Main.SynchronizationContext.Apply();
+
+		if (GetFocusManager() is not { } focusManager)
+		{
+			return;
+		}
+
+		// Focus in an open popup, such as a dialog, stays there, and shows as keyboard focus: Tab cycles inside it.
+		if (focusManager.FocusedElement is UIElement focused && focused.GetRootOfPopupSubTree() is not null)
+		{
+			focused.Focus(FocusState.Keyboard);
+			return;
+		}
+
+		// The island entry searches the page before the popups, so with nothing focused it would pick a control behind
+		// an open dialog or flyout. Like CFocusManager::GetFirstFocusableElement in WinUI, which gives the topmost
+		// light-dismiss popup or flyout the focus first, enter that popup instead; a ContentDialog shuts out the page too.
+		if (EnterTopmostPopupOverPage(focusManager, WebAssemblyWindowWrapper.Instance.Window?.RootElement?.XamlRoot, first))
+		{
+			return;
+		}
+
+		var reason = first ? XamlSourceFocusNavigationReason.First : XamlSourceFocusNavigationReason.Last;
+		MoveFocusOrLeaveApp(focusManager, forward: first,
+			() => focusManager.FocusObserver.ProcessNavigateFocusRequest(new XamlSourceFocusNavigationRequest(reason)));
+	}
+
+	/// <summary>
+	/// Focuses the first or last control of the topmost open popup that Tab can't leave for the page: a light-dismiss popup,
+	/// a flyout or a dialog. One with nothing to focus is passed over, except a dialog, which keeps focus from the page
+	/// behind it. Returns whether such a popup took the entry.
+	/// </summary>
+	private static bool EnterTopmostPopupOverPage(FocusManager focusManager, XamlRoot? xamlRoot, bool first)
+	{
+		if (xamlRoot is null)
+		{
+			return false;
+		}
+
+		// Listed topmost first.
+		foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+		{
+			var isDialog = popup.Child is ContentDialog;
+			if (!isDialog && !popup.IsLightDismissEnabled && popup.AssociatedFlyout is null)
+			{
+				continue;
+			}
+
+			var candidate = first
+				? focusManager.GetFirstFocusableElement(popup.PopupPanel)
+				: focusManager.GetLastFocusableElement(popup.PopupPanel);
+			if (candidate is MenuFlyoutPresenter presenter)
+			{
+				// A menu's items, not the presenter around them, as when the menu opens.
+				candidate = (first ? focusManager.GetFirstFocusableElement(presenter) : focusManager.GetLastFocusableElement(presenter)) ?? presenter;
+			}
+
+			if (candidate is null)
+			{
+				// A flyout with only text, or a TeachingTip's light-dismiss layer: the next popup down. A dialog with nothing
+				// to focus keeps focus where it is, as when it opened.
+				if (isDialog)
+				{
+					return true;
+				}
+
+				continue;
+			}
+
+			focusManager.ClearFocus();
+			focusManager.SetFocusedElement(new FocusMovement(candidate, first ? FocusNavigationDirection.Next : FocusNavigationDirection.Previous, FocusState.Keyboard)
+			{
+				CanCancel = false,
+			});
+			return true;
+		}
+
+		return false;
+	}
+
+	[JSExport]
+	private static Task EnterAppAsync(bool first)
+	{
+		EnterApp(first);
 
 		return Task.CompletedTask;
 	}
