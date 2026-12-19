@@ -221,8 +221,7 @@ internal sealed class TextSelectionGripperPresenter
 				}
 			}
 
-			var rect = surface.ParsedText.GetRectForIndex(index);
-			rect.Width = TextBlock.CaretThickness;
+			var rect = surface.ParsedText.GetCaretRect(index, TextBlock.CaretThickness);
 			// ParsedText rects are relative to the text origin; the surface draws translated by its Padding.
 			rect.X += surface.Padding.Left;
 			rect.Y += surface.Padding.Top;
