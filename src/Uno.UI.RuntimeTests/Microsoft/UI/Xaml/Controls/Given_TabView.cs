@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 using Private.Infrastructure;
 using Uno.Extensions;
@@ -415,6 +416,47 @@ public class Given_TabView
 		{
 			get => _text;
 			set => SetAndRaiseIfChanged(ref _text, value);
+		}
+	}
+
+	[TestMethod]
+	public async Task When_TabViewItem_Made_In_Code_Has_Element_Content_Then_It_Is_Shown()
+	{
+		var firstContent = new Border { Width = 50, Height = 50 };
+		var secondContent = new Border { Width = 50, Height = 50 };
+		var SUT = new TabView
+		{
+			TabItems =
+			{
+				new TabViewItem { Header = "Tab 1", Content = firstContent },
+				new TabViewItem { Header = "Tab 2", Content = secondContent }
+			}
+		};
+
+		await UITestHelper.Load(SUT);
+
+		await WindowHelper.WaitFor(() => IsShownBy(firstContent, SUT), message: "the selected tab's content is shown on first load");
+
+		SUT.SelectedIndex = 1;
+
+		await WindowHelper.WaitFor(() => IsShownBy(secondContent, SUT), message: "the newly selected tab's content is shown");
+
+		static bool IsShownBy(FrameworkElement element, UIElement ancestor)
+		{
+			if (element.ActualWidth != 50)
+			{
+				return false;
+			}
+
+			for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+			{
+				if (ReferenceEquals(parent, ancestor))
+				{
+					return true;
+				}
+			}
+
+			return false;
 		}
 	}
 
