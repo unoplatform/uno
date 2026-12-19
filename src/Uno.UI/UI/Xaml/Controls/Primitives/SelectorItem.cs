@@ -526,22 +526,27 @@ namespace Microsoft.UI.Xaml.Controls.Primitives
 
 		// WinUI's ListViewBaseItem runs its tap interaction (ItemClick and selection) only when a Tapped follows (ListViewBaseItem_Partial.cpp, OnPointerReleased),
 		// while a touch or pen hold is followed by a RightTapped. ListBoxItem and ComboBoxItem still select on a hold.
-		// TODO Uno: Use args.GestureFollowing once implemented (it is always None for now): https://github.com/unoplatform/uno/issues/25673
 		private bool IsListViewBaseItemHold(PointerRoutedEventArgs args)
 		{
-			if (!IsListViewBaseItem
-				|| !Uno.WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold
-				|| (PointerDeviceType)args.Pointer.PointerDeviceType is not (PointerDeviceType.Touch or PointerDeviceType.Pen))
+			if (!IsListViewBaseItem)
 			{
 				return false;
 			}
 
-			var release = args.GetCurrentPoint(null);
-			var isHold = Microsoft.UI.Input.GestureRecognizer.IsHold(release.Pointer, _clickPress.Timestamp, release.Timestamp);
+			var isHold = args.GestureFollowing == GestureModes.RightTapped;
+
+			// A hold which drifted out of the tap range is followed by neither a RightTapped nor a Tapped.
+			if (!isHold
+				&& Uno.WinRTFeatureConfiguration.GestureRecognizer.SuppressTapOnHold
+				&& (PointerDeviceType)args.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen)
+			{
+				var release = args.GetCurrentPoint(null);
+				isHold = Microsoft.UI.Input.GestureRecognizer.IsHold(release.Pointer, _clickPress.Timestamp, release.Timestamp);
+			}
 
 			if (isHold && this.Log().IsEnabled(LogLevel.Debug))
 			{
-				this.Log().Debug($"{release.Pointer} hold of {release.Timestamp - _clickPress.Timestamp} µs on {this}: no ItemClick nor selection.");
+				this.Log().Debug($"{args.Pointer.UniqueId} hold on {this}: no ItemClick nor selection.");
 			}
 
 			return isHold;
