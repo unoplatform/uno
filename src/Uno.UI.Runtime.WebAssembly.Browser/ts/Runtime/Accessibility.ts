@@ -258,11 +258,8 @@ namespace Uno.UI.Runtime {
 			// programmatically focusable (for screen-reader navigation / focus recovery),
 			// so they get tabindex="-1" rather than having the attribute removed —
 			// native <button>/<input>/<a> default to tabbable when no tabindex is set.
-			if (isFocusable) {
-				element.tabIndex = 0;
-			} else {
-				element.tabIndex = -1;
-			}
+			// Behind a modal, the change applies once the modal closes.
+			FocusTrap.setTabIndex(element, isFocusable ? 0 : -1);
 			// Semantic elements must NEVER have pointer-events: all.
 			// Mouse events must pass through to the canvas below.
 			// Keyboard focus (Tab) and screen reader navigation work
@@ -398,6 +395,7 @@ namespace Uno.UI.Runtime {
 		}
 
 		private static focusNodeFromManaged(element: HTMLElement) {
+			element = FocusTrap.getFocusTarget(element);
 			Accessibility.isFocusingFromManaged = true;
 			try {
 				// Moving to a TextBox's semantic input blurs its native input; reported, that blur would unfocus the TextBox.
@@ -517,7 +515,8 @@ namespace Uno.UI.Runtime {
 
 			// Promote the active element to the single tab stop (tabindex="0").
 			// Sibling group members are demoted to tabindex="-1" below.
-			activeElement.tabIndex = 0;
+			// Behind a modal, both apply once the modal closes.
+			FocusTrap.setTabIndex(activeElement, 0);
 
 			// Determine the group scope. Only radio buttons (sharing the
 			// same 'name') and tab-role children of a tablist are grouped.
@@ -559,8 +558,8 @@ namespace Uno.UI.Runtime {
 			// Only modify tabindex on elements within the same group
 			const groupMembers = parent.querySelectorAll(groupSelector);
 			groupMembers.forEach((member: HTMLElement) => {
-				if (member !== activeElement && member.tabIndex === 0) {
-					member.tabIndex = -1;
+				if (member !== activeElement && FocusTrap.getTabIndex(member) === 0) {
+					FocusTrap.setTabIndex(member, -1);
 				}
 			});
 		}

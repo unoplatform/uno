@@ -928,40 +928,7 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 	{
 		if (element is ContentDialog dialog && !_trackedDialogs.TryGetValue(dialog, out _))
 		{
-			void OnOpened(ContentDialog s, ContentDialogOpenedEventArgs e)
-			{
-				// Opened is queued, so it can arrive after Closed (hidden in the same tick as ShowAsync): no scope then.
-				if (!IsAccessibilityEnabled || !dialog._popup.IsOpen)
-				{
-					return;
-				}
-
-				// Save trigger element (currently focused element before dialog opens)
-				var triggerHandle = _focusSynchronizer?.CurrentFocusedHandle ?? IntPtr.Zero;
-
-				// Enumerate focusable children within the dialog
-				var focusableChildren = new List<IntPtr>();
-				EnumerateFocusableChildren(dialog, focusableChildren);
-
-				// Create and activate the modal focus scope
-				var scope = new ModalFocusScope(dialog.Visual.Handle, triggerHandle, focusableChildren);
-				scope.Activate(ActiveModalScope);
-				ActiveModalScope = scope;
-
-				// Notify LiveRegionManager so it suppresses background live region updates
-				if (_liveRegionManager is { } lrm)
-				{
-					lrm.ActiveModalHandle = dialog.Visual.Handle;
-				}
-
-				// Announce the dialog title for screen readers
-				var dialogPeer = dialog.GetOrCreateAutomationPeer();
-				var dialogTitle = dialogPeer?.GetName();
-				if (!string.IsNullOrEmpty(dialogTitle))
-				{
-					NativeMethods.AnnounceAssertive(dialogTitle);
-				}
-			}
+			void OnOpened(ContentDialog s, ContentDialogOpenedEventArgs e) => OpenModalScope(dialog, wasOpenBefore: false, announce: false);
 
 			void OnClosed(ContentDialog s, ContentDialogClosedEventArgs e)
 			{
@@ -997,15 +964,108 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				}
 			}
 
+			// WinUI renames the dialog's popup when these change (ContentDialog::OnPropertyChanged2).
+			void OnNameSourceChanged(DependencyObject s, DependencyProperty dp)
+			{
+				if (IsAccessibilityEnabled && IsActiveModal(dialog.Visual.Handle))
+				{
+					UpdateModalLabel(dialog);
+				}
+			}
+
 			dialog.Opened += OnOpened;
 			dialog.Closed += OnClosed;
+			var titleToken = dialog.RegisterPropertyChangedCallback(ContentDialog.TitleProperty, OnNameSourceChanged);
+			var nameToken = dialog.RegisterPropertyChangedCallback(AutomationProperties.NameProperty, OnNameSourceChanged);
 			_trackedDialogs.AddOrUpdate(dialog, () =>
 			{
 				dialog.Opened -= OnOpened;
 				dialog.Closed -= OnClosed;
+				dialog.UnregisterPropertyChangedCallback(ContentDialog.TitleProperty, titleToken);
+				dialog.UnregisterPropertyChangedCallback(AutomationProperties.NameProperty, nameToken);
 			});
 		}
 	}
+
+	/// <summary>
+	/// Makes an open dialog modal. Its semantic element is its popup's node (the role="dialog" node that holds the
+	/// dialog's content): the ContentDialog itself has no automation peer, so it gets no node of its own.
+	/// </summary>
+	/// <param name="wasOpenBefore">The dialog was already open when accessibility was enabled: focus is left where it is.</param>
+	/// <param name="announce">Announce the dialog's name: it was made modal without a focus move, and it is the top one.</param>
+	private void OpenModalScope(ContentDialog dialog, bool wasOpenBefore, bool announce)
+	{
+		// Opened is queued, so it can arrive after Closed (hidden in the same tick as ShowAsync): no scope then.
+		// It can also arrive once accessibility was enabled with the dialog open, which already made the scope.
+		if (!IsAccessibilityEnabled || !dialog._popup.IsOpen || IsActiveModal(dialog.Visual.Handle))
+		{
+			return;
+		}
+
+		// Save trigger element (currently focused element before dialog opens)
+		var triggerHandle = wasOpenBefore ? IntPtr.Zero : _focusSynchronizer?.CurrentFocusedHandle ?? IntPtr.Zero;
+
+		// Enumerate focusable children within the dialog
+		var focusableChildren = new List<IntPtr>();
+		EnumerateFocusableChildren(dialog, focusableChildren);
+
+		var elementHandle = dialog._popup.PopupPanel.Visual.Handle;
+		var name = GetModalName(dialog);
+		if (!string.IsNullOrEmpty(name))
+		{
+			NativeMethods.UpdateAriaLabel(elementHandle, name);
+		}
+
+		// Create and activate the modal focus scope. The trap focuses its first target, so a dialog that was already
+		// open gets its targets only once the trap is active.
+		var scope = new ModalFocusScope(dialog.Visual.Handle, elementHandle, triggerHandle, wasOpenBefore ? new List<IntPtr>() : focusableChildren);
+		scope.Activate(ActiveModalScope);
+		ActiveModalScope = scope;
+		if (wasOpenBefore)
+		{
+			scope.UpdateChildren(focusableChildren);
+		}
+
+		// Notify LiveRegionManager so it suppresses background live region updates
+		if (_liveRegionManager is { } lrm)
+		{
+			lrm.ActiveModalHandle = dialog.Visual.Handle;
+		}
+
+		// Focus moving into the labelled dialog reads its name; a dialog made modal later gets no focus move.
+		if (announce && (name ?? GetPopupLabel(dialog)) is { Length: > 0 } announced)
+		{
+			NativeMethods.AnnounceAssertive(announced);
+		}
+	}
+
+	/// <summary>
+	/// The name WinUI gives a dialog's popup (ContentDialog::SetPopupAutomationProperties): the dialog's Name, else
+	/// its title, else its content's text, shortened (ContentDialog::GetPlainText). A blank title or Name counts as
+	/// none, and leading blank lines of the content are skipped: WinUI then names the popup "Popup" and "..." instead.
+	/// </summary>
+	private static string? GetModalName(ContentDialog dialog)
+	{
+		if (AutomationProperties.GetName(dialog) is { } name && !string.IsNullOrWhiteSpace(name))
+		{
+			return name;
+		}
+
+		if (dialog.Title is { } title && FrameworkElement.GetStringFromObject(title) is { } titleText && !string.IsNullOrWhiteSpace(titleText))
+		{
+			return titleText;
+		}
+
+		var contentText = Popup.TruncateAutomationName(dialog.GetPlainText()?.TrimStart());
+		return string.IsNullOrWhiteSpace(contentText) ? null : contentText;
+	}
+
+	private void UpdateModalLabel(ContentDialog dialog)
+		=> NativeMethods.UpdateAriaLabel(dialog._popup.PopupPanel.Visual.Handle, GetModalName(dialog) ?? GetPopupLabel(dialog) ?? string.Empty);
+
+	// The popup's own name, as its node has it when the dialog gives it none.
+	private static string? GetPopupLabel(ContentDialog dialog)
+		=> dialog._popup.PopupPanel.GetOrCreateAutomationPeer() is { } peer ? AriaMapper.ResolveLabel(peer) : null;
 
 	/// <summary>
 	/// The semantic element of a scroll port is a native scroller that applies the scroll offset itself, and
@@ -1520,6 +1580,29 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 				@this._focusController = focusManager.FocusObserver.FocusController;
 				@this._focusController.FocusDeparting -= @this.OnFocusDeparting;
 				@this._focusController.FocusDeparting += @this.OnFocusDeparting;
+			}
+
+			// Dialogs opened before accessibility was enabled are modal too. The open popups are replayed bottom first (the
+			// list has the top first), as if they opened now: each dialog becomes modal, and a popup over a dialog (a
+			// flyout opened from it) is exposed again until a dialog opened after it hides it. Only the top dialog is
+			// announced: the others are hidden behind it.
+			if (rootElement.XamlRoot is { } xamlRoot)
+			{
+				var popups = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot).Reverse().ToList();
+				var dialogCount = popups.Count(p => p.IsContentDialog && p.Child is ContentDialog);
+				var opened = 0;
+				foreach (var popup in popups)
+				{
+					if (popup.IsContentDialog && popup.Child is ContentDialog dialog)
+					{
+						@this.TryRegisterModalDialog(dialog);
+						@this.OpenModalScope(dialog, wasOpenBefore: true, announce: ++opened == dialogCount);
+					}
+					else if (opened > 0)
+					{
+						ModalFocusScope.ExposeAboveModals(popup.PopupPanel.Visual.Handle);
+					}
+				}
 			}
 		}
 		catch (Exception ex)
@@ -2889,6 +2972,37 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 
 	private bool AddSemanticElement(IntPtr parentHandle, UIElement child, int? index)
 	{
+		if (!CreateSemanticElement(parentHandle, child, index))
+		{
+			return false;
+		}
+
+		// Page content that appears while a dialog is open is background too. Dialogs, flyouts and other popups
+		// opened from the dialog live under a popup panel, the page doesn't: popup content is hidden only when it lies
+		// in a hidden subtree (a lower dialog).
+		if (ActiveModalScope is not null)
+		{
+			ModalFocusScope.HideBehindModals(child.Visual.Handle, inHiddenOnly: IsInPopup(child));
+		}
+
+		return true;
+	}
+
+	private static bool IsInPopup(UIElement element)
+	{
+		for (var current = element; current is not null; current = current.GetParent() as UIElement)
+		{
+			if (current is PopupPanel)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private bool CreateSemanticElement(IntPtr parentHandle, UIElement child, int? index)
+	{
 		var bounds = GetSemanticElementBounds(child, parentHandle);
 		var x = (float)bounds.X;
 		var y = (float)bounds.Y;
@@ -3233,11 +3347,12 @@ internal partial class WebAssemblyAccessibility : SkiaAccessibilityBase
 		return role;
 	}
 
+	// Whether the handle is an open modal dialog, or the element whose semantic node exposes one.
 	private bool IsActiveModal(IntPtr handle)
 	{
 		for (var scope = ActiveModalScope; scope is not null; scope = scope.ParentScope)
 		{
-			if (scope.ModalHandle == handle)
+			if (scope.ModalHandle == handle || scope.ElementHandle == handle)
 			{
 				return true;
 			}
