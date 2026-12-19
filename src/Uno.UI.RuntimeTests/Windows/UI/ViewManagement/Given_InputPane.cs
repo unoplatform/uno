@@ -584,6 +584,44 @@ public class Given_InputPane
 		}
 	}
 
+	// A flyout shown at a point behind the keyboard is placed above it, like WinUI's final nudge into the available area.
+	[TestMethod]
+	[RunsOnUIThread]
+	[RequiresFullWindow]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27357")]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.Mobile)] // Mobile CI: the device's keyboard occlusion can replace the simulated one
+	public async Task When_Flyout_Shown_At_Point_Behind_Occlusion_Then_Placed_Above_Occlusion()
+	{
+		var content = new Border { Width = 200, Height = 80 };
+		var flyout = new Flyout
+		{
+			Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+			Content = content,
+		};
+		var target = new Border();
+
+		var inputPane = InputPane.GetForCurrentView();
+		try
+		{
+			await UITestHelper.Load(target);
+
+			var occludedTop = OccludeBelow(inputPane, WindowHeight / 2);
+			await WindowHelper.WaitForIdle();
+
+			// The point is made relative to the target, to land at 80% of the window's height, behind the keyboard.
+			var targetOrigin = target.TransformToVisual(null).TransformPoint(default);
+			flyout.ShowAt(target, new FlyoutShowOptions { Position = new Point(50 - targetOrigin.X, WindowHeight * 0.8 - targetOrigin.Y) });
+			var presenter = await WaitForFlyoutPresenter(flyout);
+			Assert.IsTrue(presenter.ActualHeight < occludedTop, $"Test setup: the flyout ({presenter.ActualHeight:F1}px) must fit above the keyboard ({occludedTop:F1}).");
+
+			await WaitForFlyoutAboveOcclusion(presenter, occludedTop);
+		}
+		finally
+		{
+			await CloseFlyoutAndClearOcclusion(flyout, inputPane);
+		}
+	}
+
 	// The keyboard came up for a field at the top, then a flyout opens from a button that the keyboard covers.
 	[TestMethod]
 	[RunsOnUIThread]
