@@ -1837,6 +1837,11 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				EnsureContextMenuGesturesEnabled();
 			}
+			else
+			{
+				// Without selection, a hold or right tap on the text goes to the parent's context menu.
+				DisableUnusedContextMenuGestures();
+			}
 		}
 
 		private void UpdateSelectionRendering()
