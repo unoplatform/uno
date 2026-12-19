@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using Uno.UI.Samples.Controls;
 using Uno.UI.Samples.UITests.Helpers;
@@ -87,11 +88,24 @@ namespace UITests.Windows_Storage
 
 		public ICommand WriteHelloWorldCommand => GetOrCreateCommand(WriteHelloWorld);
 
-		private async void WriteHelloWorld() => await FileIO.WriteTextAsync(PickedFile, "Hello, world!", UnicodeEncoding.Utf8);
+		private async void WriteHelloWorld() => await RunAsync("writing", () => FileIO.WriteTextAsync(PickedFile, "Hello, world!", UnicodeEncoding.Utf8).AsTask());
 
 		public ICommand AppendHelloWorldCommand => GetOrCreateCommand(AppendHelloWorld);
 
-		private async void AppendHelloWorld() => await FileIO.AppendTextAsync(PickedFile, "Hello, world!", UnicodeEncoding.Utf8);
+		private async void AppendHelloWorld() => await RunAsync("appending", () => FileIO.AppendTextAsync(PickedFile, "Hello, world!", UnicodeEncoding.Utf8).AsTask());
+
+		private async Task RunAsync(string action, Func<Task> operation)
+		{
+			ErrorMessage = string.Empty;
+			try
+			{
+				await operation();
+			}
+			catch (Exception ex)
+			{
+				ErrorMessage = $"Error {action}: {ex}";
+			}
+		}
 
 		public ICommand ReadTextCommand => GetOrCreateCommand(ReadText);
 

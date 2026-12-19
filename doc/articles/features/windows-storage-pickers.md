@@ -466,6 +466,18 @@ The returned files are copies in the app's temporary folder, named after the pho
 
 Uno Platform never deletes these copies, but iOS can delete the contents of the temporary folder while the app isn't running. Copy the files you want to keep to another folder, such as `ApplicationData.Current.LocalFolder`.
 
+### Files in iCloud Drive
+
+A picked file in iCloud Drive can be offloaded (the user taps **Remove Download** in Files) and brought back. After that, iOS can refuse every change to the file's data with "File exists", while reading still works.
+
+* **What Uno does:** when a write, a flush or a length change through a stream from `OpenAsync`, `OpenStreamForWriteAsync` or `FileIO` is refused that way, Uno replaces the file with a copy of itself and repeats the change. The copy keeps the file's content, creation date and permissions. A warning is logged when the file is replaced.
+* **Which call takes the time:** the copy is made by the call that was refused, on the thread that made it, so for a large file that call takes as long as the copy. This can also be disposing a stream, with `Dispose` or `DisposeAsync`, which writes what is still buffered on the caller's thread: a short `WriteAsync` only buffers, so the copy can happen at that disposal.
+* **What the app can notice:**
+  * The replacement is a new file in the same place: its extended attributes are not carried over.
+  * Other streams that can write the file move to the replacement before their next read or write.
+  * A stream opened only for reading before the replacement keeps reading the earlier file.
+* **What isn't covered:** writes through `PathIO` or through `System.IO` on the file's `Path` don't go through the picked file's streams, so they aren't repaired.
+
 ## File and folder names on iOS and macOS
 
 On iOS, a file or folder name from a picker can look the same on screen as the name typed in your app and still be a different string. For a file named `Résumé.txt`, `file.Name == "Résumé.txt"` is `false`. This is because iOS returns accented and composite characters in decomposed form, even when the name is stored composed on disk: `é` (U+00E9) comes back as `e` followed by a combining acute accent (U+0065 U+0301). Uno passes these names on as iOS reports them.

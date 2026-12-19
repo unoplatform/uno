@@ -86,8 +86,7 @@ namespace Windows.Storage
 
 			public override Task<Stream> OpenStreamAsync(CancellationToken ct, FileAccessMode accessMode, StorageOpenOptions options)
 			{
-				Func<Stream> streamBuilder = () => File.Open(Path, ToFileMode(accessMode), ToFileAccess(accessMode), ToFileShare(options));
-				var streamWrapper = new SecurityScopeStreamWrapper(_nsUrl, streamBuilder);
+				var streamWrapper = new SecurityScopeStreamWrapper(_nsUrl, ToFileMode(accessMode), ToFileAccess(accessMode), ToFileShare(options));
 				return Task.FromResult<Stream>(streamWrapper);
 			}
 
