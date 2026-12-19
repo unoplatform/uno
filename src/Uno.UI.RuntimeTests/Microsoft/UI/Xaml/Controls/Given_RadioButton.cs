@@ -152,6 +152,52 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27179")]
+		public async Task When_GroupName_Same_In_Two_Open_Popups()
+		{
+			var radioButtonA1 = new RadioButton { GroupName = "G", Content = "A1" };
+			var radioButtonA2 = new RadioButton { GroupName = "G", Content = "A2" };
+			var radioButtonB = new RadioButton { GroupName = "G", Content = "B" };
+
+			var popupA = new Popup
+			{
+				XamlRoot = WindowHelper.XamlRoot,
+				Child = new StackPanel { Children = { radioButtonA1, radioButtonA2 } },
+			};
+			var popupB = new Popup
+			{
+				XamlRoot = WindowHelper.XamlRoot,
+				VerticalOffset = 100,
+				Child = radioButtonB,
+			};
+
+			try
+			{
+				popupA.IsOpen = true;
+				popupB.IsOpen = true;
+				await WindowHelper.WaitForLoaded(radioButtonA1);
+				await WindowHelper.WaitForLoaded(radioButtonB);
+
+				radioButtonA1.IsChecked = true;
+				radioButtonB.IsChecked = true;
+
+				// Each open popup is its own group scope.
+				Assert.IsTrue(radioButtonA1.IsChecked, "A1 must stay checked: B is in another popup");
+
+				// Inside one popup the group still applies.
+				radioButtonA2.IsChecked = true;
+				Assert.IsFalse(radioButtonA1.IsChecked, "A1 must be unchecked by A2, in the same popup");
+				Assert.IsTrue(radioButtonB.IsChecked, "B must stay checked: A2 is in another popup");
+			}
+			finally
+			{
+				popupA.IsOpen = false;
+				popupB.IsOpen = false;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_GroupName_Empty()
 		{
 			var radioButtonA = new RadioButton()
