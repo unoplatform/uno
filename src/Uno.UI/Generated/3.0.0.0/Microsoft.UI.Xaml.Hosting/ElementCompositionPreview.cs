@@ -8,13 +8,7 @@ namespace Microsoft.UI.Xaml.Hosting;
 public partial class ElementCompositionPreview
 {
 	// Skipping already declared method Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Microsoft.UI.Xaml.UIElement)
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static global::Microsoft.UI.Composition.Visual GetElementChildVisual(global::Microsoft.UI.Xaml.UIElement element)
-	{
-		throw global::Windows.Foundation.Metadata.ApiInformation.CreateNotImplementedException("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview", "GetElementChildVisual(UIElement element)");
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementChildVisual(Microsoft.UI.Xaml.UIElement)
 	// Skipping already declared method Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(Microsoft.UI.Xaml.UIElement, Microsoft.UI.Composition.Visual)
 #if __SKIA__
 	[global::Uno.NotImplemented("__SKIA__")]
