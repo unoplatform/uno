@@ -1186,6 +1186,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformSensitive]
 		public async Task When_PreviewKeyDown_Handled_Then_Text_Not_Edited()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
@@ -1227,6 +1228,38 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformSensitive]
+		public async Task When_TextBox_Inside_Control_Overriding_OnKeyDown_Then_Text_Edited()
+		{
+			using var _ = new TextBoxFeatureConfigDisposable();
+			using var resetWindowContent = UITestHelper.ResetWindowContent();
+
+			var SUT = new TextBox();
+			var outer = new KeyDownOverridingControl { Content = SUT };
+			await UITestHelper.Load(outer);
+			SUT.Focus(FocusState.Programmatic);
+
+			SUT.SafeRaiseEvent(UIElement.KeyDownEvent, new KeyRoutedEventArgs(SUT, VirtualKey.A, VirtualKeyModifiers.None, unicodeKey: 'a'));
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual("a", SUT.Text);
+			Assert.AreEqual(1, outer.KeyDownCount);
+		}
+
+		private sealed partial class KeyDownOverridingControl : ContentControl
+		{
+			public int KeyDownCount { get; private set; }
+
+			protected override void OnKeyDown(KeyRoutedEventArgs e)
+			{
+				base.OnKeyDown(e);
+				KeyDownCount++;
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27026")]
+		[PlatformSensitive]
 		public async Task When_KeyDown_Handler_Raises_Nested_Key_Then_Both_Edit_Text()
 		{
 			using var _ = new TextBoxFeatureConfigDisposable();
