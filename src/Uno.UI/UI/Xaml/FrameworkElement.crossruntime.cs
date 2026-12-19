@@ -27,8 +27,8 @@ namespace Microsoft.UI.Xaml
 
 		internal bool WantsSizeChanged => SizeChanged != null;
 
-		public double ActualWidth => GetActualWidth();
-		public double ActualHeight => GetActualHeight();
+		public double ActualWidth => GetActualWidthCore();
+		public double ActualHeight => GetActualHeightCore();
 
 		#region HorizontalAlignment Dependency Property
 		[GeneratedDependencyProperty(
