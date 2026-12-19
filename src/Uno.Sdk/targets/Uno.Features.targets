@@ -21,6 +21,7 @@
 		     The target framework is tested directly: IsWinAppSdk is not set yet when the project body sets it. -->
 		<_UnoLibrarySkiaRendererIgnored Condition="'$(IsUnoHead)' != 'true' And $(UnoFeatures.Contains(';skiarenderer;'))">true</_UnoLibrarySkiaRendererIgnored>
 		<_UnoSkiaOffOnWinAppSdk Condition="$(TargetFramework.Contains('windows10')) And '$(UnoEnableSkiaOnWinAppSdk)' != 'true'">true</_UnoSkiaOffOnWinAppSdk>
+		<_UnoSkiaListedButOffOnWinAppSdk Condition="'$(_UnoSkiaOffOnWinAppSdk)' == 'true' And $(UnoFeatures.Contains(';skia;'))">true</_UnoSkiaListedButOffOnWinAppSdk>
 		<UnoFeatures Condition="'$(IsUnoHead)' == 'true' And '$(_UnoSkiaOffOnWinAppSdk)' != 'true'">$(UnoFeatures.Replace(';skiarenderer;', ';skia;'))</UnoFeatures>
 		<UnoFeatures>$(UnoFeatures.Replace(';skiarenderer;', ';'))</UnoFeatures>
 		<UnoFeatures Condition="'$(_UnoSkiaOffOnWinAppSdk)' == 'true'">$(UnoFeatures.Replace(';skia;', ';'))</UnoFeatures>
@@ -47,6 +48,16 @@
 		<Warning Code="UNOB0030"
 				 HelpLink="https://aka.platform.uno/UNOB0030"
 				 Text="The SkiaRenderer Uno Feature is ignored in a library: the renderer is the app's choice. Remove it, or replace it with Skia if the library uses SKCanvasElement, the SkiaExtensions conversions or the Uno Toolkit's Skia controls. (See https://aka.platform.uno/UNOB0030)" />
+	</Target>
+
+	<!-- Skia is stripped from UnoFeatures on a WinAppSDK target unless UnoEnableSkiaOnWinAppSdk is set
+	     (UNOB0039). Point to that instead of letting SkiaSharp.Views.WinUI types surface as CS0234/CS0246. -->
+	<Target Name="_UnoWarnSkiaIgnoredOnWinAppSdk"
+			BeforeTargets="CoreCompile"
+			Condition="'$(DesignTimeBuild)' != 'true' and '$(_UnoSkiaListedButOffOnWinAppSdk)' == 'true'">
+		<Warning Code="UNOB0039"
+				 HelpLink="https://aka.platform.uno/UNOB0039"
+				 Text="The Skia Uno Feature is ignored on the WinAppSDK target ($(TargetFramework)): Windows renders with WinUI and SkiaSharp.Views.WinUI is not referenced there. Set UnoEnableSkiaOnWinAppSdk to true to draw with Skia on Windows, or remove Skia from UnoFeatures if this target does not use it. (See https://aka.platform.uno/UNOB0039)" />
 	</Target>
 
 	<!-- Uno.Microsoft.UI.Reactor has no WinAppSDK build, so the Windows target gets no reference (Uno.Implicit.Packages.ProjectSystem.targets).
