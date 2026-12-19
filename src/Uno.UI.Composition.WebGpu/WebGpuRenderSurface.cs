@@ -106,6 +106,8 @@ internal sealed class OwnedResources
 	internal readonly System.Collections.Generic.List<int> VertexChunks = new();
 	// Where each packed op's vertices landed (chunk, first vertex); an op's provisional Verts tag indexes this.
 	internal System.Collections.Generic.List<(int Chunk, uint First)> PackedVertexRanges;
+	// The blocks of the device's buffer heaps this bag's vertices and uniforms landed in, freed with the bag.
+	internal System.Collections.Generic.List<HeapBlock> Blocks;
 	public System.Collections.Generic.List<nint> BindGroups = new();
 	// Clip-slab slot handles this bag's bind groups reference; freed with the bag (see WebGpuClipSlab).
 	public System.Collections.Generic.List<nint> ClipSlots;

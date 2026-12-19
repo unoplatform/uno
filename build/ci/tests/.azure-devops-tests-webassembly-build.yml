@@ -1,5 +1,7 @@
 parameters:
   vmLinuxImage: ''
+  # A self-hosted pool to build on instead of the hosted image.
+  vmLinuxPool: ''
   XAML_FLAVOR_BUILD: ''
   jobName: 'Skia_Tests_Build_Browser'
   displayName: 'Build Samples App'
@@ -9,15 +11,21 @@ parameters:
   artifactName: 'samplesapp-wasm-skia'
   # Extra MSBuild arguments for the publish, e.g. '-p:WasmEnableThreads=true'.
   publishArguments: ''
+  timeoutInMinutes: 60
+  # The publish step's own limit, below the job's so a hung publish still leaves time to upload its binlog.
+  publishTimeoutInMinutes: 50
 
 jobs:
 - job: ${{ parameters.jobName }}
   displayName: '${{ parameters.displayName }}'
-  timeoutInMinutes: 60
+  timeoutInMinutes: ${{ parameters.timeoutInMinutes }}
   cancelTimeoutInMinutes: 0
 
-  pool:
-    vmImage: ${{ parameters.vmLinuxImage }}
+  ${{ if ne(parameters.vmLinuxPool, '') }}:
+    pool: ${{ parameters.vmLinuxPool }}
+  ${{ else }}:
+    pool:
+      vmImage: ${{ parameters.vmLinuxImage }}
 
   variables:
     CombinedConfiguration: Release|Any CPU
@@ -51,6 +59,7 @@ jobs:
   - powershell: |
       dotnet publish src/SamplesApp/SamplesApp/SamplesApp.csproj -c Release -f ${{ parameters.targetFramework }}-browserwasm -p:UnoTargetFrameworkOverride=${{ parameters.targetFramework }}-browserwasm -p:PreBuildUnoUITasks=true -p:UNO_DISABLE_ANALYZERS_IN_SAMPLES=true ${{ parameters.publishArguments }} /bl:$(build.artifactstagingdirectory)/logs/build-skia-wasm-browser.binlog
     displayName: Build Wasm Skia Head
+    timeoutInMinutes: ${{ parameters.publishTimeoutInMinutes }}
 
   - pwsh: |
       $artifactName = "${{ parameters.artifactName }}"

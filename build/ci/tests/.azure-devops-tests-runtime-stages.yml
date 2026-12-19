@@ -20,20 +20,28 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
 - stage: runtime_tests_skia_browser
-  displayName: Tests - WebAssembly (Interpreter)
+  displayName: Tests - WebAssembly (AOT)
   dependsOn:
     - Setup
 
   jobs:
+  # AOT-compiled, so the app and its staging site run the renderers at AOT speed rather than the interpreter's.
+  # WasmAotFileName=none compiles everything rather than what the checked-in AOT profile lists. On the self-hosted
+  # pool: the hosted agents run out of memory on this build, even compiling one assembly at a time.
   - template: .azure-devops-tests-webassembly-build.yml
     parameters:
       vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      publishArguments: '-p:UnoWasmAot=true -p:WasmAotFileName=none'
+      timeoutInMinutes: 120
+      publishTimeoutInMinutes: 105
 
   - template: .azure-devops-tests-webassembly.yml
     parameters:
       vmLinuxImage: '${{ parameters.vmLinuxImage }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      executionMode: 'AOT'
   # The same app on the WebGPU backend. The agents have no GPU: Chrome's bundled SwiftShader provides the adapter,
   # on the self-hosted pool because it renders on the CPU.
   - template: .azure-devops-tests-webassembly.yml
@@ -42,6 +50,7 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       vmLinuxPool: '${{ parameters.vmLinuxPool }}'
       jobName: 'Skia_Browser_WebGpu_Runtime_Tests'
+      executionMode: 'AOT'
       renderer: 'WebGPU'
       testResultLabel: '-webgpu'
       appEnvironment: 'UNO_WEBGPU=1'

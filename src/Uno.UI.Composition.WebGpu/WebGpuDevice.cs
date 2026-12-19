@@ -32,6 +32,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	public RenderPipeline* GradientPipe;
 	public RenderPipeline* RrPipe;                // analytic rounded-rect / border-ring fill (per-vertex SDF quad)
 	public RenderPipeline* BlurPipe;              // separable gaussian (fullscreen), single-sample
+	public RenderPipeline* BlurMaskPipe;          // the same into a one-channel mask (shadow coverage)
+	public BindGroupLayout* BlurMaskBgl;
 	public BindGroupLayout* BlurBgl;
 	public RenderPipeline* CompositeSrcOver;      // fullscreen SrcOver of a texture: the effect evaluator's final draw
 	public BindGroupLayout* CompositeBgl;         // its group(0) layout
@@ -52,6 +54,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	public WebGpuTexturePool Pool;                // transient offscreen pool (reused across frames)
 	public WebGpuGroupCache Groups;              // every reused bind group, keyed by layout and the handles it names
 	public WebGpuBufferPool BufferPool;           // transient vertex/uniform buffer pool (reused across frames)
+	public WebGpuBufferHeap VertexHeap;           // cached recordings' vertices, in shared pages
+	public WebGpuBufferHeap UniformHeap;          // small uniform and storage blocks, in shared pages
 	public WebGpuClipSlab ClipSlab;               // size-classed storage slab backing every owned/restamped ClipU
 	public WebGpuSiteSlab SiteSlab;
 	// One device scissor box per site slot. A site's ops all share it, so a move writes it once instead of
@@ -114,6 +118,9 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	public readonly object RenderGate = new();
 	private readonly System.Collections.Generic.List<nint> _pendingBindGroups = new();
 	private readonly System.Collections.Generic.List<nint> _pendingBuffers = new();
+	private readonly System.Collections.Generic.List<HeapBlock> _pendingBlocks = new();
+	// Blocks rented for one frame; freed at the next frame start, like the buffer pool's frame rentals.
+	private readonly System.Collections.Generic.List<HeapBlock> _frameBlocks = new();
 	private readonly System.Collections.Generic.List<nint> _pendingClipSlots = new();
 	private readonly System.Collections.Generic.List<WebGpuMaskAtlas.Slot> _pendingAtlasSlots = new();
 	// Transient image textures whose owning IRenderRecord was disposed; drained (GPU-released) at the next frame start.
@@ -174,6 +181,16 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	// below them and keeps its reuse.
 	private const int MaxPooledOps = 16 * 1024;
 	private const int MaxPooledVerts = 1024 * 1024;
+
+	// The lists a compiled recording keeps for its whole life (its ops, each stamp's ops and buffers). New recordings
+	// appear all the time while scrolling, and allocating these afresh put them past Mono's 8 KB large-object
+	// threshold, so the large-object space filled and forced full collections (15-20 ms on wasm).
+	internal readonly KeptListPool<DrawOp> KeptOps = new();
+	internal readonly KeptListPool<nint> KeptPtrs = new();
+	// Entries whose kept lists go back to the pools at the next frame start. Released from any thread, they are
+	// returned on the render thread, which also evicts stamps, so a list only ever has one owner handing it back.
+	private readonly System.Collections.Concurrent.ConcurrentQueue<WebGpuGeometryCache> _pendingKeptLists = new();
+	internal void DeferKeptListsRelease(WebGpuGeometryCache entry) => _pendingKeptLists.Enqueue(entry);
 
 	internal List<DrawOp> RentOps()
 	{
@@ -291,11 +308,32 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		OffscreenPool.BeginFrame();
 		_pendingBindGroups.Clear();
 		_pendingBuffers.Clear();
+		foreach (var block in _pendingBlocks) { block.Free(); }
+		_pendingBlocks.Clear();
+		lock (_frameBlocks)
+		{
+			foreach (var block in _frameBlocks) { block.Free(); }
+			_frameBlocks.Clear();
+		}
 		// Clip-slab slots ride the same deferred pipeline as the buffers/bind groups that referenced them.
 		foreach (var s in _pendingClipSlots) { ClipSlab.Free(s); }
 		_pendingClipSlots.Clear();
 		foreach (var a in _pendingAtlasSlots) { Atlas.Free(a); }
 		_pendingAtlasSlots.Clear();
+		while (_pendingKeptLists.TryDequeue(out var entry))
+		{
+			foreach (var st in entry.Stamps)
+			{
+				KeptOps.Return(st.Ops);
+				KeptPtrs.Return(st.Bufs);
+				st.Ops = null;
+				st.Bufs = null;
+			}
+			KeptOps.Return(entry.Ops);
+			entry.Ops = null;
+		}
+		KeptOps.BeginFrame();
+		KeptPtrs.BeginFrame();
 		Atlas.BeginFrame(FrameSeq);
 
 		// Free the arena entries whose owning recording was disposed.
@@ -330,6 +368,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	{
 		if (owned is null || System.Threading.Interlocked.Exchange(ref owned.Released, 1) != 0) { return false; }
 		_pendingBuffers.AddRange(owned.Buffers);
+		if (owned.Blocks is { } blocks) { _pendingBlocks.AddRange(blocks); }
 		_pendingBindGroups.AddRange(owned.BindGroups);
 		if (owned.ClipSlots is { } slots) { _pendingClipSlots.AddRange(slots); }
 		if (owned.ClipGroups is { } groups) { foreach (var g in groups) { Groups.UnpinNextFrame(g); } }
@@ -337,6 +376,19 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		return true;
 	}
 	internal void DeferReleaseBuffer(Buffer* buf) { if (buf != null) { _pendingBuffers.Add((nint)buf); } }
+	internal void DeferRelease(HeapBlock block) { if (block.Heap is not null) { _pendingBlocks.Add(block); } }
+
+	/// <summary>A small uniform or storage block for this frame only: a shared page's slot instead of a buffer each.</summary>
+	internal HeapBlock RentFrameBlock(int bytes)
+	{
+		if (!UniformHeap.TryAlloc(bytes, out var block))
+		{
+			block = new HeapBlock(null, (nint)BufferPool.Rent(bytes, BufferUsage.Uniform | BufferUsage.Storage | BufferUsage.CopyDst), 0, bytes);
+			return block;
+		}
+		lock (_frameBlocks) { _frameBlocks.Add(block); }
+		return block;
+	}
 
 	public BindGroupLayout* ImgBgl;
 	public BindGroupLayout* GradBgl;
@@ -405,6 +457,7 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	private void FinishInit()
 	{
 		CreatePipelines();
+		ReleaseModules();
 		DummyTex = CreateColorTarget(1, 1);
 		var moreDesc = new BufferDescriptor { Size = WebGpuFrame.ClipEntryBytes, Usage = BufferUsage.Storage };
 		DummyClipMore = Api.DeviceCreateBuffer(Dev, &moreDesc);
@@ -423,6 +476,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		Pool = new WebGpuTexturePool(this);
 		Atlas = new WebGpuMaskAtlas(this);
 		BufferPool = new WebGpuBufferPool(this);
+		VertexHeap = new WebGpuBufferHeap(this, BufferUsage.Vertex, WebGpuBufferHeap.VertexAlign);
+		UniformHeap = new WebGpuBufferHeap(this, BufferUsage.Uniform | BufferUsage.Storage, WebGpuBufferHeap.BindingAlign);
 		ClipSlab = new WebGpuClipSlab(this);
 		SiteSlab = new WebGpuSiteSlab(this);
 		GradSlab = new WebGpuUniformSlab(this, GradientUniformBytes, RampView, BufferUsage.Uniform | BufferUsage.CopyDst, default, Smp);
@@ -500,12 +555,31 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 	/// <summary>The store for every coverage mask: glyphs, cached fills, clip masks and shadows (see <see cref="WebGpuMaskAtlas"/>).</summary>
 	public WebGpuMaskAtlas Atlas;
 
+	// The shader modules the pipelines are built from, one per source. A module keeps its parsed program for as long as
+	// it lives, and a pipeline no longer needs it once created, so they are released when the pipelines are built.
+	private readonly System.Collections.Generic.Dictionary<string, nint> _modules = new();
+
 	private ShaderModule* Module(string wgsl)
 	{
+		if (_modules.TryGetValue(wgsl, out var existing))
+		{
+			return (ShaderModule*)existing;
+		}
 		var code = SV(wgsl);
 		var w = new ShaderModuleWGSLDescriptor { Chain = new ChainedStruct { SType = SType.ShaderModuleWgslDescriptor }, Code = code };
 		var d = new ShaderModuleDescriptor { NextInChain = (ChainedStruct*)&w };
-		return Api.DeviceCreateShaderModule(Dev, &d);
+		var module = Api.DeviceCreateShaderModule(Dev, &d);
+		_modules[wgsl] = (nint)module;
+		return module;
+	}
+
+	private void ReleaseModules()
+	{
+		foreach (var module in _modules.Values)
+		{
+			Api.ShaderModuleRelease((ShaderModule*)module);
+		}
+		_modules.Clear();
 	}
 
 	// The ClipU group every colour pipeline shares: the uniform at 0, the path-clip mask at 1, the coverage mask at 2,
@@ -559,11 +633,14 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		CoverageSheetPipe = Pipeline(Module(CoverageSheetWgsl), Layout(CoverageSheetBgl), &add, CoverageFormat);
 		CoverageResolveSheetBgl = Bgl(TextureEntry(0, TextureSampleType.UnfilterableFloat));
 		CoverageResolveSheetPipe = Pipeline(Module(CoverageResolveSheetWgsl), Layout(CoverageResolveSheetBgl), null, ColorFormat, F2, F2, F2);
+		CoverageResolveMaskPipe = Pipeline(Module(CoverageResolveSheetWgsl), Layout(CoverageResolveSheetBgl), null, MaskFormat, F2, F2, F2);
 
 		// Fullscreen effect passes take their bind group layout from the shader. The effect-graph stages emit the
 		// composited pixel, so they replace.
 		BlurPipe = Pipeline(Module(BlurWgsl), null, null, DefaultColorFormat);
 		BlurBgl = Api.RenderPipelineGetBindGroupLayout(BlurPipe, 0);
+		BlurMaskPipe = Pipeline(Module(BlurWgsl), null, null, MaskFormat);
+		BlurMaskBgl = Api.RenderPipelineGetBindGroupLayout(BlurMaskPipe, 0);
 		CompositeSrcOver = Pipeline(Module(CompositeWgsl), null, &over, ColorFormat);
 		CompositeBgl = Api.RenderPipelineGetBindGroupLayout(CompositeSrcOver, 0);
 		CompositeBlend = Pipeline(Module(NonSeparableBlendWgsl + CompositeBlendWgsl), null, &replace, ColorFormat);
@@ -647,7 +724,9 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 
 	/// <summary>Single-channel float so accumulation can exceed 1 and go negative; blendable, unlike r32float.</summary>
 	public const TextureFormat CoverageFormat = TextureFormat.R16float;
-	public RenderPipeline* CoverageSheetPipe, CoverageResolveSheetPipe;
+	// Mask atlas pages: coverage alone, so one channel rather than a colour texel each.
+	public const TextureFormat MaskFormat = TextureFormat.R8Unorm;
+	public RenderPipeline* CoverageSheetPipe, CoverageResolveSheetPipe, CoverageResolveMaskPipe;
 	public BindGroupLayout* CoverageSheetBgl, CoverageResolveSheetBgl;
 	/// <summary>The colour pipelines again, with depth state, for the one pass that carries a depth buffer.</summary>
 	public RenderPipeline* SolidPipeD, RrPipeD, GradientPipeD, ImagePipeD, ImageDstInPipeD;
@@ -805,6 +884,8 @@ internal sealed unsafe partial class WebGpuDevice : IDisposable
 		Pool?.Dispose();
 		Atlas?.Dispose();
 		BufferPool?.Dispose();
+		VertexHeap?.Dispose();
+		UniformHeap?.Dispose();
 		Groups?.Dispose();
 	}
 }

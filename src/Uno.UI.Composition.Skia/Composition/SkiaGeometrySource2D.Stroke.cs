@@ -116,13 +116,19 @@ namespace Microsoft.UI.Composition
 			paint.GetFillPath(_geometry, builder, resScale);
 			// The spare paint outlives this call, so drop its native reference before releasing the effects.
 			paint.PathEffect = null;
+
+			// Caps and miter joints added below belong to the path as trimmed, not to the whole geometry.
+			using var trimmedSource = trim is not null && dashValues is null && (needsCustomCaps || style.LineJoin == StrokeJoin.Miter)
+				? Trimmed(_geometry, trim)
+				: null;
+			var capSource = trimmedSource ?? _geometry;
 			composed?.Dispose();
 			trim?.Dispose();
 			dashEffect?.Dispose();
 
 			if (needsCustomCaps && style.DashArray is not { Length: > 0 })
 			{
-				AddCustomCaps(builder, _geometry, style.Thickness, style.StartCap, style.EndCap);
+				AddCustomCaps(builder, capSource, style.Thickness, style.StartCap, style.EndCap);
 			}
 
 			if (dashValues is not null
@@ -141,10 +147,19 @@ namespace Microsoft.UI.Composition
 
 			if (style.LineJoin == StrokeJoin.Miter)
 			{
-				AddClippedMiterJoints(builder, _geometry, style.Thickness, style.MiterLimit);
+				AddClippedMiterJoints(builder, capSource, style.Thickness, style.MiterLimit);
 			}
 
 			return new SkiaGeometrySource2D(builder.Detach());
+		}
+
+		private static SKPath Trimmed(SKPath geometry, SKPathEffect trim)
+		{
+			using var paint = new SKPaint { IsStroke = false, PathEffect = trim };
+			using var builder = new SKPathBuilder();
+			paint.GetFillPath(geometry, builder, 1f);
+			paint.PathEffect = null;
+			return builder.Detach();
 		}
 
 		private static SKStrokeCap ToSKStrokeCap(StrokeCap cap) => cap switch

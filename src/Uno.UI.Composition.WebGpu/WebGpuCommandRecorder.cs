@@ -513,7 +513,9 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 			return;
 		}
 
-		var u = new float[WebGpuDevice.GradientUniformBytes / 4];
+		// Built in the GPU layout, kept packed to the stops it uses.
+		var u = t_gradient ??= new float[WebGpuDevice.GradientUniformBytes / 4];
+		Array.Clear(u);
 		u[3] = -1f;   // header.w: no ramp row yet; the draw assigns one (see WebGpuDevice.RampRow)
 		u[0] = g.Radial ? 1f : 0f;
 		u[1] = count;
@@ -570,13 +572,17 @@ public sealed unsafe class WebGpuCommandRecorder : ICommandRecorder
 		_target.Add(new GradientCmd
 		{
 			Clip = RelaxedClip(gp0, gp1, gp2, gp3),
-			Uniform = u,
+			Uniform = GradientUniform.Pack(u, count),
 			P0 = gp0,
 			P1 = gp1,
 			P2 = gp2,
 			P3 = gp3,
 		});
 	}
+
+	[ThreadStatic]
+	private static float[] t_gradient;
+
 	public void DrawShadow(IGeometry silhouette, WColor color, float sigmaX, float sigmaY, bool additive)
 	{
 		Geo.Bounds(silhouette, M3, out var min, out var max);

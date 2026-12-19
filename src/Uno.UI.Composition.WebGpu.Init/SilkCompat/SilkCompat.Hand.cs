@@ -130,6 +130,13 @@ internal static unsafe partial class Xlate
 				DawnLibrary.WriteAdapterToggles((nint)toggles, (nint)o->NextInChain);
 				o->NextInChain = (WGPUChainedStruct*)toggles;
 			}
+
+			if (DawnPreferredBackend is not WGPUBackendType.Undefined and var preferred && TryRequestAdapter(instance, o, preferred, out var found))
+			{
+				((delegate* unmanaged[Cdecl]<int, IntPtr, IntPtr, IntPtr, void>)callback)(N2O_RequestAdapterStatus((int)WGPURequestAdapterStatus.Success), found, IntPtr.Zero, userdata);
+				a.Dispose();
+				return;
+			}
 		}
 		var info = new WGPURequestAdapterCallbackInfo
 		{
@@ -140,6 +147,33 @@ internal static unsafe partial class Xlate
 		};
 		WGPU.wgpuInstanceRequestAdapter(instance, o, info);
 		a.Dispose();
+	}
+
+	// Requests an adapter of one backend and waits for the answer, which Dawn gives at once; false when there is none.
+	private static bool TryRequestAdapter(nint instance, WGPURequestAdapterOptions* options, WGPUBackendType backend, out IntPtr adapter)
+	{
+		var requested = *options;
+		requested.BackendType = backend;
+		IntPtr found = 0;
+		var info = new WGPURequestAdapterCallbackInfo
+		{
+			Mode = WGPUCallbackMode.WaitAnyOnly,
+			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPURequestAdapterStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnProbedAdapter,
+			Userdata1 = (IntPtr)(&found),
+		};
+		var wait = new WGPUFutureWaitInfo { Future = WGPU.wgpuInstanceRequestAdapter(instance, &requested, info) };
+		WGPU.wgpuInstanceWaitAny(instance, 1, &wait, 0);
+		adapter = found;
+		return found != 0;
+	}
+
+	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+	private static void OnProbedAdapter(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView message, IntPtr found, IntPtr unused)
+	{
+		if (status == WGPURequestAdapterStatus.Success)
+		{
+			*(IntPtr*)found = adapter;
+		}
 	}
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
