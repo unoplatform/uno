@@ -31,10 +31,13 @@ public partial class CoreWebView2
 	internal const string ClosedMessage = "Cannot create CoreWebView2 for Closed WebView2 element.";
 
 	private readonly Dictionary<string, string> _hostToFolderMap = new();
+	private readonly Dictionary<string, CoreWebView2HostResourceAccessKind> _hostToAccessKind = new();
 	private readonly IWebView _owner;
 
 	private bool _scrollEnabled = true;
 	private INativeWebView? _nativeWebView;
+	// Created by the template, but its browser isn't ready yet. It becomes _nativeWebView once it is.
+	private INativeWebView? _pendingNativeWebView;
 	private ISupportsWebResourceRequested? _webResourceRequestedSupport;
 	private readonly List<WebResourceRequestedFilter> _webResourceRequestedFilters = new();
 	internal long _navigationId;
@@ -110,7 +113,9 @@ public partial class CoreWebView2
 		}
 		else
 		{
-			_hostToFolderMap.Add(hostName.ToLowerInvariant(), folderPath);
+			var key = hostName.ToLowerInvariant();
+			_hostToFolderMap.Add(key, folderPath);
+			_hostToAccessKind[key] = accessKind;
 		}
 	}
 
@@ -123,6 +128,7 @@ public partial class CoreWebView2
 		else
 		{
 			_hostToFolderMap.Remove(hostName);
+			_hostToAccessKind.Remove(hostName);
 		}
 	}
 
@@ -194,7 +200,7 @@ public partial class CoreWebView2
 	/// <summary>
 	/// Whether <see cref="Close"/> can release the native WebView: there is none yet, or it can release its browser.
 	/// </summary>
-	internal bool CanClose => _nativeWebView is null or ISupportsClose;
+	internal bool CanClose => (_nativeWebView ?? _pendingNativeWebView) is null or ISupportsClose;
 
 	/// <summary>
 	/// Releases the native WebView when its WebView2 is closed. Check <see cref="CanClose"/> first.
@@ -203,9 +209,10 @@ public partial class CoreWebView2
 	{
 		Debug.Assert(CanClose, "The caller must check CanClose first, or the native WebView wouldn't be released.");
 
-		var nativeWebView = _nativeWebView;
+		var nativeWebView = _nativeWebView ?? _pendingNativeWebView;
 		_isClosed = true;
 		_nativeWebView = null;
+		_pendingNativeWebView = null;
 		DetachWebResourceRequestedSupport();
 
 		// Unlike WinUI, which completes a creation already in flight, Uno waits for the template to create the native WebView,
@@ -234,9 +241,55 @@ public partial class CoreWebView2
 		DetachWebResourceRequestedSupport();
 
 		// The new template gets its own native WebView, so release the one it replaces.
-		ReleaseNativeWebView(_nativeWebView);
-		_nativeWebView = GetNativeWebViewFromTemplate();
+		ReleaseNativeWebView(_nativeWebView ?? _pendingNativeWebView);
+		_nativeWebView = null;
+		_pendingNativeWebView = null;
+
+		var nativeWebView = GetNativeWebViewFromTemplate();
+		if (nativeWebView is ISupportsAsyncInitialization { Initialization: { IsCompletedSuccessfully: false } initialization })
+		{
+			// Navigation and settings requested meanwhile are kept, and applied once the browser is ready.
+			_pendingNativeWebView = nativeWebView;
+			_ = AttachWhenInitializedAsync(nativeWebView, initialization);
+			return;
+		}
+
+		AttachNativeWebView(nativeWebView);
+	}
+
+	private async Task AttachWhenInitializedAsync(INativeWebView nativeWebView, Task initialization)
+	{
+		try
+		{
+			await initialization;
+
+			// Otherwise it was closed or retemplated while the browser was starting, which already released it.
+			if (_pendingNativeWebView == nativeWebView)
+			{
+				_pendingNativeWebView = null;
+				AttachNativeWebView(nativeWebView);
+			}
+		}
+		catch (Exception e)
+		{
+			if (this.Log().IsEnabled(LogLevel.Error))
+			{
+				this.Log().Error("Could not create the native WebView.", e);
+			}
+
+			if (_pendingNativeWebView == nativeWebView)
+			{
+				_pendingNativeWebView = null;
+				FailInitialization(e);
+			}
+		}
+	}
+
+	private void AttachNativeWebView(INativeWebView? nativeWebView)
+	{
+		_nativeWebView = nativeWebView;
 		AttachWebResourceRequestedSupport();
+		ApplyPendingVirtualHostMappings();
 
 		// Signal that native WebView is now initialized
 		_nativeWebViewInitializedTcs.TrySetResult(true);
@@ -245,6 +298,32 @@ public partial class CoreWebView2
 		//Avoid a bug where invoke GoBack() on WebView do nothing in Android 4.4
 		UpdateFromInternalSource();
 		OnScrollEnabledChanged(_scrollEnabled);
+	}
+
+	private void FailInitialization(Exception e)
+	{
+		if (_nativeWebViewInitializedTcs.TrySetException(e))
+		{
+			// Nothing may be waiting for it; don't report the exception as unobserved.
+			_ = _nativeWebViewInitializedTcs.Task.Exception;
+		}
+	}
+
+	// Mappings set while there was no native WebView are kept for the platforms that resolve them in Uno; give them to one that does it itself.
+	private void ApplyPendingVirtualHostMappings()
+	{
+		if (_nativeWebView is not ISupportsVirtualHostMapping supportsVirtualHostMapping)
+		{
+			return;
+		}
+
+		foreach (var (hostName, folderPath) in _hostToFolderMap)
+		{
+			supportsVirtualHostMapping.SetVirtualHostNameToFolderMapping(hostName, folderPath, _hostToAccessKind[hostName]);
+		}
+
+		_hostToFolderMap.Clear();
+		_hostToAccessKind.Clear();
 	}
 
 	// WinUI's Close has no documented failure, so closing or retemplating the control doesn't fail when its browser can't be released.
@@ -452,7 +531,7 @@ public partial class CoreWebView2
 	{
 		if (_nativeWebView == null)
 		{
-			if (_owner.IsLoaded && !_isClosed)
+			if (_owner.IsLoaded && !_isClosed && _pendingNativeWebView is null)
 			{
 				_owner.Log().Warn(
 					"This WebView control instance does not have a native WebView child, " +
