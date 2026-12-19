@@ -1106,6 +1106,9 @@ namespace Microsoft.UI.Xaml
 
 		internal IDisposable RegisterPropertyChangedCallback(ExplicitPropertyChangedCallback handler)
 		{
+			// A callback on every property observes the ones whose owner defers them: its first change starts from the current value.
+			_properties?.ApplyPendingValues();
+
 			if (ReferenceEquals(handler.Target, ActualInstance))
 			{
 				_genericCallbacks = _genericCallbacks.Add(handler);
@@ -1182,6 +1185,7 @@ namespace Microsoft.UI.Xaml
 		/// </remarks>
 		internal void RegisterPropertyChangedCallbackStrong(ExplicitPropertyChangedCallback handler)
 		{
+			_properties?.ApplyPendingValues();
 			_genericCallbacks = _genericCallbacks.Add(handler);
 		}
 
@@ -2442,6 +2446,50 @@ namespace Microsoft.UI.Xaml
 		/// </summary>
 		/// <param name="resourceKey">Key for the theme used</param>
 		internal void SetLastUsedTheme(SpecializedResourceDictionary.ResourceKey? resourceKey) => _themeLastUsed = resourceKey;
+
+		/// <summary>
+		/// Whether setting the property reaches more than its metadata callback: a callback on it or on every property,
+		/// a binding on it, or a resource reference that a local value would clear.
+		/// </summary>
+		/// <remarks>Its owner may defer the value only while this is false, see <see cref="SetPendingValue"/>.</remarks>
+		internal bool HasPropertyObservers(DependencyProperty property)
+			=> _genericCallbacks.Data.Length > 0
+				|| _resourceBindings?.GetBindingsForProperty(property) is not null
+				|| _themeResources?.Get(property, DependencyPropertyValuePrecedences.Local) is not null
+				|| _properties?.PeekPropertyDetails(property) is { } details && (details.HasPropertyChangedCallbacks || details.GetBinding() is not null);
+
+		/// <summary>
+		/// Marks the local value of the property as out of date: the owner, an <see cref="IPendingPropertyValueSource"/>,
+		/// supplies the current one when anything next looks the property up.
+		/// </summary>
+		internal void SetPendingValue(DependencyProperty property)
+		{
+			Debug.Assert(this is IPendingPropertyValueSource);
+			Properties.SetPendingValue(property);
+		}
+
+		internal void ClearPendingValue(DependencyProperty property)
+		{
+			if (_properties?.PeekPropertyDetails(property) is { HasPendingValue: true } details)
+			{
+				details.HasPendingValue = false;
+			}
+		}
+
+		// Writes the deferred local value without raising a change: its owner defers it only while nothing observes it, and
+		// has already done what its own changed callback would do. That callback still runs, once per deferred value: for
+		// TextBlock.Text it invalidates measure again, so a read of Text can queue one more layout pass, even during layout.
+		internal void ApplyPendingValue(DependencyPropertyDetails details)
+		{
+			var source = (IPendingPropertyValueSource)this;
+			if (!source.CanSupplyPendingValue)
+			{
+				return;
+			}
+
+			details.HasPendingValue = false;
+			SetValueInternal(source.GetPendingValue(details.Property), DependencyPropertyValuePrecedences.Local, details);
+		}
 
 		internal IEnumerable<ResourceBinding> GetResourceBindingsForProperty(DependencyProperty dependencyProperty)
 			=> _resourceBindings?.GetBindingsForProperty(dependencyProperty)
