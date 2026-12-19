@@ -1115,13 +1115,26 @@ namespace Microsoft.UI.Xaml.Controls
 					var container = ItemsPanelRoot.Children[index];
 					LocalCleanupContainer(container);
 
-					ItemsPanelRoot.Children[index] = (UIElement)LocalCreateContainer(index);
+					// Not the indexer: it rejects an item that is its own container being set to itself.
+					ItemsPanelRoot.Children.RemoveAt(index);
+					ItemsPanelRoot.Children.Insert(index, (UIElement)LocalCreateContainer(index));
 					RequestLayoutPartial();
 					return;
 				}
 			}
 
 			// Generic implementation when fast paths cannot be used (e.g. when the ItemsSource is assigned)
+
+			// An element item has one parent: the containers about to be replaced let go of it before new ones take it.
+			HashSet<UIElement> released = null;
+			foreach (var child in ItemsPanelRoot.Children)
+			{
+				if (child is ContentControl { IsOwnContainer: false, Content: UIElement } or ContentPresenter { IsOwnContainer: false, Content: UIElement })
+				{
+					LocalCleanupContainer(child);
+					(released ??= new()).Add(child);
+				}
+			}
 
 			var containers =
 				(GetItems() ?? Enumerable.Empty<object>())
@@ -1132,7 +1145,10 @@ namespace Microsoft.UI.Xaml.Controls
 
 			foreach (var removed in results.Removed)
 			{
-				LocalCleanupContainer(removed);
+				if (released?.Contains(removed) != true)
+				{
+					LocalCleanupContainer(removed);
+				}
 			}
 
 			RequestLayoutPartial();
@@ -1289,11 +1305,23 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				else
 				{
-					container.SetBindingInternal(contentProperty, new Binding
+					try
 					{
-						Path = displayMemberPath,
-						Source = item
-					});
+						container.SetBindingInternal(contentProperty, new Binding
+						{
+							Path = displayMemberPath,
+							Source = item
+						});
+					}
+					catch (ArgumentException error) when (UIElement.IsAlreadyChildError(error))
+					{
+						// Uno specific: the path points at an element that already has a parent (WinUI shows the value
+						// through a template and never places the element). The container stays empty; the others go on.
+						if (this.Log().IsEnabled(LogLevel.Error))
+						{
+							this.Log().LogError($"Failed to show [{displayMemberPath}] of an item ({error.Message})", error);
+						}
+					}
 
 					container.SetValue(ItemHasManualBindingExpressionProperty, true);
 				}

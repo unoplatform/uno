@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -40,12 +38,122 @@ namespace Microsoft.UI.Xaml
 		// Lets VisualTreeHelper index _children directly while no x:Load placeholder is in it (nearly always).
 		internal int _elementStubChildrenCount;
 
-		// A child added again to the parent it already has is listed twice (WinUI throws); removals from that parent then
-		// keep finding the first entry. Rare, so kept outside the element: null unless it ever happened.
-		private static ConditionalWeakTable<UIElement, object> _parentsWithDuplicateChildren;
-		private static readonly object _duplicateChildrenMarker = new();
+		// The element that lists this one as a child: only AddChild parents an element's visual to another's, so a null
+		// visual parent answers with one read. A collected parent's visual lets go of this one (as WinUI's collection
+		// destructor clears its children's association).
+		internal UIElement GetParentElement()
+		{
+			if (_visual?.Parent is not { } parentVisual)
+			{
+				return null;
+			}
 
-		private bool MayHaveDuplicateChildren => _parentsWithDuplicateChildren?.TryGetValue(this, out _) == true;
+			if (parentVisual.Owner is { } owner)
+			{
+				if (owner.Target is UIElement parent)
+				{
+					return parent;
+				}
+
+				if (!owner.IsAlive)
+				{
+					parentVisual.Children.Remove(_visual);
+				}
+			}
+
+			return null;
+		}
+
+		internal void RemoveFromParentElement() => GetParentElement()?.RemoveChild(this);
+
+		// Throws as WinUI's CDOCollection::PreAddToCollection does when another element lists the child; WinUI's indexer
+		// reaches it too, as its SetAt inserts the new element before it removes the old one. An old parent outside the
+		// live tree lets go instead (Uno doesn't depend on GC timing), unless an ItemsControl still lists the child.
+		// An insert index out of range is reported as such (WinUI checks it first, PresentationFrameworkCollection::InsertAt).
+		// WinUI reports this as a COMException with HRESULT 0x800F1000; Uno throws InvalidOperationException with it.
+		internal static void EnsureCanBeChild(UIElement child, bool indexInRange = true)
+		{
+			if (KeepsParent(child, owner: null, indexInRange))
+			{
+				throw new InvalidOperationException(AlreadyChildMessage) { HResult = unchecked((int)0x800F1000) };
+			}
+		}
+
+		// The same rule for a content property (CDependencyObject::VerifyCanAssociate), which WinUI reports as E_INVALIDARG.
+		internal static void EnsureCanBeContent(UIElement child, DependencyObject owner)
+		{
+			if (KeepsParent(child, owner))
+			{
+				throw new ArgumentException(AlreadyChildMessage, "value") { Data = { [AlreadyChildKey] = true } };
+			}
+		}
+
+		internal static bool IsAlreadyChildError(Exception error) => error is ArgumentException && error.Data.Contains(AlreadyChildKey);
+
+		// For a control that hands content to a part of its template while the template is applied. An element that another
+		// element lists moves to the part when the control takes it (as WinUI's ScrollViewer and AppBarButton do, measured);
+		// otherwise it stays where it is and the error is logged, as a template binding applied with the template does.
+		internal static void SetTemplatePartValue(DependencyObject part, DependencyProperty property, object value, bool takesElement = false)
+		{
+			if (takesElement && value is UIElement element && element.GetParentElement() is { } parent && !ReferenceEquals(parent, part))
+			{
+				element.RemoveFromParentElement();
+			}
+
+			try
+			{
+				part.SetValue(property, value);
+			}
+			catch (ArgumentException error) when (IsAlreadyChildError(error))
+			{
+				if (_log.IsEnabled(LogLevel.Error))
+				{
+					_log.Error($"Failed to set [{property.Name}] on [{part.GetType()}] while its template is applied ({error.Message})", error);
+				}
+			}
+		}
+
+		private const string AlreadyChildMessage = "Element is already the child of another element.";
+
+		// Marks the exception, so that bindings tell it from other errors.
+		private static readonly object AlreadyChildKey = new();
+
+		private static bool KeepsParent(UIElement child, DependencyObject owner, bool indexInRange = true)
+		{
+			if (child?._visual?.Parent is null || child.GetParentElement() is not { } parent || ReferenceEquals(parent, owner))
+			{
+				return false;
+			}
+
+			// Before an old parent lets go below, so that nothing moves.
+			if (!indexInRange)
+			{
+				throw new ArgumentOutOfRangeException("index");
+			}
+
+			// A list that still lists the element would claim it back when it regenerates its containers.
+			if (!parent.IsActiveInVisualTree && !IsListedByItemsControl(child, parent))
+			{
+				parent.RemoveChild(child);
+				return false;
+			}
+
+			return true;
+		}
+
+		// Whether the ItemsControl whose items host holds the element (as its own container, or within one) lists it.
+		private static bool IsListedByItemsControl(UIElement child, UIElement parent)
+		{
+			for (var current = parent; current is not null; current = current.GetParentElement())
+			{
+				if (current is Panel { IsItemsHost: true } host)
+				{
+					return host.ItemsOwner is { } owner && owner.IndexFromItem(child) >= 0;
+				}
+			}
+
+			return false;
+		}
 
 		// Even if this a concept of FrameworkElement, the loaded state is handled by the UIElement in order to avoid
 		// to cast to FrameworkElement each time a child is added or removed.

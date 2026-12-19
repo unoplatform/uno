@@ -28,6 +28,8 @@ namespace Microsoft.UI.Xaml.Data
 		private readonly bool _isElementNameSource;
 		private readonly ElementNameSubject _elementNameSubject;
 		private bool _isBindingSuspended;
+		private bool _isApplyingBinding;
+		private bool _isApplyingExplicitSource;
 		private ValueGetterHandler _valueGetter;
 		private ValueSetterHandler _valueSetter;
 
@@ -209,8 +211,26 @@ namespace Microsoft.UI.Xaml.Data
 			}
 
 			ApplyTemplateBindingParent();
-			ApplyExplicitSource();
-			ApplyElementName();
+
+			if (_isElementNameSource || ExplicitSource != null && !_isCompiledSource)
+			{
+				ApplyExplicitSourceForSetBinding();
+			}
+		}
+
+		// Only bindings with an explicit Source or an ElementName get here, so the finally costs the others nothing.
+		private void ApplyExplicitSourceForSetBinding()
+		{
+			_isApplyingExplicitSource = true;
+			try
+			{
+				ApplyExplicitSource();
+				ApplyElementName();
+			}
+			finally
+			{
+				_isApplyingExplicitSource = false;
+			}
 		}
 
 		private ManagedWeakReference GetWeakTemplatedParent()
@@ -661,6 +681,9 @@ namespace Microsoft.UI.Xaml.Data
 			var weakDataContext = GetWeakDataContext();
 			if (weakDataContext?.IsAlive ?? false)
 			{
+				var wasApplyingBinding = _isApplyingBinding;
+				_isApplyingBinding = true;
+
 				// Dispose the subscription first, otherwise the previous
 				// registration may receive the new datacontext value.
 				_subscription.Disposable = null;
@@ -696,6 +719,8 @@ namespace Microsoft.UI.Xaml.Data
 					_bindingPath.SetWeakDataContext(weakDataContext);
 					_subscription.Disposable = new DisposableAction(() => _bindingPath.Expression = null);
 				}
+
+				_isApplyingBinding = wasApplyingBinding;
 			}
 			else
 			{
@@ -725,6 +750,16 @@ namespace Microsoft.UI.Xaml.Data
 
 			_isBindingSuspended = false;
 		}
+
+		// A target that rejects an element that already has a parent fails the caller, as on WinUI (measured): SetBinding
+		// with an explicit Source or a resolved ElementName, and an update from the source (a templated parent's property,
+		// a PropertyChanged event). Applying the binding for a template or a data context logs it, as other binding errors.
+		// _isApplyingBinding is restored without a finally (hot path), so nothing that can throw is left inside its scope
+		// with an effect: the path catches getter errors and SetTargetValueSafe setter errors; the error surfaced there fails
+		// SetBinding, which drops the expression; an x:Bind selector's failing fallback leaves it on an expression that logs
+		// every error anyway. The branch without a source, whose fallback set can throw anything, doesn't set it.
+		private bool SurfacesError(Exception error)
+			=> UIElement.IsAlreadyChildError(error) && (_isApplyingExplicitSource || !_isApplyingBinding);
 
 		internal void OnValueChanged(object o)
 		{
@@ -870,6 +905,18 @@ namespace Microsoft.UI.Xaml.Data
 				}
 				catch (Exception e)
 				{
+					if (SurfacesError(e))
+					{
+						_IsCurrentlyPushing = false;
+						if (_isApplyingExplicitSource)
+						{
+							// SetBinding fails, so this expression is never stored: let go of its source.
+							Dispose();
+						}
+
+						throw;
+					}
+
 					if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Error))
 					{
 						this.Log().Error("Failed to apply binding to property [{0}] on [{1}] ({2})".InvariantCultureFormat(TargetPropertyDetails, _targetOwnerType, e.Message), e);
