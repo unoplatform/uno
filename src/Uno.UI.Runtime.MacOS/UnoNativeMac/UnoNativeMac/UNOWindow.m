@@ -501,6 +501,13 @@ bool uno_window_resize(NSWindow *window, double width, double height)
     return result;
 }
 
+void uno_window_get_content_size(NSWindow *window, double *width, double *height)
+{
+    CGSize size = [window contentRectForFrameRect:window.frame].size;
+    *width = size.width;
+    *height = size.height;
+}
+
 void uno_window_set_min_size(NSWindow *window, double width, double height)
 {
 #if DEBUG
@@ -1994,6 +2001,10 @@ NSOperatingSystemVersion _osVersion;
 }
 
 - (void) zoom:(id) sender {
+    // a vetoed zoom (e.g. maximizing is disabled) must not stage the presenter state
+    if (![self windowShouldZoom:self toFrame:self.frame]) {
+        return;
+    }
     // this call is a toggle
     self.overlappedPresenterState = self.isZoomed ? OverlappedPresenterStateRestored : OverlappedPresenterStateMaximized;
     [super zoom:sender];
