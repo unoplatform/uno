@@ -85,6 +85,15 @@ namespace Microsoft.UI.Xaml.Controls
 			get => _selection;
 			set
 			{
+#if __SKIA__
+				// Hit-tests read the layout, which only the next measure rebuilds after a text change: keep the selection
+				// inside the current text, whatever layout it came from. A TextBox manages its own display block's selection.
+				if (OwningTextBox is null)
+#endif
+				{
+					value = new Range(Math.Min(value.start, Text.Length), Math.Min(value.end, Text.Length));
+				}
+
 				if (_selection != value)
 				{
 					_selection = value;
@@ -368,6 +377,10 @@ namespace Microsoft.UI.Xaml.Controls
 #endif
 			{
 				// On skia, we don't want to set the selection here in case TextBox is managing the selection.
+				// A drag in progress belongs to the previous text: end it. WinUI does so for Text; for an Inlines or Run change it
+				// keeps extending from offset 0.
+				_isPressed = false;
+				_selectionOnPointerPressed = default;
 				Selection = new Range(0, 0);
 			}
 
