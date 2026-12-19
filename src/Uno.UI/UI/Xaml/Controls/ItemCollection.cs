@@ -151,7 +151,19 @@ namespace Microsoft.UI.Xaml.Controls
 			set
 			{
 				ThrowIfItemsSourceSet();
+				var oldItem = _inner[index];
 				_inner[index] = value;
+				try
+				{
+					(VectorChanged, _untypedVectorChanged).TryRaiseChanged(this, index, oldItem, value);
+				}
+				catch (InvalidOperationException)
+				{
+					// The owning ItemsControl refused the item (an element already shown at another index): like WinUI, nothing changes.
+					// It's the first subscriber, so no other handler has seen the new item; other exceptions keep it set.
+					_inner[index] = oldItem;
+					throw;
+				}
 			}
 		}
 

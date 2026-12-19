@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Specialized;
 using System.Linq;
 using Windows.Foundation.Collections;
 
@@ -49,6 +50,24 @@ namespace Uno.UI.Extensions
 			}
 
 			var args = new VectorChangedEventArgs(CollectionChange.ItemChanged, (uint)index);
+			handlers.generic?.Invoke(owner, args);
+			handlers.untyped?.Invoke(owner, args);
+		}
+
+		/// <summary>
+		/// Raises ItemChanged with the replaced and new items, which collection-change consumers such as the automation peer read.
+		/// </summary>
+		public static void TryRaiseChanged(this (VectorChangedEventHandler<object> generic, VectorChangedEventHandler untyped) handlers, IObservableVector<object> owner, int index, object oldItem, object newItem)
+		{
+			if (handlers == default)
+			{
+				return;
+			}
+
+			var args = new VectorChangedEventArgs(
+				new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, newItem, oldItem, index),
+				CollectionChange.ItemChanged,
+				(uint)index);
 			handlers.generic?.Invoke(owner, args);
 			handlers.untyped?.Invoke(owner, args);
 		}
