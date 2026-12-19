@@ -724,11 +724,28 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	protected virtual void OnContentChanged(object oldValue, object newValue)
 	{
+		DataTemplate resolvedTemplate = null;
+		var isTemplateResolved = false;
+		var contentTemplate = ContentTemplate;
+		var contentTemplateSelector = ContentTemplateSelector;
+
 		if (oldValue is View || newValue is View)
 		{
 			// Make sure not to reuse the previous Content as a ContentTemplateRoot (i.e., in case there's no data template)
 			// If setting Content to a new View, recreate the template
 			ContentTemplateRoot = null;
+		}
+		else if (ContentTemplateRoot is not null)
+		{
+			// WinUI drops the outgoing template child (CContentPresenter::Invalidate) before the new content becomes
+			// the DataContext (CContentPresenter::ApplyTemplate), so the old tree never rebinds to the new content.
+			resolvedTemplate = ResolveContentTemplateOrPendingSelector();
+			isTemplateResolved = true;
+
+			if (!Equals(resolvedTemplate, _dataTemplateUsedLastUpdate))
+			{
+				ContentTemplateRoot = null;
+			}
 		}
 
 		// We need to overrides the local value of DataContext with Content's value here.
@@ -743,7 +760,13 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		TryRegisterNativeElement(oldValue, newValue);
 
-		SetUpdateTemplate();
+		// The DataContext change runs bindings synchronously, which can change the template inputs or set Content
+		// again, so the template resolved above is only reused if they are unchanged.
+		isTemplateResolved &= ReferenceEquals(Content, newValue)
+			&& ReferenceEquals(ContentTemplate, contentTemplate)
+			&& ReferenceEquals(ContentTemplateSelector, contentTemplateSelector);
+
+		SetUpdateTemplate(resolvedTemplate, isTemplateResolved);
 
 		// The root can be materialized before this Content matches the templated parent's (it is for
 		// ListViewItem/GridViewItem), so the report made when the root changed may have been skipped.
@@ -976,7 +999,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 	}
 
-	public void UpdateContentTemplateRoot()
+	public void UpdateContentTemplateRoot() => UpdateContentTemplateRoot(resolvedTemplate: null, isTemplateResolved: false);
+
+	/// <param name="resolvedTemplate">The template already resolved by the caller, so the selector is not run twice.</param>
+	private void UpdateContentTemplateRoot(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
 		if (Visibility == Visibility.Collapsed)
 		{
@@ -990,7 +1016,7 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 		}
 
 		//ContentTemplate/ContentTemplateSelector will only be applied to a control with no Template, normally the innermost element
-		var dataTemplate = this.ResolveContentTemplate() ?? ResolveTemplateFromPendingSelectorHookUp();
+		var dataTemplate = isTemplateResolved ? resolvedTemplate : ResolveContentTemplateOrPendingSelector();
 
 		// Subscribe to template updates so presenter can refresh when factory changes (when feature is activated)
 		if (TemplateManager.IsDataTemplateDynamicUpdateEnabled)
@@ -1033,6 +1059,10 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 		IsUsingDefaultTemplate = ContentTemplateRoot is ImplicitTextBlock;
 	}
+
+	// The template the presenter applies: its own, else the one its templated parent's selector will provide once hooked up.
+	private DataTemplate ResolveContentTemplateOrPendingSelector()
+		=> this.ResolveContentTemplate() ?? ResolveTemplateFromPendingSelectorHookUp();
 
 	/// <summary>
 	/// The templated parent's ContentTemplateSelector is hooked up during the presenter's first measure pass
@@ -1284,14 +1314,16 @@ public partial class ContentPresenter : FrameworkElement, IFrameworkTemplatePool
 
 	internal bool SuppressSetUpdateTemplate { get; set; }
 
-	internal void SetUpdateTemplate()
+	internal void SetUpdateTemplate() => SetUpdateTemplate(resolvedTemplate: null, isTemplateResolved: false);
+
+	private void SetUpdateTemplate(DataTemplate resolvedTemplate, bool isTemplateResolved)
 	{
 		if (SuppressSetUpdateTemplate)
 		{
 			return;
 		}
 
-		UpdateContentTemplateRoot();
+		UpdateContentTemplateRoot(resolvedTemplate, isTemplateResolved);
 		SetUpdateTemplatePartial();
 	}
 
