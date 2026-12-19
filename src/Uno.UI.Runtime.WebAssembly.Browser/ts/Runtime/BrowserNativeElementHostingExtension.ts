@@ -57,7 +57,8 @@ namespace Uno.UI.NativeElementHosting {
 				nativeElementHost.style.overflow = "hidden";
 				nativeElementHost.style.clipPath = "url(#unoNativeElementHostClipPath)";
 				let unoBody = document.getElementById("uno-body");
-				unoBody.appendChild(nativeElementHost);
+				// Before the second enable button, which is the app's last tab stop.
+				unoBody.insertBefore(nativeElementHost, document.getElementById("uno-enable-accessibility-end"));
 			}
 
 			return nativeElementHost;
