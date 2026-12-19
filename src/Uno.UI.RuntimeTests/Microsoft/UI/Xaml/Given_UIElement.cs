@@ -2474,6 +2474,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			target.DragStarting += (_, _) => dragStarting++;
 			target.DropCompleted += (_, _) => dropCompleted++;
 
+			using var _ = UITestHelper.ResetWindowContent();
 			await UITestHelper.Load(new Grid { Width = 400, Height = 300, Children = { target } });
 
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
@@ -2494,17 +2495,24 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			async Task Drag(int expectedCount, ulong pressFrameStep, ulong frameStep)
 			{
 				Inject(new[] { Finger.GetPress(1, origin) }, pressFrameStep);
-				await TestServices.WindowHelper.WaitFor(() => holding == expectedCount, timeoutMS: 5000, message: "The hold should be recognized");
+				try
+				{
+					await TestServices.WindowHelper.WaitFor(() => holding == expectedCount, timeoutMS: 5000, message: "The hold should be recognized");
 
-				// Injected timestamps only advance by the given offsets: carry the hold's duration to the gesture recognizer,
-				// which only starts a touch drag once the finger has rested past its hold delay.
-				Inject(Finger.GetMove(1, origin, moved, steps: 1, stepOffsetInMilliseconds: 1000), frameStep);
-				Inject(Finger.GetMove(1, moved, end, steps: 10, stepOffsetInMilliseconds: 10), frameStep);
-				await TestServices.WindowHelper.WaitFor(() => dragStarting == expectedCount, timeoutMS: 5000, message: "The drag should start");
-				await TestServices.WindowHelper.WaitForIdle();
+					// Injected timestamps only advance by the given offsets: carry the hold's duration to the gesture recognizer,
+					// which only starts a touch drag once the finger has rested past its hold delay.
+					Inject(Finger.GetMove(1, origin, moved, steps: 1, stepOffsetInMilliseconds: 1000), frameStep);
+					Inject(Finger.GetMove(1, moved, end, steps: 10, stepOffsetInMilliseconds: 10), frameStep);
+					await TestServices.WindowHelper.WaitFor(() => dragStarting == expectedCount, timeoutMS: 5000, message: "The drag should start");
+					await TestServices.WindowHelper.WaitForIdle();
+				}
+				finally
+				{
+					// The pointer is injected manually, so it must be released here even if a wait failed.
+					Inject(new[] { Finger.GetRelease(1, end) }, 0);
+				}
 
-				Inject(new[] { Finger.GetRelease(1, end) }, 0);
-				await TestServices.WindowHelper.WaitFor(() => dropCompleted == expectedCount, timeoutMS: 5000, message: $"The drag should complete (drag {expectedCount}: starting={dragStarting}, completed={dropCompleted})");
+				await TestServices.WindowHelper.WaitFor(() => dropCompleted == expectedCount, timeoutMS: 5000, message: "The drag should complete");
 			}
 
 			void Inject(System.Collections.Generic.IEnumerable<InjectedInputTouchInfo> infos, ulong frameStep)
