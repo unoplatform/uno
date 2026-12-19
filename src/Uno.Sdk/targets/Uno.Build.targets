@@ -11,6 +11,33 @@
 			Condition=" '$(SingleProject)' == 'true' AND '$(UnoSingleProject)' != 'true' " />
 	</Target>
 
+	<!--
+		The development-time packages (DevServer, Hot Design, App MCP) are only added to non-optimized
+		restores (Uno.Implicit.Packages.ProjectSystem.targets), but restore is not per-configuration:
+		obj/project.assets.json is shared, so a Debug restore followed by an optimized build that does not
+		restore (`dotnet build -c Release` with the no-restore option, or an IDE restoring for another
+		configuration) builds with them, and DevServer then fails that build with a UNOB0019 that asks
+		to remove a reference the project does not have.
+
+		In an optimized evaluation the Sdk adds none of them, so a package that is in the restored graph
+		(PkgUno_* properties) without a PackageReference to it was not asked for by the project.
+	-->
+	<Target Name="_UnoValidateDevTimePackagesRestore"
+			BeforeTargets="BeforeBuild"
+			Condition=" '$(Optimize)' == 'true' ">
+		<PropertyGroup>
+			<_UnoStaleDevTimePackages Condition=" '$(PkgUno_WinUI_DevServer)' != '' AND '@(PackageReference->WithMetadataValue('Identity', 'Uno.WinUI.DevServer'))' == '' ">$(_UnoStaleDevTimePackages);Uno.WinUI.DevServer</_UnoStaleDevTimePackages>
+			<_UnoStaleDevTimePackages Condition=" '$(PkgUno_UI_HotDesign)' != '' AND '@(PackageReference->WithMetadataValue('Identity', 'Uno.UI.HotDesign'))' == '' ">$(_UnoStaleDevTimePackages);Uno.UI.HotDesign</_UnoStaleDevTimePackages>
+			<_UnoStaleDevTimePackages Condition=" '$(PkgUno_UI_App_Mcp)' != '' AND '@(PackageReference->WithMetadataValue('Identity', 'Uno.UI.App.Mcp'))' == '' ">$(_UnoStaleDevTimePackages);Uno.UI.App.Mcp</_UnoStaleDevTimePackages>
+			<_UnoStaleDevTimePackages>$(_UnoStaleDevTimePackages.TrimStart(';').Replace(';', ', '))</_UnoStaleDevTimePackages>
+		</PropertyGroup>
+
+		<Error Code="UNOB0019"
+			HelpLink="https://aka.platform.uno/UNOB0019"
+			Condition=" '$(_UnoStaleDevTimePackages)' != '' "
+			Text="The development-time package(s) $(_UnoStaleDevTimePackages) are in '$(ProjectAssetsFile)' but this optimized/release build does not reference them, and the Uno.Sdk does not add them to optimized builds. The project was most likely restored with a non-optimized configuration (e.g. a Debug restore followed by a Release build with --no-restore). Restore again with the configuration being built, for example by building without --no-restore or by running 'dotnet restore -p:Configuration=$(Configuration)' (pass the same properties as the build). If the error persists, a referenced project or package brings them in. See https://aka.platform.uno/UNOB0019" />
+	</Target>
+
 	<!-- Uno Developers should comment this target out if they need to override UnoVersion for dev testing -->
 	<Target Name="UnoSdkVersionCheck"
 			AfterTargets="ResolveReferences"
