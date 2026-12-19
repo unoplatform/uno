@@ -1,6 +1,6 @@
 ﻿// Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
-// MUX reference AppBarButtonAutomationPeer_Partial.cpp, tag winui3/release/1.8.4
+// MUX reference AppBarButtonAutomationPeer_Partial.cpp
 
 using DirectUI;
 using Microsoft.UI.Xaml.Automation.Provider;
@@ -49,10 +49,10 @@ public partial class AppBarButtonAutomationPeer : ButtonAutomationPeer, IExpandC
 		// substitute Content for the automation name if the latter is unset -- we want to either get back
 		// the actual value of AutomationProperties.Name if it has been set, or null if it hasn't.
 
-		//UNO ONLY: ButtonBaseAutomationPeer doesn't substitue Content for automation name if it is unset
+		// Uno specific: base is ButtonBaseAutomationPeer, whose Content substitution is not ported, so this reaches FrameworkElementAutomationPeer.GetNameCore as in WinUI.
 		var returnValue = base.GetNameCore();
 
-		if (string.IsNullOrWhiteSpace(returnValue))
+		if (string.IsNullOrEmpty(returnValue))
 		{
 			var owner = GetOwningAppBarButton();
 			returnValue = owner.Label;
@@ -68,7 +68,7 @@ public partial class AppBarButtonAutomationPeer : ButtonAutomationPeer, IExpandC
 	{
 		var returnValue = base.GetAcceleratorKeyCore();
 
-		if (!string.IsNullOrWhiteSpace(returnValue))
+		if (string.IsNullOrEmpty(returnValue))
 		{
 			// If AutomationProperties.AcceleratorKey hasn't been set, then return the value of our
 			// KeyboardAcceleratorTextOverride property.
