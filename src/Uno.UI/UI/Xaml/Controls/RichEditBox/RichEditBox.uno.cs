@@ -212,6 +212,7 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				StartCaret();
 				StartImeSession();
+				UpdateCaretParagraphDirection();
 			}
 			else
 			{
@@ -393,6 +394,13 @@ namespace Microsoft.UI.Xaml.Controls
 		TextWrapping ITextBoxViewHost.TextWrapping => TextWrapping;
 
 		ContentControl? ITextBoxViewHost.ContentElement => _contentElement;
+
+		// The display block's layout reads the document, and the editor's selection is the document's.
+		bool ITextBoxViewHost.DisplayBlockHoldsNoText => true;
+
+		void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+		void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
 
 		FontFamily ITextBoxViewHost.FontFamily => _document?.IsMathMode == true
 			? new FontFamily(global::Microsoft.UI.Text.RichEditTextDocument.MathRenderingFontFamilyName)
