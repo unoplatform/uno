@@ -583,7 +583,7 @@ namespace Uno.Xaml
 								throw new XamlParseException(
 									string.Format(
 										CultureInfo.InvariantCulture,
-										"Member '{0}' is set more than once on this element (by '{1}' and '{2}').",
+										"The property '{0}' is set more than once (by '{1}' and '{2}').",
 										r.LocalName,
 										previousAttributeName,
 										r.Name),

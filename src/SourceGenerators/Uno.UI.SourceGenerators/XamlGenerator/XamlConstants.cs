@@ -104,6 +104,7 @@ namespace Uno.UI.SourceGenerators.XamlGenerator
 			public const string UIElement = UnoXamlNamespace + ".UIElement";
 			public const string Style = BaseXamlNamespace + ".Style";
 			public const string ResourceDictionary = BaseXamlNamespace + ".ResourceDictionary";
+			public const string FrameworkTemplate = BaseXamlNamespace + ".FrameworkTemplate";
 			public const string ElementStub = BaseXamlNamespace + ".ElementStub";
 			public const string ContentPresenter = Namespaces.Controls + ".ContentPresenter";
 			public const string Markup = BaseXamlNamespace + ".Markup";
