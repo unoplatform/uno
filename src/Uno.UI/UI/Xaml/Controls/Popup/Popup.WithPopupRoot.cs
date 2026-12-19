@@ -27,7 +27,8 @@ public partial class Popup
 
 		if (newChild != null)
 		{
-			PopupPanel.Children.Add(newChild);
+			// Child is a content property: an element that has a parent moves here, rather than being rejected as by Children.
+			PopupPanel.AddChild(newChild);
 		}
 	}
 
@@ -99,7 +100,7 @@ public partial class Popup
 			{
 				if (Child != null)
 				{
-					newPanel.Children.Add(Child);
+					newPanel.AddChild(Child);
 				}
 				newPanel.Background = GetPanelBackground();
 			}
