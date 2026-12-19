@@ -372,6 +372,11 @@ namespace Microsoft.UI.Xaml.Controls
 								SelectedIndex = -1;
 							}
 						}
+						else if (SelectedIndex == index && !Equals(SelectedItem, item))
+						{
+							// The selected item was replaced by one that arrives selected: the index stays, the item changes.
+							SelectedItem = item;
+						}
 						else
 						{
 							SelectedIndex = index;
@@ -1256,6 +1261,7 @@ namespace Microsoft.UI.Xaml.Controls
 					}
 
 					ReplaceItems(args.NewStartingIndex, args.NewItems.Count, section);
+					UnselectReplacedItems(args.OldItems);
 
 					break;
 				case NotifyCollectionChangedAction.Move:
@@ -1625,6 +1631,45 @@ namespace Microsoft.UI.Xaml.Controls
 		partial void RemoveGroupItems(int groupIndex, int groupCount);
 
 		/// <summary>
+		/// In a multi-selection, unselects the replaced items, which are no longer in the list, and keeps the rest selected.
+		/// </summary>
+		private void UnselectReplacedItems(IList oldItems)
+		{
+			if (!IsSelectionMultiple || oldItems is null)
+			{
+				return;
+			}
+
+			var removed = oldItems.Cast<object>().Where(SelectedItems.Contains).ToObjectArray();
+			if (removed.Length == 0)
+			{
+				return;
+			}
+
+			var items = GetItems();
+			try
+			{
+				_modifyingSelectionInternally = true;
+				_isUpdatingSelection = true;
+				foreach (var item in removed)
+				{
+					SelectedItems.Remove(item);
+				}
+
+				var itemIndex = SelectedItems.Select(item => (int?)items.IndexOf(item)).FirstOrDefault(index => index > -1);
+				SelectedItem = itemIndex is { } index ? items.ElementAt(index) : null;
+				SelectedIndex = itemIndex ?? -1;
+			}
+			finally
+			{
+				_modifyingSelectionInternally = false;
+				_isUpdatingSelection = false;
+			}
+
+			InvokeSelectionChanged(removed, Array.Empty<object>());
+		}
+
+		/// <summary>
 		/// Carry out collection Replace action. We just rebind the existing item, rather than calling the native replace method, to minimize 'flicker' when the item is nearly the same. 
 		/// </summary>
 		private void ReplaceItems(int firstItem, int count, int section)
@@ -1633,12 +1678,19 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				var unoIndexPath = Uno.UI.IndexPath.FromRowSection(firstItem + i, section);
 				var flatIndex = GetIndexFromIndexPath(unoIndexPath);
-				var container = ContainerFromIndex(flatIndex);
-				if (container != null)
+				var container = MaterializedContainers.FirstOrDefault(c => (int)c.GetValue(IndexForItemContainerProperty) == flatIndex);
+				if (container is UIElement { IsGeneratedContainer: false } || (container != null && IsItemItsOwnContainer(ItemFromIndex(flatIndex))))
 				{
-					{
-						PrepareContainerForIndex(container, flatIndex);
-					}
+					// The old or the new item is its own container, so the element in the panel changes: swap it like a
+					// remove and an insert, rather than re-preparing the old element for the new item.
+					container.SetValue(IndexForItemContainerProperty, IntBoxes.NegativeOne);
+					RemoveItems(unoIndexPath.Row, 1, section);
+					AddItems(unoIndexPath.Row, 1, section);
+					CleanUpContainer(container);
+				}
+				else if (container != null)
+				{
+					PrepareContainerForIndex(container, flatIndex);
 				}
 				else
 				{
