@@ -114,6 +114,7 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 		_configureTimer.Tick += (_, _) =>
 		{
 			_configureTimer.Stop();
+			Interlocked.Exchange(ref _lastConfigureTime, _stopwatch.ElapsedMilliseconds);
 			_configureScheduled = 0;
 			_configureCallback();
 		};
@@ -780,20 +781,21 @@ internal partial class X11XamlRootHost : IXamlRootHost, IAccessibilityOwner
 	{
 		if (Interlocked.Exchange(ref _configureScheduled, 1) == 0)
 		{
-			// Don't use ticks, which seem to mess things up for some reason
 			var now = _stopwatch.ElapsedMilliseconds;
-			var delta = now - Interlocked.Exchange(ref _lastConfigureTime, now);
-			if (delta > TimeSpan.FromSeconds(1.0 / X11ApplicationHost.RenderFrameRate).TotalMilliseconds)
+			var delta = now - Interlocked.Read(ref _lastConfigureTime);
+			var frameIntervalMs = 1000.0 / X11ApplicationHost.RenderFrameRate;
+			if (delta > frameIntervalMs)
 			{
 				QueueAction(this, () =>
 				{
+					Interlocked.Exchange(ref _lastConfigureTime, _stopwatch.ElapsedMilliseconds);
 					_configureScheduled = 0;
 					_configureCallback();
 				});
 			}
 			else
 			{
-				_configureTimer.Interval = TimeSpan.FromTicks(delta);
+				_configureTimer.Interval = X11ConfigureThrottle.GetRemainingFrameInterval(frameIntervalMs, delta);
 				_configureTimer.Start();
 			}
 		}
