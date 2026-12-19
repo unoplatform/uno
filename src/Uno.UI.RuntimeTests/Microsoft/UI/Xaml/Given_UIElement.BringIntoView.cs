@@ -41,5 +41,31 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 				TestServices.WindowHelper.WindowContent = null;
 			}
 		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_StartBringIntoView_Then_Event_Is_Raised_Asynchronously()
+		{
+			try
+			{
+				var element = new Border { Width = 50, Height = 50 };
+				var scrollViewer = new ScrollViewer { Height = 100, Content = new StackPanel { Children = { element } } };
+				await UITestHelper.Load(scrollViewer);
+
+				var raisedCount = 0;
+				element.BringIntoViewRequested += (_, _) => raisedCount++;
+
+				element.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+
+				// WinUI's CUIElement::RaiseRequestBringIntoViewEvent queues the event, so ported code (ItemsView, #27208) relies on it running after StartBringIntoView returns.
+				Assert.AreEqual(0, raisedCount);
+
+				await TestServices.WindowHelper.WaitFor(() => raisedCount == 1, timeoutMS: 2000, message: "BringIntoViewRequested was not raised.");
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
 	}
 }
