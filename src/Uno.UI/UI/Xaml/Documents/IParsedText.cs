@@ -2,8 +2,6 @@
 using Windows.Foundation;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Media;
-using Uno.UI.Composition.Drawing;
-using Windows.UI;
 
 namespace Microsoft.UI.Xaml.Documents;
 
@@ -36,6 +34,10 @@ internal interface IParsedText
 
 	internal (int start, int length, bool firstLine, bool lastLine, int lineIndex) GetLineAt(int index);
 
+	// Whether laying the same text out at another available size would give this exact layout. A layout that can't
+	// tell is laid out again whenever the size differs.
+	bool IsLayoutValidFor(Size availableSize) => false;
+
 	bool IsBaseDirectionRightToLeft { get; }
 
 	// Distance from the top of the first line to its baseline. Used to surface RichTextBlock/
@@ -43,9 +45,12 @@ internal interface IParsedText
 	float FirstLineBaseline { get; }
 
 	/// <summary>
-	/// Draws the spell-check squiggles laid out by the last <see cref="Draw"/>, in the text's own coordinates.
-	/// <see cref="Draw"/> leaves them out: they sit below the line box, where the text's own clip would cut them, so the
-	/// owning TextBox draws them in a layer of its own.
+	/// Adds the spell-check squiggles of the visual lines from <paramref name="firstLine"/> on, at most
+	/// <paramref name="lineCount"/> of them, in the text's own coordinates. <see cref="Draw"/> leaves them out: they sit
+	/// below the line box, where the text's own clip would cut them, so the owning TextBox draws them in a layer of its own.
 	/// </summary>
-	void DrawSpellCheckSquiggles(IDrawingSession session, Color color);
+	void AddSpellCheckSquiggles(List<SpellCheckSquiggle> squiggles, int firstLine, int lineCount);
+
+	/// <summary>Whether this layout has any misspelled word, so any squiggle.</summary>
+	bool HasSpellCheckSquiggles { get; }
 }
