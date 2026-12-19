@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.Versioning;
 using System.Xml.Linq;
 using AwesomeAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Uno.UI.DevServer.Cli.Helpers;
 
 namespace Uno.UI.DevServer.Cli.Tests;
@@ -374,5 +375,111 @@ public class Given_UnoToolsLocator
 		var project = XDocument.Parse(UnoToolsLocator.GetInstallerProjectContents("Uno.Sdk", "1.0.0"));
 
 		project.Descendants("TargetFramework").Single().Value.Should().Be(toolTfm);
+	}
+
+	[TestMethod]
+	public void When_Building_Installer_Project_Then_The_Version_Stays_In_The_Sdk_Attribute()
+	{
+		var project = XDocument.Parse(UnoToolsLocator.GetInstallerProjectContents("Uno.Sdk", "1.0.0\"><Import Project=\"x.targets\" /><a b=\""));
+
+		project.Root!.Attribute("Sdk")!.Value.Should().Be("Uno.Sdk/1.0.0\"><Import Project=\"x.targets\" /><a b=\"");
+		project.Descendants("Import").Should().BeEmpty();
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Description("The host and the settings app come from the version the workspace resolved to, else from the folder's global.json")]
+	public async Task When_Resolving_Executables_Then_The_Workspace_Version_Wins_Over_The_Folder()
+	{
+		using var fixture = new PackagesFixture();
+		var fromGlobalJson = fixture.AddSdk("0.0.1-uno-cli-tests.1");
+		var fromWorkspace = fixture.AddSdk("0.0.1-uno-cli-tests.2");
+		File.WriteAllText(Path.Join(fixture.WorkDirectory, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"0.0.1-uno-cli-tests.1"}}""");
+		var locator = fixture.CreateLocator();
+		var workspace = new WorkspaceResolution
+		{
+			RequestedWorkingDirectory = fixture.WorkDirectory,
+			EffectiveWorkspaceDirectory = fixture.WorkDirectory,
+			ResolutionKind = WorkspaceResolutionKind.CurrentDirectory,
+			UnoSdkPackage = "Uno.Sdk",
+			UnoSdkVersion = "0.0.1-uno-cli-tests.2",
+		};
+
+		(await locator.ResolveHostExecutableAsync(fixture.WorkDirectory))!.HostPath.Should().StartWith(fromGlobalJson.DevServer);
+		(await locator.ResolveHostExecutableAsync(fixture.WorkDirectory, workspace))!.HostPath.Should().StartWith(fromWorkspace.DevServer);
+		(await locator.ResolveSettingsExecutableAsync(fixture.WorkDirectory)).Should().StartWith(fromGlobalJson.Settings);
+		(await locator.ResolveSettingsExecutableAsync(fixture.WorkDirectory, workspace)).Should().StartWith(fromWorkspace.Settings);
+	}
+
+	[TestMethod]
+	[DoNotParallelize]
+	[Description("Discovery of a folder with no workspace uses global.json, and says what it checked when there is none")]
+	public async Task When_Discovering_A_Bare_Folder_Then_GlobalJson_Gives_The_Version()
+	{
+		using var fixture = new PackagesFixture();
+		fixture.AddSdk("0.0.1-uno-cli-tests.1");
+		var locator = fixture.CreateLocator();
+
+		var without = await locator.DiscoverAsync(fixture.WorkDirectory);
+		File.WriteAllText(Path.Join(fixture.WorkDirectory, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"0.0.1-uno-cli-tests.1"}}""");
+		var with = await locator.DiscoverAsync(fixture.WorkDirectory);
+
+		without.UnoSdkVersion.Should().BeNull();
+		without.UnoSdkError.Should().Contain("no global.json was found");
+		without.Errors.Should().Contain(without.UnoSdkError!);
+		with.UnoSdkVersion.Should().Be("0.0.1-uno-cli-tests.1");
+		with.UnoSdkSource.Should().Be("global.json");
+		with.UnoSdkError.Should().BeNull();
+		with.HostPath.Should().NotBeNull();
+	}
+
+	/// <summary>A folder, and a NuGet cache with fake Uno.Sdk versions, each with its own DevServer and settings packages.</summary>
+	private sealed class PackagesFixture : IDisposable
+	{
+		private readonly string _root = Path.Join(Path.GetTempPath(), $"uno-tests-packages-{Guid.NewGuid():N}");
+		private readonly string? _previousPackages = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+
+		public PackagesFixture()
+		{
+			Directory.CreateDirectory(WorkDirectory);
+			Environment.SetEnvironmentVariable("NUGET_PACKAGES", Path.Join(_root, "packages"));
+		}
+
+		public string WorkDirectory => Path.Join(_root, "work");
+
+		public UnoToolsLocator CreateLocator()
+			=> new(NullLogger<UnoToolsLocator>.Instance, unoSdkResolver: new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null));
+
+		public (string DevServer, string Settings) AddSdk(string version)
+		{
+			Write(GetPackage("uno.sdk", version), "targets/netstandard2.0/packages.json",
+				$$"""[{"group":"Tools","version":"{{version}}","packages":["Uno.WinUI.DevServer","uno.settings.devserver"]}]""");
+
+			// One folder per runtime the .NET SDK running the test may have.
+			var devServer = GetPackage("uno.winui.devserver", version);
+			for (var major = 9; major <= Environment.Version.Major + 2; major++)
+			{
+				Write(devServer, $"tools/rc/host/net{major}.0/Uno.UI.RemoteControl.Host.dll", "stub");
+			}
+
+			var settings = GetPackage("uno.settings.devserver", version);
+			Write(settings, "tools/manager/Uno.Settings.dll", "stub");
+			return (devServer, settings);
+		}
+
+		public void Dispose()
+		{
+			Environment.SetEnvironmentVariable("NUGET_PACKAGES", _previousPackages);
+			Directory.Delete(_root, recursive: true);
+		}
+
+		private string GetPackage(string id, string version) => Path.Join(_root, "packages", id, version);
+
+		private static void Write(string package, string relativePath, string content)
+		{
+			var path = Path.Join(package, relativePath);
+			Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+			File.WriteAllText(path, content);
+		}
 	}
 }

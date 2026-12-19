@@ -59,7 +59,7 @@ These tools give "eyes" and "hands" to Agents in order to validate their assumpt
 The following tools are always available, even before the app connects:
 
 - `uno_health`, used to get the health status of the DevServer MCP bridge, including connection state, tool count, discovered solutions, and any issues detected during startup
-- `uno_app_select_solution`, used to choose the Uno solution the DevServer serves: any local `.sln`/`.slnx` whose nearest `global.json` declares the Uno SDK, inside or outside the workspace. The selection stays in place until another one is made.
+- `uno_app_select_solution`, used to choose the Uno solution the DevServer serves: any local `.sln`/`.slnx` with an Uno.Sdk version, set in its projects or in the nearest `global.json`, inside or outside the workspace. The selection stays in place until another one is made.
 
 The Community license MCP app tools are:
 
@@ -216,7 +216,7 @@ The App MCP can use [MCP roots](https://modelcontextprotocol.io/docs/concepts/ro
 - They never replace a solution selected explicitly, nor a workspace whose DevServer runs or failed.
 - The first root on a local drive is used; roots on a network share are ignored.
 
-To choose the solution, call the `uno_app_select_solution` tool with the absolute path of any `.sln`/`.slnx` on a local drive whose nearest `global.json` declares the Uno SDK (inside or outside the workspace), or start the MCP server with `--solution <path>`. Not all agents support roots:
+To choose the solution, call the `uno_app_select_solution` tool with the absolute path of any `.sln`/`.slnx` on a local drive with an Uno.Sdk version, set in its projects or in the nearest `global.json` (inside or outside the workspace), or start the MCP server with `--solution <path>`. Not all agents support roots:
 
 | Agent | Roots Support |
 |-------|:------------:|

@@ -526,6 +526,33 @@ public class Given_CliManager
 	}
 
 	[TestMethod]
+	[Description("The remediation fits each warning: passing another --solution doesn't fix a pin that loses")]
+	public async Task HealthJson_PinAndSolutionWarnings_HaveTheirOwnRemediation()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			File.WriteAllText(Path.Join(directory, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.5.0"}}""");
+			CreateSolution(directory, ("App", AppProject("Uno.Sdk/6.6.0-dev.1")));
+
+			var (_, root) = await RunJsonAsync(["health", "--solution", Path.Join(directory, "Missing.sln"), "--solution-dir", directory, "--json"]);
+
+			GetRemediation("which is the version it builds with").Should().Contain("same Uno.Sdk version").And.NotContain("--solution");
+			GetRemediation(CliManager.IgnoredSolutionOutcome).Should().Contain("leave --solution out");
+
+			string? GetRemediation(string message)
+				=> root.GetProperty("issues").EnumerateArray()
+					.Single(issue => issue.GetProperty("message").GetString()!.Contains(message, StringComparison.Ordinal))
+					.GetProperty("remediation").GetString();
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
 	[Description("--solution without a value is a usage error")]
 	public void ParseSolutionArgument_WhenValueIsMissing_Fails()
 	{
@@ -544,6 +571,155 @@ public class Given_CliManager
 
 		result.Success.Should().BeFalse();
 		result.Error.Should().Contain("local path");
+	}
+
+	[TestMethod]
+	[Description("start reports why the solution has no usable Uno.Sdk version, instead of starting with the one the folder's global.json gives")]
+	public async Task Start_WhenTheAppsDisagree_FailsWithTheReason()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			File.WriteAllText(Path.Join(directory, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.5.0"}}""");
+			CreateSolution(directory, ("First", AppProject("Uno.Sdk")), ("Second", AppProject("Uno.Sdk/6.6.0-dev.1")));
+
+			var (exitCode, messages) = await RunWithWarningsAsync(["--solution-dir", directory, "start"]);
+
+			exitCode.Should().Be(1);
+			messages.Should().ContainSingle().Which.Should().Contain("The app projects use different Uno.Sdk versions");
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[DataRow("start")]
+	[DataRow("stop")]
+	[DataRow("login")]
+	[Description("A command whose solution doesn't use the Uno.Sdk says so, instead of only that the folder has no global.json")]
+	public async Task Command_WhenNoProjectUsesTheUnoSdk_LogsTheSolutionsReason(string command)
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			CreateSolution(directory, ("Tool", """<Project Sdk="Microsoft.NET.Sdk" />"""));
+
+			var (exitCode, messages) = await RunWithWarningsAsync(["--solution-dir", directory, command]);
+
+			exitCode.Should().Be(1);
+			messages.Should().ContainSingle().Which.Should().Contain("None of the projects uses the Uno.Sdk");
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("app reports the pins that lose to another one, and why a solution can't be used, as start does")]
+	public async Task App_ReportsPinWarningsAndErrors()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			File.WriteAllText(Path.Join(directory, "global.json"), """{"msbuild-sdks":{"Uno.Sdk":"6.5.0"}}""");
+			CreateSolution(directory, ("App", AppProject("Uno.Sdk/6.6.0-dev.1")));
+
+			var (_, warnings) = await RunWithWarningsAsync(["--solution-dir", directory, "app", "info", "--no-start"]);
+
+			CreateSolution(directory, ("App", AppProject("Uno.Sdk/6.6.0-dev.1")), ("Other", AppProject("Uno.Sdk")));
+			var (_, errors) = await RunWithWarningsAsync(["--solution-dir", directory, "app", "info", "--no-start"]);
+
+			warnings.Should().Contain(message => message.Contains("6.5.0") && message.Contains("which is the version it builds with"));
+			errors.Should().Contain(message => message.Contains("The app projects use different Uno.Sdk versions"));
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("disco's errors, which its table shows, say why the workspace doesn't resolve")]
+	public async Task DiscoJson_WhenTheAppsDisagree_ListsTheReasonAsAnError()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			CreateSolution(directory, ("First", AppProject("Uno.Sdk/6.5.0")), ("Second", AppProject("Uno.Sdk/6.6.0-dev.1")));
+
+			var (exitCode, root) = await RunJsonAsync(["--solution-dir", directory, "disco", "--json"]);
+
+			exitCode.Should().Be(1);
+			root.GetProperty("errors").EnumerateArray().Select(error => error.GetString())
+				.Should().Contain(error => error!.StartsWith("The app projects use different Uno.Sdk versions", StringComparison.Ordinal));
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	[Description("Add-in discovery uses the version the solution's project pins: without it, start falls back to the slow MSBuild discovery")]
+	public async Task DiscoAddInsOnly_WhenAProjectPinsTheSdk_DiscoversWithoutGlobalJson()
+	{
+		var directory = CreateTempDirectory();
+
+		try
+		{
+			File.WriteAllText(Path.Join(directory, "nuget.config"), """<configuration><config><add key="globalPackagesFolder" value="cache" /></config></configuration>""");
+			var sdkTargets = Directory.CreateDirectory(Path.Join(directory, "cache", "uno.sdk", "0.0.1-uno-cli-tests", "targets", "netstandard2.0"));
+			File.WriteAllText(Path.Join(sdkTargets.FullName, "packages.json"), "[]");
+			CreateSolution(directory, ("App", AppProject("Uno.Sdk/0.0.1-uno-cli-tests")));
+
+			var (exitCode, root) = await RunJsonAsync(["--solution-dir", directory, "disco", "--addins-only", "--json"]);
+
+			exitCode.Should().Be(0, "1 means the discovery wasn't possible");
+			root.GetArrayLength().Should().Be(0);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	private static string AppProject(string sdk)
+		=> $"""<Project Sdk="{sdk}"><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>""";
+
+	private static void CreateSolution(string directory, params (string Name, string Content)[] projects)
+	{
+		foreach (var (name, content) in projects)
+		{
+			Directory.CreateDirectory(Path.Join(directory, name));
+			File.WriteAllText(Path.Join(directory, name, $"{name}.csproj"), content);
+		}
+
+		File.WriteAllText(
+			Path.Join(directory, "App.slnx"),
+			$"<Solution>{string.Concat(projects.Select(project => $"<Project Path=\"{project.Name}/{project.Name}.csproj\" />"))}</Solution>");
+	}
+
+	// Runs the CLI with the real workspace resolver and returns what it logs from Warning up.
+	private static async Task<(int ExitCode, List<string> Messages)> RunWithWarningsAsync(string[] args)
+	{
+		var loggerProvider = new CollectingLoggerProvider();
+		var services = new ServiceCollection()
+			.AddLogging(builder => builder.ClearProviders().AddProvider(loggerProvider).SetMinimumLevel(LogLevel.Warning))
+			.BuildServiceProvider();
+		var unoSdkResolver = new WorkspaceUnoSdkResolver(getEnvironmentVariable: _ => null);
+		var cliManager = new CliManager(
+			services,
+			new UnoToolsLocator(services.GetRequiredService<ILogger<UnoToolsLocator>>(), unoSdkResolver: unoSdkResolver),
+			new WorkspaceResolver(NullLogger<WorkspaceResolver>.Instance, unoSdkResolver: unoSdkResolver));
+
+		return (await cliManager.RunAsync(args), loggerProvider.Messages);
 	}
 
 	private static CliManager CreateCliManager(IWorkspaceResolver resolver)

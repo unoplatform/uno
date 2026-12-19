@@ -36,6 +36,12 @@ internal sealed record WorkspaceSelectionSnapshot
 
 	/// <summary>See <see cref="WorkspaceResolution.IsExplicitSolutionSelection"/>.</summary>
 	public bool IsExplicitSolutionSelection { get; init; }
+
+	/// <summary>See <see cref="WorkspaceResolution.UnoSdkError"/>.</summary>
+	public string? UnoSdkError { get; init; }
+
+	[JsonIgnore]
+	public UnoSdkProblem UnoSdkProblem { get; init; }
 }
 
 internal sealed record DiscoverySummary
@@ -104,8 +110,8 @@ internal enum ValidationSeverity
 [JsonConverter(typeof(JsonStringEnumConverter))]
 internal enum IssueCode
 {
-	GlobalJsonNotFound,
-	UnoSdkNotInGlobalJson,
+	UnoSdkVersionNotFound,
+	UnoSdkPinsConflict,
 	SdkNotInCache,
 	PackagesJsonNotFound,
 	DevServerPackageNotCached,

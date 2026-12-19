@@ -14,6 +14,13 @@ internal class Program
 {
 	private static async Task<int> Main(string[] args)
 	{
+		args = ExtractUnoSdkOverride(args, out var unoSdkOverride, out var unoSdkOverrideError);
+		if (unoSdkOverrideError is not null)
+		{
+			Console.Error.WriteLine(unoSdkOverrideError);
+			return 1;
+		}
+
 		if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
 		{
 			if (IsAppCommand(args))
@@ -30,6 +37,8 @@ internal class Program
 			WriteOption("--file-log, -fl <path>", "Enable file logging to the provided file path (supports {Date} token). Required path argument.");
 			WriteOption("--solution-dir <path>", "Explicit solution root when priming tools without client-provided roots");
 			WriteOption("--solution <path>", "The .sln/.slnx to work with, wherever it is; takes precedence over --solution-dir. start, stop, disco and health use its workspace; MCP mode serves it (uno_app_select_solution can change it)");
+			WriteOption("--sdk-version <version>", "Uno.Sdk version to use when no project (Sdk=\"Uno.Sdk/x.y.z\") or global.json pins one; overrides UNO_SDK_VERSION");
+			WriteOption("--sdk-package <id>", "Uno.Sdk or Uno.Sdk.Private, for --sdk-version (default: Uno.Sdk); overrides UNO_SDK_PACKAGE");
 			Console.WriteLine();
 			Console.WriteLine("Disco options:");
 			WriteOption("--json", "Emit JSON output");
@@ -126,6 +135,8 @@ internal class Program
 			}
 		});
 		services.AddSingleton<CliManager>();
+		services.AddSingleton(unoSdkOverride);
+		services.AddSingleton<WorkspaceUnoSdkResolver>();
 		services.AddSingleton<UnoToolsLocator>();
 		services.AddSingleton<ISolutionFileFinder, FileSystemSolutionFileFinder>();
 		services.AddSingleton<WorkspaceResolver>();
@@ -164,6 +175,53 @@ internal class Program
 		}
 
 		return LogLevel.Information;
+	}
+
+	/// <summary>
+	/// Removes <c>--sdk-version</c> and <c>--sdk-package</c> and their values (<c>--name value</c> or <c>--name=value</c>),
+	/// which apply to every command, so the commands never see them. After <c>app</c>, they are the tool's own arguments.
+	/// </summary>
+	internal static string[] ExtractUnoSdkOverride(string[] args, out UnoSdkOverride unoSdkOverride, out string? error)
+	{
+		error = null;
+		string? version = null;
+		string? package = null;
+		var remaining = new List<string>(args.Length);
+		for (var i = 0; i < args.Length; i++)
+		{
+			var separator = args[i].IndexOf('=');
+			var name = separator < 0 ? args[i] : args[i][..separator];
+			if (name is not (UnoSdkVersionResolver.VersionFlag or UnoSdkVersionResolver.PackageFlag))
+			{
+				remaining.Add(args[i]);
+				if (IsAppCommand([.. remaining]))
+				{
+					remaining.AddRange(args[(i + 1)..]);
+					break;
+				}
+
+				continue;
+			}
+
+			var value = separator >= 0 ? args[i][(separator + 1)..]
+				: i < args.Length - 1 && !args[i + 1].StartsWith('-') ? args[++i]
+				: null;
+			if (string.IsNullOrWhiteSpace(value))
+			{
+				error ??= $"Missing value after {name}.";
+			}
+			else if (name == UnoSdkVersionResolver.VersionFlag)
+			{
+				version = value;
+			}
+			else
+			{
+				package = value;
+			}
+		}
+
+		unoSdkOverride = new UnoSdkOverride(package, version);
+		return [.. remaining];
 	}
 
 	private static string? GetFileLogPathFromArgs(string[] args, out string? error)
