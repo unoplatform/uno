@@ -28,9 +28,9 @@ internal sealed class RichTextBlockView : ITextView
 	// already account for this adjustment.
 	private const int PlaceHolderPositionsForInlines = 2;
 
-	// Uno-specific: RichTextBlock's flat char-index space (Selection / GetPlainText /
-	// _paragraphLayouts.GlobalCharOffset) inserts a "\r\n" between paragraphs, unlike WinUI's
-	// char-index space. The container<->flat conversion adjusts charCount by this between paragraphs.
+	// Uno-specific: RichTextBlock's flat char-index space (Selection / GetPlainText / TextHighlighter
+	// ranges) inserts a "\r\n" between paragraphs, unlike WinUI's char-index space, which GetCharacterIndex
+	// and GetAdjustedPosition keep: the word breaker matches them against the text without separators.
 	internal const int InterParagraphSeparatorLength = 2;
 
 	// Uno adaptation: the view is constructed directly with the PageNode (and owning
@@ -319,7 +319,12 @@ internal sealed class RichTextBlockView : ITextView
 		=> NodeToContainerPosition(m_pPageNode.GetStartPosition() + m_pPageNode.GetContentLength(), isPageBoundary: true)
 			- GetContentStartPosition();
 
-	public int GetAdjustedPosition(int charIndex)
+	public int GetAdjustedPosition(int charIndex) => GetAdjustedPosition(charIndex, separatorLength: 0);
+
+	// Uno: GetAdjustedPosition from an index in the flat text, which has a "\r\n" between paragraphs.
+	internal int GetFlatAdjustedPosition(int flatIndex) => GetAdjustedPosition(flatIndex, InterParagraphSeparatorLength);
+
+	private int GetAdjustedPosition(int charIndex, int separatorLength)
 	{
 		int charCount = charIndex;
 		int adjustedPosition = 0;
@@ -327,8 +332,8 @@ internal sealed class RichTextBlockView : ITextView
 		RichTextBlock? owningRichTextBlock = GetOwningRichTextBlock();
 
 		// Save the starting and ending positions of the specific RTB or RTBO currently being highlighted.
-		// NOTE (Uno R3): WinUI uses m_pPageNode->GetContentLength() here because its page node measures in
-		// container space; Uno's node tree is flat (ParsedText), so use the view's container GetContentLength.
+		// NOTE (Uno R3): WinUI uses m_pPageNode->GetContentLength() here; Uno reads the view's
+		// GetContentLength, which converts the page node's length to container positions.
 		int blockStartPosition = (int)GetContentStartPosition();
 		int blockEndPosition = blockStartPosition + (int)GetContentLength();
 
@@ -351,7 +356,7 @@ internal sealed class RichTextBlockView : ITextView
 				if (previousBlock)
 				{
 					adjustedPosition += PlaceHolderPositionsForInlines;
-					charCount -= InterParagraphSeparatorLength;
+					charCount -= separatorLength;
 				}
 				// Go through each inline to see if the position we're looking for is in it
 				var inlines = paragraph.Inlines;
@@ -382,7 +387,12 @@ internal sealed class RichTextBlockView : ITextView
 		return adjustedPosition;
 	}
 
-	public int GetCharacterIndex(int position)
+	public int GetCharacterIndex(int position) => GetCharacterIndex(position, separatorLength: 0);
+
+	// Uno: the index in the flat text (Selection, SelectedText), which has a "\r\n" between paragraphs.
+	internal int GetFlatCharacterIndex(int position) => GetCharacterIndex(position, InterParagraphSeparatorLength);
+
+	private int GetCharacterIndex(int position, int separatorLength)
 	{
 		int adjustedPosition = position;
 		int charIndex = 0;
@@ -408,7 +418,7 @@ internal sealed class RichTextBlockView : ITextView
 				if (previousBlock)
 				{
 					adjustedPosition -= PlaceHolderPositionsForInlines;
-					charIndex += InterParagraphSeparatorLength;
+					charIndex += separatorLength;
 				}
 				// Go through each inline to see if the position we're looking for is in it
 				var inlines = paragraph.Inlines;
@@ -466,8 +476,8 @@ internal sealed class RichTextBlockView : ITextView
 		return (position + pageStart);
 	}
 
-	// Uno bridge: container offset -> flat node position. The GetCharacterIndex walk without the Uno-only "\r\n"
-	// between paragraphs, which the node space doesn't have; an empty paragraph still formats one position.
+	// Uno bridge: container offset -> flat node position. GetCharacterIndex's walk, except that an empty paragraph still
+	// formats one position.
 	private uint ContainerToNodePosition(uint position)
 	{
 		if (GetOwningRichTextBlock() is not { } owner)
@@ -534,6 +544,15 @@ internal sealed class RichTextBlockView : ITextView
 			{
 				int charCount = Math.Min(remaining, textLength);
 				int position = 0;
+				if (trailing && charCount > 0 && !EndsWithLineBreak(paragraph, charCount))
+				{
+					// A trailing hit is the position right after the character before it, inside that character's run,
+					// as WinUI's backward-gravity position is; the end of a nested inline would otherwise map past its run.
+					charCount--;
+					TextBlockViewHelpers.AdjustPositionByCharacterCount(paragraph.Inlines, ref charCount, ref position);
+					return (uint)(paragraphStart + position + 1);
+				}
+
 				TextBlockViewHelpers.AdjustPositionByCharacterCount(paragraph.Inlines, ref charCount, ref position);
 				return (uint)(paragraphStart + position);
 			}
@@ -544,6 +563,23 @@ internal sealed class RichTextBlockView : ITextView
 		}
 
 		return (uint)paragraphStart;
+	}
+
+	// Whether the character before a paragraph position is a LineBreak's.
+	private static bool EndsWithLineBreak(Paragraph paragraph, int charCount)
+	{
+		foreach (var inline in paragraph.Inlines.TraversedTree.leafTree)
+		{
+			var length = inline.GetText().Length;
+			if (charCount <= length)
+			{
+				return inline is LineBreak;
+			}
+
+			charCount -= length;
+		}
+
+		return false;
 	}
 
 	public static Rect[] GetBoundsCollectionForElement(
