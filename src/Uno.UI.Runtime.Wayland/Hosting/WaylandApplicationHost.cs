@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Uno.Foundation.Logging;
 using Uno.UI.Dispatching;
+using Uno.UI.Helpers;
 using Uno.UI.Hosting;
 using Uno.UI.Runtime.Linux;
 using Uno.UI.Runtime.Wayland.Protocols;
@@ -39,6 +40,8 @@ internal sealed class WaylandApplicationHost : UnoPlatformHost, IApplicationHost
 	{
 		_appBuilder = appBuilder ?? throw new ArgumentNullException(nameof(appBuilder));
 		LinuxHarfBuzz.Isolate(useSystemHarfBuzz);
+
+		RuntimePlatformHelper.SetHostPlatform(UnoRuntimePlatform.Wayland);
 
 		if (CoreDispatcher.DispatchOverride is null)
 		{
