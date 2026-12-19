@@ -24,6 +24,7 @@ namespace Uno.WinAppSDKSyncGenerator
 		private List<PlatformSymbols<INamedTypeSymbol>> _views;
 		private IGrouping<INamespaceSymbol, PlatformSymbols<INamedTypeSymbol>>[] _viewsGrouped;
 		private HashSet<(string name, string namespaceString)> _kosherFrameworkViews;
+		private Dictionary<PlatformSymbols<INamedTypeSymbol>, UnoTargets> _viewTargets;
 
 		public override async Task Build()
 		{
@@ -46,34 +47,34 @@ namespace Uno.WinAppSDKSyncGenerator
 #endif
 			}
 
+			_viewTargets = _views.ToDictionary(v => v, v => GetTargets(v, v.IsPerFlavorLibrary));
 			_viewsGrouped = GroupByNamespace(_views);
 			_kosherFrameworkViews = new HashSet<(string name, string namespaceString)>(_views.Select(ps => (ps.UAPSymbol.Name, ps.UAPSymbol.ContainingNamespace.ToDisplayString())));
 
 			using (_sb.Section("List of views implemented in Uno"))
 			{
-				_sb.AppendParagraph("The Uno.UI assembly includes all types and members from the WinUI API. Only some of these are actually implemented. The remainder are marked with the `[NotImplemented]` attribute and will throw an exception at runtime if used.");
+				_sb.AppendParagraph("The Uno.UI assembly includes all types and members from the WinUI API. Only some of these are actually implemented. The remainder are marked with the `[NotImplemented]` attribute, which the Uno analyzer reports as a warning at build time. At runtime, a not implemented member that returns a value throws a `NotImplementedException`; the others log a message and do nothing, unless `ApiInformation.IsFailWhenNotImplemented` is set, which makes them throw as well.");
 
 				_sb.AppendParagraph("This page lists controls that are currently implemented in Uno. Navigate to individual control entries to see which properties, methods, and events are implemented for a given control.");
 
+				_sb.AppendParagraph($"Uno Platform draws these controls with Skia on every target, so a control implemented in Uno.UI is available on {AllTargetsDescription}. A few controls rely on a native component or an extra package on some targets (for example `WebView2` and `MediaPlayerElement`): see their own documentation.");
+
 				_sb.AppendParagraph($"If you notice incorrect or incomplete information here, please open an {Hyperlink("issue", "https://github.com/unoplatform/uno/issues")}.");
 
-				using (_sb.Section("Implemented - all platforms (iOS, Android, WebAssembly, macOS, tvOS, and Skia)"))
+				using (_sb.Section("Implemented - all targets"))
 				{
-					AppendTypes(ps => ps.ImplementedForMain == ImplementedFor.Main, true);
+					AppendTypes(ps => _viewTargets[ps] == UnoTargets.All, true);
 				}
-				using (_sb.Section("Implemented - Android + iOS + tvOS only"))
+				var someTargetsViews = _views.Where(v => _viewTargets[v] is not UnoTargets.All and not UnoTargets.None).ToArray();
+				if (someTargetsViews.Length > 0)
 				{
-					AppendTypes(ps => ps.ImplementedForMain == ImplementedFor.Mobile, true);
-				}
-				using (_sb.Section("Implemented - select platforms")) //These all seem to be lies
-				{
-					using (_sb.Table("Type", "Supported platforms"))
+					using (_sb.Section("Implemented - some targets"))
 					{
-						foreach (var view in _views)
+						using (_sb.Table("Type", "Supported targets"))
 						{
-							if (view.ImplementedForMain != ImplementedFor.Main && view.ImplementedFor != ImplementedFor.Mobile && view.ImplementedFor != ImplementedFor.None)
+							foreach (var view in someTargetsViews)
 							{
-								_sb.AppendRow(view.UAPSymbol.ToDisplayString(), ToDisplayString(view.ImplementedForMain));
+								_sb.AppendRow(view.UAPSymbol.ToDisplayString(), UnoTargetsMapping.ToDisplayString(_viewTargets[view]));
 							}
 						}
 					}
@@ -82,7 +83,7 @@ namespace Uno.WinAppSDKSyncGenerator
 				{
 					_sb.AppendParagraph($"If there's a specific control you'd like to see implemented, {Hyperlink("create an issue!", "https://github.com/unoplatform/uno/issues")}");
 
-					AppendTypes(ps => ps.ImplementedForMain == ImplementedFor.None, false);
+					AppendTypes(ps => _viewTargets[ps] == UnoTargets.None, false);
 				}
 
 				_sb.AppendHorizontalRule();
@@ -106,14 +107,14 @@ namespace Uno.WinAppSDKSyncGenerator
 
 				foreach (var group in _viewsGrouped)
 				{
-					if (group.All(ps => ps.ImplementedForMain == ImplementedFor.None))
+					if (group.All(ps => _viewTargets[ps] == UnoTargets.None))
 					{
 						continue;
 					}
 
 					var currentNamespace = group.Key.ToDisplayString();
 
-					foreach (var view in group.Where(ps => ps.ImplementedForMain != ImplementedFor.None).OrderBy(ps => ps.UAPSymbol.Name))
+					foreach (var view in group.Where(ps => _viewTargets[ps] != UnoTargets.None).OrderBy(ps => ps.UAPSymbol.Name))
 					{
 						_sb = new MarkdownStringBuilder();
 
@@ -131,7 +132,8 @@ namespace Uno.WinAppSDKSyncGenerator
 							}
 							else
 							{
-								_sb.AppendParagraph($"*Implemented for:* {ToDisplayString(view.ImplementedForMain)}");
+								var viewTargets = _viewTargets[view];
+								_sb.AppendParagraph($"*Implemented for:* {(viewTargets == UnoTargets.All ? $"all targets: {AllTargetsDescription}" : UnoTargetsMapping.ToDisplayString(viewTargets))}");
 
 								var baseDocLinkUrl = @"https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/" + view.UAPSymbol.ToDisplayString().ToLowerInvariant();
 								_sb.AppendParagraph($"This document lists all properties, methods, and events of {formattedViewName} that are currently implemented by the Uno Platform. See the {Hyperlink("WinUI documentation", baseDocLinkUrl)} for detailed usage guidelines which all automatically apply to Uno Platform. ");
@@ -173,6 +175,10 @@ namespace Uno.WinAppSDKSyncGenerator
 									.ToArray();
 								var events = view.UAPSymbol.GetMembers().OfType<IEventSymbol>().Select(e => GetAllMatchingEvents(view, e)).ToArray();
 
+								// Judge members by their type's layer: the member PlatformSymbols carry the layer of the last type processed.
+								UnoTargets MemberTargets<T>(PlatformSymbols<T> member) where T : ISymbol
+									=> GetTargets(member, view.IsPerFlavorLibrary);
+
 								AppendImplementedMembers("properties", "Property", properties);
 								AppendImplementedMembers("methods", "Method", methods);
 								AppendImplementedMembers("events", "Event", events);
@@ -199,7 +205,7 @@ namespace Uno.WinAppSDKSyncGenerator
 
 								void AppendImplementedMembers<T>(string memberTypePlural, string memberTypeSingular, IEnumerable<PlatformSymbols<T>> members) where T : ISymbol
 								{
-									var implemented = members.Where(ps => ps.ImplementedForMain != ImplementedFor.None);
+									var implemented = members.Where(ps => MemberTargets(ps) != UnoTargets.None);
 									if (implemented.None())
 									{
 										return;
@@ -211,7 +217,7 @@ namespace Uno.WinAppSDKSyncGenerator
 											foreach (var member in implemented)
 											{
 												var linkUrl = $"{baseDocLinkUrl}.{member.UAPSymbol.Name.ToLowerInvariant()}";
-												var implementedQualifier = $"*{ToDisplayString(member.ImplementedForMain)}*";
+												var implementedQualifier = $"*{UnoTargetsMapping.ToDisplayString(MemberTargets(member))}*";
 												_sb.AppendRow(Hyperlink(member.UAPSymbol.ToDisplayString(DisplayFormat), linkUrl), implementedQualifier);
 											}
 											_sb.AppendParagraph();
@@ -221,7 +227,7 @@ namespace Uno.WinAppSDKSyncGenerator
 
 								IEnumerable<PlatformSymbols<T>> GetNotImplementedMembers<T>(IEnumerable<PlatformSymbols<T>> members) where T : ISymbol
 								{
-									return members.Where(ps => ps.ImplementedForMain != ImplementedFor.Main);
+									return members.Where(ps => MemberTargets(ps) != UnoTargets.All);
 								}
 
 								void AppendNotImplementedMembers<T>(string memberTypePlural, string memberTypeSingular, IEnumerable<PlatformSymbols<T>> notImplemented) where T : ISymbol
@@ -238,7 +244,7 @@ namespace Uno.WinAppSDKSyncGenerator
 											foreach (var member in notImplemented)
 											{
 												var linkUrl = $"{baseDocLinkUrl}.{member.UAPSymbol.Name.ToLowerInvariant()}";
-												var notImplementedQualifier = $"*{ToDisplayString(member.ImplementedForMain ^ ImplementedFor.Main)}*";
+												var notImplementedQualifier = $"*{UnoTargetsMapping.ToDisplayString(UnoTargets.All & ~MemberTargets(member))}*";
 												_sb.AppendRow(Hyperlink(member.UAPSymbol.ToDisplayString(DisplayFormat), linkUrl), notImplementedQualifier);
 											}
 											_sb.AppendParagraph();
@@ -406,24 +412,35 @@ namespace Uno.WinAppSDKSyncGenerator
 
 		private static SymbolDisplayFormat DisplayFormat { get; } = new SymbolDisplayFormat(SymbolDisplayGlobalNamespaceStyle.Omitted, SymbolDisplayTypeQualificationStyle.NameAndContainingTypes, SymbolDisplayGenericsOptions.IncludeTypeParameters, SymbolDisplayMemberOptions.IncludeParameters | SymbolDisplayMemberOptions.IncludeType, SymbolDisplayDelegateStyle.NameAndSignature, SymbolDisplayExtensionMethodStyle.Default, SymbolDisplayParameterOptions.IncludeType, SymbolDisplayPropertyStyle.NameOnly, SymbolDisplayLocalOptions.None, SymbolDisplayKindOptions.None, SymbolDisplayMiscellaneousOptions.UseSpecialTypes | SymbolDisplayMiscellaneousOptions.UseErrorTypeSymbolName);
 
-		private static string ToDisplayString(ImplementedFor implementedFor)
+		private const string AllTargetsDescription = "Android, iOS, tvOS, WebAssembly, and Desktop (Windows, macOS, Linux)";
+
+		private static UnoTargets GetTargets<T>(PlatformSymbols<T> symbols, bool isPerFlavorLibrary) where T : ISymbol
+			=> UnoTargetsMapping.GetImplementedTargets(
+				symbols.GetDefinitions().Select(d => (d.flavor, GetNotImplementedTokens(d.symbol))),
+				isPerFlavorLibrary);
+
+		/// <summary>
+		/// The arguments of the symbol's <c>[NotImplemented]</c> attribute: null without the attribute, empty when it
+		/// has none.
+		/// </summary>
+		private static string[] GetNotImplementedTokens(ISymbol symbol)
 		{
-			switch (implementedFor)
+			var attribute = symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "NotImplementedAttribute");
+			if (attribute is null)
 			{
-				case ImplementedFor.Main:
-					return "all platforms supported by Uno Platform";
-				case ImplementedFor.Mobile:
-					return "Android, iOS, tvOS";
-				case ImplementedFor.Xamarin:
-					return "Android, iOS, macOS, tvOS";
-				case ImplementedFor.UAP:
-					return "UWP";
-				case (ImplementedFor.Mobile | ImplementedFor.WASM):
-					return "Android, iOS, tvOS, WASM";
-				default:
-					return implementedFor.ToString();
+				return null;
 			}
+
+			if (attribute.ConstructorArguments.FirstOrDefault() is { Kind: TypedConstantKind.Array } platforms)
+			{
+				return platforms.Values.Select(v => v.Value?.ToString()).Where(v => v is not null).ToArray();
+			}
+
+			return Array.Empty<string>();
 		}
+
+		private static string ToDisplayString(ImplementedFor implementedFor)
+			=> implementedFor == ImplementedFor.UAP ? "UWP" : implementedFor.ToString();
 
 		private static string GetCustomDocLink(string shortTypeName)
 		{
