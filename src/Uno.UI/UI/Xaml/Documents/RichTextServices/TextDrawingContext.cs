@@ -5,9 +5,7 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
 using Windows.Foundation;
-using Microsoft.UI.Xaml.Documents.TextFormatting;
 
 namespace Microsoft.UI.Xaml.Documents.RichTextServices;
 
@@ -17,22 +15,9 @@ namespace Microsoft.UI.Xaml.Documents.RichTextServices;
 /// </summary>
 internal abstract class TextDrawingContext
 {
-	// Generates rendering data for run of glyphs.
-	//
-	// The WinUI signature took an FssGlyphRun produced by the DWrite shaping
-	// engine. On Uno the glyphs are already shaped by the Skia engine, so the
-	// run is passed as the shaped GlyphInfo list plus the resolved FontDetails.
-	public abstract void DrawGlyphRun(
-		Point position,
-		double runWidth,
-		IReadOnlyList<GlyphInfo> glyphs,
-		FontDetails font,
-		WeakReference<DependencyObject>? brushSource,
-		Rect? clipRect);
-
-	// TODO Uno: The DWrite-typed DrawGlyphs overload (cluster map, shaping
-	// properties, IFssFontFace) is not ported; the Skia engine shapes glyphs
-	// before they reach the drawing context.
+	// TODO Uno: DrawGlyphRun (an FssGlyphRun) and the DWrite-typed DrawGlyphs overload (cluster map,
+	// shaping properties, IFssFontFace) are not ported: the Skia engine shapes and records whole lines,
+	// so glyph runs never reach the drawing context.
 
 	// Generates rendering data for a line. (underline / strikethrough)
 	public abstract void DrawLine(

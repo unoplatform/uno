@@ -37,6 +37,7 @@ using Uno.UI.Xaml.Media;
 
 using Point = Windows.Foundation.Point;
 using Size = Windows.Foundation.Size;
+using Rect = Windows.Foundation.Rect;
 using static Private.Infrastructure.TestServices;
 using Private.Infrastructure;
 
@@ -346,13 +347,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(SUT);
 
-#if __SKIA__
-			var segments = ((Run)SUT.Inlines.Single()).Segments;
-			Assert.HasCount(2, segments);
-			Assert.IsTrue(segments[0].IsTab);
-			Assert.AreEqual("\r", segments[1].Text.ToString());
-#endif
-
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
 			{
 				Assert.Inconclusive(); // System.NotImplementedException: RenderTargetBitmap is not supported on this platform.;
@@ -371,9 +365,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.IsGreaterThan(0, SUT.DesiredSize.Width);
 			Assert.IsGreaterThan(0, SUT.DesiredSize.Height);
 
-			// For simplicity, currently we don't insist on a specific value here. The exact details of text measurement are highly
-			// platform-specific, and additionally on UWP the ActualWidth and DesiredSize.Width are not exactly the same, a subtlety Uno
-			// currently doesn't try to replicate.
+			// The value depends on the platform's fonts: the text's own size, measured but not arranged yet.
 			Assert.IsGreaterThan(0, SUT.ActualWidth);
 			Assert.IsGreaterThan(0, SUT.ActualHeight);
 		}
@@ -389,6 +381,483 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			Assert.AreEqual(0, SUT.ActualWidth);
 			Assert.AreEqual(0, SUT.ActualHeight);
+		}
+
+		// WinUI's TextBlock reports its text's laid-out size plus its padding as ActualWidth/ActualHeight (CTextBlock::GetActualWidth):
+		// the margin, an explicit size and the arrange slot play no part. Each shape is compared with the same text laid out plainly.
+		[TestMethod]
+		[DataRow("Margin.Left")]
+		[DataRow("Margin.Top")]
+		[DataRow("Margin.Right")]
+		[DataRow("Margin.Bottom")]
+		[DataRow("Padding")]
+		[DataRow("Padding+Margin")]
+		[DataRow("Width")]
+		[DataRow("Width+Margin")]
+		[DataRow("Narrow Width")]
+		[DataRow("MinWidth")]
+		[DataRow("MaxWidth")]
+		[DataRow("Height")]
+		[DataRow("Center")]
+		[DataRow("Right")]
+		[DataRow("TextAlignment.Center")]
+		public async Task When_Layout_Set_ActualSize_Is_The_Texts(string shape)
+		{
+			var reference = new TextBlock { Text = "Save changes" };
+			var SUT = new TextBlock { Text = "Save changes" };
+			var padding = new Thickness(0);
+			switch (shape)
+			{
+				case "Margin.Left": SUT.Margin = new Thickness(50, 0, 0, 0); break;
+				case "Margin.Top": SUT.Margin = new Thickness(0, 10, 0, 0); break;
+				case "Margin.Right": SUT.Margin = new Thickness(0, 0, 20, 0); break;
+				case "Margin.Bottom": SUT.Margin = new Thickness(0, 0, 0, 7); break;
+				case "Padding": SUT.Padding = padding = new Thickness(5, 3, 7, 2); break;
+				case "Padding+Margin": SUT.Padding = padding = new Thickness(5, 3, 7, 2); SUT.Margin = new Thickness(50, 10, 20, 7); break;
+				case "Width": SUT.Width = 200; break;
+				case "Width+Margin": SUT.Width = 200; SUT.Margin = new Thickness(50, 0, 0, 0); break;
+				case "Narrow Width": SUT.Width = 30; break;
+				case "MinWidth": SUT.MinWidth = 200; break;
+				case "MaxWidth": SUT.MaxWidth = 30; break;
+				case "Height": SUT.Height = 50; break;
+				case "Center": SUT.HorizontalAlignment = HorizontalAlignment.Center; break;
+				case "Right": SUT.HorizontalAlignment = HorizontalAlignment.Right; break;
+				case "TextAlignment.Center": SUT.TextAlignment = TextAlignment.Center; break;
+			}
+
+			var panel = new StackPanel { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Children = { reference, SUT } };
+			await UITestHelper.Load(panel);
+
+			Assert.IsGreaterThan(0, reference.ActualWidth);
+			Assert.AreEqual(reference.ActualWidth + padding.Left + padding.Right, SUT.ActualWidth, 0.01, $"{shape}: ActualWidth");
+			Assert.AreEqual(reference.ActualHeight + padding.Top + padding.Bottom, SUT.ActualHeight, 0.01, $"{shape}: ActualHeight");
+		}
+
+		// ActualSize is not the ActualWidth/ActualHeight pair on WinUI: it reads the layout's size (CUIElement::GetActualSize),
+		// which TextBlock and RichTextBlock don't override, so it is the render size.
+		[TestMethod]
+		[DataRow(false)]
+		[DataRow(true)]
+		public async Task When_Margin_Set_ActualSize_Is_The_Render_Size(bool richText)
+		{
+			FrameworkElement SUT;
+			if (richText)
+			{
+				var paragraph = new Paragraph();
+				paragraph.Inlines.Add(new Run { Text = "Save changes" });
+				SUT = new RichTextBlock { Blocks = { paragraph }, Margin = new Thickness(50, 0, 0, 0) };
+			}
+			else
+			{
+				SUT = new TextBlock { Text = "Save changes", Margin = new Thickness(50, 0, 0, 0) };
+			}
+			var panel = new StackPanel { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			await UITestHelper.Load(panel);
+
+			// The block fills its slot less the margin, to within the layout rounding of the scale it runs at.
+			var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(SUT);
+			Assert.AreEqual(slot.Width - 50, SUT.RenderSize.Width, 1);
+			Assert.AreEqual(new System.Numerics.Vector2((float)SUT.RenderSize.Width, (float)SUT.RenderSize.Height), SUT.ActualSize);
+			Assert.IsLessThan(SUT.RenderSize.Width, SUT.ActualWidth);
+		}
+
+		[TestMethod]
+		public async Task When_Text_ActualSize_Is_Not_Layout_Rounded()
+		{
+			// A RichTextBlock reports its text's unrounded size (CRichTextBlock::GetActualWidth); a TextBlock with the same text does too.
+			var paragraph = new Paragraph();
+			paragraph.Inlines.Add(new Run { Text = "Save changes" });
+			var reference = new RichTextBlock { Blocks = { paragraph } };
+			var SUT = new TextBlock { Text = "Save changes" };
+			var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { reference, SUT } };
+			await UITestHelper.Load(panel);
+
+			Assert.IsGreaterThan(0, reference.ActualWidth);
+			Assert.AreEqual(reference.ActualWidth, SUT.ActualWidth, 0.01);
+			Assert.AreEqual(reference.ActualHeight, SUT.ActualHeight, 0.01);
+		}
+
+		[TestMethod]
+		public async Task When_Wrapped_Text_Has_Margin_ActualWidth_Is_The_Arranged_Texts()
+		{
+			// The text wraps again at its arranged width (300 - 50), which is what the actual size reports.
+			const string text = "The quick brown fox jumps over the lazy dog again and again";
+			var reference = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Width = 250, HorizontalAlignment = HorizontalAlignment.Left };
+			var SUT = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(50, 0, 0, 0) };
+			var panel = new StackPanel { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Children = { reference, SUT } };
+			await UITestHelper.Load(panel);
+
+			Assert.IsLessThanOrEqualTo(250, SUT.ActualWidth);
+			Assert.AreEqual(reference.ActualWidth, SUT.ActualWidth, 0.01);
+			Assert.AreEqual(reference.ActualHeight, SUT.ActualHeight, 0.01);
+		}
+
+		// A flyout without a position is centered on its target's ActualWidth (FlyoutBase::CalculatePlacementTargetBounds), so
+		// on a TextBlock it centers on the text, whatever the margin or the block's width; under right-to-left the text runs
+		// from the block's right edge.
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight, false)]
+		[DataRow(FlowDirection.LeftToRight, true)]
+		[DataRow(FlowDirection.RightToLeft, false)]
+		[DataRow(FlowDirection.RightToLeft, true)]
+		public async Task When_Flyout_Without_Position_Centers_On_Text(FlowDirection flowDirection, bool withWidth)
+		{
+			var reference = new TextBlock { Text = "Save changes", HorizontalAlignment = HorizontalAlignment.Left };
+			await UITestHelper.Load(reference);
+			var textWidth = reference.ActualWidth;
+
+			var SUT = new TextBlock
+			{
+				Text = "Save changes",
+				FlowDirection = flowDirection,
+				Margin = new Thickness(50, 0, 0, 0),
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Center,
+			};
+			if (withWidth)
+			{
+				SUT.Width = 200;
+			}
+			var host = new Grid { Width = 400, Height = 200, Children = { SUT } };
+			var content = new Border { Width = 100, Height = 30 };
+			var flyout = new Flyout { Content = content, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.Top };
+			try
+			{
+				await UITestHelper.Load(host);
+				flyout.ShowAt(SUT);
+				await WindowHelper.WaitFor(() => content.ActualWidth > 0 && content.XamlRoot is not null);
+				await WindowHelper.WaitForIdle();
+
+				var block = SUT.TransformToVisual(null).TransformBounds(new Rect(0, 0, SUT.RenderSize.Width, SUT.RenderSize.Height));
+				var textLeft = flowDirection == FlowDirection.LeftToRight ? block.Left : block.Right - textWidth;
+				var contentBounds = content.TransformToVisual(null).TransformBounds(new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+				var contentCenter = (contentBounds.Left + contentBounds.Right) / 2;
+				Assert.AreEqual(textLeft + textWidth / 2, contentCenter, 2, $"text {textWidth}, block {block.Left} to {block.Right}, flyout content {contentBounds.Left} to {contentBounds.Right}");
+			}
+			finally
+			{
+				flyout.Hide();
+				await WindowHelper.WaitForIdle();
+			}
+		}
+
+		// The actual size is the layout that is drawn: the one arrange keeps or makes, not the one measure made at another width.
+		// Measured narrow and arranged wider, the text breaks (or trims) differently; measured wide and arranged at its own
+		// width, the measured layout is kept. Either way it equals a block laid out at the arranged width alone.
+		[TestMethod]
+		[DataRow("Wrap", 100, 200, FlowDirection.LeftToRight)]
+		[DataRow("Wrap", 100, 200, FlowDirection.RightToLeft)]
+		[DataRow("Wrap", 300, 0, FlowDirection.LeftToRight)]
+		[DataRow("Wrap", 300, 0, FlowDirection.RightToLeft)]
+		[DataRow("Trim", 60, 200, FlowDirection.LeftToRight)]
+		[DataRow("Trim", 60, 200, FlowDirection.RightToLeft)]
+		[DataRow("Center", 300, 0, FlowDirection.LeftToRight)]
+		public async Task When_Arranged_At_Another_Width_ActualSize_Is_The_Drawn_Layouts(string kind, double measureWidth, double arrangeWidth, FlowDirection flowDirection)
+		{
+			const string text = "The quick brown fox jumps over the lazy dog again";
+			TextBlock Create() => new TextBlock
+			{
+				Text = text,
+				FlowDirection = flowDirection,
+				TextWrapping = kind == "Wrap" ? TextWrapping.Wrap : TextWrapping.NoWrap,
+				TextTrimming = kind == "Trim" ? TextTrimming.CharacterEllipsis : TextTrimming.None,
+				TextAlignment = kind == "Center" ? TextAlignment.Center : TextAlignment.Left,
+			};
+
+			// 0: arranged at its desired width, what a left-aligned block gets.
+			var SUT = Create();
+			var host = new MeasureArrangePanel(measureWidth, arrangeWidth) { Children = { SUT } };
+			await UITestHelper.Load(host, x => x.IsLoaded);
+			var arranged = SUT.RenderSize.Width;
+			var actual = (SUT.ActualWidth, SUT.ActualHeight);
+
+			var reference = Create();
+			await UITestHelper.Load(new MeasureArrangePanel(arranged, arranged) { Children = { reference } }, x => x.IsLoaded);
+
+			var message = $"{kind} {flowDirection}, measured at {measureWidth}, arranged at {arranged}: {actual.ActualWidth} x {actual.ActualHeight}, a block laid out at {arranged}: {reference.ActualWidth} x {reference.ActualHeight}";
+			Assert.IsGreaterThan(0, reference.ActualWidth, message);
+			Assert.AreEqual(reference.ActualWidth, actual.ActualWidth, 0.01, message);
+			Assert.AreEqual(reference.ActualHeight, actual.ActualHeight, 0.01, message);
+		}
+
+		// A loaded block whose host narrows is laid out again from the same shaping: its actual size is the new layout's.
+		[TestMethod]
+		[DataRow(FlowDirection.LeftToRight)]
+		[DataRow(FlowDirection.RightToLeft)]
+		public async Task When_Host_Narrows_ActualSize_Is_The_New_Layouts(FlowDirection flowDirection)
+		{
+			const string text = "The quick brown fox jumps over the lazy dog again and again";
+			var SUT = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FlowDirection = flowDirection };
+			var host = new Grid { Width = 300, HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			await UITestHelper.Load(host);
+			var wide = (SUT.ActualWidth, SUT.ActualHeight);
+#if HAS_UNO
+			var before = (UnicodeText)SUT.ParsedText;
+#endif
+
+			host.Width = 150;
+			await WindowHelper.WaitForIdle();
+			host.UpdateLayout();
+			var narrow = (SUT.ActualWidth, SUT.ActualHeight);
+#if HAS_UNO
+			var sharesShaping = ((UnicodeText)SUT.ParsedText).SharesShapingWith(before);
+#endif
+
+			var reference = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FlowDirection = flowDirection };
+			await UITestHelper.Load(new Grid { Width = 150, HorizontalAlignment = HorizontalAlignment.Left, Children = { reference } });
+
+			var message = $"{flowDirection}: at 300 {wide}, at 150 {narrow}, a block laid out at 150: {reference.ActualWidth} x {reference.ActualHeight}";
+#if HAS_UNO
+			Assert.IsTrue(sharesShaping, $"Precondition: the width change reuses the shaping. {message}");
+#endif
+			Assert.IsGreaterThan(wide.ActualHeight, narrow.ActualHeight, message);
+			Assert.AreEqual(reference.ActualWidth, narrow.ActualWidth, 0.01, message);
+			Assert.AreEqual(reference.ActualHeight, narrow.ActualHeight, 0.01, message);
+		}
+
+		// With TextTrimming.Clip WinUI reports the text's width clamped to the width it was measured at, plus the padding
+		// (ParagraphNode::Measure): a clipped line is no wider than its measure, whatever width arrange gives it.
+		[TestMethod]
+		[DataRow("Host60", 60.0)]
+		[DataRow("Host60+Padding", 60.0)]
+		[DataRow("Width60", 60.0)]
+		[DataRow("MaxWidth60", 60.0)]
+		[DataRow("Measured60Arranged200", 60.0)]
+		[DataRow("RightToLeft", 60.0)]
+		[DataRow("Long300", 300.0)]
+		[DataRow("Fits300", double.NaN)]
+		public async Task When_Clipped_ActualWidth_Is_The_Measured_Width(string shape, double expected)
+		{
+			var reference = new TextBlock { Text = "Save changes" };
+			var SUT = new TextBlock { Text = "Save changes", TextTrimming = TextTrimming.Clip };
+			FrameworkElement host = new Grid { Width = 60, HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			switch (shape)
+			{
+				case "Host60+Padding": SUT.Padding = new Thickness(5, 3, 7, 2); break;
+				case "Width60": SUT.Width = 60; ((Grid)host).Width = 300; break;
+				case "MaxWidth60": SUT.MaxWidth = 60; ((Grid)host).Width = 300; break;
+				case "Measured60Arranged200":
+					((Grid)host).Children.Clear();
+					host = new MeasureArrangePanel(60, 200) { Children = { SUT } };
+					break;
+				case "RightToLeft": SUT.FlowDirection = FlowDirection.RightToLeft; break;
+				case "Long300": SUT.Text = "The quick brown fox jumps over the lazy dog again and again"; ((Grid)host).Width = 300; break;
+				case "Fits300": ((Grid)host).Width = 300; break;
+			}
+			await UITestHelper.Load(new StackPanel { Children = { reference, host } }, x => x.IsLoaded);
+
+			var message = $"{shape}: {SUT.ActualWidth} x {SUT.ActualHeight}, plain text {reference.ActualWidth} x {reference.ActualHeight}";
+			Assert.AreEqual(double.IsNaN(expected) ? reference.ActualWidth : expected, SUT.ActualWidth, 0.01, message);
+			Assert.AreEqual(reference.ActualHeight + SUT.Padding.Top + SUT.Padding.Bottom, SUT.ActualHeight, 0.01, message);
+		}
+
+		// A clipped, wrapped block measured at 60 and arranged at 300 keeps the lines it was measured with, as WinUI's block layout
+		// does (ParagraphNode::ArrangeCore): its actual size is that of the same block laid out at 60.
+		[TestMethod]
+		[DataRow(TextWrapping.Wrap)]
+		[DataRow(TextWrapping.WrapWholeWords)]
+		public async Task When_Clipped_Wrapped_Arranged_Wider_ActualSize_Is_The_Measured_Lines(TextWrapping wrapping)
+		{
+			TextBlock Create() => new TextBlock { Text = "Save all of my changes", TextWrapping = wrapping, TextTrimming = TextTrimming.Clip };
+			var SUT = Create();
+			var reference = Create();
+			await UITestHelper.Load(new StackPanel
+			{
+				Children =
+				{
+					new MeasureArrangePanel(60, 300) { Children = { SUT } },
+					new MeasureArrangePanel(60, 60) { Children = { reference } },
+				}
+			}, x => x.IsLoaded);
+
+			var message = $"{wrapping}: {SUT.ActualWidth} x {SUT.ActualHeight} arranged at {SUT.RenderSize.Width}, laid out at 60: {reference.ActualWidth} x {reference.ActualHeight}";
+			Assert.IsGreaterThan(reference.ActualWidth, SUT.RenderSize.Width, message);
+			Assert.AreEqual(reference.ActualWidth, SUT.ActualWidth, 0.01, message);
+			Assert.AreEqual(reference.ActualHeight, SUT.ActualHeight, 0.01, message);
+		}
+
+		// A clipped block measured at 60 and arranged at 300 keeps its measured lines; once its trimming changes, it is laid out
+		// as a block with the new trimming is: a Clip block at the measured 60, any other at the arranged 300. Uno only: native
+		// WinUI keeps reporting the previous trimming's layout after such a change.
+		[TestMethod]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		[DataRow(TextTrimming.Clip, TextTrimming.None)]
+		[DataRow(TextTrimming.None, TextTrimming.Clip)]
+		public async Task When_Trimming_Changes_After_Clipped_Arrange_ActualSize_Is_A_Fresh_Blocks(TextTrimming from, TextTrimming to)
+		{
+			TextBlock Create(TextTrimming trimming) => new TextBlock { Text = "Save all of my changes", TextWrapping = TextWrapping.Wrap, TextTrimming = trimming };
+			var SUT = Create(from);
+			var reference = Create(to);
+			var referenceWidth = to == TextTrimming.Clip ? 60 : 300;
+			await UITestHelper.Load(new StackPanel
+			{
+				Children =
+				{
+					new MeasureArrangePanel(60, 300) { Children = { SUT } },
+					new MeasureArrangePanel(referenceWidth, referenceWidth) { Children = { reference } },
+				}
+			}, x => x.IsLoaded);
+
+			SUT.TextTrimming = to;
+			await WindowHelper.WaitForIdle();
+
+			var message = $"{from} -> {to}: {SUT.ActualWidth} x {SUT.ActualHeight}, a fresh block {reference.ActualWidth} x {reference.ActualHeight}";
+			Assert.AreEqual(reference.ActualWidth, SUT.ActualWidth, 0.01, message);
+			Assert.AreEqual(reference.ActualHeight, SUT.ActualHeight, 0.01, message);
+		}
+
+		// When MaxLines or the height dropped lines in measure, arranging the clipped block wider shows more of the text, as on
+		// WinUI (which formats its last kept line again at the arrange width): its ink runs past the 60 px it was measured at.
+		[TestMethod]
+		[DataRow("MaxLines")]
+		[DataRow("Height")]
+		[DataRow("HeightCentered")]
+		public async Task When_Clipped_Lines_Dropped_In_Measure_Arranged_Wider_Draws_More_Text(string shape)
+		{
+			var SUT = new TextBlock
+			{
+				Text = "Save all of my changes",
+				TextWrapping = TextWrapping.Wrap,
+				TextTrimming = TextTrimming.Clip,
+				Foreground = new SolidColorBrush(Microsoft.UI.Colors.Red),
+			};
+			switch (shape)
+			{
+				case "MaxLines": SUT.MaxLines = 2; break;
+				case "Height": SUT.Height = 30; break;
+				case "HeightCentered": SUT.Height = 30; SUT.TextAlignment = TextAlignment.Center; break;
+			}
+			var host = new Border { Background = new SolidColorBrush(Microsoft.UI.Colors.White), Child = new MeasureArrangePanel(60, 300) { Children = { SUT } } };
+			await UITestHelper.Load(host, x => x.IsLoaded);
+			await UITestHelper.WaitForRender();
+
+			var bitmap = await UITestHelper.ScreenShot(host);
+			int left = int.MaxValue, right = -1;
+			for (var y = 0; y < bitmap.Height; y++)
+			{
+				for (var x = 0; x < bitmap.Width; x++)
+				{
+					var c = bitmap.GetPixel(x, y);
+					if (c.A > 128 && c.R > 150 && c.G < 120 && c.B < 120)
+					{
+						left = Math.Min(left, x);
+						right = Math.Max(right, x);
+					}
+				}
+			}
+
+			Assert.IsGreaterThan(60, right - left, $"{shape}: ink from {left} to {right} in {bitmap.Width}");
+		}
+
+		// Text wider than its slot reports its whole line, as on WinUI: a line that doesn't wrap, whatever its alignment, and a
+		// word longer than the slot with WrapWholeWords. Compared with the same text laid out without a width limit.
+		[TestMethod]
+		[DataRow(TextWrapping.NoWrap, TextAlignment.Left)]
+		[DataRow(TextWrapping.NoWrap, TextAlignment.Center)]
+		[DataRow(TextWrapping.NoWrap, TextAlignment.Right)]
+		[DataRow(TextWrapping.WrapWholeWords, TextAlignment.Left)]
+		public async Task When_Text_Wider_Than_Its_Slot_ActualWidth_Is_The_Whole_Line(TextWrapping wrapping, TextAlignment alignment)
+		{
+			var text = wrapping == TextWrapping.NoWrap ? "Save all of my changes now" : "Supercalifragilisticexpialidocious";
+			var reference = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Left };
+			var SUT = new TextBlock { Text = text, TextWrapping = wrapping, TextAlignment = alignment };
+			var host = new Grid { Width = 60, HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			await UITestHelper.Load(new StackPanel { Children = { reference, host } }, x => x.IsLoaded);
+
+			var message = $"{wrapping} {alignment}: {SUT.ActualWidth} x {SUT.ActualHeight}, unconstrained {reference.ActualWidth} x {reference.ActualHeight}";
+			Assert.IsGreaterThan(60, reference.ActualWidth, message);
+			Assert.AreEqual(reference.ActualWidth, SUT.ActualWidth, 0.01, message);
+			Assert.AreEqual(reference.ActualHeight, SUT.ActualHeight, 0.01, message);
+		}
+
+		// A RenderTransform set after layout scales about its origin in the element's render box, as on WinUI, not in the box
+		// of the text that ActualWidth/ActualHeight report.
+		[TestMethod]
+		[DataRow("Width")]
+		[DataRow("Margin")]
+		[DataRow("Left")]
+		[DataRow("RichText")]
+		public async Task When_RenderTransform_Set_After_Layout_Origin_Is_The_Render_Boxs(string kind)
+		{
+			FrameworkElement SUT = new TextBlock { Text = "Save changes", VerticalAlignment = VerticalAlignment.Top };
+			switch (kind)
+			{
+				case "Width": SUT.Width = 200; SUT.Height = 50; SUT.HorizontalAlignment = HorizontalAlignment.Left; break;
+				case "Margin": SUT.Margin = new Thickness(50, 0, 0, 0); break;
+				case "Left": SUT.HorizontalAlignment = HorizontalAlignment.Left; break;
+				case "RichText":
+					var paragraph = new Paragraph();
+					paragraph.Inlines.Add(new Run { Text = "Save changes" });
+					SUT = new RichTextBlock { Blocks = { paragraph }, VerticalAlignment = VerticalAlignment.Top };
+					break;
+			}
+			var host = new Grid { Width = 300, Height = 60, HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			await UITestHelper.Load(host);
+
+			SUT.RenderTransformOrigin = new Point(0.5, 0.5);
+			SUT.RenderTransform = new ScaleTransform { ScaleX = 2, ScaleY = 2 };
+			await WindowHelper.WaitForIdle();
+
+			var origin = SUT.TransformToVisual(host).TransformPoint(default);
+			var expected = new Point(SUT.Margin.Left - SUT.RenderSize.Width / 2, -SUT.RenderSize.Height / 2);
+			var message = $"{kind}: origin {origin}, expected {expected} (render {SUT.RenderSize}, actual {SUT.ActualWidth} x {SUT.ActualHeight})";
+			Assert.AreEqual(expected.X, origin.X, 0.5, message);
+			Assert.AreEqual(expected.Y, origin.Y, 0.5, message);
+		}
+
+		// Measures its children at one width and arranges them at another (0: at their desired width).
+		private sealed partial class MeasureArrangePanel : Panel
+		{
+			private readonly double _measureWidth;
+			private readonly double _arrangeWidth;
+
+			public MeasureArrangePanel(double measureWidth, double arrangeWidth)
+			{
+				_measureWidth = measureWidth;
+				_arrangeWidth = arrangeWidth;
+				HorizontalAlignment = HorizontalAlignment.Left;
+				VerticalAlignment = VerticalAlignment.Top;
+			}
+
+			protected override Size MeasureOverride(Size availableSize)
+			{
+				var size = default(Size);
+				foreach (var child in Children)
+				{
+					child.Measure(new Size(_measureWidth, double.PositiveInfinity));
+					size = new Size(Math.Max(size.Width, child.DesiredSize.Width), Math.Max(size.Height, child.DesiredSize.Height));
+				}
+				return new Size(Math.Max(size.Width, _arrangeWidth), size.Height);
+			}
+
+			protected override Size ArrangeOverride(Size finalSize)
+			{
+				foreach (var child in Children)
+				{
+					var width = _arrangeWidth > 0 ? _arrangeWidth : child.DesiredSize.Width;
+					child.Arrange(new Rect(0, 0, width, child.DesiredSize.Height));
+				}
+				return finalSize;
+			}
+		}
+
+		[TestMethod]
+		public async Task When_Collapsed_After_Layout_ActualSize_Is_Kept()
+		{
+			// WinUI keeps the text's last layout when the block is collapsed.
+			var SUT = new TextBlock { Text = "Save changes" };
+			var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { SUT } };
+			await UITestHelper.Load(panel);
+			var width = SUT.ActualWidth;
+			var height = SUT.ActualHeight;
+
+			SUT.Visibility = Visibility.Collapsed;
+			await WindowHelper.WaitForIdle();
+			panel.UpdateLayout();
+
+			Assert.IsGreaterThan(0, width);
+			Assert.AreEqual(width, SUT.ActualWidth);
+			Assert.AreEqual(height, SUT.ActualHeight);
 		}
 
 		[TestMethod]
@@ -1497,8 +1966,179 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 #endif
 
+		// A CR that ends one inline and an LF that starts the next are two line breaks; only a CR LF inside one Run is one.
+		// The line of each TextPointer offset (element edges included) was measured on WinUI (Windows App SDK 2.5.1).
+		[TestMethod]
+		[DataRow("a\r|\nb", "0000111222", false)]
+		[DataRow("a\r|\r|\nb", "0000111222333", false)]
+		[DataRow("a\r|\n", "000011122", false)]
+		[DataRow("a\r|*\nb", "0000111222", false)]
+		[DataRow("a\r|LB|b", "00001112222", false)]
+		[DataRow("a\r||\nb", "000011111222", false)]
+		[DataRow("[a\r]|\nb", "000001111222", false)]
+		[DataRow("H[a\r]|\nb", "000001111222", false)]
+		[DataRow("a|[\r]|\nb", "00000001111222", false)]
+		[DataRow("a\r\r|\nb", "00001222333", false)]
+		[DataRow("a\r|\n\nb", "00001112333", false)]
+		[DataRow("a\r|\nb\r|\nc", "000011122333444", false)]
+		[DataRow("אב\r|\nגד", "000001112222", true)]
+		[DataRow("אב\r|\nab", "000001112222", true)]
+		[DataRow("a\r\nb", "00000111", false)]
+		[DataRow("a|\r\nb", "0000000111", false)]
+		[DataRow("a\r\n|b", "0000011111", false)]
+		[DataRow("a\n|LB|b", "00001112222", false)]
+		[DataRow("אב\r\nגד", "0000001111", true)]
+		public async Task When_CR_And_LF_In_Different_Inlines(string inlines, string lineOfEachOffset, bool rightToLeft)
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				VerticalAlignment = VerticalAlignment.Top,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+			};
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForFrames();
+
+			Assert.AreEqual((lineOfEachOffset.Max() - '0' + 1) * lineHeight, sut.ActualHeight, "height");
+			Assert.AreEqual(lineOfEachOffset, LineBreakInlines.GetLineOfEachOffset(sut.ContentStart, sut.ContentEnd, lineHeight), "line of each offset");
+		}
+
+		// An LF that starts an inline is a caret stop, after a CR of another inline or not: the empty line between the two
+		// breaks holds the caret. Measured on WinUI (Windows App SDK 2.5.1): where a selection from the LF starts, its text.
+		[TestMethod]
+		[DataRow("a\r|\nb", 6, 6, 8, "\nb")]
+		[DataRow("a\r|\r|\nb", 9, 9, 11, "\nb")]
+		[DataRow("a\r||\nb", 8, 8, 10, "\nb")]
+		[DataRow("[a\r]|\nb", 8, 8, 10, "\nb")]
+		[DataRow("a\r\r|\nb", 7, 7, 9, "\nb")]
+		[DataRow("a\r|\n", 6, 6, 7, "\n")]
+		[DataRow("a\r|LB|b", 6, 6, 10, null)]
+		public async Task When_CR_And_LF_In_Different_Inlines_Caret(string inlines, int lfOffset, int selectionStart, int selectionEnd, string selected)
+		{
+			var sut = new TextBlock { IsTextSelectionEnabled = true };
+			foreach (var inline in LineBreakInlines.Build(inlines))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForFrames();
+
+			sut.Select(sut.ContentStart.GetPositionAtOffset(lfOffset, LogicalDirection.Forward), sut.ContentStart.GetPositionAtOffset(selectionEnd, LogicalDirection.Forward));
+			Assert.AreEqual(selectionStart, sut.SelectionStart.Offset, "selection start");
+			if (selected is not null)
+			{
+				// Not for a LineBreak: Uno reads its text as LF, WinUI as CR LF.
+				Assert.AreEqual(selected, sut.SelectedText, "selected text");
+			}
+		}
+
+		[TestMethod]
+		public async Task When_Run_Text_Makes_And_Ends_CR_And_LF_In_Different_Inlines()
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock { FontSize = 20, LineHeight = lineHeight, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, VerticalAlignment = VerticalAlignment.Top };
+			var second = new Run { Text = "xb" };
+			sut.Inlines.Add(new Run { Text = "a\r" });
+			sut.Inlines.Add(second);
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForFrames();
+			Assert.AreEqual(2 * lineHeight, sut.ActualHeight, "before");
+
+			second.Text = "\nb";
+			await UITestHelper.WaitForFrames();
+			Assert.AreEqual(3 * lineHeight, sut.ActualHeight, "CR and LF in different inlines");
+
+			second.Text = "xb";
+			await UITestHelper.WaitForFrames();
+			Assert.AreEqual(2 * lineHeight, sut.ActualHeight, "after");
+		}
+
+		// MaxLines counts the line between a CR and an LF of different inlines, as on WinUI (Windows App SDK 2.5.1).
+		[TestMethod]
+		[DataRow(1)]
+		[DataRow(2)]
+		public async Task When_MaxLines_Cuts_At_CR_And_LF_In_Different_Inlines(int maxLines)
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				VerticalAlignment = VerticalAlignment.Top,
+				MaxLines = maxLines,
+				TextTrimming = TextTrimming.CharacterEllipsis,
+			};
+			foreach (var inline in LineBreakInlines.Build("a\r|\nb"))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			WindowHelper.WindowContent = sut;
+			await WindowHelper.WaitForLoaded(sut);
+			await UITestHelper.WaitForFrames();
+
+			Assert.AreEqual(maxLines * lineHeight, sut.ActualHeight);
+		}
+
 #if HAS_UNO // GetMouse is not available on WinUI
 		#region IsTextSelectionEnabled
+
+		// The empty line between a CR and an LF of two inlines holds the caret stop before the LF: a drag to it selects the
+		// CR, a drag from it selects the LF on (the position is a caret stop on WinUI, which keeps a selection made there).
+		[TestMethod]
+		[DataRow(false, "a\r")]
+		[DataRow(true, "\nb")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Drag_On_Line_Between_CR_And_LF(bool fromEmptyLine, string expected)
+		{
+			const double lineHeight = 30;
+			var sut = new TextBlock
+			{
+				FontSize = 20,
+				LineHeight = lineHeight,
+				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Top,
+			};
+			foreach (var inline in LineBreakInlines.Build("a\r|\nb"))
+			{
+				sut.Inlines.Add(inline);
+			}
+
+			var bounds = await UITestHelper.Load(sut);
+			Assert.AreEqual(3 * lineHeight, bounds.Height, "lines");
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			var (from, to) = fromEmptyLine
+				? (new Point(bounds.X + 1, bounds.Y + 1.5 * lineHeight), new Point(bounds.Right - 1, bounds.Y + 2.5 * lineHeight))
+				: (new Point(bounds.X + 1, bounds.Y + 0.5 * lineHeight), new Point(bounds.X + 1, bounds.Y + 1.5 * lineHeight));
+			mouse.MoveTo(from);
+			mouse.Press();
+			mouse.MoveTo(to);
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
 
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
@@ -1614,6 +2254,76 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 					SUT.SelectionHighlightColor.Color);
 			}
 		}
+
+#if HAS_UNO
+		// The double-click lands in character `index`, at `fraction` of its width from where it starts (its right edge in
+		// right-to-left text): a quarter into the first character hits caret index 0, three quarters into it index 1.
+		// Each character is placed by measuring the text up to it: no row's prefix ends in a space, which a measure drops,
+		// except in a block of spaces only.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27286")]
+		[DataRow("hello uno world", false, 0, 0.25, "hello ")]
+		[DataRow("hello uno world", false, 0, 0.75, "hello ")]
+		[DataRow("hello uno world", false, 1, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 2, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 14, 0.5, "world")]
+		[DataRow("שלום עולם", true, 0, 0.25, "שלום ")]
+		[DataRow("שלום עולם", true, 0, 0.75, "שלום ")]
+		[DataRow("שלום עולם", true, 1, 0.5, "שלום ")]
+		[DataRow("שלום עולם", true, 8, 0.5, "עולם")]
+		[DataRow("     ", false, 0, 0.5, "     ")]
+		[DataRow("abc אבג", false, 0, 0.5, "abc ")]
+		[DataRow("אבג abc", true, 0, 0.5, "אבג ")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_DoubleTapped_Selects_Word_At_Any_Character(string text, bool rightToLeft, int index, double fraction, string expected)
+		{
+			var sut = new TextBlock
+			{
+				Text = text,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				sut.Width = 100; // Spaces alone measure to nothing.
+			}
+
+			// Spaces alone are 0 wide whatever the Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
+			var bounds = await UITestHelper.Load(sut, x => x.IsLoaded);
+
+			// One line sized to its text, starting at its left edge, or at its right one in right-to-left text.
+			static double Measure(string prefix)
+			{
+				var block = new TextBlock { Text = prefix };
+				block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+				return block.DesiredSize.Width;
+			}
+			var (start, end) = (Measure(text[..index]), Measure(text[..(index + 1)]));
+			if (end <= start)
+			{
+				// Spaces only: place the character as if each space were 4 px wide, well inside the real ones.
+				(start, end) = (4.0 * index, 4.0 * (index + 1));
+			}
+			var fromStart = start + (end - start) * fraction;
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - fromStart : bounds.X + fromStart, bounds.GetCenter().Y));
+			await WindowHelper.WaitForIdle();
+
+			mouse.Press();
+			mouse.Release();
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
+#endif
 
 		[TestMethod]
 #if !HAS_INPUT_INJECTOR
@@ -2050,7 +2760,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		}
 
-		// A selectable TextBlock is culled against the same ancestor-clipped GripperClipBounds as a TextBox, and it
+		// A selectable TextBlock is culled against the same ancestor-clipped GetClipBounds as a TextBox, and it
 		// is the host the presenter's 1px anchor probe is written for (its flush last line must not flicker).
 		// Mirror of Given_TextBox.When_Scrolled_Out_Of_View_Grippers_Are_Hidden.
 		[TestMethod]
@@ -2161,76 +2871,124 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+
 #if HAS_UNO
-		// The double-click lands in character `index`, at `fraction` of its width from where it starts (its right edge in
-		// right-to-left text): a quarter into the first character hits caret index 0, three quarters into it index 1.
-		// Each character is placed by measuring the text up to it: no row's prefix ends in a space, which a measure drops,
-		// except in a block of spaces only.
+		// The text changes in the middle of a mouse drag: the drag, and the selection it would restore, belong to the old text.
 		[TestMethod]
-		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27286")]
-		[DataRow("hello uno world", false, 0, 0.25, "hello ")]
-		[DataRow("hello uno world", false, 0, 0.75, "hello ")]
-		[DataRow("hello uno world", false, 1, 0.5, "hello ")]
-		[DataRow("hello uno world", false, 2, 0.5, "hello ")]
-		[DataRow("hello uno world", false, 14, 0.5, "world")]
-		[DataRow("שלום עולם", true, 0, 0.25, "שלום ")]
-		[DataRow("שלום עולם", true, 0, 0.75, "שלום ")]
-		[DataRow("שלום עולם", true, 1, 0.5, "שלום ")]
-		[DataRow("שלום עולם", true, 8, 0.5, "עולם")]
-		[DataRow("     ", false, 0, 0.5, "     ")]
-		[DataRow("abc אבג", false, 0, 0.5, "abc ")]
-		[DataRow("אבג abc", true, 0, 0.5, "אבג ")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27289")]
+		[DataRow("Text", false)]
+		[DataRow("Text", true)]
+		[DataRow("TextEmpty", false)]
+		[DataRow("Inlines", false)]
+		[DataRow("RunText", false)]
+		[DataRow("CaptureLost", false)]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		public async Task When_IsTextSelectionEnabled_DoubleTapped_Selects_Word_At_Any_Character(string text, bool rightToLeft, int index, double fraction, string expected)
+		public async Task When_IsTextSelectionEnabled_Text_Changes_During_PointerDrag(string change, bool rightToLeft)
 		{
-			var sut = new TextBlock
-			{
-				Text = text,
-				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
-				IsTextSelectionEnabled = true,
-				HorizontalAlignment = HorizontalAlignment.Left,
-			};
-			if (string.IsNullOrWhiteSpace(text))
-			{
-				sut.Width = 100; // Spaces alone measure to nothing.
-			}
+			var (oldText, newText) = rightToLeft ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", change == "TextEmpty" ? "" : "hi");
+			var run = new Run { Text = oldText };
+			var sut = new TextBlock { FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, IsTextSelectionEnabled = true, HorizontalAlignment = HorizontalAlignment.Left, };
+			sut.Inlines.Add(run);
+			var bounds = await UITestHelper.Load(sut);
 
-			// Spaces alone are 0 wide whatever the Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
-			var bounds = await UITestHelper.Load(sut, x => x.IsLoaded);
-
-			// One line sized to its text, starting at its left edge, or at its right one in right-to-left text.
-			static double Measure(string prefix)
+			if (change == "CaptureLost")
 			{
-				var block = new TextBlock { Text = prefix };
-				block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-				return block.DesiredSize.Width;
+				sut.SelectAll();
 			}
-			var (start, end) = (Measure(text[..index]), Measure(text[..(index + 1)]));
-			if (end <= start)
-			{
-				// Spaces only: place the character as if each space were 4 px wide, well inside the real ones.
-				(start, end) = (4.0 * index, 4.0 * (index + 1));
-			}
-			var fromStart = start + (end - start) * fraction;
 
 			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 			using var mouse = injector.GetMouse();
+			var y = bounds.GetCenter().Y;
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - 2 : bounds.X + 2, y));
+			mouse.Press();
+			mouse.MoveTo(bounds.GetCenter());
+			Assert.AreNotEqual(0, sut.Selection.end - sut.Selection.start);
 
-			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - fromStart : bounds.X + fromStart, bounds.GetCenter().Y));
+			switch (change)
+			{
+				case "Inlines":
+					sut.Inlines.Clear();
+					sut.Inlines.Add(new Run { Text = newText });
+					break;
+				case "RunText":
+					run.Text = newText;
+					break;
+				default:
+					sut.Text = newText;
+					break;
+			}
+
+			if (change == "CaptureLost")
+			{
+				sut.ReleasePointerCaptures();
+			}
+			else
+			{
+				mouse.MoveTo(new Point(rightToLeft ? bounds.X + 2 : bounds.Right - 2, y));
+			}
+			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
-			mouse.Press();
-			mouse.Release();
-			mouse.Press();
-			mouse.Release();
-			await WindowHelper.WaitForIdle();
-
-			Assert.AreEqual(expected, sut.SelectedText);
+			if (change is "Inlines" or "RunText")
+			{
+				// CTextBlock::OnContentChanged collapses the selection but keeps the manager, so the drag goes on in the new text.
+				var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+				Assert.IsTrue(end <= newText.Length, $"The selection {sut.Selection} is past the text '{newText}'.");
+				Assert.AreEqual(newText[start..end], sut.SelectedText);
+			}
+			else
+			{
+				// A Text set replaces the inlines (CTextBlock::SetTextToInlineCollection), which ends the drag.
+				Assert.AreEqual(new TextBlock.Range(0, 0), sut.Selection);
+				Assert.AreEqual("", sut.SelectedText);
+			}
 		}
 #endif
+#if HAS_UNO
+		// The text gets shorter, and a gesture lands near the old end before the next measure rebuilds the layout, which
+		// still describes the old text: the selection it makes has to stay inside the new text.
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27289")]
+		[DataRow("DoubleClick", false)]
+		[DataRow("DoubleClick", true)]
+		[DataRow("TouchTap", false)]
+		[DataRow("TouchTap", true)]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_Text_Changes_Then_Gesture_Before_Measure(string gesture, bool rightToLeft)
+		{
+			var (oldText, newText) = rightToLeft ? ("שלום עולם שלום עולם", "שלום") : ("hello world hello world", "hello");
+			var sut = new TextBlock { Text = oldText, FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight, IsTextSelectionEnabled = true, HorizontalAlignment = HorizontalAlignment.Left, };
+			var bounds = await UITestHelper.Load(sut);
+			var nearOldEnd = new Point(rightToLeft ? bounds.X + 3 : bounds.Right - 3, bounds.GetCenter().Y);
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
 
+			sut.Text = newText;
+			if (gesture == "TouchTap")
+			{
+				using var finger = injector.GetFinger();
+				finger.Press(nearOldEnd);
+				finger.Release();
+			}
+			else
+			{
+				using var mouse = injector.GetMouse();
+				mouse.MoveTo(nearOldEnd);
+				mouse.Press();
+				mouse.Release();
+				mouse.Press();
+				mouse.Release();
+			}
+			await WindowHelper.WaitForIdle();
+
+			var (start, end) = (Math.Min(sut.Selection.start, sut.Selection.end), Math.Max(sut.Selection.start, sut.Selection.end));
+			Assert.IsTrue(end <= newText.Length, $"The selection {sut.Selection} is past the text '{newText}'.");
+			Assert.AreEqual(newText[start..end], sut.SelectedText);
+		}
+#endif
 		[TestMethod]
 		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
@@ -2250,7 +3008,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			using var mouse = injector.GetMouse();
 
 			var bounds = SUT.GetAbsoluteBounds();
-			// Double click within Hello. We should only find Hello_world
+			// Double click within Hello. The underscore, a punctuation character, ends the word, as WinUI's
+			// SelectionWordBreaker (IsXamlPunctuationOrSymbol) has it.
 			mouse.MoveTo(new Point(bounds.X + bounds.Width / 4, bounds.GetCenter().Y));
 			await WindowHelper.WaitForIdle();
 
@@ -2261,12 +3020,21 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			mouse.Release();
 			await WindowHelper.WaitForIdle();
 
+			Assert.AreEqual("Hello", SUT.SelectedText);
+
 			var bitmap = await UITestHelper.ScreenShot(SUT);
 
 			// compare vertical slices to see if they have highlighted text in them or not
-			for (var i = 0; i < 10; i++)
+			for (var i = 0; i < 4; i++)
 			{
 				ImageAssert.HasColorInRectangle(
+					bitmap,
+					new Rectangle(bitmap.Width * i / 10, 0, bitmap.Width / 10, bitmap.Height),
+					SUT.SelectionHighlightColor.Color);
+			}
+			for (var i = 6; i < 10; i++)
+			{
+				ImageAssert.DoesNotHaveColorInRectangle(
 					bitmap,
 					new Rectangle(bitmap.Width * i / 10, 0, bitmap.Width / 10, bitmap.Height),
 					SUT.SelectionHighlightColor.Color);
@@ -2977,7 +3745,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			await UITestHelper.Load(root);
 
-			Assert.AreEqual(1, textblock.Visual.TotalMatrix.M11);
+			// As in WinUI, a right-to-left TextBlock is mirrored like any element (the window is left to right), whatever its
+			// ancestors; its text is mirrored back where it is drawn.
+			Assert.AreEqual(textblock.FlowDirection == FlowDirection.RightToLeft ? -1 : 1, textblock.Visual.TotalMatrix.M11);
 
 			FlowDirection Parse(char c) => c switch
 			{
@@ -2987,24 +3757,35 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			};
 		}
 
+		// Below the text and past its end, the selection reaches the text's end: on a trimmed single line the point is on
+		// the line's ellipsis (the page node's nearest line), and below wrapped text that MaxLines cuts it is on the hidden
+		// text. The block is narrower than the test area, so the point is past the line and not on a character under a clip.
 		[TestMethod]
-		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap)]
-		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap)]
-		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap)]
-		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap)]
-		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap)]
-		public async Task When_Pointer_Selection_Lines_Trimmed(TextTrimming textTrimming, int maxLines, TextWrapping textWrapping)
+		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.CharacterEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.WordEllipsis, 0, TextWrapping.NoWrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.CharacterEllipsis, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.WordEllipsis, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap, FlowDirection.LeftToRight)]
+		[DataRow(TextTrimming.None, 1, TextWrapping.Wrap, FlowDirection.RightToLeft)]
+		public async Task When_Pointer_Selection_Lines_Trimmed(TextTrimming textTrimming, int maxLines, TextWrapping textWrapping, FlowDirection flowDirection)
 		{
 			var SUT = new TextBlock
 			{
-				Width = 600,
+				Width = 400,
 				TextTrimming = textTrimming,
 				TextWrapping = textWrapping,
 				MaxLines = maxLines,
+				FlowDirection = flowDirection,
 				LineHeight = 20,
 				LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
 				IsTextSelectionEnabled = true,
-				Text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar."
+				Text = flowDirection == FlowDirection.RightToLeft
+					? string.Concat(Enumerable.Repeat("שלום עולם ", 60)) + "סוף"
+					: "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Donec dignissim interdum sodales. Aliquam diam eros, malesuada a malesuada vel, congue semper enim. Donec justo magna, consectetur eget facilisis tincidunt, luctus sit amet mauris. Suspendisse sed suscipit velit. Donec egestas, lorem a accumsan faucibus, lectus nibh rutrum nisl, in convallis nulla elit nec velit. Maecenas sollicitudin lacus est, in ultrices leo auctor ut. Phasellus eget leo volutpat ante fermentum porttitor at non enim. Donec convallis sem at scelerisque porttitor. Curabitur ac eleifend libero, et blandit turpis. Aliquam erat volutpat. Phasellus eu rhoncus sapien. Nullam non tortor a turpis luctus pulvinar.",
 			};
 
 			var bounds = await UITestHelper.Load(new Border { Child = SUT });
@@ -3016,7 +3797,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 			mouse.Press(bounds.GetCenter());
 			await UITestHelper.WaitForIdle();
-			mouse.MoveTo(new Point(bounds.Right + 10, bounds.Bottom + 10));
+			// Below the text and past its end: right of it for left-to-right text, left of it for right-to-left.
+			mouse.MoveTo(new Point(flowDirection == FlowDirection.RightToLeft ? bounds.Left - 10 : bounds.Right + 10, bounds.Bottom + 10));
 			await UITestHelper.WaitForIdle();
 			mouse.Release();
 			await UITestHelper.WaitForIdle();

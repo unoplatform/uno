@@ -350,6 +350,9 @@ internal abstract class BlockNode
 
 	public DrawingContext? GetDrawingContext() => m_pDrawingContext;
 
+	// Uno: whether Draw(false) leaves the recorded lines as they are, so the bands of a page know their lines are unchanged.
+	internal bool IsDrawBypassed() => m_isArrangeBypassed;
+
 	// Returns the pixel offset at which content is rendered at this node. This is
 	// not an absolute offset or parent-relative offset. Those offsets are handled
 	// by the parent. This offset determines where content is drawn within the

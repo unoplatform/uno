@@ -9,9 +9,9 @@ namespace Microsoft.UI.Text
 {
 	// Text-based (geometry-independent) unit boundary computation for the functional Text Object Model.
 	//
-	// The Word chunk model follows Uno.UI's ParsedText.GetWordAt while treating Unicode text elements as
-	// indivisible. A "word" is a run of letters/digits (or a run of other non-space, non-break text
-	// elements) plus its trailing spaces, while \r, \n, \t and \r\n are each their own chunk. Sentence
+	// Word chunks are character-class runs over Unicode text elements, which are never split: a run of
+	// letters/digits (or of other non-space, non-break text elements) plus its trailing spaces, while \r, \n,
+	// \t and \r\n are each their own chunk. This is not the ICU word model of UnicodeText.GetWordAt. Sentence
 	// chunks end at ., ? or ! followed by ASCII whitespace/end-of-story, and include trailing whitespace.
 	// Paragraph chunks split on \r, \n, \r\n and U+2029, and each paragraph includes its trailing break.
 	//
