@@ -30,11 +30,14 @@ internal sealed class WebGpuShapeCache
 		internal Key OwnerKey;
 		internal long LastUsed;
 
+		// The native bytes the cache counted for it when it was added, given back when it is freed.
+		internal long Accounted;
+
 		internal void FreeData()
 		{
 			Edges.Free(); Tris.Free(); Cov.Free();
 			Edges = Tris = Cov = default;
-			Hash = 0; BbMin = BbMax = default; Owner = null; OwnerKey = default;
+			Hash = 0; BbMin = BbMax = default; Owner = null; OwnerKey = default; Accounted = 0;
 		}
 	}
 
@@ -42,6 +45,12 @@ internal sealed class WebGpuShapeCache
 	private readonly List<Shape> _live = new();
 	private readonly Stack<Shape> _spare = new();
 	private const long ShapeIdleFrames = 120;
+
+	// Past this much native data, Sweep frees shapes idle for less than ShapeIdleFrames: geometry rebuilt every frame
+	// leaves a shape per frame behind, which the idle rule alone would hold for two seconds and more.
+	private const long ByteBudget = 8 << 20;
+	private const long MinIdleFrames = 4;
+	private long _liveBytes;
 
 	/// <summary>The current frame, for the shapes handed out to remember (see <see cref="Sweep"/>).</summary>
 	internal long Frame;
@@ -51,12 +60,35 @@ internal sealed class WebGpuShapeCache
 	/// <summary>Frees the shapes nothing asked for in a while. Called at the frame start, before any walk.</summary>
 	internal void Sweep()
 	{
-		if ((Frame & 31) != 0) { return; }
+		if ((Frame & 31) != 0 && _liveBytes <= ByteBudget) { return; }
+		SweepIdle(_liveBytes > ByteBudget ? IdleWindowForBudget() : ShapeIdleFrames);
+	}
+
+	// The longest idle window, though never under MinIdleFrames, whose sweep leaves the data a quarter under the budget,
+	// so the next over-budget sweep is a while off.
+	private long IdleWindowForBudget()
+	{
+		Span<long> bytesByAge = stackalloc long[(int)ShapeIdleFrames + 1];
+		foreach (var s in _live)
+		{
+			bytesByAge[(int)Math.Min(Frame - s.LastUsed, ShapeIdleFrames)] += s.Accounted;
+		}
+		var kept = 0L;
+		for (var age = 0; age < ShapeIdleFrames; age++)
+		{
+			if (age >= MinIdleFrames && kept + bytesByAge[age] > ByteBudget * 3 / 4) { return age; }
+			kept += bytesByAge[age];
+		}
+		return ShapeIdleFrames;
+	}
+
+	private void SweepIdle(long idleFrames)
+	{
 		var kept = 0;
 		for (var i = 0; i < _live.Count; i++)
 		{
 			var s = _live[i];
-			if (Frame - s.LastUsed < ShapeIdleFrames) { _live[kept++] = s; continue; }
+			if (Frame - s.LastUsed < idleFrames) { _live[kept++] = s; continue; }
 			if (s.Owner is { } owner)
 			{
 				lock (owner)
@@ -64,6 +96,7 @@ internal sealed class WebGpuShapeCache
 					if (owner.TryGetValue(s.OwnerKey, out var held) && ReferenceEquals(held, s)) { owner.Remove(s.OwnerKey); }
 				}
 			}
+			_liveBytes -= s.Accounted;
 			s.FreeData();
 			if (_spare.Count < 4096) { _spare.Push(s); }
 		}
@@ -101,7 +134,7 @@ internal sealed class WebGpuShapeCache
 				var linear = new Matrix3x2(m.M11, m.M12, m.M21, m.M22, 0f, 0f);
 				s = stroke > 0f ? BuildStrip(g, linear, stroke, density, join) : BuildFill(g, linear, density, evenOdd);
 				shapes[key] = s;
-				if (!ReferenceEquals(s, Shape.Empty)) { s.Owner = shapes; s.OwnerKey = key; _live.Add(s); }
+				if (!ReferenceEquals(s, Shape.Empty)) { s.Owner = shapes; s.OwnerKey = key; _live.Add(s); s.Accounted = ((long)s.Edges.Length + s.Tris.Length + s.Cov.Length) * sizeof(float); _liveBytes += s.Accounted; }
 			}
 			s.LastUsed = Frame;
 			return s;

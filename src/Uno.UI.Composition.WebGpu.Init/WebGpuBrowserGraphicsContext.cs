@@ -86,7 +86,10 @@ struct VO { @builtin(position) p: vec4<f32>, @location(0) uv: vec2<f32> };
 	Queue* IWebGpuDeviceContext.Queue => _device.Q;
 	TextureFormat IWebGpuDeviceContext.ColorFormat => _device.ColorFormat;
 	public GraphicsContextKind Kind => GraphicsContextKind.WebGpu;
-	public bool IsReadyForFrame => WebGpuJsInterop.PresentedFramesInFlight() < MaxFramesInFlight;
+	public bool IsReadyForFrame => IsRendererReady() && WebGpuJsInterop.PresentedFramesInFlight() < MaxFramesInFlight;
+
+	/// <summary>Whether the renderer can draw a frame yet, which it sets once it has adopted the device.</summary>
+	internal Func<bool> IsRendererReady { get; set; } = static () => true;
 
 	// The scene renders into _presentTex, recreated only on resize, and Present() blits all of it to the canvas. Last
 	// frame's pixels are therefore still there when the next frame starts, so the compositor can repaint only the damage.

@@ -119,6 +119,8 @@
 
 	<!-- Provision the modern-ABI wgpu-native next to the app so the WebGPU backend's DllImportResolver finds it. -->
 	<Import Project="..\..\Uno.UI.Composition.WebGpu\wgpu-native.targets" Condition="'$(UnoDrawingBackendWebGpu)'!='false'" />
+	<!-- The renderer's shaders, compiled ahead of time like the ones apps get from the package. -->
+	<Import Project="..\..\Uno.UI.Composition.WebGpu\wgpu-shaders.targets" Condition="'$(UnoDrawingBackendWebGpu)'!='false'" />
 	<!-- The browser has no wgpu-native: Dawn's emdawnwebgpu is linked into dotnet.native.wasm instead, so the same
 	     [DllImport("webgpu")] resolves there. Without it the WebGPU backend fails graphics init with a
 	     DllNotFoundException and the app never leaves its loading screen. -->
@@ -304,7 +306,7 @@
 		-->
 		<WasmShellWebAppBasePath>./</WasmShellWebAppBasePath>
 	</PropertyGroup>
-	<!-- Opt-in AOT publish for the perf lane (-p:UnoWasmAot=true). Head-scoped: RunAOTCompilation/PublishTrimmed set
+	<!-- Opt-in AOT publish for the perf and CI WebAssembly lanes (-p:UnoWasmAot=true). Head-scoped: RunAOTCompilation/PublishTrimmed set
 	     globally break the netstandard2.0 generator projects in the graph. -->
 	<PropertyGroup Condition="'$(_Platform)' == 'browserwasm' AND '$(UnoWasmAot)' == 'true'">
 		<RunAOTCompilation>true</RunAOTCompilation>
@@ -317,6 +319,11 @@
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Microsoft.Graph.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\SamplesApp.dll" />
 		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\Uno.UI.RuntimeTests.dll" />
+		<!-- The .NET 11 AOT compiler crashes on these (sgen-alloc.c:409, "*p == NULL"); they are thin wrappers over
+		     native Skia, so interpreting them costs little. -->
+		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\SkiaSharp.dll" />
+		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\SkiaSharp.Skottie.dll" />
+		<_AOT_InternalForceInterpretAssemblies Include="aot-skip\SkiaSharp.SceneGraph.dll" />
 		<!-- HarfBuzz reaches back into managed code through DelegateProxies.ReferenceTableProxyImplementation
 		     while creating a font; AOT-compiled, that native-to-managed wrapper does not match what HarfBuzz
 		     calls, and the app dies during startup with "function signature mismatch" (symbolicated stack:

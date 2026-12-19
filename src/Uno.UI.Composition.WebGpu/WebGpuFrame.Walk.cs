@@ -253,12 +253,19 @@ internal sealed unsafe partial class WebGpuFrame
 		return new PathCmd { Geometry = pc.Geometry, M = pm, Stroke = pc.Stroke, Join = pc.Join, Color = pc.Color, EvenOdd = pc.EvenOdd, BbMin = min, BbMax = max, Clip = cd };
 	}
 
-	private static ShadowCmd Under(ShadowCmd sh, in Matrix3x2 m, bool identity, in ClipData cd)
+	// EmitShadow only reads the command it is given, so a replayed shadow is placed in one reused instance rather than a
+	// new one per site and frame.
+	private ShadowCmd _underShadow;
+
+	private ShadowCmd Under(ShadowCmd sh, in Matrix3x2 m, bool identity, in ClipData cd)
 	{
 		var sm = identity ? sh.M : sh.M * m;
 		Geo.Bounds(sh.Geometry, sm, out var min, out var max);
 		var ss = identity ? 1f : new Vector2(m.M11, m.M12).Length();
-		return new ShadowCmd { Geometry = sh.Geometry, M = sm, BbMin = min, BbMax = max, EvenOdd = sh.EvenOdd, Color = sh.Color, SigmaX = sh.SigmaX * ss, SigmaY = sh.SigmaY * ss, Additive = sh.Additive, Clip = cd };
+		var u = _underShadow ??= new ShadowCmd();
+		u.Geometry = sh.Geometry; u.M = sm; u.BbMin = min; u.BbMax = max; u.EvenOdd = sh.EvenOdd; u.Color = sh.Color;
+		u.SigmaX = sh.SigmaX * ss; u.SigmaY = sh.SigmaY * ss; u.Additive = sh.Additive; u.Clip = cd;
+		return u;
 	}
 
 	// One textured quad: into the pass's shared quad buffer per frame, else into a buffer the recording owns.
@@ -297,7 +304,9 @@ internal sealed unsafe partial class WebGpuFrame
 	// the radial's unit-ellipse map absorbs the inverse, so the gradient stays aligned with its quad.
 	private void EmitGradient(GradientCmd gc, in Matrix3x2 m, bool identity, in ClipData cd, List<DrawOp> ops, OwnedResources owned = null)
 	{
-		var u = identity ? gc.Uniform : TransformedGradient(gc.Uniform, m);
+		var u = _gradientScratch;
+		GradientUniform.Unpack(gc.Uniform, u);
+		if (!identity) { TransformGradient(u, m); }
 		u[3] = _d.RampRow(u, (int)u[1]);
 		var gbg = owned is null ? _d.GradSlab.Rent(_d.GradBgl, u) : GradientBg(u, owned);
 		var (p0, p1, p2, p3) = identity ? (gc.P0, gc.P1, gc.P2, gc.P3) : (Map(gc.P0, m), Map(gc.P1, m), Map(gc.P2, m), Map(gc.P3, m));
@@ -312,13 +321,11 @@ internal sealed unsafe partial class WebGpuFrame
 			: DrawOp.Own(DrawKind.Gradient, Vbuf(dst, VertexStride.Quad, owned), count, gbg, cd, MakeClipBg(cd, owned)));
 	}
 
-	// Rent and GradientBg copy the uniform out at once, so one scratch serves every transformed gradient.
-	private float[] _gradientScratch = [];
+	// Rent and GradientBg copy the uniform out at once, so one scratch serves every gradient.
+	private readonly float[] _gradientScratch = new float[WebGpuDevice.GradientUniformBytes / 4];
 
-	private float[] TransformedGradient(float[] src, in Matrix3x2 m)
+	private void TransformGradient(float[] u, in Matrix3x2 m)
 	{
-		var u = _gradientScratch.Length == src.Length ? _gradientScratch : _gradientScratch = new float[src.Length];
-		src.CopyTo(u, 0);
 		var a = Map(new Vector2(u[4], u[5]), m); u[4] = a.X; u[5] = a.Y;
 		float dt = m.M11 * m.M22 - m.M21 * m.M12;
 		if (MathF.Abs(dt) < 1e-12f) { dt = dt < 0 ? -1e-12f : 1e-12f; }
@@ -328,7 +335,7 @@ internal sealed unsafe partial class WebGpuFrame
 			// Linear: the direction is a covector, so it moves by the inverse transpose.
 			float dx = u[6], dy = u[7];
 			u[6] = i00 * dx + i10 * dy; u[7] = i01 * dx + i11 * dy;
-			return u;
+			return;
 		}
 		// Radial: centre and focal are points; the unit-ellipse map M acts on device deltas, so it becomes M * m^-1.
 		int ob = WebGpuDevice.GradOriginBase;
@@ -336,7 +343,6 @@ internal sealed unsafe partial class WebGpuFrame
 		float m00 = u[6], m10 = u[7], m01 = u[ob + 2], m11 = u[ob + 3];
 		u[6] = m00 * i00 + m01 * i10; u[ob + 2] = m00 * i01 + m01 * i11;
 		u[7] = m10 * i00 + m11 * i10; u[ob + 3] = m10 * i01 + m11 * i11;
-		return u;
 	}
 
 	// ------------------------------------------------------------------------------------------- replayed recordings
@@ -643,7 +649,7 @@ internal sealed unsafe partial class WebGpuFrame
 			// Shared entries are released by their last holder (or the pool sweep), never by whoever rebuilds first.
 			if (entry is not null) { ReleaseEntry(entry); }
 			var owned = new OwnedResources();
-			var built = new List<DrawOp>();
+			var built = RentOps();
 			bool hasPath = false; foreach (var c in rr.Commands) { if (c is PathCmd) { hasPath = true; break; } }
 			int atlasBefore = WebGpuCoverage.AtlasHit + WebGpuCoverage.AtlasBaked;
 			int maskBefore = WebGpuCoverage.ClipMasksBaked + WebGpuCoverage.FillMasksBaked + WebGpuCoverage.FillMaskHits;
@@ -653,10 +659,14 @@ internal sealed unsafe partial class WebGpuFrame
 			BuildCoalesced(rr.Commands, built, owned, atlasScale: atlasSafe ? bakeScale : null, maskScale: atlasSafe ? bakeScale : MaskScale(rm), place: atlasSafe ? AtlasPlace(rm) : new Vector2(rm.M31, rm.M32));
 			RealizeOwnedVertices(built, owned);
 			owned.ClipMemo = null;
-			bool hasPathClip = false; foreach (var o in built) { if (o.Clip.Paths is not null) { hasPathClip = true; break; } }
+			// Built in a frame's scratch list, kept in a pooled one of its exact size class.
+			var kept = _d.KeptOps.Rent(built.Count);
+			kept.AddRange(built);
+			ReturnOps(built);
+			bool hasPathClip = false; foreach (var o in kept) { if (o.Clip.Paths is not null) { hasPathClip = true; break; } }
 			entry = new WebGpuGeometryCache
 			{
-				Ops = built,
+				Ops = kept,
 				Owned = owned,
 				Device = _d,
 				HasAtlas = (WebGpuCoverage.AtlasHit + WebGpuCoverage.AtlasBaked) != atlasBefore,
@@ -730,6 +740,8 @@ internal sealed unsafe partial class WebGpuFrame
 				if (reuse is not null)
 				{
 					if (reuse.Owned is not null) { _d.DeferRelease(reuse.Owned); }
+					_d.KeptOps.Return(reuse.Ops);
+					_d.KeptPtrs.Return(reuse.Bufs);
 					reuse.Owned = null; reuse.Bufs = null; reuse.Ops = null;
 				}
 			}
@@ -764,8 +776,8 @@ internal sealed unsafe partial class WebGpuFrame
 				return;
 			}
 			var stampOwned = fresh ? new OwnedResources() : slot.Owned;
-			var stamped = fresh ? new List<DrawOp>(entry.Ops.Count) : slot.Ops;
-			var bufs = fresh ? new List<nint>(entry.Ops.Count) : slot.Bufs;
+			var stamped = fresh ? _d.KeptOps.Rent(entry.Ops.Count) : slot.Ops;
+			var bufs = fresh ? _d.KeptPtrs.Rent(entry.Ops.Count) : slot.Bufs;
 			// A move, not a rotation or a scale, onto the clip the slot already holds: then only placement changes
 			// and each op's ClipU can be patched where it lies. This is the scrolling case, which is the one that
 			// restamps every op of every record every frame.
@@ -979,7 +991,8 @@ internal sealed unsafe partial class WebGpuFrame
 
 	/// <summary>
 	/// Renders a drop shadow: blurred coverage of the silhouette offscreen, composited as a SrcIn-tinted quad at its
-	/// device placement. Culled first when the blurred extent is entirely clipped or offscreen.
+	/// device placement. Culled first when the blurred extent is entirely clipped or offscreen. Reads
+	/// <paramref name="sh"/> only during the call and keeps no reference: <see cref="Under"/> hands in one reused instance.
 	/// </summary>
 	private void EmitShadow(ShadowCmd sh, List<DrawOp> ops)
 	{
@@ -990,7 +1003,7 @@ internal sealed unsafe partial class WebGpuFrame
 			return;
 		}
 		var blurView = Effects.RenderShadow(sh, out var origin, out var size, out var uv);
-		var bg = TintedImageBg(blurView, sh.Color);
+		var bg = TintedImageBg(blurView, sh.Color, mask: true);
 		ops.Add(DrawOp.Own(DrawKind.Image, (nint)MakeBuffer(TexturedQuad(origin, size, uv)), 6, bg, sh.Clip, MakeClipBg(sh.Clip)));
 	}
 
@@ -1197,11 +1210,11 @@ internal sealed unsafe partial class WebGpuFrame
 			u[20] = mm[15]; u[21] = mm[16]; u[22] = mm[17]; u[23] = mm[18];
 			u[24] = mm[4]; u[25] = mm[9]; u[26] = mm[14]; u[27] = mm[19];
 		}
-		Api.QueueWriteBuffer(_d.Q, ubuf, 0, u, WebGpuDevice.ImageUniformBytes);
+		Api.QueueWriteBuffer(_d.Q, ubuf.Buffer, (ulong)ubuf.Offset, u, WebGpuDevice.ImageUniformBytes);
 		var e = stackalloc BindGroupEntry[3];
 		e[0] = new BindGroupEntry { Binding = 0, TextureView = view };
 		e[1] = new BindGroupEntry { Binding = 1, Sampler = _d.Smp };
-		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf, Offset = 0, Size = WebGpuDevice.ImageUniformBytes };
+		e[2] = new BindGroupEntry { Binding = 2, Buffer = ubuf.Buffer, Offset = (ulong)ubuf.Offset, Size = WebGpuDevice.ImageUniformBytes };
 		var bgd = new BindGroupDescriptor { Layout = _d.ImgBgl, EntryCount = 3, Entries = e };
 		return Bg(ref bgd, null);
 	}

@@ -211,6 +211,82 @@ namespace Microsoft.UI.Composition
 			return result;
 		}
 
+		/// <summary>
+		/// A bound of what <see cref="BuildRenderGeometry"/> covers, in the same space, without building the stroke
+		/// outline: the trimmed path's bounds widened by the farthest a stroke can reach past it. Null when the shape
+		/// paints nothing.
+		/// </summary>
+		internal Rect? GetRenderBounds()
+		{
+			if (_geometryWithTransformations is not { } geometryWithTransformations)
+			{
+				return null;
+			}
+
+			Rect? result = null;
+			if ((FillBrush?.CanPaint() ?? false) && _fillGeometryWithTransformations is { } fillGeometryWithTransformations)
+			{
+				result = GetTrimmedPathBounds(fillGeometryWithTransformations);
+			}
+
+			if ((StrokeBrush?.CanPaint() ?? false) && StrokeThickness > 0 && GetTrimmedPathBounds(geometryWithTransformations) is { } path)
+			{
+				// Joins reach as far as the miter limit allows, square caps to the corner of a half-width square.
+				var factor = StrokeLineJoin is CompositionStrokeLineJoin.Miter or CompositionStrokeLineJoin.MiterOrBevel ? MathF.Max(1f, StrokeMiterLimit) : 1f;
+				if (StrokeStartCap == CompositionStrokeCap.Square || StrokeEndCap == CompositionStrokeCap.Square || StrokeDashCap == CompositionStrokeCap.Square)
+				{
+					factor = MathF.Max(factor, MathF.Sqrt(2f));
+				}
+				var reach = StrokeThickness / 2f * factor;
+
+				var stroke = new Rect(path.X - reach, path.Y - reach, path.Width + 2 * reach, path.Height + 2 * reach);
+				if (result is { } fill)
+				{
+					stroke.Union(fill);
+				}
+				result = stroke;
+			}
+
+			return result;
+		}
+
+		// The bounds of the part of `geometry` the trim window keeps; a dash pattern only ever keeps less.
+		private Rect? GetTrimmedPathBounds(IGeometry geometry)
+		{
+			if (!TryResolveTrim(Geometry, out var start, out var end, out var wrapEnd))
+			{
+				return geometry.IsEmpty ? default(Rect?) : geometry.Bounds;
+			}
+
+			if (IsEmptyTrim(start, end, wrapEnd))
+			{
+				return null;
+			}
+
+			Rect? bounds = null;
+			if (end > start)
+			{
+				using var trimmed = geometry.GetFilledGeometry(start, end);
+				bounds = trimmed.IsEmpty ? default(Rect?) : trimmed.Bounds;
+			}
+
+			if (wrapEnd is { } wrapped && wrapped > 0f)
+			{
+				using var head = geometry.GetFilledGeometry(0f, wrapped);
+				if (!head.IsEmpty)
+				{
+					var headBounds = head.Bounds;
+					if (bounds is { } tail)
+					{
+						headBounds.Union(tail);
+					}
+					bounds = headBounds;
+				}
+			}
+
+			return bounds;
+		}
+
 		private protected override void OnPropertyChangedCore(string? propertyName, bool isSubPropertyChange)
 		{
 			base.OnPropertyChangedCore(propertyName, isSubPropertyChange);

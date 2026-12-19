@@ -1,0 +1,75 @@
+<Project>
+	<!--
+	Compiles the renderer's shaders ahead of time, into obj\shaders, for the app heads of this repository and for the
+	package (see package\Uno.WinUI.Composition.WebGpu.Shaders.targets for what they are). Import it from an app head that
+	renders with the WebGPU backend.
+
+	A build generates what its machine can, when the shaders, the pipelines or Dawn have changed: D3D12 on any Windows,
+	which compiles in software, Vulkan on Linux with any Vulkan driver. When it can't, the app just compiles its shaders at
+	startup. Packaging needs both, and fails without them.
+	-->
+	<PropertyGroup>
+		<UnoWebGpuShadersDir>$(MSBuildThisFileDirectory)obj\shaders\</UnoWebGpuShadersDir>
+		<UnoWebGpuIncludeShadersDependsOn>GenerateWebGpuShaders</UnoWebGpuIncludeShadersDependsOn>
+		<!-- Vulkan needs a driver, which Windows doesn't come with: opt-in there. Packaging sets it. -->
+		<UnoWebGpuGenerateVulkanShaders Condition="'$(UnoWebGpuGenerateVulkanShaders)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">true</UnoWebGpuGenerateVulkanShaders>
+		<!-- True fails the build when a file can't be generated or lacks a shader. -->
+		<UnoWebGpuRequireShaders Condition="'$(UnoWebGpuRequireShaders)' == ''">false</UnoWebGpuRequireShaders>
+
+		<_WebGpuShaderGeneratorDir>$(MSBuildThisFileDirectory)..\Uno.UI.Composition.WebGpu.ShaderGenerator\</_WebGpuShaderGeneratorDir>
+		<_WebGpuShaderGeneratorProject>$(_WebGpuShaderGeneratorDir)Uno.UI.Composition.WebGpu.ShaderGenerator.csproj</_WebGpuShaderGeneratorProject>
+		<_WebGpuShaderPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_WebGpuShaderPlatform>
+		<!-- The renderer's own project imports this too, for packaging. -->
+		<_WebGpuShaderHead Condition="'$(UnoWebGpuNative)' == 'Dawn' And '$(MSBuildProjectName)' != 'Uno.UI.Composition.WebGpu' And '$(TargetFramework)' != '' And !$([MSBuild]::IsOSPlatform('OSX'))
+			And ('$(_WebGpuShaderPlatform)' == '' Or '$(_WebGpuShaderPlatform)' == 'desktop' Or '$(_WebGpuShaderPlatform)' == 'android')">true</_WebGpuShaderHead>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<_WebGpuShaderBackend Include="d3d12" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+		<_WebGpuShaderBackend Include="vulkan" Condition="'$(UnoWebGpuGenerateVulkanShaders)' == 'true'" />
+		<_WebGpuShaderSource Include="$(MSBuildThisFileDirectory)WebGpuShaders.cs;$(MSBuildThisFileDirectory)WebGpuPipeline.cs;$(MSBuildThisFileDirectory)WebGpuDevice*.cs" />
+		<_WebGpuShaderSource Include="$(MSBuildThisFileDirectory)..\Uno.UI.Composition.WebGpu.Init\WebGpuSwapChainContext.cs;$(MSBuildThisFileDirectory)..\Uno.UI.Composition.WebGpu.Init\WebGpuShaderCache.cs" />
+		<_WebGpuShaderSource Include="$(_WebGpuShaderGeneratorDir)Program.cs" />
+		<!-- Dawn's version -->
+		<_WebGpuShaderSource Include="$(MSBuildThisFileDirectory)..\Directory.Packages.props" />
+
+		<ProjectReference Include="$(_WebGpuShaderGeneratorProject)" Condition="'$(_WebGpuShaderHead)' == 'true'"
+			ReferenceOutputAssembly="false" Private="false" SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=$(NetCurrent)"
+			GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishTrimmed;PublishAot;UnoTargetFrameworkOverride" />
+	</ItemGroup>
+
+	<Target Name="GenerateWebGpuShaders" DependsOnTargets="ResolveProjectReferences" Condition="'$(_WebGpuShaderHead)' == 'true'"
+			Inputs="@(_WebGpuShaderSource)" Outputs="$(UnoWebGpuShadersDir)uno-webgpu-shaders.%(_WebGpuShaderBackend.Identity).bin">
+		<CallTarget Targets="_RunWebGpuShaderGenerator" />
+	</Target>
+
+	<Target Name="GenerateWebGpuShadersForPack">
+		<MSBuild Projects="$(_WebGpuShaderGeneratorProject)" Targets="Build" Properties="Configuration=$(Configuration)" RemoveProperties="UnoWebGpuGenerateVulkanShaders;UnoWebGpuRequireShaders" />
+		<CallTarget Targets="_RunWebGpuShaderGenerator" />
+	</Target>
+
+	<!-- The second run checks that the renderer finds every shader in the file, as an app would. -->
+	<Target Name="_RunWebGpuShaderGenerator">
+		<PropertyGroup>
+			<_WebGpuShaderDotnet>$(DOTNET_HOST_PATH)</_WebGpuShaderDotnet>
+			<_WebGpuShaderDotnet Condition="'$(_WebGpuShaderDotnet)' == ''">dotnet</_WebGpuShaderDotnet>
+			<_WebGpuShaderGenerator>"$(_WebGpuShaderDotnet)" "$(_WebGpuShaderGeneratorDir)bin\$(Configuration)\$(NetCurrent)\Uno.UI.Composition.WebGpu.ShaderGenerator.dll"</_WebGpuShaderGenerator>
+		</PropertyGroup>
+		<ItemGroup>
+			<_WebGpuShaderFile Include="@(_WebGpuShaderBackend->'$(UnoWebGpuShadersDir)uno-webgpu-shaders.%(Identity).bin')" Backend="%(_WebGpuShaderBackend.Identity)" />
+		</ItemGroup>
+		<Exec Command="$(_WebGpuShaderGenerator) %(_WebGpuShaderFile.Backend) &quot;%(_WebGpuShaderFile.FullPath)&quot; &amp;&amp; $(_WebGpuShaderGenerator) %(_WebGpuShaderFile.Backend) &quot;%(_WebGpuShaderFile.FullPath)&quot; --verify"
+			StandardOutputImportance="low" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true" IgnoreExitCode="true">
+			<Output TaskParameter="ExitCode" ItemName="_WebGpuShaderExitCode" />
+		</Exec>
+		<PropertyGroup>
+			<_WebGpuShadersFailed Condition="'%(_WebGpuShaderExitCode.Identity)' != '0'">true</_WebGpuShadersFailed>
+		</PropertyGroup>
+		<Error Condition="'$(_WebGpuShadersFailed)' == 'true' And '$(UnoWebGpuRequireShaders)' == 'true'"
+			Text="The WebGPU renderer's shaders could not be compiled ahead of time (@(_WebGpuShaderBackend)). Build with -v:detailed for the generator's output." />
+		<Message Importance="high" Condition="'$(_WebGpuShadersFailed)' == 'true' And '$(UnoWebGpuRequireShaders)' != 'true'"
+			Text="The WebGPU renderer's shaders could not be compiled ahead of time on this machine, so the app will compile them when it starts." />
+	</Target>
+
+	<Import Project="package\Uno.WinUI.Composition.WebGpu.Shaders.targets" Condition="'$(_WebGpuShaderHead)' == 'true'" />
+</Project>

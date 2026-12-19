@@ -21,6 +21,7 @@
 	     wgpu-native, provisioned at build via a GitHub-release fetch. SilkCompat's generated binding (in the init half)
 	     P/Invokes either through a DllImportResolver. -->
 	<Import Project="wgpu-native.targets" />
+	<Import Project="wgpu-shaders.targets" />
 
 	<ItemGroup>
 		<ProjectReference Include="..\Uno.UI.Composition\Uno.UI.Composition.csproj" />

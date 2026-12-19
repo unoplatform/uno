@@ -123,7 +123,7 @@ internal sealed unsafe class WebGpuMaskAtlas
 	public IReadOnlyList<Page> Pages => _pages;
 
 	/// <summary>Pages of the regular mask pool.</summary>
-	public int RegularPages => PoolFor(_d.ColorFormat, MaskPageUsage, Size).Pages.Count;
+	public int RegularPages => PoolFor(WebGpuDevice.MaskFormat, MaskPageUsage, Size).Pages.Count;
 
 	public bool TryGet(in Key key, out Slot slot) => _slots.TryGetValue(key, out slot!);
 
@@ -160,7 +160,7 @@ internal sealed unsafe class WebGpuMaskAtlas
 			Use(hit);
 			return hit;
 		}
-		if (Reserve(PoolFor(_d.ColorFormat, MaskPageUsage, PageSizeFor(w, h)), w, h, w, h) is not { } slot) { return null; }
+		if (Reserve(PoolFor(WebGpuDevice.MaskFormat, MaskPageUsage, PageSizeFor(w, h)), w, h, w, h) is not { } slot) { return null; }
 		fresh = true;
 		return Insert(slot with { OriginX = originX, OriginY = originY }, key);
 	}
@@ -195,7 +195,7 @@ internal sealed unsafe class WebGpuMaskAtlas
 		// From the smallest page that could hold the group (with room for packing losses) upwards.
 		for (var size = PageSizeFor(maxEdge, maxEdge); ; size *= 2)
 		{
-			if (area * 3 / 2 <= (long)size * size && TryReserveGroup(PoolFor(_d.ColorFormat, MaskPageUsage, size), sizes, slots)) { break; }
+			if (area * 3 / 2 <= (long)size * size && TryReserveGroup(PoolFor(WebGpuDevice.MaskFormat, MaskPageUsage, size), sizes, slots)) { break; }
 			if (size >= MaxPageSize) { return false; }
 		}
 		for (var i = 0; i < keys.Length; i++) { slots[i] = Insert(slots[i] with { OriginX = origins[i].X, OriginY = origins[i].Y }, keys[i]); }
@@ -210,7 +210,7 @@ internal sealed unsafe class WebGpuMaskAtlas
 	/// </summary>
 	public Slot? AllocateShadow(in Key key, int w, int h, int regionW, int regionH, float originX, float originY)
 	{
-		var pool = PoolFor(WebGpuDevice.DefaultColorFormat, ShadowPageUsage, PageSizeFor(regionW, regionH));
+		var pool = PoolFor(WebGpuDevice.MaskFormat, ShadowPageUsage, PageSizeFor(regionW, regionH));
 		if (Reserve(pool, regionW, regionH, w, h) is not { } slot) { return null; }
 		return Insert(slot with { OriginX = originX, OriginY = originY }, key);
 	}
@@ -373,7 +373,7 @@ internal sealed unsafe class WebGpuMaskAtlas
 
 		foreach (var pool in _pools)
 		{
-			var keep = pool.Format == _d.ColorFormat && pool.Usage == MaskPageUsage && pool.PageSize == Size ? 1 : 0;
+			var keep = pool.Format == WebGpuDevice.MaskFormat && pool.Usage == MaskPageUsage && pool.PageSize == Size ? 1 : 0;
 			for (var i = pool.Pages.Count - 1; i >= 0 && pool.Pages.Count > keep; i--)
 			{
 				var p = pool.Pages[i];

@@ -167,13 +167,12 @@ public partial class ShapeVisual
 				return false;
 			}
 
-			using var shapeGeometry = sprite.BuildRenderGeometry();
-			if (shapeGeometry is null || shapeGeometry.IsEmpty)
+			// Building the stroke outline just to read its bounds was most of what an animated shape allocated.
+			if (sprite.GetRenderBounds() is not { } shapeBounds)
 			{
 				continue;
 			}
 
-			var shapeBounds = shapeGeometry.Bounds;
 			if (sprite.GetRenderTransform() is { IsIdentity: false } shapeTransform
 				&& !shapeBounds.TryTransformBounds(new Matrix4x4(shapeTransform), out shapeBounds))
 			{

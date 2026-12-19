@@ -240,6 +240,9 @@
     <Project Path="Uno.UI.Composition.WebGpu/Uno.UI.Composition.WebGpu.csproj">
       <BuildType Solution="Release_NoSamples|*" Project="Release" />
     </Project>
+    <Project Path="Uno.UI.Composition.WebGpu.ShaderGenerator/Uno.UI.Composition.WebGpu.ShaderGenerator.csproj">
+      <BuildType Solution="Release_NoSamples|*" Project="Release" />
+    </Project>
   </Folder>
   <Folder Name="/Uno.UI/DevServer/">
     <Project Path="Uno.UI.RemoteControl/Uno.UI.RemoteControl.csproj">

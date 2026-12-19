@@ -19,20 +19,26 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 	private Rect? _bounds;
 	private int _segmentCount = -1;
 
-	public ManagedGeometry(IReadOnlyList<ManagedContour> contours, GeometryFillRule fillRule, RoundRectangle? sourceRoundRect = null)
+	// The contours and segments, in native memory (see NativePathBlock); null for an empty geometry.
+	private readonly NativePathBlock? _block;
+
+	internal ManagedGeometry(NativePathBlock? block, GeometryFillRule fillRule, RoundRectangle? sourceRoundRect = null)
 	{
-		Contours = contours;
+		_block = block;
 		FillRule = fillRule;
 		SourceRoundRect = sourceRoundRect;
 	}
+
+	internal static ManagedGeometry Empty(GeometryFillRule fillRule = GeometryFillRule.NonZero) => new(null, fillRule);
 
 	/// <summary>Set when the geometry was built as exactly one (rounded) rectangle primitive; see <see cref="IGeometry.TryGetRoundRect"/>.</summary>
 	internal RoundRectangle? SourceRoundRect { get; }
 
 	public RoundRectangle? TryGetRoundRect() => SourceRoundRect;
 
-	/// <summary>The sub-paths, each a start point plus line/cubic segments and a closed flag.</summary>
-	public IReadOnlyList<ManagedContour> Contours { get; }
+	/// <summary>The sub-paths, each a start point plus line/cubic segments and a closed flag. Views of native memory,
+	/// read while this geometry is reachable.</summary>
+	internal ManagedContours Contours => new(_block);
 
 	public GeometryFillRule FillRule { get; }
 
@@ -45,8 +51,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			if (_segmentCount < 0)
 			{
 				var n = 0;
-				foreach (var contour in Contours)
+				for (var ci = 0; ci < Contours.Count; ci++)
 				{
+					var contour = Contours[ci];
 					n += contour.Segments.Length;
 				}
 				_segmentCount = n;
@@ -60,8 +67,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 	{
 		get
 		{
-			foreach (var contour in Contours)
+			for (var ci = 0; ci < Contours.Count; ci++)
 			{
+				var contour = Contours[ci];
 				if (contour.Segments.Length > 0)
 				{
 					return false;
@@ -102,8 +110,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 
 		var outlines = new List<Vector2[]>(Contours.Count);
 		var pts = new List<Vector2>();
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -115,6 +124,7 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			outlines.Add(pts.ToArray());
 		}
 
+		GC.KeepAlive(_block);
 		var result = outlines.ToArray();
 		_flattenedOutlines = new FlattenedAt<Vector2[][]>(scale, result);
 		return result;
@@ -159,26 +169,26 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			return this;
 		}
 
-		var transformed = new ManagedContour[Contours.Count];
-		for (var i = 0; i < Contours.Count; i++)
+		var writer = PathWriter.Rent();
+		var contours = Contours;
+		for (var i = 0; i < contours.Count; i++)
 		{
-			var contour = Contours[i];
-			var segments = new ManagedPathSegment[contour.Segments.Length];
-			for (var s = 0; s < segments.Length; s++)
+			var contour = contours[i];
+			writer.BeginContour(Vector2.Transform(contour.Start, matrix));
+			foreach (var seg in contour.Segments)
 			{
-				var seg = contour.Segments[s];
-				segments[s] = seg.Kind == ManagedSegmentKind.Line
+				writer.Add(seg.Kind == ManagedSegmentKind.Line
 					? ManagedPathSegment.Line(Vector2.Transform(seg.End, matrix))
 					: ManagedPathSegment.Cubic(
 						Vector2.Transform(seg.C1, matrix),
 						Vector2.Transform(seg.C2, matrix),
-						Vector2.Transform(seg.End, matrix));
+						Vector2.Transform(seg.End, matrix)));
 			}
-
-			transformed[i] = new ManagedContour(Vector2.Transform(contour.Start, matrix), segments, contour.Closed);
+			writer.EndContour(contour.Closed);
 		}
 
-		return new ManagedGeometry(transformed, FillRule, TransformRoundRect(SourceRoundRect, matrix));
+		GC.KeepAlive(_block);
+		return writer.ToGeometry(FillRule, TransformRoundRect(SourceRoundRect, matrix));
 	}
 
 	// A round rect stays a round rect under positive axis-aligned scale + translation; anything else drops the tag.
@@ -247,6 +257,8 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 
 			sink.EndContour(contour.Closed);
 		}
+
+		GC.KeepAlive(_block);
 	}
 
 	private FlattenedAt<Vector2[][]>? _flattened;
@@ -302,14 +314,16 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			result[i] = pts.ToArray();
 		}
 
+		GC.KeepAlive(_block);
 		_flattened = new FlattenedAt<Vector2[][]>(scale, result);
 		return result;
 	}
 
 	public void StreamSegments(IGeometrySink sink)
 	{
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -330,6 +344,8 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 
 			sink.EndFigure(contour.Closed);
 		}
+
+		GC.KeepAlive(_block);
 	}
 
 	/// <summary>
@@ -341,8 +357,9 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 	{
 		var polylines = new List<(Vector2[] Points, float StartLength)>();
 		var total = 0f;
-		foreach (var contour in Contours)
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -358,14 +375,15 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			}
 		}
 
+		GC.KeepAlive(_block);
 		var startLen = trimStart * total;
 		var endLen = trimEnd * total;
 		if (total <= 0 || startLen >= endLen)
 		{
-			return new ManagedGeometry(Array.Empty<ManagedContour>(), FillRule);
+			return Empty(FillRule);
 		}
 
-		var result = new List<ManagedContour>();
+		var result = PathWriter.Rent();
 		foreach (var (points, offset) in polylines)
 		{
 			var kept = new List<Vector2>();
@@ -402,20 +420,20 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 
 			if (kept.Count >= 2)
 			{
-				var segments = new ManagedPathSegment[kept.Count - 1];
+				result.BeginContour(kept[0]);
 				for (var i = 1; i < kept.Count; i++)
 				{
-					segments[i - 1] = ManagedPathSegment.Line(kept[i]);
+					result.LineTo(kept[i]);
 				}
-
-				result.Add(new ManagedContour(kept[0], segments, closed: false));
+				result.EndContour(closed: false);
 			}
 		}
 
-		return new ManagedGeometry(result, FillRule);
+		return result.ToGeometry(FillRule);
 	}
 
-	// Immutable managed contours; nothing native to release.
+	// Nothing to do on release: the instance may be shared without a reference (see Transform), so its native block is
+	// freed by the collector through NativePathBlock.
 	protected override void Free() { }
 
 	private Rect ComputeTightBounds()
@@ -432,8 +450,10 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			if (p.Y > maxY) { maxY = p.Y; }
 		}
 
-		foreach (var contour in Contours)
+		Span<Vector2> extrema = stackalloc Vector2[4];
+		for (var ci = 0; ci < Contours.Count; ci++)
 		{
+			var contour = Contours[ci];
 			if (contour.Segments.Length == 0)
 			{
 				continue;
@@ -452,18 +472,26 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 				{
 					// Tight bounds of a cubic: endpoints plus the axis extrema (roots of the derivative).
 					Include(seg.End);
-					IncludeCubicExtrema(current, seg.C1, seg.C2, seg.End, Include);
+					var count = CubicExtrema(current, seg.C1, seg.C2, seg.End, extrema);
+					for (var i = 0; i < count; i++)
+					{
+						Include(extrema[i]);
+					}
 				}
 
 				current = seg.End;
 			}
 		}
 
+		GC.KeepAlive(_block);
 		return hasPoint ? new Rect(minX, minY, maxX - minX, maxY - minY) : default;
 	}
 
-	private static void IncludeCubicExtrema(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, Action<Vector2> include)
+	// The points of the cubic where it turns in x or y, strictly inside it; at most two per axis.
+	private static int CubicExtrema(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, Span<Vector2> extrema)
 	{
+		var count = 0;
+		Span<float> roots = stackalloc float[2];
 		for (var axis = 0; axis < 2; axis++)
 		{
 			float c0 = axis == 0 ? p0.X : p0.Y;
@@ -476,17 +504,20 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 			float b = 2 * (c0 - 2 * c1 + c2);
 			float c = c1 - c0;
 
-			foreach (var t in SolveQuadratic(a, b, c))
+			var rootCount = SolveQuadratic(a, b, c, roots);
+			for (var i = 0; i < rootCount; i++)
 			{
-				if (t > 0 && t < 1)
+				if (roots[i] is > 0 and < 1)
 				{
-					include(EvaluateCubic(p0, p1, p2, p3, t));
+					extrema[count++] = EvaluateCubic(p0, p1, p2, p3, roots[i]);
 				}
 			}
 		}
+
+		return count;
 	}
 
-	private static IEnumerable<float> SolveQuadratic(float a, float b, float c)
+	private static int SolveQuadratic(float a, float b, float c, Span<float> roots)
 	{
 		// "Almost linear" has to be measured against b, not an absolute epsilon: these coefficients are in
 		// pixels, so a symmetric curve whose a cancels to a few millionths still clears any fixed threshold
@@ -495,16 +526,17 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 		{
 			if (MathF.Abs(b) > 1e-12f)
 			{
-				yield return -c / b;
+				roots[0] = -c / b;
+				return 1;
 			}
 
-			yield break;
+			return 0;
 		}
 
 		var disc = b * b - 4 * a * c;
 		if (disc < 0)
 		{
-			yield break;
+			return 0;
 		}
 
 		// The stable pair: taking the root whose numerator would cancel as c/q instead of (-b +/- sqrt)/2a.
@@ -512,11 +544,14 @@ internal sealed partial class ManagedGeometry : DrawingResource, IGeometry, IGeo
 		// extremum sits at t = 0.5, which is how a symmetric bulge vanished from the bounds.
 		var sqrt = MathF.Sqrt(disc);
 		var q = -0.5f * (b + (b < 0f ? -sqrt : sqrt));
-		yield return q / a;
+		roots[0] = q / a;
 		if (MathF.Abs(q) > 1e-30f)
 		{
-			yield return c / q;
+			roots[1] = c / q;
+			return 2;
 		}
+
+		return 1;
 	}
 
 	internal static Vector2 EvaluateCubic(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
@@ -603,22 +638,4 @@ internal readonly struct ManagedPathSegment
 
 	public static ManagedPathSegment Cubic(Vector2 c1, Vector2 c2, Vector2 end)
 		=> new() { Kind = ManagedSegmentKind.Cubic, C1 = c1, C2 = c2, End = end };
-}
-
-/// <summary>A sub-path: a start point, its line/cubic segments, and whether it is closed.</summary>
-internal sealed class ManagedContour
-{
-	// Segments is a concrete array on purpose: iterating it through IReadOnlyList<T> makes every access an
-	// array-interface wrapper call, which Mono AOT can't precompile on WASM — the whole tessellation path
-	// then runs interpreted (~two orders of magnitude slower).
-	public ManagedContour(Vector2 start, ManagedPathSegment[] segments, bool closed)
-	{
-		Start = start;
-		Segments = segments;
-		Closed = closed;
-	}
-
-	public Vector2 Start { get; }
-	public ManagedPathSegment[] Segments { get; }
-	public bool Closed { get; }
 }

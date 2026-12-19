@@ -51,6 +51,13 @@ internal static class VertexStride
 	public const int Solid = 8;         // position + colour + coverage uv: rects, atlas quads, path fans
 	public const int RoundedRect = 22;  // corner + local SDF params + colour + inner ring
 	public const int Quad = 4;          // position + uv: images, layer composites, gradients
+
+	public static int Of(DrawKind kind) => kind switch
+	{
+		DrawKind.Solid => Solid,
+		DrawKind.RoundedRect => RoundedRect,
+		_ => Quad,
+	};
 }
 
 /// <summary>What a <see cref="DrawOp"/> draws, and so which pipeline and vertex layout it is encoded with.</summary>
@@ -219,6 +226,7 @@ internal sealed class WebGpuGeometryCache
 
 		foreach (var st in Stamps) { device.DeferCompiledRelease(null, st.Owned); device.DeferSiteRelease(st.SiteBg, st.SiteSlot); device.DeferNativeFree(st.TakeKept()); }
 		device.DeferCompiledRelease(Owned, null);
+		device.DeferKeptListsRelease(this);
 		device.DeferArenaRelease(System.Threading.Interlocked.Exchange(ref SrcArena, null));
 		return true;
 	}

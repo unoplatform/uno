@@ -25,6 +25,15 @@ internal static unsafe partial class Xlate
 			_ => WGPUBackendType.Undefined,
 		});
 
+	// With no backend asked for, Dawn discovers every backend to pick one, and keeps what it set up: on Windows that loads
+	// the Vulkan driver and creates D3D11 and WARP devices next to the D3D12 one it then uses, ~15 MB for nothing.
+	// D3D12 is asked for first there, and the full discovery runs only when it has no adapter.
+	private static WGPUBackendType DawnPreferredBackend
+		=> DawnBackend == WGPUBackendType.Undefined && OperatingSystem.IsWindows() ? WGPUBackendType.D3D12 : WGPUBackendType.Undefined;
+
+	/// <summary>Dawn toggles to turn on for the devices created from now on, for the shader generator.</summary>
+	internal static IReadOnlyList<string> DeviceToggles { get; set; } = [];
+
 	private static void AddDawn(Dictionary<string, nint> t)
 	{
 		foreach (var (name, function) in DawnLibrary.GetWgpuNativeFunctions(WebGpuLoader.Library))

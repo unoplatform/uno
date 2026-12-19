@@ -153,6 +153,9 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 		}
 	}
 
+	/// <summary>A device of its own that no window presents from, for tools.</summary>
+	internal static WebGpuInitDevice CreateWithoutWindow(TextureFormat colorFormat) => new(colorFormat, null, out _);
+
 	private WebGpuInitDevice(TextureFormat colorFormat, SurfaceFactory createSurface, out Surface* surface)
 	{
 		ColorFormat = colorFormat;
@@ -161,8 +164,8 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 
 		// The adapter has to present to the window: unasked, wgpu can pick one that cannot (its OpenGL adapter for an
 		// X11 window when there is no Vulkan driver), and configuring the surface then aborts the process.
-		surface = createSurface(Inst);
-		if (surface == null)
+		surface = createSurface is null ? null : createSurface(Inst);
+		if (surface == null && createSurface is not null)
 		{
 			Api.InstanceRelease(Inst);
 			throw new InvalidOperationException("Failed to create the wgpu surface for this window.");
@@ -177,7 +180,7 @@ internal sealed unsafe class WebGpuInitDevice : IWebGpuDeviceContext
 		ah.Free();
 		if (Adapter == null)
 		{
-			Api.SurfaceRelease(surface);
+			if (surface != null) { Api.SurfaceRelease(surface); }
 			Api.InstanceRelease(Inst);
 			throw new InvalidOperationException("WebGPU: no adapter can present to this window (no compatible GPU/driver, or the callback never fired).");
 		}

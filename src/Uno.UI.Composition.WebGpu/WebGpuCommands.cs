@@ -198,7 +198,42 @@ internal sealed class GradientCmd : WebGpuCommand
 	public GradientCmd() : base(CmdKind.Gradient) { }
 
 	public Vector2 P0, P1, P2, P3;   // device-space quad
-	public float[] Uniform;          // packed Grad struct (WebGpuDevice.GradientUniformBytes / 4 floats)
+	public float[] Uniform;          // the Grad struct, packed to its stops (see GradientUniform)
+}
+
+/// <summary>
+/// A gradient's uniform as a recording keeps it: only the parts its stop count uses, in order (header, geo, origin,
+/// colours, stops, then the ramp of a gradient of 4 stops or fewer). The GPU layout reserves room for
+/// <see cref="WebGpuDevice.MaxGradientStops"/>, about 1.4 KB, so a two-stop gradient keeps 30 floats instead of 364.
+/// </summary>
+internal static class GradientUniform
+{
+	private const int Fixed = 12;
+
+	private static int RampFloats(int count) => count is > 1 and <= 4 ? (count - 1) * 8 : 0;
+
+	public static float[] Pack(ReadOnlySpan<float> full, int count)
+	{
+		var packed = new float[Fixed + count * 5 + RampFloats(count)];
+		full[..8].CopyTo(packed);
+		full.Slice(WebGpuDevice.GradOriginBase, 4).CopyTo(packed.AsSpan(8));
+		full.Slice(WebGpuDevice.GradColorsBase, count * 4).CopyTo(packed.AsSpan(Fixed));
+		full.Slice(WebGpuDevice.GradStopsBase, count).CopyTo(packed.AsSpan(Fixed + count * 4));
+		full.Slice(WebGpuDevice.GradRampBase, RampFloats(count)).CopyTo(packed.AsSpan(Fixed + count * 5));
+		return packed;
+	}
+
+	/// <summary>Writes the GPU layout of <paramref name="packed"/> into <paramref name="full"/>.</summary>
+	public static void Unpack(float[] packed, Span<float> full)
+	{
+		full.Clear();
+		var count = (int)packed[1];
+		packed.AsSpan(0, 8).CopyTo(full);
+		packed.AsSpan(8, 4).CopyTo(full[WebGpuDevice.GradOriginBase..]);
+		packed.AsSpan(Fixed, count * 4).CopyTo(full[WebGpuDevice.GradColorsBase..]);
+		packed.AsSpan(Fixed + count * 4, count).CopyTo(full[WebGpuDevice.GradStopsBase..]);
+		packed.AsSpan(Fixed + count * 5, RampFloats(count)).CopyTo(full[WebGpuDevice.GradRampBase..]);
+	}
 }
 
 // A drop shadow: the silhouette's coverage is baked offscreen at draw time, gaussian-blurred (SigmaX/Y), then
