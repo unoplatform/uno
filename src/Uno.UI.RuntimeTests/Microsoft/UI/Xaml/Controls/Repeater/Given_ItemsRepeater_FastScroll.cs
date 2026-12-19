@@ -372,6 +372,69 @@ public class Given_ItemsRepeater_FastScroll
 #if !HAS_INPUT_INJECTOR
 	[Ignore("InputInjector is not supported on this platform.")]
 #endif
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_WheelScrollToEndOfVarianceList_Then_OffsetNeverJumpsBack(bool mixedTemplates)
+	{
+		// Near the end, realizing the last items replaces estimated sizes with real ones, so the estimated extent can
+		// shrink under the offset. Whatever the ScrollViewer does about it must never move the view against the wheel,
+		// and the view must end on the last item rather than past it.
+		var sut = mixedTemplates
+			? CreateMixedTemplateSut(itemCount: 150, viewport: new Size(360, 600))
+			: CreateHighVarianceSut(itemCount: 200, viewport: new Size(300, 600));
+		await LoadAsync(sut);
+
+		sut.Scroller.ChangeView(null, Math.Max(0, sut.Scroller.ScrollableHeight - 3000), null, disableAnimation: true);
+		await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+
+		var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+		using var mouse = injector.GetMouse();
+
+		var bounds = sut.Scroller.GetAbsoluteBounds();
+		mouse.MoveTo(new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2));
+		await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+
+		var offsets = new List<double> { sut.Scroller.VerticalOffset };
+		void OnViewChanged(object? s, ScrollViewerViewChangedEventArgs e) => offsets.Add(sut.Scroller.VerticalOffset);
+		sut.Scroller.ViewChanged += OnViewChanged;
+		try
+		{
+			var unchangedTicks = 0;
+			for (var i = 0; i < 200 && unchangedTicks < 3; i++)
+			{
+				var before = sut.Scroller.VerticalOffset;
+				mouse.WheelDown();
+				await UITestHelper.WaitForIdle(waitForCompositionAnimations: true);
+				unchangedTicks = Math.Abs(sut.Scroller.VerticalOffset - before) < 0.5 ? unchangedTicks + 1 : 0;
+			}
+		}
+		finally
+		{
+			sut.Scroller.ViewChanged -= OnViewChanged;
+		}
+
+		var all = string.Join(", ", offsets.Select(o => o.ToString("F1")));
+		var runningMax = offsets[0];
+		for (var i = 1; i < offsets.Count; i++)
+		{
+			(offsets[i] - runningMax).Should().BeGreaterThan(-5.0, $"sample #{i} jumped back from {runningMax:F1}. Offsets: [{all}]");
+			runningMax = Math.Max(runningMax, offsets[i]);
+		}
+
+		var diagnostics = $"VerticalOffset={sut.Scroller.VerticalOffset:F1}, ScrollableHeight={sut.Scroller.ScrollableHeight:F1}, ExtentHeight={sut.Scroller.ExtentHeight:F1}. Offsets: [{all}]";
+		sut.Scroller.VerticalOffset.Should().BeLessThanOrEqualTo(sut.Scroller.ScrollableHeight + 1, diagnostics);
+
+		var lastIndex = sut.Source.Count - 1;
+		var last = FindMaterializedElementForIndex(sut, lastIndex);
+		last.Should().NotBeNull("the last item must be realized at the end of the list. " + diagnostics);
+		var lastBottom = last!.TransformToVisual(sut.Scroller).TransformPoint(new Point(0, 0)).Y + last.ActualHeight;
+		lastBottom.Should().BeApproximately(sut.Scroller.ViewportHeight, 1, "the last item must end at the bottom of the viewport. " + diagnostics);
+	}
+
+	[TestMethod]
+#if !HAS_INPUT_INJECTOR
+	[Ignore("InputInjector is not supported on this platform.")]
+#endif
 	public async Task When_SmallWheelFlicksOnMultiTemplateContent_Then_EachAdvancesOffset()
 	{
 		// Reproduces the "small flick of the scrollwheel often snap back to the previous scroll
