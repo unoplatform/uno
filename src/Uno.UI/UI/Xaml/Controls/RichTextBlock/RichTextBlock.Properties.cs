@@ -256,6 +256,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_foregroundBrushChangedSubscription?.Dispose();
 			_foregroundBrushChangedSubscription = Brush.SetupBrushChanged(newValue, ref _foregroundChanged, newOnInvalidateRender);
+			TextBrushes.OnOwnerForegroundChanged(this);
 		}
 
 		// case RichTextBlock_Foreground: InvalidateRender() - the brush changes ink only, so

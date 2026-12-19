@@ -182,7 +182,12 @@ namespace Microsoft.UI.Xaml.Documents
 					return traversedTree;
 				}
 				var preOrderTree = GetPreorderTree();
-				return (_traversedTree = (preOrderTree, preOrderTree.Where(inline => inline is Run or LineBreak or InlineUIContainer).ToArray())).Value;
+				var tree = (_traversedTree = (preOrderTree, preOrderTree.Where(inline => inline is Run or LineBreak or InlineUIContainer).ToArray())).Value;
+				if (_collection.GetParent() is TextBlock textBlock)
+				{
+					TextBrushes.OnInlinesChanged(textBlock, tree.leafTree);
+				}
+				return tree;
 
 				Inline[] GetPreorderTree()
 				{

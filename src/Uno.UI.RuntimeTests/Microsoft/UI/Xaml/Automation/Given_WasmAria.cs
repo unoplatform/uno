@@ -161,7 +161,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			// The landmark keeps the empty TextBlock and sends it down the generic path; its Text then names it.
 			var text = new TextBlock { Width = 100, Height = 20 };
 			AutomationProperties.SetLandmarkType(text, AutomationLandmarkType.Custom);
-			await UITestHelper.Load(text);
+			// Empty, it is 0 wide whatever its Width (WinUI's ActualWidth is the text's own).
+			await UITestHelper.Load(text, x => x.IsLoaded);
 
 			EnableAccessibilityThroughDom();
 			await UITestHelper.WaitFor(() => SemanticElementExists(text), timeoutMS: 5000, message: "Timed out waiting for the semantic element.");
