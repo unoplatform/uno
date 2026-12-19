@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Uno.UI.DevServer.Cli.Mcp.Setup;
 using Uno.UI.RemoteControl.Host;
 
 namespace Uno.UI.DevServer.Cli.Helpers;
@@ -566,7 +568,7 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 	}
 
 	/// <summary>
-	/// Pure, test-friendly resolver shared by <see cref="GetHostLaunchPlan"/> and
+	/// Resolver shared by <see cref="GetHostLaunchPlan"/> and
 	/// <see cref="DiscoverAsync"/>. Given the DevServer NuGet package path and the
 	/// TFM requested by the current runtime, it returns the host path and whether
 	/// the caller must enable <c>DOTNET_ROLL_FORWARD=Major</c> on the spawn.
@@ -576,6 +578,14 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 	/// for the one-major cap rationale).
 	/// </summary>
 	internal static HostLaunchPlan? TryResolveHostLaunchPlan(string devServerPackagePath, string requestedTfm)
+		=> TryResolveHostLaunchPlan(devServerPackagePath, requestedTfm, CliCommandRunner.ResolveExecutablePath("dotnet"));
+
+	/// <summary>
+	/// Overload taking the <c>dotnet</c> the host runs on (see
+	/// <see cref="DevServerProcessHelper.CreateDotnetProcessStartInfo"/>), so the
+	/// architecture check is testable without touching <c>PATH</c>.
+	/// </summary>
+	internal static HostLaunchPlan? TryResolveHostLaunchPlan(string devServerPackagePath, string requestedTfm, string? dotnetPath)
 	{
 		var hostRoot = Path.Combine(devServerPackagePath, "tools", "rc", "host");
 		var availableTfms = EnumerateHostTfms(hostRoot);
@@ -592,13 +602,17 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 		// `Uno.UI.RemoteControl.Host.exe` is a Windows PE — `dotnet <exe>` on Linux/macOS
 		// fails. Prefer the framework-dependent `.dll` everywhere except Windows, where
 		// the `.exe` is the conventional entry point and `dotnet <exe>` is well-defined.
-		string? hostPath = OperatingSystem.IsWindows()
-			? File.Exists(hostExe)
-				? hostExe
-				: File.Exists(hostDll)
-					? hostDll
-					: null
-			: File.Exists(hostDll)
+		// The `.exe` is architecture-specific and the host loads MSBuild from the SDK of
+		// the `dotnet` on PATH: when the two differ (x64 `.exe`, ARM64 SDK) that load
+		// fails and Hot Reload is disabled, so the `.dll` runs on that `dotnet` instead.
+		var hostDllExists = File.Exists(hostDll);
+		var useHostExe = OperatingSystem.IsWindows()
+			&& File.Exists(hostExe)
+			&& !(hostDllExists && IsHostExeArchitectureMismatch(hostExe, dotnetPath));
+
+		string? hostPath = useHostExe
+			? hostExe
+			: hostDllExists
 				? hostDll
 				: null;
 
@@ -613,6 +627,39 @@ internal class UnoToolsLocator(ILogger<UnoToolsLocator> logger, TargetsAddInReso
 		// policy. Equal TFMs need no roll-forward at all.
 		var requiresMajorRollForward = IsOneMajorFallback(requestedTfm, resolvedTfm);
 		return new HostLaunchPlan(hostPath, requiresMajorRollForward);
+	}
+
+	/// <summary>
+	/// True when the host <c>.exe</c> and <paramref name="dotnetPath"/> target different
+	/// CPU architectures. Unknown on either side counts as a match.
+	/// </summary>
+	private static bool IsHostExeArchitectureMismatch(string hostExe, string? dotnetPath)
+	{
+		if (dotnetPath is null)
+		{
+			return false;
+		}
+
+		var hostMachine = TryReadPeMachine(hostExe);
+		var dotnetMachine = TryReadPeMachine(dotnetPath);
+		return hostMachine is not null && dotnetMachine is not null && hostMachine != dotnetMachine;
+	}
+
+	/// <summary>
+	/// Reads the target CPU of a PE image, or <c>null</c> when the file is missing,
+	/// unreadable, or not a PE image.
+	/// </summary>
+	internal static Machine? TryReadPeMachine(string path)
+	{
+		try
+		{
+			using var stream = File.OpenRead(path);
+			return new PEHeaders(stream).CoffHeader.Machine;
+		}
+		catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException)
+		{
+			return null;
+		}
 	}
 
 	private static bool IsOneMajorFallback(string requestedTfm, string resolvedTfm)
