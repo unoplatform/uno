@@ -500,6 +500,21 @@ internal static class BlockLayoutHelpers
 		}
 	}
 
+	// Uno-specific: called at the end of the measure of the elements above, whose baseline can move while their size stays
+	// (any other element's baseline is its bottom). A hosting RichTextBlock then formats the line again, as for a size change.
+	public static void OnBaselineElementMeasured(UIElement pElement)
+	{
+		switch (pElement.GetUIElementAdjustedParentInternal())
+		{
+			case RichTextBlock pHost:
+				pHost.OnEmbeddedElementMeasured(pElement);
+				break;
+			case RichTextBlockOverflow pHost:
+				pHost.OnEmbeddedElementMeasured(pElement);
+				break;
+		}
+	}
+
 	//---------------------------------------------------------------------------
 	//
 	// BlockLayoutHelpers::GetLineStackingInfo
