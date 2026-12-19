@@ -343,7 +343,7 @@ namespace Microsoft.UI.Xaml
 			void ApplyTargetState()
 			{
 				// Apply target state setters (the right time to do it!)
-				ApplySetters(element, target.setters);
+				ApplySetters(element, target.setters, takeControl: true);
 
 				// Starts target state animation
 				if (target.animation is { } stateAnimation)
@@ -371,7 +371,7 @@ namespace Microsoft.UI.Xaml
 
 			// Setters first, as when entering the state: Uno applies them at the animations' precedence, and the
 			// animations must win. Nothing runs after Complete, whose Completed handlers may change the state.
-			ApplySetters(element, state.Setters);
+			ApplySetters(element, state.Setters, takeControl: false);
 
 			// While a transition runs, the state's storyboard has not started yet: completing the transition
 			// starts it, like on WinUI.
@@ -385,7 +385,7 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		private void ApplySetters(IFrameworkElement element, SetterBaseCollection setters)
+		private void ApplySetters(IFrameworkElement element, SetterBaseCollection setters, bool takeControl)
 		{
 			if (setters is not { Count: > 0 } || element is null)
 			{
@@ -404,6 +404,12 @@ namespace Microsoft.UI.Xaml
 				{
 					if (setters[i] is Setter setter)
 					{
+						if (takeControl)
+						{
+							// An animation that still runs or ends later must not overwrite or clear the setter's value.
+							Timeline.ReleaseControlOf(setter.TryGetOrCreateBindingPath(element));
+						}
+
 						setter.ApplyValue(element);
 					}
 				}
@@ -495,7 +501,7 @@ namespace Microsoft.UI.Xaml
 					// Animations with a null path are always cleared.
 					if (item.PropertyInfo is not { } prevPath || !propertiesNotToClear.Any(path => prevPath.PrefixOfOrEqualTo(path)))
 					{
-						item.PropertyInfo.ClearValue();
+						item.ClearAnimatedValue();
 					}
 				}
 			}

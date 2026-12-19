@@ -68,13 +68,13 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			// we want _wasRequestedToStop to be false.
 			_wasRequestedToStop = false;
 
+			// WinUI registers and takes control even without keyframes (CAnimation::OnBegin).
+			TakeControlOfTarget();
+
 			if (IsThemeGenerated)
 			{
 				// Theme-generated keyframes carry no bindings, so start right away and read the
 				// current (possibly animated) value like WinUI's CAnimation::OnBegin does.
-				// WinUI registers and takes control even without keyframes (animation.cpp:592-599).
-				TakeControlOfTarget();
-
 				if (KeyFrames.Count < 1)
 				{
 					return;
@@ -104,6 +104,12 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					)
 					{
 						return;
+					}
+
+					if (HasControlOfTarget)
+					{
+						// The target may have been resolved since Begin.
+						TakeControlOfTarget();
 					}
 
 					_activeDuration.Restart();
@@ -210,8 +216,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		{
 			_currentAnimator?.Cancel(); // stop could be called before the initialization
 			_startingValue = null;
-			ClearValue();
-			ReleaseControlOfTarget();
+			ClearValueAndReleaseControl();
 
 			State = TimelineState.Stopped;
 			_wasRequestedToStop = true;
@@ -368,8 +373,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			else// HoldEnd -Put back the initial state
 			{
 				State = TimelineState.Stopped;
-				ClearValue();
-				ReleaseControlOfTarget();
+				ClearValueAndReleaseControl();
 			}
 
 			OnCompleted();

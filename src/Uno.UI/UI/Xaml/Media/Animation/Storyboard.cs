@@ -35,8 +35,10 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private readonly Stopwatch _activeDuration = new Stopwatch();
 		private int _replayCount = 1;
 		private int _runningChildren;
-		private bool _hasFillingChildren;
 		private bool _hasScheduledCompletion;
+
+		// Changes whenever a run begins or ends, so a loop over the children can tell that its run is over.
+		private int _runVersion;
 
 		public Storyboard()
 		{
@@ -122,8 +124,8 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
+			_runVersion++;
 			State = TimelineState.Active;
-			_hasFillingChildren = false;
 			_replayCount = 1;
 			_activeDuration.Restart();
 
@@ -152,15 +154,15 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				_ = Dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
 				{
 					_hasScheduledCompletion = false;
-					if (State == TimelineState.Stopped)
+					if (State != TimelineState.Active)
 					{
-						// If the storyboard was force-stopped,
-						// we don't stop again and don't trigger Completed.
+						// If the storyboard was force-stopped, or already completed by an earlier Begin,
+						// we don't end it again and don't trigger Completed.
 						return;
 					}
 
 					// No children, so we complete immediately
-					State = TimelineState.Stopped;
+					State = FillBehavior == FillBehavior.Stop ? TimelineState.Stopped : TimelineState.Filling;
 					OnCompleted();
 				});
 			}
@@ -178,8 +180,13 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
+			StopCore();
+		}
+
+		private void StopCore()
+		{
+			_runVersion++;
 			State = TimelineState.Stopped;
-			_hasFillingChildren = false;
 
 			if (Children != null)
 			{
@@ -206,7 +213,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
-			if (_hasScheduledCompletion)
+			if (_hasScheduledCompletion || State != TimelineState.Paused)
 			{
 				return;
 			}
@@ -281,9 +288,19 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		}
 		public void SkipToFill()
 		{
+			if (State == TimelineState.Stopped && FillBehavior == FillBehavior.Stop)
+			{
+				// There is no fill to skip to, whether the storyboard ended, was stopped or never began.
+				// TODO Uno: WinUI ignores this on any stopped storyboard (CStoryboard::SkipToFill, storyboard.cpp), see Timeline.SetValue.
+				return;
+			}
+
 			if (Children != null)
 			{
-				for (int i = 0; i < Children.Count; i++)
+				// Skipping the last running child ends the storyboard, and Completed may begin it again.
+				// The children after it have already ended, and must not write their values anymore.
+				var runVersion = _runVersion;
+				for (int i = 0; i < Children.Count && runVersion == _runVersion; i++)
 				{
 					ITimeline child = Children[i];
 
@@ -364,7 +381,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		internal void Deactivate()
 		{
 			State = TimelineState.Stopped;
-			_hasFillingChildren = false;
 
 			if (Children != null)
 			{
@@ -438,7 +454,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			DisposeChildRegistrations(child);
 
 			Interlocked.Decrement(ref _runningChildren);
-			_hasFillingChildren |= (child.FillBehavior != FillBehavior.Stop);
 
 			if (_runningChildren == 0)
 			{
@@ -447,9 +462,21 @@ namespace Microsoft.UI.Xaml.Media.Animation
 					Replay(); // replay the animation
 					return;
 				}
-				if (State == TimelineState.Active)
+
+				_runVersion++;
+				// SkipToFill also ends a paused storyboard.
+				if (State is TimelineState.Active or TimelineState.Paused)
 				{
-					State = _hasFillingChildren ? TimelineState.Filling : TimelineState.Stopped;
+					if (FillBehavior == FillBehavior.Stop)
+					{
+						// MUX Reference: CTimeline::ComputeCurrentClockState (Timeline.cpp), CTimelineGroup::FinalizeIteration (TimelineGroup.cpp)
+						// The children release their values whatever their own FillBehavior, before Completed is raised.
+						StopCore();
+					}
+					else
+					{
+						State = TimelineState.Filling;
+					}
 				}
 
 				OnCompleted();

@@ -20,15 +20,17 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		private WeakReference<DependencyObject> _targetElement;
 		private BindingPath _propertyInfo;
 		private List<ITimelineListener> _timelineListeners = new();
+		private int _listenerRegistrationCount;
 		private List<EventHandler<object>> _completedHandlers;
 
-		// MUX Reference: CTimeManager::Get/SetAnimationOnProperty, keyed by the leaf object + property name.
-		// TODO Uno: generalize ownership to all timelines
-		private static readonly ConditionalWeakTable<object, Dictionary<string, WeakReference<Timeline>>> _animationsOnProperty = new();
+		// MUX Reference: CTimeManager::Get/SetAnimationOnProperty (TimeManager.cpp), keyed by the leaf object + property.
+		private static readonly ConditionalWeakTable<object, Dictionary<object, WeakReference<Timeline>>> _animationsOnProperty = new();
 
 		private bool _hasControlOfTarget;
-		private WeakReference<object> _registeredTarget;
-		private string _registeredPropertyName;
+		private bool _hasEverTakenControl;
+		private WeakReference<Timeline> _weakThis;
+		private Dictionary<object, WeakReference<Timeline>> _registeredAnimations;
+		private object _registeredProperty;
 
 		public event EventHandler<object> Completed
 		{
@@ -72,8 +74,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		internal TimelineState State { get; private protected set; }
 
 		/// <summary>
-		/// Set by ThemeGeneratorHelper for the timelines it builds. Such timelines begin synchronously
-		/// and only write or clear the target while they own it, which makes Begin-new-then-Stop-old hand off.
+		/// Set by ThemeGeneratorHelper for the timelines it builds. Such timelines begin synchronously.
 		/// </summary>
 		/// <remarks>XAML timelines keep the dispatched Begin, so DoubleKeyFrame.Value TemplatedParent bindings resolve first.</remarks>
 		internal bool IsThemeGenerated { get; set; }
@@ -116,19 +117,30 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 
 		void ITimeline.RegisterListener(ITimelineListener listener)
-			=> _timelineListeners.Add(listener);
+		{
+			_listenerRegistrationCount++;
+			_timelineListeners.Add(listener);
+		}
 
 		void ITimeline.UnregisterListener(ITimelineListener listener)
 			=> _timelineListeners.Remove(listener);
 
 		protected void OnCompleted()
 		{
+			var registrationCount = _listenerRegistrationCount;
+
 			if (_completedHandlers != null)
 			{
 				for (int i = 0; i < _completedHandlers.Count; i++)
 				{
 					_completedHandlers[i].Invoke(this, null);
 				}
+			}
+
+			if (registrationCount != _listenerRegistrationCount)
+			{
+				// A handler restarted the parent storyboard, which now waits for the end of the new run.
+				return;
 			}
 
 			for (var i = 0; i < _timelineListeners.Count; i++)
@@ -302,6 +314,19 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		/// </summary>
 		protected void SetValue(object value)
 		{
+			if (!_hasControlOfTarget)
+			{
+				// MUX Reference: CAnimation::DoAnimationValueOperation (animation.cpp), gated by m_hasControlOfTarget
+				if (_hasEverTakenControl)
+				{
+					LogSkipped("write");
+					return;
+				}
+
+				// TODO Uno: WinUI ignores SkipToFill on an animation that never began, Uno shows its final value.
+				TakeControlOfTarget();
+			}
+
 			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 			{
 				this.Log().DebugFormat(
@@ -314,12 +339,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 				);
 			}
 
-			if (IsThemeGenerated && !_hasControlOfTarget)
-			{
-				// MUX Reference: CAnimation::DoAnimationValueOperation (animation.cpp:1078), gated by m_hasControlOfTarget
-				return;
-			}
-
 			PropertyInfo.Value = value;
 		}
 
@@ -328,59 +347,107 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		/// </summary>
 		protected void ClearValue()
 		{
+			if (!_hasControlOfTarget)
+			{
+				// MUX Reference: CAnimation::DoAnimationValueOperation (animation.cpp), gated by m_hasControlOfTarget
+				LogSkipped("clear");
+				return;
+			}
+
 			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 			{
 				this.Log().DebugFormat("Clearing [{0} / {1}]", Storyboard.GetTargetName(this), Storyboard.GetTargetProperty(this));
 			}
 
-			if (IsThemeGenerated && !_hasControlOfTarget)
-			{
-				// MUX Reference: CAnimation::DoAnimationValueOperation (animation.cpp:1078), gated by m_hasControlOfTarget
-				return;
-			}
-
 			PropertyInfo.ClearValue();
 		}
 
-		// MUX Reference: CAnimation::OnBegin (animation.cpp:475-494, 592-599) + TakeControlOfTarget (animation.cpp:797-808)
+		private void LogSkipped(string operation)
+		{
+			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+			{
+				this.Log().DebugFormat(
+					"Skipping the {0} of [{1} / {2}]: another animation or a visual state setter took control of it",
+					operation, Storyboard.GetTargetName(this), Storyboard.GetTargetProperty(this));
+			}
+		}
+
+		/// <summary>
+		/// Clears the animated value, unless another animation or a visual state setter took the property over.
+		/// </summary>
+		internal void ClearAnimatedValue() => ClearValue();
+
+		/// <summary>
+		/// Whether this animation may write or clear its target property.
+		/// </summary>
+		private protected bool HasControlOfTarget => _hasControlOfTarget;
+
+		// MUX Reference: CAnimation::OnBegin + TakeControlOfTarget (animation.cpp)
 		private protected void TakeControlOfTarget()
 		{
-			if (!IsThemeGenerated)
-			{
-				return;
-			}
-
 			// Before we go on to a new target, remove our old one
 			ClearAnimationOnRegisteredTarget();
 
 			// TODO Uno: ResolveLocalTarget errors out on an unresolved target; we just own nothing.
-			if (PropertyInfo is { DataItem: { } target, LeafPropertyName: { } propertyName })
+			if (PropertyInfo is { DataItem: { } target, LeafPropertyKey: { } property })
 			{
 				var animations = _animationsOnProperty.GetOrCreateValue(target);
-				if (animations.TryGetValue(propertyName, out var previousRef)
+				if (animations.TryGetValue(property, out var previousRef)
 					&& previousRef.TryGetTarget(out var previous)
 					&& previous != this)
 				{
-					// TODO Uno: animation composition in the same timing tree is not reported (animation.cpp:517-541)
+					// TODO Uno: animation composition in the same timing tree is not reported (CAnimation::OnBegin)
 					previous._hasControlOfTarget = false;
+
+					if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+					{
+						this.Log().DebugFormat(
+							"[{0} / {1}] takes control of {2} from {3}",
+							Storyboard.GetTargetName(this), Storyboard.GetTargetProperty(this), property, previous.GetType().Name);
+					}
 				}
 
-				animations[propertyName] = new WeakReference<Timeline>(this);
-				_registeredTarget = new WeakReference<object>(target);
-				_registeredPropertyName = propertyName;
+				animations[property] = _weakThis ??= new WeakReference<Timeline>(this);
+				_registeredAnimations = animations;
+				_registeredProperty = property;
 			}
 
 			_hasControlOfTarget = true;
+			_hasEverTakenControl = true;
 		}
 
-		// MUX Reference: CAnimation::FinalizeIteration (animation.cpp:816-861) ClearAnimationOnProperty + ReleaseControlOfTarget
+		/// <summary>
+		/// Makes the animation that controls the property, if any, give it up without clearing its value.
+		/// </summary>
+		// MUX Reference: PerformAnimatedValueOperation (VisualStateSetterHelper.cpp)
+		internal static void ReleaseControlOf(BindingPath path)
+		{
+			if (path is { DataItem: { } target, LeafPropertyKey: { } property }
+				&& _animationsOnProperty.TryGetValue(target, out var animations)
+				&& animations.TryGetValue(property, out var ownerRef)
+				&& ownerRef.TryGetTarget(out var owner))
+			{
+				if (owner.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
+				{
+					owner.Log().DebugFormat(
+						"[{0} / {1}] gives up control of {2} to a visual state setter",
+						Storyboard.GetTargetName(owner), Storyboard.GetTargetProperty(owner), property);
+				}
+
+				owner.ReleaseControlOfTarget();
+			}
+		}
+
+		// MUX Reference: CAnimation::FinalizeIteration (animation.cpp)
+		private protected void ClearValueAndReleaseControl()
+		{
+			ClearValue();
+			ReleaseControlOfTarget();
+		}
+
+		// MUX Reference: CAnimation::FinalizeIteration (animation.cpp) ClearAnimationOnProperty + ReleaseControlOfTarget
 		private protected void ReleaseControlOfTarget()
 		{
-			if (!IsThemeGenerated)
-			{
-				return;
-			}
-
 			ClearAnimationOnRegisteredTarget();
 
 			_hasControlOfTarget = false;
@@ -388,19 +455,17 @@ namespace Microsoft.UI.Xaml.Media.Animation
 
 		private void ClearAnimationOnRegisteredTarget()
 		{
-			if (_registeredTarget is not null
-				&& _registeredPropertyName is not null
-				&& _registeredTarget.TryGetTarget(out var target)
-				&& _animationsOnProperty.TryGetValue(target, out var animations)
-				&& animations.TryGetValue(_registeredPropertyName, out var ownerRef)
+			if (_registeredAnimations is not null
+				&& _registeredProperty is not null
+				&& _registeredAnimations.TryGetValue(_registeredProperty, out var ownerRef)
 				&& ownerRef.TryGetTarget(out var owner)
 				&& owner == this)
 			{
-				animations.Remove(_registeredPropertyName);
+				_registeredAnimations.Remove(_registeredProperty);
 			}
 
-			_registeredTarget = null;
-			_registeredPropertyName = null;
+			_registeredAnimations = null;
+			_registeredProperty = null;
 		}
 
 		void ITimeline.Begin()

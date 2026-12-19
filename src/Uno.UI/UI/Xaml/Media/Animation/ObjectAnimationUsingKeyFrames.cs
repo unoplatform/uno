@@ -130,8 +130,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			_frameScheduler?.Stop();
 
 			Reset();
-			ClearValue();
-			ReleaseControlOfTarget();
+			ClearValueAndReleaseControl();
 		}
 
 		void ITimeline.Resume()
@@ -260,8 +259,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
 			else// Stop - Put back the initial state
 			{
 				Reset();
-				ClearValue();
-				ReleaseControlOfTarget();
+				ClearValueAndReleaseControl();
 			}
 
 			OnCompleted();
