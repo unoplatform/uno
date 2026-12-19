@@ -248,7 +248,7 @@ internal readonly partial struct UnicodeText
 				}
 
 				var currentFontDetails = state.FontInfo;
-				int currentScript = 0;
+				var scriptRuns = new ScriptRunTracker();
 				for (int i = 0, codepointLength; i < inlineText.Length; i += codepointLength)
 				{
 					FontDetails newFontDetails;
@@ -268,13 +268,10 @@ internal readonly partial struct UnicodeText
 						ICU.CheckErrorCode<ICU.uscript_getScript>(errorCode);
 					}
 
-					if (newScript != currentScript)
+					var startsRun = scriptRuns.StartsRun(codepoint, newScript);
+					if (startsRun)
 					{
-						currentScript = newScript;
-						if (i != 0)
-						{
-							scriptBreaks.Add(inlineStart + i);
-						}
+						scriptBreaks.Add(inlineStart + i);
 					}
 
 					if (!state.FontInfo.FontHandle.ContainsGlyph(codepoint))
@@ -296,7 +293,7 @@ internal readonly partial struct UnicodeText
 					}
 					else
 					{
-						newFontDetails = state.FontInfo;
+						newFontDetails = StaysInBaseFont(newScript, codepoint, currentFontDetails, state.FontInfo) ? currentFontDetails : state.FontInfo;
 					}
 
 					if (newFontDetails != currentFontDetails)
@@ -304,8 +301,22 @@ internal readonly partial struct UnicodeText
 						if (i != 0)
 						{
 							fontBreaks.Add((inlineStart + i, currentFontDetails));
+							startsRun = true;
 						}
 						currentFontDetails = newFontDetails;
+					}
+
+					// After the font is known: a run that a script or font change ends here isn't one that passes the bound.
+					if (startsRun)
+					{
+						scriptRuns.RestartRun(i);
+					}
+					else
+					{
+						while (scriptRuns.NextCut(inlineText, i, codepointLength, out var cut))
+						{
+							scriptBreaks.Add(inlineStart + cut);
+						}
 					}
 				}
 
@@ -373,6 +384,8 @@ internal readonly partial struct UnicodeText
 						}
 					}
 				}
+
+				EndShapingRunsAtHardBreaks(text, allAscii, scriptBreaks);
 
 				var clusterBreaks = new LinkedList<Cluster>();
 				foreach (var shapingRun in new ShapingRunEnumerator(runBreaks, scriptBreaks, bidiBreaks, fontBreaks))
