@@ -28,6 +28,7 @@ public class Given_CompositionSurfaceBrushDefaults
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25422")]
 	public async Task When_Default_Stretch()
 	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 		Assert.AreEqual(CompositionStretch.Uniform, compositor.CreateSurfaceBrush().Stretch);
 	}
@@ -36,6 +37,7 @@ public class Given_CompositionSurfaceBrushDefaults
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26409")]
 	public async Task When_Default_AlignmentRatios()
 	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 		var brush = compositor.CreateSurfaceBrush();
 		Assert.AreEqual(0.5f, brush.HorizontalAlignmentRatio);
@@ -45,12 +47,13 @@ public class Given_CompositionSurfaceBrushDefaults
 	[TestMethod]
 	public async Task When_Default_BitmapInterpolationMode()
 	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 		Assert.AreEqual(CompositionBitmapInterpolationMode.Linear, compositor.CreateSurfaceBrush().BitmapInterpolationMode);
 	}
 
-	// A 40x20 red image in a 40x40 sprite: Uniform keeps the aspect ratio (40x20) and the 0.5 ratio centers it vertically,
-	// leaving the host's white above and below. The previous defaults (None, ratio 0) drew it at the top instead.
+	// A 80x40 red image in a 40x40 sprite: Uniform scales it down to 40x20 and the 0.5 ratio centers it vertically,
+	// leaving the host's white above and below. With None it would fill the whole sprite (clipped), whatever the ratios.
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25422")]
 	[RequiresScaling(1f)]
@@ -59,9 +62,10 @@ public class Given_CompositionSurfaceBrushDefaults
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Default_Stretch_Renders_Uniform_Centered()
 	{
+		using var resetWindowContent = UITestHelper.ResetWindowContent();
 		var compositor = await GetCompositorAsync();
 
-		using var stream = new MemoryStream(TestPngEncoder.CreateSolidPng(40, 20, Microsoft.UI.Colors.Red)).AsRandomAccessStream();
+		using var stream = new MemoryStream(TestPngEncoder.CreateSolidPng(80, 40, Microsoft.UI.Colors.Red)).AsRandomAccessStream();
 		var loaded = new TaskCompletionSource<LoadedImageSourceLoadStatus>();
 		var surface = LoadedImageSurface.StartLoadFromStream(stream);
 		surface.LoadCompleted += (_, e) => loaded.TrySetResult(e.Status);
