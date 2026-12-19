@@ -23,6 +23,9 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 	[JSImport("globalThis.Uno.UI.Runtime.BrowserKeyboardInputSource.initialize")]
 	private static partial void Initialize([JSMarshalAs<JSType.Any>] object inputSource);
 
+	[JSImport("globalThis.Uno.UI.Runtime.BrowserKeyboardInputSource.onTabProcessed")]
+	private static partial void OnTabProcessed(bool handled, bool shift);
+
 	public BrowserKeyboardInputSource()
 	{
 		Initialize(this);
@@ -94,7 +97,13 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		string key,
 		bool repeat)
 	{
-		OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat);
+		var result = OnNativeKeyboardEvent(inputSource, down, ctrl, shift, alt, meta, code, key, repeat);
+
+		// The script cancelled the browser's own Tab without waiting for this answer: it needs to know whether focus moved.
+		if (down && string.Equals(key, "Tab", StringComparison.Ordinal))
+		{
+			OnTabProcessed(result == (byte)HtmlEventDispatchResult.PreventDefault, shift);
+		}
 
 		return Task.CompletedTask;
 	}

@@ -4,6 +4,12 @@ namespace Uno.UI.Runtime {
 		private static politeElement: HTMLDivElement;
 		private static assertiveElement: HTMLDivElement;
 		private static enableAccessibilityButton: HTMLDivElement;
+		// Whether the page has had key or pointer input since the enable button was added: only the first Tab of an unused
+		// page is left to the browser, which reaches the button.
+		private static enableButtonPageUsed = false;
+		// Whether a Tab on the enable button leaves the page: set when focus reached it past the end of the app's tab order.
+		private static enableButtonExitsOnTab = false;
+		private static enableButtonExitPending = false;
 		private static semanticsRoot: HTMLDivElement;
 		private static containerElement: HTMLElement;
 		private static debugModeEnabled: boolean = false;
@@ -315,10 +321,91 @@ namespace Uno.UI.Runtime {
 				}
 			});
 
+			this.enableButtonPageUsed = false;
+			this.enableButtonExitsOnTab = false;
+			this.enableAccessibilityButton.addEventListener("focus", () => {
+				this.enableButtonExitsOnTab = this.enableButtonExitPending;
+				Accessibility.markEnableButtonPageUsed();
+			});
+			this.enableAccessibilityButton.addEventListener("blur", () => this.enableButtonExitsOnTab = false);
+			// Bubble phase on window, so BrowserKeyboardInputSource (on document) has routed the first key before it counts.
+			window.addEventListener("keydown", Accessibility.onEnableButtonPageKeyDown);
+			window.addEventListener("pointerdown", Accessibility.markEnableButtonPageUsed, true);
+
 			// Prepend so the button is the first focusable element in the DOM,
 			// reachable by the very first Tab press (inspired by Flutter's
 			// DesktopSemanticsEnabler which prepends its placeholder to <body>).
 			this.containerElement.prepend(this.enableAccessibilityButton);
+		}
+
+		// A modifier alone isn't use of the page: a screen reader user presses Ctrl to silence speech before tabbing.
+		private static onEnableButtonPageKeyDown(e: KeyboardEvent) {
+			if (!["Control", "Shift", "Alt", "AltGraph", "Meta", "OS", "CapsLock", "NumLock", "ScrollLock", "Fn"].includes(e.key)) {
+				Accessibility.markEnableButtonPageUsed();
+			}
+		}
+
+		private static markEnableButtonPageUsed() {
+			Accessibility.enableButtonPageUsed = true;
+			window.removeEventListener("keydown", Accessibility.onEnableButtonPageKeyDown);
+			window.removeEventListener("pointerdown", Accessibility.markEnableButtonPageUsed, true);
+		}
+
+		/**
+		 * Whether the browser, rather than the app, gets this Tab while the enable button exists. Only the first Tab of an
+		 * unused page goes to the browser, which reaches the button; from the button, Shift+Tab and a Tab that came past the
+		 * end of the app's tab order leave the page. Every other Tab moves focus in the app.
+		 */
+		public static leavesTabToBrowser(evt: KeyboardEvent): boolean {
+			const active = document.activeElement;
+			const isOnButton = active === this.enableAccessibilityButton;
+			if (evt.type !== "keydown") {
+				return isOnButton;
+			}
+
+			if (isOnButton) {
+				return evt.shiftKey || this.enableButtonExitsOnTab;
+			}
+
+			const isUnfocused = !active || active === document.body || active === document.documentElement;
+			return isUnfocused && !this.enableButtonPageUsed;
+		}
+
+		/**
+		 * Called once the app has processed a Tab keydown while the enable button exists. When the app moved focus, DOM focus
+		 * leaves the button, so that later keys go to the focused control only. When it didn't (its tab order ended), focus
+		 * leaves the app as the browser's own Tab would: to the button, then out of the page.
+		 * @param browserActs Whether the browser's own Tab still runs (nobody cancelled it); with threads it never does.
+		 */
+		public static onAppTabProcessed(moved: boolean, shift: boolean, browserActs: boolean) {
+			const button = this.enableAccessibilityButton;
+			if (!Accessibility.isEnableAccessibilityButtonActive()) {
+				return;
+			}
+
+			if (moved) {
+				if (document.activeElement === button) {
+					button.blur();
+				}
+				return;
+			}
+
+			if (document.activeElement === button) {
+				// The browser's Tab was cancelled with the button focused: the next Tab leaves the page.
+				if (!browserActs) {
+					this.enableButtonExitsOnTab = true;
+				}
+				return;
+			}
+
+			this.enableButtonExitPending = !shift;
+			if (browserActs) {
+				// The browser moves focus after this event: to the button, or past it when other page content comes first.
+				setTimeout(() => this.enableButtonExitPending = false, 0);
+			} else {
+				button.focus({ preventScroll: true });
+				this.enableButtonExitPending = false;
+			}
 		}
 
 		/**
@@ -388,6 +475,7 @@ namespace Uno.UI.Runtime {
 
 		private static onEnableAccessibilityButtonClicked(evt: MouseEvent) {
 			this.containerElement.removeChild(this.enableAccessibilityButton);
+			Accessibility.markEnableButtonPageUsed();
 
 			// In MT the managed side enables later; the live regions are set up now so the announcement is not lost.
 			// A failed enable is rolled back through resetSemanticsRoot(), which removes them and puts the button back.
