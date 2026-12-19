@@ -25,6 +25,9 @@ internal sealed partial class TextBoxCore
 	// Test hook: whether the Uno-drawn loupe is painted.
 	internal bool IsManagedLoupeShowing => _managedLoupe?.IsShowing is true;
 
+	// Test hook: the Uno-drawn loupe's copy of the display block.
+	internal TextBlock? ManagedLoupeTextForTesting => _managedLoupe?.TextForTesting;
+
 	/// <summary>
 	/// Shows the loupe at the caret for <paramref name="caretIndex"/>, or moves it there if already showing.
 	/// </summary>
