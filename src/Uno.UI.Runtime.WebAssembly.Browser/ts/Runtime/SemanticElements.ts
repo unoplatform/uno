@@ -693,7 +693,7 @@ namespace Uno.UI.Runtime {
 				let hasTabStop = false;
 				for (let i = 0; i < groupRadios.length; i++) {
 					const r = groupRadios[i];
-					if (r !== element && r.tabIndex === 0) {
+					if (r !== element && FocusTrap.getTabIndex(r) === 0) {
 						hasTabStop = true;
 						break;
 					}
@@ -2067,6 +2067,7 @@ namespace Uno.UI.Runtime {
 					// Moved only when re-parented: moving a node in place would take browser focus off it.
 					if (existingItem.parentElement !== container) {
 						SemanticElements.insertInSetOrder(container, existingItem, index + 1);
+						FocusTrap.hideIfInHiddenSubtree(existingItem);
 					}
 					// Without a selection model (an ItemsRepeater) the node's own peer already set its state.
 					if (ownsSelection) {
@@ -2097,6 +2098,7 @@ namespace Uno.UI.Runtime {
 				});
 
 				SemanticElements.insertInSetOrder(container, element, index + 1);
+				FocusTrap.hideIfInHiddenSubtree(element);
 				if (ownsSelection) {
 					SemanticElements.applyVirtualizedSelection(container, element, selectable, selected, active);
 				} else if (selectable) {

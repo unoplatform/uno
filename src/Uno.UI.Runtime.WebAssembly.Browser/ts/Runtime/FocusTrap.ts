@@ -1,10 +1,19 @@
 namespace Uno.UI.Runtime {
 
+	interface HiddenElement {
+		element: HTMLElement;
+		originalAriaHidden: string | null;
+		originalTabIndex: string | null;
+	}
+
 	interface FocusTrapState {
 		modalHandle: number;
+		elementHandle: number;
+		originalRole: string | null;
+		originalAriaModal: string | null;
 		triggerHandle: number;
 		focusableHandles: number[];
-		hiddenElements: { element: HTMLElement; originalAriaHidden: string | null; originalTabIndex: string | null }[];
+		hiddenElements: HiddenElement[];
 		keydownHandler: (e: KeyboardEvent) => void;
 		parentState: FocusTrapState | null;
 	}
@@ -20,19 +29,21 @@ namespace Uno.UI.Runtime {
 		/**
 		 * Activates a focus trap for a modal dialog.
 		 * Hides background elements and keeps Tab inside the modal.
+		 * elementHandle is the semantic element that exposes the modal, when it isn't the modal's own.
 		 */
-		public static activateFocusTrap(modalHandle: number, triggerHandle: number, focusableHandles: number[]): void {
+		public static activateFocusTrap(modalHandle: number, triggerHandle: number, focusableHandles: number[], elementHandle: number = modalHandle): void {
 			const parentState = FocusTrap.activeTrap;
 
 			// Hide all semantic elements outside the modal
 			const semanticsRoot = document.getElementById("uno-semantics-root");
-			const modalElement = document.getElementById(`uno-semantics-${modalHandle}`);
-			const hiddenElements: FocusTrapState["hiddenElements"] = [];
+			const modalElement = document.getElementById(`uno-semantics-${elementHandle}`);
+			const hiddenElements: HiddenElement[] = [];
 
 			if (semanticsRoot && modalElement) {
 				const allElements = semanticsRoot.querySelectorAll("[id^='uno-semantics-']");
 				allElements.forEach((el: HTMLElement) => {
-					if (el !== modalElement && !modalElement.contains(el)) {
+					// Its ancestors (at least the application root) aren't outside it: hiding them would hide the modal too.
+					if (el !== modalElement && !modalElement.contains(el) && !el.contains(modalElement)) {
 						hiddenElements.push({
 							element: el,
 							originalAriaHidden: el.getAttribute("aria-hidden"),
@@ -44,7 +55,15 @@ namespace Uno.UI.Runtime {
 				});
 			}
 
+			// Dialogs made modal together (accessibility enabled with several open) were hidden by the traps below:
+			// this modal's own elements get their state back.
+			if (modalElement) {
+				FocusTrap.takeBack(modalElement, parentState);
+			}
+
 			// Set role="dialog" on modal element
+			const originalRole = modalElement?.getAttribute("role") ?? null;
+			const originalAriaModal = modalElement?.getAttribute("aria-modal") ?? null;
 			if (modalElement) {
 				modalElement.setAttribute("role", "dialog");
 				modalElement.setAttribute("aria-modal", "true");
@@ -62,6 +81,9 @@ namespace Uno.UI.Runtime {
 
 			FocusTrap.activeTrap = {
 				modalHandle,
+				elementHandle,
+				originalRole,
+				originalAriaModal,
 				triggerHandle,
 				focusableHandles,
 				hiddenElements,
@@ -76,6 +98,33 @@ namespace Uno.UI.Runtime {
 					Accessibility.focusNode(firstElement, false);
 				}
 			}
+
+			// Focus left on what was just hidden (nothing in the modal to focus) moves to the modal itself: like every
+			// semantic element, it has a tabindex.
+			const active = document.activeElement;
+			if (modalElement && active instanceof HTMLElement && FocusTrap.isHiddenBehindModal(active)) {
+				modalElement.focus({ preventScroll: true });
+			}
+		}
+
+		/**
+		 * Whether an element is hidden behind the active modal (or another hidden part of the page).
+		 */
+		public static isHiddenBehindModal(element: HTMLElement): boolean {
+			return FocusTrap.activeTrap !== null && element.closest("[aria-hidden='true']") !== null;
+		}
+
+		/**
+		 * The element to give browser focus for focus moved to the given one: the active modal's own element when
+		 * the given one is hidden behind it, so browser focus never lands on content assistive technology can't see.
+		 */
+		public static getFocusTarget(element: HTMLElement): HTMLElement {
+			const trap = FocusTrap.activeTrap;
+			if (trap && FocusTrap.isHiddenBehindModal(element)) {
+				return document.getElementById(`uno-semantics-${trap.elementHandle}`) ?? element;
+			}
+
+			return element;
 		}
 
 		/**
@@ -98,7 +147,7 @@ namespace Uno.UI.Runtime {
 						document.removeEventListener("keydown", target.keydownHandler, true);
 						FocusTrap.handOverHiddenElements(target, current);
 						FocusTrap.handOverTrigger(target, current);
-						FocusTrap.removeDialogRole(target.modalHandle);
+						FocusTrap.restoreDialogRole(target);
 						// Splice out of linked list
 						current.parentState = target.parentState;
 						return;
@@ -114,8 +163,8 @@ namespace Uno.UI.Runtime {
 			// Restore hidden elements
 			FocusTrap.restoreHiddenElements(trap);
 
-			// Remove dialog role
-			FocusTrap.removeDialogRole(modalHandle);
+			// Restore the modal element's own role
+			FocusTrap.restoreDialogRole(trap);
 
 			// Reactivate parent trap or clear
 			FocusTrap.activeTrap = trap.parentState;
@@ -132,6 +181,133 @@ namespace Uno.UI.Runtime {
 					}
 				}
 			}
+		}
+
+		/**
+		 * Hides an element added while traps are active, with the semantic elements it was created with (a split
+		 * button's two buttons). inHiddenOnly: only when it lies in a hidden subtree (popup content: a popup opened over
+		 * the top modal stays exposed).
+		 */
+		public static hideBehindModals(handle: number, inHiddenOnly: boolean = false): void {
+			const element = document.getElementById(`uno-semantics-${handle}`);
+			if (element) {
+				FocusTrap.hideElementBehindModals(element, inHiddenOnly);
+				element.querySelectorAll<HTMLElement>("[id^='uno-semantics-']").forEach(part => FocusTrap.hideElementBehindModals(part, true));
+			}
+		}
+
+		/**
+		 * Hides an element that got into a hidden subtree without a record of its own (a list item realized or moved
+		 * there), so it is no tab stop while hidden.
+		 */
+		public static hideIfInHiddenSubtree(element: HTMLElement): void {
+			FocusTrap.hideElementBehindModals(element, true);
+		}
+
+		/**
+		 * Gives a popup's elements back their state from every trap: the popup lies over the active modal (it was open
+		 * when accessibility was enabled), as it does when it opens after that modal.
+		 */
+		public static exposeAboveModals(handle: number): void {
+			const element = document.getElementById(`uno-semantics-${handle}`);
+			if (element) {
+				FocusTrap.takeBack(element, FocusTrap.activeTrap);
+			}
+		}
+
+		// Hides an element as each trap would have, had it been there when they opened, so it is restored once, when
+		// the last of them closes: the lowest of those records its own state, the others the hidden state. Outside
+		// popups that is every trap. In a hidden subtree it is the traps that hid its nearest hidden ancestor (they are
+		// the top ones): a lower dialog, or a flyout opened from one, was hidden only by the traps opened after it.
+		private static hideElementBehindModals(element: HTMLElement, inHiddenOnly: boolean): void {
+			if (!FocusTrap.activeTrap || element.getAttribute("aria-hidden") === "true") {
+				return;
+			}
+
+			const hiddenAncestor = inHiddenOnly ? element.parentElement?.closest("[aria-hidden='true']") : null;
+			if (inHiddenOnly && !hiddenAncestor) {
+				return;
+			}
+
+			const traps: FocusTrapState[] = [];
+			for (let trap: FocusTrapState | null = FocusTrap.activeTrap; trap; trap = trap.parentState) {
+				if (inHiddenOnly && !trap.hiddenElements.some(item => item.element === hiddenAncestor)) {
+					break;
+				}
+
+				traps.unshift(trap);
+			}
+
+			for (const trap of traps) {
+				trap.hiddenElements.push({
+					element,
+					originalAriaHidden: element.getAttribute("aria-hidden"),
+					originalTabIndex: element.getAttribute("tabindex")
+				});
+				element.setAttribute("aria-hidden", "true");
+				element.setAttribute("tabindex", "-1");
+			}
+		}
+
+		// Restores, and forgets, the records of the container and its elements in the given trap and every trap below
+		// it. The lowest trap's record holds an element's own state, and goes last.
+		private static takeBack(container: HTMLElement, from: FocusTrapState | null): void {
+			for (let trap = from; trap; trap = trap.parentState) {
+				trap.hiddenElements = trap.hiddenElements.filter(item => {
+					if (!container.contains(item.element)) {
+						return true;
+					}
+
+					FocusTrap.restoreHiddenElement(item);
+					return false;
+				});
+			}
+		}
+
+		/**
+		 * Sets an element's tabindex. While traps hide the element, it sets the tabindex it gets back once they close.
+		 */
+		public static setTabIndex(element: HTMLElement, tabIndex: number): void {
+			let own = FocusTrap.getOwnState(element);
+			if (!own && FocusTrap.activeTrap) {
+				// Hidden only through an ancestor, it becomes hidden itself, so it is no tab stop either.
+				FocusTrap.hideElementBehindModals(element, true);
+				own = FocusTrap.getOwnState(element);
+			}
+
+			if (own) {
+				own.originalTabIndex = String(tabIndex);
+			} else {
+				element.tabIndex = tabIndex;
+			}
+		}
+
+		/**
+		 * An element's tabindex. While traps hide the element, the tabindex it gets back once they close.
+		 */
+		public static getTabIndex(element: HTMLElement): number {
+			const own = FocusTrap.getOwnState(element);
+			if (!own) {
+				return element.tabIndex;
+			}
+
+			// Without one (a heading, a row), a semantic element is no tab stop.
+			return own.originalTabIndex === null ? -1 : Number(own.originalTabIndex);
+		}
+
+		// The record of an element hidden by traps that holds its own state: the lowest trap's (the ones above it
+		// recorded the hidden state).
+		private static getOwnState(element: HTMLElement): HiddenElement | undefined {
+			if (!FocusTrap.activeTrap || element.getAttribute("aria-hidden") !== "true") {
+				return undefined;
+			}
+
+			let own: HiddenElement | undefined;
+			for (let trap: FocusTrapState | null = FocusTrap.activeTrap; trap; trap = trap.parentState) {
+				own = trap.hiddenElements.find(item => item.element === element) ?? own;
+			}
+
+			return own;
 		}
 
 		/**
@@ -163,7 +339,7 @@ namespace Uno.UI.Runtime {
 			}
 		}
 
-		private static restoreHiddenElement(item: FocusTrapState["hiddenElements"][number]): void {
+		private static restoreHiddenElement(item: HiddenElement): void {
 			if (item.originalAriaHidden !== null) {
 				item.element.setAttribute("aria-hidden", item.originalAriaHidden);
 			} else {
@@ -202,11 +378,19 @@ namespace Uno.UI.Runtime {
 			}
 		}
 
-		private static removeDialogRole(modalHandle: number): void {
-			const modalElement = document.getElementById(`uno-semantics-${modalHandle}`);
+		private static restoreDialogRole(trap: FocusTrapState): void {
+			const modalElement = document.getElementById(`uno-semantics-${trap.elementHandle}`);
 			if (modalElement) {
-				modalElement.removeAttribute("role");
-				modalElement.removeAttribute("aria-modal");
+				FocusTrap.restoreAttribute(modalElement, "role", trap.originalRole);
+				FocusTrap.restoreAttribute(modalElement, "aria-modal", trap.originalAriaModal);
+			}
+		}
+
+		private static restoreAttribute(element: HTMLElement, name: string, value: string | null): void {
+			if (value !== null) {
+				element.setAttribute(name, value);
+			} else {
+				element.removeAttribute(name);
 			}
 		}
 	}

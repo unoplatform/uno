@@ -16,6 +16,7 @@ namespace Uno.UI.Runtime;
 internal sealed partial class ModalFocusScope
 {
 	private readonly IntPtr _modalHandle;
+	private readonly IntPtr _elementHandle;
 	private readonly IntPtr _triggerHandle;
 	private readonly List<IntPtr> _focusableChildren;
 	private ModalFocusScope? _parentScope;
@@ -25,17 +26,21 @@ internal sealed partial class ModalFocusScope
 	/// Initializes a new modal focus scope for a dialog.
 	/// </summary>
 	/// <param name="modalHandle">Handle of the modal dialog visual.</param>
+	/// <param name="elementHandle">Handle of the visual whose semantic element exposes the dialog.</param>
 	/// <param name="triggerHandle">Handle of the element that had focus before the dialog opened.</param>
 	/// <param name="focusableChildren">Handles of focusable elements within the dialog.</param>
-	internal ModalFocusScope(IntPtr modalHandle, IntPtr triggerHandle, List<IntPtr> focusableChildren)
+	internal ModalFocusScope(IntPtr modalHandle, IntPtr elementHandle, IntPtr triggerHandle, List<IntPtr> focusableChildren)
 	{
 		_modalHandle = modalHandle;
+		_elementHandle = elementHandle;
 		_triggerHandle = triggerHandle;
 		_focusableChildren = focusableChildren;
 	}
 
 	/// <summary>Gets the handle of the modal dialog visual.</summary>
 	internal IntPtr ModalHandle => _modalHandle;
+	/// <summary>Gets the handle of the visual whose semantic element exposes the dialog.</summary>
+	internal IntPtr ElementHandle => _elementHandle;
 	/// <summary>Gets the handle of the element that triggered the dialog.</summary>
 	internal IntPtr TriggerHandle => _triggerHandle;
 	/// <summary>Gets the parent scope for nested modal support.</summary>
@@ -61,7 +66,7 @@ internal sealed partial class ModalFocusScope
 			handles[i] = _focusableChildren[i].ToInt32();
 		}
 
-		NativeMethods.ActivateFocusTrap(_modalHandle, _triggerHandle, handles);
+		NativeMethods.ActivateFocusTrap(_modalHandle, _triggerHandle, handles, _elementHandle);
 	}
 
 	/// <summary>
@@ -103,10 +108,27 @@ internal sealed partial class ModalFocusScope
 		NativeMethods.UpdateFocusTrapChildren(_modalHandle, handles);
 	}
 
+	/// <summary>
+	/// Hides a semantic element added while modals are open, as if it had been there when they opened; popup content
+	/// (<paramref name="inHiddenOnly"/>) only when it lies in a hidden subtree.
+	/// </summary>
+	internal static void HideBehindModals(IntPtr handle, bool inHiddenOnly) => NativeMethods.HideBehindModals(handle, inHiddenOnly);
+
+	/// <summary>
+	/// Exposes a popup that lies over the active modal, which the modals made modal when accessibility was enabled hid.
+	/// </summary>
+	internal static void ExposeAboveModals(IntPtr handle) => NativeMethods.ExposeAboveModals(handle);
+
 	private static partial class NativeMethods
 	{
+		[JSImport("globalThis.Uno.UI.Runtime.FocusTrap.hideBehindModals")]
+		internal static partial void HideBehindModals(IntPtr handle, bool inHiddenOnly);
+
+		[JSImport("globalThis.Uno.UI.Runtime.FocusTrap.exposeAboveModals")]
+		internal static partial void ExposeAboveModals(IntPtr handle);
+
 		[JSImport("globalThis.Uno.UI.Runtime.FocusTrap.activateFocusTrap")]
-		internal static partial void ActivateFocusTrap(IntPtr modalHandle, IntPtr triggerHandle, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] focusableHandles);
+		internal static partial void ActivateFocusTrap(IntPtr modalHandle, IntPtr triggerHandle, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] focusableHandles, IntPtr elementHandle);
 
 		[JSImport("globalThis.Uno.UI.Runtime.FocusTrap.deactivateFocusTrap")]
 		internal static partial void DeactivateFocusTrap(IntPtr modalHandle);
