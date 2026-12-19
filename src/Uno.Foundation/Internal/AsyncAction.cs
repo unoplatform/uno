@@ -62,7 +62,6 @@ internal class AsyncAction : IAsyncAction, IAsyncActionInternal
 		try
 		{
 			await taskBuilder(_cancellationTokenSource.Token);
-			Status = AsyncStatus.Completed;
 		}
 		catch (Exception e)
 		{
@@ -70,5 +69,8 @@ internal class AsyncAction : IAsyncAction, IAsyncActionInternal
 			Status = AsyncStatus.Error;
 			throw;
 		}
+
+		// Outside the try: an exception thrown by a Completed handler must not raise it again as Error.
+		Status = AsyncStatus.Completed;
 	}
 }
