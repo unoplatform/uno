@@ -135,4 +135,27 @@ public class Given_FocusManagerDirection_UITest
 		Assert.IsTrue(TryMoveFocus(FocusNavigationDirection.Right));
 		AssertFocused(boxes[2]);
 	}
+
+	[TestMethod]
+	[RunsOnUIThread]
+	public async Task When_XY_Dead_End_Then_Layout_Changes_Next_Move_Finds_New_Candidate()
+	{
+		using var _ = UITestHelper.ResetWindowContent();
+		var top = new Button { Content = "Top" };
+		var panel = new StackPanel { Children = { top } };
+		await UITestHelper.Load(panel);
+
+		top.Focus(FocusState.Keyboard);
+		await WindowHelper.WaitForIdle();
+
+		var options = new FindNextElementOptions { SearchRoot = panel };
+		Assert.IsFalse(FocusManager.TryMoveFocus(FocusNavigationDirection.Down, options));
+
+		var bottom = new Button { Content = "Bottom" };
+		panel.Children.Add(bottom);
+		await WindowHelper.WaitForIdle();
+
+		Assert.IsTrue(FocusManager.TryMoveFocus(FocusNavigationDirection.Down, options));
+		Assert.AreEqual(bottom, FocusManager.GetFocusedElement(panel.XamlRoot));
+	}
 }

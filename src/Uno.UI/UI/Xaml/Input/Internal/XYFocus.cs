@@ -152,12 +152,10 @@ namespace Uno.UI.Xaml.Input
 			_manifolds.Horizontal = manifolds.Horizontal;
 		}
 
-#if false
-		private void ClearCache()
+		internal void ClearCache()
 		{
 			_exploredList.Clear();
 		}
-#endif
 
 		internal DependencyObject? GetNextFocusableElement(
 			FocusNavigationDirection direction,
