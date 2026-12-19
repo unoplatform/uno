@@ -143,10 +143,10 @@ Browser → XAML direction:
    → Sets aria-hidden="true" on all elements outside dialog
    → Saves original tabindex values
    → Sets tabindex="-1" on all background focusable elements
-   → Adds keydown listener for Tab wrapping
+   → Adds a keydown listener that cancels the browser's Tab navigation
 
 4. User presses Tab on last button in dialog:
-   → FocusTrap.handleTrapTab(handle, shiftKey=false) → wraps to first button
+   → The managed focus manager cycles to the first button; FocusSynchronizer mirrors it to the DOM
 
 5. Dialog closes → Closed event fires:
    → ModalFocusScope.Deactivate()
