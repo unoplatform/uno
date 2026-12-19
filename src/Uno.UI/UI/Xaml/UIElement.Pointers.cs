@@ -491,6 +491,13 @@ namespace Microsoft.UI.Xaml
 			var that = (UIElement)sender.Owner;
 			var src = PointerRoutedEventArgs.LastPointerEvent?.OriginalSource as UIElement ?? that;
 
+#if UNO_HAS_MANAGED_POINTERS
+			if (args.HoldingState == HoldingState.Started)
+			{
+				that.XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyHoldingStarted(new PointerIdentifier((PointerDeviceType)args.PointerDeviceType, args.PointerId));
+			}
+#endif
+
 			that.SafeRaiseEvent(HoldingEvent, new HoldingRoutedEventArgs(src, args));
 
 			// Handle ContextRequested/ContextCanceled for touch input.
@@ -791,6 +798,10 @@ namespace Microsoft.UI.Xaml
 		{
 			// This flags allow us to complete the gesture on pressed (i.e. even before the gesture started)
 			_isGestureCompleted = true;
+
+#if UNO_HAS_MANAGED_POINTERS
+			XamlRoot?.VisualTree.ContentRoot.InputManager.Pointers.NotifyGestureCompleted();
+#endif
 
 			if (IsGestureRecognizerCreated)
 			{
