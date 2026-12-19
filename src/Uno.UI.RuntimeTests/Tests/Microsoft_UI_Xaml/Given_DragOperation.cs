@@ -56,6 +56,26 @@ public class Given_DragOperation
 		Assert.AreEqual(DataPackageOperation.Move, completions[0]);
 	}
 
+	[TestMethod]
+	[RunsOnUIThread]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27720")]
+	public async Task When_FrameId_Wraps_During_Drag_Then_Moves_Are_Still_Processed()
+	{
+		var (operation, target, _, _) = Create();
+
+		operation.Moved(new Source(uint.MaxValue - 1, new Point(10, 10)));
+		await WaitFor(() => target.Overs == 1);
+
+		// The FrameId wrapped around: it is lower than the previous one, but it's a new event.
+		operation.Moved(new Source(5, new Point(20, 20)));
+		await WaitFor(() => target.Overs == 2);
+
+		// The same event reported again by another source is still ignored.
+		operation.Moved(new Source(5, new Point(30, 30)));
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual(2, target.Overs);
+	}
+
 	private static (DragOperation operation, Target target, Host host, System.Collections.Generic.List<DataPackageOperation> completions) Create()
 	{
 		var xamlRoot = TestServices.WindowHelper.XamlRoot;
@@ -102,6 +122,7 @@ public class Given_DragOperation
 	private sealed class Target : ICoreDropOperationTarget
 	{
 		public int Enters { get; private set; }
+		public int Overs { get; private set; }
 		public int Leaves { get; private set; }
 		public int Drops { get; private set; }
 		public bool LeaveBeforeCompletion { get; private set; }
@@ -113,7 +134,10 @@ public class Given_DragOperation
 		}
 
 		public IAsyncOperation<DataPackageOperation> OverAsync(CoreDragInfo dragInfo, CoreDragUIOverride dragUIOverride)
-			=> Task.FromResult(DataPackageOperation.Copy).AsAsyncOperation();
+		{
+			Overs++;
+			return Task.FromResult(DataPackageOperation.Copy).AsAsyncOperation();
+		}
 
 		public IAsyncAction LeaveAsync(CoreDragInfo dragInfo)
 		{
