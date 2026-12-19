@@ -38,9 +38,9 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			_proofingMenu.Items.Clear();
-			if (_textBoxView?.DisplayBlock.ParsedText is not UnicodeText unicodeText
-				|| unicodeText.GetCorrectionAtIndex(position) is not { } correction
-				|| unicodeText.GetSpellCheckSuggestions(correction.correctionStart, correction.correctionEnd) is not { } result)
+			if (_textBoxView?.DisplayBlock.ParsedText is not ITextLayoutReader layout
+				|| layout.GetCorrectionAtIndex(position) is not { } correction
+				|| layout.GetSpellCheckSuggestions(correction.correctionStart, correction.correctionEnd) is not { } result)
 			{
 				return;
 			}
