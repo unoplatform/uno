@@ -183,6 +183,141 @@ public class Given_TextBlock_BaselineOffset
 		Assert.AreEqual(plain.BaselineOffset + added, rich.BaselineOffset, 0.5, message);
 	}
 
+	private static (FrameworkElement Hosted, Action Change) CreateMovingBaseline(string hosted, string change, FlowDirection flowDirection)
+	{
+		var top = new Thickness(0, 20, 0, 0);
+		var bottom = new Thickness(0, 0, 0, 20);
+		var (from, to) = change == "PaddingUp" ? (bottom, top) : (top, bottom);
+		var content = flowDirection == FlowDirection.RightToLeft ? "Hebrew" : "Latin";
+		if (hosted == "Rich")
+		{
+			var rich = CreateRich(flowDirection, ParagraphOf(new Run { Text = TextFor(content) }), from);
+			return (rich, () => rich.Padding = to);
+		}
+
+		var block = Create(content, flowDirection, useRun: hosted == "Run");
+		switch (change)
+		{
+			case "MaxHeightToBlockLineHeight":
+				block.LineHeight = 28;
+				block.LineStackingStrategy = LineStackingStrategy.MaxHeight;
+				return (block, () => block.LineStackingStrategy = LineStackingStrategy.BlockLineHeight);
+			case "BlockLineHeightToMaxHeight":
+				block.LineHeight = 28;
+				block.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+				return (block, () => block.LineStackingStrategy = LineStackingStrategy.MaxHeight);
+			default:
+				block.Padding = from;
+				return (block, () => block.Padding = to);
+		}
+	}
+
+	// A RichTextBlock caches a hosted element's baseline when it formats the line. When the baseline moves and the
+	// element's size doesn't, the host still formats the line again, so the hosted text stays on the line's baseline.
+	// WinUI keeps the cached line (PageHostedObjectRun::Format caches the baseline; CUIElement::Measure calls
+	// OnChildDesiredSizeChanged only on a size change): measured -20 (top to bottom) and +20 (bottom to top) for Run and
+	// RichTextBlock content. Its fast path leaves the padding out of a Text block's BaselineOffset (microsoft/microsoft-ui-xaml#13033).
+	[TestMethod]
+	[DataRow("Text", "PaddingDown", FlowDirection.LeftToRight, false)]
+	[DataRow("Run", "PaddingDown", FlowDirection.LeftToRight, false)]
+	[DataRow("Text", "PaddingUp", FlowDirection.LeftToRight, false)]
+	[DataRow("Run", "PaddingUp", FlowDirection.LeftToRight, false)]
+	[DataRow("Text", "PaddingDown", FlowDirection.RightToLeft, false)]
+	[DataRow("Run", "PaddingUp", FlowDirection.RightToLeft, false)]
+	[DataRow("Text", "PaddingDown", FlowDirection.LeftToRight, true)]
+	[DataRow("Text", "MaxHeightToBlockLineHeight", FlowDirection.LeftToRight, false)]
+	[DataRow("Run", "BlockLineHeightToMaxHeight", FlowDirection.LeftToRight, false)]
+	[DataRow("Rich", "PaddingDown", FlowDirection.LeftToRight, false)]
+	[DataRow("Rich", "PaddingUp", FlowDirection.LeftToRight, false)]
+	public async Task When_Hosted_Baseline_Moves_Without_Resize_Line_Follows(string hosted, string change, FlowDirection flowDirection, bool inOverflow)
+	{
+#if !HAS_UNO
+		Assert.Inconclusive("WinUI keeps the line on the hosted element's cached baseline.");
+#endif
+		// Typed, not var: on WinUI the rest is unreachable after Inconclusive, and the local functions below would read var locals as nullable.
+		(FrameworkElement element, Action move) = CreateMovingBaseline(hosted, change, flowDirection);
+		var content = TextFor(flowDirection == FlowDirection.RightToLeft ? "Hebrew" : "Latin");
+		var paragraph = ParagraphOf(new Run { Text = content + " " }, new InlineUIContainer { Child = element }, new Run { Text = " " + content });
+		FrameworkElement host;
+		Func<double> lineBaseline;
+		FrameworkElement root;
+		if (inOverflow)
+		{
+			// The first paragraph fills the master, so the hosted element's line is the overflow's first.
+			var overflow = new RichTextBlockOverflow { FlowDirection = flowDirection, UseLayoutRounding = false, HorizontalAlignment = HorizontalAlignment.Left };
+			var master = CreateRich(flowDirection, ParagraphOf(new Run { Text = content }));
+			master.Blocks.Add(paragraph);
+			master.Height = 20;
+			master.OverflowContentTarget = overflow;
+			(host, lineBaseline, root) = (overflow, () => overflow.BaselineOffset, new StackPanel { Children = { master, overflow } });
+		}
+		else
+		{
+			var rich = CreateRich(flowDirection, paragraph);
+			(host, lineBaseline, root) = (rich, () => rich.BaselineOffset, rich);
+		}
+		await UITestHelper.Load(root);
+		await WindowHelper.WaitForIdle();
+
+		// Where the hosted text's baseline is drawn, against the line's.
+		double Baseline() => element is RichTextBlock hostedRich ? hostedRich.BaselineOffset : ((TextBlock)element).BaselineOffset;
+		double Offset() => element.TransformToVisual(host).TransformPoint(new Point(0, 0)).Y + Baseline() - lineBaseline();
+		var sizeBefore = element.DesiredSize;
+		var before = Offset();
+		var baselineBefore = Baseline();
+
+		move();
+		await WindowHelper.WaitForIdle();
+
+		var after = Offset();
+		var message = $"{hosted} {change} {flowDirection} overflow={inOverflow}: offset {before} -> {after}, hosted baseline {baselineBefore} -> {Baseline()}, size {sizeBefore} -> {element.DesiredSize}, line baseline {lineBaseline()}";
+		Assert.AreNotEqual(baselineBefore, Baseline(), 0.5, message);
+		Assert.AreEqual(sizeBefore, element.DesiredSize, message);
+		Assert.AreEqual(0, before, 0.5, message);
+		Assert.AreEqual(0, after, 0.5, message);
+	}
+
+	// The rendered ink agrees: the hosted text's lowest row stays on the host text's lowest row when the padding moves.
+	// On WinUI the moved Run is drawn 20 px above the line, and Text with top padding 20 px below it from the start.
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Hosted_Padding_Moves_Text_Ink_Stays_On_The_Line(bool useRun)
+	{
+#if !HAS_UNO
+		Assert.Inconclusive("WinUI keeps the line on the hosted element's cached baseline.");
+#endif
+		var hosted = new TextBlock
+		{
+			FontSize = 14,
+			Padding = new Thickness(0, 20, 0, 0),
+			UseLayoutRounding = false,
+			Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Blue),
+		};
+		if (useRun)
+		{
+			hosted.Inlines.Add(new Run { Text = "HH" });
+		}
+		else
+		{
+			hosted.Text = "HH";
+		}
+		var host = CreateRich(FlowDirection.LeftToRight, ParagraphOf(new Run { Text = "HH " }, new InlineUIContainer { Child = hosted }, new Run { Text = " HH" }));
+		host.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Red);
+		var (grid, laidOut) = await TextInkHelper.Show(host);
+		var redBefore = TextInkHelper.DrawnY(laidOut, Microsoft.UI.Colors.Red);
+		var blueBefore = TextInkHelper.DrawnY(laidOut, Microsoft.UI.Colors.Blue);
+
+		hosted.Padding = new Thickness(0, 0, 0, 20);
+		var moved = await TextInkHelper.Capture(grid);
+		var red = TextInkHelper.DrawnY(moved, Microsoft.UI.Colors.Red);
+		var blue = TextInkHelper.DrawnY(moved, Microsoft.UI.Colors.Blue);
+
+		var message = $"run={useRun}: lowest ink row, hosted (blue) vs host (red): laid out {blueBefore.Bottom} vs {redBefore.Bottom}, moved {blue.Bottom} vs {red.Bottom}";
+		Assert.AreEqual(redBefore.Bottom, blueBefore.Bottom, 1, message);
+		Assert.AreEqual(red.Bottom, blue.Bottom, 1, message);
+	}
+
 	// RichTextBlock keeps its own getter, a port of WinUI's: it counts the top padding.
 	[TestMethod]
 	[DataRow(FlowDirection.LeftToRight, "Latin")]
