@@ -13,7 +13,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Data;
 /// </summary>
 [TestClass]
 [RunsOnUIThread]
-[PlatformSensitive] // What can be looked up by name at runtime depends on the target: NativeAOT trims metadata.
 public class Given_XBind_InterfaceMembers
 {
 	private const string NativeAotIssue = "https://github.com/unoplatform/uno/issues/27233";
