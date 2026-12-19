@@ -38,6 +38,7 @@ namespace Microsoft.UI.Xaml.Input
 		internal PointerRoutedEventArgs(PointerRoutedEventArgs args, UIElement source)
 			: this(args._pointerEventArgs, args._currentPoint, source)
 		{
+			GestureFollowing = args.GestureFollowing;
 		}
 
 		private PointerRoutedEventArgs(PointerEventArgs pointerEventArgs, PointerPoint currentPoint, UIElement source) : this()

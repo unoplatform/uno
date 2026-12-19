@@ -1,0 +1,364 @@
+#if __SKIA__
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
+using Private.Infrastructure;
+using Uno.UI.DevTools.Input;
+using Uno.UI.RuntimeTests.Helpers;
+using Windows.Foundation;
+using Windows.UI.Input.Preview.Injection;
+
+namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Input;
+
+/// <summary>
+/// On WinUI, the PointerReleased of a touch or pen hold reports that a RightTapped follows (PointerRoutedEventArgs.GestureFollowing):
+/// the controls skip their release action and run it when the RightTapped is not handled (https://github.com/unoplatform/uno/issues/25673).
+/// </summary>
+[TestClass]
+[RunsOnUIThread]
+public class Given_GestureFollowing
+{
+	private static InputInjector Injector => InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+
+	[TestMethod]
+	[DataRow(PointerDeviceType.Touch)]
+	[DataRow(PointerDeviceType.Pen)]
+	public async Task When_Hold_Button_Then_Click_Raised_After_RightTapped(PointerDeviceType device)
+	{
+		var events = new List<string>();
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		button.Click += (_, _) => events.Add("Click");
+		button.PointerReleased += (_, _) => events.Add("PointerReleased");
+		button.RightTapped += (_, _) => events.Add("RightTapped");
+
+		await UITestHelper.Load(button);
+
+		var pointer = Injector.GetPointer(device);
+		using var scope = pointer as IDisposable;
+		await pointer.Hold(button.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "PointerReleased", "RightTapped", "Click" }, events, string.Join(", ", events));
+		Assert.IsFalse(button.IsPressed);
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Button_And_No_Listener_Then_Click_Raised_Once()
+	{
+		var clicks = 0;
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		button.Click += (_, _) => clicks++;
+
+		await UITestHelper.Load(button);
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(button.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(1, clicks);
+		Assert.IsFalse(button.IsPressed);
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Button_And_Ancestor_Listens_To_RightTapped_Then_Click_Raised_Once()
+	{
+		var clicks = 0;
+		var rightTapped = 0;
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		var host = new Border { Child = button };
+		button.Click += (_, _) => clicks++;
+		host.RightTapped += (_, _) => rightTapped++;
+
+		await UITestHelper.Load(host);
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(button.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(1, clicks);
+		Assert.AreEqual(1, rightTapped);
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Button_And_RightTapped_Handled_Then_No_Click()
+	{
+		var clicks = 0;
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		var host = new Border { Child = button };
+		button.Click += (_, _) => clicks++;
+		host.RightTapped += (_, e) => e.Handled = true;
+
+		await UITestHelper.Load(host);
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(button.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(0, clicks);
+		Assert.IsFalse(button.IsPressed);
+
+		// The hold must not leave the button in a state where the next tap is lost.
+		finger.Press(button.GetAbsoluteCenter());
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(1, clicks);
+	}
+
+	[TestMethod]
+	public async Task When_Tap_Button_Then_Click_Raised_On_Release_Without_RightTapped()
+	{
+		var events = new List<string>();
+		var button = new Button { Content = "Tap me", Width = 150, Height = 60 };
+		button.Click += (_, _) => events.Add("Click");
+		button.RightTapped += (_, _) => events.Add("RightTapped");
+
+		await UITestHelper.Load(button);
+
+		using var finger = Injector.GetFinger();
+		finger.Press(button.GetAbsoluteCenter());
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		CollectionAssert.AreEqual(new[] { "Click" }, events, string.Join(", ", events));
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Moved_Out_Of_Tap_Range_Then_Click_Raised_On_Release()
+	{
+		var events = new List<string>();
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		button.Click += (_, _) => events.Add("Click");
+		button.PointerReleased += (_, _) => events.Add("PointerReleased");
+
+		await UITestHelper.Load(button);
+
+		var center = button.GetAbsoluteCenter();
+		using var finger = Injector.GetFinger();
+		finger.Press(center);
+		finger.MoveTo(new Point(center.X + 40, center.Y), steps: 4, stepOffsetInMilliseconds: 250);
+		finger.MoveTo(center, steps: 4, stepOffsetInMilliseconds: 250);
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// No RightTapped follows: the button handles the release itself (PointerReleased isn't raised to the handlers, unlike for a hold).
+		CollectionAssert.AreEqual(new[] { "Click" }, events, string.Join(", ", events));
+	}
+
+	[TestMethod]
+	public async Task When_Hold_ComboBox_Then_Opens()
+	{
+		var combo = new ComboBox { Width = 200, ItemsSource = new[] { "a", "b", "c" } };
+
+		await UITestHelper.Load(combo);
+
+		try
+		{
+			using var finger = Injector.GetFinger();
+			await finger.Hold(combo.GetAbsoluteCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(combo.IsDropDownOpen);
+		}
+		finally
+		{
+			combo.IsDropDownOpen = false;
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Hold_MenuFlyoutItem_Then_Click_Raised_Once()
+	{
+		var clicks = 0;
+		var item = new MenuFlyoutItem { Text = "Item" };
+		item.Click += (_, _) => clicks++;
+		var flyout = new MenuFlyout { Items = { item } };
+		var button = new Button { Content = "Open", Flyout = flyout };
+
+		await UITestHelper.Load(button);
+
+		try
+		{
+			flyout.ShowAt(button);
+			await UITestHelper.WaitFor(() => item.IsLoaded && item.ActualHeight > 0, message: "The menu item did not load.");
+
+			using var finger = Injector.GetFinger();
+			await finger.Hold(item.GetAbsoluteCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(1, clicks);
+		}
+		finally
+		{
+			flyout.Hide();
+		}
+	}
+
+	[TestMethod]
+	public async Task When_Hold_CalendarDatePicker_Then_Opens()
+	{
+		var picker = new CalendarDatePicker { Width = 200 };
+
+		await UITestHelper.Load(picker);
+
+		try
+		{
+			using var finger = Injector.GetFinger();
+			await finger.Hold(picker.GetAbsoluteCenter());
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(picker.IsCalendarOpen);
+		}
+		finally
+		{
+			picker.IsCalendarOpen = false;
+		}
+	}
+
+	[TestMethod]
+	[DataRow(PointerDeviceType.Touch, false)]
+	[DataRow(PointerDeviceType.Touch, true)]
+	[DataRow(PointerDeviceType.Pen, false)]
+	public async Task When_Hold_Slider_Then_Value_Set_And_Next_Interaction_Works(PointerDeviceType device, bool isRightTappedHandled)
+	{
+		var slider = new Slider { Width = 300, Minimum = 0, Maximum = 100, Value = 0 };
+		var host = new Border { Child = slider };
+		var rightTapped = 0;
+		host.RightTapped += (_, e) =>
+		{
+			rightTapped++;
+			e.Handled = isRightTappedHandled;
+		};
+
+		await UITestHelper.Load(host);
+
+		var bounds = slider.GetAbsoluteBounds();
+		var middle = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+		var pointer = Injector.GetPointer(device);
+		using var scope = pointer as IDisposable;
+
+		await pointer.Hold(middle);
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(1, rightTapped);
+		Assert.IsTrue(slider.Value is > 30 and < 70, $"Value: {slider.Value}");
+		if (!isRightTappedHandled)
+		{
+			Assert.AreEqual(slider.Value, slider.IntermediateValue);
+		}
+
+		// The hold must not leave the pointer captured or the slider pressed.
+		var value = slider.Value;
+		pointer.Press(new Point(bounds.X + bounds.Width * 0.9, middle.Y));
+		pointer.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.IsTrue(slider.Value > value + 20, $"Value: {slider.Value}");
+	}
+
+	[TestMethod]
+	public async Task When_Two_Fingers_Hold_With_Holding_Timers_Then_Both_Releases_Report_RightTapped()
+	{
+		var holding = 0;
+		var following = new Dictionary<string, GestureModes>();
+		var first = new Button { Content = "First", Width = 150, Height = 60 };
+		var second = new Button { Content = "Second", Width = 150, Height = 60 };
+		first.PointerReleased += (_, e) => following["first"] = e.GestureFollowing;
+		second.PointerReleased += (_, e) => following["second"] = e.GestureFollowing;
+		var host = new StackPanel { Children = { first, second } };
+		host.Holding += (_, e) => holding += e.HoldingState is Microsoft.UI.Input.HoldingState.Started ? 1 : 0;
+
+		await UITestHelper.Load(host);
+
+		var injector = Injector;
+		using var finger1 = injector.GetFinger(id: 1);
+		using var finger2 = injector.GetFinger(id: 2);
+
+		// Only the holding timers see the holds: the pointer timestamps do not advance.
+		finger1.Press(first.GetAbsoluteCenter());
+		finger2.Press(second.GetAbsoluteCenter());
+		await UITestHelper.WaitFor(() => holding == 2, timeoutMS: 5000, message: "Both holds did not raise Holding.");
+
+		finger1.Release();
+		finger2.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(GestureModes.RightTapped, following["first"]);
+		Assert.AreEqual(GestureModes.RightTapped, following["second"]);
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Hyperlink_Then_RightTapped_Not_Raised_On_The_TextBlock()
+	{
+		var events = new List<string>();
+		var hyperlink = new Hyperlink();
+		hyperlink.Inlines.Add(new Run { Text = "A hyperlink to hold" });
+		var text = new TextBlock { HorizontalAlignment = HorizontalAlignment.Left };
+		text.Inlines.Add(hyperlink);
+		var host = new Border { Child = text };
+		text.RightTapped += (_, e) => events.Add($"RightTapped from {e.OriginalSource}");
+
+		await UITestHelper.Load(host);
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(text.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		// Uno-specific: the hyperlink completes the gesture of its press, which no RightTapped follows.
+		CollectionAssert.AreEqual(Array.Empty<string>(), events, string.Join(", ", events));
+	}
+
+	[TestMethod]
+	public async Task When_Hold_ListViewItem_And_Moved_Out_Of_Tap_Range_Then_No_ItemClick()
+	{
+		var itemClicks = 0;
+		var list = new ListView
+		{
+			IsItemClickEnabled = true,
+			SelectionMode = ListViewSelectionMode.Single,
+			ItemsSource = new[] { "0", "1", "2" },
+		};
+		list.ItemClick += (_, _) => itemClicks++;
+
+		await UITestHelper.Load(list);
+
+		var center = ((FrameworkElement)list.ContainerFromIndex(1)).GetAbsoluteCenter();
+		using var finger = Injector.GetFinger();
+		finger.Press(center);
+		finger.MoveTo(new Point(center.X + 40, center.Y), steps: 4, stepOffsetInMilliseconds: 250);
+		finger.Release();
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(0, itemClicks);
+		Assert.AreEqual(-1, list.SelectedIndex);
+	}
+
+	[TestMethod]
+	public async Task When_Hold_Button_In_ListViewItem_Then_Click_Raised_Once_Without_ItemClick()
+	{
+		var clicks = 0;
+		var itemClicks = 0;
+		var list = new ListView { IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.Single };
+		var button = new Button { Content = "Hold me", Width = 150, Height = 60 };
+		button.Click += (_, _) => clicks++;
+		list.Items.Add(button);
+		list.ItemClick += (_, _) => itemClicks++;
+
+		await UITestHelper.Load(list);
+
+		using var finger = Injector.GetFinger();
+		await finger.Hold(button.GetAbsoluteCenter());
+		await TestServices.WindowHelper.WaitForIdle();
+
+		Assert.AreEqual(1, clicks);
+		Assert.AreEqual(0, itemClicks);
+	}
+}
+#endif
