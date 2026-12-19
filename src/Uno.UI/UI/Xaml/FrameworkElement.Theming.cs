@@ -2,6 +2,7 @@
 
 using System;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
 using Uno.Foundation.Logging;
@@ -228,8 +229,7 @@ public partial class FrameworkElement
 			// TextFormatting pull system, see EnsureThemeForeground), so the inherited theme
 			// foreground is re-pulled from the parent or cleared here when the effective theme
 			// changes.
-			var parent = this.GetParent() as FrameworkElement;
-			var parentFg = parent?._themeForeground;
+			var parentFg = GetThemeForegroundParent()?._themeForeground;
 			if (parentFg is not null)
 			{
 				EnsureThemeForeground(parentFg);
@@ -372,6 +372,23 @@ public partial class FrameworkElement
 				this.Log().Error("ActualThemeChanged handler threw an exception", e);
 			}
 		}
+	}
+
+	// MUX Reference: CDependencyObject::GetParentTextFormatting — depends.cpp:3265-3309
+	/// <summary>
+	/// The element to pull the inherited theme foreground from.
+	/// </summary>
+	private FrameworkElement? GetThemeForegroundParent()
+	{
+		var parent = GetInheritanceParentInternal();
+
+		// The theme walk goes from the Popup straight to its child, so the panel in between has no foreground stored.
+		if (parent is PopupPanel popupPanel)
+		{
+			parent = popupPanel.GetInheritanceParentInternal();
+		}
+
+		return parent as FrameworkElement;
 	}
 
 	// MUX Reference: CFrameworkElement::PullInheritedTextFormatting / EnsureTextFormatting
