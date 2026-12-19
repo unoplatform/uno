@@ -539,7 +539,6 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 				_gripperPresenter ??= new TextSelectionGripperPresenter(this);
 			}
 
-			TextBoxView.AttachSpellCheckSquiggles(ContentElement);
 			TextBoxView.SetTextNative(Text);
 		}
 
@@ -814,6 +813,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var selection = (start, length, _selection.selectionEndsAtTheStart);
 		var selectionChanged = selection != _selection;
 		_selection = selection;
+		EndSpellCheckWordInProgressIfCaretLeft(start, length);
 
 		// Even when using Skia TextBox, we may need to call Select,
 		// which will update the native input in case of Wasm Skia for example.
@@ -1617,6 +1617,8 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		{
 			SelectInternal(0, 0);
 		}
+
+		UpdateSpellCheckWordInProgress();
 
 		if (_clearHistoryOnTextChanged)
 		{
