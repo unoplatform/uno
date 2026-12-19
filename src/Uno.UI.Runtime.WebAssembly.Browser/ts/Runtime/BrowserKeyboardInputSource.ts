@@ -21,9 +21,9 @@
 		}
 
 		private static onKeyboardEvent(evt: KeyboardEvent): void {
-			// While the hidden "Enable accessibility" button exists, some Tabs are the browser's (see leavesTabToBrowser).
+			// While the hidden "Enable accessibility" button exists, some Tabs aren't the app's (see keepsTabFromApp).
 			const isTabWithEnableButton = evt.key === "Tab" && Accessibility.isEnableAccessibilityButtonActive();
-			if (isTabWithEnableButton && Accessibility.leavesTabToBrowser(evt)) {
+			if (isTabWithEnableButton && Accessibility.keepsTabFromApp(evt)) {
 				return;
 			}
 
@@ -64,7 +64,8 @@
 				}
 
 				if (isTabWithEnableButton && evt.type === "keydown") {
-					Accessibility.onAppTabProcessed(result == HtmlEventDispatchResult.PreventDefault, evt.shiftKey, !evt.defaultPrevented);
+					evt.preventDefault();
+					Accessibility.onAppTabProcessed(result == HtmlEventDispatchResult.PreventDefault, evt.shiftKey);
 				}
 			}
 		}
@@ -75,7 +76,19 @@
 		 */
 		public static onTabProcessed(handled: boolean, shift: boolean): void {
 			if (Accessibility.isEnableAccessibilityButtonActive() && !BrowserKeyboardInputSource._pointerSinceTab) {
-				Accessibility.onAppTabProcessed(handled, shift, false);
+				Accessibility.onAppTabProcessed(handled, shift);
+			}
+		}
+
+		/**
+		 * Moves XAML focus into the app as a host does when Tab enters it: to its first control, or its last one for Shift+Tab.
+		 */
+		public static enterApp(first: boolean): void {
+			if (WebAssemblyThreading.isThreadingEnabled()) {
+				BrowserKeyboardInputSource._exports.EnterAppAsync(first);
+			}
+			else {
+				BrowserKeyboardInputSource._exports.EnterApp(first);
 			}
 		}
 	}

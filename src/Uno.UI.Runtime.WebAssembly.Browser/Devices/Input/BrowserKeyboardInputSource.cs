@@ -1,11 +1,18 @@
 ﻿using System;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.System;
 using Windows.UI.Core;
 using Uno.Foundation.Logging;
 using Uno.UI.Xaml;
+using Uno.UI.Xaml.Core;
+using Uno.UI.Xaml.Input;
 using Uno.UI.Dispatching;
 
 namespace Uno.UI.Runtime;
@@ -104,6 +111,101 @@ internal partial class BrowserKeyboardInputSource : IUnoKeyboardInputSource
 		{
 			OnTabProcessed(result == (byte)HtmlEventDispatchResult.PreventDefault, shift);
 		}
+
+		return Task.CompletedTask;
+	}
+
+	/// <summary>
+	/// Moves focus into the app as when Tab enters a XAML island from its host: to the first control, or the last one for
+	/// Shift+Tab. Used while accessibility is off, when Tab comes back into the page; the accessibility layer's focus
+	/// sentinels do the same when it is on.
+	/// </summary>
+	[JSExport]
+	private static void EnterApp(bool first)
+	{
+		using var syncContextScope = NativeDispatcher.Main.SynchronizationContext.Apply();
+
+		if (WebAssemblyWindowWrapper.Instance.Window?.RootElement is not { } root
+			|| VisualTree.GetFocusManagerForElement(root) is not { } focusManager)
+		{
+			return;
+		}
+
+		// Focus in an open popup, such as a dialog, stays there: Tab cycles inside it.
+		if (focusManager.FocusedElement is UIElement focused && focused.GetRootOfPopupSubTree() is not null)
+		{
+			return;
+		}
+
+		// The island entry searches the page before the popups, so with nothing focused it would pick a control behind
+		// an open dialog or flyout. Like CFocusManager::GetFirstFocusableElement in WinUI, which gives the topmost
+		// light-dismiss popup or flyout the focus first, enter that popup instead; a ContentDialog shuts out the page too.
+		if (EnterTopmostPopupOverPage(focusManager, root.XamlRoot, first))
+		{
+			return;
+		}
+
+		var reason = first ? XamlSourceFocusNavigationReason.First : XamlSourceFocusNavigationReason.Last;
+		focusManager.FocusObserver.ProcessNavigateFocusRequest(new XamlSourceFocusNavigationRequest(reason));
+	}
+
+	/// <summary>
+	/// Focuses the first or last control of the topmost open popup that Tab can't leave for the page: a light-dismiss popup,
+	/// a flyout or a dialog. One with nothing to focus is passed over, except a dialog, which keeps focus from the page
+	/// behind it. Returns whether such a popup took the entry.
+	/// </summary>
+	private static bool EnterTopmostPopupOverPage(FocusManager focusManager, XamlRoot? xamlRoot, bool first)
+	{
+		if (xamlRoot is null)
+		{
+			return false;
+		}
+
+		// Listed topmost first.
+		foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(xamlRoot))
+		{
+			var isDialog = popup.Child is ContentDialog;
+			if (!isDialog && !popup.IsLightDismissEnabled && popup.AssociatedFlyout is null)
+			{
+				continue;
+			}
+
+			var candidate = first
+				? focusManager.GetFirstFocusableElement(popup.PopupPanel)
+				: focusManager.GetLastFocusableElement(popup.PopupPanel);
+			if (candidate is MenuFlyoutPresenter presenter)
+			{
+				// A menu's items, not the presenter around them, as when the menu opens.
+				candidate = (first ? focusManager.GetFirstFocusableElement(presenter) : focusManager.GetLastFocusableElement(presenter)) ?? presenter;
+			}
+
+			if (candidate is null)
+			{
+				// A flyout with only text, or a TeachingTip's light-dismiss layer: the next popup down. A dialog with nothing
+				// to focus keeps focus where it is, as when it opened.
+				if (isDialog)
+				{
+					return true;
+				}
+
+				continue;
+			}
+
+			focusManager.ClearFocus();
+			focusManager.SetFocusedElement(new FocusMovement(candidate, first ? FocusNavigationDirection.Next : FocusNavigationDirection.Previous, FocusState.Keyboard)
+			{
+				CanCancel = false,
+			});
+			return true;
+		}
+
+		return false;
+	}
+
+	[JSExport]
+	private static Task EnterAppAsync(bool first)
+	{
+		EnterApp(first);
 
 		return Task.CompletedTask;
 	}
