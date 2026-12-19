@@ -200,7 +200,7 @@ namespace Microsoft.UI.Xaml.Controls
 				_renderPositionBaseGeneration = _renderPositionGeneration;
 				_renderedTextLength = textLength;
 				_usesBoundedRichLayout = true;
-				block.InvalidateMeasure();
+				block.InvalidateTextLayout();
 			}
 			else
 			{

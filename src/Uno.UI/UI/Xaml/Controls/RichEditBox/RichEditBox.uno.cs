@@ -557,7 +557,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal bool IsHeightAnimationRunningForTesting => m_isAnimatingHeight;
 
-		private void InvalidateView() => _textBoxView?.DisplayBlock.InvalidateMeasure();
+		private void InvalidateView() => _textBoxView?.DisplayBlock.InvalidateTextLayout();
 
 		private UIElement? FindMaterializedHeaderPresenter()
 		{
