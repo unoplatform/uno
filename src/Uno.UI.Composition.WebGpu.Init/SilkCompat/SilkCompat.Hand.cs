@@ -20,10 +20,6 @@ internal static unsafe partial class Xlate
 	// WGPU_STRLEN: the string is null-terminated, which is what every old char* is.
 	internal static WGPUStringView Str(byte* text) => new() { Data = (IntPtr)text, Length = nuint.MaxValue };
 
-	// The browser passes a callback's StringView by address, as WebAssembly's C ABI does with every struct. Mono's
-	// interpreter hands a callback that declares it by value that address as if it were the text, with whatever lies next
-	// in memory as its length. So the callbacks that read their message have a twin for the browser that takes a pointer.
-
 	// Old callbacks take a null-terminated char*; a StringView needn't be terminated.
 	private static IntPtr CString(WGPUStringView view)
 	{
@@ -32,7 +28,9 @@ internal static unsafe partial class Xlate
 			return IntPtr.Zero;
 		}
 
-		var length = view.Length == nuint.MaxValue ? (nuint)Marshal.PtrToStringUTF8(view.Data)!.Length : view.Length;
+		var length = view.Length == nuint.MaxValue
+			? (nuint)MemoryMarshal.CreateReadOnlySpanFromNullTerminated((byte*)view.Data).Length
+			: view.Length;
 		var copy = (byte*)NativeMemory.Alloc(length + 1);
 		Buffer.MemoryCopy((void*)view.Data, copy, (long)length, (long)length);
 		copy[length] = 0;
@@ -42,6 +40,8 @@ internal static unsafe partial class Xlate
 	private static void Free(IntPtr text) => NativeMemory.Free((void*)text);
 
 	private static IntPtr Strdup(WGPUStringView view) => CString(view);
+
+	private static WGPUStringView Read(WGPUStringView* view) => view == null ? default : *view;
 
 	// The old API fired callbacks as soon as they could; AllowSpontaneous is its stable-header equivalent.
 	private const WGPUCallbackMode Spontaneous = WGPUCallbackMode.AllowSpontaneous;
@@ -152,9 +152,12 @@ internal static unsafe partial class Xlate
 	private static void OnAdapter(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView message, IntPtr callback, IntPtr userdata)
 		=> ReportAdapter(status, adapter, message, callback, userdata);
 
+	// WebAssembly's C ABI passes a struct argument by address, so in the browser a callback's StringView arrives as a
+	// pointer; declared by value, the callback would read that address as the text. Callbacks that read their message
+	// therefore have a twin taking a pointer, registered in the browser.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnAdapterInBrowser(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView* message, IntPtr callback, IntPtr userdata)
-		=> ReportAdapter(status, adapter, *message, callback, userdata);
+		=> ReportAdapter(status, adapter, Read(message), callback, userdata);
 
 	private static void ReportAdapter(WGPURequestAdapterStatus status, IntPtr adapter, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
@@ -244,7 +247,7 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnDeviceInBrowser(WGPURequestDeviceStatus status, IntPtr device, WGPUStringView* message, IntPtr callback, IntPtr userdata)
-		=> ReportDevice(status, device, *message, callback, userdata);
+		=> ReportDevice(status, device, Read(message), callback, userdata);
 
 	private static void ReportDevice(WGPURequestDeviceStatus status, IntPtr device, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
@@ -259,7 +262,7 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnDeviceLostInBrowser(IntPtr* device, WGPUDeviceLostReason reason, WGPUStringView* message, IntPtr callback, IntPtr userdata)
-		=> ReportDeviceLost(device, reason, *message, callback, userdata);
+		=> ReportDeviceLost(device, reason, Read(message), callback, userdata);
 
 	private static void ReportDeviceLost(IntPtr* device, WGPUDeviceLostReason reason, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
@@ -278,7 +281,7 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnUncapturedErrorInBrowser(IntPtr* device, WGPUErrorType type, WGPUStringView* message, IntPtr u1, IntPtr u2)
-		=> ReportUncapturedError(device, type, *message, u1, u2);
+		=> ReportUncapturedError(device, type, Read(message), u1, u2);
 
 	private static void ReportUncapturedError(IntPtr* device, WGPUErrorType type, WGPUStringView message, IntPtr u1, IntPtr u2)
 	{
@@ -356,6 +359,7 @@ internal static unsafe partial class Xlate
 		WGPU.wgpuBufferMapAsync(buffer, (WGPUMapMode)(ulong)mode, offset, size, info);
 	}
 
+	// Also registered in the browser, where `message` arrives by address (see OnAdapterInBrowser): don't read it.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnMapped(WGPUMapAsyncStatus status, WGPUStringView message, IntPtr requestPointer, IntPtr unused)
 	{
@@ -469,6 +473,7 @@ internal static unsafe partial class Xlate
 		WGPU.wgpuQueueOnSubmittedWorkDone(queue, info);
 	}
 
+	// Also registered in the browser, where `message` arrives by address (see OnAdapterInBrowser): don't read it.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnWorkDone(WGPUQueueWorkDoneStatus status, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
@@ -498,7 +503,7 @@ internal static unsafe partial class Xlate
 
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnErrorScopePoppedInBrowser(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView* message, IntPtr callback, IntPtr userdata)
-		=> ReportErrorScope(status, type, *message, callback, userdata);
+		=> ReportErrorScope(status, type, Read(message), callback, userdata);
 
 	private static void ReportErrorScope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, IntPtr callback, IntPtr userdata)
 	{
@@ -574,6 +579,7 @@ internal static unsafe partial class Xlate
 		public IntPtr Message;
 	}
 
+	// Reads `message` by value: only registered by CreatePipelineNow, which the browser never runs.
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 	private static void OnScopeCaptured(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView message, IntPtr capture, IntPtr unused)
 	{
@@ -703,9 +709,7 @@ internal static unsafe partial class Xlate
 		var info = new WGPUCreateComputePipelineAsyncCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = OperatingSystem.IsBrowser()
-				? (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnPipelineCreatedInBrowser
-				: (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnPipelineCreated,
+			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnPipelineCreated,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -732,9 +736,7 @@ internal static unsafe partial class Xlate
 		var info = new WGPUCreateRenderPipelineAsyncCallbackInfo
 		{
 			Mode = Spontaneous,
-			Callback = OperatingSystem.IsBrowser()
-				? (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnPipelineCreatedInBrowser
-				: (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView, IntPtr, IntPtr, void>)&OnPipelineCreated,
+			Callback = (IntPtr)(delegate* unmanaged[Cdecl]<WGPUCreatePipelineAsyncStatus, IntPtr, WGPUStringView*, IntPtr, IntPtr, void>)&OnPipelineCreated,
 			Userdata1 = callback,
 			Userdata2 = userdata,
 		};
@@ -742,18 +744,12 @@ internal static unsafe partial class Xlate
 		a.Dispose();
 	}
 
-	// Compute and render pipeline callbacks share a shape in both headers.
+	// Compute and render pipeline callbacks share a shape in both headers. Only the browser creates pipelines
+	// asynchronously, so the message always arrives by address (see OnAdapterInBrowser).
 	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-	private static void OnPipelineCreated(WGPUCreatePipelineAsyncStatus status, IntPtr pipeline, WGPUStringView message, IntPtr callback, IntPtr userdata)
-		=> ReportPipeline(status, pipeline, message, callback, userdata);
-
-	[UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-	private static void OnPipelineCreatedInBrowser(WGPUCreatePipelineAsyncStatus status, IntPtr pipeline, WGPUStringView* message, IntPtr callback, IntPtr userdata)
-		=> ReportPipeline(status, pipeline, *message, callback, userdata);
-
-	private static void ReportPipeline(WGPUCreatePipelineAsyncStatus status, IntPtr pipeline, WGPUStringView message, IntPtr callback, IntPtr userdata)
+	private static void OnPipelineCreated(WGPUCreatePipelineAsyncStatus status, IntPtr pipeline, WGPUStringView* message, IntPtr callback, IntPtr userdata)
 	{
-		var text = CString(message);
+		var text = CString(Read(message));
 		((delegate* unmanaged[Cdecl]<int, IntPtr, IntPtr, IntPtr, void>)callback)(OldPipelineStatus(status), pipeline, text, userdata);
 		Free(text);
 	}
