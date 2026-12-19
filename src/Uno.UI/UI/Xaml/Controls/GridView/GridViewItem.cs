@@ -16,6 +16,7 @@ namespace Microsoft.UI.Xaml.Controls
 
 		partial void Initialize();
 
+		// Uno: a plain property instead of WinUI's read-only DP, which PrepareState sets once.
 		public GridViewItemTemplateSettings TemplateSettings { get; } = new();
 
 		protected override Automation.Peers.AutomationPeer OnCreateAutomationPeer()

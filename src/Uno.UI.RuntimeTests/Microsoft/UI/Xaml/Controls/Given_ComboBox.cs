@@ -34,6 +34,135 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	[RunsOnUIThread]
 	public class Given_ComboBox
 	{
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Open_And_Explicit_Item_Removed_Then_Containers_Follow()
+		{
+			var first = new ComboBoxItem { Content = "First" };
+			var middle = new ComboBoxItem { Content = "Middle" };
+			var last = new ComboBoxItem { Content = "Last" };
+			var items = new ObservableCollection<ComboBoxItem> { first, middle, last };
+			var sut = new ComboBox { Width = 220, ItemsSource = items, SelectedIndex = 0 };
+
+			try
+			{
+				await UITestHelper.Load(sut);
+				sut.IsDropDownOpen = true;
+				await WindowHelper.WaitFor(() => HasSizedContainers(sut), message: "Expected every item to have a sized container once open.");
+				Assert.AreSame(middle, sut.ContainerFromIndex(1));
+
+				items.RemoveAt(1);
+
+				await WindowHelper.WaitFor(
+					() => HasSizedContainers(sut),
+					message: $"Expected every item to have a sized container after the change: {DescribeContainers(sut)}");
+
+				Assert.AreEqual(-1, sut.IndexFromContainer(middle));
+				Assert.AreSame(first, sut.ContainerFromIndex(0));
+				Assert.AreSame(last, sut.ContainerFromIndex(1));
+			}
+			finally
+			{
+				sut.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+
+			static bool HasSizedContainers(ComboBox comboBox)
+				=> Enumerable.Range(0, comboBox.Items.Count).All(i => comboBox.ContainerFromIndex(i) is FrameworkElement { ActualWidth: > 0, ActualHeight: > 0 });
+
+			static string DescribeContainers(ComboBox comboBox)
+				=> string.Join(", ", Enumerable.Range(0, comboBox.Items.Count).Select(i => comboBox.ContainerFromIndex(i) is FrameworkElement c ? $"{i}:{c.ActualWidth}x{c.ActualHeight} loaded={c.IsLoaded}" : $"{i}:null"));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_SelectedIndex_Set_In_Code_After_Previous_Selection_Then_Open_Shows_It()
+		{
+			var items = Enumerable.Range(0, 300).Select(i => $"Item {i}").ToList();
+			var sut = new ComboBox { Width = 220, ItemsSource = items };
+
+			try
+			{
+				await UITestHelper.Load(sut, x => x.IsLoaded);
+
+				sut.SelectedIndex = 5;
+				sut.IsDropDownOpen = true;
+				await WindowHelper.WaitFor(() => sut.ItemsPanelRoot is { IsLoaded: true });
+				await WindowHelper.WaitForIdle();
+				sut.IsDropDownOpen = false;
+				await WindowHelper.WaitForIdle();
+
+				sut.SelectedIndex = 195;
+				await WindowHelper.WaitForIdle();
+				sut.IsDropDownOpen = true;
+				await WindowHelper.WaitFor(() => sut.ItemsPanelRoot is { IsLoaded: true });
+
+				DependencyObject p = sut.ItemsPanelRoot;
+				while (p is not null && p is not ScrollViewer)
+				{
+					p = VisualTreeHelper.GetParent(p);
+				}
+
+				var sv = (ScrollViewer)p;
+
+				bool Inside()
+				{
+					if (sut.ContainerFromIndex(195) is not FrameworkElement c)
+					{
+						return false;
+					}
+
+					var bounds = c.TransformToVisual(sv).TransformBounds(new Rect(0, 0, c.ActualWidth, c.ActualHeight));
+					return bounds.Top >= -0.5 && bounds.Bottom <= sv.ActualHeight + 0.5;
+				}
+
+				await WindowHelper.WaitFor(Inside, timeoutMS: 3000, message: "selected container inside the dropdown viewport");
+
+				var container = (ComboBoxItem)sut.ContainerFromIndex(195);
+				Assert.IsTrue(container.IsSelected);
+				StringAssert.Contains(GetSelectionState(sut, 195), "Selected", "selected item should be highlighted");
+			}
+			finally
+			{
+				sut.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		public async Task When_Item_Tapped_In_Dropdown_Then_Closed_Box_Shows_It_Immediately()
+		{
+			var items = Enumerable.Range(0, 20).Select(i => $"Item {i}").ToList();
+			var sut = new ComboBox { Width = 220, ItemsSource = items };
+
+			try
+			{
+				await UITestHelper.Load(sut, x => x.IsLoaded);
+
+				for (var pick = 3; pick <= 4; pick++)
+				{
+					sut.IsDropDownOpen = true;
+					await WindowHelper.WaitFor(() => sut.ContainerFromIndex(pick) is FrameworkElement { IsLoaded: true, ActualHeight: > 0 });
+					await WindowHelper.WaitForIdle();
+
+					TestServices.InputHelper.Tap((ComboBoxItem)sut.ContainerFromIndex(pick));
+					await WindowHelper.WaitFor(() => !sut.IsDropDownOpen);
+					await WindowHelper.WaitForIdle();
+
+					Assert.AreEqual(pick, sut.SelectedIndex);
+					Assert.IsTrue(
+						sut.FindFirstDescendant<TextBlock>(t => t.Text == $"Item {pick}" && t.ActualWidth > 0) is not null,
+						"closed ComboBox should render the selected value");
+				}
+			}
+			finally
+			{
+				sut.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
 		private ResourceDictionary _testsResources;
 
 		private Style CounterComboBoxContainerStyle => _testsResources["CounterComboBoxContainerStyle"] as Style;
@@ -327,13 +456,16 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		public async Task Check_Dropdown_Measure_Count()
+		[DataRow(-1)]
+		[DataRow(250)]
+		public async Task Check_Dropdown_Measure_Count(int selectedIndex)
 		{
 			var source = Enumerable.Range(0, 500).ToArray();
 			var SUT = new ComboBox
 			{
 				ItemsSource = source,
-				ItemsPanel = MeasureCountCarouselPanelTemplate
+				ItemsPanel = MeasureCountCarouselPanelTemplate,
+				SelectedIndex = selectedIndex
 			};
 
 			try
@@ -354,9 +486,49 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				NumberAssert.Greater(MeasureCountCarouselPanel.MeasureCount, 0);
 				NumberAssert.Greater(MeasureCountCarouselPanel.ArrangeCount, 0);
 
-				const int MaxAllowedCount = 5;
-				NumberAssert.Less(MeasureCountCarouselPanel.MeasureCount, MaxAllowedCount);
-				NumberAssert.Less(MeasureCountCarouselPanel.ArrangeCount, MaxAllowedCount);
+				// The panel grows its cache in 40px steps, one measure each (ModernCollectionBasePanel::SetRealizationWindowFromVisibleWindow),
+				// so give it time to settle, then check it stays settled.
+				await Task.Delay(1500);
+				await WindowHelper.WaitForIdle();
+				var measureCount = MeasureCountCarouselPanel.MeasureCount;
+				var arrangeCount = MeasureCountCarouselPanel.ArrangeCount;
+				await Task.Delay(500);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual(measureCount, MeasureCountCarouselPanel.MeasureCount, "Measure should settle");
+				Assert.AreEqual(arrangeCount, MeasureCountCarouselPanel.ArrangeCount, "Arrange should settle");
+
+				// 4 on Skia desktop: first pass, recycle on a disconnected window, two cache-growth steps.
+				// The growth steps are time-budgeted, so a slower runtime (WASM) takes one more.
+				const int MaxAllowedCount = 6;
+				NumberAssert.Less(measureCount, MaxAllowedCount);
+				NumberAssert.Less(arrangeCount, MaxAllowedCount);
+			}
+			finally
+			{
+				SUT.IsDropDownOpen = false;
+				WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		public async Task When_Subtree_Theme_Then_Dropdown_Items_Follow()
+		{
+			var subtreeTheme = Application.Current.RequestedTheme == ApplicationTheme.Dark ? ElementTheme.Light : ElementTheme.Dark;
+			var SUT = new ComboBox { ItemsSource = Enumerable.Range(0, 5).ToArray() };
+			var root = new Border { RequestedTheme = subtreeTheme, Child = SUT };
+
+			try
+			{
+				WindowHelper.WindowContent = root;
+				await WindowHelper.WaitForLoaded(SUT);
+
+				SUT.IsDropDownOpen = true;
+
+				ComboBoxItem cbi = null;
+				await WindowHelper.WaitFor(() => (cbi = SUT.ContainerFromIndex(0) as ComboBoxItem) != null);
+				await WindowHelper.WaitForLoaded(cbi);
+
+				Assert.AreEqual(subtreeTheme, cbi.ActualTheme);
 			}
 			finally
 			{

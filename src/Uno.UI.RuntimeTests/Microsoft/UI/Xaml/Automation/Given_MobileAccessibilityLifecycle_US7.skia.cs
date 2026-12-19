@@ -168,7 +168,9 @@ public class Given_MobileAccessibilityLifecycle_US7_Android
 		var itemAId = AccessibilityPeerHelper.AndroidAccessibilityPeerVirtualIdAccessor!.Invoke(itemAPeer);
 		Assert.IsNotNull(itemAId);
 
-		items[0] = "Item B";
+		// A replaced item gets a new container; a removed one recycles its container for the next added item.
+		items.Clear();
+		items.Add("Item B");
 		await TestServices.WindowHelper.WaitForIdle();
 
 		var containerAfter = listView.ContainerFromIndex(0);

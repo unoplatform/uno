@@ -3111,6 +3111,20 @@ internal sealed class AppleUIKitAccessibility : SkiaAccessibilityBase
 				isSelectionRequired: selOnly.IsSelectionRequired);
 		}
 
+		// A container without selection (e.g. a ListView with SelectionMode None) is still a collection, as on Android.
+		if (peer.GetAutomationControlType() is AutomationControlType.List
+			or AutomationControlType.DataGrid
+			or AutomationControlType.Tree
+			or AutomationControlType.Tab
+			or AutomationControlType.Menu)
+		{
+			return new AccessibilityNativeCollectionDetails(
+				rowCount: GetCollectionSize(peer),
+				columnCount: 1,
+				canSelectMultiple: false,
+				isSelectionRequired: false);
+		}
+
 		return null;
 	}
 
