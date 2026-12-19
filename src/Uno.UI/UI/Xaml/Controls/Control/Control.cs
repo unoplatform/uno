@@ -1060,12 +1060,22 @@ namespace Microsoft.UI.Xaml.Controls
 				ProcessAcceleratorsIfApplicable(args, senderAsControl);
 				if (!args.Handled)
 				{
+					args.ClassHandlerControl = senderAsControl;
 					senderAsControl.OnKeyDown(args);
 				}
 			};
 
+		// PostKeyDown also runs for handled KeyDown (e.g. handled in PreviewKeyDown), where the class handler is skipped.
 		private static readonly KeyEventHandler OnPostKeyDownHandler =
-			(object sender, KeyRoutedEventArgs args) => ((Control)sender).OnPostKeyDown(args);
+			(object sender, KeyRoutedEventArgs args) =>
+			{
+				var senderAsControl = (Control)sender;
+				if (ReferenceEquals(args.ClassHandlerControl, senderAsControl))
+				{
+					args.ClassHandlerControl = null;
+					senderAsControl.OnPostKeyDown(args);
+				}
+			};
 
 		private static readonly KeyEventHandler OnKeyUpHandler =
 			(object sender, KeyRoutedEventArgs args) => ((Control)sender).OnKeyUp(args);
