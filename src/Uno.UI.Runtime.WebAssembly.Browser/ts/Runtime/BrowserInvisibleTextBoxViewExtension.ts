@@ -211,14 +211,14 @@
 				// A tap that moves focus elsewhere is still honored, since managed code blurs the input itself.
 				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick =
 					(ev.pointerType === "touch" || ev.pointerType === "pen")
-					&& document.activeElement?.id === UnoDomIds.input;
+					&& BrowserInvisibleTextBoxViewExtension.isEntryInput(document.activeElement);
 			}, { capture: true });
 
 			// focusin bubbles (unlike focus), so a single document-level listener catches the
 			// invisible input regardless of when it is (re)created.
 			document.addEventListener("focusin", (ev: FocusEvent) => {
 				const target = ev.target as HTMLElement;
-				if (target?.id === UnoDomIds.input
+				if (BrowserInvisibleTextBoxViewExtension.isEntryInput(target)
 					&& (BrowserInvisibleTextBoxViewExtension.lastPointerType === "touch"
 						|| BrowserInvisibleTextBoxViewExtension.lastPointerType === "pen")) {
 					BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = true;
@@ -235,6 +235,45 @@
 			};
 			document.addEventListener("mousedown", swallow, { capture: true });
 			document.addEventListener("click", swallow, { capture: true });
+		}
+
+		// The retarget and semantic paths of focus() can keep the input focused, so no focusin fires to arm the guard.
+		private static armTrailingClickGuard() {
+			if (BrowserInvisibleTextBoxViewExtension.lastPointerType === "touch"
+				|| BrowserInvisibleTextBoxViewExtension.lastPointerType === "pen") {
+				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = true;
+			}
+		}
+
+		// The element a text control edits through: the shared input or, with accessibility enabled, its semantic input.
+		private static isEntryInput(element: Element | null): boolean {
+			return element?.id === UnoDomIds.input || BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(element);
+		}
+
+		private static isSemanticTextInput(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {
+			return element?.id.startsWith("uno-semantics-") === true
+				&& (element instanceof HTMLTextAreaElement
+					|| (element instanceof HTMLInputElement && (element.type === "text" || element.type === "password")));
+		}
+
+		// The input the given text control edits through, for keyboard option updates.
+		private static entryInput(handle: number): HTMLInputElement | HTMLTextAreaElement | null {
+			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+			if (input && BrowserInvisibleTextBoxViewExtension.currentHandle === Number(handle)) {
+				return input;
+			}
+			const semanticInput = document.getElementById(`uno-semantics-${handle}`);
+			return BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(semanticInput) ? semanticInput : null;
+		}
+
+		// Whether the text control is typing through the shared input because its semantic node isn't a text input
+		// (e.g. a custom automation peer). Mirroring focus onto that node would leave the typing nowhere to go.
+		public static keepsFocusInSharedInput(handle: number, semanticElement: HTMLElement): boolean {
+			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+			return input != null
+				&& document.activeElement === input
+				&& BrowserInvisibleTextBoxViewExtension.currentHandle === Number(handle)
+				&& !BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(semanticElement);
 		}
 
 		private static createInput(isPasswordBox: boolean, text: string, acceptsReturn: boolean, inputMode: string, enterKeyHint: string) {
@@ -588,15 +627,15 @@
 			});
 		}
 
-		public static setEnterKeyHint(enterKeyHint: string) {
-			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+		public static setEnterKeyHint(handle: number, enterKeyHint: string) {
+			const input = BrowserInvisibleTextBoxViewExtension.entryInput(handle);
 			if (input) {
 				input.setAttribute("enterkeyhint", enterKeyHint);
 			}
 		}
 
-		public static setInputMode(inputMode: string) {
-			const input = BrowserInvisibleTextBoxViewExtension.inputElement;
+		public static setInputMode(handle: number, inputMode: string) {
+			const input = BrowserInvisibleTextBoxViewExtension.entryInput(handle);
 			if (input) {
 				input.setAttribute("inputmode", inputMode);
 			}
@@ -633,10 +672,23 @@
 			// TextBoxes, and detaching in between would dismiss the soft keyboard (see blur).
 			BrowserInvisibleTextBoxViewExtension.detachGeneration++;
 
+			// With accessibility enabled, the semantic input of the text control is its native editing surface. Focus it
+			// directly: focusing the shared input first would have the semantic sync blur it right away, and that
+			// browser-initiated blur would unfocus the TextBox (focus bouncing off and back on).
 			const semanticElement = document.getElementById(`uno-semantics-${handle}`);
-			if (semanticElement && document.activeElement === semanticElement) {
-				BrowserInvisibleTextBoxViewExtension.detach();
-				return false;
+			if (BrowserInvisibleTextBoxViewExtension.isSemanticTextInput(semanticElement)) {
+				semanticElement.setAttribute("inputmode", inputMode);
+				semanticElement.setAttribute("enterkeyhint", enterKeyHint);
+				if (document.activeElement !== semanticElement) {
+					// Focused as managed-initiated: in multithreaded WASM its focus notification would reach the UI thread
+					// late, possibly after focus moved on, and pull focus back to this control.
+					Accessibility.focusSemanticElement(Number(handle));
+				}
+				if (document.activeElement === semanticElement) {
+					BrowserInvisibleTextBoxViewExtension.detach();
+					BrowserInvisibleTextBoxViewExtension.armTrailingClickGuard();
+					return false;
+				}
 			}
 
 			const existingInput = BrowserInvisibleTextBoxViewExtension.inputElement;
@@ -677,12 +729,7 @@
 			BrowserInvisibleTextBoxViewExtension.inputElement.dataset.unoPlacement =
 				BrowserInvisibleTextBoxViewExtension.keepsInputOffscreen ? "offscreen" : "tracking";
 
-			// The retarget path keeps the input focused, so no focusin fires and the trailing-click
-			// guard never arms; arm it here for both paths (see installTrailingClickGuard).
-			if (BrowserInvisibleTextBoxViewExtension.lastPointerType === "touch"
-				|| BrowserInvisibleTextBoxViewExtension.lastPointerType === "pen") {
-				BrowserInvisibleTextBoxViewExtension.swallowNextCanvasClick = true;
-			}
+			BrowserInvisibleTextBoxViewExtension.armTrailingClickGuard();
 			return true;
 		}
 

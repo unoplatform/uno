@@ -265,20 +265,35 @@ internal sealed partial class FocusSynchronizer
 			return;
 		}
 
+		// Focus reaching the semantic node mirrored for the element that already has XAML focus (its own, or its
+		// nearest semantic ancestor's when it has none) is the echo of mirroring XAML focus into the DOM
+		// (FocusSemanticElement, or a text control moving its native input onto its semantic node). Focusing
+		// again would re-apply it as Keyboard over the FocusState XAML gave it, or pull focus onto the ancestor.
+		var focused = control.XamlRoot is { } xamlRoot ? FocusManager.GetFocusedElement(xamlRoot) as UIElement : null;
+		var isEcho = focused is not null
+			&& (ReferenceEquals(focused, control) || _accessibility.ResolveToSemanticHandle(focused) == handle);
+
 		_isSyncing = true;
 		try
 		{
-			_previousFocusedHandle = _currentFocusedHandle;
-			_currentFocusedHandle = handle;
-			control.Focus(FocusState.Keyboard);
+			if (_currentFocusedHandle != handle)
+			{
+				_previousFocusedHandle = _currentFocusedHandle;
+				_currentFocusedHandle = handle;
+			}
+
+			if (!isEcho)
+			{
+				control.Focus(FocusState.Keyboard);
+			}
 
 			// Drive the roving tabindex from focus movement, not only selection, so the
 			// single tab stop within a composite follows the focused element. groupHandle
 			// is Zero — JS infers the owning composite from the active element.
 			NativeMethods.UpdateRovingTabindex(IntPtr.Zero, handle);
 
-			// Track for focus recovery
-			TrackFocusedElement(owner!);
+			// Track for focus recovery. An echo leaves XAML focus where it is, which may be a descendant of the control.
+			TrackFocusedElement(isEcho ? focused! : control);
 		}
 		catch (Exception ex)
 		{
