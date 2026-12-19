@@ -66,9 +66,9 @@ public partial struct Size
 	public override string ToString()
 	{
 		var sb = new StringBuilder(8);
-		sb.Append(Width.ToStringInvariant());
+		sb.Append(Width.ToString(CultureInfo.CurrentCulture));
 		sb.Append(',');
-		sb.Append(Height.ToStringInvariant());
+		sb.Append(Height.ToString(CultureInfo.CurrentCulture));
 		return sb.ToString();
 	}
 

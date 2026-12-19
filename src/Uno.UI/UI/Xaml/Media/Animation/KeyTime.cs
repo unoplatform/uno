@@ -59,6 +59,6 @@ namespace Microsoft.UI.Xaml.Media.Animation
 		#endregion
 
 		public override string ToString()
-			=> TimeSpan.ToXamlString(CultureInfo.InvariantCulture);
+			=> TimeSpan.ToString();
 	}
 }
