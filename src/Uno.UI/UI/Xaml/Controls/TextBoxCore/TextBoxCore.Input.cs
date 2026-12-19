@@ -124,6 +124,10 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	void ITextBoxViewHost.UpdateLayout() => Owner.UpdateLayout();
 
+	void ITextBoxViewHost.OnDisplayBlockParsedTextChanged() => _textBoxView?.OnDisplayBlockParsedTextChanged();
+
+	void ITextBoxViewHost.OnDisplayBlockScrolled() => _textBoxView?.OnDisplayBlockScrolled();
+
 	ContentControl ITextBoxViewHost.ContentElement => _contentElement;
 
 	// An edit the platform's input field already applied, with the caret it left there. Like a key the TextBox handles,
@@ -331,13 +335,13 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		_proofingMenu.Items.Clear();
 
-		if (TextBoxView?.DisplayBlock?.ParsedText is not UnicodeText unicodeText)
+		if (TextBoxView?.DisplayBlock?.ParsedText is not ITextLayoutReader layout)
 		{
 			return;
 		}
 
 		// Find correction at cursor position
-		var correction = unicodeText.GetCorrectionAtIndex(SelectionStart);
+		var correction = layout.GetCorrectionAtIndex(SelectionStart);
 		if (correction is null)
 		{
 			return;
@@ -346,7 +350,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var (correctionStart, correctionEnd) = correction.Value;
 
 		// Get suggestions (matches WinUI AddSpellingSuggestions, max 3 suggestions)
-		var suggestionsResult = unicodeText.GetSpellCheckSuggestions(correctionStart, correctionEnd);
+		var suggestionsResult = layout.GetSpellCheckSuggestions(correctionStart, correctionEnd);
 		if (suggestionsResult is not { } result || result.suggestions.Count == 0)
 		{
 			return;
