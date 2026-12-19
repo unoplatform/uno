@@ -17,21 +17,26 @@
 		private static subscribeKeyboardEvents() {
 			document.addEventListener("keydown", BrowserKeyboardInputSource.onKeyboardEvent);
 			document.addEventListener("keyup", BrowserKeyboardInputSource.onKeyboardEvent);
-			window.addEventListener("pointerdown", () => BrowserKeyboardInputSource._pointerSinceTab = true, true);
+			window.addEventListener("pointerdown", evt => {
+				BrowserKeyboardInputSource._pointerSinceTab = true;
+				Accessibility.releaseEnableButtonFocus(evt.target);
+			}, true);
 		}
 
 		private static onKeyboardEvent(evt: KeyboardEvent): void {
-			// While the hidden "Enable accessibility" button exists, some Tabs are the browser's (see leavesTabToBrowser).
+			// While the hidden "Enable accessibility" button exists, some Tabs aren't the app's (see keepsTabFromApp).
 			const isTabWithEnableButton = evt.key === "Tab" && Accessibility.isEnableAccessibilityButtonActive();
-			if (isTabWithEnableButton && Accessibility.leavesTabToBrowser(evt)) {
+			if (isTabWithEnableButton && Accessibility.keepsTabFromApp(evt)) {
 				return;
 			}
 
-			if (WebAssemblyThreading.isThreadingEnabled()) {
-				if (isTabWithEnableButton && evt.type === "keydown") {
-					BrowserKeyboardInputSource._pointerSinceTab = false;
-				}
+			if (isTabWithEnableButton && evt.type === "keydown") {
+				// The browser's own Tab never runs: when the app's tab order ends, the managed side calls leaveApp.
+				evt.preventDefault();
+				BrowserKeyboardInputSource.onTabStarted();
+			}
 
+			if (WebAssemblyThreading.isThreadingEnabled()) {
 				BrowserKeyboardInputSource._exports.OnNativeKeyboardEventAsync(
 					BrowserKeyboardInputSource._source,
 					evt.type == "keydown",
@@ -44,7 +49,6 @@
 					evt.repeat);
 
 				// preventDefault() is always called because we cannot wait for the C# result.
-				// For a Tab, the managed side reports what it did through onTabProcessed.
 				evt.preventDefault();
 			}
 			else {
@@ -62,20 +66,32 @@
 				if (result == HtmlEventDispatchResult.PreventDefault) {
 					evt.preventDefault();
 				}
+			}
+		}
 
-				if (isTabWithEnableButton && evt.type === "keydown") {
-					Accessibility.onAppTabProcessed(result == HtmlEventDispatchResult.PreventDefault, evt.shiftKey, !evt.defaultPrevented);
-				}
+		public static onTabStarted(): void {
+			BrowserKeyboardInputSource._pointerSinceTab = false;
+		}
+
+		/**
+		 * Called by the managed side when a Tab ended the app's tab order. With threads, that is after the key event: a click
+		 * since then has placed focus already.
+		 */
+		public static leaveApp(forward: boolean): void {
+			if (!BrowserKeyboardInputSource._pointerSinceTab) {
+				Accessibility.leaveApp(forward);
 			}
 		}
 
 		/**
-		 * Called by the managed side with threads, where the browser's Tab is always cancelled before the app answers.
-		 * A click since the Tab has placed focus already: the late answer must not move DOM focus to the button.
+		 * Moves XAML focus into the app as a host does when Tab enters it: to its first control, or its last one for Shift+Tab.
 		 */
-		public static onTabProcessed(handled: boolean, shift: boolean): void {
-			if (Accessibility.isEnableAccessibilityButtonActive() && !BrowserKeyboardInputSource._pointerSinceTab) {
-				Accessibility.onAppTabProcessed(handled, shift, false);
+		public static enterApp(first: boolean): void {
+			if (WebAssemblyThreading.isThreadingEnabled()) {
+				BrowserKeyboardInputSource._exports.EnterAppAsync(first);
+			}
+			else {
+				BrowserKeyboardInputSource._exports.EnterApp(first);
 			}
 		}
 	}
