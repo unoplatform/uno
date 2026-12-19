@@ -60,6 +60,14 @@ public class EntryPointRegressionTests
 	}
 
 	[TestMethod]
+	[Description("The IDE channel client must be connected with the dev-server token: nothing else disposes it, " +
+		"so a client left by an exited or replaced host would keep waiting for a pipe that never comes (#24419).")]
+	public void EntryPoint_IdeChannelClient_IsTiedToDevServerLifetime()
+	{
+		ReadEntryPointSource().Should().Contain("_ideChannelClient.ConnectToHost(devServerCt.Token);");
+	}
+
+	[TestMethod]
 	[Description("EnsureServerAsync must consult DevServerHostDiscovery before spawning a host. " +
 		"Without this call, the legacy in-process spawn races with the CLI-driven launch flow " +
 		"(uno.studio VS extension, future VS Code / Rider plugins) and the user ends up with two " +

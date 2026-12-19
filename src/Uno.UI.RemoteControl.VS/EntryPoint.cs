@@ -564,7 +564,7 @@ public partial class EntryPoint : IDisposable
 				_ = TrackConnectionTimeoutAsync(_ideChannelClient);
 				_ideChannelClient.OnMessageReceived += OnMessageReceivedAsync;
 				_ideChannelClient.Connected += OnIdeChannelConnected;
-				_ideChannelClient.ConnectToHost();
+				_ideChannelClient.ConnectToHost(devServerCt.Token);
 
 				// Use scoped DI instead of this!
 				var remoteCommands = new IdeChannelCommandHandler(_ideChannelClient);
@@ -648,7 +648,7 @@ public partial class EntryPoint : IDisposable
 				devServer.Kill();
 				_debugAction?.Invoke($"Terminated Remote Control server (pid: {devServer.Id})");
 
-				_ideChannelClient?.Dispose();
+				// ct.Cancel() above has already disposed the client, which was connected with this token
 				_ideChannelClient = null;
 			}
 			catch (Exception e)
