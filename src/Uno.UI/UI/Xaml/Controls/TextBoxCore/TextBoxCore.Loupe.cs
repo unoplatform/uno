@@ -37,7 +37,7 @@ internal sealed partial class TextBoxCore
 			return;
 		}
 
-		var localCaret = displayBlock.ParsedText.GetRectForIndex(caretIndex) with { Width = TextBlock.CaretThickness };
+		var localCaret = displayBlock.ParsedText.GetCaretRect(caretIndex, TextBlock.CaretThickness);
 		var toRoot = displayBlock.TransformToVisual(null);
 
 		if (FeatureConfiguration.TextBox.UseNativeTextLoupe && !_isNativeLoupeUnavailable && NativeLoupe is { } loupe)

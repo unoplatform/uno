@@ -96,7 +96,7 @@ namespace Microsoft.UI.Xaml.Controls
 				end,
 				includesFinalEndOfParagraph,
 				isSelection);
-			kind |= GetViewportClipping(local);
+			kind |= GetViewportClipping(displayBlock, local);
 			if (!TryTransformRectFromDisplaySpace(displayBlock, local, options, out var rect))
 			{
 				result = new RichEditTextGeometryHitResult(default, kind);
@@ -231,7 +231,7 @@ namespace Microsoft.UI.Xaml.Controls
 				textLength);
 			var position = parsedText.GetGeometryPosition(index);
 			var kind = MapGeometryKind(position.Kind);
-			kind |= GetPointViewportClipping(local);
+			kind |= GetPointViewportClipping(displayBlock, local);
 			hitResult = new RichEditTextGeometryHitResult(position.CaretRect, kind);
 			return true;
 		}
@@ -253,7 +253,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var index = options.HasFlag(PointOptions.Start) ? start : end;
-			var caretRect = displayBlock.ParsedText.GetGeometryPosition(index).CaretRect with { Width = TextBlock.CaretThickness };
+			var caretRect = displayBlock.ToScrollOffsetSpace(scrollViewer, displayBlock.ParsedText.GetCaretRect(index, TextBlock.CaretThickness));
 			double? horizontalOffset = null;
 			double? verticalOffset = null;
 			if (!options.HasFlag(PointOptions.NoHorizontalScroll))
@@ -290,7 +290,7 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 
 			var index = alignToTop ? start : end;
-			var caretRect = displayBlock.ParsedText.GetGeometryPosition(index).CaretRect with { Width = TextBlock.CaretThickness };
+			var caretRect = displayBlock.ToScrollOffsetSpace(scrollViewer, displayBlock.ParsedText.GetCaretRect(index, TextBlock.CaretThickness));
 			var horizontalOffset = Math.Max(
 				Math.Min(scrollViewer.HorizontalOffset, caretRect.Left),
 				Math.Ceiling(caretRect.Right - scrollViewer.ViewportWidth + TextBlock.CaretThickness));
@@ -369,12 +369,14 @@ namespace Microsoft.UI.Xaml.Controls
 			return kind;
 		}
 
-		private RichEditTextGeometryHitKind GetViewportClipping(Rect rect)
+		private RichEditTextGeometryHitKind GetViewportClipping(TextBlock displayBlock, Rect rect)
 		{
 			if (_contentElement is not ScrollViewer scrollViewer)
 			{
 				return RichEditTextGeometryHitKind.None;
 			}
+
+			rect = displayBlock.ToScrollOffsetSpace(scrollViewer, rect);
 
 			var viewport = new Rect(
 				scrollViewer.HorizontalOffset,
@@ -402,12 +404,14 @@ namespace Microsoft.UI.Xaml.Controls
 			return kind;
 		}
 
-		private RichEditTextGeometryHitKind GetPointViewportClipping(Point point)
+		private RichEditTextGeometryHitKind GetPointViewportClipping(TextBlock displayBlock, Point point)
 		{
 			if (_contentElement is not ScrollViewer scrollViewer)
 			{
 				return RichEditTextGeometryHitKind.None;
 			}
+
+			point.X = displayBlock.ToScrollOffsetSpace(scrollViewer, new Rect(point.X, point.Y, 0, 0)).X;
 
 			var kind = RichEditTextGeometryHitKind.None;
 			if (point.Y < scrollViewer.VerticalOffset)
@@ -473,23 +477,25 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			try
 			{
-				var clientRect = displayBlock.TransformToVisual(this).TransformBounds(rect);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					clientRect = new Rect(
-						clientRect.X + scrollViewer.HorizontalOffset,
-						clientRect.Y + scrollViewer.VerticalOffset,
-						clientRect.Width,
-						clientRect.Height);
-				}
-
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
+					// Client coordinates are the text's own: they don't move when the box scrolls.
+					var clientRect = displayBlock.TransformToVisual(this).TransformBounds(rect);
+					if (_contentElement is ScrollViewer scrollViewer)
+					{
+						clientRect = new Rect(
+							clientRect.X + scrollViewer.HorizontalOffset,
+							clientRect.Y + scrollViewer.VerticalOffset,
+							clientRect.Width,
+							clientRect.Height);
+					}
+
 					transformed = clientRect;
 					return true;
 				}
 
-				var rootRect = TransformToVisual(null).TransformBounds(clientRect);
+				// Screen coordinates follow the drawn text: the display block's transform already holds the scroll.
+				var rootRect = displayBlock.TransformToVisual(null).TransformBounds(rect);
 				return TryConvertRootToScreen(rootRect, out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
@@ -506,13 +512,17 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
-					transformed = TransformToVisual(displayBlock).TransformPoint(point);
-					if (_contentElement is ScrollViewer screenScrollViewer)
+					// Undo the client branches in reverse order: take the scroll off in the box's frame, where they add it
+					// (the display block's x can run opposite to the box's).
+					var boxPoint = point;
+					if (_contentElement is ScrollViewer scrollViewer)
 					{
-						transformed = new Point(
-							transformed.X - screenScrollViewer.HorizontalOffset,
-							transformed.Y - screenScrollViewer.VerticalOffset);
+						boxPoint = new Point(
+							point.X - scrollViewer.HorizontalOffset,
+							point.Y - scrollViewer.VerticalOffset);
 					}
+
+					transformed = TransformToVisual(displayBlock).TransformPoint(boxPoint);
 					return true;
 				}
 
@@ -523,12 +533,6 @@ namespace Microsoft.UI.Xaml.Controls
 				}
 				var root = (XamlRoot?.Content as UIElement) ?? this;
 				transformed = root.TransformToVisual(displayBlock).TransformPoint(rootPoint);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					transformed = new Point(
-						transformed.X - scrollViewer.HorizontalOffset,
-						transformed.Y - scrollViewer.VerticalOffset);
-				}
 				return true;
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
@@ -543,21 +547,21 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			try
 			{
-				var clientPoint = displayBlock.TransformToVisual(this).TransformPoint(point);
-				if (_contentElement is ScrollViewer scrollViewer)
-				{
-					clientPoint = new Point(
-						clientPoint.X + scrollViewer.HorizontalOffset,
-						clientPoint.Y + scrollViewer.VerticalOffset);
-				}
-
 				if (options.HasFlag(PointOptions.ClientCoordinates))
 				{
+					var clientPoint = displayBlock.TransformToVisual(this).TransformPoint(point);
+					if (_contentElement is ScrollViewer scrollViewer)
+					{
+						clientPoint = new Point(
+							clientPoint.X + scrollViewer.HorizontalOffset,
+							clientPoint.Y + scrollViewer.VerticalOffset);
+					}
+
 					transformed = clientPoint;
 					return true;
 				}
 
-				return TryConvertRootToScreen(TransformToVisual(null).TransformPoint(clientPoint), out transformed);
+				return TryConvertRootToScreen(displayBlock.TransformToVisual(null).TransformPoint(point), out transformed);
 			}
 			catch (Exception error) when (error is InvalidOperationException or ArgumentException)
 			{
