@@ -52,6 +52,14 @@ namespace Windows.Storage
 
 			protected override bool IsEqual(ImplementationBase impl) => throw NotSupported();
 
+			// Two handles to one file have different ids: the browser compares them.
+			protected override async Task<bool> IsSameFileAsync(CancellationToken ct, StorageFile other)
+				=> other.Implementation is NativeStorageFile otherFile
+					&& (otherFile._id == _id || await NativeMethods.IsSameEntryAsync(_id.ToString(), otherFile._id.ToString()));
+
+			protected override ImplementationBase CreateReference()
+				=> new NativeStorageFile(new NativeStorageItemInfo { Id = _id, Name = _fileName, IsFile = true }, _parent);
+
 			public override Task<StorageFolder?> GetParentAsync(CancellationToken ct) => Task.FromResult(_parent);
 
 			public override async Task<BasicProperties> GetBasicPropertiesAsync(CancellationToken ct)
