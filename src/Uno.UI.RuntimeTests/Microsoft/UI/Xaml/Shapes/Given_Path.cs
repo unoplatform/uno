@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Windows.Foundation;
 using Microsoft.UI;
 using Microsoft.UI.Xaml.Markup;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
@@ -114,6 +115,44 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Shapes
 			ImageAssert.HasColorAt(screenShot, new Point(50, 50), Microsoft.UI.Colors.Red);
 			ImageAssert.DoesNotHaveColorAt(screenShot, new Point(50, 150), Microsoft.UI.Colors.Red);
 			ImageAssert.HasColorAt(screenShot, new Point(50, 250), Microsoft.UI.Colors.Red);
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27278")]
+		public async Task When_PathGeometry_No_Figure_Filled()
+		{
+			static PathGeometry CreateSquare(bool isFilled) => new()
+			{
+				Figures = new PathFigureCollection
+				{
+					new PathFigure
+					{
+						StartPoint = new Point(0, 0),
+						IsFilled = isFilled,
+						Segments = new PathSegmentCollection
+						{
+							new LineSegment { Point = new Point(100, 0) },
+							new LineSegment { Point = new Point(100, 100) },
+							new LineSegment { Point = new Point(0, 100) },
+						}
+					}
+				}
+			};
+
+			var SUT = new Path { Fill = new SolidColorBrush(Microsoft.UI.Colors.Red) };
+			var root = new Border { Width = 100, Height = 100, Background = new SolidColorBrush(Microsoft.UI.Colors.Blue), Child = SUT };
+
+			SUT.Data = CreateSquare(isFilled: false);
+			await UITestHelper.Load(root);
+			ImageAssert.HasColorAt(await UITestHelper.ScreenShot(root), new Point(50, 50), Microsoft.UI.Colors.Blue);
+
+			SUT.Data = CreateSquare(isFilled: true);
+			await UITestHelper.WaitForIdle();
+			ImageAssert.HasColorAt(await UITestHelper.ScreenShot(root), new Point(50, 50), Microsoft.UI.Colors.Red);
+
+			SUT.Data = CreateSquare(isFilled: false);
+			await UITestHelper.WaitForIdle();
+			ImageAssert.HasColorAt(await UITestHelper.ScreenShot(root), new Point(50, 50), Microsoft.UI.Colors.Blue);
 		}
 
 		[TestMethod]
