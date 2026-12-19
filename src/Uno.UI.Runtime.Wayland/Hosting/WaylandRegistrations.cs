@@ -19,6 +19,7 @@ using Uno.UI.Xaml.Controls;
 using Uno.UI.Xaml.Controls.Extensions;
 using Windows.ApplicationModel.DataTransfer.DragDrop.Core;
 using Windows.Storage.Pickers;
+using Windows.System.Profile.Internal;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 
@@ -43,6 +44,7 @@ internal static class WaylandRegistrations
 		ApiExtensibility.Register<AppWindow>(typeof(INativeInputNonClientPointerSource), appWindow => ((WaylandWindowWrapper)appWindow.NativeAppWindow).NonClientPointerSource);
 		ApiExtensibility.Register(typeof(IApplicationViewExtension), owner => new WaylandApplicationViewExtension(owner, connection));
 		ApiExtensibility.Register(typeof(ILauncherExtension), owner => new LinuxLauncherExtension(owner));
+		ApiExtensibility.Register(typeof(IAnalyticsInfoExtension), _ => LinuxAnalyticsInfoExtension.Instance);
 		var dataDevice = WaylandDataDevice.Create(connection);
 		var clipboard = new WaylandClipboardExtension(dataDevice, connection.PostToUI);
 		ApiExtensibility.Register(typeof(IClipboardExtension), _ => clipboard);

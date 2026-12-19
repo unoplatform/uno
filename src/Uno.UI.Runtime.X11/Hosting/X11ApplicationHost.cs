@@ -22,6 +22,7 @@ using Uno.UI.Runtime.Extensions.System;
 using Uno.UI.Runtime.Linux;
 using Uno.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
+using Windows.System.Profile.Internal;
 using Windows.UI.Core;
 using Uno.Media.Playback;
 
@@ -107,6 +108,7 @@ public partial class X11ApplicationHost : UnoPlatformHost, IApplicationHost, IDi
 
 		ApiExtensibility.Register(typeof(ILauncherExtension), o => new LinuxLauncherExtension(o));
 
+		ApiExtensibility.Register(typeof(IAnalyticsInfoExtension), _ => LinuxAnalyticsInfoExtension.Instance);
 		ApiExtensibility.Register(typeof(IClipboardExtension), _ => X11ClipboardExtension.Instance);
 
 		ApiExtensibility.Register(typeof(Uno.UI.Xaml.Controls.Extensions.IImeTextBoxExtension), _ => X11ImeTextBoxExtension.Instance);

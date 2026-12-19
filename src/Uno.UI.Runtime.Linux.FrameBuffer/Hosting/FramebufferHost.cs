@@ -12,6 +12,7 @@ using Uno.Helpers;
 using WUX = Microsoft.UI.Xaml;
 using System.Threading.Tasks;
 using Windows.Graphics.Display;
+using Windows.System.Profile.Internal;
 
 namespace Uno.UI.Runtime.Linux.FrameBuffer
 {
@@ -198,6 +199,7 @@ namespace Uno.UI.Runtime.Linux.FrameBuffer
 			ApiExtensibility.Register(typeof(Windows.UI.ViewManagement.IApplicationViewExtension), o => new ApplicationViewExtension(o));
 			ApiExtensibility.Register(typeof(Windows.Graphics.Display.IDisplayInformationExtension), o => new DisplayInformationExtension(o, DisplayScale));
 			ApiExtensibility.Register(typeof(Uno.ApplicationModel.DataTransfer.IClipboardExtension), o => new LocalClipboardExtension());
+			ApiExtensibility.Register(typeof(IAnalyticsInfoExtension), _ => LinuxAnalyticsInfoExtension.Instance);
 
 			void Dispatch(System.Action d, NativeDispatcherPriority p)
 				=> _eventLoop.Schedule(d);
