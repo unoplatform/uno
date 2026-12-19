@@ -239,7 +239,7 @@ partial class RichEditBox
 			if (_textBoxView?.DisplayBlock is { } view)
 			{
 				var position = pEventArgs.GetPosition(view);
-				var cpResult = view.ParsedText.GetIndexAt(position, true, true);
+				var cpResult = view.LayoutView.GetIndexAt(position, true, true);
 				if (cpResult >= 0)
 				{
 					SetInteractiveSelection(cpResult, 0);
