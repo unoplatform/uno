@@ -96,7 +96,7 @@ namespace Microsoft.UI.Xaml
 		}
 
 		// The same rule for a content property (CDependencyObject::VerifyCanAssociate), which WinUI reports as E_INVALIDARG.
-		internal static void EnsureCanBeContent(UIElement child, DependencyObject owner)
+		internal static void EnsureCanBeContent(UIElement child, DependencyObject owner, DependencyProperty property = null)
 		{
 			if (child?._visual?.Parent is null || child.GetParentElement() is not { } parent || ReferenceEquals(parent, owner))
 			{
@@ -113,6 +113,19 @@ namespace Microsoft.UI.Xaml
 			// WinUI asks the old parent to let go first (PerformEmergencyInvalidation), which only a ContentPresenter does.
 			if (parent is ContentPresenter presenter && presenter.TryReleaseContent(child))
 			{
+				// ContentControl, Popup and Viewbox then take the element as their logical child (CFrameworkElement::AddLogicalChild),
+				// which fails while the ContentControl whose presenter let go still holds it (measured: the presenter stays empty).
+				if (GetLogicalChildOwner(owner, property) is { } newOwner
+					&& GetLogicalContentHolder(presenter, child) is { } holder
+					&& !ReferenceEquals(holder, newOwner))
+				{
+					throw new InvalidOperationException(AlreadyChildMessage)
+					{
+						HResult = unchecked((int)0x800F1000),
+						Data = { [AlreadyChildKey] = true },
+					};
+				}
+
 				return;
 			}
 
@@ -157,7 +170,64 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		internal static bool IsAlreadyChildError(Exception error) => error is ArgumentException && error.Data.Contains(AlreadyChildKey);
+		// The control that would take the element as its logical child; a set that comes from a template binding doesn't
+		// (AddLogicalChild lets a template-bound content property through). Uno's Viewbox keeps its Child in a Border, whose
+		// Child can't be template-bound (Viewbox.Child isn't a dependency property), so it never takes that exemption.
+		private static DependencyObject GetLogicalChildOwner(DependencyObject owner, DependencyProperty property)
+		{
+			var newOwner = owner switch
+			{
+				ContentControl contentControl when IsContentLogical(contentControl) => owner,
+				Controls.Primitives.Popup => owner,
+				Border border when border.GetParentElement() is Viewbox viewbox => viewbox,
+				_ => null,
+			};
+
+			return newOwner is not null && property is not null && owner.GetTemplatedParent() is not null
+				&& (owner.IsPropertyTemplateBound(property) || Data.BindingExpression.IsApplyingTemplateBinding(owner, property))
+				? null
+				: newOwner;
+		}
+
+		// WinUI's logical parent of an element a ContentPresenter shows: the ContentControl whose Content it is. A control whose
+		// Content is template-bound leaves that to its templated parent, if that one holds the element as its own Content.
+		internal static ContentControl GetLogicalContentHolder(ContentPresenter presenter, UIElement child)
+		{
+			var holder = presenter.GetTemplatedParent() as ContentControl;
+			while (holder is not null && ReferenceEquals(holder.Content, child) && IsContentLogical(holder))
+			{
+				if (!holder.IsPropertyTemplateBound(ContentControl.ContentProperty))
+				{
+					return IsInRecycledContainer(holder) ? null : holder;
+				}
+
+				holder = holder.GetTemplatedParent() as ContentControl;
+			}
+
+			return null;
+
+			// An item container its items control has recycled (out of its panel, waiting to be reused): the item template it
+			// shows no longer holds the item's element, so the container that shows the item now can take it (as on WinUI, measured).
+			static bool IsInRecycledContainer(UIElement element)
+			{
+				for (var current = element.GetParentElement(); current is not null; current = current.GetParentElement())
+				{
+					if (current.IsGeneratedContainer)
+					{
+						return !current.IsActiveInVisualTree && current.GetParentElement() is null;
+					}
+				}
+
+				return false;
+			}
+		}
+
+		// WinUI's ItemsControl makes the content of the containers it generates not logical (SetContentIsNotLogical).
+		private static bool IsContentLogical(ContentControl contentControl)
+			=> !contentControl.IsGeneratedContainer
+				&& (contentControl.IsOwnContainer || contentControl.GetValue(ItemsControl.ItemsControlForItemContainerProperty) is not WeakReference<ItemsControl>);
+
+		internal static bool IsAlreadyChildError(Exception error) => error is ArgumentException or InvalidOperationException && error.Data.Contains(AlreadyChildKey);
 
 		// For a control that hands content to a part of its template while the template is applied. An element that another
 		// element lists moves to the part when the control takes it (as WinUI's ScrollViewer and AppBarButton do, measured);
@@ -173,7 +243,7 @@ namespace Microsoft.UI.Xaml
 			{
 				part.SetValue(property, value);
 			}
-			catch (ArgumentException error) when (IsAlreadyChildError(error))
+			catch (Exception error) when (IsAlreadyChildError(error))
 			{
 				if (_log.IsEnabled(LogLevel.Error))
 				{

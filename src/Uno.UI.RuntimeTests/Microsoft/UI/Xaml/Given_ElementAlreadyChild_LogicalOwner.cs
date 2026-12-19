@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Markup;
@@ -477,6 +479,104 @@ public class Given_ElementAlreadyChild_LogicalOwner
 		});
 
 		Assert.IsNull(error, error?.ToString());
+	}
+
+	// The rows of the ellipsis flyout show the same items as the hidden items of the bar.
+	[TestMethod]
+	[DataRow("Elements")]
+	[DataRow("TemplateItems")]
+	[DataRow("PropertyTemplate")]
+	public async Task When_A_BreadcrumbBar_Lists_Hidden_Elements_Then_Its_Flyout_Opens(string items)
+	{
+		var source = new ObservableCollection<object>(new[] { "a", "b", "c" }.Select(n => new Border { Name = n, Width = 60, Height = 10 }));
+		var bar = new BreadcrumbBar { ItemsSource = source };
+		if (items != "Elements")
+		{
+			bar.ItemTemplate = items == "TemplateItems"
+				? new BreadcrumbItemTemplate()
+				: XamlReader.Load($"<DataTemplate {Presentation}><TextBlock Text='{{Binding Name}}' Width='60' /></DataTemplate>");
+		}
+
+		var clicks = new List<(object?, int)>();
+		bar.ItemClicked += (_, args) => clicks.Add((args.Item, args.Index));
+		var host = new Grid { Width = 90, Height = 80, Children = { bar } };
+		var error = await Capture(async () =>
+		{
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(bar);
+			await WindowHelper.WaitForIdle();
+
+			for (var i = 0; i < 3; i++)
+			{
+				var ellipsis = (BreadcrumbBarItem)FindDescendant<ItemsRepeater>(bar)!.TryGetElement(0)!;
+				((IInvokeProvider)new BreadcrumbBarItemAutomationPeer(ellipsis)).Invoke();
+				ItemsRepeater? rows = null;
+				await WindowHelper.WaitFor(
+					() => (rows = VisualTreeHelper.GetOpenPopupsForXamlRoot(bar.XamlRoot!).Select(p => FindDescendant<ItemsRepeater>(p.Child)).FirstOrDefault())
+						?.ItemsSourceView is { Count: > 0 } view && Enumerable.Range(0, view.Count).All(n => rows.TryGetElement(n) is BreadcrumbBarItem { IsLoaded: true }),
+					message: $"the flyout shows its rows, opening {i}");
+
+				// The first row is the last hidden item. A click closes the flyout.
+				var index = rows!.ItemsSourceView.Count - 1;
+				((IInvokeProvider)new BreadcrumbBarItemAutomationPeer((BreadcrumbBarItem)rows.TryGetElement(0)!)).Invoke();
+				await WindowHelper.WaitForIdle();
+				CollectionAssert.AreEqual(new[] { ((object?)source[index], index) }, clicks, $"the click on a row, opening {i}");
+				clicks.Clear();
+
+				// The bar makes its items again.
+				source.Add(B("d"));
+				await WindowHelper.WaitForIdle();
+				source.RemoveAt(3);
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(items == "PropertyTemplate" || source.All(e => IsInside((FrameworkElement)e, bar)), $"the bar holds every item after opening {i}");
+			}
+		});
+
+		VisualTreeHelper.CloseAllPopups(host.XamlRoot!);
+		Assert.IsNull(error, error?.ToString());
+	}
+
+	// An element that is the content of another bar's item is shown once, without an error; one that sits deeper in such an item
+	// belongs to the app, so it stays where it is and the error says so.
+	[TestMethod]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_A_BreadcrumbBar_Is_Given_The_Element_Of_Another(bool isNested)
+	{
+		var element = B("a");
+		var panel = new StackPanel();
+		if (isNested)
+		{
+			panel.Children.Add(element);
+		}
+
+		var first = new BreadcrumbBar { ItemsSource = new object[] { isNested ? panel : element, "b" } };
+		var second = new BreadcrumbBar { ItemsSource = new object[] { element, "b" } };
+		var host = new StackPanel { Width = 400, Children = { first } };
+		WindowHelper.WindowContent = host;
+		await WindowHelper.WaitForLoaded(element);
+
+		var error = await Capture(async () =>
+		{
+			host.Children.Add(second);
+			await WindowHelper.WaitForIdle();
+			if (isNested)
+			{
+				host.Children.Remove(second);
+			}
+		});
+
+		if (isNested)
+		{
+			Assert.IsInstanceOfType<ArgumentException>(error, error?.ToString());
+			Assert.AreSame(panel, VisualTreeHelper.GetParent(element));
+		}
+		else
+		{
+			Assert.IsNull(error, error?.ToString());
+			Assert.IsTrue(IsInside(element, first) ^ IsInside(element, second));
+			Assert.IsTrue(second.IsLoaded);
+		}
 	}
 
 	private sealed partial class BreadcrumbItemTemplate : IElementFactory

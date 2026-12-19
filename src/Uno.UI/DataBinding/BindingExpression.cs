@@ -627,13 +627,16 @@ namespace Microsoft.UI.Xaml.Data
 					// This is due to lifecycle differences where we are setting Animations value first, then Local value from TemplateBinding
 					// while the order should be the opposite.
 					// It may be related to https://github.com/unoplatform/uno/issues/190
+					var previous = _applyingTemplateBinding;
 					try
 					{
+						_applyingTemplateBinding = this;
 						ModifiedValue.SuppressLocalCanDefeatAnimations();
 						GetValueSetter()(viewTarget, value);
 					}
 					finally
 					{
+						_applyingTemplateBinding = previous;
 						ModifiedValue.ContinueLocalCanDefeatAnimations();
 					}
 				}
@@ -647,6 +650,15 @@ namespace Microsoft.UI.Xaml.Data
 				Dispose(); // Self dispose if view is no more available
 			}
 		}
+
+		// The template binding writing its value; its first write comes from its constructor, before the target lists it.
+		[ThreadStatic]
+		private static BindingExpression _applyingTemplateBinding;
+
+		internal static bool IsApplyingTemplateBinding(DependencyObject target, DependencyProperty property)
+			=> _applyingTemplateBinding is { } expression
+				&& ReferenceEquals(expression._view.Target, target)
+				&& expression.TargetPropertyDetails.Property == property;
 
 		private ValueGetterHandler GetValueGetter()
 		{

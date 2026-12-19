@@ -63,9 +63,40 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
-		internal IDisposable? OwnerEventSubscriptions { get; set; }
+		// Uno specific: kept per owner, since owners can share a ToolTip (ToolTipService.ConvertToToolTip), and unregistering
+		// one of them must leave the others subscribed. Weak keys: a shared ToolTip doesn't keep its owners alive.
+		private global::System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, OwnerSubscriptions>? _ownerSubscriptions;
 
-		internal IDisposable? OwnerVisibilitySubscription { get; set; }
+		private sealed class OwnerSubscriptions
+		{
+			public IDisposable? Events;
+			public IDisposable? Visibility;
+		}
+
+		internal IDisposable? GetOwnerEventSubscriptions(DependencyObject owner) => GetOwnerSubscriptions(owner).Events;
+
+		internal void SetOwnerEventSubscriptions(DependencyObject owner, IDisposable? value) => SetOwnerSubscriptions(owner, (value, GetOwnerSubscriptions(owner).Visibility));
+
+		internal IDisposable? GetOwnerVisibilitySubscription(DependencyObject owner) => GetOwnerSubscriptions(owner).Visibility;
+
+		internal void SetOwnerVisibilitySubscription(DependencyObject owner, IDisposable? value) => SetOwnerSubscriptions(owner, (GetOwnerSubscriptions(owner).Events, value));
+
+		private (IDisposable? Events, IDisposable? Visibility) GetOwnerSubscriptions(DependencyObject owner)
+			=> _ownerSubscriptions is not null && _ownerSubscriptions.TryGetValue(owner, out var subscriptions)
+				? (subscriptions.Events, subscriptions.Visibility)
+				: default;
+
+		private void SetOwnerSubscriptions(DependencyObject owner, (IDisposable? Events, IDisposable? Visibility) subscriptions)
+		{
+			if (subscriptions is (null, null))
+			{
+				_ownerSubscriptions?.Remove(owner);
+			}
+			else
+			{
+				(_ownerSubscriptions ??= new()).AddOrUpdate(owner, new OwnerSubscriptions { Events = subscriptions.Events, Visibility = subscriptions.Visibility });
+			}
+		}
 
 		internal DependencyObject? AnchorForTesting => _owner;
 

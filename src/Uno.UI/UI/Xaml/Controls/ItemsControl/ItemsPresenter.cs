@@ -222,6 +222,25 @@ namespace Microsoft.UI.Xaml.Controls
 			this.InvalidateMeasure();
 		}
 
+		// WinUI ItemsPresenter::Dispose, called when the ItemsControl drops this presenter: an element Header or Footer must
+		// leave it, or the new presenter can't show it.
+		internal void ReleaseHeaderAndFooter()
+		{
+			if (HeaderContentControl is { } header)
+			{
+				header.Content = null;
+				header.ContentTemplate = null;
+				header.ClearValue(ContentControl.ContentTransitionsProperty);
+			}
+
+			if (FooterContentControl is { } footer)
+			{
+				footer.Content = null;
+				footer.ContentTemplate = null;
+				footer.ClearValue(ContentControl.ContentTransitionsProperty);
+			}
+		}
+
 		internal void CreateHeaderAndFooter()
 		{
 			if (!HeaderFooterEnabled)

@@ -228,6 +228,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 					if (item is PivotItem pivotItem)
 					{
+						// Uno specific: every header item is created again, where WinUI's PivotHeaderManager adds only a new item's,
+						// so the old one, from an earlier template or items change, lets go of an element Header first.
+						if (pivotItem.PivotHeaderItem is { } oldHeaderItem)
+						{
+							oldHeaderItem.Content = null;
+						}
+
 						pivotItem.PivotHeaderItem = headerItem;
 						headerItem.Content = pivotItem.Header;
 						pivotItem.KeyTipTarget = headerItem;

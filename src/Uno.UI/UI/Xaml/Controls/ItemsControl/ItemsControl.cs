@@ -1340,7 +1340,7 @@ namespace Microsoft.UI.Xaml.Controls
 						container.SetValue(contentProperty, item);
 					}
 				}
-				catch (ArgumentException error) when (UIElement.IsAlreadyChildError(error))
+				catch (Exception error) when (UIElement.IsAlreadyChildError(error))
 				{
 					// Uno specific: the item, or the element its path points at, already has a parent. WinUI's layout fails for
 					// an element item (measured) and shows a path's value through a template. The container stays empty; the others go on.
@@ -1736,6 +1736,8 @@ namespace Microsoft.UI.Xaml.Controls
 		{
 			if (ItemsPresenter != itemsPresenter)
 			{
+				// As WinUI's CItemsControl does when its Template changes (ItemsPresenter::Dispose).
+				ItemsPresenter?.ReleaseHeaderAndFooter();
 				ItemsPresenter = itemsPresenter;
 				ItemsPresenter?.CreateHeaderAndFooter();
 
