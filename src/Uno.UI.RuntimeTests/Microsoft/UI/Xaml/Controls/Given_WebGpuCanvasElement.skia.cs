@@ -71,18 +71,12 @@ public class Given_WebGpuCanvasElement
 	}
 
 	[TestMethod]
+	[BackendCondition(ConditionMode.Include, RuntimeTestBackends.WebGpu)]
 	public async Task When_Error_Scope_Popped_Then_Message_Is_Readable()
 	{
 		var SUT = new ErrorScopeWebGpuCanvasElement { Width = 10, Height = 10 };
 
 		await UITestHelper.Load(SUT);
-		await UITestHelper.WaitFor(() => SUT.IsWebGpuInitialized is not null, timeoutMS: 5000);
-
-		if (RuntimeTestsBackendHelper.CurrentBackend != RuntimeTestBackends.WebGpu)
-		{
-			Assert.Inconclusive("Requires the WebGPU backend.");
-		}
-
 		await UITestHelper.WaitFor(() => ErrorScopeWebGpuCanvasElement.Message is not null, timeoutMS: 5000);
 
 		// In the browser, a callback that read its message struct by value took the struct's address as the text, and
