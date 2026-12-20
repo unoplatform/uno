@@ -41,8 +41,12 @@ namespace Windows.Storage
 
 			EnsureAppID();
 
-			// Read the contents of our asset
-			var outputCachePath = global::System.IO.Path.Combine(Android.App.Application.Context.CacheDir!.AbsolutePath, _currentAppID, path);
+			// The copy keeps the original file name, which Name and DisplayName derive from. Only its folders
+			// are encoded, as in the APK: an encoded folder is never '..', so the copy stays in the cache.
+			var outputCachePath = global::System.IO.Path.Combine(
+				Android.App.Application.Context.CacheDir!.AbsolutePath,
+				_currentAppID,
+				AndroidResourceNameEncoder.EncodeResourceFolders(originalPath));
 
 			if (typeof(StorageFile).Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 			{
