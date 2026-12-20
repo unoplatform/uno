@@ -207,6 +207,9 @@ public partial class CoreWebView2
 		_isClosed = true;
 		_nativeWebView = null;
 		DetachWebResourceRequestedSupport();
+		DetachDOMContentLoadedSupport();
+
+		FailPendingDocumentCreatedScripts();
 
 		// Unlike WinUI, which completes a creation already in flight, Uno waits for the template to create the native WebView,
 		// which a closed WebView2 never does. So a pending EnsureCoreWebView2Async fails, as a call made after Close does.
@@ -223,7 +226,9 @@ public partial class CoreWebView2
 	// Without an object name, as the exception WinUI's RO_E_CLOSED maps to, so the message is WinUI's alone.
 	internal static ObjectDisposedException CreateClosedException() => new(objectName: null, ClosedMessage);
 
-	internal void OnOwnerApplyTemplate()
+	internal void OnOwnerApplyTemplate() => SetNativeWebView(GetNativeWebViewFromTemplate());
+
+	internal void SetNativeWebView(INativeWebView? nativeWebView)
 	{
 		if (_isClosed)
 		{
@@ -232,11 +237,16 @@ public partial class CoreWebView2
 		}
 
 		DetachWebResourceRequestedSupport();
+		DetachDOMContentLoadedSupport();
 
 		// The new template gets its own native WebView, so release the one it replaces.
 		ReleaseNativeWebView(_nativeWebView);
-		_nativeWebView = GetNativeWebViewFromTemplate();
+		_nativeWebView = nativeWebView;
 		AttachWebResourceRequestedSupport();
+		AttachDOMContentLoadedSupport();
+
+		// Before the first navigation below, so the queued scripts run on it.
+		ApplyPendingDocumentCreatedScripts();
 
 		// Signal that native WebView is now initialized
 		_nativeWebViewInitializedTcs.TrySetResult(true);
@@ -354,7 +364,8 @@ public partial class CoreWebView2
 		CanGoForward = canGoForward;
 	}
 
-	internal void RaiseWebMessageReceived(string message)
+	/// <param name="source">The URI of the sending document, or null when the platform cannot report it.</param>
+	internal void RaiseWebMessageReceived(string message, string? source = null)
 	{
 		if (_isClosed)
 		{
@@ -364,7 +375,7 @@ public partial class CoreWebView2
 		// WebMessageReceived must be called on the UI thread.
 		if (_owner.Dispatcher.HasThreadAccess)
 		{
-			WebMessageReceived?.Invoke(this, new(message));
+			WebMessageReceived?.Invoke(this, new(message, source));
 		}
 		else
 		{
@@ -374,7 +385,7 @@ public partial class CoreWebView2
 				{
 					if (!_isClosed)
 					{
-						WebMessageReceived?.Invoke(this, new(message));
+						WebMessageReceived?.Invoke(this, new(message, source));
 					}
 				});
 		}
