@@ -39,6 +39,44 @@ public class Given_EffectBrush_Parity
 	}
 
 	[TestMethod]
+	// Guards the Skia filter build; WebGPU evaluates effects in its own shaders.
+	[BackendCondition(ConditionMode.Exclude, RuntimeTestBackends.WebGpu)]
+	public async Task When_Effect_Parameter_Is_NaN_Then_Colors_Are_Kept()
+	{
+		// Opacity becomes a color matrix, which Skia can't build with a NaN entry. A frame that throws reports to
+		// Application.UnhandledException, not to the test: catch it there and fail on it.
+		System.Exception renderError = null;
+		void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+		{
+			renderError ??= e.Exception;
+			e.Handled = true;
+		}
+
+		Microsoft.UI.Xaml.Application.Current.UnhandledException += OnUnhandledException;
+		try
+		{
+			var effect = new OpacityEffect { Source = new CompositionEffectSourceParameter("source"), Opacity = float.NaN };
+			var bmp = await RenderEffectOverColor(effect, Colors.Red);
+			await bmp.Populate();
+
+			Assert.IsNull(renderError, $"Rendering threw: {renderError}");
+			ImageAssert.HasColorAt(bmp, bmp.Width / 2, bmp.Height / 2, Colors.Red, tolerance: 5);
+		}
+		finally
+		{
+			try
+			{
+				TestServices.WindowHelper.WindowContent = null;
+				await TestServices.WindowHelper.WaitForIdle();
+			}
+			finally
+			{
+				Microsoft.UI.Xaml.Application.Current.UnhandledException -= OnUnhandledException;
+			}
+		}
+	}
+
+	[TestMethod]
 	public async Task When_Multiply_Cyan_Yellow_Is_Green()
 	{
 		// Multiply blend is per-channel product: cyan(0,1,1) × yellow(1,1,0) = (0,1,0) green. Multi-source path.
