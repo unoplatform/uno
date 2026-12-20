@@ -315,7 +315,7 @@ internal sealed class SkiaDrawingFactory :
 			ToSK(tileMode),
 			localMatrix.ToSKMatrix());
 
-		return new SkiaShader(shader);
+		return WrapGradient(shader);
 	}
 
 	public IShader CreateRadialGradientShader(
@@ -345,7 +345,7 @@ internal sealed class SkiaDrawingFactory :
 
 		if (center == gradientOrigin)
 		{
-			return new SkiaShader(SKShader.CreateRadialGradient(
+			return WrapGradient(SKShader.CreateRadialGradient(
 				new SKPoint(center.X, center.Y), radius, ToSKColors(colors), colorPositions, skTile, skTotal));
 		}
 
@@ -367,12 +367,22 @@ internal sealed class SkiaDrawingFactory :
 		Matrix3x2.Invert(totalMatrix, out var inverse);
 		var origin = Vector2.Transform(gradientOrigin, inverse);
 
-		var conical = SKShader.CreateTwoPointConicalGradient(
+		using var conical = SKShader.CreateTwoPointConicalGradient(
 			new SKPoint(center.X, center.Y), radius, new SKPoint(origin.X, origin.Y), 0,
 			reversedColors, reversedPositions, skTile, skTotal);
-		var fallback = SKShader.CreateColor(LastColor(colors).ToSKColor());
-		return new SkiaShader(SKShader.CreateCompose(fallback, conical));
+		if (conical is null)
+		{
+			return WrapGradient(null);
+		}
+
+		// The composed shader takes its own native references, so both parts are released here.
+		using var fallback = SKShader.CreateColor(LastColor(colors).ToSKColor());
+		return WrapGradient(SKShader.CreateCompose(fallback, conical));
 	}
+
+	// Skia builds no shader for a gradient it can't draw: no stops, a non-invertible local matrix, a non-finite
+	// point. Such a gradient paints nothing, and a SkiaShader always holds a shader.
+	private static SkiaShader WrapGradient(SKShader? shader) => new(shader ?? SKShader.CreateEmpty());
 
 	private static Color LastColor(Color[] colors) => colors.Length > 0 ? colors[^1] : default;   // default(Color) == transparent
 
@@ -417,7 +427,7 @@ internal sealed class SkiaDrawingFactory :
 		=> new SkiaColorFilter(SKColorFilter.CreateBlendMode(color.ToSKColor(), SKBlendMode.SrcIn));
 
 	public IColorFilter CreateColorMatrixColorFilter(float[] matrix)
-		=> new SkiaColorFilter(SKColorFilter.CreateColorMatrix(matrix));
+		=> new SkiaColorFilter(SkiaColorFilter.CreateMatrixOrIdentity(matrix));
 
 	public IEffectFilter? CreateEffectFilter(EffectNode tree, Rect bounds)
 	{
@@ -441,11 +451,16 @@ internal sealed class SkiaDrawingFactory :
 	{
 		// Skia filters are natively refcounted and each parent takes its own reference, so the interior wrappers are
 		// released as soon as the root is built.
+		// Skia builds no blur for a negative or non-finite sigma and no offset for a non-finite one (an elevation
+		// that went negative or NaN): those draw as no blur and no offset.
+		static float Sigma(float sigma) => float.IsFinite(sigma) ? MathF.Max(sigma, 0) : 0;
+		static float Offset(float offset) => float.IsFinite(offset) ? offset : 0;
+
 		using var tint = SKColorFilter.CreateBlendMode(color.ToSKColor(), SKBlendMode.Modulate);
 		using var tintFilter = SKImageFilter.CreateColorFilter(tint);
-		using var blur = SKImageFilter.CreateBlur(sigmaX, sigmaY);
+		using var blur = SKImageFilter.CreateBlur(Sigma(sigmaX), Sigma(sigmaY));
 		using var composed = SKImageFilter.CreateCompose(blur, tintFilter);
-		return new SkiaEffectFilter(SKImageFilter.CreateOffset(dx, dy, composed));
+		return new SkiaEffectFilter(SKImageFilter.CreateOffset(Offset(dx), Offset(dy), composed));
 	}
 
 	private static SKShaderTileMode ToSK(GradientTileMode mode) => mode switch

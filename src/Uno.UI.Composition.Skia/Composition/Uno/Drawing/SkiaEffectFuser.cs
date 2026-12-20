@@ -105,7 +105,7 @@ internal sealed class SkiaEffectFuser
 					}
 
 					_isSource = false;
-					return SKImageFilter.CreateColorFilter(SKColorFilter.CreateColorMatrix(cm.Matrix), source, bounds);
+					return SKImageFilter.CreateColorFilter(SkiaColorFilter.CreateMatrixOrIdentity(cm.Matrix), source, bounds);
 				}
 
 			case ModulateEffectNode modulate:
@@ -486,7 +486,8 @@ internal sealed class SkiaEffectFuser
 
 					_isSource = false;
 					var weight = crossFade.Weight;
-					if (weight <= 0.0f)
+					// A NaN weight would make both halves of the fade NaN: treat it as a weight of 0.
+					if (!(weight > 0.0f))
 					{
 						return filter1;
 					}
