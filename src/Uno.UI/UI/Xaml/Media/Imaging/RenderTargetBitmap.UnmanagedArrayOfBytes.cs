@@ -8,15 +8,17 @@ namespace Microsoft.UI.Xaml.Media.Imaging;
 
 public partial class RenderTargetBitmap
 {
-	private unsafe class UnmanagedArrayOfBytes
+	internal unsafe class UnmanagedArrayOfBytes
 	{
 		public nint Pointer;
 		public int Length { get; }
 
 		public UnmanagedArrayOfBytes(int length)
 		{
-			Length = length;
+			ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+
 			Pointer = Marshal.AllocHGlobal(length);
+			Length = length;
 			GC.AddMemoryPressure(length);
 		}
 
@@ -34,8 +36,13 @@ public partial class RenderTargetBitmap
 
 		~UnmanagedArrayOfBytes()
 		{
-			Marshal.FreeHGlobal(Pointer);
-			GC.RemoveMemoryPressure(Length);
+			// Also runs for an instance whose constructor threw: release only what was allocated, since an
+			// exception here ends the process.
+			if (Length > 0)
+			{
+				Marshal.FreeHGlobal(Pointer);
+				GC.RemoveMemoryPressure(Length);
+			}
 		}
 	}
 
