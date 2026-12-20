@@ -8,5 +8,5 @@
     <MediaPlayerElement
         AreTransportControlsEnabled="True"
         AutoPlay="True"
-        Source="https://file-examples.com/wp-content/uploads/2018/04/file_example_OGG_640_2_7mg.ogg" />
+        Source="https://uno-assets.platform.uno/tests/videos/big-buck-bunny-clip.ogg" />
 </UserControl>

@@ -42,8 +42,15 @@ namespace UITests.Shared.Windows_ApplicationModel.Calls
 		{
 			await UnitTestDispatcherCompat.From(this).RunAsync(UnitTestDispatcherCompat.Priority.Normal, () =>
 			{
-				IsCallActiveCheckBox.IsChecked = PhoneCallManager.IsCallActive;
-				IsCallIncomingCheckBox.IsChecked = PhoneCallManager.IsCallIncoming;
+				try
+				{
+					IsCallActiveCheckBox.IsChecked = PhoneCallManager.IsCallActive;
+					IsCallIncomingCheckBox.IsChecked = PhoneCallManager.IsCallIncoming;
+				}
+				catch (Exception ex)
+				{
+					ErrorMessage.Text = ex.ToString();
+				}
 			});
 		}
 

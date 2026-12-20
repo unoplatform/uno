@@ -2,6 +2,4 @@
 #pragma warning disable 108, 114 // new keyword hiding
 namespace Microsoft.UI.Xaml.Controls;
 
-#if __SKIA__
-public delegate void SemanticZoomViewChangedEventHandler(object sender, global::Microsoft.UI.Xaml.Controls.SemanticZoomViewChangedEventArgs e);
-#endif
+// Skipping already declared delegate Microsoft.UI.Xaml.Controls.SemanticZoomViewChangedEventHandler

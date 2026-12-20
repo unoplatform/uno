@@ -20,7 +20,7 @@ stages:
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
 - stage: runtime_tests_skia_browser
-  displayName: Tests - WebAssembly
+  displayName: Tests - WebAssembly (Interpreter)
   dependsOn:
     - Setup
 
@@ -47,20 +47,15 @@ stages:
       appEnvironment: 'UNO_WEBGPU=1'
       # Chrome crashed at startup on the self-hosted agents with its default profile location, so it gets its own.
       chromeFlags: '--enable-unsafe-webgpu --enable-features=Vulkan --use-webgpu-adapter=swiftshader --user-data-dir=/tmp/uno-chrome-webgpu-profile'
-      # Software rendering costs per pixel and per core: more, smaller groups and the Android lane's screen size
-      # keep each group inside the run timeout. A group runs ~11 min of tests on top of ~3 min of setup.
-      testGroups: [0, 1, 2, 3, 4, 5]
+      # Software rendering costs per pixel: the Android lane's screen size keeps each group inside the run timeout.
       browserSize: '1280x800'
-      # Groups split by test method, so the leak tests' When_Add_Remove (~21 min of data rows) always lands whole in one.
-      resultsTimeoutMinutes: 55
-      jobTimeoutInMinutes: 75
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_browser_threads
-  displayName: Tests - WebAssembly Threads
+  displayName: Tests - WebAssembly Threads (Interpreter)
   # On pull requests only when they touch WebAssembly, threading or the test infrastructure (determine-test-scope.ps1).
-  condition: and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true')))
+  condition: and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.outputs['DetermineScope.SetScope.WasmMTTestsRequired'], 'true'))))
   dependsOn:
     - Setup
 
@@ -89,14 +84,11 @@ stages:
       # The agents have no GPU and threading has no software fallback: Chrome's SwiftShader provides WebGL,
       # which it no longer does by default (removed in Chrome 130+).
       chromeFlags: '--enable-unsafe-swiftshader'
-      # SwiftShader renders on the CPU, so the suite is sharded like the WebGPU lane to fit the run timeout.
-      testGroups: [0, 1, 2, 3, 4, 5]
+      # SwiftShader renders on the CPU, so the window matches the WebGPU lane's to fit the run timeout.
       browserSize: '1280x800'
-      resultsTimeoutMinutes: 55
-      jobTimeoutInMinutes: 75
 
 - stage: runtime_tests_skia_android
-  displayName: Tests - Android
+  displayName: Tests - Android (JIT)
   dependsOn:
     - Setup
 
@@ -120,10 +112,12 @@ stages:
       testResultLabel: '-webgpu'
       appExtras: '-e UNO_WEBGPU 1 -e UNO_WEBGPU_LOG warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
 
 - stage: runtime_tests_skia_android_nativeaot
-  displayName: Tests - Android+NativeAOT
+  displayName: Tests - Android (NativeAOT)
+  # Never on pull requests, nightly on master: its build alone takes longer than a pull request's JIT build and tests together.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
   dependsOn:
     - Setup
 
@@ -137,8 +131,20 @@ stages:
       vmLinuxPool: '${{ parameters.vmLinuxPool }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
+  # The same APK on the WebGPU backend, on the emulator's software Vulkan (SwiftShader).
+  - template: .azure-devops-tests-android-nativeaot.yml
+    parameters:
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Android_NativeAOT_WebGpu_Tests'
+      renderer: 'WebGPU'
+      testResultLabel: '-webgpu'
+      appExtras: '-e UNO_WEBGPU 1 -e UNO_WEBGPU_LOG warn'
+      # Revision 7 of the API 36 image fixed the guest Vulkan driver WebGPU runs on (#25655).
+      apiLevel: 36
+
 - stage: runtime_tests_skia_ios
-  displayName: Tests - iOS
+  displayName: Tests - iOS (R2R)
   # Builds from source and never consumes native-assets-macos, so it need not wait for that stage.
   dependsOn:
     - Setup
@@ -177,7 +183,57 @@ stages:
       variant: 'webgpu'
       appEnvironment: 'UNO_WEBGPU=1 UNO_WEBGPU_LOG=warn'
       # On pull requests only when they touch WebGPU or the test infrastructure (determine-test-scope.ps1).
-      condition: "and(succeeded(), or(ne(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true')))"
+      condition: "and(succeeded(), or(eq(variables['NightlyLanesEnabled'], 'true'), and(eq(variables['Build.Reason'], 'PullRequest'), eq(stageDependencies.Setup.DetermineScope.outputs['SetScope.WebGpuTestsRequired'], 'true'))))"
+
+- stage: runtime_tests_skia_ios_nativeaot
+  displayName: Tests - iOS (NativeAOT)
+  # Never on pull requests, nightly on master, build included: it takes about three times as long as the ReadyToRun build.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
+  # Builds from source and never consumes native-assets-macos, so it need not wait for that stage.
+  dependsOn:
+    - Setup
+
+  jobs:
+  - template: .azure-devops-tests-ios-build.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Tests_Build_iOS_NativeAOT'
+      nativeAot: true
+      artifactName: 'samplesapp-ios-skia-nativeaot'
+  - template: .azure-devops-tests-ios.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      buildJobName: 'Skia_Tests_Build_iOS_NativeAOT'
+      runtimeFlavor: 'NativeAOT'
+      variant: 'skia-nativeaot'
+
+  # The same app on the WebGPU backend, on the simulator's Metal.
+  - template: .azure-devops-tests-ios.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      buildJobName: 'Skia_Tests_Build_iOS_NativeAOT'
+      runtimeFlavor: 'NativeAOT'
+      renderer: 'WebGPU'
+      variant: 'webgpu-nativeaot'
+      appEnvironment: 'UNO_WEBGPU=1 UNO_WEBGPU_LOG=warn'
 
 # Disable tvOS for now. CI fails on tvOS because it cannot run on the simulator on xcode-27
 # https://github.com/unoplatform/uno/issues/25659
@@ -210,7 +266,7 @@ stages:
 #       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
 - stage: runtime_tests_skia_linux
-  displayName: Tests - Desktop Linux
+  displayName: Tests - Desktop Linux (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -237,14 +293,29 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_WebGpu'
       renderer: 'WebGPU'
-      testRunTitle: 'Linux WebGPU Runtime Tests'
+      testRunTitle: 'Linux (JIT) WebGPU Runtime Tests'
       testResultLabel: '-webgpu'
 
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useXvfb: 'false'
+      useWeston: 'true'
+      jobPrefix: 'Skia_Linux_Wayland'
+      hostLabel: 'Wayland '
+      testRunTitle: 'Linux Wayland (JIT) Skia Runtime Tests'
+      testResultLabel: '-wayland'
+
 - stage: runtime_tests_skia_linux_framebuffer
-  displayName: Tests - Desktop Linux Framebuffer
+  displayName: Tests - Desktop Linux Framebuffer (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -260,13 +331,12 @@ stages:
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
       useXvfb: 'false'
-      runSnapshotTests: false
       jobPrefix: 'Skia_Linux_Framebuffer'
-      testRunTitle: 'Linux Framebuffer Skia Runtime Tests'
+      testRunTitle: 'Linux Framebuffer (JIT) Skia Runtime Tests'
       testResultLabel: '-framebuffer'
 
 - stage: runtime_tests_skia_macos
-  displayName: Tests - Desktop macOS
+  displayName: Tests - Desktop macOS (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -281,6 +351,7 @@ stages:
       xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useFlatRatePool: true
 
   - template: .azure-devops-tests-desktop-macos.yml
     parameters:
@@ -298,7 +369,7 @@ stages:
       testResultLabel: '-webgpu'
 
 - stage: runtime_tests_skia_windows
-  displayName: Tests - Desktop Windows
+  displayName: Tests - Desktop Windows (JIT)
   dependsOn:
     - Setup
     - runtime_tests_skia_build
@@ -314,4 +385,144 @@ stages:
       poolName: '${{ parameters.poolName }}'
       XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
 
+# NativeAOT publishes are native executables, so each OS builds its own, on its own agents.
+- stage: runtime_tests_skia_linux_nativeaot
+  displayName: Tests - Desktop Linux (NativeAOT)
+  # Never on pull requests, nightly on master, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
+  dependsOn:
+    - Setup
 
+  jobs:
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+      runtimeIdentifier: 'linux-x64'
+      agentOS: 'linux'
+      # ILC exhausts a hosted agent's memory and disk; the scaled pool has room (as for Android NativeAOT).
+      poolName: '${{ parameters.vmLinuxPool }}'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobPrefix: 'Skia_Linux_NativeAOT'
+      testRunTitle: 'Linux (NativeAOT) Skia Runtime Tests'
+      testResultLabel: '-nativeaot'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobPrefix: 'Skia_Linux_NativeAOT_WebGpu'
+      renderer: 'WebGPU'
+      testRunTitle: 'Linux (NativeAOT) WebGPU Runtime Tests'
+      testResultLabel: '-webgpu-nativeaot'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useXvfb: 'false'
+      jobPrefix: 'Skia_Linux_NativeAOT_Framebuffer'
+      hostLabel: 'Framebuffer '
+      testRunTitle: 'Linux Framebuffer (NativeAOT) Skia Runtime Tests'
+      testResultLabel: '-framebuffer-nativeaot'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+  - template: .azure-devops-tests-desktop-linux.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useXvfb: 'false'
+      useWeston: 'true'
+      jobPrefix: 'Skia_Linux_NativeAOT_Wayland'
+      hostLabel: 'Wayland '
+      testRunTitle: 'Linux Wayland (NativeAOT) Skia Runtime Tests'
+      testResultLabel: '-wayland-nativeaot'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_linux_x64'
+
+- stage: runtime_tests_skia_macos_nativeaot
+  displayName: Tests - Desktop macOS (NativeAOT)
+  # Never on pull requests, nightly on master, builds included: each NativeAOT publish takes longer than the portable JIT build.
+  condition: and(succeeded(), eq(variables['NightlyLanesEnabled'], 'true'))
+  dependsOn:
+    - Setup
+
+  jobs:
+  # Each lane's agent architecture: the Skia lane runs on the flat-rate Intel agents, the WebGPU one on Apple silicon.
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_osx_x64'
+      runtimeIdentifier: 'osx-x64'
+      agentOS: 'macos'
+      # Cross-compiled on Apple silicon: the Microsoft-hosted Intel image needs 85+ minutes for this publish.
+      vmImage: '${{ parameters.vmMacImage }}'
+      useGitHubHostedPool: true
+
+  - template: .azure-devops-tests-desktop-nativeaot-build.yml
+    parameters:
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_Desktop_NativeAOT_Build_osx_arm64'
+      runtimeIdentifier: 'osx-arm64'
+      agentOS: 'macos'
+      vmImage: '${{ parameters.vmMacImage }}'
+      useGitHubHostedPool: true
+
+  - template: .azure-devops-tests-desktop-macos.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      useFlatRatePool: true
+      jobName: 'Skia_macos_NativeAOT_Runtime_Tests'
+      testResultLabel: '-nativeaot'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_x64'
+
+  - template: .azure-devops-tests-desktop-macos.yml
+    parameters:
+      vmImage: '${{ parameters.vmImage }}'
+      vmMacImage: '${{ parameters.vmMacImage }}'
+      vmLinuxImage: '${{ parameters.vmLinuxImage }}'
+      vmLinuxPool: '${{ parameters.vmLinuxPool }}'
+      xCodeRootBuild: '${{ parameters.xCodeRootBuild }}'
+      poolName: '${{ parameters.poolName }}'
+      XAML_FLAVOR_BUILD: '${{ parameters.XAML_FLAVOR_BUILD }}'
+      jobName: 'Skia_macos_NativeAOT_WebGpu_Runtime_Tests'
+      renderer: 'WebGPU'
+      testResultLabel: '-webgpu-nativeaot'
+      nativeAot: true
+      dependsOn: 'Skia_Desktop_NativeAOT_Build_osx_arm64'

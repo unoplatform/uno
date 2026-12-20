@@ -45,6 +45,8 @@ internal sealed class SkiaFont : IFont
 
 	public float CapHeight => _metrics.CapHeight;
 
+	// DirectWrite, FreeType and CoreText all report the font's line gap as Skia's leading.
+	public float LineGap => Math.Max(0, _metrics.Leading);
 
 	public float? UnderlinePosition => _metrics.UnderlinePosition;
 
@@ -150,7 +152,8 @@ internal sealed class SkiaFont : IFont
 		{
 			glyphs[i] = (ushort)infos[i].Codepoint;
 			clusters[i] = (int)infos[i].Cluster;
-			offsets[i] = new Vector2(pos[i].XOffset * scale, pos[i].YOffset * scale);
+			// HarfBuzz offsets are y-up, glyph runs are placed in y-down canvas space.
+			offsets[i] = new Vector2(pos[i].XOffset * scale, -pos[i].YOffset * scale);
 			advances[i] = pos[i].XAdvance * scale;
 		}
 

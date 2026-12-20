@@ -68,7 +68,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsNotNull (t.BaseType, "#3-1");
 			// So, it is type aware. It's weird that t.Name still returns full name just as it is passed to the .ctor.
 			Assert.AreEqual ("ValueType", t.BaseType.Name, "#3-2");
-			Assert.AreEqual ("clr-namespace:System;assembly=mscorlib", t.BaseType.PreferredXamlNamespace, "#3-3");
+			Assert.AreEqual ("clr-namespace:System;assembly=" + CoreLibrary.Name, t.BaseType.PreferredXamlNamespace, "#3-3");
 			// It is likely only for primitive types such as int.
 			Assert.AreEqual (XamlLanguage.Xaml2006Namespace, t.PreferredXamlNamespace, "#4");
 
@@ -367,7 +367,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsFalse (t.IsUnknown, "#3");
 			Assert.AreEqual ("Type", t.Name, "#4");
 			// Note that Type is not a standard type. An instance of System.Type is usually represented as TypeExtension.
-			Assert.AreEqual ("clr-namespace:System;assembly=mscorlib", t.PreferredXamlNamespace, "#5");
+			Assert.AreEqual ("clr-namespace:System;assembly=" + CoreLibrary.Name, t.PreferredXamlNamespace, "#5");
 			Assert.IsNull (t.TypeArguments, "#6");
 			Assert.AreEqual (typeof (Type), t.UnderlyingType, "#7");
 			Assert.IsTrue (t.ConstructionRequiresArguments, "#8"); // yes, true.
@@ -880,7 +880,7 @@ namespace MonoTests.Uno.Xaml
 			var xm = xt.GetMember ("TestProp");
 			Assert.IsTrue (xm.Type.IsGeneric, "#3");
 			Assert.IsTrue (xm.Type.IsNullable, "#4");
-			Assert.AreEqual ("clr-namespace:System;assembly=mscorlib", xm.Type.PreferredXamlNamespace, "#5");
+			Assert.AreEqual ("clr-namespace:System;assembly=" + CoreLibrary.Name, xm.Type.PreferredXamlNamespace, "#5");
 			Assert.AreEqual (1, xm.Type.TypeArguments.Count, "#6");
 			Assert.AreEqual (XamlLanguage.Int32, xm.Type.TypeArguments [0], "#7");
 			Assert.IsNotNull (xm.Type.TypeConverter, "#8");

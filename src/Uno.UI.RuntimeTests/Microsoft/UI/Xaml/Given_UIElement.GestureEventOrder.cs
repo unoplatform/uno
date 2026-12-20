@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml;
 /// Tapped / RightTapped (and the ContextRequested that follows RightTapped) are raised only once PointerReleased has bubbled to the root.
 /// </summary>
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // The mouse injection of the WinUI test head misplaces the pointer
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // The mouse injection of the WinUI test head misplaces the pointer
 public partial class Given_UIElement_GestureEventOrder
 {
 	// The recognizer that raises Tapped / RightTapped belongs to the OWNER, while the pointer hits the INNER element below it (like a
@@ -198,7 +198,7 @@ public partial class Given_UIElement_GestureEventOrder
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Touch injection is not supported by the WinUI test head
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Touch injection is not supported by the WinUI test head
 	public async Task When_Touch_Held_Then_RightTapped_Raised_After_PointerReleased_Bubbled()
 	{
 		var (outer, owner, inner) = CreateTree();
@@ -226,7 +226,7 @@ public partial class Given_UIElement_GestureEventOrder
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // WinUI does not swallow errors of event handlers
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // WinUI does not swallow errors of event handlers
 	public async Task When_ContextRequested_Handler_Throws_Then_Release_Completes()
 	{
 		var (outer, owner, inner) = CreateTree();

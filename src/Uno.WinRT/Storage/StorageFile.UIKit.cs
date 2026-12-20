@@ -26,7 +26,7 @@ namespace Windows.Storage
 
 			if (directoryName != null)
 			{
-				var resourcePathname = NSBundle.MainBundle.PathForResource(global::System.IO.Path.Combine(directoryName, fileName), fileExtension.Substring(1));
+				var resourcePathname = NSBundle.MainBundle.PathForResource(global::System.IO.Path.Join(directoryName, fileName), fileExtension.TrimStart('.'));
 
 				if (resourcePathname != null)
 				{

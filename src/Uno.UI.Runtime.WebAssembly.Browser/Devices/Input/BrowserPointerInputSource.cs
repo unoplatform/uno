@@ -78,6 +78,8 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 		double y,
 		bool ctrl,
 		bool shift,
+		bool alt,
+		bool meta,
 		int buttons,
 		int buttonUpdate,
 		double pressure,
@@ -88,7 +90,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 
 		try
 		{
-			_trace?.Invoke($"Pointer evt={(HtmlPointerEvent)@event}|id={pointerId}|x={x}|y={x}|ctrl={ctrl}|shift={shift}|bts={buttons}|btUpdate={buttonUpdate}|type={(PointerDeviceType)deviceType}|ts={timestamp}|pres={pressure}|wheelX={wheelDeltaX}|wheelY={wheelDeltaY}|relTarget={hasRelatedTarget}");
+			_trace?.Invoke($"Pointer evt={(HtmlPointerEvent)@event}|id={pointerId}|x={x}|y={x}|ctrl={ctrl}|shift={shift}|alt={alt}|meta={meta}|bts={buttons}|btUpdate={buttonUpdate}|type={(PointerDeviceType)deviceType}|ts={timestamp}|pres={pressure}|wheelX={wheelDeltaX}|wheelY={wheelDeltaY}|relTarget={hasRelatedTarget}");
 
 			// Ensure that the async context is set properly, since we're raising
 			// events from outside the dispatcher.
@@ -104,14 +106,14 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 			var ts = that.ToTimestamp(timestamp);
 			var isInContact = buttons != 0;
 			var isInRange = GetIsInRange(@event, hasRelatedTarget, pointerType, isInContact);
-			var keyModifiers = GetKeyModifiers(ctrl, shift);
+			var keyModifiers = GetKeyModifiers(ctrl, shift, alt, meta);
 			var position = new Point(x, y);
 
 			// Pointer events carry the browser's own ctrl/shift on every occurrence, so they can repair a
 			// modifier whose key up was never delivered - an on-screen keyboard raising Shift during
 			// auto-capitalization, for instance - in a session where nothing else would: a touch-only
-			// interaction raises no key event, and no window blur happens either. Alt and Meta are not
-			// reported here and stay on the key event path.
+			// interaction raises no key event, and no window blur happens either. Alt and Meta state is
+			// left to the key event path.
 			KeyboardStateTracker.SyncModifierState(VirtualKey.Control, ctrl);
 			KeyboardStateTracker.SyncModifierState(VirtualKey.Shift, shift);
 
@@ -194,6 +196,8 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 		double y,
 		bool ctrl,
 		bool shift,
+		bool alt,
+		bool meta,
 		int buttons,
 		int buttonUpdate,
 		double pressure,
@@ -202,7 +206,7 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 		bool hasRelatedTarget)
 	{
 		OnNativeEvent(inputSource, @event, timestamp, deviceType, pointerId,
-			x, y, ctrl, shift, buttons, buttonUpdate, pressure,
+			x, y, ctrl, shift, alt, meta, buttons, buttonUpdate, pressure,
 			wheelDeltaX, wheelDeltaY, hasRelatedTarget);
 
 		return Task.CompletedTask;
@@ -337,11 +341,13 @@ internal unsafe partial class BrowserPointerInputSource : IUnoCorePointerInputSo
 	#endregion
 
 	#region Native to manage convertion helpers
-	private static VirtualKeyModifiers GetKeyModifiers(bool ctrl, bool shift)
+	private static VirtualKeyModifiers GetKeyModifiers(bool ctrl, bool shift, bool alt, bool meta)
 	{
 		var keyModifiers = VirtualKeyModifiers.None;
 		if (ctrl) keyModifiers |= VirtualKeyModifiers.Control;
 		if (shift) keyModifiers |= VirtualKeyModifiers.Shift;
+		if (alt) keyModifiers |= VirtualKeyModifiers.Menu;
+		if (meta) keyModifiers |= VirtualKeyModifiers.Windows;
 		return keyModifiers;
 	}
 

@@ -22,10 +22,11 @@ public class Given_SwipeControl : SampleControlUITestBase
 {
 #if HAS_UNO
 	[TestMethod]
+	[PlatformSensitive]
 	[CombinatorialData]
 	[RunsOnUIThread]
 	[InjectedPointer(Windows.Devices.Input.PointerDeviceType.Touch)]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)] // Requires pointer injection
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)] // Requires pointer injection
 	public async Task When_Reveal_Mode(EdgeTransitionLocation itemsLocation)
 	{
 		// Create a SwipeControl with SwipeItems in Reveal mode, based on the paramter

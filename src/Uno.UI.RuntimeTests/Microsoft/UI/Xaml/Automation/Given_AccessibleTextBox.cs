@@ -25,6 +25,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 	/// Tests automation peer properties, value pattern, and ARIA attribute mapping.
 	/// </summary>
 	[TestClass]
+	[PlatformSensitive]
 	public partial class Given_AccessibleTextBox
 	{
 		[TestCleanup]
@@ -41,14 +42,14 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// via the IValueProvider pattern.
 		/// </summary>
 		/// <remarks>
-		/// Excluded on NativeWinUI: WinUI surfaces the TextBox Value/Text patterns at the native
+		/// Excluded on WinAppSDK: WinUI surfaces the TextBox Value/Text patterns at the native
 		/// UIA layer via the windowless RichEdit provider, not through the managed
 		/// AutomationPeer.GetPattern. So peer.GetPattern(PatternInterface.Value) returns null on
 		/// WinUI, whereas Uno's TextBoxAutomationPeer implements IValueProvider directly.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_TextBox_Focused_Then_Value_Exposed()
 		{
 			// Arrange
@@ -75,13 +76,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// is entered in the semantic input element.
 		/// </summary>
 		/// <remarks>
-		/// Excluded on NativeWinUI: the managed AutomationPeer does not expose IValueProvider for
+		/// Excluded on WinAppSDK: the managed AutomationPeer does not expose IValueProvider for
 		/// TextBox on WinUI (the Value pattern comes from the windowless RichEdit UIA provider),
 		/// so this Uno-specific peer-level value sync cannot be asserted there.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Entered_Then_Value_Syncs()
 		{
 			// Arrange
@@ -176,13 +177,13 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// Verifies that a read-only TextBox reports correct state.
 		/// </summary>
 		/// <remarks>
-		/// Excluded on NativeWinUI: TextBox does not expose IValueProvider via the managed
+		/// Excluded on WinAppSDK: TextBox does not expose IValueProvider via the managed
 		/// AutomationPeer on WinUI (the Value pattern is provided by the windowless RichEdit UIA
 		/// provider), so peer.GetPattern(PatternInterface.Value) is null there.
 		/// </remarks>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_TextBox_IsReadOnly_Then_ValueProvider_IsReadOnly()
 		{
 			// Arrange
@@ -274,7 +275,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_RichEditBox_Is_Empty_Then_Name_Is_Not_Exposed_As_Value()
 		{
 			var richEditBox = new RichEditBox
@@ -301,7 +302,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_RichEditBox_TextPattern_Then_Selection_And_Caret_Are_Exposed()
 		{
 			var richEditBox = new RichEditBox();
@@ -348,7 +349,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_TextBox_And_TextBlock_Ranges_Are_Retained_Offsets_Remain_Snapshots()
 		{
 			try
@@ -388,7 +389,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SemanticTextBox_Receives_Input_Then_Text_Order_And_Caret_Are_Preserved()
 		{
 			var textBox = new TextBox();
@@ -414,7 +415,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Accessibility_Is_Enabled_After_Text_Exists_Then_SemanticTyping_Appends_At_Current_Caret()
 		{
 			var textBox = new TextBox
@@ -458,7 +459,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		// applies the deletion, which the TextBox follows, and the TextBox gets a single KeyDown and KeyUp for Enter.
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_SemanticTextBox_Receives_Soft_Keyboard_Keys()
 		{
 			var textBox = new TextBox { Text = "one two" };
@@ -508,12 +509,133 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		}
 
 		/// <summary>
+		/// Typing through the semantic textbox is user input, so MaxLength refuses what doesn't fit, and the semantic element
+		/// shows the TextBox's text again.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
+		[DataRow(false, DisplayName = "Single-line")]
+		[DataRow(true, DisplayName = "Multi-line, the browser reports \\n")]
+		public async Task When_SemanticTextBox_Input_Exceeds_MaxLength_Then_It_Is_Refused(bool multiline)
+		{
+			var textBox = new TextBox { AcceptsReturn = multiline, Text = multiline ? "a\rb" : "abc", MaxLength = 3 };
+
+			try
+			{
+				await LoadWithSemanticElement(textBox);
+
+				SetSemanticTextControlValueAndSelection(textBox, multiline ? "a\nxb" : "axbc", 2, 2);
+				await UITestHelper.WaitForIdle();
+
+				Assert.AreEqual(multiline ? "a\rb" : "abc", textBox.Text, "the typed character doesn't fit");
+				Assert.AreEqual(multiline ? "a\nb" : "abc", GetSemanticTextBoxValue(textBox), "the semantic element shows the TextBox's text again");
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		/// <summary>
+		/// Semantic input that only deletes goes in, even while the text set from code is longer than MaxLength.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
+		[DataRow(false, DisplayName = "Single-line")]
+		[DataRow(true, DisplayName = "Multi-line, the browser reports \\n")]
+		public async Task When_SemanticTextBox_Deletes_From_Text_Longer_Than_MaxLength(bool multiline)
+		{
+			var textBox = new TextBox { AcceptsReturn = multiline, Text = multiline ? "ab\rcdefghij" : "0123456789", MaxLength = 5 };
+
+			try
+			{
+				await LoadWithSemanticElement(textBox);
+
+				SetSemanticTextControlValueAndSelection(textBox, multiline ? "ab\ncdefghi" : "012345678", multiline ? 10 : 9, multiline ? 10 : 9);
+				await UITestHelper.WaitForIdle();
+
+				Assert.AreEqual(multiline ? "ab\rcdefghi" : "012345678", textBox.Text);
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		/// <summary>
+		/// A read-only or disabled TextBox refuses semantic input, and the semantic element shows its text again.
+		/// </summary>
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
+		[DataRow(true, DisplayName = "Read-only")]
+		[DataRow(false, DisplayName = "Disabled")]
+		public async Task When_SemanticTextBox_Input_Reaches_A_ReadOnly_Or_Disabled_TextBox(bool readOnly)
+		{
+			var textBox = new TextBox { Text = "abc" };
+
+			try
+			{
+				await LoadWithSemanticElement(textBox);
+				if (readOnly)
+				{
+					textBox.IsReadOnly = true;
+				}
+				else
+				{
+					textBox.IsEnabled = false;
+				}
+
+				await UITestHelper.WaitForIdle();
+
+				SetSemanticTextControlValueAndSelection(textBox, "abcd", 4, 4);
+				await UITestHelper.WaitForIdle();
+
+				Assert.AreEqual("abc", textBox.Text);
+				Assert.AreEqual("abc", GetSemanticTextBoxValue(textBox));
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25997")]
+		public async Task When_SemanticPasswordBox_Input_Exceeds_MaxLength_Then_It_Is_Refused()
+		{
+			var passwordBox = new PasswordBox { Password = "abc", MaxLength = 3 };
+
+			try
+			{
+				await LoadWithSemanticElement(passwordBox);
+
+				SetSemanticTextControlValueAndSelection(passwordBox, "abcd", 4, 4);
+				await UITestHelper.WaitForIdle();
+
+				Assert.AreEqual("abc", passwordBox.Password);
+				Assert.AreEqual("abc", GetSemanticTextControlValue(passwordBox), "the semantic element shows the password again");
+			}
+			finally
+			{
+				TestServices.WindowHelper.WindowContent = null;
+			}
+		}
+
+		/// <summary>
 		/// T046/FR-016 (WASM DOM): a single-line TextBox emits a native &lt;input type="text"&gt; semantic element
 		/// whose value mirrors TextBox.Text.
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_Then_Dom_Is_Text_Input_With_Value()
 		{
 			var textBox = new TextBox { Text = "Hello world" };
@@ -536,7 +658,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_AcceptsReturn_Then_Dom_Is_Textarea()
 		{
 			var textBox = new TextBox { AcceptsReturn = true, Text = "Line 1" };
@@ -556,7 +678,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_TextBox_IsReadOnly_Then_Dom_Input_Is_ReadOnly()
 		{
 			var textBox = new TextBox { Text = "Read only text", IsReadOnly = true };
@@ -573,7 +695,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Then_Dom_Is_Textarea_With_Tom_State()
 		{
 			var richEditBox = new RichEditBox
@@ -611,7 +733,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		public async Task When_RichEditBox_Relations_And_Editor_State_Update_Independently()
 		{
@@ -661,7 +783,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Has_Inline_Objects_Then_Textarea_Does_Not_Emit_Invalid_Children()
 		{
 			var richEditBox = new RichEditBox();
@@ -693,7 +815,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Tom_State_Changes_Then_Dom_Updates()
 		{
 			var richEditBox = new RichEditBox();
@@ -733,7 +855,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Semantic_Input_Changes_Then_Formatting_Is_Preserved()
 		{
 			var richEditBox = new RichEditBox();
@@ -768,7 +890,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_RichEditBox_Semantic_Selection_Changes_Then_Tom_Updates()
 		{
 			var richEditBox = new RichEditBox();
@@ -807,7 +929,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 		/// </summary>
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_PasswordBox_Then_Dom_Input_Type_Is_Password()
 		{
 			var passwordBox = new PasswordBox { Password = "secret" };
@@ -866,8 +988,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			bool isBackward = false)
 			=> InvokeBrowserJs($"(function(){{const semanticElement = document.getElementById('{GetSemanticElementId(element)}'); if (!semanticElement) {{ return 'missing'; }} semanticElement.focus(); semanticElement.setSelectionRange({selectionStart}, {selectionEnd}, '{(isBackward ? "backward" : "forward")}'); semanticElement.dispatchEvent(new Event('select', {{ bubbles: true }})); return 'ok'; }})()");
 
-		private static bool HiddenNativeTextBoxExists()
-			=> InvokeBrowserJs("(function(){return document.getElementById('uno-input') ? '1' : '0';})()") == "1";
+		private static async Task LoadWithSemanticElement(Control control)
+		{
+			await UITestHelper.Load(control);
+			control.Focus(FocusState.Programmatic);
+			control.GetOrCreateAutomationPeer();
+
+			EnableAccessibilityThroughDom();
+			await UITestHelper.WaitFor(
+				() => SemanticElementExists(control), timeoutMS: 5000, message: "Timed out waiting for the semantic element to be created.");
+			await UITestHelper.WaitForIdle();
+		}
 
 		private static void TypeCharacterIntoSemanticTextBox(TextBox textBox, string character)
 		{
@@ -960,7 +1091,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 		public async Task When_TextBox_On_Mobile_Then_Native_TextState_Is_Editable()
 		{
 #if __SKIA__
@@ -1024,6 +1155,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			var range = textProvider!.DocumentRange;
 			var moved = range.Move(TextUnit.Word, 1);
 			Assert.AreEqual(1, moved, "Moving by one word must report one unit moved.");
+			StringAssert.Contains(range.GetText(-1), "beta", "Moving a non-empty range must span the word it moved to.");
 
 			range.ExpandToEnclosingUnit(TextUnit.Word);
 			var word = range.GetText(-1);
@@ -1035,9 +1167,71 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 
 		[TestMethod]
 		[RunsOnUIThread]
-		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word()
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+		public async Task When_TextBlock_Range_Moved_By_Paragraph_Then_It_Stays()
 		{
-			var textBlock = new TextBlock { Text = "alpha beta" };
+			var textBlock = new TextBlock { Text = "one\ntwo\nthree" };
+			await UITestHelper.Load(textBlock);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
+			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider, "A TextBlock must expose the Text pattern.");
+
+			var range = textProvider!.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, 3);
+			Assert.AreEqual("one", range.GetText(-1));
+
+			// The whole TextBlock is one paragraph, so there's no other paragraph to move to.
+			Assert.AreEqual(0, range.Move(TextUnit.Paragraph, 1));
+			Assert.AreEqual("one", range.GetText(-1));
+			Assert.AreEqual(0, range.Move(TextUnit.Paragraph, -1));
+			Assert.AreEqual("one", range.GetText(-1));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26849")]
+		public async Task When_Range_Moved_By_Character_Then_Surrogate_Pairs_Stay_Whole()
+		{
+			var emoji = "\U0001F600";
+			var textBlock = new TextBlock { Text = "a" + emoji + "b" };
+			await UITestHelper.Load(textBlock);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
+			var textProvider = peer!.GetPattern(PatternInterface.Text) as ITextProvider;
+			Assert.IsNotNull(textProvider, "A TextBlock must expose the Text pattern.");
+
+			var range = textProvider!.DocumentRange;
+			range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+			range.ExpandToEnclosingUnit(TextUnit.Character);
+			Assert.AreEqual("a", range.GetText(-1));
+
+			Assert.AreEqual(1, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual(emoji, range.GetText(-1));
+
+			var character = range.Clone();
+			character.MoveEndpointByRange(TextPatternRangeEndpoint.End, character, TextPatternRangeEndpoint.Start);
+			character.ExpandToEnclosingUnit(TextUnit.Character);
+			Assert.AreEqual(emoji, character.GetText(-1), "A character must span the whole surrogate pair.");
+
+			Assert.AreEqual(1, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual("b", range.GetText(-1));
+			Assert.AreEqual(0, range.Move(TextUnit.Character, 1));
+			Assert.AreEqual("b", range.GetText(-1));
+			Assert.AreEqual(-1, range.Move(TextUnit.Character, -1));
+			Assert.AreEqual(emoji, range.GetText(-1));
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
+		[DataRow(1, "alpha")]
+		[DataRow(13, "gamma")]
+		public async Task When_Collapsed_Range_Is_Inside_A_Word_Then_Expansion_Returns_The_Whole_Word(int offset, string expected)
+		{
+			var textBlock = new TextBlock { Text = "alpha beta gamma delta" };
 			await UITestHelper.Load(textBlock);
 
 			var peer = FrameworkElementAutomationPeer.CreatePeerForElement(textBlock);
@@ -1045,19 +1239,19 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Automation
 			Assert.IsNotNull(textProvider);
 
 			var range = textProvider!.DocumentRange.Clone();
-			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, 1);
+			range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, offset);
 			range.MoveEndpointByRange(
 				TextPatternRangeEndpoint.End,
 				range,
 				TextPatternRangeEndpoint.Start);
 			range.ExpandToEnclosingUnit(TextUnit.Word);
 
-			Assert.AreEqual("alpha", range.GetText(-1).Trim());
+			Assert.AreEqual(expected, range.GetText(-1).Trim());
 		}
 
 		[TestMethod]
 		[RunsOnUIThread]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Range_Moves_By_Int32_MinValue_Then_It_Clamps_Without_Overflow()
 		{
 			var textBlock = new TextBlock { Text = "alpha beta gamma" };

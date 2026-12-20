@@ -506,7 +506,9 @@ namespace Microsoft.UI.Text
 			_redoStack.Clear();
 		}
 
-		private void ApplyHistoryEntry(HistoryEntry entry, bool undo)
+		// Returns whether the text changed. Undo/Redo render only after moving the entry to its new stack: rendering
+		// raises TextChanging, and an edit made by a handler must be recorded on top of the updated history.
+		private bool ApplyHistoryEntry(HistoryEntry entry, bool undo)
 		{
 			_isRestoringHistory = true;
 			try
@@ -540,9 +542,9 @@ namespace Microsoft.UI.Text
 				_isRestoringHistory = false;
 			}
 
-			RequestRender(entry.Operations.Exists(static operation =>
+			return entry.Operations.Exists(static operation =>
 				operation.TextEdit is not null
-				&& !string.Equals(operation.BeforeText, operation.AfterText, StringComparison.Ordinal)));
+				&& !string.Equals(operation.BeforeText, operation.AfterText, StringComparison.Ordinal));
 		}
 
 		private void ApplyHistoryOperation(HistoryOperation operation, bool undo)
@@ -876,11 +878,12 @@ namespace Microsoft.UI.Text
 			var index = _redoStack.Count - 1;
 			var entry = _redoStack[index];
 			_redoStack.RemoveAt(index);
-			ApplyHistoryEntry(entry, undo: false);
+			var textChanged = ApplyHistoryEntry(entry, undo: false);
 			_undoStack.Add(entry);
 			TrimUndoStack();
 			_lastRecordedEntry = null;
 			_coalescingEntry = null;
+			RequestRender(textChanged);
 		}
 
 		/// <summary>Undoes the most recent action.</summary>
@@ -900,10 +903,11 @@ namespace Microsoft.UI.Text
 			var index = _undoStack.Count - 1;
 			var entry = _undoStack[index];
 			_undoStack.RemoveAt(index);
-			ApplyHistoryEntry(entry, undo: true);
+			var textChanged = ApplyHistoryEntry(entry, undo: true);
 			_redoStack.Add(entry);
 			_lastRecordedEntry = null;
 			_coalescingEntry = null;
+			RequestRender(textChanged);
 		}
 
 		/// <summary>Turns on undo grouping until the next <see cref="EndUndoGroup"/> call.</summary>

@@ -56,7 +56,7 @@ public class Given_ProxyLifecycleManager
 				CandidateSolutions = [],
 			});
 
-			await InvokeSetRootsAsync(subject, [$"file:///{root.Replace('\\', '/')}"]);
+			await InvokeSetRootsAsync(subject, [new Uri(root).AbsoluteUri]);
 			finder.CallCount.Should().Be(1);
 
 			await subject.SelectSolutionAsync(solutionB);
@@ -101,7 +101,7 @@ public class Given_ProxyLifecycleManager
 				CandidateSolutions = [],
 			});
 
-			await InvokeSetRootsAsync(subject, [$"file:///{root.Replace('\\', '/')}"]);
+			await InvokeSetRootsAsync(subject, [new Uri(root).AbsoluteUri]);
 			finder.CallCount.Should().Be(1);
 
 			SetPrivateField(subject, "_workspaceMutationGeneration", 1);
@@ -1543,11 +1543,12 @@ public class Given_ProxyLifecycleManager
 			subject.StartWorkspaceMutationWatcher();
 			await CreateNonUnoWorkspaceAsync(root, "src", "App.slnx");
 
-			await WaitUntilAsync(() => subject.ConnectionState == ConnectionState.Degraded);
+			// Degraded alone may come from global.json, when the solution is written after the debounce window.
+			await WaitUntilAsync(() => subject.ConnectionState == ConnectionState.Degraded
+				&& GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").ResolutionKind == WorkspaceResolutionKind.NoValidWorkspace);
 
 			healthService.DevServerStarted.Should().BeFalse();
 			GetPrivateField<Task?>(monitor, "_monitor").Should().BeNull();
-			GetPrivateField<WorkspaceResolution>(subject, "_workspaceResolution").ResolutionKind.Should().Be(WorkspaceResolutionKind.NoValidWorkspace);
 		}
 		finally
 		{

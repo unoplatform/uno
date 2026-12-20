@@ -77,7 +77,7 @@ public class Given_Visual_ArrangePending
 	// screenshot helpers render synchronously and would pass whether or not a frame was ever scheduled.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Observes Uno's compositor frame requests, no WinUI equivalent.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Observes Uno's compositor frame requests, no WinUI equivalent.
 	public void When_ArrangePending_Changes_Then_A_New_Frame_Is_Requested()
 	{
 #if __SKIA__

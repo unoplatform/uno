@@ -21,7 +21,7 @@ namespace Microsoft.UI.Xaml
 	public partial class ResourceDictionary : DependencyObject, IDependencyObjectParse, IDictionary<object, object>
 	{
 		private readonly SpecializedResourceDictionary _values;
-		private readonly ObservableCollection<ResourceDictionary> _mergedDictionaries = new();
+		private readonly MergedDictionaryCollection _mergedDictionaries;
 		private ResourceDictionary _themeDictionaries;
 		private ResourceDictionary _parent;
 		private ManagedWeakReference _sourceDictionary;
@@ -49,6 +49,7 @@ namespace Microsoft.UI.Xaml
 		internal ResourceDictionary(int initialCapacity)
 		{
 			_values = new SpecializedResourceDictionary(initialCapacity);
+			_mergedDictionaries = new MergedDictionaryCollection(this);
 			_mergedDictionaries.CollectionChanged += (s, e) =>
 			{
 				if (e.OldItems != null)
@@ -957,6 +958,50 @@ namespace Microsoft.UI.Xaml
 			=> _values.Keys.Select(k => ConvertKey(k)).ToList();
 
 		/// <summary>
+		/// Lists the methods that create the lazy entries of this dictionary, its merged dictionaries and its theme
+		/// dictionaries, without running them. Lets a design-time tool compile them before they are first needed.
+		/// A theme dictionary or an <c>x:Key</c>'d nested dictionary that is still lazy, as the XAML generator emits them,
+		/// contributes only the initializer that creates it: its contents are not listed until it is created, so the
+		/// inactive theme's resources are usually missing.
+		/// Call it on the UI thread: the dictionaries are not safe to enumerate while another thread creates an entry.
+		/// Only the returned methods may be used from other threads.
+		/// </summary>
+		/// <returns>Each initializer method once.</returns>
+		internal IReadOnlyCollection<global::System.Reflection.MethodInfo> GetLazyInitializerMethods()
+		{
+			var methods = new HashSet<global::System.Reflection.MethodInfo>();
+			CollectLazyInitializerMethods(methods, new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance));
+			return methods;
+		}
+
+		private void CollectLazyInitializerMethods(HashSet<global::System.Reflection.MethodInfo> methods, HashSet<ResourceDictionary> visited)
+		{
+			if (!visited.Add(this))
+			{
+				return;
+			}
+
+			foreach (var pair in _values)
+			{
+				if (pair.Value is LazyInitializer lazy)
+				{
+					methods.Add(lazy.Initializer.Target is WeakResourceInitializer weak ? weak.InitializerMethod : lazy.Initializer.Method);
+				}
+				else if (pair.Value is ResourceDictionary nested)
+				{
+					nested.CollectLazyInitializerMethods(methods, visited);
+				}
+			}
+
+			foreach (var merged in _mergedDictionaries)
+			{
+				merged?.CollectLazyInitializerMethods(methods, visited);
+			}
+
+			_themeDictionaries?.CollectLazyInitializerMethods(methods, visited);
+		}
+
+		/// <summary>
 		/// Enumerates key-value pairs without materializing lazy entries.
 		/// Lazy or alias entries are resolved transiently (the resolved value is returned
 		/// but NOT stored back to the dictionary, preserving theme-aware re-resolution).
@@ -1463,6 +1508,76 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
+		/// <summary>
+		/// Whether <paramref name="dictionary"/> is this dictionary or one of the dictionaries it merges, directly or not.
+		/// </summary>
+		private bool MergesOrIs(ResourceDictionary dictionary)
+		{
+			if (ReferenceEquals(this, dictionary))
+			{
+				return true;
+			}
+
+			if (_mergedDictionaries.Count == 0)
+			{
+				// The common case while parsing XAML, so it doesn't allocate.
+				return false;
+			}
+
+			var visited = new HashSet<ResourceDictionary>(ReferenceEqualityComparer.Instance);
+			var pending = new Stack<ResourceDictionary>();
+			pending.Push(this);
+
+			while (pending.Count > 0)
+			{
+				var current = pending.Pop();
+				if (ReferenceEquals(current, dictionary))
+				{
+					return true;
+				}
+
+				if (visited.Add(current))
+				{
+					foreach (var merged in current._mergedDictionaries)
+					{
+						pending.Push(merged);
+					}
+				}
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// The merged dictionaries of a <see cref="ResourceDictionary"/>. Like WinUI, it rejects a dictionary that would
+		/// make a merge cycle: lookups and not-found cache invalidation would otherwise never end.
+		/// </summary>
+		private sealed class MergedDictionaryCollection : ObservableCollection<ResourceDictionary>
+		{
+			private readonly ResourceDictionary _owner;
+
+			public MergedDictionaryCollection(ResourceDictionary owner) => _owner = owner;
+
+			protected override void InsertItem(int index, ResourceDictionary item)
+			{
+				ThrowIfCycle(item);
+				base.InsertItem(index, item);
+			}
+
+			protected override void SetItem(int index, ResourceDictionary item)
+			{
+				ThrowIfCycle(item);
+				base.SetItem(index, item);
+			}
+
+			private void ThrowIfCycle(ResourceDictionary item)
+			{
+				if (item is not null && item.MergesOrIs(_owner))
+				{
+					throw new InvalidOperationException("A ResourceDictionary can't be merged into itself or into a dictionary it merges.");
+				}
+			}
+		}
 
 		private static class Themes
 		{

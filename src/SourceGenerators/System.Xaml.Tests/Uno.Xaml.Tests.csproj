@@ -1,11 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<TargetFramework>net462</TargetFramework>
+		<TargetFramework>$(NetCurrent)</TargetFramework>
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);NET_4_0;NET_4_5;NET_4_6;MONO;WIN_PLATFORM;MULTIPLEX_OS</DefineConstants>
 		<DebugType>full</DebugType>
 		<DebugSymbols>true</DebugSymbols>
-		<NoWarn>$(NoWarn);CS3003;CS0219;CS0162;CS0642;CS0067;CS0649;CS7033</NoWarn>
+		<NoWarn>$(NoWarn);CS3003;CS0219;CS0162;CS0642;CS0067;CS0649;CS7033;SYSLIB1045</NoWarn>
 		<EnableAutomaticXamlPageInclusion>false</EnableAutomaticXamlPageInclusion>
 	</PropertyGroup>
 	<ItemGroup>
@@ -69,12 +69,6 @@
 		<Content Update="Test\XmlFiles\EmptyAttachedPropertyNode.xaml">
 			<Generator>MSBuild:Compile</Generator>
 		</Content>
-	</ItemGroup>
-
-	<ItemGroup>
-		<Reference Update="System.Xml">
-			<Aliases>msxaml,%(Aliases)</Aliases>
-		</Reference>
 	</ItemGroup>
 
 </Project>

@@ -26,7 +26,7 @@
                         BorderThickness="30"
                         CornerRadius="50,0,25,10">
                         <Grid.Background>
-                            <ImageBrush x:Name="imageBrush1" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                            <ImageBrush x:Name="imageBrush1" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
                         </Grid.Background>
                     </Grid>
 
@@ -38,7 +38,7 @@
                         BorderThickness="30"
                         CornerRadius="10,0,10,0">
                         <Grid.BorderBrush>
-                            <ImageBrush x:Name="imageBrush2" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                            <ImageBrush x:Name="imageBrush2" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
                         </Grid.BorderBrush>
                     </Grid>
 
@@ -50,7 +50,7 @@
                         BorderThickness="1"
                         CornerRadius="100">
                         <RelativePanel.Background>
-                            <ImageBrush x:Name="imageBrush3" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                            <ImageBrush x:Name="imageBrush3" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
                         </RelativePanel.Background>
                     </RelativePanel>
 
@@ -61,7 +61,7 @@
                         BorderBrush="Blue"
                         BorderThickness="48,24,12,6">
                         <StackPanel.Background>
-                            <ImageBrush x:Name="imageBrush4" ImageSource="http://lh5.ggpht.com/lxBMauupBiLIpgOgu5apeiX_YStXeHRLK1oneS4NfwwNt7fGDKMP0KpQIMwfjfL9GdHRVEavmg7gOrj5RYC4qwrjh3Y0jCWFDj83jzg" />
+                            <ImageBrush x:Name="imageBrush4" ImageSource="https://uno-assets.platform.uno/tests/images/google-doodle-water-hands.jpg" />
                         </StackPanel.Background>
                     </StackPanel>
                 </StackPanel>

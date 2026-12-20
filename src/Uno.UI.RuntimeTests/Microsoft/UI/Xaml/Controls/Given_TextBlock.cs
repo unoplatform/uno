@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Uno.Helpers;
@@ -47,6 +48,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 	public class Given_TextBlock
 	{
 		[TestMethod]
+		[PlatformSensitive]
 		[DataRow((ushort)400, FontStyle.Italic, FontStretch.Condensed, "ms-appx:///Assets/Fonts/OpenSans/OpenSans_Condensed-MediumItalic.ttf")]
 		[DataRow((ushort)400, FontStyle.Normal, FontStretch.SemiCondensed, "ms-appx:///Assets/Fonts/OpenSans/OpenSans_SemiCondensed-Regular.ttf")]
 		[DataRow((ushort)600, FontStyle.Normal, FontStretch.SemiCondensed, "ms-appx:///Assets/Fonts/OpenSans/OpenSans_SemiCondensed-SemiBold.ttf")]
@@ -167,6 +169,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		// It looks like CI might not have any installed fonts with Chinese characters which could cause the test to fail
 		[Ignore("Fails on CI")]
 		public async Task Check_FontFallback()
@@ -195,8 +198,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		// Different platforms will resolve SKFontManager.Default.MatchCharacter to different fonts
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 		public async Task Check_FontFallback_Shaping()
 		{
 			var SUT = new TextBlock
@@ -234,8 +238,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #pragma warning disable MSTEST0045 // Cooperating cancellation
 		[TestMethod]
+		[PlatformSensitive]
 		[Timeout(60000, CooperativeCancellation = false)]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task Check_FontFallback_Shaping2()
 		{
 			var SUT = new TextBlock
@@ -287,7 +292,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #pragma warning restore MSTEST0045
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Wasm)]
 		public async Task When_Other_Fallback_Fonts_Loaded_Then_Arabic_Stays_Joined()
 		{
 			// Noto Sans Math covers the Arabic letters (without joining forms) and Noto Sans Adlam covers the tatweel;
@@ -329,6 +334,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_NewLine_After_Tab()
 		{
 			var SUT = new TextBlock
@@ -399,7 +405,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public void When_Null_FontFamily()
 		{
 			var SUT = new TextBlock { Text = "Some text", FontFamily = null };
@@ -408,7 +414,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task Check_Single_Character_Run_With_Wrapping_Constrained()
 		{
 			var SUT = new TextBlock
@@ -528,7 +534,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		public async Task When_Multiline_Wrapping_Text_Ends_In_Too_Many_Spaces()
 		{
 			var SUT = new TextBlock
@@ -557,7 +563,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_CarriageReturn()
 		{
 			var SUT0 = new TextBlock();
@@ -592,7 +598,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_CarriageReturn2()
 		{
 			var SUT0 = new TextBlock();
@@ -642,7 +648,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: ActualHeight is unchanged after appending "\r" at runtime and WaitForIdle (a trailing "\r" set up front does add a line).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_Return()
 		{
 			var SUT = new TextBlock { Text = "hello world" };
@@ -663,7 +669,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_LineBreak()
 		{
 			var SUT0 = new TextBlock();
@@ -699,7 +705,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[TestMethod]
 		[RunsOnUIThread]
 		// WinUI: WaitForIdle doesn't flush layout, so ActualHeight can still be 0 (flaky on the CI WinAppSDK leg).
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Ends_In_LineBreak2()
 		{
 			var SUT0 = new TextBlock();
@@ -767,7 +773,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if HAS_UNO
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaTvOS)] // tvOS: see uno-private#2337
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.TvOS)] // tvOS: see uno-private#2337
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/3848")]
 		public async Task When_Inlines_Transitively_Change()
 		{
@@ -794,6 +801,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Moved_Then_Recording_Is_Kept_And_Text_Change_Re_Records()
 		{
 			var SUT = new TextBlock { Text = "ABC", FontSize = 30, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) };
@@ -851,6 +859,71 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		public async Task When_Wrapping_Block_Resized_With_Same_Lines_Then_Recording_Kept()
+		{
+			// Wrapping and trimming, like a card's title: such a block is arranged at its container's width.
+			var SUT = new TextBlock { Text = "ABC", TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2 };
+			var host = new Grid { Width = 200, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { SUT } };
+			await UITestHelper.Load(host);
+			await UITestHelper.WaitForRender();
+
+			var visual = SUT.Visual;
+			var recorded = visual.RecordedContentForTesting;
+			var parsed = SUT.ParsedText;
+			var width = visual.Size.X;
+
+			host.Width = 250;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreNotEqual(width, visual.Size.X, "The wrapping text block is arranged at its container's width.");
+			Assert.AreNotSame(parsed, SUT.ParsedText, "The block is laid out again at the new width.");
+			Assert.AreSame(recorded, visual.RecordedContentForTesting, "Its single left-aligned line draws the same way at either width.");
+
+			SUT.Padding = new Thickness(10, 0, 0, 0);
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreNotSame(recorded, visual.RecordedContentForTesting, "Padding moves the text, so it is drawn again.");
+
+			recorded = visual.RecordedContentForTesting;
+			var lines = SUT.ActualHeight;
+			host.Width = 25;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.IsTrue(SUT.ActualHeight > lines, $"The narrowed block wraps: height {lines} -> {SUT.ActualHeight}.");
+			Assert.AreNotSame(recorded, visual.RecordedContentForTesting, "Its lines changed, so it is drawn again.");
+		}
+
+		[TestMethod]
+		[DataRow(TextAlignment.Left, DisplayName = "Left-aligned (its recording is kept)")]
+		[DataRow(TextAlignment.Center, DisplayName = "Centred (drawn again)")]
+		public async Task When_Block_Resized_With_Same_Lines_Then_It_Draws_Like_A_New_Block(TextAlignment alignment)
+		{
+			TextBlock Create() => new TextBlock { Text = "Card title", TextWrapping = TextWrapping.Wrap, TextAlignment = alignment, Foreground = new SolidColorBrush(Microsoft.UI.Colors.Black) };
+
+			var SUT = Create();
+			var host = new Grid { Width = 200, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { SUT } };
+			var expected = Create();
+			var expectedHost = new Grid { Width = 260, Background = new SolidColorBrush(Microsoft.UI.Colors.White), Children = { expected } };
+			var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Left, Children = { host, expectedHost } };
+
+#if HAS_UNO
+			Assert.IsTrue(await FontFamilyHelper.PreloadAsync(SUT.FontFamily, SUT.FontWeight, SUT.FontStretch, SUT.FontStyle), "The font failed to load.");
+#endif
+			await UITestHelper.Load(panel);
+			await UITestHelper.WaitForRender();
+
+			host.Width = 260;
+			await UITestHelper.WaitForIdle();
+			await UITestHelper.WaitForRender();
+
+			Assert.AreEqual(expected.ActualWidth, SUT.ActualWidth, "Both blocks are arranged at the same width.");
+			await ImageAssert.AreEqualAsync(await UITestHelper.ScreenShot(host), await UITestHelper.ScreenShot(expectedHost));
+		}
+
+		[TestMethod]
 		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 300, 50, false, DisplayName = "Single line, height differs")]
 		[DataRow("ABC", TextAlignment.Left, TextWrapping.NoWrap, 200, 300, false, DisplayName = "Single left-aligned line, width differs")]
 		[DataRow("ABC", TextAlignment.Center, TextWrapping.NoWrap, 200, 300, true, DisplayName = "Centred, width differs")]
@@ -876,7 +949,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[DataRow("ms-appx:///Assets/Fonts/CascadiaCode-Regular.ttf")]
 		[DataRow("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/Roboto-Regular.ttf")]
 		public async Task When_FontFamily_Changed(string font)
@@ -910,7 +983,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/19731")]
 		[DataRow("ms-appdata:///local/MsAppDataFontTest/Roboto-Regular.ttf")]
 		[DataRow("ms-appdata:///local/MsAppDataFontTest/Roboto-Regular.ttf#Roboto")]
@@ -1008,7 +1081,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_SolidColorBrush_With_Opacity()
 		{
 			var SUT = new TextBlock
@@ -1180,6 +1254,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno.hotdesign/issues/4327")]
 		public async Task When_Bound_To_TextBox_Text()
 		{
@@ -1202,7 +1277,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			{
 				textbox.Text = (int.TryParse(textbox.Text, out var v) ? v + 2 : 0).ToString();
 				await UITestHelper.WaitForIdle();
-				var tb1 = await UITestHelper.ScreenShot(textbox.FindFirstChild<TextBlock>());
+				var tb1 = await UITestHelper.ScreenShot(textbox.FindFirstDescendant<TextBlock>());
 				var tb2 = await UITestHelper.ScreenShot(textblock);
 				for (int y = 0; y < 20; y++)
 				{
@@ -1245,6 +1320,47 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[RunsOnUIThread]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26187")]
+		public async Task When_IsTextTrimmedChanged_NotRaisedDuringLayout()
+		{
+			// Clip is used because IsTextTrimmed stays false for ellipsis modes (#26137).
+			var sut = new TextBlock
+			{
+				Text = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+				TextTrimming = TextTrimming.Clip,
+			};
+			var container = new Border
+			{
+				Width = 100,
+				Child = sut,
+			};
+
+			var states = new List<bool>();
+			sut.IsTextTrimmedChanged += (s, e) => states.Add(sut.IsTextTrimmed);
+
+			WindowHelper.WindowContent = container;
+			await WindowHelper.WaitForLoaded(container);
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsTrue(sut.IsTextTrimmed, "Setup: IsTextTrimmed should be trimmed at 100px.");
+			Assert.HasCount(1, states, "Setup: event should have been raised once.");
+
+			container.Width = 1000;
+			container.UpdateLayout();
+
+			// WinUI queues IsTextTrimmedChanged and delivers it after the layout pass,
+			// so the handler must not have run yet when UpdateLayout() returns.
+			Assert.HasCount(1, states, "IsTextTrimmedChanged was raised synchronously during layout.");
+
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsFalse(sut.IsTextTrimmed, "IsTextTrimmed should be false at 1000px.");
+			Assert.HasCount(2, states, "Event should be raised once the layout pass completes.");
+			Assert.IsFalse(states[1]);
+		}
+
+		[TestMethod]
+		[RunsOnUIThread]
 		public async Task When_TextTrimmingNone()
 		{
 			var sut = new TextBlock
@@ -1272,6 +1388,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Padding()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -1322,8 +1439,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/21322")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_Text_Set_By_Style_Setter()
 		{
 			var style = new Style(typeof(TextBlock));
@@ -1451,6 +1569,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1550,6 +1669,267 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual("hello", sut.SelectedText.TrimEnd());
 #if __SKIA__
 			Assert.IsNotNull(sut.SelectionGrippersForTesting);
+#endif
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_IsTextSelectionEnabled_Touch_Tap_On_Selection_Toggles_Flyout()
+		{
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = "hello uno world",
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+			};
+
+			var bounds = await UITestHelper.Load(sut);
+			try
+			{
+				var point = new Point(bounds.X + 10, bounds.Y + bounds.Height / 2);
+
+				// Each tap with its own injector, so taps a moment apart don't count as a double-tap.
+				void Tap()
+				{
+					var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+					using var finger = injector.GetFinger();
+					finger.Press(point);
+					finger.Release();
+				}
+
+				Tap();
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word selects it and shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd());
+
+				// The tap that closes the transient flyout reaches the TextBlock: it must not reopen it.
+				await Task.Delay(600);
+				Tap();
+				await WindowHelper.WaitForIdle();
+				await Task.Delay(300);
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(flyout.IsOpen, "a tap on the selection while the flyout shows should hide it");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the tap must keep the selection");
+
+				// Uno-specific: on WinUI, a touch tap inside a selection only shows the grippers (TextSelectionManager.cpp).
+				await Task.Delay(600);
+				Tap();
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "tapping the selection again shows the flyout");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_IsTextSelectionEnabled_Touch_Tap_On_Selection_Slips_Past_Edge_Closes_Flyout()
+		{
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = "hello uno world",
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+
+			// Room above the text for the flyout, which opens above the selection, so it doesn't cover the next tap.
+			await UITestHelper.Load(new StackPanel { Children = { new Border { Height = 120 }, sut } });
+			try
+			{
+				var bounds = sut.GetAbsoluteBounds();
+				// The middle of "hello", away from the selection handles at its ends.
+				var point = new Point(bounds.X + 17, bounds.Y + bounds.Height / 2);
+
+				var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using (var finger = injector.GetFinger())
+				{
+					finger.Press(point);
+					finger.Release();
+				}
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word selects it and shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd());
+
+				// A tap whose finger slips just past the top edge and back is still a tap on the selection: it only hides the flyout.
+				await Task.Delay(600);
+				injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+				using (var finger = injector.GetFinger())
+				{
+					finger.Press(point);
+					finger.MoveBy(0, -(bounds.Height / 2 + 4), steps: 2);
+					finger.MoveBy(0, bounds.Height / 2 + 4, steps: 2);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+				await Task.Delay(300);
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(flyout.IsOpen, "a tap on the selection that slips past the edge and back should hide the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the tap must keep the selection");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_IsTextSelectionEnabled_Touch_Press_On_Selection_Pans_Then_Gripper_Tap_Shows_Flyout()
+		{
+#if !__SKIA__
+			Assert.Inconclusive("Touch selection grippers are only implemented on Skia.");
+#else
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = "hello uno world",
+				FontSize = 24,
+				Width = 300,
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			var scroller = new ScrollViewer
+			{
+				Width = 400,
+				Height = 400,
+				Background = new SolidColorBrush(Colors.White),
+				// Room above the text for the flyout, which opens above the selection, and below it for the pan.
+				Content = new StackPanel { Children = { new Border { Height = 120 }, sut, new Border { Height = 1500 } } },
+			};
+
+			await UITestHelper.Load(scroller);
+			try
+			{
+				var bounds = sut.GetAbsoluteBounds();
+				var word = new Point(bounds.X + 30, bounds.Y + bounds.Height / 2);
+
+				// Each gesture with its own injector, so gestures a moment apart don't count as a double-tap.
+				void Tap(Point point)
+				{
+					var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+					using var finger = injector.GetFinger();
+					finger.Press(point);
+					finger.Release();
+				}
+
+				Tap(word);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), $"a touch tap on a word selects it ({bounds})");
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd());
+
+				// A press on the selection closes the flyout, then the finger pans the ScrollViewer: no release reaches the TextBlock.
+				await Task.Delay(600);
+				using (var finger = (InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector")).GetFinger())
+				{
+					finger.Press(word);
+					finger.MoveBy(0, -150, steps: 15, stepOffsetInMilliseconds: 20);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(scroller.VerticalOffset > 50, $"the finger pans the ScrollViewer ({scroller.VerticalOffset})");
+				Assert.IsFalse(flyout.IsOpen, "the press closes the flyout");
+
+				scroller.ChangeView(null, 0, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => sut.SelectionGrippersForTesting is not null, message: "the grippers show on the selection");
+				await Task.Delay(600);
+
+				// A tap on a gripper shows the flyout again, as it does after any other gesture that keeps the selection.
+				var endThumb = sut.SelectionGrippersForTesting!.Value.end.GetAbsoluteBounds();
+				Tap(new Point(endThumb.GetCenter().X, endThumb.Bottom - 2));
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a gripper after the pan shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the gripper tap keeps the selection");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
+#endif
+		}
+
+		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26743")]
+		// Injects touch, which would take over the real pointer on WinUI.
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+		public async Task When_IsTextSelectionEnabled_Touch_Press_On_Selection_Pans_Within_Text_Then_Gripper_Tap_Shows_Flyout()
+		{
+#if !__SKIA__
+			Assert.Inconclusive("Touch selection grippers are only implemented on Skia.");
+#else
+			var flyout = new Flyout { Content = new Border { Width = 60, Height = 20 } };
+			var sut = new TextBlock
+			{
+				Text = string.Join("\n", Enumerable.Repeat("hello uno world", 12)),
+				FontSize = 24,
+				Width = 300,
+				IsTextSelectionEnabled = true,
+				SelectionFlyout = flyout,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			var scroller = new ScrollViewer
+			{
+				Width = 400,
+				Height = 400,
+				Background = new SolidColorBrush(Colors.White),
+				Content = new StackPanel { Children = { new Border { Height = 120 }, sut, new Border { Height = 1500 } } },
+			};
+
+			await UITestHelper.Load(scroller);
+			try
+			{
+				// A word on the eighth line, so the pan starts, and the content moves, with the finger still on the text.
+				var bounds = sut.GetAbsoluteBounds();
+				var word = new Point(bounds.X + 30, bounds.Y + bounds.Height / 12 * 7.5);
+
+				// Each gesture with its own injector, so gestures a moment apart don't count as a double-tap.
+				void Tap(Point point)
+				{
+					var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+					using var finger = injector.GetFinger();
+					finger.Press(point);
+					finger.Release();
+				}
+
+				Tap(word);
+				await WindowHelper.WaitForIdle();
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), $"a touch tap on a word selects it ({bounds})");
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a touch tap on a word shows the flyout");
+
+				await Task.Delay(600);
+				using (var finger = (InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector")).GetFinger())
+				{
+					finger.Press(word);
+					finger.MoveBy(0, -150, steps: 15, stepOffsetInMilliseconds: 20);
+					finger.Release();
+				}
+				await WindowHelper.WaitForIdle();
+				Assert.IsTrue(scroller.VerticalOffset > 50, $"the finger pans the ScrollViewer ({scroller.VerticalOffset})");
+				Assert.IsFalse(flyout.IsOpen, "the press closes the flyout");
+
+				scroller.ChangeView(null, 0, null, disableAnimation: true);
+				await WindowHelper.WaitForIdle();
+				await WindowHelper.WaitFor(() => sut.SelectionGrippersForTesting is not null, message: "the grippers show on the selection");
+				await Task.Delay(600);
+
+				var endThumb = sut.SelectionGrippersForTesting!.Value.end.GetAbsoluteBounds();
+				Tap(new Point(endThumb.GetCenter().X, endThumb.Bottom - 2));
+				await WindowHelper.WaitFor(() => flyout.IsOpen, timeoutMS: 3000, message: "a tap on a gripper after the pan shows the flyout");
+				Assert.AreEqual("hello", sut.SelectedText.TrimEnd(), "the gripper tap keeps the selection");
+			}
+			finally
+			{
+				flyout.Hide();
+			}
 #endif
 		}
 
@@ -1733,6 +2113,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1780,7 +2161,78 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			}
 		}
 
+#if HAS_UNO
+		// The double-click lands in character `index`, at `fraction` of its width from where it starts (its right edge in
+		// right-to-left text): a quarter into the first character hits caret index 0, three quarters into it index 1.
+		// Each character is placed by measuring the text up to it: no row's prefix ends in a space, which a measure drops,
+		// except in a block of spaces only.
 		[TestMethod]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27286")]
+		[DataRow("hello uno world", false, 0, 0.25, "hello ")]
+		[DataRow("hello uno world", false, 0, 0.75, "hello ")]
+		[DataRow("hello uno world", false, 1, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 2, 0.5, "hello ")]
+		[DataRow("hello uno world", false, 14, 0.5, "world")]
+		[DataRow("שלום עולם", true, 0, 0.25, "שלום ")]
+		[DataRow("שלום עולם", true, 0, 0.75, "שלום ")]
+		[DataRow("שלום עולם", true, 1, 0.5, "שלום ")]
+		[DataRow("שלום עולם", true, 8, 0.5, "עולם")]
+		[DataRow("     ", false, 0, 0.5, "     ")]
+		[DataRow("abc אבג", false, 0, 0.5, "abc ")]
+		[DataRow("אבג abc", true, 0, 0.5, "אבג ")]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_IsTextSelectionEnabled_DoubleTapped_Selects_Word_At_Any_Character(string text, bool rightToLeft, int index, double fraction, string expected)
+		{
+			var sut = new TextBlock
+			{
+				Text = text,
+				FlowDirection = rightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+				IsTextSelectionEnabled = true,
+				HorizontalAlignment = HorizontalAlignment.Left,
+			};
+			if (string.IsNullOrWhiteSpace(text))
+			{
+				sut.Width = 100; // Spaces alone measure to nothing.
+			}
+
+			// Spaces alone are 0 wide whatever the Width (WinUI's ActualWidth is the text's own): wait for it to be loaded, not sized.
+			var bounds = await UITestHelper.Load(sut, x => x.IsLoaded);
+
+			// One line sized to its text, starting at its left edge, or at its right one in right-to-left text.
+			static double Measure(string prefix)
+			{
+				var block = new TextBlock { Text = prefix };
+				block.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+				return block.DesiredSize.Width;
+			}
+			var (start, end) = (Measure(text[..index]), Measure(text[..(index + 1)]));
+			if (end <= start)
+			{
+				// Spaces only: place the character as if each space were 4 px wide, well inside the real ones.
+				(start, end) = (4.0 * index, 4.0 * (index + 1));
+			}
+			var fromStart = start + (end - start) * fraction;
+
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			using var mouse = injector.GetMouse();
+
+			mouse.MoveTo(new Point(rightToLeft ? bounds.Right - fromStart : bounds.X + fromStart, bounds.GetCenter().Y));
+			await WindowHelper.WaitForIdle();
+
+			mouse.Press();
+			mouse.Release();
+			mouse.Press();
+			mouse.Release();
+			await WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(expected, sut.SelectedText);
+		}
+#endif
+
+		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1822,6 +2274,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -1877,7 +2330,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_SurrogatePair_Copy()
 		{
 #if __SKIA__
@@ -1919,7 +2373,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		// Flaky on Skia.iOS uno-private#795
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm | RuntimeTestPlatforms.SkiaIOS)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm | RuntimeTestPlatforms.IOS)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_CRLF()
 		{
 #if __SKIA__
@@ -2034,7 +2489,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #endif
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformSensitive]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
 		public async Task When_IsTextSelectionEnabled_Keyboard_SelectAll_Copy()
 		{
 #if __SKIA__
@@ -2085,8 +2541,9 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // Command-bar overflow timing is only validated on Skia #9080
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // Command-bar overflow timing is only validated on Skia #9080
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
@@ -2148,7 +2605,8 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		// Clipboard is currently not available on skia-WASM
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24126")]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaWasm)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Wasm)]
+		[PlatformSensitive]
 		public async Task When_IsTextSelectionEnabled_ContextMenu_Copy()
 		{
 #if __SKIA__
@@ -2272,6 +2730,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 #if __SKIA__
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_Focus_Changes_Selection_Is_Not_Shown()
 		{
 			if (!ApiInformation.IsTypePresent("Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap, Uno.UI"))
@@ -2566,6 +3025,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[CombinatorialData]
 		public async Task When_Individual_Run_Has_FlowDirection_Set(FlowDirection flowDirection)
 		{
@@ -2600,11 +3060,49 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				ImageAssert.DoesNotHaveColorInRectangle(screenshot, rightHalf, Colors.Red);
 			}
 		}
+
+		[TestMethod]
+		[DataRow("ja-JP")]
+		[DataRow("ko-KR")]
+		[DataRow("en-US")]
+		public async Task When_UI_Culture_Changes_Then_Lines_Do_Not_Break_Before_Small_Kana(string culture)
+		{
+			// WinUI applies the same line-break rules in every language and never breaks before a small kana such as
+			// "ャ", which ICU's Japanese and Korean rules allow.
+			var SUT = new TextBlock { Text = "日本のキャッシュ" };
+			var smallKanaIndex = SUT.Text.IndexOf('ャ');
+
+			await UITestHelper.Load(SUT);
+
+			// Room for "日本のキ" but not for the "ャ" after it, so the line has to break before the "キ".
+			var smallKana = SUT.ParsedText.GetRectForIndex(smallKanaIndex);
+			SUT.Width = smallKana.X + smallKana.Width / 2;
+			SUT.TextWrapping = TextWrapping.Wrap;
+
+			var uiCulture = CultureInfo.CurrentUICulture;
+			try
+			{
+				CultureInfo.CurrentUICulture = new CultureInfo(culture);
+
+				// CurrentUICulture follows the async flow, so the culture set here doesn't reach the layout passes the
+				// dispatcher runs later. Lay out right here instead.
+				SUT.UpdateLayout();
+			}
+			finally
+			{
+				CultureInfo.CurrentUICulture = uiCulture;
+			}
+
+			var line = SUT.ParsedText.GetLineAt(smallKanaIndex);
+			Assert.AreEqual(1, line.lineIndex);
+			Assert.AreEqual(smallKanaIndex - 1, line.start);
+		}
 #endif
 
 		// WinUI draws an unset highlighter brush with the theme's TextControlHighlighterBackground and
 		// TextControlHighlighterForeground: yellow and black in both the light and the dark theme.
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_TextHighlighter_Has_No_Brushes()
 		{
 			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter());
@@ -2617,6 +3115,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[RequiresFullWindow]
 		public async Task When_TextHighlighter_Has_No_Brushes_Dark_Theme()
 		{
@@ -2631,6 +3130,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_TextHighlighter_Has_Only_Foreground()
 		{
 			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter { Foreground = new SolidColorBrush(Colors.Blue) });
@@ -2643,6 +3143,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// The default foreground comes from the theme resource, not a fixed black: override it to see which is used.
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_TextHighlighter_Has_Only_Background()
 		{
 			var resources = Application.Current.Resources;
@@ -2664,6 +3165,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// A highlighter that only recolors text gets the default background; a transparent one opts out of it.
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_TextHighlighter_Has_Transparent_Background()
 		{
 			var (screenshot, highlighted, unhighlighted) = await RenderHighlighter(new TextHighlighter
@@ -2680,6 +3182,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		// WinUI looks the defaults up through the application's resources, so an app can restyle them.
 		[TestMethod]
+		[PlatformSensitive]
 		public async Task When_TextHighlighter_Default_Brushes_Are_Overridden()
 		{
 			var resources = Application.Current.Resources;
@@ -2743,6 +3246,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(FlowDirection.LeftToRight, TextAlignment.DetectFromContent, "مرحبا", "R")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "abc", "L")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.DetectFromContent, "مرحبا", "R")]
+		[PlatformSensitive]
 		public async Task When_FlowDirection_Then_TextAlignment_Is_Relative_To_It(FlowDirection flowDirection, TextAlignment? alignment, string text, string expectedSide)
 		{
 			var SUT = CreateRedTextBlock(flowDirection, alignment);
@@ -2756,6 +3260,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
 		[DataRow("Link")]
 		[DataRow("رابط")]
+		[PlatformSensitive]
 		public async Task When_FlowDirection_RightToLeft_Then_Hyperlink_Is_At_Start(string text)
 		{
 			var SUT = CreateRedTextBlock(FlowDirection.RightToLeft, alignment: null);
@@ -2771,6 +3276,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 		[TestMethod]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
+		[PlatformSensitive]
 		public async Task When_FlowDirection_Changes_Then_Text_Moves_To_Start()
 		{
 			var SUT = CreateRedTextBlock(FlowDirection.LeftToRight, alignment: null);
@@ -2787,6 +3293,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(FlowDirection.RightToLeft, "aa bb cc dd ee ff gg hh ii jj kk ll mm nn oo pp qq rr ss tt uu vv ww xx yy zz", "L")]
 		[DataRow(FlowDirection.RightToLeft, "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم", "R")]
 		[DataRow(FlowDirection.LeftToRight, "مرحبا بكم في هذا المكان الجميل مرحبا بكم في هذا المكان الجميل مرحبا بكم", "R")]
+		[PlatformSensitive]
 		public async Task When_Justify_Then_Last_Line_Follows_Text_Direction(FlowDirection flowDirection, string text, string expectedLastLineSide)
 		{
 			const int lineHeight = 40;
@@ -2815,6 +3322,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		[DataRow(FlowDirection.LeftToRight, null, "abc", "L")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.Left, "abc", "R")]
 		[DataRow(FlowDirection.RightToLeft, TextAlignment.Right, "abc", "L")]
+		[PlatformSensitive]
 		public async Task When_TextBox_FlowDirection_Then_TextAlignment_Is_Relative_To_It(FlowDirection flowDirection, TextAlignment? alignment, string text, string expectedSide)
 		{
 			var SUT = new TextBox
@@ -2836,6 +3344,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 
 		[TestMethod]
+		[PlatformSensitive]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24904")]
 		[DataRow(FlowDirection.LeftToRight)]
 		[DataRow(FlowDirection.RightToLeft)]
@@ -2954,7 +3463,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 
 				// WinUI measures the baseline from the content box, so Padding must not change it
 				// (CTextBlock::GetBaselineOffset DWrite branch adds no padding). This also runs on
-				// NativeWinUI, so it doubles as a parity check.
+				// WinAppSDK, so it doubles as a parity check.
 				Assert.AreEqual(baseline, padded.BaselineOffset, 0.5, "BaselineOffset must be independent of Padding");
 			}
 			finally

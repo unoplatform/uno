@@ -227,7 +227,7 @@ namespace MonoTests.Uno.Xaml
 			Assert.IsTrue (m.IsWritePublic, "#6");
 			Assert.AreEqual ("AssemblyLoad", m.Name, "#7");
 			Assert.IsTrue (m.IsNameValid, "#8");
-			Assert.AreEqual ("clr-namespace:System;assembly=mscorlib", m.PreferredXamlNamespace, "#9");
+			Assert.AreEqual ("clr-namespace:System;assembly=" + CoreLibrary.Name, m.PreferredXamlNamespace, "#9");
 			Assert.AreEqual (new XamlType (typeof (AppDomain), sctx), m.TargetType, "#10");
 			Assert.IsNotNull (m.Type, "#11");
 			Assert.AreEqual (typeof (AssemblyLoadEventHandler), m.Type.UnderlyingType, "#11-2");

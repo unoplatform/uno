@@ -20,7 +20,7 @@ public class Given_Panel
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Overriding_Measure_Arrange()
 	{
 		var grid = (Grid)XamlReader.Load(
@@ -83,7 +83,7 @@ public class Given_Panel
 		for (var i = 0; i < 4; i++)
 		{
 			var child = (ListViewItem)lv.ContainerFromIndex(i);
-			var image = lv.FindFirstChild<Image>();
+			var image = lv.FindFirstDescendant<Image>();
 			var imageSource = ((BitmapImage)image.Source);
 
 			var availableSize = LayoutInformation.GetAvailableSize(child);

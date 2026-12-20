@@ -138,7 +138,33 @@ namespace Uno.UI
 				}
 			}
 
+			// Binding converters are only looked up here. Other callers may retry later, e.g. when a Setter is applied.
+			if (type == typeof(IValueConverter))
+			{
+				ThrowIfUnresolvedResourceIsFatal(key);
+			}
+
 			return null;
+		}
+
+		/// <summary>
+		/// Throws for a missing resource that nothing retries later, when <see cref="FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource"/> is set.
+		/// </summary>
+		internal static void ThrowIfUnresolvedResourceIsFatal(object key)
+		{
+			if (FeatureConfiguration.ResourceResolution.ThrowOnUnresolvedResource)
+			{
+				throw CreateUnresolvedResourceException($"Cannot find a Resource with the Name/Key {key}");
+			}
+		}
+
+		/// <summary>
+		/// WinUI surfaces AG_E_PARSER_FAILED_RESOURCE_FIND as a XamlParseException with E_XAMLPARSEFAILED.
+		/// </summary>
+		internal static Microsoft.UI.Xaml.Markup.XamlParseException CreateUnresolvedResourceException(string message)
+		{
+			const int E_XAMLPARSEFAILED = unchecked((int)0x802B000A);
+			return new(message) { HResult = E_XAMLPARSEFAILED };
 		}
 
 		/// <summary>
@@ -1005,6 +1031,11 @@ namespace Uno.UI
 		/// </summary>
 		internal static IDisposable WriteInitiateGlobalStaticResourcesEventActivity() => _trace.WriteEventActivity(TraceProvider.InitGenericXamlStart, TraceProvider.InitGenericXamlStop);
 
+		/// <summary>
+		/// Changes whenever a dictionary gets registered by source, for caches built from these registrations.
+		/// </summary>
+		internal static int RegisteredDictionariesVersion { get; private set; }
+
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		public static void RegisterResourceDictionaryBySource(string uri, XamlParseContext context, Func<ResourceDictionary> dictionary)
 			=> RegisterResourceDictionaryBySource(uri, context, dictionary, null);
@@ -1016,6 +1047,8 @@ namespace Uno.UI
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
 		public static void RegisterResourceDictionaryBySource(string uri, XamlParseContext context, Func<ResourceDictionary> dictionary, string filePath)
 		{
+			RegisteredDictionariesVersion++;
+
 			// Route registrations from secondary ALCs to the ALC-scoped registry rather than
 			// the global one. Without this, multiple assemblies sharing the same logical name
 			// (e.g. Uno.UI.HotDesign.Client.Core loaded in both Default and a per-sample ALC)
@@ -1136,6 +1169,8 @@ namespace Uno.UI
 			// registration happens earlier during GlobalStaticResources.Initialize.
 			if (alc is not null && alc != System.Runtime.Loader.AssemblyLoadContext.Default)
 			{
+				RegisteredDictionariesVersion++;
+
 				lock (_alcDictionariesLock)
 				{
 					if (!_registeredDictionariesByUriByAlc.TryGetValue(alc, out var alcDict))
@@ -1306,14 +1341,17 @@ namespace Uno.UI
 		}
 
 		internal static bool TryRetrieveDictionaryForSource(Uri source, out ResourceDictionary resourceDictionary)
+			=> TryRetrieveDictionaryForSource(source?.AbsoluteUri, out resourceDictionary);
+
+		internal static bool TryRetrieveDictionaryForSource(string absoluteUri, out ResourceDictionary resourceDictionary)
 		{
-			if (source?.AbsoluteUri is not { } absoluteUriString)
+			if (absoluteUri is null)
 			{
 				resourceDictionary = null;
 				return false;
 			}
 
-			if (_registeredDictionariesByUri.TryGetValue(absoluteUriString, out var factory))
+			if (_registeredDictionariesByUri.TryGetValue(absoluteUri, out var factory))
 			{
 				resourceDictionary = factory();
 				return true;
@@ -1321,6 +1359,29 @@ namespace Uno.UI
 
 			resourceDictionary = null;
 			return false;
+		}
+
+		/// <summary>
+		/// Looks only at the registrations of <paramref name="alc"/>: a secondary ALC doesn't see the default ALC's dictionaries.
+		/// </summary>
+		internal static bool TryRetrieveDictionaryForSource(string absoluteUri, AssemblyLoadContext alc, out ResourceDictionary resourceDictionary)
+		{
+			if (alc is null || alc == AssemblyLoadContext.Default)
+			{
+				return TryRetrieveDictionaryForSource(absoluteUri, out resourceDictionary);
+			}
+
+			Func<ResourceDictionary> factory = null;
+			lock (_alcDictionariesLock)
+			{
+				if (_registeredDictionariesByUriByAlc.TryGetValue(alc, out var alcDict))
+				{
+					alcDict.TryGetValue(absoluteUri, out factory);
+				}
+			}
+
+			resourceDictionary = factory?.Invoke();
+			return resourceDictionary is not null;
 		}
 
 		internal static ResourceDictionary RetrieveDictionaryForFilePath(string filePath)

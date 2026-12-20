@@ -1,0 +1,77 @@
+# Compares the screenshots a snapshot job just captured with the latest target-branch build that
+# published a manifest. Informational: it never fails the job. See src/Uno.UI.TestComparer.
+parameters:
+  platform: ''          # e.g. skia-windows; names the artifact folder, the PR comment and the report artifact
+  screenshotsPath: ''   # folder the SamplesApp wrote its screenshots to, inside the staging directory
+
+steps:
+- pwsh: |
+    dotnet build src/Uno.UI.TestComparer/Uno.UI.TestComparer.csproj -c Release -o "$(Agent.TempDirectory)/testcomparer" -v minimal
+    if ($LASTEXITCODE -ne 0) { throw "Building the test comparer failed." }
+    dotnet "$(Agent.TempDirectory)/testcomparer/Uno.UI.TestComparer.dll" manifest "${{ parameters.screenshotsPath }}"
+  displayName: Hash screenshots
+  condition: succeededOrFailed()
+  continueOnError: true
+
+- pwsh: |
+    $isPr = $env:BUILD_REASON -eq 'PullRequest'
+    $target = if ($isPr) { $env:SYSTEM_PULLREQUEST_TARGETBRANCH } else { $env:BUILD_SOURCEBRANCH }
+    if (-not $target.StartsWith('refs/')) { $target = "refs/heads/$target" }
+
+    # A PR build checks out the merge commit: its first parent is the target-branch commit, whose build is the best baseline.
+    $targetCommit = ''
+    if ($isPr) {
+      $parents = @(git cat-file -p HEAD | Select-String '^parent (\w+)' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+      if ($parents.Count -ge 2) { $targetCommit = $parents[0] }
+    }
+
+    $output = "$(Agent.TempDirectory)/screenshot-compare-${{ parameters.platform }}"
+    $reportUrl = "$(System.CollectionUri)$(System.TeamProjectId)/_build/results?buildId=$(Build.BuildId)&view=artifacts&pathAsName=false&type=publishedArtifacts"
+
+    dotnet "$(Agent.TempDirectory)/testcomparer/Uno.UI.TestComparer.dll" compare `
+      --platform=${{ parameters.platform }} `
+      --current="${{ parameters.screenshotsPath }}" `
+      --output="$output" `
+      --azdo-collection="$(System.CollectionUri)" `
+      --azdo-project="$(System.TeamProjectId)" `
+      --azdo-definition=$(System.DefinitionId) `
+      --azdo-branch="$target" `
+      --azdo-commit="$targetCommit" `
+      --azdo-build=$(Build.BuildId) `
+      --azdo-artifact=screenshot-tests-results `
+      --azdo-artifact-path="screenshots/${{ parameters.platform }}-screenshots" `
+      --report-url="$reportUrl"
+    if ($LASTEXITCODE -ne 0) { throw "Screenshot comparison failed." }
+  displayName: Compare screenshots
+  condition: and(succeededOrFailed(), eq(variables['Build.Repository.Provider'], 'GitHub'))
+  continueOnError: true
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+- task: PublishPipelineArtifact@1
+  displayName: Publish screenshot comparison report
+  condition: and(succeededOrFailed(), eq(variables['Build.Repository.Provider'], 'GitHub'))
+  continueOnError: true
+  inputs:
+    targetPath: $(Agent.TempDirectory)/screenshot-compare-${{ parameters.platform }}
+    artifactName: screenshot-compare-${{ parameters.platform }}
+
+# After the publish, so the comment can link report.html in the artifact: on this public project
+# that link works without signing in to Azure DevOps.
+- pwsh: |
+    dotnet "$(Agent.TempDirectory)/testcomparer/Uno.UI.TestComparer.dll" comment `
+      --report="$(Agent.TempDirectory)/screenshot-compare-${{ parameters.platform }}/report.json" `
+      --github-repo="$(Build.Repository.Name)" `
+      --github-pr=$(System.PullRequest.PullRequestNumber) `
+      --artifacts-url="$(System.CollectionUri)$(System.TeamProjectId)/_build/results?buildId=$(Build.BuildId)&view=artifacts&pathAsName=false&type=publishedArtifacts" `
+      --azdo-collection="$(System.CollectionUri)" `
+      --azdo-project="$(System.TeamProjectId)" `
+      --azdo-build=$(Build.BuildId) `
+      --azdo-artifact=screenshot-compare-${{ parameters.platform }}
+    if ($LASTEXITCODE -ne 0) { throw "Posting the screenshot comparison comment failed." }
+  displayName: Comment screenshot comparison on the PR
+  condition: and(succeededOrFailed(), eq(variables['Build.Repository.Provider'], 'GitHub'), eq(variables['Build.Reason'], 'PullRequest'))
+  continueOnError: true
+  env:
+    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+    GITHUB_TOKEN: $(CommentsGitHubPAT)

@@ -10,7 +10,7 @@ using Uno.UI.Samples.Controls;
 namespace UITests.Windows_UI_Xaml.Performance.RenderStress
 {
 	/// <summary>Messaging archetype: a scrolling chat with avatars + rounded bubbles + wrapped text + opacity — text and layer stress.</summary>
-	[Sample("Performance", Name = "RealWorld_ChatList", Description = "Real-UI perf: a scrolling chat (avatars, rounded bubbles, wrapped text, opacity). Stresses text + layers. Compare fps/frame-time across Skia and the WebGPU builds.")]
+	[Sample("Performance", Name = "RealWorld_ChatList", Description = "Real-UI perf: a scrolling chat (avatars, rounded bubbles, wrapped text, opacity). Stresses text + layers. Compare fps/frame-time across Skia and the WebGPU builds.", IgnoreInSnapshotTests = true)]
 	public sealed class RealWorld_ChatList : PerfBenchBase
 	{
 		private static readonly string[] _msgs =

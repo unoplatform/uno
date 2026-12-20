@@ -478,20 +478,24 @@ namespace Microsoft.UI.Xaml
 		[GeneratedDependencyProperty(DefaultValue = null, ChangedCallback = true)]
 		public partial Media.Projection Projection { get; set; }
 
+		private IDisposable _projectionChangedRegistration;
+
 		private void OnProjectionChanged(Media.Projection oldValue, Media.Projection newValue)
 		{
 			if (oldValue is not null)
 			{
-				oldValue.Changed -= OnProjectionPropertyChanged;
 				oldValue.Owner = null;
 			}
 
+			_projectionChangedRegistration?.Dispose();
+			_projectionChangedRegistration = null;
 			_projection = newValue;
 
 			if (newValue is not null)
 			{
 				newValue.Owner = this;
-				newValue.Changed += OnProjectionPropertyChanged;
+				// Weak registration: a projection shared through a Style must not root discarded elements.
+				_projectionChangedRegistration = newValue.RegisterChanged(OnProjectionPropertyChanged);
 			}
 
 			// Update the visual transform
@@ -1394,7 +1398,29 @@ namespace Microsoft.UI.Xaml
 
 		// GetScaleFactorForLayoutRounding() returns the plateau scale in most cases. For ScrollContentPresenter children though,
 		// the plateau scale gets combined with the owning ScrollViewer's ZoomFactor if headers are present.
-		internal double GetScaleFactorForLayoutRounding() => RootScale.GetRasterizationScaleForElement(this);
+		// Layout rounds several values per measure and arrange, and finding the scale walks to the element's root, so
+		// it is kept until a scale changes or an element moves between trees (see RootScale.ScaleEpoch).
+		private float _layoutRoundingScale;
+		private int _layoutRoundingScaleEpoch = -1;
+
+		internal double GetScaleFactorForLayoutRounding()
+		{
+			var epoch = RootScale.ScaleEpoch;
+			if (_layoutRoundingScaleEpoch == epoch)
+			{
+				return _layoutRoundingScale;
+			}
+
+			// An element in no tree yet rounds at 1 and remembers nothing, so it looks again once it is in one.
+			if (RootScale.TryGetRasterizationScaleForElement(this, out var scale))
+			{
+				_layoutRoundingScale = scale;
+				_layoutRoundingScaleEpoch = epoch;
+				return scale;
+			}
+
+			return 1.0f;
+		}
 
 		[GeneratedDependencyProperty(DefaultValue = default(XYFocusKeyboardNavigationMode))]
 		public partial XYFocusKeyboardNavigationMode XYFocusKeyboardNavigation { get; set; }
@@ -1576,6 +1602,12 @@ namespace Microsoft.UI.Xaml
 
 			var currentParent = child.GetParent() as UIElement;
 
+			// Already ours, or set as ours by a caller (UIElementCollection.Insert) while still listed by another parent.
+			if (currentParent == this && child.Visual.Parent is not null)
+			{
+				(_parentsWithDuplicateChildren ??= new()).AddOrUpdate(this, _duplicateChildrenMarker);
+			}
+
 			// Remove child from current parent, if any
 			if (currentParent != this && currentParent != null)
 			{
@@ -1663,24 +1695,87 @@ namespace Microsoft.UI.Xaml
 				_children.Insert(newIndex, view);
 			}
 
+			// Drawing follows the visual list, so it has to follow the move too: below the next child this visual lists,
+			// or at the top. A child listed twice, or whose visual another parent took, is skipped.
+			var visual = view.Visual;
+			if (visual.Parent == Visual)
+			{
+				Visual next = null;
+				for (var i = newIndex + 1; i < _children.Count; i++)
+				{
+					var candidate = _children[i].Visual;
+					if (candidate != visual && candidate.Parent == Visual)
+					{
+						next = candidate;
+						break;
+					}
+				}
+
+				Visual.Children.Move(visual, next);
+			}
+
 			InvalidateMeasure();
 		}
 
 		internal bool RemoveChild(UIElement child)
 		{
-			if (_children.Remove(child))
+			var index = IndexOfChild(child);
+			if (index < 0)
 			{
-				TrackStubChild(child, -1);
-				UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
-				InnerRemoveChild(child);
-
-				// Force a new measure of this element
-				InvalidateMeasure();
-
-				return true;
+				return false;
 			}
 
-			return false;
+			RemoveChildAtCore(index);
+			return true;
+		}
+
+		/// <summary>
+		/// Removes <paramref name="child"/>, expected at <paramref name="index"/>: without searching for it when it is there.
+		/// </summary>
+		internal void RemoveChildAt(int index, UIElement child)
+		{
+			// Otherwise, as when the child may also be listed before this index, the entry a removal by reference finds.
+			if (!MayHaveDuplicateChildren && (uint)index < (uint)_children.Count && ReferenceEquals(_children[index], child))
+			{
+				RemoveChildAtCore(index);
+			}
+			else
+			{
+				RemoveChild(child);
+			}
+		}
+
+		// Children are mostly removed at either end (a list recycling its containers, a stack of popups, a content swap).
+		private int IndexOfChild(UIElement child)
+		{
+			var children = _children;
+			var last = children.Count - 1;
+			if (last >= 0 && !MayHaveDuplicateChildren)
+			{
+				if (ReferenceEquals(children[0], child))
+				{
+					return 0;
+				}
+
+				if (ReferenceEquals(children[last], child))
+				{
+					return last;
+				}
+			}
+
+			return children.IndexOf(child);
+		}
+
+		private void RemoveChildAtCore(int index)
+		{
+			var child = _children[index];
+			_children.RemoveAt(index);
+			TrackStubChild(child, -1);
+			UIElementAccessibilityHelper.ExternalOnChildRemoved?.Invoke(this, child);
+			InnerRemoveChild(child, index);
+
+			// Force a new measure of this element
+			InvalidateMeasure();
 		}
 
 		internal UIElement ReplaceChild(int index, UIElement child)
@@ -1689,7 +1784,7 @@ namespace Microsoft.UI.Xaml
 
 			if (!ReferenceEquals(child, previous))
 			{
-				RemoveChild(previous);
+				RemoveChildAt(index, previous);
 				AddChild(child, index);
 			}
 
@@ -1711,6 +1806,7 @@ namespace Microsoft.UI.Xaml
 
 			_children.Clear();
 			_elementStubChildrenCount = 0;
+			_parentsWithDuplicateChildren?.Remove(this);
 			InvalidateMeasure();
 		}
 
@@ -1722,12 +1818,22 @@ namespace Microsoft.UI.Xaml
 			}
 		}
 
-		private void InnerRemoveChild(UIElement child)
+		/// <param name="index">The index the child had among the children, or -1 if unknown.</param>
+		private void InnerRemoveChild(UIElement child, int index = -1)
 		{
 			child.SetParent(null);
-			if (Visual != null)
+			if (Visual is { } visual)
 			{
-				Visual.Children.Remove(child.Visual);
+				// A child's visual sits at its index among the children, unless other visuals were inserted below them
+				// (counted by the difference of the counts) or between them: the search covers that.
+				var visuals = visual.Children;
+				if (index < 0
+					|| MayHaveDuplicateChildren
+					|| !(visuals.RemoveIfAt(child.Visual, index)
+						|| visuals.RemoveIfAt(child.Visual, index + visuals.Count - _children.Count - 1)))
+				{
+					visuals.Remove(child.Visual);
+				}
 			}
 			OnChildRemoved(child);
 		}
@@ -1794,8 +1900,15 @@ namespace Microsoft.UI.Xaml
 
 			// This element now has a layout slot, so it may paint. Cleared before the no-change check
 			// below, which would otherwise leave a first arrange that happens to match the default rect
-			// permanently suppressed.
-			Visual.IsArrangePending = false;
+			// permanently suppressed. A non-finite offset (e.g. Canvas.Left = NaN) is accepted as in WinUI,
+			// but nothing can be painted there.
+			var hasFiniteOffset = double.IsFinite(finalRect.X) && double.IsFinite(finalRect.Y);
+			Visual.IsArrangePending = !hasFiniteOffset;
+
+			if (!hasFiniteOffset && this.Log().IsEnabled(LogLevel.Debug))
+			{
+				this.Log().Debug($"{this}: ArrangeVisual({finalRect}) -- non-finite offset, element will not be rendered");
+			}
 
 			var oldFinalRect = _lastFinalRect;
 			var oldClippedFrame = _lastClippedFrame;
@@ -1820,8 +1933,6 @@ namespace Microsoft.UI.Xaml
 					|| newRect.Height < 0
 					|| double.IsNaN(newRect.Width)
 					|| double.IsNaN(newRect.Height)
-					|| double.IsNaN(newRect.X)
-					|| double.IsNaN(newRect.Y)
 				)
 				{
 					throw new InvalidOperationException($"{this}: Invalid frame size {newRect}. No dimension should be NaN or negative value.");
@@ -1950,9 +2061,5 @@ namespace Microsoft.UI.Xaml
 		}
 
 		Visual IVisualElement2.GetVisualInternal() => ElementCompositionPreview.GetElementVisual(this);
-
-#if DEBUG
-		public string ShowLocalVisualTree() => this.ShowLocalVisualTree(1000);
-#endif
 	}
 }

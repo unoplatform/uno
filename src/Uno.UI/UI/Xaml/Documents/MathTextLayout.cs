@@ -78,7 +78,8 @@ internal sealed class MathParsedText : IParsedText
 		VerticalGlyphFallbackCount = builder.VerticalGlyphFallbackCount;
 		_width = Math.Max(0, root.Width);
 		_baseline = Math.Max(root.Ascent, -defaultFontDetails.FontHandle.Ascent);
-		_height = Math.Max(defaultFontDetails.LineHeight, _baseline + root.Descent);
+		// Equations are RichEditBox content, which WinUI lays out without the font's line gap.
+		_height = Math.Max(defaultFontDetails.GetLineHeight(includeLineGap: false), _baseline + root.Descent);
 		_xOffset = GetAlignmentOffset(availableSize.Width, _width, textAlignment);
 		_indexLayout = new MathIndexLayout[document.Projection.Length + 1];
 		var context = new ArrangeContext(
@@ -972,7 +973,8 @@ internal sealed class MathParsedText : IParsedText
 				_defaultForeground,
 				alignmentIncludesTrailingWhitespace: false,
 				ignoreTrailingCharacterSpacing: false,
-				out var size);
+				out var size,
+				includeLineGap: false);
 			var baseline = (float)layout.GetBaselineForIndex(0);
 			return new GlyphBox(
 				owner,

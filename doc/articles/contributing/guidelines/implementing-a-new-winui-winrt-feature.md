@@ -4,6 +4,9 @@ uid: Uno.Contributing.ImplementWinUIWinRTAPI
 
 # Guidelines for implementing a new WinUI/WinRT API
 
+> [!TIP]
+> When WinUI has the source for the API you are implementing, port it instead of writing it from scratch. See [Porting from WinUI](porting-from-winui.md).
+
 Implementing a new WinUI/WinRT API generally requires:
 
 - Finding the generated API source file (e.g. `src\Uno.WinRT\Generated\3.0.0.0\Windows.Data.Pdf\PdfDocument.cs`).

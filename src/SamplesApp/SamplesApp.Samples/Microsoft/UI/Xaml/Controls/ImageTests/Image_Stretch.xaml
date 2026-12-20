@@ -28,7 +28,7 @@
                     Height="300"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Source="https://upload.wikimedia.org/wikipedia/commons/b/b3/1606_Hondius_and_Mercator_Map_of_Mexico_-_Geographicus_-_HispaniaeNovaMexico-mercator-1606.jpg"
+                    Source="https://uno-assets.platform.uno/tests/images/map-of-mexico-1606.jpg"
                     Stretch="UniformToFill" />
             </Border>
 
@@ -43,7 +43,7 @@
                     Height="300"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Source="https://upload.wikimedia.org/wikipedia/commons/b/b3/1606_Hondius_and_Mercator_Map_of_Mexico_-_Geographicus_-_HispaniaeNovaMexico-mercator-1606.jpg"
+                    Source="https://uno-assets.platform.uno/tests/images/map-of-mexico-1606.jpg"
                     Stretch="Uniform" />
             </Border>
 
@@ -58,7 +58,7 @@
                     Height="300"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Source="https://upload.wikimedia.org/wikipedia/commons/b/b3/1606_Hondius_and_Mercator_Map_of_Mexico_-_Geographicus_-_HispaniaeNovaMexico-mercator-1606.jpg"
+                    Source="https://uno-assets.platform.uno/tests/images/map-of-mexico-1606.jpg"
                     Stretch="Fill" />
             </Border>
 
@@ -73,7 +73,7 @@
                     Height="300"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Center"
-                    Source="https://upload.wikimedia.org/wikipedia/commons/b/b3/1606_Hondius_and_Mercator_Map_of_Mexico_-_Geographicus_-_HispaniaeNovaMexico-mercator-1606.jpg"
+                    Source="https://uno-assets.platform.uno/tests/images/map-of-mexico-1606.jpg"
                     Stretch="None" />
             </Border>
         </StackPanel>

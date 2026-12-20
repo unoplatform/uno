@@ -6,6 +6,8 @@ using Uno.UI.Helpers;
 namespace Uno.UI.Tests.Helpers;
 
 [UITestClass]
+// The comparer ships in the Visual Studio extension, and only treats a backslash as a separator where the OS does.
+[OSCondition(OperatingSystems.Windows)]
 public class Given_AbsolutePathComparer
 {
 	[TestMethod]

@@ -62,6 +62,8 @@ namespace Microsoft.UI.Xaml.Controls
 		bool m_isHolding;
 
 
+		FocusState m_semanticZoomCompletedFocusState = FocusState.Programmatic;
+
 		// Edge scrolling begins after a delay. This is the velocity we will take after
 		// the delay expires.
 		PanVelocity m_pendingAutoPanVelocity;
@@ -74,11 +76,48 @@ namespace Microsoft.UI.Xaml.Controls
 		DispatcherTimer? m_tpStartEdgeScrollTimer;
 
 
+		// On the phone
+		// If the SemanticZoom switch has been triggered by a group tap, we want to keep it to
+		// Position the jumpList correctly
+		object? m_tpSZRequestingItem;
+
+		//
+		// Deferred scrolling.
+		//
+
+		// If asked to scroll too soon, we delay the scroll until the template is applied.
+		// This can happen with semantic zoom and list UI deserialization.
+		object? m_tpDeferredScrollToItem;
+		ScrollIntoViewAlignment m_deferredAlignment;
+
+		Action<object?>? m_deferredScrollCommand;
+
+		enum DeferPoint
+		{
+			// Defer until OnItemsHostAvailable call
+			ItemsHostAvailable,
+			// Defer until OnLoaded
+			ListViewBaseLoaded
+		};
+
+		// The point to defer until - ItemsHostAvailable or ListViewBaseLoaded
+		DeferPoint m_deferredPoint = DeferPoint.ItemsHostAvailable;
+
+		// The deferred element is a footer. We need to keep track of this to
+		// load the footer. The footer is delay loaded by default.
+		bool m_isDeferredElementFooter;
 
 		// Gets the value of m_isHolding
 		internal bool GetIsHolding() => m_isHolding;
 
 		// Sets the value of m_isHolding
 		internal void SetIsHolding(bool isHolding) => m_isHolding = isHolding;
+
+#pragma warning disable CS0414 // Assigned but never read: Uno does not show scrolling placeholders (ShowsScrollingPlaceholders is not implemented).
+#pragma warning disable IDE0052
+		// In some situations (typically when closing JumpList), we do not want scrolling PlaceHolders
+		bool m_disableScrollingPlaceholders;
+#pragma warning restore IDE0052
+#pragma warning restore CS0414
 	}
 }

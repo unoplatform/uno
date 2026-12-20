@@ -64,8 +64,8 @@ internal sealed class SkiaTextFormatter : TextFormatter
 			source.GetLeafInlines(),
 			source.DefaultLineHeight,
 			maxLines: 0, // Format every line; paging / MaxLines is applied by the layout tree.
-			source.LineHeight,
-			source.LineStackingStrategy,
+			lineHeight: 0, // Natural lines, as Line Services formats them: ParagraphNode applies LineHeight and the strategy.
+			LineStackingStrategy.MaxHeight,
 			textParagraphProperties.TextLineBounds,
 			textParagraphProperties.TextAlignment,
 			textParagraphProperties.TextWrapping,

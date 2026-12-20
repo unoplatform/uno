@@ -109,6 +109,11 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 			async Task WaitAndSnapshotValue(int millisecondsDelay)
 			{
 				await Task.Delay(millisecondsDelay);
+#if __SKIA__
+				// Sampled on a frame: a host that stops presenting for a while (a macOS agent once spent 7.5s on one
+				// present) holds the value still, which is not the freeze this test is after.
+				await UITestHelper.WaitForRender(timeoutMS: 30_000);
+#endif
 				values.Add(transform.X);
 			}
 
@@ -116,7 +121,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Skia)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_RepeatForever_ShouldLoop() // Flaky - #9080
 		{
 			async Task Do()
@@ -291,7 +296,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Media_Animation
 
 		[TestMethod]
 		[CombinatorialData]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_OverridingFillingValue_WithLocalValue(bool skipToFill)
 		{
 			var translate = new TranslateTransform();

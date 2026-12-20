@@ -9,7 +9,7 @@ using CollectionExtensions = Uno.Extensions.CollectionExtensions;
 
 namespace UITests.Windows_UI_Xaml.Performance
 {
-	[Sample("Performance", IsManualTest = true, Description = "Try different column counts and make sure that the frame time (right value) in the FPS indicator stays low. Make sure to test on different DPIs.")]
+	[Sample("Performance", IsManualTest = true, Description = "Try different column counts and make sure that the frame time (right value) in the FPS indicator stays low. Make sure to test on different DPIs.", IgnoreInSnapshotTests = true)]
 	public sealed partial class Performance_ManyImages : Page
 	{
 		public Performance_ManyImages()

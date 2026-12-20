@@ -413,6 +413,24 @@ The `MauiEmbedding` Uno Feature used to select the native embedding of MAUI cont
 
 To fix this, if the project relies on the native embedding of Uno.Extensions, replace `MauiEmbedding` with `MauiNativeEmbedding` in `UnoFeatures`. If it intends to use `Uno.Maui.Embedding`, remove the `Uno.Extensions.Maui` package references. On the Android, iOS, Mac Catalyst and Windows App SDK targets, an app that keeps these targets but does not need MAUI views on them can add `UNOB0036` to `NoWarn`.
 
+### UNOB0037: UnoWebGpuNative has an unknown value
+
+The `UnoWebGpuNative` property selects the WebGPU library that an app using the `WebGpu` Uno Feature ships on native targets: `Dawn`, the default, or `WgpuNative`. The build reports this error when the property is set to any other value, rather than silently falling back to one of them.
+
+To fix this, set `UnoWebGpuNative` to `Dawn` or `WgpuNative`, or remove it to use Dawn. See [Choosing the WebGPU library](xref:uno.features.renderer.webgpu#choosing-the-webgpu-library).
+
+### UNOB0038: WebAssembly multithreading does not work on this target framework yet
+
+The `WasmMultithreading` Uno Feature enables [WebAssembly multithreading](xref:Uno.Features.WasmMultithreading) by setting `WasmEnableThreads` for the app. Multithreading is supported on `net10.0-browserwasm` only for now, and does not work on `net11.0-browserwasm`. The build reports this warning when an app lists the feature and builds for another `browserwasm` target framework: the Uno.Sdk still enables multithreading there, so the app builds, but it is not expected to run.
+
+To fix this, target `net10.0-browserwasm`. An app that also builds for `net11.0-browserwasm` can build that target single-threaded instead:
+
+```xml
+<PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-browserwasm'">
+  <WasmEnableThreads>false</WasmEnableThreads>
+</PropertyGroup>
+```
+
 ## Compiler Errors
 
 ### UNO0001

@@ -14,20 +14,8 @@ public partial class RadioMenuFlyoutItem : global::Microsoft.UI.Xaml.Controls.Me
 	// Skipping already declared property IsChecked
 	// Skipping already declared method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.RadioMenuFlyoutItem()
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.RadioMenuFlyoutItem()
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static void SetAreCheckStatesEnabled(global::Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem @object, bool value)
-	{
-		@object.SetValue(AreCheckStatesEnabledProperty, global::Uno.UI.Helpers.Boxes.Boxer.Box(value));
-	}
-#endif
-#if __SKIA__
-	[global::Uno.NotImplemented("__SKIA__")]
-	public static bool GetAreCheckStatesEnabled(global::Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem @object)
-	{
-		return (bool)@object.GetValue(AreCheckStatesEnabledProperty);
-	}
-#endif
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.SetAreCheckStatesEnabled(Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem, bool)
+	// Skipping already declared method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.GetAreCheckStatesEnabled(Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem)
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.AreCheckStatesEnabledProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.GroupNameProperty.get
 	// Forced skipping of method Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem.IsCheckedProperty.get

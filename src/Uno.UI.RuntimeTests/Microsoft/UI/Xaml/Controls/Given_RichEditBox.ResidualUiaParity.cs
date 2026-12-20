@@ -12,7 +12,7 @@ public partial class Given_RichEditBox
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Native_Automation_Text_Pattern_Is_Requested_Managed_Projection_Is_Null()
 	{
 		var editor = new RichEditBox();

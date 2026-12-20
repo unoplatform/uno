@@ -322,7 +322,7 @@ public partial class SplitView : Control
 		_lightDismissLayer = GetTemplateChild("LightDismissLayer") as UIElement;
 
 		// TODO Uno: SplitViewPaneAutomationPeer and SplitViewLightDismissAutomationPeer are not assigned to the
-		// PaneRoot and LightDismissLayer parts, and drag-and-drop pass-through is not set on the light dismiss layer.
+		// PaneRoot and LightDismissLayer parts.
 
 		RegisterEventHandlers();
 		UpdateTemplateSettings();
@@ -660,6 +660,17 @@ public partial class SplitView : Control
 			// light-dismissible pane, and the compact-mode gamepad navigation between pane and content are not ported.
 		}
 	}
+
+	/// <summary>
+	/// Whether the element is a SplitView's light-dismiss layer, which lets drags through
+	/// (WinUI sets AllowsDragAndDropPassThrough on it in SplitView::OnApplyTemplate).
+	/// </summary>
+	/// <remarks>
+	/// WinUI keeps that as a flag on every UIElement, but only SplitView sets it. Asking SplitView here
+	/// gives the same result without a field on UIElement.
+	/// </remarks>
+	internal static bool IsLightDismissLayer(UIElement element)
+		=> element.GetTemplatedParent() is SplitView splitView && splitView._lightDismissLayer == element;
 
 	private void OnLightDismissLayerPointerReleased(object sender, PointerRoutedEventArgs args)
 	{
