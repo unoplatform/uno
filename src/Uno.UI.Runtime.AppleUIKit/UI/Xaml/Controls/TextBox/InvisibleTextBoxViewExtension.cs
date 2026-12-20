@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Foundation;
@@ -19,6 +20,7 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 {
 	private readonly TextBoxView _owner;
 	private readonly InvisibleTextBoxLoupe _loupe = new();
+	private readonly List<NativeTextEdit> _nativeEdits = new();
 	private UIView? _latestNativeView;
 	private IInvisibleTextBoxView? _textBoxView;
 	private XamlRoot? _textBoxViewRoot;
@@ -152,6 +154,7 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 			// before conversion) which looks like a single newline.
 			// cf. https://github.com/unoplatform/uno-private/issues/965
 			text = text.Replace('\r', '\n');
+			_nativeEdits.Clear();
 			_textBoxView.SetTextNative(text);
 		}
 	}
@@ -384,12 +387,28 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		return core.ProcessCaretDragGesture(phase, cumulativeOffset);
 	}
 
-	internal void ProcessNativeTextInput(IInvisibleTextBoxView source, string? text)
+	/// <summary>
+	/// Keeps an edit the native view is about to make, until it reports the text the edit leads to.
+	/// </summary>
+	internal void OnNativeEdit(string? nativeText, NSRange range, string replacementString)
+	{
+		var text = nativeText ?? string.Empty;
+		if (range.Location >= 0 && range.Length >= 0 && range.Location + range.Length <= text.Length)
+		{
+			_nativeEdits.Add(new NativeTextEdit((int)range.Location, text.Substring((int)range.Location, (int)range.Length), replacementString));
+		}
+	}
+
+	internal void ProcessNativeTextInput(IInvisibleTextBoxView source, string? text, bool isTextEdit)
 	{
 		if (!ReferenceEquals(_textBoxView, source))
 		{
 			return;
 		}
+
+		// Without a known edit, the host compares the texts.
+		IReadOnlyList<NativeTextEdit>? edits = !isTextEdit ? [] : _nativeEdits.Count > 0 ? _nativeEdits.ToArray() : null;
+		_nativeEdits.Clear();
 
 		// During IME composition, text updates are managed by the shared
 		// TextBox.skia.cs composition handlers via IImeTextBoxExtension events.
@@ -402,7 +421,7 @@ internal class InvisibleTextBoxViewExtension : IOverlayTextBoxViewExtension, INa
 		if (ImeHost is { } host)
 		{
 			var newSelectionStart = GetSelectionStart();
-			host.UpdateTextFromNative(text ?? string.Empty, newSelectionStart, 0);
+			host.UpdateTextFromNative(text ?? string.Empty, newSelectionStart, 0, edits);
 			if (text != host.Text)
 			{
 				SetText(host.Text);

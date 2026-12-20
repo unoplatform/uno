@@ -1,5 +1,6 @@
 ﻿#nullable enable
 using System;
+using System.Collections.Generic;
 using Windows.Foundation;
 using Microsoft.UI.Xaml.Input;
 using Uno.UI.Xaml.Controls.Extensions;
@@ -72,8 +73,9 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 
 	CharacterCasing IImeSessionHost.CharacterCasing => CharacterCasing;
 
-	void IImeSessionHost.UpdateTextFromNative(string text, int selectionStart, int selectionLength)
+	void IImeSessionHost.UpdateTextFromNative(string text, int selectionStart, int selectionLength, IReadOnlyList<NativeTextEdit>? edits)
 	{
+		text = ApplyCasingToNativeEdit(text, selectionStart, selectionLength, edits);
 		if (IsNativeEchoOfCurrentSelection(selectionStart, selectionLength)
 			&& IsNativeEchoOfCurrentText(text))
 		{
@@ -121,8 +123,7 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 
 		for (var i = 0; i < current.Length; i++)
 		{
-			var c = current[i] == '\r' ? '\n' : current[i];
-			if (c != text[i])
+			if (current[i] != text[i] && !(current[i] == '\r' && text[i] == '\n'))
 			{
 				return false;
 			}
@@ -269,6 +270,7 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		}
 		else
 		{
+			committedText = CharacterCasing.Apply(committedText);
 			var combinedText = committedText + compositionText;
 			var combinedCursorPosition = cursorPosition >= 0
 				? committedText.Length + Math.Min(cursorPosition, compositionText.Length)
@@ -304,7 +306,8 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		TrySetCurrentlyTyping(true);
 		var startIndex = _compositionStartIndex;
 		var committedLength = committedText.Length;
-		if (textAlreadyApplied ? _wasPlatformSyncRefused : !ReplaceCompositionText(committedText))
+		var refused = textAlreadyApplied ? _wasPlatformSyncRefused : !ReplaceCompositionText(CharacterCasing.Apply(committedText));
+		if (refused)
 		{
 			// A refused commit leaves the composition text that was already there, so report that range.
 			startIndex = Math.Min(startIndex, Text.Length);
@@ -317,8 +320,50 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		_compositionStartIndex = 0;
 		_compositionResolvedLength = 0;
 
+		if (textAlreadyApplied)
+		{
+			ResyncPlatformTextAfterComposition();
+		}
+		else if (refused)
+		{
+			CaseCompositionTextLeft(startIndex, committedLength);
+		}
+
 		_host.RaiseTextCompositionEnded(new TextCompositionEndedEventArgs(startIndex, committedLength));
 		InvalidateTextBoxRender();
+	}
+
+	/// <summary>
+	/// Gives the platform the cased text of a composition it applied, once the composition is over: while it went on, the
+	/// platform kept the text as its IME gave it.
+	/// </summary>
+	/// <remarks>
+	/// Waits for the platform to end its own edit (Android raises the composition's end from its editable's change
+	/// notification). If the next composition has started by then, the platform keeps its text until that one ends.
+	/// </remarks>
+	private void ResyncPlatformTextAfterComposition()
+	{
+		if (CharacterCasing != CharacterCasing.Normal)
+		{
+			DispatcherQueue.TryEnqueue(() => ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.TextAndSelection));
+		}
+	}
+
+	// Composition text that stays when its composition ends is entered text. The selection stays as it is.
+	private void CaseCompositionTextLeft(int startIndex, int length)
+	{
+		var text = Text;
+		if (length > 0
+			&& startIndex + length <= text.Length
+			&& CharacterCasing.Apply(text, startIndex, length) is var cased
+			&& !ReferenceEquals(cased, text))
+		{
+			TrySetCurrentlyTyping(true);
+			_pendingSelection = _selection.selectionEndsAtTheStart
+				? (_selection.start + _selection.length, -_selection.length)
+				: (_selection.start, _selection.length);
+			ProcessTextInputKeepingHistory(cased);
+		}
 	}
 
 	void IImeSessionHost.OnImeCompositionCanceled(bool textAlreadyApplied)
@@ -359,11 +404,22 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 		// The composition text was already inserted via ProcessTextInput during OnImeCompositionUpdated.
 		var startIndex = _compositionStartIndex;
 		var length = _compositionLength;
+		var appliedByPlatform = _compositionAppliedByPlatform;
 		_isComposing = false;
 		_compositionAppliedByPlatform = false;
 		_compositionLength = 0;
 		_compositionStartIndex = 0;
 		_compositionResolvedLength = 0;
+
+		// Text the platform applied was cased as it came.
+		if (appliedByPlatform)
+		{
+			ResyncPlatformTextAfterComposition();
+		}
+		else
+		{
+			CaseCompositionTextLeft(startIndex, length);
+		}
 
 		_host.RaiseTextCompositionEnded(new TextCompositionEndedEventArgs(startIndex, length));
 		InvalidateTextBoxRender();
@@ -457,6 +513,12 @@ internal sealed partial class TextBoxCore : IImeSessionHost
 			return;
 		}
 
+		EndCompositionAndRestartSession();
+	}
+
+	// The platform drops its composition and takes the TextBox's text.
+	private void EndCompositionAndRestartSession()
+	{
 		var startIndex = _compositionStartIndex;
 		var length = _compositionLength;
 		_isComposing = false;

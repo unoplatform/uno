@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices.JavaScript;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
@@ -86,8 +87,10 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 		}
 	}
 
+	// The edit replaced removedText at editStart with insertedLength characters of text. removedText is null when the input only
+	// reports its value again.
 	[JSExport]
-	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength) => RunSyncingFromNative(() =>
+	private static void OnInputTextChanged(string text, int selectionStart, int selectionLength, int editStart, string? removedText, int insertedLength, bool isComposing) => RunSyncingFromNative(() =>
 	{
 		var xamlRoot = WebAssemblyWindowWrapper.Instance.XamlRoot;
 		// We are expecting this to be called only when the TextBox is focused, as it's the result of an interaction with the native HTML input.
@@ -96,7 +99,18 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			case ITextBoxHost { Core: { } core }:
 				// A multi-line TextBox's textarea breaks lines with \n where the TextBox uses \r: a text differing only
 				// by them is not an edit of the TextBox's own, which it would echo back and revert the caret for.
-				core.ApplyNativeInput(text.Replace('\n', '\r'), selectionStart, selectionLength);
+				text = text.Replace('\n', '\r');
+				// Only casing reads the edit. One that doesn't fit the text is left out, so the TextBox compares the texts.
+				IReadOnlyList<NativeTextEdit>? edits = null;
+				if (core.CharacterCasing != CharacterCasing.Normal)
+				{
+					edits = removedText is null ? []
+						: editStart >= 0 && insertedLength >= 0 && editStart <= text.Length - insertedLength
+							? [new NativeTextEdit(editStart, removedText.Replace('\n', '\r'), text.Substring(editStart, insertedLength), isComposing)]
+							: null;
+				}
+
+				core.ApplyNativeInput(text, selectionStart, selectionLength, edits);
 				break;
 			case RichEditBox richEditBox:
 				richEditBox.UpdateTextFromNative(text, selectionStart, selectionLength);
@@ -105,7 +119,7 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 	});
 
 	[JSExport]
-	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int generation)
+	private static Task OnInputTextChangedAsync(string text, int selectionStart, int selectionLength, int editStart, string? removedText, int insertedLength, bool isComposing, int generation)
 	{
 		// Queued by the browser thread: if the TextBox has written to the input since, the input's state is what counts.
 		var state = NativeMethods.GetSelectionState();
@@ -114,9 +128,10 @@ internal partial class BrowserInvisibleTextBoxViewExtension : IOverlayTextBoxVie
 			text = NativeMethods.GetValue();
 			selectionStart = state[1];
 			selectionLength = state[2];
+			removedText = null;
 		}
 
-		OnInputTextChanged(text, selectionStart, selectionLength);
+		OnInputTextChanged(text, selectionStart, selectionLength, editStart, removedText, insertedLength, isComposing);
 
 		return Task.CompletedTask;
 	}

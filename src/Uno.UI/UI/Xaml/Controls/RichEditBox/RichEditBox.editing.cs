@@ -770,20 +770,7 @@ namespace Microsoft.UI.Xaml.Controls
 		/// Applies the control's <see cref="CharacterCasing"/> to newly entered text (typed or pasted).
 		/// Only the incoming text is coerced — existing content is never re-cased — matching WinUI.
 		/// </summary>
-		internal string CoerceCasing(string value)
-		{
-			if (value.Length == 0)
-			{
-				return value;
-			}
-
-			return CharacterCasing switch
-			{
-				CharacterCasing.Upper => value.ToUpper(global::System.Globalization.CultureInfo.CurrentCulture),
-				CharacterCasing.Lower => value.ToLower(global::System.Globalization.CultureInfo.CurrentCulture),
-				_ => value,
-			};
-		}
+		internal string CoerceCasing(string value) => CharacterCasing.Apply(value);
 
 		/// <summary>
 		/// Clamps <paramref name="insert"/> so replacing the [<paramref name="start"/>,<paramref name="end"/>)

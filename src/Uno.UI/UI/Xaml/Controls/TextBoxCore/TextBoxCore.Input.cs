@@ -69,6 +69,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	private bool _currentlyTyping;
 	private bool _suppressCurrentlyTyping;
 	private bool _isApplyingNativeInput;
+	private IReadOnlyList<NativeTextEdit> _nativeEdits;
 	private SelectionDetails _selectionWhenTypingStarted;
 	private string _textWhenTypingStarted;
 	// Whether the open typing run has changed the text; a run whose keys were all refused or cancelled is no undo step.
@@ -128,9 +129,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 	// An edit the platform's input field already applied, with the caret it left there. Like a key the TextBox handles,
 	// it extends the current typing run: its own caret move doesn't end the run, so undo takes back the whole of it.
-	internal void ApplyNativeInput(string text, int selectionStart, int selectionLength)
+	// For edits, see IImeSessionHost.UpdateTextFromNative.
+	internal void ApplyNativeInput(string text, int selectionStart, int selectionLength, IReadOnlyList<NativeTextEdit> edits = null)
 	{
 		_isApplyingNativeInput = true;
+		_nativeEdits = edits;
 		try
 		{
 			// Pending so the text change itself lands the caret here instead of passing through 0.
@@ -150,6 +153,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		finally
 		{
 			_isApplyingNativeInput = false;
+			_nativeEdits = null;
 		}
 	}
 
@@ -170,7 +174,11 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		_clearHistoryOnTextChanged = false;
 		try
 		{
-			var text = ProcessTextInput(newText, out applied);
+			// The browser's input reports no caret here: ApplyNativeInput left the one it reported as the pending selection.
+			var (start, length) = _isApplyingNativeInput && _pendingSelection is { } pending
+				? pending
+				: (selectionStart, selectionLength);
+			var text = ProcessTextInput(ApplyCasingToNativeEdit(newText, start, length, _nativeEdits), out applied);
 			if (startsTypingRun && text == textBefore)
 			{
 				// A refused edit (MaxLength, BeforeTextChanging) isn't typing: its run would record an undo step that
@@ -184,6 +192,107 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		{
 			_clearHistoryOnTextChanged = clearHistoryOnTextChanged;
 		}
+	}
+
+	/// <summary>
+	/// Applies <see cref="CharacterCasing"/> to what a platform's input field changed, and keeps the rest of <see cref="Text"/>
+	/// as it is: the field's copy can still hold what the user entered with the case it was entered in. The caller then gives
+	/// the field the cased text back.
+	/// </summary>
+	/// <param name="selectionStart">Where the field's selection starts. A collapsed one is the end of the inserted text.</param>
+	/// <param name="selectionLength">The length of the field's selection.</param>
+	/// <param name="edits">What the field changed, as <see cref="IImeSessionHost.UpdateTextFromNative"/> gets it.</param>
+	private string ApplyCasingToNativeEdit(string newText, int selectionStart, int selectionLength, IReadOnlyList<NativeTextEdit> edits)
+	{
+		if (CharacterCasing == CharacterCasing.Normal)
+		{
+			return newText;
+		}
+
+		// A range the field selected after its edit doesn't tell where the inserted text ends.
+		var caret = selectionLength == 0 ? selectionStart : -1;
+		return edits is not null
+			&& ReplayNativeEdits(edits, caret) is { } text
+			&& CharacterCasingExtensions.EqualsIgnoringCase(newText, text)
+				? text
+				: ApplyCasingToUnknownEdit(newText, caret);
+	}
+
+	/// <summary>
+	/// Makes the platform's edits in <see cref="Text"/>, with <see cref="CharacterCasing"/> applied to what the user entered.
+	/// </summary>
+	/// <returns>Null when an edit is outside the text: the platform's copy wasn't the TextBox's text.</returns>
+	private string ReplayNativeEdits(IReadOnlyList<NativeTextEdit> edits, int caret)
+	{
+		var text = Text;
+		for (var i = 0; i < edits.Count; i++)
+		{
+			var edit = edits[i];
+			if (edit.Start < 0 || edit.Start + edit.RemovedText.Length > text.Length)
+			{
+				return null;
+			}
+
+			// The selection and the caret are the ones before the first edit and after the last.
+			var replacesSelection = i == 0
+				&& _selection.length > 0
+				&& (_selection.start, _selection.length) == (edit.Start, edit.RemovedText.Length);
+			var (start, removedLength, insertedLength) = edit.GetEnteredPart(
+				i == edits.Count - 1 && caret >= 0 ? caret - edit.Start : -1,
+				replacesSelection);
+			text = string.Concat(
+				text.AsSpan(0, edit.Start + start),
+				edit.InsertedText.AsSpan(start, insertedLength),
+				text.AsSpan(edit.Start + start + removedLength));
+			text = CharacterCasing.Apply(text, edit.Start + start, insertedLength);
+		}
+
+		return text;
+	}
+
+	/// <summary>
+	/// Applies <see cref="CharacterCasing"/> where <paramref name="newText"/> differs from <see cref="Text"/>.
+	/// </summary>
+	/// <param name="caret">The end of the inserted text, or -1 when it isn't known.</param>
+	/// <remarks>
+	/// The edit is read first as the field replacing the TextBox's selection with what ends at the caret, which is how typing
+	/// arrives; when the texts don't fit that, it is the part where they differ, and the caret tells where a character went when
+	/// the text around it repeats it (typing "b" into "Ab" after the "A" cases that "b").
+	/// </remarks>
+	private string ApplyCasingToUnknownEdit(string newText, int caret)
+	{
+		var oldText = Text;
+		var maxPrefix = CharacterCasingExtensions.GetMatchingPrefixLength(newText, oldText, CharacterCasing);
+		var maxSuffix = CharacterCasingExtensions.GetMatchingSuffixLength(newText, oldText, CharacterCasing);
+		var (replacedStart, replacedEnd) = (_selection.start, _selection.start + _selection.length);
+		if (replacedEnd <= oldText.Length
+			&& caret >= replacedStart
+			&& newText.Length - caret == oldText.Length - replacedEnd
+			&& replacedStart <= maxPrefix
+			&& oldText.Length - replacedEnd <= maxSuffix)
+		{
+			return ReplaceWithCasedInput(oldText, replacedStart, replacedEnd, newText, caret);
+		}
+
+		var (start, end) = NativeTextEdit.FindDifference(oldText.Length, newText.Length, maxPrefix, maxSuffix, caret);
+		return ReplaceWithCasedInput(oldText, start, oldText.Length - (newText.Length - end), newText, end);
+	}
+
+	/// <summary>
+	/// <paramref name="oldText"/> with its <paramref name="oldStart"/>..<paramref name="oldEnd"/> range replaced by the cased
+	/// <paramref name="newText"/> range from <paramref name="oldStart"/> to <paramref name="newEnd"/>.
+	/// </summary>
+	/// <returns><paramref name="newText"/> itself when it is already that text.</returns>
+	private string ReplaceWithCasedInput(string oldText, int oldStart, int oldEnd, string newText, int newEnd)
+	{
+		var cased = CharacterCasing.Apply(newText, oldStart, newEnd - oldStart);
+		if (newText.AsSpan(0, oldStart).SequenceEqual(oldText.AsSpan(0, oldStart))
+			&& newText.AsSpan(newEnd).SequenceEqual(oldText.AsSpan(oldEnd)))
+		{
+			return cased;
+		}
+
+		return string.Concat(oldText.AsSpan(0, oldStart), cased.AsSpan(oldStart, newEnd - oldStart), oldText.AsSpan(oldEnd));
 	}
 
 	bool ITextBoxViewHost.IsComposing => IsComposing;
@@ -374,6 +483,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 
 		TrySetCurrentlyTyping(false);
 
+		suggestion = CharacterCasing.Apply(suggestion);
 		var oldText = Text;
 		var newText = string.Concat(oldText.AsSpan(0, replaceStart), suggestion, oldText.AsSpan(replaceEnd));
 		var caret = replaceStart + suggestion.Length;
@@ -493,6 +603,20 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 	{
 		TextBoxView?.UpdateProperties();
 		ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.TextPrediction);
+	}
+
+	// Only the keyboard's hint follows: the text already there keeps its case, as on WinUI.
+	partial void OnTextCharacterCasingChangedPartial(CharacterCasing newValue)
+	{
+		// With Normal casing the TextBox takes the platform's text as it is, and during a composition the platform still
+		// holds what was cased as its IME gave it.
+		if (newValue == CharacterCasing.Normal && _isComposing && _compositionAppliedByPlatform)
+		{
+			EndCompositionAndRestartSession();
+		}
+
+		TextBoxView?.UpdateProperties();
+		ImeSessionCoordinator.UpdateSession(this, ImeSessionUpdate.CharacterCasing);
 	}
 
 	partial void OnMaxLengthChangedPartial(int newValue) => TextBoxView?.UpdateMaxLength();
@@ -1265,6 +1389,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 		var end = Math.Max(selectionStart, selectionStart + selectionLength);
 		var character = e.Character;
 		text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in character), text.AsSpan(end));
+		text = CharacterCasing.Apply(text, start, 1);
 
 		_pendingSelection = (start + 1, 0);
 		ProcessTextInputKeepingHistory(text);
@@ -1437,6 +1562,7 @@ internal sealed partial class TextBoxCore : ITextSelectionGripperHost, ITextBoxV
 					}
 
 					text = string.Concat(text.AsSpan(0, start), new ReadOnlySpan<char>(in key), text.AsSpan(end));
+					text = CharacterCasing.Apply(text, start, 1);
 					selectionStart = start + 1;
 					selectionLength = 0;
 					break;

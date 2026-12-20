@@ -19,6 +19,7 @@ internal enum ImeSessionUpdate
 	TextAndSelection = 8,
 	AcceptsReturn = 16,
 	SpellCheck = 32,
+	CharacterCasing = 64,
 }
 
 internal sealed class ImeCandidateWindowBoundsChangedEventArgs : EventArgs

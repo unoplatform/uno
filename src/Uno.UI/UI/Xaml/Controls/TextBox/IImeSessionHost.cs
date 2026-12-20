@@ -1,5 +1,6 @@
 #nullable enable
 
+using System.Collections.Generic;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
@@ -67,7 +68,10 @@ namespace Microsoft.UI.Xaml.Controls
 		CharacterCasing CharacterCasing { get; }
 
 		/// <summary>Applies text and selection produced by a platform input connection.</summary>
-		void UpdateTextFromNative(string text, int selectionStart, int selectionLength);
+		/// <param name="edits">The edits that led to <paramref name="text"/>, in the order they were made. Empty when the
+		/// platform only reports its state, such as after a selection change or when editing ends. Null when the platform
+		/// doesn't tell, so the host can only compare the texts.</param>
+		void UpdateTextFromNative(string text, int selectionStart, int selectionLength, IReadOnlyList<NativeTextEdit>? edits = null);
 
 		/// <summary>Applies a selection-only update produced by a platform input connection.</summary>
 		void SelectFromNative(int selectionStart, int selectionLength);

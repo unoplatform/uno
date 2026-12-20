@@ -58,7 +58,13 @@ internal partial class SinglelineInvisibleTextBoxDelegate : UITextFieldDelegate
 			//}
 
 			// Typing and pasting go in only when they fit; deleting and putting the TextBox's own text back always do.
-			return InvisibleTextBoxViewExtension.IsAllowedByMaxLength(host, textBoxView.Text, range, replacementString);
+			if (!InvisibleTextBoxViewExtension.IsAllowedByMaxLength(host, textBoxView.Text, range, replacementString))
+			{
+				return false;
+			}
+
+			textBoxView.TextBoxViewExtension?.OnNativeEdit(textBoxView.Text, range, replacementString);
+			return true;
 		}
 
 		return true;
