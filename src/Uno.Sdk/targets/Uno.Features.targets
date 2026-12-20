@@ -22,6 +22,7 @@
 		<_UnoLibrarySkiaRendererIgnored Condition="'$(IsUnoHead)' != 'true' And $(UnoFeatures.Contains(';skiarenderer;'))">true</_UnoLibrarySkiaRendererIgnored>
 		<_UnoSkiaOffOnWinAppSdk Condition="$(TargetFramework.Contains('windows10')) And '$(UnoEnableSkiaOnWinAppSdk)' != 'true'">true</_UnoSkiaOffOnWinAppSdk>
 		<_UnoSkiaListedButOffOnWinAppSdk Condition="'$(_UnoSkiaOffOnWinAppSdk)' == 'true' And $(UnoFeatures.Contains(';skia;'))">true</_UnoSkiaListedButOffOnWinAppSdk>
+		<_UnoSkiaListedButOffOnWinAppSdk Condition="'$(_UnoSkiaOffOnWinAppSdk)' == 'true' And '$(IsUnoHead)' == 'true' And $(UnoFeatures.Contains(';skiarenderer;'))">true</_UnoSkiaListedButOffOnWinAppSdk>
 		<UnoFeatures Condition="'$(IsUnoHead)' == 'true' And '$(_UnoSkiaOffOnWinAppSdk)' != 'true'">$(UnoFeatures.Replace(';skiarenderer;', ';skia;'))</UnoFeatures>
 		<UnoFeatures>$(UnoFeatures.Replace(';skiarenderer;', ';'))</UnoFeatures>
 		<UnoFeatures Condition="'$(_UnoSkiaOffOnWinAppSdk)' == 'true'">$(UnoFeatures.Replace(';skia;', ';'))</UnoFeatures>

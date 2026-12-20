@@ -237,7 +237,6 @@ public class Given_UnoSdkRendererFeature
 	[DataRow("WinExe", "", false)]
 	[DataRow("WinExe", "WebGpu", false)]
 	[DataRow("Library", "SkiaRenderer", false)]
-	[DataRow("WinExe", "Skia", false)]
 	public void When_Compiling_Then_Skia_Being_Off_On_WinAppSdk_Is_Reported(string outputType, string features, bool expected)
 	{
 		var output = Compile(outputType, features, Windows, enableSkiaOnWinAppSdk: false);
@@ -250,6 +249,14 @@ public class Given_UnoSdkRendererFeature
 		{
 			output.Should().NotContain("UNOB0039");
 		}
+	}
+
+	[TestMethod]
+	public void When_Compiling_On_Uno_Target_Then_No_Unob0039_Is_Reported()
+	{
+		var output = Compile("WinExe", "Skia");
+
+		output.Should().NotContain("UNOB0039");
 	}
 
 	[TestMethod]
