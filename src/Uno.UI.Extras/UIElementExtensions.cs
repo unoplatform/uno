@@ -61,6 +61,13 @@ namespace Uno.UI.Xaml
 			if (element is UIElement uiElement)
 			{
 				var visual = uiElement.Visual;
+				// Only a positive elevation casts a shadow, as on Windows (also false for NaN).
+				if (!(elevation > 0))
+				{
+					visual.ShadowState = null;
+					return;
+				}
+
 				const float x = 0.28f;
 				const float y = 0.92f * 0.5f;
 				const float blur = 0.18f;

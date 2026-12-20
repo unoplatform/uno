@@ -600,7 +600,22 @@ public partial class Visual : global::Microsoft.UI.Composition.CompositionObject
 		}
 	}
 
-	internal ShadowState? ShadowState { get; set; }
+	private ShadowState? _shadowState;
+
+	internal ShadowState? ShadowState
+	{
+		get => _shadowState;
+		set
+		{
+			if (_shadowState != value)
+			{
+				_shadowState = value;
+
+				// A shadow paints outside the content that casts it: only a repaint damages the area of the previous one.
+				Compositor.InvalidateRender(this);
+			}
+		}
+	}
 
 
 	partial void OnOffsetChanged(Vector3 value)
