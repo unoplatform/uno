@@ -406,6 +406,45 @@ namespace Uno.UI.RuntimeTests.Tests
 		}
 
 		[TestMethod]
+		[DataRow("ms-appx:///Uno.UI.RuntimeTests/Assets/Fonts/uno-fluentui-assets-runtimetest01.ttf", "uno-fluentui-assets-runtimetest01.ttf")]
+		[DataRow("ms-appx:///Assets/Asset With Spaces.svg", "Asset With Spaces.svg")]
+		[DataRow("ms-appx:///Assets/0_leading_number_asset.png", "0_leading_number_asset.png")]
+		public async Task When_Package_File_Name_Is_Encoded_In_Android_Package(string uri, string expectedName)
+		{
+			var file = await StorageFile.GetFileFromApplicationUriAsync(new Uri(uri));
+
+			Assert.AreEqual(expectedName, file.Name);
+#if HAS_UNO
+			// WinUI's DisplayName is the shell's display name, which may keep the extension.
+			Assert.AreEqual(Path.GetFileNameWithoutExtension(expectedName), file.DisplayName);
+#endif
+			Assert.AreEqual(Path.GetExtension(expectedName), file.FileType);
+			Assert.AreEqual(expectedName, Path.GetFileName(file.Path));
+
+			byte[] content;
+			using (var stream = await file.OpenStreamForReadAsync())
+			{
+				content = stream.ReadAllBytes();
+			}
+
+			Assert.IsTrue(content.Length > 0, "The package file has no content.");
+
+			var folder = await ApplicationData.Current.LocalFolder.CreateFolderAsync(Guid.NewGuid().ToString());
+			try
+			{
+				var copy = await file.CopyAsync(folder);
+				Assert.AreEqual(expectedName, copy.Name);
+
+				using var copyStream = await (await folder.GetFileAsync(expectedName)).OpenStreamForReadAsync();
+				CollectionAssert.AreEqual(content, copyStream.ReadAllBytes());
+			}
+			finally
+			{
+				await folder.DeleteAsync();
+			}
+		}
+
+		[TestMethod]
 		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task When_GetFileFromPath_With_Spaces_OpenAsync_Returns_Content()
 		{
