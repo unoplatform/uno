@@ -236,7 +236,7 @@ namespace Windows.UI.Input
 					_holdingState = HoldingState.Started;
 					if (_recognizer.SuppressesTapOnHold)
 					{
-						_heldPresses[Down.Pointer] = Down.Timestamp;
+						HeldPresses[Down.Pointer] = Down.Timestamp;
 					}
 
 					_recognizer.Holding?.Invoke(

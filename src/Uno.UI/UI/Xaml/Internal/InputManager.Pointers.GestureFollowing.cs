@@ -146,6 +146,9 @@ internal partial class InputManager
 
 		private void ForgetPressedGesture(PointerIdentifier pointer)
 		{
+			// Once the release or cancellation was dispatched to all the recognizers, nothing queries the press anymore.
+			GestureRecognizer.ForgetHeldPress(pointer);
+
 			if (_pressedGestures.Count != 0)
 			{
 				_pressedGestures.Remove(pointer);
