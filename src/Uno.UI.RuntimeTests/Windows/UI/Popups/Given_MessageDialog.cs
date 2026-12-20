@@ -123,6 +123,63 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Popups
 			Assert.AreEqual(AsyncStatus.Canceled, asyncOperation.Status);
 		}
 
+#if HAS_UNO
+		[TestMethod]
+		[RunsOnUIThread]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Escape_Pressed_Cancel_Command_Handles_It()
+		{
+			if (WindowHelper.IsXamlIsland)
+			{
+				// MessageDialog is not supported in Uno Islands.
+				return;
+			}
+
+			var messageDialog = new MessageDialog("When_Escape_Pressed_Cancel_Command_Handles_It");
+			messageDialog.Commands.Add(new UICommand("First"));
+			messageDialog.Commands.Add(new UICommand("Second"));
+			messageDialog.CancelCommandIndex = 1;
+
+#if HAS_UNO_WINUI
+			var handle = global::WinRT.Interop.WindowNative.GetWindowHandle(WindowHelper.CurrentTestWindow);
+			global::WinRT.Interop.InitializeWithWindow.Initialize(messageDialog, handle);
+#endif
+
+			var asyncOperation = messageDialog.ShowAsync();
+			MessageDialogContentDialog dialog = null;
+			await WindowHelper.WaitFor(() => (dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(WindowHelper.XamlRoot).Select(p => p.Child).OfType<MessageDialogContentDialog>().FirstOrDefault()) is not null);
+			var handled = new List<bool>();
+			dialog.AddHandler(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler((s, e) => handled.Add(e.Handled)), handledEventsToo: true);
+			await WindowHelper.WaitFor(() => Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(WindowHelper.XamlRoot) is DependencyObject focused && IsInside(focused, dialog));
+
+			var injector = Windows.UI.Input.Preview.Injection.InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+			injector.InjectKeyboardInput(new[]
+			{
+				new Windows.UI.Input.Preview.Injection.InjectedInputKeyboardInfo { VirtualKey = (ushort)Windows.System.VirtualKey.Escape },
+				new Windows.UI.Input.Preview.Injection.InjectedInputKeyboardInfo { VirtualKey = (ushort)Windows.System.VirtualKey.Escape, KeyOptions = Windows.UI.Input.Preview.Injection.InjectedInputKeyOptions.KeyUp },
+			});
+
+			var command = await asyncOperation;
+			Assert.AreEqual("Second", command.Label);
+			CollectionAssert.AreEqual(new[] { true }, handled);
+
+			static bool IsInside(DependencyObject element, DependencyObject ancestor)
+			{
+				for (var current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+				{
+					if (current == ancestor)
+					{
+						return true;
+					}
+				}
+
+				return false;
+			}
+		}
+#endif
+
 		private int GetNonMessageDialogPopupsCount()
 		{
 			var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(TestServices.WindowHelper.XamlRoot);

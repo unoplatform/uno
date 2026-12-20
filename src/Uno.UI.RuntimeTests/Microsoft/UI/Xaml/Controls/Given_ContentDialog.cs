@@ -930,6 +930,418 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		}
 #endif
 
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Hidden_Focus_Returns_To_Element_Focused_Before()
+		{
+			var other = new Button { Content = "Other" };
+			var before = new Button { Content = "Before" };
+			var panel = new StackPanel { Children = { other, before } };
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+
+			before.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitFor(() => ReferenceEquals(FocusManager.GetFocusedElement(panel.XamlRoot), before));
+
+			var SUT = new MyContentDialog
+			{
+				Title = "Dialog title",
+				Content = new Button { Content = "Inside" },
+				CloseButtonText = "Close",
+				XamlRoot = panel.XamlRoot,
+			};
+			var closed = false;
+			SUT.Closed += (s, e) => closed = true;
+
+			try
+			{
+				var showTask = SUT.ShowAsync().AsTask();
+				await WindowHelper.WaitFor(() => FocusManager.GetFocusedElement(panel.XamlRoot) is Button { Content: "Inside" });
+
+				SUT.Hide();
+				await WindowHelper.WaitFor(() => closed);
+				await WaitForResult(showTask);
+				await WindowHelper.WaitForIdle();
+
+				Assert.AreEqual(before, FocusManager.GetFocusedElement(panel.XamlRoot));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Hidden_From_The_Button_Command_Closes_Once()
+		{
+			var (_, SUT) = await SetupPopupDialog();
+			var events = new List<string>();
+			SUT.Closing += (s, e) => events.Add("Closing");
+			SUT.Closed += (s, e) => events.Add("Closed");
+			SUT.PrimaryButtonCommand = new HideCommand(SUT);
+			var showTask = await ShowAndWaitOpened(SUT);
+
+			try
+			{
+				await WindowHelper.WaitFor(() => SUT.PrimaryButton is { ActualHeight: > 0 });
+				((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(SUT.PrimaryButton)).Invoke();
+
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(showTask));
+				await WindowHelper.WaitForIdle();
+				CollectionAssert.AreEqual(new[] { "Closing", "Closed" }, events, string.Join(", ", events));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		private sealed class HideCommand(ContentDialog dialog) : System.Windows.Input.ICommand
+		{
+			event EventHandler System.Windows.Input.ICommand.CanExecuteChanged { add { } remove { } }
+
+			public bool CanExecute(object parameter) => true;
+
+			public void Execute(object parameter) => dialog.Hide();
+		}
+
+		private static async Task<(Grid panel, MyContentDialog dialog)> SetupPopupDialog()
+		{
+			var panel = new Grid();
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+			var dialog = new MyContentDialog { Title = "Dialog title", Content = new Button { Content = "Inside" }, PrimaryButtonText = "OK", CloseButtonText = "Close", XamlRoot = panel.XamlRoot };
+			return (panel, dialog);
+		}
+
+		private static async Task<Task<ContentDialogResult>> ShowAndWaitOpened(ContentDialog dialog)
+		{
+			var opened = false;
+			void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args) => opened = true;
+			dialog.Opened += OnOpened;
+			var task = dialog.ShowAsync().AsTask();
+			await WindowHelper.WaitFor(() => opened || task.IsCompleted);
+			dialog.Opened -= OnOpened;
+			Assert.IsFalse(task.IsCompleted, task.Exception?.ToString());
+			return task;
+		}
+
+#if HAS_UNO
+		[TestMethod]
+		public async Task When_In_Tree_And_Not_Shown_Does_Not_Handle_Back()
+		{
+			var SUT = new ContentDialog { Title = "Dialog title", CloseButtonText = "Close" };
+			var closeClicks = 0;
+			SUT.CloseButtonClick += (s, e) => closeClicks++;
+
+			var host = new Grid { Width = 300, Height = 200, Children = { SUT } };
+			WindowHelper.WindowContent = host;
+			await WindowHelper.WaitForLoaded(host);
+			await WindowHelper.WaitFor(() => SUT.IsLoaded);
+
+			var handled = await TestServices.Utilities.InjectBackButtonPress();
+
+			Assert.IsFalse(handled);
+			Assert.AreEqual(0, closeClicks);
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Hidden_With_Nothing_Focused_Focus_Returns_To_Element_Focused_Before()
+		{
+			var before = new Button { Content = "Before" };
+			var panel = new StackPanel { Children = { before } };
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+			before.Focus(FocusState.Programmatic);
+			await WindowHelper.WaitFor(() => ReferenceEquals(FocusManager.GetFocusedElement(panel.XamlRoot), before));
+
+			var SUT = new ContentDialog { Title = "Dialog title", Content = new Button { Content = "Inside" }, CloseButtonText = "Close", XamlRoot = panel.XamlRoot };
+			try
+			{
+				var showTask = SUT.ShowAsync().AsTask();
+				await WindowHelper.WaitFor(() => ReferenceEquals(FocusManager.GetFocusedElement(panel.XamlRoot), SUT.Content));
+
+				Uno.UI.Xaml.Core.VisualTree.GetFocusManagerForElement(SUT).ClearFocus();
+				Assert.IsNull(FocusManager.GetFocusedElement(panel.XamlRoot));
+
+				SUT.Hide();
+				await WaitForResult(showTask);
+				await WindowHelper.WaitForIdle();
+				Assert.AreSame(before, FocusManager.GetFocusedElement(panel.XamlRoot));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		// WinUI refuses ShowAsync from Closed (its operation is still set then).
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Shown_Again_From_Closed()
+		{
+			var panel = new Grid();
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+
+			var SUT = new MyContentDialog { Title = "Dialog title", Content = new Button { Content = "Inside" }, PrimaryButtonText = "OK", CloseButtonText = "Close", XamlRoot = panel.XamlRoot };
+			Task<ContentDialogResult> second = null;
+			void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+			{
+				SUT.Closed -= OnClosed;
+				second = SUT.ShowAsync().AsTask();
+			}
+
+			try
+			{
+				SUT.Closed += OnClosed;
+				var first = SUT.ShowAsync().AsTask();
+				await WindowHelper.WaitFor(() => SUT.BackgroundElement is { ActualHeight: > 0 });
+
+				SUT.Hide();
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(first));
+				await WindowHelper.WaitForIdle();
+				Assert.IsNotNull(second);
+				Assert.IsFalse(second.IsCompleted, $"the second show's task completed with the first show's result: {second.Status}");
+
+				await WindowHelper.WaitFor(() => SUT.BackgroundElement is { ActualHeight: > 0 });
+				((Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider)new ButtonAutomationPeer(SUT.PrimaryButton)).Invoke();
+				Assert.AreEqual(ContentDialogResult.Primary, await WaitForResult(second));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+#if !HAS_INPUT_INJECTOR
+		[Ignore("InputInjector is not supported on this platform.")]
+#endif
+		public async Task When_Escape_Or_Enter_Pressed_Handled_Only_When_The_Dialog_Acts()
+		{
+			var panel = new Grid();
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+			var injector = InputInjector.TryCreate() ?? throw new InvalidOperationException("Failed to init the InputInjector");
+
+			var textBox = new TextBox { Width = 120 };
+			var SUT = new MyContentDialog { Title = "Dialog title", Content = textBox, PrimaryButtonText = "OK", DefaultButton = ContentDialogButton.Primary, XamlRoot = panel.XamlRoot };
+			var keys = new List<string>();
+			SUT.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((s, e) => keys.Add($"{e.Key}:{e.Handled}")), handledEventsToo: true);
+			var closeClicks = 0;
+			SUT.CloseButtonClick += (s, e) => closeClicks++;
+
+			try
+			{
+				var showTask = SUT.ShowAsync().AsTask();
+				await WindowHelper.WaitFor(() => ReferenceEquals(FocusManager.GetFocusedElement(panel.XamlRoot), textBox));
+
+				// A disabled default button does nothing, and Enter goes on.
+				SUT.IsPrimaryButtonEnabled = false;
+				await WindowHelper.WaitForIdle();
+				PressKey(injector, Windows.System.VirtualKey.Enter);
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(showTask.IsCompleted);
+
+				// Without close button text, Escape hides the dialog without clicking the close button.
+				PressKey(injector, Windows.System.VirtualKey.Escape);
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(showTask));
+				Assert.AreEqual(0, closeClicks);
+				CollectionAssert.AreEqual(new[] { "Enter:False", "Escape:True" }, keys, string.Join(", ", keys));
+
+				keys.Clear();
+				SUT.IsPrimaryButtonEnabled = true;
+				showTask = SUT.ShowAsync().AsTask();
+				await WindowHelper.WaitFor(() => ReferenceEquals(FocusManager.GetFocusedElement(panel.XamlRoot), textBox));
+				PressKey(injector, Windows.System.VirtualKey.Enter);
+				Assert.AreEqual(ContentDialogResult.Primary, await WaitForResult(showTask));
+				CollectionAssert.AreEqual(new[] { "Enter:True" }, keys, string.Join(", ", keys));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Popup_Closed_While_Closing_Is_Cancelled_Then_Shown_Again()
+		{
+			var (panel, SUT) = await SetupPopupDialog();
+			var cancel = true;
+			SUT.Closing += (s, e) => e.Cancel = cancel;
+			try
+			{
+				var first = await ShowAndWaitOpened(SUT);
+
+				// A cancel keeps the dialog open as long as its popup is.
+				SUT.Hide();
+				await WindowHelper.WaitForIdle();
+				Assert.IsFalse(first.IsCompleted);
+
+				VisualTreeHelper.GetOpenPopupsForXamlRoot(panel.XamlRoot).Single(p => ReferenceEquals(p.Child, SUT)).IsOpen = false;
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(first));
+				Assert.IsFalse(await TestServices.Utilities.InjectBackButtonPress());
+
+				var second = await ShowAndWaitOpened(SUT);
+				cancel = false;
+				SUT.Hide();
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(second));
+			}
+			finally
+			{
+				cancel = false;
+				SUT.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Operation_Cancelled_From_Closed()
+		{
+			var (_, SUT) = await SetupPopupDialog();
+			var opened = false;
+			SUT.Opened += (s, e) => opened = true;
+			var operation = SUT.ShowAsync();
+			Exception exception = null;
+			var closed = 0;
+			SUT.Closed += (s, e) =>
+			{
+				closed++;
+				try
+				{
+					operation.Cancel();
+				}
+				catch (Exception ex)
+				{
+					exception = ex;
+				}
+			};
+			await WindowHelper.WaitFor(() => opened);
+
+			SUT.Hide();
+			await WindowHelper.WaitForIdle();
+
+			Assert.IsNull(exception, exception?.ToString());
+			Assert.AreEqual(1, closed);
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_First_Operation_Cancelled_After_Shown_Again()
+		{
+			var (_, SUT) = await SetupPopupDialog();
+			var opened = false;
+			SUT.Opened += (s, e) => opened = true;
+			var firstOperation = SUT.ShowAsync();
+			Task<ContentDialogResult> second = null;
+			void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
+			{
+				SUT.Closed -= OnClosed;
+				second = SUT.ShowAsync().AsTask();
+				firstOperation.Cancel();
+			}
+
+			try
+			{
+				await WindowHelper.WaitFor(() => opened);
+				SUT.Closed += OnClosed;
+				SUT.Hide();
+				await WindowHelper.WaitForIdle();
+
+				Assert.IsNotNull(second);
+				Assert.IsFalse(second.IsCompleted, $"cancelling the first operation ended the second one: {second.Status}");
+				SUT.Hide();
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(second));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Show_Fails_Then_Shown_Again()
+		{
+			var panel = new Grid();
+			WindowHelper.WindowContent = panel;
+			await WindowHelper.WaitForLoaded(panel);
+			var SUT = new ContentDialog { Title = "Dialog title", Content = new Button { Content = "Inside" }, CloseButtonText = "Close" };
+			var failed = SUT.ShowAsync().AsTask();
+			await WindowHelper.WaitFor(() => failed.IsCompleted, message: "ShowAsync without a XamlRoot never completed");
+			Assert.IsTrue(failed.IsFaulted);
+			Assert.IsFalse(await TestServices.Utilities.InjectBackButtonPress());
+
+			try
+			{
+				SUT.XamlRoot = panel.XamlRoot;
+				var showTask = await ShowAndWaitOpened(SUT);
+				SUT.Hide();
+				Assert.AreEqual(ContentDialogResult.None, await WaitForResult(showTask));
+			}
+			finally
+			{
+				SUT.Hide();
+			}
+		}
+
+		[TestMethod]
+		[RequiresFullWindow]
+		public async Task When_Closing_Or_Closed_Handler_Throws()
+		{
+			var (_, SUT) = await SetupPopupDialog();
+			var throwFromClosing = true;
+			var closedCount = 0;
+			ContentDialogClosingDeferral deferral = null;
+			SUT.Closing += (s, e) =>
+			{
+				if (throwFromClosing)
+				{
+					deferral = e.GetDeferral();
+					throw new NotSupportedException("Closing");
+				}
+			};
+			SUT.Closed += (s, e) =>
+			{
+				closedCount++;
+				throw new NotSupportedException("Closed");
+			};
+			var showTask = await ShowAndWaitOpened(SUT);
+
+			Assert.ThrowsExactly<NotSupportedException>(() => SUT.Hide());
+			Assert.IsFalse(showTask.IsCompleted);
+
+			// The dialog is still showing, and can still be hidden.
+			throwFromClosing = false;
+			Assert.ThrowsExactly<NotSupportedException>(() => SUT.Hide());
+			Assert.AreEqual(ContentDialogResult.None, await WaitForResult(showTask));
+			Assert.IsFalse(await TestServices.Utilities.InjectBackButtonPress());
+
+			// The deferral of the close that failed doesn't close it again.
+			deferral.Complete();
+			await WindowHelper.WaitForIdle();
+			Assert.AreEqual(1, closedCount);
+		}
+
+		private static void PressKey(InputInjector injector, Windows.System.VirtualKey key)
+			=> injector.InjectKeyboardInput(new[]
+			{
+				new InjectedInputKeyboardInfo { VirtualKey = (ushort)key },
+				new InjectedInputKeyboardInfo { VirtualKey = (ushort)key, KeyOptions = InjectedInputKeyOptions.KeyUp },
+			});
+#endif
+
+		private static async Task<ContentDialogResult> WaitForResult(Task<ContentDialogResult> showTask)
+		{
+			await WindowHelper.WaitFor(() => showTask.IsCompleted, timeoutMS: 3000, message: "ShowAsync never completed");
+			return await showTask;
+		}
+
 		private void SetXamlRootForIslandsOrWinUI(ContentDialog dialog)
 		{
 #if !HAS_UNO_WINUI

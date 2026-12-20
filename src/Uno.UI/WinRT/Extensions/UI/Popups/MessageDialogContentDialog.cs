@@ -104,6 +104,7 @@ internal partial class MessageDialogContentDialog : ContentDialog
 					contentDialogResult = (ContentDialogResult)(_messageDialog.CancelCommandIndex + 1);
 				}
 				Hide(contentDialogResult);
+				e.Handled = true;
 			}
 		}
 	}

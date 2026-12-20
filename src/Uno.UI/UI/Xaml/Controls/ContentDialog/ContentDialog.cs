@@ -1,6 +1,8 @@
 ﻿#pragma warning disable 67
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 using Uno.Client;
@@ -11,6 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
 using Uno.UI.DataBinding;
+using Uno.UI.Extensions;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Windows.UI.ViewManagement;
 using Windows.UI.Core;
@@ -32,6 +35,12 @@ namespace Microsoft.UI.Xaml.Controls
 
 		private bool _hiding;
 		private bool _templateApplied;
+		private bool _isBackButtonListener;
+		private FocusBeforeShow _focusBeforeShow;
+		private bool _isFocusBeforeShowFinal;
+
+		// The click whose handlers or deferral haven't finished. Each show starts without one, as WinUI's per-show deferral manager.
+		private ContentDialogButtonClickEventArgs _pendingButtonClick;
 
 		private Border m_tpBackgroundElementPart;
 		private Border m_tpButton1HostPart;
@@ -66,7 +75,7 @@ namespace Microsoft.UI.Xaml.Controls
 			{
 				if (thisRef.Target is ContentDialog that)
 				{
-					that.SetDialogFocus();
+					that.SetInitialFocus();
 
 					that.Opened?.Invoke(that, new ContentDialogOpenedEventArgs());
 					that.UpdateVisualState();
@@ -75,7 +84,8 @@ namespace Microsoft.UI.Xaml.Controls
 
 			_popup.Closed += (s, e) =>
 			{
-				if (thisRef.Target is ContentDialog that)
+				// Closed comes after IsOpen is set back to false, so a dialog shown again from its Closed event is open by then.
+				if (thisRef.Target is ContentDialog that && !that._popup.IsOpen)
 				{
 					that.Hide();
 				}
@@ -121,6 +131,16 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		// MUX Reference: ContentDialog::SetInitialFocusElement
+		private void SetInitialFocus()
+		{
+			// Saved here, as on WinUI, so that focus the app moved after calling ShowAsync counts.
+			SaveFocusedElement();
+			_isFocusBeforeShowFinal = true;
+
+			SetDialogFocus();
+		}
+
 		private void SetDialogFocus()
 		{
 			bool focusSet = false;
@@ -156,34 +176,58 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		// MUX Reference: ContentDialog::ProcessLayoutRootKey
 		private protected virtual void OnPopupKeyDown(object sender, KeyRoutedEventArgs e)
 		{
 			switch (e.Key)
 			{
+				case VirtualKey.Escape:
+					ExecuteCloseAction();
+					e.Handled = true;
+					break;
+
 				case VirtualKey.Enter:
-					switch (DefaultButton)
+					var defaultButton = DefaultButton switch
 					{
-						case ContentDialogButton.Close:
-							ProcessCloseButton();
-							break;
+						ContentDialogButton.Primary => m_tpPrimaryButtonPart,
+						ContentDialogButton.Secondary => m_tpSecondaryButtonPart,
+						ContentDialogButton.Close => m_tpCloseButtonPart,
+						_ => null,
+					};
 
-						case ContentDialogButton.Primary:
-							ProcessPrimaryButton();
-							break;
+					if (defaultButton is { IsEnabled: true })
+					{
+						switch (DefaultButton)
+						{
+							case ContentDialogButton.Primary:
+								ProcessPrimaryButton();
+								break;
 
-						case ContentDialogButton.Secondary:
-							ProcessSecondaryButton();
-							break;
+							case ContentDialogButton.Secondary:
+								ProcessSecondaryButton();
+								break;
 
-						default:
-						case ContentDialogButton.None:
-							break;
+							default:
+								ProcessCloseButton();
+								break;
+						}
+
+						e.Handled = true;
 					}
 					break;
+			}
+		}
 
-				case VirtualKey.Escape:
-					ProcessCloseButton();
-					break;
+		// MUX Reference: ContentDialog::ExecuteCloseAction
+		private void ExecuteCloseAction()
+		{
+			if (!string.IsNullOrEmpty(CloseButtonText) && m_tpCloseButtonPart is { IsEnabled: true })
+			{
+				ProcessCloseButton();
+			}
+			else
+			{
+				Hide();
 			}
 		}
 
@@ -198,31 +242,75 @@ namespace Microsoft.UI.Xaml.Controls
 
 		internal bool Hide(ContentDialogResult result)
 		{
+			// MUX Reference: ContentDialog::HideInternal (nothing to hide without a show, or while one is already ending)
+			if (_hiding || !m_isShowing)
+			{
+				return false;
+			}
+
 			_hiding = true;
+			var closed = false;
+
+			// MUX Reference: ContentDialog::ShouldFireClosing (a canceled operation closes the dialog without Closing)
+			var isOperationCanceled = _tcs?.Task.IsCanceled == true;
 			void Complete(ContentDialogClosingEventArgs args)
 			{
-				if (!args.Cancel)
+				// MUX Reference: ContentDialog::HideAfterDeferralWorker (a cancel only counts while the popup is still open)
+				if (args.Cancel && !isOperationCanceled && _popup.IsOpen)
 				{
-					m_isShowing = false;
-					_popup.IsOpen = false;
-					_popup.Child = null;
-					UpdateVisualState();
-					Closed?.Invoke(this, new ContentDialogClosedEventArgs(result));
-
-					// Make sure all clean-up is done before returning result,
-					// to prevent problems when the dialog is reopened synchronously
-					(var tcs, _tcs) = (_tcs, null);
-					DispatcherQueue.TryEnqueue(() => tcs?.TrySetResult(result));
+					_hiding = false;
+					return;
 				}
-				_hiding = false;
+
+				closed = true;
+
+				// Restore focus before the popup closes, so focus doesn't move elsewhere first.
+				RestoreFocusedElement();
+				UnregisterBackButtonListener();
+
+				m_isShowing = false;
+				_popup.IsOpen = false;
+				_popup.Child = null;
+				UpdateVisualState();
+				CompleteShow(result);
 			}
 			var closingArgs = new ContentDialogClosingEventArgs(Complete, result);
 
-			Closing?.Invoke(this, closingArgs);
+			if (isOperationCanceled)
+			{
+				Complete(closingArgs);
+				return closed;
+			}
 
-			var completedSynchronously = closingArgs.DeferralManager.EventRaiseCompleted();
+			try
+			{
+				Closing?.Invoke(this, closingArgs);
+			}
+			catch
+			{
+				_hiding = false;
+				throw;
+			}
 
-			return completedSynchronously && !closingArgs.Cancel;
+			return closingArgs.DeferralManager.EventRaiseCompleted() && closed;
+		}
+
+		// MUX Reference: ContentDialog::OnFinishedClosing
+		private void CompleteShow(ContentDialogResult result)
+		{
+			_hiding = false;
+			_pendingButtonClick = null;
+
+			// Taken before Closed, so a dialog shown again from Closed keeps its new task.
+			(var tcs, _tcs) = (_tcs, null);
+			try
+			{
+				Closed?.Invoke(this, new ContentDialogClosedEventArgs(result));
+			}
+			finally
+			{
+				DispatcherQueue.TryEnqueue(() => tcs?.TrySetResult(result));
+			}
 		}
 
 		protected override void OnApplyTemplate()
@@ -295,36 +383,66 @@ namespace Microsoft.UI.Xaml.Controls
 					throw new InvalidOperationException("A ContentDialog is already opened.");
 				}
 
+				_isFocusBeforeShowFinal = false;
+				SaveFocusedElement();
 
 				// TODO: support in-place
 				m_placementMode = PlacementMode.EntireControlInPopup;
 
-				// Make sure default template is applied, so visual states etc can be set correctly
-				EnsureTemplate();
-				if (HasValidAppliedTemplate())
+				// This show's own task: the dialog can close, and even be shown again, before it is awaited or cancelled.
+				var tcs = _tcs = new TaskCompletionSource<ContentDialogResult>();
+				RegisterBackButtonListener();
+
+				try
 				{
-					PrepareContent();
+					// Make sure default template is applied, so visual states etc can be set correctly
+					EnsureTemplate();
+					if (HasValidAppliedTemplate())
+					{
+						PrepareContent();
+					}
+
+					_popup.Child = this;
+
+					m_isShowing = true;
+					_popup.IsOpen = true;
+					_popup.IsLightDismissEnabled = false;
 				}
-
-				_popup.Child = this;
-
-				m_isShowing = true;
-				_popup.IsOpen = true;
-				_popup.IsLightDismissEnabled = false;
-
-				_tcs = new TaskCompletionSource<ContentDialogResult>();
+				catch when (ReferenceEquals(_tcs, tcs))
+				{
+					AbandonShow();
+					throw;
+				}
 
 				using (ct.Register(() =>
 				{
-					_tcs.TrySetCanceled();
-					Hide();
+					tcs.TrySetCanceled();
+					if (ReferenceEquals(_tcs, tcs))
+					{
+						Hide();
+					}
 				}
 					, useSynchronizationContext: true
 					))
 				{
-					return await _tcs.Task;
+					return await tcs.Task;
 				}
 			});
+
+		// MUX Reference: ContentDialog::ShowAsyncWithPlacementImpl (cleanupOnFailure)
+		private void AbandonShow()
+		{
+			_tcs = null;
+			_focusBeforeShow = null;
+			_hiding = false;
+			_pendingButtonClick = null;
+			m_isShowing = false;
+			UnregisterBackButtonListener();
+
+			_popup.IsOpen = false;
+			_popup.Child = null;
+			m_placementMode = PlacementMode.Undetermined;
+		}
 
 		public event TypedEventHandler<ContentDialog, ContentDialogClosedEventArgs> Closed;
 
@@ -390,21 +508,143 @@ namespace Microsoft.UI.Xaml.Controls
 				xamlRoot.Changed -= XamlRootChanged;
 			});
 
-			if (DXamlCore.Current.BackButtonSupported)
-			{
-				BackButtonIntegration.RegisterListener(this);
-
-				d.Add(() =>
-				{
-					BackButtonIntegration.UnregisterListener(this);
-				});
-			}
-
-
 			d.Add(_popup.PopupPanel.RegisterDisposablePropertyChangedCallback(VisibilityProperty, OnPopupPanelVisibilityChanged));
 
 			_subscriptions.Disposable = d;
 		}
+
+		// Only a showing dialog handles back, so one waiting in the tree doesn't swallow it.
+		// MUX Reference: ContentDialog::ShowAsyncWithPlacementImpl, ContentDialog::HideAfterDeferralWorker
+		private void RegisterBackButtonListener()
+		{
+			if (!_isBackButtonListener && DXamlCore.Current.BackButtonSupported)
+			{
+				BackButtonIntegration.RegisterListener(this);
+				_isBackButtonListener = true;
+			}
+		}
+
+		private void UnregisterBackButtonListener()
+		{
+			if (_isBackButtonListener)
+			{
+				BackButtonIntegration.UnregisterListener(this);
+				_isBackButtonListener = false;
+			}
+		}
+
+		// The element that had focus before a show. If it was in another dialog, also that dialog and what had focus before
+		// it: with several dialogs open, the one it was in can close first.
+		private sealed record FocusBeforeShow(WeakReference<DependencyObject> Element, WeakReference<ContentDialog> Dialog, FocusBeforeShow Outer);
+
+		private bool IsOpenAndNotHiding => m_isShowing && !m_hideInProgress;
+
+		private void SaveFocusedElement()
+		{
+			var focused = XamlRoot is { } xamlRoot ? FocusManager.GetFocusedElement(xamlRoot) as DependencyObject : null;
+			var dialogs = GetShowingDialogs(focused).ToList();
+
+			// Uno: focus can be in this dialog before Opened, and then what was saved when the show started is right.
+			if (dialogs.Contains(this))
+			{
+				return;
+			}
+
+			var dialog = dialogs.FirstOrDefault();
+			_focusBeforeShow = focused is null
+				? null
+				: new(new(focused), dialog is null ? null : new(dialog), dialog?._focusBeforeShow);
+		}
+
+		// MUX Reference: ContentDialog::HideAfterDeferralWorker
+		// Uno: WinUI restores unconditionally, which pulls focus out of a dialog shown above this one; here it stays there.
+		private void RestoreFocusedElement()
+		{
+			if (!_isFocusBeforeShowFinal)
+			{
+				// Hidden before it opened: focus stays where the app has put it since.
+				SaveFocusedElement();
+			}
+
+			var saved = _focusBeforeShow;
+			_focusBeforeShow = null;
+
+			if (saved is null || IsInAnotherShowingDialog(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject))
+			{
+				return;
+			}
+
+			for (; saved is not null; saved = saved.Outer)
+			{
+				ContentDialog dialog = null;
+				saved.Dialog?.TryGetTarget(out dialog);
+
+				// This dialog is in the chain when it was shown again from a dialog it had opened.
+				var isClosing = dialog is { m_hideInProgress: true } || dialog == this;
+
+				// Focusing it again would only change its FocusState.
+				if (!isClosing && saved.Element.TryGetTarget(out var target) && target == FocusManager.GetFocusedElement(XamlRoot))
+				{
+					return;
+				}
+
+				if (!isClosing
+					&& saved.Element.TryGetTarget(out var element)
+					&& element is not UIElement { IsInLiveTree: false }
+					&& this.SetFocusedElement(element, FocusState.Programmatic, animateIfBringIntoView: false))
+				{
+					return;
+				}
+
+				// Only go on once the dialog the element was in has closed, so focus doesn't move behind an open one.
+				if (!isClosing && dialog is { IsOpenAndNotHiding: true })
+				{
+					return;
+				}
+			}
+		}
+
+		private bool IsInAnotherShowingDialog(DependencyObject element)
+		{
+			// A dialog inside this one closes with it.
+			var dialogs = GetShowingDialogs(element).ToList();
+			return dialogs.Count > 0 && !dialogs.Contains(this);
+		}
+
+		// The showing dialogs an element is in, innermost first. Climbs from a popup's child to the popup, and from a flyout's
+		// popup to the element it was opened from. A popup without a parent belongs to the dialog it was opened over.
+		private static IEnumerable<ContentDialog> GetShowingDialogs(DependencyObject element)
+		{
+			var isInDialog = false;
+			for (var current = element; current is not null;)
+			{
+				if (current is ContentDialog { IsOpenAndNotHiding: true } dialog)
+				{
+					isInDialog = true;
+					yield return dialog;
+				}
+
+				current = current switch
+				{
+					Popup { IsContentDialog: true } => null,
+					Popup { AssociatedFlyout.Target: { } target } => target,
+					FrameworkElement { LogicalParentOverride: Popup popup } => popup,
+					_ when current.GetParent() is DependencyObject parent => parent,
+					// A submenu's popup and a TeachingTip's have no parent, but their content knows its owner.
+					Popup { Child: IMenuPresenter { Owner: DependencyObject owner } } => owner,
+					Popup { Child: FrameworkElement child } when child.GetTemplatedParent() is { } owner => owner,
+					Popup { XamlRoot: not null } popup when !isInDialog => GetShowingDialogBelow(popup),
+					_ => null,
+				};
+			}
+		}
+
+		// Open popups are listed from the most recently opened one.
+		private static ContentDialog GetShowingDialogBelow(Popup popup)
+			=> VisualTreeHelper.GetOpenPopupsForXamlRoot(popup.XamlRoot)
+				.SkipWhile(p => p != popup)
+				.Select(p => p.Child as ContentDialog)
+				.FirstOrDefault(d => d is { IsOpenAndNotHiding: true });
 
 		private void OnPopupPanelVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
 		{
@@ -414,19 +654,10 @@ namespace Microsoft.UI.Xaml.Controls
 			}
 		}
 
+		// MUX Reference: ContentDialog::OnBackButtonPressedImpl
 		bool IBackButtonListener.OnBackButtonPressed()
 		{
-			// Match Windows behavior:
-			// If we have a clickable close button, then invoke it, otherwise just
-			// return a result of None.
-			if (m_tpCloseButtonPart is { IsEnabled: true } closeButton)
-			{
-				closeButton.RaiseClick();
-			}
-			else
-			{
-				Hide();
-			}
+			ExecuteCloseAction();
 
 			return true; // ContentDialog always handles back
 		}
@@ -441,94 +672,65 @@ namespace Microsoft.UI.Xaml.Controls
 			=> ProcessPrimaryButton();
 
 		private void ProcessCloseButton()
-		{
-			void Complete(ContentDialogButtonClickEventArgs a)
-			{
-				if (!a.Cancel)
-				{
-					const ContentDialogResult result = ContentDialogResult.None;
-
-					CloseButtonCommand.ExecuteIfPossible(CloseButtonCommandParameter);
-
-					Hide(result);
-				}
-				else
-				{
-					_hiding = false;
-				}
-			}
-
-			if (_hiding)
-			{
-				return;
-			}
-
-			var args = new ContentDialogButtonClickEventArgs(Complete);
-			CloseButtonClick?.Invoke(this, args);
-
-			if (args.Deferral == null)
-			{
-				Complete(args);
-			}
-		}
+			=> ProcessButton(CloseButtonClick, ContentDialogResult.None, CloseButtonCommand, CloseButtonCommandParameter);
 
 		private void ProcessSecondaryButton()
-		{
-			void Complete(ContentDialogButtonClickEventArgs a)
-			{
-				if (!a.Cancel)
-				{
-					const ContentDialogResult result = ContentDialogResult.Secondary;
-					SecondaryButtonCommand.ExecuteIfPossible(SecondaryButtonCommandParameter);
-					Hide(result);
-				}
-				else
-				{
-					_hiding = false;
-				}
-			}
-
-			if (_hiding)
-			{
-				return;
-			}
-
-			var args = new ContentDialogButtonClickEventArgs(Complete);
-			SecondaryButtonClick?.Invoke(this, args);
-
-			if (args.Deferral == null)
-			{
-				Complete(args);
-			}
-		}
-
+			=> ProcessButton(SecondaryButtonClick, ContentDialogResult.Secondary, SecondaryButtonCommand, SecondaryButtonCommandParameter);
 
 		private void ProcessPrimaryButton()
+			=> ProcessButton(PrimaryButtonClick, ContentDialogResult.Primary, PrimaryButtonCommand, PrimaryButtonCommandParameter);
+
+		// MUX Reference: ContentDialog::OnCommandButtonClicked
+		private void ProcessButton(
+			TypedEventHandler<ContentDialog, ContentDialogButtonClickEventArgs> click,
+			ContentDialogResult result,
+			global::System.Windows.Input.ICommand command,
+			object commandParameter)
 		{
-			void Complete(ContentDialogButtonClickEventArgs a)
-			{
-				if (!a.Cancel)
-				{
-					const ContentDialogResult result = ContentDialogResult.Primary;
-					PrimaryButtonCommand.ExecuteIfPossible(PrimaryButtonCommandParameter);
-
-					Hide(result);
-				}
-				else
-				{
-					_hiding = false;
-				}
-			}
-
-			if (_hiding)
+			// No click while a hide or another click is in progress.
+			if (_hiding || _pendingButtonClick is not null)
 			{
 				return;
 			}
 
-			var args = new ContentDialogButtonClickEventArgs(Complete);
-			PrimaryButtonClick?.Invoke(this, args);
+			void Complete(ContentDialogButtonClickEventArgs a)
+			{
+				// Cleared when the show ended: a deferral completed after that has nothing left to do.
+				var isCurrent = _pendingButtonClick == a;
+				if (!isCurrent && a.Deferral is not null)
+				{
+					return;
+				}
 
-			if (args.Deferral == null)
+				if (isCurrent)
+				{
+					_pendingButtonClick = null;
+				}
+
+				if (!a.Cancel)
+				{
+					command.ExecuteIfPossible(commandParameter);
+
+					// Not after a click handler hid the dialog itself: it can be showing again by now.
+					if (isCurrent)
+					{
+						Hide(result);
+					}
+				}
+			}
+
+			var args = _pendingButtonClick = new ContentDialogButtonClickEventArgs(Complete);
+			try
+			{
+				click?.Invoke(this, args);
+			}
+			catch
+			{
+				_pendingButtonClick = null;
+				throw;
+			}
+
+			if (args.Deferral is null)
 			{
 				Complete(args);
 			}
