@@ -688,6 +688,36 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml
 			Assert.AreEqual(Colors.Pink, ((SolidColorBrush)tabView.Background).Color);
 			Assert.IsNotNull(VisualTreeUtils.FindVisualChildByName(tabView, "TabContainerGrid"));
 		}
+
+		private partial class TemplatePartProbe : ContentControl
+		{
+			public DependencyObject GetPart(string name) => GetTemplateChild(name);
+		}
+
+		// A template root without a name scope of its own (XamlReader or code-built) must not see an ancestor's names.
+		[TestMethod]
+		[RunsOnUIThread]
+		[RequiresFullWindow]
+		public async Task When_Template_Root_Has_No_NameScope_GetTemplateChild_Stays_In_The_Template()
+		{
+			// Built in code, so the page has no name scope of its own either: without one, the template root would
+			// search the window's scope, where Uno's window has a "LayoutRoot".
+			var page = new Grid { Children = { new Border { Name = "OutsidePart" } } };
+			var probe = new TemplatePartProbe
+			{
+				Template = (ControlTemplate)XamlReader.Load(
+					"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+					"<Border x:Name='TemplateRoot'><Grid x:Name='InsidePart' /></Border></ControlTemplate>"),
+			};
+			page.Children.Add(probe);
+			TestServices.WindowHelper.WindowContent = page;
+			await TestServices.WindowHelper.WaitForLoaded(page);
+			probe.ApplyTemplate();
+
+			Assert.IsInstanceOfType(probe.GetPart("InsidePart"), typeof(Grid));
+			Assert.IsNull(probe.GetPart("OutsidePart"));
+			Assert.IsNull(probe.GetPart("LayoutRoot"));
+		}
 	}
 
 	public partial class DerivedTabView : TabView { }
