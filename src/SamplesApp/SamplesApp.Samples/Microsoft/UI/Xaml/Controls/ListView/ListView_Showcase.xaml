@@ -5,10 +5,32 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:SamplesApp.Windows_UI_Xaml_Controls.ListView"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:win="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    win:FontFamily="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans"
     Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
     mc:Ignorable="d">
 
     <Page.Resources>
+        <!--  WinUI only: the font the Uno Platform heads default to, so both render the same text metrics  -->
+        <win:FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans</win:FontFamily>
+        <Style
+            x:Key="ShowcaseCaption"
+            BasedOn="{StaticResource CaptionTextBlockStyle}"
+            TargetType="TextBlock">
+            <win:Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans" />
+        </Style>
+        <Style
+            x:Key="ShowcaseBodyStrong"
+            BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+            TargetType="TextBlock">
+            <win:Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans" />
+        </Style>
+        <Style
+            x:Key="ShowcaseSubtitle"
+            BasedOn="{StaticResource SubtitleTextBlockStyle}"
+            TargetType="TextBlock">
+            <win:Setter Property="FontFamily" Value="ms-appx:///Assets/Fonts/OpenSans/OpenSans.ttf#Open Sans" />
+        </Style>
         <Style x:Key="CardStyle" TargetType="StackPanel">
             <Setter Property="Spacing" Value="8" />
             <Setter Property="Padding" Value="16" />
@@ -25,11 +47,11 @@
         </Style>
         <Style
             x:Key="CardTitle"
-            BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+            BasedOn="{StaticResource ShowcaseBodyStrong}"
             TargetType="TextBlock" />
         <Style
             x:Key="CardDescription"
-            BasedOn="{StaticResource CaptionTextBlockStyle}"
+            BasedOn="{StaticResource ShowcaseCaption}"
             TargetType="TextBlock">
             <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -60,7 +82,7 @@
                     <TextBlock Text="{Binding Title}" />
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Style="{StaticResource ShowcaseCaption}"
                         Text="{Binding Subtitle}"
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -122,7 +144,7 @@
                     <TextBlock Text="{x:Bind Title}" />
                     <TextBlock
                         x:Phase="1"
-                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Style="{StaticResource ShowcaseCaption}"
                         Text="{x:Bind Subtitle}"
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -130,7 +152,7 @@
         </DataTemplate>
 
         <DataTemplate x:Key="GroupHeaderTemplate">
-            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{Binding Key}" />
+            <TextBlock Style="{StaticResource ShowcaseBodyStrong}" Text="{Binding Key}" />
         </DataTemplate>
 
         <local:ShowcaseTemplateSelector
@@ -154,7 +176,7 @@
             Spacing="12">
             <TextBlock
                 VerticalAlignment="Center"
-                Style="{StaticResource SubtitleTextBlockStyle}"
+                Style="{StaticResource ShowcaseSubtitle}"
                 Text="ListView showcase" />
             <ComboBox
                 x:Name="JumpBox"
