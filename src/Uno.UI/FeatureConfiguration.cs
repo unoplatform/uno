@@ -306,7 +306,24 @@ namespace Uno.UI
 			/// as on WinUI. Set <c>CacheLength</c> on the panel instead.
 			/// </summary>
 			[Obsolete("FeatureConfiguration.ListViewBase.DefaultCacheLength has no effect since the WinUI port of ListViewBase. Set CacheLength on ItemsStackPanel or ItemsWrapGrid instead.")]
-			public static double? DefaultCacheLength { get; set; } = 1.0;
+			public static double? DefaultCacheLength
+			{
+				get => _defaultCacheLength;
+				set
+				{
+					_defaultCacheLength = value;
+
+					// The obsolete warning is easy to miss, and the cache is four times larger than the old default.
+					if (!_defaultCacheLengthWarned && typeof(ListViewBase).Log().IsEnabled(LogLevel.Warning))
+					{
+						_defaultCacheLengthWarned = true;
+						typeof(ListViewBase).Log().Warn("FeatureConfiguration.ListViewBase.DefaultCacheLength has no effect since the WinUI port of ListViewBase. Set CacheLength on ItemsStackPanel or ItemsWrapGrid instead.");
+					}
+				}
+			}
+
+			private static double? _defaultCacheLength = 1.0;
+			private static bool _defaultCacheLengthWarned;
 		}
 
 		public static class SelectorItem
