@@ -107,8 +107,8 @@ API and changes a few signatures to match WinUI:
   `OnItemsSourceChanged`. Code that overrides them in a subclass and calls `base` still compiles.
 - `VirtualizingStackPanel` and `CarouselPanel` derive from `ModernCollectionBasePanel`, and no longer
   from `VirtualizingPanel` (through `OrientedVirtualizingPanel` for `VirtualizingStackPanel`). They
-  lose `ItemContainerGenerator` and the `OnItemsChanged`, `OnClearChildren` and `BringIndexIntoView`
-  virtuals, whose members were not implemented, and `panel is VirtualizingPanel` is now `false`. Code
+  lose `ItemContainerGenerator` and the virtual methods `OnItemsChanged`, `OnClearChildren` and
+  `BringIndexIntoView`, none of which were implemented, and `panel is VirtualizingPanel` is now `false`. Code
   that casts them to either type needs to use the panel's own type or `Panel`. This base is an
   interim one: WinUI derives both from `VirtualizingPanel`, and they will move back to it when
   WinUI's `OrientedVirtualizingPanel` is ported
