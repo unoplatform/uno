@@ -5141,7 +5141,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 #if HAS_UNO
 		[TestMethod]
 		[RunsOnUIThread]
-		[Ignore("https://github.com/unoplatform/uno/issues/16246")]
+		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/16246")]
 		public async Task When_ScrollIntoView_Containers_With_Varying_Heights()
 		{
 			var random = new Random(42);
@@ -5180,7 +5180,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			sv.ScrollToVerticalOffset(i);
 			await WindowHelper.WaitForIdle();
 
-			Assert.IsNotNull(lv.ContainerFromItem(0));
+			Assert.IsNotNull(lv.ContainerFromIndex(0));
 		}
 #endif
 

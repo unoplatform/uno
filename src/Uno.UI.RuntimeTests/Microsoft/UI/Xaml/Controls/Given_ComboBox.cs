@@ -1675,7 +1675,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 		public Task When_ComboBox_ScrollIntoView_SelectedIndex() => When_ComboBox_ScrollIntoView_Selection(viaIndex: true);
 
 		[TestMethod]
-		[Ignore("The dropdown doesn't bring the selected item into view when it opens. https://github.com/unoplatform/uno/issues/25835")]
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25835")]
 		public Task When_ComboBox_Opened_With_Selection_ScrollIntoView() => When_ComboBox_ScrollIntoView_Selection(viaIndex: true, selectBeforeOpening: true);
 
