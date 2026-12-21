@@ -46,7 +46,7 @@ namespace MonoTests.Uno.Xaml
 
 		XamlReader GetReader (string filename, bool ignoreWhitespace = false)
 		{
-			var directory = Path.GetDirectoryName(new Uri(GetType().Assembly.CodeBase).LocalPath);
+			var directory = Path.GetDirectoryName(GetType().Assembly.Location);
 
 			string xml = File.ReadAllText (Path.Combine (directory, "Test/XmlFiles", filename)).Replace ("System.Xaml_test_net_4_0", "Uno.Xaml.Tests");
 
@@ -2512,7 +2512,7 @@ namespace MonoTests.Uno.Xaml
 
 		private string GetXml(string fileName)
 		{
-			var directory = Path.GetDirectoryName(new Uri(GetType().Assembly.CodeBase).LocalPath);
+			var directory = Path.GetDirectoryName(GetType().Assembly.Location);
 			var path = Path.Combine(directory, "Test/XmlFiles", fileName);
 
 			return File.ReadAllText(path).Replace("System.Xaml_test_net_4_0", "Uno.Xaml.Tests");

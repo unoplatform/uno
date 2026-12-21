@@ -402,6 +402,22 @@
 
 	</Target>
 
+	<!--
+	Mono's browser-wasm AOT compiler aborts on any P/Invoke with [UnmanagedCallConv(CallConvs = ...)], as on every SkiaSharp 4.157+ and HarfBuzzSharp 15
+	binding (dotnet/runtime#136351), so the trimmer drops the attribute. The compiler aborts whatever conventions it names, so nothing that publishes
+	today changes. Gate or remove this once fixed compilers ship, since those act on CallConvSuppressGCTransition: fixed on release/11.0 for 11.0.1
+	(dotnet/runtime#136627); .NET 10 has no backport yet (dotnet/runtime#138667).
+	-->
+	<Target Name="_UnoWasmRemoveUnmanagedCallConv"
+			Condition="'$(RuntimeIdentifier)'=='browser-wasm' and '$(RunAOTCompilation)'=='true' and '$(UnoDisableWasmUnmanagedCallConvRemoval)'!='true'"
+			BeforeTargets="PrepareForILLink">
+
+		<PropertyGroup>
+			<_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --link-attributes "$(MSBuildThisFileDirectory)Descriptors/Uno.UI.LinkAttributes.WebAssembly.xml"</_ExtraTrimmerArgs>
+		</PropertyGroup>
+
+	</Target>
+
 	<Target Name="_ValidateBootstraperVersion"
 			BeforeTargets="BeforeBuild"
 			Condition="'$(IsUnoHead)'=='true' and '$(UnoXamlResourcesTrimming)'=='true'">

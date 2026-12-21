@@ -21,7 +21,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 {
 	// Upstream drives the RadioButtons test page through UI Automation. Here the page is rebuilt in code
 	// (RadioButtonsTestPage below) and its readouts are read directly. Keyboard input is raised by
-	// KeyboardHelper, which is a no-op on WinAppSDK, so the keyboard tests skip NativeWinUI.
+	// KeyboardHelper, which is a no-op on WinAppSDK, so the keyboard tests skip WinAppSDK.
 	[TestClass]
 	[RunsOnUIThread]
 	public class RadioButtonsInteractionTests
@@ -99,7 +99,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task FocusComingFromAnotherRepeaterTest()
 		{
 			var radioButtons1 = new RadioButtons { Header = "TestRadioButtons", ItemsSource = new[] { "Item 1", "Item 2", "Item 3" } };
@@ -146,7 +146,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaIOS | RuntimeTestPlatforms.SkiaWasm)] // Flaky on iOS and WASM
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.IOS | RuntimeTestPlatforms.Wasm)] // Flaky on iOS and WASM
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26579")]
 		public async Task BasicKeyboardTest()
 		{
@@ -183,7 +183,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task MultiColumnKeyboardTest()
 		{
 			elements = await RadioButtonsTestPage.Create();
@@ -238,7 +238,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task SingleRowKeyboardTest()
 		{
 			elements = await RadioButtonsTestPage.Create();
@@ -274,7 +274,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task DisabledItemsKeyboardTest()
 		{
 			elements = await RadioButtonsTestPage.Create();
@@ -336,7 +336,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task DisabledItemsAtTopOfColumnKeyboardTest()
 		{
 			elements = await RadioButtonsTestPage.Create();
@@ -433,7 +433,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 		}
 
 		[TestMethod]
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 		public async Task ControlKeyKeyboardTest()
 		{
 			elements = await RadioButtonsTestPage.Create();
@@ -558,7 +558,7 @@ namespace Uno.UI.RuntimeTests.MUX.Microsoft_UI_Xaml_Controls
 #if !HAS_INPUT_INJECTOR
 		[Ignore("InputInjector is not supported on this platform.")]
 #endif
-		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI | RuntimeTestPlatforms.SkiaMacOS | RuntimeTestPlatforms.SkiaWasm)] // Flaky on macOS and WASM
+		[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK | RuntimeTestPlatforms.MacOS | RuntimeTestPlatforms.Wasm)] // Flaky on macOS and WASM
 		[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26579")]
 		public async Task ScrollViewerSettingSelectionDoesNotMoveFocus()
 		{

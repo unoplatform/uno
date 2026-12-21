@@ -21,7 +21,7 @@ namespace UITests.Shared.Windows_UI_Composition.ScrollableShapesWinUI;
 	Description =
 		"The same morphing cloud as the Skia sample, built only from public WinUI API: every point " +
 		"is a Composition ellipse repositioned each frame, sorted into three depth bins, over a XAML " +
-		"radial-gradient glow. Use the flip arrows, swipe, or the arrow keys.")]
+		"radial-gradient glow. Use the flip arrows, swipe, or the arrow keys.", IgnoreInSnapshotTests = true)]
 public sealed partial class ScrollableShapesWinUI : Page
 {
 	private readonly Stopwatch _clock = Stopwatch.StartNew();

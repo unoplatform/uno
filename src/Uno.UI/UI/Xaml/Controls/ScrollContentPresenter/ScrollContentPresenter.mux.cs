@@ -370,4 +370,14 @@ public partial class ScrollContentPresenter
 				descendantRect.Width,
 				descendantRect.Height));
 	}
+
+	// MUX Reference ScrollContentPresenter_Partial.cpp, lines 2780-2786, tag winui3/release/2.7.2, commit 1b5b1a0cc
+	// register this instance as under control of a semanticzoom control
+	internal void RegisterAsSemanticZoomPresenter()
+	{
+		m_isSemanticZoomPresenter = true;
+	}
+
+	// MUX Reference ScrollContentPresenter_Partial.h, line 63, tag winui3/release/2.7.2, commit 1b5b1a0cc
+	private bool m_isSemanticZoomPresenter;
 }

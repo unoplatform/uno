@@ -212,7 +212,7 @@ public partial class OverlappedPresenter : AppWindowPresenter
 		if (Native is not null)
 		{
 			Native.Restore(activateWindow);
-			NotifyAppWindow();
+			NotifyStateChange();
 		}
 		else
 		{
@@ -228,7 +228,7 @@ public partial class OverlappedPresenter : AppWindowPresenter
 		if (Native is not null)
 		{
 			Native.Maximize();
-			NotifyAppWindow();
+			NotifyStateChange();
 		}
 		else
 		{
@@ -250,7 +250,7 @@ public partial class OverlappedPresenter : AppWindowPresenter
 		if (Native is not null)
 		{
 			Native.Minimize(activateWindow);
-			NotifyAppWindow();
+			NotifyStateChange();
 		}
 		else
 		{
@@ -374,6 +374,14 @@ public partial class OverlappedPresenter : AppWindowPresenter
 			NotifyAppWindow();
 
 			_pendingState = null;
+		}
+	}
+
+	private void NotifyStateChange()
+	{
+		if (Native is not { ReportsStateChanges: true })
+		{
+			NotifyAppWindow();
 		}
 	}
 

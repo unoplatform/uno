@@ -10,7 +10,7 @@ namespace Uno.UI.RuntimeTests.IntegrationTests;
 
 [TestClass]
 [RequiresFullWindow]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 public class FrameIntegrationTests : BaseDxamlTestClass
 {
 	[TestMethod]

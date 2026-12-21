@@ -106,7 +106,7 @@ public class Given_MobileAccessibilityEvents
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaAndroid | RuntimeTestPlatforms.SkiaIOS)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Android | RuntimeTestPlatforms.IOS)]
 	public async Task When_AccessibilityView_Changes_Then_Native_Membership_Is_Rebuilt()
 	{
 		var button = new Button { Content = "Membership target" };

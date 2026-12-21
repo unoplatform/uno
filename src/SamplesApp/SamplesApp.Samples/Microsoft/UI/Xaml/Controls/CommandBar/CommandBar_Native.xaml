@@ -55,7 +55,7 @@
                 <Image
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
-                    Source="http://i.imgur.com/tpFJ94J.jpg"
+                    Source="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg"
                     Stretch="UniformToFill" />
                 <Border Background="Black" Opacity="0.7" />
                 <CommandBar

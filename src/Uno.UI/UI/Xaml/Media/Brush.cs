@@ -72,19 +72,22 @@ namespace Microsoft.UI.Xaml.Media
 
 			OnInvalidateRender();
 
-			if (args.Property == TransformProperty || args.Property == RelativeTransformProperty)
+			// Weak registrations: a transform shared across brushes (e.g. a resource used in a template) must not
+			// root the discarded ones.
+			if (args.Property == TransformProperty)
 			{
-				if (args.NewValue is Transform newTransform)
-				{
-					newTransform.Changed += OnTransformChange;
-				}
-
-				if (args.OldValue is Transform oldTransform)
-				{
-					oldTransform.Changed -= OnTransformChange;
-				}
+				_transformChangedRegistration?.Dispose();
+				_transformChangedRegistration = (args.NewValue as Transform)?.RegisterChanged(OnTransformChange);
+			}
+			else if (args.Property == RelativeTransformProperty)
+			{
+				_relativeTransformChangedRegistration?.Dispose();
+				_relativeTransformChangedRegistration = (args.NewValue as Transform)?.RegisterChanged(OnTransformChange);
 			}
 		}
+
+		private IDisposable? _transformChangedRegistration;
+		private IDisposable? _relativeTransformChangedRegistration;
 
 		private void OnTransformChange(object? sender, EventArgs args) => OnInvalidateRender();
 
@@ -198,21 +201,5 @@ namespace Microsoft.UI.Xaml.Media
 			}
 		}
 #nullable enable
-	}
-
-
-	internal static class BrushExtensions
-	{
-		internal static void TrySetColorFromBrush(this CompositionBrush brush, XamlCompositionBrushBase srcBrush)
-		{
-			if (brush is CompositionColorBrush colorBrush)
-			{
-				colorBrush.Color = srcBrush.FallbackColor;
-			}
-			else if (brush is CompositionBrushWrapper wrapper)
-			{
-				TrySetColorFromBrush(wrapper.WrappedBrush, srcBrush);
-			}
-		}
 	}
 }

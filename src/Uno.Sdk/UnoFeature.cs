@@ -61,6 +61,9 @@ public enum UnoFeature
 	HttpRefit,
 
 	[UnoArea(UnoArea.Extensions)]
+	Aspire,
+
+	[UnoArea(UnoArea.Extensions)]
 	Localization,
 
 	[UnoArea(UnoArea.Extensions)]
@@ -133,4 +136,7 @@ public enum UnoFeature
 	AndroidWear,
 
 	HotTesting,
+
+	[UnoArea(UnoArea.Core)]
+	WasmMultithreading,
 }

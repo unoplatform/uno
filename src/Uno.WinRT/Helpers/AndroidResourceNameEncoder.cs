@@ -61,6 +61,21 @@ internal static partial class AndroidResourceNameEncoder
 		=> EncodePath(path, '/');
 
 	/// <summary>
+	/// Encodes the folders of a '/'-separated resource path the way <see cref="EncodeResourcePath"/> does, but keeps its file name as is.
+	/// </summary>
+	public static string EncodeResourceFolders(string path)
+	{
+		var fileNameStart = path.LastIndexOf('/') + 1;
+		var folders = path
+			.Substring(0, fileNameStart)
+			.Split('/')
+			.Where(folder => folder.Length > 0)
+			.Select(Encode);
+
+		return string.Join("/", folders.Append(path.Substring(fileNameStart)));
+	}
+
+	/// <summary>
 	/// Encodes the path of a drawable to the file name it gets bundled under.
 	/// </summary>
 	/// <remarks>

@@ -34,7 +34,7 @@ internal sealed class X11TitleBarDecorations
 		=> _extendsContentIntoTitleBar
 			? 0
 			: _presenterHasTitleBar
-				? 0xFF
+				? EachDecoration
 				// Title and Border go together: some window managers draw a title bar for Border alone.
 				: EachDecoration & ~(Title | Border);
 }

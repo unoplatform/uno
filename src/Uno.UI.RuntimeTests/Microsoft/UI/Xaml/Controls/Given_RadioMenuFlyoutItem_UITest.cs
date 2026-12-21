@@ -1,4 +1,7 @@
-#if HAS_UNO
+﻿#if HAS_UNO
+using System.Collections.Generic;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -73,6 +76,81 @@ public class Given_RadioMenuFlyoutItem_UITest
 		date.Invoke();
 		Assert.IsTrue(date.IsChecked);
 		Assert.IsFalse(artistName.IsChecked);
+	}
+
+	// The ToggleState tests can't run on WinUI, which has no public in-process automation listener. The expected
+	// sequences were observed on WinUI 2.7.2 with a UI Automation client.
+
+	[TestMethod]
+	public void When_Checked_Raises_ToggleState_Before_Unchecking_Previous()
+	{
+		var first = new RadioMenuFlyoutItem { Text = "First", GroupName = "AutomationOrder", IsChecked = true };
+		var second = new RadioMenuFlyoutItem { Text = "Second", GroupName = "AutomationOrder" };
+
+		ToggleStateListener listener = new();
+		AutomationPeer.TestAutomationPeerListener = listener;
+		try
+		{
+			second.IsChecked = true;
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = null;
+		}
+
+		// WinUI notifies from the hidden ToggleMenuFlyoutItem.IsChecked, which is set before the group is updated.
+		CollectionAssert.AreEqual(new[] { "Second:On", "First:Off" }, listener.Changes);
+	}
+
+	[TestMethod]
+	public void When_Checked_Item_Invoked_Raises_Transient_ToggleState()
+	{
+		var item = new RadioMenuFlyoutItem { Text = "Item", GroupName = "AutomationReinvoke", IsChecked = true };
+		var isCheckedChanges = 0;
+		item.RegisterPropertyChangedCallback(RadioMenuFlyoutItem.IsCheckedProperty, (_, _) => isCheckedChanges++);
+
+		ToggleStateListener listener = new();
+		AutomationPeer.TestAutomationPeerListener = listener;
+		try
+		{
+			item.Invoke();
+		}
+		finally
+		{
+			AutomationPeer.TestAutomationPeerListener = null;
+		}
+
+		// WinUI unchecks the hidden ToggleMenuFlyoutItem.IsChecked and reverts it, without touching the public IsChecked.
+		CollectionAssert.AreEqual(new[] { "Item:Off", "Item:On" }, listener.Changes);
+		Assert.AreEqual(0, isCheckedChanges);
+		Assert.IsTrue(item.IsChecked);
+	}
+
+	private sealed class ToggleStateListener : IAutomationPeerListener
+	{
+		public List<string> Changes { get; } = new();
+
+		public bool ListenerExistsHelper(AutomationEvents eventId) => true;
+
+		public void NotifyPropertyChangedEvent(AutomationPeer peer, AutomationProperty automationProperty, object oldValue, object newValue)
+		{
+			if (automationProperty == TogglePatternIdentifiers.ToggleStateProperty)
+			{
+				Changes.Add($"{((RadioMenuFlyoutItem)((FrameworkElementAutomationPeer)peer).Owner).Text}:{newValue}");
+			}
+		}
+
+		public void OnAutomationEvent(AutomationPeer peer, AutomationEvents eventId) { }
+
+		public void NotifyAutomationEvent(AutomationPeer peer, AutomationEvents eventId) { }
+
+		public void NotifyStructureChangedEvent(AutomationPeer peer, AutomationStructureChangeType structureChangeType, AutomationPeer child) { }
+
+		public void NotifyInvalidatePeer(AutomationPeer peer) { }
+
+		public void NotifyNotificationEvent(AutomationPeer peer, AutomationNotificationKind notificationKind, AutomationNotificationProcessing notificationProcessing, string displayString, string activityId) { }
+
+		public void NotifyTextEditTextChangedEvent(AutomationPeer peer, AutomationTextEditChangeType changeType, IReadOnlyList<string> changedData) { }
 	}
 }
 #endif

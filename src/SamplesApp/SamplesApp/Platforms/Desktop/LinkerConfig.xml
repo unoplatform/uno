@@ -1,0 +1,19 @@
+<linker>
+  <!-- XamlReader and runtime tests reflect over Uno.UI, as on the Android and iOS heads. -->
+  <assembly fullname="Uno.UI" />
+
+  <!-- Runtime tests read these through reflection, which sees only what the trimmer keeps (all of it under NativeAOT). -->
+  <assembly fullname="Uno.UI.Runtime.Linux.FrameBuffer">
+    <!-- Given_DisplayInformation_FrameBufferOrientation -->
+    <type fullname="Uno.UI.Runtime.Linux.FrameBuffer.FrameBufferHost" />
+    <type fullname="Uno.UI.Runtime.FramebufferHostBuilder" />
+  </assembly>
+  <!-- Given_AppWindowTitleBar, Given_InputActivationListener and Given_MacOSAccessibilityOnDemand reach the host's internals. -->
+  <assembly fullname="Uno.UI.Runtime.MacOS" />
+  <assembly fullname="Uno.UI.Composition.WebGpu.Init">
+    <!-- Given_CompositionTarget.When_Content_Changes_While_Minimized_Then_Restore_Presents_It -->
+    <type fullname="Uno.UI.Composition.WebGpu.SilkCompat.WebGpuLoader" />
+  </assembly>
+  <!-- Given_AppWindow.When_Scale_And_Presenter_Change_Together builds the window configuration through reflection. -->
+  <assembly fullname="Uno.UI.Runtime.Wayland" />
+</linker>

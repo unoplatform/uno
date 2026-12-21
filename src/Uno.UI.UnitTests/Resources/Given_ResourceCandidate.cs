@@ -88,8 +88,8 @@ namespace Uno.UI.Tests.Resources
 		[TestMethod]
 		public void When_Parse(string relativePath, string logicalPath, string scale, string language, string custom)
 		{
-			var resourceCandidate = ResourceCandidate.Parse(null, relativePath);
-			Assert.AreEqual(logicalPath, resourceCandidate.LogicalPath);
+			var resourceCandidate = ResourceCandidate.Parse(null, NativePath.From(relativePath));
+			Assert.AreEqual(NativePath.From(logicalPath), resourceCandidate.LogicalPath);
 			Assert.AreEqual(scale, resourceCandidate.GetQualifierValue("scale"));
 			Assert.AreEqual(language, resourceCandidate.GetQualifierValue("language"));
 			Assert.AreEqual(custom, resourceCandidate.GetQualifierValue("custom"));

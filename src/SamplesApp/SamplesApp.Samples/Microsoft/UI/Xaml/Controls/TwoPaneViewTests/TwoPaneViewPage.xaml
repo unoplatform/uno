@@ -1,4 +1,5 @@
 ﻿<!--  Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License. See LICENSE in the project root for license information.  -->
+<!--  MUX Reference TwoPaneViewPage.xaml  -->
 <Page
     x:Class="UITests.Shared.Microsoft_UI_Xaml_Controls.TwoPaneViewTests.TwoPaneViewPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -40,9 +41,9 @@
                     AutomationProperties.Name="WidthComboBox"
                     SelectedIndex="0"
                     SelectionChanged="WidthComboBox_SelectionChanged">
-                    <x:String>Default</x:String>
-                    <x:String>Wide</x:String>
-                    <x:String>Narrow</x:String>
+                    <ComboBoxItem Content="Default" />
+                    <ComboBoxItem Content="Wide" />
+                    <ComboBoxItem Content="Narrow" />
                 </ComboBox>
 
                 <TextBlock Margin="0,12,0,0" Text="Height:" />
@@ -52,9 +53,9 @@
                     AutomationProperties.Name="HeightComboBox"
                     SelectedIndex="0"
                     SelectionChanged="HeightComboBox_SelectionChanged">
-                    <x:String>Default</x:String>
-                    <x:String>Tall</x:String>
-                    <x:String>Short</x:String>
+                    <ComboBoxItem Content="Default" />
+                    <ComboBoxItem Content="Tall" />
+                    <ComboBoxItem Content="Short" />
                 </ComboBox>
 
                 <TextBlock Margin="0,12,0,0" Text="Pane Priority:" />
@@ -64,8 +65,8 @@
                     AutomationProperties.Name="PanePriorityComboBox"
                     SelectedIndex="0"
                     SelectionChanged="PanePriorityComboBox_SelectionChanged">
-                    <x:String>Pane1</x:String>
-                    <x:String>Pane2</x:String>
+                    <ComboBoxItem Content="Pane1" />
+                    <ComboBoxItem Content="Pane2" />
                 </ComboBox>
 
                 <TextBlock Margin="0,12,0,0" Text="Pane1Length:" />
@@ -87,9 +88,9 @@
                         AutomationProperties.Name="Pane1LengthComboBox"
                         SelectedIndex="0"
                         SelectionChanged="Pane1LengthComboBox_SelectionChanged">
-                        <x:String>Auto</x:String>
-                        <x:String>Pixel</x:String>
-                        <x:String>Star</x:String>
+                        <ComboBoxItem Content="Auto" />
+                        <ComboBoxItem Content="Pixel" />
+                        <ComboBoxItem Content="Star" />
                     </ComboBox>
                 </Grid>
 
@@ -112,9 +113,9 @@
                         AutomationProperties.Name="Pane2LengthComboBox"
                         SelectedIndex="2"
                         SelectionChanged="Pane2LengthComboBox_SelectionChanged">
-                        <x:String>Auto</x:String>
-                        <x:String>Pixel</x:String>
-                        <x:String>Star</x:String>
+                        <ComboBoxItem Content="Auto" />
+                        <ComboBoxItem Content="Pixel" />
+                        <ComboBoxItem Content="Star" />
                     </ComboBox>
                 </Grid>
 
@@ -125,9 +126,9 @@
                     AutomationProperties.Name="WideModeConfigurationComboBox"
                     SelectedIndex="0"
                     SelectionChanged="WideModeConfigurationComboBox_SelectionChanged">
-                    <x:String>LeftRight</x:String>
-                    <x:String>RightLeft</x:String>
-                    <x:String>SinglePane</x:String>
+                    <ComboBoxItem Content="LeftRight" />
+                    <ComboBoxItem Content="RightLeft" />
+                    <ComboBoxItem Content="SinglePane" />
                 </ComboBox>
 
                 <TextBlock Margin="0,12,0,0" Text="Tall Configuration:" />
@@ -137,9 +138,9 @@
                     AutomationProperties.Name="TallModeConfigurationComboBox"
                     SelectedIndex="0"
                     SelectionChanged="TallModeConfigurationComboBox_SelectionChanged">
-                    <x:String>TopBottom</x:String>
-                    <x:String>BottomTop</x:String>
-                    <x:String>SinglePane</x:String>
+                    <ComboBoxItem Content="TopBottom" />
+                    <ComboBoxItem Content="BottomTop" />
+                    <ComboBoxItem Content="SinglePane" />
                 </ComboBox>
 
                 <TextBlock Margin="0,12,0,0" Text="Min Wide Width:" />
@@ -163,9 +164,9 @@
                     AutomationProperties.Name="SimulateComboBox"
                     SelectedIndex="0"
                     SelectionChanged="SimulateComboBox_SelectionChanged">
-                    <x:String>None</x:String>
-                    <x:String>LeftRight</x:String>
-                    <x:String>TopBottom</x:String>
+                    <ComboBoxItem Content="None" />
+                    <ComboBoxItem Content="LeftRight" />
+                    <ComboBoxItem Content="TopBottom" />
                 </ComboBox>
 
                 <CheckBox
@@ -246,6 +247,7 @@
                     x:Name="TwoPaneView"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
+                    AutomationProperties.Name="TwoPaneViewLarge"
                     SizeChanged="TwoPaneView_SizeChanged">
                     <muxcontrols:TwoPaneView.Pane1>
                         <Grid

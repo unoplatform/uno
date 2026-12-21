@@ -47,10 +47,11 @@ public class Given_MergedAppResources_ThemeResource
 	}
 
 	[TestMethod]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_MergedAppResource_ThemeResource_Tracks_Theme_Change()
 	{
 		using (StyleHelper.UseAppLevelResources(new MergedAppResources_ThemeResource_Test_AppBrushes()))
+		using (StyleHelper.UseAppLevelResources(new MergedAppResources_ThemeResource_Test_ButtonStyles()))
 		{
 			var view = new MergedAppResources_ThemeResource_Test_View
 			{

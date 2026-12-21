@@ -19,6 +19,10 @@ namespace MUXControlsTestApp
 		public SelectorBarSamplePage()
 		{
 			this.InitializeComponent();
+#if WINAPPSDK
+			// Not ported to Uno yet (https://github.com/unoplatform/uno/issues/27537); the stub throws from ShouldAnimateCore.
+			photos.ItemTransitionProvider = new LinedFlowLayoutItemCollectionTransitionProvider();
+#endif
 
 			_colRemotePhotos = new ObservableCollection<Recipe>();
 			_colSharedPhotos = new ObservableCollection<Recipe>();

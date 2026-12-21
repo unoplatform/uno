@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Private.Infrastructure;
@@ -51,7 +53,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI (CI WinAppSDK leg): flaky, ZoomFactor sometimes reaches the requested 2.0.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ZoomMode_Disabled_ZoomFactor_Stays_1()
 	{
 		var content = new Border
@@ -149,7 +151,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Zoom_ScrollableExtent_Increases()
 	{
 		var content = new Border
@@ -192,7 +194,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI keeps the current ZoomFactor when ZoomMode becomes Disabled; Uno resets it to 1.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ZoomMode_Changed_At_Runtime()
 	{
 		var content = new Border
@@ -232,7 +234,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ChangeView_With_Scroll_And_Zoom()
 	{
 		var content = new Border
@@ -269,7 +271,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ChangeView_Offset_Only_Reachable_At_Target_Zoom()
 	{
 		// 1000x1000 content in a 200x200 viewport: scrollable is 800 at zoom 1.0 and 1800 at zoom 2.0.
@@ -386,7 +388,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ZoomedIn_ScrollableExtent_Scales_With_Zoom()
 	{
 		// Content is 400x400, viewport is 200x200
@@ -429,7 +431,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ZoomedOut_ScrollOffset_Is_Clamped()
 	{
 		// Start with scrollable content, scroll to an offset, then zoom out
@@ -477,47 +479,128 @@ public class Given_ScrollViewer_Zoom
 	}
 
 	[TestMethod]
-	public async Task When_Zoomed_ExtentSize_Does_Not_Change()
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26426")]
+	[DataRow(2f)]
+	[DataRow(4f)]
+	[DataRow(0.5f)]
+	public async Task When_Zoomed_Extent_Scales_With_ZoomFactor(float zoomFactor)
 	{
-		// ExtentWidth/ExtentHeight represent the logical content size
-		// They should NOT change when zoom changes
-		var content = new Border
+		var sut = new ScrollViewer
 		{
-			Width = 500,
-			Height = 500,
-			Background = new SolidColorBrush(Colors.Purple)
+			Width = 300,
+			Height = 300,
+			ZoomMode = ZoomMode.Enabled,
+			MinZoomFactor = 0.5f,
+			MaxZoomFactor = 4.0f,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+			Content = new Border
+			{
+				Width = 400,
+				Height = 400,
+				Background = new SolidColorBrush(Colors.Purple)
+			}
 		};
+
+		try
+		{
+			TestServices.WindowHelper.WindowContent = sut;
+			await TestServices.WindowHelper.WaitForLoaded(sut);
+			await TestServices.WindowHelper.WaitForIdle();
+
+			Assert.AreEqual(400, sut.ExtentWidth, 1, "ExtentWidth at zoom 1");
+			Assert.AreEqual(400, sut.ExtentHeight, 1, "ExtentHeight at zoom 1");
+
+			sut.ChangeView(null, null, zoomFactor, disableAnimation: true);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - zoomFactor) < 0.01f);
+
+			// WinUI only invalidates the presenter's measure when ZoomFactor changes; the extent follows on the
+			// next layout pass, which the idle queue can beat.
+			var expectedExtent = 400 * zoomFactor;
+			await TestServices.WindowHelper.WaitFor(
+				() => Math.Abs(sut.ExtentWidth - expectedExtent) <= 1 && Math.Abs(sut.ExtentHeight - expectedExtent) <= 1,
+				timeoutMS: 3000,
+				message: $"Extent did not scale to {expectedExtent} for ZoomFactor {zoomFactor}");
+
+			Assert.AreEqual(400 * zoomFactor, sut.ExtentWidth, 1, "ExtentWidth should be the zoomed content width");
+			Assert.AreEqual(400 * zoomFactor, sut.ExtentHeight, 1, "ExtentHeight should be the zoomed content height");
+			Assert.AreEqual(Math.Max(0, sut.ExtentWidth - sut.ViewportWidth), sut.ScrollableWidth, 1, "ScrollableWidth should be ExtentWidth - ViewportWidth");
+			Assert.AreEqual(Math.Max(0, sut.ExtentHeight - sut.ViewportHeight), sut.ScrollableHeight, 1, "ScrollableHeight should be ExtentHeight - ViewportHeight");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
+	}
+
+	[TestMethod]
+	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/26426")]
+	// Covers Uno's snapping of ChangeView requests; not checked against WinUI.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	[DataRow(false)]
+	[DataRow(true)]
+	public async Task When_Zoomed_ChangeView_Snaps_To_Zoomed_SnapPoints(bool zoomInSameChangeView)
+	{
+		// Ten 100px items: at zoom 2 the snap points are 0, 200, ..., 1800 and the scrollable width is 1800.
+		var panel = new StackPanel { Orientation = Orientation.Horizontal };
+		for (var i = 0; i < 10; i++)
+		{
+			panel.Children.Add(new Border
+			{
+				Width = 100,
+				Height = 100,
+				Background = new SolidColorBrush(i % 2 == 0 ? Colors.Teal : Colors.Orange)
+			});
+		}
 
 		var sut = new ScrollViewer
 		{
 			Width = 200,
 			Height = 200,
 			ZoomMode = ZoomMode.Enabled,
-			MinZoomFactor = 0.25f,
+			MinZoomFactor = 0.5f,
 			MaxZoomFactor = 4.0f,
-			Content = content
+			HorizontalScrollMode = ScrollMode.Enabled,
+			HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+			HorizontalSnapPointsType = SnapPointsType.Mandatory,
+			HorizontalSnapPointsAlignment = SnapPointsAlignment.Near,
+			Content = panel
 		};
 
-		TestServices.WindowHelper.WindowContent = sut;
-		await TestServices.WindowHelper.WaitForLoaded(sut);
-		await TestServices.WindowHelper.WaitForIdle();
+		try
+		{
+			TestServices.WindowHelper.WindowContent = sut;
+			await TestServices.WindowHelper.WaitForLoaded(sut);
+			await TestServices.WindowHelper.WaitForIdle();
 
-		var initialExtentWidth = sut.ExtentWidth;
-		var initialExtentHeight = sut.ExtentHeight;
+			if (!zoomInSameChangeView)
+			{
+				sut.ChangeView(null, null, 2.0f, disableAnimation: true);
+				await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+				await TestServices.WindowHelper.WaitForIdle();
+			}
 
-		// Zoom to 2.0
-		sut.ChangeView(null, null, 2.0f, disableAnimation: true);
-		await TestServices.WindowHelper.WaitForIdle();
+#if HAS_UNO
+			// The snap ChangeView applies right away, before any layout pass or delayed snap can correct it.
+			double? horizontalOffset = 1530;
+			double? verticalOffset = null;
+			sut.AdjustOffsetsForSnapPoints(ref horizontalOffset, ref verticalOffset, zoomInSameChangeView ? 2.0f : null);
+			Assert.AreEqual(1600, horizontalOffset!.Value, 1, "The request should snap against the snap points and extent at zoom 2");
+#endif
 
-		Assert.AreEqual(initialExtentWidth, sut.ExtentWidth, 1, "ExtentWidth should not change with zoom");
-		Assert.AreEqual(initialExtentHeight, sut.ExtentHeight, 1, "ExtentHeight should not change with zoom");
+			var reportedOffsets = new List<double>();
+			sut.ViewChanged += (_, _) => reportedOffsets.Add(sut.HorizontalOffset);
 
-		// Zoom to 0.5
-		sut.ChangeView(null, null, 0.5f, disableAnimation: true);
-		await TestServices.WindowHelper.WaitForIdle();
-
-		Assert.AreEqual(initialExtentWidth, sut.ExtentWidth, 1, "ExtentWidth should not change with zoom");
-		Assert.AreEqual(initialExtentHeight, sut.ExtentHeight, 1, "ExtentHeight should not change with zoom");
+			sut.ChangeView(1530, null, zoomInSameChangeView ? 2.0f : null, disableAnimation: true);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.ZoomFactor - 2.0f) < 0.01f);
+			await TestServices.WindowHelper.WaitFor(() => Math.Abs(sut.HorizontalOffset - 1600) < 1, timeoutMS: 3000, message: "HorizontalOffset should settle on the snap point 1600");
+			Assert.IsFalse(reportedOffsets.Exists(o => Math.Abs(o - 800) < 1), $"ViewChanged should never report the wrong snap point 800 (reported: {string.Join(", ", reportedOffsets)})");
+		}
+		finally
+		{
+			TestServices.WindowHelper.WindowContent = null;
+		}
 	}
 
 	[TestMethod]
@@ -566,7 +649,7 @@ public class Given_ScrollViewer_Zoom
 
 	[TestMethod]
 	// WinUI: the zoomed extent/offsets are not reflected yet after ChangeView and WaitForIdle (reads the pre-zoom values).
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ScrollOffset_Exceeds_NewScrollable_After_ZoomOut()
 	{
 		// Start scrolled to max, then zoom out - offset should be reduced

@@ -25,7 +25,7 @@
                         BorderBrush="Red"
                         BorderThickness="5,10,15,20">
                         <Border.Background>
-                            <ImageBrush ImageSource="http://i.imgur.com/tpFJ94J.jpg" Stretch="Fill" />
+                            <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg" Stretch="Fill" />
                         </Border.Background>
                     </Border>
 
@@ -36,7 +36,7 @@
                         BorderBrush="Red"
                         BorderThickness="10,15,20,5">
                         <Border.Background>
-                            <ImageBrush ImageSource="http://i.imgur.com/tpFJ94J.jpg" Stretch="None" />
+                            <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg" Stretch="None" />
                         </Border.Background>
                     </Border>
 
@@ -47,7 +47,7 @@
                         BorderBrush="Red"
                         BorderThickness="15,20,5,10">
                         <Border.Background>
-                            <ImageBrush ImageSource="http://i.imgur.com/tpFJ94J.jpg" Stretch="Uniform" />
+                            <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg" Stretch="Uniform" />
                         </Border.Background>
                     </Border>
 
@@ -58,7 +58,7 @@
                         BorderBrush="Red"
                         BorderThickness="20,5,10,15">
                         <Border.Background>
-                            <ImageBrush ImageSource="http://i.imgur.com/tpFJ94J.jpg" Stretch="UniformToFill" />
+                            <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/tv-test-pattern.jpg" Stretch="UniformToFill" />
                         </Border.Background>
                     </Border>
 

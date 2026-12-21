@@ -20,6 +20,12 @@ internal interface INativeOverlappedPresenter
 
 	OverlappedPresenterState State { get; }
 
+	/// <summary>
+	/// Whether the window reports each change of <see cref="State"/> itself (raising AppWindow.Changed), so the
+	/// presenter must not raise it again after a Maximize, Minimize or Restore.
+	/// </summary>
+	bool ReportsStateChanges => false;
+
 	void Maximize();
 
 	void Minimize(bool activateWindow);

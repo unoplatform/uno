@@ -3,7 +3,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Uno.Foundation;
+using System.Runtime.InteropServices.JavaScript;
 using Windows.Web.Http;
 
 namespace Uno.Web.Http;
@@ -51,10 +51,14 @@ public class CookieManager
 			serializedCookie += $"; samesite={request.SameSite.Value.ToString("g").ToLowerInvariant()}";
 		}
 
-		var escapedCookie = WebAssemblyRuntime.EscapeJs(serializedCookie);
-		var jsInvoke = $"document.cookie = '{escapedCookie}'";
-		WebAssemblyRuntime.InvokeJS(jsInvoke);
+		// A property write rather than an evaluated script, so a Content-Security-Policy without 'unsafe-eval' allows it.
+		using var document = GetDocument();
+		document.SetProperty("cookie", serializedCookie);
 	}
+
+	private static JSObject GetDocument()
+		=> JSHost.GlobalThis.GetPropertyAsJSObject("document")
+			?? throw new InvalidOperationException("Cookies are only available where the browser provides a document, such as the main thread.");
 
 	/// <summary>
 	/// Deletes a cookies by name.
@@ -102,7 +106,12 @@ public class CookieManager
 			return new Cookie(name, value);
 		}
 
-		var cookies = WebAssemblyRuntime.InvokeJS("document.cookie");
+		string? cookies;
+		using (var document = GetDocument())
+		{
+			cookies = document.GetPropertyAsString("cookie");
+		}
+
 		if (string.IsNullOrWhiteSpace(cookies))
 		{
 			return Array.Empty<Cookie>();

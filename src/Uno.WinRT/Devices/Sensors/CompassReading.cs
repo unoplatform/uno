@@ -9,7 +9,7 @@ public partial class CompassReading
 {
 	internal CompassReading(
 		double headingMagneticNorth,
-		double headingTrueNorth,
+		double? headingTrueNorth,
 		DateTimeOffset timestamp)
 	{
 		HeadingMagneticNorth = headingMagneticNorth;

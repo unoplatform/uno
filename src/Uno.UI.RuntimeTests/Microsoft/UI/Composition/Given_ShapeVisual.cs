@@ -18,9 +18,9 @@ public class Given_ShapeVisual
 	[RequiresFullWindow]
 	[RequiresScaling(1f)]
 	[TestMethod]
-	// SkiaUIKit: test times out in CI https://github.com/unoplatform/uno-private/issues/805
-	// NativeWinUI: the reference images are Uno renders (see the ShapeVisual.Paint clipping note below), and WinUI's output differs from them.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaUIKit | RuntimeTestPlatforms.NativeWinUI)]
+	// UIKit: test times out in CI https://github.com/unoplatform/uno-private/issues/805
+	// WinAppSDK: the reference images are Uno renders (see the ShapeVisual.Paint clipping note below), and WinUI's output differs from them.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.UIKit | RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_ShapeVisual_ViewBox_Shape_Combinations()
 	{
 		if (OperatingSystem.IsBrowser())
@@ -81,8 +81,9 @@ public class Given_ShapeVisual
 							Source = new BitmapImage(new Uri($"ms-appx:/Assets/When_ShapeVisual_ViewBox_Shape_Combinations/{filename}"))
 						};
 
-						var imageOpened = false;
-						referenceImage.ImageOpened += (s, e) => imageOpened = true;
+						var referenceOpened = new TaskCompletionSource();
+						referenceImage.ImageOpened += (s, e) => referenceOpened.TrySetResult();
+						referenceImage.ImageFailed += (s, e) => referenceOpened.TrySetException(new AssertFailedException($"{filename} failed to open: {e.ErrorMessage}"));
 
 						await UITestHelper.Load(new StackPanel()
 						{
@@ -91,7 +92,8 @@ public class Given_ShapeVisual
 							Orientation = Orientation.Horizontal
 						});
 
-						await TestServices.WindowHelper.WaitFor(() => imageOpened);
+						// The decode runs off the UI thread, so a fixed budget fails on a starved agent; ImageFailed still fails fast.
+						await referenceOpened.Task;
 
 						var screenShot1 = await UITestHelper.ScreenShot(border);
 						var screenShot2 = await UITestHelper.ScreenShot(referenceImage);
@@ -123,8 +125,8 @@ public class Given_ShapeVisual
 	// The ViewBox scales and positions the shapes only. Shapes that repaint every frame paint straight into the session the
 	// children then draw in, so the ViewBox must not stay on it.
 	[TestMethod]
-	// NativeWinUI: the surface brush's source isn't in the visual tree, and repainting every frame is an Uno render path.
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)]
+	// WinAppSDK: the surface brush's source isn't in the visual tree, and repainting every frame is an Uno render path.
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
 	public async Task When_ShapeVisual_ViewBox_Then_Children_Not_Scaled(bool repaintsEveryFrame)

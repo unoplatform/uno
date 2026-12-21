@@ -13,7 +13,7 @@ public partial class Given_UIElement
 {
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_SharedContextFlyout_DoesNotLeak_ViewModel()
 	{
 		// Simulate the shared TextCommandBarFlyout pattern: a single flyout instance
@@ -61,7 +61,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_SharedSelectionFlyout_DoesNotLeak_ViewModel()
 	{
 		// Same as the ContextFlyout test but for SelectionFlyout on TextBox.
@@ -108,7 +108,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_DefaultContextFlyout_DoesNotLeak_ViewModel()
 	{
 		// Verify that the default TextCommandBarFlyout created automatically by TextBox
@@ -149,7 +149,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_DefaultSelectionFlyout_DoesNotLeak_ViewModel()
 	{
 		// Verify that the default SelectionFlyout created automatically by TextBox
@@ -196,7 +196,7 @@ public partial class Given_UIElement
 	// flyout.GetPresenter() is Uno-specific helper to access the presenter while the flyout is open.
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_ContextFlyout_PresenterGetsDataContext_WhileOpen()
 	{
 		// Verify that the flyout presenter still receives DataContext
@@ -232,7 +232,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_ContextFlyout_ContentBinding_ResolvesAgainstOwner_WhenShown()
 	{
 		// WinUI parity: flyout content {Binding}s resolve against the owning element's DataContext once the flyout
@@ -266,7 +266,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_SharedMenuFlyout_Closed_ItemsReleaseOwnerDataContext()
 	{
 		// Deterministic guard for the shared-flyout leak (When_SharedContextFlyout_DoesNotLeak_ViewModel): a shared
@@ -292,7 +292,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_SharedMenuFlyout_Closed_ItemsCollectionReleasesDataContext()
 	{
 		// Root-cause guard for the shared-flyout ViewModel leak: the MenuFlyout's Items collection (a non-FE
@@ -322,7 +322,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_SharedFlyout_Detached_ReleasesOwnerDataContext()
 	{
 		// Root-cause guard for the shared-flyout ViewModel leak (When_SharedContextFlyout_DoesNotLeak_ViewModel),
@@ -354,7 +354,7 @@ public partial class Given_UIElement
 
 	[TestMethod]
 	[RunsOnUIThread]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Skia)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 	public async Task When_Resource_PulledIntoSubtree_DoesNotCacheDataContext()
 	{
 		// Root-cause guard for the deeper shared-flyout leak (GC-independent, reliable on the headless runner): a

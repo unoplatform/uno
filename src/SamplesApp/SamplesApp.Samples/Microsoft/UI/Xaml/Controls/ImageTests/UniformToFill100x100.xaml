@@ -17,7 +17,7 @@
             Margin="0,20">
             <Image
                 VerticalAlignment="Top"
-                Source="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Big_Pine_landscape.jpg/1920px-Big_Pine_landscape.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/big-pine-landscape-1920.jpg"
                 Stretch="UniformToFill" />
         </Border>
         <Border
@@ -26,7 +26,7 @@
             Margin="0,20">
             <Image
                 VerticalAlignment="Center"
-                Source="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Big_Pine_landscape.jpg/1920px-Big_Pine_landscape.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/big-pine-landscape-1920.jpg"
                 Stretch="UniformToFill" />
         </Border>
         <Border
@@ -35,7 +35,7 @@
             Margin="0,20">
             <Image
                 VerticalAlignment="Bottom"
-                Source="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Big_Pine_landscape.jpg/1920px-Big_Pine_landscape.jpg"
+                Source="https://uno-assets.platform.uno/tests/images/big-pine-landscape-1920.jpg"
                 Stretch="UniformToFill" />
         </Border>
 

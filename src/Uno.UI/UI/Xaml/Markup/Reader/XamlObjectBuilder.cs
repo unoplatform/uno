@@ -1295,6 +1295,10 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 									{
 										binding.Converter = staticResource as IValueConverter;
 									}
+									else
+									{
+										ResourceResolver.ThrowIfUnresolvedResourceIsFatal(staticResourceName);
+									}
 								}
 
 								_postActions.Enqueue(ResolveResource);
@@ -1681,7 +1685,7 @@ namespace Microsoft.UI.Xaml.Markup.Reader
 				var contentProperty = TypeResolver.FindContentProperty(type);
 				var unknownContent = xamlObjectDefinition.Members.FirstOrDefault(IsNestedChildNode);
 				var initializationMember = xamlObjectDefinition.Members.FirstOrDefault(m => m.Member.Name == "_Initialization");
-				var isConvertibleTextContent = _genericConvertibles.Contains(type) && unknownContent?.Value is string;
+				var isConvertibleTextContent = (_genericConvertibles.Contains(type) || type == typeof(Media.Geometry)) && unknownContent?.Value is string;
 
 				if (contentProperty == null &&
 					!isConvertibleTextContent &&

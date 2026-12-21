@@ -55,6 +55,9 @@ To learn more about using [Silk.NET](https://www.nuget.org/packages/Silk.NET.Ope
 
 To see this in action, here's a complete sample that uses `GLCanvasElement` to draw a triangle. Note how you have to be careful with surrounding all the OpenGL-related logic in platform-specific guards. This is the case for both the [XAML](platform-specific-xaml) and the [code-behind](platform-specific-csharp). For complete C# projects, visit our [GLCanvasElement Samples in the Uno.Samples repository](https://aka.platform.uno/glcanvaselement-sample).
 
+> [!NOTE]
+> These samples target Uno Platform 5.5.32, which predates Uno Platform 7.0. See [Migrating to Uno Platform 6.0](xref:Uno.Development.MigratingToUno6) and [Migrating to Uno Platform 7.0](xref:Uno.Development.MigratingToUno7) to update them.
+
 XAML:
 
 ```xaml

@@ -17,7 +17,7 @@
                         <Grid Width="240" Height="240">
                             <Rectangle Width="200" Height="200">
                                 <Rectangle.Fill>
-                                    <ImageBrush ImageSource="http://homepages.cae.wisc.edu/~ece533/images/baboon.png" Stretch="Fill" />
+                                    <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/mandrill.png" Stretch="Fill" />
                                 </Rectangle.Fill>
                             </Rectangle>
                             <Rectangle
@@ -26,7 +26,7 @@
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Bottom">
                                 <Rectangle.Fill>
-                                    <ImageBrush ImageSource="http://homepages.cae.wisc.edu/~ece533/images/baboon.png" Stretch="Fill" />
+                                    <ImageBrush ImageSource="https://uno-assets.platform.uno/tests/images/mandrill.png" Stretch="Fill" />
                                 </Rectangle.Fill>
                             </Rectangle>
                         </Grid>

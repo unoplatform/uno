@@ -18,7 +18,7 @@ using System.Diagnostics;
 namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Composition;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.NativeWinUI)] // RedirectVisual requires composition
+[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)] // RedirectVisual requires composition
 public class Given_RedirectVisual
 {
 #if HAS_UNO
@@ -36,7 +36,7 @@ public class Given_RedirectVisual
 
 		bool opened = false;
 		expected.ImageOpened += (s, e) => opened = true;
-		expected.Source = new BitmapImage(new Uri("https://uno-assets.platform.uno/logos/uno.png"));
+		expected.Source = new BitmapImage(new Uri("ms-appx:///Uno.UI.RuntimeTests/Assets/Transitive-ingredient01.png"));
 
 		var sut = new ContentControl
 		{

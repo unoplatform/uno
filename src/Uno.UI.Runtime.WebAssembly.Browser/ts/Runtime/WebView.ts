@@ -33,7 +33,14 @@ namespace Microsoft.UI.Xaml.Controls {
         }
 
         static executeScript(htmlId: string, script: string): string {
-            return ((<HTMLIFrameElement>document.getElementById(htmlId)).contentWindow as any).eval(script);
+            const result = ((<HTMLIFrameElement>document.getElementById(htmlId)).contentWindow as any).eval(script);
+
+            // Like WebView2, the result is returned as JSON, and a result JSON can't encode (undefined, a cycle) as null.
+            try {
+                return JSON.stringify(result) ?? "null";
+            } catch {
+                return "null";
+            }
         }
 
         static getDocumentTitle(htmlId: string): string {
@@ -111,11 +118,6 @@ namespace Microsoft.UI.Xaml.Controls {
         }
 
         static enableCredentialless(htmlId: string) {
-            // Only useful under COEP, where cross-origin frames are otherwise blocked; elsewhere it would only drop credentials.
-            if (!(<any>globalThis).crossOriginIsolated) {
-                return;
-            }
-
             if (!("credentialless" in HTMLIFrameElement.prototype)) {
                 console.warn("Credentialless iframes are not supported by this browser, cross-origin WebView2 content may be blocked.");
             }
@@ -165,7 +167,8 @@ namespace Microsoft.UI.Xaml.Controls {
 			const isMultithreaded = (<any>globalThis).Uno.UI.Runtime.WebAssemblyThreading.isThreadingEnabled();
 
 			if (isMultithreaded) {
-				WebView.unoExports.DispatchLoadEventAsync(iframe.id, url);
+				WebView.unoExports.DispatchLoadEventAsync(iframe.id, url)
+					.catch(() => console.warn("[WebView] Couldn't dispatch the load event"));
 			} else {
 				WebView.unoExports.DispatchLoadEvent(iframe.id, url);
 			}
@@ -193,7 +196,8 @@ namespace Microsoft.UI.Xaml.Controls {
 										if (!handled) {
 											(iframe.contentWindow as any).__unoOriginalOpen.call(this, url, target, features);
 										}
-									});
+									})
+									.catch(() => console.warn("[WebView] Couldn't dispatch NewWindowRequested"));
 							} else {
 								const handled = unoExports.DispatchNewWindowRequested(
 									iframe.id,
@@ -230,7 +234,8 @@ namespace Microsoft.UI.Xaml.Controls {
 										if (!handled) {
 											(iframe.contentWindow as any).__unoOriginalOpen.call(iframe.contentWindow, targetUrl, '_blank');
 										}
-									});
+									})
+									.catch(() => console.warn("[WebView] Couldn't dispatch NewWindowRequested"));
 
 								return;
 							}

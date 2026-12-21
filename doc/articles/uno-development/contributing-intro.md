@@ -32,6 +32,8 @@ See [Uno's code conventions and common patterns here](../contributing/guidelines
 
 See how to implement a new [feature here](xref:Uno.Contributing.ImplementWinUIWinRTAPI).
 
+If WinUI has the source for it, port it: see [Porting from WinUI](xref:Uno.Contributing.PortingFromWinUI). The same guide applies when you fix a bug in code ported from WinUI.
+
 ## Experimenting with Samples App
 
 The [Samples App](xref:Uno.Contributing.SamplesApp) is the development app contained in the Uno.UI solution. It serves as a UI and Runtime Tests host, as well as a playground for validating other API scenarios.
@@ -59,6 +61,8 @@ Uno uses [Git](https://git-scm.com/) for version control, and GitHub to host the
 > Before you commit your code, take a minute to familiarize yourself with the [Conventional Commits format](git-conventional-commits.md) Uno uses.
 
 Read the [Guidelines for pull requests](../contributing/guidelines/pull-requests.md) in Uno.
+
+AI tools are welcome, but you are responsible for every line you submit. Read the [AI contribution policy](https://github.com/unoplatform/uno/blob/master/AI_POLICY.md) before opening a pull request.
 
 Uno's CI process [runs a tool to guard against inadvertent binary breaking changes](../contributing/guidelines/breaking-changes.md).
 

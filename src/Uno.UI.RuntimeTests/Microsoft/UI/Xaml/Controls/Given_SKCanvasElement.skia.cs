@@ -22,6 +22,7 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls;
 public class Given_SKCanvasElement
 {
 	[TestMethod]
+	[PlatformSensitive]
 	public async Task When_Clipped_Inside_ScrollViewer()
 	{
 		var SUT = new BlueFillSKCanvasElement
@@ -57,6 +58,7 @@ public class Given_SKCanvasElement
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25656")]
 	public async Task When_Drawn_Through_Software_Surface_Then_Sharp_At_Device_Scale()
 	{
@@ -84,6 +86,7 @@ public class Given_SKCanvasElement
 	}
 
 	[TestMethod]
+	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/25656")]
 	public async Task When_Drawn_Through_GL_Island_Then_Sharp_At_Device_Scale()
 	{
@@ -108,7 +111,7 @@ public class Given_SKCanvasElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/brain-products-private/issues/14")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)] // https://github.com/unoplatform/uno/issues/22665
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // https://github.com/unoplatform/uno/issues/22665
 	public async Task When_Waiting_For_Another_Thread()
 	{
 		if (OperatingSystem.IsBrowser())
@@ -123,7 +126,7 @@ public class Given_SKCanvasElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/brain-products-private/issues/14")]
-	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.SkiaAndroid)] // https://github.com/unoplatform/uno/issues/22665
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.Android)] // https://github.com/unoplatform/uno/issues/22665
 	public async Task When_Waiting_For_Another_Thread2()
 	{
 		if (OperatingSystem.IsBrowser())
@@ -176,7 +179,7 @@ public class Given_SKCanvasElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24699")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public void When_GL_Island_Registered_By_Graphics3DGL()
 	{
 		// SKCanvasElement falls back to the GL island only through this registration.
@@ -185,7 +188,7 @@ public class Given_SKCanvasElement
 
 	[TestMethod]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/24699")]
-	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaDesktop)]
+	[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Desktop)]
 	public async Task When_GL_Island_Renders_Or_Reports_Unavailable()
 	{
 		var renderer = new RecordingGLIslandRenderer();

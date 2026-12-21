@@ -16,7 +16,7 @@ using Windows.Storage;
 namespace Uno.UI.RuntimeTests.Tests;
 
 [TestClass]
-[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.SkiaWin32)]
+[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.Win32)]
 public class Given_Win32DragDrop
 {
 	[TestMethod]
