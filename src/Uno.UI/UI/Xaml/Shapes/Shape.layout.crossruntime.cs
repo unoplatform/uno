@@ -4,6 +4,8 @@
 using System;
 using System.Linq;
 using Windows.Foundation;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Uno.Extensions;
 using Uno.Foundation.Logging;
@@ -33,24 +35,37 @@ partial class Shape
 		var strokeThickness = stroke is null ? DefaultStrokeThicknessWhenNoStrokeDefined : StrokeThickness;
 		var pathBounds = GetPathBoundingBox(path); // The BoundingBox shouldn't include the control points.
 
-		if (IsInfinity(pathBounds.Right) || IsInfinity(pathBounds.Bottom))
+		// Right is NaN when Left is negative infinity, as is Bottom when Top is.
+		if (!IsFinite(pathBounds.Right) || !IsFinite(pathBounds.Bottom))
 		{
 			if (this.Log().IsEnabled(Uno.Foundation.Logging.LogLevel.Debug))
 			{
 				this.Log().Debug($"Ignoring path with invalid bounds {pathBounds}");
 			}
 
+			Render(null);
 			return default;
 		}
 
 		GetStretchMetrics(stretch, strokeThickness, finalSize, pathBounds, out var xScale, out var yScale, out var dX, out var dY, out var stretchedSize);
 
 #if __SKIA__
+		((ShapeVisual)Visual).PaintsAtZeroSize = IsSizedByGeometryAlone;
 		Render(path, xScale, yScale, dX, dY);
 #endif
 
 		return stretchedSize;
 	}
+
+	// A Canvas gives its children no size of their own, so in one an unsized shape is only as large as its geometry
+	// reaches past the origin: 0 when all of it is above or to the left. WinUI still draws it, and draws nothing for
+	// a 0 size that was set or that another panel gave (CShape::ShouldRender in shape.cpp).
+	private bool IsSizedByGeometryAlone
+		=> VisualParent is Canvas
+			&& IsNaN(Width) && MinWidth == 0 && IsPositiveInfinity(MaxWidth)
+			&& IsNaN(Height) && MinHeight == 0 && IsPositiveInfinity(MaxHeight)
+			// A derived Path can lay itself out, so its 0 is a real size (CPath::GetIsLayoutElement in path.h).
+			&& (this is not Path || GetType() == typeof(Path));
 
 	private protected (Size shapeSize, Rect renderingArea) ArrangeRelativeShape(Size finalSize)
 	{
