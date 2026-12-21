@@ -20,6 +20,7 @@ partial class GroupItem
 	// The control whose group this one presents, null for a GroupItem that the app declares itself.
 	internal ItemsControl? ItemsOwner => _itemsOwner is not null && _itemsOwner.TryGetTarget(out var owner) ? owner : null;
 
+	// Uno-only: WinUI's ItemContainerGenerator keeps track of the containers of a group, and Uno has none.
 	// The group's item containers, which the owner generates into the panel of the template's ItemsControl.
 	internal List<(object? Item, DependencyObject Container)> Containers { get; } = new();
 

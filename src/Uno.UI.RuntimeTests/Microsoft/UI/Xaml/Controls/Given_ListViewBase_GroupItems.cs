@@ -190,7 +190,7 @@ public class Given_ListViewBase_GroupItems
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27584")]
 	public async Task When_ListBox_Then_Each_Group_Has_A_Header()
 	{
-		// Its default VirtualizingStackPanel groups by itself.
+		// The default VirtualizingStackPanel groups by itself, so the panel is replaced to take the GroupItem path.
 		var listBox = new ListBox
 		{
 			Width = 300,
@@ -224,10 +224,13 @@ public class Given_ListViewBase_GroupItems
 		await AssertTexts(list, "North", "N0", "N1", "N2", "East", "E1");
 		Assert.AreEqual(3, list.SelectedIndex);
 		Assert.AreSame(selected, list.ContainerFromIndex(3));
+		Assert.AreEqual(3, list.IndexFromContainer(selected));
 
 		groups[0].Remove("N1");
 		await Idle();
 		await AssertTexts(list, "North", "N0", "N2", "East", "E1");
+		Assert.AreSame(selected, list.ContainerFromIndex(2));
+		Assert.AreEqual(2, list.IndexFromContainer(selected));
 
 		groups.Add(new Group("West", "W1"));
 		await Idle();
@@ -428,7 +431,6 @@ public class Given_ListViewBase_GroupItems
 	}
 
 	[TestMethod]
-	[PlatformSensitive]
 	[GitHubWorkItem("https://github.com/unoplatform/uno/issues/27584")]
 	public async Task When_Automation_Then_Each_Group_Exposes_Its_Header_And_Items()
 	{

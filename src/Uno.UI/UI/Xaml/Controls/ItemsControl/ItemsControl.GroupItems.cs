@@ -16,6 +16,8 @@ namespace Microsoft.UI.Xaml.Controls;
 
 // What WinUI's ItemContainerGenerator does for a panel that doesn't generate its own containers: the panel gets one
 // GroupItem per group, and the panel in that GroupItem's template gets the group's item containers.
+// Uno has no generator, so how it is done is Uno-only: GroupItem.Containers, and keeping the containers of a group across
+// a change by position and then by item identity.
 partial class ItemsControl
 {
 	private static readonly object s_nullItem = new();
@@ -183,8 +185,19 @@ partial class ItemsControl
 		}
 
 		var items = group.GroupItems;
-		if (insertedCount == 0 && IsUpToDate(groupItem, items, panel, startIndex))
+		if (insertedCount == 0 && HoldsItems(groupItem, items, panel))
 		{
+			// Only where the group starts in the flat view can have changed.
+			var held = groupItem.Containers;
+			for (var i = 0; i < held.Count; i++)
+			{
+				var container = held[i].Container;
+				if (container.GetValue(IndexForItemContainerProperty) is not int index || index != startIndex + i)
+				{
+					container.SetValue(IndexForItemContainerProperty, Boxer.Box(startIndex + i));
+				}
+			}
+
 			return;
 		}
 
@@ -261,21 +274,36 @@ partial class ItemsControl
 		SyncChildren(panel, containers.Select(entry => entry.Container).OfType<UIElement>().Distinct().ToList());
 	}
 
-	private static bool IsUpToDate(GroupItem groupItem, IObservableVector<object> items, Panel panel, int startIndex)
+	// Whether the panel has the group's containers, one per item and in order.
+	private static bool HoldsItems(GroupItem groupItem, IObservableVector<object> items, Panel panel)
 	{
 		var containers = groupItem.Containers;
-		if (containers.Count != items.Count || panel.Children.Count != containers.Count)
+		if (panel.Children.Count != containers.Count || !MatchesItems(containers, items))
 		{
 			return false;
 		}
 
 		for (var i = 0; i < containers.Count; i++)
 		{
-			var (item, container) = containers[i];
-			if (!ReferenceEquals(panel.Children[i], container)
-				|| !IsSameItem(item, items[i])
-				|| container.GetValue(IndexForItemContainerProperty) is not int index
-				|| index != startIndex + i)
+			if (!ReferenceEquals(panel.Children[i], containers[i].Container))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static bool MatchesItems(List<(object? Item, DependencyObject Container)> containers, IObservableVector<object> items)
+	{
+		if (containers.Count != items.Count)
+		{
+			return false;
+		}
+
+		for (var i = 0; i < containers.Count; i++)
+		{
+			if (!IsSameItem(containers[i].Item, items[i]))
 			{
 				return false;
 			}
@@ -289,7 +317,9 @@ partial class ItemsControl
 
 	private void ReleaseRemovedContainers(GroupItem groupItem)
 	{
-		if (groupItem.GetCollectionViewGroup() is not { } group || groupItem.Containers.Count == 0)
+		if (groupItem.GetCollectionViewGroup() is not { } group
+			|| groupItem.Containers.Count == 0
+			|| MatchesItems(groupItem.Containers, group.GroupItems))
 		{
 			return;
 		}
