@@ -362,19 +362,22 @@ public class Given_ListView_IncrementalLoading
 	}
 
 	[TestMethod]
-	// On WinUI, a failed load rethrows from the completion handler and takes down the app.
+	// On WinUI, a failed load of this managed source rethrows from the completion handler and takes down the app.
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	[DataRow(false)]
 	[DataRow(true)]
-	public async Task When_Load_Fails_Then_Later_Loads_Still_Work(bool grid)
+	public async Task When_Load_Fails_Then_No_More_Loads(bool grid)
 	{
 		IncrementalSource source = new(3, 1000) { FailCount = 1 };
 		var list = await Load(CreateList(grid, source));
 
-		await WindowHelper.WaitFor(() => source.Requests.Count >= 2 && source.Count > 3, timeoutMS: 3000, message: "Second request succeeded after the first failed");
+		await WindowHelper.WaitFor(() => source.FailCount == 0 && source.InFlight == 0, timeoutMS: 3000, message: "First request failed");
+		await Task.Delay(500);
+		await WindowHelper.WaitForIdle();
 
-		Assert.AreEqual(0, source.FailCount);
-		Assert.AreEqual(source.Count, list.Items.Count);
+		// WinUI's completion handler stops at GetResults, so the list never asks again.
+		Assert.AreEqual(1, source.Requests.Count);
+		Assert.AreEqual(3, list.Items.Count);
 	}
 
 	[TestMethod]
