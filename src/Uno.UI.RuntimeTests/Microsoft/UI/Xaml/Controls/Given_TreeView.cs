@@ -969,12 +969,9 @@ namespace Uno.UI.RuntimeTests.Tests.Microsoft_UI_Xaml_Controls
 		}
 
 #if HAS_UNO
+		// Every current Uno runtime-test target provides InputInjector; WinAppSDK is already excluded at fixture level.
 		[TestMethod]
-#if !HAS_INPUT_INJECTOR
-		[Ignore("InputInjector is not supported on this platform.")]
-#elif HAS_UNO && !HAS_UNO_WINUI
-		[Ignore("Fails on UWP branch as mixing WUX and MUX types causes errors.")]
-#endif
+		[PlatformCondition(ConditionMode.Include, RuntimeTestPlatforms.UnoPlatform)]
 		public async Task When_DragItemsCompleted_Duplicate_Uses_Whole_Tree_Parent()
 		{
 			var duplicate = new TestTreeNodeModel("duplicate");

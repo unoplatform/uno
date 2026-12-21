@@ -720,22 +720,29 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
-		// Look in the visible rows first. They are the tree's nodes in tree order without the collapsed parts, so an item
-		// on screen is found without walking the collapsed parts before it. An item that is not visible falls back to the
-		// search of the whole tree below.
+		// Scan the visible rows and the whole tree at most once each, keeping the first Equals match while looking
+		// for a reference match. A reference match anywhere outranks an Equals match; otherwise visibility wins.
 		if (m_TreeView is { } treeView)
 		{
-			// Uno-specific: exact reference matches stay ahead of Equals matches across the whole tree.
-			return GetVisibleNodeWithContent(item, matchByReference: true)
-				?? treeView.GetAssociatedNode(item, matchByReference: true)
-				?? GetVisibleNodeWithContent(item, matchByReference: false)
-				?? treeView.GetAssociatedNode(item, matchByReference: false);
+			TreeViewNode visibleEqualsMatch = null;
+			if (GetVisibleNodeWithContent(item, ref visibleEqualsMatch) is { } visibleReferenceMatch)
+			{
+				return visibleReferenceMatch;
+			}
+
+			var treeMatch = treeView.GetAssociatedNode(item);
+			if (treeMatch?.Content is { } treeContent && ReferenceEquals(treeContent, item))
+			{
+				return treeMatch;
+			}
+
+			return visibleEqualsMatch ?? treeMatch;
 		}
 
 		return null;
 	}
 
-	private TreeViewNode GetVisibleNodeWithContent(object item, bool matchByReference)
+	private TreeViewNode GetVisibleNodeWithContent(object item, ref TreeViewNode equalsMatch)
 	{
 		if (item is null)
 		{
@@ -749,10 +756,8 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 			var node = GetNodeAt(i);
 			if (node.Content is { } content)
 			{
-				var matches = matchByReference
-					? ReferenceEquals(content, item)
-					: object.Equals(content, item);
-				if (matches)
+				var isReferenceMatch = ReferenceEquals(content, item);
+				if (isReferenceMatch || (equalsMatch is null && object.Equals(content, item)))
 				{
 					// A row can briefly outlive its node's removal while app code runs from a change notification. Like the
 					// tree search, count only a node that is still in this tree.
@@ -763,7 +768,12 @@ internal partial class TreeViewViewModel : ObservableVector<object>
 					}
 					if (ancestor != null)
 					{
-						return node;
+						if (isReferenceMatch)
+						{
+							return node;
+						}
+
+						equalsMatch = node;
 					}
 				}
 			}

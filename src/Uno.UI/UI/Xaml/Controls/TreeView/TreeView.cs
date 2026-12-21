@@ -92,29 +92,29 @@ public partial class TreeView : Control
 	internal TreeViewNode GetAssociatedNode(object item)
 	{
 		// Uno-specific: fall back to Equals, since separately boxed value types never match by reference.
-		return GetAssociatedNode(item, matchByReference: true)
-			?? GetAssociatedNode(item, matchByReference: false);
+		// The single scan records the first Equals match while looking for a reference match.
+		TreeViewNode equalsMatch = null;
+		return GetAssociatedNodeImpl(item, m_rootNode, ref equalsMatch) ?? equalsMatch;
 	}
 
-	internal TreeViewNode GetAssociatedNode(object item, bool matchByReference) =>
-		GetAssociatedNodeImpl(item, m_rootNode, matchByReference);
-
-	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node, bool matchByReference)
+	private TreeViewNode GetAssociatedNodeImpl(object item, TreeViewNode node, ref TreeViewNode equalsMatch)
 	{
 		if (node.Content is { } content)
 		{
-			var matches = matchByReference
-				? ReferenceEquals(content, item)
-				: object.Equals(content, item);
-			if (matches)
+			if (ReferenceEquals(content, item))
 			{
 				return node;
+			}
+
+			if (equalsMatch is null && object.Equals(content, item))
+			{
+				equalsMatch = node;
 			}
 		}
 
 		foreach (var childNode in node.Children)
 		{
-			if (GetAssociatedNodeImpl(item, childNode, matchByReference) is { } result)
+			if (GetAssociatedNodeImpl(item, childNode, ref equalsMatch) is { } result)
 			{
 				return result;
 			}
