@@ -713,6 +713,32 @@ public class Given_BreadcrumbBar
 		}
 	}
 
+	// How the part of an item that isn't needed for now lets the other one show the element.
+	[TestMethod]
+	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
+	public async Task When_ContentPresenter_Stands_By_Then_It_Shows_Nothing()
+	{
+#if HAS_UNO
+		var element = new TextBlock { Text = "element" };
+		var first = new ContentPresenter { Content = element };
+		var second = new ContentPresenter();
+		await UITestHelper.Load(new StackPanel { Children = { first, second } });
+
+		first.IsStandingBy = true;
+		second.Content = element;
+		first.ContentTemplate = LoadTemplate("<TextBlock Text='template' />");
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual(0, VisualTreeHelper.GetChildrenCount(first));
+		CollectionAssert.Contains(Descendants(second).ToArray(), element);
+
+		first.IsStandingBy = false;
+		await TestServices.WindowHelper.WaitForIdle();
+		Assert.AreEqual("template", Descendants(first).OfType<TextBlock>().Single().Text);
+#else
+		await Task.CompletedTask;
+#endif
+	}
+
 	[TestMethod]
 	[PlatformCondition(ConditionMode.Exclude, RuntimeTestPlatforms.WinAppSDK)]
 	public async Task When_Last_Supplied_Item_Changes_Then_It_Shows_The_Change_In_The_Middle()

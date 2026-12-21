@@ -19,6 +19,10 @@ public partial class BreadcrumbBarItem : ContentControl
 		return m_isEllipsisDropDownItem;
 	}
 
+	// Uno specific: the entry of ItemsSource, when Content isn't it: the app's own item, for that item and for a copy of it, or
+	// the element that a flyout row stands in for.
+	internal object? SuppliedEntry { get; set; }
+
 	// Common item fields
 
 	// Contains the 1-indexed assigned to the element

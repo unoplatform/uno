@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using static Microsoft.UI.Xaml.Controls._Tracing;
 
 using Microsoft.UI.Input;
@@ -68,7 +69,7 @@ public partial class BreadcrumbBarItem : ContentControl
 			PreviewKeyDown += OnChildPreviewKeyDown;
 			m_childPreviewKeyDownToken.Disposable = Disposable.Create(() =>
 			{
-				PreviewKeyDown += OnChildPreviewKeyDown;
+				PreviewKeyDown -= OnChildPreviewKeyDown;
 			});
 		}
 
@@ -228,6 +229,8 @@ public partial class BreadcrumbBarItem : ContentControl
 		m_parentBreadcrumb = WeakReferencePool.RentWeakReference(this, parent);
 	}
 
+	internal bool IsInBreadcrumb(BreadcrumbBar breadcrumb) => ReferenceEquals(m_parentBreadcrumb?.Target, breadcrumb);
+
 	internal void SetEllipsisDropDownItemDataTemplate(object? newDataTemplate)
 	{
 		if (newDataTemplate is IElementFactory dataTemplate)
@@ -265,7 +268,7 @@ public partial class BreadcrumbBarItem : ContentControl
 
 	private void OnBreadcrumbBarItemClick(object? sender, RoutedEventArgs? args)
 	{
-		RaiseItemClickedEvent(Content, m_index - 1);
+		RaiseItemClickedEvent(SuppliedEntry ?? Content, m_index - 1);
 	}
 
 	void OnFlyoutElementPreparedEvent(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
@@ -464,8 +467,39 @@ public partial class BreadcrumbBarItem : ContentControl
 			visualStateName = s_defaultRTLStateName;
 		}
 
+#if HAS_UNO
+		KeepContentInCurrentPart();
+#endif
 		VisualStateManager.GoToState(this, visualStateName, useTransitions);
 	}
+
+#if HAS_UNO
+	// The template shows Content in one part for the last item and in another for the rest, and an element fits in one of them.
+	// An item the app supplied changes roles with the same content, so the part for the other role lets go of the element,
+	// whether it shows it itself or through the item's ContentTemplate, and stands by until it is needed.
+	private void KeepContentInCurrentPart()
+	{
+		if (!ReferenceEquals(SuppliedEntry, this))
+		{
+			return;
+		}
+
+		// The template loads the parts when they are first needed.
+		var lastItemPart = GetTemplateChild("PART_LastItemContentPresenter") as ContentPresenter;
+		var itemPart = GetTemplateChild("PART_ItemContentPresenter") as ContentPresenter;
+		var (currentPart, otherPart) = m_isLastItem ? (lastItemPart, itemPart) : (itemPart, lastItemPart);
+
+		if (otherPart is not null)
+		{
+			otherPart.IsStandingBy = true;
+		}
+
+		if (currentPart is not null)
+		{
+			currentPart.IsStandingBy = false;
+		}
+	}
+#endif
 
 	private void UpdateButtonCommonVisualState(bool useTransitions)
 	{
@@ -519,7 +553,9 @@ public partial class BreadcrumbBarItem : ContentControl
 
 				if (m_ellipsisItemsRepeater is { } flyoutRepeater)
 				{
-					flyoutRepeater.ItemsSource = hiddenElements;
+					// Uno specific: a view, as the repeater would pass its DataContext on to the elements in a list, and the hidden
+					// items of the app inherit theirs from the bar.
+					flyoutRepeater.ItemsSource = new InspectingDataSource(hiddenElements);
 				}
 
 				OpenFlyout();
@@ -801,8 +837,8 @@ public partial class BreadcrumbBarItem : ContentControl
 				// Once an element has been clicked, close the flyout
 				if (ellipsisItem is { } ellipsisItemImpl)
 				{
-					// Uno specific: read before the flyout closes, as this row then lets go of an element (see BreadcrumbElementFactory).
-					var content = Content;
+					// Uno specific: report what the app supplied, not the stand-in this row shows for it.
+					var content = SuppliedEntry ?? Content;
 					ellipsisItemImpl.CloseFlyout();
 					ellipsisItemImpl.RaiseItemClickedEvent(content, m_index - 1);
 				}

@@ -103,9 +103,10 @@ namespace Microsoft.UI.Xaml
 				return;
 			}
 
-			// Uno specific: a hidden presenter holds the value without taking the element, as a WinUI presenter that is never measured
-			// does. So does a hidden ContentControl while the parent hasn't been measured with the element.
-			if ((owner is ContentPresenter || (owner is ContentControl && parent.IsMeasureDirty)) && IsHidden((UIElement)owner))
+			// Uno specific: a presenter that is hidden or stands by holds the value without taking the element, as a WinUI presenter
+			// that is never measured does. So does a hidden ContentControl while the parent hasn't been measured with the element.
+			if (owner is ContentPresenter { IsStandingBy: true }
+				|| ((owner is ContentPresenter || (owner is ContentControl && parent.IsMeasureDirty)) && IsHidden((UIElement)owner)))
 			{
 				return;
 			}
