@@ -1200,19 +1200,6 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 				WindowHelper.WindowContent = null;
 			}
 		}
-	}
-
-	internal partial class ContentControlItemsControl : ItemsControl
-	{
-		protected override DependencyObject GetContainerForItemOverride() => new ContentControl();
-	}
-
-	internal class TestTemplateSelector : DataTemplateSelector
-	{
-		public DataTemplate Template { get; set; }
-
-		protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => Template;
-	
 
 		[TestMethod]
 		[RunsOnUIThread]
@@ -1373,5 +1360,17 @@ namespace Uno.UI.RuntimeTests.Tests.Windows_UI_Xaml_Controls
 			Assert.AreEqual(shown.Length, shown.Distinct().Count(), $"{step}: an item is shown by more than one container");
 			Assert.IsTrue(shown.All(items.Contains), $"{step}: a container shows a stale item ({string.Join(", ", shown.Except(items))})");
 		}
-}
+	}
+
+	internal partial class ContentControlItemsControl : ItemsControl
+	{
+		protected override DependencyObject GetContainerForItemOverride() => new ContentControl();
+	}
+
+	internal class TestTemplateSelector : DataTemplateSelector
+	{
+		public DataTemplate Template { get; set; }
+
+		protected override DataTemplate SelectTemplateCore(object item, DependencyObject container) => Template;
+	}
 }
